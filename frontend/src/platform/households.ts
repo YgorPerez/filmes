@@ -5812,6 +5812,8 @@ async function resolveShared(
 
 const forbidden = () => new Response(null, { status: 403 })
 const pinAttempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
+/** Whether `client` waits before another PIN, on the site and on a device. */
+const pinWaits = (client: string) => pinAttempts.waiting(client, Date.now())
 async function checkPin(
   engine: Engine,
   access: HouseholdAccess | string,
@@ -5821,14 +5823,14 @@ async function checkPin(
 ) {
   if (typeof person !== 'string' || typeof pin !== 'string') return invalid()
   const client = clientNetworkHash(request)
-  if (pinAttempts.waiting(client, Date.now()))
-    return response({ error: 'busy' }, 429)
+  if (pinWaits(client)) return response({ error: 'busy' }, 429)
   const checked = await engine.run(unlockProfile(access, person, pin))
-  // Others of hers were answered while this one was checked.
-  if (pinAttempts.waiting(client, Date.now()))
-    return response({ error: 'busy' }, 429)
-  if (checked.exitCode !== 0) pinAttempts.wrong(client, Date.now())
-  return checked.exitCode === 0 ? checked.output.unlock : result(checked)
+  // As in `signInBrowser`: checked again, and no await until it is counted.
+  if (pinWaits(client)) return response({ error: 'busy' }, 429)
+  if (checked.exitCode === 0) return checked.output.unlock
+  if (checked.output.error.code === 'invalid_usage')
+    pinAttempts.wrong(client, Date.now())
+  return result(checked)
 }
 
 async function profileAction(
