@@ -989,6 +989,163 @@ test.describe('the game until the first frame (#3237)', () => {
   })
 })
 
+/** Two Real-Debrid links that play in Portuguese only converted, and whose
+ * converted film the test lets go or takes away, each for itself. */
+async function twoConversions(page: Page) {
+  const gate = () => Promise.withResolvers<'film' | 'none'>()
+  const film = [gate(), gate()]
+  const asked: number[] = []
+  /** The files whose request for film the page gave up on. */
+  const leftBehind: number[] = []
+  const timings: { route: string; stages: Record<string, number> }[] = []
+  const at = (url: string) => Number(/converted-(\d)/u.exec(url)?.[1])
+  await isolateEpisodePosition(page)
+  const sourceDetails = ['a', 'b'].map((id, index) => ({
+    next: index + 1,
+    fileId: id.repeat(64),
+    resolution: 1080,
+    audio: ['en', 'pt-BR'],
+  }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { expectedFile } = route.request().postDataJSON() as {
+      expectedFile?: string
+    }
+    const file = sourceDetails[expectedFile?.startsWith('b') ? 1 : 0]!
+    asked.push(file.next - 1)
+    await route.fulfill({
+      json: {
+        ...file,
+        sources: [1, 2],
+        sourceDetails,
+        originalAudio: ['pt'],
+        linkId: 'link-' + file.next,
+        download: 'E2E' + file.next,
+        remux: true,
+        url: `http://localhost:${GOOGLE_PORT}/no-cors/audio-tracks/${file.next}.mkv`,
+      },
+    })
+  })
+  await page.route('**/api/tv/conversao', async (route) => {
+    const { download } = route.request().postDataJSON() as { download: string }
+    await route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/converted-${Number(download.at(-1)) - 1}/{audio}`,
+        duration: 40,
+        video: 'h264',
+        audio: [
+          { track: 'eng1', language: 'eng', codec: 'aac', channels: 1 },
+          { track: 'ger1', language: 'por', codec: 'aac', channels: 1 },
+        ],
+      },
+    })
+  })
+  await page.route(/\/converted-\d\//u, async (route) => {
+    const url = new URL(route.request().url())
+    if ((await film[at(url.href)]!.promise) === 'none')
+      return route.abort().catch(() => {})
+    const [, audio] = /converted-\d\/(\w+)/u.exec(url.pathname)!
+    url.pathname = `/converted/${audio}/none/aac/full.mp4`
+    // The page may have left meanwhile.
+    await route
+      .fulfill({ response: await route.fetch({ url: url.href }) })
+      .catch(() => {})
+  })
+  page.on('requestfailed', (request) => {
+    if (/converted-\d/u.test(request.url())) leftBehind.push(at(request.url()))
+  })
+  await page.route('**/api/tv/desfecho', (route) => {
+    const body = route.request().postDataJSON() as (typeof timings)[number]
+    if ('stages' in body) timings.push(body)
+    return route.fulfill({ status: 204 })
+  })
+  return { film, asked, leftBehind, timings }
+}
+
+test.describe('a conversion that says nothing for 2 s (#3242)', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('the next source is prepared behind the same game, and plays when it is ready first @layout', async ({
+    page,
+  }) => {
+    const { film, asked, leftBehind, timings } = await twoConversions(page)
+    await tapPlay(page)
+    const area = page.locator('[data-cut-area]')
+    await expect(area).toContainText('Conectando')
+    await startTheCut(page)
+    const gaps = await watchForGaps(page)
+    await hitTheCut(page)
+    const streak = area.getByText('Acertou! · Sequência 1 · Recorde 1')
+    await expect(streak).toBeVisible()
+    await expect.poll(() => asked).toEqual([0, 1])
+    await expect(page.locator('video')).toHaveCount(2)
+    await expect(streak).toBeVisible()
+    expect(await gaps()).toBe(0)
+
+    film[1]!.resolve('film')
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(area).toHaveCount(0)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    await expect(page.locator('video')).toHaveCount(1)
+    // The slow one stopped asking, and the play is timed once.
+    expect(leftBehind).toEqual([0])
+    await expect.poll(() => timings.length).toBe(1)
+    expect(timings[0]).toMatchObject({
+      route: 'debrid',
+      stages: {
+        firstFrame: expect.any(Number),
+        playerReady: expect.any(Number),
+      },
+    })
+    film[0]!.resolve('film')
+    expect(asked).toEqual([0, 1])
+  })
+
+  test('the first one keeps its place when its film comes first', async ({
+    page,
+  }) => {
+    const { film, asked, leftBehind } = await twoConversions(page)
+    await tapPlay(page)
+    await expect(page.locator('video')).toHaveCount(2)
+    film[0]!.resolve('film')
+    await expect(page.locator('video')).toHaveCount(1)
+    const video = page.getByLabel('Reprodução do filme')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    expect(leftBehind).toEqual([1])
+    expect(asked).toEqual([0, 1])
+  })
+
+  test('a conversion that fails does not play the link in English while the next one prepares', async ({
+    page,
+  }) => {
+    const { film, asked } = await twoConversions(page)
+    const links: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith('/audio-tracks/1.mkv'))
+        links.push(request.url())
+    })
+    await tapPlay(page)
+    await expect(page.locator('video')).toHaveCount(2)
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('data-audio-track', '2')
+    film[0]!.resolve('none')
+    // The page asks three times before it gives the converter up.
+    await expect(video).not.toHaveAttribute('data-audio-track', {
+      timeout: 10_000,
+    })
+    film[1]!.resolve('film')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    await expect(video).toHaveAttribute('data-audio-track', '2')
+    expect(links).toEqual([])
+    expect(asked).toEqual([0, 1])
+  })
+})
+
 /** The bar (#2043): the title in the middle, Voz, Legenda, Velocidade,
  * Opções and Tela cheia on the right, Detalhes up top. */
 async function expectBar(
