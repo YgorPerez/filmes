@@ -1,15 +1,12 @@
-import { Text } from 'react-native'
-import { ABOUT } from './about-words'
-import { Choice, label, primaryLabel } from './access'
-import { body } from './cinema'
-import { ListRow, PageTitle } from './page-parts'
+import { useEffect, useState } from 'react'
+import { receiveConnection } from './connection'
+import { NotOpened, WaysOut } from './not-opened'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 
-// The page that failed (#2723), app-only and with no path of its own: it
-// stands over the page she was on, in her shell when she is in it. Her
-// shelves that did not open, with Tentar novamente first, as
-// `error-screen.tsx` draws it.
+// The page that did not open (#2723, #3170), app-only and with no path of
+// its own: it stands over the page she was on, in her shell when she is in
+// it. One way out, or, with no connection, her Downloads until it returns.
 
 export default {
   title: 'Screens/Erro',
@@ -19,23 +16,21 @@ export default {
 
 const press = () => undefined
 
-function Erro({ television }: { television: boolean }) {
+function Erro({
+  television,
+  online = true,
+}: {
+  television: boolean
+  online?: boolean
+}) {
+  useState(() => receiveConnection(() => online))
+  // The next story finds the connection back.
+  useEffect(() => () => receiveConnection(() => true), [])
   return (
     <ScreenFrame television={television} tab="today">
-      <PageTitle alert>Não foi possível abrir as prateleiras</PageTitle>
-      <Text className={body}>
-        Tente de novo ou volte para escolher outro perfil.
-      </Text>
-      <Choice primary preferred onPress={press}>
-        <Text className={primaryLabel}>Tentar novamente</Text>
-      </Choice>
-      <Choice onPress={press}>
-        <Text className={label}>Voltar ao Início</Text>
-      </Choice>
-      <Choice onPress={press}>
-        <Text className={label}>Downloads</Text>
-      </Choice>
-      <ListRow title={ABOUT.title} onPress={press} />
+      <WaysOut value={{ home: press, downloads: press }}>
+        <NotOpened again={press} />
+      </WaysOut>
     </ScreenFrame>
   )
 }
@@ -43,3 +38,13 @@ function Erro({ television }: { television: boolean }) {
 export const Phone = { ...phone, render: () => <Erro television={false} /> }
 
 export const TV = { ...tv, render: () => <Erro television /> }
+
+export const PhoneOffline = {
+  ...phone,
+  render: () => <Erro television={false} online={false} />,
+}
+
+export const TVOffline = {
+  ...tv,
+  render: () => <Erro television online={false} />,
+}

@@ -25,6 +25,7 @@ class FinderDeviceModule : Module() {
         Constants { bridge.getConstants() }
         // The one that waits: React Native closes the app right after it.
         Function("crashed") { failure: String -> bridge.crashed(failure) }
+        Function("online") { bridge.online() }
         AsyncFunction("clearImport") { bridge.clearImport() }
         AsyncFunction("pickImport") { promise: ExpoPromise -> bridge.pickImport(promise.react()) }
         AsyncFunction("playSupplied") { link: String?, promise: ExpoPromise -> bridge.playSupplied(link, promise.react()) }

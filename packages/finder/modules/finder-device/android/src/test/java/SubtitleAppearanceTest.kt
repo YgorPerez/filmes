@@ -62,13 +62,15 @@ class SubtitleAppearanceTest {
 
     @Test fun theLinesSitLowAHigherOrAtTheTopAndClearTheBarsWhileTheyShow() {
         val bottom = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
-        assertEquals(CuePlacement(bottom, null), SubtitleAppearance().placement(controls = false))
-        assertEquals(CuePlacement(.3f, null), SubtitleAppearance().placement(controls = true))
-        assertEquals(CuePlacement(.22f, null), SubtitleAppearance(position = "higher").placement(false))
+        assertEquals(CuePlacement(bottom, null), SubtitleAppearance().placement())
+        val room = CaptionRoom(top = .14f, bottom = .22f, ceiling = null)
+        assertEquals(CuePlacement(.22f, null), SubtitleAppearance().placement(room))
+        assertEquals(CuePlacement(.38f, null), SubtitleAppearance(position = "38%").placement(room))
+        assertEquals(CuePlacement(.22f, null), SubtitleAppearance(position = "higher").placement())
         val top = SubtitleAppearance(position = "top")
-        assertEquals(.06f, top.placement(false).topLine)
-        assertEquals(.2f, top.placement(true).topLine)
-        val placed = top.placement(false).place(listOf(Cue.Builder().setText("Inverno").build()))
+        assertEquals(.06f, top.placement().topLine)
+        assertEquals(.14f, top.placement(room).topLine)
+        val placed = top.placement().place(listOf(Cue.Builder().setText("Inverno").build()))
         assertEquals(Cue.LINE_TYPE_FRACTION, placed.single().lineType)
         assertEquals(.06f, placed.single().line)
         assertEquals(Cue.ANCHOR_TYPE_START, placed.single().lineAnchor)
@@ -77,9 +79,9 @@ class SubtitleAppearanceTest {
     @Test fun heightChangesDialogueAndLeavesAPositionedSignAlone() {
         var look = SubtitleAppearance()
         appearanceRow(look, false, {}) { look = it }.lists.first().move!!.invoke(38)
-        assertEquals(.38f, look.placement(false).bottomFraction)
+        assertEquals(.38f, look.placement().bottomFraction)
         val sign = Cue.Builder().setText("Saída").setLine(.1f, Cue.LINE_TYPE_FRACTION).build()
-        assertEquals(sign, look.copy(position = "top").placement(false).place(listOf(sign)).single())
+        assertEquals(sign, look.copy(position = "top").placement().place(listOf(sign)).single())
     }
 
     @Test fun aparenciaDaLegendaOffersThePresetsThenPersonalizarWithEachOption() {
@@ -107,7 +109,7 @@ class SubtitleAppearanceTest {
         }) { playback }
         cues.onCues(androidx.media3.common.text.CueGroup(listOf(Cue.Builder().setText("Inverno").build()), 0))
         assertEquals(.06f, sent.last().single().line)
-        playback.controlsShown = true
+        playback.captionRoom = CaptionRoom(top = .2f, bottom = .3f, ceiling = null)
         cues.again()
         assertEquals(.2f, sent.last().single().line)
         cues.onCues(androidx.media3.common.text.CueGroup.EMPTY_TIME_ZERO)
@@ -123,7 +125,7 @@ class SubtitleAppearanceTest {
         val player = titleView(RuntimeEnvironment.getApplication(), playback)
         playback.style(player)
         val view = requireNotNull(player.subtitleView)
-        view.setCues(look.placement(false).place(listOf(cue)))
+        view.setCues(look.placement().place(listOf(cue)))
         val size = MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY)
         view.measure(size, size)
         view.layout(0, 0, 600, 600)
@@ -137,11 +139,11 @@ class SubtitleAppearanceTest {
         text.setSpan(android.text.style.ForegroundColorSpan(android.graphics.Color.RED), 0, 7, 33)
         val original = Cue.Builder().setText(text).setPosition(.5f).setLine(.98f, Cue.LINE_TYPE_FRACTION).build()
         val look = SubtitleAppearance(position = "23%", color = "cyan")
-        val moved = look.placement(false).place(listOf(original)).single()
+        val moved = look.placement().place(listOf(original)).single()
         assertEquals(Cue.DIMEN_UNSET, moved.line)
         assertTrue(moved.text !is android.text.Spanned)
         val sign = original.buildUpon().setPosition(.15f).build()
-        assertEquals(sign, look.placement(false).place(listOf(sign)).single())
+        assertEquals(sign, look.placement().place(listOf(sign)).single())
         val pixels = rendered(look, original)
         val ink = pixels.indices.filter { pixels[it] != 0 }
         assertTrue(ink.isNotEmpty())

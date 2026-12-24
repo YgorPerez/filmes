@@ -78,7 +78,7 @@ function Inicio({
   sessions?: Partial<HomeSessions>
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'recovery' | 'retry' | 'marks' | 'notice' | 'saved'
+  'dismissInvitation' | 'marks' | 'notice' | 'saved'
 >) {
   const [listed, list] = useState(false)
   const [answer] = useState(() => {
@@ -333,23 +333,14 @@ export const TVInvitation = {
   render: () => <Inicio television dismissInvitation={press} />,
 }
 
-export const PhoneFailed = {
+export const PhoneEmpty = {
   ...phone,
-  render: () => (
-    <Inicio
-      television={false}
-      shelf={NO_SHELF}
-      recovery="failed"
-      retry={press}
-    />
-  ),
+  render: () => <Inicio television={false} shelf={NO_SHELF} />,
 }
 
-export const TVFailed = {
+export const TVEmpty = {
   ...tv,
-  render: () => (
-    <Inicio television shelf={NO_SHELF} recovery="failed" retry={press} />
-  ),
+  render: () => <Inicio television shelf={NO_SHELF} />,
 }
 
 /** No picture of the title came: the Finder's F stands in it, never an
