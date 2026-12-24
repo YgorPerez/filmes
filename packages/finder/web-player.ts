@@ -48,7 +48,14 @@ import { extensionVersion, neutralLink, offersExtension } from './extension'
 import { linkCapabilities } from './native-containers'
 import { convertedPictures, DOLBY_VISION } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
-import { forgetLink, keepLink, keptLink, type KeptSource } from './kept-links'
+import {
+  forgetLink,
+  keepBetter,
+  keepLink,
+  mayMove,
+  resumeLink,
+  type KeptSource,
+} from './kept-links'
 import { browserTimers, Exhausted, raceSources } from './source-race'
 import {
   CHECKED_BESIDE,
@@ -2406,6 +2413,23 @@ function useSource(
     setSource(undefined)
     setAgain(true)
   }
+  /** The server knows a file that plays by itself here, and `shown` is not
+   * known to (#3317): it takes its place while nothing is on the screen, else
+   * it waits for the next resume. Gives whether it plays now. */
+  function moveTo(shown: Source, answer: Source, quality: number) {
+    if (shown.selfSufficient || !mayMove(previousPlay(props), answer.fileId))
+      return false
+    const better = engine.linked(answer)
+    if (!replaying.current || live()) {
+      keepBetter(browserStorage(), key, better)
+      return false
+    }
+    dropBeside()
+    replaying.current = false
+    show(better, quality)
+    shown.converted?.leave()
+    return true
+  }
   function replay(
     kept: KeptSource,
     quality: number,
@@ -2423,7 +2447,7 @@ function useSource(
       () => {
         if (current() && replaying.current && !live()) leaveReplay(shown)
       },
-      kept.download ? CONVERTED_WAIT_MS : LINK_WAIT_MS,
+      kept.download && !kept.selfSufficient ? CONVERTED_WAIT_MS : LINK_WAIT_MS,
     )
     function stop(error: unknown) {
       const reason =
@@ -2442,12 +2466,17 @@ function useSource(
     }
     async function confirm() {
       const device = readMaxQuality(browserStorage())
-      const answer = await engine.confirm(Math.min(device, quality || device), {
-        ...recovery,
-        skipped: () => undefined,
-        trace: trace.begin('start'),
-      })
+      const answer = await engine.confirm(
+        Math.min(device, quality || device),
+        fileId,
+        {
+          ...recovery,
+          skipped: () => undefined,
+          trace: trace.begin('start'),
+        },
+      )
       if (!current()) return
+      if (answer.selfSufficient && moveTo(shown, answer, quality)) return
       relist(shown, shown.sourceDetails ?? [], answer, fileId)
       setSource((now) => now && { ...now, ...around(answer, fileId) })
     }
@@ -2613,13 +2642,9 @@ function useSource(
     if (mediaFailed) recover('next_file')
     const kept =
       automatic && !from && !avoid && !source && !failure
-        ? keptLink(browserStorage(), key)
+        ? resumeLink(browserStorage(), key, previousPlay(props), engine.alone())
         : undefined
-    if (
-      kept?.fileId &&
-      kept.fileId === previousPlay(props).fileId &&
-      !blocked.current.has(kept.fileId)
-    )
+    if (kept?.fileId && !blocked.current.has(kept.fileId))
       return replay(kept, quality, version, recovery)
     setPending(true)
     setAgain(false)
@@ -3885,6 +3910,19 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       }
     }
   }
+  /** The answer's Real-Debrid link, with its converted version. */
+  function linked({
+    download,
+    ...link
+  }: Source & { remux?: boolean; download?: string }): Source & {
+    remux?: boolean
+  } {
+    return {
+      ...link,
+      converted: download ? conversion(props, download, link, note) : undefined,
+      ...(link.selfSufficient && { file: link.url, container: 'direct' }),
+    }
+  }
   async function candidate(
     from: number,
     quality: number,
@@ -3931,16 +3969,8 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
           cap,
           recovery,
         )
-      const { download, ...link } = chosen
-      const source = {
-        ...link,
-        converted: download
-          ? conversion(props, download, link, note)
-          : undefined,
-      }
-      return link.selfSufficient
-        ? { ...source, file: link.url, container: 'direct' }
-        : remuxed(source, recovery.signal)
+      const source = linked(chosen)
+      return source.selfSufficient ? source : remuxed(source, recovery.signal)
     } catch (error) {
       if (!(error instanceof TorrentOnly)) throw error
       const found = await engine.find()
@@ -4161,27 +4191,44 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     }
   }
   /** What the server says of the title while it plays from the kept link:
-   * the play's own request, and nothing of the answer is opened. */
-  async function confirm(cap: number, recovery: RecoveryOptions) {
+   * the play's own request. A file ranked ahead of `playing` that does not
+   * open leaves the question to the next one (#3317). */
+  async function confirm(
+    cap: number,
+    playing: string | undefined,
+    recovery: RecoveryOptions,
+  ) {
     const local = await engine.known()
     if (local) {
       torrentOnly.current = true
       motor.current = besideMotor(local)
     }
-    return request<Source>(
-      {
-        ...options(cap),
-        from: 0,
-        check: true,
-        ...(motor.current ?? {
-          browser: true,
-          independent: true,
-          webTorrents: browserTorrents() || undefined,
-          remux: remux || undefined,
-        }),
-      },
-      recovery,
-    )
+    const asked = {
+      ...options(cap),
+      from: 0,
+      check: true,
+      ...(motor.current ?? {
+        browser: true,
+        independent: true,
+        webTorrents: browserTorrents() || undefined,
+        remux: remux || undefined,
+      }),
+    }
+    while (true) {
+      try {
+        return await request<Source>(asked, recovery)
+      } catch (error) {
+        const step = error instanceof AdvanceSource ? error.step : undefined
+        if (
+          !step?.fileId ||
+          step.fileId === playing ||
+          recovery.failedFiles.includes(step.fileId)
+        )
+          throw error
+        recovery.failedFiles.push(step.fileId)
+        recovery.exclude(step.fileId, step.reason)
+      }
+    }
   }
   function external(from: number, cap: number, recovery: RecoveryOptions) {
     return request<Source>({ ...options(cap), from, browser: true }, recovery)
@@ -4191,6 +4238,11 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   return {
     /** This play asked beside the Motor (#2762). */
     hasMotor: () => motor.current !== undefined,
+    /** Nothing beside the page reads a link for it: neither the Motor nor
+     * the Extension (#3317). */
+    alone: () =>
+      !remux && !torrentOnly.current && extensionVersion() === undefined,
+    linked,
     resolve,
     refresh,
     external,
@@ -4370,6 +4422,7 @@ export function usePlayer(
   useEffect(() => dropHeldPlaces(browserStorage()), [])
   const shown = controls.source
   const fileId = shown?.fileId
+  const selfSufficient = shown?.selfSufficient
   // Once the source plays (its metadata in), the server's subtitles for it;
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
@@ -4532,7 +4585,13 @@ export function usePlayer(
       // The preferred file can be refused or fail to decode before playback.
       if (!successful.current)
         selection.current =
-          fileId && fileId === initialTracks.fileId ? { ...initialTracks } : {}
+          fileId && fileId === initialTracks.fileId
+            ? { ...initialTracks }
+            : // A resume that moved keeps her subtitle; its audio is already
+              // the one she asks for (#3317).
+              selfSufficient
+              ? { subtitles: initialTracks.subtitles }
+              : {}
       const detach = playbackTracks(video, profile, selection.current)
       // Until this element plays, its tracks must not replace the last working pair.
       const persist = () => {
@@ -4567,7 +4626,7 @@ export function usePlayer(
         detach()
       }
     },
-    [profile, save, key, fileId, initialTracks, reached],
+    [profile, save, key, fileId, selfSufficient, initialTracks, reached],
   )
   const original = shown?.originalAudio?.join()
   /** The file has her language and only another of its tracks plays here:

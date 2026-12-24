@@ -610,11 +610,11 @@ type Play = {
 }
 /** Bruno's browser on a Casa whose last file, and no other, is known to play
  * by itself in German (#3315). */
-async function knowsTheLast(fixture: Fixture) {
+async function knowsTheLast(fixture: Fixture, name?: string) {
   const site = await website(
     fixture,
-    ['a', { language: 'eng' }],
-    ['b', { language: 'eng' }],
+    ['a', { language: 'eng', name }],
+    ['b', { language: 'eng', name }],
     ['c', { language: 'ger' }],
   )
   expect(await found(await site.check())).toBe(idOf('c'))
@@ -663,6 +663,45 @@ test('the file she chose plays, whatever is known of another (#3315)', async () 
   expect(answer.selfSufficient).toBeUndefined()
 })
 
+test('a resumed title moves to the file known to play by itself, unless she picked the last one (#3317)', async () => {
+  // The last file has her language too, only not on its first track.
+  const { play } = await knowsTheLast(useFixture(), 'Filme 1080p German')
+  const last = { preferredFile: idOf('b') }
+  expect(await play(last)).toMatchObject({
+    fileId: idOf('c'),
+    selfSufficient: true,
+  })
+  const picked = await play({ ...last, pickedFile: true })
+  expect(picked.fileId).toBe(idOf('b'))
+  expect(picked.selfSufficient).toBeUndefined()
+  // The file it moved to does not open: back to the last one.
+  const failed = await play({ ...last, failedFiles: [idOf('c')] })
+  expect(failed.fileId).toBe(idOf('b'))
+})
+
+test('a last file that plays by itself stays, whatever other one does too (#3317)', async () => {
+  const site = await website(
+    useFixture(),
+    ['a', { language: 'ger' }],
+    ['b', { language: 'ger' }],
+  )
+  for (const failedFiles of [[], [idOf('a')]])
+    await found(await site.check({ failedFiles }))
+  await accountIs(site.rd)
+  const answer = await site.post('resolver', {
+    ...film,
+    ...browser,
+    sources: true,
+    failedFiles: [],
+    step: true,
+    preferredFile: idOf('b'),
+  })
+  expect(await answer.json()).toMatchObject({
+    fileId: idOf('b'),
+    selfSufficient: true,
+  })
+})
+
 test.each([
   ['the app or the TV', { browser: undefined, capabilities: undefined }],
   ['the Motor', { motor: true, remux: true }],
@@ -688,4 +727,7 @@ test.each([
   expect(answer.fileId).toBe(idOf('a'))
   expect(answer.selfSufficient).toBeUndefined()
   expect(answer.audio).not.toContain('de')
+  // A resumed title goes back to its last file (#3317).
+  const resumed = await play({ ...more, preferredFile: idOf('b') })
+  expect(resumed.fileId).toBe(idOf('b'))
 })

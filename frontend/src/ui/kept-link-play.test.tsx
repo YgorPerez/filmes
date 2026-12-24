@@ -25,6 +25,7 @@ let asked: Body[]
 
 beforeEach(() => {
   localStorage.clear()
+  delete document.documentElement.dataset.finderExtension
   asked = []
   saved = { position: 0, revisions: [1] }
   resolver = () => Response.json(answer('https://link.example/first'))
@@ -210,4 +211,151 @@ it('another audio preference, profile or an explicit choice searches', async () 
     expect(other.player().source).toBeUndefined()
     await other.leave()
   }
+})
+
+// The server knows a file that plays by itself here (#3317).
+const ALONE = 'c'.repeat(64)
+const alone = {
+  ...answer('https://link.example/alone'),
+  fileId: ALONE,
+  download: 'D3',
+  remaining: 1,
+  selfSufficient: true,
+}
+/** What the browser keeps of the title: its file, and the choices in it. */
+function lastPlay(changes: object = {}) {
+  const key = Object.keys(localStorage).find((k) =>
+    k.startsWith('finder:last:'),
+  )!
+  const kept = JSON.parse(localStorage.getItem(key)!) as {
+    fileId: string
+    picked?: boolean
+    subtitles?: string
+  }
+  const last = { ...kept, ...changes }
+  localStorage.setItem(key, JSON.stringify(last))
+  return last
+}
+/** The title resumed, with nothing on the screen until `respond`. */
+async function resumed() {
+  let respond!: (body: object) => Promise<void>
+  resolver = () =>
+    new Promise((resolve) => {
+      respond = (body) => act(async () => resolve(Response.json(body)))
+    })
+  const again = open()
+  await again.play()
+  return { ...again, respond: (body: object) => respond(body) }
+}
+
+it('before its first frame, a resume moves to the file that plays by itself, at the same minute and with her subtitle', async () => {
+  await watchedUntil(620)
+  lastPlay({ subtitles: 'es' })
+  const again = await resumed()
+  // Nothing waits for the server: the link she had opens meanwhile.
+  expect(again.player().source?.url).toBe('https://link.example/first')
+  await again.respond(alone)
+  expect(again.player().source).toMatchObject({
+    url: 'https://link.example/alone',
+    fileId: ALONE,
+    selfSufficient: true,
+    container: 'direct',
+  })
+  await again.show()
+  expect(again.video.currentTime).toBe(620)
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).toMatchObject({
+    audio: film.profile.preferredAudioLanguage,
+    preferredFile: FILE,
+  })
+  await again.leave()
+  expect(lastPlay()).toMatchObject({ fileId: ALONE, subtitles: 'es' })
+  // The next resume starts from it, with no word to the converter.
+  const next = await resumed()
+  expect(next.player().source).toMatchObject({
+    fileId: ALONE,
+    selfSufficient: true,
+  })
+})
+
+it('after the first frame nothing switches, and the next resume starts from the better file', async () => {
+  await watchedUntil(620)
+  const again = await resumed()
+  await again.show()
+  await again.respond(alone)
+  expect(again.player().source?.url).toBe('https://link.example/first')
+  again.video.currentTime = 700
+  await again.leave()
+  const next = await resumed()
+  expect(next.player().source?.url).toBe('https://link.example/alone')
+  await next.show()
+  expect(next.video.currentTime).toBe(700)
+})
+
+it('a better file that does not play gives way to the last one', async () => {
+  await watchedUntil(620)
+  const again = await resumed()
+  await again.respond(alone)
+  resolver = ({ expectedFile = FILE }) =>
+    expectedFile === FILE
+      ? Response.json(answer('https://link.example/second'))
+      : Response.json({ error: 'no_source' }, { status: 404 })
+  await act(() => again.player().play(1, true))
+  for (const { failedFiles } of asked.slice(1))
+    expect(failedFiles).toContain(ALONE)
+  expect(again.player().source?.url).toBe('https://link.example/second')
+  await again.show()
+  expect(again.video.currentTime).toBe(620)
+})
+
+it('a better file Real-Debrid refuses leaves the last one playing, with its list', async () => {
+  await watchedUntil(620)
+  resolver = ({ failedFiles }) =>
+    (failedFiles as string[]).includes(ALONE)
+      ? Response.json(answer('https://link.example/second'))
+      : Response.json({
+          advance: {
+            fileId: ALONE,
+            next: 1,
+            remaining: 1,
+            reason: 'file_restricted',
+          },
+        })
+  const again = open()
+  await again.play()
+  expect(again.player().source).toMatchObject({
+    url: 'https://link.example/first',
+    sources: [1, 2],
+  })
+})
+
+it('the file she picked stays, though it moves to its own link when that plays by itself', async () => {
+  await watchedUntil(620)
+  lastPlay({ picked: true })
+  const again = await resumed()
+  expect(asked[0]).toMatchObject({ preferredFile: FILE, pickedFile: true })
+  await again.respond(alone)
+  expect(again.player().source?.url).toBe('https://link.example/first')
+  await again.show()
+  await again.leave()
+  expect(lastPlay().picked).toBe(true)
+  const next = await resumed()
+  expect(next.player().source?.url).toBe('https://link.example/first')
+  await next.respond({ ...alone, fileId: FILE })
+  expect(next.player().source).toMatchObject({
+    fileId: FILE,
+    selfSufficient: true,
+  })
+})
+
+it('with the Extension, the last file starts as it did', async () => {
+  await watchedUntil(620)
+  const again = await resumed()
+  await again.show()
+  await again.respond(alone)
+  await again.leave()
+  document.documentElement.dataset.finderExtension = '1.0'
+  const next = await resumed()
+  expect(next.player().source?.url).toBe('https://link.example/first')
+  expect(next.player().source?.selfSufficient).toBeUndefined()
 })

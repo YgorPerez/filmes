@@ -6,7 +6,8 @@ import {
   listen,
   playFile,
 } from './embedded-audio-support'
-import { expect, loginAsBruno, test } from './support'
+import { GOOGLE_PORT } from './servers'
+import { expect, loginAsBruno, reactHydrated, test } from './support'
 
 // A Real-Debrid link the server knows to play by itself in this browser, in
 // the language asked for (#3315): the browser opens it at once.
@@ -108,4 +109,112 @@ test('a link that does not play gives way to the next source once', async ({
   await expectMoving(video)
   expect(seen.resolver).toHaveLength(2)
   expect(seen.resolver[1]!.failedFiles).toHaveLength(1)
+})
+
+/** Bruno's film, which he left at 5 s of a German file that plays only
+ * converted. From then on the server knows one that plays by itself, and its
+ * answers to a resume wait for `answer`. */
+async function leftConverted(page: Page, picked = false) {
+  await loginAsBruno(page)
+  const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+    language: 'de',
+    converted: ['en', 'de'],
+    remux: true,
+    position: 5000,
+  })
+  await expectMoving(video)
+  const seen = { resolver: [] as (Asked & Last)[], answers: 0 }
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const asked = route.request().postDataJSON() as Asked & Last
+    seen.resolver.push(asked)
+    await held
+    const original = (await (await route.fetch()).json()) as object
+    await route
+      .fulfill({
+        json: {
+          ...original,
+          url: `http://localhost:${GOOGLE_PORT}/${LINK}`,
+          fileId: 'c'.repeat(64),
+          selfSufficient: true,
+          download: 'E2EDOWNLOAD2',
+          audio: ['de'],
+          originalAudio: ['de'],
+          sourceDetails: undefined,
+        },
+      })
+      .catch(() => {})
+    seen.answers++
+  })
+  const resume = async () => {
+    await page.goto('/filme/tt9000101')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    if (picked)
+      await page.evaluate(() => {
+        for (const [key, value] of Object.entries(localStorage))
+          if (key.startsWith('finder:last:'))
+            localStorage.setItem(
+              key,
+              JSON.stringify({
+                ...(JSON.parse(value as string) as object),
+                picked: true,
+              }),
+            )
+      })
+    await start.click()
+    return page.getByLabel('Reprodução do filme')
+  }
+  return { seen, answer, resume }
+}
+type Last = { preferredFile?: string; pickedFile?: boolean }
+const ALONE = /audio-tracks-reversed\.mkv$/
+
+test.describe('resuming a title whose last file needed the converter (#3317)', () => {
+  test('before its first frame it moves to the file that plays by itself, at the saved minute, and starts from it the next time', async ({
+    page,
+  }) => {
+    const { seen, answer, resume } = await leftConverted(page)
+    // The converter says nothing, so the last file has no frame.
+    await page.route('**/converted/**', () => new Promise(() => {}))
+    const video = await resume()
+    await expect.poll(() => seen.resolver.length).toBe(1)
+    expect(seen.resolver[0]!.preferredFile).toMatch(/^[a-f0-9]{64}$/)
+    answer()
+    await expect(video).toHaveAttribute('src', ALONE)
+    await expectMoving(video)
+    expect(
+      await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+    ).toBeGreaterThanOrEqual(5)
+    const converter = asked(page)
+    await expect(await resume()).toHaveAttribute('src', ALONE)
+    await expectMoving(page.getByLabel('Reprodução do filme'))
+    expect(converter.converter).toBe(0)
+  })
+
+  test('after its first frame nothing switches; the next resume starts from the better file', async ({
+    page,
+  }) => {
+    const { seen, answer, resume } = await leftConverted(page)
+    const video = await resume()
+    await expectMoving(video)
+    answer()
+    await expect.poll(() => seen.answers).toBe(1)
+    await expectMoving(video)
+    await expect(video).not.toHaveAttribute('src', ALONE)
+    await expect(await resume()).toHaveAttribute('src', ALONE)
+  })
+
+  test('the file he picked by hand stays', async ({ page }) => {
+    const { seen, answer, resume } = await leftConverted(page, true)
+    answer()
+    const video = await resume()
+    await expect.poll(() => seen.answers).toBe(1)
+    expect(seen.resolver[0]!.pickedFile).toBe(true)
+    await expectMoving(video)
+    await expect(video).not.toHaveAttribute('src', ALONE)
+  })
 })
