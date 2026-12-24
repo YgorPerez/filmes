@@ -4,7 +4,7 @@ import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { resolvePerson, savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
-import type { TraktEdit } from '../people/trakt-edits.ts'
+import { editedRatingId, type TraktEdit } from '../people/trakt-edits.ts'
 import {
   engineError,
   type EngineError,
@@ -27,7 +27,7 @@ import {
 } from '../sources/Source.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { reloadPersonTrakt, traktPlays, type TraktPlay } from './trakt.ts'
+import { reloadPersonTrakt, traktFacts, type TraktPlay } from './trakt.ts'
 
 // Editing and deleting a watch her Trakt gave (#1745, map #1740). With her own Trakt connected and her consent, a Histórico
 // item from Trakt is hers to change, and the change goes to Trakt so its next read does not bring it back: a Nota to
@@ -101,9 +101,11 @@ const traktWatch = (person: Person, id: string) =>
     return { connection, item }
   })
 
-/** The watch's Trakt Fatos: its plays and its Nota. */
-const factsOf = (db: Connection, slug: string, item: HistoryItem) =>
+/** The watch's Trakt Fatos: its plays and its Nota, with the ids her Trakt has them under, which may be another release of
+ * the entry shown (#3377). */
+const factsOf = (db: Connection, person: Person, item: HistoryItem) =>
   Effect.gen(function* () {
+    const { slug } = person
     const ids = item.facts.filter((fact) => fact.startsWith('trakt:'))
     const marks = ids.map(() => '?').join(', ')
     const rows =
@@ -124,17 +126,38 @@ const factsOf = (db: Connection, slug: string, item: HistoryItem) =>
       slug,
       item.film,
     )
+    const trakt = yield* traktFacts(db, person)
+    // A Nota she gave here is under the film of its edit.
+    const edited = new Map(
+      (person.traktEdits ?? []).map((e) => [editedRatingId(slug, e), e.film]),
+    )
+    const factsOfKind = (kind: string) =>
+      rows.filter((r) => r['kind'] === kind).map((r) => text(r, 'fato_id'))
+    const plays = factsOfKind('play').flatMap(
+      (fact) => trakt.plays.get(fact) ?? [],
+    )
+    const ratings = factsOfKind('rating')
+    const rated = ratings.map(
+      (fact) => trakt.rated.get(fact) ?? edited.get(fact) ?? item.film,
+    )
+    const film = plays[0]?.film ?? rated[0] ?? item.film
     return {
       ids,
-      plays: rows
-        .filter((r) => r['kind'] === 'play')
-        .map((r) => text(r, 'fato_id')),
-      rated: rows.some((r) => r['kind'] === 'rating'),
+      plays,
+      rated: ratings.length > 0,
+      /** Where a new play goes. */
+      film,
+      /** Where the Nota goes. */
+      ratedFilms: rated.length > 0 ? [...new Set(rated)] : [film],
       allPlays: Number(others?.['n'] ?? 0),
     }
   })
 
 type Facts = Effect.Success<ReturnType<typeof factsOf>>
+
+/** The film the edit names: her Trakt's, the Nota's when it changes. */
+const editedFilm = (facts: Facts, nota: boolean) =>
+  (nota ? facts.ratedFilms[0] : undefined) ?? facts.film
 
 /** Saves the edit in her file and loads her Trakt Fatos again with it. */
 const keep = (
@@ -148,13 +171,8 @@ const keep = (
       ...person,
       traktEdits: [...(person.traktEdits ?? []), edit],
     }
-    return yield* (yield* DataStore).transaction({ author, message }, (db) =>
-      Effect.gen(function* () {
-        const plays = yield* traktPlays(db, person)
-        yield* savePerson(saved)
-        yield* reloadPersonTrakt(db, saved)
-        return plays
-      }),
+    yield* (yield* DataStore).transaction({ author, message }, (db) =>
+      Effect.andThen(savePerson(saved), reloadPersonTrakt(db, saved)),
     )
   })
 
@@ -175,9 +193,10 @@ interface Change {
 const postsOf = (
   item: HistoryItem,
   change: Change,
-  allPlays: number,
+  facts: Facts,
 ): ReadonlyArray<readonly [TraktSyncPath, TraktItems]> => {
-  const ids = { ids: { imdb: item.film } }
+  const idsOf = (films: readonly string[]) =>
+    films.map((imdb) => ({ ids: { imdb } }))
   const posts: Array<readonly [TraktSyncPath, TraktItems]> = []
   if (item.kind !== 'show') {
     const named = change.drop.flatMap(({ play }) =>
@@ -186,27 +205,34 @@ const postsOf = (
     if (named.length > 0)
       posts.push(['history/remove', { ids: named.map(Number) }])
     // No history id: the film itself, only when these are all its plays.
-    if (change.unnamed > 0 && change.drop.length === allPlays)
-      posts.push(['history/remove', { movies: [ids] }])
+    if (change.unnamed > 0 && change.drop.length === facts.allPlays) {
+      const unnamed = change.drop.filter(({ play }) => play === null)
+      const films = [...new Set(unnamed.map(({ film }) => film))]
+      posts.push(['history/remove', { movies: idsOf(films) }])
+    }
     if (change.add !== null)
       posts.push([
         'history',
-        { movies: [{ ...ids, watched_at: traktTimestamp(change.add) }] },
+        {
+          movies: idsOf([facts.film]).map((ids) => ({
+            ...ids,
+            watched_at: traktTimestamp(change.add!),
+          })),
+        },
       ])
   }
   const key = item.kind === 'show' ? 'shows' : 'movies'
-  if (change.rating === null) posts.push(['ratings/remove', { [key]: [ids] }])
+  const rated = idsOf(facts.ratedFilms)
+  if (change.rating === null) posts.push(['ratings/remove', { [key]: rated }])
   else if (change.rating !== undefined)
     posts.push([
       'ratings',
       {
-        [key]: [
-          {
-            ...ids,
-            rating: change.rating,
-            rated_at: traktTimestamp(change.rated),
-          },
-        ],
+        [key]: rated.map((ids) => ({
+          ...ids,
+          rating: change.rating,
+          rated_at: traktTimestamp(change.rated),
+        })),
       },
     ])
   return posts
@@ -218,10 +244,10 @@ const send = (
   person: Person,
   item: HistoryItem,
   change: Change,
-  allPlays: number,
+  facts: Facts,
 ) =>
   Effect.gen(function* () {
-    const posts = postsOf(item, change, allPlays)
+    const posts = postsOf(item, change, facts)
     let sent = posts.length > 0
     const warnings = yield* guardTraktSend(FAILED, (warnings) =>
       Effect.gen(function* () {
@@ -244,7 +270,7 @@ const send = (
           warnings.push(unknownToTrakt(yield* filmName(item.film)))
           sent = false
         }
-        if (change.unnamed > 0 && change.drop.length !== allPlays) {
+        if (change.unnamed > 0 && change.drop.length !== facts.allPlays) {
           warnings.push(UNNAMED)
           sent = false
         }
@@ -266,16 +292,10 @@ const resultOf = (
   ...(out.warnings.length > 0 && { warnings: [...new Set(out.warnings)] }),
 })
 
-const playsOf = (
-  facts: Facts,
-  plays: ReadonlyMap<string, TraktPlay>,
-): { drop: TraktPlay[]; unnamed: number } => {
-  const drop = facts.plays.flatMap((fact) => {
-    const play = plays.get(fact)
-    return play === undefined ? [] : [play]
-  })
-  return { drop, unnamed: drop.filter(({ play }) => play === null).length }
-}
+const playsOf = ({ plays }: Facts) => ({
+  drop: plays,
+  unnamed: plays.filter(({ play }) => play === null).length,
+})
 
 /** Changes the day or the Nota of a watch her Trakt gave, here and on Trakt. */
 export const traktWatchEdit = (
@@ -307,9 +327,7 @@ export const traktWatchEdit = (
         `a nota vai de 1 a 10, inteira: ${rating}`,
       )
     const { connection, item } = yield* traktWatch(person, input.id)
-    const facts = yield* (yield* Sqlite).read((db) =>
-      factsOf(db, person.slug, item),
-    )
+    const facts = yield* (yield* Sqlite).read((db) => factsOf(db, person, item))
     const day =
       input.watched !== undefined && input.watched !== item.day
         ? input.watched
@@ -323,11 +341,11 @@ export const traktWatchEdit = (
     if (day === undefined && nota === undefined)
       return { person: person.slug, id: input.id, sent: false }
     const rated = day ?? item.day ?? item.recorded
-    const plays = yield* keep(
+    yield* keep(
       person,
       {
         facts: facts.ids,
-        film: item.film,
+        film: editedFilm(facts, nota !== undefined),
         ...(day !== undefined && { day }),
         ...(nota !== undefined && { rating: nota }),
         ...(nota !== undefined && nota !== null && !facts.rated && { rated }),
@@ -336,8 +354,7 @@ export const traktWatchEdit = (
       input.author,
       `edit trakt watch ${person.slug}: ${item.film}`,
     )
-    const moved =
-      day === undefined ? { drop: [], unnamed: 0 } : playsOf(facts, plays)
+    const moved = day === undefined ? { drop: [], unnamed: 0 } : playsOf(facts)
     const out = yield* send(
       connection,
       person,
@@ -348,7 +365,7 @@ export const traktWatchEdit = (
         ...(nota !== undefined && { rating: nota }),
         rated,
       },
-      facts.allPlays,
+      facts,
     )
     return resultOf(person, input.id, out)
   })
@@ -365,12 +382,10 @@ export const traktWatchRemove = (
     const person = yield* resolvePerson(input.person)
     const { today } = yield* Run
     const { connection, item } = yield* traktWatch(person, input.id)
-    const facts = yield* (yield* Sqlite).read((db) =>
-      factsOf(db, person.slug, item),
-    )
-    const plays = yield* keep(
+    const facts = yield* (yield* Sqlite).read((db) => factsOf(db, person, item))
+    yield* keep(
       person,
-      { facts: facts.ids, film: item.film, removed: true, on: today },
+      { facts: facts.ids, film: facts.film, removed: true, on: today },
       input.author,
       `remove trakt watch ${person.slug}: ${item.film}`,
     )
@@ -379,14 +394,12 @@ export const traktWatchRemove = (
       person,
       item,
       {
-        ...(item.kind === 'show'
-          ? { drop: [], unnamed: 0 }
-          : playsOf(facts, plays)),
+        ...(item.kind === 'show' ? { drop: [], unnamed: 0 } : playsOf(facts)),
         add: null,
         ...(facts.rated && { rating: null }),
         rated: today,
       },
-      facts.allPlays,
+      facts,
     )
     return resultOf(person, input.id, out)
   })

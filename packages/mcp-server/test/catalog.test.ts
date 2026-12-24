@@ -1,6 +1,8 @@
+import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
 import { useFixture, ROOT } from '../../engine/test/fixture.ts'
+import { ORIGINAL, RELEASE, addReleases } from '../../engine/test/releases.ts'
 import { connect } from './connect.ts'
 import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
@@ -12,6 +14,21 @@ describe('browse catalog', () => {
     page.films.map((f) => f.id)
 
   describe('browse_catalog', () => {
+    test('a language goes by the name of a variant too (#3372)', async () => {
+      const fixture = useFixture()
+      const db = new DatabaseSync(fixture.database)
+      db.exec(`UPDATE idiomas_originais SET idioma_id = 'Q7976', rotulo = 'inglês americano'
+                WHERE filme_id = 'tt9000201'`)
+      db.close()
+      const c = await connect(fixture)
+      const whole = await c.ok('browse_catalog', { language: 'inglês' })
+      const variant = await c.ok('browse_catalog', {
+        language: 'Inglês Americano',
+      })
+      assert.ok(whole.total > 1)
+      assert.equal(variant.total, whole.total)
+    })
+
     test('sorts by IMDb rating above 25,000 votes unless minVotes replaces the floor', async () => {
       const c = await connect(useFixture(), 'bruno')
 
@@ -316,6 +333,36 @@ describe('search catalog', () => {
       assert.deepEqual(await ids('Lanterna do Vale'), ['tt9271301'])
       assert.deepEqual(await ids('Pequenos Espíritos'), ['tt9271302'])
       assert.deepEqual(await ids('Vila Serena'), [])
+    })
+
+    test('a work the IMDb lists twice is found once by either id, and a mark on one is on it (#3377)', async () => {
+      const c = await connect(addReleases(useFixture()), 'bruno')
+      for (const query of ['Vila Serena', ORIGINAL, RELEASE]) {
+        const { shows } = await c.ok('search_catalog', { query })
+        assert.deepEqual(
+          shows.map((t: { id: string }) => t.id),
+          [ORIGINAL],
+        )
+      }
+      const { id } = await c.ok('list_create', {
+        title: 'Séries',
+        films: [ORIGINAL, 'tt9000301'],
+      })
+      const list = await c.ok('list_add_film', {
+        list: id,
+        film: RELEASE,
+        note: 'a de 2021',
+      })
+      assert.deepEqual(
+        list.items.map((i: { film: string; note: string | null }) => [
+          i.film,
+          i.note,
+        ]),
+        [
+          [ORIGINAL, 'a de 2021'],
+          ['tt9000301', null],
+        ],
+      )
     })
 
     test('a query too short is the engine coded refusal; a bad limit, the schema', async () => {

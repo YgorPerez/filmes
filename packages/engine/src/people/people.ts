@@ -61,6 +61,7 @@ import {
   type SqliteError,
   Sqlite,
 } from '../sqlite/Sqlite.ts'
+import { keptIds, type OtherReleases } from '../catalog/shown-entry.ts'
 
 import {
   type Person,
@@ -302,7 +303,7 @@ export const insertWatchlist = (
     person.watchlist,
     (entry) =>
       db.run(
-        'INSERT OR IGNORE INTO watchlist (fato_id, pessoa, filme_id, data, fonte) VALUES (?, ?, ?, ?, ?)',
+        'INSERT OR IGNORE INTO watchlist (fato_id, pessoa, filme_id, data, fonte) VALUES (?, ?, shown_title(?), ?, ?)',
         watchlistId(person.slug, entry),
         person.slug,
         entry.film,
@@ -1306,6 +1307,11 @@ const readFavorites = (
     return text === null ? [] : yield* parseFavorites(favoritesPath(slug), text)
   })
 
+/** The entries shown of the films, each once. */
+const shownOnce = (db: Connection, films: ReadonlyArray<string>) => [
+  ...new Set(films.map(db.releases().shown)),
+]
+
 /** Her rows of `favorites`, as her file has them. */
 export const syncFavorites = (
   db: Connection,
@@ -1316,7 +1322,7 @@ export const syncFavorites = (
     yield* db.run('DELETE FROM favorites WHERE person = ?', slug)
     yield* db.runMany(
       'INSERT INTO favorites (person, position, film) VALUES (?, ?, ?)',
-      films.map((film, n) => [slug, n + 1, film]),
+      shownOnce(db, films).map((film, n) => [slug, n + 1, film]),
     )
   })
 
@@ -1342,28 +1348,39 @@ export const reloadFavorites: Effect.Effect<
 > = Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadFavorites))
 
 /** What a package's Favoritos (#928) add to hers: the films she lacks,
- * after hers, while there is room under `FAVORITES_MAX`. `file` is her new
+ * after hers, while there is room under `FAVORITES_MAX`. Two ids of a work (#3377) take one place. `file` is her new
  * `favorites/<slug>.json`, null when none is added, and `films` its list;
  * `kept` counts the ones she already had. */
-export const mergedFavorites = (slug: string, from: string, text: string) =>
+export const mergedFavorites = (
+  { shown }: OtherReleases,
+  slug: string,
+  from: string,
+  text: string,
+) =>
   Effect.gen(function* () {
     const incoming = yield* parseFavorites(favoritesPath(from), text)
     const own = yield* readFavorites(slug)
+    const hers = new Set(own.map(shown))
+    const works = new Set(hers)
     const films = [...own]
-    for (const film of incoming)
+    for (const film of incoming) {
       if (
-        films.length < FAVORITES_MAX &&
-        !films.includes(film) &&
-        /^tt\d+$/.test(film)
+        works.size >= FAVORITES_MAX ||
+        works.has(shown(film)) ||
+        !/^tt\d+$/.test(film)
       )
-        films.push(film)
+        continue
+      works.add(shown(film))
+      films.push(film)
+    }
     const added = films.length - own.length
     return {
       path: favoritesPath(slug),
       films,
       file: added > 0 ? `${JSON.stringify(films, null, 2)}\n` : null,
       added,
-      kept: incoming.filter((film) => own.includes(film)).length,
+      kept: [...new Set(incoming.map(shown))].filter((film) => hers.has(film))
+        .length,
     }
   })
 
@@ -1399,7 +1416,7 @@ export const favoritesOf = (
 ): Effect.Effect<FavoriteJson[], EngineError | SqliteError, DataStore> =>
   Effect.flatMap(readFavorites(slug), (films) =>
     Effect.map(
-      Effect.forEach(films, (film) => favoriteOf(db, film)),
+      Effect.forEach(shownOnce(db, films), (film) => favoriteOf(db, film)),
       (all) => all.filter((favorite) => favorite !== null),
     ),
   )
@@ -1413,10 +1430,8 @@ const refused = (message: string, tooMany = false) =>
     ),
   )
 
-/** Refuses more than `FAVORITES_MAX`, a film twice, or one not a tconst. */
+/** Refuses a film twice, or one not a tconst. */
 const checkFilms = (films: ReadonlyArray<string>) => {
-  if (films.length > FAVORITES_MAX)
-    return refused(`no máximo ${FAVORITES_MAX} Favoritos`, true)
   if (new Set(films).size !== films.length)
     return refused('o mesmo filme duas vezes nos Favoritos')
   const bad = films.find((film) => !/^tt\d+$/.test(film))
@@ -1450,14 +1465,22 @@ export const favoritesSet = (input: FavoritesSetInput) =>
               'missing_database',
               'os Favoritos precisam do banco para achar os filmes',
             )
-          const favorites = yield* favoritesJson(db, input.films)
-          yield* input.films.length === 0
+          const shown = shownOnce(db, input.films)
+          if (shown.length > FAVORITES_MAX)
+            return yield* refused(`no máximo ${FAVORITES_MAX} Favoritos`, true)
+          const favorites = yield* favoritesJson(db, shown)
+          const films = keptIds(
+            db.releases(),
+            yield* readFavorites(person.slug),
+            input.films,
+          )
+          yield* films.length === 0
             ? store.remove(favoritesPath(person.slug))
             : store.write(
                 favoritesPath(person.slug),
-                `${JSON.stringify(input.films, null, 2)}\n`,
+                `${JSON.stringify(films, null, 2)}\n`,
               )
-          yield* syncFavorites(db, person.slug, input.films)
+          yield* syncFavorites(db, person.slug, films)
           return { person: person.slug, favorites }
         }),
     )

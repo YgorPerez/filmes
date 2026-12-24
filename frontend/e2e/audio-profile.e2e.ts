@@ -1,4 +1,4 @@
-import type { Page, BrowserContext, TestInfo } from '@playwright/test'
+import type { Locator, Page, BrowserContext, TestInfo } from '@playwright/test'
 // Finder TV's per-Pessoa audio and subtitle preferences (#1811): edit in
 // Reprodução, save through the page, and read the same profile from engine.
 
@@ -67,12 +67,11 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     page.getByRole('heading', { level: 1, name: 'Reprodução' }),
   ).toBeVisible()
   await chooseLanguages(page)
-  await chooseAppearance(page)
+  await chooseAppearance(page, info)
   await expect(page.getByText('Preferências salvas.')).toBeVisible()
   await expect(
     page.getByRole('combobox', { name: 'Idioma de áudio preferido' }),
   ).toHaveValue('ja')
-  await expect(page.getByRole('combobox', { name: 'Fundo' })).toHaveValue('50')
   await snap(page, info, 'audio-profile')
 
   const profile: PlaybackProfile = {
@@ -173,8 +172,11 @@ async function chooseLanguages(page: Page) {
 
 /** Aparência da legenda (#2045): a preset, then Personalizar, each step
  * drawn at once on the preview. */
-async function chooseAppearance(page: Page) {
-  const preview = page.getByRole('img', { name: /^Prévia da legenda/ })
+async function chooseAppearance(page: Page, info: TestInfo) {
+  const preview = page
+    .getByRole('region', { name: 'Aparência da legenda' })
+    .getByRole('img', { name: /^Prévia da legenda/ })
+    .first()
   const cue = preview.locator('[data-cue]')
   await expect(preview).toHaveAccessibleName('Prévia da legenda: Padrão')
   // Transparent, however the browser writes `color-mix` at 0%.
@@ -187,11 +189,14 @@ async function chooseAppearance(page: Page) {
   const medium = await cue.evaluate((e) =>
     parseFloat(getComputedStyle(e).fontSize),
   )
-  await page.getByText('Personalizar', { exact: true }).click()
-  await page
-    .getByRole('combobox', { name: 'Tamanho', exact: true })
-    .selectOption('large')
-  await page.getByRole('combobox', { name: 'Fundo' }).selectOption('50')
+  await page.getByRole('button', { name: 'Personalizar' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Personalizar legenda' })
+  await checkCustomize(sheet, info)
+  // Esc, as the phone's Back, closes the sheet alone and keeps the choices.
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(page).toHaveURL(/\/reproducao$/u)
+  await expect(page.getByRole('button', { name: 'Personalizar' })).toBeFocused()
   await expect(preview).toHaveAccessibleName('Prévia da legenda: Personalizada')
   // Black at half opacity, however the browser writes `color-mix`.
   await expect(cue).toHaveCSS(
@@ -201,6 +206,30 @@ async function chooseAppearance(page: Page) {
   expect(
     await cue.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)),
   ).toBeCloseTo(medium * 1.25, 0)
+}
+
+/** In the sheet (#3369): "Voltar ao Padrão" undoes the choices before it,
+ * and the arrows of the keyboard choose as a tap does. */
+async function checkCustomize(sheet: Locator, info: TestInfo) {
+  const line = sheet.locator('[data-cue]')
+  await sheet.getByRole('radio', { name: 'Verde' }).check()
+  await expect(line).toHaveCSS('color', 'rgb(139, 195, 74)')
+  await sheet.getByRole('button', { name: 'Voltar ao Padrão' }).click()
+  await expect(line).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await sheet.getByRole('radio', { name: 'Amarela' }).check()
+  await sheet.getByRole('radio', { name: 'Sombra' }).check()
+  await sheet.getByRole('radio', { name: 'Média' }).focus()
+  await sheet.page().keyboard.press('ArrowRight')
+  await expect(
+    sheet.getByRole('radio', { name: 'Grande', exact: true }),
+  ).toBeChecked()
+  await sheet.getByRole('radio', { name: '50%' }).check()
+  const page = sheet.page()
+  await snap(page, info, 'subtitle-customize', sheet)
+  const desktop = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await snap(page, info, 'subtitle-customize-phone', sheet)
+  await page.setViewportSize(desktop)
 }
 
 test('a keeper protects a profile and switching viewers locks it again', async ({

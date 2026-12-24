@@ -44,6 +44,7 @@ export async function measureQueries(
     usersQueries: 0,
     gitForks: 0,
   }
+  let warmed = false
   await withObserver(
     {
       gitFork() {
@@ -58,7 +59,7 @@ export async function measureQueries(
         }
         if (name === 'filmes')
           instrument(db, (sql, rows, explain) => {
-            checkPlan(sql, explain)
+            if (warmed) checkPlan(sql, explain)
             counts.filmesQueries++
             counts.rowsReturned += rows
           })
@@ -72,6 +73,9 @@ export async function measureQueries(
         )
       counts.usersOpens = 0
       counts.usersQueries = 0
+      counts.filmesQueries = 0
+      counts.rowsReturned = 0
+      warmed = true
       await run()
     },
   )

@@ -1,0 +1,391 @@
+# Os valores dos filtros País e Idioma original (#3372), conferidos à mão no
+# Catálogo de 2026-12-07. As chaves são itens do Wikidata.
+#
+# `joined` junta num valor só os dialetos, os nomes antigos e os itens
+# repetidos de um idioma ou país: escolher um acha os títulos de todos, e um
+# link antigo para qualquer um deles vale pelo conjunto. Só entra o que quem vê
+# o filme chamaria pelo mesmo nome. Dois idiomas vivos que as pessoas separam
+# ficam separados: galego e português, sérvio e croata, persa e dari, mandarim
+# e cantonês, catalão e valenciano, alemão e suíço-alemão. Um item fica num
+# conjunto só. `label` troca o nome do Wikidata, e `code` é o ISO 639-1.
+#
+# `names` dá o nome em português do item que o Wikidata só tem em inglês, ou
+# diz de outro jeito. `left_out` são os itens que não são idioma nem país: o
+# filtro não os oferece, mas um link antigo para eles ainda vale.
+
+[languages]
+left_out = [
+  "Q252", "Q96", "Q27",              # Indonésia, México, Irlanda
+  "Q98526239", "Q5094939",           # um tipo de série, um filme
+  "Q21175575", "Q258131",            # ViuTV, Rai 1
+  "Q226730", "Q20923490", "Q22282939", # filme mudo, múltiplas línguas, sem conteúdo linguístico
+  "Q1828555",                        # a escrita árabe
+  "Q33215", "Q1078597",              # língua artificial, língua artística
+  "Q7125802",                        # "Pakistani"
+  "Q13049783", "Q10288619",          # itens sem nome
+]
+
+[languages.names]
+Q3436689 = "língua de sinais brasileira (Libras)"
+Q14759 = "língua de sinais americana"
+Q33302 = "língua de sinais francesa"
+Q33000 = "língua de sinais britânica"
+Q33282 = "língua de sinais alemã"
+Q3073428 = "língua de sinais coreana"
+Q3915472 = "língua de sinais portuguesa"
+Q13210 = "língua de sinais russa"
+Q3551357 = "língua de sinais filipina"
+Q10322106 = "língua de sinais ucraniana"
+Q1781613 = "língua de sinais norueguesa"
+Q34228 = "língua de sinais"
+Q33947 = "sami setentrional"
+Q13271 = "sami de Skolt"
+Q124282395 = "pidgin inglês"
+Q7984262 = "pidgin da África Ocidental"
+Q35541 = "pidgin camaronês"
+Q680517 = "alemão walser"
+Q56595 = "judeu-marroquino"
+Q56599 = "judeu-iraquiano"
+Q3657773 = "prototurco"
+Q20090009 = "tarahumara"
+Q7570345 = "mixteco de Puebla"
+Q13220 = "xiang"
+Q3706594 = "fiumano"
+Q32389 = "dari zoroastriano"
+Q12952776 = "malaio de Macáçar"
+Q617315 = "calabrês"
+Q7232597 = "ternatenho"
+Q14549 = "scots"
+Q33673 = "canarês"
+Q9610 = "bengali"
+Q33289 = "crioulo"
+
+# inglês: americano, britânico, australiano, canadense, escocês (o sotaque, não
+# o scots), da Irlanda, sul-africano, neozelandês, indiano, filipino, dos
+# Apalaches, do País de Gales, aborígene australiano e o moderno inicial
+[[languages.joined]]
+id = "Q1860"
+code = "en"
+with = ["Q7976", "Q7979", "Q44679", "Q44676", "Q1553250", "Q665624", "Q1156228", "Q44661", "Q1348800", "Q1413694", "Q3802476", "Q2363292", "Q783347", "Q1472196"]
+
+# francês: quebequense, canadense, belga
+[[languages.joined]]
+id = "Q150"
+code = "fr"
+with = ["Q979914", "Q1450506", "Q815549"]
+
+# espanhol: mexicano, latino-americano, chileno, da Espanha, castelhano
+# setentrional, argentino, rio-pratense, da América do Sul, filipino,
+# dominicano, colombiano
+[[languages.joined]]
+id = "Q1321"
+code = "es"
+with = ["Q616620", "Q56649449", "Q857295", "Q7162990", "Q2631909", "Q85146618", "Q509780", "Q7573411", "Q1006465", "Q1238032", "Q1115875"]
+
+# português: brasileiro, europeu, cearense
+[[languages.joined]]
+id = "Q5146"
+code = "pt"
+with = ["Q750553", "Q922399", "Q10265997"]
+
+# alemão: austríaco, vienense, padrão (Hochdeutsch), alto-alemão, do Palatinado
+[[languages.joined]]
+id = "Q188"
+code = "de"
+with = ["Q306626", "Q56474", "Q279350", "Q52040", "Q22859"]
+
+# suíço-alemão: de Berna, dos Grisões
+[[languages.joined]]
+id = "Q387066"
+with = ["Q8077088", "Q1020828"]
+
+# italiano: romanesco
+[[languages.joined]]
+id = "Q652"
+code = "it"
+with = ["Q1231625"]
+
+# napolitano: o segundo item do mesmo dialeto
+[[languages.joined]]
+id = "Q33845"
+with = ["Q56260538"]
+
+# neerlandês: flamengo, da Bélgica (dois itens), flamengo ocidental, brabantino
+[[languages.joined]]
+id = "Q7411"
+label = "holandês"
+code = "nl"
+with = ["Q34147", "Q1404296", "Q1691819", "Q100103", "Q56488"]
+
+# russo: de Odessa
+[[languages.joined]]
+id = "Q7737"
+code = "ru"
+with = ["Q4400869"]
+
+# grego: moderno (o antigo fica à parte)
+[[languages.joined]]
+id = "Q9129"
+code = "el"
+with = ["Q36510"]
+
+# romeno: moldávio
+[[languages.joined]]
+id = "Q7913"
+code = "ro"
+with = ["Q36392"]
+
+# norueguês: bokmål
+[[languages.joined]]
+id = "Q9043"
+code = "no"
+with = ["Q25167"]
+
+# basco: alavês
+[[languages.joined]]
+id = "Q8752"
+code = "eu"
+with = ["Q3396215"]
+
+# hebraico: moderno
+[[languages.joined]]
+id = "Q9288"
+code = "he"
+with = ["Q8141"]
+
+# árabe: egípcio, marroquino, tunisino, argelino, libanês, sírio, hassani,
+# kuwaitiano, chadiano, iraquiano, palestino, najdi, saudita, clássico
+[[languages.joined]]
+id = "Q13955"
+code = "ar"
+with = ["Q29919", "Q56426", "Q56240", "Q56499", "Q1516642", "Q2143071", "Q56231", "Q6448936", "Q56497", "Q56232", "Q56948", "Q56574", "Q1034036", "Q1654327"]
+
+# persa: iraniano (o dari e o tadjique ficam à parte)
+[[languages.joined]]
+id = "Q9168"
+label = "persa (farsi)"
+code = "fa"
+with = ["Q3513637"]
+
+# curdo: curmânji
+[[languages.joined]]
+id = "Q36368"
+code = "ku"
+with = ["Q36163"]
+
+# hindi: khariboli
+[[languages.joined]]
+id = "Q1568"
+code = "hi"
+with = ["Q3361977"]
+
+# mandarim: padrão, chinês sem dizer qual, putonghua, taiwanês, de Singapura,
+# de Sichuan, do Sudoeste, do Nordeste, das Planícies Centrais, huayu, de
+# Nanquim, de Shandong, de Wuhan, chinês escrito simplificado e tradicional
+[[languages.joined]]
+id = "Q9192"
+label = "chinês (mandarim)"
+code = "zh"
+with = ["Q727694", "Q7850", "Q24841726", "Q262828", "Q1048980", "Q2278732", "Q2609239", "Q1064504", "Q3048775", "Q107100968", "Q2681098", "Q3285432", "Q11124731", "Q13414913", "Q178528"]
+
+# cantonês: yue, de Hong Kong
+[[languages.joined]]
+id = "Q9186"
+with = ["Q7033959", "Q5894342"]
+
+# taiwanês: min nan, hokkien, de Singapura, de Penang
+[[languages.joined]]
+id = "Q36778"
+label = "taiwanês (hokkien)"
+with = ["Q36495", "Q1624231", "Q3846528", "Q11120689"]
+
+# hakka: de Taiwan, de Hailu
+[[languages.joined]]
+id = "Q33375"
+with = ["Q2391532", "Q17038519"]
+
+# wu: xangainês
+[[languages.joined]]
+id = "Q34290"
+label = "xangainês (wu)"
+with = ["Q36718"]
+
+# filipino: tagalo
+[[languages.joined]]
+id = "Q34057"
+label = "filipino (tagalo)"
+code = "tl"
+with = ["Q33298"]
+
+# malaio: da Malásia
+[[languages.joined]]
+id = "Q9237"
+code = "ms"
+with = ["Q15065"]
+
+# quíchua: do Sul, de Ayacucho
+[[languages.joined]]
+id = "Q5218"
+code = "qu"
+with = ["Q36806", "Q35145"]
+
+# inuktitut: do Leste do Canadá
+[[languages.joined]]
+id = "Q29921"
+code = "iu"
+with = ["Q4126517"]
+
+# haida: do Norte, do Sul
+[[languages.joined]]
+id = "Q33303"
+with = ["Q20054484", "Q12953543"]
+
+[countries]
+left_out = [
+  "Q12585", "Q46",   # América Latina, Europa
+  "Q383434", "Q8652", # Sudbury, Miami
+  "Q1428",           # a Geórgia dos Estados Unidos
+  "Q1860",           # inglês
+]
+
+[countries.names]
+Q36704 = "Iugoslávia"
+Q55 = "Países Baixos (Holanda)"
+Q219060 = "Palestina"
+Q836 = "Mianmar"
+Q148 = "China"
+Q27 = "Irlanda"
+Q37024 = "Sérvia e Montenegro"
+
+# Alemanha: do Império ao nazismo. A Ocidental e a Oriental ficam à parte.
+[[countries.joined]]
+id = "Q183"
+with = ["Q43287", "Q1206012", "Q41304", "Q7318"]
+
+# Itália: o Reino
+[[countries.joined]]
+id = "Q38"
+with = ["Q172579"]
+
+# Rússia: o Império, a República de 1917 e a soviética russa. A União Soviética fica à parte.
+[[countries.joined]]
+id = "Q159"
+with = ["Q34266", "Q139319", "Q2305208", "Q2184"]
+
+# China: a República de 1912 a 1949, e dois itens repetidos
+[[countries.joined]]
+id = "Q148"
+with = ["Q13426199", "Q19188", "Q29520"]
+
+# Hong Kong: britânico
+[[countries.joined]]
+id = "Q8646"
+with = ["Q1054923"]
+
+# Índia: o Raj britânico
+[[countries.joined]]
+id = "Q668"
+with = ["Q129286"]
+
+# Japão: o Império
+[[countries.joined]]
+id = "Q17"
+with = ["Q188712"]
+
+# Irlanda: a ilha
+[[countries.joined]]
+id = "Q27"
+with = ["Q22890"]
+
+# Países Baixos: o Reino
+[[countries.joined]]
+id = "Q55"
+with = ["Q29999"]
+
+# Dinamarca: o Reino
+[[countries.joined]]
+id = "Q35"
+with = ["Q756617"]
+
+# Suíça: um item repetido
+[[countries.joined]]
+id = "Q39"
+with = ["Q80282"]
+
+# Chipre: a ilha
+[[countries.joined]]
+id = "Q229"
+with = ["Q644636"]
+
+# Palestina: o Estado, a região, os territórios
+[[countries.joined]]
+id = "Q219060"
+with = ["Q23792", "Q407199"]
+
+# Egito: o Reino
+[[countries.joined]]
+id = "Q79"
+with = ["Q124943"]
+
+# Polônia: a Segunda República e a República Popular
+[[countries.joined]]
+id = "Q36"
+with = ["Q207272", "Q211274"]
+
+# Romênia: a República Popular e a Socialista
+[[countries.joined]]
+id = "Q218"
+with = ["Q2685298", "Q842794"]
+
+# Bulgária: a República Popular
+[[countries.joined]]
+id = "Q219"
+with = ["Q121932"]
+
+# Tchecoslováquia: a Primeira República e a Socialista
+[[countries.joined]]
+id = "Q33946"
+with = ["Q140359", "Q853348"]
+
+# Iugoslávia: a Socialista e a República Federal
+[[countries.joined]]
+id = "Q36704"
+with = ["Q83286", "Q838261"]
+
+# Sérvia: o Reino, a ocupação alemã
+[[countries.joined]]
+id = "Q403"
+with = ["Q241748", "Q10726489"]
+
+# As repúblicas de antes da independência: Croácia, Eslovênia, Macedônia do
+# Norte, Azerbaijão
+[[countries.joined]]
+id = "Q224"
+with = ["Q209062"]
+
+[[countries.joined]]
+id = "Q215"
+with = ["Q211092"]
+
+[[countries.joined]]
+id = "Q221"
+with = ["Q240592"]
+
+[[countries.joined]]
+id = "Q227"
+with = ["Q131337"]
+
+# Vietnã: do Norte
+[[countries.joined]]
+id = "Q881"
+with = ["Q172640"]
+
+# Coreia de antes da divisão: a República Popular de 1945
+[[countries.joined]]
+id = "Q18097"
+with = ["Q484370"]
+
+# Curdistão: iraquiano, sírio
+[[countries.joined]]
+id = "Q41470"
+with = ["Q66711956", "Q619829"]

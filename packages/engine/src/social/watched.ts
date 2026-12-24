@@ -143,7 +143,7 @@ const openSessions = (db: Connection, people: string) =>
 const filmRow = (db: Connection, film: string) =>
   db.get(
     `SELECT f.id AS film, ${displayTitleSql('f')} AS title, f.ano AS year, ${titleKindSql('f')}
-       FROM filmes f WHERE f.id = ?`,
+       FROM filmes f WHERE f.id = shown_title(?)`,
     film,
   )
 

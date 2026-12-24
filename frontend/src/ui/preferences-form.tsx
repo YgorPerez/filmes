@@ -92,9 +92,19 @@ export function PreferencesForm({
   person: string
   avatar?: boolean
   label: string
-  children: (changed: () => void) => ReactNode
+  /** `failure`: the last save failed, and the way to try again, for a sheet
+   * that covers the form's own. */
+  children: (changed: () => void, failure: ReactNode) => ReactNode
 }) {
   const { form, changed, status } = usePreferenceSave(avatar)
+  const failure = status === 'failed' && (
+    <div role="alert" className="flex flex-wrap items-center gap-2">
+      Não foi possível salvar. Confira a conexão.
+      <Button type="button" onClick={changed}>
+        Tentar novamente
+      </Button>
+    </div>
+  )
   return (
     <form
       ref={form}
@@ -104,17 +114,10 @@ export function PreferencesForm({
       onChange={changed}
     >
       <input type="hidden" name="pessoa" value={person} />
-      {children(changed)}
+      {children(changed, failure)}
       {status && (
         <div className="sticky bottom-4 z-10 rounded-lg border border-line bg-raised p-4">
-          {status === 'failed' ? (
-            <div role="alert" className="flex flex-wrap items-center gap-2">
-              Não foi possível salvar. Confira a conexão.
-              <Button type="button" onClick={changed}>
-                Tentar novamente
-              </Button>
-            </div>
-          ) : (
+          {failure || (
             <p role="status">
               {status === 'saving'
                 ? 'Salvando…'

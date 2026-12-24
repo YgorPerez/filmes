@@ -944,8 +944,8 @@ export const attendeeOptions = Effect.gen(function* () {
  * sees everything already does. */
 export const seeAttendeeOptions: Effect.Effect<
   void,
-  EngineError,
-  DataStore | Environment
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
 > = Effect.gen(function* () {
   const access = yield* AccountAccess
   if (access === null || access.self === '') return

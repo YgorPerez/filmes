@@ -1,10 +1,12 @@
 import { num, text, numOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
+import { originNames, readOrigins } from './origins.ts'
 import {
   type Row,
   Sqlite,
   type Connection,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
+import { isShownSql } from './shown-entry.ts'
 import {
   searchKey,
   rankOf,
@@ -172,7 +174,7 @@ SELECT s.id AS saga, s.rotulo AS rotulo, f.id, f.votos,
   FROM entidades s
   JOIN arestas a ON a.entidade_id = s.id AND a.predicado = 'serie'
   JOIN filmes f ON f.id = a.filme_id
- WHERE s.id IN (SELECT item FROM series_de_filmes)
+ WHERE s.id IN (SELECT item FROM series_de_filmes) AND ${isShownSql('f.id')}
  GROUP BY s.id, f.id
  ORDER BY s.id, f.votos DESC, f.id`
 
@@ -331,7 +333,7 @@ SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano,
   FROM arestas a
   JOIN filmes f ON f.id = a.filme_id
   LEFT JOIN estreias r ON r.filme_id = f.id
- WHERE a.entidade_id = ?1 AND a.predicado = 'serie'
+ WHERE a.entidade_id = ?1 AND a.predicado = 'serie' AND ${isShownSql('f.id')}
  GROUP BY f.id
  ORDER BY coalesce(r.data, CAST(f.ano AS TEXT)) IS NULL,
           coalesce(r.data, CAST(f.ano AS TEXT)), f.id`
@@ -434,7 +436,8 @@ const credits = (db: Connection, predicate: string) =>
       db.all(
         `SELECT e.id, e.rotulo, count(DISTINCT a.filme_id) AS films
          FROM arestas a JOIN entidades e ON e.id = a.entidade_id
-         WHERE a.predicado = ? GROUP BY a.entidade_id`,
+         WHERE a.predicado = ? AND ${isShownSql('a.filme_id')}
+         GROUP BY a.entidade_id`,
         predicate,
       ),
       (rows) =>
@@ -605,6 +608,7 @@ const awardClause = (
 const topRatedClause = (weights: Weights): BrowseShelvesClause => ({
   sql: `f.id IN (SELECT id FROM filmes
      WHERE kind = 'film' AND votos >= ? AND nota_imdb IS NOT NULL
+       AND ${isShownSql('id')}
      ORDER BY nota_imdb DESC, votos DESC, id LIMIT ?)`,
   params: [weights.stats.top_rated_min_votes, weights.stats.top_rated_size],
 })
@@ -664,7 +668,8 @@ export const shelfClauses = (
 const countFilms = (db: Connection, clause: BrowseShelvesClause) =>
   Effect.map(
     db.get(
-      `SELECT count(*) AS n FROM filmes f WHERE ${clause.sql}`,
+      `SELECT count(*) AS n FROM filmes f
+       WHERE ${isShownSql('f.id')} AND ${clause.sql}`,
       ...clause.params,
     ),
     (row) => (row === undefined ? 0 : num(row, 'n')),
@@ -1248,17 +1253,17 @@ const fieldClause = (
         return unionOf(tagMembership(tags, weights))
       }
       case 'countries':
+      case 'languages': {
+        // One id of a joined language or country stands for all of it.
+        const { idsOf } = yield* readOrigins(field)
         return listClause(
           (m) =>
-            `f.id IN (SELECT film_id FROM main_countries WHERE country_id IN (${m}))`,
-          values,
+            field === 'countries'
+              ? `f.id IN (SELECT film_id FROM main_countries WHERE country_id IN (${m}))`
+              : `f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id IN (${m}))`,
+          [...new Set(values.flatMap((id) => idsOf(String(id))))],
         )
-      case 'languages':
-        return listClause(
-          (m) =>
-            `f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id IN (${m}))`,
-          values,
-        )
+      }
       case 'awards': {
         const { awards } = yield* readShelves
         const wrong = values.find((award) => !(String(award) in awards))
@@ -1469,6 +1474,12 @@ export const listFilterNames = (
         JSON.stringify(languages),
       ))
         names[text(row, 'idioma_id')] ??= text(row, 'rotulo')
+    for (const field of ['countries', 'languages'] as const) {
+      const ids = all(field).map(String)
+      if (ids.length > 0)
+        for (const [id, name] of yield* originNames(db, field, ids))
+          names[id] = name
+    }
     if (all('awards').length > 0 || all('curatedLists').length > 0) {
       const { awards, lists } = yield* readShelves
       for (const id of all('awards').map(String))

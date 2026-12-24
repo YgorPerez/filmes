@@ -4,6 +4,7 @@ import {
   SUBTITLE_PRESETS,
   presetOf,
   subtitleHeight,
+  withChoice,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
 import { Choices, type PanelGroup } from './finder-player-panel'
@@ -45,11 +46,7 @@ function fieldGroups(
     value: String(appearance[field]),
     choices: options.map(([value, text]) => ({ value, label: text })),
     empty: '',
-    choose: (value) =>
-      change({
-        ...appearance,
-        [field]: field === 'subtitleBackground' ? Number(value) : value,
-      }),
+    choose: (value) => change(withChoice(appearance, field, value)),
   }))
 }
 

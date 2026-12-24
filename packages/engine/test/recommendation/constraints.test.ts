@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import * as names from '../python-names.ts'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -1189,6 +1190,19 @@ describe('local', () => {
         ),
       )
       expect(rows.map(([id]) => id)).toContain(line?.factId)
+    })
+
+    test('a dialect counts for its language (#3372)', async () => {
+      const fixture = useFixture()
+      const db = new DatabaseSync(fixture.database)
+      db.exec(`UPDATE idiomas_originais SET idioma_id = 'Q750553', codigo = NULL, rotulo = 'português brasileiro'
+                WHERE idioma_id = 'Q5146'`)
+      db.close()
+      const ids = (out: Awaited<ReturnType<typeof all>>) =>
+        out.films.map((each) => each.id).sort()
+      const joined = ids(await all(fixture, { language: 'pt' }))
+      expect(joined.length).toBeGreaterThan(0)
+      expect(joined).toEqual(ids(portuguese()))
     })
 
     test('a blank language is invalid usage', async () => {

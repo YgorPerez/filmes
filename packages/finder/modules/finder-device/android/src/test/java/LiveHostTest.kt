@@ -41,6 +41,8 @@ class LiveHostTest {
     private val told = mutableListOf<JSONObject>()
     private var now = 0L
     private lateinit var host: LiveHost
+    /** What the site answers to this TV's own token. */
+    private var answer = 200
     private val factory = object : WebSocket.Factory {
         override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket {
             assertEquals("Bearer home.secret", request.header("Authorization"))
@@ -51,10 +53,13 @@ class LiveHostTest {
     @Before fun pairedTv() {
         store = FinderStore(app) { key }
         store.pair("home.secret")
-        host = LiveHost(app, { store }, factory, { told.add(it) }, { now })
+        host = LiveHost(app, { store }, factory, { store.revokeIfRejected(it, answer) }, { told.add(it) }, { now })
     }
 
-    @After fun signOut() { store.signOut() }
+    @After fun signOut() {
+        FinderStore.Refused.listener = null
+        store.signOut()
+    }
 
     private fun later(seconds: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
     private fun server(frame: String) {
@@ -112,12 +117,43 @@ class LiveHostTest {
     }
 
     @Test fun aRevokedTvConnectsAgainOnlyAfterItSignsIn() {
+        var left = 0
+        FinderStore.Refused.listener = { left++ }
+        var film = true
+        checkNotNull(store.monitor("home.secret", JSONObject()) { film = false })
+        answer = 401
         host.onScreen(true)
         closed(1008)
+        // The film it plays and the pages hear it with the connection, not at the next save.
+        assertNull(store.deviceToken())
+        assertFalse(film)
+        assertEquals(1, left)
         later(120)
         assertEquals(1, connections.size)
+        store.pair("home.secret")
         host.signedIn()
         assertEquals(2, connections.size)
+    }
+
+    /** A timeout answers nothing, and is no answer of the site either (0 here). */
+    @Test fun onlyTheSitesRefusalTakesTheTvOut() {
+        var left = 0
+        FinderStore.Refused.listener = { left++ }
+        var film = true
+        checkNotNull(store.monitor("home.secret", JSONObject()) { film = false }).use {
+            host.onScreen(true)
+            for ((n, status) in listOf(200, 0, 403, 429, 500, 503).withIndex()) {
+                answer = status
+                closed(1008)
+                assertEquals("$status", "home.secret", store.deviceToken())
+                assertEquals(n + 1, connections.size)
+                later(60)
+                // It connects again by itself: a restart of the server is over by then.
+                assertEquals(n + 2, connections.size)
+            }
+        }
+        assertTrue(film)
+        assertEquals(0, left)
     }
 
     @Test fun thePlayerBorrowsTheConnection() {
@@ -177,7 +213,7 @@ class LiveHostTest {
 
     @Test fun aConnectionThatEndsSaysWhy() {
         val ends = mutableListOf<JSONObject>()
-        val socket = LiveSocket(store, factory) { ends.add(it) }
+        val socket = LiveSocket(store, factory, {}) { ends.add(it) }
         for (code in listOf(1008, 4001, 4002, 4000)) {
             socket.connect("home.secret", """{"type":"open","household":"home"}""")
             closed(code)

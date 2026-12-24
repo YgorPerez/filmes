@@ -12,9 +12,12 @@ import {
   LIST_FILTERS,
   galleryOffered,
   galleryTitle,
+  isOrigin,
   offered,
 } from '@filmes/finder/filter-options'
+import { asOn, matching, optionOf } from '@filmes/finder/option-names'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
+import type { Filters } from '@filmes/finder/discovery'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { KIND_WORDS, kindSlot, singleKind } from '@filmes/finder/kind-choices'
 import {
@@ -24,6 +27,7 @@ import {
   readNominationSessions,
   readRatingMode,
   readFilterItems,
+  readTagsFound,
   searchTagsFor,
 } from '#/content/gallery'
 import { useState } from 'react'
@@ -32,6 +36,7 @@ import {
   type NominateAnswer,
   type SeenSaid,
   type RatingModeSearch,
+  gallerySearch,
   type GallerySearch,
   LIST_GROUPS,
   NOMINATED,
@@ -59,6 +64,13 @@ import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 /** The names she learned since the page came: values a search found. */
 export type Learned = Readonly<Record<string, Readonly<Record<string, string>>>>
 
+/** A search the server refused finds nothing, unless it could not look at
+ * all: the field then says so, not that there is none (#3370). */
+function nothing(answer: { refused: string } | null): FilterOption[] {
+  if (answer?.refused === 'indisponivel') throw new Error(answer.refused)
+  return []
+}
+
 const findTags = async (text: string): Promise<FilterOption[]> => {
   const answer = await searchTagsFor(text)
   return 'found' in answer
@@ -66,14 +78,14 @@ const findTags = async (text: string): Promise<FilterOption[]> => {
         value: tag.name,
         label: tag.label ?? tag.name,
       }))
-    : []
+    : nothing(answer)
 }
 
 const findPeople = async (text: string): Promise<FilterOption[]> => {
   const answer = await searchCatalog(text, 'people')
   return answer && 'found' in answer
     ? answer.found.people.map((p) => ({ value: p.id, label: p.label }))
-    : []
+    : nothing(answer)
 }
 
 const findItems = (field: FilterItemField) => async (query: string) =>
@@ -93,8 +105,20 @@ export const ITEM_SEARCHES: Readonly<
 }
 
 /** What Filtros finds of a filter too large to list, by its field. */
-export async function findOptions(key: string, text: string) {
-  if (key === GALLERY_PARAMS.tags.include) return findTags(text)
+export async function findOptions(
+  key: string,
+  text: string,
+  filters: Filters = {},
+  rating?: string,
+) {
+  if (key === GALLERY_PARAMS.tags.include)
+    return readTagsFound({
+      data: {
+        search: gallerySearch(filters),
+        query: text,
+        ...(rating && { pessoa: rating }),
+      },
+    })
   const group = LIST_GROUPS.find((each) => GALLERY_PARAMS[each].include === key)
   return (group && ITEM_SEARCHES[group]?.find(text)) ?? []
 }
@@ -107,7 +131,7 @@ function nameOf(
   listed: readonly FilterOption[],
   learned: Learned,
 ): string {
-  const found = listed.find((o) => o.value === value)?.label
+  const found = optionOf(listed, value)?.label
   if (found !== undefined) return found
   if (learned[group]?.[value] !== undefined) return learned[group][value]
   if (group === 'awards' && value.endsWith(NOMINATED)) {
@@ -131,7 +155,10 @@ export function listGroups(
 ): FilterGroup[] {
   const lists = explore ? galleryOffered(options) : offered(options)
   return only.map((group) => {
-    const listed = lists[group]
+    const listed: FilterOption[] = asOn(
+      lists[group],
+      Object.keys(state[group] ?? {}),
+    )
     const missing = Object.keys(state[group] ?? {})
       .filter((value) => !listed.some((o) => o.value === value))
       .map((value) => ({
@@ -149,6 +176,17 @@ export function listGroups(
         search: { label: LIST_FILTERS.findTag, find: findTags },
       }),
       ...(ITEM_SEARCHES[group] && { search: ITEM_SEARCHES[group] }),
+      ...(isOrigin(group) && {
+        letters: true,
+        // The page has them all: a variant's name finds its language.
+        search: {
+          label:
+            group === 'countries'
+              ? LIST_FILTERS.findCountry
+              : LIST_FILTERS.findLanguage,
+          find: async (text: string) => matching(listed, text),
+        },
+      }),
     }
   })
 }
@@ -221,7 +259,6 @@ export const NOMINATE = {
     `indicado por ${andNames(names)}${notMoods ? `, mas não é ${notMoods}` : ''}`,
   /** After her Indicação went in (#935). */
   done: (title: string) => `Pronto: ${title} está na lista, indicado por você.`,
-  searching: 'Buscando…',
   sending: 'Indicando…',
   close: 'Fechar',
 }

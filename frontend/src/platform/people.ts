@@ -4,6 +4,8 @@ import {
   type ProfileFavorite,
   withPosters,
 } from './favorites'
+import type { Option } from '@filmes/finder/discovery'
+import type { TagMenu } from '@filmes/finder/tag-menu'
 import type { FavoriteAsk } from '@filmes/finder/favorites'
 import type { SeedTile as SharedTile } from '@filmes/finder/seed-tiles'
 import { forgetGoneHouseholds } from '../../server/subtitles/index'
@@ -100,12 +102,16 @@ import {
   browseCatalog,
   browseCount,
   browseOptions,
+  browseTags,
+  findTags,
   personSeenOf,
   personWatchlistOf,
   popularTags,
   searchFilterItems,
   type FilterItemField,
+  type BrowseCountRequest,
   type BrowseOptions,
+  type BrowseRequest,
   type BrowsePerson,
   type BrowseStreaming,
   type PopularTag,
@@ -575,6 +581,98 @@ async function galleryCount(
   const count = galleryValueOf(await engine.run(browseCount(request), owner))
   return count?.total ?? null
 }
+
+/** What the page of tags asks for: `limit` of each group, or of one. */
+export type TagsAsked = { readonly group?: string; readonly limit?: number }
+
+const tagOption = ({
+  name,
+  label,
+}: {
+  name: string
+  label: string | null
+}) => ({
+  value: name,
+  label: label ?? name,
+})
+
+/** Who looks at the tags, and the titles they come from. */
+export type TagsOf = {
+  readonly person: string | null
+  readonly search: GallerySearch
+  /** Whose Já vi and list the filters read; whoever looks when absent. */
+  readonly subject?: string
+  /** The titles of a list that is not the Galeria: a group's. */
+  readonly listed?: (request: BrowseRequest) => BrowseCountRequest
+}
+
+/** The filters the tags are read under, or null when the engine cannot run
+ * here. */
+async function tagFiltersOf(
+  engine: Engine,
+  { person, search, subject, listed }: TagsOf,
+): Promise<BrowseCountRequest | null> {
+  const options = galleryValueOf(
+    await engine.run(browseOptions, lookerOf(person)),
+  )
+  if (!options) return null
+  const about = person === null ? null : (subject ?? person)
+  const request = browseRequestOf(knownMoods(search, options), about)
+  return listed ? listed(request) : request
+}
+
+/** Every tag with a title under the filters of `search`, in its group
+ * (#3371); null when the engine cannot run here. */
+export async function tagMenu(
+  engine: Engine,
+  of: TagsOf,
+  asked: TagsAsked,
+): Promise<TagMenu | null> {
+  const filters = await tagFiltersOf(engine, of)
+  const menu =
+    filters &&
+    galleryValueOf(
+      await engine.run(
+        browseTags({ ...filters, ...asked }),
+        lookerOf(of.person),
+      ),
+    )
+  return (
+    menu && {
+      total: menu.total,
+      top: menu.top.map(tagOption),
+      groups: menu.groups.map((group) => ({
+        ...group,
+        tags: group.tags.map(tagOption),
+      })),
+    }
+  )
+}
+
+/** The tags a search finds that have a title under the filters. */
+export async function tagsFound(
+  engine: Engine,
+  of: TagsOf,
+  query: string,
+): Promise<Option[] | null> {
+  const filters = await tagFiltersOf(engine, of)
+  const found =
+    filters &&
+    galleryValueOf(
+      await engine.run(findTags({ ...filters, query }), lookerOf(of.person)),
+    )
+  return found && found.map(tagOption)
+}
+
+/** The tags for the app, as the logged-in Dono looks, or a visitor. */
+export const appTagMenu = (of: TagsOf, asked: TagsAsked) =>
+  tagMenu(appEngine(), ofLooker(of), asked)
+
+export const appTagsFound = (of: TagsOf, query: string) =>
+  tagsFound(appEngine(), ofLooker(of), query)
+
+const ofLooker = (of: TagsOf): TagsOf =>
+  of.person === null ? { ...of, search: visitorSearch(of.search) } : of
 
 /** What a poster says (#1695): her Já visto and the list it is on. */
 export type PosterMark = Pick<GalleryFilm, 'seen' | 'watchlist'>
@@ -1663,6 +1761,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: giving or taking access.
   already_owner: 'indisponivel',
   own_access: 'indisponivel',
+  household_access_ended: 'indisponivel',
   // Not met on create: reading a Pessoa's Trakt (#269).
   trakt_user_missing: 'indisponivel',
   trakt_private: 'indisponivel',

@@ -17,6 +17,7 @@ import {
 import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
+import { addReleases } from '../../packages/engine/test/releases.ts'
 
 /** The e2e files this run serves, in a stable order: each one's place gives
  * its port. `E2E_SPECS` (space-separated names, as the PR's CI passes the
@@ -86,6 +87,10 @@ export interface E2EServer {
  * run in this checkout may replace the cached one meanwhile. */
 export const FIXTURE = '.fixture'
 
+/** What a file adds to its copy before its server starts: the server reads
+ * the config once, so a `beforeAll` is too late for it. */
+const PREPARE = new Map([['one-entry', addReleases]])
+
 /** The fixture's copy for one file in `folder`, once: the server or a
  * worker's `beforeAll` may be the first to need it, and the one that comes
  * second takes what is there. */
@@ -93,7 +98,12 @@ function copyFixture(root: string, folder: string) {
   if (existsSync(folder)) return
   const own = `${folder}.${process.pid}`
   mkdirSync(own)
-  cpSync(join(root, FIXTURE), join(own, 'engine'), { recursive: true })
+  const engine = join(own, 'engine')
+  cpSync(join(root, FIXTURE), engine, { recursive: true })
+  PREPARE.get(basename(folder))?.({
+    database: join(engine, 'filmes.sqlite'),
+    config: join(engine, 'config'),
+  })
   try {
     renameSync(own, folder)
   } catch (error) {
