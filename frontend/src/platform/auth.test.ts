@@ -478,6 +478,22 @@ describe('auth', () => {
       ).toBe(200)
     })
 
+    it('a refusal goes back only to a page a login may come back to', async () => {
+      const { request, googleReturn, setIdentity } = setup()
+      setIdentity('down')
+      const refused = async (back: string) =>
+        (await googleReturn(
+          (await request(googleLoginPath(back)))!,
+        ))!.headers.get('location')
+      expect(await refused('/filme/tt0000001')).toBe(
+        '/entrar?recusa=google&voltar=%2Ffilme%2Ftt0000001',
+      )
+      expect(await refused('https://evil.test/')).toBe('/entrar?recusa=google')
+      expect(await refused('//evil.test/filme/tt0000001')).toBe(
+        '/entrar?recusa=google',
+      )
+    })
+
     it('a new Conta gives the sign-up step, then comes back to the confirmation', async () => {
       const { auth, request, googleReturn, session } = setup({ step: true })
       const app = await phoneApp(auth)
@@ -1127,22 +1143,6 @@ describe('auth', () => {
       const { login, setIdentity } = setup()
       setIdentity('down')
       expect((await login())!.headers.get('location')).toBe(
-        '/entrar?recusa=google',
-      )
-    })
-
-    it('a refusal goes back only to a page a login may come back to', async () => {
-      const { request, googleReturn, setIdentity } = setup()
-      setIdentity('down')
-      const refused = async (back: string) =>
-        (await googleReturn(
-          (await request(googleLoginPath(back)))!,
-        ))!.headers.get('location')
-      expect(await refused('/filme/tt0000001')).toBe(
-        '/entrar?recusa=google&voltar=%2Ffilme%2Ftt0000001',
-      )
-      expect(await refused('https://evil.test/')).toBe('/entrar?recusa=google')
-      expect(await refused('//evil.test/filme/tt0000001')).toBe(
         '/entrar?recusa=google',
       )
     })

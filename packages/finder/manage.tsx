@@ -504,10 +504,10 @@ function Fold({
   onPress: () => void
   children: ReactNode
 }) {
-  const row = useBroughtIn()
+  const { ref, onLayout } = useBroughtIn()
   return (
-    <View className="gap-2.5" onLayout={open ? row.onLayout : undefined}>
-      <View ref={row.ref} collapsable={false}>
+    <View className="gap-2.5" onLayout={open ? onLayout : undefined}>
+      <View ref={ref} collapsable={false}>
         <ListRow
           title={title}
           preferred={preferred}
