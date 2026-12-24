@@ -200,6 +200,21 @@ export const TVHeroFollows = {
   },
 }
 
+/** Down goes from shelf to shelf: under a card there is no second stop, and
+ * its options open on a held OK. */
+export const TVShelves = {
+  ...tv,
+  render: () => <Shell />,
+  play: ({ canvasElement }: Room) => {
+    const options = [
+      ...canvasElement.querySelectorAll<HTMLElement>('[aria-label^="Opções: "]'),
+    ]
+    if (!options.length) throw new Error('No card says it has options')
+    if (options.some((dots) => dots.tabIndex >= 0))
+      throw new Error('The remote stops on the options of a card')
+  },
+}
+
 /** Back at Início says how to leave, over the page and under nothing. */
 export const TVExitHint = {
   ...tv,

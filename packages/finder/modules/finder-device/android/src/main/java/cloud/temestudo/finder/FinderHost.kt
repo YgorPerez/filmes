@@ -110,21 +110,35 @@ internal fun View.cornerRadii(fallback: Float, density: Float): FloatArray {
         .flatMap { listOf(it, it) }.toFloatArray()
 }
 
-internal class RailFocus(private val root: View) {
+private fun tellFocus(on: View, key: String) {
+    (on.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
+}
+
+internal class RailFocus(private val root: View, private val tell: (View, String) -> Unit = ::tellFocus) {
     // Keep the row and film across untagged focus guides. React can remount the card
     // while the rail is open, so look it up in the current screen when she returns.
     private var posterKey: String? = null
     private var keyboardKey = "keyboard/A"
+    private var last: View? = null
 
     init {
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { previous, current ->
-            // The first poster may have received focus before React set its tag.
-            val from = previous?.tag as? String
-            if (from?.startsWith("poster/") == true) posterKey = from
-            if (current == null) return@addOnGlobalFocusChangeListener
-            val key = current.tag as? String ?: ""
-            (current.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
+        root.viewTreeObserver.addOnGlobalFocusChangeListener(::moved)
+        // A page that comes with its focus already in it takes it from the menu with no event: the next frame
+        // tells, or the menu stayed open over the page (#3327).
+        root.viewTreeObserver.addOnPreDrawListener {
+            val current = root.findFocus()
+            if (current != null && current !== last) moved(last, current)
+            true
         }
+    }
+
+    private fun moved(previous: View?, current: View?) {
+        // The first poster may have received focus before React set its tag.
+        val from = previous?.tag as? String
+        if (from?.startsWith("poster/") == true) posterKey = from
+        if (current == null) return
+        last = current
+        tell(current, current.tag as? String ?: "")
     }
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
