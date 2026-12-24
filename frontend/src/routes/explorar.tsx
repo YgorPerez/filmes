@@ -1,3 +1,4 @@
+import { kindSlot } from '@filmes/finder/kind-choices'
 import { catalogPreferences } from '#/ui/catalog-preferences'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import {
@@ -298,8 +299,8 @@ function CatalogRoute({ search }: { search: GallerySearch }) {
         galleryHref({ ...search, q: undefined })
     ) {
       const preferences = catalogPreferences(person)
-      if (next.tipo !== search.tipo)
-        next = { ...preferences.read(next.tipo), q: search.q }
+      if (kindSlot(next) !== kindSlot(search))
+        next = { ...preferences.read(next), q: search.q }
       preferences.save(next)
     }
     void navigate({ search: next, replace, state: { catalogEdited: true } })

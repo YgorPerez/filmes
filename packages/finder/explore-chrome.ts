@@ -22,7 +22,14 @@ import {
   type OtherFilter,
 } from './filter-query.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
-import { KIND_CHOICES } from './kind-choices.ts'
+import {
+  GALLERY_KINDS,
+  KIND_WORDS,
+  kindFields,
+  kindFieldsOf,
+  kindStateOf,
+  type KindState,
+} from './kind-choices.ts'
 
 export {
   EXPLORE_WORDS,
@@ -304,8 +311,12 @@ export function chipWords<S>(
 
 /** Limpar on Filtros' first screen: every filter off, keeping the kind, the
  * order and the words. */
-export const unfiltered = ({ tipo, ordem, q }: GallerySearch) =>
-  gallerySearch({ tipo, ordem, q })
+export const unfiltered = (search: GallerySearch) =>
+  gallerySearch({
+    ...kindFields(search),
+    ordem: search.ordem,
+    q: search.q,
+  })
 
 /** The order's choices: the default one is never written. */
 export function sortChoices(
@@ -541,7 +552,7 @@ function highlightChrome(
   { arrivals }: { arrivals: boolean },
 ): ExploreChrome {
   return {
-    kinds: kindChoices({}).map((choice) => ({ ...choice, on: false })),
+    kinds: kindChoices({}),
     highlights: highlightChoices(highlight, { arrivals }),
     shelves: shelfChoices({}, options.topRated.size),
     quick: [],
@@ -591,15 +602,29 @@ export function shelfChoices(
   ]
 }
 
-/** Todos, Filmes, Séries and Anime (#2713): the query of each kind, the
- * page's own on. */
-export const kindChoices = (search: GallerySearch): ExploreChoice[] =>
-  KIND_CHOICES.map(([label, tipo]) => ({
-    key: tipo ?? 'todos',
-    label,
-    on: search.tipo === tipo,
-    next: gallerySearch({ ...search, tipo }),
-  }))
+/** Filmes, Séries and Anime (#3172): each leads to the query with it one
+ * step along the cycle, the others as they are. `kinds` are the ones on
+ * now, none where the list under the row is of no kind (the Sagas). */
+export const kindChoices = (
+  search: GallerySearch,
+  kinds: KindState = kindStateOf(search),
+): ExploreChoice[] =>
+  GALLERY_KINDS.map((kind) => {
+    const { [kind]: state = 'none', ...others } = kinds
+    const next = nextTriState(state)
+    return {
+      key: kind,
+      label: KIND_WORDS[kind],
+      on: state === 'include',
+      state,
+      next: gallerySearch({
+        ...search,
+        tipo: undefined,
+        'sem-tipo': undefined,
+        ...kindFieldsOf(next === 'none' ? others : { ...others, [kind]: next }),
+      }),
+    }
+  })
 
 /** Lançamentos and Chegou as Destaques (#2715): each leads to Explorar
  * with its list, and a second tap back to the plain one. Chegou only when

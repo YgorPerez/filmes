@@ -4,6 +4,7 @@ import type { ListFilter } from './list-filters.ts'
 // reads them without Effect.
 
 export const LIST_FILTER_FIELDS = [
+  'kinds',
   'genres',
   'moods',
   'tags',

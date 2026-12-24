@@ -1,3 +1,4 @@
+import { KIND_WORDS } from '@filmes/finder/kind-choices'
 import { rateModeSubmit, rateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers } from '#/ui/post-form'
 import {
@@ -1370,7 +1371,7 @@ function Grid({
       keyOf={(film) => film.id}
       {...grid}
       onEnd={onEnd}
-      label={GALLERY.films}
+      label={KIND_WORDS.filme}
       className="poster-grid"
       renderItem={(film) => (
         <Poster
@@ -1572,7 +1573,7 @@ function Films({
   const live = useRouterHydrated()
   return (
     <section
-      aria-label={GALLERY.films}
+      aria-label={KIND_WORDS.filme}
       className={`flex min-w-0 flex-col gap-4 ${live ? '' : 'invisible'}`}
     >
       {films.length === 0 ? (

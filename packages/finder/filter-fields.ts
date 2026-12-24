@@ -35,6 +35,10 @@ export const filterPair = (include: string) => ({
   exclude: `sem-${include}`,
 })
 
+/** The kinds' fields (#3172), a pair like the lists': `kind-choices.ts`
+ * reads them. */
+export const KIND_PARAM = filterPair('tipo')
+
 export const GALLERY_PARAMS = {
   genres: filterPair('genero'),
   moods: filterPair('clima'),

@@ -114,21 +114,39 @@ test('Finder: in a group, Explorar sends no order and no Já vi chip (#2154)', a
   expect(chrome.quick.map((chip) => chip.id)).not.toContain('seen')
 })
 
-test('Finder: a group under Todos or Anime gets the film Recomendação and says so (#2713)', async () => {
+test('Finder: a group whose kinds ask for both gets a list of one, and is told which (#2713, #3172)', async () => {
   const { explore } = await pairedDevice(useFixture())
-  const note = 'Em grupo, Todos e Anime mostram a Recomendação de filmes.'
-  for (const tipo of [undefined, 'anime']) {
-    const page = (await (await explore({ grupo: 'iara', tipo })).json()) as {
+  const group = async (kinds: Record<string, string>) =>
+    (await (await explore({ grupo: 'iara', ...kinds })).json()) as {
       films: TitleCard[]
       warnings: string[]
     }
+  const note = 'Em grupo, a lista é de um tipo só: aqui, filmes.'
+  for (const tipo of ['', 'anime', 'filme,serie']) {
+    const page = await group({ tipo })
     expect(page.warnings).toContain(note)
     expect(page.films.every((film) => film.kind !== 'show')).toBe(true)
   }
-  const films = (await (
-    await explore({ grupo: 'iara', tipo: 'filme' })
-  ).json()) as { warnings: string[] }
-  expect(films.warnings).not.toContain(note)
+  expect((await group({ tipo: 'filme' })).warnings).not.toContain(note)
+  expect((await group({ tipo: 'serie,anime' })).warnings).toContain(
+    'Em grupo, a lista é de um tipo só: aqui, séries.',
+  )
+})
+
+test('Finder: the kinds narrow a group’s list too (#3172)', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const ids = async (kinds: Record<string, string>) => {
+    const page = (await (
+      await explore({ grupo: 'iara', visto: 'todos', ...kinds })
+    ).json()) as { films: TitleCard[] }
+    return page.films.map((film) => film.id).sort()
+  }
+  const shows = ['tt9050701', 'tt9050702', 'tt9050703']
+  expect(await ids({ tipo: 'serie', 'sem-tipo': 'anime' })).toEqual(shows)
+  expect(await ids({ 'sem-tipo': 'filme' })).toEqual(shows)
+  expect((await ids({ tipo: 'filme' })).length).toBeGreaterThan(0)
+  // No anime of the fixture has the votes of a Candidato.
+  expect(await ids({ tipo: 'anime' })).toEqual([])
 })
 
 test('Finder: Explorar passes the kind through, and each card says its own (#2714)', async () => {
@@ -139,7 +157,7 @@ test('Finder: Explorar passes the kind through, and each card says its own (#271
       chrome: ExploreChrome
     }
   const all = await page({ q: 'Pequenos' })
-  expect(all.chrome.kinds?.find((kind) => kind.on)?.label).toBe('Todos')
+  expect(all.chrome.kinds.some((kind) => kind.on)).toBe(false)
   expect(
     all.films
       .map((film) => [film.title, film.kind ?? 'film'])
@@ -158,6 +176,13 @@ test('Finder: Explorar passes the kind through, and each card says its own (#271
     ['tt9271301', 'film'],
     ['tt9271302', 'show'],
   ])
+  const without = await page({ tipo: 'serie', 'sem-tipo': 'anime' })
+  expect(without.chrome.kinds.map((kind) => kind.state)).toEqual([
+    'none',
+    'include',
+    'exclude',
+  ])
+  expect(without.films).toHaveLength(3)
   const films = await page({ tipo: 'filme' })
   expect(films.films.every((film) => film.kind === undefined)).toBe(true)
 })

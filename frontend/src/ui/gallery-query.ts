@@ -11,6 +11,7 @@ import { FILM_REFUSALS } from './film-refusals'
 import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { singleKind } from '@filmes/finder/kind-choices'
 import {
   nominateFromGallerySubmit,
   filmActionSubmit,
@@ -438,7 +439,7 @@ export const GALLERY = {
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
   moreShows: 'Mais séries',
-  /** Under Todos and Anime, which mix films and séries (#2713). */
+  /** While the list mixes films and séries (#2713). */
   titles: 'Títulos',
   moreTitles: 'Mais títulos',
   titlesEmpty: EXPLORE_WORDS.none,
@@ -850,4 +851,13 @@ export function galleryViewOf(
     ...(first.people !== undefined && { people: first.people }),
     ...(first.computing === true && { computing: true }),
   }
+}
+
+/** The filter sheet's count of the page's kind: none for films. */
+export const nounOf = (search: GallerySearch) => {
+  const kind = singleKind(search)
+  if (kind === 'filme') return undefined
+  return kind === 'serie'
+    ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+    : { one: 'título', many: 'títulos', none: 'Nenhum título' }
 }
