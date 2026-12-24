@@ -128,6 +128,14 @@ function useLastViewers(household: string) {
   return last
 }
 
+/** Whether the page answers presses yet: not in the server's HTML. */
+const useHydrated = () =>
+  useSyncExternalStore(
+    once,
+    () => true,
+    () => false,
+  )
+
 /** Remember only a choice that the Casa accepted, after every required PIN.
  * A cancelled challenge leaves this browser's previous suggestion intact. */
 export function useRememberViewers(
@@ -181,6 +189,7 @@ export function WebProfilePicker<
   children: ReactNode
 }) {
   const last = useLastViewers(household)
+  const hydrated = useHydrated()
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => {
     if (!last) return
@@ -269,7 +278,14 @@ export function WebProfilePicker<
           </p>
         )}
         mode={(title, toggle) => (
-          <Button variant="quiet" className="self-start" onClick={toggle}>
+          // Only the page answers this one: a press before it hydrates would
+          // be lost, with nothing said (#3100).
+          <Button
+            variant="quiet"
+            className="self-start"
+            disabled={!hydrated}
+            onClick={toggle}
+          >
             {title}
           </Button>
         )}
