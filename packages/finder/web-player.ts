@@ -46,7 +46,7 @@ import {
   type ConvertedFile,
 } from './converted-file'
 import { extensionVersion, neutralLink, offersExtension } from './extension'
-import { convertedPictures } from './picture-conversion'
+import { convertedPictures, DOLBY_VISION } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
 import { forgetLink, keepLink, keptLink, type KeptSource } from './kept-links'
 import { browserTimers, Exhausted, raceSources } from './source-race'
@@ -3308,6 +3308,7 @@ const DECODED: [name: string, type: string, kind: 'video' | 'audio'][] = [
   ['H.264', 'video/mp4; codecs="avc1.640028"', 'video'],
   ['HEVC', 'video/mp4; codecs="hvc1.1.6.L120.90"', 'video'],
   ['AV1', 'video/mp4; codecs="av01.0.08M.08"', 'video'],
+  ['DV', `video/mp4; codecs="${DOLBY_VISION}"`, 'video'],
   ['AC-3', 'audio/mp4; codecs="ac-3"', 'audio'],
   ['E-AC-3', 'audio/mp4; codecs="ec-3"', 'audio'],
 ]
@@ -3322,6 +3323,9 @@ function browserCapabilities() {
   const video = of('video')
   const audio = of('audio')
   if (typeof MediaSource === 'undefined') return { video, audio }
+  // A Real-Debrid link nobody can read goes to the browser's own decoder,
+  // which shows some Dolby Vision in the wrong colours (#3160).
+  const blind = extensionVersion() === undefined && video.includes('HEVC')
   return {
     video,
     audio,
@@ -3331,7 +3335,9 @@ function browserCapabilities() {
     // the page does it (#3116).
     convertLinks: extensionVersion() !== undefined || !converterRests(),
     // The picture too, where it has the threads for it (#2878).
-    convertVideo: convertedPictures().filter((codec) => !video.includes(codec)),
+    convertVideo: convertedPictures().filter(
+      (codec) => !video.includes(codec) && !(blind && codec === 'DV'),
+    ),
     convertAudio:
       typeof AudioEncoder === 'undefined'
         ? []
