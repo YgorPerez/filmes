@@ -2,11 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { withObserver } from '@filmes/engine/sqlite-observer'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
-  accountShelves,
-  choiceSettingsSet,
   filmPage,
-  makeAdminJobs,
-  shelfPage,
   warmHomes,
   warmHomesDaily,
   warmOtherHomes,
@@ -16,55 +12,7 @@ import { useFixture } from '../fixture.ts'
 import { tasteWeights } from '../recommendation/support.ts'
 import { homeEngine, manyNotas, workerHome } from './home-engine.ts'
 
-// The home's shelves made in the worker thread, on demand or ahead of who asks.
-
-test('the worker thread gives the same home, in one job, and its shelves serve the pages', async () => {
-  const f = useFixture()
-  const home = workerHome(f.vars)
-  const rows = await home.load('bruno')
-  expect(rows).toEqual(await homeEngine(f.vars).load('bruno'))
-  await home.load('bruno')
-  const page = await home.engine.run(
-    shelfPage({ person: 'bruno', shelf: 'para-voce' }),
-  )
-  expect(page).toEqual(
-    await f.run(shelfPage({ person: 'bruno', shelf: 'para-voce' })),
-  )
-  expect(home.asked).toEqual([{ person: 'bruno', shelves: true, shows: {} }])
-})
-
-test('new settings ask the worker again, and the old shelves are gone', async () => {
-  const f = useFixture()
-  const home = workerHome(f.vars)
-  await home.load('bruno')
-  await home.engine.run(
-    choiceSettingsSet({
-      person: 'bruno',
-      settings: { film: { min_rating: 9 } },
-    }),
-    { owner: 'bruno' },
-  )
-  expect(await home.load('bruno')).toEqual(
-    await homeEngine(f.vars).load('bruno'),
-  )
-})
-
-test("a failed job is the home's error, and the next load asks again", async () => {
-  const f = useFixture()
-  const jobs = makeAdminJobs(f.vars)
-  onTestFinished(() => jobs.dispose())
-  let failing = true
-  const { engine } = homeEngine(f.vars, {
-    home: async (request) =>
-      failing
-        ? { exitCode: 1, output: { error: { code: 'internal', message: 'x' } } }
-        : jobs.home(request),
-  })
-  const failed = await engine.run(accountShelves('bruno'))
-  expect(failed).toMatchObject({ output: { error: { message: 'x' } } })
-  failing = false
-  expect((await engine.run(accountShelves('bruno'))).exitCode).toBe(0)
-})
+// The home's shelves made ahead of who asks, after the start and each day.
 
 test('the homes made ahead are the ones of who was active last, and cost their first load nothing', async () => {
   const f = useFixture()

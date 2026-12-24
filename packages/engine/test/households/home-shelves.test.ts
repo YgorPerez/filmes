@@ -1,15 +1,18 @@
 import { withObserver } from '@filmes/engine/sqlite-observer'
-import { expect, test } from 'vite-plus/test'
+import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
+  accountShelves,
   castVotes,
   choiceSettingsSet,
+  makeAdminJobs,
   recommendSession,
   tvPosition,
   watchlistAdd,
+  shelfPage,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 import { tasteWeights } from '../recommendation/support.ts'
-import { homeEngine, manyNotas } from './home-engine.ts'
+import { homeEngine, manyNotas, workerHome } from './home-engine.ts'
 import { viewingFixture } from './support.ts'
 
 // The home's shelves (#2632): one computation per Pessoa while her taste
@@ -157,4 +160,52 @@ test('with many Notas, other requests get a turn while the taste sample is read,
     ['tt9005501', { value: 3.8, confidence: 0.43 }],
     ['tt9004803', { value: 2.65, confidence: 0.43 }],
   ])
+})
+
+test('the worker thread gives the same home, in one job, and its shelves serve the pages', async () => {
+  const f = useFixture()
+  const home = workerHome(f.vars)
+  const rows = await home.load('bruno')
+  expect(rows).toEqual(await homeEngine(f.vars).load('bruno'))
+  await home.load('bruno')
+  const page = await home.engine.run(
+    shelfPage({ person: 'bruno', shelf: 'para-voce' }),
+  )
+  expect(page).toEqual(
+    await f.run(shelfPage({ person: 'bruno', shelf: 'para-voce' })),
+  )
+  expect(home.asked).toEqual([{ person: 'bruno', shelves: true, shows: {} }])
+})
+
+test('new settings ask the worker again, and the old shelves are gone', async () => {
+  const f = useFixture()
+  const home = workerHome(f.vars)
+  await home.load('bruno')
+  await home.engine.run(
+    choiceSettingsSet({
+      person: 'bruno',
+      settings: { film: { min_rating: 9 } },
+    }),
+    { owner: 'bruno' },
+  )
+  expect(await home.load('bruno')).toEqual(
+    await homeEngine(f.vars).load('bruno'),
+  )
+})
+
+test("a failed job is the home's error, and the next load asks again", async () => {
+  const f = useFixture()
+  const jobs = makeAdminJobs(f.vars)
+  onTestFinished(() => jobs.dispose())
+  let failing = true
+  const { engine } = homeEngine(f.vars, {
+    home: async (request) =>
+      failing
+        ? { exitCode: 1, output: { error: { code: 'internal', message: 'x' } } }
+        : jobs.home(request),
+  })
+  const failed = await engine.run(accountShelves('bruno'))
+  expect(failed).toMatchObject({ output: { error: { message: 'x' } } })
+  failing = false
+  expect((await engine.run(accountShelves('bruno'))).exitCode).toBe(0)
 })
