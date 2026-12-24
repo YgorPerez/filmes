@@ -1,7 +1,7 @@
 import { PairScreen } from './pair-screen'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
-import { QR } from './story-you'
+import { QR } from './story-qr'
 
 // Parear on the phone and the TV (#2723, #3039): the TV opens on the QR, with
 // the password and the code behind a button each; the phone opens the

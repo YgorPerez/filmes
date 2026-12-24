@@ -1,10 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
+import { STATS_PAGE } from '@filmes/finder/stats-page'
 import { YearInReviewScreen } from '../stats-review'
 import { BRUNO_REVIEW } from './people-stats-samples.fixture'
 import { onScreen, STORY_OWNER } from './screen.fixture'
+import { NO_TITLES } from './stats-opening-samples.fixture'
 
 // `/pessoas/bruno/retrospectiva/2025`, Bruno's Retrospectiva of 2025 (#624):
-// his year as a story, from his Estatísticas.
+// his year as a story, from his Estatísticas, for each kind (#3321).
 
 export default {
   title: 'Screens/PessoaRetrospectiva',
@@ -14,14 +17,93 @@ export default {
     slug: STORY_OWNER.person,
     own: true,
     year: 2025,
-    page: BRUNO_REVIEW,
-    kind: 'films',
+    page: BRUNO_REVIEW('all'),
+    kind: 'all',
   },
 } satisfies Meta<typeof YearInReviewScreen>
 
-export const Web: StoryObj<typeof YearInReviewScreen> = {}
+type Story = StoryObj<typeof YearInReviewScreen>
+
+const regions = (page: HTMLElement) =>
+  within(page)
+    .getAllByRole('region')
+    .map((region) => within(region).getAllByRole('heading')[0]?.textContent)
+
+const link = (page: HTMLElement, choice: string, name: string) =>
+  within(within(page).getByRole('navigation', { name: choice })).getByRole(
+    'link',
+    { name },
+  )
+
+/** Tudo tells films and Séries together, and another year keeps it. */
+export const Web: Story = {
+  play: async ({ canvasElement }) => {
+    await expect(link(canvasElement, STATS_PAGE.kinds, 'Tudo')).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(link(canvasElement, STATS_PAGE.years, '2024')).toHaveAttribute(
+      'href',
+      '/pessoas/bruno/retrospectiva/2024',
+    )
+    await expect(regions(canvasElement).slice(0, 5)).toEqual([
+      'As maiores Notas',
+      'Marcos do ano',
+      'Séries começadas',
+      'Séries terminadas',
+      'Quando você assistiu',
+    ])
+    await expect(regions(canvasElement)).toContain('Sessões')
+  },
+}
+
+/** The Séries have the same story, without the Sessões; the kind goes
+ * along to another year. */
+export const Series: Story = {
+  args: { kind: 'shows', page: BRUNO_REVIEW('shows') },
+  play: async ({ canvasElement }) => {
+    await expect(link(canvasElement, STATS_PAGE.years, '2024')).toHaveAttribute(
+      'href',
+      '/pessoas/bruno/retrospectiva/2024?tipo=series',
+    )
+    await expect(regions(canvasElement)).toContain('As maiores Notas')
+    await expect(regions(canvasElement)).not.toContain('Sessões')
+  },
+}
+
+/** No anime in the year: it says so, with every choice still there. */
+export const Vazia: Story = {
+  args: {
+    kind: 'anime',
+    page: { ...BRUNO_REVIEW('anime'), opening: NO_TITLES },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText('Você não tem nenhum anime com data em 2025.'),
+    ).toBeVisible()
+    await expect(link(canvasElement, STATS_PAGE.kinds, 'Tudo')).toBeVisible()
+    await expect(link(canvasElement, STATS_PAGE.years, '2024')).toBeVisible()
+    await expect(canvas.queryByText('Baixar imagem')).toBeNull()
+  },
+}
+
+/** One year on offer is no choice. */
+export const UmAno: Story = {
+  args: {
+    kind: 'films',
+    page: { ...BRUNO_REVIEW('films'), reviewYears: [2025] },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('navigation', {
+        name: STATS_PAGE.years,
+      }),
+    ).toBeNull()
+  },
+}
 
 /** A year not offered yet, with the way to its Estatísticas. */
-export const Soon: StoryObj<typeof YearInReviewScreen> = {
+export const Soon: Story = {
   args: { year: 2026, page: { soon: true, name: 'Bruno' } },
 }

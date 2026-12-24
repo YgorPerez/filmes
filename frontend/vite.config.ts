@@ -471,7 +471,7 @@ export default defineConfig({
                 // Seguir on its rows: here, Amigos does not load it to open.
                 {
                   name: 'profile-controls',
-                  test: /\/(?:ui\/(?:profile|find-people)\.tsx|content\/follow\.ts)$/,
+                  test: /\/(?:ui\/(?:profile|find-people|friend-invite)\.tsx|ui\/share\.ts|content\/(?:follow|friend-invite)\.ts|finder\/friend-invite\.ts)$/,
                   priority: 2,
                 },
                 {

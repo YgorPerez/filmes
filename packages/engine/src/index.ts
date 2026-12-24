@@ -797,6 +797,7 @@ export {
   groupYearInReview,
   groupYearsInReview,
 } from './stats/reports.ts'
+export type { HighlightWatch, YearHighlights } from './stats/highlights.ts'
 export {
   type EngineServices,
   engineLayer,
@@ -1421,6 +1422,19 @@ export {
   type FlagReason,
   type FlagStatus,
 } from './social/visibility.ts'
+export type { FriendInvite } from './social/profile.ts'
+export {
+  type FriendInviteLink,
+  type FriendInviter,
+  type FriendInviteState,
+  type OpenedFriendInvite,
+  acceptFriendInvite,
+  cancelFriendInvite,
+  createFriendInvite,
+  friendInvite,
+  inviterAccount,
+  readFriendInvite,
+} from './social/friend-invite.ts'
 export {
   type PublicProfileInput,
   type PublicProfile,

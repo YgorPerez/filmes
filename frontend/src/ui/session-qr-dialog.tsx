@@ -8,7 +8,7 @@ import { ShareButton } from './share-button'
 import { PARTICIPATION, SESSION_QR } from './billboard-lines'
 
 // The "Chamar" dialog (#396, #1509), with the QR encoder: `session-qr` loads it only when the Dono opens it, so the
-// Cartaz does not carry the encoder (#898).
+// Cartaz does not carry the encoder (#898). The Convite de amizade (#3201) shows its QR in the same one.
 
 /** The link's modules as one SVG path, a unit square per dark module,
  * with a quiet zone of 2 modules on paper. */
@@ -22,12 +22,12 @@ function qrPath(url: string) {
 
 /** The code itself, dark on light in both themes, so any phone camera
  * reads it. */
-function QrCode({ url }: { url: string }) {
+function QrCode({ url, label }: { url: string; label: string }) {
   const { d, size } = qrPath(url)
   return (
     <svg
       role="img"
-      aria-label={SESSION_QR.image}
+      aria-label={label}
       viewBox={`0 0 ${size} ${size}`}
       shapeRendering="crispEdges"
       data-theme="light"
@@ -84,15 +84,36 @@ function JoinCode({
   )
 }
 
+/** What the dialog says of its link. */
+export type QrWords = {
+  title: string
+  lead: string
+  image: string
+  shareTitle: string
+  shareText: string
+  link: string
+}
+
+const SESSION_WORDS: QrWords = {
+  title: SESSION_QR.title,
+  lead: SESSION_QR.lead,
+  image: SESSION_QR.image,
+  shareTitle: PARTICIPATION.shareTitle,
+  shareText: PARTICIPATION.shareText,
+  link: PARTICIPATION.share,
+}
+
 /** Opens as a modal once mounted; Esc, Fechar and a press around the column
  * close it. */
 export function QrDialog({
   url,
   code,
+  words = SESSION_WORDS,
   onClose,
 }: {
   url: string
   code: string | null
+  words?: QrWords
   onClose: () => void
 }) {
   const heading = useId()
@@ -101,14 +122,14 @@ export function QrDialog({
     <ModalDialog open onClose={onClose} look="cover" labelledBy={heading}>
       <div className="flex w-full max-w-[560px] flex-col items-center gap-3 text-center">
         <h2 id={heading} className="text-display font-stretch-condensed">
-          {SESSION_QR.title}
+          {words.title}
         </h2>
-        <p className="text-fg-2">{SESSION_QR.lead}</p>
+        <p className="text-fg-2">{words.lead}</p>
         {/* The code's lines take their room from the QR's. */}
         <div
           className={`w-full ${code ? 'max-w-[min(100%,calc(100dvh-440px))]' : 'max-w-[min(100%,calc(100dvh-340px))]'} min-w-[160px] rounded-md border border-line bg-sunken p-2`}
         >
-          <QrCode url={url} />
+          <QrCode url={url} label={words.image} />
         </div>
         {code && (
           <JoinCode
@@ -121,14 +142,14 @@ export function QrDialog({
         {/* For whoever is not in the room (#655). */}
         <ShareButton
           url={url}
-          title={PARTICIPATION.shareTitle}
-          text={PARTICIPATION.shareText}
+          title={words.shareTitle}
+          text={words.shareText}
           variant="secondary"
         />
         {/* The link itself, to open or long-press and copy; it left the
             ⋯ menu (#1037). */}
         <AppLink href={url} className={buttonVariants({ variant: 'link' })}>
-          {PARTICIPATION.share}
+          {words.link}
         </AppLink>
         {/* A button, not a `method="dialog"` form: on the web the dialog
             sits inside the Cartaz's form. */}

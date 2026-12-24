@@ -4,7 +4,8 @@ import { Manage } from './manage'
 import { FAROL, HOUSEHOLD, MILAGRES } from './story-casa'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
-import { ACCOUNT, ORIGIN, QR } from './story-you'
+import { ACCOUNT, ORIGIN } from './story-you'
+import { QR } from './story-qr'
 
 // Administrar a Casa on the phone and the TV (#2723): the QR a Dono reads
 // (#3039), then, once she says Já autorizei, the Casa's settings folded

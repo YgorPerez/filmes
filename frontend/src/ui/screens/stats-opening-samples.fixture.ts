@@ -217,7 +217,12 @@ export const MANY_TITLES = (
         { key: 'countries', value: 18, titles: 211 },
         { key: 'streak', value: 14, titles: 38 },
         { key: 'busy', value: 31, titles: 70 },
-        { key: 'finished', value: 9, titles: 9 },
+        ...(kind === 'films'
+          ? []
+          : [
+              { key: 'started', value: 11, titles: 11 } as const,
+              { key: 'finished', value: 9, titles: 9 } as const,
+            ]),
         { key: 'first', value: 200, titles: 187 },
         { key: 'repeats', value: 40, titles: 22 },
         { key: 'above', value: 98, titles: 98 },
@@ -351,4 +356,26 @@ export const FEW_TITLES = withTitles(
       ring('filmLists/watchlist', '', 0, 4, { kind: 'filmLists', current: 4 }),
     ]),
   },
+)
+
+/** A kind with nothing in the year; the years of the others stay. */
+export const NO_TITLES = withTitles(
+  {
+    ...MANY_TITLES('all', 2025).values,
+    minutes: 0,
+    withoutDuration: 0,
+    titles: 0,
+    viewings: 0,
+    undated: 0,
+    numbers: [],
+    months: [],
+    weekdays: [],
+    days: [],
+    streak: null,
+    ratings: { count: 0, mean: null, bars: [] },
+    decades: [],
+    crowd: { count: 0, mean: null, shareAbove: null, bars: [] },
+    lists: [],
+  },
+  { progress: listOf([]) },
 )

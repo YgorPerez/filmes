@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ConnectPhoneView } from './connect-phone'
 import { framed, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
-import { QR } from './story-you'
+import { QR } from './story-qr'
 
 // Conectar celular on the TV (#3035): the QR a phone reads once, and the
 // phones the TV remembers. The phone's side is Controlar TV.

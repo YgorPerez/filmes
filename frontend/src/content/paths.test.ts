@@ -17,7 +17,9 @@ import {
   releasesAskForAPessoa,
   visitorReleasesSearch,
   groupStatsPath,
+  publicYearInReviewPath,
   statsPath,
+  yearInReviewPath,
 } from './paths'
 import { restoreSearch } from '#/content/taste-search'
 import {
@@ -168,6 +170,19 @@ describe('paths', () => {
     for (const page of ['/meu-gosto/importar', '/meu-gosto/dados', '/casas'])
       expect(loginBack(page)).toBe(page)
     for (const other of ['/casas/x', '/meu-gosto/importar?x=1', '/casasx'])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
+  it('takes a Perfil back, never with the code of an invite (#3201)', () => {
+    expect(loginBack('/u/ana-2')).toBe('/u/ana-2')
+    for (const other of [
+      '/u/',
+      '/u/ana/x',
+      '/u/ana?convite=x',
+      '/u/ana#convite=x',
+      '//evil.example/u/ana',
+      '/u/..',
+    ])
       expect(loginBack(other)).toBeUndefined()
   })
 
@@ -1380,21 +1395,30 @@ describe('profile', () => {
       expect(searchKind('series')).toBe('shows')
       expect(searchKind('tudo')).toBe('all')
       expect(searchKind('filmes')).toBe('films')
-      expect(searchKind(undefined)).toBe('films')
+      expect(searchKind(undefined)).toBe('all')
       expect(kindSearch('series')).toBe('series')
       expect(kindSearch(undefined)).toBeUndefined()
     })
 
-    it('counts everything on the Estatísticas unless the address says (#3193)', () => {
-      expect(searchKind(undefined, 'all')).toBe('all')
-      expect(searchKind('novela', 'all')).toBe('all')
-      expect(kindSearch('tudo', 'all')).toBeUndefined()
-      expect(kindSearch('filmes', 'all')).toBe('filmes')
+    it('counts everything unless the address says, on the Retrospectiva too (#3193, #3321)', () => {
+      expect(searchKind(undefined)).toBe('all')
+      expect(searchKind('novela')).toBe('all')
+      expect(kindSearch('tudo')).toBeUndefined()
+      expect(kindSearch('filmes')).toBe('filmes')
       expect(statsPath('bruno', 2025)).toBe(
         '/pessoas/bruno/estatisticas?ano=2025',
       )
       expect(statsPath('bruno', null, 'anime')).toBe(
         '/pessoas/bruno/estatisticas?tipo=anime',
+      )
+      expect(yearInReviewPath('bruno', 2025)).toBe(
+        '/pessoas/bruno/retrospectiva/2025',
+      )
+      expect(yearInReviewPath('bruno', 2025, 'films')).toBe(
+        '/pessoas/bruno/retrospectiva/2025?tipo=filmes',
+      )
+      expect(publicYearInReviewPath('ana', 2025, 'anime')).toBe(
+        '/u/ana/retrospectiva/2025?tipo=anime',
       )
       expect(titlesPage({ of: 'month:11', offset: 12 })).toEqual({
         of: 'month:11',
