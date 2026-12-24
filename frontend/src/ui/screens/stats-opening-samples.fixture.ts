@@ -188,6 +188,21 @@ const withTitles = <const V extends StatsOpening['values']>(
   }
 }
 
+/** Each month of 2025, or of the years to November 2026. */
+const trend = (kind: StatsKind, year: number | null) =>
+  Array.from({ length: year === null ? 119 : 12 }, (_, i) => {
+    const seen = [6, 9, 5, 13, 10, 8, 16, 12, 7, 18, 21, 14][i % 12] ?? 0
+    const shows = seen % 3
+    // The third year is empty, as its bar.
+    const none = year === null && Math.floor(i / 12) === 2
+    return {
+      month: `${(year ?? 2017) + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`,
+      films: none || kind === 'shows' ? 0 : seen - shows,
+      shows: none || kind === 'films' ? 0 : shows,
+      episodes: none || kind === 'films' ? 0 : shows * 7,
+    }
+  })
+
 const RATED = [1, 0, 2, 4, 9, 14, 31, 52, 40, 24]
 
 /** `open` is her Perfil, without her own Listas. */
@@ -258,6 +273,7 @@ export const MANY_TITLES = (
                 i === 5 ? 4 : 1 + (i % 3),
               ),
             ),
+      trend: trend(kind, year),
       streak: { weeks: 14, start: '2025-08-04', end: '2025-11-09' },
       ratings: {
         count: 177,
@@ -319,6 +335,7 @@ export const FEW_TITLES = withTitles(
       bar(`weekday:${i + 1}`, i === 5 ? 2 : 0),
     ),
     days: [],
+    trend: [{ month: '2026-03', films: 2, shows: 0, episodes: 0 }],
     streak: { weeks: 1, start: '2026-03-07', end: '2026-03-07' },
     ratings: {
       count: 1,
@@ -372,6 +389,7 @@ export const NO_TITLES = withTitles(
     fewestRated: 3,
     numbers: [],
     months: [],
+    trend: [],
     weekdays: [],
     days: [],
     streak: null,

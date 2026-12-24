@@ -267,6 +267,7 @@ const NOT_OPTIONAL_MEDIA: ReadonlySet<string> = new Set([
   '@floating-ui/dom',
   '@floating-ui/react-dom',
   '@floating-ui/utils',
+  '@tanstack/charts',
   '@videojs/core',
   '@videojs/google-cast',
   '@videojs/hlsjs-video',

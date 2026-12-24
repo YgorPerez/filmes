@@ -2,7 +2,14 @@ import { Button } from './ds/button'
 import { CHIP_STRIP } from './ds/button-class'
 import type { StatsKind } from '@filmes/finder/stats-kind'
 import { useRouterState } from '@tanstack/react-router'
-import { useId, useState, type ReactNode } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useId,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   behindBar,
   nameOfBar,
@@ -18,11 +25,13 @@ import {
   type StatsSection,
   type StatsView,
 } from '@filmes/finder/stats-page'
+import type { StatsTrend } from '@filmes/finder/stats-trend'
 import type { StatsOpening } from '#/platform/stats'
 import { Avatar } from './ds/avatar'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
+import { ChartTable } from './ds/stat-tile'
 import { TapChart } from './ds/tap-chart'
 import { TmdbImage } from './ds/tmdb-image'
 import { useKeptChoice } from './kept-choice'
@@ -252,7 +261,13 @@ function useChart(id: string, chart: StatsChart) {
   }
 }
 
-function ChartHead({ id, chart }: { id: string; chart: StatsChart }) {
+function ChartHead({
+  id,
+  chart,
+}: {
+  id: string
+  chart: Pick<StatsChart, 'title' | 'lead'>
+}) {
   return (
     <div className="flex flex-col gap-1">
       <h2 id={id} className="text-title-m text-fg">
@@ -350,6 +365,61 @@ function Said({
   )
 }
 
+const TrendLine = lazy(() => import('./ds/trend-line'))
+
+/** Whether the element the ref is on has been on screen. */
+function useSeen() {
+  const [node, setNode] = useState<Element | null>(null)
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    if (!node || seen) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setSeen(true)
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [node, seen])
+  return [setNode, seen] as const
+}
+
+/** What the drawing takes, kept free until it comes. */
+const TREND_TALL = 280
+
+/** The line of each month (#3494), drawn by a file that loads once it is on
+ * screen; its table is there from the start. */
+function Trend({ id, trend }: { id: string; trend: StatsTrend }) {
+  const titleId = useId()
+  const [box, seen] = useSeen()
+  const [at, choose] = useKeptChoice(id, trend.months.length - 1)
+  return (
+    <section
+      id={id}
+      aria-labelledby={titleId}
+      className="flex min-w-0 scroll-mt-4 flex-col gap-group"
+    >
+      <ChartHead id={titleId} chart={trend} />
+      <figure
+        ref={box}
+        data-chart
+        className="m-0 flex min-w-0 flex-col gap-1.5"
+        style={{ minHeight: TREND_TALL }}
+      >
+        {seen && (
+          <Suspense>
+            <TrendLine
+              trend={trend}
+              name={trend.title}
+              at={at}
+              onChoose={choose}
+            />
+          </Suspense>
+        )}
+        <ChartTable caption={trend.title} head={trend.head} rows={trend.rows} />
+      </figure>
+    </section>
+  )
+}
+
 /** Every section of the page, in its order. */
 export function StatsSections({
   opening,
@@ -441,6 +511,7 @@ function OneSection({
     return <Rankings page={page} source={source} />
   if (one.section === 'most') return <Most most={page.most} source={source} />
   if (one.section === 'progress') return <Progress source={source} />
+  if (one.section === 'trend') return <Trend id={one.id} trend={one.trend} />
   return (
     <Chart id={one.id} chart={one.chart} source={source}>
       <Counts wide label={one.label} counts={one.counts} source={source} />
