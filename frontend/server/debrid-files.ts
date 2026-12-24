@@ -187,10 +187,15 @@ async function addedEntry(
   if (!recordEntry(client.account, entry, sent)) return { entry, ours: false }
   try {
     // Not cancelled, as the add is not: nobody else knows of the entry.
-    const { isNew } = await client.state(id, AbortSignal.timeout(10_000))
+    const time = AbortSignal.timeout(10_000)
+    const { isNew } = await patiently(time, () => client.state(id, time))
     if (!isNew) leaveEntry(entry)
     return { entry, ours: isNew }
   } catch (error) {
+    // Only its state says whether the add made the entry or answered one that
+    // was there, which another Casa may be playing. So it stays, off the
+    // record that a check deletes from. If it is new, nothing was selected in
+    // it: the service fetches nothing, and the next play of it finds it so.
     leaveEntry(entry)
     throw error
   }

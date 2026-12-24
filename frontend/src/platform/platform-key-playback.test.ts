@@ -26,7 +26,12 @@ import {
   tvOrigin,
   tvOwner,
 } from '../../test/finder'
-import { hashOf, realDebrid, type Listed } from '../../test/real-debrid'
+import {
+  hashOf,
+  realDebrid,
+  rejected,
+  type Listed,
+} from '../../test/real-debrid'
 import * as engines from './engine'
 import { appFilmPage } from './film-page'
 import { tvPairing, tvRequest } from './households'
@@ -251,6 +256,29 @@ test('a torrent this play did not add stays as it is', async () => {
   expect(await device({})).toMatchObject({ status: 404, error: 'no_source' })
   expect([...rd.torrents]).toEqual([['HERS', hers]])
   expect(rd.log).not.toContain('torrents/selectFiles/HERS')
+})
+
+test('a torrent whose state nobody can tell stays, as another Casa may be playing it', async () => {
+  const { rd, device } = await casa(useFixture(), ['a', {}])
+  rd.hooks.set('torrents/info/T1', () => new Response(null, { status: 503 }))
+  await device(stepped)
+  expect([...rd.torrents.keys()]).toEqual(['T1'])
+  expect(deleted(rd)).toBe(0)
+  // Nothing in it was selected, so the account fetches nothing.
+  expect(rd.torrents.get('T1')).toMatchObject({ selected: [] })
+})
+
+test('a state asked for too soon is asked for again, and the file plays', async () => {
+  const { rd, device, kept } = await casa(useFixture(), ['a', {}])
+  let asked = 0
+  rd.hooks.set('torrents/info/T1', () =>
+    asked++ ? undefined : rejected(429, 34),
+  )
+  expect(await device(stepped)).toMatchObject({
+    url: 'https://cdn.example/a1.mkv',
+  })
+  expect(rd.waits).toEqual([1000])
+  expect(kept()).toEqual(['a'])
 })
 
 test('two plays of one title at once both open it, and it stays in the account', async () => {
