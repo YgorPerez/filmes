@@ -127,6 +127,9 @@ export interface StatsValues {
   }
   /** `decade:1990`, every one from the oldest to the newest. */
   readonly decades: ReadonlyArray<StatsDecadeBar>
+  /** The Notas an entry or a decade needs under the highest mean
+   * (`[stats] min_films_highest_rated`). */
+  readonly fewestRated: number
   readonly crowd: StatsAgainst
   /** The rankings with something in them. */
   readonly lists: ReadonlyArray<StatsRankingId>
@@ -676,6 +679,7 @@ const numbersOf = (
 const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
   Effect.gen(function* () {
     const { year } = set
+    const { weights } = yield* Environment
     const seen = yield* seenIn(db, set, kind)
     const { titles, minutes } = yield* titlesOf(db, set, seen.titles)
     const groups: Groups = {}
@@ -706,6 +710,7 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
       streak,
       ratings: ratingsOf(groups, titles),
       decades,
+      fewestRated: weights.stats.min_films_highest_rated,
       crowd,
       lists: yield* rankingsPresent(db, seen.titles),
       periods: yield* periodsOf(db, set),

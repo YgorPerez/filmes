@@ -419,6 +419,19 @@ export function starterFirst<T extends { person: string }>(
 }
 
 export const sharedVoting = {
+  /** Where she is in the list. */
+  of: (n: number, total: number) => `Título ${n} de ${total}`,
+  /** Treinar, over an example. */
+  practice: {
+    title: 'Treino',
+    card: 'Título de exemplo',
+    of: (n: number, total: number) => `Dica ${n} de ${total}`,
+    skip: 'Pular',
+  },
+  /** The device goes to the next one, who says it is them. */
+  handOff: (name: string, tv = false) =>
+    `Passe o ${tv ? 'controle' : 'celular'} para ${name}`,
+  begin: (name: string) => `Sou ${name}, começar`,
   resume: 'Retomar votação',
   failure:
     'Não deu para atualizar a votação. Confira onde parou antes de votar de novo.',

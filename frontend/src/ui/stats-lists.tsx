@@ -239,7 +239,11 @@ function Rows({ tab, order, source }: ListProps) {
   if (query.isError && entries.length === 0)
     return <Failed onRetry={() => void query.refetch()} />
   if (entries.length === 0)
-    return <p className="text-body-m text-fg-2">{STATS_LISTS.fewRated}</p>
+    return (
+      <p className="text-body-m text-fg-2">
+        {STATS_LISTS.fewRated(source.first.values)}
+      </p>
+    )
   const open = picked ?? entries[0]?.key
   const top = longestBar(entries, order)
   return (
@@ -321,7 +325,11 @@ function Decades({
   const view = decades[order]
   const [picked, pick] = useKeptChoice<string | null>(`decades ${order}`, null)
   if (view === null)
-    return <p className="text-body-m text-fg-2">{STATS_LISTS.fewRated}</p>
+    return (
+      <p className="text-body-m text-fg-2">
+        {STATS_LISTS.fewRated(source.first.values)}
+      </p>
+    )
   const chosen = picked ?? view.chosen
   const bar = view.bars.find(({ key }) => key === chosen)
   return (

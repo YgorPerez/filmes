@@ -1,5 +1,5 @@
 import { SAVE_REFUSALS, plural } from '@filmes/finder/words'
-import { FEED_ITEM } from '@filmes/finder/feed-words'
+import { FEED_EMPTY, FEED_ITEM } from '@filmes/finder/feed-words'
 import { shortDate } from './dates'
 import type { ReactionAnswer } from '#/content/reaction-search'
 import { FOLLOW_ROWS } from '@filmes/finder/you-words'
@@ -126,10 +126,7 @@ export const FOLLOW_LIST = {
 
 export const FEED = {
   title: 'Feed',
-  empty: {
-    title: 'Seu Feed está vazio',
-    body: 'Use Adicionar para achar alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O que quem você segue viu e as Listas públicas dela aparecem aqui.',
-  },
+  empty: FEED_EMPTY.feed,
   watched: (name: string) => FEED_ITEM.watched(name),
   rewatched: (name: string) => FEED_ITEM.watched(name, true),
   /** The day she watched, after "viu" (#1108). */
@@ -225,10 +222,7 @@ export const WRITEUPS = {
   title: 'Resenhas',
   popular: 'Populares da semana',
   recent: 'Recentes',
-  empty: {
-    title: 'Nenhuma Resenha pública ainda',
-    body: 'Quando alguém com Perfil público escreve o que achou de um título, junto da nota, aparece aqui. Escreva o seu na página do título, sem marcar “só eu”.',
-  },
+  empty: FEED_EMPTY.writeups,
   end: 'Isso é tudo por enquanto.',
 } as const
 

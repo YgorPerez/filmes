@@ -28,7 +28,8 @@ export interface StatsSource {
   readonly scope: StatsScope
   /** Whose they are, the kind and the year. */
   readonly key: readonly string[]
-  readonly first: Pick<StatsOpening, 'titles' | 'lists'>
+  readonly first: Pick<StatsOpening, 'titles' | 'lists'> &
+    Partial<Pick<StatsOpening, 'values'>>
   readonly readTitles: (
     of: string,
     offset: number,

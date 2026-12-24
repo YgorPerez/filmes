@@ -29,6 +29,7 @@ import { Practice } from './vote-practice'
 import {
   ReactionDeck,
   StageHeader,
+  LEAVES,
   StageNotice,
   StageProgress,
   VoteDeck,
@@ -567,7 +568,7 @@ function Round({
     question('vote')
     return new Promise<void>((done) => {
       // The card leaves the screen before the next one takes its place.
-      setTimeout(done, stage === 'vote' && !tv ? 200 : 0)
+      setTimeout(done, stage === 'vote' && !tv ? LEAVES : 0)
     }).then(() => set([...answers, { film: film.id, vote }]))
   }
   const card = cardOf(film)

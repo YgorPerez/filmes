@@ -9,7 +9,7 @@ import { StatsFrame, Waiting, type StatsLook } from './stats-frame'
 import { nothingSeen, STATS_KINDS, STATS_PAGE } from './stats-page'
 import { useVisit } from './stats-place'
 import type { AppStatsPage, StatsPeriodAsked } from './stats-reads'
-import { Chips, YearChips } from './stats-rows'
+import { Chips, PeopleChips, YearChips } from './stats-rows'
 import { StatsSections } from './stats-sections'
 import type { StatsVisit } from './stats-visit'
 import { STATS, STATS_TITLE } from './stats-words'
@@ -122,20 +122,13 @@ function Choices({
   return (
     <View className="gap-3">
       {page.people.length > 1 && (
-        <View className="gap-1">
-          <Text className="text-fg-2">Selecione as Pessoas para comparar</Text>
-          <Chips
-            label="Pessoas"
-            options={page.people.map(({ slug, name }) => ({
-              id: slug,
-              label: name,
-            }))}
-            value={page.person}
-            choose={(slug) => {
-              if (slug !== page.person) compare([page.person, slug], asked.year)
-            }}
-          />
-        </View>
+        <PeopleChips
+          people={page.people}
+          value={[page.person]}
+          choose={(slug) => {
+            if (slug !== page.person) compare([page.person, slug], asked.year)
+          }}
+        />
       )}
       <Chips
         label={STATS_PAGE.kinds}

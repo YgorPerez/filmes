@@ -24,12 +24,14 @@ import {
   reactionOptions,
   sharedQuestion,
   sharedSides,
+  sharedVoting,
   voteLabel,
   type SessionCard,
   type SessionMember,
   type SharedChoice,
   type SharedStage,
 } from './session-view'
+import { theme } from './theme'
 import { titleFacts } from './title-facts'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
@@ -67,6 +69,8 @@ type Cue = {
   near: Animated.Value
   /** Letting go here answers. */
   answers: boolean
+  /** The phone asks for no motion: only the colours answer. */
+  still: boolean
 }
 
 /** The whole screen, the system's bars included: the colour of the side the
@@ -190,7 +194,7 @@ export function StageProgress({
       )}
     >
       <Text variant="small" className="tabular-nums">
-        Título {at} de {total}
+        {sharedVoting.of(at, total)}
       </Text>
       <View
         accessible={false}
@@ -298,7 +302,7 @@ export function PosterRoom({
   return (
     <Room className={cn('my-2', margin(tv))}>
       {({ width, height }) => {
-        const inner = width - (tv ? 0 : 2 * GUTTER)
+        const inner = width - (tv ? 0 : 2 * theme.spacing.gutter)
         const size = posterIn(
           { width: beside ? inner * 0.44 : inner, height },
           beside ? WHOLE : TALLEST,
@@ -317,8 +321,6 @@ export function PosterRoom({
     </Room>
   )
 }
-
-const GUTTER = 16
 
 /** The answers stand beside the poster on the TV and on a phone on its
  * side. */
@@ -472,6 +474,9 @@ const REACH = 2 * LINE
 /** How far a card leaves the screen. */
 const AWAY = 720
 
+/** How long it takes to: the next one waits for it. */
+export const LEAVES = 260
+
 const OUT: Record<Side, { x: number; y: number }> = {
   left: { x: -AWAY, y: 0 },
   right: { x: AWAY, y: 0 },
@@ -495,7 +500,9 @@ export function useSwipe({
 }) {
   const [pan] = useState(() => new Animated.ValueXY())
   const [near] = useState(() => new Animated.Value(0))
-  const [cue, setCue] = useState<Omit<Cue, 'near'>>({ answers: false })
+  const [cue, setCue] = useState<Omit<Cue, 'near' | 'still'>>({
+    answers: false,
+  })
   const still = useStill()
   const start = useRef({ pageX: 0, pageY: 0 })
   const point = (side: Side | undefined, answers: boolean) =>
@@ -531,7 +538,7 @@ export function useSwipe({
         : [
             Animated.timing(pan, {
               toValue: OUT[side],
-              duration: 260,
+              duration: LEAVES,
               useNativeDriver: true,
             }),
           ]),
@@ -543,7 +550,7 @@ export function useSwipe({
     home()
   }
   return {
-    cue: { ...cue, near },
+    cue: { ...cue, near, still },
     home,
     leave,
     style: {
@@ -598,7 +605,7 @@ export function SwipeCard({
   behind?: ReactNode
   children: ReactNode
 }) {
-  const { side, answers, near } = swipe.cue
+  const { side, answers, near, still } = swipe.cue
   return (
     <View style={size}>
       {behind && (
@@ -609,14 +616,16 @@ export function SwipeCard({
             StyleSheet.absoluteFill,
             {
               pointerEvents: 'none',
-              transform: [
-                {
-                  scale: near.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.94, 1],
-                  }),
-                },
-              ],
+              transform: still
+                ? []
+                : [
+                    {
+                      scale: near.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.94, 1],
+                      }),
+                    },
+                  ],
             },
           ]}
         >
@@ -707,7 +716,8 @@ function AnswerFace({
   return (
     <Animated.View
       style={
-        near && {
+        near &&
+        !cue?.still && {
           transform: [
             {
               scale: near.interpolate({

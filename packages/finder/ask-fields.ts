@@ -15,9 +15,6 @@ export const MAX_CHILD_AGE = 17
 /** The list a Sessão gives with no size asked. */
 export const DEFAULT_SIZE = 5
 
-/** The most a list may ask. */
-export const MAX_SIZE = 50
-
 /** The offers that count when none is chosen (#1531). */
 export const DEFAULT_OFFERS = 'assinatura,gratis'
 
@@ -203,6 +200,9 @@ export const TAG_PICKER = {
 } as const
 
 /** Só o que temos on the forms (#500). */
+/** Só o que temos, in the request and its form. */
+export const ONLY_OURS_FIELD = 'so-o-que-temos'
+
 export const ONLY_OURS_WORDS = {
   chip: 'Só o que temos',
   /** Over what Só o que temos holds, only while it is on (#1645). */

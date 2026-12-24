@@ -11,6 +11,7 @@ import {
   PANEL_WORDS,
   REQUEST_FIELDS,
   TAG_PICKER,
+  ONLY_OURS_FIELD,
   UNSEEN_SHOWN,
 } from './ask-fields'
 import type { AskPageKey, AskView } from './ask-form'
@@ -364,23 +365,21 @@ function GenrePage({ view }: PageProps) {
   )
 }
 
-const OURS = 'so-o-que-temos'
-
 function WherePage({ view }: PageProps) {
   const { draft, groups, set, tv } = view
   const { filters } = draft
-  const ours = isOn(filters, OURS)
+  const ours = isOn(filters, ONLY_OURS_FIELD)
   return (
     <>
       <Chips
         values={[
           {
-            value: OURS,
+            value: ONLY_OURS_FIELD,
             label: ONLY_OURS_WORDS.chip,
             state: ours ? 'include' : 'none',
           },
         ]}
-        press={() => set(flipped(filters, OURS))}
+        press={() => set(flipped(filters, ONLY_OURS_FIELD))}
         preferred={tv && !refusedOn(view, 'servico')}
       />
       {ours && (

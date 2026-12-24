@@ -1,6 +1,11 @@
 import { changedLine, REQUEST_FIELDS } from '@filmes/finder/ask-fields'
 import { titleWord } from '@filmes/engine/title-word'
-import { SAVE_REFUSALS, listed, plural } from '@filmes/finder/words'
+import {
+  SAVE_REFUSALS,
+  capitalized,
+  listed,
+  plural,
+} from '@filmes/finder/words'
 import type { LineLink } from '@filmes/engine/line-link'
 import type { Billboard, BillboardDropped } from '@filmes/engine'
 import type {
@@ -712,8 +717,6 @@ const ambiguity = (words: string, candidates: readonly string[]) =>
 const films = (n: number) =>
   n === 0 ? 'nenhum filme' : n === 1 ? '1 filme' : `${n} filmes`
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-
 /** A reading's item as a person says it (#272): "Presente: Iara" is
  * "Iara", and the logged-in Dono is "você"; "Clima: leve" is "leve". */
 export const spoken = (label: string, owner?: string): string => {
@@ -806,8 +809,8 @@ export const SESSIONS = {
     /** Who the acrescentar brought in (#272): "Rosa entrou na Sessão." */
     additionPeople: (names: readonly string[]) =>
       names.length === 1
-        ? `${capital(names[0] ?? '')} entrou na Sessão.`
-        : `${capital(listed(names))} entraram na Sessão.`,
+        ? `${capitalized(names[0] ?? '')} entrou na Sessão.`
+        : `${capitalized(listed(names))} entraram na Sessão.`,
     additionNotUnderstood: (words: readonly string[]) =>
       `Deixei ${quoted(words)} só como anotação.`,
     additionAmbiguous: (words: string, candidates: readonly string[]) =>

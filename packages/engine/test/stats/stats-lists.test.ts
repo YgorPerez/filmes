@@ -99,6 +99,8 @@ describe('who and what appears most', () => {
 
     // Rui Tavares has one film, with 10.
     expect(list.entries.map(({ label }) => label)).toEqual(['Helena Prado'])
+    // The page says so from the same number.
+    expect((await fixture.ok(statsValues(olga))).fewestRated).toBe(3)
   })
 
   test('films and Séries count together, and every list adds up', async () => {

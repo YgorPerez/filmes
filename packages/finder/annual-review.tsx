@@ -8,7 +8,7 @@ import type { ReviewPage } from './stats-area'
 import { StatsFrame, Waiting, type StatsLook } from './stats-frame'
 import { nothingSeen, STATS_KINDS, STATS_PAGE } from './stats-page'
 import { useVisit } from './stats-place'
-import { reviewLead, reviewTitle } from './stats-review'
+import { REVIEW, reviewLead, reviewTitle } from './stats-review'
 import { Chips } from './stats-rows'
 import { Numbers, Section } from './stats-sections'
 import { Parts, PartsPage } from './stats-together'
@@ -121,9 +121,7 @@ export function AnnualReview({
 function Told({ page: { review, view, story } }: { page: ReviewPage }) {
   if ('soon' in review)
     return (
-      <Text className={body}>
-        A Retrospectiva abre em 1º de dezembro de {review.year}.
-      </Text>
+      <Text className={body}>A Retrospectiva {REVIEW.soon(review.year)}.</Text>
     )
   if (story?.empty)
     return <Text className={body}>{nothingSeen(story.scope)}</Text>
@@ -140,9 +138,7 @@ function Told({ page: { review, view, story } }: { page: ReviewPage }) {
       {story && <Story told={story.told} />}
       {view &&
         ('withFeedback' in review && review.sessions === 0 ? (
-          <Text className={body}>
-            Nenhuma Sessão saiu desta Casa em {review.year}.
-          </Text>
+          <Text className={body}>{REVIEW.noSessions(review.year)}</Text>
         ) : (
           <PartsPage page={view} />
         ))}

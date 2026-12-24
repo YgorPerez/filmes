@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { ONLY_OURS_WORDS } from './ask-fields'
+import { ONLY_OURS_FIELD, ONLY_OURS_WORDS } from './ask-fields'
 import type { AskPageKey, AskView, Refused } from './ask-form'
 import { SeedLine } from './ask-seeds'
 import {
@@ -30,6 +30,7 @@ import {
   saidOf,
   withField,
 } from './request-guide'
+import { Chevron } from './mark-glyph'
 import { Failed } from './social-parts'
 import { TextField } from './text-field'
 import { TriSeat } from './tri-seat'
@@ -307,7 +308,8 @@ function SimilarLine({ view }: { view: AskView }) {
             accessibilityLabel={`${ASK_FILM.search}, ${title}`}
             onPress={open}
           >
-            <Words>{ASK_FILM.search} ›</Words>
+            <Words>{ASK_FILM.search}</Words>
+            <Chevron to="right" />
           </Button>
         </View>
       )}
@@ -316,29 +318,28 @@ function SimilarLine({ view }: { view: AskView }) {
   )
 }
 
-const OURS = 'so-o-que-temos'
-
 /** Só o que temos, then the services. With none marked, the chip opens
  * the page that has them. */
 function WhereLine({ view }: { view: AskView }) {
   const { draft, groups, pages, set } = view
   const { filters, found } = draft
-  const ours = isOn(filters, OURS)
+  const ours = isOn(filters, ONLY_OURS_FIELD)
   return (
     <Line
       view={view}
       place="onde"
       values={[
         {
-          value: OURS,
+          value: ONLY_OURS_FIELD,
           label: ONLY_OURS_WORDS.chip,
           state: ours ? 'include' : 'none',
         },
         ...namedValues(groups.services, filters, found),
       ]}
       press={(value) => {
-        if (value !== OURS) return set(pressed(filters, groups.services, value))
-        set(flipped(filters, OURS))
+        if (value !== ONLY_OURS_FIELD)
+          return set(pressed(filters, groups.services, value))
+        set(flipped(filters, ONLY_OURS_FIELD))
         if (!ours && !filters.servico) pages.open('onde')
       }}
       always
@@ -401,9 +402,7 @@ function Rows({ view }: { view: AskView }) {
                 </Text>
               )}
             </View>
-            <Text className="text-title-m text-fg-2" accessible={false}>
-              ›
-            </Text>
+            <Chevron to="right" />
           </Button>
         </View>
       ))}

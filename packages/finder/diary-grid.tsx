@@ -7,7 +7,8 @@ import { BlockList } from './block-list'
 import { Artwork, SeenSeal } from './cinema'
 import { cn } from './cn'
 import { dayMark, DIARY, entryLabel } from './diary'
-import { diaryBlocks, type DiaryBlock } from './diary-blocks'
+import type { Block } from './blocks'
+import { diaryBlocks } from './diary-blocks'
 import { SectionTitle } from './page-parts'
 import type { HistoryWatchView } from './social-views'
 import { theme } from './theme'
@@ -89,14 +90,14 @@ export function DiaryGrid({
   )
   const line = (Math.min(width, 680) / columns) * 1.5 + 32
   const roomOf = useCallback(
-    (block: DiaryBlock<HistoryWatchView>) =>
+    (block: Block<HistoryWatchView>) =>
       Math.ceil(block.items.length / columns) * line +
       (block.title ? theme.spacing.section + 32 : 0),
     [columns, line],
   )
   const first = blocks[0]?.key
   const draw = useCallback(
-    (block: DiaryBlock<HistoryWatchView>) => (
+    (block: Block<HistoryWatchView>) => (
       <View
         className={cn(
           'gap-2',

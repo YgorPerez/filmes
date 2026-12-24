@@ -58,6 +58,12 @@ export interface ReviewValues {
   } | null
 }
 
+/** A year with nothing to tell yet, and a Casa's with no Sessão. */
+export const REVIEW = {
+  soon: (year: number) => `abre em 1º de dezembro de ${year}`,
+  noSessions: (year: number) => `Nenhuma Sessão saiu desta Casa em ${year}.`,
+} as const
+
 const WORDS = {
   top: 'As maiores Notas',
   marks: 'Marcos do ano',

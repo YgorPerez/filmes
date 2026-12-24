@@ -134,7 +134,12 @@ import {
   withListSize,
   type NightExtras,
 } from '@filmes/finder/ask-lines'
-import { ADJUST, MIN_VOTES, TAG_PICKER } from '@filmes/finder/ask-fields'
+import {
+  ADJUST,
+  MIN_VOTES,
+  ONLY_OURS_FIELD,
+  TAG_PICKER,
+} from '@filmes/finder/ask-fields'
 import { ORIGIN_GROUPS } from '@filmes/finder/filter-fields'
 import {
   HouseholdChips,
@@ -2172,14 +2177,16 @@ const valuesOf = (filters: RequestFilters, id: string): readonly FacetValue[] =>
       state: stateOf(filters.state, id, value),
     })) ?? []
 
-const OURS = 'so-o-que-temos'
-
 /** Só o que temos, then the services of the list filters. With no Casa's
  * services to go by, it opens the page to mark them. */
 function WhereLine({ form, ours }: Omit<AskView, 'moods'>) {
   const { filters, pages } = form
   const values: readonly FacetValue[] = [
-    { value: OURS, label: ONLY_OURS.chip, state: ours.on ? 'include' : 'none' },
+    {
+      value: ONLY_OURS_FIELD,
+      label: ONLY_OURS.chip,
+      state: ours.on ? 'include' : 'none',
+    },
     ...valuesOf(filters, 'services'),
   ]
   return (
@@ -2189,7 +2196,7 @@ function WhereLine({ form, ours }: Omit<AskView, 'moods'>) {
       pages={pages}
       more
       onTap={(value) => {
-        if (value !== OURS)
+        if (value !== ONLY_OURS_FIELD)
           return filters.apply(
             tapValue(
               { id: 'services', includeOnly: true },

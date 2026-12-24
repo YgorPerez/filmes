@@ -1,5 +1,5 @@
 import type { YearHighlights } from '@filmes/engine'
-import { reviewTitle } from '@filmes/finder/stats-review'
+import { REVIEW, reviewTitle } from '@filmes/finder/stats-review'
 import { KIND_PARAM, type StatsKind } from '#/content/paths'
 import { yearInReviewTitle } from './page-pending'
 
@@ -26,8 +26,8 @@ export const YEAR_IN_REVIEW = {
   soon: (own: boolean, name: string, year: number) => ({
     title: `Ainda pouco em ${year}`,
     body: own
-      ? `A sua Retrospectiva de ${year} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`
-      : `A Retrospectiva de ${year} de ${name} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`,
+      ? `A sua Retrospectiva de ${year} ${REVIEW.soon(year)}, com o ano quase inteiro para contar.`
+      : `A Retrospectiva de ${year} de ${name} ${REVIEW.soon(year)}, com o ano quase inteiro para contar.`,
     link: `Ver as Estatísticas de ${year}`,
   }),
   /** The link from a year's tab of the Estatísticas (#621). */

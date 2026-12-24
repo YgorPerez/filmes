@@ -185,7 +185,11 @@ function Rows({ of, order }: { of: string; order: StatsOrder }) {
       />
     )
   if (items.length === 0)
-    return <Text className="text-fg-2">{STATS_LISTS.fewRated}</Text>
+    return (
+      <Text className="text-fg-2">
+        {STATS_LISTS.fewRated(visit.get().page?.opening.values)}
+      </Text>
+    )
   const open = picked ?? items[0]?.key
   const top = longestBar(items, order)
   return (
@@ -218,10 +222,14 @@ function Decades({
 }: {
   view: NonNullable<StatsPage['decades']>['rated']
 }) {
-  const { tv } = useStatsPlace()
+  const { tv, visit } = useStatsPlace()
   const [picked, pick] = usePick(view?.id ?? 'rated-decades')
   if (view === null)
-    return <Text className="text-fg-2">{STATS_LISTS.fewRated}</Text>
+    return (
+      <Text className="text-fg-2">
+        {STATS_LISTS.fewRated(visit.get().page?.opening.values)}
+      </Text>
+    )
   const chosen = picked ?? view.chosen
   const bar = view.bars.find(({ key }) => key === chosen)
   return (

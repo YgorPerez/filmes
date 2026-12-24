@@ -217,7 +217,7 @@ const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
           scope,
         )
         return {
-          opening: { lists, titles: { ...titles, ...story.titles } },
+          opening: { values, lists, titles: { ...titles, ...story.titles } },
           review: found,
           // As on the site, a year she may see nothing of is not offered.
           years: reviewYears(

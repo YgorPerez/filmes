@@ -1,6 +1,7 @@
 import {
   repeatPractice,
   sharedSides,
+  sharedVoting,
   type SharedStage,
 } from '@filmes/finder/session-view'
 import { PARTICIPATION } from './billboard-lines'
@@ -40,17 +41,17 @@ export const VOTES = {
    * (#1341). */
   help: 'Como votar',
   tutorial: {
-    of: (n: number, total: number) => `Dica ${n} de ${total}`,
-    card: 'Título de exemplo',
-    skip: 'Pular',
+    of: sharedVoting.practice.of,
+    card: sharedVoting.practice.card,
+    skip: sharedVoting.practice.skip,
   },
   /** The Cartaz's order, rating first (#1238); the public card has no
    * votes to add. */
   imdb: (rating: string) => `${rating} IMDb`,
-  of: (n: number, total: number) => `Título ${n} de ${total}`,
+  of: sharedVoting.of,
   /** What a screen reader hears when the card changes. */
   now: (n: number, total: number, title: string) =>
-    `Título ${n} de ${total}: ${title}`,
+    `${sharedVoting.of(n, total)}: ${title}`,
   wentBack: (title: string) => `Voltou: ${title}`,
   no: 'Não',
   yes: 'Sim',

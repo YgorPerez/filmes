@@ -1,7 +1,7 @@
 import { PANEL_WORDS } from '@filmes/finder/ask-fields'
 import { ASK_FILM } from '@filmes/finder/ask-words'
 import { SAVE_REFUSALS } from '@filmes/finder/words'
-import { capitalized } from '@filmes/finder/stats-words'
+import { capitalized } from '@filmes/finder/words'
 import type {
   HouseholdDefaultsRefusal,
   HouseholdListNotice,

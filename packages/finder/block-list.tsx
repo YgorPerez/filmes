@@ -10,24 +10,24 @@ import {
   type ReactNode,
 } from 'react'
 import { View } from 'react-native'
-import { blocksInView, type DiaryBlock } from './diary-blocks'
+import { blocksInView, type Block } from './blocks'
 import type { ViewNode } from './native-refs'
 import { PageFrameContext } from './use-landing'
 import { useViewport } from './viewport-root'
 
 /** A block, or the room it takes while it is far from the screen. */
-const Block = memo(function Block<T>({
+const Drawn = memo(function Drawn<T>({
   block,
   shown,
   room,
   draw,
   measured,
 }: {
-  block: DiaryBlock<T>
+  block: Block<T>
   shown: boolean
   /** Its height before it was ever drawn. */
   room: number
-  draw: (block: DiaryBlock<T>) => ReactNode
+  draw: (block: Block<T>) => ReactNode
   measured: (key: string, height: number) => void
 }) {
   const [height, setHeight] = useState<number>()
@@ -43,18 +43,18 @@ const Block = memo(function Block<T>({
     </View>
   )
 }) as <T>(props: {
-  block: DiaryBlock<T>
+  block: Block<T>
   shown: boolean
   room: number
-  draw: (block: DiaryBlock<T>) => ReactNode
+  draw: (block: Block<T>) => ReactNode
   measured: (key: string, height: number) => void
 }) => ReactNode
 
 /** Which blocks are drawn: the ones on the screen and a screen and a half around it. Off a page that says where it is
  * (a sheet), all of them. */
 function useDrawn<T>(
-  blocks: readonly DiaryBlock<T>[],
-  roomOf: (block: DiaryBlock<T>) => number,
+  blocks: readonly Block<T>[],
+  roomOf: (block: Block<T>) => number,
 ) {
   const frame = use(PageFrameContext)
   const { height } = useViewport()
@@ -109,10 +109,10 @@ export function BlockList<T>({
   reachEnd,
   landing = -1,
 }: {
-  blocks: readonly DiaryBlock<T>[]
+  blocks: readonly Block<T>[]
   /** A guess at a block's height, before it is drawn. */
-  roomOf: (block: DiaryBlock<T>) => number
-  draw: (block: DiaryBlock<T>) => ReactNode
+  roomOf: (block: Block<T>) => number
+  draw: (block: Block<T>) => ReactNode
   /** The end of what she read is near. Another one after each page, so an end still near then calls the next. */
   reachEnd?: () => void
   /** The block the remote comes back to, drawn wherever the page is. */
@@ -125,7 +125,7 @@ export function BlockList<T>({
   return (
     <View ref={box} onLayout={placed}>
       {blocks.map((block, at) => (
-        <Block
+        <Drawn
           key={block.key}
           block={block}
           shown={(at >= drawn[0] && at <= drawn[1]) || at === landing}

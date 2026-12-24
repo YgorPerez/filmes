@@ -4,7 +4,7 @@
 import { useCallback, useMemo } from 'react'
 import { View } from 'react-native'
 import { BlockList } from './block-list'
-import { blocksOf, type DiaryBlock } from './diary-blocks'
+import { blocksOf, type Block } from './blocks'
 import { linkFilters } from './explore-link'
 import { galleryHref } from './filter-query'
 import { Chevron } from './mark-glyph'
@@ -84,7 +84,7 @@ function useMore<T>(list: PagedList<T>, { status, ended }: ListState<T>) {
 
 /** Where in the blocks the piece she left by is. */
 function useLandingBlock<T>(
-  blocks: readonly DiaryBlock<T>[],
+  blocks: readonly Block<T>[],
   nameOf: (item: T) => string,
 ) {
   const { visit } = useStatsPlace()
@@ -114,12 +114,11 @@ function Titles({ of }: { of: string }) {
     32 +
     28 * (first?.said?.length ?? 0)
   const roomOf = useCallback(
-    ({ items }: DiaryBlock<StatsPoster>) =>
-      Math.ceil(items.length / columns) * line,
+    ({ items }: Block<StatsPoster>) => Math.ceil(items.length / columns) * line,
     [columns, line],
   )
   const draw = useCallback(
-    ({ items }: DiaryBlock<StatsPoster>) => (
+    ({ items }: Block<StatsPoster>) => (
       <View className="-mx-1.5 flex-row flex-wrap gap-y-2 pb-2">
         {items.map((title) => (
           <View
@@ -173,7 +172,7 @@ function InGallery({ of }: { of: string }) {
 const ROWS = 12
 const ROW = 78
 
-const roomOfRows = ({ items }: DiaryBlock<StatsFace>) => items.length * ROW
+const roomOfRows = ({ items }: Block<StatsFace>) => items.length * ROW
 
 function Entries({ of, order }: { of: string; order: StatsOrder }) {
   const { visit, scope } = useStatsPlace()
@@ -184,7 +183,7 @@ function Entries({ of, order }: { of: string; order: StatsOrder }) {
   const blocks = useMemo(() => blocksOf(items, ROWS), [items])
   const top = longestBar(items, order)
   const draw = useCallback(
-    (block: DiaryBlock<StatsFace>) => (
+    (block: Block<StatsFace>) => (
       <View className="gap-2 pb-2">
         {block.items.map((entry) =>
           entry.progress === null ? (
@@ -221,7 +220,9 @@ function Entries({ of, order }: { of: string; order: StatsOrder }) {
   return (
     <>
       {state.ended && items.length === 0 && (
-        <Text className="text-fg-2">{STATS_LISTS.fewRated}</Text>
+        <Text className="text-fg-2">
+          {STATS_LISTS.fewRated(visit.get().page?.opening.values)}
+        </Text>
       )}
       <BlockList
         blocks={blocks}

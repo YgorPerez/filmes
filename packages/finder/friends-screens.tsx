@@ -25,7 +25,7 @@ import {
 import { BlockRow, blockWhen } from './feed-block'
 import { FIND_PEOPLE } from './find-people'
 import { FeedSuggestions } from './find-people-screen'
-import { BLOCK_ROW } from './feed-words'
+import { BLOCK_ROW, FEED_EMPTY } from './feed-words'
 import { useWideRow } from './use-wide-row'
 import { Dialog, DialogContent } from './ui/dialog'
 import { FOLLOW_ROWS } from './you-words'
@@ -222,12 +222,6 @@ function WriteupCard({
 
 type Tab = 'feed' | 'writeups'
 
-const EMPTY: Record<Tab, string> = {
-  feed: 'Seu Feed está vazio. Use Adicionar para achar alguém e seguir: o que quem você segue viu e as Listas públicas dela aparecem aqui.',
-  writeups:
-    'Nenhuma Resenha pública ainda. Quando alguém com Perfil público escreve o que achou de um título, aparece aqui.',
-}
-
 function TabList<T>({
   tab,
   read,
@@ -241,7 +235,11 @@ function TabList<T>({
   const { pages } = list
   return (
     <>
-      {pages?.items.length === 0 && <Text className={body}>{EMPTY[tab]}</Text>}
+      {pages?.items.length === 0 && (
+        <Text className={body}>
+          {FEED_EMPTY[tab].title}. {FEED_EMPTY[tab].body}
+        </Text>
+      )}
       {pages?.items.map(render)}
       <PagesFoot list={list} />
     </>

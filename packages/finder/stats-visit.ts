@@ -59,7 +59,8 @@ export type WholeList =
 
 /** What a visit knows of the page it is of: the lists that came with it. */
 export interface VisitPage {
-  readonly opening: Pick<StatsOpening, 'titles' | 'lists'>
+  readonly opening: Pick<StatsOpening, 'titles' | 'lists'> &
+    Partial<Pick<StatsOpening, 'values'>>
 }
 
 export interface VisitState<Page extends VisitPage = VisitPage> {

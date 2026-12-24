@@ -7,13 +7,14 @@ import {
   starsText,
 } from './stars.ts'
 import {
+  fewestRated,
   listsOf,
   STATS_LISTS,
   STATS_NOUNS,
   type StatsTab,
 } from './stats-lists.ts'
 import { seenStamp } from './title-card.ts'
-import { plural } from './words.ts'
+import { capitalized, plural } from './words.ts'
 
 // The page of Estatísticas, once for the site, the phone and the TV (#3193, spec #3166, D26): what it counts, its
 // sections in order, their words, what each value is called and which part of a chart opens chosen. Each client only
@@ -39,6 +40,8 @@ export const STATS_ROW = 12
 export const STATS_PAGE = {
   kinds: 'O que contar',
   years: 'Período',
+  people: 'Pessoas',
+  compare: 'Selecione as Pessoas para comparar',
   always: 'Sempre',
   time: 'na frente da tela',
   all: 'Ver todos',
@@ -90,6 +93,9 @@ export interface StatsValues {
   readonly decades: ReadonlyArray<
     StatsValueBar & { readonly rated: number; readonly mean: number | null }
   >
+  /** The Notas an entry or a decade needs for a mean of its own; absent
+   * from an older server. */
+  readonly fewestRated?: number
   /** Her Notas against IMDb's: `crowd:-4` to `crowd:4`, in points of 10. */
   readonly crowd: {
     readonly count: number
@@ -282,9 +288,6 @@ const FACTS = [
   'earlier',
 ]
 
-export const capital = (text: string) =>
-  text.charAt(0).toUpperCase() + text.slice(1)
-
 const timeOf = (minutes: number) =>
   minutes > 0 && minutes < 60
     ? `${minutes} min`
@@ -331,7 +334,7 @@ const crowdNames = (n: number): readonly [string, string] => {
   const side = n > 0 ? 'acima' : 'abaixo'
   return [
     `${n > 0 ? '+' : '−'}${starsText(Math.abs(n))}`,
-    `${capital(starsAmount(Math.abs(n)))}${more} ${side} do IMDb`,
+    `${capitalized(starsAmount(Math.abs(n)))}${more} ${side} do IMDb`,
   ]
 }
 
@@ -342,7 +345,7 @@ export const namesOf = (
   const [kind = '', value = ''] = key.split(':')
   const n = Number(value)
   if (kind === 'month') {
-    const name = capital(MONTH_NAMES[n - 1] ?? value)
+    const name = capitalized(MONTH_NAMES[n - 1] ?? value)
     return [name.charAt(0), name]
   }
   if (kind === 'weekday') return WEEKDAYS[n - 1] ?? [value, value]
@@ -434,7 +437,7 @@ const viewOf = (
     bars: drawn,
     // The latest of the tallest; of the Notas, the highest she gave.
     chosen: [...drawn].reverse().find((bar) => bar.value >= top)?.key ?? '',
-    head: [period, ...units.map(capital)],
+    head: [period, ...units.map(capitalized)],
     rows: bars.map((bar) => [
       namesOf(bar.key)[1],
       ...(byEpisode ? [bar.episodes] : []),
@@ -565,14 +568,12 @@ const crowdOf = (
   }
 }
 
-/** A decade has to have this many Notas to have a mean of its own, as an
- * entry of a list does (`[stats] min_films_highest_rated`). */
-const FEWEST_RATED = 3
-
 const decadesOf = (
-  { decades }: StatsValues,
+  values: StatsValues,
   { kind }: StatsScope,
 ): StatsPage['decades'] => {
+  const { decades } = values
+  const fewest = fewestRated(values)
   if (decades.length === 0) return null
   const watched = viewOf(
     { id: 'decades', label: STATS_LISTS.decades },
@@ -581,7 +582,7 @@ const decadesOf = (
     kind,
   )
   const means = decades.map(({ rated, mean }) =>
-    rated >= FEWEST_RATED && mean !== null ? mean : 0,
+    rated >= fewest && mean !== null ? mean : 0,
   )
   const best = Math.max(...means)
   return {

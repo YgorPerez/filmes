@@ -16,9 +16,8 @@ import {
   type StatsPerson,
 } from './stats-page.ts'
 import type { StatsPoster, StatsSaid } from './stats-reads.ts'
-import { capitalized } from './stats-words.ts'
 import { meanStarsLabel } from './stars.ts'
-import { listed, plural } from './words.ts'
+import { capitalized, listed, plural } from './words.ts'
 
 // The Estatísticas of a group and of a Casa, and their Retrospectiva, once for the site, the phone and the TV (#3196,
 // spec #3166, D26), as `StatsPartsPage`. What a client may know comes in `GroupValues`: the server leaves out of it

@@ -1,3 +1,4 @@
+import { capitalized } from '@filmes/finder/words'
 import { Input } from './shadcn/input'
 import { SessionButton } from './session-button'
 import {
@@ -72,10 +73,6 @@ const GUEST_JOIN = {
   present: (name: string) =>
     `${capitalized(name)} já está na lista: toque no nome acima.`,
 } as const
-
-function capitalized(text: string): string {
-  return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
-}
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that
