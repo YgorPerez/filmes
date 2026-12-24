@@ -324,6 +324,18 @@ describe('auth', () => {
 
   const RETURN = `${ORIGIN}/oauth/app`
 
+  const formPost = (
+    fields: Record<string, string>,
+    headers: Record<string, string> = {},
+  ) => ({
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      ...headers,
+    },
+    body: new URLSearchParams(fields),
+  })
+
   /** The phone app asking for a sign-in: its registration, its proof key
    * and what it opens in her browser. */
   async function phoneApp(auth: Auth, asked: Record<string, string> = {}) {
@@ -366,38 +378,32 @@ describe('auth', () => {
         origin = ORIGIN,
         casa?: string,
       ) =>
-        oauth(address, {
-          method: 'POST',
-          headers: {
-            cookie,
-            origin,
-            'content-type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({
-            pessoa: person,
-            ...(casa !== undefined && { casa }),
-          }),
-        }),
+        oauth(
+          address,
+          formPost(
+            { pessoa: person, ...(casa !== undefined && { casa }) },
+            { cookie, origin },
+          ),
+        ),
       trade: (
         code: string,
         changed: Record<string, string> = {},
         installation?: string,
       ) =>
-        oauth('/oauth/token', {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/x-www-form-urlencoded',
-            ...(installation && { 'x-finder-installation': installation }),
-          },
-          body: new URLSearchParams({
-            grant_type: 'authorization_code',
-            code,
-            client_id,
-            redirect_uri: RETURN,
-            code_verifier: verifier,
-            ...changed,
-          }),
-        }),
+        oauth(
+          '/oauth/token',
+          formPost(
+            {
+              grant_type: 'authorization_code',
+              code,
+              client_id,
+              redirect_uri: RETURN,
+              code_verifier: verifier,
+              ...changed,
+            },
+            installation ? { 'x-finder-installation': installation } : {},
+          ),
+        ),
     }
   }
 
@@ -659,7 +665,10 @@ describe('auth', () => {
       const html = await (await app.open(cookie))!.text()
       expect(html).toContain('Casa do Bruno')
       expect(html).toContain('Casa da Praia')
-      expect(html).not.toContain('checked=""')
+      // None of them comes chosen.
+      expect(html.match(/<option[^>]*selected[^>]*>[^<]*/gu)).toEqual([
+        expect.stringMatching(/Escolha uma Casa$/u),
+      ])
       for (const casa of [undefined, '', 'casa-de-outra'])
         expect(
           (await app.confirm(cookie, 'bruno', ORIGIN, casa))!.headers.get(

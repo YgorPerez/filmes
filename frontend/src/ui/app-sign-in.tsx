@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { googleLoginPath } from '#/content/paths'
 import { FormButton } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { Option } from './ds/option'
+import { PickField } from './household-field'
 import { BrandBar } from './outside-shell'
 
 // The two pages of the app's sign-in with her Conta (#3198), which the server draws whole (`platform/app-sign-in.ts`):
@@ -56,23 +56,15 @@ function HouseholdStep({ households }: { households: SignInHouseholds }) {
           seu perfil.
         </p>
       ) : (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-body-m font-bold">
-            A qual Casa este celular se conecta?
-          </legend>
-          {households.map(({ household, name }) => (
-            <Option
-              key={household}
-              type="radio"
-              shape="row"
-              name="casa"
-              value={household}
-              required
-            >
-              <span className="break-words">{name}</span>
-            </Option>
-          ))}
-        </fieldset>
+        <PickField
+          label="A qual Casa este celular se conecta?"
+          choose="Escolha uma Casa"
+          name="casa"
+          options={households.map((h) => ({
+            value: h.household,
+            label: h.name,
+          }))}
+        />
       )}
       <p className="text-body-m text-pretty text-fg-2">
         Quem usar este celular poderá ver as sugestões de cada pessoa da Casa e

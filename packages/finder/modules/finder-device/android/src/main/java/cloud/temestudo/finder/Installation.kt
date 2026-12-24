@@ -21,7 +21,9 @@ internal class Installation(context: Context) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val installation = id.takeIf { request.url.toString() in ENTRIES || request.url.toString() == TRADE && request.tag(EntersCasa::class.java) != null } ?: return chain.proceed(request)
+        val url = request.url.toString()
+        val enters = url in ENTRIES || url == TRADE && request.tag(EntersCasa::class.java) != null
+        val installation = id.takeIf { enters } ?: return chain.proceed(request)
         return chain.proceed(request.newBuilder().header("X-Finder-Installation", installation).build())
     }
 
