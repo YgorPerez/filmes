@@ -17,6 +17,7 @@ import {
 import type { Entry } from './check-entries'
 import { directLink } from './direct-link'
 import type { FileTracks } from './file-tracks'
+import { outsideFailed, successful } from './outside-failure'
 import { statedLanguage } from './matroska-tracks'
 
 const api = 'https://api.real-debrid.com/rest/1.0/'
@@ -49,7 +50,8 @@ async function rejectionCode(reply: Response) {
     : undefined
 }
 
-/** What each documented code says; every other one is `account_down`. */
+/** What each documented code says. Any other one is `account_down` too, but
+ * says nothing sure of the account (`isInconclusive`). */
 const FAILURES = new Map<number | undefined, DebridFailureKind>([
   // Slow down; too many requests.
   ...([5, 34] as const).map((c) => [c, 'account_limited'] as const),
@@ -65,6 +67,8 @@ const FAILURES = new Map<number | undefined, DebridFailureKind>([
   ...([24, 29, 30] as const).map((c) => [c, 'file_not_found'] as const),
   // Not allowed; infringing.
   ...([28, 35] as const).map((c) => [c, 'file_refused'] as const),
+  // Internal error; service unavailable.
+  ...([-1, 25] as const).map((c) => [c, 'account_down'] as const),
 ])
 
 /** What a refusal's code says, or its status when the code says nothing. */
@@ -84,6 +88,22 @@ function failureKind(
     return coded === 'account_no_premium' ? coded : 'account_refused'
   const kind = status === 451 ? 'file_refused' : coded
   return kind.startsWith('file_') && !aboutFile ? 'account_down' : kind
+}
+
+/** Whether the code says that the request failed for something else than the
+ * account: a hoster (16 to 19), too many downloads (21), a wrong parameter
+ * (2)... The key may work, so the play ends and the key does not rest. The code
+ * goes before a 5xx, which Real-Debrid also answers for a hoster. */
+function isInconclusive(
+  status: number,
+  code: number | undefined,
+  kind: DebridFailureKind,
+) {
+  if (code === undefined) return false
+  const said = FAILURES.get(code)
+  // It denies the request, and by the code not for the account.
+  if (status === 403) return !said?.startsWith('account_')
+  return kind === 'account_down' && said === undefined
 }
 
 /** The Finder's clients tell a wrong key from a denied account by the status,
@@ -106,9 +126,7 @@ function rejection(
     upstreamStatus: status,
     upstreamCode: code,
     retryAfterMs: retryAfter(reply),
-    // It denies the request, and by the code only for the file.
-    inconclusive:
-      status === 403 && FAILURES.get(code)?.startsWith('file_') === true,
+    inconclusive: isInconclusive(status, code, kind),
   })
 }
 
@@ -417,7 +435,7 @@ async function torrentState(
 
 /** The torrents the account already downloaded: Real-Debrid answers them at
  * once, and a play opens its file from them (#3390), so all of them count.
- * Nothing is known when the list does not come. */
+ * Nothing is known when the list does not come: the play goes on without it. */
 async function downloadedTorrents(key: string, signal: AbortSignal) {
   const began = Date.now()
   try {
@@ -428,7 +446,7 @@ async function downloadedTorrents(key: string, signal: AbortSignal) {
     })
     if ([401, 403, 429, 451].includes(reply.status) || reply.status >= 500)
       throw rejection(reply, await rejectionCode(reply), 'account')
-    return downloadedIds(reply.ok ? await reply.json() : [])
+    return downloadedIds(await successful(reply).json())
   } catch (error) {
     if (error instanceof DebridFailure) throw error
     // It took all the time there was: nothing else is asked of it.
@@ -436,6 +454,11 @@ async function downloadedTorrents(key: string, signal: AbortSignal) {
       throw new DebridFailure('account_down', {
         diagnostic: 'account/timeout',
       })
+    // Not a play that was left or had no time for it, which says nothing of the
+    // service; nor a service out of reach, which the add that comes next meets
+    // too, and `keyFailed` logs.
+    if (!signal.aborted && !(error instanceof TypeError))
+      outsideFailed('real-debrid', 'torrent list', error)
     return new Map<string, string>()
   }
 }

@@ -238,6 +238,31 @@ test('a file the key does not have ready, and an entry it no longer has, never b
   expect(logged.join()).not.toContain('household key')
 })
 
+test.each([
+  ['a hoster that is down', 503, 19],
+  ['a hoster not supported', 400, 16],
+  ['too many downloads', 400, 21],
+  ['too many downloads, denied', 403, 21],
+  ['no traffic left', 503, 23],
+  ['a wrong parameter', 400, 2],
+])(
+  'a key refused for %s (status %i, code %i) does not rest, and never brings in the Chave do Finder',
+  async (_, status, code) => {
+    const { rd, plays } = await casa(useFixture())
+    for (const path of ['torrents/addMagnet', 'unrestrict/link']) {
+      rd.hooks.set(path, refusal(status, code))
+      expect(await plays()).toMatchObject({
+        answer: { status: 502 },
+        keys: [OWN],
+      })
+      rd.hooks.clear()
+    }
+    // It is still the first one asked, and it plays.
+    expect(await plays()).toMatchObject({ answer: PLAYED, keys: [OWN] })
+    expect(logged.join()).not.toContain('household key')
+  },
+)
+
 test('a Casa not authorized gets the answer of today, and its key is asked each time', async () => {
   const { rd, plays, site } = await casa(useFixture(), { authorized: false })
   for (const [fails, error] of [
@@ -333,6 +358,18 @@ test('each failure is recorded with the service, whose key it is and its kind', 
     'outside: real-debrid platform key account_no_premium: status 403 code 20',
     'outside: real-debrid household key account_down: unreachable',
   ])
+})
+
+test('a list of the account that cannot be read leaves its reason in the log, and the play goes on', async () => {
+  const { rd, plays } = await casa(useFixture())
+  for (const [answer, reason] of [
+    [() => new Response('SECRET'), 'malformed'],
+    [refusal(400, 2), 'status 400'],
+  ] as const) {
+    rd.hooks.set('torrents', answer)
+    expect(await plays()).toMatchObject({ answer: PLAYED, keys: [OWN] })
+    expect(logged).toContain(`outside: real-debrid torrent list: ${reason}`)
+  }
 })
 
 /** The time a play has, which the test ends. */
