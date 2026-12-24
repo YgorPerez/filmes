@@ -247,6 +247,28 @@ void test('back from the player, Continuar assistindo is right at once, for a gr
   }
 })
 
+void test('a play a phone started from another page leaves Início right when she comes to it', async () => {
+  for (const early of [false, true]) {
+    const { server, newer, pick, hold, release } = await tv()
+    const home = await pick(ana)
+    let screen: Screen = { kind: 'you' }
+    const go = (update: (now: Screen) => Screen) =>
+      void (screen = newer.enter(screen, update(screen)))
+    server.going = ['b']
+    if (early) hold()
+    const played = newer.played(screen, home, go)
+    // She may come to Início before the server answers.
+    if (early) {
+      await settle()
+      go(() => home)
+      await release()
+    }
+    await played
+    if (!early) go(() => home)
+    assert.deepEqual(shows(screen), [undefined, 'old', 'b'], String(early))
+  }
+})
+
 void test('an answer asked for before the player does not bring the episode back', async () => {
   const { server, later, newer, pick, hold, release } = await tv()
   const home = await pick(ana)

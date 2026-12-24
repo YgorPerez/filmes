@@ -1,8 +1,10 @@
 // The TV's Prateleiras renew themselves (#3422): Início shows the ones it has
 // and reads newer ones behind them, which wait here until the next time she
 // comes to it. The phone takes them in place (`reread`, use-screen.ts).
+import { actionFailed } from './app-failure-report.ts'
 import type { Screen, ShelfScreen } from './app-screens.ts'
 import type { Profile, ShelfData } from './client.ts'
+import { isOnline } from './connection.ts'
 import { pageKey, type PageEvent } from './page-cache.ts'
 
 /** The client's reads (`finderClient`). */
@@ -90,9 +92,12 @@ export function newerShelves({ kept, live }: { kept: Reads; live: Reads }) {
       if (mine !== turn) return undefined
       hold(ownerOf(home), { own })
       return own
-    } catch {
-      // What she sees stays. The kept read says why: no connection, or a
-      // Casa that no longer lets her in (`PageEvent`).
+    } catch (error) {
+      // What she sees stays, and the page itself says when there is no
+      // connection or the Casa no longer lets her in (`PageEvent`). What
+      // else went wrong would only show as rows that stay old.
+      if (mine === turn && isOnline())
+        actionFailed('renew_shelves', error, people(home.viewers))
       if (!now || mine !== turn) return undefined
       asking = undefined
       await renew(home)
@@ -123,6 +128,24 @@ export function newerShelves({ kept, live }: { kept: Reads; live: Reads }) {
       held = undefined
     },
     renew,
+    /** The player closed: Continuar assistindo at once, and the other rows the
+     * next time she comes to Início. `shell` has her shelves on every page:
+     * a phone may have started the play from Sessões or Você. */
+    async played(
+      screen: Screen,
+      shell: ShelfScreen | undefined,
+      setScreen: (update: (current: Screen) => Screen) => void,
+    ) {
+      const home = screen.kind === 'shelf' ? screen : shell
+      if (!home || home.pending) return
+      const own = await renew(home, true)
+      if (!own) return
+      setScreen((current) =>
+        current.kind === 'shelf' && current.viewers === home.viewers
+          ? { ...current, shelf: withContinuing(current.shelf, own) }
+          : current,
+      )
+    },
     /** A newer copy came for `home`. Each read of a group's recommendation
      * opens a Sessão, so it is only taken here, as it comes, and never asked
      * for again. */

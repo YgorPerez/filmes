@@ -84,7 +84,6 @@ import {
   homeReturn,
 } from './loading'
 import { deviceDestinations } from './navigation'
-import { withContinuing } from './newer-shelves'
 import { backShown, landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
@@ -574,6 +573,8 @@ export function useApp() {
             ),
           )
           .catch(() => undefined)
+      if (device.television)
+        void newerHome.played(screen, shelfShell, setScreen)
       if (screen.kind !== 'shelf' || screen.pending) return
       if (device.television) {
         // The player has just changed what she saw of a title: on the TV the
@@ -582,15 +583,6 @@ export function useApp() {
           void pages
             .forgetTitle(screen.chooser.person, screen.film.id)
             .then(() => setViewingRevision((revision) => revision + 1))
-        // Continuar assistindo at once; the other rows the next time (#3422).
-        void newerHome.renew(screen, true).then((own) => {
-          if (own)
-            setScreen((current) =>
-              current.kind === 'shelf' && current.viewers === screen.viewers
-                ? { ...current, shelf: withContinuing(current.shelf, own) }
-                : current,
-            )
-        })
       } else {
         void liveClient
           .refreshShelf(screen.shelf, screen.viewers, screen.chooser)
@@ -610,7 +602,7 @@ export function useApp() {
       }
     })
     return () => subscription.remove()
-  }, [screen, open, setScreen])
+  }, [screen, shelfShell, open, setScreen])
   // The pairing screen asks every few seconds whether the Dono approved it,
   // and again when the phone comes back from the browser (#2099).
   useEffect(() => {
