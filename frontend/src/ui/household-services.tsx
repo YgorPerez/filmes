@@ -15,7 +15,6 @@ import {
   TECHNICAL_SERVICES,
   type TechnicalService,
 } from '@filmes/finder/household-page'
-import { moveItem } from '@filmes/finder/personal'
 import type { HouseholdRefusal } from '#/content/session-request'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -252,13 +251,16 @@ function DebridKeyItem({
 }) {
   const { service, plays } = saved
   const name = page.debridServices[service]
+  const others = debrid
+    .map((one) => one.service)
+    .filter((one) => one !== service)
   const move = (word: string, by: -1 | 1) => (
     <HouseholdForm
       slug={slug}
       action="debrid-ordem"
       label={`${word} ${name}`}
       values={{
-        'servico-debrid': moveItem(debrid, index, by).map((one) => one.service),
+        'servico-debrid': others.toSpliced(index + by, 0, service),
       }}
     >
       {(busy) => (
