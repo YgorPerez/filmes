@@ -1011,7 +1011,8 @@ export const statsTool = defineTool({
   },
   description:
     'As Estatísticas de uma Pessoa (`person`) ou de um grupo de Presentes (`people`), de sempre ou de um ano ' +
-    '(`period`). De uma Pessoa: os filmes dela (os do Diário; num ano, as Assistidas daquele ano, com as Reprises), ' +
+    '(`period`). De uma Pessoa: o que ela viu (o Diário; num ano, as Assistidas daquele ano, com as Reprises), os ' +
+    'filmes e as séries, ou só `films`, `shows` ou `anime` em `kind` (um anime é também filme ou série), ' +
     'em seções como `totals` (filmes, vezes em `viewings`, minutos, diretores, países), `ratings` (as Notas de 1 a 10), `decades`, ' +
     '`calendar` (por mês, semana, dia da semana, sequência de semanas), `genres`, `crew`, `crowd` (as Notas contra ' +
     'a do IMDb) e as que o motor tiver. De um grupo: as Sessões em que todos estiveram entre os Presentes, os Filmes ' +
@@ -1032,25 +1033,37 @@ export const statsTool = defineTool({
       .union([z.literal('all'), z.number().int().min(1888).max(9999)])
       .optional()
       .describe('"all" (o padrão) ou um ano, como 2025'),
+    kind: z
+      .enum(['all', 'films', 'shows', 'anime'])
+      .optional()
+      .describe(
+        'o que contar de uma Pessoa: tudo (o padrão), os filmes, as séries ou os animes, que são filmes e séries',
+      ),
     list: z
       .string()
       .optional()
       .describe('o id de uma Lista: só os filmes dela que a Pessoa viu'),
   }),
-  run: ({ person, people, period, list }) => {
+  run: ({ person, people, period, kind, list }) => {
     const asked = periodOf(period)
     if (person !== undefined && people === undefined)
       return asRequestOwner(
         personStats({
           person,
           period: asked,
+          ...(kind === undefined ? {} : { kind }),
           ...(list === undefined ? {} : { list }),
         }),
       )
-    if (person === undefined && people !== undefined && list === undefined)
+    if (
+      person === undefined &&
+      people !== undefined &&
+      list === undefined &&
+      kind === undefined
+    )
       return asRequestOwner(groupStats({ people, period: asked }))
     return invalidUsage(
-      'diga uma Pessoa (`person`) ou um grupo (`people`); a Lista (`list`) vale só para uma Pessoa',
+      'diga uma Pessoa (`person`) ou um grupo (`people`); `kind` e a Lista (`list`) valem só para uma Pessoa',
     )
   },
 })

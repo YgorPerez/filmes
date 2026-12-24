@@ -7,7 +7,9 @@ import {
 import {
   filmSet,
   narrowTo,
+  statsSet,
   type FilmSet,
+  type StatsKind,
   type StatsAudience,
   type StatsPeriod,
   listInView,
@@ -100,13 +102,11 @@ export interface PersonStatsRequest {
   /** A Lista's id (#631): the set is then its films she saw in the period. */
   readonly list?: string
   /** What the page counts (#1085): `films` leaves her Séries de TV out,
-   * `shows` the films; `all`, the default, counts both. The sections of
+   * `shows` the films, `anime` all but her anime (#3193); `all`, the
+   * default, counts both. The sections of
    * the kind left out are those of a Pessoa who has none of it. */
   readonly kind?: StatsKind
 }
-
-/** What a stats page counts: the films, the Séries de TV, or both. */
-export type StatsKind = 'films' | 'shows' | 'all'
 
 /** What the page's tabs offer, whatever the kind: every year with a film
  * or an episode of hers, the oldest first, and whether she has a Série de
@@ -144,22 +144,6 @@ const reportTimes = (
     }
 }
 
-/** Her set with no film, read from nothing: the film sections of a page
- * that counts only the Séries de TV, whose section reads her episodes. */
-const noFilms = (
-  person: string,
-  period: StatsPeriod,
-  audience: StatsAudience,
-): FilmSet => ({
-  person,
-  audience,
-  year: period === 'all' ? null : period.year,
-  films: [],
-  repeats: [],
-  viewings: [],
-  within: null,
-})
-
 /** Every section of her film set for the period, as `audience` may see
  * it, narrowed to a Lista's films when one is given, with the progress on
  * the Listas in view; the sections of the kind left out are empty. Each
@@ -185,10 +169,10 @@ const statsSections = (
     return yield* (yield* Sqlite).read((connection) =>
       Effect.gen(function* () {
         const db = batchReads(connection)
-        const all =
-          kind === 'shows'
-            ? noFilms(slug, period, audience)
-            : yield* timedPart('filmSet', filmSet(db, slug, period, audience))
+        const all = yield* timedPart(
+          'filmSet',
+          statsSet(db, slug, period, audience, kind),
+        )
         const set = list === null ? all : narrowTo(all, list)
         const sections = filmSections(db, set, tuning, config, filmLists)
         const report = yield* Timing
@@ -1090,6 +1074,8 @@ export interface PublicStatsInput {
   /** Quem olha: the logged-in Pessoa, `null` for nobody. */
   readonly viewer: Viewer
   readonly period: StatsPeriod
+  /** What the page counts; films and Séries unless said. */
+  readonly kind?: StatsKind
 }
 
 /** Her sections as her Perfil shows them. */
@@ -1116,6 +1102,17 @@ export type PublicYearInReview = {
   readonly name: string
 } & YearStory
 
+/** Whose Perfil it is and the years of her Retrospectivas on offer, the
+ * latest first: what its Estatísticas show beside `publicStatsValues`. */
+export const publicReviewYears = (input: {
+  readonly handle: string
+  readonly viewer: Viewer
+}) =>
+  Effect.gen(function* () {
+    const { handle, name } = yield* publicProfile(input)
+    return { handle, name, reviewYears: yield* yearsOnOffer(handle) }
+  })
+
 /** Her Estatísticas of the period, as her Perfil shows them. */
 export const publicStats = (input: PublicStatsInput) =>
   Effect.gen(function* () {
@@ -1126,6 +1123,7 @@ export const publicStats = (input: PublicStatsInput) =>
       'public',
       null,
       [],
+      input.kind,
     )
     return {
       handle: profile.handle,

@@ -54,6 +54,12 @@ const foundPersonId = (body: unknown): string | undefined => {
   return truthy(id) && /^[0-9]+$/.test(String(id)) ? String(id) : undefined
 }
 
+/** The photo of the first person a /find answered. */
+const foundPhoto = (body: unknown): string | null => {
+  const photo = field(list(field(body, 'person_results'))[0], 'profile_path')
+  return truthy(photo) ? `${PHOTOS}${String(photo)}` : null
+}
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** The biography's first paragraph, cut at a sentence (or a word) when it
@@ -883,6 +889,12 @@ export class Tmdb extends Context.Service<
       readonly imdb: string | null
       readonly wikidata: string
     }) => Effect.Effect<TmdbPerson | null, SourceError, Run>
+    /** The same person's photo alone, from the one lookup that finds her:
+     * a list of names asks for many (#3194). */
+    readonly personPhoto: (ids: {
+      readonly imdb: string | null
+      readonly wikidata: string
+    }) => Effect.Effect<string | null, SourceError, Run>
     /** Cast, BR certification, backdrop and BR titles, from the card's
      * lookup and the film's extras; `null` with no answer. */
     readonly extras: (
@@ -940,6 +952,34 @@ export class Tmdb extends Context.Service<
           append_to_response: 'credits',
         })
       }
+
+      /** The /find that knows the person: by her IMDb id, else by her
+       * Wikidata id; `undefined` when neither does. */
+      const findPerson = ({
+        imdb,
+        wikidata,
+      }: {
+        readonly imdb: string | null
+        readonly wikidata: string
+      }) =>
+        Effect.gen(function* () {
+          const ids: ReadonlyArray<readonly [string, string]> = [
+            ...(imdb !== null && NCONST.test(imdb)
+              ? [[imdb, 'imdb_id'] as const]
+              : []),
+            ...(QID.test(wikidata) ? [[wikidata, 'wikidata_id'] as const] : []),
+          ]
+          for (const [id, source] of ids) {
+            const answer = yield* ask(
+              PEOPLE,
+              `find-${id}-pt-BR`,
+              `/find/${id}`,
+              { external_source: source, language: 'pt-BR' },
+            )
+            if (foundPersonId(answer?.body) !== undefined) return answer?.body
+          }
+          return undefined
+        })
 
       return Tmdb.of({
         movies: search('filme', '/search/movie', 'primary_release_year'),
@@ -1149,25 +1189,11 @@ export class Tmdb extends Context.Service<
           (answer) =>
             answer === undefined ? null : streamingServicesOf(answer.body),
         ),
-        person: ({ imdb, wikidata }) =>
+        personPhoto: (ids) =>
+          Effect.map(findPerson(ids), (body) => foundPhoto(body)),
+        person: (ids) =>
           Effect.gen(function* () {
-            const findBy = (id: string, source: string) =>
-              Effect.map(
-                ask(PEOPLE, `find-${id}-pt-BR`, `/find/${id}`, {
-                  external_source: source,
-                  language: 'pt-BR',
-                }),
-                (answer) => foundPersonId(answer?.body),
-              )
-            const byImdb =
-              imdb !== null && NCONST.test(imdb)
-                ? yield* findBy(imdb, 'imdb_id')
-                : undefined
-            const id =
-              byImdb ??
-              (QID.test(wikidata)
-                ? yield* findBy(wikidata, 'wikidata_id')
-                : undefined)
+            const id = foundPersonId(yield* findPerson(ids))
             if (id === undefined) return null
             const pt = yield* ask(
               PEOPLE,

@@ -23,19 +23,20 @@ export function searchYear(value: unknown): number | null {
   return typeof text === 'string' && /^\d{4}$/.test(text) ? Number(text) : null
 }
 
-/** The kind in the address (`?tipo=series`, #629): the films unless it
- * names another. */
-export function searchKind(value: unknown): StatsKind {
-  return value === KIND_PARAM.shows
-    ? 'shows'
-    : value === KIND_PARAM.all
-      ? 'all'
-      : 'films'
+/** The kind in the address (`?tipo=series`, #629): the page's own, unless
+ * it names one. */
+export const searchKind = (
+  value: unknown,
+  plain: StatsKind = 'films',
+): StatsKind => {
+  for (const [kind, word] of Object.entries(KIND_PARAM))
+    if (word === value) return kind as StatsKind
+  return plain
 }
 
-/** The search of a page with the switch: the kind's word, left out for
- * the films. */
-export const kindSearch = (value: unknown) => {
-  const word = KIND_PARAM[searchKind(value)]
-  return word === null ? undefined : word
+/** The search of a page with the switch: the kind's word, left out where
+ * the page is of that kind without one. */
+export const kindSearch = (value: unknown, plain: StatsKind = 'films') => {
+  const kind = searchKind(value, plain)
+  return kind === plain ? undefined : KIND_PARAM[kind]
 }
