@@ -507,8 +507,9 @@ const mergeImports = (merge: Merge, from: Person, zip: Zip) => {
 }
 
 /** Her Pessoa with the package's taste merged in, and what it took. */
-const merged = (pack: Package, hers: Person, releases: OtherReleases) =>
+const merged = (pack: Package, slug: string, releases: OtherReleases) =>
   Effect.gen(function* () {
+    const hers = yield* readPersonBySlug(slug)
     const from = yield* decodePerson(
       personFile(pack.self),
       pack.zip.read(personFile(pack.self)).toString('utf8'),
@@ -625,13 +626,7 @@ export const restoreMyData = (input: RestoreInput) =>
       ignored: ignoredOf(pack),
     })
     if (input.dryRun === true)
-      return report(
-        (yield* merged(
-          pack,
-          yield* readPersonBySlug(slug),
-          yield* otherReleases,
-        )).merge,
-      )
+      return report((yield* merged(pack, slug, yield* otherReleases)).merge)
     const store = yield* DataStore
     const merge = yield* store.transactionFiles(
       {
@@ -642,7 +637,7 @@ export const restoreMyData = (input: RestoreInput) =>
         Effect.gen(function* () {
           const { merge, programs, favorites, episodes } = yield* merged(
             pack,
-            yield* readPersonBySlug(slug),
+            slug,
             releasesIn(db),
           )
           if (!someAdded(merge.added)) return merge

@@ -454,6 +454,15 @@ const ratingsOf = (db: Connection, slug: string) =>
       })),
   )
 
+/** Two ids of a work (#3377), here both the entry shown, are one Veto: the newest. */
+const oncePerWork = (all: readonly VetoJson[]): VetoJson[] => {
+  const vetoes = new Map<string, VetoJson>()
+  for (const veto of all)
+    if (veto.date >= (vetoes.get(veto.target)?.date ?? ''))
+      vetoes.set(veto.target, veto)
+  return [...vetoes.values()]
+}
+
 /** Everything the engine knows of the Pessoa (`pessoa ver`). */
 export const personView = (
   name: string,
@@ -525,15 +534,10 @@ export const personView = (
             ? s
             : { ...s, target: shown(s.target), label: title }
         }
-        // Two ids of a work are one Veto: the newest.
-        const vetoes = new Map<string, VetoJson>()
-        for (const veto of view.vetoes.map(titled))
-          if (veto.date >= (vetoes.get(veto.target)?.date ?? ''))
-            vetoes.set(veto.target, veto)
         return {
           ...view,
           watched,
-          vetoes: [...vetoes.values()],
+          vetoes: oncePerWork(view.vetoes.map(titled)),
           stated: statements.map(titled),
           reports: reports.map(titled),
           seen: seen.map((s) => ({
