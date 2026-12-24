@@ -2,18 +2,18 @@ import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { LoginRefusal } from '#/content/paths'
 import type { TraktError, PeopleRefusal } from '#/content/gallery-search'
+import { reportSource, FLAG_REASONS } from '#/content/person-action'
 import {
   type RestoreRefusal,
-  type PersonCreateRefusal,
-  reportSource,
-  type PersonNotice,
-  type PersonRefusal,
   type ChoiceDone,
   type ChoiceRefusal,
+} from '#/content/taste-search'
+import { type PersonCreateRefusal } from '#/content/new-person-search'
+import { type PersonNotice, type PersonRefusal } from '#/content/person-search'
+import {
   type ModerationNotice,
   type ModerationRefusal,
-  FLAG_REASONS,
-} from '#/content/person-action'
+} from '#/content/moderation-search'
 import { listed, MONTHS } from './dates'
 import type { Bonus } from '@filmes/engine'
 import { starsAmount } from '@filmes/finder/stars'
@@ -201,19 +201,6 @@ export const MY_DATA_RESTORE = {
     indisponivel:
       'Não deu para ler o pacote agora. Tente de novo daqui a pouco.',
   } satisfies Record<RestoreRefusal, string>,
-} as const
-
-export const OFFLINE = {
-  title: 'Sem conexão',
-  lead: 'O Finder volta quando a internet voltar.',
-  retry: 'Tentar de novo',
-} as const
-
-/** The slow page the service worker shows on a cold open (#2685). */
-export const SLOW = {
-  title: 'A página está demorando.',
-  lead: 'Ela abre sozinha quando o servidor responder.',
-  retry: 'Tentar de novo',
 } as const
 
 // The Session link's "Quer um lembrete amanhã" (#583, map #457).

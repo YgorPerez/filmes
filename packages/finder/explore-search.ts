@@ -1,5 +1,6 @@
 // How a search and the Galeria open, for whom, and what they keep.
 import { device, network, client } from './app-device'
+import { screenOpening } from './app-openings'
 import { type ProfilesHome, type ShelfScreen, type Screen } from './app-screens'
 import { type lastShelfMemory } from './app-shelves'
 import { catalogPage } from './catalog-memory'
@@ -7,7 +8,7 @@ import { discoveryViewers, type Profile } from './client'
 import { type Filters } from './discovery'
 import { viewerFilters } from './filter-fields'
 import { groupShelf } from './home'
-import { phoneRead } from './page-cache'
+import { screenPath } from './routes'
 import { galleryVisit, type Search } from './title-search'
 import { tvTitleSearch, searchRequest } from './tv-title-search'
 import { type useScreen } from './use-screen'
@@ -37,13 +38,15 @@ export function exploreSearch({
     input: Search,
   ) => {
     setSnapshot(undefined)
-    const { pending, slowed, finish: complete } = searchRequest(screen, input)
+    const { pending, finish: complete } = searchRequest(screen, input)
     setScreen(pending)
     const finish = (result: Search) =>
       setScreen((current) => complete(current, result))
+    const opened = screenOpening(screenPath(pending, device.television))
     return (read: Promise<Search>) => {
-      const load = phoneRead(read, () => setScreen(slowed))
-      void load.then(finish, () => finish({ ...input, status: 'failed' }))
+      void read
+        .then(finish, () => finish({ ...input, status: 'failed' }))
+        .finally(() => opened())
     }
   }
   function liveSearch(screen: ShelfScreen, query: string) {

@@ -167,7 +167,10 @@ A marca que um admin põe numa Casa, em Operações, para ela receber fontes de 
 _Evitar_: Casa ativa, reprodução habilitada
 
 **Falha** [failure, `Failure`]:
-O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_source`, `media_error_4`). Uma recusa que o Finder faz de propósito, como a de uma Casa sem reprodução liberada, não é falha (#2924). Um erro numa página ou no servidor também é (#2929), e no app também um Download que não termina e o app que fecha sozinho (#2935). Relatórios com o mesmo cliente, operação, código, motor do navegador e lugar no código são uma Falha só; o título e a Conta nunca entram nisso. A Falha guarda quantas vezes aconteceu, a primeira e a última versão e o estado, sem dado de ninguém, e fica depois que os relatórios somem (#2927). Guarda também se o próprio servidor ou uma Conta já a relatou [`vouched`], ou se só veio de quem não tem nome (#2923).
+O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_source`, `media_error_4`). Uma recusa que o Finder faz de propósito, como a de uma Casa sem reprodução liberada, não é falha (#2924). Um erro numa página ou no servidor também é (#2929), e no app também um Download que não termina e o app que fecha sozinho (#2935). Uma tela que demora também (#3167). Relatórios com o mesmo cliente, operação, código, motor do navegador e lugar no código são uma Falha só; o título e a Conta nunca entram nisso. A Falha guarda quantas vezes aconteceu, a primeira e a última versão e o estado, sem dado de ninguém, e fica depois que os relatórios somem (#2927). Guarda também se o próprio servidor ou uma Conta já a relatou [`vouched`], ou se só veio de quem não tem nome (#2923).
+
+**Tela lenta** [slow screen, `slow`]:
+O código da Falha de uma tela ou lista que não ficou pronta em 3 segundos, contados de quando a pessoa a pediu. A operação é `page`, e o relatório leva a rota, com o nome dos parâmetros, e quanto demorou [`took`]. Sai um por abertura [opening], quando a tela abre ou a pessoa desiste dela. O tempo com a página escondida ou sem conexão não conta. A mesma rota no mesmo cliente é uma Falha só. Reprodução, Download, import e gravar uma mudança nunca a geram (#3167).
 
 **Estado da falha** [failure state, `FailureState`]:
 Em que pé a Falha está: Nova [`new`], Em análise [`investigating`], Corrigida numa versão [`fixed`], Não deu para repetir [`not_repeated`], Ignorada [`ignored`] ou Voltou [`returned`], que é a corrigida que falhou de novo numa versão posterior à da correção (#2927). O que faltou para repetir, ou a decisão do Dono que ela espera, fica junto [`lacking`, `FailureLack`] (#2933).
@@ -252,7 +255,7 @@ _Evitar_: plataforma, assinatura, provedor
 O Presente indicado pelo grupo para usar sua Posição de reprodução e seu Perfil de reprodução. Ao receber um filme do celular, a TV mantém a escolha feita nela.
 
 **Acertar o corte** [cut game, `CutGame`]:
-Jogo opcional durante a abertura do vídeo, no app e na web. Um toque no celular, OK na TV, ou um clique ou Espaço na web marca o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257). Cada acerto aumenta a Sequência, acelera o marcador e estreita o alvo, até um piso; um erro zera a Sequência e volta à velocidade e ao alvo do começo. O Recorde fica no aparelho. O mesmo jogo segue até o primeiro quadro, também quando a fonte muda (#3237, #3238). Com as animações desligadas, o jogo não aparece (#2721).
+Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: o primeiro toque numa parte vazia da tela, OK na TV, ou um clique ou Espaço na web o começa e não conta como tentativa (#3181). Os seguintes marcam o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257). Cada acerto aumenta a Sequência, acelera o marcador e estreita o alvo, até um piso; um erro zera a Sequência e volta à velocidade e ao alvo do começo. O Recorde fica no aparelho. O mesmo jogo segue até o primeiro quadro, também quando a fonte muda (#3237, #3238). Com as animações desligadas, o jogo não aparece (#2721).
 
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
@@ -407,9 +410,25 @@ _Evitar_: filtro de tag
 A Restrição que tira o filme abaixo de uma nota do IMDb acima do piso de 7 que todo Candidato já tem ("só coisa nota 8", "bem avaliado"), de 7,5 a 9,5, de meio em meio ponto. Filme sem nota sai.
 _Evitar_: filtro de nota, nota de corte
 
+**Nota abaixo de** [below rating, `belowRating`]:
+O filtro que deixa só o título com Nota do IMDb menor que um valor. O sem nota sai. É o segundo toque num valor da Nota mínima em Explorar e nunca vale junto com ela (#3173).
+_Evitar_: nota máxima, teto de nota
+
 **Votos mínimos** [min votes, `min_votes`, `minVotes`]:
 A Restrição que tira o filme com menos votos no IMDb do que o pedido, acima do piso de 1.000. Não é o Clima conhecido, que só puxa a ordem.
 _Evitar_: popularidade mínima
+
+**Menos votos que** [below votes, `belowVotes`]:
+O filtro que deixa só o título com menos votos no IMDb do que um número. O sem voto nenhum sai. É o segundo toque num número de Votos em Explorar e nunca vale junto com os Votos mínimos (#3175).
+_Evitar_: votos máximos, teto de votos
+
+**Acima da Classificação** [above age rating, `aboveAgeRating`]:
+O filtro que deixa só o título com classificação maior que uma. O sem classificação sai, como na "Classificação até", e o título adulto do IMDb também. É o segundo toque num valor da Classificação em Explorar (#3175).
+_Evitar_: classificação mínima, só para adultos
+
+**Ano do filtro** [release years, `releaseYears`]:
+"Este ano" (`this`) e "Ano passado" (`last`), contados de Hoje. Com as décadas (`decades`) formam um filtro só, Ano: os incluídos se somam, os excluídos saem (#3175).
+_Evitar_: lançamento (é o que ainda vai estrear), ano corrente
 
 **Com fulano** [with person, `with_person`, `withPeople`]:
 A Restrição que deixa só os filmes com uma das pessoas pedidas ("algo do Kubrick", "um com a Fernanda Torres") na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. Não é o Parecido, que olha o filme, nem o peso de um Elo em Como o app escolhe, que é gosto.
@@ -460,8 +479,8 @@ _Evitar_: obra, item
 Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial e curta de TV ficam fora (#507).
 _Evitar_: seriado (no código), programa
 
-**Anime** [anime, `BrowseKind` `anime`]:
-Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É uma escolha do tipo no Explorar, ao lado de Todos, Filmes e Séries (#2713).
+**Anime** [anime, `FilterKind` `anime`]:
+Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172).
 _Evitar_: animação japonesa (no código)
 
 **Episódio** [episode, `Episode`]:
@@ -498,7 +517,7 @@ O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fon
 O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não é o título do Catálogo (`titulo`, o `primaryTitle` do IMDb), que costuma ser o inglês.
 
 **Galeria** [gallery, `browseCatalog`]:
-O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota (os Destaques da Galeria, #658, que não são Prateleiras) e, para uma Pessoa, visto ou não e na Watchlist. Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
+O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota, que ela também pode tirar (`topRated`, `notTopRated`) (os Destaques da Galeria, #658, que não são Prateleiras) e, para uma Pessoa, visto ou não e na Watchlist ou fora dela (`onWatchlist`, `notOnWatchlist`). Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Barra de Explorar** [explore chrome, `ExploreChrome`]:
@@ -761,7 +780,7 @@ Os filmes de um Import do Letterboxd, do TV Time ou de um CSV mapeado que o Find
 _Evitar_: pendências
 
 **Fila de Notas** [rating queue, `ratingQueue`]:
-Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que a Pessoa não viu, os de mais votos primeiro, para o Dono avaliar por ela ou por uma Pessoa que não é Dono. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". Dar notas é o modo de avaliar (#1508): a tela de notas de Meu gosto leva a ele e guarda só a busca e o "Mudar" de uma Nota. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
+Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o Explorar com o Dar notas ligado (#3174), que os atalhos abrem com “Não vi”, e, para uma Pessoa que não é Dono, o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que ela não viu, os de mais votos primeiro. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". Dar notas é o modo de avaliar (#1508): a tela de notas de Meu gosto leva a ele e guarda só a busca e o "Mudar" de uma Nota. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
 _Evitar_: questionário
 
 **Pergunta par a par** [pairwise question, `PairwiseQuestion`]:

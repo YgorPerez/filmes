@@ -38,7 +38,7 @@ test(
       .filter({ hasText: 'Procurando fonte' })
       .locator('../..')
     await snap(page, info, 'episode-opening', loading)
-    await expect(loading).toContainText('T1E2')
+    await expect(loading).toContainText('T1E2 · ')
     const estimate = loading.getByRole('progressbar')
     await expect(estimate).toBeVisible()
     expect((await estimate.boundingBox())!.width).toBeGreaterThan(100)
@@ -260,7 +260,7 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
   await openPanel(page, 'Voz')
   const german = page.getByRole('radio', {
-    name: /Outras fontes com áudio em Alemão/,
+    name: /^Alemão/,
   })
   await german.click()
   await expect(
@@ -355,7 +355,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
   await expect.poll(() => shownSubtitle(video)).toBeUndefined()
   await openPanel(page, 'Voz')
   const german = page.getByRole('radio', {
-    name: /Outras fontes com áudio em Alemão/,
+    name: /^Alemão/,
   })
   await german.click()
   await expect(
@@ -375,9 +375,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
     await german.click()
     await waiting.promise
     await expect(german).toBeChecked()
-    await page
-      .getByRole('radio', { name: /Outras fontes com áudio em Francês/ })
-      .click()
+    await page.getByRole('radio', { name: /^Francês/ }).click()
   } finally {
     delayed.resolve()
   }

@@ -3,26 +3,16 @@ import { pick } from '@filmes/finder/discovery'
 import {
   EXPLORE_HIGHLIGHTS,
   filtersOn,
-  moreOn,
   otherChips,
-  quickOver,
-  unfiltered,
   type ExploreChoice,
   type ExploreChrome,
 } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import {
-  GALLERY_PARAMS,
-  LIST_GROUPS,
-  MAIN_GROUPS,
-} from '@filmes/finder/filter-fields'
-import { LIST_FILTERS } from '@filmes/finder/filter-options'
+import { GALLERY_PARAMS, LIST_GROUPS } from '@filmes/finder/filter-fields'
 import {
   discoverySearch,
   galleryListState,
   gallerySearch,
-  offerField,
-  offersOf,
   withListState,
   type GallerySearch,
   type ListState,
@@ -37,14 +27,14 @@ import {
   useRef,
   useState,
   type ReactNode,
+  lazy,
 } from 'react'
 import { countDraft, lookupOptions } from '#/content/shared-household-actions'
-import { TriChip } from './ds/chip'
-import { IconButton } from './ds/button'
-import { Select, TextField } from './ds/field'
+import { Button, IconButton } from './ds/button'
+import { Icon } from './ds/icons'
+import { TextField } from './ds/field'
 import { useTypedEarly } from './ds/typed-early'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
-import { Segmented } from './ds/segmented'
 import {
   ChipLink,
   ExploreHeader,
@@ -53,12 +43,11 @@ import {
   HighlightChips,
   KindChips,
   OwnOrder,
-  RateToggle,
+  STAR,
   ShelfChips,
 } from './explore-header'
-import { QuickMenu } from './gallery'
-import { GALLERY } from './gallery-query'
-import { ListFilterControls, TriToggle } from './list-filters'
+import { QuickMenu, SeenLink } from './gallery'
+import { ListFilterControls } from './list-filters'
 import { GridRating } from './shared-household-viewer'
 
 // Explorar's header in a Casa session (#2831): the site's own two rows and
@@ -66,7 +55,6 @@ import { GridRating } from './shared-household-viewer'
 // and the TV too (`page.chrome`, `page.groups`). Each choice opens an
 // address, or a new Session when a group watches.
 
-type ListGroup = (typeof LIST_GROUPS)[number]
 /** The values on of a group that it does not list. */
 function unlisted(group: Group | FilterGroup, on: object = {}) {
   const listed = new Set(group.options.map(({ value }) => value))
@@ -74,32 +62,6 @@ function unlisted(group: Group | FilterGroup, on: object = {}) {
 }
 
 type Names = Readonly<Record<string, Readonly<Record<string, string>>>>
-
-const MAIN = new Set<string>(MAIN_GROUPS)
-
-/** The groups too large to list, each found by a search. */
-const SEARCHES: Partial<Record<ListGroup, string>> = {
-  tags: LIST_FILTERS.findTag,
-  people: LIST_FILTERS.findPerson,
-  sagas: LIST_FILTERS.findSaga,
-  composers: LIST_FILTERS.findComposer,
-  studios: LIST_FILTERS.findStudio,
-}
-
-const SHEET = {
-  title: EXPLORE_WORDS.filters,
-  size: 'center',
-} as const
-
-const serviceOn = (search: GallerySearch) =>
-  galleryListState(search).services !== undefined
-
-const nounOf = ({ tipo }: GallerySearch) =>
-  tipo === 'filme'
-    ? undefined
-    : tipo === 'serie'
-      ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-      : { one: 'título', many: 'títulos', none: 'Nenhum título' }
 
 const find = (person: string, field: string, query: string) =>
   lookupOptions({ data: { person, field, query } })
@@ -154,24 +116,9 @@ function useListGroups(
         const field = GALLERY_PARAMS[id].include
         const group = groups.find((g) => g.key === field)
         if (!group) return []
-        const label = SEARCHES[id]
-        return [
-          {
-            id,
-            title: group.title,
-            options: group.options,
-            main: MAIN.has(id),
-            ...(id === 'services' && {
-              hint: LIST_FILTERS.servicesHint,
-              uncounted: true,
-            }),
-            ...(label !== undefined && {
-              search: { label, find: (text) => find(person, field, text) },
-            }),
-          },
-        ]
+        return [{ id, title: group.title, options: group.options }]
       }),
-    [person, groups],
+    [groups],
   )
   const named = (state: ListState) =>
     listed.map((group) => ({
@@ -185,99 +132,6 @@ function useListGroups(
       ],
     }))
   return { named, learn }
-}
-
-type Draft = {
-  groups: readonly Group[]
-  draft: GallerySearch
-  set: (next: GallerySearch) => void
-}
-
-/** The sheet's controls that are no list, from the server's groups. A
- * group watches without the ones of a single person. */
-function Extras({ groups, draft, set, alone }: Draft & { alone: boolean }) {
-  const change = (patch: Record<string, unknown>) =>
-    set(gallerySearch({ ...draft, ...patch }))
-  const groupOf = (key: string) => groups.find((group) => group.key === key)
-  const select = (key: 'votos' | 'classificacao') => {
-    const group = groupOf(key)
-    return (
-      group && (
-        <Select
-          label={group.title}
-          clearOnReselect
-          value={String(draft[key] ?? '')}
-          options={[{ value: '', label: EXPLORE_WORDS.any }, ...group.options]}
-          onChange={(event) => change({ [key]: event.target.value })}
-        />
-      )
-    )
-  }
-  const toggle = (key: 'lista' | 'maior_nota', label?: string) =>
-    label && (
-      <TriChip
-        label={label}
-        state={draft[key] === 'sim' ? 'include' : 'none'}
-        onCycle={() =>
-          change({ [key]: draft[key] === 'sim' ? undefined : 'sim' })
-        }
-      />
-    )
-  const year = alone ? groupOf('ano') : undefined
-  return (
-    <>
-      {select('votos')}
-      {select('classificacao')}
-      <div className="flex flex-wrap gap-2">
-        {alone && toggle('lista', groupOf('lista')?.title)}
-        {toggle('maior_nota', groupOf('maior_nota')?.options[0]?.label)}
-      </div>
-      {year && (
-        <Segmented
-          label={year.title}
-          showLabel
-          options={[{ value: '', label: EXPLORE_WORDS.any }, ...year.options]}
-          value={draft.ano ?? ''}
-          onReselect={() => change({ ano: undefined })}
-          onChange={(value) => change({ ano: value })}
-        />
-      )}
-      {serviceOn(draft) && <Offers groups={groups} draft={draft} set={set} />}
-    </>
-  )
-}
-
-/** With a service on, which of its offers count. */
-function Offers({ groups, draft, set }: Draft) {
-  const group = groups.find(({ key }) => key === 'oferta')
-  if (!group) return null
-  const on = new Set<string>(offersOf(draft))
-  return (
-    <fieldset className="m-0 min-w-0 border-0 p-0">
-      <legend className="mb-1.5 p-0 text-control-s">{group.title}</legend>
-      <div className="flex flex-wrap gap-2">
-        {group.options.map(({ value, label }) => (
-          <TriChip
-            key={value}
-            label={label}
-            state={on.has(value) ? 'include' : 'none'}
-            onCycle={() =>
-              set(
-                gallerySearch({
-                  ...draft,
-                  oferta: offerField(
-                    on.has(value)
-                      ? [...on].filter((offer) => offer !== value)
-                      : [...on, value],
-                  ),
-                }),
-              )
-            }
-          />
-        ))}
-      </div>
-    </fieldset>
-  )
 }
 
 type Go<S> = { hrefOf: (next: S) => string; go: (next: S) => void }
@@ -323,8 +177,8 @@ function GroupChips({
   )
 }
 
-/** The quick filters: Já vi is the toggle of three states, the rest a menu
- * each; Gênero opens its own screen on the phone. */
+/** The quick filters: Já vi goes around in place (`next`, #3173), the rest a
+ * menu each; Gênero opens its own screen on the phone. */
 function QuickChips({
   quick,
   hrefOf,
@@ -332,24 +186,17 @@ function QuickChips({
   openFacet,
 }: Go<GallerySearch> & {
   quick: ExploreChrome['quick']
-  /** None over Filtros' draft, where Gênero is no quick filter. */
-  openFacet?: (facet: string) => void
+  openFacet: (facet: string) => void
 }) {
   return quick.map((chip) =>
-    chip.id === 'seen' ? (
-      <TriToggle
+    chip.next ? (
+      <SeenLink
         key={chip.id}
-        label={chip.name}
-        options={chip.choices.map((choice) => ({
-          key: choice.key,
-          label: choice.label,
-          href: hrefOf(choice.next),
-          current: choice.on,
-        }))}
-        go={(key) => {
-          const choice = chip.choices.find((c) => c.key === key)
-          if (choice) go(choice.next)
-        }}
+        text={chip.text}
+        on={chip.on}
+        next={chip.next}
+        hrefOf={hrefOf}
+        go={go}
       />
     ) : (
       <QuickMenu
@@ -360,11 +207,7 @@ function QuickChips({
         foot={chip.foot}
         hrefOf={hrefOf}
         go={go}
-        onPhone={
-          openFacet && chip.id === 'genres'
-            ? () => openFacet(chip.id)
-            : undefined
-        }
+        onPhone={chip.id === 'genres' ? () => openFacet('genero') : undefined}
       />
     ),
   )
@@ -415,37 +258,45 @@ function Search({ filters, go }: { filters: Filters; go: Go<Filters>['go'] }) {
         </TitleSearch>
       </div>
       {text !== '' && (
-        <IconButton icon="close" label={GALLERY.clearSearch} onClick={clear} />
+        <IconButton
+          icon="close"
+          label={EXPLORE_WORDS.clearSearch}
+          onClick={clear}
+        />
       )}
     </form>
   )
 }
 
+/** The galeria's query in this address, with the group and its "Só o que
+ * ninguém viu" of `filters`. */
+const withGroup = (
+  next: GallerySearch,
+  { grupo, visto }: Filters,
+): Filters => ({
+  ...Object.fromEntries(
+    Object.entries(next).map(([key, value]) => [key, String(value)]),
+  ),
+  ...(grupo && { grupo, ...(visto === 'todos' && { visto }) }),
+})
+
+/** Filters she chose, as the address writes them. */
+const written = (filters: Filters) =>
+  withGroup(discoverySearch(filters), filters)
+
 /** How the galeria's query reads in this address, and back: the group and
  * its "Só o que ninguém viu" stay as they are. */
 function useCasaSearch({ person, filters, hrefOf, open }: ExploreHeadProps) {
-  const { grupo, visto } = filters
   const search = useMemo(() => discoverySearch(filters), [filters])
-  const fieldsOf = useCallback(
-    (next: GallerySearch): Filters => ({
-      ...Object.fromEntries(
-        Object.entries(next).map(([key, value]) => [key, String(value)]),
-      ),
-      ...(grupo && { grupo, ...(visto === 'todos' && { visto }) }),
-    }),
-    [grupo, visto],
-  )
+  const fieldsOf = (next: GallerySearch) => withGroup(next, filters)
   // The services are asked title by title: without them, the count is the
   // most it can be.
   const count = useCallback(
-    (draft: GallerySearch) => {
-      const { services: _, ...lists } = galleryListState(draft)
-      return countDraft({
-        person,
-        filters: fieldsOf(withListState(draft, lists)),
-      })
+    (draft: Filters) => {
+      const { servico: _, 'sem-servico': __, ...counted } = draft
+      return countDraft({ person, filters: written(counted) })
     },
-    [person, fieldsOf],
+    [person],
   )
   // The server's chips carry a child's age limit, which it applies by
   // itself: only the one she asked goes to the address.
@@ -519,7 +370,8 @@ function casaChips(
   const topRated = groups.find((group) => group.key === 'maior_nota')
     ?.options[0]?.label
   return otherChips(applied, 0, alone).map((chip) =>
-    chip.key === 'maior_nota' && topRated !== undefined
+    ['maior_nota', 'sem-maior_nota'].includes(chip.key) &&
+    topRated !== undefined
       ? { ...chip, label: topRated }
       : chip,
   )
@@ -544,70 +396,79 @@ function CasaDisplay({
   )
 }
 
-/** Dar notas for the one who chooses, over this page's own grid. */
+/** Dar notas for the one who chooses, over this page's own grid: the chip
+ * of the site's Explorar, lit while it is on (#3174). */
 function CasaRate() {
   const { chooser, rating = false, setRating } = use(GridRating)
   return (
     chooser &&
     setRating && (
-      <RateToggle
-        name={chooser.name}
-        rating={rating}
-        onToggle={() => setRating(!rating)}
-      />
+      <Button
+        type="button"
+        size="seat"
+        selected={rating}
+        aria-label={`${EXPLORE_WORDS.rate} · ${chooser.name}`}
+        aria-pressed={rating}
+        onClick={() => setRating(!rating)}
+        className="whitespace-nowrap"
+      >
+        {rating ? <Icon name="check" size={16} /> : STAR}
+        {EXPLORE_WORDS.rate}
+      </Button>
     )
   )
 }
 
+/** Filtros (#3176), read when she first opens it. */
+const CasaPanel = lazy(async () => ({
+  default: (await import('./filter-panel')).CasaPanel,
+}))
+
 export function CasaExploreHead(props: ExploreHeadProps) {
   const { person, filters, page, open } = props
-  const { groups, chrome } = page
+  const { groups } = page
   const casa = useCasaSearch(props)
   const { search, count, apply } = casa
   const { named, learn } = useListGroups(person, groups, search)
-  const alone = !filters.grupo
+  const lookup = useCallback(
+    (key: string, text: string) => find(person, key, text),
+    [person],
+  )
   return (
     <ListFilterControls
       applied={search}
       groups={named}
-      inline
-      pages
-      opener={(openSheet, on, band) => (
+      opener={(openPanel, band) => (
         <ExploreHeader
           search={
             <>
               <Search filters={filters} go={open} />
-              <FiltersButton on={on} onOpen={() => openSheet()} />
+              <FiltersButton
+                on={filtersOn(search)}
+                onOpen={() => openPanel()}
+              />
               <CasaDisplay head={props} served={casa.served} />
             </>
           }
           rate={<CasaRate />}
-          row={headerRow(props, casa, band, openSheet)}
+          row={headerRow(props, casa, band, openPanel)}
         />
       )}
-      sheet={SHEET}
       listOf={galleryListState}
       withList={withListState}
-      count={count}
       onApply={apply}
-      onFound={learn}
-      noun={nounOf(search)}
-      on={filtersOn}
-      others={(applied) => casaChips(applied, groups, alone)}
-      more={moreOn}
-      clear={unfiltered}
-      quick={
-        chrome &&
-        ((draft, set) => (
-          <QuickChips
-            quick={quickOver(chrome.quick, draft)}
-            hrefOf={casa.own.hrefOf}
-            go={set}
-          />
-        ))
-      }
-      extra={(draft, set) => (
-        <Extras groups={groups} draft={draft} set={set} alone={alone} />
+      others={(applied) => casaChips(applied, groups, !filters.grupo)}
+      panel={(opening) => (
+        <CasaPanel
+          {...opening}
+          filters={written(filters)}
+          groups={groups}
+          named={named}
+          onFound={learn}
+          count={count}
+          find={lookup}
+          onApply={(next) => open(written(next))}
+        />
       )}
     />
   )

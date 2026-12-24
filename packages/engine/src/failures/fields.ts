@@ -218,9 +218,13 @@ const MEDIA3 =
 const DOWNLOAD =
   /^(?:download_(?:queue|failed)|unsupported_video|file_refused)$/
 
+/** A screen that took too long to open (#3167). */
+export const SLOW = 'slow'
+
 /** The codes of each operation; any other is `error`. */
 const CODES: Readonly<Record<string, readonly RegExp[]>> = {
   playback: [PLAYBACK, MEDIA3],
+  page: [ERRORS, new RegExp(`^${SLOW}$`)],
   download: [PLAYBACK, DOWNLOAD],
   crash: [ERRORS, CRASHES],
 }
@@ -260,6 +264,9 @@ const report = shape({
   /** The page's route, with its parameters' names; never the address, which
    * may carry a name or a key. */
   route: matching(/^\/[\w$/.-]{0,100}$/),
+  /** Of a slow screen, how long it took to open or to give up, in
+   * milliseconds (#3167). */
+  took: atMost(DAY_MS),
   /** Where it failed, the innermost first. */
   stack: listOf(frame, 12),
   /** How long it waited on the device before it left, in milliseconds. */

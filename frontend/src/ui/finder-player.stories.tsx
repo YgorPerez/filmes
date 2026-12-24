@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
+import { CUT_HINT_MS, cutIdle } from '@filmes/finder/cut-game'
 import FinderPlayer from './finder-player'
+import farolBackdrop from './fixture-posters/tt9000101-backdrop.svg?url'
 import {
   FilmFacts,
   PlayingFacts,
@@ -15,7 +17,8 @@ import {
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { Icon } from './ds/icons'
 import { dark } from './ds/theme-decorators'
-import { SkipButton } from './finder-skip'
+import { OverPicture, SkipButton } from './finder-skip'
+import { NextEpisodeCard } from './next-episode-card'
 import type { usePlayer } from '@filmes/finder/web-player'
 
 // The skin with no media behind it (top bar, middle and bottom row, as when a file fails to load), the loading screen at
@@ -58,7 +61,8 @@ const player = {
   save: idle,
   attach: () => undefined,
   dismissFailure: () => undefined,
-  continueAgain: () => undefined,
+  inApp: undefined,
+  languageLine: { leave: idle, close: idle },
   preferredInApp: undefined,
   subtitleDelay: { value: 0, shift: idle },
   subtitleSync: {
@@ -127,17 +131,49 @@ export const Searching: StoryObj<typeof meta> = {
   args: { source: undefined },
 }
 
-/** The source answered and its first seconds are arriving. */
+const inFrame = (Story: () => React.ReactNode) => (
+  <div className="@container relative aspect-video w-full overflow-hidden rounded-md">
+    <Story />
+  </div>
+)
+
+/** The source answered and its first seconds are arriving: the wide image,
+ * the title, a thin bar and one short line (#3181). */
 export const Loading: StoryObj<typeof meta> = {
-  decorators: [
-    dark,
-    (Story: () => React.ReactNode) => (
-      <div className="relative aspect-video w-full overflow-hidden rounded-md">
-        <Story />
-      </div>
-    ),
-  ],
-  render: () => <LoadingScreen title="Vila Serena" step="Carregando 42%" />,
+  decorators: [inFrame, dark],
+  render: () => (
+    <LoadingScreen
+      title="O Farol de Areia"
+      backdrop={farolBackdrop}
+      step="Carregando 42%"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('status')).toHaveTextContent(
+      /^Preparando vídeo$/,
+    )
+    await expect(canvas.queryByText(/Acertar o corte/)).toBeNull()
+  },
+}
+
+/** An episode with no wide image: the plain screen, and the game's hint. */
+export const LoadingEpisode: StoryObj<typeof meta> = {
+  decorators: [inFrame, dark],
+  render: () => (
+    <LoadingScreen
+      title="T1E2 · O Trem das Onze"
+      step="Procurando fonte"
+      cut={cutIdle(-CUT_HINT_MS, 0)}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByRole('button', {
+        name: 'Toque para jogar',
+      }),
+    ).toBeVisible()
+  },
 }
 
 const STEPS = [
@@ -168,6 +204,12 @@ export const LoadingSteps: StoryObj<typeof meta> = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await canvas.findByRole('progressbar')
+    // The game takes its own room when it starts: the lines stay.
+    const title = canvas.getByText('Vila Serena')
+    const titleTop = title.getBoundingClientRect().top
+    await userEvent.click(title)
+    await expect(title.getBoundingClientRect().top).toBeCloseTo(titleTop, 0)
+    await expect(canvas.queryByText(/Sequência/)).toBeNull()
     const ruler = canvasElement.querySelector('[data-cut-marker]')!
     const top = ruler.getBoundingClientRect().top
     for (const step of STEPS.slice(1)) {
@@ -175,7 +217,7 @@ export const LoadingSteps: StoryObj<typeof meta> = {
       await expect(canvas.getByText(step, { exact: false })).toBeVisible()
       await expect(ruler.getBoundingClientRect().top).toBeCloseTo(top, 0)
     }
-    await userEvent.click(canvas.getByText('Vila Serena'))
+    await userEvent.click(title)
     await expect(canvas.getByText(/Sequência/)).toBeVisible()
     await expect(ruler.getBoundingClientRect().top).toBeCloseTo(top, 0)
   },
@@ -188,8 +230,8 @@ const [voice, subtitles]: [PanelGroup, PanelGroup] = [
     label: 'Voz',
     value: 'pt',
     choices: [
-      { value: 'pt', label: 'Faixa 1 · Português · estéreo · AAC' },
-      { value: 'en', label: 'Faixa 2 · Inglês · 5.1 · AC-3' },
+      { value: 'pt', label: 'Português' },
+      { value: 'en', label: 'Inglês' },
     ],
     empty: '',
     choose,
@@ -244,6 +286,46 @@ const frame = [
 export const VoicePanel: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => <PlayerPanel title="Voz" groups={[voice]} onClose={choose} />,
+}
+
+/** Two tracks in one language say what differs (#3185). */
+export const VoiceOfOneLanguage: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Voz"
+      groups={[
+        {
+          ...voice,
+          value: 'de',
+          choices: [
+            { value: 'de', label: 'Alemão', note: '5.1' },
+            { value: 'de2', label: 'Alemão', note: 'comentário · estéreo' },
+            { value: 'en', label: 'Inglês' },
+          ],
+        },
+      ]}
+      onClose={choose}
+    />
+  ),
+}
+
+/** One language left: the row that plays, checked (#3185). */
+export const VoiceAlone: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Voz"
+      groups={[
+        {
+          ...voice,
+          value: 'en',
+          choices: [{ value: 'en', label: 'Inglês' }],
+        },
+      ]}
+      onClose={choose}
+    />
+  ),
 }
 
 /** Legenda (#2949): the subtitles and their delay. */
@@ -426,12 +508,8 @@ export const PanelAudioBySource: StoryObj<typeof meta> = {
           label: 'Voz',
           value: 'current',
           choices: [
-            { value: 'current', label: 'Inglês 5.1' },
-            {
-              value: '2',
-              label: 'Outras fontes com áudio em Português',
-              note: '720p · H.264',
-            },
+            { value: 'current', label: 'Inglês' },
+            { value: '2', label: 'Português' },
           ],
           empty: '',
           choose,
@@ -500,4 +578,38 @@ export const SkipIntro: StoryObj<typeof meta> = {
 export const SkipRecap: StoryObj<typeof meta> = {
   ...SkipIntro,
   render: () => <SkipButton label="Pular resumo" onSkip={choose} />,
+}
+
+const overEnd = (seconds: number) => (
+  <div className="@container relative aspect-video w-full overflow-hidden rounded-md bg-sunken">
+    <img src={farolBackdrop} alt="" className="size-full object-cover" />
+    <OverPicture video={null} autoSkip={false} ended>
+      <NextEpisodeCard
+        code="T1E3"
+        title="O verão que não acabou na cidade pequena"
+        seconds={seconds}
+        onPlay={choose}
+        onCancel={choose}
+        onClose={choose}
+      />
+    </OverPicture>
+  </div>
+)
+
+/** The next episode counting down: on a phone, one line at the foot, with
+ * the picture in sight (#3166). */
+export const NextCountdown: StoryObj<typeof meta> = {
+  decorators: [dark],
+  render: () => overEnd(8),
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement).getByRole('status').parentElement!
+    const picture = within(canvasElement).getByRole('presentation')
+    await expect(card.clientHeight).toBeLessThan(picture.clientHeight / 2)
+  },
+}
+
+/** With no countdown, the card can be closed. */
+export const NextWaiting: StoryObj<typeof meta> = {
+  decorators: [dark],
+  render: () => overEnd(0),
 }

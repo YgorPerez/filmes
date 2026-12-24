@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
+import { GridRate, NO_MARKS } from '../grid-rate'
 import { choosePosterSize } from '../poster-grid'
 import { STORY_SENDS } from '../card-marks.fixture'
 import { onScreen } from './screen.fixture'
@@ -78,44 +79,97 @@ export const Filtered: StoryObj<typeof GalleryScreen> = {
   },
 }
 
-/** Filtros opens on Rápidos, Nota mínima and Já vi over the draft, and on
- * the main facets as chips (#2969), each filter in one place (#3131). */
+/** Dar notas on (#3174): the chip lit like a filter, over the same posters. */
+export const Rating: StoryObj<typeof GalleryScreen> = {
+  args: { search: { tipo: 'filme' } },
+  decorators: [
+    (Story) => (
+      <GridRate
+        value={{
+          on: true,
+          href: '/explorar?tipo=filme',
+          toggle: fn(),
+          marks: NO_MARKS,
+          setMarks: fn(),
+          foot: null,
+        }}
+      >
+        <Story />
+      </GridRate>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('link', { name: 'Dar notas' }),
+    ).toHaveAttribute('aria-current', 'true')
+    await expect(canvas.getByRole('link', { name: /^Filmes/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('avaliar=1'),
+    )
+  },
+}
+
+/** Séries without Anime (#3172): the check, and the strike that says it. */
+export const Kinds: StoryObj<typeof GalleryScreen> = {
+  args: { search: { tipo: 'serie', 'sem-tipo': 'anime' } },
+  play: async ({ canvasElement }) => {
+    const kinds = within(
+      within(canvasElement).getByRole('navigation', { name: 'Tipo de título' }),
+    )
+    await expect(
+      kinds.getByRole('link', { name: /^Séries\s*, incluído$/ }),
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(
+      kinds.getByRole('link', { name: /^Anime\s*, excluído$/ }),
+    ).not.toHaveAttribute('aria-current')
+  },
+}
+
+/** Below a Nota, not seen, and without the Criterion nor the Top 250
+ * (#3173): the chips of the row say each. */
+export const TakenOut: StoryObj<typeof GalleryScreen> = {
+  args: {
+    search: {
+      'sem-nota': 7,
+      visto: 'nao',
+      'sem-curadoria': 'Q1204187',
+      'sem-maior_nota': 'sim',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const name of [
+      /^Criterion\s*, excluído$/,
+      /^Top 250\s*, excluído$/,
+      /^Não vi\s*, incluído$/,
+    ])
+      await expect(canvas.getByRole('link', { name })).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Tirar sem Top 250' }),
+    ).toBeInTheDocument()
+  },
+}
+
+/** Filtros (#3176) opens over what the row has on. Its own states are in
+ * `Screens/Filtros`. */
 export const Filters: StoryObj<typeof GalleryScreen> = {
   args: Filtered.args,
   play: async ({ canvasElement }) => {
     await userEvent.click(
       within(canvasElement).getByRole('button', { name: /^Filtros/ }),
     )
-    const dialog = await within(document.body).findByRole(
-      'dialog',
-      { name: 'Filtros' },
-      { timeout: 10_000 },
+    const dialog = within(
+      await within(document.body).findByRole(
+        'dialog',
+        { name: 'Filtros' },
+        { timeout: 10_000 },
+      ),
     )
-    const quick = within(
-      within(dialog).getByRole('region', { name: 'Rápidos' }),
-    )
-    await expect(quick.getAllByRole('button')).toHaveLength(1)
-    await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    )
-    // A menu opens over the sheet, once it is up, and leaves it open.
-    await Promise.all(dialog.getAnimations().map((move) => move.finished))
-    await userEvent.click(quick.getByRole('button', { name: 'Nota mínima' }))
-    await userEvent.click(
-      await within(document.body).findByRole('menuitem', { name: '7 ou mais' }),
-    )
-    await waitFor(() =>
-      expect(quick.getByRole('button', { name: 'Nota 7+' })).toBeVisible(),
-    )
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Comédia' }),
-    )
-    await waitFor(() =>
-      expect(
-        within(dialog).getByText('2 escolhidos · 1 excluído'),
-      ).toBeVisible(),
-    )
+    await expect(dialog.getByRole('radio', { name: 'Não vi' })).toBeChecked()
+    await expect(
+      dialog.getByRole('button', { name: /^Crime\s*, excluído$/ }),
+    ).toBeInTheDocument()
   },
 }
 

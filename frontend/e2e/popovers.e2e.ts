@@ -12,13 +12,13 @@ import { expect, loginAsBruno, reactHydrated, test, toStep } from './support'
 const press = (target: Locator, isMobile: boolean) =>
   isMobile ? target.tap() : target.click()
 
-/** Explorar's Década chip and its menu (on the phone, Gênero opens its
+/** Explorar's Ano chip and its menu (on the phone, Gênero opens its
  * full screen, #2717). */
-function decadeMenu(page: Page) {
+function yearMenu(page: Page) {
   const chip = page
-    .getByRole('button', { name: /^Década/ })
+    .getByRole('button', { name: /^Ano/ })
     .filter({ visible: true })
-  const menu = page.getByRole('menu', { name: 'Década' })
+  const menu = page.getByRole('menu', { name: 'Ano' })
   return { chip, menu }
 }
 
@@ -39,7 +39,7 @@ test(
     await loginAsBruno(page)
     await page.goto('/sessoes')
     await page.goto('/explorar')
-    const { chip, menu } = decadeMenu(page)
+    const { chip, menu } = yearMenu(page)
     await reactHydrated(chip)
 
     await press(chip, isMobile)
@@ -70,7 +70,7 @@ test("Esc closes an Explorar chip's menu and gives the focus back to the chip", 
 }) => {
   await loginAsBruno(page)
   await page.goto('/explorar')
-  const { chip, menu } = decadeMenu(page)
+  const { chip, menu } = yearMenu(page)
   await reactHydrated(chip)
   await chip.click()
   await expect(menu).toBeVisible()
@@ -149,7 +149,7 @@ test(
   async ({ page, isMobile }) => {
     await loginAsBruno(page)
     await page.goto('/explorar')
-    const { chip, menu } = decadeMenu(page)
+    const { chip, menu } = yearMenu(page)
     await reactHydrated(chip)
     const entries = () => page.evaluate(() => window.history.length)
     const before = await entries()

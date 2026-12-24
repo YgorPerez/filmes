@@ -978,7 +978,14 @@ async function holdVoting(page: Page) {
     }).observe(document.body, { childList: true, subtree: true })
     return seen
   })
-  return { hold, writes: () => writes, flashes }
+  /** The read that failed is asked once more by itself (#3169): both fail. */
+  async function failRead(read: ReturnType<typeof hold>) {
+    const again = hold()
+    read.answer.resolve(false)
+    await again.arrived.promise
+    again.answer.resolve(false)
+  }
+  return { hold, failRead, writes: () => writes, flashes }
 }
 
 async function recoverVote(
@@ -1006,7 +1013,7 @@ async function recoverVote(
   await snap(page, test.info(), 'vote-wait', dialog)
   await expect(dialog.getByText('Salvando voto…')).toBeVisible()
   await page.keyboard.press('ArrowDown')
-  refresh.answer.resolve(false)
+  await network.failRead(refresh)
   const retry = page.getByRole('button', { name: 'Atualizar votação' })
   await expect(retry).toBeVisible()
   const failure = page.getByRole('dialog', { name: 'Falha na votação' })
@@ -1070,7 +1077,7 @@ networkTest(
     await reload.arrived.promise
     await expect(back).toBeVisible()
     await expect(dialog).toHaveCount(0)
-    reload.answer.resolve(false)
+    await resume.failRead(reload)
     await retry.click()
     await expect(dialog).toContainText('Vez de ' + guest.name)
     await expect(dialog).toContainText('Filme 1 de 1')

@@ -1,5 +1,5 @@
-import type { Profile } from './client.ts'
-import { viewingSelection } from './handoff.ts'
+import type { Profile, ShelfData } from './client.ts'
+import { playbackDetails, viewingSelection } from './handoff.ts'
 import {
   liveController,
   type RemoteFrame,
@@ -127,12 +127,33 @@ export function tvBar({ tv, tvs = [] }: Pick<RemoteLinkState, 'tv' | 'tvs'>) {
  * chosen here, and only after it asks for any other. */
 export function titleFromPhone(
   cast: SentTitle,
-  shell?: { household: string; viewers: Profile[]; chooser: Profile },
+  shell?: {
+    household: string
+    viewers: Profile[]
+    chooser: Profile
+    shelf: Pick<ShelfData, 'films' | 'rows' | 'series' | 'unfinished'>
+  },
 ): { answer: TitleAnswer; viewing?: object } {
   if (!shell) return { answer: 'nobody' }
   const selection = viewingSelection(shell.viewers, shell.chooser)
+  const { films, rows = [], series = [], unfinished = [] } = shell.shelf
+  // The name and the wide image of the loading screen (#3182), for what this
+  // TV already lists: a phone sends neither.
+  const listed = [
+    ...unfinished,
+    ...films,
+    ...rows.flatMap((row) => row.films),
+    ...series,
+  ]
   return {
     answer: selection.chooser === cast.chooser ? 'opening' : 'asking',
-    viewing: { household: shell.household, ...selection, films: [], cast },
+    viewing: {
+      household: shell.household,
+      ...selection,
+      films: [...new Map(listed.map((film) => [film.id, film])).values()].map(
+        playbackDetails,
+      ),
+      cast,
+    },
   }
 }

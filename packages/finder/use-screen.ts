@@ -2,7 +2,15 @@
 import { type SetStateAction, useCallback, useRef, useState } from 'react'
 import { type Screen, type ScreenLoader, type OpenOptions } from './app-screens'
 import { type LoginPage, screenNavigation } from './client'
+import { device } from './app-device'
+import { connectionLost, leaveOpening, screenOpening } from './app-openings'
+import { isOnline } from './connection'
+import { deadline, PAGE_LIMIT_MS } from './page-read'
 import { opening, screenTab, shellAfter, freshScreen } from './loading'
+import { openingPath, screenPath } from './routes'
+
+const codeOf = (error: unknown) =>
+  error instanceof Object && 'code' in error ? error.code : undefined
 
 /** The screen and the shelf screen whose header and tabs stay on her other
  * pages (#2148). `entrance`: where a device without a Casa starts, when it
@@ -30,41 +38,57 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
   )
   const open = useCallback(
     async (load: ScreenLoader, options: OpenOptions = {}) => {
-      const { shelves = false } = options
-      const isCurrent = navigation.begin()
+      const { shelves = false, instead } = options
+      const current = navigation.begin()
+      // Nothing it still does after the limit reaches her.
+      let over = false
+      const isCurrent = () => !over && current()
       shown.current = { load, isCurrent }
-      const enter = async (result: Screen) => {
-        const next =
-          entrance && result.kind === 'login' && isCurrent()
-            ? await entrance(result)
-            : result
-        if (isCurrent()) setScreen(next)
+      // The way in for a device without a Casa is part of the same page, and
+      // of its limit.
+      const read = async () => {
+        const result = await load(isCurrent).catch((error: unknown): Screen => {
+          if (shelves && codeOf(error) === 'pair') return { kind: 'login' }
+          throw error
+        })
+        return entrance && result.kind === 'login' && isCurrent()
+          ? entrance(result)
+          : result
       }
       setScreen((current) => opening(current, options))
+      const opened = screenOpening(openingPath(options))
       try {
-        await enter(await load(isCurrent))
-      } catch (error) {
+        const result = await deadline(read(), PAGE_LIMIT_MS)
+        opened(screenPath(result, device.television))
+        if (isCurrent()) setScreen(result)
+      } catch {
+        const offline = !isOnline()
+        if (isCurrent() && offline) connectionLost()
+        opened()
         if (!isCurrent()) return
-        const code =
-          error instanceof Object && 'code' in error ? error.code : undefined
-        if (shelves && code === 'pair') {
-          await enter({ kind: 'login' })
-          return
-        }
-        setScreen((current) => ({
-          kind: 'error',
-          retry: load,
-          options,
-          timeout: code === 'timeout',
-          tab: screenTab(current),
-        }))
+        over = true
+        const kept = instead
+          ? await deadline(instead(), 1000).catch(() => undefined)
+          : undefined
+        if (!current()) return
+        setScreen(
+          (before) =>
+            kept ?? {
+              kind: 'error',
+              ...(offline && { waiting: { load, options } }),
+              tab: screenTab(before),
+            },
+        )
       }
     },
     [navigation, setScreen, entrance],
   )
   /** Leaves the page on its way for one she tapped in the shell; what she
    * sees now stays current until she goes elsewhere. */
-  const interrupt = useCallback(() => navigation.begin(), [navigation])
+  const interrupt = useCallback(() => {
+    leaveOpening()
+    return navigation.begin()
+  }, [navigation])
   /** A kept page came newer (#2152): the page she is on reads it again,
    * without the skeleton. */
   const reread = useCallback(async () => {

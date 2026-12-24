@@ -15,6 +15,7 @@ import type { Film } from './screens'
 import { evenCards } from './story-cards'
 import { FULL_SHELF } from './story-films'
 import { ScreenFrame } from './story-screen'
+import { pinnedLogo } from './story-press'
 import { framed, framedInBars, phone, tv } from './story-rooms'
 import { ANA, noChoices, SHELF } from './story-titles'
 import { ViewingChoices } from './viewing-choices'
@@ -71,14 +72,17 @@ function Inicio({
   television,
   shelf = SHELF,
   sessions,
+  more = [],
   ...rest
 }: {
   television: boolean
+  /** The menu's items after the destinations, on the TV. */
+  more?: ComponentProps<typeof Catalog>['menu']
   shelf?: ShelfData
   sessions?: Partial<HomeSessions>
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'recovery' | 'retry' | 'marks' | 'notice' | 'saved'
+  'dismissInvitation' | 'marks' | 'notice' | 'saved'
 >) {
   const [listed, list] = useState(false)
   const [answer] = useState(() => {
@@ -123,7 +127,7 @@ function Inicio({
         {...rest}
         shelf={shelf}
         tv={television}
-        menu={menu}
+        menu={[...menu, ...more]}
       />
     </ScreenFrame>
   )
@@ -169,6 +173,62 @@ export const PhoneInBars = {
 }
 
 export const TV = { ...tv, render: () => <Inicio television /> }
+
+/** The TV's menu has the logo over its items (#3263): closed, only the F
+ * shows, over the icons; the remote on an item opens it, and the name joins
+ * the F, over the names, with nothing moving. */
+async function menuHasLogo({ canvasElement }: Room) {
+  const items = [
+    ...canvasElement.querySelectorAll<HTMLElement>('[data-testid^="menu/"]'),
+  ]
+  const [first] = items
+  if (!first) throw new Error('No item in the menu')
+  const { logo, bottom } = pinnedLogo()
+  const shown = () => logo.parentElement!.getBoundingClientRect()
+  const closed = shown()
+  const at = logo.getBoundingClientRect()
+  const icon = first.firstElementChild!.getBoundingClientRect()
+  // In the 320 by 112 wordmark, the F goes from 4 to 76 and the rest of the
+  // name starts at 85.4.
+  const x = (units: number) => at.left + (units * at.width) / 320
+  if (Math.abs(x(4) - icon.left) > 1)
+    throw new Error('The F is not over the icons')
+  if (closed.right < x(76) || closed.right > x(85.4))
+    throw new Error('The closed menu shows more or less than the F')
+  first.focus()
+  for (let tries = 0; !first.textContent; tries++) {
+    if (tries > 50) throw new Error('The menu does not open')
+    await new Promise(requestAnimationFrame)
+  }
+  pinnedLogo()
+  const open = shown()
+  if (open.right < at.right) throw new Error('The open menu cuts the name')
+  const name = first.lastElementChild!.getBoundingClientRect()
+  if (Math.abs(x(85.4) - name.left) > 1)
+    throw new Error('The name is not over the names')
+  if (logo.closest('[tabindex]')) throw new Error('The logo takes the focus')
+  const top = first.getBoundingClientRect().top
+  const last = items.at(-1)!.getBoundingClientRect()
+  if (Math.abs(top - (innerHeight - last.bottom)) > 1)
+    throw new Error('The items are not centred')
+  if (items.length !== 7 || top - bottom < 20)
+    throw new Error('No clear gap between the logo and the first item')
+}
+
+/** Every item the menu can have: a TV the phone can send to has seven. */
+export const TVMenu = {
+  ...tv,
+  render: () => (
+    <Inicio
+      television
+      more={[
+        { name: 'Receber do celular', icon: 'receiver', go: press },
+        { name: 'Relatar problema', icon: 'flag', go: press },
+      ]}
+    />
+  ),
+  play: menuHasLogo,
+}
 
 /** The policy changed (#2930): the strip above the rows, until she closes it. */
 const policyChanged = (
@@ -333,23 +393,14 @@ export const TVInvitation = {
   render: () => <Inicio television dismissInvitation={press} />,
 }
 
-export const PhoneFailed = {
+export const PhoneEmpty = {
   ...phone,
-  render: () => (
-    <Inicio
-      television={false}
-      shelf={NO_SHELF}
-      recovery="failed"
-      retry={press}
-    />
-  ),
+  render: () => <Inicio television={false} shelf={NO_SHELF} />,
 }
 
-export const TVFailed = {
+export const TVEmpty = {
   ...tv,
-  render: () => (
-    <Inicio television shelf={NO_SHELF} recovery="failed" retry={press} />
-  ),
+  render: () => <Inicio television shelf={NO_SHELF} />,
 }
 
 /** No picture of the title came: the Finder's F stands in it, never an

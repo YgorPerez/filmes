@@ -5,6 +5,9 @@ import cloud.temestudo.finder.device.R
 import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
 import android.view.KeyEvent
 import android.widget.ImageView
 import android.widget.SeekBar
@@ -12,6 +15,9 @@ import android.os.Looper
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.allViews
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
@@ -22,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
@@ -320,51 +327,40 @@ class PlayerControlsTest {
         media.release()
     }
 
-    @Test fun onThePhoneTheControlsNudgeTheSubtitleHalfASecondByTouchWhileOneShows() {
-        val controls = controls(false)
-        var delay: Long? = null
-        controls.nudge.delay = { delay }
-        controls.nudge.onNudge = { step -> delay = delay!! + step }
-        controls.update(0, 60000, playing = true, active = true)
-        assertFalse(controls.nudge.isShown)
-        delay = 300
-        controls.update(500, 60000, playing = true, active = true)
-        assertTrue(controls.nudge.isShown)
-        assertTrue(controls.texts().containsAll(listOf("Legenda", "+0,3 s")))
-        controls.described("0,5 s depois").performClick()
-        assertEquals(800L, delay)
-        assertTrue(controls.texts().contains("+0,8 s"))
-        controls.described("0,5 s antes").performClick()
-        controls.described("0,5 s antes").performClick()
-        assertEquals(-200L, delay)
-        assertTrue(controls.texts().contains("−0,2 s"))
-        // Turned off, the nudge goes with it.
-        delay = null
-        controls.update(1000, 60000, playing = true, active = true)
-        assertFalse(controls.nudge.isShown)
+    /** Lays the controls out over a landscape phone whose camera takes [camera] px at the left. */
+    private fun PlayerControls.camera(camera: Int) {
+        // The window's own insets, with no camera, arrive first.
+        shadowOf(Looper.getMainLooper()).idle()
+        ViewCompat.dispatchApplyWindowInsets(this, WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.of(camera, 0, 0, 0)).build())
+        measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
+        layout(0, 0, 800, 360)
     }
 
-    @Test fun onTvLeftAndRightOnTheSubtitleRowNudgeTheDelayAndKeepTheFocus() {
-        val controls = controls(true)
-        var delay: Long? = 0
-        controls.nudge.delay = { delay }
-        controls.nudge.onNudge = { step -> delay = delay!! + step }
+    private fun PlayerControls.at(view: View) = Rect(0, 0, view.width, view.height).also { offsetDescendantRectToMyCoords(view, it) }
+
+    @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDimmingReachesTheEdgesBesideTheCameraAndTheControlsClearIt() {
+        val controls = controls(false)
+        controls.panels()
         controls.update(0, 60000, playing = true, active = true)
-        val row = controls.nudge
-        shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(row.isShown && row.isFocusable)
-        assertTrue(row.requestFocus())
-        fun press(code: Int) {
-            row.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            row.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        controls.camera(80)
+        val bitmap = Bitmap.createBitmap(800, 360, Bitmap.Config.ARGB_8888)
+        controls.draw(Canvas(bitmap))
+        // Beside the camera each row is as dark as at the other edge, the bands' gradients too.
+        for (y in listOf(2, 30, 180, 330, 357)) {
+            val dark = Color.alpha(bitmap.getPixel(799, y))
+            assertTrue("row $y: $dark", dark > 0)
+            for (x in listOf(0, 40, 79)) assertEquals("$x,$y", dark.toFloat(), Color.alpha(bitmap.getPixel(x, y)).toFloat(), 3f)
         }
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        press(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals(500L, delay)
-        assertTrue(controls.texts().contains("Legenda  ‹ +0,5 s ›"))
-        assertEquals("Atraso da legenda: +0,5 s", row.contentDescription)
-        assertTrue(row.isFocused)
+        val buttons = controls.allViews.filterIsInstance<Button>().filter { it.isShown }.toList()
+        assertTrue(buttons.size >= 8)
+        for (view in buttons + controls.allViews.filterIsInstance<SeekBar>())
+            assertTrue("${view.contentDescription} ${controls.at(view)}", controls.at(view).left >= 80)
+        // Play is at the centre of the frame, not of what the camera leaves.
+        assertEquals(400f, controls.at(controls.toggle).exactCenterX(), 1f)
+        assertEquals(180f, controls.at(controls.toggle).exactCenterY(), 1f)
     }
 
     @Test fun otherLanguagesWaitFoldedUnderOutrosIdiomasBelowTheirHeadings() {

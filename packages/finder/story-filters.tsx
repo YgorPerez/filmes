@@ -1,154 +1,51 @@
 import { useState } from 'react'
 import { useWindowDimensions, View } from 'react-native'
+import {
+  FILTER_GROUPS,
+  FILTER_NAMES,
+  MANY_ON,
+  findSample,
+} from '../../frontend/src/ui/ds/filter-samples.fixture'
 import type { Filters, Group } from './discovery'
+import { excludesAny } from './filter-layout'
 import { back, openFacet, type FilterNavigation } from './filter-navigation'
-import { exploreChrome } from './explore-chrome'
-import { LIST_FILTERS, SORT_LABELS } from './filter-options'
 import { FilterScreen } from './filter-screens'
 import { DEFAULT_POSTER_SIZE } from './poster-size'
 
-// The filters' two screens for the stories (#2770, #2723): Screens/Filtros
-// (the facets) and Screens/Faceta (one facet), with the Galeria's facets
-// and some of them on. In the app each is a route of its own; here the
-// story holds the level, and Voltar (the remote's Back on the TV) goes up
-// one. The count is the story's.
+// Filtros for the stories (#2770, #2723, #3177): Screens/Filtros (the first
+// screen) and Screens/Faceta (one page), over the filters the site's stories
+// show, so the clients compare. In the app each is a route of its own; here
+// the story holds the level, and Voltar (the remote's Back on the TV) goes
+// up one. The count is the story's.
 
-const GROUPS: Group[] = [
-  {
-    key: 'tipo',
-    title: 'Tipo',
-    options: [
-      { value: 'filme', label: 'Filmes' },
-      { value: 'serie', label: 'Séries' },
-      { value: 'anime', label: 'Anime' },
-    ],
-  },
-  {
-    key: 'genero',
-    title: 'Gênero',
-    exclude: 'sem-genero',
-    options: [
-      'Ação',
-      'Animação',
-      'Aventura',
-      'Comédia',
-      'Crime',
-      'Documentário',
-      'Drama',
-      'Fantasia',
-      'Faroeste',
-      'Ficção científica',
-      'Guerra',
-      'Mistério',
-      'Musical',
-      'Romance',
-      'Suspense',
-      'Terror',
-    ].map((label) => ({ value: label, label })),
-  },
-  {
-    key: 'clima',
-    title: 'Clima',
-    exclude: 'sem-clima',
-    options: ['leve', 'pra rir', 'tenso', 'romântico', 'sombrio', 'épico'].map(
-      (label) => ({ value: label, label }),
-    ),
-  },
-  {
-    key: 'nota',
-    title: 'Nota mínima no IMDb',
-    options: ['6', '7', '8'].map((n) => ({ value: n, label: `${n} ou mais` })),
-  },
-  {
-    key: 'decada',
-    title: 'Década',
-    exclude: 'sem-decada',
-    options: [2020, 2010, 2000, 1990, 1980, 1970].map((year) => ({
-      value: String(year),
-      label: LIST_FILTERS.decadeOf(year),
-    })),
-  },
-  {
-    key: 'servico',
-    title: 'Onde assistir',
-    exclude: 'sem-servico',
-    options: [
-      { value: '8', label: 'Netflix' },
-      { value: '337', label: 'Disney+' },
-      { value: '119', label: 'Prime Video' },
-    ],
-  },
-  {
-    key: 'pais',
-    title: 'País',
-    exclude: 'sem-pais',
-    options: [
-      { value: 'Q155', label: 'Brasil' },
-      { value: 'Q142', label: 'França' },
-      { value: 'Q30', label: 'Estados Unidos' },
-    ],
-  },
-  {
-    key: 'ordem',
-    title: 'Ordem',
-    options: Object.entries(SORT_LABELS).map(([value, label]) => ({
-      value,
-      label,
-    })),
-  },
-  { key: 'com', title: 'Diretor ou ator', lookup: true, options: [] },
-  {
-    key: 'visto',
-    title: 'Já vi?',
-    options: [
-      { value: 'sim', label: 'Já vi' },
-      { value: 'nao', label: 'Não vi' },
-    ],
-  },
-]
-
-/** The row's quick chips, as the server sends them. */
-const QUICK = exploreChrome(
-  {},
-  {
-    genres: (GROUPS[1]?.options ?? []).map(({ value, label }) => ({
-      id: value,
-      label,
-    })),
-    moods: [],
-    countries: [],
-    languages: [],
-    services: [],
-    awards: [],
-    curatedLists: [],
-    tags: [],
-    topRated: { size: 250 },
-    serviceRow: [{ id: 8, name: 'Netflix', logo: null }],
-  },
-).quick
-
-const CHOSEN: Filters = {
-  tipo: 'filme',
-  genero: 'Drama,Crime',
-  'sem-genero': 'Terror',
-  nota: '7',
-  pais: 'Q155',
-  'sem-pais': 'Q30',
+/** The Casa's others, for Assistir com. */
+const OTHERS: Group = {
+  key: 'grupo',
+  title: 'Assistir com',
+  options: ['Bruno', 'Clara', 'Iara'].map((label) => ({ value: label, label })),
 }
+const GROUPS = [OTHERS, ...FILTER_GROUPS]
+
+/** Alone, with something on in every line and row. */
+export const MANY: Filters = MANY_ON
+/** With someone, which leaves Já vi's place to the switch. */
+export const TOGETHER: Filters = { grupo: 'Iara', genero: 'Drama' }
 
 /** The story's count: fewer titles for each value on. */
 const counted = (filters: Filters) =>
-  Math.max(0, 1240 - 90 * Object.values(filters).join(',').split(',').length)
+  Math.max(0, 1240 - 40 * Object.values(filters).join(',').split(',').length)
 
 export function Filtros({
   television,
   start,
+  filters: opened = {},
 }: {
   television: boolean
   start: FilterNavigation
+  filters?: Filters
 }) {
   const [level, setLevel] = useState(start)
-  const [filters, setFilters] = useState(CHOSEN)
+  const [filters, setFilters] = useState(opened)
   const [last, setLast] = useState<string>()
   const [size, choose] = useState(DEFAULT_POSTER_SIZE)
   const { height } = useWindowDimensions()
@@ -156,12 +53,13 @@ export function Filtros({
     <View style={{ height }}>
       <FilterScreen
         groups={GROUPS}
-        quick={QUICK}
-        draft={{ filters, found: [], last }}
+        opened={opened}
+        draft={{ filters, found: FILTER_NAMES, last }}
         facet={level.level === 'facet' ? level.facet : undefined}
         television={television}
         total={counted(filters)}
-        context={{}}
+        upTo={!!filters.servico}
+        explain={!excludesAny(filters)}
         posters={{ room: television ? 'middle' : 'phone', size, choose }}
         change={setFilters}
         open={(facet, from) => {
@@ -170,11 +68,7 @@ export function Filtros({
         }}
         back={() => setLevel(back(level))}
         apply={() => setLevel(back(back(level)))}
-        find={() =>
-          Promise.resolve([
-            { value: 'nm0000233', label: 'Fernanda Montenegro' },
-          ])
-        }
+        find={findSample}
       />
     </View>
   )

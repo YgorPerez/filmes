@@ -1,0 +1,160 @@
+import { useState } from 'react'
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { clearAll } from '@filmes/finder/filter-facets'
+import { EXPLORE_FILTERS } from '@filmes/finder/filter-layout'
+import { openFilters } from '@filmes/finder/filter-navigation'
+import { expect, fn, userEvent, within } from 'storybook/test'
+import { FilterLine } from './filter-line'
+import { FilterPageBody } from './filter-page'
+import { FilterPanel, type FilterPanelProps } from './filter-panel'
+import {
+  FILTER_GROUPS,
+  FILTER_NAMES,
+  findSample,
+  MANY_ON,
+} from './filter-samples.fixture'
+import { dark, light } from './theme-decorators'
+
+// Filtros' pieces (#3176): the panel in the room's two lights, a line and a
+// page. The whole of it with nothing on and with many is `Screens/Filtros`.
+
+/** The panel with its draft and its pages. */
+function Live(props: FilterPanelProps) {
+  const [filters, setFilters] = useState(props.filters)
+  const [navigation, onNavigate] = useState(props.navigation)
+  return (
+    <FilterPanel
+      {...props}
+      filters={filters}
+      navigation={navigation}
+      onNavigate={onNavigate}
+      onChange={setFilters}
+      onClear={
+        Object.keys(filters).length > 0
+          ? () => setFilters(clearAll(filters))
+          : undefined
+      }
+    />
+  )
+}
+
+export default {
+  title: 'Design system/Filter panel',
+  parameters: { axe: true, tapTargets: true },
+  component: FilterPanel,
+  render: (args) => <Live {...args} />,
+  args: {
+    layout: EXPLORE_FILTERS,
+    groups: FILTER_GROUPS,
+    opened: {},
+    filters: {},
+    found: FILTER_NAMES,
+    navigation: openFilters(),
+    onNavigate: fn(),
+    onChange: fn(),
+    find: findSample,
+    explain: true,
+    result: { words: 'Ver 1.284 títulos', empty: false },
+    onApply: fn(),
+  },
+  decorators: [light],
+} satisfies Meta<typeof FilterPanel>
+
+type Story = StoryObj<typeof FilterPanel>
+
+const panel = () => within(within(document.body).getByRole('dialog'))
+
+const top = (element: Element) => element.getBoundingClientRect().top
+
+/** Nothing on: one line of chips each on the phone, two at most from the
+ * desktop's width, and no chip moves as she taps. */
+export const NothingOn: Story = {
+  play: async () => {
+    const chips = () =>
+      within(panel().getByRole('region', { name: 'Gênero' }))
+        .getAllByRole('button')
+        .slice(1)
+    const places = () =>
+      chips().map((chip) => [chip.textContent?.split(',')[0], top(chip)].join())
+    const before = places()
+    const lines = new Set(chips().map(top)).size
+    await expect(lines).toBe(window.innerWidth < 900 ? 1 : 2)
+    await expect(panel().getByRole('button', { name: 'Limpar' })).toBeDisabled()
+    const drama = () => panel().getByRole('button', { name: /^Drama/ })
+    await userEvent.click(drama())
+    await userEvent.click(drama())
+    await expect(drama()).toHaveAccessibleName(/, excluído$/)
+    await expect(places()).toEqual(before)
+  },
+}
+
+/** Something on in every line and row: a genre far down its list comes
+ * first, and each row says what it has. */
+export const ManyOn: Story = {
+  args: { opened: MANY_ON, filters: MANY_ON, explain: false },
+  play: async () => {
+    const genres = within(panel().getByRole('region', { name: 'Gênero' }))
+    await expect(
+      genres.getByRole('button', { name: /^Faroeste\s*, incluído$/ }),
+    ).toBeVisible()
+    await expect(
+      panel().getByRole('button', { name: /^Prêmios e listas/ }),
+    ).toHaveAccessibleName(/Palma de Ouro/)
+  },
+}
+
+export const ManyOnDark: Story = { args: ManyOn.args, decorators: [dark] }
+
+/** A row's page: its filters under a heading each, and one search. */
+export const Page: Story = {
+  args: { ...ManyOn.args, navigation: openFilters('com') },
+}
+
+/** While the count is on its way, its skeleton holds the button. */
+export const Counting: Story = { args: { result: null } }
+
+export const NoneLeft: Story = {
+  args: { result: { words: 'Nenhum título com esses filtros', empty: true } },
+}
+
+/** A line on its own: Ver todos when it hides something. */
+export const Line: Story = {
+  render: () => (
+    <FilterLine
+      title="Ano"
+      values={['Este ano', 'Anos 2020', 'Anos 2010'].map((label) => ({
+        value: label,
+        label,
+        state: 'none',
+      }))}
+      opened={new Set()}
+      onTap={fn()}
+    />
+  ),
+}
+
+/** A page's own search with nothing to show. */
+export const PageFindsNothing: Story = {
+  render: (args) => (
+    <FilterPageBody
+      page={{
+        key: 'tag',
+        title: 'Tags',
+        search: 'Buscar tag',
+        groups: FILTER_GROUPS.filter(({ key }) => key === 'tag'),
+      }}
+      filters={{}}
+      found={[]}
+      hints={{}}
+      find={args.find}
+      onTap={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.type(page.getByRole('searchbox'), 'xyz')
+    await expect(await page.findByRole('status')).toHaveTextContent(
+      'Nada encontrado com “xyz”.',
+    )
+  },
+}

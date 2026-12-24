@@ -14,7 +14,7 @@ import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
-import { deadline } from './page-cache.ts'
+import { deadline } from './page-read.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
 import {
@@ -33,6 +33,10 @@ import {
 } from './last-viewers.ts'
 import type { TASTE_GROUPS } from './taste-words.ts'
 import type { HistoryView, ListView, ProfileView } from './social-views.ts'
+
+/** How long a launch waits for her Conta to say who she is, or a TV for its
+ * QR. */
+const LAUNCH_PART_MS = 5000
 
 export type Profile = {
   locked?: boolean
@@ -552,6 +556,14 @@ export function finderClient(request: Request) {
       profiles: (await request('downloads')) as Downloads['profiles'],
     }
   }
+  /** What still plays with no answer from the server: her downloads, listed
+   * without asking it. */
+  async function keptDownloads(this: void): Promise<Downloads | undefined> {
+    const profiles = (await request('downloads', {
+      kept: true,
+    })) as Downloads['profiles']
+    return profiles.length ? { kind: 'downloads', profiles } : undefined
+  }
   async function onlinePhone(): Promise<Downloads | Home> {
     const screen = await home()
     if (screen.kind !== 'login') return screen
@@ -613,11 +625,12 @@ export function finderClient(request: Request) {
     return asked
   }
   /** Where a TV without a Casa starts (#3039): its QR, or the password with
-   * the reason when there is none. A refused password stays on its form. */
+   * the reason when there is none, or none in time for the page's limit
+   * (#3170). A refused password stays on its form. */
   async function entrance(login: LoginPage): Promise<Home> {
     if (login.refused) return login
     try {
-      const pair = await challenge()
+      const pair = await deadline(challenge(), LAUNCH_PART_MS)
       return login.from === 'downloads' ? { ...pair, from: login.from } : pair
     } catch {
       return { ...login, from: login.from ?? 'pair', noQr: true }
@@ -699,6 +712,7 @@ export function finderClient(request: Request) {
       return home()
     },
     downloads,
+    keptDownloads,
     onlinePhone,
     async downloadSpace(): Promise<number | 'unsupported' | 'full'> {
       const { available } = (await request('download-space')) as {
@@ -785,13 +799,13 @@ export function finderClient(request: Request) {
         if (screen.kind !== 'profiles') return screen
         // The remembered Casa choice can seed the picker, never identify the account.
         if (!account) return screen
-        // A Conta that says nothing leaves her on the picker, never on a
-        // launch without an end (#2885).
+        // A Conta that says nothing leaves her on the picker, with time left
+        // in the page's limit for it to open (#2885, #3170).
         const self = await deadline(
           account
             .signedIn()
             .then((signed) => (signed ? account.profile() : undefined)),
-          10000,
+          LAUNCH_PART_MS,
         ).then(
           (page) => page?.profile.handle,
           () => undefined,
@@ -806,8 +820,8 @@ export function finderClient(request: Request) {
         const last = { people: [self], chooser: self }
         return { ...screen, last, start: launchViewers(screen.profiles, last) }
       } catch (error) {
-        const local = await downloads().catch(() => null)
-        if (local?.profiles.length) return local
+        const local = await keptDownloads().catch(() => undefined)
+        if (local) return local
         throw error
       }
     },

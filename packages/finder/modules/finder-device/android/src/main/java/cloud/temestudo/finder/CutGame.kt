@@ -5,8 +5,13 @@ import cloud.temestudo.finder.device.R
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.pow
@@ -16,6 +21,8 @@ import kotlin.math.roundToLong
  * (cut-game-golden.json): every hit speeds the marker up and narrows the
  * target, down to the floors, and a miss starts over. */
 internal object CutRules {
+    /** How long the loading screen waits before it says the game is there. */
+    const val HINT_MS = 5000L
     const val START_PERIOD_MS = 3000L
     const val SPEED_UP = 0.85
     const val MIN_PERIOD_MS = 1000L
@@ -27,10 +34,16 @@ internal object CutRules {
     fun band(streak: Int) = maxOf(MIN_BAND, (START_BAND * NARROW.pow(streak) * 10_000).roundToLong() / 10_000.0)
 }
 
-/** The cut and the drawn marker share one clock, independent of buffer
+/** The game on the loading screen (#3182): idle, with nothing drawn, until the first press starts it;
+ * each one after it is an attempt. The cut and the drawn marker share one clock, independent of buffer
  * updates; the record stays on the device. */
-internal class CutGame(context: Context, tv: Boolean) : SteadyText(context) {
+internal class CutGame(context: Context, private val tv: Boolean) : SteadyText(context) {
+    private val hint = if (tv) "OK para jogar" else "Toque para jogar"
     private val prompt = if (tv) "Acertar o corte · OK na hora certa" else "Acertar o corte · Toque na hora certa"
+    private val main = Handler(Looper.getMainLooper())
+    private val sayHint = Runnable { say(hint, R.dimen.finder_text_caption, R.dimen.finder_text_body_m) }
+    private var playing = false
+    private var hintAt = 0L
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
     private val unit = resources.displayMetrics.density * if (tv) 1.4f else 1f
     private var start = 0L
@@ -45,21 +58,66 @@ internal class CutGame(context: Context, tv: Boolean) : SteadyText(context) {
         isFocusable = tv
         defaultFocusHighlightEnabled = false
         typeface = cinemaFont("archivo-strong")
-        textToken(if (tv) R.dimen.finder_text_title_m else R.dimen.finder_text_body_m)
         setTextColor(token(R.color.finder_fg))
         setPadding(0, (20 * unit).toInt(), 0, (36 * unit).toInt())
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
     }
 
+    private fun say(words: String, phone: Int, television: Int) {
+        textToken(if (tv) television else phone)
+        text = words
+        // A screen reader starts and plays it too: the taps on the empty screen are not its.
+        isClickable = words.isNotEmpty()
+    }
+
+    private fun say(words: String) = say(words, R.dimen.finder_text_body_m, R.dimen.finder_text_title_m)
+
+    /** The wait starts: the game is idle, and says it is there after five seconds. */
     fun begin() {
+        end()
         if (Settings.Global.getFloat(context.contentResolver,
                 Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return
+        // A score that wraps on a narrow phone must not move the lines above it.
+        minLines = if (resources.configuration.screenWidthDp < 600) 2 else 1
+        visibility = VISIBLE
+        hintAt = SystemClock.uptimeMillis() + CutRules.HINT_MS
+        holdOk(true)
+    }
+
+    /** Whether the remote's OK is the game's: while a button has it, no hint asks for it. A game that started stays. */
+    fun holdOk(mine: Boolean) {
+        if (playing || visibility != VISIBLE) return
+        main.removeCallbacks(sayHint)
+        say("")
+        if (mine) main.postAtTime(sayHint, hintAt)
+    }
+
+    /** The game and its hint go. */
+    fun end() {
+        main.removeCallbacks(sayHint)
+        playing = false
+        visibility = GONE
+    }
+
+    /** A tap or OK: the first one starts the game and is not scored. */
+    fun press() {
+        if (playing) return attempt()
+        main.removeCallbacks(sayHint)
+        playing = true
         start = SystemClock.uptimeMillis()
         cycleAtStart = 0.0
         streak = 0
-        text = prompt
-        visibility = VISIBLE
+        say(prompt)
     }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        if (action != AccessibilityNodeInfo.ACTION_CLICK || !isClickable) return super.performAccessibilityAction(action, arguments)
+        press()
+        return true
+    }
+
+    /** A finger's tap is the screen's, at the moment it lands. */
+    override fun onTouchEvent(event: MotionEvent) = false
 
     private fun cycle(now: Long): Double {
         val at = cycleAtStart + (now - start).toDouble() / CutRules.period(streak)
@@ -69,7 +127,7 @@ internal class CutGame(context: Context, tv: Boolean) : SteadyText(context) {
     private fun position(now: Long = SystemClock.uptimeMillis()) = 1 - abs(cycle(now) * 2 - 1)
 
     /** The marker goes on from where it is, at the new streak's speed. */
-    fun attempt() {
+    private fun attempt() {
         val now = SystemClock.uptimeMillis()
         val hit = abs(position(now) - 0.5) <= CutRules.band(streak) / 2
         cycleAtStart = cycle(now)
@@ -80,11 +138,12 @@ internal class CutGame(context: Context, tv: Boolean) : SteadyText(context) {
             saved.edit().putInt("record", record).apply()
         }
         val result = if (hit) "Acertou!" else "Errou!"
-        text = "$result · Sequência $streak · Recorde $record"
+        say("$result · Sequência $streak · Recorde $record")
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (!playing) return
         val span = minOf(width - 12 * unit, 252 * unit)
         canvas.translate((width - span) / 2, height - 15 * unit)
         ink.color = token(R.color.finder_line_strong)

@@ -1,6 +1,5 @@
 import { listed } from './words.ts'
-import { SORT_LABELS } from './filter-options.ts'
-import { KIND_WORDS } from './kind-choices.ts'
+import { LIST_FILTERS, SORT_LABELS } from './filter-options.ts'
 
 // The words of Explorar's chips (#2154), apart from their builder so a
 // page's entry chunk can say them without it. Client-safe.
@@ -20,7 +19,10 @@ export const EXPLORE_WORDS = {
   /** A filter off, the same word as in Pedir filme (#1556). */
   any: 'Qualquer',
   genre: 'Gênero',
-  decade: 'Década',
+  /** The decades, with this year and the last (#3175). */
+  year: LIST_FILTERS.year,
+  /** Without them, in Pedir filme. */
+  decade: LIST_FILTERS.groups.decades,
   /** #1703: until her first stored set is there, the page is Mais votados. */
   computing: 'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
   /** No title is left. */
@@ -30,32 +32,54 @@ export const EXPLORE_WORDS = {
   /** The quick bar's chip (#1478). */
   quickRating: 'Nota mínima',
   ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
+  /** The same Notas in Filtros (#3176), a line of marks: "7+". */
+  rating: SORT_LABELS.nota,
+  ratingMark: (n: number) => `${n.toLocaleString('pt-BR')}+`,
+  topRatedTitle: 'Maior nota',
   topRated: (n: number) => `Top ${thousands(n)}`,
   /** The chips of the filters that are not a list (#1102). */
   chips: {
     nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
+    below: (n: number) => `Nota abaixo de ${n.toLocaleString('pt-BR')}`,
     votos: (n: number) =>
       n >= 1000
         ? `${thousands(n / 1000)} mil+ votos`
         : `${thousands(n)}+ votos`,
+    fewerVotes: (n: number) =>
+      `Menos de ${n >= 1000 ? `${thousands(n / 1000)} mil` : thousands(n)} votos`,
     classificacao: (rating: string | number) =>
       rating === 'L' ? 'Livre' : `Até ${rating} anos`,
+    aboveAgeRating: (rating: string | number) =>
+      rating === 'L' ? 'Acima de livre' : `Acima de ${rating} anos`,
     /** The offers that count, when not the default (#1177). */
     oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
       `Conta: ${listed(offers.map((offer) => OFFER_WORDS[offer]))}`,
-    /** Away from the sheet's "Lançamento" (#1235), the chip names it. */
-    ano: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
   },
   seenAny: 'Tanto faz',
-  /** Gênero's and Década's quick menus, first: the group off (#1556). */
+  /** Gênero's and Ano's quick menus, first: the group off (#1556). */
   listAny: 'Tanto faz',
   seenYes: 'Já vi',
   seenNo: 'Não vi',
   /** The removable chip of "Já vi?" (#1977): Dar notas starts at "Não". */
   seenChip: (seen: boolean) => (seen ? 'Já vi? Sim' : 'Já vi? Não'),
   watchlist: 'Na minha lista',
+  votes: 'Votos no IMDb',
+  votesOf: (n: number) =>
+    `${n >= 1000 ? `${thousands(n / 1000)} mil` : thousands(n)} ou mais`,
+  ageRating: 'Classificação até',
+  ageRatingOf: (rating: string | number) =>
+    rating === 'L' ? 'Livre' : `${rating} anos`,
+  /** With a service on, which of its offers count (#1177). */
+  offers: 'O que conta no serviço',
+  offerNames: {
+    assinatura: 'Assinatura',
+    gratis: 'Grátis ou com anúncios',
+    aluguel: 'Aluguel',
+    compra: 'Compra',
+  },
   filmList: 'Lista de filmes',
   services: 'Onde assistir',
+  clearSearch: 'Limpar a busca',
   justWatch: 'dados: JustWatch',
   sort: 'Ordem',
   /** The button beside Filtros (#2942) and what it opens: the order, then
@@ -66,16 +90,15 @@ export const EXPLORE_WORDS = {
   /** The order on, for the apps that still draw it in the row (#1543). */
   sortBy: (order: string) => `Ordenar: ${order}`,
   sorts: SORT_LABELS,
-  /** Filtros' first section: the row's quick filters with no facet open
-   * under it (#2969, #3131). */
-  quick: 'Rápidos',
   /** Filtros' last section: the facets that are not open above it. */
   moreFilters: 'Mais filtros',
-  ...KIND_WORDS,
   kinds: 'Tipo de título',
-  /** A group runs the Recomendação of one kind (#2713): under Todos and
-   * Anime, of films. */
-  groupFilms: 'Em grupo, Todos e Anime mostram a Recomendação de filmes.',
+  /** A group runs the Recomendação of one kind (#2713), said when the kinds
+   * on ask for both. */
+  groupKind: {
+    filme: 'Em grupo, a lista é de um tipo só: aqui, filmes.',
+    serie: 'Em grupo, a lista é de um tipo só: aqui, séries.',
+  },
   /** The editorial shelves (#658): a row of links, and their filters. */
   shelves: 'Destaques',
   /** The Destaques that are lists of their own (#2715): the Lançamentos
@@ -88,9 +111,8 @@ export const EXPLORE_WORDS = {
   noArrivals:
     'Nada chegou ainda. O Finder confere os serviços da Casa uma vez por dia.',
   /** The header's first row (#2715): the page's name for a screen reader,
-   * the sheet's button and the mode's link each way. */
+   * the sheet's button and Dar notas. */
   title: 'Explorar',
   filters: 'Filtros',
   rate: 'Dar notas',
-  backToExplore: 'Voltar ao Explorar',
 } as const

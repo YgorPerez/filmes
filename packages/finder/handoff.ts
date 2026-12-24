@@ -1,4 +1,5 @@
 import type { Episode, finderClient, Profile } from './client'
+import type { Film } from './screens'
 
 /** A title to open; `handoff`, a Continuar no app (#2571), only names the
  * place the server holds for 30 minutes: never a media link or a credential. */
@@ -94,93 +95,6 @@ export function continuationLink(
 export function continuationPlace(resume: PlaybackResume) {
   const { position, paused = false, audio, subtitles = null } = resume
   return { position, paused, subtitles, ...(audio && { audio }) }
-}
-
-type HeldPlace = ReturnType<typeof continuationPlace>
-type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-
-const heldKey = ({ film, season, episode }: Target) =>
-  'finder.continuar.' + film + (season ? '/' + season + '/' + episode : '')
-
-/** The browser keeps the Continuar no app it asked for (#2577), so that on
- * return to Brave, after installing the app or a restart, one more tap opens
- * the same place; the place stays to ask for a new one once it expires. */
-export function holdContinuation(
-  storage: BrowserStorage | undefined,
-  target: Target,
-  held: { handoff: string; expiresAt: string; place: HeldPlace },
-) {
-  try {
-    storage?.setItem(heldKey(target), JSON.stringify(held))
-  } catch {
-    /* Private mode: the tap still opened the app. */
-  }
-}
-
-export function forgetContinuation(
-  storage: BrowserStorage | undefined,
-  target: Target,
-) {
-  try {
-    storage?.removeItem(heldKey(target))
-  } catch {
-    /* Nothing kept. */
-  }
-}
-
-function readHeld(kept: string) {
-  const { handoff, expiresAt, place } = JSON.parse(kept) as Record<
-    string,
-    unknown
-  >
-  const until = typeof expiresAt === 'string' ? Date.parse(expiresAt) : NaN
-  if (
-    typeof handoff !== 'string' ||
-    !/^[\w-]{32}$/.test(handoff) ||
-    !Number.isFinite(until) ||
-    !place ||
-    typeof place !== 'object'
-  )
-    return null
-  const { position, paused, subtitles, audio } = place as Record<
-    string,
-    unknown
-  >
-  if (
-    typeof position !== 'number' ||
-    typeof paused !== 'boolean' ||
-    (subtitles !== null && typeof subtitles !== 'string') ||
-    (audio !== undefined && typeof audio !== 'string')
-  )
-    return null
-  return {
-    handoff,
-    until,
-    place: continuationPlace({ position, paused, subtitles, audio }),
-  }
-}
-
-/** The continuation this browser holds for [target]: its link while the
- * server still holds the place, else only the place, for a new request. */
-export function heldContinuation(
-  storage: BrowserStorage | undefined,
-  target: Target,
-  now = Date.now(),
-  page = location.href,
-): { place: HeldPlace; link?: string } | null {
-  try {
-    const kept = storage?.getItem(heldKey(target))
-    const held = kept ? readHeld(kept) : null
-    if (!held) return null
-    return held.until > now
-      ? {
-          place: held.place,
-          link: continuationLink(target, held.handoff, page),
-        }
-      : { place: held.place }
-  } catch {
-    return null
-  }
 }
 
 function parsed(url: string, page?: string) {
@@ -523,4 +437,26 @@ export async function targetViewing(
   )
   if (!viewing || !target.handoff) return { viewing }
   return continuedViewing(viewing, target.handoff, client)
+}
+
+export function playbackDetails({
+  id,
+  title,
+  year,
+  synopsis,
+  genres,
+  runtimeMinutes,
+  imdbRating,
+  backdrop,
+}: Film) {
+  return {
+    id,
+    title,
+    year,
+    synopsis,
+    genres,
+    runtimeMinutes,
+    imdbRating,
+    backdrop,
+  }
 }

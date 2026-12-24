@@ -1,3 +1,4 @@
+import { NotOpened } from './not-opened'
 import { editResult, storageFailed } from './edit-feedback'
 import { listVersion, newList } from './edits'
 import { ListEditor } from './list-editor'
@@ -272,18 +273,16 @@ export function ListPage({
   /** The page Voltar goes to. */
   from: string
 }) {
-  const { value, reload } = useRead(read)
+  const { value, reload, again } = useRead(read)
   const view = typeof value === 'object' ? value : undefined
   const owner = view?.viewer === 'owner' && view.list.owner === me
+  if (value === 'failed') return <NotOpened again={again} />
   return (
     <>
       <BackLink label={from} onPress={back} />
       {value === 'busy' && <Busy />}
       {value === 'missing' && (
         <Failed>Esta Lista não existe mais ou deixou de ser pública.</Failed>
-      )}
-      {value === 'failed' && (
-        <Failed>Não foi possível abrir a Lista. Tente de novo.</Failed>
       )}
       {view && (
         <>

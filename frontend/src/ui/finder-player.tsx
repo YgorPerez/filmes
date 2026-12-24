@@ -1,9 +1,9 @@
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
-import { FinderLink, PreferredInApp } from './continue-in-app'
+import { FinderLink } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
-import { watchLoading } from './player-loading'
+import { episodeLine, watchLoading } from './player-loading'
 import { frameClass, reveal, tap } from './player-frame'
 import { PlayerLoading, Searching, type Wait } from './player-loading-screen'
 import { openStorage } from './billboard-marks'
@@ -73,6 +73,7 @@ import {
   useSeekThumbnails,
   delayLabel,
   NUDGE_STEP,
+  steppedDelay,
   subtitleCredit,
   subtitleSections,
   type ListedTrack,
@@ -84,12 +85,7 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
-import { browserStorage, PLAYBACK_QUALITIES } from '@filmes/finder/settings'
-import {
-  awaitExtension,
-  declineExtension,
-  extensionPage,
-} from '@filmes/finder/extension'
+import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
 import './finder-player.css'
 import {
   DelayStepper,
@@ -104,6 +100,12 @@ import {
 import { EpisodeMenu, PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
 import {
+  LanguageInVoice,
+  useLanguageLine,
+  useLanguageWay,
+  type LanguageWay,
+} from './finder-player-language'
+import {
   audioSources,
   sourceLabel,
   sourceNumber,
@@ -116,10 +118,10 @@ import {
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import {
-  languageBackLabels,
-  languageElsewhereLabels,
-  languageOfferLabels,
-} from '@filmes/finder/playback-recovery'
+  namesLanguage,
+  voiceName,
+  voiceRows,
+} from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
 import { starsLabel } from '@filmes/finder/stars'
@@ -406,13 +408,58 @@ function useStyledChoice(
   }
 }
 
+/** What is known of a source Voz lists; a blocked one is not listed. */
 const audioStatus = {
   pending: 'Testando…',
-  restricted: 'Bloqueada pelo provedor',
   incompatible: 'Incompatível com o navegador',
   unconfirmed: 'Áudio não confirmado',
   missing: 'Indisponível',
   playable: 'Reprodução confirmada',
+}
+
+const audioRow =
+  'flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+
+function AudioFile({
+  file,
+  result,
+  onPick,
+}: {
+  file: SourceDetail
+  result: PlayerControls['audioResults'][number] | undefined
+  onPick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      disabled={result === 'pending'}
+      onClick={onPick}
+      className={audioRow + ' flex-col items-start py-2 wrap-anywhere'}
+    >
+      <span>{sourceLabel(file)}</span>
+      {file.release && (
+        <span className="line-clamp-2 text-caption text-fg-2">
+          {file.release}
+        </span>
+      )}
+      <span className="text-caption">
+        {result && result !== 'restricted'
+          ? audioStatus[result]
+          : 'Não testada'}
+      </span>
+    </button>
+  )
+}
+
+/** The source she tried for a language, when it is the one that just failed. */
+function failedSource(
+  player: PlayerControls,
+  language: string,
+  source: number | undefined,
+): number | undefined {
+  const tried =
+    player.selectedLanguage === language && player.selectedSource === source
+  return player.failure && tried ? source : undefined
 }
 
 function AudioFiles({
@@ -427,13 +474,24 @@ function AudioFiles({
   const [open, setOpen] = useState(false)
   const [manual, setManual] = useState<number>()
   const name = spokenLabel([language])?.toLocaleLowerCase('pt-BR')
-  const row =
-    'flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+  const failed = failedSource(player, language, manual)
+  const tryOthers = failed !== undefined && (
+    <button
+      type="button"
+      className={tap + ' min-h-11 px-4 underline'}
+      onClick={() => {
+        setManual(undefined)
+        void player.chooseSource(failed, language, 'others')
+      }}
+    >
+      Tentar outras
+    </button>
+  )
   return (
     <div className="ml-6 border-l border-line pl-1">
       <button
         type="button"
-        className={row}
+        className={audioRow}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -447,55 +505,38 @@ function AudioFiles({
         />
       </button>
       {open &&
-        files.map((file) => {
-          const result = player.audioResults[file.next]
-          return (
-            <div key={file.fileId ?? file.next}>
-              <button
-                type="button"
-                disabled={result === 'restricted' || result === 'pending'}
-                onClick={() => {
-                  setManual(file.next)
-                  void player.chooseSource(file.next, language, 'only')
-                }}
-                className={row + ' flex-col items-start py-2 wrap-anywhere'}
-              >
-                <span>{sourceLabel(file)}</span>
-                {file.release && (
-                  <span className="line-clamp-2 text-caption text-fg-2">
-                    {file.release}
-                  </span>
-                )}
-                <span className="text-caption">
-                  {result ? audioStatus[result] : 'Não testada'}
-                </span>
-              </button>
-              {player.failure &&
-                player.selectedLanguage === language &&
-                manual === file.next &&
-                player.selectedSource === manual && (
-                  <button
-                    type="button"
-                    className={tap + ' min-h-11 px-4 underline'}
-                    onClick={() => {
-                      setManual(undefined)
-                      void player.chooseSource(file.next, language, 'others')
-                    }}
-                  >
-                    Tentar outras
-                  </button>
-                )}
-            </div>
-          )
-        })}
+        files.map((file) => (
+          <div key={file.fileId ?? file.next}>
+            <AudioFile
+              file={file}
+              result={player.audioResults[file.next]}
+              onPick={() => {
+                setManual(file.next)
+                void player.chooseSource(file.next, language, 'only')
+              }}
+            />
+            {manual === file.next && tryOthers}
+          </div>
+        ))}
+      {/* The one she tried was blocked, so its row is gone. */}
+      {open && files.every((file) => file.next !== manual) && tryOthers}
     </div>
   )
 }
+
+/** The sources known to be blocked, by their number. */
+const blockedSources = ({ audioResults }: PlayerControls) =>
+  new Set(
+    Object.keys(audioResults)
+      .map(Number)
+      .filter((next) => audioResults[next] === 'restricted'),
+  )
 
 function audioAlternatives(
   source: Source,
   player: PlayerControls,
   others: ReturnType<typeof audioSources>['others'],
+  blocked: ReadonlySet<number>,
 ) {
   const details = [...(source.sourceDetails ?? [])].sort(
     (a, b) => a.next - b.next,
@@ -509,16 +550,15 @@ function audioAlternatives(
       if (
         file.next === source.next ||
         seen.has(id) ||
+        blocked.has(file.next) ||
         !file.audio?.some((code) => languageBase(code) === other.language)
       )
         return false
       seen.add(id)
       return true
     })
-    if (!files.length) return []
-    const first = files.find(
-      (file) => player.audioResults[file.next] !== 'restricted',
-    )
+    const first = files[0]
+    if (!first) return []
     const opening =
       player.pending &&
       player.selectedLanguage === other.language &&
@@ -527,88 +567,107 @@ function audioAlternatives(
       {
         language: other.language,
         first,
-        value: 'source:' + other.language,
-        label: first ? other.label : '',
+        value: OTHER_SOURCE + other.language,
+        label: other.label,
         details: (
           <AudioFiles files={files} language={other.language} player={player} />
         ),
-        note: opening
-          ? 'Abrindo ' + sourceLabel(opening)
-          : first && sourceLabel(first),
+        note: opening ? 'Abrindo ' + sourceLabel(opening) : undefined,
       },
     ]
   })
 }
 
 const EMBEDDED = 'embedded:'
+const OTHER_SOURCE = 'source:'
 
 /** The file's tracks are worth listing: several, or one the browser plays
  * only once the device converts it (#2572). */
 const listsEmbedded = ({ tracks }: EmbeddedAudio) =>
   tracks.length > 1 || !!tracks[0]?.converts
 
-/** The file's own tracks read from the file, when the browser lists none
- * (#2570): Brave and Chrome play an MKV's first and hide the rest. */
-function embeddedChoices(embedded: EmbeddedAudio, section?: string) {
-  return embedded.tracks.map((track) => ({
-    value: EMBEDDED + track.id,
-    section,
-    label: embeddedLabel(track),
-    note: embedded.switching === track.id ? 'Trocando o áudio' : undefined,
-  }))
-}
-
-/** The browser's own list of the file's tracks. */
-function nativeChoices(
-  options: readonly { value: string }[],
-  listed: readonly { id: string; language?: string; label?: string }[],
-  section?: string,
-) {
-  return options.map(({ value }, index) => {
-    const track = listed.find((t) => t.id === value)
-    return {
-      value,
-      section,
-      label: audioTrackLabel({
-        position: index + 1,
-        language: track?.language,
-        label: track?.label,
-      }),
-    }
-  })
-}
-
 type AudioOptions = ReturnType<typeof useAudioTrackOptions>
 type ListedAudio = readonly { id: string; language?: string; label?: string }[]
 
+/** What Voz lists of the file: its rows, the one that plays, and that one's
+ * technical name, for Detalhes. */
+type FileAudio = Pick<PanelGroup, 'choices' | 'value' | 'playing'>
+
 /** The file's own tracks: the browser's list, those read from the file
- * (#2570), or the source's audio as one; and the one that plays. */
+ * (#2570), or the source's audio as one. */
 function fileAudio(
   audio: AudioOptions,
   listed: ListedAudio,
   embedded: EmbeddedAudio,
   section: string | undefined,
   current: string | undefined,
-) {
+): FileAudio {
   const options = audio?.options ?? []
   if (options.length > 1)
-    return {
-      choices: nativeChoices(options, listed, section),
-      value: audio?.value ?? '',
-    }
+    return nativeAudio(options, audio?.value ?? '', listed, section)
   if (listsEmbedded(embedded)) return embeddedAudio(embedded, section)
-  return sourceAudio(current ?? options[0]?.label, section)
+  return sourceAudio(current ?? onlyTrack(listed[0]), section)
 }
 
-function embeddedAudio(embedded: EmbeddedAudio, section: string | undefined) {
+/** The browser's own list of the file's tracks. */
+function nativeAudio(
+  options: readonly { value: string }[],
+  value: string,
+  listed: ListedAudio,
+  section: string | undefined,
+): FileAudio {
+  const tracks = options.map((option, index) => {
+    const track = listed.find((t) => t.id === option.value)
+    return {
+      position: index + 1,
+      language: track?.language,
+      label: track?.label,
+    }
+  })
+  const rows = voiceRows(tracks)
+  const playing = tracks[options.findIndex((option) => option.value === value)]
   return {
-    choices: embeddedChoices(embedded, section),
-    value: EMBEDDED + (embedded.switching ?? embedded.playing),
+    choices: options.map((option, index) => ({
+      value: option.value,
+      section,
+      ...rows[index]!,
+    })),
+    value,
+    playing: playing && audioTrackLabel(playing),
   }
 }
 
+/** The file's own tracks read from the file, when the browser lists none
+ * (#2570): Brave and Chrome play an MKV's first and hide the rest. */
+function embeddedAudio(
+  { tracks, switching, playing }: EmbeddedAudio,
+  section: string | undefined,
+): FileAudio {
+  const rows = voiceRows(tracks)
+  const heard = tracks.find((track) => track.id === playing)
+  return {
+    choices: tracks.map((track, index) => ({
+      value: EMBEDDED + track.id,
+      section,
+      ...rows[index]!,
+      ...(switching === track.id && { note: 'Trocando o áudio' }),
+    })),
+    value: EMBEDDED + (switching ?? playing),
+    playing: heard && embeddedLabel(heard),
+  }
+}
+
+/** The language of the only track the browser lists, when it says one. */
+const onlyTrack = (track: ListedAudio[number] | undefined) =>
+  namesLanguage(track?.language)
+    ? voiceRows([{ position: 1, language: track?.language }])[0]?.label
+    : undefined
+
 /** The source's audio as one track. */
-function sourceAudio(label: string | undefined, section: string | undefined) {
+function sourceAudio(
+  label: string | undefined,
+  section: string | undefined,
+): FileAudio {
   return {
     choices: [
       { section, value: 'current', label: label ?? 'Áudio desta fonte' },
@@ -662,31 +721,36 @@ function useAudioGroup(
   useEffect(() => {
     if (!native) request()
   }, [native, request])
+  const blocked = blockedSources(player)
   const { current, others } = audioSources(
     source,
     fileLanguages(audio, listed, embedded),
+    blocked,
   )
   const section =
     player.audioResults[source.next] === 'playable'
       ? sourceNumber(source.next) + ' · ' + audioStatus.playable
       : undefined
   const file = fileAudio(audio, listed, embedded, section, current)
-  const alternatives = audioAlternatives(source, player, others)
+  const alternatives = audioAlternatives(source, player, others, blocked)
+  // Her language goes when its last source turns out to be blocked: what plays
+  // is then the one marked.
+  const wanted =
+    player.pending &&
+    alternatives.find((item) => item.language === player.selectedLanguage)
   return {
     label: voiceLabel,
+    playing: file.playing,
     error:
       player.selectedSource && player.failure
         ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
         : embedded.failure,
-    value:
-      player.pending && player.selectedLanguage
-        ? 'source:' + player.selectedLanguage
-        : file.value,
+    value: wanted ? wanted.value : file.value,
     choices: [...file.choices, ...alternatives],
     empty: '',
     choose(value) {
       const other = alternatives.find((item) => item.value === value)
-      if (other?.first)
+      if (other)
         return void player.chooseSource(other.first.next, other.language)
       player.vlc?.dismiss()
       if (player.pending) player.stopRecovery(false)
@@ -840,6 +904,7 @@ function optionRows(
   picture: PanelGroup,
   appearance: MenuRow,
   report: MenuRow,
+  app: PlayerControls['inApp'],
   floats: boolean,
 ): MenuRow[] {
   const rows: Record<
@@ -870,16 +935,22 @@ function optionRows(
     report,
   }
   // Conectar celular and Controles conectados are a TV's, and Baixar the
-  // phone app's: the web has none of them.
-  return PLAYER_OPTION_ROWS.flatMap(({ key }) =>
-    key === 'connect' ||
-    key === 'remote' ||
-    key === 'download' ||
-    (key === 'float' && !floats)
-      ? []
-      : [rows[key]],
-  )
+  // phone app's: the web has none of them. Only the web leads to the app.
+  return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
+    if (key === 'connect' || key === 'remote' || key === 'download') return []
+    if (key === 'float' && !floats) return []
+    return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
+  })
 }
+
+/** Continuar no app (#3186), at this place, on an Android phone. */
+const appRow = (app: NonNullable<PlayerControls['inApp']>): MenuRow => ({
+  label: 'Continuar no app',
+  icon: <Icon name="install" size={20} />,
+  render: ({ className, children }) => (
+    <FinderLink {...app} label={children} className={className} />
+  ),
+})
 
 /** The rows of Opções that act at once, or leave the player. */
 const ACTION_ROWS = {
@@ -948,6 +1019,8 @@ type PanelProps = Pick<
   'source' | 'player' | 'details' | 'episode' | 'advance'
 > & {
   picture: PanelGroup
+  /** What is said of the language she wanted while another plays. */
+  way: LanguageWay
   kind: PanelKind
   video: HTMLVideoElement | null
   embedded: EmbeddedAudio
@@ -991,6 +1064,7 @@ function Panel(props: PanelProps) {
       props.picture,
       appearanceRow(look.appearance, look.change, look.preview),
       reportRow(video, props.report),
+      player.inApp,
       !drawn,
     )
     return (
@@ -1017,29 +1091,38 @@ function Panel(props: PanelProps) {
       onClose={onClose}
       footer={panelFooter(props, tracks)}
     >
-      {kind === 'voice' && player.vlc && (
+      {kind === 'voice' && <VoiceExtras {...props} />}
+    </PlayerPanel>
+  )
+}
+
+/** What Voz has besides the audios: the language she wanted, and VLC. */
+function VoiceExtras({ way, player, video, styled }: PanelProps) {
+  return (
+    <>
+      <LanguageInVoice way={way} player={player} />
+      {player.vlc && (
         <VlcOptions
           options={player.vlc}
-          app={player.preferredInApp}
-          video={props.video}
+          second={Boolean(player.preferredInApp)}
+          video={video}
           styled={styled.styled[styled.chosen ?? -1]}
         />
       )}
-    </PlayerPanel>
+    </>
   )
 }
 
 function VlcOptions({
   options,
-  app,
+  second,
   video,
   styled,
 }: {
   styled?: StyledSubtitle
   options: NonNullable<PlayerControls['vlc']>
-  /** Files in her language did not play in this browser: the app comes
-   * first, and VLC after it (#2567). */
-  app?: PlayerControls['preferredInApp']
+  /** The app, over these options, comes first (#2567). */
+  second: boolean
   video: HTMLVideoElement | null
 }) {
   const [selected, select] = useState(0)
@@ -1096,7 +1179,6 @@ function VlcOptions({
   }
   return (
     <div className="grid gap-2 rounded-sm border border-line p-3 text-body-m">
-      <PreferredInApp offer={app} primary />
       {file ? (
         <>
           <p>
@@ -1124,7 +1206,7 @@ function VlcOptions({
           <button
             type="button"
             disabled={checking}
-            className={tap + (app ? ' min-h-11' : ' min-h-11 bg-lifted')}
+            className={tap + (second ? ' min-h-11' : ' min-h-11 bg-lifted')}
             onClick={() => void open()}
           >
             Abrir no VLC
@@ -1202,8 +1284,8 @@ function told(
       if (!choice || value === group.value) return
       if (index === 0) {
         // A track read from the file is told once it plays (embedded-audio.ts).
-        if (!choice.note && !value.startsWith(EMBEDDED))
-          tell(switchNotice({ kind: 'audio', label: choice.label }))
+        if (!value.startsWith(EMBEDDED) && !value.startsWith(OTHER_SOURCE))
+          tell(switchNotice({ kind: 'audio', label: voiceName(choice) }))
         return
       }
       const off = group.choices[0] === choice
@@ -1258,9 +1340,10 @@ function ratingsOf({ score, imdbRating }: NonNullable<Props['details']>) {
   )
 }
 
-/** The source, audio and subtitle in play, named as Opções › Fonte, Voz
- * and Legenda name them. Without the browser's audio tracks, the audio is what
- * the source says it carries. */
+/** The source, audio and subtitle in play, named as Opções › Fonte and
+ * Legenda name them; the audio by its technical name, which Voz leaves out
+ * (#3185). Without the browser's audio tracks, it is what the source says it
+ * carries. */
 function playingFacts(
   source: Source,
   [audio, subtitles]: PanelGroup[],
@@ -1280,7 +1363,7 @@ function playingFacts(
     },
     {
       label: voiceLabel,
-      value: chosen(audio) ?? playing.audio ?? audioTrackLabel({ position: 1 }),
+      value: audio.playing ?? playing.audio ?? audioTrackLabel({ position: 1 }),
     },
     {
       label: subtitlesLabel,
@@ -1321,12 +1404,6 @@ function SubtitlesFooter({
         onMore={() => delay.shift(1)}
       />
     </>
-  )
-}
-
-function episodeLine({ details, episode }: Pick<Props, 'details' | 'episode'>) {
-  return (
-    episode && [episode.code, details?.episodeTitle].filter(Boolean).join(' · ')
   )
 }
 
@@ -1423,11 +1500,9 @@ function Playing(props: Pick<Props, 'details' | 'episode'>) {
 /** At the top, the way back and Detalhes; what is playing is in the bar. */
 function TopBar({
   open,
-  children,
 }: {
   /** Opens Detalhes, when there is something to tell. */
   open?: BarActionsProps['open']
-  children?: ReactNode
 }) {
   return (
     <div
@@ -1454,27 +1529,28 @@ function TopBar({
           <InlineIcon name="info" />
         </button>
       )}
-      {children}
     </div>
   )
 }
 
-/** In the middle, play or pause between the two 10-second jumps; in a wide
- * frame under a mouse they are at the bar's left, as on a streaming
- * service. A touch screen keeps them here, held sideways too. */
+/** At the centre of the picture, whatever the bars take (#3183), play or
+ * pause between the two 10-second jumps; in a wide frame under a mouse they
+ * are at the bar's left, as on a streaming service. A touch screen keeps them
+ * here, held sideways too. Play is smaller in a small frame, clear of the
+ * bar. */
 function Center() {
   const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6'
   return (
     <div
       data-dpad
       data-controls-middle
-      className="pointer-events-auto m-auto flex items-center gap-6 pointer-fine:@lg:hidden"
+      className="pointer-events-auto absolute inset-0 m-auto flex size-fit items-center gap-6 pointer-fine:@lg:hidden"
     >
       <SeekButton seconds={-10} className={seek}>
         <SeekIcon className="-scale-x-100" />
       </SeekButton>
       <PlayButton
-        className={tap + ' size-14 bg-scrim/50 [&_svg]:size-8'}
+        className={tap + ' size-12 bg-scrim/50 [&_svg]:size-8 @lg:size-14'}
         render={(attrs, state) => (
           <button {...attrs}>
             {state.paused ? <PlayIcon /> : <PauseIcon />}
@@ -1689,6 +1765,30 @@ function expand(frame: HTMLElement) {
   }
 }
 
+/** The lock is missing from TypeScript's DOM, and from Safari. */
+type Turning = { lock?: (to: 'landscape') => Promise<void> }
+
+/** Asked for, full screen on a touch device is held sideways where the
+ * browser allows it, and let go however she leaves (#3183). Entered by
+ * turning the phone it holds nothing, so turning it upright leaves it. */
+function holdSideways() {
+  if (!matchMedia('(pointer: coarse)').matches) return
+  const { orientation } = screen
+  const release = () => {
+    if (document.fullscreenElement) return
+    document.removeEventListener('fullscreenchange', release)
+    orientation.unlock()
+  }
+  // A refusal leaves full screen as it is.
+  void (orientation as Turning).lock?.('landscape').then(
+    () => {
+      document.addEventListener('fullscreenchange', release)
+      release()
+    },
+    () => undefined,
+  )
+}
+
 function Fullscreen() {
   const frame = useContainer()
   const store = useMediaStore()
@@ -1702,7 +1802,8 @@ function Fullscreen() {
     // A visible popover cannot enter native fullscreen.
     collapse(frame)
     await store.requestFullscreen().catch(() => undefined)
-    if (!document.fullscreenElement && !store.isFullscreen) expand(frame)
+    if (document.fullscreenElement) holdSideways()
+    else if (!store.isFullscreen) expand(frame)
   }
   useHotkey({ keys: 'f', onActivate: toggle })
   useDoubleTapGesture(toggle, { pointer: 'mouse' })
@@ -1844,7 +1945,6 @@ function Chrome({
   episode,
   panel,
   src,
-  delay,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
   Omit<Parameters<typeof Row>[0], 'title'> & {
@@ -1853,7 +1953,6 @@ function Chrome({
     panel: boolean
     /** What the player reads, for the seek-bar thumbnails. */
     src?: string
-    delay: PlayerControls['subtitleDelay']
   }) {
   const idle = useFade(frame, panel)
   useTurnToFullscreen(frame)
@@ -1879,13 +1978,11 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        <TopBar open={details && row.open}>
-          <SubtitleNudge delay={delay} />
-        </TopBar>
+        <TopBar open={details && row.open} />
         {!panel && <Center />}
         <div
           data-controls-bottom
-          className="pointer-events-auto mt-auto flex flex-col gap-1 px-3 pb-3 @lg:px-5"
+          className="pointer-events-auto mt-auto flex flex-col px-3 @lg:gap-1 @lg:px-5 @lg:pb-3"
         >
           <Progress src={src} />
           <Row
@@ -1898,54 +1995,26 @@ function Chrome({
   )
 }
 
-/** While a subtitle shows, a quick nudge of its delay at the right of the
- * top bar, clear of the bottom row in a small frame (#2642): − and + move it 0,5 s, as G and H do, saved for the file as the
- * panel's Atraso da legenda. The value reads between them. */
-function SubtitleNudge({ delay }: { delay: PlayerControls['subtitleDelay'] }) {
+/** While a subtitle shows, G and H move its delay 0,5 s (#2642), saved for
+ * the file as the panel's Atraso da legenda, and the notice says where it is:
+ * its buttons are only in Legenda (#3183). */
+function DelayKeys(props: {
+  delay: PlayerControls['subtitleDelay']
+  tell: (notice: string) => void
+}) {
   const showing = useMediaStore((s) => s.subtitlesShowing)
-  if (!showing) return null
-  return <Nudge delay={delay} />
+  return showing && <DelayHotkeys {...props} />
 }
 
-function Nudge({ delay }: { delay: PlayerControls['subtitleDelay'] }) {
-  const earlier = () => delay.shift(-1, NUDGE_STEP)
-  const later = () => delay.shift(1, NUDGE_STEP)
-  useHotkey({ keys: 'g', onActivate: earlier })
-  useHotkey({ keys: 'h', onActivate: later })
-  const step = tap + ' size-11 text-title-s'
-  return (
-    <div
-      role="group"
-      aria-label="Atraso da legenda"
-      className="ms-auto flex items-center gap-1 rounded-full bg-canvas/60 ps-3"
-    >
-      <span className="text-caption text-fg-2">Legenda</span>
-      <button
-        type="button"
-        aria-label="0,5 s antes"
-        data-hint="0,5 s antes (g)"
-        className={step}
-        onClick={earlier}
-      >
-        −
-      </button>
-      <output
-        aria-live="polite"
-        className="min-w-14 text-center text-body-m tabular-nums"
-      >
-        {delayLabel(delay.value)}
-      </output>
-      <button
-        type="button"
-        aria-label="0,5 s depois"
-        data-hint="0,5 s depois (h)"
-        className={step}
-        onClick={later}
-      >
-        +
-      </button>
-    </div>
-  )
+function DelayHotkeys({ delay, tell }: Parameters<typeof DelayKeys>[0]) {
+  const move = (by: -1 | 1) => {
+    delay.shift(by, NUDGE_STEP)
+    const next = steppedDelay(delay.value, by, NUDGE_STEP)
+    tell('Atraso da legenda: ' + delayLabel(next))
+  }
+  useHotkey({ keys: 'g', onActivate: () => move(-1) })
+  useHotkey({ keys: 'h', onActivate: () => move(1) })
+  return null
 }
 
 /** The keys a streaming service answers to, on the focused player. */
@@ -2309,6 +2378,21 @@ function usePicture(film: string): PanelGroup {
 const bufferingClass =
   'pointer-events-none absolute inset-0 z-10 place-items-center'
 
+/** The spinner over a picture that stands. */
+function Buffering({ drawing }: { drawing?: Drawing }) {
+  const spinner = <SpinnerIcon className="size-12 animate-spin text-brand" />
+  // The element has the sound, and does not know the film stands.
+  if (drawing?.state === 'waiting')
+    return <div className={bufferingClass + ' grid'}>{spinner}</div>
+  return (
+    <BufferingIndicator
+      className={bufferingClass + ' hidden data-visible:grid'}
+    >
+      {spinner}
+    </BufferingIndicator>
+  )
+}
+
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
   step,
@@ -2322,22 +2406,12 @@ function Loading({
   const status = (!player.selectedSource && player.recovering) || step
   const loading = Boolean(status)
   const { setCut } = wait
-  // The wait is over: the next one has a game of its own.
+  // The wait is over: the next one starts calm again.
   useEffect(() => {
     if (!loading) setCut(undefined)
   }, [loading, setCut])
   if (status) return <PlayerLoading {...props} status={status} />
-  const spinner = <SpinnerIcon className="size-12 animate-spin text-brand" />
-  // The element has the sound, and does not know the film stands.
-  if (drawing?.state === 'waiting')
-    return <div className={bufferingClass + ' grid'}>{spinner}</div>
-  return (
-    <BufferingIndicator
-      className={bufferingClass + ' hidden data-visible:grid'}
-    >
-      {spinner}
-    </BufferingIndicator>
-  )
+  return <Buffering drawing={drawing} />
 }
 
 function useEpisodeActions(source: Source, advance: Props['advance']) {
@@ -2378,7 +2452,7 @@ function PlaybackControls({
 }: Props &
   Pick<
     PanelProps,
-    'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded'
+    'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded' | 'way'
   > & {
     frame: HTMLElement | null
   }) {
@@ -2394,7 +2468,6 @@ function PlaybackControls({
       <Chrome
         frame={frame}
         panel={Boolean(panel)}
-        delay={props.player.subtitleDelay}
         // A remuxed file's frames come from the file, not the playlist.
         src={source.file ?? source.url}
         details={details}
@@ -2403,6 +2476,7 @@ function PlaybackControls({
         episodes={episodes}
         open={open}
       />
+      <DelayKeys delay={props.player.subtitleDelay} tell={props.tell} />
       <OverPicture
         video={video}
         markers={props.markers ?? source.markers}
@@ -2426,7 +2500,7 @@ function PlaybackControls({
 function preload() {
   return undefined
 }
-function Skin(props: Props & StyledChoice) {
+function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
   const preview = player.replacement?.source === source
@@ -2439,9 +2513,10 @@ function Skin(props: Props & StyledChoice) {
   useDrawnStart(video, drawing, player.recovered)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
-  const wanted = useLanguageNotice(frame, {
-    player,
-    embedded,
+  const way = useLanguageWay(player, embedded)
+  const line = useLanguageLine(frame, {
+    way,
+    seen: player.languageLine,
     waits: Boolean(preview || step || player.recovering || notice.text),
   })
   useEffect(() => {
@@ -2494,56 +2569,19 @@ function Skin(props: Props & StyledChoice) {
                 look={look}
                 tell={notice.tell}
                 embedded={embedded}
+                way={way}
               />
               <SwitchNotice text={notice.text} />
-              {wanted.over}
+              {line.over}
               <Shortcuts floats={!drawing} />
               <StatusAnnouncer />
             </>
           )}
         </Container>
-        {wanted.under}
+        {line.under}
       </Player>
     </I18nProvider>
   )
-}
-
-/** Below it, the picture has no room for a notice clear of the controls: the
- * container's `@lg`. */
-const ROOMY_PX = 512
-
-/** The player is small and not in fullscreen, so what it says at length goes
- * under the picture (#3004). */
-function useSmallPicture(frame: HTMLElement | null) {
-  const [small, setSmall] = useState(false)
-  useEffect(() => {
-    if (!frame) return
-    const measure = () =>
-      setSmall(frame.clientWidth < ROOMY_PX && !document.fullscreenElement)
-    const resized = new ResizeObserver(measure)
-    resized.observe(frame)
-    document.addEventListener('fullscreenchange', measure)
-    return () => {
-      resized.disconnect()
-      document.removeEventListener('fullscreenchange', measure)
-    }
-  }, [frame])
-  return small
-}
-
-/** The notice of the language she wanted, over the picture or under it; it
- * waits while something else is said there. */
-function useLanguageNotice(
-  frame: HTMLElement | null,
-  {
-    waits,
-    ...props
-  }: { player: PlayerControls; embedded: EmbeddedAudio; waits: boolean },
-) {
-  const under = useSmallPicture(frame)
-  if (waits) return {}
-  const notice = <LanguageNotice {...props} under={under} />
-  return under ? { under: notice } : { over: notice }
 }
 
 const NOTICE_MS = 4000
@@ -2580,186 +2618,6 @@ function useSwitchNotice(source: Source, loading: boolean) {
     return () => clearTimeout(timer)
   }, [text, loading])
   return { text: loading ? null : text, tell: setText }
-}
-
-/** Over the picture, bottom left, or under it on a small player (#3004): the
- * language she wanted, while another plays. A new file in it comes first
- * (#2704), then where it plays besides this browser (#2765). */
-function LanguageNotice({
-  player,
-  embedded,
-  under,
-}: {
-  player: PlayerControls
-  embedded: EmbeddedAudio
-  /** Under the picture, not over it. */
-  under: boolean
-}) {
-  const { languageOffer: offer, languageElsewhere: elsewhere, inFile } = player
-  if (inFile) {
-    const { language, track, close } = inFile
-    const id = embedded.switching ?? embedded.playing
-    const heard = embedded.tracks.find((item) => item.id === id)?.language
-    if (heard && languageBase(heard) === language) return null
-    if (track !== undefined)
-      return (
-        <LanguageOffer
-          labels={languageBackLabels(language)}
-          accept={() => embedded.choose(track, player.audioChosen)}
-          decline={close}
-          under={under}
-        />
-      )
-  }
-  const extension = elsewhere?.extension && EXTENSION
-  const plays = player.preferredInApp ?? (extension || elsewhere?.motor)
-  if (elsewhere && plays && (!offer || offer.status === 'ask'))
-    return (
-      <LanguageElsewhere
-        elsewhere={elsewhere}
-        app={player.preferredInApp}
-        under={under}
-      />
-    )
-  return offer ? (
-    <LanguageOffer
-      labels={languageOfferLabels(offer.language)[offer.status]}
-      accept={offer.accept}
-      decline={offer.decline}
-      searching={offer.status === 'searching'}
-      under={under}
-    />
-  ) : null
-}
-
-function LanguageOffer({
-  labels: { note, action },
-  accept,
-  decline,
-  searching = false,
-  under,
-}: {
-  labels: { note?: string; action?: string }
-  accept: () => void
-  decline: () => void
-  searching?: boolean
-  under: boolean
-}) {
-  return (
-    <LanguageBox
-      under={under}
-      note={note}
-      action={
-        action && (
-          <button type="button" className={languageAction} onClick={accept}>
-            {action}
-          </button>
-        )
-      }
-      dismiss={searching ? 'Cancelar' : 'Agora não'}
-      onDismiss={decline}
-    />
-  )
-}
-
-function LanguageElsewhere({
-  elsewhere,
-  app,
-  under,
-}: {
-  elsewhere: NonNullable<PlayerControls['languageElsewhere']>
-  app: PlayerControls['preferredInApp']
-  under: boolean
-}) {
-  const { language, converter, motor, close } = elsewhere
-  // The app has no way to install it, and the Motor asks for more.
-  const extension = app || !EXTENSION ? undefined : elsewhere.extension
-  const [installing, setInstalling] = useState(false)
-  useEffect(() => {
-    if (!installing || !extension) return
-    // The extension only speaks to a page opened after it.
-    return awaitExtension(extension, () => location.reload())
-  }, [installing, extension])
-  const { note, action } = languageElsewhereLabels(
-    language,
-    app ? 'app' : extension ? 'extension' : 'motor',
-    converter,
-  )
-  const href = extension ? extensionPage(EXTENSION) : motor
-  return (
-    <LanguageBox
-      under={under}
-      note={note}
-      action={
-        app ? (
-          <FinderLink {...app} label={action} className={languageAction} />
-        ) : (
-          href && (
-            <AppLink
-              href={href}
-              rel="noreferrer"
-              className={languageAction}
-              {...(extension && {
-                target: '_blank',
-                onClick: () => setInstalling(true),
-              })}
-            >
-              {action}
-            </AppLink>
-          )
-        )
-      }
-      dismiss="Agora não"
-      onDismiss={() => {
-        if (extension) declineExtension(browserStorage())
-        close()
-      }}
-    />
-  )
-}
-
-/** The extension's ID in the store; empty until it is published (#3116). */
-const EXTENSION = import.meta.env.FINDER_EXTENSION
-
-const languageAction = tap + ' min-h-11 shrink-0 px-4 text-control-m'
-
-function LanguageBox({
-  note,
-  action,
-  dismiss,
-  onDismiss,
-  under,
-}: {
-  note?: string
-  action?: ReactNode
-  dismiss: string
-  onDismiss: () => void
-  under: boolean
-}) {
-  return (
-    <div
-      data-theme="dark"
-      className={
-        'flex flex-wrap items-center gap-x-2 rounded-md px-3 py-2 font-ui text-fg ' +
-        (under
-          ? 'mt-2 w-full bg-sunken'
-          : // A small fullscreen has room under the top bar.
-            'absolute inset-x-2 top-16 z-30 bg-canvas/90 @lg:inset-x-auto @lg:top-auto @lg:bottom-28 @lg:left-4 @lg:max-w-[calc(100%-2rem)]')
-      }
-    >
-      {note && (
-        <p role="status" className="text-body-m">
-          {note}
-        </p>
-      )}
-      <div className={'flex flex-wrap items-center' + (under ? ' -ms-4' : '')}>
-        {action}
-        <button type="button" className={languageAction} onClick={onDismiss}>
-          {dismiss}
-        </button>
-      </div>
-    </div>
-  )
 }
 
 /** The notice over the picture, at the top. */
@@ -2812,16 +2670,23 @@ function watchControls(frame: HTMLElement, setRoom: (room: CueRoom) => void) {
       : undefined
   }
   // A side panel covers the picture's right: the lines center on the rest.
-  const panel = () =>
-    frame.querySelector(':scope > dialog[open]')?.getBoundingClientRect()
-      .width ?? 0
+  // Under the picture, on an upright phone, it takes its foot (#3183).
+  const panel = () => {
+    const box = frame
+      .querySelector(':scope > dialog[open]')
+      ?.getBoundingClientRect()
+    if (!box) return {}
+    return box.width < frame.clientWidth
+      ? { right: box.width }
+      : { foot: box.height }
+  }
   const measure = () => {
     const bottom = shown('bottom')
     const middle = shown('middle')
     setRoom({
       bottom: bottom?.height ?? 0,
       top: shown('top')?.height ?? 0,
-      right: panel(),
+      ...panel(),
       // On a touch screen, play and the jumps sit mid-picture: the line
       // waits for them to fade unless it fits between them and the bar.
       covered:

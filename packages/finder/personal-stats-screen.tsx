@@ -1,3 +1,5 @@
+import { NotOpened } from './not-opened'
+import { listRead } from './app-openings'
 import { ReviewStory, HouseholdTotals } from './annual-review'
 import {
   BackLink,
@@ -10,8 +12,8 @@ import { starsLabel, starsText } from './stars'
 import { COMPARE, STATS } from './stats-words'
 import { useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, ScrollView, Text, View } from 'react-native'
-import { Choice, label, primaryLabel } from './access'
-import { body, alert } from './cinema'
+import { Choice, label } from './access'
+import { body } from './cinema'
 import type { PersonalClient } from './personal'
 import {
   chosenLine,
@@ -486,7 +488,9 @@ export function PersonalStatsArea({
         : account!.stats(year, people))
       return { request, kind: 'ready', stats }
     }
-    load().then(
+    const asked = load()
+    const leave = listRead(asked)
+    asked.then(
       (next) => {
         if (!live) return
         if (request.shortcut && next.kind === 'ready') {
@@ -506,6 +510,7 @@ export function PersonalStatsArea({
     )
     return () => {
       live = false
+      leave()
     }
   }, [account, request, fetchStats, fetchReview, fetchHousehold, person])
   // Você's Retrospectiva row opens the review itself, so Voltar goes there.
@@ -537,6 +542,12 @@ export function PersonalStatsArea({
   const shown = read?.request === request ? read : { kind: 'loading' as const }
   const setYear = (year: number | null, people?: string[]) =>
     setRequest({ year, people, attempt: 0 })
+  if (shown.kind === 'error')
+    return (
+      <NotOpened
+        again={() => setRequest({ ...request, attempt: request.attempt + 1 })}
+      />
+    )
   return (
     <>
       <BackLink
@@ -579,21 +590,6 @@ export function PersonalStatsArea({
           accessibilityState={{ busy: true }}
           className="h-40 bg-sunken rounded-md"
         />
-      )}
-      {shown.kind === 'error' && (
-        <>
-          <Text accessibilityRole="alert" className={alert}>
-            {STATS.unavailable}
-          </Text>
-          <Choice
-            primary
-            onPress={() =>
-              setRequest({ ...request, attempt: request.attempt + 1 })
-            }
-          >
-            <Text className={primaryLabel}>Tentar novamente</Text>
-          </Choice>
-        </>
       )}
       {shown.kind === 'ready' && (
         <>

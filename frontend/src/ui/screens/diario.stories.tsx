@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { diaryEntries } from '../../../../packages/finder/story-diary'
+import { diaryFits } from '../../../../packages/finder/story-diary-fit'
 import { expect, fn, screen, userEvent, within } from 'storybook/test'
 import { DiaryScreen } from '../diary'
 import type { HistoryCard } from '#/platform/lists'
+import { choosePosterSize } from '../poster-grid'
 import { onScreen } from './screen.fixture'
 
 // `/diario`, Bruno's Diário (#2983): every watch as a poster, by month, from the app, his imports and a Sessão, then
@@ -34,7 +36,29 @@ export default {
 
 type Story = StoryObj<typeof DiaryScreen>
 
-export const Web: Story = {}
+export const Web: Story = { play: () => diaryFits() }
+
+/** The smallest posters she can choose (#3180): the Nota, "4,5" too, on the poster and the day under it. */
+export const SmallPosters: Story = {
+  beforeEach: () => {
+    choosePosterSize('small')
+    return () => choosePosterSize('medium')
+  },
+  play: () => diaryFits(),
+}
+
+/** The same with the browser's font at twice its size. */
+export const LargeText: Story = {
+  ...SmallPosters,
+  beforeEach: () => {
+    choosePosterSize('small')
+    document.documentElement.style.fontSize = '200%'
+    return () => {
+      choosePosterSize('medium')
+      document.documentElement.style.fontSize = ''
+    }
+  },
+}
 
 const entryButton = (canvasElement: HTMLElement, name: RegExp) =>
   within(canvasElement).findByRole('button', { name })
