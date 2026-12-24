@@ -48,13 +48,22 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     /**
      * Her Conta approves the page that edits her profile. The Conta alone does not say who has the phone: it approves
      * when [person], the profile the screens are in, is the one being edited, or when the browser confirmed her Conta
-     * after that page opened. Null when neither is so: she confirms in the browser, or uses the code.
+     * after that page opened. The site says whether the PIN that opened the profile in use is still hers. Null when
+     * neither is so: she confirms in the browser, or uses the code.
      */
     fun approveSelf(account: PersonalAccount, device: String, person: String?): Int? {
         val current = proof ?: return 403
-        val hers = person != null && person == editing && store.using(person)
+        val hers = person != null && person == editing && store.provenInUse(person) { token, bearer -> opens(token, bearer, person) }
         if (!hers && store.signIn() == signIn) return null
         return account.act("autorizar-perfil", JSONObject().put("device", device).put("proof", current).toString()).first
+    }
+
+    private fun opens(token: String, bearer: String, person: String): Boolean {
+        val (status, data) = send("perfis", token, bearer, null, within = brief)
+        if (status !in 200..299) return false
+        val profiles = JSONObject(data).getJSONArray("profiles")
+        return (0 until profiles.length()).map(profiles::getJSONObject)
+            .any { it.getString("person") == person && !it.getBoolean("locked") }
     }
 
     private fun administer(token: String, body: JSONObject): Pair<Int, String> {

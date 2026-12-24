@@ -511,6 +511,8 @@ class PersonalAccountTest {
         phone.site.routes["/oauth/token"] = mutableListOf(200 to connected())
         val account = phone.account
         assertEquals("unpaired", account.comeBack(back(account.askBrowser(casa = true))) { error("Not kept") })
+        // The access nothing kept leaves the Casa's list.
+        assertEquals(Triple("/api/tv/sair", "Bearer hers.secret", "{}"), phone.site.seen.last())
         assertTrue(account.signedIn())
         // A site from before it says nothing of a Casa.
         assertEquals("done", tapOnce(phone.site, phone.store, tokens(1)))
@@ -529,8 +531,8 @@ class PersonalAccountTest {
     }
 
     /** Opens the page that edits [person], as the app does from the picker and from Ajustes. */
-    private fun SharedPhone.manage(person: String) {
-        site.routes["/api/tv/perfis"] = mutableListOf(200 to roster("bruno"))
+    private fun SharedPhone.manage(person: String, locked: String? = "bruno") {
+        site.routes["/api/tv/perfis"] = mutableListOf(200 to roster(locked))
         requests.request("perfis", token)
         site.routes["/api/tv/administrar"] = mutableListOf(200 to """{"code":"ABC","proof":"proof"}""")
         requests.request("administrar", token, """{"action":"start","personal":"$person"}""")
@@ -568,7 +570,7 @@ class PersonalAccountTest {
         // With its PIN she is in it, and Ajustes reading the profiles again changes nothing.
         phone.choose("bruno", pin = true)
         phone.manage("bruno")
-        assertEquals(200, phone.requests.approveSelf(account, "tv", "bruno"))
+        assertEquals(200, phone.approve())
         assertEquals(1, phone.approvals())
         // Back at the picker, the screen names no one.
         phone.manage("bruno")
@@ -582,7 +584,51 @@ class PersonalAccountTest {
         assertEquals(1, phone.approvals())
     }
 
-    private fun SharedPhone.approve() = requests.approveSelf(account, "tv", "bruno")
+    /** Approves the page of bruno, with the site's list saying that [locked] is locked for what the phone sends. */
+    private fun SharedPhone.approve(locked: String? = null): Int? {
+        site.routes["/api/tv/perfis"] = mutableListOf(200 to roster(locked))
+        return requests.approveSelf(account, "tv", "bruno")
+    }
+
+    @Test fun theProfileInUseEndsWhenItsPinChangesOnTheSite() {
+        val phone = SharedPhone()
+        phone.site.routes["/api/pessoal/autorizar-perfil"] = MutableList(9) { 200 to """{"ok":true}""" }
+        fun lists() = phone.site.seen.filter { it.first == "/api/tv/perfis" }.map { it.second }
+        // Ajustes reads the profiles with the Casa's access alone, so they come locked with the old PIN or the new.
+        phone.choose("bruno", pin = true)
+        phone.manage("bruno")
+        assertEquals("Bearer casa", lists().last())
+        assertEquals(null, phone.approve(locked = "bruno"))
+        // It ended: a later answer does not bring it back.
+        assertEquals(null, phone.approve())
+        assertEquals(0, phone.approvals())
+        // With the same PIN she is still in it, and asking opens nothing else on the phone.
+        phone.choose("bruno", pin = true)
+        phone.manage("bruno")
+        assertEquals(200, phone.approve())
+        assertEquals("Bearer casa.9999999999999.proof", lists().last())
+        assertTrue(phone.store.locked("bruno"))
+        assertEquals("casa", phone.store.bearer(phone.token))
+        // Without an answer, or out of the list, the browser confirms too.
+        for (answer in listOf(500 to "", 200 to roster("caio").toString())) {
+            phone.choose("bruno", pin = true)
+            phone.manage("bruno")
+            phone.site.routes["/api/tv/perfis"] = mutableListOf(answer)
+            assertEquals(null, phone.requests.approveSelf(phone.account, "tv", "bruno"))
+        }
+        assertEquals(1, phone.approvals())
+    }
+
+    @Test fun aPinMadeAfterThePhoneReadTheProfilesEndsTheOneInUse() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.site.routes["/api/pessoal/autorizar-perfil"] = MutableList(9) { 200 to """{"ok":true}""" }
+        phone.choose("bruno", pin = false)
+        phone.manage("bruno", locked = null)
+        assertEquals(200, phone.approve())
+        phone.manage("bruno", locked = null)
+        assertEquals(null, phone.approve(locked = "bruno"))
+        assertEquals(1, phone.approvals())
+    }
 
     @Test fun theProfileInUseEndsWithTheProofOfItsPin() {
         var clock = 1_000_000L

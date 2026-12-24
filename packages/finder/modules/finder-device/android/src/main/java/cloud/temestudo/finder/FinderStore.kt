@@ -22,8 +22,9 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     private val downloads = DownloadStore(context)
     private var activeViewer: String? = null
     /** Who the screens are in, once it opened: reading the profiles again locks them all, and she is still in hers.
-     * It ends with the proof of the PIN that opened it ([until]) or, opened with none, with the profile having no PIN. */
-    private class InUse(val person: String, val until: Long?)
+     * It ends with the [proof] of the PIN that opened it or, opened with none, with the profile having no PIN. The proof
+     * stays in memory and goes to the site only to ask whether it still opens the profile ([provenInUse]). */
+    private class InUse(val person: String, val proof: String?)
     private var inUse: InUse? = null
     private var household: String? = null
 
@@ -410,7 +411,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             household == choice.optString("household") && member(person) && !locked(person) &&
                 (0 until people.length()).any { people.getString(it) == person }
         }
-        inUse = activeViewer?.let { InUse(it, proofs[it]?.let(::ends)) }
+        inUse = activeViewer?.let { InUse(it, proofs[it]) }
     }
 
     private fun leave(gone: (String) -> Boolean) {
@@ -422,7 +423,21 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         val current = inUse?.takeIf { it.person == person }
         if (current == null || deviceToken() == null || !member(person)) return@synchronized false
         // Opened with no PIN, it ends when the phone reads that she has one now.
-        if (current.until != null) current.until > now() else noPin(person)
+        if (current.proof != null) ends(current.proof) > now() else noPin(person)
+    }
+
+    /** Asks the site, by [opens], whether what opened the profile in use still opens it: her PIN may have changed since.
+     * Any other answer, or none, ends the profile in use. */
+    fun provenInUse(person: String, opens: (token: String, bearer: String) -> Boolean): Boolean {
+        val (token, current) = synchronized(DownloadStore.lock) {
+            if (!using(person)) return false
+            requireNotNull(deviceToken()) to requireNotNull(inUse)
+        }
+        val open = runCatching { opens(token, token + current.proof?.let { ".$it" }.orEmpty()) }.getOrDefault(false)
+        return synchronized(DownloadStore.lock) {
+            if (!open && inUse === current) inUse = null
+            open && inUse === current && using(person)
+        }
     }
 
     private fun noPin(person: String) = preferences.read(2)?.let { JSONObject(it).opt(person) } == false

@@ -203,8 +203,16 @@ internal class PersonalAccount(
         // A site from before #3199 says nothing of a Casa.
         if (!waiting.optBoolean("casa") || !answer.has("household")) return "done"
         val access = answer.optJSONObject("household") ?: return "unpaired"
-        return if (runCatching { connect(access) }.isSuccess) "done" else "unpaired"
+        if (runCatching { connect(access) }.isSuccess) return "done"
+        // This phone did not keep the access, so it leaves the Casa's list.
+        runCatching { leaveCasa(access.getString("deviceToken")) }
+        return "unpaired"
     }
+
+    private fun leaveCasa(token: String) = client.newCall(
+        Request.Builder().url("$ORIGIN/api/tv/sair").header("Authorization", "Bearer $token")
+            .post("{}".toRequestBody(JSON)).build(),
+    ).execute().close()
 
     private fun secret() = base64(ByteArray(32).also(SecureRandom()::nextBytes))
 
