@@ -4,6 +4,7 @@ import {
   createHousehold,
   readSession,
   removeHouseholdMember,
+  setHouseholdLogin,
   setHouseholdOpenSubtitles,
   signIn,
   yamlToJson,
@@ -19,11 +20,12 @@ import {
   tvPairingSetup,
   setFinderPin,
   casaBrowser,
+  credentials,
   sources,
   direct,
 } from '../../test/finder'
 import { forgetSubtitles, subtitleFile } from '../../server/subtitles'
-import { serveTv, tvRequest } from './households'
+import { serveHouseholdLogin, serveTv, tvRequest } from './households'
 
 const film = { household: tvCasa, film: 'tt9000102' }
 const place = {
