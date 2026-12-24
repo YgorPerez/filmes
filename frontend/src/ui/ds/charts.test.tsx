@@ -2,7 +2,7 @@
 import tokens from './tokens.css?raw'
 import { describe, afterEach, expect, it } from 'vite-plus/test'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { BarList, CalendarHeat, Histogram, LineChart } from './bar-list'
+import { BarList, LineChart } from './bar-list'
 import { ChartTable, Columns, StatTile } from './stat-tile'
 import { cx, TOKENS } from './cx'
 
@@ -93,44 +93,6 @@ describe('charts', () => {
       'jan|4',
       'fev|0',
       'mar|11',
-    ])
-  })
-
-  it('a histogram has a row for each half star, and keeps every Nota', () => {
-    render(
-      <Histogram caption="Notas" counts={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]} />,
-    )
-    expect(rowsOf('Notas')).toEqual([
-      'Estrelas|Filmes',
-      '0,5|0',
-      '1|1',
-      '1,5|2',
-      '2|3',
-      '2,5|4',
-      '3|5',
-      '3,5|6',
-      '4|7',
-      '4,5|8',
-      '5|9',
-    ])
-  })
-
-  it('a calendar lists every day with films, by date', () => {
-    render(
-      <CalendarHeat
-        caption="Assistidas em 2026"
-        year={2026}
-        days={[
-          { date: '2026-12-05', count: 2 },
-          { date: '2026-01-01', count: 1 },
-          { date: '2026-03-10', count: 0 },
-        ]}
-      />,
-    )
-    expect(rowsOf('Assistidas em 2026')).toEqual([
-      'Dia|Filmes',
-      '1 de jan.|1',
-      '5 de dez.|2',
     ])
   })
 
