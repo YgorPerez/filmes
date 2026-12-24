@@ -7,7 +7,7 @@ import { themeOf } from '../ds/theme-of'
 // shadcn@latest add dialog`), redrawn for the room and cut to the ones a screen uses. `DialogContent` is the scrim and
 // the panel in a portal; Base UI keeps the focus in it, gives it back to what had it before, locks the page's scroll
 // and closes on Esc and on a press outside, each through `onOpenChange` with its reason, so the screen decides.
-// The panel covers the whole screen (the phone's filters, spec #2709 D7); it fades in and out, and with reduced motion
+// The panel covers the whole screen on a phone and is a box in the middle from 900px (Filtros, #3176); it fades in and out, and with reduced motion
 // it just shows.
 
 export const Dialog = DialogPrimitive.Root
@@ -56,6 +56,7 @@ export function DialogContent({
           className={cx(
             'fixed z-50 flex flex-col bg-raised font-ui text-fg outline-none transition-opacity duration-(--duration-state) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none',
             'inset-0 h-dvh w-full',
+            'min-[900px]:m-auto min-[900px]:h-[min(90dvh,860px)] min-[900px]:w-180 min-[900px]:overflow-hidden min-[900px]:rounded-lg',
             String(className ?? ''),
           )}
           {...props}

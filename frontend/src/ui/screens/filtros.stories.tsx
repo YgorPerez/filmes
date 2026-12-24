@@ -1,28 +1,81 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { openFilters } from '@filmes/finder/filter-navigation'
+import { RELEASE_FILTERS } from '@filmes/finder/filter-layout'
 import { fn } from 'storybook/test'
-import { FilterPages } from '../ds/filter-pages'
-import { SAMPLE_GROUPS } from '../ds/theme-decorators'
+import {
+  FILTER_GROUPS,
+  FILTER_NAMES,
+  findSample,
+  MANY_ON,
+} from '../ds/filter-samples.fixture'
+import { FiltersPanel } from '../filter-panel'
 import { onScreen } from './screen.fixture'
 
-// Explorar's filters on the web (spec #2709 D7, #2717): the facets' screen,
-// each with what it has on, and the count in the foot. The phone's and the
-// TV's are in `packages/finder/filter-screens.stories.tsx`. A wide window
-// opens the same groups in the side sheet (`FilterSheet`) instead.
+// Filtros on the site (#3176, D23 of spec #3166): the whole screen on a phone, a box from 900px. The phone app's and
+// the TV's are in `packages/finder/filter-screens.stories.tsx`.
+
+const count = async () => 1284
 
 export default {
   title: 'Screens/Filtros',
-  component: FilterPages,
+  component: FiltersPanel,
   ...onScreen('/explorar'),
   args: {
-    navigation: openFilters(),
-    onNavigate: fn(),
-    groups: SAMPLE_GROUPS,
-    filters: { genre: { Drama: 'include', Terror: 'exclude' } },
-    onChange: fn(),
-    resultCount: 1284,
+    groups: FILTER_GROUPS,
+    initial: {},
+    names: () => FILTER_NAMES,
+    count,
+    words: () => 'Ver 1.284 títulos',
+    find: findSample,
     onApply: fn(),
   },
-} satisfies Meta<typeof FilterPages>
+} satisfies Meta<typeof FiltersPanel>
 
-export const Web: StoryObj<typeof FilterPages> = {}
+type Story = StoryObj<typeof FiltersPanel>
+
+export const Web: Story = {}
+
+export const ManyOn: Story = { args: { initial: MANY_ON } }
+
+export const Genres: Story = { args: { initial: MANY_ON, start: 'genero' } }
+
+export const AwardsAndLists: Story = {
+  args: { initial: MANY_ON, start: 'premio' },
+}
+
+/** Lançamentos: only its own filters. */
+export const Releases: Story = {
+  args: {
+    layout: RELEASE_FILTERS,
+    initial: { genero: 'Drama', visto: 'nao' },
+    groups: [
+      {
+        key: 'visto',
+        title: 'Já vi',
+        options: [
+          { value: 'sim', label: 'Já vi' },
+          { value: 'nao', label: 'Não vi' },
+        ],
+      },
+      ...FILTER_GROUPS.filter(({ key }) => key === 'genero').map((genres) => ({
+        ...genres,
+        exclude: undefined,
+        many: true,
+      })),
+      {
+        key: 'onde',
+        title: 'Onde assistir',
+        many: true,
+        options: [
+          { value: 'cinema', label: 'No cinema' },
+          { value: '8', label: 'Netflix' },
+          { value: '119', label: 'Prime Video' },
+        ],
+      },
+      {
+        key: 'lista',
+        title: 'Listas',
+        options: [{ value: 'sim', label: 'Na minha lista' }],
+      },
+    ],
+  },
+}
