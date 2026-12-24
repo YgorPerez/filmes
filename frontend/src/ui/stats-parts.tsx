@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import type { StatsPerson } from '@filmes/finder/stats-page'
 import {
   type StatsLine,
@@ -10,6 +10,7 @@ import { Avatar } from './ds/avatar'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { personFill } from './ds/person-fill'
+import { useKeptChoice } from './kept-choice'
 import { Behind } from './stats-behind'
 import { Chart, Counts, SIDE_BY_SIDE, Time } from './stats-opening'
 import type { StatsSource } from './stats-titles'
@@ -43,17 +44,7 @@ export function StatsParts({
         {note !== null && <p className="text-caption text-fg-2">{note}</p>}
         {people.length > 0 && <People people={people} />}
       </div>
-      {/* The last of an odd number takes the whole row. */}
-      {page.parts.length > 0 && (
-        <div
-          className={cx(
-            SIDE_BY_SIDE,
-            'min-[900px]:[&>*:last-child:nth-child(odd)]:col-span-2',
-          )}
-        >
-          <Parts parts={page.parts} source={source} />
-        </div>
-      )}
+      <PartsGrid parts={page.parts} source={source} />
     </>
   )
 }
@@ -72,8 +63,30 @@ function People({ people }: { people: readonly StatsPerson[] }) {
   )
 }
 
-/** The parts, each in its place of the page's grid. */
-export function Parts({
+/** The parts two to a line on a wide page; the last of an odd number takes
+ * the whole of its own. */
+export function PartsGrid({
+  parts,
+  source,
+}: {
+  parts: readonly StatsPart[]
+  source: StatsSource
+}) {
+  if (parts.length === 0) return null
+  return (
+    <div
+      className={cx(
+        SIDE_BY_SIDE,
+        'min-[900px]:[&>*:last-child:nth-child(odd)]:col-span-2',
+      )}
+    >
+      <Parts parts={parts} source={source} />
+    </div>
+  )
+}
+
+/** The parts, each in its place of the grid. */
+function Parts({
   parts,
   source,
 }: {
@@ -138,14 +151,14 @@ function Section({
 
 /** Lines with their bars: the first that opens titles is open. */
 function Lines({
-  part: { caption, lines },
+  part: { id, caption, lines },
   source,
 }: {
   part: Extract<StatsPart, { part: 'lines' }>
   source: StatsSource
 }) {
   /** Null while she chose none; empty once she closed what was open. */
-  const [picked, pick] = useState<string | null>(null)
+  const [picked, pick] = useKeptChoice<string | null>(id, null)
   const opens = lines.filter(({ behind }) => behind.length > 0)
   const open = picked ?? opens[0]?.id
   return (
