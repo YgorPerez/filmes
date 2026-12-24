@@ -30,7 +30,7 @@ const addDays = (iso: string, days: number) =>
     .slice(0, 10)
 
 const WORKING =
-  'SELECT expires_on, nonce, tag, ciphertext FROM household_links WHERE household = ? AND revision = ? AND expires_on > ?'
+  'SELECT token_hash, expires_on, nonce, tag, ciphertext FROM household_links WHERE household = ? AND revision = ? AND expires_on > ?'
 
 /** The Casa's link, to a Dono member in person: the one that works, or a
  * new one. */
@@ -46,7 +46,7 @@ export const shareHousehold = Effect.fnUntraced(function* (input: {
     (db): HouseholdLink => {
       const row = db.prepare(WORKING).get(household, revision, today)
       const token = opened(key, row)
-      return row !== undefined && token !== undefined
+      return token !== undefined && row?.['token_hash'] === digest(token)
         ? { token, expiresOn: String(row['expires_on']) }
         : newLink(db, key, { household, revision, today })
     },

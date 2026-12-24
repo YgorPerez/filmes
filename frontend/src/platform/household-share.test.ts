@@ -7,7 +7,7 @@ import {
 import type { HouseholdShareAction } from '#/content/household-share'
 import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import * as engines from './engine'
-import { householdView, serveHouseholdLogin } from './households'
+import { householdView, serveHouseholdLogin, serveTv } from './households'
 import * as owners from './owners'
 
 // Entrar na Casa over HTTP (#3205): who the password and the link's address
@@ -24,11 +24,13 @@ async function site(vars: Fixture['vars'], ip = '192.0.2.10') {
   })
   onTestFinished(engine.dispose)
   const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const appLink = vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
   const currentOwner = vi.spyOn(owners, 'currentOwner')
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     app.mockRestore()
+    appLink.mockRestore()
     currentOwner.mockRestore()
     log.mockRestore()
     vi.unstubAllEnvs()
@@ -241,3 +243,111 @@ test('a browser in another Casa hears that it will leave it', async () => {
   })
   expect(await asked(chave)).toMatchObject({ leaves: false })
 })
+
+/** What the site and a device answer to the identifier with a password. */
+async function byPassword(
+  password: string,
+  ip: string,
+): Promise<string | number | null> {
+  const body = new FormData()
+  body.set('identificador', 'sala-bruno')
+  body.set('senha', password)
+  const answered = await serveHouseholdLogin(
+    new Request(`${tvOrigin}/api/casa/entrar`, {
+      method: 'POST',
+      headers: { origin: tvOrigin, 'x-forwarded-for': ip },
+      body,
+    }),
+    'entrar',
+  )
+  return answered.headers.get('location')
+}
+const byDevice: typeof byPassword = async (password, ip) =>
+  (
+    await serveTv(
+      new Request(`${tvOrigin}/api/tv/entrar`, {
+        method: 'POST',
+        headers: { 'x-forwarded-for': ip },
+        body: JSON.stringify({ identifier: 'sala-bruno', password }),
+      }),
+      'entrar',
+    )
+  ).status
+const times = <A>(count: number, ask: () => Promise<A>) =>
+  Promise.all(Array.from({ length: count }, ask))
+const howMany = <A>(answers: readonly A[], one: A) =>
+  answers.filter((answer) => answer === one).length
+
+test('entries asked for at once count as those one after the other', async () => {
+  const { post, link } = await site(useFixture().vars)
+  const chave = (await link()).url.split('#')[1]
+  const headers = { 'x-forwarded-for': '192.0.2.20' }
+  const enter = async () =>
+    (await post('aceitar', { chave }, { headers })).status
+  const byLink = await times(30, enter)
+  expect(howMany(byLink, 200)).toBe(20)
+  expect(howMany(byLink, 429)).toBe(10)
+
+  const other = { 'x-forwarded-for': '192.0.2.21' }
+  for (let i = 0; i < 16; i++)
+    await post('aceitar', { chave }, { headers: other })
+  const entered = await times(8, () => byPassword(PASSWORD, '192.0.2.21'))
+  expect(howMany(entered, '/perfis')).toBe(4)
+  expect(howMany(entered, '/perfis?erro=limite')).toBe(4)
+})
+
+test('the limits count an IPv6 network as one client', async () => {
+  const { post, link } = await site(useFixture().vars)
+  const chave = (await link()).url.split('#')[1]
+  const from = (network: string, i: number) => ({
+    headers: { 'x-forwarded-for': `2001:db8:0:${network}::${i}` },
+  })
+  for (let i = 1; i <= 20; i++) await post('aceitar', { chave }, from('1', i))
+  expect((await post('aceitar', { chave }, from('1', 21))).status).toBe(429)
+  expect(await byPassword(PASSWORD, '2001:db8:0:1::22')).toBe(
+    '/perfis?erro=limite',
+  )
+  expect((await post('aceitar', { chave }, from('2', 1))).status).toBe(200)
+
+  for (let i = 1; i <= 10; i++)
+    await post('convite', { chave: 'x'.repeat(43) }, from('3', i))
+  expect((await post('convite', { chave }, from('3', 11))).status).toBe(429)
+  for (let i = 1; i <= 10; i++)
+    await byDevice('outra senha', `2001:db8:0:4::${i}`)
+  expect(await byDevice(PASSWORD, '2001:db8:0:4::11')).toBe(429)
+})
+
+test.each([
+  ['the site', byPassword, '/perfis?erro=entrada', '/perfis?erro=limite'],
+  ['a device', byDevice, 401, 429],
+] as const)(
+  'passwords tried at once on %s: past the limit none is answered, a right one included',
+  async (where, attempt, wrong, waits) => {
+    const f = useFixture()
+    const { engine } = await site(f.vars)
+    const ip = where === 'the site' ? '192.0.2.22' : '192.0.2.23'
+    const path = `households/${tvCasa}.md`
+    const before = f.docs.read(path)
+    // The right one is checked first and answered last.
+    const run = engine.run
+    let finish = () => {}
+    const others = new Promise<void>((resolve) => (finish = resolve))
+    const held = vi
+      .spyOn(engine, 'run')
+      .mockImplementationOnce(async (...asked: Parameters<typeof run>) => {
+        const checked = await run(...asked)
+        await others
+        return checked
+      })
+    onTestFinished(() => held.mockRestore())
+    const right = attempt(PASSWORD, ip)
+    await vi.waitFor(() => expect(held).toHaveBeenCalledOnce())
+    const tried = await times(13, () => attempt('outra senha', ip))
+    finish()
+
+    expect(howMany(tried, wrong)).toBe(10)
+    expect(howMany(tried, waits)).toBe(3)
+    expect(await right).toBe(waits)
+    expect(f.docs.read(path)).toBe(before)
+  },
+)

@@ -608,13 +608,12 @@ const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
   return h
 })
 
-export const signInDevice = Effect.fnUntraced(function* (
-  identifier: string,
-  password: string,
+/** Pairs the device of who proved the identifier and the password. */
+export const pairSignedIn = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
   target = false,
   installation?: string,
 ) {
-  const access = yield* signInHousehold(identifier, password)
   const today = yield* requestToday
   return yield* (yield* DataStore).transactionFiles(
     { author: ENGINE_AUTHOR, message: 'sign in Casa device' },
@@ -628,6 +627,16 @@ export const signInDevice = Effect.fnUntraced(function* (
     }),
   )
 })
+
+export const signInDevice = (
+  identifier: string,
+  password: string,
+  target = false,
+  installation?: string,
+) =>
+  Effect.flatMap(signInHousehold(identifier, password), (access) =>
+    pairSignedIn(access, target, installation),
+  )
 
 export const sharedProfiles = Effect.fnUntraced(function* (
   access: HouseholdAccess,

@@ -237,6 +237,20 @@ test('the link: it stops on the 7th day', async () => {
   ).not.toHaveProperty('linkUntil')
 })
 
+test('the link: a kept token that is not the one that enters is replaced', async () => {
+  const f = useFixture()
+  await save(f)
+  const first = await share(f)
+  const db = new DatabaseSync(engineUsersDb(f))
+  db.prepare('UPDATE household_links SET token_hash = ?').run('0'.repeat(64))
+  db.close()
+
+  const next = await share(f)
+  expect(next.token).not.toBe(first.token)
+  expect(await enters(f, next.token)).toBe(true)
+  expect(await enters(f, first.token)).toBe(false)
+})
+
 test('the link: cancelling it stops it, and the next one is another', async () => {
   const f = useFixture()
   await save(f)

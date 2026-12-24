@@ -1,5 +1,5 @@
 import type { AdminPage } from './administration'
-import { managersLine } from './household-page'
+import { ENTER_WORDS, managersLine } from './household-page'
 import { Manage } from './manage'
 import { FAROL, HOUSEHOLD, MILAGRES } from './story-casa'
 import { ScreenFrame } from './story-screen'
@@ -105,6 +105,21 @@ async function reveal({ canvasElement, canvas, userEvent }: Play) {
   await canvas.findByText(CODE)
 }
 
+/** Taking a Dono out says that the password and the link go on (#3205). */
+async function removeDono(play: Play) {
+  await authorize(play)
+  const { canvas, canvasElement, userEvent } = play
+  await userEvent.click(canvas.getByText('Quem está'))
+  const remove = canvasElement.querySelector<HTMLElement>(
+    '[aria-label="Tirar Iara da Casa"]',
+  )
+  if (!remove) throw new Error('Iara cannot be taken out.')
+  await userEvent.click(remove)
+  // The question is drawn over the page.
+  if (!document.body.textContent.includes(ENTER_WORDS.goOn))
+    throw new Error('The question does not say that the password goes on.')
+}
+
 /** The QR for the part she tapped, and who can approve. */
 export const PhonePart = {
   ...phone,
@@ -140,3 +155,7 @@ export const PhoneCode = { ...Phone, play: reveal }
 export const TVAsking = { ...TV, play: undefined }
 
 export const TVCode = { ...TV, play: reveal }
+
+export const PhoneRemoving = { ...Phone, play: removeDono }
+
+export const TVRemoving = { ...TV, play: removeDono }

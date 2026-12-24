@@ -1,6 +1,7 @@
 import { installationOf } from './server-env'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
+import { makeRoom } from './shared-browsers'
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
@@ -117,7 +118,7 @@ import {
   unlockProfile,
   setProfilePin,
   signInHousehold,
-  signInDevice,
+  pairSignedIn,
   signOutDevice,
   forgetRemote,
   isBrowserRemote,
@@ -310,6 +311,7 @@ import {
   confirmation,
   finderSigningKey,
   clientIpHash,
+  clientNetworkHash,
   readCookie,
   requestLimit,
   type Owner,
@@ -4433,7 +4435,7 @@ async function personalWatch(
 }
 
 async function deviceLogin(request: Request, engine: Engine) {
-  const client = clientIpHash(request)
+  const client = clientNetworkHash(request)
   if (attempts.waiting(client, Date.now()))
     return response({ error: 'busy' }, 429)
   const body: unknown = await request.json().catch(() => null)
@@ -4444,18 +4446,25 @@ async function deviceLogin(request: Request, engine: Engine) {
   )
     return invalid()
   const login = await engine.run(
-    signInDevice(
-      body.identifier,
-      body.password,
-      request.headers.get('x-finder-device') === 'android-tv',
-      installationOf(request),
-    ),
+    signInHousehold(body.identifier, body.password),
   )
-  if (login.exitCode !== 0 && login.output.error.code === 'invalid_usage') {
+  // Others of hers were answered while this one was checked.
+  if (attempts.waiting(client, Date.now()))
+    return response({ error: 'busy' }, 429)
+  if (login.exitCode !== 0) {
+    if (login.output.error.code !== 'invalid_usage') return result(login)
     attempts.wrong(client, Date.now())
     return response({ error: 'unauthorized' }, 401)
   }
-  return result(login)
+  return result(
+    await engine.run(
+      pairSignedIn(
+        login.output,
+        request.headers.get('x-finder-device') === 'android-tv',
+        installationOf(request),
+      ),
+    ),
+  )
 }
 
 export async function tvRequest(
@@ -4732,8 +4741,6 @@ const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
 const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
 const cookie = 'finder_casa'
 const sharedLifetime = 86400
-/** Browsers in one Casa at a time: past it, that Casa's oldest leaves. */
-const CASA_BROWSERS = 128
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
 type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
   chooser: string
@@ -4916,19 +4923,22 @@ async function signInBrowser(
   secure: boolean,
   previous: ReturnType<typeof readCookie>,
 ) {
-  const now = Date.now()
-  const client = clientIpHash(request)
-  if (attempts.waiting(client, now) || entries.waiting(client, now))
-    return sharedRedirect('/perfis?erro=limite')
+  const client = clientNetworkHash(request)
+  const waiting = () =>
+    attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
+  if (waiting()) return sharedRedirect('/perfis?erro=limite')
   const result = await appEngine().run(signInHousehold(identifier, password))
+  // Others of hers were answered while this one was checked. No await from
+  // here on, so the counts below are the ones just read.
+  if (waiting()) return sharedRedirect('/perfis?erro=limite')
   if (result.exitCode !== 0) {
     if (result.output.error.code === 'invalid_usage')
       attempts.wrong(client, Date.now())
     return sharedRedirect('/perfis?erro=entrada')
   }
-  entries.count(client, now)
+  entries.count(client, Date.now())
   if (previous) sessions.delete(previous)
-  return sharedRedirect('/perfis', startSession(result.output, now), secure)
+  return sharedRedirect('/perfis', startSession(result.output), secure)
 }
 
 /** Entrar na Casa (#3205): its answer, and the Casa opened in this browser by
@@ -4939,10 +4949,13 @@ async function serveShare(
   owner: Owner | null,
   origin: string,
 ) {
-  const client = clientIpHash(request)
-  const now = Date.now()
-  if (action === 'aceitar' && entries.waiting(client, now))
-    return response({ error: 'busy' }, 429)
+  const client = clientNetworkHash(request)
+  const busy = () =>
+    action === 'aceitar' && entries.waiting(client, Date.now())
+      ? response({ error: 'busy' }, 429)
+      : null
+  const early = busy()
+  if (early) return early
   const { answerHouseholdShare } = await import('./household-share')
   const { status, body, access } = await answerHouseholdShare({
     engine: appEngine(),
@@ -4955,25 +4968,24 @@ async function serveShare(
   })
   const answered = response(body, status)
   if (!access) return answered
-  entries.count(client, now)
+  // As in `signInBrowser`: checked again, and no await until it is counted.
+  const late = busy()
+  if (late) return late
+  entries.count(client, Date.now())
   const previous = readCookie(request, cookie)
   if (previous) sessions.delete(previous)
   answered.headers.set(
     'set-cookie',
-    browserCookie(startSession(access, now), origin.startsWith('https:')),
+    browserCookie(startSession(access), origin.startsWith('https:')),
   )
   return answered
 }
 
-function startSession(access: HouseholdAccess, now: number) {
+function startSession(access: HouseholdAccess) {
+  const now = Date.now()
   for (const [id, entry] of sessions)
     if (entry.expires <= now) sessions.delete(id)
-  const same = [...sessions].filter(
-    ([, entry]) => entry.access.household === access.household,
-  )
-  if (same.length >= CASA_BROWSERS) sessions.delete(same[0]![0])
-  const first = sessions.keys().next().value
-  if (sessions.size >= 4096 && first) sessions.delete(first)
+  makeRoom(sessions, access.household, { each: 128, all: 4096 })
   const token = randomBytes(32).toString('base64url')
   sessions.set(token, {
     access: { ...access, browser: token, proofs: new Map() },
