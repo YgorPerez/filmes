@@ -4818,6 +4818,11 @@ for (const replacement of [false, true]) {
       await video.dispatchEvent('error')
       await expect(video).toHaveAttribute('src', /file=b/)
     }
+    // The player starts the file once it opens: a pause from before that
+    // holds nothing, and the clock goes on under the stall (#3155).
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
     await video.evaluate((element: HTMLVideoElement) => {
       element.pause()
       Object.defineProperties(element, {
