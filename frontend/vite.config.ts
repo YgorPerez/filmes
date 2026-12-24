@@ -198,7 +198,7 @@ export default defineConfig({
                 },
                 {
                   name: 'transfer-pages',
-                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
+                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?|\/routes\/trakt\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -241,10 +241,10 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The sign-up step and the deletion page it links to (#2925).
+                // The sign-up step, the deletion page it links to (#2925) and the Google confirmation that page leads to (#3203).
                 {
                   name: 'consent-pages',
-                  test: /\/(?:routes\/aceite\/(?:index|excluir-conta)\.tsx\?|ui\/consent-step\.tsx$|content\/consent\.ts$)/,
+                  test: /\/(?:routes\/(?:aceite\/(?:index|excluir-conta)|confirmar)\.tsx\?|ui\/(?:consent-step|google-wait)\.tsx$|content\/(?:consent|google-wait)\.ts$)/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -313,7 +313,7 @@ export default defineConfig({
                 // one always loads both.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
@@ -356,7 +356,7 @@ export default defineConfig({
                 // (#2928): read only once something failed or she pressed the button.
                 {
                   name: 'failure-reports',
-                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$|\/finder\/web-failure-report\.ts$/,
+                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$|\/finder\/(?:web-failure-report|error-facts)\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

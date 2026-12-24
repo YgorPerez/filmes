@@ -5,7 +5,9 @@ import {
   TITLE_HEADERS,
 } from '#/content/film-page'
 import { signInPath, titlePath } from '#/content/paths'
-import { filmSearch, readShowDone, showSearch } from '#/content/person-action'
+import { readShowDone } from '#/content/person-action'
+import { filmSearch } from '#/content/film-search'
+import { showSearch } from '#/content/show-search'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
 import { linkPreview } from '#/ui/link-preview'

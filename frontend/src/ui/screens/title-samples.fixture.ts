@@ -319,6 +319,33 @@ export const NAME_PAGE: NamePage = {
   attributions: [],
 }
 
+/** Helena with a long career (#3179): she directed the even years and wrote
+ * every fourth one, 60 titles in all. The odd years, she acted in. */
+export const LONG_NAME_PAGE: NamePage = {
+  ...NAME_PAGE,
+  roles: (['director', 'writer', 'cast'] as const).map((role) => ({
+    role,
+    films: Array.from({ length: 60 }, (_, i) => 2024 - i)
+      .filter((year) =>
+        role === 'cast'
+          ? year % 2 === 1
+          : year % (role === 'director' ? 2 : 4) === 0,
+      )
+      .map((year) => ({
+        id: `tt900${year}`,
+        title: `Verão de ${year}`,
+        originalTitle: null,
+        year,
+        imdbRating: 7.1,
+        imdbRatingText: '7,1',
+        votes: year === 1999 ? 90_000 : 1000,
+        votesText: year === 1999 ? '90 mil' : '1 mil',
+        billing: null,
+        viewer: { rating: null, seen: year === 2023 },
+      })),
+  })),
+}
+
 /** The covers of the name's films, by id. */
 export const NAME_COVERS: Readonly<Record<string, string | null>> = {
   tt9000101: farol,
