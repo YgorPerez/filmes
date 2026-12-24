@@ -35,10 +35,22 @@ function useSeasonDetails(
     void readSeason({ data: { show, season, household } }).then(
       (rows) => {
         if (!controller.signal.aborted)
-          setRead({ season, rows: new Map(rows.map((e) => [e.episode, e])) })
+          // The ones read before stay: her next episode keeps its title while
+          // she browses another season.
+          setRead((before) => ({
+            season,
+            rows: new Map<string, Preview>([
+              ...(before?.rows ?? []),
+              ...rows.map((e) => [e.episode, e] as const),
+            ]),
+          }))
       },
       () => {
-        if (!controller.signal.aborted) setRead({ season, rows: new Map() })
+        if (!controller.signal.aborted)
+          setRead((before) => ({
+            season,
+            rows: before?.rows ?? new Map<string, Preview>(),
+          }))
       },
     )
     return () => {
