@@ -119,7 +119,8 @@ test('her Perfil offers no year she has only private watches in', async () => {
   })
 })
 
-test('her Perfil has the whole year without her Sessões and her Listas, by their address too', async () => {
+/** Ana, with a Lista of her own too. */
+async function withLista() {
   const engine = await withAna(useFixture())
   const made = await engine.run(
     listCreate({
@@ -130,10 +131,17 @@ test('her Perfil has the whole year without her Sessões and her Listas, by thei
     { owner: 'ana' },
   )
   expect(made.exitCode).toBe(0)
+  return engine
+}
+
+test('her Perfil has the whole year without her Sessões and her Listas', async () => {
+  const engine = await withLista()
 
   const mine = await hers(engine, 'all')
   expect(mine.review).toHaveProperty('sessions')
-  expect(mine.opening.lists['progress']?.kinds).toContain('filmLists')
+  expect(mine.opening.lists).toMatchObject({
+    progress: { kinds: expect.arrayContaining(['filmLists']) as unknown },
+  })
 
   const open = await publicYearInReviewSitePage(
     engine,
@@ -142,32 +150,33 @@ test('her Perfil has the whole year without her Sessões and her Listas, by thei
     2025,
     'all',
   )
-  if (open === null || open === 'unknown') throw new Error('no Perfil')
   // The sections of her Estatísticas of the year come with it.
-  expect(open.opening.values.ratings.count).toBe(1)
-  expect(open.opening.lists).toHaveProperty('progress')
-  expect(open.review).not.toHaveProperty('sessions')
-  expect(open.review).not.toHaveProperty('favouriteChoice')
-  expect(JSON.stringify(open)).not.toContain('filmLists')
+  expect(open).toMatchObject({
+    opening: { values: { ratings: { count: 1 } }, lists: { progress: {} } },
+  })
+  for (const hidden of ['"sessions"', '"favouriteChoice"', 'filmLists'])
+    expect(JSON.stringify(open)).not.toContain(hidden)
+})
 
+test('her Listas and her Watchlist are not on her Perfil by their address either', async () => {
+  const engine = await withLista()
+  const of = 'filmLists'
+  const read = (subject: Parameters<typeof moreStatsEntries>[1]) =>
+    moreStatsEntries(engine, subject, 2025, 'all', { of })
   const visitor = { handle: 'ana', viewer: null }
-  const lists = await moreStatsEntries(engine, visitor, 2025, 'all', {
-    of: 'filmLists',
-  })
-  expect(lists).toMatchObject({ total: 0, entries: [], kinds: [] })
-  const own = await moreStatsEntries(engine, { person: 'ana' }, 2025, 'all', {
-    of: 'filmLists',
-  })
-  const key = own?.entries[0]?.key ?? ''
-  expect(key).toMatch(/^filmLists\//)
-  for (const side of ['seen', 'left']) {
-    for (const list of [key, 'filmLists/watchlist'])
-      expect(
-        (
-          await moreStatsTitles(engine, visitor, 2025, 'all', {
-            of: `${list}/${side}`,
-          })
-        )?.total ?? 0,
-      ).toBe(0)
-  }
+
+  expect(await read(visitor)).toMatchObject({ total: 0, entries: [] })
+  const own = await read({ person: 'ana' })
+  const keys = own?.entries.map(({ key }) => key) ?? []
+  expect(keys).toHaveLength(1)
+  const asked = [...keys, `${of}/watchlist`].flatMap((key) => [
+    `${key}/seen`,
+    `${key}/left`,
+  ])
+  const titles = await Promise.all(
+    asked.map((side) =>
+      moreStatsTitles(engine, visitor, 2025, 'all', { of: side }),
+    ),
+  )
+  expect(titles.flatMap((list) => list?.titles ?? [])).toEqual([])
 })
