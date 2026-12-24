@@ -371,6 +371,7 @@ test.describe('without it', () => {
       language: 'de',
       remux: true,
       converted: ['en', 'de'],
+      asks: true,
     })
     // Where the page opens again: the server has the minute.
     const saved = page.waitForRequest(
@@ -411,6 +412,7 @@ test.describe('without it', () => {
         language: 'de',
         remux: true,
         converted: ['en', 'de'],
+        asks: true,
       })
     await play()
     const offer = page.getByRole('link', { name: 'Instalar a extensão' })

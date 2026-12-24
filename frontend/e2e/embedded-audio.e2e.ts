@@ -594,7 +594,7 @@ test('a link the addons name in one language plays at once, and the menu switche
   await expectMoving(video)
 })
 
-test('while the converter is out, the link plays as the browser plays it, and the converter is left alone (#2879)', async ({
+test('while the converter is out, the link plays as the browser plays it once she says so, and the converter is left alone (#2879)', async ({
   page,
 }) => {
   const asked = piecesAsked(page)
@@ -614,6 +614,7 @@ test('while the converter is out, the link plays as the browser plays it, and th
     language: 'de',
     remux: true,
     converted: ['en', 'de'],
+    asks: true,
   })
   await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
   expect(asked).toHaveLength(3)
@@ -667,6 +668,7 @@ test(
       language: 'de',
       remux: true,
       converted: ['en', 'de'],
+      asks: true,
     })
     await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
     const audio = await audioGroup(page)
@@ -706,6 +708,7 @@ test(
       language: 'de',
       remux: true,
       converted: ['en', 'de'],
+      asks: true,
     })
     await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
     await pauseAt(video, 8, true)

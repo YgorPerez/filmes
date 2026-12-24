@@ -82,6 +82,14 @@ function openTitle(title: string) {
 const holds = ({ answer, at }: Check) =>
   !answer?.failed && Date.now() - at < RECENT_MS
 
+/** Rejects once the check is over, whatever its question waits for. */
+const limit = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) =>
+    signal.addEventListener('abort', () => reject(signal.reason as Error), {
+      once: true,
+    }),
+  )
+
 /** The check that runs for the title, its recent answer unless asked `again`,
  * or a new check. */
 function check({ title, about, ask }: TitleCheck, again = false) {
@@ -91,7 +99,7 @@ function check({ title, about, ask }: TitleCheck, again = false) {
   leave(title)
   const stop = new AbortController()
   const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(TIMEOUT_MS)])
-  const over = ask(signal)
+  const over = Promise.race([ask(signal), limit(signal)])
     .catch((): CheckAnswer => ({ failed: true }))
     .then((answer) => {
       if (checks.get(title)?.stop === stop)

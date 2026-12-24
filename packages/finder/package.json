@@ -8,6 +8,7 @@
     "./service-ids": "./service-ids.ts",
     "./watch-offers": "./watch-offers.ts",
     "./youtube": "./youtube.ts",
+    "./ask-first": "./ask-first.ts",
     "./edit-words": "./edit-words.ts",
     "./watch-form": "./watch-form.ts",
     "./remove-continue": "./remove-continue.ts",
