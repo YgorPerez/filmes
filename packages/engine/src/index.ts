@@ -790,6 +790,7 @@ export {
   groupYearInReview,
   groupYearsInReview,
 } from './stats/reports.ts'
+export type { HighlightWatch, YearHighlights } from './stats/highlights.ts'
 export {
   type EngineServices,
   engineLayer,
