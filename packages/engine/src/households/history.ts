@@ -761,6 +761,20 @@ const episodeCredentials = Effect.fnUntraced(function* (
   return credentials
 })
 
+/** A title she stopped in the middle of. */
+interface Unfinished {
+  id: string
+  title: string
+  household: string
+  position: number
+  year?: number | null
+  anime?: true
+  lengthMs?: number
+  dismissed?: boolean
+  kind?: 'show'
+  episode?: EpisodeJson & { code: string }
+}
+
 const unfinished = Effect.fnUntraced(function* (
   person: Person,
   households: ReadonlySet<string>,
@@ -783,18 +797,7 @@ const unfinished = Effect.fnUntraced(function* (
       const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* episodeCatalog(db, shows)
-      return positions.flatMap<{
-        id: string
-        title: string
-        household: string
-        position: number
-        year?: number | null
-        anime?: true
-        lengthMs?: number
-        dismissed?: boolean
-        kind?: 'show'
-        episode?: EpisodeJson & { code: string }
-      }>((p) => {
+      return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
         const title = titles.get(id)
         if (!title) return []
