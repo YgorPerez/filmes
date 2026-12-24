@@ -140,3 +140,33 @@ test(
     }
   },
 )
+
+test('the year chosen before the kind arrives keeps the kind', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'desktop', 'one browser is enough')
+  const dona = { slug: 'quiteria', email: 'quiteria@example.org' }
+  await addOwner('Quitéria', dona.email)
+  await loginAs(page, dona.email)
+  for (const watch of WATCHES) await writeWatch(dona.slug, watch)
+  await page.goto(`/pessoas/${dona.slug}/estatisticas`)
+  const link = (name: string) => page.getByRole('link', { name, exact: true })
+  await reactHydrated(link('Anime'))
+
+  // The page before stays while its clock stands and the reads wait.
+  await page.clock.install()
+  await page.clock.pauseAt(Date.now() + 60_000)
+  const release = Promise.withResolvers<void>()
+  await page.route('**/_serverFn/**', async (route) => {
+    await release.promise
+    await route.continue()
+  })
+  await link('Anime').click()
+  await expect(page).toHaveURL(/\?tipo=anime$/)
+  await link('2025').click()
+  release.resolve()
+
+  await expect(page).toHaveURL(/\?ano=2025&tipo=anime$/)
+  await page.clock.resume()
+  await expect(behind(page, 'Junho: 1 anime')).toHaveCount(1)
+})

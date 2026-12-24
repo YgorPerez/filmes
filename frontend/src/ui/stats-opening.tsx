@@ -1,3 +1,4 @@
+import { useLocation } from '@tanstack/react-router'
 import { useId, useState, type ReactNode } from 'react'
 import {
   behindBar,
@@ -455,13 +456,19 @@ export function StatsChoice({
   years: readonly (number | null)[]
   hrefOf: (year: number | null, kind: StatsKind) => string
 }) {
+  // The page before stays while the next one comes: a choice made meanwhile
+  // goes with the one on its way.
+  const going = useLocation({ select: ({ href }) => href })
+  const asked = STATS_KINDS.flatMap((one) =>
+    years.map((of) => ({ kind: one.kind, year: of })),
+  ).find((cut) => hrefOf(cut.year, cut.kind) === going) ?? { kind, year }
   return (
     <div className="flex flex-col gap-2">
       <nav aria-label={STATS_PAGE.kinds} className={SEATS}>
         {STATS_KINDS.map((one) => (
           <Seat
             key={one.kind}
-            href={hrefOf(year, one.kind)}
+            href={hrefOf(asked.year, one.kind)}
             on={one.kind === kind}
           >
             {one.label}
@@ -471,7 +478,7 @@ export function StatsChoice({
       <YearChoice
         year={year}
         years={years}
-        hrefOf={(one) => hrefOf(one, kind)}
+        hrefOf={(one) => hrefOf(one, asked.kind)}
       />
     </div>
   )
