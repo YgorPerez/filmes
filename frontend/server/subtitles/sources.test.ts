@@ -290,9 +290,7 @@ test('a Casa whose account OpenSubtitles.com no longer takes gets no file from t
   })
   expect(await subtitleFile(first!.id)).toBeNull()
   expect(paidBy()).toEqual(['Bearer fake-recorded-token'])
-  expect(lines()).toEqual([
-    'outside: opensubtitles.com subtitle file: status 401',
-  ])
+  expect(lines()).toEqual(['outside: opensubtitles.com subtitle file: refused'])
 })
 
 test('without a Casa login the download goes on the app key alone', async () => {
