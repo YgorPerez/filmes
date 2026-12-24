@@ -1,10 +1,9 @@
 import { Effect, Schema } from 'effect'
-import { tagMembership } from '../recommendation/constraints/filters.ts'
 import { offeredTags, type Tag } from '../recommendation/preferences.ts'
 import { Environment } from '../runtime/EngineError.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 import { searchKey } from './search-key.ts'
-import { among, passing, tagFilms } from './tag-films.ts'
+import { among, genreFilms, tagFilms } from './tag-films.ts'
 
 // The tags of Filtros in the groups of `config/tag_groups.toml` (#3371), which places a tag by its pt-BR label; one it
 // does not name goes to the last group. Each tag comes once by label, under the name that backs the most titles, and
@@ -71,29 +70,17 @@ export const backsAny = (
   passes: Uint8Array,
 ) =>
   Effect.gen(function* () {
+    if (!passes.includes(1)) return []
     const filmsOf = yield* filmsOfTags(db)
-    const { weights } = yield* Environment
-    const kept: Tag[] = []
-    for (const tag of tags) {
-      if (among(filmsOf(tag.name), passes) > 0) {
-        kept.push(tag)
-        continue
-      }
-      const { genres, imdbGenres } = tag
-      if (genres.length + imdbGenres.length === 0) continue
-      const union = tagMembership(
-        [{ ...tag, genome: [], movielens: [], tmdb: [] }],
-        weights,
-      ).filter(([, params]) => params.length > 0)
-      const inGenre = yield* passing(
-        db,
-        [`f.id IN (${union.map(([sql]) => sql).join(' UNION ')})`],
-        union.flatMap(([, params]) => [...params]),
-      )
-      if (inGenre.some((on, film) => on === 1 && passes[film] === 1))
-        kept.push(tag)
-    }
-    return kept
+    const inGenre = yield* genreFilms(db)
+    const some = (films: Uint32Array | undefined) =>
+      films !== undefined && among(films, passes) > 0
+    return tags.filter(
+      ({ name, genres, imdbGenres }) =>
+        some(filmsOf(name)) ||
+        genres.some((genre) => some(inGenre.get(`w${genre}`))) ||
+        imdbGenres.some((genre) => some(inGenre.get(`i${genre}`))),
+    )
   })
 
 /** Every group with its tags, the most used first; on a tie, by label. A

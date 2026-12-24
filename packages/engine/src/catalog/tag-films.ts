@@ -91,6 +91,27 @@ export const tagFilms = (db: Connection, { mood, model_tags }: Weights) =>
     }),
   )
 
+/** The titles of each genre a tag can name: Wikidata's by its id, and the
+ * IMDb's by its name. */
+export const genreFilms = (db: Connection) =>
+  db.memo(
+    'genre-films',
+    Effect.map(
+      db.all(
+        `SELECT 'w' || a.entidade_id AS genre, ${FILMS} FROM arestas a
+           JOIN filmes f ON f.id = a.filme_id
+           WHERE a.predicado = 'genero' GROUP BY a.entidade_id
+         UNION ALL
+         SELECT 'i' || g.genero, ${FILMS} FROM generos_imdb g
+           JOIN filmes f ON f.id = g.filme_id GROUP BY g.genero`,
+      ),
+      (rows) =>
+        new Map(
+          rows.map((row) => [text(row, 'genre'), rowids(text(row, 'films'))]),
+        ),
+    ),
+  )
+
 /** The `rowid` of each title that passes `where`, as a set to look in. */
 export const passing = (
   db: Connection,

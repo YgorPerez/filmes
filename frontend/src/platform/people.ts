@@ -109,7 +109,9 @@ import {
   popularTags,
   searchFilterItems,
   type FilterItemField,
+  type BrowseCountRequest,
   type BrowseOptions,
+  type BrowseRequest,
   type BrowsePerson,
   type BrowseStreaming,
   type PopularTag,
@@ -594,32 +596,46 @@ const tagOption = ({
   label: label ?? name,
 })
 
-/** The filters of `search` the tags are read under, or null when the engine
- * cannot run here. */
+/** Who looks at the tags, and the titles they come from. */
+export type TagsOf = {
+  readonly person: string | null
+  readonly search: GallerySearch
+  /** Whose Já vi and list the filters read; whoever looks when absent. */
+  readonly subject?: string
+  /** The titles of a list that is not the Galeria: a group's. */
+  readonly listed?: (request: BrowseRequest) => BrowseCountRequest
+}
+
+/** The filters the tags are read under, or null when the engine cannot run
+ * here. */
 async function tagFiltersOf(
   engine: Engine,
-  person: string | null,
-  search: GallerySearch,
-) {
+  { person, search, subject, listed }: TagsOf,
+): Promise<BrowseCountRequest | null> {
   const options = galleryValueOf(
     await engine.run(browseOptions, lookerOf(person)),
   )
-  return options && browseRequestOf(knownMoods(search, options), person)
+  if (!options) return null
+  const about = person === null ? null : (subject ?? person)
+  const request = browseRequestOf(knownMoods(search, options), about)
+  return listed ? listed(request) : request
 }
 
 /** Every tag with a title under the filters of `search`, in its group
  * (#3371); null when the engine cannot run here. */
 export async function tagMenu(
   engine: Engine,
-  person: string | null,
-  search: GallerySearch,
+  of: TagsOf,
   asked: TagsAsked,
 ): Promise<TagMenu | null> {
-  const filters = await tagFiltersOf(engine, person, search)
+  const filters = await tagFiltersOf(engine, of)
   const menu =
     filters &&
     galleryValueOf(
-      await engine.run(browseTags({ ...filters, ...asked }), lookerOf(person)),
+      await engine.run(
+        browseTags({ ...filters, ...asked }),
+        lookerOf(of.person),
+      ),
     )
   return (
     menu && {
@@ -636,43 +652,27 @@ export async function tagMenu(
 /** The tags a search finds that have a title under the filters. */
 export async function tagsFound(
   engine: Engine,
-  person: string | null,
-  search: GallerySearch,
+  of: TagsOf,
   query: string,
 ): Promise<Option[] | null> {
-  const filters = await tagFiltersOf(engine, person, search)
+  const filters = await tagFiltersOf(engine, of)
   const found =
     filters &&
     galleryValueOf(
-      await engine.run(findTags({ ...filters, query }), lookerOf(person)),
+      await engine.run(findTags({ ...filters, query }), lookerOf(of.person)),
     )
   return found && found.map(tagOption)
 }
 
 /** The tags for the app, as the logged-in Dono looks, or a visitor. */
-export const appTagMenu = (
-  person: string | null,
-  search: GallerySearch,
-  asked: TagsAsked,
-) =>
-  tagMenu(
-    appEngine(),
-    person,
-    person === null ? visitorSearch(search) : search,
-    asked,
-  )
+export const appTagMenu = (of: TagsOf, asked: TagsAsked) =>
+  tagMenu(appEngine(), ofLooker(of), asked)
 
-export const appTagsFound = (
-  person: string | null,
-  search: GallerySearch,
-  query: string,
-) =>
-  tagsFound(
-    appEngine(),
-    person,
-    person === null ? visitorSearch(search) : search,
-    query,
-  )
+export const appTagsFound = (of: TagsOf, query: string) =>
+  tagsFound(appEngine(), ofLooker(of), query)
+
+const ofLooker = (of: TagsOf): TagsOf =>
+  of.person === null ? { ...of, search: visitorSearch(of.search) } : of
 
 /** What a poster says (#1695): her Já visto and the list it is on. */
 export type PosterMark = Pick<GalleryFilm, 'seen' | 'watchlist'>

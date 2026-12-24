@@ -329,6 +329,7 @@ import {
   tagMenu,
   tagsFound,
   type TagsAsked,
+  type TagsOf,
   type OnlyOursChoice,
 } from './people'
 import { HISTORY } from '#/ui/household-settings'
@@ -3963,20 +3964,23 @@ const PLAY: Readonly<Record<string, Play>> = {
     const profile = access.output.profiles.find((p) => p.person === person)
     if (!profile) return invalid()
     if (profile.locked) return forbidden()
-    const search = await tagSearch(engine, person, filters)
     if (typeof field === 'string' && validLookupQuery(query))
       return response({
         options: await discoveryOptions(engine, {
           person,
           field,
           query,
-          search,
+          filters,
         }),
       })
     if (!object(filters)) return invalid()
     if (field === 'tag')
       return response({
-        tags: await tagMenu(engine, person, search, tagsAsked(asked)),
+        tags: await tagMenu(
+          engine,
+          await tagsOf(engine, person, filters),
+          tagsAsked(asked),
+        ),
       })
     const page = await discovery(engine, person, filters, access.output)
     return discoveryResponse(page)
@@ -6469,12 +6473,37 @@ function groupResults<T>({
   }
 }
 
-/** The filters the tags are read under: hers, up to the age of whoever
- * watches with her. */
-async function tagSearch(engine: Engine, person: string, filters: unknown) {
+/** What the tags are read under: her filters, up to the age of whoever
+ * watches with her, and in a group the titles its Recomendação takes. */
+async function tagsOf(
+  engine: Engine,
+  person: string,
+  filters: unknown,
+): Promise<TagsOf> {
   const { grupo, ...own } = object(filters) ? filters : {}
   const group = typeof grupo === 'string' && grupo ? grupo.split(',') : []
-  return childSearch(engine, [person, ...group], discoverySearch(own))
+  const search = await childSearch(
+    engine,
+    [person, ...group],
+    discoverySearch(own),
+  )
+  if (group.length === 0) return { person, search }
+  const kind = GROUP_KINDS[groupKind(search)]
+  return {
+    person,
+    search,
+    listed: (request) => ({
+      ...request,
+      kind,
+      candidates: true,
+      ...(own.visto !== 'todos' && { person, seen: 'unseen' as const }),
+      include: {
+        ...ofGroupKind(request.include, kind, 'include'),
+        ...(groupAnime(search) && { kinds: ['anime'] }),
+      },
+      exclude: ofGroupKind(request.exclude, kind, 'exclude'),
+    }),
+  }
 }
 
 const tagsAsked = ({ group, limit }: Record<string, unknown>): TagsAsked => ({
@@ -6486,12 +6515,12 @@ type OptionsAsked = {
   person: string
   field: string
   query: string
-  search: GallerySearch
+  filters: unknown
 }
 
 async function discoveryOptions(
   engine: Engine,
-  { person, field, query, search }: OptionsAsked,
+  { person, field, query, filters }: OptionsAsked,
 ) {
   const lookup = {
     saga: 'sagas',
@@ -6499,7 +6528,10 @@ async function discoveryOptions(
     estudio: 'studios',
   } as const
   if (field === 'tag')
-    return (await tagsFound(engine, person, search, query)) ?? []
+    return (
+      (await tagsFound(engine, await tagsOf(engine, person, filters), query)) ??
+      []
+    )
   if (field === 'com') {
     const names = await engine.run(searchCatalog({ query, kinds: ['person'] }))
     return names.exitCode === 0
@@ -6562,17 +6594,12 @@ export async function sharedCount(
 
 export async function sharedOptions(
   request: Request,
-  {
-    filters,
-    ...asked
-  }: Omit<OptionsAsked, 'search'> & {
+  asked: Omit<OptionsAsked, 'filters'> & {
     filters?: Record<string, string>
   },
 ) {
   if (!(await discoveryAccess(request, asked.person))) return []
-  const engine = appEngine()
-  const search = await tagSearch(engine, asked.person, filters)
-  return discoveryOptions(engine, { ...asked, search })
+  return discoveryOptions(appEngine(), { filters: {}, ...asked })
 }
 
 /** Every tag with a title under the Casa's filters, in its group (#3371). */
@@ -6584,8 +6611,7 @@ export async function sharedTags(
 ) {
   if (!(await discoveryAccess(request, person))) return null
   const engine = appEngine()
-  const search = await tagSearch(engine, person, filters)
-  return tagMenu(engine, person, search, asked)
+  return tagMenu(engine, await tagsOf(engine, person, filters), asked)
 }
 
 function castCode({ season, episode }: PlaybackSource) {

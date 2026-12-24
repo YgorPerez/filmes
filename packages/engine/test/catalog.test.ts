@@ -1477,6 +1477,13 @@ describe('catalog search', () => {
         await found({ query: 'writ', include: { genres: ['Horror'] } }),
       ).toEqual([])
       expect(
+        await found({ query: 'drama', include: { genres: ['Drama'] } }),
+      ).toContain('Drama')
+      // No title is left, so no tag is.
+      expect(
+        await found({ query: 'drama', minRating: 10, minVotes: 9_000_000 }),
+      ).toEqual([])
+      expect(
         await found({ query: 'writ', include: { tags: ['violence'] } }),
       ).toContain('writers')
     })

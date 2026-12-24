@@ -87,22 +87,25 @@ export const readExploreLanding = createServerFn({ method: 'GET' })
     return { gallery, arrivals, sessions }
   })
 
+/** The filters, and in the rating mode whom they are about. */
+const countAsked = (value: unknown) => {
+  const { search, pessoa } = (value ?? {}) as {
+    search?: unknown
+    pessoa?: unknown
+  }
+  return {
+    search: gallerySearch((search ?? {}) as Record<string, unknown>),
+    ...(typeof pessoa === 'string' &&
+      /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
+  }
+}
+
 /** How many films the Galeria's filters leave (#989), for the filter
  * sheet's button as she taps: about `pessoa` in the rating mode, the
  * logged-in Dono otherwise, and with no Dono as a visitor (#2061). */
 export const readGalleryCount = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((value: unknown) => {
-    const { search, pessoa } = (value ?? {}) as {
-      search?: unknown
-      pessoa?: unknown
-    }
-    return {
-      search: gallerySearch((search ?? {}) as Record<string, unknown>),
-      ...(typeof pessoa === 'string' &&
-        /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
-    }
-  })
+  .validator(countAsked)
   .handler(async ({ context, data }) => {
     const { appGalleryCount, appVisitorGalleryCount } =
       await import('#/platform/people')
@@ -114,14 +117,13 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
   })
 
 const filtersAsked = (value: unknown) => {
-  const { search, query, group, limit } = (value ?? {}) as {
-    search?: unknown
+  const { query, group, limit } = (value ?? {}) as {
     query?: unknown
     group?: unknown
     limit?: unknown
   }
   return {
-    search: gallerySearch((search ?? {}) as Record<string, unknown>),
+    ...countAsked(value),
     query: searchParam(query) ?? '',
     ...(typeof group === 'string' && /^[a-z]{1,20}$/.test(group) && { group }),
     ...(Number.isInteger(limit) && { limit: Number(limit) }),
@@ -135,8 +137,9 @@ export const readTagMenu = createServerFn({ method: 'GET' })
   .validator(filtersAsked)
   .handler(async ({ context, data }) => {
     const { appTagMenu } = await import('#/platform/people')
-    const { search, query: _, ...asked } = data
-    const menu = await appTagMenu(context.owner?.person ?? null, search, asked)
+    const { search, pessoa, query: _, ...asked } = data
+    const person = context.owner?.person ?? null
+    const menu = await appTagMenu({ person, search, subject: pessoa }, asked)
     if (!menu) throw new Error('unavailable')
     return menu
   })
@@ -148,7 +151,8 @@ export const readTagsFound = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appTagsFound } = await import('#/platform/people')
     const person = context.owner?.person ?? null
-    const found = await appTagsFound(person, data.search, data.query)
+    const { search, pessoa, query } = data
+    const found = await appTagsFound({ person, search, subject: pessoa }, query)
     if (!found) throw new Error('unavailable')
     return found
   })

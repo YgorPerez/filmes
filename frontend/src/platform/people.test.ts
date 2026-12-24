@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   favoritesSet,
+  personSeen,
   makeEngine,
   type ErrorCode,
   type Outcome,
@@ -23,6 +24,7 @@ import {
   peopleList,
   personAction,
   personPage,
+  tagMenu,
   type Acting,
   type People,
 } from './people'
@@ -46,6 +48,23 @@ describe('people', () => {
     const data = new URLSearchParams(fields)
     return data
   }
+
+  it('reads the tags of Dar notas by what its Pessoa has not seen (#3371)', async () => {
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    const search = { q: 'Escrever Cartas', visto: 'nao' } as const
+    const total = async (subject: string) =>
+      (await tagMenu(engine, { person: 'bruno', search, subject }, {}))?.total
+    try {
+      expect(await total('iara')).toBeGreaterThan(0)
+      const seen = personSeen({ person: 'iara', film: 'tt9006701' })
+      await engine.run(seen, { owner: 'bruno' })
+      expect(await total('iara')).toBe(0)
+      expect(await total('bruno')).toBeGreaterThan(0)
+    } finally {
+      await engine.dispose()
+    }
+  })
 
   /** Each form of a Pessoa page and the action it asks. */
   const ACTION_FORMS: [Record<string, string>, PersonAction][] = [
