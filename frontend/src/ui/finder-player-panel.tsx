@@ -357,10 +357,16 @@ export function PanelFrame({
   )
 }
 
+const focusPicked = (dialog: HTMLDialogElement | null) =>
+  dialog
+    ?.querySelector<HTMLElement>('input:checked')
+    ?.focus({ preventScroll: true })
+
 export function PlayerPanel({
   title,
   groups,
   busy = false,
+  atChoice = false,
   onClose,
   footer,
   children,
@@ -369,12 +375,18 @@ export function PlayerPanel({
   groups: readonly PanelGroup[]
   /** A source is loading: the choices wait for it. */
   busy?: boolean
+  /** The focus starts on the choice in use, not on Fechar. */
+  atChoice?: boolean
   onClose: () => void
   children?: ReactNode
   footer?: ReactNode
 }) {
   return (
-    <PanelFrame title={title} onClose={onClose}>
+    <PanelFrame
+      title={title}
+      onClose={onClose}
+      frame={atChoice ? focusPicked : undefined}
+    >
       {children}
       {groups.map((group) => (
         <Choices
@@ -606,7 +618,8 @@ export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
 
 /** What the loading screen says above the game: the title, a thin bar and one
  * short line. The bar keeps its row before there is an estimate, and on a
- * small frame, with no room to spare, the line always has its two (#2892). */
+ * small frame, with no room to spare, the line always has its two (#2892).
+ * Beside them the top corners are the buttons' (#3466). */
 function LoadingLines({
   title,
   step,
@@ -617,18 +630,18 @@ function LoadingLines({
   estimate: string
 }) {
   return (
-    <div className="flex w-full min-w-0 flex-col items-center justify-end gap-1 @lg:gap-3">
+    <div className="flex w-full min-w-0 flex-col items-center justify-end gap-1 px-16 @lg:gap-3">
       {title && (
-        <p className="w-full shrink-0 truncate text-title-s @lg:text-title-m">
+        <p className="w-full shrink-0 truncate px-8 text-title-s @lg:text-title-m">
           {title}
         </p>
       )}
-      <div className="flex h-1 w-full shrink-0 justify-center">
+      <div className="flex h-1 w-full shrink-0 justify-center px-8">
         {estimate && <EstimateBar thin estimate={estimate} />}
       </div>
       <p
         role="status"
-        className="min-h-[2lh] text-caption tabular-nums @lg:min-h-[1lh] @lg:text-body-m"
+        className="min-h-[2lh] text-caption text-balance tabular-nums @lg:min-h-[1lh] @lg:text-body-m"
       >
         {loadingLine(step)}
       </p>
@@ -649,6 +662,7 @@ export function LoadingScreen({
   step,
   cut,
   onCut,
+  paused,
   children,
 }: {
   children?: ReactNode
@@ -659,6 +673,8 @@ export function LoadingScreen({
   /** The game, kept by who outlives this screen. */
   cut?: CutPlay
   onCut?: (play: CutPlay) => void
+  /** A panel is over the game. */
+  paused?: boolean
 }) {
   const [failedBackdrop, setFailedBackdrop] = useState<string>()
   const estimate = useEstimate(
@@ -680,12 +696,21 @@ export function LoadingScreen({
       )}
       <div className="relative grid size-full grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center gap-1 overflow-auto px-3 py-2 text-center @lg:gap-3">
         <LoadingLines title={title} step={step} estimate={estimate} />
-        <CutGame record={CUT_RECORD} kept={cut} onPlay={onCut} />
+        <CutGame
+          record={CUT_RECORD}
+          kept={cut}
+          onPlay={onCut}
+          paused={paused}
+        />
         <div className="row-start-3">{children}</div>
       </div>
     </div>
   )
 }
+
+/** A panel's button that acts at once. */
+export const outlined =
+  'min-h-11 rounded-full border border-line px-3 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
 
 /** What the sync says of the chosen subtitle. */
 const SYNC_STATUS: Record<SyncState, string> = {
@@ -711,8 +736,6 @@ export function SyncControls({
   onAgain: () => void
 }) {
   const heading = useId()
-  const action =
-    'min-h-11 rounded-full border border-line px-3 text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-2">
       <h3 id={heading} className="text-title-s">
@@ -723,11 +746,11 @@ export function SyncControls({
       </p>
       <div className="flex gap-2">
         {(state === 'synced' || state === 'speech') && (
-          <button type="button" className={action} onClick={onUndo}>
+          <button type="button" className={outlined} onClick={onUndo}>
             Desfazer
           </button>
         )}
-        <button type="button" className={action} onClick={onAgain}>
+        <button type="button" className={outlined} onClick={onAgain}>
           Sincronizar de novo
         </button>
       </div>

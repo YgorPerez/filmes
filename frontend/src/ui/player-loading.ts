@@ -1,4 +1,11 @@
+import { useMemo, useState } from 'react'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
+import {
+  cutIdle,
+  cutPause,
+  cutResume,
+  type CutPlay,
+} from '@filmes/finder/cut-game'
 import type { CutRecord } from './ds/cut-game'
 import { DRAWING_CHANGED, type Drawing } from './drawn-picture/drawing'
 import { openStorage } from './open-storage'
@@ -8,6 +15,56 @@ export const CUT_RECORD: CutRecord = {
   read: () => Number(openStorage()?.getItem('finder.cut-game.record')) || 0,
   write: (record) =>
     openStorage()?.setItem('finder.cut-game.record', String(record)),
+}
+
+/** The panel over the picture. */
+export type OpenPanel = {
+  kind: 'episodes' | 'voice' | 'subtitles' | 'details' | 'options' | 'speed'
+  /** Opened on the loading screen (#3466): it outlives the search and each
+   * source that starts. */
+  opening?: boolean
+  /** The submenu of Opções that is open. */
+  view?: string
+  /** She picked something in it. */
+  picked?: boolean
+}
+
+/** What outlives every tree that draws a loading screen (`Searching`, and
+ * each source's), so it goes on from one to the next: Acertar o corte, which
+ * ends with the first frame or with the player (a failure, a cancel), and the
+ * panel. An open panel stops the game where it is (#3466). */
+export type Wait = {
+  cut?: CutPlay
+  setCut: (cut?: CutPlay) => void
+  panel?: OpenPanel
+  show: (panel?: OpenPanel) => void
+  /** The first frame came: the game is over, and the panel is the film's. */
+  over: () => void
+  /** A source leaves the screen, with the panel opened over its film. */
+  leave: () => void
+}
+
+export function useWait(): Wait {
+  const [cut, setCut] = useState<CutPlay | undefined>(() =>
+    cutIdle(performance.now(), CUT_RECORD.read()),
+  )
+  const [panel, setPanel] = useState<OpenPanel>()
+  const acts = useMemo(
+    () => ({
+      show(next?: OpenPanel) {
+        const now = performance.now()
+        setPanel(next)
+        setCut((play) => play && (next ? cutPause : cutResume)(play, now))
+      },
+      over() {
+        setCut(undefined)
+        setPanel((open) => open && { kind: open.kind, view: open.view })
+      },
+      leave: () => setPanel((open) => (open?.opening ? open : undefined)),
+    }),
+    [],
+  )
+  return { cut, setCut, panel, ...acts }
 }
 
 export function episodeLine({

@@ -1,5 +1,4 @@
-import { cutIdle, type CutPlay } from '@filmes/finder/cut-game'
-import { CUT_RECORD } from './player-loading'
+import { useWait } from './player-loading'
 import type { FinderPlayerProps } from './finder-player'
 import {
   lazy,
@@ -197,12 +196,9 @@ const Searching = lazy(async () => ({
 }))
 
 /** The player from the tap on (#3237): its loading screen while its chunk
- * arrives, then the player, which goes on with the same game. */
+ * arrives, then the player, which goes on with the same game and panel. */
 function OpenedPlayer(props: Omit<FinderPlayerProps, 'wait'>) {
-  const [cut, setCut] = useState<CutPlay | undefined>(() =>
-    cutIdle(performance.now(), CUT_RECORD.read()),
-  )
-  const wait = { cut, setCut }
+  const wait = useWait()
   return (
     <Suspense
       fallback={
@@ -410,6 +406,21 @@ export type FilmPlayerSlots = {
   onSupplied?: () => void
 }
 
+/** "Ver mais detalhes" (#3466): the player always sits on its title's page,
+ * so once it closed that page shows what it says of it: the episode's card,
+ * or the title's head. */
+function showTitle(player: HTMLElement | null) {
+  const page = player?.closest('dialog') ?? document
+  const about =
+    player?.closest<HTMLElement>('li[id]') ??
+    page.querySelector<HTMLElement>('h1') ??
+    page.querySelector<HTMLElement>('h2')
+  if (!about) return
+  if (!about.hasAttribute('tabindex')) about.tabIndex = -1
+  about.scrollIntoView({ block: 'center' })
+  about.focus({ preventScroll: true })
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -426,11 +437,15 @@ export function FilmPlayer({
     props.episode ? undefined : props,
     player.pending || player.source !== undefined,
   )
-  const removal = useRemoval(props)
-  const { source } = player
+  const removal = useRemoval(props, player.left)
+  const { source, left } = player
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (left) showTitle(root.current)
+  }, [left])
   const markers = useAudioMarkers(props, source)
   const { save: saveAppearance, notice } = useAppearanceSave(props)
-  const { profile } = props
+  const { profile } = player.viewing
   // A Fonte she tries from the list waits there, not in a player.
   const opened = source
     ? !player.failure?.mediaFailed
@@ -448,6 +463,7 @@ export function FilmPlayer({
   )
   return (
     <div
+      ref={root}
       data-playing={source || player.pending ? true : undefined}
       className="flex w-full flex-col items-start gap-3"
     >
@@ -459,6 +475,7 @@ export function FilmPlayer({
           player={player}
           profile={profile}
           onAppearance={saveAppearance}
+          onDetails={player.leave}
           details={props.details}
           episode={props.episode}
           advance={props.advance}
@@ -576,13 +593,18 @@ export function PhoneDownload({
 
 /** Where play starts and, for her own film, Remover de Continuar
  * assistindo (#2030): once removed, it plays from the start. */
-function useRemoval(props: FilmPlayerProps) {
-  const [removed, setRemoved] = useState(false)
-  const start = removed ? 0 : props.position
+function useRemoval(
+  props: FilmPlayerProps,
+  /** Where she closed the player since. */
+  left?: { position: number },
+) {
+  const [removed, setRemoved] = useState<{ left: typeof left }>()
+  const start =
+    removed && removed.left === left ? 0 : (left?.position ?? props.position)
   if (props.shared || props.episode) return { start }
   const onRemove = async () => {
     const done = await removeFromContinue(props)
-    setRemoved(done)
+    setRemoved(done ? { left } : undefined)
     return done
   }
   return { start, onRemove }

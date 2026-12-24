@@ -1,0 +1,221 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
+import { expect, fn, userEvent, within } from 'storybook/test'
+import type { usePlayer } from '@filmes/finder/web-player'
+import farolBackdrop from './fixture-posters/tt9000101-backdrop.svg?url'
+import { useWait } from './player-loading'
+import { Searching } from './player-loading-screen'
+import { DetailsBody } from './player-panels'
+import { PlayerPanel } from './finder-player-panel'
+import { profile, storyPlayer } from './player.fixture'
+import { dark } from './ds/theme-decorators'
+
+// The loading screen with the player's own buttons and panels over it
+// (#3466): each where the player has it.
+
+const searched = fn()
+const left = fn()
+
+/** The search as the page runs it, without a server. */
+function Opening({
+  recovering = '',
+  other = false,
+}: {
+  recovering?: string
+  /** Her language is still being looked for, and there are other sources. */
+  other?: boolean
+}) {
+  const wait = useWait()
+  const [audio, setAudio] = useState('pt-BR')
+  const [subtitles, setSubtitles] = useState<string | null>()
+  const [maxResolution, setQuality] = useState(1080)
+  const player: ReturnType<typeof usePlayer> = {
+    ...storyPlayer,
+    recovering,
+    watchAnotherLanguage: other ? left : undefined,
+    source: other ? { url: '', next: 1, sources: [1, 2] } : undefined,
+    maxResolution,
+    viewing: {
+      profile,
+      audio,
+      subtitles: subtitles === undefined ? 'pt-BR' : subtitles,
+      picked: subtitles !== undefined,
+      pickAudio(language) {
+        setAudio(language)
+        searched(language)
+      },
+      pickSubtitles: setSubtitles,
+      pickQuality(quality) {
+        setQuality(quality)
+        searched(quality)
+      },
+    },
+  }
+  return (
+    <Searching
+      player={player}
+      wait={wait}
+      onDetails={left}
+      details={{
+        title: 'O Farol de Areia',
+        year: 2010,
+        duration: '1 h 52 min',
+        genres: ['Drama'],
+        synopsis: 'Um faroleiro guarda a última luz de uma praia que some.',
+        backdrop: farolBackdrop,
+      }}
+    />
+  )
+}
+
+const meta = {
+  title: 'Finder/Opening title',
+  component: Opening,
+  decorators: [dark],
+  parameters: { axe: true },
+  beforeEach: () => {
+    searched.mockClear()
+    left.mockClear()
+    localStorage.removeItem('finder.cut-game.record')
+  },
+} satisfies Meta<typeof Opening>
+export default meta
+type Story = StoryObj<typeof meta>
+
+const button = (canvas: HTMLElement, name: string) =>
+  within(canvas).getByRole('button', { name })
+// A phone's panel is a sheet, out of the player.
+const panel = (name: string) =>
+  within(document.body).findByRole('dialog', { name })
+
+export const Buttons: Story = {
+  play: async ({ canvasElement }) => {
+    const names = within(canvasElement)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label'))
+    await expect(names).toEqual(['Detalhes', 'Voz', 'Legenda', 'Opções'])
+  },
+}
+
+/** The ways out of a slow search stay, clear of the buttons. */
+export const Recovering: Story = {
+  args: { recovering: 'Procurando em 6 fontes em alemão', other: true },
+  play: async ({ canvasElement }) => {
+    const boxes = within(canvasElement)
+      .getAllByRole('button')
+      .map((b) => [b.textContent, b.getBoundingClientRect()] as const)
+    await expect(boxes).toHaveLength(7)
+    const together = boxes.flatMap(([name, a], i) =>
+      boxes
+        .slice(i + 1)
+        .filter(
+          ([, b]) =>
+            a.left < b.right &&
+            b.left < a.right &&
+            a.top < b.bottom &&
+            b.top < a.bottom,
+        )
+        .map(([other]) => [name, other]),
+    )
+    await expect(together).toEqual([])
+  },
+}
+
+/** A tap on a button never starts the game. The one she was playing stops
+ * under the panel, and goes on with its Sequência. */
+export const PausesTheGame: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(button(canvasElement, 'Detalhes'))
+    await panel('Detalhes')
+    await userEvent.keyboard('{Escape}')
+    await expect(canvas.queryByText(/Toque ou Espaço/)).toBeNull()
+    await expect(button(canvasElement, 'Detalhes')).toHaveFocus()
+
+    await userEvent.click(canvas.getByText('O Farol de Areia'))
+    await expect(canvas.getByText(/Toque ou Espaço/)).toBeVisible()
+    await userEvent.click(button(canvasElement, 'Voz'))
+    const voice = await panel('Voz')
+    const marker = canvasElement.querySelector('[data-cut-marker]')!
+    const at = marker.getBoundingClientRect().left
+    await userEvent.click(within(voice).getByRole('heading', { name: 'Voz' }))
+    await userEvent.keyboard(' ')
+    await expect(marker.getBoundingClientRect().left).toBe(at)
+    await expect(canvas.getByText(/Toque ou Espaço/)).toBeInTheDocument()
+    await userEvent.click(within(voice).getByRole('button', { name: 'Fechar' }))
+    await expect(button(canvasElement, 'Voz')).toHaveFocus()
+    await expect(canvas.queryByText(/Sequência/)).toBeNull()
+  },
+}
+
+/** Another voice searches at once, and the panel stays. */
+export const Voice: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(button(canvasElement, 'Voz'))
+    const voice = within(await panel('Voz'))
+    await userEvent.click(voice.getByRole('radio', { name: 'Inglês' }))
+    await expect(searched).toHaveBeenLastCalledWith('en')
+    await expect(voice.getByRole('radio', { name: 'Inglês' })).toBeChecked()
+  },
+}
+
+/** Another subtitle, or none, searches nothing. */
+export const Subtitles: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(button(canvasElement, 'Legenda'))
+    const list = within(await panel('Legenda'))
+    await expect(
+      list.getByRole('radio', { name: /Português \(Brasil\)/ }),
+    ).toBeChecked()
+    await userEvent.click(list.getByRole('radio', { name: 'Desligada' }))
+    await expect(list.getByRole('radio', { name: 'Desligada' })).toBeChecked()
+    await expect(searched).not.toHaveBeenCalled()
+  },
+}
+
+export const Quality: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(button(canvasElement, 'Opções'))
+    const menu = within(await panel('Opções'))
+    await userEvent.click(menu.getByRole('button', { name: /Qualidade/ }))
+    const list = within(await panel('Qualidade'))
+    await userEvent.click(list.getByRole('radio', { name: 'Até 720p' }))
+    await expect(searched).toHaveBeenLastCalledWith(720)
+  },
+}
+
+export const Details: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(button(canvasElement, 'Detalhes'))
+    const about = within(await panel('Detalhes'))
+    await userEvent.click(
+      about.getByRole('button', { name: 'Ver mais detalhes' }),
+    )
+    await expect(left).toHaveBeenCalledOnce()
+  },
+}
+
+/** During the film: the way to the page comes before Fonte. */
+export const DetailsOfTheFilm: Story = {
+  decorators: [
+    (Story) => (
+      <div className="relative aspect-video w-full overflow-hidden rounded-md bg-sunken">
+        <Story />
+      </div>
+    ),
+  ],
+  render: () => (
+    <PlayerPanel
+      title="Detalhes"
+      groups={[]}
+      onClose={() => undefined}
+      footer={
+        <DetailsBody
+          onDetails={left}
+          details={{ title: 'O Farol de Areia', year: 2010 }}
+          playing={[{ label: 'Fonte', value: 'Fonte 1 · 1080p · H.264' }]}
+        />
+      }
+    />
+  ),
+}

@@ -94,6 +94,8 @@ export type CutPlay = {
   record: number
   round?: CutRound
   last?: CutResult
+  /** Stopped here, with a panel open over it (#3466). */
+  pausedMs?: number
 }
 
 /** The game waiting for a press since `nowMs`, with the device's record. */
@@ -107,6 +109,22 @@ export function cutPress(play: CutPlay, nowMs: number) {
   if (!play.round) return { ...play, round: cutStart(nowMs, play.record) }
   const last = cutAttempt(play.round, nowMs)
   return { ...play, record: last.round.record, round: last.round, last }
+}
+
+/** The game stops where it is at `nowMs`, its Sequência with it. */
+export const cutPause = (play: CutPlay, nowMs: number): CutPlay =>
+  play.pausedMs === undefined ? { ...play, pausedMs: nowMs } : play
+
+/** The game goes on from where it stopped, as if no time had passed. */
+export function cutResume(play: CutPlay, nowMs: number): CutPlay {
+  const { pausedMs, round, ...rest } = play
+  if (pausedMs === undefined) return play
+  const away = nowMs - pausedMs
+  return {
+    ...rest,
+    sinceMs: play.sinceMs + away,
+    ...(round && { round: { ...round, anchorMs: round.anchorMs + away } }),
+  }
 }
 
 /** How long until the hint shows, 0 when it is due; undefined once the game
