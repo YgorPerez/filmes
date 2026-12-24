@@ -4,6 +4,7 @@ import { FinderLink } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { episodeLine, watchLoading } from './player-loading'
+import { ASKING, AskFirstNotice } from './ask-first-notice'
 import { frameClass, reveal, tap } from './player-frame'
 import { PlayerLoading, Searching, type Wait } from './player-loading-screen'
 import { openStorage } from './billboard-marks'
@@ -2517,6 +2518,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
   const preview = player.replacement?.source === source
+  const asked = preview ? undefined : player.askedFirst
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const styled = useStyledChoice(props, video, source, props.profile)
@@ -2543,7 +2545,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
           hidden={preview}
           data-player={preview ? undefined : true}
           data-theme="dark"
-          className={frameClass}
+          className={asked ? frameClass + ASKING : frameClass}
         >
           <Media
             {...props}
@@ -2552,7 +2554,20 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
             attach={preview ? preload : ref}
           />
           {drawing && <DrawnCanvas drawing={drawing} picture={picture.value} />}
-          {!preview && (
+          {asked && (
+            <AskFirstNotice
+              backdrop={details?.backdrop}
+              asked={{
+                ...asked,
+                choose(choice) {
+                  asked.choose(choice)
+                  // The notice goes, with the focus it had.
+                  frame?.focus({ preventScroll: true })
+                },
+              }}
+            />
+          )}
+          {!preview && !asked && (
             <>
               <Subtitles
                 video={video}

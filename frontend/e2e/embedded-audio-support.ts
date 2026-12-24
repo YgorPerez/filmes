@@ -13,7 +13,7 @@ export const GERMAN = 880
 export const COMMENTARY = 1320
 
 /** She stopped at `position`, in ms, and nothing she does here is saved. */
-async function saveNothing(page: Page, position: number) {
+export async function saveNothing(page: Page, position: number) {
   await page.route('**/api/tv/posicao', (route) => {
     const sample = route.request().postDataJSON() as { position?: number }
     return route.fulfill({
@@ -63,6 +63,8 @@ export async function playFile(
     styledSubtitles,
     next = file,
     starts = true,
+    asks = false,
+    unread = false,
   }: {
     /** The profile's audio: what the title's original is, here. */
     language?: string
@@ -85,6 +87,10 @@ export async function playFile(
     next?: string
     /** Whether to wait until the film goes on. */
     starts?: boolean
+    /** Another language than hers would play: she says it may (#3319). */
+    asks?: boolean
+    /** The server has nothing of the converted version. */
+    unread?: boolean
   } = {},
 ) {
   await saveNothing(page, position)
@@ -116,6 +122,7 @@ export async function playFile(
   )
   await page.route('**/api/tv/conversao', (route) =>
     route.fulfill({
+      status: unread ? 502 : 200,
       json: {
         url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
         duration: 40,
@@ -140,6 +147,8 @@ export async function playFile(
   const video = page.getByLabel('Reprodução do filme')
   await video.waitFor({ state: 'visible' })
   if (!starts) return video
+  if (asks)
+    await page.getByRole('button', { name: 'Assistir em outro idioma' }).click()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
       timeout: startsWithin,
