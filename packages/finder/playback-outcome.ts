@@ -49,9 +49,9 @@ export function playTimer(now: () => number = () => performance.now()) {
     if (play) play.stages[stage] ??= Math.round(now() - play.began)
   }
   return {
-    /** The tap. A play still on its way is dropped, unreported. */
+    /** The tap. While a play is on its way, another is still the same wait. */
     start() {
-      play = { began: now(), route: 'none', stages: {} }
+      play ??= { began: now(), route: 'none', stages: {} }
     },
     /** She left, or the wait is hers: the play says nothing. */
     drop() {

@@ -87,6 +87,8 @@ void test('a play is timed from the tap to its first frame, each stage the first
   timer.start()
   now = 1400
   timer.mark('list')
+  // Another language asked for before anything played.
+  timer.start()
   now = 3000
   timer.mark('list')
   timer.mark('firstBytes')

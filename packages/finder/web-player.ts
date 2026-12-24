@@ -1763,8 +1763,6 @@ function useSource(
     const report = { client: 'site', context, ...play }
     void post(props, 'desfecho', report).catch(() => undefined)
   }
-  /** The kept link did not play: what follows is the same play. */
-  const goingOn = useRef(false)
   const engine = useLocalEngine(props, trace.note, timer.mark)
   /** When this play began, and the file shown for it until it plays or
    * fails: reported once to the anonymous aggregates (#2576). */
@@ -2176,7 +2174,6 @@ function useSource(
     controller.current?.abort()
     revision.current++
     attempt.current = undefined
-    goingOn.current = true
     setSource(undefined)
     setAgain((n) => n + 1)
   }
@@ -2277,9 +2274,8 @@ function useSource(
     setLanguageInApp(undefined)
     setEndSearch(undefined)
     began.current = performance.now()
-    // A switch while one is on its way, or plays, is no new wait.
-    if ((!source || failure) && !mediaFailed && !goingOn.current) timer.start()
-    goingOn.current = false
+    // A switch from one that plays is no wait for a first frame.
+    if ((!source || failure) && !mediaFailed) timer.start()
     if (mode !== 'others') setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
