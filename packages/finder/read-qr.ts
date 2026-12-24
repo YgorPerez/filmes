@@ -8,6 +8,8 @@ import { toast } from './toast'
  * site opens in the browser, signed in as her when this phone has her
  * Conta and is in her own profile; the other two open in the app. */
 export async function readQr(ways: {
+  /** Whose profile is open. */
+  person: string
   session: (path: string) => void
   control: (code: string) => void
 }) {
@@ -23,6 +25,6 @@ export async function readQr(ways: {
   if (place?.opens === 'control') return ways.control(place.code)
   if (place)
     await account
-      .openSite(place.path)
+      .openSite(place.path, ways.person)
       .catch(() => toast('Não foi possível abrir o navegador.'))
 }

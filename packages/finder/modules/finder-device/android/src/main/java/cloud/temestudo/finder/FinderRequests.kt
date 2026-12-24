@@ -62,10 +62,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     /**
      * A page of the site signed in as her, or null for the plain one, where she signs in. A QR's page approves a TV or
-     * a change to a profile, and Ler QR (#3038) is there for every profile: in a Casa, only her own opens it as her.
+     * a change to a profile, and Ler QR (#3038) is there for every profile: in a Casa, it opens as her only when
+     * [person], the profile the screens are in, is hers. A page with no profile open names nobody.
      */
-    fun siteLink(account: PersonalAccount, path: String): String? {
-        val hers = store.deviceToken() == null || account.person()?.let(store::using) == true
+    fun siteLink(account: PersonalAccount, path: String, person: String? = null): String? {
+        val hers = store.deviceToken() == null || person != null && person == account.person() && store.using(person)
         return if (isQrPath(path) && !hers) null else account.siteLink(path)
     }
 

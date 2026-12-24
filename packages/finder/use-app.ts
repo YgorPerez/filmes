@@ -758,6 +758,7 @@ export function useApp() {
   function switchProfile() {
     // A failed roster refresh or Back must not restore the previous viewer.
     lastShelf.keep(undefined)
+    void client.leaveProfile().catch(() => undefined)
     setSelected(undefined)
     setSelectedRow(undefined)
     setPlayback(undefined)
@@ -1057,9 +1058,10 @@ export function useApp() {
         return tabActions(shell)[place.page]()
     }
   }
-  /** Ler QR, in Você on the phone (#3038). */
-  const scanQr = () =>
+  /** Ler QR, in Você on the phone (#3038), from `person`'s profile. */
+  const scanQr = (person: string) =>
     void readQr({
+      person,
       session: invitation.follow,
       control: (code) => openPlace({ page: 'control', code }),
     })

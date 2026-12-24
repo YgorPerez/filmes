@@ -706,6 +706,11 @@ export function finderClient(request: Request) {
         ? { refused: taken.error }
         : handoffPlace(taken)
     },
+    /** "Trocar perfil": the device is in nobody's profile until one opens,
+     * and still remembers who watched last. */
+    async leaveProfile(this: void) {
+      await request('ultimo', { people: [], chooser: '', switching: true })
+    },
     /** "Sair do perfil" (#2149): the next launch asks who is watching. */
     async forget(this: void, household: string) {
       await request('ultimo', { household, people: [], chooser: '' })

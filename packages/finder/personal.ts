@@ -479,8 +479,6 @@ export function personalClient(request: Request, origin = '') {
       if (!done?.ok) throw new Error(done?.error ?? 'Invalid action response')
       return done
     },
-    /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
-     * one-use link with her token and opens it, so the link never reaches JS. */
     importFile(person: string, input: Record<string, unknown>) {
       return request('conta', {
         op: 'agir',
@@ -488,8 +486,11 @@ export function personalClient(request: Request, origin = '') {
         body: { ...input, person },
       })
     },
-    async openSite(this: void, path: SitePath | QrPath) {
-      await request('conta', { op: 'site', path })
+    /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
+     * one-use link with her token and opens it, so the link never reaches JS. `person`: whose profile is open, which
+     * a QR's page needs to open as her in a Casa. */
+    async openSite(this: void, path: SitePath | QrPath, person?: string) {
+      await request('conta', { op: 'site', path, person })
     },
     async signOut(this: void) {
       await request('conta', { op: 'sair' })

@@ -337,7 +337,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 // The one-use link never crosses the bridge: the browser gets it here. Without one, the plain page,
                 // where she signs in with Google.
                 val path = input.getString("path")
-                if (openBrowser(requests.siteLink(account, path) ?: "$ORIGIN$path")) promise.resolve("{}")
+                if (openBrowser(requests.siteLink(account, path, input.optString("person").ifEmpty { null }) ?: "$ORIGIN$path")) promise.resolve("{}")
                 else promise.reject("missing", "No browser")
             }
             "ler" -> {

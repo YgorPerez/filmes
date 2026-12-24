@@ -500,19 +500,37 @@ class PersonalAccountTest {
         val link = "$ORIGIN/auth/app?chave=one-use"
         phone.site.routes["/api/pessoal/site"] = MutableList(9) { 200 to JSONObject().put("url", link).toString() }
         val qrs = listOf("/tv?codigo=ABCDEFGH", "/casas/home?aparelho=3f2a9c0d1e4b5a68&aprovar=EU-0123ABCDEF&perfil=bruno#tvs")
-        fun opened() = qrs.map { phone.requests.siteLink(account, it) }
+        fun opened(inside: String? = null) = qrs.map { phone.requests.siteLink(account, it, inside) }
         phone.manage("bruno")
         assertEquals(listOf(null, null), opened())
         phone.choose("caio", pin = false)
-        assertEquals(listOf(null, null), opened())
+        assertEquals(listOf(null, null), opened("caio"))
+        assertEquals(listOf(null, null), opened("bruno"))
         phone.choose("bruno", pin = true)
-        assertEquals(listOf(link, link), opened())
+        assertEquals(listOf(link, link), opened("bruno"))
         assertThrows(IllegalArgumentException::class.java) { phone.requests.siteLink(account, "/auth/logout") }
         // With no Casa, whoever has the phone is who confirmed the Conta.
         phone.store.signOut()
         assertEquals(listOf(null, null), opened())
         phone.signIn()
         assertEquals(listOf(link, link), opened())
+    }
+
+    @Test fun aQrReadWithNoProfileOpenOpensThePlainPage() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        val link = "$ORIGIN/auth/app?chave=one-use"
+        phone.site.routes["/api/pessoal/site"] = MutableList(9) { 200 to JSONObject().put("url", link).toString() }
+        fun opened(inside: String?) = phone.requests.siteLink(phone.account, "/tv?codigo=ABCDEFGH", inside)
+        phone.choose("bruno", pin = true)
+        // The profiles come again, locked: she is still in hers, and a page outside any profile is in nobody's.
+        phone.site.routes["/api/tv/perfis"] = mutableListOf(200 to phone.roster("bruno"))
+        phone.requests.request("perfis", phone.token)
+        assertEquals(link, opened("bruno"))
+        assertEquals(null, opened(null))
+        // Trocar perfil leaves it, whatever page comes next.
+        phone.store.selectViewers(JSONObject("""{"people":[],"chooser":"","switching":true}"""))
+        assertEquals(null, opened("bruno"))
     }
 
     @Test fun aConfirmationInTheBrowserApprovesOnlyThePageThatAskedForIt() {

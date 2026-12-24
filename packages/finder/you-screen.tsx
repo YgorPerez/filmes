@@ -56,8 +56,12 @@ function landing(app: App, screen: Menu) {
         ...(home.id && {
           household: () => openHousehold(from('household')),
         }),
+        // The QR's page opens as whoever's profile is open.
+        ...(shelf &&
+          !device.television && {
+            scan: () => scanQr(shelf.chooser.person),
+          }),
         ...(!device.television && {
-          scan: scanQr,
           remote: () => setScreen({ kind: 'remote', back: from('remote') }),
         }),
         downloads: () => downloadsFrom(from('downloads')),

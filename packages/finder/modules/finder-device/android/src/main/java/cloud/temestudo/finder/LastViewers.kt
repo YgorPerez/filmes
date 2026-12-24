@@ -16,6 +16,8 @@ class LastViewers(context: Context) {
 
     fun save(body: String) {
         val choice = JSONObject(body)
+        // "Trocar perfil": nobody is in now, and the picker still starts on who was.
+        if (choice.optBoolean("switching")) return
         require(choice.getString("household").isNotEmpty())
         // No one: "Sair do perfil" (#2149), so the next launch asks.
         if (choice.getJSONArray("people").length() == 0) return clear()
