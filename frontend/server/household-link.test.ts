@@ -21,8 +21,11 @@ const HIDDEN = /uma senha|entrar-na-casa/
 
 type Answer = { path: string; until: string; proof: string }
 
-async function television(target = true) {
-  const setup = tvPairingSetup(useFixture())
+async function television(
+  fixture: ReturnType<typeof useFixture>,
+  target = true,
+) {
+  const setup = tvPairingSetup(fixture)
   const { engine, api, approve, approveSelf } = setup
   const as = { owner: 'bruno' }
   await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
@@ -62,7 +65,7 @@ const denied = async (answer: Response) => {
 }
 
 test('the TV shows the link to the Dono who confirmed on their own Conta, and each proof works once', async () => {
-  const { engine, share, confirmed } = await television()
+  const { engine, share, confirmed } = await television(useFixture())
   const proof = await confirmed()
   const answer = await share(proof)
   expect(answer.status).toBe(200)
@@ -83,7 +86,7 @@ test('the TV shows the link to the Dono who confirmed on their own Conta, and ea
 
 test('no other proof opens it: the Casa’s code, the phone’s own approval, a locked or another profile, another kind of device', async () => {
   const { id, start, approve, approveSelf, engine, share, locked, confirmed } =
-    await television()
+    await television(useFixture())
   const casa = await start()
   expect((await approve(casa.code, id)).status).toBe(303)
   await denied(await share(casa.proof))
@@ -97,12 +100,12 @@ test('no other proof opens it: the Casa’s code, the phone’s own approval, a 
   await denied(await share(await confirmed(), 'iara'))
   await denied(await share(await confirmed(), 'bruno', locked))
 
-  const phone = await television(false)
+  const phone = await television(useFixture(), false)
   await denied(await phone.share(await phone.confirmed()))
 })
 
 test('a Dono who left the Casa, or whose approval is over, sees nothing', async () => {
-  const { engine, share, confirmed, expire } = await television()
+  const { engine, share, confirmed, expire } = await television(useFixture())
   const old = await confirmed()
   expire()
   await denied(await share(old))
@@ -121,7 +124,7 @@ test('a Dono who left the Casa, or whose approval is over, sees nothing', async 
 })
 
 test('leaving the page while the link is made answers without it', async () => {
-  const { engine, share, confirmed, send } = await television()
+  const { engine, share, confirmed, send } = await television(useFixture())
   const proof = await confirmed()
   const { run } = engine
   let left = false

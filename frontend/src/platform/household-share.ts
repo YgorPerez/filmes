@@ -112,6 +112,19 @@ async function openLink(
   token: unknown,
 ) {
   if (action === 'aceitar' && owner) return forbidden
+  const casa = await linkOf(engine, client, token)
+  if ('status' in casa) return casa
+  return action === 'aceitar'
+    ? enter(engine, casa.token)
+    : answer(invite(casa, owner, open))
+}
+
+/** The Casa of a link, or why it does not open. */
+async function linkOf(
+  engine: Engine,
+  client: string,
+  token: unknown,
+): Promise<Answer | { token: string; household: string; name: string }> {
   if (attempts.waiting(client, Date.now())) return busy
   if (typeof token !== 'string' || token.length > 64) return invalid
   const read = await engine.run(readHouseholdLink(token))
@@ -122,9 +135,7 @@ async function openLink(
     attempts.wrong(client, Date.now())
     return missing
   }
-  return action === 'aceitar'
-    ? enter(engine, token)
-    : answer(invite(read.output, owner, open))
+  return { ...read.output, token }
 }
 
 const invite = (

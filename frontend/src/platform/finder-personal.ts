@@ -297,7 +297,7 @@ async function sharedHousehold(
   signed: Holder,
   { verify }: PersonalDeps,
 ) {
-  return phoneHouseholdShare({
+  const { body, status } = await phoneHouseholdShare({
     engine,
     person: signed.owner.person,
     body: await request.json().catch(() => null),
@@ -310,6 +310,7 @@ async function sharedHousehold(
       )
     },
   })
+  return reply(body, status)
 }
 
 /** One request of a phone with the Entrada pessoal: a GET reads, a POST does. */

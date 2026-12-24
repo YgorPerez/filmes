@@ -555,24 +555,45 @@ async function run(
   if (!approved) return forbidden()
   if (entry.personal && entry.personal !== approved.owner.person)
     return keeperPin(entry, approved, entry.personal, body, includes)
-  if (body.action === 'compartilhar')
-    return tvLink(engine, entry, approved, body, access.output)
-  if (
-    ['files', 'exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
-      String(body.action),
-    )
+  return (
+    confirmedAnswer(state, engine, entry, approved, body, access.output) ??
+    execute(state, engine, entry, approved, id, body)
   )
-    return personalTransfer(
-      entry,
-      approved,
-      body,
-      profiles,
-      state.sessions.values(),
-      deviceLabel(access.output.deviceName) +
-        ' · ' +
-        id.slice(-4).toUpperCase(),
-    )
-  return execute(state, engine, entry, approved, id, body)
+}
+
+const TRANSFERS: readonly unknown[] = [
+  'files',
+  'exportar',
+  'backup',
+  'preview',
+  'restore',
+  'cancel',
+]
+
+/** What only her own approval, confirmed on the site minutes ago, gives:
+ * the Link da Casa and her files; null for the settings themselves. */
+function confirmedAnswer(
+  { sessions }: State,
+  engine: Engine,
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  device: Parameters<typeof mayShowLink>[3] & {
+    id: string
+    deviceName?: string
+  },
+) {
+  if (body.action === 'compartilhar')
+    return tvLink(engine, entry, approved, body, device)
+  if (!TRANSFERS.includes(body.action)) return null
+  return personalTransfer(
+    entry,
+    approved,
+    body,
+    device.profiles,
+    sessions.values(),
+    deviceLabel(device.deviceName) + ' · ' + device.id.slice(-4).toUpperCase(),
+  )
 }
 
 /** The Link da Casa on the TV (#3206): the approval's grant holds before it

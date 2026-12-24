@@ -31,7 +31,7 @@ const vera = {
   admin: false,
 }
 
-async function phone(fixture: Fixture = useFixture()) {
+async function phone(fixture: Fixture) {
   const setup = tvPairingSetup(fixture)
   const { engine } = setup
   await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
@@ -87,7 +87,7 @@ async function phone(fixture: Fixture = useFixture()) {
 }
 
 test('a Dono member on her own Conta reads the password, shares the link and cancels it', async () => {
-  const { ask } = await phone()
+  const { ask } = await phone(useFixture())
   const state = await ask('estado')
   expect(state.headers.get('cache-control')).toBe('private, no-store')
   expect(await state.json()).toEqual({
@@ -118,7 +118,7 @@ test('a Dono member on her own Conta reads the password, shares the link and can
 })
 
 test('everyone signed in who may not gets one refusal, the same for a Casa that does not exist', async () => {
-  const { ask, engine, log } = await phone()
+  const { ask, engine, log } = await phone(useFixture())
   const other = await engine.run(createHousehold({ name: 'Sala da Vera' }), {
     owner: 'vera',
   })
@@ -144,7 +144,7 @@ test('everyone signed in who may not gets one refusal, the same for a Casa that 
 })
 
 test('a former Dono of the Casa, a visitor, a revoked, a device and an MCP token are refused', async () => {
-  const { ask, engine, tokens, pair } = await phone()
+  const { ask, engine, tokens, pair } = await phone(useFixture())
   const signed = await engine.run(signInHousehold('sala-bruno', PASSWORD))
   if (signed.exitCode !== 0) throw new Error('no access')
   const shared = await engine.run(pairSignedIn(signed.output))
@@ -177,7 +177,7 @@ test('a former Dono of the Casa, a visitor, a revoked, a device and an MCP token
 })
 
 test('a token revoked while the password was being read gets nothing', async () => {
-  const { ask, engine, tokens } = await phone()
+  const { ask, engine, tokens } = await phone(useFixture())
   for (const acao of ['senha', 'compartilhar'] as const) {
     tokens.set('bruno', tvOwner)
     let runs = 0
@@ -196,13 +196,13 @@ test('a token revoked while the password was being read gets nothing', async () 
 })
 
 test('a body that asks for nothing known is refused before the Casa is read', async () => {
-  const { ask } = await phone()
+  const { ask } = await phone(useFixture())
   expect((await ask('abrir')).status).toBe(400)
   expect((await ask('senha', 'bruno', 7)).status).toBe(400)
 })
 
 test('a Casa with no password to show: only a Dono of it hears so', async () => {
-  const { ask, engine } = await phone()
+  const { ask, engine } = await phone(useFixture())
   const made = await engine.run(createHousehold({ name: 'Praia' }), {
     owner: 'bruno',
   })
