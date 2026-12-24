@@ -9,7 +9,8 @@ import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
 import { finderQrUrl } from './finder-qr'
 import { pendingLinks } from './handoff'
-import { keptAnswer } from './loading'
+import { keptSessions } from './kept-sessions'
+import { launchMemory } from './launch-shell'
 import { devicePageStore, authorizedPages } from './page-cache'
 import { personalClient } from './personal'
 import { type SitePath } from './site-pages'
@@ -97,11 +98,13 @@ export const pendingLink = pendingLinks({
       JSON.stringify({ held: held ?? '' }),
     )),
 })
-/** What she has seen stays on the device across launches (#2152). */
-export const pages = authorizedPages(
-  network,
+const sessionsKept = keptSessions(
   devicePageStore((action, body) => device.call(action, body)),
 )
+/** What she has seen stays on the device across launches (#2152). */
+export const pages = authorizedPages(network, sessionsKept.store)
+/** Whether this launch opens in her shell (`launch-shell.ts`). */
+export const lastLaunch = launchMemory(sessionsKept.store)
 export const request = limited(pages.request)
 export const client = finderClient(request)
 
@@ -112,13 +115,12 @@ export const liveClient = finderClient(
 export const account = personalClient(request, device.origin)
 // Identity must come from the live grant, never a kept profile page.
 export const liveAccount = personalClient(limited(network))
-/** Início's Sessões, tonight's and the last one (#2944), kept so that the
- * page does not move when the new answer comes (#2711): as her own Conta, or
- * the Casa's for the profile chosen here. */
-const ownSessions = keptAnswer(liveAccount.homeSessions)
-const casaSessions = keptAnswer((person) => client.homeSessions(person))
-export const homeSessions = (person: string, own: boolean) =>
-  (own ? ownSessions : casaSessions)(person)
+/** Início's Sessões (`kept-sessions.ts`): as her own Conta, or the Casa's for
+ * the profile chosen here. */
+export const homeSessions = sessionsKept.reading({
+  own: liveAccount.homeSessions,
+  casa: (person) => client.homeSessions(person),
+})
 /** The TV's QR of a page of the site (#2173), drawn natively. */
 export const siteQr = async (path: SitePath) =>
   (await network('site-qr', { path })) as { url: string; qr: string }

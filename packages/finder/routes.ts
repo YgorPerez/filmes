@@ -118,6 +118,16 @@ const TAB_PATHS: Readonly<Record<Destination, string>> = {
   you: '/voce',
 }
 
+/** The route that draws each tab's page (app/(abas)/(raiz)). */
+const TAB_ROUTES: Readonly<Record<string, string>> = {
+  '/': 'index',
+  '/explorar': 'explorar',
+  '/sessoes': 'sessoes/index',
+  '/amigos': 'amigos',
+  '/voce': 'voce/index',
+}
+export const TAB_ROUTE_NAMES = Object.values(TAB_ROUTES)
+
 /** Where a page still on its way goes, as far as its skeleton knows: the
  * title page, or the tab it lights. */
 export function openingPath({
@@ -279,6 +289,19 @@ const OUTSIDE = /^\/(entrar|parear|perfis|downloads)(\/|$)/
 export const inShellPath = (path: string) =>
   !OUTSIDE.test(path) && !path.startsWith(FILTERS_PATH) && path !== REMOTE_PATH
 
+const decoded = (path: string) => {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    // A stray `%` is part of the name.
+    return path
+  }
+}
+
+/** Whether the router is at `path`: it says where it is decoded. */
+export const samePath = (path: string, pathname: string) =>
+  decoded(path) === decoded(pathname)
+
 /** How the router reaches the path of the page she sees (#2755): a page she
  * came through is gone back to, kept as she left it (its scroll, Explorar's
  * results), and a new one goes on top. */
@@ -293,4 +316,52 @@ export function routeMove(
   const at = stack.indexOf(path)
   if (at >= 0) return { move: 'pop', stack: stack.slice(0, at + 1) }
   return { move: 'push', stack: [...stack, path] }
+}
+
+/** How the phone's router reaches a path (#3416): the pages of her tabs stand
+ * side by side under every other one, so a tab is gone to as she left it and
+ * the pages opened from the last one go. Any other page, as `routeMove`. */
+export function tabMove(
+  stack: readonly string[],
+  path: string,
+): { move: ReturnType<typeof routeMove>['move'] | 'tab'; stack: string[] } {
+  const at = stack.findIndex((each) => Object.hasOwn(TAB_ROUTES, each))
+  if (at < 0 || !Object.hasOwn(TAB_ROUTES, path) || stack.at(-1) === path)
+    return routeMove(stack, path)
+  return { move: 'tab', stack: [...stack.slice(0, at), path] }
+}
+
+type RouterState = {
+  type?: string
+  routes: readonly { key?: string; name: string; state?: object }[]
+}
+
+/** The router's state on the tab of `path`, without the pages over it; none
+ * when the router does not have her tabs. The other tabs stay in it. */
+export function tabState<S extends RouterState>(
+  state: S,
+  path: string,
+): S | undefined {
+  const { routes } = state
+  if (state.type === 'tab') {
+    const name = TAB_ROUTES[path]
+    if (!name) return undefined
+    const at = routes.findIndex((route) => route.name === name)
+    // The state has only the tabs she has been to.
+    const all = at < 0 ? [...routes, { key: `${name}-tab`, name }] : routes
+    const index = at < 0 ? routes.length : at
+    const history = [{ type: 'route', key: all[index]!.key }]
+    return { ...state, routes: all, index, history }
+  }
+  for (let index = routes.length - 1; index >= 0; index--) {
+    const route = routes[index]!
+    const tabs = route.state && tabState(route.state as RouterState, path)
+    if (tabs)
+      return {
+        ...state,
+        routes: [...routes.slice(0, index), { ...route, state: tabs }],
+        index,
+      }
+  }
+  return undefined
 }

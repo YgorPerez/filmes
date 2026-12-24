@@ -33,6 +33,7 @@ import type { HistoryView, ProfileView } from './social-views'
 import {
   Failed,
   type OpenTitle,
+  useVisit,
   type SocialNav,
   type SocialRoute,
 } from './social-parts'
@@ -306,6 +307,7 @@ export function PersonalArea({
   accountChanged,
   openTitle,
   explore,
+  visit,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' }
   /** The page the way back opens, when it has a name. */
@@ -326,6 +328,8 @@ export function PersonalArea({
   listen?: (listener: (event: PageEvent) => void) => () => void
   openTitle?: OpenTitle
   explore?: SocialNav['explore']
+  /** Another each time she comes to Amigos (#3416). */
+  visit?: number
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const read = useCallback(async (): Promise<State> => {
@@ -336,6 +340,12 @@ export function PersonalArea({
     setState({ kind: 'loading' })
     void read().then(setState)
   }, [read])
+  // Back on the tab: her Conta is read again behind what is there. A page
+  // that did not open starts over.
+  useVisit(visit, () => {
+    if (state.kind !== 'in') return load()
+    void read().then((next) => next.kind !== 'error' && setState(next))
+  })
   const confirm = useCallback(
     async (pairing: PersonalPairing) => {
       try {
@@ -494,6 +504,7 @@ export function PersonalArea({
           backButton={backButton}
           openTitle={openTitle}
           explore={explore}
+          visit={visit}
         />
       )
   }
@@ -513,6 +524,7 @@ function SignedIn({
   backButton,
   openTitle,
   explore,
+  visit,
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
@@ -525,6 +537,7 @@ function SignedIn({
   backButton: ReactNode
   openTitle?: OpenTitle
   explore?: SocialNav['explore']
+  visit?: number
 }) {
   const [stack, setStack] = useState<SocialRoute[]>(
     initial ? [{ kind: initial }] : [],
@@ -569,7 +582,7 @@ function SignedIn({
     )
   if (friendsOnly)
     // A tab of its own: nothing is above it.
-    return <FriendsSection nav={nav} />
+    return <FriendsSection nav={nav} visit={visit} />
   return (
     <>
       {backButton}

@@ -4,7 +4,8 @@
 // profile, with her own Conta. Each secret is asked for when she taps, and is
 // gone when she leaves.
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
-import { AppState, Image, Platform, Share, View } from 'react-native'
+import { AppState, Platform, Share, View } from 'react-native'
+import { Image } from './image'
 import { Choice } from './access'
 import type { AccessStatus } from './administration'
 import type { DrawnLink, EnterSource } from './household-enter-source'

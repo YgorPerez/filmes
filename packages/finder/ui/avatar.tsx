@@ -1,6 +1,7 @@
 // React Native Reusables' Avatar (#2748), added by `pnpm --filter
 // @filmes/finder ui:add avatar`: a round image, or, while there is none or
-// it fails, the fallback (her initial on `lifted`, shadcn's `accent`).
+// it fails, the fallback (her initial on `lifted`, shadcn's `accent`). It
+// does not fade in, as `image.tsx` says.
 import {
   Fallback as AvatarFallbackPrimitive,
   Image as AvatarImagePrimitive,
@@ -29,6 +30,7 @@ function AvatarImage({
 }: React.ComponentProps<typeof AvatarImagePrimitive>) {
   return (
     <AvatarImagePrimitive
+      fadeDuration={0}
       className={cn('aspect-square size-full', className)}
       {...props}
     />

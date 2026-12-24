@@ -1116,7 +1116,9 @@ export const sharedProgress = Effect.fnUntraced(function* (
 
 /** Remover de Continuar assistindo (#1973): from a device, the shared
  * Casa or, with `{ household }`, her signed-in browser (#2030). Where she
- * stopped stays, but no read resumes it, until she plays the title again. */
+ * stopped is forgotten, so the title starts over everywhere (#3464); its
+ * entry stays, for the revision and so a series she marked does not come
+ * back by itself. */
 export const dismissPlayback = Effect.fnUntraced(function* (
   access: PlaybackAccess,
   person: string,
@@ -1129,13 +1131,12 @@ export const dismissPlayback = Effect.fnUntraced(function* (
       const viewer = members.find((m) => m.slug === person)!
       const saved = positionOf(viewer, film)
       if (saved && saved.household !== h.slug) return yield* invalid()
-      const point = saved ?? {
-        film,
-        household: h.slug,
+      const point = {
+        ...(saved ?? { film, household: h.slug, revision: 0 }),
         position: 0,
-        revision: 0,
+        dismissed: true,
       }
-      yield* savePerson(withPoint(viewer, { ...point, dismissed: true }))
+      yield* savePerson(withPoint(viewer, point))
       return { film }
     }),
   )
@@ -1722,11 +1723,6 @@ function validReport(
   return validPosition(position, completed)
 }
 
-/** A title removed from Continuar assistindo starts over only in her signed-in browser, whose film page no longer
- * offers "Continuar de" (#2030); the TV, the APK and a shared Finder resume it (#1973). */
-const resumesFrom = (prior: Position, access: PlaybackAccess) =>
-  prior.dismissed && !groupAccess(access) ? 0 : prior.position
-
 // Revisions always follow attendee order, independent of the starting point.
 // A closing page can supersede its own unacknowledged pause by ID, never another device's write.
 export const tvPosition = Effect.fnUntraced(function* (
@@ -1759,7 +1755,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     if (index < 0) return yield* invalid()
     const prior = saved[index]
     const same = prior?.household === h.slug && prior.episode === episode
-    const start = same ? resumesFrom(prior, access) : 0
+    const start = same ? prior.position : 0
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
     const follows = saved.every(

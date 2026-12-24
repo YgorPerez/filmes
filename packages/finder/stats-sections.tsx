@@ -3,7 +3,8 @@
 // everywhere: choosing a number, a bar, a person or a ring shows the posters behind it right there, and "Ver todos" opens
 // the whole list.
 import type { ReactNode } from 'react'
-import { Image, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
+import { Image } from './image'
 import { cn } from './cn'
 import { Chevron } from './mark-glyph'
 import { SectionTitle } from './page-parts'

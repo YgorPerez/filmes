@@ -1,6 +1,7 @@
+import { Image } from './image'
 import { earlierEpisodes, hideEarlier, seasonLabel } from './title-page'
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Image, Platform, ScrollView, Text, View } from 'react-native'
+import { Platform, ScrollView, Text, View } from 'react-native'
 import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
