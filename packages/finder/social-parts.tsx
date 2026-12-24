@@ -231,7 +231,7 @@ export function Field({
 const REFUSALS: Readonly<Record<string, string>> = {
   name_required: 'Dê um título à Lista.',
   name_too_long: 'O título passa de 100 letras.',
-  too_many_films: 'Uma Lista tem no máximo 500 filmes.',
+  too_many_films: 'Uma Lista tem no máximo 500 títulos.',
   text_required: 'Escreva alguma coisa.',
   text_too_long: 'O texto passou do tamanho.',
   rate_limited: 'Muitas ações seguidas. Espere um pouco.',

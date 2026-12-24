@@ -176,7 +176,7 @@ export const MY_DATA_RESTORE = {
     seen: count('Já visto (com ou sem nota)', 'Já vistos (com ou sem nota)'),
     imports: count('import de outro site', 'imports de outros sites'),
     stated: count('Declarado', 'Declarados'),
-    watchlist: count('filme da sua lista', 'filmes da sua lista'),
+    watchlist: count('título da sua lista', 'títulos da sua lista'),
     vetoes: count('Veto', 'Vetos'),
     links: count('peso de ligação', 'pesos de ligação'),
     groupPicks: count('Escolha de grupo', 'Escolhas de grupo'),
@@ -255,7 +255,7 @@ export const PUSH_SETTINGS = {
   kinds: {
     reminder: 'Lembrete do dia seguinte',
     invite: 'Convite para Sessão',
-    arrival: 'Filme da lista chegou num serviço da Casa',
+    arrival: 'Título da lista chegou num serviço da Casa',
     failure: 'Falha nova no Finder, ou uma que voltou',
   } as Readonly<Record<string, string>>,
 } as const
@@ -349,7 +349,7 @@ export const PEOPLE = {
     /** Only for who is no Dono (#1222). */
     birthYear: 'Ano em que nasceu, se for criança',
     birthYearHint:
-      'Opcional, com 4 algarismos, como 2017. Toda Sessão com ela só traz filmes da idade dela.',
+      'Opcional, com 4 algarismos, como 2017. Toda Sessão com ela só traz títulos da idade dela.',
     testUsers:
       'Enquanto o login do Google estiver em teste, ponha o e-mail do Dono novo em Test users no Google Cloud, ou o primeiro login falha.',
     submit: 'Acrescentar',
@@ -469,7 +469,7 @@ export const PERSON = {
             : 'não gostou',
     nothingChosen: 'sem filme escolhido',
     /** The chosen film the Catálogo does not have (#1034). */
-    outsideCatalog: 'um filme fora do Catálogo',
+    outsideCatalog: 'um título fora do Catálogo',
   },
   removePerson: {
     title: 'Tirar Pessoa',
@@ -520,7 +520,7 @@ export const PERSON = {
     retryImdb: 'CSV do IMDb',
     retryLetterboxd: 'CSV do Letterboxd',
     pending: (n: number) =>
-      n === 1 ? '1 filme espera você' : `${n} filmes esperam você`,
+      n === 1 ? '1 título espera você' : `${n} títulos esperam você`,
     resolve: 'resolver na fila',
     /** The list's fold, without a number: the list holds every Nota in
      * force, and the page's one count is her scale's (#1230). */
@@ -543,7 +543,7 @@ export const PERSON = {
     },
     empty: (own: boolean, name: string) =>
       own
-        ? 'Nenhuma Nota ainda. Dê nota a filmes que você já viu, ou traga o seu histórico.'
+        ? 'Nenhuma Nota ainda. Dê nota ao que você já viu, ou traga o seu histórico.'
         : `Nenhuma Nota ainda. Traga o histórico de ${name} do Letterboxd, do Trakt, do IMDb ou do Simkl.`,
     noDatabase: 'As Notas aparecem depois que o banco for reconstruído.',
   },
@@ -578,7 +578,7 @@ export const PERSON = {
     /** Another "Editar", or Esc, while the open form has changes. */
     held: 'Esta edição tem mudanças. Salve ou cancele antes de sair.',
     /** A Já visto's film stays: another film is another Já visto. */
-    filmFixed: 'Para trocar o filme, tire este Já visto e ponha o certo.',
+    filmFixed: 'Para trocar o título, tire este Já visto e ponha o certo.',
     /** The Fonte of an edit: left empty, the one it had stays. */
     sourceHint: 'de onde veio; em branco, fica a de antes',
     /** Why an item that came from elsewhere has no "Editar": where it
@@ -648,7 +648,7 @@ export const PERSON = {
     }) satisfies Record<PersonNotice, string>,
   refusals: (name: string) =>
     ({
-      alvo: 'Esse filme ou nome não está no Catálogo. Busque de novo e escolha um resultado.',
+      alvo: 'Esse título ou nome não está no Catálogo. Busque de novo e escolha um resultado.',
       pedido:
         'Falta um campo ou um valor não vale. Confira o texto, o alvo e a Nota.',
       item: `Esse item já não está no arquivo de ${name}.`,
@@ -674,14 +674,13 @@ export const PERSON = {
   // Fields.
   text: 'O que foi dito',
   /** The target's field (#273): a search, not an ID to paste. */
-  target: 'Diga o quê: um filme, uma pessoa, um gênero ou um grupo',
+  target: 'Diga o quê: um título, uma pessoa, um gênero ou um grupo',
   statementTarget: 'Sobre o quê',
-  targetHint: 'opcional: um filme, uma pessoa, um gênero ou uma série',
+  targetHint: 'opcional: um título, uma pessoa, um gênero ou um grupo',
   targetSearch: 'Busque pelo nome',
   groupsLabel: 'ou um grupo',
   targetChip: (label: string, kind: string) => `${label} · ${kind}`,
-  film: 'Filme',
-  filmKind: 'filme',
+  film: 'Título',
   clearTarget: (label: string) => `Trocar ${label}`,
   reaction: 'Reação',
   noReaction: 'só menciona',
@@ -720,7 +719,7 @@ export const PERSON = {
    * of the Ajustes (#1300). */
   choice: {
     text: (name: string) =>
-      `Quanto pesa, para ${name}, ter a mesma direção, o mesmo elenco ou o mesmo gênero de um filme de que gostou fica em Como o app escolhe.`,
+      `Quanto pesa, para ${name}, ter a mesma direção, o mesmo elenco ou o mesmo gênero de um título de que gostou fica em Como o app escolhe.`,
     link: 'Ver Como o app escolhe',
   },
   stated: {
@@ -747,7 +746,7 @@ export const PERSON = {
     lead: (name: string) =>
       `A conta é de tudo o que ${name} viu. A lista abaixo traz só o que foi dito aqui.`,
     empty:
-      'Nenhum filme visto sem Nota. Os que têm Nota já contam como vistos.',
+      'Nenhum título visto sem Nota. Os que têm Nota já contam como vistos.',
     add: 'Acrescentar Já visto',
     source: 'conversa com o Dono',
   },
@@ -803,19 +802,19 @@ export const PERSON = {
     if (problem === 'rating') return 'A Nota vai de 0,5 a 5 estrelas.'
     if (problem === 'film')
       return field === 'filme'
-        ? 'Falta o filme: busque pelo título e escolha um resultado.'
-        : 'O filme é o tt… dele no Catálogo.'
+        ? 'Falta o título: busque pelo título e escolha um resultado.'
+        : 'O título é o tt… dele no Catálogo.'
     if (problem === 'id')
       return 'Busque pelo nome e escolha um resultado do Catálogo.'
     if (problem === 'target')
-      return 'Falta o alvo: um filme, uma pessoa, um gênero ou um grupo.'
+      return 'Falta o alvo: um título, uma pessoa, um gênero ou um grupo.'
     if (problem === 'both')
       return 'Escolha um só: o alvo ou o grupo. O Veto vale para um deles.'
     if (problem === 'reaction')
       return 'Uma reação precisa de um alvo: diga sobre o quê.'
     if (problem === 'unpicked')
       return field === 'filme'
-        ? 'Escolha um resultado da busca para o filme.'
+        ? 'Escolha um resultado da busca para o título.'
         : 'Escolha um resultado da busca para o alvo.'
     return REQUIRED[field] ?? 'Falta preencher este campo.'
   },
@@ -828,7 +827,7 @@ const namesOnly = (aliases: readonly string[]) =>
 
 const REQUIRED: Record<string, string> = {
   texto: 'Falta o texto: o que foi dito.',
-  filme: 'Falta o filme: busque pelo título e escolha um resultado.',
+  filme: 'Falta o título: busque pelo título e escolha um resultado.',
   email: 'Falta o e-mail do Google.',
   nome: 'Falta o nome.',
   ano: 'Falta o ano em que nasceu.',
@@ -839,7 +838,7 @@ const REQUIRED: Record<string, string> = {
 export const CHOICE = {
   title: 'Como o app escolhe',
   titleOf: (name: string) => `Como o app escolhe para ${name}`,
-  lead: 'Os números que o app usa para escolher para você. Numa Sessão com outras pessoas, vale a nota mínima mais alta entre vocês e a média dos pontos a favor do filme; o peso de cada ligação vale só para o seu gosto.',
+  lead: 'Os números que o app usa para escolher para você. Numa Sessão com outras pessoas, vale a nota mínima mais alta entre vocês e a média dos pontos a favor do título; o peso de cada ligação vale só para o seu gosto.',
   unavailable:
     'Não deu para ler suas escolhas agora. Tente de novo daqui a pouco.',
   changed: (count: number) =>
@@ -850,7 +849,7 @@ export const CHOICE = {
         : `Você mudou ${count} coisas.`,
   minimums: {
     title: 'O mínimo para aparecer',
-    lead: 'Abaixo disso, o filme ou a série nunca entra na lista.',
+    lead: 'Abaixo disso, o título nunca entra na lista. O anime segue o mínimo dos filmes ou o das séries.',
     film: 'Filmes',
     show: 'Séries',
     rating: 'Nota mínima no IMDb',
@@ -861,7 +860,7 @@ export const CHOICE = {
     votesOption: (votes: string) => `${votes} votos`,
   },
   links: {
-    title: 'O que liga um filme a outro',
+    title: 'O que liga um título a outro',
     lead: 'Quanto conta ter algo em comum com o que você deu nota alta. Numa Sessão, cada um pesa o próprio gosto do seu jeito. Ao mudar um, você vê o que muda no seu top 10 antes de salvar.',
     labels: {
       director: ['Direção', 'Mesmo diretor ou diretora.'],
@@ -871,16 +870,16 @@ export const CHOICE = {
       producer: ['Produção', 'Mesmo produtor ou produtora.'],
       series: ['Série de filmes', 'Da mesma série, como uma trilogia.'],
       creator: ['Criação', 'Série de TV de quem criou outra que você gostou.'],
-      genre: ['Gênero', 'Mesmo gênero dos filmes de que você gostou.'],
+      genre: ['Gênero', 'Mesmo gênero dos títulos de que você gostou.'],
     } as Readonly<Record<string, readonly [string, string]>>,
   },
   bonuses: {
-    title: 'O que conta a favor do filme',
-    lead: 'Pontos que o filme ganha por ele mesmo, além do seu gosto.',
+    title: 'O que conta a favor do título',
+    lead: 'Pontos que o título ganha por ele mesmo, além do seu gosto.',
     labels: {
       imdb_rating: [
         'Nota do IMDb',
-        'Quanto mais alta a nota, mais o filme sobe.',
+        'Quanto mais alta a nota, mais o título sobe.',
       ],
       awards: ['Prêmios', 'Ganhou ou foi indicado a um prêmio como o Oscar.'],
       curated_lists: [
@@ -889,8 +888,8 @@ export const CHOICE = {
       ],
       critics: ['Crítica', 'A nota no Rotten Tomatoes e no Metacritic.'],
       era: [
-        'Filme antigo',
-        'Quanto desce o filme mais antigo do que vocês costumam ver.',
+        'Título antigo',
+        'Quanto desce o título mais antigo do que vocês costumam ver.',
       ],
     } satisfies Readonly<Record<Bonus, readonly [string, string]>>,
   },
@@ -939,9 +938,9 @@ export const NEVER_AGAIN = {
    * turned on says why. */
   why: 'Trocar marcado: nunca mais pra você, em nenhuma Sessão',
   /** Under the Cartaz's toggle before the tap: it records a Veto. */
-  before: 'Grava um Veto: o filme não volta pra você em nenhuma Sessão.',
+  before: 'Grava um Veto: o título não volta pra você em nenhuma Sessão.',
   /** Under the button of the film sheet. */
-  hint: 'Tira o filme da noite e ele não volta pra você em nenhuma Sessão.',
+  hint: 'Tira o título da noite e ele não volta pra você em nenhuma Sessão.',
 } as const
 
 // "Idade" (#1116): a child's birth year on her page, for who cares for her.
@@ -951,12 +950,12 @@ export const PERSON_CHILD_AGE = {
   /** With the year set, the page knows she is a child and says what it
    * does, with no "se" (#1296). */
   lead: (name: string, known: boolean) =>
-    `${known ? `Toda Sessão com ${name} traz só filmes para a idade de ${name}.` : `Se ${name} for criança, diga o ano em que nasceu, e toda Sessão com ${name} traz só filmes para a idade.`} Numa noite, você pode tirar o limite. Só quem cuida de ${name} vê isto.`,
+    `${known ? `Toda Sessão com ${name} traz só títulos para a idade de ${name}.` : `Se ${name} for criança, diga o ano em que nasceu, e toda Sessão com ${name} traz só títulos para a idade.`} Numa noite, você pode tirar o limite. Só quem cuida de ${name} vê isto.`,
   label: 'Ano em que nasceu',
   hint: 'Com 4 algarismos, como 2016. Até o aniversário, conta um ano a menos.',
   age: (name: string, age: number) =>
     age === 0
-      ? `Para o Finder, ${name} tem menos de 1 ano: só filmes livres.`
+      ? `Para o Finder, ${name} tem menos de 1 ano: só títulos livres.`
       : `Para o Finder, ${name} tem ${age} ${age === 1 ? 'ano' : 'anos'}.`,
   grown: (name: string) =>
     `${name} já tem 18 anos ou mais: a Sessão não limita a idade.`,
@@ -973,8 +972,8 @@ export const COMPATIBILITY = {
    * own page. */
   none: (name: string | null, minShared: number) =>
     name === null
-      ? `A compatibilidade aparece quando alguém der nota a ${minShared} filmes que você também avaliou.`
-      : `A compatibilidade aparece quando alguém der nota a ${minShared} filmes que ${name} também avaliou.`,
+      ? `A compatibilidade aparece quando alguém der nota a ${minShared} títulos que você também avaliou.`
+      : `A compatibilidade aparece quando alguém der nota a ${minShared} títulos que ${name} também avaliou.`,
   /** The Dono who looks, on another's page. */
   you: 'Você',
   /** The fold of the Pessoas past the first five (#1364). */
@@ -1098,8 +1097,8 @@ const TARGET_KINDS: Readonly<
     subject: (name) => `a Lista de ${name}`,
   },
   seen: {
-    label: (name) => `Filme que ${name} viu`,
-    subject: (name) => `o filme que ${name} viu`,
+    label: (name) => `Título que ${name} viu`,
+    subject: (name) => `o título que ${name} viu`,
   },
   // An import day of her Histórico (#1747).
   imports: {
@@ -1108,8 +1107,8 @@ const TARGET_KINDS: Readonly<
   },
   // A block of the Feed (#2960).
   watches: {
-    label: (name) => `Filmes que ${name} viu`,
-    subject: (name) => `os filmes que ${name} viu`,
+    label: (name) => `Títulos que ${name} viu`,
+    subject: (name) => `os títulos que ${name} viu`,
   },
   comment: {
     label: (name) => `Comentário de ${name}`,

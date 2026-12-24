@@ -263,7 +263,7 @@ function EditedFilm({
 const COLLECTION = {
   title: HOUSEHOLD_PAGE.collection,
   empty:
-    'Os filmes que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
+    'Os títulos que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
   edit: 'Pôr ou tirar da Coleção',
   /** The Coleção could not be read: the page says so, without the forms. */
   unavailable:
@@ -272,23 +272,23 @@ const COLLECTION = {
   format: 'Como a Casa tem',
   formatChoices: { disco: 'Em disco (DVD, Blu-ray)', arquivo: 'Em arquivo' },
   /** The search's field: the Casa's page has two (#924). */
-  film: 'Filme para a Coleção',
+  film: 'Título para a Coleção',
   add: 'Pôr na Coleção',
   adding: 'Salvando…',
-  addLabel: 'Pôr um filme na Coleção',
+  addLabel: 'Pôr um título na Coleção',
   remove: 'Tirar',
   removing: 'Salvando…',
   removeLabel: (title: string) => `Tirar ${title} da Coleção`,
   titled: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   notices: {
-    posto: 'Filme na Coleção.',
-    tirado: 'Filme fora da Coleção.',
+    posto: 'Título na Coleção.',
+    tirado: 'Título fora da Coleção.',
   } satisfies Record<CollectionNotice, string>,
   refusals: {
-    filme: 'Escolha um filme da busca.',
-    catalogo: 'Esse filme não está no Catálogo.',
-    formato: 'Diga se a Casa tem o filme em disco ou em arquivo.',
+    filme: 'Escolha um título da busca.',
+    catalogo: 'Esse título não está no Catálogo.',
+    formato: 'Diga se a Casa tem o título em disco ou em arquivo.',
     ...SAVE_REFUSALS,
   } satisfies Record<CollectionRefusal, string>,
 } as const
@@ -296,7 +296,7 @@ const COLLECTION = {
 const SERVICES = {
   title: HOUSEHOLD_PAGE.services,
   edit: 'Mudar os serviços',
-  lead: 'Os streamings que a Casa tem. “Só o que temos” deixa só os filmes que um deles tem.',
+  lead: 'Os streamings que a Casa tem. “Só o que temos” deixa só os títulos que um deles tem.',
   common: 'Os mais comuns',
   search: 'Outro serviço',
   searchHint: 'busque pelo nome',
@@ -374,7 +374,7 @@ function AddForm({ household }: { household: string }) {
     >
       {(busy) => (
         <>
-          <TargetField name="filme" label={COLLECTION.film} scope="films" />
+          <TargetField name="filme" label={COLLECTION.film} scope="titles" />
           {/* The format and the button on one row (#1461): they wrap
               only where the row is too narrow for both. */}
           <div className="flex flex-wrap items-end justify-between gap-2.5">
@@ -771,7 +771,7 @@ function HouseholdListAddForm({
           <TargetField
             name="filme"
             label={t.film}
-            scope="films"
+            scope="titles"
             describe={describe}
             onPick={(target) => setPicked(target !== null)}
           />
@@ -2232,7 +2232,7 @@ function TvPairingForm({
           <HouseholdPicker households={households} />
           <p className="text-body-m text-fg-2">
             Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
-            sugestões de cada pessoa da Casa e registrar filmes e notas em nome
+            sugestões de cada pessoa da Casa e registrar títulos e notas em nome
             dela. Dá para desconectar nos Ajustes técnicos da Casa.
           </p>
           <Button type="submit" disabled={busy}>

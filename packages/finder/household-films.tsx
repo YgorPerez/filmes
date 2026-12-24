@@ -19,14 +19,14 @@ type Part = 'colecao' | 'lista'
 
 const WORDS = {
   colecao: {
-    empty: 'A Casa ainda não tem filmes em disco ou em arquivo.',
+    empty: 'A Casa ainda não tem títulos em disco ou em arquivo.',
     remove: (title: string) => `Tirar ${title} da Coleção`,
-    search: 'Filme para a Coleção',
+    search: 'Título para a Coleção',
   },
   lista: {
-    empty: 'Nenhum filme em Queremos ver ainda.',
+    empty: 'Nenhum título em Queremos ver ainda.',
     remove: (title: string) => `Tirar ${title} de Queremos ver`,
-    search: 'Filme para Queremos ver',
+    search: 'Título para Queremos ver',
   },
 } as const
 

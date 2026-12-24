@@ -217,7 +217,7 @@ class DownloadTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(path, player.url)
         assertTrue(content.allViews.filterIsInstance<android.widget.TextView>()
-            .any { it.visibility == android.view.View.VISIBLE && it.text == "Não foi possível reproduzir o filme baixado." })
+            .any { it.visibility == android.view.View.VISIBLE && it.text == "Não foi possível reproduzir o título baixado." })
     }
 
     @Test fun onlyCompleteFilmsSurviveRestartForTheirProfile() {

@@ -1,3 +1,4 @@
+import type { FoundTitle } from '#/platform/people'
 import { Input } from './shadcn/input'
 import { Checkbox } from './shadcn/checkbox'
 import { SessionButton } from './session-button'
@@ -8,7 +9,6 @@ import {
   pairwiseAnswerSubmit,
 } from '#/content/session-link'
 import type {
-  FilmMatch,
   SeenCheckFilm,
   SeenCheckSaga,
   SeenCheckPerson,
@@ -38,7 +38,7 @@ import {
   filmItem,
   foundTitle,
   type SearchAnswer as NominateResultsSearchAnswer,
-  searchFilms,
+  searchTitles,
   type SearchAnswer as SessionNominateSearchAnswer,
 } from './film-search'
 import { Alert, Notice } from './ds/notice'
@@ -149,10 +149,10 @@ function NominateButton({
   wontEnter,
   onNominate,
 }: {
-  film: FilmMatch
+  film: FoundTitle
   busy: string | null
   wontEnter: boolean
-  onNominate: (film: FilmMatch) => void
+  onNominate: (film: FoundTitle) => void
 }) {
   return (
     <SessionButton
@@ -186,7 +186,7 @@ function YoursButton() {
 /** The films that would enter first, the refused after, each part in
  * the search's order (#1238): the first row is one she can tap. */
 const enteringFirst = (
-  films: readonly FilmMatch[],
+  films: readonly FoundTitle[],
   refusals: NominateRefusals,
 ) => [
   ...films.filter((f) => refusals[f.id] === undefined),
@@ -203,7 +203,7 @@ function NominateResults({
 }: {
   answer: NominateResultsSearchAnswer
   refusals: NominateRefusals
-  action: (film: FilmMatch, refused: boolean) => ReactNode
+  action: (film: FoundTitle, refused: boolean) => ReactNode
 }) {
   const films = 'found' in answer ? answer.found.films : []
   const covers = useSearchCovers(films.map((f) => f.id))
@@ -339,7 +339,7 @@ function LiveNominate({
   })
   useEffect(() => adopt(), [])
 
-  const nominate = async (film: FilmMatch) => {
+  const nominate = async (film: FoundTitle) => {
     const form = new FormData()
     form.append('sessao', link.session)
     form.append('chave', link.token)
@@ -388,7 +388,7 @@ function LiveNominationResults({
   searching: boolean
   refusals: NominateRefusals
   busy: string | null
-  nominate: (film: FilmMatch) => void
+  nominate: (film: FoundTitle) => void
 }) {
   return (
     <div aria-live="polite" className="flex flex-col gap-2">
@@ -1137,7 +1137,7 @@ export function NominateSheet({
   onClose,
   onDone,
   send = postNominate,
-  search = searchFilms,
+  search = searchTitles,
   check,
 }: NominateSheetProps) {
   const field = useRef<HTMLInputElement | null>(null)
@@ -1149,7 +1149,7 @@ export function NominateSheet({
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
 
-  const nominate = async (film: FilmMatch) => {
+  const nominate = async (film: FoundTitle) => {
     const form = new FormData()
     form.append('sessao', session)
     form.append('filme', film.id)

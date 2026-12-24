@@ -80,7 +80,7 @@ export { capitalized }
 export const PUBLIC_STATS = {
   back: (name: string) => name,
   /** Nothing she may show. */
-  empty: (name: string) => `${name} ainda não tem nenhum filme visto.`,
+  empty: (name: string) => `${name} ainda não tem nenhum título visto.`,
   /** The Perfil's way to them. */
   link: 'Estatísticas',
 } as const
@@ -118,7 +118,7 @@ const year = (y: number | null) => (y === null ? '' : ` (${y})`)
 
 export const WANTED_COPY = {
   title: 'Queremos ver',
-  lead: 'Os filmes que a Casa quer ver. Qualquer um da Casa põe e tira. Nas Sessões da Casa, eles sobem na lista.',
+  lead: 'Os títulos que a Casa quer ver. Qualquer um da Casa põe e tira. Nas Sessões da Casa, eles sobem na lista.',
   edit: 'Pôr ou tirar da lista',
   year,
   added: (name: string, on: string) => `${name} pôs em ${on}`,
@@ -126,15 +126,15 @@ export const WANTED_COPY = {
   removeLabel: (title: string) => `Tirar ${title} da lista`,
   removing: 'Salvando…',
   /** The search's field: the Casa's page has two (#924). */
-  film: 'Filme para Queremos ver',
-  addForm: 'Pôr um filme em Queremos ver',
+  film: 'Título para Queremos ver',
+  addForm: 'Pôr um título em Queremos ver',
   add: 'Pôr na lista',
   adding: 'Salvando…',
   failedList: 'Não deu para abrir a lista agora. Tente de novo daqui a pouco.',
   notices: {
-    posto: 'Filme posto na lista.',
-    tirado: 'Filme tirado da lista.',
-    filme: 'Escolha um filme da busca.',
+    posto: 'Título posto na lista.',
+    tirado: 'Título tirado da lista.',
+    filme: 'Escolha um título da busca.',
     falha: 'Não deu para mudar a lista agora. Tente de novo daqui a pouco.',
   } satisfies Record<HouseholdListNotice, string>,
   /** Beside a film of the search members saw (#1104): everyone, or the
@@ -186,7 +186,7 @@ export const InReplyForm = createContext(false)
 
 export const DJ_PANEL = {
   title: 'Painel',
-  lead: 'Empurra a ordem, nunca tira um filme.',
+  lead: 'Empurra a ordem, nunca tira um título.',
   /** The button by the Clima chips that opens the Painel (#933). */
   adjust: 'Ajustar o Painel',
   /** The mark under the default step. */

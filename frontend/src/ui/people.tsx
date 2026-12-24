@@ -2316,7 +2316,7 @@ function AddSeen({ slug }: { slug: string }) {
   return (
     <FoldRow summary={seen.add} open={refused !== null || undefined}>
       <ActionForm slug={slug} action="visto" label={seen.add} problem={refused}>
-        <TargetField name="filme" label={PERSON.film} scope="films" />
+        <TargetField name="filme" label={PERSON.film} scope="titles" />
         <StarScale
           name="nota"
           formValue={(n) => `${n}/10`}

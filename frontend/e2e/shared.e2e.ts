@@ -58,7 +58,7 @@ async function expectGroupRestored(
       page.getByRole('button', { name, exact: true }),
     ).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('status')).toHaveText(
-    `${chooser} escolhe, e o filme começa de onde parou.`,
+    `${chooser} escolhe, e o título começa de onde parou.`,
   )
   await snap(page, test.info(), `grupo-${chooser}`)
   // Quem escolhe takes the chosen look: the submit is the one velvet (#2731).
@@ -71,7 +71,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   ).toBeFocused()
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   const status = page.getByRole('status')
-  await expect(status).toHaveText('Comece por quem escolhe o filme.')
+  await expect(status).toHaveText('Comece por quem escolhe o título.')
   // The first one tapped chooses; taking them out passes it to the next.
   const iara = page.getByRole('button', { name: 'Iara', exact: true })
   await iara.click()
@@ -80,13 +80,13 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   )
   await page.getByRole('button', { name: 'Bruno', exact: true }).click()
   await expect(status).toHaveText(
-    'Iara escolhe, e o filme começa de onde parou.',
+    'Iara escolhe, e o título começa de onde parou.',
   )
   await iara.click()
   await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
   await iara.click()
   await expect(status).toHaveText(
-    'Bruno escolhe, e o filme começa de onde parou.',
+    'Bruno escolhe, e o título começa de onde parou.',
   )
   await snap(page, info, 'picker-group')
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
@@ -586,9 +586,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await reactHydrated(search)
   await expect(search).toHaveValue('zzzzzz')
   await search.press('Enter')
-  await expect(
-    page.getByText('Nenhum filme ou série encontrado.'),
-  ).toBeVisible()
+  await expect(page.getByText('Nenhum título encontrado.')).toBeVisible()
   await snap(page, info, 'no-results')
   await exploreBeforeHydration(page, results)
   await page.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
@@ -624,9 +622,7 @@ async function exploreBeforeHydration(page: Page, results: string) {
     await expect(drama).toBeVisible()
     await tab.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
     await expect(tab).not.toHaveURL(page.url())
-    await expect(
-      tab.getByText('Nenhum filme ou série encontrado.'),
-    ).toBeVisible()
+    await expect(tab.getByText('Nenhum título encontrado.')).toBeVisible()
     await expect(drama).toHaveCount(0)
 
     await tab.goto(results, { waitUntil: 'commit' })

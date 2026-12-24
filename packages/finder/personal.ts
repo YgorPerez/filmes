@@ -2,6 +2,7 @@
 // through, and do what they offer (#2155), and the words they say. What `/api/pessoal/*` answers are the site's own
 // view models (`social-views.ts`). The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
+import type { KindFields } from './kind-choices.ts'
 import { editQueue, type Edit, type Answer } from './edits.ts'
 import { shortDate } from './dates.ts'
 import {
@@ -312,12 +313,14 @@ export function personalClient(request: Request, origin = '') {
       before?: string | null,
       of?: string | null,
       asFollower = false,
+      kinds?: KindFields,
     ) {
       return shaped<HistoryView>(
         await read('historico', {
           antes: before,
           de: of,
           como: asFollower && 'seguidor',
+          ...kinds,
         }),
         'history',
         (page) => isPage(page) && typeof page.total === 'number',
@@ -359,7 +362,13 @@ export function personalClient(request: Request, origin = '') {
     statsPages: statsReads((asked) => read('estatisticas', asked)),
     async listFilms(this: void, query: string) {
       const result = (await read('lista-filmes', { q: query })) as {
-        films: { id: string; title: string; year: number | null }[]
+        films: {
+          id: string
+          title: string
+          year: number | null
+          kind: 'film' | 'show'
+          anime?: true
+        }[]
       }
       if (!Array.isArray(result.films)) throw new Error('Invalid films')
       return result.films

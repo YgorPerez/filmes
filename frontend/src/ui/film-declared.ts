@@ -12,13 +12,8 @@ import { ownSourceText } from './account-labels'
 /** A film or a Série de TV. */
 export type Kind = 'film' | 'show'
 
-type ByKind = { readonly film: string; readonly show: string }
-
 export const FILM_ACTIONS = {
-  title: {
-    film: 'O que fazer com este filme',
-    show: 'O que fazer com esta série',
-  } satisfies ByKind,
+  title: 'O que fazer com este título',
   /** The scale's name (#990). */
   yourRating: 'Sua nota',
   /** Her Nota now and its day, the scale's name over the cells that
@@ -41,22 +36,13 @@ export const FILM_ACTIONS = {
   } satisfies Record<StatementSide, string>,
   edit: 'Editar',
   /** After a Nota from 1 to 3 (#1542). */
-  vetoAsk: {
-    film: 'Nunca mais quer ver este filme?',
-    show: 'Nunca mais quer ver esta série?',
-  } satisfies ByKind,
+  vetoAsk: 'Nunca mais quer ver este título?',
   veto: 'Nunca mais',
   vetoText: 'Por quê? (opcional)',
   /** Under the reason (#990): an empty one is still a Veto. */
-  vetoHint: {
-    film: 'Sem motivo, fica “nunca mais”. O filme sai das suas Sessões.',
-    show: 'Sem motivo, fica “nunca mais”. A série sai das suas Sessões.',
-  } satisfies ByKind,
+  vetoHint: 'Sem motivo, fica “nunca mais”. O título sai das suas Sessões.',
   unveto: (text: string) => `Tirar o Veto “${text}”`,
-  statement: {
-    film: 'O que você acha deste filme?',
-    show: 'O que você acha desta série?',
-  } satisfies ByKind,
+  statement: 'O que você acha deste título?',
   statementHint:
     'fica no seu gosto; a favor ou contra pesa nas próximas Sessões',
   side: 'Isso conta',
@@ -73,7 +59,7 @@ export const FILM_ACTIONS = {
   newTab: '(abre em outra aba)',
   notices: {
     nota: 'Nota salva.',
-    vetado: 'Veto gravado: o filme não aparece mais nas suas Sessões.',
+    vetado: 'Veto gravado: o título não aparece mais nas suas Sessões.',
     'veto-removido': 'Veto tirado.',
     declarado: 'Gravado no seu gosto.',
     vez: 'Salvo no seu Diário.',
@@ -88,10 +74,6 @@ export const FILM_ACTIONS = {
   /** A Já visto an import or a Sessão gave (#2029): where it came from, in her words ("seu Trakt", "Sessão de 20 nov"). */
   seenElsewhere: (sources: readonly string[]) =>
     `Você viu por ${listed(sources)}: isso não sai por aqui.`,
-  /** What a show's page says in place of the film's. */
-  showNotices: {
-    vetado: 'Veto gravado: a série não aparece mais nas suas Sessões.',
-  } satisfies Partial<Record<FilmNotice, string>>,
   refusals: FILM_REFUSALS,
 } as const
 
@@ -107,8 +89,7 @@ export const FILM_PAGE = {
   tmdbCollection: (name: string) => `Da coleção ${name}`,
   distinctions: 'Prêmios e listas',
   critics: 'Crítica',
-  you: 'Você e este filme',
-  youShow: 'Você e esta série',
+  you: 'Você e este título',
   /** A show's span (#529): "2015–2022", "2015–" while it runs. */
   years: (from: number, to: number | null) => `${from}–${to ?? ''}`,
   seasons: (n: number) => plural(n, 'temporada', 'temporadas'),
@@ -145,7 +126,7 @@ export const FILM_PAGE = {
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {
-    title: 'Não achamos este filme',
+    title: 'Não achamos este título',
     lead: 'Ele não está no Catálogo, ou o endereço veio cortado.',
     home: 'Ir para o início',
   },

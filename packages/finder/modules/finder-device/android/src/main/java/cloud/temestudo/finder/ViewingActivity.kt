@@ -510,7 +510,7 @@ open class ViewingActivity : Activity() {
             override fun onPlayerError(error: PlaybackException) {
                 if (titleView !== view) return
                 tellDownload(error)
-                loading.message("Não foi possível reproduzir o filme baixado.")
+                loading.message("Não foi possível reproduzir o título baixado.")
                 showTransport()
             }
 
@@ -694,7 +694,7 @@ open class ViewingActivity : Activity() {
         }
         if (offline) return playDownload(session.getString("person"), session.getString("film"))
         if (session.has("film")) play(session.getString("film"))
-        else loading.message(if (sent == null) "Escolha o filme no celular conectado a esta TV." else "Abrindo o título do celular…")
+        else loading.message(if (sent == null) "Escolha o título no celular conectado a esta TV." else "Abrindo o título do celular…")
         val host = host ?: return
         remotes = host.remotes
         host.attach(controlled)

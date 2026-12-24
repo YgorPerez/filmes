@@ -1516,7 +1516,7 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
   await seek(54)
   expect(reports).toHaveLength(0)
   await seek(55)
-  const prompt = page.getByRole('group', { name: 'Sua nota para o filme' })
+  const prompt = page.getByRole('group', { name: 'Sua nota para o título' })
   await expect(prompt).toBeVisible()
   await snap(page, info, 'rating', prompt)
   await seek(10)
@@ -1569,7 +1569,7 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
   })
   await page.getByRole('button', { name: 'Pular nota' }).click()
   await expect(
-    page.getByRole('group', { name: 'Sua nota para o filme' }),
+    page.getByRole('group', { name: 'Sua nota para o título' }),
   ).toHaveCount(0)
   const { seen } = await engineRun((engine) => engine.run(personView('bruno')))
   expect(

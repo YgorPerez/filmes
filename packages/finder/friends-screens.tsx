@@ -225,7 +225,7 @@ type Tab = 'feed' | 'writeups'
 const EMPTY: Record<Tab, string> = {
   feed: 'Seu Feed está vazio. Use Adicionar para achar alguém e seguir: o que quem você segue viu e as Listas públicas dela aparecem aqui.',
   writeups:
-    'Nenhuma Resenha pública ainda. Quando alguém com Perfil público escreve o que achou de um filme, aparece aqui.',
+    'Nenhuma Resenha pública ainda. Quando alguém com Perfil público escreve o que achou de um título, aparece aqui.',
 }
 
 function TabList<T>({

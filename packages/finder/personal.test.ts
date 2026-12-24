@@ -62,7 +62,7 @@ await test('a Perfil says since when, its numbers and the follow button (#2155, 
       counts.followers(1),
       counts.following(0),
     ],
-    ['1 filme', '1.234 filmes', '2 Listas', '1 seguidor', '0 seguindo'],
+    ['1 título', '1.234 títulos', '2 Listas', '1 seguidor', '0 seguindo'],
   )
   // The latest of the Diário say the year only when it is another one.
   assert.equal(latestDay('2026-11-18', '2026-11-20'), '18 nov')
@@ -160,10 +160,10 @@ const list: ListJsonView = {
 }
 
 await test('a Lista line says what the site says, and one opens at its owner (#2110, #2155)', async () => {
-  assert.equal(listDetails(list), '1 filme, numerada, privada')
+  assert.equal(listDetails(list), '1 título, numerada, privada')
   assert.equal(
     listDetails({ ...list, ranked: false, visibility: 'public', items: [] }),
-    '0 filmes',
+    '0 títulos',
   )
   const asked: unknown[] = []
   const answers: unknown[] = [
@@ -280,10 +280,10 @@ await test('a Feed item opens with what the site says of it, and names what a Cu
     watch: { ...feedWatch, day: null, source: { kind: 'letterboxd' } },
   }
   assert.equal(feedDetails(imported), 'sem dia, pelo Letterboxd')
-  assert.equal(feedHeadline(block), 'Ana viu 12 filmes')
+  assert.equal(feedHeadline(block), 'Ana viu 12 títulos')
   assert.equal(feedTarget(block), 'watches:ana.import-letterboxd-2026-11-20')
   assert.equal(feedHeadline(changed), 'Ana mudou uma Lista')
-  assert.equal(feedDetails(changed), '1 filme · numerada')
+  assert.equal(feedDetails(changed), '1 título · numerada')
   assert.equal(feedTarget(changed), 'list:a1b2c3d4e5')
   assert.equal(countsText(changed.counts), '2 Curtidas · 1 comentário')
   assert.equal(countsText(undefined), '')

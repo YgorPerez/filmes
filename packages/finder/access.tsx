@@ -518,7 +518,7 @@ export function Viewers({
             profile.name +
             childDescription(profile) +
             (profile.locked ? ', protegido por PIN' : '') +
-            (chooser ? ', escolhe o filme' : '')
+            (chooser ? ', escolhe o título' : '')
           }
           preferred={preferred}
           onPress={

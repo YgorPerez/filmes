@@ -339,7 +339,7 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   await expect(
     page.getByRole('heading', { level: 1, name: 'Para você' }),
   ).toBeVisible()
-  const grid = page.getByRole('list', { name: 'Filmes de Para você' })
+  const grid = page.getByRole('list', { name: 'Títulos de Para você' })
   await expect(grid.getByRole('link').first()).toHaveAttribute(
     'href',
     /^\/filme\/tt\d+$/u,

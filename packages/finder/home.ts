@@ -84,7 +84,7 @@ export function orderedShelves<S extends { slug?: string }>(
 
 export const START_TASTE = {
   title: 'Para começar',
-  text: 'Abra um filme que já viu e dê uma nota para ajudar o Finder a conhecer seu gosto.',
+  text: 'Abra um título que já viu e dê uma nota para ajudar o Finder a conhecer seu gosto.',
   dismiss: 'Agora não',
 }
 

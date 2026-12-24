@@ -430,7 +430,7 @@ describe('evidence-line', () => {
       )
       expect(
         titles(
-          '3 pessoas de gosto parecido deram 9,6 de 10 em média a este filme',
+          '3 pessoas de gosto parecido deram 9,6 de 10 em média a este título',
         ),
       ).toEqual([])
     })

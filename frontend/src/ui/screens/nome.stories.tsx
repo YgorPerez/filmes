@@ -113,3 +113,23 @@ export const Posters: Story = {
     await expect(new Set(asked()).size).toBe(asked().length)
   },
 }
+
+/** Filmes, Séries and Anime take Explorar's three taps (#3189). */
+export const Kinds: Story = {
+  args: { page: LONG_NAME_PAGE, covers: {} },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const tap = async (name: RegExp) =>
+      userEvent.click(canvas.getByRole('link', { name }))
+    await tap(/^Anime/)
+    await canvas.findByText('2 títulos')
+    await expect(titles(canvasElement)).toEqual([
+      'Verão de 2024',
+      'Verão de 2023',
+    ])
+    await tap(/^Anime/)
+    await canvas.findByText('58 títulos')
+    await tap(/^Séries/)
+    await canvas.findByText('8 títulos')
+  },
+}

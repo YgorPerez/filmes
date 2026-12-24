@@ -19,13 +19,11 @@ import { FilmWatchForm } from './film-watch'
 export function FilmActionStatus({
   notice,
   refusal,
-  kind = 'film',
   action,
   undoUntil,
 }: {
   notice?: FilmNotice
   refusal?: FilmRefusal
-  kind?: Kind
   /** Where Não vi's "Desfazer" posts (#2029); without it, no Desfazer. */
   action?: string
   /** When the server's hold of the Não vi runs out (epoch ms). */
@@ -42,19 +40,13 @@ export function FilmActionStatus({
       </p>
     )
   if (!notice) return null
-  const shown =
-    (kind === 'show' &&
-      (FILM_ACTIONS.showNotices as Partial<Record<FilmNotice, string>>)[
-        notice
-      ]) ||
-    FILM_ACTIONS.notices[notice]
   return (
     <div
       role="status"
       className="flex items-start gap-2 rounded-md bg-sunken px-3.5 py-3 text-body-m text-fg"
     >
       <Icon name="check" size={20} className="mt-0.5 shrink-0 text-ok" />
-      <span className="flex-1">{shown}</span>
+      <span className="flex-1">{FILM_ACTIONS.notices[notice]}</span>
       {notice === 'nao-vi' && action && (
         <UnseeUndo action={action} until={undoUntil} />
       )}
@@ -216,7 +208,7 @@ export function FilmActions({
   const menu = hasMenu(page, address)
   return (
     <section
-      aria-label={FILM_ACTIONS.title[kind]}
+      aria-label={FILM_ACTIONS.title}
       {...editScope(page)}
       className="flex flex-col gap-group"
     >
@@ -261,7 +253,7 @@ export function RatedWhy({
   /** After a Nota, "Quer dizer por quê?" opens (#1542). */
   notice?: FilmNotice
 }) {
-  const { viewer, kind } = page
+  const { viewer } = page
   const { rating } = viewer
   if (!rating) return null
   return (
@@ -269,7 +261,6 @@ export function RatedWhy({
     <div {...editScope(page)} className="flex max-w-120 flex-col gap-group">
       <FilmWhy
         action={filmActionPath(page.id)}
-        kind={kind}
         viewer={viewer}
         rating={rating.value}
         notice={notice}

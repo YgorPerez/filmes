@@ -63,7 +63,7 @@ test('the app reads the title page the web builds, with her explained Nota previ
       'Nota prevista para você: 3,5 de 5 estrelas, com 42% de confiança, pela nota de 5 pessoas de gosto parecido',
   })
   expect(breakdownLines(page.you!.breakdown!)[0]).toBe(
-    '5 de 6 pessoas de gosto parecido deram nota a este filme.',
+    '5 de 6 pessoas de gosto parecido deram nota a este título.',
   )
 })
 

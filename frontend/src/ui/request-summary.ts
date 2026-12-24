@@ -847,7 +847,7 @@ export const FEEDBACK = {
     film: TELL.film,
     /** Brings the posters back over the film chosen (#2958). */
     change: TELL.change,
-    other: TELL.other(false),
+    other: TELL.other,
     /** The films that left the shelf in a redo (#272), under one folded
      * line (#1036, #1452). */
     earlierFolded: TELL.earlier,
@@ -892,7 +892,7 @@ export const FEEDBACK = {
   /** A Sessão of séries (#523): what the Contar says of a show and its
    * episodes where it says film. */
   show: {
-    other: TELL.other(true),
+    other: TELL.other,
     episode: (alone: boolean) =>
       alone ? 'Até qual episódio você viu?' : 'Até qual episódio vocês viram?',
     episodeLead: (alone: boolean) =>
