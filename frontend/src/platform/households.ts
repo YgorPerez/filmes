@@ -1441,8 +1441,8 @@ const technicalState = ({
 }: TechnicalReads): TechnicalState => ({
   access: access.opened && access.status !== null,
   devices: tvs?.length ?? null,
-  // The app names one: the first of the Casa's order.
   debrid: debrid[0]?.service ?? null,
+  debridKeys: debrid.map(({ service, plays }) => ({ service, plays })),
   deepl: deepl !== null,
   openSubtitles: openSubtitles !== null,
 })

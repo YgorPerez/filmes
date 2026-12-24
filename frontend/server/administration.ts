@@ -40,7 +40,9 @@ import type {
   AccessStatus,
   AccountPage,
   AdminPage,
+  DebridAccount,
   DeviceStatuses,
+  ServiceStatus,
   ServiceStatuses,
 } from '@filmes/finder/administration'
 import { householdTechnicalPath } from '@filmes/finder/household-page'
@@ -196,6 +198,13 @@ const succeeded = <A>(outcome: Outcome<A>): A | undefined =>
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
+/** The debrid services a change names: the whole order, or the one it is
+ * about. */
+function debridServices(action: string, service: unknown, order: unknown) {
+  if (action === 'debrid-ordem') return strings(order) ? order : []
+  return typeof service === 'string' ? [service] : []
+}
+
 function householdChange(
   data: ReturnType<typeof householdsFromEngine>,
   household: string,
@@ -214,7 +223,7 @@ function householdChange(
     name: text(name),
     person: text(person),
     services: strings(services) ? services : [],
-    debridService: typeof service === 'string' ? [service] : [],
+    debridService: debridServices(action, service, services),
     key: text(key),
     username: text(username),
     password: text(password),
@@ -304,6 +313,7 @@ async function adminPage(
   const options = serviceOptions(h, services)
   const { offered, unlisted } = serviceGroups(options)
   const current = new Set(h.members)
+  const keys = succeeded(debrid) ?? []
   return {
     name: h.name,
     members: members(h, people.output).map(label),
@@ -320,7 +330,8 @@ async function adminPage(
       id,
       name: name ?? 'Serviço ' + id,
     })),
-    service: succeeded(debrid)?.[0]?.service,
+    service: keys[0]?.service,
+    debridKeys: keys,
     deepl: deepl !== null,
     openSubtitles: Boolean(succeeded(openSubtitles)?.username),
     ...(access.opened && { access: deviceAccess(access.status) }),
@@ -761,13 +772,29 @@ async function execute(
 
 type Approved = NonNullable<Administration['approved']>
 
+/** A debrid key's status without whose account it is. */
+const withoutAccount = (
+  status: ServiceStatus<DebridAccount>,
+): NonNullable<DeviceStatuses['debrid']> =>
+  status.state === 'active'
+    ? {
+        state: 'active',
+        detail: {
+          service: status.detail.service,
+          premiumUntil: status.detail.premiumUntil,
+        },
+      }
+    : status
+
 function deviceStatuses({
   opensubtitles,
   debrid: keys,
   deepl,
 }: ServiceStatuses): DeviceStatuses {
-  // An app of before several keys shows the first (#3447).
-  const debrid = keys?.[0]?.status
+  const debridKeys = keys?.map(({ service, status }) => ({
+    service,
+    status: withoutAccount(status),
+  }))
   return {
     deepl,
     opensubtitles:
@@ -781,16 +808,9 @@ function deviceStatuses({
             },
           }
         : opensubtitles,
-    debrid:
-      debrid?.state === 'active'
-        ? {
-            state: 'active',
-            detail: {
-              service: debrid.detail.service,
-              premiumUntil: debrid.detail.premiumUntil,
-            },
-          }
-        : debrid,
+    // An app of before several keys shows the first (#3447).
+    debrid: debridKeys?.[0]?.status,
+    debridKeys,
   }
 }
 

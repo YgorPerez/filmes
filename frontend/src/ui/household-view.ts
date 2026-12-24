@@ -7,6 +7,7 @@ import {
   type ServiceStatuses,
 } from '@filmes/finder/administration'
 import {
+  debridSaved,
   namedDevices,
   serviceTitle as namedService,
   TECHNICAL_SERVICES,
@@ -45,23 +46,10 @@ export function savedLine(
   )
 }
 
-export type DebridKey = HouseholdPage['debrid'][number]
-
-/** "TorBox configurado em 12 nov 2026", of one of the Casa's keys. */
-export const debridSaved = ({ service, configuredOn }: DebridKey) =>
-  page.debridConfigured(names[service], shortDate(configuredOn))
-
 function debridLine(keys: HouseholdPage['debrid']) {
   const [first] = keys
   if (!first) return null
   return keys.length === 1 ? debridSaved(first) : page.debridCount(keys.length)
-}
-
-/** The debrid services saved that the Finder does not play through yet, when
- * no other one plays. */
-export function waitingLine({ debrid }: HouseholdPage) {
-  if (debrid.length === 0 || debrid.some(({ plays }) => plays)) return undefined
-  return page.debridWaiting(debrid.map(({ service }) => names[service]))
 }
 
 /** The debrid services that refuse the Casa's key now. */
@@ -104,9 +92,10 @@ export const serviceTitle = (
   { debrid }: HouseholdPage,
   service: TechnicalService,
 ) =>
-  service === 'debrid' && debrid.length > 0
-    ? HOUSEHOLDS.members(debrid.map((key) => names[key.service]))
-    : namedService(service)
+  namedService(
+    service,
+    debrid.map((key) => key.service),
+  )
 
 export type Device = NonNullable<HouseholdPage['tvs']>[number]
 

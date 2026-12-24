@@ -78,6 +78,8 @@ export const HOUSEHOLDS = {
     debridSaving: 'Salvando…',
     debridRemove: 'Remover chave',
     debridRemoving: 'Removendo…',
+    debridUp: 'Subir',
+    debridDown: 'Descer',
     debridConfigured: (service: string, date: string) =>
       `${service} configurado em ${date}`,
     /** The Casa's keys, one per debrid service (#3447). */
@@ -250,11 +252,29 @@ export type ServiceStatuses = {
   }[]
 }
 
+/** A debrid key of the Casa, as its screens show it: never the key. */
+export type DebridKey = {
+  service: DebridService
+  /** `YYYY-MM-DD`. */
+  configuredOn: string
+  /** Whether the Finder plays through this service yet. */
+  plays: boolean
+}
+
+/** What a paired screen shows of a service. */
+type DeviceStatus<Service extends keyof ServiceDetails> = ServiceStatus<
+  Omit<ServiceDetails[Service], 'username' | 'account'>
+>
+
 /** A paired screen needs quotas and expiry, never the service login. */
 export type DeviceStatuses = {
-  [Service in keyof ServiceDetails]?: ServiceStatus<
-    Omit<ServiceDetails[Service], 'username' | 'account'>
-  >
+  /** Of the debrid, the first key, for an app of before `debridKeys`. */
+  [Service in keyof ServiceDetails]?: DeviceStatus<Service>
+} & {
+  debridKeys?: readonly {
+    service: DebridService
+    status: DeviceStatus<'debrid'>
+  }[]
 }
 
 /** The copy a status shares across services. */
@@ -305,7 +325,11 @@ export type AdminPage = {
    * open. */
   collection: OwnedFilm[] | null
   wanted: WantedFilm[] | null
+  /** The first of its debrid services, for an app of before `debridKeys`. */
   service?: string
+  /** Its debrid services, in its order (#3449); absent from an older
+   * server. */
+  debridKeys?: readonly DebridKey[]
   /** The Casa has a DeepL key (#1944); the key never comes back. */
   deepl?: boolean
   openSubtitles: boolean
