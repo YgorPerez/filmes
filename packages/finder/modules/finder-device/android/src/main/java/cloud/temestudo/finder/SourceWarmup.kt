@@ -9,15 +9,20 @@ import org.json.JSONObject
  * The search for sources before the tap on Assistir (#2803): the resolver's list for the title on screen,
  * then the torrents the play would try first, connected and waiting in the engine. The play starts from
  * them; leaving the page before the list comes stops the search too ([stop], #2709). It asks Real-Debrid for no file, and a refusal of the resolver ends it in silence: the play says why.
+ * Off Wi-Fi and cable only the list is asked for, and no torrent connects (#3244): the server keeps what the
+ * addons answered, and a play tapped meanwhile joins that search.
  */
 internal class SourceWarmup(
     private val engine: TorrentEngine, private val store: FinderStore, private val worker: Executor,
-    private val context: () -> JSONObject, private val stop: () -> Unit = {}, private val ask: (JSONObject) -> JSONObject?,
+    private val context: () -> JSONObject, private val onWifi: () -> Boolean, private val stop: () -> Unit = {}, private val ask: (JSONObject) -> JSONObject?,
 ) {
     private var current: RaceCancel? = null
+    /** What the page on screen shows, until its play starts, and whether it was prepared on Wi-Fi. */
+    private var page: Pair<JSONObject, Boolean>? = null
 
     /** Gets ready for the play [viewing] would start, in the shape the app opens the player with. */
-    fun prepare(viewing: JSONObject) {
+    @Synchronized fun prepare(viewing: JSONObject) {
+        page = viewing to onWifi()
         val previous = current
         val cancel = next()
         worker.execute {
@@ -26,14 +31,21 @@ internal class SourceWarmup(
         }
     }
 
+    /** The network moved with the page open: from then on the new one's rule holds. */
+    @Synchronized fun networkChanged() {
+        val (viewing, wifi) = page ?: return
+        if (wifi != onWifi()) prepare(viewing)
+    }
+
     /** The play started: what is on its way goes on, and nothing else begins. */
-    fun handOver() {
+    @Synchronized fun handOver() {
+        page = null
         next()
     }
 
     /** Nobody is about to play it any more. */
     fun leave() {
-        val left = synchronized(this) { current.also { current = null } } ?: return
+        val left = synchronized(this) { page = null; current.also { current = null } } ?: return
         left.cancel()
         worker.execute { engine.dropWaiting(keepPlayed = true) }
     }
@@ -42,20 +54,22 @@ internal class SourceWarmup(
 
     private fun connect(viewing: JSONObject, cancel: RaceCancel) {
         fun wanted() = !cancel.cancelled && synchronized(this) { current === cancel }
+        fun connects() = wanted() && onWifi()
+        if (wanted() && !onWifi()) engine.dropWaiting(keepPlayed = false)
         val chooser = viewing.optString("chooser", viewing.getJSONArray("attendees").getString(0))
         val language = PlaybackLanguage(viewing.optJSONObject("playbackProfile"))
         cancel.onCancel(stop)
         val list = ask(body(viewing, chooser, language)) ?: return
         language.learn(list.optJSONArray("originalAudio"), list.optJSONArray("sourceDetails"))
         val torrents = torrents(viewing, chooser, language, list)
-        if (!wanted()) return
+        if (!connects()) return
         engine.dropWaiting(keepPlayed = true, keep = torrents.map { it.getString("infoHash").lowercase() }.toSet())
         // The best that somebody shares have both ends read, where a player starts.
         val ready = AtomicInteger()
         for (torrent in torrents) worker.execute {
-            if (!wanted()) return@execute
+            if (!connects()) return@execute
             val url = engine.warm(torrent) { cancel.onCancel(it::cancel) } ?: return@execute
-            if (wanted() && ready.incrementAndGet() <= READ)
+            if (connects() && ready.incrementAndGet() <= READ)
                 runCatching { engine.bothEnds(url) { cancel.onCancel(it::cancel) } }
         }
     }
