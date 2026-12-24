@@ -1,3 +1,8 @@
+import {
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from '../catalog/title-kind.ts'
 import { Effect, Schema } from 'effect'
 import {
   existingUsers,
@@ -1200,12 +1205,10 @@ const FAVORITES_FOLDER = 'favorites'
 const Stored = Schema.Array(Schema.String)
 
 /** A Favorito as her page shows it. */
-export interface FavoriteJson {
+export interface FavoriteJson extends TitleKindMark {
   readonly film: string
   readonly title: string
   readonly year: number | null
-  /** A film or a series (#3197): which page the title opens. */
-  readonly kind: 'film' | 'show'
 }
 
 /** A row of `filmes` (`id`, `titulo`, `ano`, `kind`) as a Favorito. */
@@ -1213,7 +1216,7 @@ export const favoriteJson = (row: Row): FavoriteJson => ({
   film: String(row.id),
   title: String(row.titulo),
   year: row.ano === null ? null : Number(row.ano),
-  kind: row.kind === 'show' ? 'show' : 'film',
+  ...titleKindOf(row),
 })
 
 /** The ids of a Favoritos file's text; `path` names it in an error. */
@@ -1304,7 +1307,7 @@ export const mergedFavorites = (slug: string, from: string, text: string) =>
   })
 
 /** The columns `favoriteJson` reads. */
-export const FAVORITE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.kind`
+export const FAVORITE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, ${titleKindSql('f')}`
 
 const favoriteOf = (db: Connection, film: string) =>
   Effect.map(

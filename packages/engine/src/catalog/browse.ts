@@ -12,7 +12,7 @@ import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
 import { visibleFilmList } from '../social/lists.ts'
 import { resolvePerson } from '../people/people.ts'
 import { popularTags, readMoods } from '../recommendation/preferences.ts'
-import type { TitleKind } from '../recommendation/candidates.ts'
+import { titleKindOf, titleKindSql, type TitleKindMark } from './title-kind.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import {
@@ -229,7 +229,7 @@ export interface BrowseRequest extends ShelfRequest {
 export const RELEASE_YEARS = ['this', 'last'] as const
 export type ReleaseYear = (typeof RELEASE_YEARS)[number]
 
-export interface BrowseFilm {
+export interface BrowseFilm extends TitleKindMark {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -238,8 +238,6 @@ export interface BrowseFilm {
   readonly votes: number
   /** Its IMDb genres, in Portuguese, in the IMDb's order. */
   readonly genres: ReadonlyArray<string>
-  /** A film or a Série de TV (#2713): which page the title opens. */
-  readonly kind: TitleKind
   /** Under the `predicted` order: her Nota prevista, null with none. */
   readonly predicted?: number | null
   /** Under the `predicted` order, with a Nota prevista: how sure it is,
@@ -541,7 +539,7 @@ const rowsAfter =
     return Effect.gen(function* () {
       const rows = yield* (yield* Sqlite).read((db) =>
         db.all(
-          `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind,
+          `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')},
                     ${key} AS chave
              FROM filmes f
              ${release ? 'LEFT JOIN estreias rel ON rel.filme_id = f.id' : ''}
@@ -570,10 +568,6 @@ type Params = ReadonlyArray<string | number>
 const sortKeyed = (sort: BrowseSort): Exclude<BrowseSort, 'predicted'> =>
   sort === 'predicted' ? 'votes' : sort
 
-/** A row's kind: a Série de TV, else a film (#2713). */
-const titleKind = (row: SqlRow): TitleKind =>
-  text(row, 'kind') === 'show' ? 'show' : 'film'
-
 /** The page's films, with their IMDb genres. */
 const filmsOf = (rows: ReadonlyArray<Row>) =>
   Effect.gen(function* () {
@@ -590,7 +584,7 @@ const filmsOf = (rows: ReadonlyArray<Row>) =>
       rating: numOrNull(row, 'nota_imdb'),
       votes: num(row, 'votos'),
       genres: genres.get(id) ?? [],
-      kind: titleKind(row),
+      ...titleKindOf(row),
       ...(predicted !== undefined && {
         predicted: predicted?.value ?? null,
         confidence: predicted?.confidence ?? null,
@@ -626,7 +620,7 @@ const NOT_RATED =
   'NOT EXISTS (SELECT 1 FROM notas n WHERE n.pessoa = ? AND n.filme_id = f.id)'
 
 /** The columns of a page's films. */
-const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind`
+const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')}`
 
 /** The films of her set that pass the filters and she has not rated, by
  * the safe score of her Nota prevista (#1702), the highest first; a tie

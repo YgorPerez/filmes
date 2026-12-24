@@ -80,6 +80,8 @@ export {
   type ShowMatch,
   type SearchKind,
 } from './catalog/search.ts'
+export { titleWord, type TitleKindFields } from './catalog/title-word.ts'
+export type { TitleKindMark } from './catalog/title-kind.ts'
 export {
   searchFilterItems,
   type FilterItemField,

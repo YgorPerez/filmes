@@ -30,6 +30,7 @@ import {
 } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
+import { ANIME_SQL } from './title-kind.ts'
 import {
   PERSON_PREDICATES,
   moodMembership,
@@ -927,14 +928,6 @@ export const browseServices: Effect.Effect<
  * the Anime, which is some of both, so "Séries without Anime" is a filter. */
 export const FILTER_KINDS = ['film', 'show', 'anime'] as const
 export type FilterKind = (typeof FILTER_KINDS)[number]
-
-/** Anime (#2713): an IMDb Animation in Japanese or whose País do filme is
- * Japan, by their Wikidata items. */
-const JAPANESE = 'Q5287'
-const JAPAN = 'Q17'
-const ANIME_SQL = `(f.id IN (SELECT filme_id FROM generos_imdb WHERE genero = 'Animation')
-  AND (f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = '${JAPANESE}')
-    OR f.id IN (SELECT film_id FROM main_countries WHERE country_id = '${JAPAN}')))`
 
 /** The values of each list filter. */
 export interface ListFilter {
