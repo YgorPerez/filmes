@@ -2,9 +2,12 @@
 // JavaScript that expo-updates downloaded (#2757) and the APK of its channel.
 import * as Updates from 'expo-updates'
 import { useSyncExternalStore } from 'react'
+import { Linking } from 'react-native'
 import { UPDATE_BLOCKED } from './about-words'
 import { network } from './app-device'
+import { isOnline } from './connection'
 import { toast } from './toast'
+import { updateRestarts } from './update-restart'
 
 /** What the native side knows of the APK (`AppUpdates` in Updates.kt). */
 type Apk = {
@@ -104,4 +107,61 @@ export function useAppUpdate() {
     test: native?.test,
     ready: isUpdatePending || !!native?.waiting,
   }
+}
+
+// What the app remembers of its restarts, in the store expo-updates keeps
+// for its own requests: they go to the site with them.
+const APK = 'finder-apk'
+const TRIED = 'finder-tried'
+
+let linked = false
+Linking.addEventListener('url', () => (linked = true))
+/** She left the app: the links until now have been opened. */
+export const linksOpened = () => void (linked = false)
+
+/** The restarts the app does by itself (#3328). */
+export const restarts = updateRestarts({
+  updates: {
+    state() {
+      const context = Updates.latestContext
+      const { isStartupProcedureRunning, isUpdatePending } = context
+      return {
+        looking: isStartupProcedureRunning,
+        // A return to the APK's own JavaScript has a date and no id.
+        waiting: isUpdatePending
+          ? (context.downloadedManifest?.id ??
+            `volta-${context.rollback?.commitTime}`)
+          : undefined,
+      }
+    },
+    listen(listener) {
+      const subscription = Updates.addUpdatesStateChangeListener(listener)
+      return () => subscription.remove()
+    },
+    restart: () => Updates.reloadAsync(),
+  },
+  kept: {
+    async read() {
+      const params = await Updates.getExtraParamsAsync()
+      return { apk: params[APK], tried: params[TRIED] }
+    },
+    async write({ apk, tried }) {
+      if (apk) await Updates.setExtraParamAsync(APK, apk)
+      if (tried) await Updates.setExtraParamAsync(TRIED, tried)
+    },
+  },
+  apk: async () => (await read('estado')).code,
+  online: isOnline,
+  linked: () => linked,
+})
+
+/** Whether the app may restart now: Android says of the page she is on, what
+ * plays, is cast, typed or waits to be saved. An app a link opened would open
+ * the link again. */
+export async function safeToRestart() {
+  const [{ safe }, link] = await Promise.all([
+    read('estado'),
+    Linking.getInitialURL(),
+  ])
+  return safe && !link
 }

@@ -86,6 +86,7 @@ import { inSettings } from './you-words'
 import { useKeptPages } from './use-kept-pages'
 import { useReports } from './use-reports'
 import { connectionBack } from './connection'
+import { losesNothing } from './update-restart'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
 import {
@@ -473,9 +474,16 @@ export function useApp() {
     )
     return () => listener.remove()
   }, [])
+  const canRestart =
+    losesNothing(screen) &&
+    !target &&
+    invitation.start === null &&
+    !playbackTerms.asking
+  // In braces: the native call gives back a value, which React would take for
+  // the effect's cleanup.
   useEffect(() => {
-    device.updateScreen(['menu', 'about'].includes(screen.kind))
-  }, [screen.kind])
+    device.updateScreen(canRestart)
+  }, [canRestart])
   useEffect(() => {
     if (device.television) {
       void open(() => client.startPhone(), LAUNCH)

@@ -14,6 +14,7 @@ import { devicePageStore, authorizedPages } from './page-cache'
 import { personalClient } from './personal'
 import { type SitePath } from './site-pages'
 import { toast } from './toast'
+import { goesOut } from './update-restart'
 
 export const device: {
   origin: string
@@ -72,13 +73,17 @@ export async function network(action: string, body?: Record<string, unknown>) {
 
 /** A page of the site the app has none for, in the browser. */
 export function openWeb(path: string) {
+  goesOut()
   device
     .call('navegador', JSON.stringify({ path }))
     .catch(() => toast('Não foi possível abrir o navegador.'))
 }
 
 /** The native player, with the play's JSON. */
-export const openPlayer = (body: string) => device.view(body)
+export function openPlayer(body: string) {
+  goesOut()
+  device.view(body)
+}
 /** A Continuar no app she has not opened yet, kept on the phone (#2577). */
 export const pendingLink = pendingLinks({
   read: async () => {
