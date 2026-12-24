@@ -283,7 +283,7 @@ jobs:
   # scripts'.
   #
   # The frontend's files, most of the time, are split in two by Vitest's
-  # `--shard`; the other folders run after the first half (#3429).
+  # `--shard`; the other folders run after the second half, the faster one (#3429).
   check-app:
     name: check-app ${{ matrix.part }}/2
     needs: plan
@@ -330,7 +330,7 @@ jobs:
         run: |
           failed=
           folders=(frontend)
-          if [ "$TEST_SHARD" = 1/2 ]; then folders+=(packages/mcp-server .); fi
+          if [ "$TEST_SHARD" = 2/2 ]; then folders+=(packages/mcp-server .); fi
           reports=()
           for folder in "${folders[@]}"; do
             args=()
@@ -359,7 +359,7 @@ jobs:
             args=(--passWithNoTests)
             if [ "$folder" = frontend ]; then
               args+=("--shard=$TEST_SHARD")
-            elif [ "$TEST_SHARD" != 1/2 ]; then
+            elif [ "$TEST_SHARD" != 2/2 ]; then
               continue
             fi
             if [ -z "$FULL" ]; then args+=(--changed "$TEST_BASE"); fi
