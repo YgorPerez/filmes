@@ -15,7 +15,7 @@ import {
   DatabaseSync,
   type StatementSync,
 } from 'node:sqlite'
-import { searchKey } from '../catalog/title.ts'
+import { searchKey } from '../catalog/search-key.ts'
 import { casefold } from '../compat/text.ts'
 import { statSync } from 'node:fs'
 import {
