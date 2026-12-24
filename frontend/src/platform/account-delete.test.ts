@@ -256,6 +256,41 @@ test('the subtitles kept only for a Casa that went with her go too', async () =>
   expect(kept()).toEqual([])
 })
 
+test('her logins go even when the subtitles cannot', async () => {
+  const { fixture, cookie, databasePath } = await veraLoggedIn(useFixture())
+  await fixture.ok(
+    createHousehold({ name: 'Só da Vera' }),
+    {},
+    { owner: 'vera' },
+  )
+  const path = join(fixture.root, 'subs.sqlite')
+  vi.resetModules()
+  const subtitles = await import('../../server/subtitles')
+  subtitles.forgetSubtitles(path)
+  onTestFinished(() => subtitles.forgetSubtitles())
+  const db = new DatabaseSync(path)
+  db.exec('DROP TABLE subtitle_households')
+  db.close()
+  const logged = vi.spyOn(console, 'error').mockReturnValue()
+  onTestFinished(() => logged.mockRestore())
+  const push = await import('./push')
+  const scope = await import('./server-env')
+
+  const done = await scope.withRequestScope(() =>
+    push.serveAccountDeletion(
+      new Request(ORIGIN, {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: ORIGIN },
+      }),
+      'vera',
+    ),
+  )
+
+  expect(done.to).toBe('/entrar?conta=excluida')
+  expect(rows(databasePath, 'SELECT * FROM web_sessions')).toEqual([])
+  expect(logged).toHaveBeenCalled()
+})
+
 test('and so do those of a Casa that went with a Pessoa taken out', async () => {
   const fixture = useFixture()
   const engine = makeEngine(fixture.vars)

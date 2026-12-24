@@ -1,6 +1,11 @@
 import { Effect } from 'effect'
 import { pyInt } from '../compat/text.ts'
-import { DataStore, eraseHouseholds, eraseWithin } from '../data/DataStore.ts'
+import {
+  DataStore,
+  eraseHouseholds,
+  eraseWithin,
+  namesSlug,
+} from '../data/DataStore.ts'
 import { collectionFile, householdOffersFile } from './collection-file.ts'
 import {
   formatMarkdown,
@@ -406,23 +411,52 @@ export const readHouseholdFile = (
     )
   })
 
-/** Every Casa, by slug. */
-export const readHouseholds: Effect.Effect<
-  readonly Household[],
-  EngineError,
-  DataStore
-> = Effect.gen(function* () {
+const householdSlugs = Effect.gen(function* () {
   const store = yield* DataStore
   const prefix = `${HOUSEHOLDS_FOLDER}/`
-  const slugs = (yield* store.list(HOUSEHOLDS_FOLDER))
+  return (yield* store.list(HOUSEHOLDS_FOLDER))
     .filter(
       (path) =>
         path.endsWith('.md') && !path.slice(prefix.length).includes('/'),
     )
     .map((path) => path.slice(prefix.length, -'.md'.length))
-  const found = yield* Effect.forEach(slugs, readHouseholdFile)
-  return found.filter((h): h is Household => h !== null)
 })
+
+const present = (found: readonly (Household | null)[]) =>
+  found.filter((h): h is Household => h !== null)
+
+/** Every Casa, by slug. */
+export const readHouseholds: Effect.Effect<
+  readonly Household[],
+  EngineError,
+  DataStore
+> = Effect.flatMap(householdSlugs, (slugs) =>
+  Effect.map(Effect.forEach(slugs, readHouseholdFile), present),
+)
+
+/** The Casas to look for the Pessoas in. One that cannot be read is passed
+ * over, unless its text names one of them: only then is it theirs to fail. */
+export const householdsAround = (people: ReadonlySet<string>) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const found = yield* Effect.forEach(yield* householdSlugs, (slug) =>
+      readHouseholdFile(slug).pipe(
+        Effect.catchIf(
+          (error) => error.code === 'invalid_data',
+          (error) =>
+            Effect.gen(function* () {
+              const text = (yield* store.read(householdFile(slug))) ?? ''
+              if ([...people].some((person) => namesSlug(text, person)))
+                return yield* error
+              // Without its slug, which is made from a name.
+              yield* Effect.logWarning('a Casa that cannot be read was skipped')
+              return null
+            }),
+        ),
+      ),
+    )
+    return present(found)
+  })
 
 /** A default as YAML: a number is an int (minutes, years, an age); the
  * Painel (#505) a map of slider to step. */

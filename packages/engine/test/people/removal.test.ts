@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { expect, test } from 'vite-plus/test'
+import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
   claimByLink,
   computePredictions,
@@ -7,6 +7,7 @@ import {
   createHousehold,
   deleteHousehold,
   deleteMyAccount,
+  makeEngine,
   personCreate,
   personDelete,
   readClaimLink,
@@ -249,6 +250,100 @@ test.skipIf(!onSqlite).each([
   expect(f.docs.exists('people/ana.md')).toBe(true)
   expect(f.docs.exists(path)).toBe(true)
 })
+
+/** A line more in the frontmatter of her file. */
+const addToFile = (f: Fixture, slug: string, more: string) => {
+  const path = `people/${slug}.md`
+  f.docs.write(
+    path,
+    f.docs.read(path).replace('\nvetoes:', `\n${more}\nvetoes:`),
+  )
+}
+
+test.skipIf(!onSqlite).each([
+  ['a Lista do Finder', 'watchlist:\n- {film: tt9000301, since: 2026-11-02}'],
+  ['a rating prompt answered', 'playback_ratings: {tt9000301: 1}'],
+  [
+    'where she stopped a film',
+    'playback_positions:\n- {film: tt9000301, household: sala, position: 60, revision: 1}',
+  ],
+  ['a Session she hid', "hidden_sessions: ['2026-11-01-sala']"],
+])('%s in her file keeps the old Pessoa of a claim', async (_, more) => {
+  const f = useFixture()
+  const { claim } = await withLink(f)
+  addToFile(f, 'ana', more)
+  const before = f.docs.read('people/ana.md')
+  expect(before).toContain(more)
+
+  expect(await claim()).toMatchObject({ output: { kind: 'account' } })
+  expect(f.docs.read('people/ana.md')).toContain(more.split(':')[0])
+})
+
+test.skipIf(!onSqlite)(
+  'words of her own in the body keep the old Pessoa of a claim, empty titles do not',
+  async () => {
+    const f = useFixture()
+    const { claim } = await withLink(f)
+    f.docs.write(
+      'people/ana.md',
+      `${f.docs.read('people/ana.md')}\n## Notas soltas\n\nGosta de sala vazia.\n`,
+    )
+    await claim()
+    expect(f.docs.read('people/ana.md')).toContain('Gosta de sala vazia.')
+
+    const g = useFixture()
+    const other = await withLink(g)
+    g.docs.write(
+      'people/ana.md',
+      `${g.docs.read('people/ana.md')}\n## Declarados\n`,
+    )
+    await other.claim()
+    expect(g.docs.exists('people/ana.md')).toBe(false)
+  },
+)
+
+test.skipIf(!onSqlite)(
+  'the old Pessoa of a claim stays when another Conta keeps her',
+  async () => {
+    const f = useFixture()
+    const { beto, claim } = await withLink(f)
+    users(f, (db) =>
+      db
+        .prepare("INSERT INTO person_access VALUES ('ana', ?, 'keeper')")
+        .run(beto.account),
+    )
+
+    expect(await claim()).toMatchObject({ output: { kind: 'account' } })
+    expect(f.docs.exists('people/ana.md')).toBe(true)
+  },
+)
+
+test.skipIf(!onSqlite)(
+  'two claims of one Conta at once give her one Pessoa',
+  async () => {
+    const f = useFixture()
+    const { beto, token } = await withLink(f)
+    await f.ok(personCreate({ name: 'Rita' }), {}, beto)
+    const other = await f.ok(createClaimLink({ person: 'rita' }), {}, beto)
+    const engine = makeEngine(f.vars)
+    onTestFinished(() => engine.dispose())
+    const identity = { sub: 'ana', email: 'ana@example.org', name: 'Ana' }
+
+    const done = await Promise.all(
+      [token, other.token].map((one) =>
+        engine.run(claimByLink({ token: one, identity })),
+      ),
+    )
+
+    const kinds = done.map((d) => (d.exitCode === 0 ? d.output : null))
+    expect(kinds).toContainEqual(expect.objectContaining({ kind: 'account' }))
+    expect(kinds).toContainEqual({ kind: 'refused', reason: 'changed' })
+    const owners = ['nina', 'rita'].filter((slug) =>
+      f.docs.read(`people/${slug}.md`).includes('owner: true'),
+    )
+    expect(owners).toHaveLength(1)
+  },
+)
 
 test.skipIf(!onSqlite)(
   'a Denúncia already dismissed does not keep her',

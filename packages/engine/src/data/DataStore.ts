@@ -882,6 +882,11 @@ export const DELETED_SLUG = 'pessoa-excluida'
 export const isDeletedSlug = (slug: string): boolean =>
   slug === DELETED_SLUG || /^pessoa-excluida-\d+$/u.test(slug)
 
+/** Whether a document's text has the slug as a word of its own: for a
+ * document nothing else can be read from. */
+export const namesSlug = (text: string, slug: string): boolean =>
+  new RegExp(`(?<![a-z0-9-])${slug}(?![a-z0-9-])`, 'u').test(text)
+
 /** The message of the deletion's own change, without her name. */
 export const DELETION_MESSAGE = 'conta excluída'
 

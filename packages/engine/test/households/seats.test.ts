@@ -233,6 +233,116 @@ test.skipIf(!onSqlite)(
   },
 )
 
+test.skipIf(!onSqlite)(
+  'a claim by the only Dono of a Casa ends every way into it',
+  async () => {
+    const f = useFixture()
+    const ana = await signUp(f, 'ana', 'Ana')
+    const beto = await signUp(f, 'beto', 'Beto')
+    await f.ok(personCreate({ name: 'Nina' }), {}, beto)
+    const { token } = await f.ok(createClaimLink({ person: 'nina' }), {}, beto)
+    const make = (name: string, members: string[] = []) =>
+      f.ok(
+        createHousehold({ name, members }),
+        {},
+        {
+          owner: ana.owner,
+          account: null,
+        },
+      )
+    const { household } = await make('Sala')
+    const shared = await make('Com o Beto', ['beto'])
+    await f.ok(
+      setHouseholdDebrid({ household, service: 'torbox', key: 'fake-key' }),
+      ENV,
+      ana,
+    )
+    await f.ok(setHouseholdLogin(household, ...LOGIN), ENV, ana)
+    const tv = await f.ok(pairTv(household), ENV, ana)
+    const kept = await f.ok(pairTv(shared.household), ENV, ana)
+
+    await f.ok(
+      claimByLink({
+        token,
+        identity: { sub: 'ana', email: 'ana@example.org', name: 'Ana' },
+      }),
+    )
+
+    expect(doc(f, household)).toContain('members: [ana]')
+    await refuses(f.run(signInHousehold(...LOGIN), ENV))
+    await refuses(f.run(tvProfiles(tv.deviceToken), ENV))
+    expect(rows(f, 'household_debrid')).toEqual([])
+    // Beto is still a Dono of the other.
+    await f.ok(tvProfiles(kept.deviceToken), ENV)
+  },
+)
+
+const UNREADABLE = [
+  ['without created_by', '---\nname: Outra\nmembers: [beto]\n---\n'],
+  ['with a broken frontmatter', '---\nname: [\n---\n'],
+] as const
+
+test.skipIf(!onSqlite).each(UNREADABLE)(
+  'a Casa of others %s stops no one from leaving or signing up',
+  async (_, text) => {
+    const f = useFixture()
+    const { ana, beto } = await pair(f)
+    await f.ok(personCreate({ name: 'Nina' }), {}, beto)
+    f.docs.write('households/outra.md', text)
+
+    await f.ok(personDelete({ person: 'nina' }), {}, beto)
+    await leaves(f, ana)
+    expect(f.docs.exists('people/ana.md')).toBe(false)
+    expect(f.docs.read('households/outra.md')).toBe(text)
+    expect((await signUp(f, 'caio', 'Caio')).owner).toBe('caio')
+  },
+)
+
+test.skipIf(!onSqlite)(
+  'a Casa that cannot be read and names her keeps her, and her slug',
+  async () => {
+    const f = useFixture()
+    const { ana } = await pair(f)
+    f.docs.write(
+      'households/outra.md',
+      '---\nname: [\nmembers: [ana, eva]\n---\n',
+    )
+
+    expect(
+      await errorOf(f.run(deleteMyAccount({ confirm: 'ana' }), {}, ana)),
+    ).toMatchObject({ code: 'invalid_data' })
+    expect(f.docs.exists('people/ana.md')).toBe(true)
+    expect((await signUp(f, 'eva', 'Eva')).owner).toBe('eva-2')
+  },
+)
+
+test.skipIf(!onSqlite)(
+  'the remotes a TV remembers go with who brought them',
+  async () => {
+    const f = useFixture()
+    const { ana, beto, casa } = await pair(f)
+    const { id } = await f.ok(pairTv(casa.household, true), ENV, beto)
+    const path = `households/${casa.household}.md`
+    const remote = (letter: string, person: string) =>
+      `browser-${letter.repeat(16)}: {person: ${person}, added_on: '2026-11-20'}`
+    const before = doc(f, casa.household)
+    f.docs.write(
+      path,
+      before.replace(
+        /^( +)([^\n]*paired_on: '?2026-11-20'?)\}/mu,
+        `$1$2, remotes: {${remote('a', 'ana')}, ${remote('b', 'beto')}}}`,
+      ),
+    )
+    expect(doc(f, casa.household)).toContain('person: ana')
+
+    await leaves(f, ana)
+
+    expect(doc(f, casa.household)).toContain(id)
+    expect(doc(f, casa.household)).toContain('person: beto')
+    expect(doc(f, casa.household)).not.toContain('person: ana')
+  },
+)
+
 test('no one is called as the Pessoas excluídas of the Sessions are', async () => {
   const f = useFixture()
   const { owner } = await signUp(f, 'other', 'Pessoa Excluída')

@@ -3,6 +3,7 @@ import {
   personFile,
   readVisiblePeople,
   takenSlugs,
+  hasContent,
   resolvePerson,
   canSeeSession,
   PEOPLE_FOLDER,
@@ -75,7 +76,7 @@ import { consentMissing } from './consent.ts'
 import { noticeOf, type FailureNotice } from '../failures/choice.ts'
 import { forgetReports } from '../failures/reports.ts'
 import { displayTitleSql } from '../catalog/title.ts'
-import { type Person, items, type Section } from './Person.ts'
+import type { Person } from './Person.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { casefold, personSlug, pyStrip } from '../compat/text.ts'
@@ -83,9 +84,13 @@ import { connectionCache } from '../sqlite/pool.ts'
 import { PredictionStore } from '../catalog/predicted.ts'
 import { anonymiseSession, type Gone } from '../sessions/history.ts'
 import { clearSession, syncSession } from '../sessions/facts.ts'
-import { forgetSocial, underModeration } from '../social/moderation.ts'
+import {
+  closeUnownedHouseholds,
+  forgetSocial,
+  underModeration,
+} from '../social/moderation.ts'
 import { readPublicComments } from '../social/comments.ts'
-import { readHouseholds } from '../households/Household.ts'
+import { householdsAround } from '../households/Household.ts'
 
 // What the app's Pessoas screens show beyond a Pessoa's own file (#273): how much the filmes knows of each one (her
 // Notas, her Vetos), the Sessões she was in with her reaction to each, and taking out a Pessoa made by mistake.
@@ -516,8 +521,13 @@ export type ClaimByLink =
   | {
       readonly kind: 'refused'
       /** `has_ratings`: the account's own Pessoa has Notas; `email_taken`:
-       * another Pessoa has the Google e-mail. Nothing changed. */
-      readonly reason: ClaimLinkClosed | 'has_ratings' | 'email_taken'
+       * another Pessoa has the Google e-mail; `changed`: the account became
+       * another Pessoa meanwhile, and the link still works. Nothing changed. */
+      readonly reason:
+        | ClaimLinkClosed
+        | 'has_ratings'
+        | 'email_taken'
+        | 'changed'
     }
 
 /** What a Pessoa's page shows of her links. */
@@ -695,54 +705,50 @@ const refused = (
   reason,
 })
 
-const ITEM_SECTIONS: readonly Section[] = [
-  'stated',
-  'reports',
-  'seen',
-  'group_picks',
-]
+/** The folders whose document of hers says nothing she would miss: her
+ * browsers' push subscriptions, the receipts of episodes already kept, and
+ * the retired Stremio add-on (#1818). */
+const NO_CONTENT = new Set(['people', 'push', 'episode-receipts', 'stremio'])
 
-/** What she made and would lose with her Pessoa, by folder. */
-const MADE = [
-  'blocks',
-  'diary',
-  'episodes',
-  'favorites',
-  'follows',
-  'hearts',
-  'lists',
-  'programs',
-]
-
-/** Whether she made something others or she would miss, is in a Casa, or has
- * a Denúncia about her or an Oculto standing. */
+/** Whether she has a document besides her file, is in a Casa, commented in
+ * public, or has a Denúncia about her or an Oculto standing. A folder this
+ * does not know counts. */
 const hasMade = (slug: string) =>
   Effect.gen(function* () {
-    const store = yield* DataStore
     const her = new Set([slug])
-    for (const folder of MADE)
-      if ((yield* store.list(folder)).some((p) => ownedBy(p, her))) return true
-    if ((yield* readHouseholds).some((casa) => casa.members.includes(slug)))
+    if (
+      (yield* (yield* DataStore).list('')).some(
+        (path) =>
+          ownedBy(path, her) && !NO_CONTENT.has(path.split('/')[0] ?? ''),
+      )
+    )
+      return true
+    if (
+      (yield* householdsAround(her)).some((casa) => casa.members.includes(slug))
+    )
       return true
     if ((yield* readPublicComments).some((said) => said.author === slug))
       return true
     return yield* underModeration(slug)
   })
 
-/** Nothing of hers would go with the Pessoa: no item, import, Nota, Lista or
- * Casa, and no moderation of her stands. */
-const isEmpty = (person: Person) =>
+/** Whether a Conta besides `account` keeps the Pessoa. */
+const keptByOther = (slug: string, account: string) =>
+  accountsWithin(
+    (db) =>
+      db
+        .prepare(
+          'SELECT 1 FROM person_access WHERE person = ? AND account <> ?',
+        )
+        .get(slug, account) !== undefined,
+  )
+
+/** Nothing of hers would go with the Pessoa, and no one else would miss her:
+ * nothing in her file besides who she is, and nothing made. */
+const isEmpty = (person: Person, account: string) =>
   Effect.gen(function* () {
-    if (
-      person.imports.length > 0 ||
-      person.vetoes.length > 0 ||
-      person.adjustments.length > 0 ||
-      person.settings !== undefined ||
-      person.openQuestions.length > 0
-    )
+    if (hasContent(person) || (yield* keptByOther(person.slug, account)))
       return false
-    for (const section of ITEM_SECTIONS)
-      if ((yield* items(person, section)).length > 0) return false
     return !(yield* hasRatings(person)) && !(yield* hasMade(person.slug))
   })
 
@@ -761,10 +767,12 @@ const takeOver = (
   hash: string,
   today: string,
   next: { known: Account | null; email: string; sub: string; person: string },
-): Account | ClaimLinkClosed | 'email_taken' => {
+): Account | ClaimLinkClosed | 'email_taken' | 'changed' => {
   const row = liveLink(db, hash, today)
   if (typeof row === 'string') return row
   const { known, person } = next
+  // Read before the lock: another claim of hers may have moved it since.
+  if (accountBySub(db, next.sub)?.person !== known?.person) return 'changed'
   if (known === null && accountByEmail(db, next.email) !== null)
     return 'email_taken'
   db.prepare('UPDATE claim_links SET used_on = ? WHERE token_hash = ?').run(
@@ -796,14 +804,15 @@ const takeOver = (
 }
 
 /** The account's old Pessoa, no longer hers: out when nothing names her,
- * otherwise kept by the account, no longer Dono. */
-const leave = (db: Connection | null, slug: string) =>
+ * otherwise kept by the account, no longer Dono, and the Casas she was the
+ * only Dono of close. */
+const leave = (db: Connection | null, slug: string, account: string) =>
   Effect.gen(function* () {
     const old = yield* readPersonBySlug(slug).pipe(
       Effect.orElseSucceed(() => null),
     )
     if (old === null) return
-    if ((yield* isEmpty(old)) && !(yield* inSomeSession(slug))) {
+    if ((yield* isEmpty(old, account)) && !(yield* inSomeSession(slug))) {
       yield* takeOut(db, new Set([slug]))
       return
     }
@@ -813,6 +822,7 @@ const leave = (db: Connection | null, slug: string) =>
       email: null,
       admin: false,
     })
+    yield* closeUnownedHouseholds(slug)
   })
 
 /** The Google account opens the link: it becomes the Pessoa, as above. */
@@ -865,7 +875,7 @@ export const claimByLink = (input: {
             email: taken.email,
             admin: false,
           })
-          if (known !== null) yield* leave(db, known.person)
+          if (known !== null) yield* leave(db, known.person, known.id)
           return taken
         }),
     )
@@ -1576,6 +1586,15 @@ const sessionsOf = (db: Connection, gone: readonly Gone[], removed: string[]) =>
     return { erased, anonymised }
   })
 
+/** A step once the Conta is gone: its failure is for the log, and never says
+ * the deletion failed. */
+const afterCommit = <A, E, R>(step: Effect.Effect<A, E, R>) =>
+  step.pipe(
+    Effect.catchCause((cause) =>
+      Effect.logError('account deletion: a step after it failed', cause),
+    ),
+  )
+
 /** Deletes the request's Conta; `confirm` must be her handle. */
 export const deleteMyAccount = (input: DeleteMyAccountInput) =>
   Effect.gen(function* () {
@@ -1591,7 +1610,6 @@ export const deleteMyAccount = (input: DeleteMyAccountInput) =>
     const names = gone.map((p) => p.name)
     const removed: string[] = []
     const at = new Date(yield* Clock.currentTimeMillis).toISOString()
-    yield* forgetReports(account.id)
     const sessions = yield* store.transaction(
       { author: ENGINE_AUTHOR, message: DELETION_MESSAGE },
       (db) =>
@@ -1616,7 +1634,8 @@ export const deleteMyAccount = (input: DeleteMyAccountInput) =>
           return sessions
         }),
     )
-    yield* emptyWal
+    yield* afterCommit(forgetReports(account.id))
+    yield* afterCommit(emptyWal)
     return {
       people: [...slugs],
       erasedSessions: sessions.erased,

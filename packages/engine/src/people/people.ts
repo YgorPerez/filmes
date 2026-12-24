@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect'
 import {
   isDeletedSlug,
+  namesSlug,
   existingUsers,
   accessOf,
   accountById,
@@ -886,6 +887,32 @@ export const encodePerson = (person: Person): YamlMapping => {
   return front
 }
 
+/** What a file has from the sign-up on: it says who she is, and nothing she
+ * would miss. */
+const IDENTITY = new Set([
+  'name',
+  'owner',
+  'email',
+  'admin',
+  'profile',
+  'skipped_setup',
+  'swipe_tutorial',
+  'swipe_tutorial_version',
+])
+
+const isBlank = (value: YamlValue) =>
+  value === null ||
+  value === false ||
+  (isSequence(value) && value.length === 0) ||
+  (isMapping(value) && value.size === 0)
+
+/** Whether her file has anything of hers besides who she is. A key this does
+ * not know counts, so a new one needs nothing here. */
+export const hasContent = (person: Person): boolean =>
+  [...encodePerson(person)].some(
+    ([key, value]) => !IDENTITY.has(key) && !isBlank(value),
+  ) || person.body.split('\n').some((line) => /^(?!#)\S/u.test(line.trim()))
+
 /** Every Pessoa, by file name (`pessoas.ler_todas`). Several may be Donos
  * (#131): each logs in to the app and the MCP with her own email. */
 export const readPeople: Effect.Effect<
@@ -1004,18 +1031,23 @@ export const checkBirthYear = (
       )
 }
 
-/** The members a Casa's document lists. It reads no more of the document
- * than that: `households/Household.ts` reads the rest, and needs the
- * Pessoas to. */
-const membersOf = Effect.fnUntraced(function* (path: string) {
-  const content = yield* (yield* DataStore).read(path)
-  if (content === null) return []
-  const { frontmatter } = yield* parseMarkdown(
+/** The slugs a Casa's document seats: its members, or, of one that cannot be
+ * read, every slug its text has. It reads no more of the document than
+ * that: `households/Household.ts` reads the rest, and needs the Pessoas to. */
+const seatsOf = Effect.fnUntraced(function* (path: string) {
+  const content = (yield* (yield* DataStore).read(path)) ?? ''
+  const members = yield* parseMarkdown(
     path,
     content.replace(/\r\n?/g, '\n'),
+  ).pipe(
+    Effect.map(({ frontmatter }) =>
+      isMapping(frontmatter) ? frontmatter.get('members') : null,
+    ),
+    Effect.orElseSucceed(() => null),
   )
-  const members = isMapping(frontmatter) ? frontmatter.get('members') : null
-  return isSequence(members) ? members.map(String) : []
+  if (!isSequence(members)) return (slug: string) => namesSlug(content, slug)
+  const seated = new Set(members.map(String))
+  return (slug: string) => seated.has(slug)
 })
 
 /** Whether a slug is one no new Pessoa gets (#3205): a Casa keeps its
@@ -1024,8 +1056,9 @@ export const takenSlugs = Effect.gen(function* () {
   const paths = (yield* (yield* DataStore).list('households')).filter((path) =>
     path.endsWith('.md'),
   )
-  const members = new Set((yield* Effect.forEach(paths, membersOf)).flat())
-  return (slug: string) => members.has(slug) || isDeletedSlug(slug)
+  const seats = yield* Effect.forEach(paths, seatsOf)
+  return (slug: string) =>
+    isDeletedSlug(slug) || seats.some((seated) => seated(slug))
 })
 
 export interface NewPerson {

@@ -719,6 +719,9 @@ export async function serveAccountDeletion(request: Request, confirm: string) {
   return answer
 }
 
+const logLeftover = (error: unknown) =>
+  console.error('account deletion: a step after it failed', error)
+
 /** Deletes the Conta of `poster`, its Google done: where the browser goes,
  * and the cookie that logs it out. */
 export async function runAccountDeletion(
@@ -742,15 +745,24 @@ export async function runAccountDeletion(
     return back(failureOf(outcome))
   }
 
-  for (const household of outcome.output.households)
-    forgetHouseholdSubtitles(household)
+  // The Conta is gone, so her logins go whatever else fails. `disconnect`
+  // takes the Trakt tokens out of auth.sqlite before its first wait, ahead of
+  // `eraseAccount`, which would drop them unrevoked.
   const trakt = traktOptions(serverEnv())
-  if (trakt) await new Trakt(trakt).disconnect(poster)
+  const revoked = trakt && new Trakt(trakt).disconnect(poster)
+  const traktDone = Promise.resolve(revoked).catch(logLeftover)
   const cookie = authFromEnvironment().eraseAccount({
     account,
     email: poster.email,
     people: outcome.output.people,
   })
+  await traktDone
+  try {
+    for (const household of outcome.output.households)
+      forgetHouseholdSubtitles(household)
+  } catch (error) {
+    logLeftover(error)
+  }
   return { answer: destination(`/entrar?${ACCOUNT_DELETED}`), cookie }
 }
 

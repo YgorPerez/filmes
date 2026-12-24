@@ -39,7 +39,10 @@ import { DELETED_SLUG } from '../sessions/history.ts'
 import {
   closeHousehold,
   membership,
-  readHouseholds,
+  householdsAround,
+  tvGrants,
+  withTvGrants,
+  type Household,
   removeHousehold,
   writeHousehold,
 } from '../households/Household.ts'
@@ -499,25 +502,46 @@ const goneComment = (
 const anonymous = (slug: string, slugs: ReadonlySet<string>) =>
   slugs.has(slug) ? DELETED_SLUG : slug
 
+/** Whether a Casa has a Dono in it, other than the Pessoas in `leaving`. */
+const ownedHousehold = (leaving: ReadonlySet<string>) =>
+  Effect.map(readPeople, (people) => {
+    const owners = new Set(
+      people.flatMap((p) => (p.owner && !leaving.has(p.slug) ? [p.slug] : [])),
+    )
+    return (casa: Household) => casa.members.some((slug) => owners.has(slug))
+  })
+
+/** Closes the Casas of a Pessoa who stays in them but is no longer Dono,
+ * where no one else is. Inside a transaction. */
+export const closeUnownedHouseholds = (slug: string) =>
+  Effect.gen(function* () {
+    const her = new Set([slug])
+    const owned = yield* ownedHousehold(her)
+    for (const casa of yield* householdsAround(her))
+      if (casa.members.includes(slug) && !owned(casa))
+        yield* closeHousehold(casa)
+  })
+
+/** Every slug a Casa's document has. */
+const namesIn = (casa: Household) => [
+  ...casa.members,
+  casa.createdBy,
+  ...casa.list.map((entry) => entry.addedBy),
+  ...casa.episodes.map((episode) => episode.by ?? ''),
+  ...[...tvGrants(casa).values()].flatMap((grant) =>
+    [...grant.remotes.values()].map((remote) => remote.person),
+  ),
+]
+
 /** Takes the Pessoas out of every Casa. One left with nobody goes: the paths
  * it removed. One left with no Dono stays, with every way in and every key
  * ended: nobody could change them any more. */
 const leaveHouseholds = (slugs: ReadonlySet<string>) =>
   Effect.gen(function* () {
     const removed: string[] = []
-    const owners = new Set(
-      (yield* readPeople).flatMap((p) =>
-        p.owner && !slugs.has(p.slug) ? [p.slug] : [],
-      ),
-    )
-    for (const casa of yield* readHouseholds) {
-      const names = [
-        ...casa.members,
-        casa.createdBy,
-        ...casa.list.map((entry) => entry.addedBy),
-        ...casa.episodes.map((episode) => episode.by ?? ''),
-      ]
-      if (!names.some((name) => slugs.has(name))) continue
+    const owned = yield* ownedHousehold(slugs)
+    for (const casa of yield* householdsAround(slugs)) {
+      if (!namesIn(casa).some((name) => slugs.has(name))) continue
       const members = casa.members.filter((member) => !slugs.has(member))
       if (members.length === 0) {
         removed.push(...(yield* removeHousehold(casa.slug)))
@@ -525,7 +549,7 @@ const leaveHouseholds = (slugs: ReadonlySet<string>) =>
       }
       const rest = new Map(casa.rest)
       for (const slug of slugs) rest.delete(membership(slug))
-      const left = {
+      const seated = {
         ...casa,
         members,
         rest,
@@ -539,9 +563,9 @@ const leaveHouseholds = (slugs: ReadonlySet<string>) =>
           by: episode.by && anonymous(episode.by, slugs),
         })),
       }
-      yield* members.some((member) => owners.has(member))
-        ? writeHousehold(left)
-        : closeHousehold(left)
+      // The remotes a TV remembers go with who brought them.
+      const left = withTvGrants(seated, tvGrants(seated))
+      yield* owned(left) ? writeHousehold(left) : closeHousehold(left)
     }
     return removed
   })
