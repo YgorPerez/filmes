@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
   browseCount,
+  browseOptions,
   browseTags,
   consult,
   favoritesSet,
@@ -247,6 +248,24 @@ describe('the number on a chip is what its list has', () => {
       include: { tags: ['road trip'] },
     })
     expect((await f.ok(listed)).total).toBe(inGroup)
+  })
+
+  test('the number of a country and of a language in Filtros', async () => {
+    const f = useFixture()
+    const numbers = async () => {
+      const { countries, languages } = await f.ok(browseOptions)
+      return { countries, languages }
+    }
+    const before = await numbers()
+    pairTitles(f, 'tt9000101', 'tt9000102')
+    const after = await numbers()
+
+    expect(after).not.toEqual(before)
+    for (const field of ['countries', 'languages'] as const)
+      for (const { id, films } of after[field]) {
+        const listed = browseCount({ kind: 'all', include: { [field]: [id] } })
+        expect([id, (await f.ok(listed)).total]).toEqual([id, films])
+      }
   })
 })
 

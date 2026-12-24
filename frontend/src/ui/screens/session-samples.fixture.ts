@@ -1,3 +1,7 @@
+import {
+  SAMPLE_COUNTRIES,
+  SAMPLE_LANGUAGES,
+} from '../ds/filter-samples.fixture'
 import type { SessionItem } from '#/platform/session-item'
 
 // The Sessões the sessions' and the guests' screen stories (#2723) show:
@@ -83,8 +87,8 @@ export const LISTS = {
     'Animação',
   ),
   moods: MOODS,
-  countries: named('Brasil', 'França', 'Japão'),
-  languages: named('português', 'inglês', 'japonês'),
+  countries: SAMPLE_COUNTRIES,
+  languages: SAMPLE_LANGUAGES,
   services: [
     { id: 8, name: 'Netflix' },
     { id: 119, name: 'Prime Video' },

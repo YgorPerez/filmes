@@ -19,6 +19,7 @@ import {
   type FilterItemField,
   personIds,
   type BrowseOption,
+  type OriginOption,
   type ListFilter,
   type ListFilters,
   isOpen,
@@ -204,17 +205,21 @@ const fold = (name: string) =>
     .trim()
     .toLowerCase()
 
+type NamedOption = BrowseOption & Pick<OriginOption, 'variants'>
+
 /** The option's id for `name`, its Portuguese label or its id, or a refusal
  * that says which names the Catálogo has. */
 export function idOf(
-  options: ReadonlyArray<BrowseOption>,
+  options: ReadonlyArray<NamedOption>,
   name: string,
   what: string,
 ): Effect.Effect<string, unknown> {
   const wanted = fold(name)
-  const found = options.find(
-    (option) => fold(option.id) === wanted || fold(option.label) === wanted,
-  )
+  // By its own name first: no variant takes a name another option has.
+  const own = (option: { readonly id: string; readonly label: string }) =>
+    fold(option.id) === wanted || fold(option.label) === wanted
+  const found =
+    options.find(own) ?? options.find((option) => option.variants?.some(own))
   if (found !== undefined) return Effect.succeed(found.id)
   const known = options.map((option) => option.label).join(', ')
   return invalidUsage(`${what} "${name}" não está no Catálogo; há: ${known}`)
@@ -303,7 +308,7 @@ const resolveListFilter = (filter: ListFilterInput | undefined) =>
         : yield* browseOptions
     const each = (
       values: ReadonlyArray<string> | undefined,
-      of: ReadonlyArray<BrowseOption> | undefined,
+      of: ReadonlyArray<NamedOption> | undefined,
       what: string,
     ) =>
       values === undefined || of === undefined

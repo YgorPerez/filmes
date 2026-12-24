@@ -594,6 +594,7 @@ export type ConfigName =
   | 'content_notes'
   | 'popular_tags'
   | 'official_languages'
+  | 'origins'
   | 'other_releases'
   | 'saga_labels'
 

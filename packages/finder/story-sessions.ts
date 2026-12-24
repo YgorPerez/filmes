@@ -1,5 +1,9 @@
 // The Sessões the screen stories read (#2723): a Casa's access that answers
 // from memory, with no server, and the Presentes of one Sessão.
+import {
+  SAMPLE_COUNTRIES,
+  SAMPLE_LANGUAGES,
+} from '../../frontend/src/ui/ds/filter-samples.fixture'
 import type { SessionListed } from './personal'
 import type { AskedRequest, RequestGuide } from './request-guide'
 import { MAX_SEEDS, type SeedTile } from './seed-tiles'
@@ -34,8 +38,8 @@ const GUIDE: RequestGuide = {
       'Ficção científica',
     ),
     moods: ['leve', 'pra rir', 'tenso', 'pra chorar', 'romântico'],
-    countries: browse('Brasil', 'França', 'Japão'),
-    languages: browse('português', 'inglês'),
+    countries: SAMPLE_COUNTRIES,
+    languages: SAMPLE_LANGUAGES,
     services: [
       { id: 8, name: 'Netflix' },
       { id: 119, name: 'Prime Video' },

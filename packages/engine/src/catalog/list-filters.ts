@@ -1,4 +1,5 @@
 import { num, text, numOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
+import { originNames, readOrigins } from './origins.ts'
 import {
   type Row,
   Sqlite,
@@ -1252,17 +1253,17 @@ const fieldClause = (
         return unionOf(tagMembership(tags, weights))
       }
       case 'countries':
+      case 'languages': {
+        // One id of a joined language or country stands for all of it.
+        const { idsOf } = yield* readOrigins(field)
         return listClause(
           (m) =>
-            `f.id IN (SELECT film_id FROM main_countries WHERE country_id IN (${m}))`,
-          values,
+            field === 'countries'
+              ? `f.id IN (SELECT film_id FROM main_countries WHERE country_id IN (${m}))`
+              : `f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id IN (${m}))`,
+          [...new Set(values.flatMap((id) => idsOf(String(id))))],
         )
-      case 'languages':
-        return listClause(
-          (m) =>
-            `f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id IN (${m}))`,
-          values,
-        )
+      }
       case 'awards': {
         const { awards } = yield* readShelves
         const wrong = values.find((award) => !(String(award) in awards))
@@ -1473,6 +1474,12 @@ export const listFilterNames = (
         JSON.stringify(languages),
       ))
         names[text(row, 'idioma_id')] ??= text(row, 'rotulo')
+    for (const field of ['countries', 'languages'] as const) {
+      const ids = all(field).map(String)
+      if (ids.length > 0)
+        for (const [id, name] of yield* originNames(db, field, ids))
+          names[id] = name
+    }
     if (all('awards').length > 0 || all('curatedLists').length > 0) {
       const { awards, lists } = yield* readShelves
       for (const id of all('awards').map(String))

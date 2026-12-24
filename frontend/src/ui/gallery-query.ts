@@ -12,8 +12,10 @@ import {
   LIST_FILTERS,
   galleryOffered,
   galleryTitle,
+  isOrigin,
   offered,
 } from '@filmes/finder/filter-options'
+import { asOn, matching, optionOf } from '@filmes/finder/option-names'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import type { Filters } from '@filmes/finder/discovery'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
@@ -124,7 +126,7 @@ function nameOf(
   listed: readonly FilterOption[],
   learned: Learned,
 ): string {
-  const found = listed.find((o) => o.value === value)?.label
+  const found = optionOf(listed, value)?.label
   if (found !== undefined) return found
   if (learned[group]?.[value] !== undefined) return learned[group][value]
   if (group === 'awards' && value.endsWith(NOMINATED)) {
@@ -148,7 +150,10 @@ export function listGroups(
 ): FilterGroup[] {
   const lists = explore ? galleryOffered(options) : offered(options)
   return only.map((group) => {
-    const listed = lists[group]
+    const listed: FilterOption[] = asOn(
+      lists[group],
+      Object.keys(state[group] ?? {}),
+    )
     const missing = Object.keys(state[group] ?? {})
       .filter((value) => !listed.some((o) => o.value === value))
       .map((value) => ({
@@ -166,6 +171,17 @@ export function listGroups(
         search: { label: LIST_FILTERS.findTag, find: findTags },
       }),
       ...(ITEM_SEARCHES[group] && { search: ITEM_SEARCHES[group] }),
+      ...(isOrigin(group) && {
+        letters: true,
+        // The page has them all: a variant's name finds its language.
+        search: {
+          label:
+            group === 'countries'
+              ? LIST_FILTERS.findCountry
+              : LIST_FILTERS.findLanguage,
+          find: async (text: string) => matching(listed, text),
+        },
+      }),
     }
   })
 }

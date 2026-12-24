@@ -48,6 +48,7 @@ export function FilterPageBody(props: PageProps) {
         <Section
           key={key}
           title={section.title}
+          under={section.under}
           named={section.named}
           hint={section.hint ?? props.hints[group.key]}
           fresh={section.fresh}
@@ -93,12 +94,15 @@ export function FilterPageBody(props: PageProps) {
 
 function Section({
   title,
+  under,
   named,
   hint,
   fresh,
   children,
 }: {
   title: string
+  /** The filter a letter's part is of: the reader hears both. */
+  under?: string
   /** Its name is on the screen already: the page's title, or its only
    * chip. */
   named: boolean
@@ -118,7 +122,16 @@ function Section({
   }, [fresh])
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0">
-      <legend className={named ? 'sr-only' : 'mb-2 p-0 text-title-s text-fg'}>
+      <legend
+        className={
+          named
+            ? 'sr-only'
+            : under
+              ? 'mb-2 p-0 text-control-s text-fg-2'
+              : 'mb-2 p-0 text-title-s text-fg'
+        }
+      >
+        {under && <span className="sr-only">{under}, </span>}
         {title}
       </legend>
       {hint && <p className="mb-3 text-caption text-fg-2">{hint}</p>}

@@ -53,6 +53,37 @@ export const TVMoreTags = {
   play: moreTags('Ver mais 10, Temas'),
 }
 
+const ORIGIN: FilterNavigation = { level: 'facet', facet: 'pais' }
+
+/** País and Idioma apart, each with its common ones first (#3372). */
+export const PhoneOrigin = {
+  ...phone,
+  render: () => <Filtros television={false} start={ORIGIN} />,
+}
+/** All of them, each under its letter. */
+export const PhoneAllLanguages = {
+  ...PhoneOrigin,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      await canvas.findByLabelText('Ver todos 38, Idioma original'),
+    )
+    await canvas.findByLabelText('Idioma original, Z')
+  },
+}
+export const TVOrigin = {
+  ...tv,
+  render: () => <Filtros television start={ORIGIN} />,
+}
+/** The TV shows a letter at a time, under the row of them. */
+export const TVAllCountries = {
+  ...TVOrigin,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByLabelText('Ver todos 42, País'))
+    await userEvent.click(await canvas.findByLabelText('País, letra C'))
+    await canvas.findByLabelText('Colômbia')
+  },
+}
+
 /** A row's filters, each under its heading. */
 export const PhoneAwards = {
   ...phone,

@@ -59,6 +59,11 @@ export type MenuPart = {
   readonly options: readonly Option[]
   /** How many it leaves out. */
   readonly rest: number
+  /** The filter a letter's part is of. */
+  readonly under?: string
+  /** The TV's row of letters, over the values of `letter`. */
+  readonly letters?: readonly string[]
+  readonly letter?: string
 }
 
 /** The menu as the parts of its page. */

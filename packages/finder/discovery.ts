@@ -7,7 +7,12 @@ import type { Film } from './screens'
 import type { ExploreChrome } from './explore-chrome.ts'
 
 export type Filters = Record<string, string>
-export type Option = { value: string; label: string }
+export type Option = {
+  value: string
+  label: string
+  /** What it joins (#3372): a language's variants, by their own names. */
+  also?: readonly { readonly value: string; readonly label: string }[]
+}
 export type Group = {
   key: string
   title: string
@@ -20,6 +25,9 @@ export type Group = {
    * assistir in Lançamentos (#3176). */
   many?: boolean
   lookup?: boolean
+  /** A long list of names (#3372): the ones with the most titles, then all
+   * of them by letter. */
+  letters?: boolean
   options: Option[]
 }
 export type Discovery = {

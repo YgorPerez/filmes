@@ -6,6 +6,7 @@ import {
   engineError,
 } from '../runtime/EngineError.ts'
 import { num, text, LINK_PREDICATE, numOrNull } from '../sqlite/row.ts'
+import { originOptions, type OriginOption } from './origins.ts'
 import {
   Sqlite,
   type SqliteError,
@@ -314,8 +315,8 @@ export interface BrowseOption {
 
 export interface BrowseOptions extends ShelfOptions {
   readonly genres: ReadonlyArray<BrowseOption>
-  readonly countries: ReadonlyArray<BrowseOption>
-  readonly languages: ReadonlyArray<BrowseOption>
+  readonly countries: ReadonlyArray<OriginOption>
+  readonly languages: ReadonlyArray<OriginOption>
   /** The Climas' names, in `moods.toml`'s order (#557). */
   readonly moods: ReadonlyArray<string>
   /** The streaming services the filter offers (#559). */
@@ -1195,21 +1196,8 @@ const computeBrowseOptions: Effect.Effect<
            FROM generos_imdb WHERE ${isShownSql('filme_id')} GROUP BY genero`,
           (row) => genreInPortuguese(row.id),
         )
-        const countries = yield* options(
-          db,
-          `SELECT c.id, coalesce(r.pt, e.rotulo) AS rotulo, c.n
-           FROM (SELECT country_id AS id, count(*) AS n
-                 FROM main_countries WHERE ${isShownSql('film_id')}
-                 GROUP BY country_id) c
-           JOIN entidades e ON e.id = c.id
-           LEFT JOIN rotulos_wikidata r ON r.item = c.id`,
-        )
-        const languages = yield* options(
-          db,
-          `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
-           FROM idiomas_originais WHERE ${isShownSql('filme_id')}
-           GROUP BY idioma_id`,
-        )
+        const countries = yield* originOptions(db, 'countries')
+        const languages = yield* originOptions(db, 'languages')
         const shelves = yield* shelfOptions(db)
         return { genres, countries, languages, ...shelves }
       }),
