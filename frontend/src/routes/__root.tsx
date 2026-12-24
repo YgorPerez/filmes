@@ -20,7 +20,12 @@ import { Intro } from '#/ui/intro'
 import { OutsideShell, VisitorNotFound } from '#/ui/outside-shell'
 import { reportSheet } from '#/ui/report-sheet'
 import { useTrackCameFrom } from '#/ui/came-from'
-import { useAppInvite, useServiceWorker, titleOf } from '#/ui/page-pending'
+import {
+  HIDE_ANDROID_PROMPT,
+  useAppInvite,
+  useServiceWorker,
+  titleOf,
+} from '#/ui/page-pending'
 import { sendWaitingFailures } from '#/ui/page-failures'
 import { pageReady } from '#/ui/page-openings'
 import { rootPreview } from '#/ui/link-preview'
@@ -153,7 +158,7 @@ function Root() {
   return (
     // `data-build` is the version this tab is on (`ui/next-version.ts`).
     // Two scripts mark <html> before hydration: the size of the posters and
-    // the intro (`ui/intro.tsx`).
+    // the intro (`ui/intro.tsx`). A third hides Android's install prompt.
     <html
       lang="pt-BR"
       data-build={import.meta.env.FINDER_BUILD}
@@ -163,6 +168,7 @@ function Root() {
       <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>
       <body>
         <script>{POSTER_SIZE_SCRIPT}</script>
+        <script>{HIDE_ANDROID_PROMPT}</script>
         <Intro />
         <Outlet />
         <NavigationRecovery />

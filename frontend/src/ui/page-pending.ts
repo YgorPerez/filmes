@@ -219,13 +219,11 @@ const invited = () => (invite === undefined ? (invite = askInvite()) : invite)
 export const useAppInvite = () =>
   useSyncExternalStore(subscribe, invited, () => null)
 
-// Leave the desktop browser's own install UI intact.
-function hideAndroidPrompt() {
-  if (!ANDROID.test(navigator.userAgent)) return
-  const hide = (event: Event) => event.preventDefault()
-  window.addEventListener('beforeinstallprompt', hide)
-  return () => window.removeEventListener('beforeinstallprompt', hide)
-}
+/** Hides Chrome's own install prompt on Android, where Finder is an APK, and
+ * leaves the desktop browser's intact. In the page's HTML: Chrome can ask once
+ * the page loads, before a slow phone hydrates it (#3275), and Entrar never
+ * hydrates. */
+export const HIDE_ANDROID_PROMPT = `if(${ANDROID}.test(navigator.userAgent))addEventListener('beforeinstallprompt',function(e){e.preventDefault()})`
 
 const register = () => {
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
@@ -233,7 +231,6 @@ const register = () => {
 
 /** Registers `/sw.js` after the page's `load`. */
 export function useServiceWorker() {
-  useEffect(hideAndroidPrompt, [])
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
     if (document.readyState === 'complete') {

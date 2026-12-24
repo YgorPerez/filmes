@@ -2123,8 +2123,11 @@ function Media({
       }
     : {
         ...media,
-        onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) =>
-          player.loaded(event.currentTarget),
+        onLoadedMetadata: ({
+          currentTarget: video,
+        }: {
+          currentTarget: HTMLVideoElement
+        }) => player.loaded(video, video.currentTime),
         onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
           player.track(event.currentTarget),
         onPlay: player.started,

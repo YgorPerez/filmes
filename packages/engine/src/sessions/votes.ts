@@ -914,22 +914,33 @@ const recordSeen = (
     addGestures(front, request.person, seen, today, byOwner ? today : null)
   })
 
+/** `turnDone` for this submission. An answer on a film that left the screen
+ * while she swiped is skipped (`onTheScreen`), so that film is not waited
+ * for: her sim on another still counts (#3277). */
 function submissionDone(
   front: YamlMapping,
   request: CastVotesRequest,
   shared: SharedTurn | undefined,
+  screen: ReadonlyArray<ShownFilm>,
 ) {
-  return request.shared
-    ? !shared || shared.choosing || shared.handoff || shared.films.length === 0
-    : turnDone(request.deck ?? answered(request), {
-        votes: [...latestVotes(front, request.person)].map(([film, vote]) => ({
-          film,
-          vote,
-        })),
-        seen: [...gesturedFilms(front)]
-          .filter(([, people]) => people.includes(request.person))
-          .map(([film]) => film),
-      })
+  if (request.shared)
+    return (
+      !shared || shared.choosing || shared.handoff || shared.films.length === 0
+    )
+  const votes = latestVotes(front, request.person)
+  const seen = [...gesturedFilms(front)]
+    .filter(([, people]) => people.includes(request.person))
+    .map(([film]) => film)
+  const waited = new Set([
+    ...screen.map((film) => film.id),
+    ...votes.keys(),
+    ...seen,
+  ])
+  const deck = request.deck ?? answered(request)
+  return turnDone(
+    deck.filter((film) => waited.has(film)),
+    { votes: [...votes].map(([film, vote]) => ({ film, vote })), seen },
+  )
 }
 
 function resolveMatch(
@@ -1083,7 +1094,7 @@ export const recordVotes = (
       dropped,
       vetoes,
       match,
-      turnDone: submissionDone(front, request, shared),
+      turnDone: submissionDone(front, request, shared, screen),
       warnings,
     }
     return result
