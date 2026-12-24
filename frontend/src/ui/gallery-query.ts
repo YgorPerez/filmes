@@ -59,6 +59,13 @@ import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 /** The names she learned since the page came: values a search found. */
 export type Learned = Readonly<Record<string, Readonly<Record<string, string>>>>
 
+/** A search the server refused finds nothing, unless it could not look at
+ * all: the field then says so, not that there is none (#3370). */
+function nothing(answer: { refused: string } | null): FilterOption[] {
+  if (answer?.refused === 'indisponivel') throw new Error(answer.refused)
+  return []
+}
+
 const findTags = async (text: string): Promise<FilterOption[]> => {
   const answer = await searchTagsFor(text)
   return 'found' in answer
@@ -66,14 +73,14 @@ const findTags = async (text: string): Promise<FilterOption[]> => {
         value: tag.name,
         label: tag.label ?? tag.name,
       }))
-    : []
+    : nothing(answer)
 }
 
 const findPeople = async (text: string): Promise<FilterOption[]> => {
   const answer = await searchCatalog(text, 'people')
   return answer && 'found' in answer
     ? answer.found.people.map((p) => ({ value: p.id, label: p.label }))
-    : []
+    : nothing(answer)
 }
 
 const findItems = (field: FilterItemField) => async (query: string) =>
@@ -221,7 +228,6 @@ export const NOMINATE = {
     `indicado por ${andNames(names)}${notMoods ? `, mas não é ${notMoods}` : ''}`,
   /** After her Indicação went in (#935). */
   done: (title: string) => `Pronto: ${title} está na lista, indicado por você.`,
-  searching: 'Buscando…',
   sending: 'Indicando…',
   close: 'Fechar',
 }

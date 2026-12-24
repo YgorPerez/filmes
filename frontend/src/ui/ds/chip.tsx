@@ -3,6 +3,7 @@ import { ShadcnButton } from '../shadcn/button'
 import { cx } from './cx'
 import { stateWord, type TriState } from '@filmes/finder/filter-cycle'
 import { Icon, InlineIcon } from './icons'
+import { Skeleton } from './skeleton'
 import type { ReactNode } from 'react'
 
 // A chip: year, duration or genre on `sunken`, in caption, tabular
@@ -55,6 +56,22 @@ export function TriChip({
       </span>
       {state !== 'none' && <span className="sr-only">{stateWord(state)}</span>}
     </ShadcnButton>
+  )
+}
+
+/** The chips of a search on its way (#3370), as tall as the ones it brings,
+ * in the row that takes them. */
+export function SearchingChips() {
+  return (
+    <span data-searching className="contents">
+      {['6rem', '8rem', '5rem', '7rem'].map((width) => (
+        <Skeleton
+          key={width}
+          width={width}
+          className="h-control rounded-t-seat-top rounded-b-seat-bottom"
+        />
+      ))}
+    </span>
   )
 }
 

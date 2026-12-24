@@ -3,7 +3,11 @@ import { Text, View } from 'react-native'
 import { pick, type Filters, type Group, type Option } from './discovery'
 import { EXPLORE_WORDS } from './explore-words'
 import { facetValues, type FacetValue } from './filter-facets'
-import { FILTER_HINTS, type FilterPage } from './filter-layout'
+import {
+  FILTER_HINTS,
+  FILTER_LAYOUT_WORDS,
+  type FilterPage,
+} from './filter-layout'
 import { useFilterPage, type FindOptions } from './filter-page'
 import { chipSpot } from './filter-first'
 import type { ViewNode } from './native-refs'
@@ -16,6 +20,7 @@ import {
 import { SearchField } from './search-field'
 import type { FilterDraft } from './title-search'
 import { TriSeat } from './tri-seat'
+import { Skeleton } from './ui/skeleton'
 import { Text as Words } from './ui/text'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
@@ -49,7 +54,7 @@ export function FilterPageScreen({
   startRef?: Ref<ViewNode>
 }) {
   const { filters, found } = draft
-  const { typed, type, notice, sections } = useFilterPage({
+  const { typed, type, notice, shape, sections } = useFilterPage({
     page,
     filters,
     found,
@@ -89,12 +94,7 @@ export function FilterPageScreen({
           }}
         />
       )}
-      {notice && (
-        <Text accessibilityRole="alert" className="text-body-m text-fg-2">
-          {notice}
-        </Text>
-      )}
-      {sections.map(({ group, named, values }) => (
+      {sections.map(({ group, named, values, searching }) => (
         <Section
           key={group.key}
           title={named ? undefined : group.title}
@@ -113,10 +113,40 @@ export function FilterPageScreen({
               />
             )
           })}
+          {searching && <SearchingChips />}
         </Section>
       ))}
+      {shape && (
+        <View className="gap-3">
+          {shape.headed && <Skeleton className="h-5 w-32 rounded-xs" />}
+          <View className="flex-row flex-wrap gap-2">
+            <SearchingChips />
+          </View>
+        </View>
+      )}
+      {notice && (
+        <Text accessibilityRole="alert" className="text-body-m text-fg-2">
+          {notice}
+        </Text>
+      )}
     </>
   )
+}
+
+/** The chips of a search on its way, as tall as the ones it brings. The
+ * reader hears it once, from the first. */
+function SearchingChips() {
+  return ['w-24', 'w-32', 'w-20', 'w-28'].map((width, i) => (
+    <Skeleton
+      key={width}
+      className={'h-11 rounded-t-md rounded-b-[5px] ' + width}
+      {...(i === 0 && {
+        accessible: true,
+        accessibilityLabel: FILTER_LAYOUT_WORDS.searching,
+        accessibilityLiveRegion: 'polite' as const,
+      })}
+    />
+  ))
 }
 
 export function Section({

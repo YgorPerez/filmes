@@ -55,7 +55,7 @@ import {
 } from './gallery-query'
 import { SEARCH_LENS, CHOSEN_CHECKED } from './ds/button-class'
 import { InlineIcon } from './ds/icons'
-import { SearchResultRow } from './catalog-combobox'
+import { SearchingRows, SearchResultRow } from './catalog-combobox'
 import { SessionCover } from './session-frame'
 import { SAGA_FILM_FIELD, type NominateAnswer } from '#/content/gallery-search'
 import { linkSeenCheckSubmit } from '#/content/people-mutations'
@@ -392,8 +392,8 @@ function LiveNominationResults({
 }) {
   return (
     <div aria-live="polite" className="flex flex-col gap-2">
-      {searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
-      {answer && (
+      {searching && <SearchingRows />}
+      {answer && !searching && (
         <NominateResults
           answer={answer}
           refusals={refusals}

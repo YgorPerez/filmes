@@ -9,6 +9,7 @@ import {
 import type { Filters, Group } from './discovery'
 import { excludesAny } from './filter-layout'
 import { back, openFacet, type FilterNavigation } from './filter-navigation'
+import type { FindOptions } from './filter-page'
 import { FilterScreen } from './filter-screens'
 import { DEFAULT_POSTER_SIZE } from './poster-size'
 
@@ -39,10 +40,12 @@ export function Filtros({
   television,
   start,
   filters: opened = {},
+  find = findSample,
 }: {
   television: boolean
   start: FilterNavigation
   filters?: Filters
+  find?: FindOptions
 }) {
   const [level, setLevel] = useState(start)
   const [filters, setFilters] = useState(opened)
@@ -68,7 +71,7 @@ export function Filtros({
         }}
         back={() => setLevel(back(level))}
         apply={() => setLevel(back(back(level)))}
-        find={findSample}
+        find={find}
       />
     </View>
   )
