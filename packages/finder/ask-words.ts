@@ -18,6 +18,9 @@ export type AskGroup = (typeof ASK_GROUPS)[number]
 export const ASK_FILM = {
   title: 'Pedir filme',
   who: 'Quem vai assistir?',
+  kind: 'Filme, série ou anime?',
+  /** The second choice, once Anime is chosen (#3190). */
+  animeKind: 'Anime em série ou em filme?',
   mood: 'Qual o clima de hoje?',
   moodHint: 'Toque uma vez para querer, duas para evitar, três para limpar.',
   /** The TV's: its remote presses OK. */
@@ -42,6 +45,46 @@ export const ASK_FILM = {
     grupo: 'Como o grupo escolhe',
   } satisfies Record<AskGroup, string>,
 } as const
+
+/** What the list is of (#512, #3190), by its value in the form's `tipo`:
+ * all films, all Séries de TV, or only the Anime of one of them. */
+export const ASK_KINDS = [
+  { value: 'filme', label: 'Filme' },
+  { value: 'serie', label: 'Série' },
+  { value: 'anime', label: 'Anime' },
+] as const
+
+/** With Anime, the form's `anime`: it starts at Série. */
+export const ANIME_KINDS = [ASK_KINDS[1], ASK_KINDS[0]] as const
+
+/** The kind as the engine's request says it; films need no field. */
+export type AskedKind = { kind?: 'film' | 'show'; anime?: boolean }
+
+/** The fields `tipo` and `anime` as the request says them. */
+export const kindOfFields = (
+  tipo?: string,
+  anime?: string,
+): { kind?: 'show'; anime?: true } => ({
+  ...((tipo === 'serie' || (tipo === 'anime' && anime !== 'filme')) && {
+    kind: 'show',
+  }),
+  ...(tipo === 'anime' && { anime: true }),
+})
+
+/** And back: the fields of the kind `asked`. */
+export const kindFields = ({
+  kind,
+  anime,
+}: AskedKind): { tipo: string; anime?: string } => {
+  const own = kind === 'show' ? 'serie' : 'filme'
+  return anime ? { tipo: 'anime', anime: own } : { tipo: own }
+}
+
+/** "Filme", "Série", "Anime, série". */
+export const kindLine = ({ kind, anime }: AskedKind) => {
+  const own = kind === 'show' ? 'Série' : 'Filme'
+  return anime ? `Anime, ${own.toLowerCase()}` : own
+}
 
 /** Editar o pedido (#2980): the same screen, filled with the current
  * request of an open Sessão. */

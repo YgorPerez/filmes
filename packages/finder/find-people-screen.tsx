@@ -1,6 +1,7 @@
 // Adicionar amigos on the phone and the TV (#3200), as the site's page (`frontend/src/ui/find-people.tsx`): a search
 // that answers as she types and, before it, who is in her Sessões and Casas, each with Seguir on the row. Who may show
 // is the engine's (`canSee`); the words and the rules are `find-people.ts`, the same on the three.
+import { PartNotOpened } from './not-opened'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Platform, View } from 'react-native'
 import { listRead } from './app-openings'
@@ -77,12 +78,9 @@ export function FindPeopleScreen({
       />
       {text === '' && <FriendInvitePanel nav={nav} />}
       {status === 'failed' && (
-        <>
-          <Failed>{FIND_PEOPLE.failed}</Failed>
-          <Choice onPress={() => typed.now(text)}>
-            <Text>{FIND_PEOPLE.retry}</Text>
-          </Choice>
-        </>
+        <PartNotOpened again={() => typed.now(text)}>
+          {FIND_PEOPLE.failed}
+        </PartNotOpened>
       )}
       {view ? (
         <Found nav={nav} view={view} onFollow={followed} />

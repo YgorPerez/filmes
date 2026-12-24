@@ -32,7 +32,6 @@ export type FindPeopleProps = {
   /** The answer to `query` is still on its way. */
   pending: boolean
   failed: boolean
-  retry: () => void
   onLook: (query: string) => void
   onFollow: OnFollow
   /** Her invite (#3201), while she is not searching. */
@@ -45,7 +44,6 @@ export function FindPeopleScreen({
   view,
   pending,
   failed,
-  retry,
   onFollow,
   invite,
 }: FindPeopleProps) {
@@ -76,12 +74,9 @@ export function FindPeopleScreen({
       </form>
       {query === '' && (invite ?? <FriendInvitePanel />)}
       {failed && (
-        <div className="flex flex-col items-start gap-3">
-          <Alert>{FIND_PEOPLE.failed}</Alert>
-          <Button variant="secondary" onClick={retry}>
-            {FIND_PEOPLE.retry}
-          </Button>
-        </div>
+        <p role="alert" className="text-body-m text-fg-2">
+          {FIND_PEOPLE.failed}
+        </p>
       )}
       {view && (
         <div aria-busy={pending}>

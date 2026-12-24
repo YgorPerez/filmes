@@ -235,7 +235,7 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
   const expected = [
     'genero clima decada servico pais idioma premio curadoria tag com',
     'saga compositor estudio ordem nota votos classificacao visto lista',
-    'maior_nota ano tipo oferta',
+    'maior_nota tipo oferta',
   ]
     .join(' ')
     .split(' ')
@@ -244,6 +244,9 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
     menu.groups.find((g) => g.key === key)?.options.map((o) => o.label)
   expect(labels('nota')).toEqual(expect.arrayContaining(['9', '9,5']))
   expect(labels('votos')).toContain('50.000')
+  expect(labels('decada')).toEqual(
+    expect.arrayContaining(['Este ano', 'Ano passado', 'anos 2010']),
+  )
   expect(menu.groups.find((g) => g.key === 'genero')?.options).toContainEqual({
     label: 'Drama',
     value: 'Drama',
@@ -278,6 +281,12 @@ test('Finder: a child profile explores and plays only what her age allows (#1957
   expect(expected.length).toBeGreaterThan(0)
   expect(await ids({}, 'teo')).toEqual(expected)
   expect(await ids({ classificacao: '16' }, 'teo')).toEqual(expected)
+  // Above a badge never goes over her limit (#3175).
+  expect(await ids({ 'sem-classificacao': '12' }, 'teo')).toEqual([])
+  expect(expected).toEqual(
+    expect.arrayContaining(await ids({ 'sem-classificacao': 'L' }, 'teo')),
+  )
+  expect(await ids({ 'sem-classificacao': '12' }, 'bruno')).not.toEqual([])
   expect(await ids({}, 'bruno')).toContain('tt9000401')
   for (const [filters, person] of [
     [{ q: 'Fronteira' }, 'teo'],
@@ -387,6 +396,11 @@ test('Finder discovery ranks groups like a new Session', async () => {
     { minVotes: 50000 },
     { unseen: false },
     { filters: { include: { genres: ['Drama'] } } },
+    // A second tap (#3173).
+    { filters: { belowRating: 8 } },
+    { filters: { notTopRated: true } },
+    { filters: { belowVotes: 50000 } },
+    { filters: { aboveAgeRating: '12' as const } },
   ]) {
     const group = await engine.run(
       recommendSession({
@@ -400,7 +414,11 @@ test('Finder discovery ranks groups like a new Session', async () => {
     const page = await (
       await explore({
         grupo: 'iara',
-        genero: thresholds.filters?.include.genres.join(','),
+        genero: thresholds.filters?.include?.genres.join(','),
+        'sem-nota': thresholds.filters?.belowRating,
+        'sem-maior_nota': thresholds.filters?.notTopRated ? 'sim' : undefined,
+        'sem-votos': thresholds.filters?.belowVotes,
+        'sem-classificacao': thresholds.filters?.aboveAgeRating,
         visto: thresholds.unseen === false ? 'todos' : undefined,
         nota: thresholds.minRating,
         votos: thresholds.minVotes,

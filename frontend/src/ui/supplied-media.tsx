@@ -63,18 +63,15 @@ function useSuppliedCheck(supply: (url: string) => void, playing?: string) {
   return { said, setSaid, check, cancel: () => work.current?.abort() }
 }
 
-export type MediaLook = 'menu' | 'sheet' | 'column'
-
-const VARIANT = { menu: 'menu', column: 'secondary', alone: 'quiet' } as const
+export type MediaLook = 'menu' | 'sheet'
 
 export function SuppliedMedia({
   playing,
   supply,
   look,
 }: {
-  /** In the page's ⋯, a row of it; in an episode's sheet or under her marks,
-   * as wide as the others. */
-  look?: MediaLook
+  /** In a ⋯, a row of it; in an episode's sheet, as wide as the others. */
+  look: MediaLook
   /** The URL the player plays now. */
   playing?: string
   supply: (url: string) => void
@@ -89,14 +86,12 @@ export function SuppliedMedia({
             look === 'sheet'
               ? CARD_ACTION
               : buttonClass({
-                  variant: VARIANT[look ?? 'alone'],
-                  className: cx('list-none', look === 'column' && 'w-full'),
+                  variant: 'menu',
+                  className: 'list-none',
                 })
           }
         >
-          {(look === 'menu' || look === 'column') && (
-            <Icon name="picture" size={20} />
-          )}
+          {look === 'menu' && <Icon name="picture" size={20} />}
           {SUPPLIED.label}
         </summary>
         <div

@@ -418,10 +418,10 @@ await test('the room left reads in GB from 1 GB up, rounded down', () => {
   assert.equal(freeSpaceText(999_999_999), '999 MB livres')
 })
 
-await test('an offline phone with downloads starts at local profiles', async () => {
+await test('an offline phone with downloads starts at local profiles, listed without the server', async () => {
   const profiles = [{ person: 'bruno', name: 'Bruno' }]
-  const client = finderClient(async (action) => {
-    if (action === 'downloads') return profiles
+  const client = finderClient(async (action, body) => {
+    if (action === 'downloads' && body?.kept) return profiles
     throw new Error('No connection')
   })
   assert.deepEqual(await client.startPhone(), { kind: 'downloads', profiles })
@@ -1217,9 +1217,12 @@ await test('shared discovery excludes private lists and keeps individual filters
     ano: 'este',
   }
   const shared = { ...filters, lista_id: '0123456789' }
-  assert.deepEqual(discoverySearch(shared), filters)
+  // An old link's year is one of the Ano filter's values (#3175).
+  const { ano: _, ...read } = { ...filters, decada: 'este' }
+  assert.deepEqual(discoverySearch(shared), read)
   assert.deepEqual(discoverySearch({ ...shared, grupo: 'iara' }), {
     genero: 'Drama',
+    decada: 'este',
     q: 'Farol',
   })
 })

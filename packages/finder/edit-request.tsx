@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
+import { PartNotOpened } from './not-opened'
 import { Choice, label } from './access'
 import {
   Mood,
@@ -9,10 +10,11 @@ import {
   Time,
   useRefusal,
 } from './ask-parts'
-import { EDIT_REQUEST } from './ask-words'
+import { EDIT_REQUEST, kindLine } from './ask-words'
 import { body } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
 import {
+  askedKind,
   guideFields,
   picksOf,
   type AskedRequest,
@@ -90,14 +92,14 @@ function Asked(props: Filling) {
   if (menu.value === 'busy' || asked.value === 'busy') return <Busy />
   if (typeof menu.value === 'string' || typeof asked.value === 'string')
     return (
-      <Choice
-        onPress={() => {
-          menu.reload()
-          asked.reload()
+      <PartNotOpened
+        again={() => {
+          menu.again()
+          asked.again()
         }}
       >
-        <Text className={label}>Não deu para ler o pedido. Tentar de novo</Text>
-      </Choice>
+        O pedido não abriu.
+      </PartNotOpened>
     )
   return (
     <Form
@@ -179,7 +181,9 @@ function Form(props: FormProps) {
         <Text className={label}>
           {joinNames(view.members.map(({ name }) => name))}
         </Text>
-        <Text className={body}>Filme · {EDIT_REQUEST.kindFixed}</Text>
+        <Text className={body}>
+          {kindLine(askedKind(state.picks))} · {EDIT_REQUEST.kindFixed}
+        </Text>
       </View>
       <Mood state={state} menu={menu} tv={tv} />
       <Time state={state} />

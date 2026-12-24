@@ -118,7 +118,7 @@ import { VoteCard } from './vote-card'
 import type { LinkPerson } from '#/platform/session-link'
 import { PosterCover, BlankCover } from './ds/film-cover'
 import { openStorage } from './billboard-marks'
-import { WatchProvidersBlock } from './explore-tabs'
+import { WatchProvidersBlock } from './watch-providers'
 
 const LINK_BUTTON = buttonVariants({ variant: 'link' })
 
@@ -2002,8 +2002,8 @@ const PHONE_SWIPE = {
     /** Her turn (#1529): the list's size, and at least one sim. */
     task: (films: number) =>
       films === 1
-        ? 'Vote em 1 filme e dê um sim.'
-        : `Vote em ${films} filmes e dê pelo menos um sim.`,
+        ? 'Vote em 1 título e dê um sim.'
+        : `Vote em ${films} títulos e dê pelo menos um sim.`,
     lead: 'Os votos de quem já passou ficam escondidos.',
     start: (name: string) => `Sou ${name}, começar`,
     away: (name: string) => `${name} não está aqui`,
@@ -2016,37 +2016,36 @@ const PHONE_SWIPE = {
     who: (names: readonly string[]) => `${and(names)} toparam.`,
     /** The films ran out with no match (#1529): the most sins win. */
     most: 'O mais votado',
-    mostLead: 'Nenhum filme teve o sim de todos. Fica o que teve mais sins.',
+    mostLead: 'Nenhum título teve o sim de todos. Fica o que teve mais sins.',
     /** The match ends the voting (#1511). */
-    closed:
-      'É o filme de hoje: os Votos fecharam. No Cartaz, um Dono desfaz pelo ⋯.',
+    closed: 'Hoje é este: os Votos fecharam. No Cartaz, um Dono desfaz pelo ⋯.',
   },
   /** Her turn had no sim (#1529): more films, in the same turn. */
   again: (films: number) =>
-    `Nenhum sim ainda: mais ${films === 1 ? '1 filme' : `${films} filmes`}. Dê pelo menos um sim.`,
+    `Nenhum sim ainda: mais ${films === 1 ? '1 título' : `${films} títulos`}. Dê pelo menos um sim.`,
   /** Nobody here has a film left, and nobody said sim to any. */
   out: {
-    title: 'Nenhum filme teve sim',
-    lead: 'No Cartaz, mude o pedido para trazer outros filmes.',
+    title: 'Nenhum título teve sim',
+    lead: 'No Cartaz, mude o pedido para trazer outros títulos.',
   },
   /** Tonight's film is no longer open on this phone: the Votos closed. */
   closed: {
     title: 'A votação acabou',
-    lead: 'O filme de hoje já foi escolhido. Veja no Cartaz.',
+    lead: 'A escolha de hoje já foi feita. Veja no Cartaz.',
   },
   /** Nada agradou? while someone still waits for her turn (#1643): the
    * turn goes on, and the last one here asks for another list. */
   pass: {
     title: 'Nada agradou?',
     lead: (name: string) =>
-      `Nenhum sim nos filmes que vieram. ${name} ainda vai votar: quem votar por último pode pedir outra lista.`,
+      `Nenhum sim nos títulos que vieram. ${name} ainda vai votar: quem votar por último pode pedir outra lista.`,
     button: (name: string) => `Passar a vez para ${name}`,
   },
   cartaz: 'Ver o Cartaz',
   failed: 'Não deu para guardar os votos. Tente de novo pelo Cartaz.',
   /** What a screen reader hears on a card: her name and where she is. */
   card: (name: string, title: string, n: number, total: number) =>
-    `${name}: ${title}, filme ${n} de ${total}`,
+    `${name}: ${title}, título ${n} de ${total}`,
 } as const
 
 // The same-phone swipe (#1482, #1530): the Session's Votar opens it over

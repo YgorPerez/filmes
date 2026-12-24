@@ -22,7 +22,6 @@ export {
   type GalleryOffer,
   GALLERY_PATH,
   GALLERY_SORTS,
-  GALLERY_YEARS,
   GALLERY_OFFERS,
   SESSION_PARAMS,
   listFieldsOf,
@@ -38,17 +37,16 @@ import {
   HIGHLIGHTS,
   LIST_GROUPS,
   GALLERY_AGE_RATINGS,
+  isGalleryYear,
+  type GalleryYear,
 } from '@filmes/finder/filter-fields'
-export {
-  LIST_GROUPS,
-  GALLERY_AGE_RATINGS,
-  ORIGIN_GROUPS,
-} from '@filmes/finder/filter-fields'
+export { LIST_GROUPS, ORIGIN_GROUPS } from '@filmes/finder/filter-fields'
 import type {
   BrowseRequest,
   BrowseSort,
   ClassIndRating,
   OfferType,
+  ReleaseYear,
   AwardOption,
   BrowseOption,
   BrowseService,
@@ -108,6 +106,22 @@ export function fieldsOf(form: MutationFields): Record<string, string[]> {
 /** The suffix of an award that asks for its nominees (#658). */
 export const NOMINATED = '-indicado'
 
+const RELEASE_YEAR: Readonly<Record<GalleryYear, ReleaseYear>> = {
+  este: 'this',
+  passado: 'last',
+}
+
+/** The Ano filter's values as the engine's two fields, which it reads as
+ * one set (#3175). */
+function yearsOf(values: readonly string[]): ListFilter {
+  const decades = values.filter((v) => !isGalleryYear(v)).map(Number)
+  const releaseYears = values.filter(isGalleryYear).map((v) => RELEASE_YEAR[v])
+  return {
+    ...(decades.length > 0 && { decades }),
+    ...(releaseYears.length > 0 && { releaseYears }),
+  }
+}
+
 /** One side of the state as the engine's `ListFilter`; an award's
  * `-indicado` left out (the request's `awardStatus` says it). */
 function filterOf(
@@ -115,16 +129,17 @@ function filterOf(
   side: 'include' | 'exclude',
   only: ReadonlyArray<ListFilterField>,
 ): ListFilter | undefined {
-  const entries = only.flatMap((group) => {
+  const entries = only.flatMap((group): [string, unknown][] => {
     const values = sideOf(state, group, side)
     if (values.length === 0) return []
+    if (group === 'decades') return Object.entries(yearsOf(values))
     const typed =
-      group === 'decades' || group === 'services'
+      group === 'services'
         ? values.map(Number)
         : group === 'awards'
           ? [...new Set(values.map((v) => v.replace(NOMINATED, '')))]
           : values
-    return [[group, typed] as const]
+    return [[group, typed]]
   })
   return entries.length === 0
     ? undefined
@@ -905,6 +920,7 @@ export { VISITOR_SORTS } from '@filmes/finder/filter-query'
 export const asksForAPessoa = (search: GallerySearch): boolean =>
   search.visto !== undefined ||
   search.lista !== undefined ||
+  search['sem-lista'] !== undefined ||
   search.lista_id !== undefined ||
   search.oferta !== undefined ||
   search.servico !== undefined ||
@@ -916,6 +932,7 @@ export function visitorSearch(search: GallerySearch): GallerySearch {
   const {
     visto: _seen,
     lista: _watchlist,
+    'sem-lista': _notOnWatchlist,
     lista_id: _list,
     oferta: _offer,
     servico: _service,
@@ -992,27 +1009,35 @@ export function browseRequestOf(
         : ('won' as const),
     }),
     ...(search.nota !== undefined && { minRating: search.nota }),
+    ...(search['sem-nota'] !== undefined && {
+      belowRating: search['sem-nota'],
+    }),
     ...(search.votos !== undefined && { minVotes: search.votos }),
+    ...(search['sem-votos'] !== undefined && {
+      belowVotes: search['sem-votos'],
+    }),
     ...(search.classificacao !== undefined && {
       maxAgeRating: badgeOf(search.classificacao),
+    }),
+    ...(search['sem-classificacao'] !== undefined && {
+      aboveAgeRating: badgeOf(search['sem-classificacao']),
     }),
     ...(search.oferta !== undefined && {
       offerTypes: offersOf(search).map((offer) => OFFER_TYPE[offer]),
     }),
-    ...(search.ano !== undefined && {
-      releaseYear:
-        search.ano === 'este' ? ('this' as const) : ('last' as const),
-    }),
     ...((search.visto !== undefined ||
       search.lista !== undefined ||
+      search['sem-lista'] !== undefined ||
       search.ordem === 'prevista') &&
       person !== null && { person }),
     ...(search.visto !== undefined && {
       seen: search.visto === 'sim' ? 'seen' : 'unseen',
     }),
     ...(search.lista !== undefined && { onWatchlist: true }),
+    ...(search['sem-lista'] !== undefined && { notOnWatchlist: true }),
     ...(search.lista_id !== undefined && { filmList: search.lista_id }),
     ...(search.maior_nota !== undefined && { topRated: true }),
+    ...(search['sem-maior_nota'] !== undefined && { notTopRated: true }),
     sort: SORT_OF[search.ordem ?? 'votos'],
   }
 }
@@ -1296,7 +1321,7 @@ export const isPeopleNotice = (value: unknown): value is 'removida' =>
 
 // The Galeria's Indicação (#567, map #452): a poster's menu posts to `GALLERY_NOMINATE` the open Session (`sessao`)
 // and the film (`filme`), and gets JSON back (`NominateAnswer`). With no open Session, the menu offers a new one like
-// the film (`newSessionLike`). Client-safe.
+// the film (`similarPath`). Client-safe.
 
 export const GALLERY_NOMINATE = '/galeria/indicar'
 
@@ -1335,10 +1360,6 @@ export function parseNominate(
   if (typeof session !== 'string' || !/^[\w-]{1,80}$/.test(session)) return null
   return { session, film }
 }
-
-/** "Pedir algo parecido": the form with the Parecido filled (#473). */
-export const newSessionLike = (film: string) =>
-  `/sessoes/nova?parecido=${encodeURIComponent(film)}`
 
 // What a card's sheet says of a title (#562, #566, #2968): her Já vi, with or without a Nota, or the Fatos "Desfazer"
 // takes back (each `seen:<id>` or `stated:<id>`), and her Lista do Finder. Client-safe.
@@ -1462,3 +1483,19 @@ export const SAGA_COVERS = 12
 /** Whether `value` is a Wikidata id, as a saga's is. */
 export const isSagaId = (value: unknown): value is string =>
   typeof value === 'string' && /^Q\d+$/u.test(value)
+
+/** "Pedir algo parecido" (#473): the new Sessão with the title as its Parecido, of its kind. */
+export const similarPath = ({
+  id,
+  kind,
+  anime,
+}: {
+  readonly id: string
+  readonly kind?: 'film' | 'show' | undefined
+  readonly anime?: boolean | undefined
+}) => {
+  const own = kind === 'show' ? 'serie' : 'filme'
+  return `/sessoes/nova?parecido=${encodeURIComponent(id)}${
+    anime ? `&tipo=anime&anime=${own}` : own === 'serie' ? '&tipo=serie' : ''
+  }`
+}

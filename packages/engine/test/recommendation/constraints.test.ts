@@ -304,6 +304,7 @@ describe('constraints', () => {
       'no_violence',
       'min_duration',
       'list_filters',
+      'anime',
       'exceptions',
     ])
   })
@@ -961,6 +962,77 @@ describe('list filters', () => {
       expect(rated.every((id) => ratedBrowsed.has(id))).toBe(true)
       expect(everything.filter((id) => ratedBrowsed.has(id)).sort()).toEqual(
         [...rated].sort(),
+      )
+    })
+  })
+
+  describe('below a Nota and out of the top 250 (#3173)', () => {
+    test('below a rating and out of the top 250 take out what the Galeria takes out', async () => {
+      const fixture = useFixture()
+      const everything = await ids(fixture, {})
+
+      const below = await ids(fixture, { belowRating: 8 })
+      const others = await ids(fixture, { notTopRated: true })
+
+      const under = await browsed(fixture, { belowRating: 8 })
+      const top = await browsed(fixture, { topRated: true })
+      expect(below.length).toBeGreaterThan(0)
+      expect([...below].sort()).toEqual(
+        everything.filter((id) => under.has(id)).sort(),
+      )
+      expect([...others].sort()).toEqual(
+        everything.filter((id) => !top.has(id)).sort(),
+      )
+    })
+
+    test('a Session keeps both, and says them', async () => {
+      const [filters] = storedConstraints(
+        await Effect.runPromise(
+          readConstraints({ filters: { belowRating: 7.5, notTopRated: true } }),
+        ),
+      )
+      expect(filters).toMatchObject({ belowRating: 7.5, notTopRated: true })
+      expect(constraintLabel(filters!)).toBe(
+        'só nota abaixo de 7,5 no IMDb; sem os 250 de maior nota',
+      )
+    })
+  })
+
+  describe('one set of years, fewer votes and above a Classificação (#3175)', () => {
+    test('each keeps what the Galeria keeps', async () => {
+      const fixture = useFixture()
+      const everything = await ids(fixture, {})
+      for (const filters of [
+        { include: { releaseYears: ['this'], decades: [2000] } },
+        {
+          exclude: { releaseYears: ['last'], decades: [2010] },
+          belowRating: 10,
+        },
+        { include: { decades: [2020] }, belowVotes: 5000 },
+        { aboveAgeRating: '10' },
+      ] satisfies ListFilters[]) {
+        const kept = await ids(fixture, filters)
+        const seen = await browsed(fixture, filters)
+        expect(kept.length).toBeGreaterThan(0)
+        expect([...kept].sort()).toEqual(
+          everything.filter((id) => seen.has(id)).sort(),
+        )
+      }
+    })
+
+    test('a Session keeps them, and says them', async () => {
+      const filters: ListFilters = {
+        include: { decades: [1990], releaseYears: ['this'] },
+        exclude: { releaseYears: ['last'] },
+        belowVotes: 10_000,
+        aboveAgeRating: '12',
+      }
+      const [stored] = storedConstraints(
+        await Effect.runPromise(readConstraints({ filters })),
+      )
+      expect(stored).toMatchObject(filters)
+      expect(constraintLabel(stored!)).toBe(
+        'só anos 1990 ou este ano, menos de 10.000 votos no IMDb, classificação acima de 12; sem ano passado',
       )
     })
   })

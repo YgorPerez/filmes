@@ -8,7 +8,12 @@ import { NEW_LIST } from '@filmes/finder/list-card'
 import { starsLabel } from '@filmes/finder/stars'
 import type { CardSends, MarkedFilm } from './card-marks'
 import { FILM_REFUSALS } from './film-refusals'
-import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
+import {
+  LIST_FILTERS,
+  galleryOffered,
+  galleryTitle,
+  offered,
+} from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { singleKind } from '@filmes/finder/kind-choices'
@@ -120,8 +125,10 @@ export function listGroups(
   state: ListState,
   learned: Learned = {},
   only: ReadonlyArray<(typeof LIST_GROUPS)[number]> = LIST_GROUPS,
+  /** Explorar's own: this year and the last among the decades (#3175). */
+  explore = false,
 ): FilterGroup[] {
-  const lists = offered(options)
+  const lists = explore ? galleryOffered(options) : offered(options)
   return only.map((group) => {
     const listed = lists[group]
     const missing = Object.keys(state[group] ?? {})
@@ -132,7 +139,7 @@ export function listGroups(
       }))
     return {
       id: group,
-      title: LIST_FILTERS.groups[group],
+      title: explore ? galleryTitle(group) : LIST_FILTERS.groups[group],
       options: [...missing, ...listed],
       ...(group === 'services' && {
         hint: LIST_FILTERS.servicesHint,
@@ -158,9 +165,12 @@ export const knownLabelIn =
 
 /** A value's name in the band, from the groups. */
 export const labelIn =
-  (groups: readonly FilterGroup[]) => (group: string, value: string) =>
-    groups.find((g) => g.id === group)?.options.find((o) => o.value === value)
-      ?.label ?? value
+  (groups: readonly FilterGroup[]) => (group: string, value: string) => {
+    const option = groups
+      .find((g) => g.id === group)
+      ?.options.find((o) => o.value === value)
+    return option?.chip ?? option?.label ?? value
+  }
 
 // The words of the Indicação (#506): the Link da Sessão's page where a Presente puts a film forward, its invitation,
 // the Cartaz's sheet (#935) and the line on the film.
@@ -228,6 +238,7 @@ const WORDS = {
     them: 'Eles saem',
     Many: 'Filmes',
     showOne: 'Mostrar o filme',
+    hideOne: 'Esconder o filme',
   },
   show: {
     one: 'série',
@@ -236,6 +247,16 @@ const WORDS = {
     them: 'Elas saem',
     Many: 'Séries',
     showOne: 'Mostrar a série',
+    hideOne: 'Esconder a série',
+  },
+  anime: {
+    one: 'anime',
+    many: 'animes',
+    the: 'os',
+    them: 'Eles saem',
+    Many: 'Animes',
+    showOne: 'Mostrar o anime',
+    hideOne: 'Esconder o anime',
   },
 } as const
 
@@ -264,7 +285,7 @@ export const SEEN_CHECK = {
   /** The link's open line flips to fold it again (#1291). */
   hideOwn: (count: number, kind: TitleKind = 'film') =>
     count === 1
-      ? `Esconder ${kind === 'show' ? 'a série' : 'o filme'}`
+      ? WORDS[kind].hideOne
       : `Esconder ${WORDS[kind].the} ${WORDS[kind].many}`,
   legend: (name: string, kind: TitleKind = 'film') =>
     `${WORDS[kind].Many} que ${name === VOCE ? 'você' : name} já viu`,
@@ -438,9 +459,6 @@ export const GALLERY = {
   count: (n: number) => (n === 1 ? '1 título' : `${thousands(n)} títulos`),
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
-  /** A change of filters whose list takes long, or a read that failed
-   * with none on the screen (#2710). */
-  slow: 'A busca está demorando.',
   moreShows: 'Mais séries',
   /** While the list mixes films and séries (#2713). */
   titles: 'Títulos',
@@ -456,20 +474,12 @@ export const GALLERY = {
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',
-  votes: 'Votos no IMDb',
-  votesOf: (n: number) =>
-    n >= 1000
-      ? `${thousands(n / 1000)} mil ou mais`
-      : `${thousands(n)} ou mais`,
   curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
-  /** "Classificação até" (#1102): the ClassInd badge, the films with no
-   * rating out. */
-  ageRating: 'Classificação até',
+  /** Under "Classificação até" (#1102): the films with no rating are out,
+   * on either side. */
   ageRatingHint: 'Filme sem classificação fica de fora.',
-  ageRatingOf: (rating: string | number) =>
-    rating === 'L' ? 'Livre' : `${rating} anos`,
   seen: 'Já vi?',
   /** The chip of the Já vi? filter (#1977), the rating mode's default too. */
   seenChipYes: 'Já vi? Sim',
@@ -491,13 +501,6 @@ export const GALLERY = {
     aluguel: 'Aluguel',
     compra: 'Compra',
   },
-  /** "Este ano" and "Ano passado" (#1177), from the engine's Today. */
-  year: 'Lançamento',
-  yearAny: 'Qualquer ano',
-  /** Under it (#1556): what it says that a decade's chip cannot. */
-  yearHint:
-    'Este ano e o passado andam com a data. Para uma época, use a Década.',
-  years: { este: 'Este ano', passado: 'Ano passado' },
   /** Under a service, in place of the count: how far the pages looked, in
    * the order of the page. */
   looked: (n: number, sort: keyof typeof LOOKED_IN) =>
@@ -534,7 +537,6 @@ export const GALLERY = {
   loadingMore: 'Carregando mais filmes…',
   /** The next page did not come. */
   moreFailed: 'Não deu para trazer mais filmes.',
-  retry: 'Tentar de novo',
   /** Why a card's sheet changed nothing. */
   markFailed: SAVE_REFUSALS.indisponivel,
   /** The menu's Indicação (#567): one row per open Session, or a new one

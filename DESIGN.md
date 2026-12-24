@@ -366,7 +366,7 @@ O desenho original é `frontend/public/brand/mark.svg`. Depois de editar a fita,
 
 ### Chip de três estados (assinatura): `chip.tsx`
 
-A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. O filtro que não exclui (o Tipo, os Destaques) só liga e desliga. O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`stateWord`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). O passo de cada toque está em `packages/finder/filter-cycle.ts`, um só para o site, o celular e a TV.
+A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. O filtro que não exclui (Lançamentos, Chegou) só liga e desliga. Num filtro de um valor só (Nota mínima, Votos, Classificação até), o segundo toque vira o limite ao contrário, e o chip na fileira o escreve: "Menos de 10 mil votos", "Acima de 12 anos" (#3173, #3175). O chip do Já vi gira por "Já vi", "Não vi" e desligado, e os dois primeiros aparecem como incluídos (#3173). O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`stateWord`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). O passo de cada toque está em `packages/finder/filter-cycle.ts`, um só para o site, o celular e a TV.
 
 ### Folha: `sheet.tsx`
 
@@ -374,7 +374,7 @@ O Sheet do shadcn (`shadcn/sheet.tsx`, sobre o Dialog do Base UI), com o `<dialo
 
 ### Folha de filtros: `filter-sheet.tsx`
 
-Tela cheia no celular, painel à direita a partir de 900px (no Explorar, uma caixa no meio). No topo, Fechar, o título e, no computador, "Limpar tudo"; no celular o "Limpar" fica no pé. A primeira tela do Filtros do Explorar (`filter-sections.tsx`; no app, `filter-screens.tsx`) tem três partes, nesta ordem, em todo cliente (#2969): **Rápidos**, só Nota mínima e Já vi, com o texto e o estado da fileira, sobre o rascunho (os outros filtros rápidos já estão abertos embaixo, e nenhum filtro aparece em dois lugares, #3131); os principais (Gênero, Clima, Década, Onde assistir), abertos em chips; e **Mais filtros**, com quantos estão ligados ali. No celular e na TV, cada um de Mais filtros é uma linha que abre a tela dele e lista o que tem escolhido, o excluído riscado; no computador, os chips dele. Um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido, que no celular e na TV abre a tela do filtro. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Na tela de um filtro no celular a dica fica no mesmo lugar, e na TV ela diz o OK do controle (`CYCLE_WORDS`). Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
+Tela cheia no celular, painel à direita a partir de 900px (no Explorar, uma caixa no meio). No topo, Fechar, o título e, no computador, "Limpar tudo"; no celular o "Limpar" fica no pé. A primeira tela do Filtros do Explorar (`filter-sections.tsx`; no app, `filter-screens.tsx`) tem três partes, nesta ordem, em todo cliente (#2969): **Rápidos**, só Nota mínima e Já vi, com o texto e o estado da fileira, sobre o rascunho (os outros filtros rápidos já estão abertos embaixo, e nenhum filtro aparece em dois lugares, #3131); os principais (Gênero, Clima, Ano, Onde assistir), abertos em chips; e **Mais filtros**, com quantos estão ligados ali. No celular e na TV, cada um de Mais filtros é uma linha que abre a tela dele e lista o que tem escolhido, o excluído riscado; no computador, os chips dele. Um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido, que no celular e na TV abre a tela do filtro. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Na tela de um filtro no celular a dica fica no mesmo lugar, e na TV ela diz o OK do controle (`CYCLE_WORDS`). Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
 
 ### Faixa de filtros: `filter-sheet.tsx`
 
@@ -493,7 +493,7 @@ Toda grade do Explorar usa a classe `poster-grid` (`ui/base.css`) e o `usePoster
 
 ### Mais da lista: `virtual-grid.tsx`
 
-O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à mão; enquanto ela vem, os esqueletos dos cards onde ela vai cair; quando falha, o porquê e "Tentar de novo". Numa lista de linhas (o Diário, o Feed, os seguidores), sem esqueletos de card: `skeletons={0}`.
+O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à mão; enquanto ela vem, os esqueletos dos cards onde ela vai cair; quando falha, o porquê em cima do mesmo botão. Numa lista de linhas (o Diário, o Feed, os seguidores), sem esqueletos de card: `skeletons={0}`.
 
 ### Linha de menu: `button-class.ts`
 
@@ -543,7 +543,7 @@ No desktop, Sobre tem duas colunas, 3 para 2: a sinopse e o "Por que" à esquerd
 
 ### Esqueletos: `skeleton.tsx`
 
-O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`FinderCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto do card, `shape="md"`), em sunken, pulsando devagar. Nenhum spinner.
+O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`FinderCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto do card, `shape="md"`), em sunken, pulsando devagar. Nenhum spinner, texto, barra ou estimativa. O esqueleto de uma página inteira vai dentro de `UntilOpen` (`ui/lost-page.tsx`; o `PageSkeleton` já vem), que aos 10 segundos mostra "Esta página não abriu".
 
 ### Nota na página: `notice.tsx`
 

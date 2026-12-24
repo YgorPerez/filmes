@@ -692,7 +692,12 @@ export const storedFilters = (stored: StoredConstraint): ListFilters => {
   const include = storedSide(stored['include'])
   const exclude = storedSide(stored['exclude'])
   const offers = stored['offerTypes']
-  const age = stored['maxAgeRating']
+  const number = (key: 'belowRating' | 'belowVotes') =>
+    typeof stored[key] === 'number' && { [key]: stored[key] }
+  const badge = (key: 'maxAgeRating' | 'aboveAgeRating') =>
+    typeof stored[key] === 'string' && {
+      [key]: stored[key] as ListFilters['maxAgeRating'],
+    }
   return {
     ...(include !== undefined && { include }),
     ...(exclude !== undefined && { exclude }),
@@ -700,9 +705,11 @@ export const storedFilters = (stored: StoredConstraint): ListFilters => {
       offerTypes: offers as ListFilters['offerTypes'],
     }),
     ...(stored['topRated'] === true && { topRated: true }),
-    ...(typeof age === 'string' && {
-      maxAgeRating: age as ListFilters['maxAgeRating'],
-    }),
+    ...(stored['notTopRated'] === true && { notTopRated: true }),
+    ...number('belowRating'),
+    ...badge('maxAgeRating'),
+    ...badge('aboveAgeRating'),
+    ...number('belowVotes'),
   }
 }
 
@@ -727,6 +734,41 @@ const listFiltersModule: ConstraintModule<ListFiltersRequest> = {
     request.filters !== undefined || stored === undefined
       ? request
       : { ...request, filters: storedFilters(stored) },
+}
+
+// Só anime [anime] (#3190, spec #3166, D29): only the Anime of the list's kind stays, by the definition of
+// `catalog/title-kind.ts`. The list is still all films or all Séries de TV (`kind`), which are weighed apart. It
+// never relaxes. In a Session the version stores it, and every refazer and edit keeps it as they keep the kind;
+// only `anime: false` drops it. It is not a list filter, whose new values replace all of them.
+
+interface AnimeRequest {
+  /** Only anime; on a refazer, `false` drops the Session's. */
+  readonly anime?: boolean
+}
+
+const onlyAnime: Constraint = {
+  name: 'anime',
+  toJson: () => ({}),
+  stored: () => ({ name: 'anime' }),
+  result: () => ({}),
+  evaluate: (_, films) =>
+    Effect.succeed(
+      new Map(
+        [...films.values()]
+          .filter((film) => film.anime)
+          .map((film) => [film.id, pass()]),
+      ),
+    ),
+}
+
+const animeModule: ConstraintModule<AnimeRequest> = {
+  name: 'anime',
+  read: ({ anime }) => Effect.succeed(anime ? onlyAnime : undefined),
+  label: () => 'só anime',
+  inherit: (request, stored) =>
+    request.anime !== undefined || stored === undefined
+      ? request
+      : { ...request, anime: true },
 }
 
 // Só filmes que ninguém viu [unseen]: the film some Presente has seen is out (`restricoes/sem_ja_visto.py`). On by
@@ -1745,6 +1787,7 @@ export type ConstraintRequest = YearRequest &
   WatchlistOnlyRequest &
   MinDurationRequest &
   ListFiltersRequest &
+  AnimeRequest &
   ExceptionsRequest
 
 /** The Restrições ported so far, in `CONSTRAINT_ORDER`. */
@@ -1774,6 +1817,7 @@ export const CONSTRAINT_MODULES: ReadonlyArray<
   noViolenceModule,
   minDurationModule,
   listFiltersModule,
+  animeModule,
   exceptionsModule,
 ]
 

@@ -25,6 +25,7 @@ import { changeHistory, changeTitle } from '#/content/shared-household-actions'
 import { Button } from './ds/button'
 import { Stars } from './ds/stars'
 import { FilmPlayer } from './film-watch'
+import { MoreMenu } from './film-more'
 import { EpisodeCard, type EpisodePlay } from './episode-card'
 import { MarkAction, type MarkPlace } from './episode-menu'
 import { useSeason } from './season-previews'
@@ -192,11 +193,22 @@ export function CasaPlayer(
           playback={playback}
         />
       ) : (
-        <FilmPlayer {...playback} />
+        <CasaFilm {...playback} />
       )}
       {item.kind !== 'show' && details}
       {personal}
     </>
+  )
+}
+
+/** A film's player, with the ⋯ that has her own file and the download. */
+function CasaFilm(playback: ComponentProps<typeof FilmPlayer>) {
+  const [extras, mediaSlot] = useState<HTMLElement | null>(null)
+  return (
+    <div className="flex flex-col">
+      <MoreMenu mediaSlot={mediaSlot} className="self-end" />
+      <FilmPlayer {...playback} extras={extras} />
+    </div>
   )
 }
 

@@ -70,9 +70,11 @@ const inviteFrom = (view: FriendInviteView) => (
 
 function Finding({
   from,
+  failed = false,
   invite = { profile: 'open', live: null },
 }: {
   from: ProfileSearchView
+  failed?: boolean
   invite?: FriendInviteView
 }) {
   const [view, setView] = useState(from)
@@ -82,8 +84,7 @@ function Finding({
       view={view}
       invite={inviteFrom(invite)}
       pending={false}
-      failed={false}
-      retry={() => undefined}
+      failed={failed}
       onLook={(query) => setView(query ? PEOPLE_FOUND : PEOPLE_SUGGESTED)}
       onFollow={(handle, on) => setView(followed(view, handle, on))}
     />
@@ -130,4 +131,9 @@ export const WebInviteOpened: Story = {
       onAccept={async () => undefined}
     />
   ),
+}
+
+/** A search that did not come: a line, with nothing to press (#3169). */
+export const WebAddFailed: Story = {
+  render: () => <Finding from={PEOPLE_SUGGESTED} failed />,
 }

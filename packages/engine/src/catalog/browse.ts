@@ -34,6 +34,7 @@ import {
   type ListFilter,
   type ListFilters,
   type FilterKind,
+  type ReleaseYear,
 } from './list-filters.ts'
 import {
   AGE_RATING_SQL,
@@ -170,20 +171,34 @@ export interface BrowseRequest extends ShelfRequest {
   /** An original language's Wikidata item. */
   readonly language?: string
   readonly minRating?: number
+  /** Only the titles with a Nota do IMDb under this one (#3173), never
+   * with `minRating`. */
+  readonly belowRating?: number
+  /** Without "Os 250 de maior nota" (#3173): every other title. */
+  readonly notTopRated?: boolean
   readonly minVotes?: number
+  /** Only the titles with fewer IMDb votes than this (#3175), never with
+   * `minVotes`. */
+  readonly belowVotes?: number
   /** "Classificação até" (#1102): only the films whose age rating, by the
    * stored part of the `child` chain, is at most this ClassInd badge:
    * ClassInd (Wikidata's, else TMDB's BR) beats every other system, else
    * the highest of the others holds. A film with no rating the table
    * takes, or an IMDb adult, is out; nothing is asked on demand. */
   readonly maxAgeRating?: ClassIndRating
-  /** Slug, name or alias of the Pessoa `seen` and `onWatchlist` are about;
-   * the logged-in Dono when absent. */
+  /** Only the films rated above this badge (#3175), by the same chain; one
+   * with no rating is out. */
+  readonly aboveAgeRating?: ClassIndRating
+  /** Slug, name or alias of the Pessoa `seen`, `onWatchlist` and
+   * `notOnWatchlist` are about; the logged-in Dono when absent. */
   readonly person?: string
   /** Only the films she has a Já visto of, or only the others. */
   readonly seen?: 'seen' | 'unseen'
   /** Only the films on her current Watchlist she has not seen. */
   readonly onWatchlist?: boolean
+  /** Only the films `onWatchlist` would leave out (#3175): the ones not on
+   * it, and the ones on it she has seen. */
+  readonly notOnWatchlist?: boolean
   /** A Lista visible to the viewer (#1693). */
   readonly filmList?: string
   /** Streaming services, by TMDB provider id: only the films one of them
@@ -194,8 +209,9 @@ export interface BrowseRequest extends ShelfRequest {
    * `free` (free or with ads), `rent` and `buy`. Absent or empty, the
    * first two, as before; with no service asked, it changes nothing. */
   readonly offerTypes?: ReadonlyArray<OfferType>
-  /** "Este ano" or "Ano passado" (#1177): only the films of `Today`'s
-   * year, or of the year before it; with `since` and `until`, all hold. */
+  /** "Este ano" or "Ano passado" (#1177): the films of `Today`'s year, or
+   * of the year before it. It joins `include.releaseYears`, one set with the
+   * decades (#3175); with `since` and `until`, all hold. */
   readonly releaseYear?: ReleaseYear
   /** The duration, in minutes (#1639), by the rule of the Restrições: the
    * maximum keeps a title with no duration out, as the Duração máxima
@@ -224,10 +240,6 @@ export interface BrowseRequest extends ShelfRequest {
   /** The `next` of the page before. */
   readonly cursor?: string
 }
-
-/** The year shortcuts (#1177), counted from `Today`. */
-export const RELEASE_YEARS = ['this', 'last'] as const
-export type ReleaseYear = (typeof RELEASE_YEARS)[number]
 
 export interface BrowseFilm extends TitleKindMark {
   readonly id: string
@@ -374,6 +386,10 @@ const invalid = (message: string) => engineError('invalid_usage', message)
 const isCount = (n: number | undefined) =>
   n === undefined || (Number.isInteger(n) && n >= 0)
 
+/** The Watchlist signal's: a film she has seen is no longer on it. */
+const ON_WATCHLIST = `EXISTS (SELECT 1 FROM watchlist w WHERE w.pessoa = ? AND w.filme_id = f.id)
+  AND NOT EXISTS (SELECT 1 FROM ja_vistos j WHERE j.pessoa = ? AND j.filme_id = f.id)`
+
 /** The WHERE clause of the filters, with its parameters. */
 function filtersOf(
   request: BrowseRequest,
@@ -411,35 +427,45 @@ function filtersOf(
     )
     params.push(person)
   }
-  if (person !== null && request.onWatchlist === true) {
-    // The Watchlist signal's: a film she has seen is no longer on it.
-    where.push(
-      `EXISTS (SELECT 1 FROM watchlist w WHERE w.pessoa = ? AND w.filme_id = f.id)
-       AND NOT EXISTS (SELECT 1 FROM ja_vistos j WHERE j.pessoa = ? AND j.filme_id = f.id)`,
-    )
-    params.push(person, person)
-  }
+  if (person !== null)
+    for (const [asked, not] of [
+      [request.onWatchlist, ''],
+      [request.notOnWatchlist, 'NOT '],
+    ] as const) {
+      if (asked !== true) continue
+      where.push(`${not}(${ON_WATCHLIST})`)
+      params.push(person, person)
+    }
   // A request with no filter at all still has a WHERE.
   return { where: where.length > 0 ? where : ['TRUE'], params }
 }
 
-/** The offer types and the year shortcut are of their lists (#1177). */
+/** The offer types are of their list (#1177). */
 const checkedOffers = (
-  request: Pick<BrowseRequest, 'offerTypes' | 'releaseYear'>,
+  request: Pick<BrowseRequest, 'offerTypes'>,
 ): Effect.Effect<void, EngineError> =>
-  Effect.gen(function* () {
-    if (request.offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
-      return yield* invalid(
-        `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`,
-      )
-    if (
-      request.releaseYear !== undefined &&
-      !RELEASE_YEARS.includes(request.releaseYear)
+  request.offerTypes?.some((type) => !OFFER_TYPES.includes(type))
+    ? invalid(`cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`)
+    : Effect.void
+
+/** The Nota and the votes each go from a value or under it, never both
+ * (#3173, #3175). */
+const checkedBounds = (
+  request: Pick<
+    BrowseRequest,
+    'minRating' | 'belowRating' | 'minVotes' | 'belowVotes'
+  >,
+): Effect.Effect<void, EngineError> => {
+  if (request.minRating !== undefined && request.belowRating !== undefined)
+    return invalid(
+      'a nota é a partir de um valor (minRating) ou abaixo dele (belowRating), nunca os dois',
     )
-      return yield* invalid(
-        `o ano de lançamento é um de: ${RELEASE_YEARS.join(', ')}`,
-      )
-  })
+  if (request.minVotes !== undefined && request.belowVotes !== undefined)
+    return invalid(
+      'os votos são a partir de um número (minVotes) ou menos que ele (belowVotes), nunca os dois',
+    )
+  return Effect.void
+}
 
 /** The durations are whole minutes, 1 or more (#1639). */
 const checkedDurations = (
@@ -476,6 +502,7 @@ const checked = (
       return yield* invalid(
         'os anos e os votos são inteiros, e a nota mínima vai de 0 a 10',
       )
+    yield* checkedBounds(request)
     if (
       request.maxAgeRating !== undefined &&
       !CLASSIND_BADGES.includes(request.maxAgeRating)
@@ -880,26 +907,22 @@ const listFiltersOf = (request: BrowseRequest): ListFilters => {
       moods: join(include.moods, request.moods),
       countries: join(include.countries, one(request.country)),
       languages: join(include.languages, one(request.language)),
+      releaseYears: join(include.releaseYears, one(request.releaseYear)),
       services: join(include.services, request.services),
       awards: join(include.awards, one(request.award)),
       curatedLists: join(include.curatedLists, one(request.curatedList)),
     },
     ...(request.exclude !== undefined && { exclude: request.exclude }),
+    ...(request.notTopRated === true && { notTopRated: true }),
+    ...(request.belowRating !== undefined && {
+      belowRating: request.belowRating,
+    }),
+    ...(request.belowVotes !== undefined && { belowVotes: request.belowVotes }),
+    ...(request.aboveAgeRating !== undefined && {
+      aboveAgeRating: request.aboveAgeRating,
+    }),
   }
 }
-
-/** "Este ano" and "Ano passado" (#1177): the films of `Today`'s year, or
- * of the one before, never the clock's. */
-const releaseYearClauses = (shortcut: ReleaseYear | undefined) =>
-  Effect.gen(function* () {
-    if (shortcut === undefined) return []
-    const year = Number((yield* Run).today.slice(0, 4))
-    const clause: Clause = {
-      sql: 'f.ano = ?',
-      params: [shortcut === 'this' ? year : year - 1],
-    }
-    return [clause]
-  })
 
 /** A title's duration in minutes (#512): the IMDb runtime, else, for a
  * Série de TV, the median of its episodes' (the mean of the two middle
@@ -964,7 +987,6 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
         requiredAwards: request.requiredAwards,
         curatedList: request.requiredCuratedList,
       })),
-      ...(yield* releaseYearClauses(request.releaseYear)),
       ...titleClauses(request.q),
       ...durationClauses(request),
     ])
@@ -982,16 +1004,17 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
 
 /** The Nota do IMDb order leaves out the films with fewer votes than the
  * 250 de maior nota ask (`[stats] top_rated_min_votes`, #1700), unless the
- * request sets its own minimum: a film with 30 votes and a 9.8 does not
- * top the page. */
+ * request sets its own bound, a minimum or a ceiling (#3175): a film with 30
+ * votes and a 9.8 does not top the page. */
 const ratingFloor = (
   sort: BrowseSort,
-  request: Pick<BrowseRequest, 'minVotes'>,
+  request: Pick<BrowseRequest, 'minVotes' | 'belowVotes'>,
   where: string[],
   params: Array<string | number>,
 ) =>
   Effect.gen(function* () {
-    if (sort !== 'rating' || request.minVotes !== undefined) return
+    if (sort !== 'rating') return
+    if ((request.minVotes ?? request.belowVotes) !== undefined) return
     where.push('f.votos >= ?')
     params.push((yield* Environment).weights.stats.top_rated_min_votes)
   })
@@ -1172,7 +1195,9 @@ const browseRead = <A, R>(
   Effect.gen(function* () {
     const page = yield* checked(request)
     const person =
-      request.seen !== undefined || request.onWatchlist === true
+      request.seen !== undefined ||
+      request.onWatchlist === true ||
+      request.notOnWatchlist === true
         ? (yield* resolvePerson(request.person ?? 'dono')).slug
         : null
     const read = compute(page, person)

@@ -32,6 +32,8 @@ import { WATCH } from '@filmes/finder/watch-offers'
 import {
   ASK_FILM,
   ASK_GROUPS,
+  kindLine,
+  kindOfFields,
   timeOf,
   type AskGroup,
 } from '@filmes/finder/ask-words'
@@ -294,9 +296,21 @@ const joined = (items: readonly string[]) =>
     : `${items.slice(0, -1).join(', ')} e ${items.at(-1) ?? ''}`
 
 export const SEED_GRID = {
-  title: 'Filmes como o de hoje',
-  /** The title on a night of Séries de TV (#531). */
-  showTitle: 'Séries como a de hoje',
+  /** The title and who is missing, by what the night is of (#531, #3190). */
+  kinds: {
+    film: {
+      title: 'Filmes como o de hoje',
+      noAttendees: 'Marque quem vai assistir para ver os filmes.',
+    },
+    show: {
+      title: 'Séries como a de hoje',
+      noAttendees: 'Marque quem vai assistir para ver as séries.',
+    },
+    anime: {
+      title: 'Animes como o de hoje',
+      noAttendees: 'Marque quem vai assistir para ver os animes.',
+    },
+  },
   lead: 'Toque nos que têm a cara da noite: a lista vem parecida com eles.',
   /** The row of the picks above the grid. */
   chosen: (count: number) => `Sua escolha · ${count}`,
@@ -307,8 +321,6 @@ export const SEED_GRID = {
   newTo: (solo: boolean) => (solo ? 'Novo pra você' : 'Novo pra vocês'),
   full: (max: number) =>
     `Você escolheu ${max}, o máximo. Desmarque um para trocar.`,
-  noAttendees: 'Marque quem vai assistir para ver os filmes.',
-  showNoAttendees: 'Marque quem vai assistir para ver as séries.',
   /** The filter row over the grid (#1582), for the screen reader. */
   filters: 'Filtrar os filmes',
   /** Já vi's toggle: seen by anyone in Quem. */
@@ -331,7 +343,6 @@ export const SEED_GRID = {
       ? 'Ninguém de quem vai assistir viu um filme com esses filtros.'
       : 'Nenhum filme com esses filtros.',
   loading: 'Carregando…',
-  showLoading: 'Carregando…',
   /** The panel's summary line. */
   summary: (labels: readonly string[]) => `parecidos com ${joined(labels)}`,
 } as const
@@ -501,12 +512,22 @@ export type NightExtras = {
   label?: FilterLabel
 }
 
+/** The kind the form asks. */
+export const kindIn = (data: FormData | null) =>
+  data ? kindOfFields(text(data, 'tipo'), text(data, 'anime')) : {}
+
+/** "série", "anime, filme"; null for films, the default. */
+const kindSaid = (data: FormData) => {
+  const asked = kindIn(data)
+  return asked.kind || asked.anime ? kindLine(asked).toLowerCase() : null
+}
+
 /** What the form asks besides who: the kind, the Climas (on the page
  * since #933), the duration, the Painel and the tags off their default and the
  * Restrições, as the request line would say them. */
 export function requestOf(data: FormData, extras: NightExtras): string[] {
   return [
-    data.get('tipo') === 'serie' ? SESSIONS.form.night.show : null,
+    kindSaid(data),
     ...data.getAll('climas').map(String),
     durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
     ...extras.steps,
