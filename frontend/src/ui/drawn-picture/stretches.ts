@@ -9,6 +9,8 @@ import type { Packet } from './messages'
 const REORDER = 0.5
 /** Seconds within which two times are the same one. */
 export const SAME = 0.002
+/** The frames that say how many there are in a second. */
+const RATED = 24
 
 export type Stretch = {
   start: number
@@ -51,6 +53,10 @@ export class Stretches {
     this.latest = Math.max(this.latest, packet.time)
     const last = this.list.at(-1)
     if (packet.key) {
+      // Only the pictures of `last` can still go to the one before it, and
+      // they came already.
+      const before = this.list.at(-2)
+      if (before) before.whole = true
       if (last) last.end = packet.time
       const { time: start } = packet
       this.list.push({
@@ -127,10 +133,11 @@ export class Stretches {
     return found
   }
 
-  /** The frames a second of the film at `time`; undefined while unknown. */
+  /** The frames a second of the film from `time` on; undefined while unknown,
+   * and at its last frame. */
   rate(time: number) {
-    const times = this.at(time)?.times
-    return times && times.length > 1
+    const times = this.from(time, RATED)
+    return times.length > 1
       ? (times.length - 1) / (times.at(-1)! - times[0]!)
       : undefined
   }

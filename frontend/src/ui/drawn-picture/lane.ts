@@ -78,7 +78,12 @@ export class Lane {
     )
   }
 
-  /** What it has left is not decoded: the film is past it. */
+  /** Whether it takes another stretch, now or once it let go of this one. */
+  get frees() {
+    return this.stretch === undefined || this.late
+  }
+
+  /** What it has left is not decoded: the film is past it, or elsewhere. */
   giveUp() {
     this.late = true
     this.finish()
@@ -142,6 +147,8 @@ export class Lane {
       this.forget(this.due)
       this.stretch = undefined
     }
+    // Nobody feeds a thread that was told to give up.
+    if (this.late) this.finish()
     this.heard.moved()
   }
 
