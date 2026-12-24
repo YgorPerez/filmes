@@ -75,18 +75,18 @@ describe('setup-guide', () => {
       const first = await galleryPage(engine, 'bruno', {})
       const all = await pagesOf(engine, {})
 
-      // Every kind (#2713): the fixture's 122 films and its 4 Séries de TV.
-      expect(first?.total).toBe(126)
+      // Every kind (#2713): the fixture's 122 films and its 5 Séries de TV.
+      expect(first?.total).toBe(127)
       expect(first?.films).toHaveLength(24)
       expect(first?.next).not.toBeNull()
       expect(first?.options).toBeDefined()
       expect(all[0]?.films).toEqual(first?.films)
       // The filters' choices come on the first page only.
       expect(all[1]?.options).toBeUndefined()
-      expect(all[1]?.total).toBe(126)
+      expect(all[1]?.total).toBe(127)
       expect(all).toHaveLength(6)
-      expect(filmsOf(all)).toHaveLength(126)
-      expect(new Set(filmsOf(all).map((f) => f.id)).size).toBe(126)
+      expect(filmsOf(all)).toHaveLength(127)
+      expect(new Set(filmsOf(all).map((f) => f.id)).size).toBe(127)
       expect(all.at(-1)?.next).toBeNull()
       // Each card says its own kind, so it opens its own page.
       expect(
@@ -94,7 +94,13 @@ describe('setup-guide', () => {
           .filter((f) => f.kind === 'show')
           .map((f) => f.id)
           .toSorted(),
-      ).toEqual(['tt9050701', 'tt9050702', 'tt9050703', 'tt9271302'])
+      ).toEqual([
+        'tt9050701',
+        'tt9050702',
+        'tt9050703',
+        'tt9271302',
+        'tt9347101',
+      ])
     })
   })
 

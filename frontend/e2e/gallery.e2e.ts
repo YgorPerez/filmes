@@ -30,8 +30,8 @@ import {
 // The home can add two releases to the 122 films (#2459). Read them
 // before anyone opens Explorar, whose visitor page is cached for 10 min.
 const filmCount = 124
-/** Every kind, the default (#2713): the films and the 4 Séries de TV. */
-const catalogSize = filmCount + 4
+/** Every kind, the default (#2713): the films and the 5 Séries de TV. */
+const catalogSize = filmCount + 5
 
 test.beforeEach(async ({ request }) => {
   await expect(await request.get('/explorar?destaque=lancamentos')).toBeOK()

@@ -237,6 +237,78 @@ export const SEASONS: Season[] = [1, 2].map((number) => ({
   episodes: [1, 2, 3, 4, 5, 6].map((n) => episode(number, n)),
 }))
 
+/** A series with one Temporada of 291 Episódios (#3471), as Dragon Ball Z's
+ * (#3463): the same one as in `tests/fixture`. */
+export const LONG_SHOW: Film = {
+  id: 'tt9347101',
+  kind: 'show',
+  title: 'Mil Léguas de Serra',
+  year: 1989,
+  seasons: 1,
+  genres: ['Aventura'],
+  synopsis:
+    'Uma caravana atravessa a serra uma légua por vez, e a serra não acaba.',
+}
+
+/** The synopsis of one of its Episódios: every third is longer than a card
+ * shows, and no two are the same. */
+export const longSynopsis = (number: number) =>
+  number % 3
+    ? `A caravana chega à légua ${number}.`
+    : `Na légua ${number}, a caravana perde a ponte para a cheia, divide o que resta da farinha e descobre que o mapa comprado na feira desenha uma serra que ninguém ali atravessou.`
+
+export const LONG_SEASONS: Season[] = [
+  {
+    number: 1,
+    episodes: Array.from({ length: 291 }, (_, at): Episode => {
+      const number = at + 1
+      return {
+        episode: 'tt93471' + String(number).padStart(3, '0'),
+        season: 1,
+        number,
+        code: 'T1:E' + number,
+        title: 'Légua ' + number,
+        synopsis: longSynopsis(number),
+        runtime: 24,
+        playable: true,
+      }
+    }),
+  },
+]
+
+/** She is far into it. */
+export const LONG_PROGRESS = {
+  person: ANA.person,
+  name: ANA.name,
+  watched: LONG_SEASONS[0]!.episodes.slice(0, 249).map((row) => row.episode),
+  next: 'T1:E250',
+}
+
+export const LONG_PAGE: TitlePage = {
+  ...SHOW_PAGE,
+  id: LONG_SHOW.id,
+  viewerProgress: {
+    watched: LONG_PROGRESS.watched,
+    next: LONG_PROGRESS.next,
+  },
+  about: {
+    ...SHOW_PAGE.about,
+    ficha: [
+      {
+        label: 'Roteiro',
+        value: 'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
+        names: [
+          'Helena Prates',
+          'Caio Vilela',
+          'Iara Souto',
+          'Dora Lins',
+          'Beto Maia',
+        ],
+      },
+    ],
+  },
+}
+
 /** More titles for Início's rows, some without a poster. */
 const more: Film[] = [
   {
