@@ -11,6 +11,7 @@ import {
   pairTv,
   personCreate,
   personDelete,
+  revokeAccess,
   readClaimLink,
   readHousehold,
   setHouseholdDebrid,
@@ -274,6 +275,29 @@ test.skipIf(!onSqlite)(
     expect(rows(f, 'household_debrid')).toEqual([])
     // Beto is still a Dono of the other.
     await f.ok(tvProfiles(kept.deviceToken), ENV)
+  },
+)
+
+test.skipIf(!onSqlite)(
+  'taking the access of the only Dono of a Casa ends every way into it',
+  async () => {
+    const f = useFixture()
+    const ana = await signUp(f, 'ana', 'Ana')
+    const { household } = await f.ok(createHousehold({ name: 'Sala' }), {}, ana)
+    await f.ok(
+      setHouseholdDebrid({ household, service: 'torbox', key: 'fake-key' }),
+      ENV,
+      ana,
+    )
+    await f.ok(setHouseholdLogin(household, ...LOGIN), ENV, ana)
+    const tv = await f.ok(pairTv(household), ENV, ana)
+
+    await f.ok(revokeAccess({ person: 'ana' }), {}, { owner: 'bruno' })
+
+    expect(doc(f, household)).toContain('members: [ana]')
+    await refuses(f.run(signInHousehold(...LOGIN), ENV))
+    await refuses(f.run(tvProfiles(tv.deviceToken), ENV))
+    expect(rows(f, 'household_debrid')).toEqual([])
   },
 )
 

@@ -175,7 +175,9 @@ function claimLanding(
       ? 'notas'
       : done.reason === 'email_taken'
         ? 'email'
-        : undefined
+        : done.reason === 'changed'
+          ? 'mudou'
+          : undefined
   return { location: claimPagePath(chave, refusal), account: null }
 }
 
