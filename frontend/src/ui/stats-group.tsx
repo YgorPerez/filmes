@@ -1,4 +1,4 @@
-import { useHydrated } from '@tanstack/react-router'
+import { useSyncExternalStore } from 'react'
 import { groupPage } from '@filmes/finder/stats-group'
 import { STATS } from '@filmes/finder/stats-words'
 import { listed } from '@filmes/finder/words'
@@ -206,11 +206,18 @@ function householdNameOf(
   return name ?? target.household
 }
 
+/** The site's address does not change, and the server does not know it. */
+const never = () => () => {}
+
 /** Share just the address. Membership is checked again when it opens. A
  * group's page has no Compartilhar on purpose (#2835): its address names
  * Pessoas, and whoever does not see all of them (#516) gets the 404. */
 function HouseholdShare({ slug, year }: { slug: string; year: number }) {
-  const origin = useHydrated() ? window.location.origin : null
+  const origin = useSyncExternalStore(
+    never,
+    () => window.location.origin,
+    () => null,
+  )
   if (origin === null) return null
   return (
     <div className="flex flex-col items-start gap-1.5">
