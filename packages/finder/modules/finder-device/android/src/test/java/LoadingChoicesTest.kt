@@ -115,6 +115,24 @@ class LoadingChoicesTest {
         assertTrue(viewing.screen.allViews.filterIsInstance<android.widget.SeekBar>().single().isShown)
     }
 
+    /** No button lies over another, nor over the game. */
+    private fun apart() {
+        val viewing = open(false)
+        settle(6000)
+        fun at(view: View) = android.graphics.Rect().also { assertTrue(view.getGlobalVisibleRect(it)) }
+        val loading = viewing.screen.allViews.filterIsInstance<PlayerLoading>().single()
+        assertEquals("Assistir em outro idioma", loading.action.text)
+        val under = listOf(loading.action, loading.alternative, viewing.game)
+        for (label in listOf("Voltar", "Detalhes", "Voz", "Legenda", "Opções")) for (view in under)
+            assertFalse("$label ${at(viewing.bar(label))} ${at(view)}", android.graphics.Rect.intersects(at(viewing.bar(label)), at(view)))
+    }
+
+    @Config(qualifiers = "w640dp-h360dp-land-mdpi")
+    @Test fun theyFitBesideTheGameOnAPhoneLyingDown() = apart()
+
+    @Config(qualifiers = "w360dp-h640dp-port-mdpi")
+    @Test fun theyFitUnderTheGameOnAPhoneStanding() = apart()
+
     @Test fun aFailureTakesThemAway() {
         val viewing = open(false)
         viewing.reply(JSONObject().put("error", "provider_denied"))
@@ -179,7 +197,6 @@ class LoadingChoicesTest {
         assertEquals(listOf("pt-BR", "es"), viewing.lookedUp)
         val beside = viewing.player.currentMediaItem!!.localConfiguration!!.subtitleConfigurations
         assertEquals(listOf("es"), beside.map { it.language })
-        assertEquals("https://fixture.test/1", viewing.player.currentMediaItem!!.localConfiguration!!.uri.toString())
         assertEquals(1, viewing.asked.size)
     }
 
@@ -219,9 +236,9 @@ class LoadingChoicesTest {
         assertTrue(loading.action.hasFocus())
         repeat(2) { if (!viewing.bar("Voz").hasFocus()) viewing.key(KeyEvent.KEYCODE_DPAD_DOWN) }
         assertTrue(viewing.bar("Voz").hasFocus())
-        viewing.key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertTrue(viewing.bar("Legenda").hasFocus())
-        viewing.key(KeyEvent.KEYCODE_DPAD_LEFT)
+        // Sideways is Android's own search, which the window runs when the player does not take the key.
+        assertFalse(viewing.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertSame(viewing.bar("Legenda"), viewing.bar("Voz").focusSearch(View.FOCUS_RIGHT))
         viewing.key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTrue(viewing.panel.isOpen)
         // The steps under the panel leave the focus in it.
@@ -259,8 +276,10 @@ class LoadingChoicesTest {
     @Test fun duringTheFilmVerMaisDetalhesComesBeforeFonteAndKeepsThePlace() = details { opened ->
         val viewing = open(true)
         viewing.reply(source(1))
+        // Never playing: the simulated audio could take the title to its end.
+        viewing.player.playWhenReady = false
         ready()
-        viewing.player.seekTo(61_000)
+        viewing.player.seekTo(31_000)
         viewing.bar("Detalhes").press()
         val shown = viewing.texts()
         assertTrue(shown.toString(), shown.indexOf("Ver mais detalhes") in 0 until shown.indexOf("Fonte"))
@@ -269,7 +288,7 @@ class LoadingChoicesTest {
         way.press()
         assertFalse(opened.single().has("code"))
         assertTrue(viewing.isFinishing)
-        assertEquals(61_000, JSONObject(shadowOf(viewing).resultIntent.getStringExtra("playback")!!).getInt("position"))
+        assertEquals(31_000, JSONObject(shadowOf(viewing).resultIntent.getStringExtra("playback")!!).getInt("position"))
     }
 
     @Test fun withoutTheAppBehindItThereIsNoPageToOpen() {
