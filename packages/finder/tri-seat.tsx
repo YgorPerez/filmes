@@ -21,6 +21,7 @@ export function TriSeat({
   label,
   state,
   preferred,
+  wraps = false,
   onLayout,
   onPress,
 }: {
@@ -28,6 +29,8 @@ export function TriSeat({
   label: string
   state: TriState
   preferred?: boolean
+  /** Its words may be longer than the screen: they take another line. */
+  wraps?: boolean
   onLayout?: (event: LayoutChangeEvent) => void
   onPress: () => void
 }) {
@@ -35,7 +38,7 @@ export function TriSeat({
     <Button
       ref={ref}
       size="seat"
-      className="flex-row gap-1.5"
+      className={cn('flex-row gap-1.5', wraps && 'max-w-full')}
       focusable
       selected={state === 'include'}
       excluded={state === 'exclude'}
@@ -49,7 +52,13 @@ export function TriSeat({
       {state !== 'none' && (
         <Text className={WORDS[state]}>{state === 'exclude' ? '⊘' : '✓'}</Text>
       )}
-      <Text className={cn(WORDS[state], state === 'exclude' && 'line-through')}>
+      <Text
+        className={cn(
+          WORDS[state],
+          state === 'exclude' && 'line-through',
+          wraps && 'shrink',
+        )}
+      >
         {label}
       </Text>
     </Button>

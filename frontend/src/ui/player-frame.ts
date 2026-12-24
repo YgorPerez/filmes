@@ -1,0 +1,23 @@
+// The player's frame and its buttons' look, shared by the player and the screen before it.
+
+export const tap =
+  'grid place-items-center rounded-full text-fg transition-colors hover:bg-fg/15 focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden data-disabled:opacity-40'
+
+// The player fits the screen with the app's bar (the tabs at a phone's foot,
+// the header from 900px), held sideways too, and scrolls clear of it. Its
+// own classes: a generic one here (mx-auto) would be generated again after
+// the app's stylesheet and beat its responsive variants (finder-player.css).
+const fit =
+  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] ms-auto me-auto max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] [&:fullscreen]:max-w-none scroll-mb-(--player-room) min-[900px]:scroll-mt-(--player-room) min-[900px]:scroll-mb-0'
+
+export const frameClass =
+  fit +
+  ' @container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
+
+/** Brings the whole player into view as it starts (it may sit below the
+ * ficha's header), and leaves it alone when it already is. */
+export function reveal(frame: HTMLElement | null) {
+  // A statement: a browser's scrollIntoView may return a promise, which
+  // React would take for a cleanup.
+  frame?.scrollIntoView({ block: 'nearest' })
+}

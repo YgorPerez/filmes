@@ -41,16 +41,17 @@ export function sessionsPage(
 
 /** O que assistir? (#2956); the Sessão it opens goes back past it. */
 export function askPage(app: App, screen: Extract<Screen, { kind: 'ask' }>) {
-  const { back, setScreen } = app
+  const { back, report, setScreen } = app
   return (
     <AskScreen
+      report={() => report()}
       tv={device.television}
       access={screen.access}
       profiles={screen.back.profiles.filter((p) => !p.locked)}
       viewers={screen.back.viewers.map((v) => v.person)}
       chosen={screen.back.chooser.person}
       back={back}
-      picks={screen.picks}
+      start={screen.start}
       backLabel={
         screen.list ? 'Sessões' : (screen.back.film?.title ?? 'Início')
       }

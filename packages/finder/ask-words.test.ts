@@ -8,7 +8,6 @@ import {
   kindFields,
   kindOfFields,
   minutesOf,
-  moreSet,
   timeOf,
 } from './ask-words.ts'
 
@@ -48,12 +47,6 @@ void test('a refusal names the line or the row and the field it is about (#2956,
   assert.equal(askRefusal('duracao')?.place, 'tempo')
   // The engine's own, about no field.
   assert.equal(askRefusal('falha'), null)
-})
-
-void test('Mais ajustes says how many are set, and nothing with none (#2956)', () => {
-  assert.equal(moreSet(0), null)
-  assert.equal(moreSet(1), '1 ajuste')
-  assert.equal(moreSet(3), '3 ajustes')
 })
 
 void test('a time is read as the chips say it, or in minutes', () => {

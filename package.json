@@ -27,6 +27,7 @@
     "data:export": "node frontend/scripts/data-store.ts export",
     "data:nightly": "node frontend/scripts/data-store.ts nightly",
     "data:voting": "node frontend/scripts/data-store.ts voting",
+    "data:playback": "node frontend/scripts/data-store.ts playback",
     "data:social": "node frontend/scripts/data-store.ts social",
     "fmt": "vp fmt",
     "lint": "vp lint",

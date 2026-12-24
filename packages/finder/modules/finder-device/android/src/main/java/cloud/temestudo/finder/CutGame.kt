@@ -43,6 +43,7 @@ internal class CutGame(context: Context, private val tv: Boolean) : SteadyText(c
     private val main = Handler(Looper.getMainLooper())
     private val sayHint = Runnable { say(hint, R.dimen.finder_text_caption, R.dimen.finder_text_body_m) }
     private var playing = false
+    private var hintAt = 0L
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
     private val unit = resources.displayMetrics.density * if (tv) 1.4f else 1f
     private var start = 0L
@@ -78,16 +79,24 @@ internal class CutGame(context: Context, private val tv: Boolean) : SteadyText(c
                 Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return
         // A score that wraps on a narrow phone must not move the lines above it.
         minLines = if (resources.configuration.screenWidthDp < 600) 2 else 1
-        say("")
         visibility = VISIBLE
-        main.postDelayed(sayHint, CutRules.HINT_MS)
+        hintAt = SystemClock.uptimeMillis() + CutRules.HINT_MS
+        holdOk(true)
     }
 
-    /** The game and its hint go; [place] keeps their room. */
-    fun end(place: Int = GONE) {
+    /** Whether the remote's OK is the game's: while a button has it, no hint asks for it. A game that started stays. */
+    fun holdOk(mine: Boolean) {
+        if (playing || visibility != VISIBLE) return
+        main.removeCallbacks(sayHint)
+        say("")
+        if (mine) main.postAtTime(sayHint, hintAt)
+    }
+
+    /** The game and its hint go. */
+    fun end() {
         main.removeCallbacks(sayHint)
         playing = false
-        visibility = place
+        visibility = GONE
     }
 
     /** A tap or OK: the first one starts the game and is not scored. */

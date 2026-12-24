@@ -7,9 +7,13 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source './finder-player.tsx';
 @source './finder-player-panel.tsx';
+@source './player-loading-screen.tsx';
+@source './player-frame.ts';
 @source './finder-player-menu.tsx';
 @source './finder-skip.tsx';
 @source './finder-player-appearance.tsx';
+@source './finder-player-language.tsx';
+@source './next-episode-card.tsx';
 @source './subtitle-cue.tsx';
 /* The design system already supplies these base utilities in styles.css.
  * Re-emitting them here duplicates the rules and overrides app variants. */
@@ -17,7 +21,7 @@
 @source not inline("w-full h-full size-full min-w-0 overflow-hidden overflow-auto overflow-y-auto inset-0 inset-x-0 left-0 right-0");
 @source not inline("text-body-m text-caption text-control-m text-title-m text-title-s text-fg text-fg-2 text-center text-left text-right truncate line-clamp-2");
 @source not inline("gap-{1..6} px-{2..4} py-2 mt-{1..3} mt-auto m-auto rounded-full rounded-md rounded-sm border border-line bg-canvas bg-raised");
-@source not inline("contents grid-cols-1 items-start sticky container resize visible appearance-none break-words duration-200 inset-y-0 list-none m-0 max-h-none me-auto object-cover tabular-nums underline wrap-anywhere rotate-180 z-10 z-30 z-40 pointer-events-auto pointer-events-none border-t pt-3 -ml-2 -translate-x-1/2 cursor-pointer");
+@source not inline("sr-only bg-sunken py-1 pr-1 pl-3 contents grid-cols-1 items-start sticky container resize visible appearance-none break-words duration-200 inset-y-0 list-none m-0 max-h-none me-auto object-cover tabular-nums underline wrap-anywhere rotate-180 z-10 z-30 z-40 pointer-events-auto pointer-events-none border-t pt-3 -ml-2 -translate-x-1/2 cursor-pointer");
 
 /* The panel as a sheet on a phone held upright (#2051), out of the player and
  * fixed over the page. Its own class, not utilities: a utility listed here is

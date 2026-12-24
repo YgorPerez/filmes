@@ -18,7 +18,8 @@ export const fadeOf = (edges: Edges | null, fade = '2rem') =>
   edges ? { maskImage: FADES[edges](fade) } : undefined
 
 /** Which edges of a scrolling track hide views, kept as it scrolls and
- * resizes; the current view scrolled into sight first. Nothing before the
+ * resizes; the current view scrolled into sight first, unless she scrolled
+ * the track before the page hydrated (#3068). Nothing before the
  * JavaScript, nor when the views fit. */
 export function useHiddenEdges<T extends HTMLElement = HTMLElement>(
   scroll: boolean,
@@ -38,7 +39,7 @@ export function useHiddenEdges<T extends HTMLElement = HTMLElement>(
       ? current.getBoundingClientRect().right -
         track.getBoundingClientRect().right
       : 0
-    if (past > 0) track.scrollLeft += past
+    if (past > 0 && track.scrollLeft === 0) track.scrollLeft += past
     const measure = () => {
       const start = track.scrollLeft > 1
       const end = track.scrollLeft + track.clientWidth < track.scrollWidth - 1

@@ -17,9 +17,9 @@ import androidx.media3.ui.PlayerView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -30,6 +30,7 @@ import org.robolectric.shadows.ShadowToast
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class AudioLanguagePickTest {
+    @get:Rule val screens = Screens()
     class Viewing : ViewingActivity() {
         override val requests by lazy { offline(store) }
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
@@ -56,7 +57,7 @@ class AudioLanguagePickTest {
         val intent = Intent().putExtra("viewing", """{"film":"tt9050703","household":"home","attendees":["bruno"],
             "playbackProfile":{"preferredAudioLanguage":"pt-BR","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
             "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")
-        return Robolectric.buildActivity(Viewing::class.java, intent).setup().get()
+        return screens.open(Viewing::class.java, intent).get()
     }
 
     private fun source(n: Int, file: String, vararg audio: String) = JSONObject()
