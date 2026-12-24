@@ -289,20 +289,24 @@ test(
 
     // Signed in by now: the same address asks for the confirmation alone.
     await page.goto(address)
+    const returning = page.waitForRequest(
+      (request) => new URL(request.url()).pathname === '/oauth/app',
+    )
     await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+    const returned = new URL((await returning).url()).searchParams
+    expect(returned.get('state')).toBe('e2e-state')
     await expect(
       page.getByRole('heading', { name: 'Volte ao Finder' }),
     ).toBeVisible()
     await snap(page, info, 'app-return')
-    const landed = new URL(page.url())
-    expect(landed.pathname).toBe('/oauth/app')
-    expect(landed.searchParams.get('state')).toBe('e2e-state')
+    // The code does not stay in the address.
+    await expect(page).toHaveURL(`${baseURL}/oauth/voltar`)
 
     const trade = () =>
       page.request.post('/oauth/token', {
         form: {
           grant_type: 'authorization_code',
-          code: landed.searchParams.get('code')!,
+          code: returned.get('code')!,
           client_id,
           redirect_uri: back,
           code_verifier: verifier,

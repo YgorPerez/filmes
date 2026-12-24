@@ -19,7 +19,7 @@ import org.json.JSONObject
 internal const val EDIT_SLOT = 8
 internal const val PERSONAL_SLOT = 6
 /** The sign-in that waits for the browser (#3198): its proof key and state. */
-private const val RETURN_SLOT = 11
+private const val RETURN_SLOT = 14
 private const val RETURN_MS = 10 * 60_000L
 /** Where the site sends the browser back to the app (`app-links.ts`). */
 internal const val RETURN_URL = "$ORIGIN/oauth/app"
@@ -57,6 +57,8 @@ internal class PersonalAccount(
     private val importFile: ImportFile = ImportFile(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    private val guard = AccountGuard(records)
+
     // Only a live self-profile read unlocks personal edits for this launch.
     private var reader: String? = null
 
@@ -79,7 +81,10 @@ internal class PersonalAccount(
 
     private fun saved() = records.read(PERSONAL_SLOT)?.let(::JSONObject)
 
-    fun signedIn() = saved() != null
+    /** The tokens to use now: none while the PIN of a Casa this phone left still counts (AccountGuard). */
+    private fun usable() = saved()?.takeUnless { guard.waits(it.optString("person").ifEmpty { null }) }
+
+    fun signedIn() = usable() != null
 
     private var confirmation: PersonalAccount? = null
     private var approval: String? = null
@@ -187,7 +192,7 @@ internal class PersonalAccount(
         )
         if (status >= 500) throw IOException("Sign-in unavailable")
         if (status != 200) return "expired"
-        save(clientId, JSONObject(body))
+        enter(clientId, JSONObject(body))
         return "done"
     }
 
@@ -197,7 +202,7 @@ internal class PersonalAccount(
         Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
 
     /** `pending` until she confirms in the browser, then `done` once; `expired` or `denied` ask for a new code. */
-    fun poll(): String = exchange(::save)
+    fun poll(): String = exchange(::enter)
 
     private fun exchange(accept: (String, JSONObject) -> Unit): String {
         val (clientId, device) = pending ?: return "expired"
@@ -218,11 +223,17 @@ internal class PersonalAccount(
         }
     }
 
-    private fun save(clientId: String, tokens: JSONObject) {
+    private fun enter(clientId: String, tokens: JSONObject) {
+        save(clientId, tokens)
+        guard.confirmed()
+    }
+
+    private fun save(clientId: String, tokens: JSONObject, person: String? = null) {
         val record = JSONObject().put("client", clientId)
             .put("access", tokens.getString("access_token"))
             .put("refresh", tokens.getString("refresh_token"))
             .put("expires", now() + tokens.getLong("expires_in") * 1000 - 60_000)
+            .put("person", person)
         records.write(PERSONAL_SLOT, record.toString())
     }
 
@@ -230,9 +241,13 @@ internal class PersonalAccount(
      * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
     fun read(path: String, query: Map<String, String> = emptyMap()): Pair<Int, String> {
         require(path in PERSONAL_READS && PERSONAL_QUERY.containsAll(query.keys))
+        val client = saved()?.optString("client")
         return authorized { access -> get(path, query, access) }.also { (status, data) ->
-            if (path == "perfil" && query.isEmpty() && status == 200)
-                reader = JSONObject(data).optJSONObject("profile")?.optString("handle")
+            if (path != "perfil" || query.isNotEmpty() || status != 200) return@also
+            reader = JSONObject(data).optJSONObject("profile")?.optString("handle")
+            // Kept with the tokens: once the Casa goes, whose they are decides whether a PIN there still counts.
+            val tokens = saved()?.takeIf { it.optString("client") == client && it.optString("person") != reader }
+            if (tokens != null) records.write(PERSONAL_SLOT, tokens.put("person", reader).toString())
         }
     }
 
@@ -249,7 +264,7 @@ internal class PersonalAccount(
 
     /** `call` with a live access token, refreshed when it ran out or the server refused it. */
     private fun authorized(call: (String) -> Pair<Int, String>): Pair<Int, String> {
-        var tokens = saved() ?: return 401 to ""
+        var tokens = usable() ?: return 401 to ""
         if (tokens.getLong("expires") <= now()) tokens = refresh(tokens) ?: return 401 to ""
         val first = call(tokens.getString("access"))
         if (first.first != 401) return first
@@ -286,7 +301,7 @@ internal class PersonalAccount(
             records.write(PERSONAL_SLOT, null)
             return null
         }
-        save(clientId, JSONObject(body))
+        save(clientId, JSONObject(body), tokens.optString("person").ifEmpty { null })
         return saved()
     }
 

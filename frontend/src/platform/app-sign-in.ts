@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import css from '../ui/app.css?url'
 import { AppReturn, AppSignIn } from '#/ui/app-sign-in'
 
-// The pages of the app's sign-in with her Conta (#3198), which `/oauth/authorize` and `/oauth/app` (`owners.ts`) answer
-// with. Drawn here and sent whole: they need no script, and their policy allows none. Server only.
+// The pages of the app's sign-in with her Conta (#3198), which `/oauth/authorize` and `/oauth/voltar` (`owners.ts`)
+// answer with. Drawn here and sent whole: they need no script, and their policy allows none. Server only.
 
 const page = (title: string, referrer: string, body: ReactElement) =>
   new Response(
@@ -38,6 +38,21 @@ export const appSignInPage = (
     createElement(AppSignIn, { name, person, address }),
   )
 
-/** Its address holds the code, which goes nowhere from here. */
+/** Where the browser shows the way back. The app claims only `SIGN_IN_RETURN` (`app.config.ts`), so Android leaves
+ * this one in the browser. */
+export const RETURN_PAGE = '/oauth/voltar'
+
+/** From the address with the code to the page without it, so the code does not stay in the browser. It stays good:
+ * the browser may load this behind the app that is trading it. */
+export const leaveCode = (origin: string) =>
+  new Response(null, {
+    status: 303,
+    headers: {
+      location: origin + RETURN_PAGE,
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+    },
+  })
+
 export const appReturnPage = () =>
   page('Volte ao Finder', 'no-referrer', createElement(AppReturn))

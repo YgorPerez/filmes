@@ -90,8 +90,8 @@ internal class DeviceRecords(context: Context, private val testKey: ((String) ->
     }
 
     fun clear() = update {
-        // Leaving a Casa must preserve independent personal edits, even after expiry.
-        val retained = setOf(RecordSlot(EDIT_SLOT).name, RecordSlot(VIEWING_EDITS).name, RecordSlot(DEPARTURES).name)
+        // Leaving a Casa must preserve independent personal edits, even after expiry, and who had a PIN there.
+        val retained = setOf(RecordSlot(EDIT_SLOT).name, RecordSlot(VIEWING_EDITS).name, RecordSlot(DEPARTURES).name, RecordSlot(PIN_MARKS).name)
         for (name in file.all.keys) if (name !in retained) remove(name)
     }
 }

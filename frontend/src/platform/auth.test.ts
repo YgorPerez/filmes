@@ -534,17 +534,26 @@ describe('auth', () => {
       expect(post!.status).toBe(404)
     })
 
-    it('says what to do where the phone did not open the app, without the code', async () => {
+    it('says what to do where the phone did not open the app, on an address without the code', async () => {
       const { auth, login, session } = setup()
       const cookie = session((await login())!)!
       const app = await phoneApp(auth)
       const code = codeOf(await app.confirm(cookie))
-      const page = (await app.oauth(`/oauth/app?code=${code}`))!
+      const returned = (await app.oauth(`/oauth/app?code=${code}&state=x`))!
+      expect(returned.status).toBe(303)
+      expect(returned.headers.get('referrer-policy')).toBe('no-referrer')
+      expect(returned.headers.get('cache-control')).toBe('no-store')
+      // Whole, so nothing of the query goes along; the app claims only the
+      // first address (`app.config.ts`), so this one stays in the browser.
+      expect(returned.headers.get('location')).toBe(`${ORIGIN}/oauth/voltar`)
+      const page = (await app.oauth('/oauth/voltar'))!
       expect(page.status).toBe(200)
       expect(page.headers.get('referrer-policy')).toBe('no-referrer')
       const html = await page.text()
       expect(html).toContain('Usar um código')
       expect(html).not.toContain(code)
+      // The browser opens the page behind the app too: the code stays good.
+      expect((await app.trade(code))!.status).toBe(200)
     })
   })
 

@@ -18,7 +18,10 @@ export const RELEASE_CERTIFICATES = [
 ]
 
 /** Where the site sends her back to the app after "Continuar com a minha
- * Conta" (#3198), with the one-use code in the query. The app takes it as a
- * verified link, so only this APK gets it; the site answers it when the
- * phone did not. `PersonalAccount.kt` has the same path. */
+ * Conta" (#3198), with the one-use code in the query. Only once Android has
+ * verified the link is it sure that this APK alone gets it: before that, or
+ * where the check failed, the browser or another app may open it. The code
+ * is then no use without the proof key, which never leaves the app that
+ * asked. The browser moves on to an address without the code.
+ * `PersonalAccount.kt` has the same path. */
 export const SIGN_IN_RETURN = '/oauth/app'

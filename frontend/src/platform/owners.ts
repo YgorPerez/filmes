@@ -66,7 +66,12 @@ import {
 import { signingKey } from './session-link'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
 import { SIGN_IN_RETURN } from '@filmes/finder/app-links'
-import { appReturnPage, appSignInPage } from './app-sign-in'
+import {
+  appReturnPage,
+  appSignInPage,
+  leaveCode,
+  RETURN_PAGE,
+} from './app-sign-in'
 import {
   OAuthError,
   OAuthErrorCode,
@@ -551,7 +556,8 @@ export function readCookie(request: Request, name: string) {
 //                           one confirmation
 //   POST /oauth/authorize   that page's button: the code, back to the app
 //   GET  /oauth/app         where the code goes. Android opens the app on
-//                           it; the browser, when it did not
+//                           it; the browser leaves the code behind
+//   GET  /oauth/voltar      the page it shows then, which no app claims
 //   POST /oauth/token       code exchange and refresh with rotation
 //   POST /oauth/revoke      RFC 7009: ends the grant of a token
 //   POST /oauth/device_authorization   the device flow (RFC 8628, #433):
@@ -912,7 +918,8 @@ export class OAuthServer {
     'POST /oauth/register': (request) => this.register(request),
     'GET /oauth/authorize': (request) => this.authorize(request),
     'POST /oauth/authorize': (request) => this.confirmApp(request),
-    [`GET ${SIGN_IN_RETURN}`]: () => appReturnPage(),
+    [`GET ${SIGN_IN_RETURN}`]: () => leaveCode(this.options.origin),
+    [`GET ${RETURN_PAGE}`]: () => appReturnPage(),
     'POST /oauth/token': (request) => this.token(request),
     'POST /oauth/revoke': (request) => this.revoke(request),
     'POST /oauth/device_authorization': (request) =>

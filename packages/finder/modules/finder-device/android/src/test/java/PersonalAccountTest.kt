@@ -266,6 +266,117 @@ class PersonalAccountTest {
         assertFalse(account.signedIn())
     }
 
+    /** A phone in a Casa where [lockedPerson] has a PIN, with the Conta of bruno signed in (#3198). */
+    private inner class SharedPhone(lockedPerson: String? = "bruno", val token: String = "casa") {
+        val site = site()
+        val store = FinderStore(app, key = { key })
+        val requests = FinderRequests(site.client, store)
+        val account get() = PersonalAccount(site.client, records)
+
+        init {
+            site.routes["/oauth/register"] = MutableList(4) { 201 to """{"client_id":"phone"}""" }
+            site.routes["/oauth/token"] = MutableList(4) { 200 to tokens(it + 1) }
+            site.routes["/oauth/revoke"] = MutableList(4) { 200 to "" }
+            site.routes["/api/pessoal/perfil"] = MutableList(8) { 200 to """{"profile":{"handle":"bruno"}}""" }
+            store.pair(token)
+            site.routes["/api/tv/perfis"] = mutableListOf(200 to roster(lockedPerson))
+            signIn()
+            requests.request("perfis", token)
+        }
+
+        fun roster(lockedPerson: String?) = JSONObject().put("household", "home").put("profiles", org.json.JSONArray(
+            listOf("bruno", "caio").map { JSONObject().put("person", it).put("membership", it).put("locked", it == lockedPerson) },
+        )).toString()
+
+        fun signIn() = account.let { assertEquals("done", it.comeBack(back(it.askBrowser()))) }
+
+        fun assertAsksTheBrowserAgain() {
+            assertFalse(account.signedIn())
+            val asked = site.seen.size
+            val opened = account
+            assertEquals(401, opened.read("perfil").first)
+            assertEquals(401, opened.act("favoritos", "{}").first)
+            assertEquals(null, opened.siteLink("/casas"))
+            assertEquals(null, opened.reader())
+            assertEquals(asked, site.seen.size)
+            signIn()
+            assertTrue(account.signedIn())
+            assertEquals(200, account.read("perfil").first)
+        }
+    }
+
+    @Test fun leavingTheCasaAsksTheBrowserAgainForAContaWhoseProfileHasAPin() {
+        val phone = SharedPhone()
+        assertTrue(phone.account.signedIn())
+        assertEquals(200, phone.account.read("perfil").first)
+        phone.requests.disconnect()
+        phone.assertAsksTheBrowserAgain()
+    }
+
+    @Test fun anAdminDisconnectingThePhoneAsksTheBrowserAgainForAContaWhoseProfileHasAPin() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        phone.site.routes["/api/tv/administrar"] = mutableListOf(200 to """{"signedOut":true}""")
+        phone.requests.request("administrar", phone.token, """{"action":"disconnect"}""")
+        assertEquals(null, phone.store.deviceToken())
+        phone.assertAsksTheBrowserAgain()
+    }
+
+    @Test fun aCasaTokenThatEndedAsksTheBrowserAgainForAContaWhoseProfileHasAPin() {
+        // Her Conta was never read here, so which profile is hers is not known: any PIN in the Casa counts.
+        for (known in listOf(true, false)) {
+            val phone = SharedPhone()
+            if (known) phone.account.read("perfil")
+            phone.site.routes["/api/tv/perfis"] = mutableListOf(401 to "")
+            phone.requests.request("perfis", phone.token)
+            assertEquals(null, phone.store.deviceToken())
+            phone.assertAsksTheBrowserAgain()
+            phone.store.signOut()
+        }
+    }
+
+    @Test fun thePinStillCountsAfterItOpenedHerProfileAndAfterAnotherCasa() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        phone.site.routes["/api/tv/desbloquear"] = mutableListOf(200 to """{"unlock":"9999999999999.proof"}""")
+        phone.requests.request("desbloquear", phone.token, """{"person":"bruno","pin":"1234"}""")
+        phone.store.rememberLocks(phone.token, phone.store.bearer(phone.token), JSONObject(phone.roster(null)))
+        phone.store.signOut()
+        assertFalse(phone.account.signedIn())
+        phone.store.pair("other")
+        phone.store.rememberLocks("other", "other", JSONObject("""{"household":"other","profiles":[{"person":"caio"}]}"""))
+        phone.store.signOut()
+        phone.assertAsksTheBrowserAgain()
+    }
+
+    @Test fun aContaConfirmedInsideTheCasaIsAskedAgainOnceItLeaves() {
+        val phone = SharedPhone()
+        phone.signIn()
+        phone.account.read("perfil")
+        phone.store.signOut()
+        phone.assertAsksTheBrowserAgain()
+        // Confirmed with no Casa around it, it stays.
+        phone.store.signOut()
+        assertTrue(phone.account.signedIn())
+    }
+
+    @Test fun aContaWithNoPinInTheCasaStaysWhenThePhoneLeavesIt() {
+        val phone = SharedPhone(lockedPerson = "caio")
+        phone.account.read("perfil")
+        phone.store.signOut()
+        assertTrue(phone.account.signedIn())
+        assertEquals(200, phone.account.read("perfil").first)
+    }
+
+    @Test fun theCasasListComingMeanwhileLeavesTheSignInWaiting() {
+        val phone = SharedPhone(lockedPerson = null)
+        val asked = phone.account.askBrowser()
+        phone.store.rememberLocks(phone.token, phone.token, JSONObject(phone.roster(null)).put("departure", "exit"))
+        assertTrue(phone.store.hasDeliveryAccess())
+        assertEquals("done", phone.account.comeBack(back(asked)))
+        assertTrue(phone.store.hasDeliveryAccess())
+    }
+
     @Test fun refreshesOnARefusalAndSignsOutWhenTheGrantIsGone() {
         val site = site()
         var clock = 0L
