@@ -106,6 +106,10 @@ case "$1" in
   update) [ -f "$C/$LAST" ] ;;
   logs)
     echo "the log of $LAST"
+    if [ "$2" = --timestamps ]; then
+      echo "2026-11-20T10:00:00.1Z GET /sessoes/nova 200 12ms"
+      echo "2026-11-20T10:00:01.1Z engine: storage: no answer"
+    fi
     echo "engine: warmed 5 homes in 61000ms"
     echo "engine: warm: storage: a failure of 5ms, in words" ;;
   # A network is a file; connecting a container adds the network to its list.

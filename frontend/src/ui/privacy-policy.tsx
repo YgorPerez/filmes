@@ -350,7 +350,8 @@ function Retention() {
           <strong>O registro de acessos:</strong> 14 dias.
         </li>
         <li>
-          <strong>O registro de erros:</strong> 3 dias.
+          <strong>O registro de erros:</strong> 14 dias. A parte dele que tem o
+          endereço IP e o endereço completo da página fica só 3 dias.
         </li>
         <li>
           <strong>Os relatórios de falha:</strong> 30 dias, com a imagem.
@@ -468,6 +469,11 @@ function Changes() {
         <strong>Versão 4:</strong> de cada aparelho conectado a uma Casa,
         passamos a guardar o dia do último uso e um resumo (hash) do que o
         identifica, para ele aparecer uma vez só.
+      </p>
+      <p>
+        <strong>Versão 5:</strong> o registro de erros do Finder passou a ficar
+        guardado por 14 dias, para a gente conseguir consertar as falhas. A
+        parte dele com o endereço IP e o endereço completo continua em 3 dias.
       </p>
     </>
   )

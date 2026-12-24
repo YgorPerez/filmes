@@ -845,6 +845,22 @@ fi`
  * ahead (#2795) up to 2 minutes more. */
 const PROBE_TRIES = 180
 
+/** Keeps what a container that is about to go wrote (#3406): the errors and
+ * the engine's lines, with their time. The request lines stay out, since
+ * Nginx's access log has them. The privacy policy gives this log 14 days: a
+ * line goes in at most 3 days old, and `logrotate-filmes` deletes it at most
+ * 11 days later. The file never passes 20 MB: the oldest lines go. A log that
+ * cannot be kept never stops the swap. */
+const KEEP_LOG = String.raw`keep_log() {
+  (
+    umask 077
+    mkdir -p logs && {
+      echo "== $2"
+      docker logs --timestamps --since 72h "$1" 2>&1 | grep -vE '^[^ ]+ [A-Z]+ /[^ ]* [0-9]+ [0-9]+ms$' || true
+    } >> logs/app.log && tail -c 20000000 logs/app.log > logs/app.log.cut && mv -f logs/app.log.cut logs/app.log
+  ) || echo "Warning: the log of $1 was not kept." >&2
+}`
+
 /** Starts the new container and waits until it is warm. Then it says how long
  * that took and what the engine timed of it, for the deploy's log. */
 function startAndProbe(paths: VpsPaths) {
@@ -852,6 +868,7 @@ function startAndProbe(paths: VpsPaths) {
   return String.raw`LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
 if [ "$LIVE" = "${ports[0]}" ]; then PORT=${ports[1]}; else PORT=${ports[0]}; fi
 NEW=${container}-next
+${KEEP_LOG}
 probe_new_container() {
   docker rm -f "$NEW" >/dev/null 2>&1 || true
   docker network inspect ${ADDONS.network} >/dev/null 2>&1 || docker network create ${ADDONS.network} >/dev/null
@@ -894,6 +911,7 @@ if [ "$UP" = outdated ] && [ "${'$'}{ROLLBACK_FALLBACK_PREV:-0}" = 1 ]; then
 fi
 if [ "$UP" = outdated ]; then
   echo "The image sha-$SHA was built for another schema than the database ${'$'}{DB}; what was live stays. Build and publish its database: pnpm db:publish --build --sha $SHA." >&2
+  keep_log "$NEW" "sha-$SHA, refused"
   docker rm -f "$NEW" >/dev/null
   if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   exit 1
@@ -901,6 +919,7 @@ fi
 if [ "$UP" != 1 ]; then
   echo "The new app did not answer on $PROBE at port $PORT; what was live stays. Last logs:" >&2
   docker logs --tail 50 "$NEW" >&2
+  keep_log "$NEW" "sha-$SHA, refused"
   docker rm -f "$NEW" >/dev/null
   if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   exit 1
@@ -977,6 +996,7 @@ if ! nginx -t 2>${paths.nginxTOutput}; then
   cat ${paths.nginxTOutput} >&2
   if [ -f "$INCLUDE.previous" ]; then mv -f "$INCLUDE.previous" "$INCLUDE"; else rm -f "$INCLUDE"; fi
 ${undo}
+  keep_log "$NEW" "sha-$SHA, refused"
   docker rm -f "$NEW" >/dev/null
   if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   echo "nginx -t refused the new configuration; the old app stays live." >&2
@@ -991,6 +1011,7 @@ function finishSwap(paths: VpsPaths) {
   const { container, host } = APP
   return String.raw`if docker inspect ${container} >/dev/null 2>&1; then
   docker stop --timeout 30 ${container} >/dev/null || true
+  keep_log ${container} "sha-$(cat live 2>/dev/null || echo unknown), replaced"
 fi
 docker rm -f ${container} >/dev/null 2>&1 || true
 docker rename "$NEW" ${container}
