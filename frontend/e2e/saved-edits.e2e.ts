@@ -102,13 +102,15 @@ test('an edit that an earlier version left moves, and two tabs opening at once s
   await addOwner('Tereza', 'tereza-edits@example.org')
   await loginAs(page, 'tereza-edits@example.org')
   await rateOffline(page)
-  // As the version before kept it.
   const [edit] = await offlineEdits(page, [])
-  await page.evaluate(
-    (row) =>
-      localStorage.setItem(`finder.edits.v1.${row.id}`, JSON.stringify(row)),
-    edit!,
-  )
+  /** As the version before kept it. */
+  const inOldPlace = () =>
+    page.evaluate(
+      (row) =>
+        localStorage.setItem(`finder.edits.v1.${row.id}`, JSON.stringify(row)),
+      edit!,
+    )
+  await inOldPlace()
   await page.goto('about:blank')
 
   const sent = sends(context)
@@ -117,11 +119,14 @@ test('an edit that an earlier version left moves, and two tabs opening at once s
   await Promise.all([page.goto(FILM), other.goto(FILM)])
   await expect.poll(() => oldPlace(page)).toEqual([])
   await expect.poll(() => offlineEdits(page)).toEqual([])
+  // A browser killed now may bring back what localStorage had let go.
+  await inOldPlace()
   for (const tab of [page, other]) {
     await tab.reload()
     await expect(tab.getByText(RATED)).toBeVisible()
     await expect(pending(tab)).toHaveCount(0)
   }
+  await expect.poll(() => oldPlace(page)).toEqual([])
   expect(sent).toHaveLength(1)
 })
 
