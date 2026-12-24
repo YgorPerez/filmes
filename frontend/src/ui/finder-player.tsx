@@ -404,6 +404,40 @@ const audioStatus = {
   playable: 'Reprodução confirmada',
 }
 
+const audioRow =
+  'flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+
+function AudioFile({
+  file,
+  result,
+  onPick,
+}: {
+  file: SourceDetail
+  result: PlayerControls['audioResults'][number] | undefined
+  onPick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      disabled={result === 'pending'}
+      onClick={onPick}
+      className={audioRow + ' flex-col items-start py-2 wrap-anywhere'}
+    >
+      <span>{sourceLabel(file)}</span>
+      {file.release && (
+        <span className="line-clamp-2 text-caption text-fg-2">
+          {file.release}
+        </span>
+      )}
+      <span className="text-caption">
+        {result && result !== 'restricted'
+          ? audioStatus[result]
+          : 'Não testada'}
+      </span>
+    </button>
+  )
+}
+
 function AudioFiles({
   files,
   language,
@@ -431,13 +465,11 @@ function AudioFiles({
         Tentar outras
       </button>
     )
-  const row =
-    'flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
   return (
     <div className="ml-6 border-l border-line pl-1">
       <button
         type="button"
-        className={row}
+        className={audioRow}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
@@ -451,35 +483,19 @@ function AudioFiles({
         />
       </button>
       {open &&
-        files.map((file) => {
-          const result = player.audioResults[file.next]
-          return (
-            <div key={file.fileId ?? file.next}>
-              <button
-                type="button"
-                disabled={result === 'pending'}
-                onClick={() => {
-                  setManual(file.next)
-                  void player.chooseSource(file.next, language, 'only')
-                }}
-                className={row + ' flex-col items-start py-2 wrap-anywhere'}
-              >
-                <span>{sourceLabel(file)}</span>
-                {file.release && (
-                  <span className="line-clamp-2 text-caption text-fg-2">
-                    {file.release}
-                  </span>
-                )}
-                <span className="text-caption">
-                  {result && result !== 'restricted'
-                    ? audioStatus[result]
-                    : 'Não testada'}
-                </span>
-              </button>
-              {manual === file.next && tryOthers}
-            </div>
-          )
-        })}
+        files.map((file) => (
+          <div key={file.fileId ?? file.next}>
+            <AudioFile
+              file={file}
+              result={player.audioResults[file.next]}
+              onPick={() => {
+                setManual(file.next)
+                void player.chooseSource(file.next, language, 'only')
+              }}
+            />
+            {manual === file.next && tryOthers}
+          </div>
+        ))}
       {/* The one she tried was blocked, so its row is gone. */}
       {open && files.every((file) => file.next !== manual) && tryOthers}
     </div>
