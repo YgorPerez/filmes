@@ -1,3 +1,4 @@
+import { NOTICES } from 'virtual:third-party-notices'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { CreditsShell } from '../credits-shell'
 import { ThirdPartyNotices } from '../third-party-notices'
@@ -10,9 +11,10 @@ export default {
   title: 'Screens/CreditosBibliotecas',
   component: ThirdPartyNotices,
   ...onScreen('/creditos/bibliotecas', 'none'),
-  render: () => (
+  args: { notices: NOTICES },
+  render: (args) => (
     <CreditsShell owner={STORY_OWNER}>
-      <ThirdPartyNotices />
+      <ThirdPartyNotices {...args} />
     </CreditsShell>
   ),
 } satisfies Meta<typeof ThirdPartyNotices>
