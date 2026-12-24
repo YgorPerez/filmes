@@ -29,8 +29,6 @@ export function groupShelf<P, Result>(
     chooser,
     shelf: { title: '', films: [] },
     search: undefined,
-    recovery: undefined,
-    failedShelves: false,
     pending: async () => {
       if (!first) return read()
       first = false

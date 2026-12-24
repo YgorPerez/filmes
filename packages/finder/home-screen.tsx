@@ -9,7 +9,7 @@ import { shelfPlay } from './app-viewing'
 import { Catalog } from './cinema'
 import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
-import { shelfRecovery, pageOpening } from './loading'
+import { pageOpening } from './loading'
 import { savedOn, pageKey } from './page-cache'
 import { type PageFrame } from './page-frame'
 import { PhoneInbox } from './phone-inbox'
@@ -91,12 +91,16 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
               {kept.some((item) => item.changed) &&
                 button('Atualizar Prateleiras', () => {
                   clearShelves()
-                  setScreen({
-                    ...screen,
-                    recovery: shelfRecovery(
-                      shelfFor(screen.viewers, screen.chooser),
-                    ),
-                  })
+                  void shelfFor(screen.viewers, screen.chooser).then(
+                    (shelf) =>
+                      setScreen((current) =>
+                        current.kind === 'shelf' &&
+                        current.viewers === screen.viewers
+                          ? { ...current, shelf }
+                          : current,
+                      ),
+                    () => undefined,
+                  )
                 })}
             </>
           )
@@ -111,7 +115,7 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
             {!device.television && (
               <HomeDownloads
                 person={screen.chooser.person}
-                offline={!!offline || unanswered || !!screen.failedShelves}
+                offline={!!offline || unanswered}
                 library={client.library}
                 open={downloads}
               />
@@ -145,21 +149,6 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
             ? () => skip((current) => [...current, screen.chooser.person])
             : undefined
         }
-        recovery={
-          screen.recovery
-            ? 'pending'
-            : screen.failedShelves
-              ? 'failed'
-              : undefined
-        }
-        retry={() => {
-          const next = shelfFor(screen.viewers, screen.chooser)
-          setScreen({
-            ...screen,
-            failedShelves: false,
-            recovery: shelfRecovery(next),
-          })
-        }}
         offset={shelfOffset}
         saveOffset={saveOffset}
         selectedRow={selected ? selectedRow : undefined}
