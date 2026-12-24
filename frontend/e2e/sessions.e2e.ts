@@ -352,7 +352,12 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   await expect(page).toHaveURL(
     new RegExp(`/sessoes/nova\\?.*pessoa=${slug}`, 'u'),
   )
-  await expect(notice(page)).toHaveText(`Pronto: ${name} vai assistir.`)
+  // By its words: the covers may still be loading, in a status of their own.
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: `Pronto: ${name} vai assistir.` }),
+  ).toBeVisible()
   await expect(page.getByRole('checkbox', { name })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
   await expect(mood(page, 'leve')).toBeChecked()
