@@ -67,14 +67,10 @@ export function profilesPage(
               profiles: screen.profiles,
             })
             void openViewers(screen, viewers, chooser).then(
-              ({ shelf, recovery }) =>
+              ({ shelf }) =>
                 setScreen((current) =>
                   current.kind === 'shelf' && current.viewers === viewers
-                    ? {
-                        ...current,
-                        shelf: recovery ? current.shelf : shelf,
-                        recovery,
-                      }
+                    ? { ...current, shelf }
                     : current,
                 ),
               () => undefined,

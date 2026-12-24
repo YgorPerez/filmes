@@ -72,7 +72,7 @@ let requests = 0
 // when a later edit or another viewer has requested the same text. The read
 // is known by its id, not by the screen object, so a screen that came newer
 // around it (her shelves refreshed on the way back from the background)
-// still takes its answer and its timeout (#2711).
+// still takes its answer or its failure (#2711).
 export function searchRequest<T extends object>(screen: T, input: Search) {
   const request = ++requests
   const pending = {
@@ -84,18 +84,10 @@ export function searchRequest<T extends object>(screen: T, input: Search) {
       current instanceof Object && 'search' in current
         ? (current.search as Search | undefined)
         : undefined
-    return (
-      search?.request === request &&
-      (search.status === 'pending' || search.status === 'slow')
-    )
+    return search?.request === request && search.status === 'pending'
   }
   return {
     pending,
-    slowed<U>(this: void, current: U): U {
-      return waiting(current)
-        ? ({ ...current, search: { ...current.search, status: 'slow' } } as U)
-        : current
-    },
     finish<U>(this: void, current: U, result: Search): U {
       return waiting(current) ? ({ ...current, search: result } as U) : current
     },

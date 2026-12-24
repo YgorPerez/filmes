@@ -35,7 +35,7 @@ export type Search = {
   highlight?: string
   query: string
   films?: readonly Film[]
-  status?: 'pending' | 'slow' | 'failed' | 'short'
+  status?: 'pending' | 'failed' | 'short'
   /** The read this search waits on (#2711). */
   request?: number
 }

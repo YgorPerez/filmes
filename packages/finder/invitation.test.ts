@@ -92,3 +92,26 @@ void test('expiry drops the guest path, including on retry', async () => {
   await access.post({})
   assert.deepEqual(sent.at(-1), { path: undefined })
 })
+
+void test('a Link that did not open is asked once more by itself, and says so; what she does there is not repeated', async () => {
+  const events: GuestResponse[] = []
+  let sent = 0
+  let opens = false
+  const guest = guestSession(
+    async () => {
+      sent++
+      if (!opens) throw new Error('no answer')
+      return { view }
+    },
+    (event) => events.push(event),
+  )
+  await guest.post({ path: base })
+  assert.equal(sent, 2)
+  assert.equal(events[0] && 'unopened' in events[0], true)
+  opens = true
+  await guest.post({ path: base })
+  opens = false
+  await guest.post({ action: 'vote' })
+  assert.equal(sent, 4)
+  assert.equal(events[2] && 'unopened' in events[2], false)
+})

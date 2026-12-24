@@ -504,16 +504,13 @@ void test('TV ignores late results after edits, deletion and switching profiles'
   }
 })
 
-void test('an Explorar answer lands after the screen around it changed, and its timeout still fires (#2711)', () => {
+void test('an Explorar answer lands after the screen around it changed, and so does its failure (#2711)', () => {
   const request = searchRequest(
     { kind: 'shelf', shelf: 'old' },
     { query: '', filters: {} },
   )
   // Back from the background: the shelf came newer, in a new screen object.
   const refreshed = { ...request.pending, shelf: 'new' }
-  const slow = request.slowed(refreshed)
-  assert.equal(slow.search.status, 'slow')
-  assert.equal(slow.shelf, 'new')
   const results = { query: '', filters: {}, films: [] }
   assert.deepEqual(request.finish(refreshed, results), {
     kind: 'shelf',
@@ -521,14 +518,13 @@ void test('an Explorar answer lands after the screen around it changed, and its 
     search: results,
   })
   const failed = { query: '', filters: {}, status: 'failed' as const }
-  assert.deepEqual(request.finish({ ...slow }, failed).search, failed)
+  assert.deepEqual(request.finish(refreshed, failed).search, failed)
 })
 
 void test('an Explorar answer that already landed is not applied twice', () => {
   const request = searchRequest({ kind: 'shelf' }, { query: 'bo' })
   const done = request.finish(request.pending, { query: 'bo', films: [] })
   assert.equal(request.finish(done, { query: 'bo', status: 'failed' }), done)
-  assert.equal(request.slowed(done), done)
 })
 
 void test('Finder keys edit the same query as the device keyboard and submit it', () => {
@@ -600,7 +596,6 @@ await test('adding a child clears adult rows immediately and only opens the late
     film: 'detail',
     search: { films: ['adult'] },
     shelf: { films: ['adult'] },
-    recovery: Promise.resolve('adult'),
   }
   let done!: (title: string) => void
   const old = {
@@ -624,7 +619,6 @@ await test('adding a child clears adult rows immediately and only opens the late
   done('late')
   const { film, ...home } = updated
   assert.equal(film, 'detail')
-  assert.equal(home.recovery, undefined)
   assert.equal(home.search, undefined)
   assert.deepEqual(home.shelf.films, [])
   assert.deepEqual(await home.pending(), {
