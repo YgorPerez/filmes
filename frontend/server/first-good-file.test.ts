@@ -56,6 +56,8 @@ function held(name: string) {
 
 /** The letters of the torrents Real-Debrid holds. */
 let downloaded: string[]
+/** The letters of the torrents a play added. */
+let added: string[]
 /** Real-Debrid opens any file but the `dead` ones. */
 function realDebrid(...dead: string[]) {
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
@@ -70,6 +72,7 @@ function realDebrid(...dead: string[]) {
       )
     if (path.endsWith('/addMagnet')) {
       const magnet = (init.body as URLSearchParams).get('magnet')!
+      added.push(magnet.at(-1)!)
       return Response.json({ id: magnet.at(-1) })
     }
     if (path.includes('/info/'))
@@ -86,6 +89,7 @@ beforeEach(() => {
   forgetAddonAnswers()
   forgetNumbers()
   downloaded = []
+  added = []
   realDebrid()
   onTestFinished(() => {
     vi.unstubAllGlobals()
@@ -438,6 +442,58 @@ test('a held 1080p leads the better torrent that arrived with it', async () => {
   expect(numbers(found)).toEqual({ b: 1, a: 2 })
   expect(found).toMatchObject({ next: 1, more: true })
 })
+
+const only = (letter: string) => {
+  const { addon, answer } = held('only')
+  answer(stream(letter))
+  return [addon]
+}
+
+test('a file the account has ready opens with no torrent added (#3390)', async () => {
+  downloaded = ['1']
+  const found = await play(only('1'))
+  expect(found).toMatchObject({ url: 'https://cdn.example/film.mp4' })
+  expect(added).toEqual([])
+})
+
+test('a file the account does not have is added', async () => {
+  downloaded = ['b']
+  expect(await play(only('2'))).toHaveProperty('url')
+  expect(added).toEqual(['2'])
+})
+
+test.each<[string, string, () => Response]>([
+  ['gone', '3', () => Response.json({ error_code: 7 }, { status: 404 })],
+  [
+    'without the file',
+    '4',
+    () =>
+      Response.json({
+        status: 'downloaded',
+        files: [
+          { id: 1, path: '/film.mp4', selected: 0 },
+          { id: 2, path: '/extra.mp4', selected: 1 },
+        ],
+        links: ['https://real-debrid.com/d/extra'],
+      }),
+  ],
+])(
+  'an entry %s is added again, and plays (#3390)',
+  async (_, letter, entry) => {
+    downloaded = [letter]
+    const answers = globalThis.fetch as (
+      input: string,
+      init: RequestInit,
+    ) => Promise<Response>
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) =>
+      input.includes('/info/') && !added.length
+        ? entry()
+        : answers(input, init),
+    )
+    expect(await play(only(letter))).toHaveProperty('url')
+    expect(added).toEqual([letter])
+  },
+)
 
 /** The website, without the Motor, the Extension or the converter. */
 const website: SourceOptions = {
