@@ -41,6 +41,9 @@ export const SEED_GRID = {
     },
   },
   lead: 'Toque nos que têm a cara da noite: a lista vem parecida com eles.',
+  /** The TV's: its remote presses OK. */
+  remoteLead:
+    'Aperte OK nos que têm a cara da noite: a lista vem parecida com eles.',
   /** The row of the picks above the grid. */
   chosen: (count: number) => `Sua escolha · ${count}`,
   /** The remove badge, for the screen reader. */

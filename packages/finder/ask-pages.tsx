@@ -1,3 +1,4 @@
+import { titleWord } from '@filmes/engine/title-word'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import {
@@ -321,6 +322,10 @@ function SimilarPage({ view }: PageProps) {
                 <ListRow
                   key={film.id}
                   title={label}
+                  // As every search says it (#3189).
+                  detail={
+                    film.anime || film.kind === 'show' ? titleWord(film) : null
+                  }
                   mark="+"
                   onPress={() => {
                     if (
@@ -568,7 +573,7 @@ function TagsPage({ view }: PageProps) {
         LIST_FILTERS.findTag,
       )}
       hints={{
-        [groups.tags.key]: TAG_PICKER.stepHint,
+        [groups.tags.key]: tv ? TAG_PICKER.remoteStepHint : TAG_PICKER.stepHint,
         [groups.onlyTags.key]: cycleHint(tv),
       }}
     />

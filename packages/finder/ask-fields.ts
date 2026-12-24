@@ -190,6 +190,9 @@ export const TAG_PICKER = {
    * filters, which keeps only a tag or takes one out. */
   stepHint:
     'Puxa a ordem. Para ficar só com uma tag, ou tirar uma, toque nela em Tag, logo abaixo.',
+  /** The TV's: its remote presses OK. */
+  remoteStepHint:
+    'Puxa a ordem. Para ficar só com uma tag, ou tirar uma, aperte OK nela em Tag, logo abaixo.',
   popular: 'Populares',
   searching: 'buscando…',
   none: 'Nenhuma tag com esse nome.',
@@ -220,10 +223,10 @@ export const ONLY_MOODS = {
 export const PANEL_WORDS = {
   /** The mark under the default step. */
   defaultStep: 'padrão',
-  /** A step of Conhecido do gosto ↔ Descoberta in the list's films
-   * (#1424): "Arriscar: 2 de 5 filmes". */
+  /** A step of Conhecido do gosto ↔ Descoberta in the list's titles
+   * (#1424): "Arriscar: 2 de 5 títulos". */
   risk: (bets: number, size: number) =>
-    `Arriscar: ${bets} de ${size} ${size === 1 ? 'filme' : 'filmes'}`,
+    `Arriscar: ${bets} de ${size} ${size === 1 ? 'título' : 'títulos'}`,
 } as const
 
 /** What Editar o pedido changes (#1166): what goes in and what comes out of

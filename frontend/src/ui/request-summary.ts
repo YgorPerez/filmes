@@ -531,8 +531,8 @@ export const PAIRWISE = {
   },
 } as const
 
-// The Painel's Conhecido do gosto ↔ Descoberta (#488) said in films of the list, not in a share (#1424): "Arriscar: 2
-// de 5 filmes", not "40% de apostas". The engine gives `round(share × films asked)` slots to the Apostas, the half
+// The Painel's Conhecido do gosto ↔ Descoberta (#488) said in titles of the list, not in a share (#1424): "Arriscar: 2
+// de 5 títulos", not "40% de apostas". The engine gives `round(share × films asked)` slots to the Apostas, the half
 // up, and its default step keeps the one Aposta of always; the first step, none, keeps its own words.
 
 type Film = SessionLinkView['films'][number]

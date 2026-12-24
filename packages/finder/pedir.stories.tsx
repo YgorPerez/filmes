@@ -82,6 +82,26 @@ async function chooseAnime({ userEvent }: Play) {
   await find('[role=button]', 'Série, incluído')
 }
 
+/** On the TV, Limpar comes over Recomendar, in line with it, and Recomendar
+ * stays in its place. */
+async function chooseOnTV(context: Play) {
+  const at = async (name: string) =>
+    (await find('[role=button]', name)).getBoundingClientRect()
+  const before = await at('Recomendar')
+  await choose(context)
+  const [after, undo] = [await at('Recomendar'), await at('Limpar')]
+  if (after.top !== before.top || after.left !== before.left)
+    throw new Error(`Recomendar moved from ${before.top} to ${after.top}`)
+  if (undo.left !== after.left || undo.width !== after.width)
+    throw new Error('Limpar is not in line with Recomendar')
+}
+
+/** The remote has no touch: the TV's pages say OK. */
+async function similarOnTV(context: Play) {
+  await similar(context)
+  says('Aperte OK nos que têm a cara da noite')
+}
+
 /** Refused for the years: their page opens, saying why, with Recomendar
  * still there. */
 async function refuse({ userEvent }: Play) {
@@ -189,12 +209,17 @@ export const PhoneRefusedBack = {
 
 export const TV = { ...tv, render: () => <Pedir television /> }
 
-export const TVChosen = page(tv, choose)
+export const TVChosen = page(tv, chooseOnTV)
 export const TVAnime = page(tv, chooseAnime)
-export const TVSimilar = page(tv, similar)
+export const TVSimilar = page(tv, similarOnTV)
 export const TVWhere = page(tv, ours)
 export const TVLimits = page(tv, openPage('Limites, ninguém viu', 'Criança'))
 export const TVOrigin = page(tv, openPage('Época, origem e prêmios', 'Década'))
+/** The hint over the tags says OK too. */
+export const TVTags = page(tv, async (context) => {
+  await openPage('Tags', 'Subgênero ou tag')(context)
+  says('aperte OK nela em Tag')
+})
 export const TVTuning = page(
   tv,
   openPage('Ajuste fino da lista', 'Como o grupo escolhe'),

@@ -142,12 +142,19 @@ function Scroll({
   )
 }
 
-function Undo({ label, press }: NonNullable<FrameProps['undo']>) {
+function Undo({
+  label,
+  press,
+  wide = false,
+}: NonNullable<FrameProps['undo']> & {
+  /** As wide as the send, its words centred as the send's are. */
+  wide?: boolean
+}) {
   return (
     <Button
       variant="quiet"
       focusable
-      className="mr-[-9px] self-start"
+      className={wide ? 'mx-[-3px] items-center' : 'mr-[-9px] self-start'}
       onPress={press}
     >
       <Words className="text-brand-ink">{label}</Words>
@@ -251,8 +258,9 @@ function Pane(props: FrameProps) {
       </View>
       <View className="gap-3">
         {failed && <Failed>{failed}</Failed>}
+        {/* Over the send, which stays where it is as this comes and goes. */}
+        {undo && <Undo {...undo} wide />}
         <Submit {...props} />
-        {undo && <Undo {...undo} />}
       </View>
     </View>
   )

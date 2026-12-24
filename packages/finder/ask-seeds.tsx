@@ -172,7 +172,11 @@ export function SeedGrid({ view }: { view: AskView }) {
           accessibilityLiveRegion="polite"
           className="text-caption text-fg-2"
         >
-          {full ? SEED_GRID.full(seeds.max) : SEED_GRID.lead}
+          {full
+            ? SEED_GRID.full(seeds.max)
+            : tv
+              ? SEED_GRID.remoteLead
+              : SEED_GRID.lead}
         </Text>
       </View>
       {attendees.length === 0 && noOne(view)}
