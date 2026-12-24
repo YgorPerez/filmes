@@ -102,9 +102,8 @@ function EntryPending() {
   )
 }
 
-function EntryRoute() {
-  const { owner } = Route.useRouteContext()
-  const { page, reactions } = Route.useLoaderData()
+/** The Diário itself, under the kinds of the address (#3189). */
+function WholeDiary({ asFollower }: { asFollower: boolean }) {
   const { handle } = Route.useParams()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -115,15 +114,25 @@ function EntryRoute() {
       replace: true,
       resetScroll: false,
     })
+  return (
+    <ProfileDiary
+      handle={handle}
+      asFollower={asFollower && followerIn(search)}
+      kinds={kindFields(search)}
+      onKinds={goTo}
+    />
+  )
+}
+
+function EntryRoute() {
+  const { owner } = Route.useRouteContext()
+  const { page, reactions } = Route.useLoaderData()
+  const { handle } = Route.useParams()
+  const search = Route.useSearch()
   if (page === null)
     return (
       <PublicShell owner={owner} handle={handle}>
-        <ProfileDiary
-          handle={handle}
-          asFollower={owner?.person === handle && followerIn(search)}
-          kinds={kindFields(search)}
-          onKinds={goTo}
-        />
+        <WholeDiary asFollower={owner?.person === handle} />
       </PublicShell>
     )
   const notice = (

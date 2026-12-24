@@ -57,16 +57,7 @@ export function DiaryScreen({
       }
       back={YOU_BACK}
       wide
-      actions={
-        <AppLink
-          href="/explorar"
-          aria-label={DIARY.registerHint}
-          className={buttonClass({ variant: 'secondary', size: 'compact' })}
-        >
-          <Icon name="plus" size={18} />
-          {DIARY.register}
-        </AppLink>
-      }
+      actions={<Register />}
     >
       {diary === null ? (
         <Alert>{DIARY.refusals.indisponivel}</Alert>
@@ -91,6 +82,19 @@ export function DiaryScreen({
         )}
       </ToastRegion>
     </Screen>
+  )
+}
+
+function Register() {
+  return (
+    <AppLink
+      href="/explorar"
+      aria-label={DIARY.registerHint}
+      className={buttonClass({ variant: 'secondary', size: 'compact' })}
+    >
+      <Icon name="plus" size={18} />
+      {DIARY.register}
+    </AppLink>
   )
 }
 
