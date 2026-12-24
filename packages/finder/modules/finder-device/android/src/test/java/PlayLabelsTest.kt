@@ -51,6 +51,16 @@ class PlayLabelsTest {
         }
     }
 
+    @Test fun aRowOfVozSaysItsLanguageAndWhatDiffersOnlyWhenTwoReadTheSame() {
+        for (case in golden.getJSONArray("voice").objects()) {
+            val tracks = case.getJSONArray("tracks").objects().map {
+                VoiceTrack(it.getInt("position"), it.text("language"), if (it.has("channels")) it.getInt("channels") else null,
+                    audioRole(it.text("label")))
+            }
+            assertEquals(case.getJSONArray("rows").objects().map { VoiceRow(it.getString("label"), it.text("note")) }, voiceRows(tracks))
+        }
+    }
+
     @Test fun aSwitchIsToldInAShortNotice() {
         for (case in golden.getJSONArray("notices").objects()) {
             val change = case.getJSONObject("change")

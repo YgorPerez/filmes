@@ -260,7 +260,7 @@ test('an episode keeps playing until a replacement offers the chosen audio @layo
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
   await openPanel(page, 'Voz')
   const german = page.getByRole('radio', {
-    name: /Outras fontes com áudio em Alemão/,
+    name: /^Alemão/,
   })
   await german.click()
   await expect(
@@ -355,7 +355,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
   await expect.poll(() => shownSubtitle(video)).toBeUndefined()
   await openPanel(page, 'Voz')
   const german = page.getByRole('radio', {
-    name: /Outras fontes com áudio em Alemão/,
+    name: /^Alemão/,
   })
   await german.click()
   await expect(
@@ -375,9 +375,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
     await german.click()
     await waiting.promise
     await expect(german).toBeChecked()
-    await page
-      .getByRole('radio', { name: /Outras fontes com áudio em Francês/ })
-      .click()
+    await page.getByRole('radio', { name: /^Francês/ }).click()
   } finally {
     delayed.resolve()
   }

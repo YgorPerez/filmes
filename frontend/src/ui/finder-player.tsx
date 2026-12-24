@@ -116,6 +116,11 @@ import {
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
+import {
+  namesLanguage,
+  voiceName,
+  voiceRows,
+} from '@filmes/finder/voice-labels'
 import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
@@ -390,9 +395,9 @@ function useStyledChoice(
   }
 }
 
+/** What is known of a source Voz lists; a blocked one is not listed. */
 const audioStatus = {
   pending: 'Testando…',
-  restricted: 'Bloqueada pelo provedor',
   incompatible: 'Incompatível com o navegador',
   unconfirmed: 'Áudio não confirmado',
   missing: 'Indisponível',
@@ -411,6 +416,21 @@ function AudioFiles({
   const [open, setOpen] = useState(false)
   const [manual, setManual] = useState<number>()
   const name = spokenLabel([language])?.toLocaleLowerCase('pt-BR')
+  const tryOthers = player.failure &&
+    manual !== undefined &&
+    player.selectedLanguage === language &&
+    player.selectedSource === manual && (
+      <button
+        type="button"
+        className={tap + ' min-h-11 px-4 underline'}
+        onClick={() => {
+          setManual(undefined)
+          void player.chooseSource(manual, language, 'others')
+        }}
+      >
+        Tentar outras
+      </button>
+    )
   const row =
     'flex min-h-11 w-full items-center justify-between gap-2 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
   return (
@@ -437,7 +457,7 @@ function AudioFiles({
             <div key={file.fileId ?? file.next}>
               <button
                 type="button"
-                disabled={result === 'restricted' || result === 'pending'}
+                disabled={result === 'pending'}
                 onClick={() => {
                   setManual(file.next)
                   void player.chooseSource(file.next, language, 'only')
@@ -451,35 +471,34 @@ function AudioFiles({
                   </span>
                 )}
                 <span className="text-caption">
-                  {result ? audioStatus[result] : 'Não testada'}
+                  {result && result !== 'restricted'
+                    ? audioStatus[result]
+                    : 'Não testada'}
                 </span>
               </button>
-              {player.failure &&
-                player.selectedLanguage === language &&
-                manual === file.next &&
-                player.selectedSource === manual && (
-                  <button
-                    type="button"
-                    className={tap + ' min-h-11 px-4 underline'}
-                    onClick={() => {
-                      setManual(undefined)
-                      void player.chooseSource(file.next, language, 'others')
-                    }}
-                  >
-                    Tentar outras
-                  </button>
-                )}
+              {manual === file.next && tryOthers}
             </div>
           )
         })}
+      {/* The one she tried was blocked, so its row is gone. */}
+      {open && files.every((file) => file.next !== manual) && tryOthers}
     </div>
   )
 }
+
+/** The sources known to be blocked, by their number. */
+const blockedSources = ({ audioResults }: PlayerControls) =>
+  new Set(
+    Object.keys(audioResults)
+      .map(Number)
+      .filter((next) => audioResults[next] === 'restricted'),
+  )
 
 function audioAlternatives(
   source: Source,
   player: PlayerControls,
   others: ReturnType<typeof audioSources>['others'],
+  blocked: ReadonlySet<number>,
 ) {
   const details = [...(source.sourceDetails ?? [])].sort(
     (a, b) => a.next - b.next,
@@ -493,16 +512,15 @@ function audioAlternatives(
       if (
         file.next === source.next ||
         seen.has(id) ||
+        blocked.has(file.next) ||
         !file.audio?.some((code) => languageBase(code) === other.language)
       )
         return false
       seen.add(id)
       return true
     })
-    if (!files.length) return []
-    const first = files.find(
-      (file) => player.audioResults[file.next] !== 'restricted',
-    )
+    const first = files[0]
+    if (!first) return []
     const opening =
       player.pending &&
       player.selectedLanguage === other.language &&
@@ -511,88 +529,107 @@ function audioAlternatives(
       {
         language: other.language,
         first,
-        value: 'source:' + other.language,
-        label: first ? other.label : '',
+        value: OTHER_SOURCE + other.language,
+        label: other.label,
         details: (
           <AudioFiles files={files} language={other.language} player={player} />
         ),
-        note: opening
-          ? 'Abrindo ' + sourceLabel(opening)
-          : first && sourceLabel(first),
+        note: opening ? 'Abrindo ' + sourceLabel(opening) : undefined,
       },
     ]
   })
 }
 
 const EMBEDDED = 'embedded:'
+const OTHER_SOURCE = 'source:'
 
 /** The file's tracks are worth listing: several, or one the browser plays
  * only once the device converts it (#2572). */
 const listsEmbedded = ({ tracks }: EmbeddedAudio) =>
   tracks.length > 1 || !!tracks[0]?.converts
 
-/** The file's own tracks read from the file, when the browser lists none
- * (#2570): Brave and Chrome play an MKV's first and hide the rest. */
-function embeddedChoices(embedded: EmbeddedAudio, section?: string) {
-  return embedded.tracks.map((track) => ({
-    value: EMBEDDED + track.id,
-    section,
-    label: embeddedLabel(track),
-    note: embedded.switching === track.id ? 'Trocando o áudio' : undefined,
-  }))
-}
-
-/** The browser's own list of the file's tracks. */
-function nativeChoices(
-  options: readonly { value: string }[],
-  listed: readonly { id: string; language?: string; label?: string }[],
-  section?: string,
-) {
-  return options.map(({ value }, index) => {
-    const track = listed.find((t) => t.id === value)
-    return {
-      value,
-      section,
-      label: audioTrackLabel({
-        position: index + 1,
-        language: track?.language,
-        label: track?.label,
-      }),
-    }
-  })
-}
-
 type AudioOptions = ReturnType<typeof useAudioTrackOptions>
 type ListedAudio = readonly { id: string; language?: string; label?: string }[]
 
+/** What Voz lists of the file: its rows, the one that plays, and that one's
+ * technical name, for Detalhes. */
+type FileAudio = Pick<PanelGroup, 'choices' | 'value' | 'playing'>
+
 /** The file's own tracks: the browser's list, those read from the file
- * (#2570), or the source's audio as one; and the one that plays. */
+ * (#2570), or the source's audio as one. */
 function fileAudio(
   audio: AudioOptions,
   listed: ListedAudio,
   embedded: EmbeddedAudio,
   section: string | undefined,
   current: string | undefined,
-) {
+): FileAudio {
   const options = audio?.options ?? []
   if (options.length > 1)
-    return {
-      choices: nativeChoices(options, listed, section),
-      value: audio?.value ?? '',
-    }
+    return nativeAudio(options, audio?.value ?? '', listed, section)
   if (listsEmbedded(embedded)) return embeddedAudio(embedded, section)
-  return sourceAudio(current ?? options[0]?.label, section)
+  return sourceAudio(current ?? onlyTrack(listed[0]), section)
 }
 
-function embeddedAudio(embedded: EmbeddedAudio, section: string | undefined) {
+/** The browser's own list of the file's tracks. */
+function nativeAudio(
+  options: readonly { value: string }[],
+  value: string,
+  listed: ListedAudio,
+  section: string | undefined,
+): FileAudio {
+  const tracks = options.map((option, index) => {
+    const track = listed.find((t) => t.id === option.value)
+    return {
+      position: index + 1,
+      language: track?.language,
+      label: track?.label,
+    }
+  })
+  const rows = voiceRows(tracks)
+  const playing = tracks[options.findIndex((option) => option.value === value)]
   return {
-    choices: embeddedChoices(embedded, section),
-    value: EMBEDDED + (embedded.switching ?? embedded.playing),
+    choices: options.map((option, index) => ({
+      value: option.value,
+      section,
+      ...rows[index]!,
+    })),
+    value,
+    playing: playing && audioTrackLabel(playing),
   }
 }
 
+/** The file's own tracks read from the file, when the browser lists none
+ * (#2570): Brave and Chrome play an MKV's first and hide the rest. */
+function embeddedAudio(
+  { tracks, switching, playing }: EmbeddedAudio,
+  section: string | undefined,
+): FileAudio {
+  const rows = voiceRows(tracks)
+  const heard = tracks.find((track) => track.id === playing)
+  return {
+    choices: tracks.map((track, index) => ({
+      value: EMBEDDED + track.id,
+      section,
+      ...rows[index]!,
+      ...(switching === track.id && { note: 'Trocando o áudio' }),
+    })),
+    value: EMBEDDED + (switching ?? playing),
+    playing: heard && embeddedLabel(heard),
+  }
+}
+
+/** The language of the only track the browser lists, when it says one. */
+const onlyTrack = (track: ListedAudio[number] | undefined) =>
+  namesLanguage(track?.language)
+    ? voiceRows([{ position: 1, language: track?.language }])[0]?.label
+    : undefined
+
 /** The source's audio as one track. */
-function sourceAudio(label: string | undefined, section: string | undefined) {
+function sourceAudio(
+  label: string | undefined,
+  section: string | undefined,
+): FileAudio {
   return {
     choices: [
       { section, value: 'current', label: label ?? 'Áudio desta fonte' },
@@ -646,31 +683,36 @@ function useAudioGroup(
   useEffect(() => {
     if (!native) request()
   }, [native, request])
+  const blocked = blockedSources(player)
   const { current, others } = audioSources(
     source,
     fileLanguages(audio, listed, embedded),
+    blocked,
   )
   const section =
     player.audioResults[source.next] === 'playable'
       ? sourceNumber(source.next) + ' · ' + audioStatus.playable
       : undefined
   const file = fileAudio(audio, listed, embedded, section, current)
-  const alternatives = audioAlternatives(source, player, others)
+  const alternatives = audioAlternatives(source, player, others, blocked)
+  // Her language goes when its last source turns out to be blocked: what plays
+  // is then the one marked.
+  const wanted =
+    player.pending &&
+    alternatives.find((item) => item.language === player.selectedLanguage)
   return {
     label: voiceLabel,
+    playing: file.playing,
     error:
       player.selectedSource && player.failure
         ? 'Fonte ' + player.selectedSource + ' · ' + player.failure.message
         : embedded.failure,
-    value:
-      player.pending && player.selectedLanguage
-        ? 'source:' + player.selectedLanguage
-        : file.value,
+    value: wanted ? wanted.value : file.value,
     choices: [...file.choices, ...alternatives],
     empty: '',
     choose(value) {
       const other = alternatives.find((item) => item.value === value)
-      if (other?.first)
+      if (other)
         return void player.chooseSource(other.first.next, other.language)
       player.vlc?.dismiss()
       if (player.pending) player.stopRecovery(false)
@@ -1200,8 +1242,8 @@ function told(
       if (!choice || value === group.value) return
       if (index === 0) {
         // A track read from the file is told once it plays (embedded-audio.ts).
-        if (!choice.note && !value.startsWith(EMBEDDED))
-          tell(switchNotice({ kind: 'audio', label: choice.label }))
+        if (!value.startsWith(EMBEDDED) && !value.startsWith(OTHER_SOURCE))
+          tell(switchNotice({ kind: 'audio', label: voiceName(choice) }))
         return
       }
       const off = group.choices[0] === choice
@@ -1256,9 +1298,10 @@ function ratingsOf({ score, imdbRating }: NonNullable<Props['details']>) {
   )
 }
 
-/** The source, audio and subtitle in play, named as Opções › Fonte, Voz
- * and Legenda name them. Without the browser's audio tracks, the audio is what
- * the source says it carries. */
+/** The source, audio and subtitle in play, named as Opções › Fonte and
+ * Legenda name them; the audio by its technical name, which Voz leaves out
+ * (#3185). Without the browser's audio tracks, it is what the source says it
+ * carries. */
 function playingFacts(
   source: Source,
   [audio, subtitles]: PanelGroup[],
@@ -1278,7 +1321,7 @@ function playingFacts(
     },
     {
       label: voiceLabel,
-      value: chosen(audio) ?? playing.audio ?? audioTrackLabel({ position: 1 }),
+      value: audio.playing ?? playing.audio ?? audioTrackLabel({ position: 1 }),
     },
     {
       label: subtitlesLabel,

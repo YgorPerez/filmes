@@ -168,9 +168,11 @@ class SourceTest {
             it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true
         }
         bar("Voz").performClick()
-        entry("Faixa 1 · Inglês")
+        // Voz comes first; Idioma do áudio, under it, has the same names.
+        fun voice(label: String) = screen.allViews.first { it.isShown && it.tag.toString().startsWith("audio") && it.contentDescription?.toString()?.startsWith(label) == true }
+        assertEquals("Inglês, escolhido", voice("Inglês").contentDescription)
         assertFalse(screen.allViews.any { it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true })
-        entry("Faixa 2 · Português").performClick()
+        voice("Português").performClick()
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
         closePanel()
         bar("Legenda").performClick()
@@ -261,11 +263,9 @@ class SourceTest {
         player.seekTo(17000)
         player.pause()
         bar("Voz").performClick()
-        val alternative = screen.allViews.filterIsInstance<Button>().single {
-            it.isShown && it.text.startsWith("Outras fontes com áudio")
+        val alternative = screen.allViews.filterIsInstance<Button>().first {
+            it.isShown && it.text.toString() == "Português"
         }
-        assertTrue(alternative.text.contains("Português"))
-        assertTrue(alternative.text.contains("720p"))
         alternative.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.request.getInt("from"))

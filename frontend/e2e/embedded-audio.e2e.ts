@@ -31,18 +31,19 @@ test(
     await pauseAt(video, 8, true)
     const audio = await audioGroup(page)
     const english = audio.getByRole('radio', {
-      name: /^Faixa 1 · Inglês · mono · AAC$/,
+      name: /^Inglês$/,
     })
     const german = audio.getByRole('radio', {
-      name: /^Faixa 2 · Alemão · mono · AAC$/,
+      name: /^Alemão$/,
     })
     const commentary = audio.getByRole('radio', {
-      name: /^Faixa 3 · Alemão · mono · AAC · Kommentar · comentário$/,
+      name: /^Alemão\s*comentário$/,
     })
     await expect(english).toBeChecked()
     await expect(commentary).toBeVisible()
     await snap(page, info, 'embedded-tracks', video.locator('..'))
     await german.click()
+    await expect(page.getByText('Áudio: Alemão', { exact: true })).toBeVisible()
     await expect(german).toBeChecked()
     await expect(video).toHaveAttribute('src', /^blob:/)
     await expect.poll(() => position(video)).toEqual({ paused: true, time: 8 })
@@ -70,13 +71,13 @@ test(
     await (
       await audioGroup(page)
     )
-      .getByRole('radio', { name: /^Faixa 3/ })
+      .getByRole('radio', { name: /comentário/ })
       .click()
     // The list marks the track as soon as she taps it: the switch is over
     // once the element has the new stream.
     await expect(video).not.toHaveAttribute('src', germanStream!)
     await expect(
-      (await audioGroup(page)).getByRole('radio', { name: /^Faixa 3/ }),
+      (await audioGroup(page)).getByRole('radio', { name: /comentário/ }),
     ).toBeChecked()
     await expect.poll(() => position(video)).toEqual({ paused: true, time })
     await expect.poll(() => shownSubtitle(video)).toBe(undefined)
@@ -84,6 +85,15 @@ test(
     await video.evaluate((v: HTMLVideoElement) => v.play())
     await expectTone(page, COMMENTARY)
     await expectMoving(video)
+
+    // The technical name of what plays is in Detalhes (#3185).
+    await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+    await expect(
+      page
+        .getByRole('region', { name: 'Em reprodução' })
+        .getByText('Faixa 3 · Alemão · mono · AAC · Kommentar · comentário'),
+    ).toBeVisible()
+    await snap(page, info, 'embedded-details', video.locator('..'))
   },
 )
 
@@ -105,7 +115,7 @@ test('a switch well into the film, past the stretch the page buffers ahead, play
   await listen(video)
   await pauseAt(video, 41, true)
   const audio = await audioGroup(page)
-  const german = audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ })
+  const german = audio.getByRole('radio', { name: /^Alemão(\s*mono)?$/ })
   await german.click()
   await expect(german).toBeChecked()
   await expect(video).toHaveAttribute('src', /^blob:/)
@@ -124,9 +134,7 @@ test('in the reversed file the second track is English, and a switch the browser
   await listen(video)
   await pauseAt(video, 6, false)
   const audio = await audioGroup(page)
-  await expect(
-    audio.getByRole('radio', { name: /^Faixa 1 · Alemão · mono/ }),
-  ).toBeChecked()
+  await expect(audio.getByRole('radio', { name: /^Alemão$/ })).toBeChecked()
   // This browser, for once, cannot play AAC in fragmented MP4.
   await page.evaluate(() => {
     const supported = MediaSource.isTypeSupported.bind(MediaSource)
@@ -134,14 +142,12 @@ test('in the reversed file the second track is English, and a switch the browser
     MediaSource.isTypeSupported = (type) =>
       !type.includes('mp4a') && supported(type)
   })
-  const english = audio.getByRole('radio', { name: /^Faixa 2 · Inglês/ })
+  const english = audio.getByRole('radio', { name: /^Inglês$/ })
   await english.click()
   await expect(audio.getByRole('alert')).toContainText(
     'O navegador não reproduz esta faixa. O áudio anterior continua.',
   )
-  await expect(
-    audio.getByRole('radio', { name: /^Faixa 1 · Alemão · mono/ }),
-  ).toBeChecked()
+  await expect(audio.getByRole('radio', { name: /^Alemão$/ })).toBeChecked()
   await expect(video).toHaveAttribute('src', /audio-tracks-reversed\.mkv$/)
   await expect(video).toHaveAttribute('data-original', 'yes')
   expect(await position(video)).toEqual({ paused: true, time: 6 })
@@ -166,7 +172,7 @@ test('in the reversed file the second track is English, and a switch the browser
   await (
     await audioGroup(page)
   )
-    .getByRole('radio', { name: /^Faixa 1 · Alemão · mono/ })
+    .getByRole('radio', { name: /^Alemão$/ })
     .click()
   await expect(video).toHaveAttribute('src', /audio-tracks-reversed\.mkv$/)
   // Its pixels are another origin's: the clock says it plays.
@@ -206,14 +212,12 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   await pauseAt(video, 4, true)
   const audio = await audioGroup(page)
   const german = audio.getByRole('radio', {
-    name: /^Faixa 2 · Alemão · mono · AC-3$/,
+    name: /^Alemão\s*mono$/,
   })
   const commentary = audio.getByRole('radio', {
-    name: /^Faixa 3 · Alemão · estéreo · E-AC-3 · Kommentar · comentário$/,
+    name: /^Alemão\s*comentário · estéreo$/,
   })
-  await expect(
-    audio.getByRole('radio', { name: /^Faixa 1 · Inglês · mono · AAC$/ }),
-  ).toBeChecked()
+  await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
   await expect(commentary).toBeVisible()
   // Listing the tracks does not load the decoder; choosing one does.
   expect(loads).toEqual([])
@@ -249,10 +253,10 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   await (
     await audioGroup(page)
   )
-    .getByRole('radio', { name: /^Faixa 3/ })
+    .getByRole('radio', { name: /comentário/ })
     .click()
   await expect(
-    (await audioGroup(page)).getByRole('radio', { name: /^Faixa 3/ }),
+    (await audioGroup(page)).getByRole('radio', { name: /comentário/ }),
   ).toBeChecked()
   await expect.poll(() => position(video)).toEqual({ paused: true, time })
   await page.keyboard.press('Escape')
@@ -292,10 +296,10 @@ test('an MKV with German DTS sound starts converted, and its TrueHD commentary p
   const dts = await video.getAttribute('src')
   const audio = await audioGroup(page)
   await expect(
-    audio.getByRole('radio', { name: /^Faixa 2 · Alemão · mono · DTS$/ }),
+    audio.getByRole('radio', { name: /^Alemão\s*mono$/ }),
   ).toBeChecked()
   await audio
-    .getByRole('radio', { name: /^Faixa 3 · Alemão · estéreo · TrueHD/ })
+    .getByRole('radio', { name: /^Alemão\s*comentário · estéreo$/ })
     .click()
   await expect(video).not.toHaveAttribute('src', dts!)
   await page.keyboard.press('Escape')
@@ -311,11 +315,9 @@ test('an MKV with German DTS sound starts converted, and its TrueHD commentary p
  * on the element, paused where it was. */
 async function expectKept(page: Page, video: Locator, message: string) {
   const audio = await audioGroup(page)
-  await audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ }).click()
+  await audio.getByRole('radio', { name: /^Alemão\s*mono$/ }).click()
   await expect(audio.getByRole('alert')).toContainText(message)
-  await expect(
-    audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }),
-  ).toBeChecked()
+  await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
   await expect(video).toHaveAttribute('src', /dolby-tracks\.mkv$/)
   await expect(video).toHaveAttribute('data-original', 'yes')
   expect(await position(video)).toEqual({ paused: true, time: 5 })
@@ -416,10 +418,10 @@ test('an MKV with German Dolby sound starts converted where she stopped, with se
 
   await pauseAt(video, 6, true)
   const german = (await audioGroup(page)).getByRole('radio', {
-    name: /^Faixa 2 · Alemão/,
+    name: /^Alemão(\s*mono)?$/,
   })
   const english = (await audioGroup(page)).getByRole('radio', {
-    name: /^Faixa 1 · Inglês/,
+    name: /^Inglês$/,
   })
   await expect(german).toBeChecked()
   await english.click()
@@ -474,7 +476,7 @@ test('an HEVC file the browser cannot decode plays converted by the page, with i
   await expectTone(page, GERMAN)
   await expectMoving(video)
   const english = (await audioGroup(page)).getByRole('radio', {
-    name: /^Faixa 2 · Inglês/,
+    name: /^Inglês$/,
   })
   await english.click()
   await expect(english).toBeChecked()
@@ -668,7 +670,7 @@ test('a link the addons name in one language plays at once, and the menu switche
   expect(asked).toEqual([])
   await pauseAt(video, 8, true)
   const audio = await audioGroup(page)
-  const german = audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ })
+  const german = audio.getByRole('radio', { name: /^Alemão(\s*mono)?$/ })
   await german.click()
   await expect(german).toBeChecked()
   await expect(video).toHaveAttribute('src', /^blob:/)
@@ -756,11 +758,9 @@ test(
     })
     await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
     const audio = await audioGroup(page)
+    await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
     await expect(
-      audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }),
-    ).toBeChecked()
-    await expect(
-      audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ }),
+      audio.getByRole('radio', { name: /^Alemão(\s*mono)?$/ }),
     ).toBeVisible()
     await page.keyboard.press('Escape')
     await pauseAt(video, 8, true)
@@ -808,7 +808,7 @@ test(
     await snap(page, info, 'converter-out', video.locator('../..'))
     const audio = await audioGroup(page)
     await expect(page.getByText(/^O áudio em alemão depende/)).toBeVisible()
-    await audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ }).click()
+    await audio.getByRole('radio', { name: /^Alemão(\s*mono)?$/ }).click()
     await expect(
       page.getByText(/^Esta faixa depende do conversor do Real-Debrid/),
     ).toBeVisible({ timeout: 15_000 })

@@ -84,11 +84,11 @@ class AudioLanguagePickTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    /** Voz, then the language, by name. */
+    /** Voz, then the language in Idioma do áudio, under the rows of the file and of the other sources. */
     private fun Viewing.pick(name: String, tv: Boolean) {
         val bar = screen().allViews.filterIsInstance<Button>()
         press(bar.single { it.contentDescription == "Voz" }, tv)
-        press(screen().allViews.filterIsInstance<Button>().first { it.isShown && it.text.lines().first() == name }, tv)
+        press(screen().allViews.filterIsInstance<Button>().last { it.isShown && it.text.lines().first() == name }, tv)
     }
 
     @Test fun phonePicksTheLanguageBeforeTheFirstFrame() = beforePlayback(false)
