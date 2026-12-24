@@ -1,3 +1,4 @@
+import { noGenomeSql } from '../../catalog/tag-films.ts'
 import { Effect } from 'effect'
 import {
   requestLine,
@@ -24,7 +25,6 @@ import { listText } from '../../evidence/wording.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { searchKey } from '../../catalog/title.ts'
 import {
-  noGenomeSql,
   resolveMoods,
   type Mood,
   readMoods,
