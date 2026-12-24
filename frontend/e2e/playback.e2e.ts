@@ -6196,6 +6196,21 @@ async function reportedPlays(page: Page) {
   return { asked, reports, plays }
 }
 
+/** Every stage of a play that started, one after the other; `frame`, the
+ * shown file's own time to its frame, is within them. */
+function expectInOrder(times: Record<string, number>, frame: number) {
+  expect(Object.keys(times).sort()).toEqual([
+    'firstBytes',
+    'firstFrame',
+    'list',
+    'playerReady',
+  ])
+  expect(times.list).toBeLessThanOrEqual(times.firstBytes)
+  expect(times.firstBytes).toBeLessThanOrEqual(times.playerReady)
+  expect(times.playerReady).toBeLessThanOrEqual(times.firstFrame)
+  expect(times.firstFrame).toBeGreaterThanOrEqual(frame)
+}
+
 test('Play tells the resolver only a coarse device class and network, and reports each file once: played or not (#2576)', async ({
   page,
 }) => {
@@ -6247,17 +6262,7 @@ test('Play tells the resolver only a coarse device class and network, and report
     context: { device: 'desktop', network: 'unknown' },
     route: 'debrid',
   })
-  const times = stages as Record<string, number>
-  expect(Object.keys(times).sort()).toEqual([
-    'firstBytes',
-    'firstFrame',
-    'list',
-    'playerReady',
-  ])
-  expect(times.list).toBeLessThanOrEqual(times.firstBytes)
-  expect(times.firstBytes).toBeLessThanOrEqual(times.playerReady)
-  expect(times.playerReady).toBeLessThanOrEqual(times.firstFrame)
-  expect(times.firstFrame).toBeGreaterThanOrEqual(played.firstFrame as number)
+  expectInOrder(stages as Record<string, number>, played.firstFrame as number)
 })
 
 test('where the browser refuses to start by itself, the play ends with the player ready, and her tap adds nothing (#3236)', async ({

@@ -1988,6 +1988,14 @@ function Shortcuts({ floats }: { floats: boolean }) {
   )
 }
 
+/** What an element that plays says, unless only its sound does: the film then
+ * begins with `useDrawnStart`. */
+const begins =
+  (recovered: () => void) =>
+  ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
+    if (drawingOf(currentTarget)?.state !== 'starting') recovered()
+  }
+
 function Media({
   source,
   player,
@@ -2049,9 +2057,7 @@ function Media({
         onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
           player.track(event.currentTarget),
         onPlay: player.started,
-        onPlaying: ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
-          if (drawingOf(currentTarget)?.state !== 'starting') player.recovered()
-        },
+        onPlaying: begins(player.recovered),
         onPause: (event: { currentTarget: HTMLVideoElement }) =>
           player.save(event.currentTarget),
         onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
@@ -2254,11 +2260,11 @@ function useDrawnStart(
 ) {
   const state = drawing?.state
   const before = useRef(state)
-  const begins = useEffectEvent(() => {
+  const drawn = useEffectEvent(() => {
     if (video && !video.paused) recovered()
   })
   useEffect(() => {
-    if (before.current === 'starting' && state === 'showing') begins()
+    if (before.current === 'starting' && state === 'showing') drawn()
     before.current = state
   }, [state])
 }

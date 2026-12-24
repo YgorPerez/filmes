@@ -126,52 +126,52 @@ describe('watchLoading', () => {
     hear('error', { error: {} as MediaError })
     expect(now()).toBe('Conectando')
   })
+})
 
-  describe('a picture the page draws, over an element with the sound alone', () => {
-    function drawn() {
-      const video = Object.assign(new EventTarget(), {
-        ...media({ readyState: 0 }),
-        videoWidth: 0,
-      })
-      let state: 'starting' | 'waiting' | 'showing' | undefined = 'starting'
-      const steps: (string | null)[] = []
-      watchLoading(
-        video,
-        (step) => steps.push(step),
-        () => state && { state },
-      )
-      return {
-        now: () => steps.at(-1),
-        draw: (next: typeof state) => {
-          state = next
-          video.dispatchEvent(new Event('drawingchange'))
-        },
-        hear: (event: string, change: Partial<typeof video>) => {
-          Object.assign(video, change)
-          video.dispatchEvent(new Event(event))
-        },
-      }
+describe('a picture the page draws, over an element with the sound alone', () => {
+  function drawn() {
+    const video = Object.assign(new EventTarget(), {
+      ...media({ readyState: 0 }),
+      videoWidth: 0,
+    })
+    let state: 'starting' | 'waiting' | 'showing' | undefined = 'starting'
+    const steps: (string | null)[] = []
+    watchLoading(
+      video,
+      (step) => steps.push(step),
+      () => state && { state },
+    )
+    return {
+      now: () => steps.at(-1),
+      draw: (next: typeof state) => {
+        state = next
+        video.dispatchEvent(new Event('drawingchange'))
+      },
+      hear: (event: string, change: Partial<typeof video>) => {
+        Object.assign(video, change)
+        video.dispatchEvent(new Event(event))
+      },
     }
+  }
 
-    test('loads until its own first frame, not until the sound', () => {
-      const { now, hear, draw } = drawn()
-      hear('loadeddata', { readyState: 4 })
-      expect(now()).toBe('Carregando')
-      draw('showing')
-      expect(now()).toBeNull()
-      draw('waiting')
-      expect(now()).toBeNull()
-    })
+  test('loads until its own first frame, not until the sound', () => {
+    const { now, hear, draw } = drawn()
+    hear('loadeddata', { readyState: 4 })
+    expect(now()).toBe('Carregando')
+    draw('showing')
+    expect(now()).toBeNull()
+    draw('waiting')
+    expect(now()).toBeNull()
+  })
 
-    test('one that ends before its first frame loads on, until another stream shows the film', () => {
-      const { now, hear, draw } = drawn()
-      hear('loadeddata', { readyState: 4 })
-      draw(undefined)
-      expect(now()).toBe('Carregando')
-      hear('loadedmetadata', { readyState: 1 })
-      expect(now()).toBe('Carregando')
-      hear('loadeddata', { readyState: 2, videoWidth: 640 })
-      expect(now()).toBeNull()
-    })
+  test('one that ends before its first frame loads on, until another stream shows the film', () => {
+    const { now, hear, draw } = drawn()
+    hear('loadeddata', { readyState: 4 })
+    draw(undefined)
+    expect(now()).toBe('Carregando')
+    hear('loadedmetadata', { readyState: 1 })
+    expect(now()).toBe('Carregando')
+    hear('loadeddata', { readyState: 2, videoWidth: 640 })
+    expect(now()).toBeNull()
   })
 })

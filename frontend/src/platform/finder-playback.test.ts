@@ -1276,7 +1276,8 @@ test('a paired device reports how a source played into the same anonymous counts
   expect(aggregates.snapshot()[0].attempts).toBe(1)
 })
 
-test('a resolver call times each addon and Real-Debrid apart, and a player its own stages, with nothing of the play (#3236)', async () => {
+/** The stages the server keeps, from none, and what the console was told. */
+function keptStages() {
   const logged: string[] = []
   const log = vi
     .spyOn(console, 'log')
@@ -1284,17 +1285,6 @@ test('a resolver call times each addon and Real-Debrid apart, and a player its o
   onTestFinished(() => log.mockRestore())
   closeServerStages()
   onTestFinished(closeServerStages)
-  const { post, engine } = personalPlayback(useFixture())
-  const { household } = playback
-  await saveDebrid(engine, 'real-debrid', 'stages-fixture')
-  const { account } = stubRealDebrid('stages-fixture', 'Film.2021.1080p.mp4')
-  account.valid = true
-  await post('verificar', { household, enabled: true })
-  const target = { household, film: 'tt9000102', attendees: ['bruno'] }
-  const asked = { ...target, browser: true, context: phoneOnData }
-  const answer = await post('resolver', asked)
-  expect(answer.status).toBe(200)
-  const site = { client: 'site', device: 'phone', route: 'debrid' }
   const stages = () =>
     serverStages()
       .report()
@@ -1306,6 +1296,22 @@ test('a resolver call times each addon and Real-Debrid apart, and a player its o
         ended,
         count,
       }))
+  return { logged, stages }
+}
+
+test('a resolver call times each addon and Real-Debrid apart, and a player its own stages, with nothing of the play (#3236)', async () => {
+  const { logged, stages } = keptStages()
+  const { post, engine } = personalPlayback(useFixture())
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', 'stages-fixture')
+  const { account } = stubRealDebrid('stages-fixture', 'Film.2021.1080p.mp4')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const target = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const asked = { ...target, browser: true, context: phoneOnData }
+  const answer = await post('resolver', asked)
+  expect(answer.status).toBe(200)
+  const site = { client: 'site', device: 'phone', route: 'debrid' }
   const once = { ...site, ended: 'ok', count: 1 }
   expect(stages()).toEqual(
     expect.arrayContaining([
