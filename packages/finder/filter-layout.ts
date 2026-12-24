@@ -1,4 +1,9 @@
-import type { Filters, Group, Option } from './discovery'
+import {
+  excludeOf,
+  type Filters,
+  type Group,
+  type Option,
+} from './discovery.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
 import {
   clearFacet,
@@ -172,7 +177,7 @@ export function namedValues(
   names: readonly Option[],
 ) {
   const on = new Set(
-    [filters[group.key], group.exclude && filters[group.exclude]].flatMap(
+    [filters[group.key], filters[excludeOf(group) ?? '']].flatMap(
       (values) => values?.split(',') ?? [],
     ),
   )
