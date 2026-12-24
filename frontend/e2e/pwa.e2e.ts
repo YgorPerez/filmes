@@ -43,6 +43,15 @@ async function noInvite(page: Page) {
   await expect(inviteOf(page)).toHaveCount(0)
 }
 
+/** Whether Chrome would show its own install prompt on this page: nobody
+ * cancelled the event it asks with. */
+const promptShows = (page: Page) =>
+  page.evaluate(() =>
+    window.dispatchEvent(
+      new Event('beforeinstallprompt', { cancelable: true }),
+    ),
+  )
+
 test('Chrome finds nothing that keeps the app from being installed', async ({
   page,
   context,
@@ -369,20 +378,26 @@ test.describe('Android installation', () => {
       route.fulfill({ status: 404 }),
     )
     await loginAsBruno(page)
-    const probe = page.waitForResponse((response) =>
-      response.url().endsWith('/android/estavel/Finder.apk'),
+    // This page's own: the invite of the page she leaves asks for it too.
+    const probe = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/android/estavel/Finder.apk') &&
+        response.frame().url().endsWith('/voce/sobre'),
     )
     await page.goto('/voce/sobre')
     expect((await probe).request().method()).toBe('HEAD')
-    expect(
-      await page.evaluate(() =>
-        window.dispatchEvent(
-          new Event('beforeinstallprompt', { cancelable: true }),
-        ),
-      ),
-    ).toBe(false)
+    expect(await promptShows(page)).toBe(false)
     await expect(page.getByText('Instalar o app')).toHaveCount(0)
     await expect(page.getByText('Baixar o Finder para Android')).toHaveCount(0)
+  })
+  test('no web install shows before the page hydrates, nor on Entrar, which never does (#3275)', async ({
+    page,
+  }) => {
+    await page.route('**/assets/*.js', (route) => route.abort())
+    for (const path of ['/explorar', '/entrar']) {
+      await page.goto(path)
+      expect(await promptShows(page), path).toBe(false)
+    }
   })
   test('the installed web app is offered the APK in Sobre o Finder alone, once its edits are sent', async ({
     page,

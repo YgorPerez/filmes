@@ -50,7 +50,6 @@ import {
   checkNow,
   useOpenedCheck,
   usePlayingCheck,
-  useTitleCheck,
   type CheckAnswer,
   type TitleCheck,
 } from './background-check'
@@ -87,6 +86,7 @@ import {
   closeLocal,
   findLocalService,
   knownLocalService,
+  metLocalService,
   motorInstallers,
   openLocal,
   rememberedRemux,
@@ -1143,6 +1143,10 @@ function previewCheck(
   return check
 }
 
+/** Seconds a file may have run by itself by the time its metadata is heard:
+ * no seek of hers. */
+const MOMENT = 0.5
+
 /** Seconds of play with no audio decoded before a file tried as it is counts
  * as one the browser cannot hear. */
 const SILENCE_SECONDS = 2
@@ -1157,12 +1161,19 @@ function decodedAudio(video: HTMLVideoElement) {
 
 /** Counts what was played, not where: a film resumed at 13:54 is past the
  * first seconds before its sound arrives. */
-function silent(video: HTMLVideoElement) {
-  const { played } = video
+function playedSeconds({ played }: HTMLVideoElement) {
   let seconds = 0
   for (let index = 0; index < played.length; index++)
     seconds += played.end(index) - played.start(index)
-  return decodedAudio(video) === 0 && seconds > SILENCE_SECONDS
+  return seconds
+}
+
+/** `jumped` are the seconds `played` had before the file opened: Chrome
+ * counts a seek made by then as played from the start (#3223). */
+function silent(video: HTMLVideoElement, jumped = 0) {
+  return (
+    decodedAudio(video) === 0 && playedSeconds(video) - jumped > SILENCE_SECONDS
+  )
 }
 
 function watched(video: HTMLVideoElement) {
@@ -1966,6 +1977,7 @@ function useSource(
   }
   function stopRecovery(choose: boolean) {
     dropBeside()
+    asking.leave()
     setLooking(undefined)
     controller.current?.abort()
     if (source && pending && selectedSource) {
@@ -2316,7 +2328,7 @@ function useSource(
       : automaticLanguage(props, listed.current)
     const seen = new Set([first.fileId])
     const candidates = [...(first.sourceDetails ?? [])]
-      .sort(inTryingOrder)
+      .sort(inTryingOrder(pickedQuality(maxResolution, props)))
       .filter((d) => {
         if (!d.fileId || seen.has(d.fileId)) return false
         seen.add(d.fileId)
@@ -2506,6 +2518,7 @@ function useSource(
       const { current } = attempt
       if (current) attempt.current = fromNow(current)
     }
+    if (next) restartReplay.current?.()
     if (next !== 'again') return next
     converterWorked()
     if (picked) return next
@@ -2547,6 +2560,8 @@ function useSource(
     const picked = onlyThis.current || isPicked(file)
     return askFirst(wanted, picked)
   }
+  /** Gives the kept link its whole time to show the film, from now on. */
+  const restartReplay = useRef<() => void>(undefined)
   /** Playing from the kept link (#2889), and no frame showed yet. */
   const replaying = useRef(false)
   /** Between a kept link that did not play and the search that follows. */
@@ -2596,13 +2611,20 @@ function useSource(
     const shown = engine.reopen(kept)
     const readPosition = startHere(live)
     show(shown, quality)
-    window.setTimeout(
-      () => {
-        if (current() && replaying.current && !live() && !asking.on())
-          leaveReplay(shown)
-      },
-      kept.download && !kept.selfSufficient ? CONVERTED_WAIT_MS : LINK_WAIT_MS,
-    )
+    let deadline: number | undefined
+    restartReplay.current = () => {
+      window.clearTimeout(deadline)
+      deadline = window.setTimeout(
+        () => {
+          if (current() && replaying.current && !live() && !asking.on())
+            leaveReplay(shown)
+        },
+        kept.download && !kept.selfSufficient
+          ? CONVERTED_WAIT_MS
+          : LINK_WAIT_MS,
+      )
+    }
+    restartReplay.current()
     function stop(error: unknown) {
       const reason =
         error instanceof AdvanceSource
@@ -2766,10 +2788,9 @@ function useSource(
     const recovery = {
       requestedAudio,
       avoidAudio: avoided.current,
-      // Not the profile's own limit: she asked this play for more (#3240).
-      pickedQuality:
-        (quality > 1080 && quality !== props.profile.maxResolution) ||
-        undefined,
+      pickedQuality: pickedQuality(quality, props)
+        ? (true as const)
+        : undefined,
       listed: (found: Listing) => {
         timer.mark('list')
         listed.current = {
@@ -3019,7 +3040,9 @@ function useSource(
           speaks(d.audio, wanted),
       )
     async function search() {
-      let details = [...(source?.sourceDetails ?? [])].sort(inTryingOrder)
+      let details = [...(source?.sourceDetails ?? [])].sort(
+        inTryingOrder(pickedQuality(quality, props)),
+      )
 
       const triedFiles = new Set<string>()
       attempted.add(from + 1)
@@ -3613,8 +3636,6 @@ function useSource(
       const other = beside.current
       return other?.first.fileId === file ? other?.stays : undefined
     },
-    /** The files this play tried and will not go back to. */
-    failed: () => [...failedFiles.current],
     note: trace.note,
     reached: timer.mark,
     awaitingTap: () => endPlay('awaitingTap'),
@@ -3695,10 +3716,19 @@ const serverAway = (error: unknown) =>
   ['network', 'server'].includes(recoveryKind(error.code))
 
 /** The order the files of a play are tried in: by number, but one known to
- * play by itself goes first, though a late addon numbered it last (#3239). */
-const inTryingOrder = (a: SourceDetail, b: SourceDetail) =>
-  Number(b.selfSufficient ?? false) - Number(a.selfSufficient ?? false) ||
-  a.next - b.next
+ * play by itself goes first, though a late addon numbered it last (#3239),
+ * unless she picked a quality (`picked`) it does not have (#3240). */
+function inTryingOrder(picked = 0) {
+  const leads = ({ selfSufficient, resolution = 0 }: SourceDetail) =>
+    Number(selfSufficient === true && resolution >= picked)
+  return (a: SourceDetail, b: SourceDetail) =>
+    leads(b) - leads(a) || a.next - b.next
+}
+
+/** The quality she picked in the player, above 1080p: not the profile's own
+ * limit, she asked this play for more (#3240). */
+const pickedQuality = (quality: number, { profile }: FilmPlayerProps) =>
+  quality > 1080 && quality !== profile.maxResolution ? quality : undefined
 
 /** What the server says around the file that already plays; an answer for
  * another file leaves out what is that file's. */
@@ -3859,9 +3889,14 @@ const DECODED: [name: string, type: string, kind: 'video' | 'audio'][] = [
   ['H.264', 'video/mp4; codecs="avc1.640028"', 'video'],
   ['HEVC', 'video/mp4; codecs="hvc1.1.6.L120.90"', 'video'],
   ['AV1', 'video/mp4; codecs="av01.0.08M.08"', 'video'],
+  ['VP9', 'video/webm; codecs="vp09.00.40.08"', 'video'],
+  ['VP8', 'video/webm; codecs="vp8"', 'video'],
   ['DV', `video/mp4; codecs="${DOLBY_VISION}"`, 'video'],
   ['AC-3', 'audio/mp4; codecs="ac-3"', 'audio'],
   ['E-AC-3', 'audio/mp4; codecs="ec-3"', 'audio'],
+  ['MP3', 'audio/mpeg', 'audio'],
+  ['FLAC', 'audio/mp4; codecs="flac"', 'audio'],
+  ['Vorbis', 'audio/webm; codecs="vorbis"', 'audio'],
 ]
 /** What this browser decodes as it is (#2575): the resolver ranks a file it
  * cannot decode behind one it can. Nothing to probe, nothing said. */
@@ -3957,14 +3992,7 @@ function nextOf(props: FilmPlayerProps, next: Source['nextEpisode']) {
 /** What the player of `props` has checked, and when (#3318). */
 function useChecks(
   props: FilmPlayerProps,
-  {
-    source,
-    pending,
-    selectedLanguage,
-    maxResolution,
-  }: ReturnType<typeof useSource>,
-  /** The files this play tried and will not go back to. */
-  failed: () => string[],
+  { source, pending }: ReturnType<typeof useSource>,
 ) {
   const [started, setStarted] = useState<string>()
   const own = checkOf(props)
@@ -3974,14 +4002,7 @@ function useChecks(
     // A file of hers has nothing to do with the title's.
     alone: Boolean(source?.selfSufficient || source?.supplied),
   })
-  return {
-    started: () => setStarted(source?.url),
-    trackCheck: {
-      ...useTitleCheck(own.title),
-      ask: () =>
-        checkNow(checkOf(props, selectedLanguage, maxResolution, failed)),
-    },
-  }
+  return { started: () => setStarted(source?.url) }
 }
 
 /** On a series' page: the Episode its main button plays, checked once the page
@@ -4052,7 +4073,10 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const [remux] = useState(() => rememberedRemux(browserStorage()))
   const [capabilities] = useState(browserCapabilities)
   // Known by the time she presses play (#3315).
-  useEffect(() => void linkCapabilities(), [])
+  useEffect(
+    () => void linkCapabilities(remux || metLocalService(browserStorage())),
+    [remux],
+  )
   // What this page saw of each torrent it played or tried itself, by file
   // (#2575): the resolver ranks one without peers behind one that has them.
   const observations = useRef(new Map<string, () => TorrentObservation>())
@@ -4108,7 +4132,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         exclude(id, reason)
       }
     }
-    const ofLinks = await linkCapabilities()
+    const ofLinks = await linkCapabilities(remux || 'motor' in data)
     signal.throwIfAborted()
     const finish = trace()
     const response = await post(
@@ -4757,11 +4781,10 @@ export function usePlayer(
     besideOver,
     another,
     askedFirst,
-    failed,
     ...shared
   } = controls
   const { note } = controls
-  const playback = useChecks(props, controls, failed)
+  const playback = useChecks(props, controls)
   const [line, setLine] = useState<{ left?: string; closed?: boolean }>({})
   // Closing the line says no to it in the next plays; Voz here still has it.
   const [extensionOffered] = useState(() => offersExtension(browserStorage()))
@@ -4909,13 +4932,18 @@ export function usePlayer(
     save(video)
   }
   const silenced = useRef<Source>(undefined)
+  const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
     if (video.readyState) rememberPosition(video)
     if (watched(video)) save(video)
     if (!props.episode) progress(video)
     const playing = controls.source
     if (!playing) return
-    if (silenced.current !== playing && silent(video)) {
+    if (
+      video.readyState &&
+      silenced.current !== playing &&
+      silent(video, jumped.current)
+    ) {
       silenced.current = playing
       if (playing.container === 'direct')
         return void controls.play(playing.next, true, undefined, 'silent')
@@ -5046,9 +5074,6 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   return {
     ...shared,
-    /** The Conferência do arquivo of what plays here (#3318): whether one
-     * runs, what the last answered, and a new one to wait for. */
-    trackCheck: playback.trackCheck,
     recovered: () => {
       shared.recovered()
       playback.started()
@@ -5119,8 +5144,13 @@ export function usePlayer(
       : undefined,
     video: () => current.current,
     finished,
-    loaded(video: HTMLVideoElement) {
+    /** The file opened. `sought` is where the element says it is by then: a
+     * seek she made while it opened, as when another track gives the element
+     * a new stream (#3223). */
+    loaded(video: HTMLVideoElement, sought = 0) {
       note({ step: 'link', reason: 'opened' })
+      jumped.current = playedSeconds(video)
+      if (sought > MOMENT) rememberPosition(video)
       resuming.current = position.current
       video.currentTime = position.current
       if (!resume.current) return

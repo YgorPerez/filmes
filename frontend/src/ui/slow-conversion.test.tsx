@@ -250,6 +250,18 @@ it('a late file that plays by itself is the one prepared beside a slow conversio
   expect(files()).toEqual([A, alone])
 })
 
+it('at a quality she picked, a smaller file that plays by itself waits its turn (#3240)', async () => {
+  files = files.map((f) => ({ ...f, resolution: 2160 }))
+  const { player, files: shown, waits, alone } = await openWithLate()
+  await act(async () => void player().play(0, false, 2160))
+  await pass()
+  expect(resolved.at(-1)).toMatchObject({ pickedQuality: true })
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, B])
+  expect(player().source?.sourceDetails?.at(-1)?.fileId).toBe(alone)
+})
+
 it('a late file that plays by itself is the first to follow a source that fails', async () => {
   const { player, files, alone } = await openWithLate()
   await act(async () => void player().play(1, true))

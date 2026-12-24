@@ -3,7 +3,14 @@
 // the page tells the server of itself, and what it does with the answer.
 import { usePlayer } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vite-plus/test'
 import { film } from './film-props.fixture'
 
 type Body = Record<string, unknown> & { expectedFile?: string }
@@ -89,6 +96,32 @@ it('says at each request whether the Extension is here, and never an MKV of a br
   document.documentElement.dataset.finderExtension = '1.0'
   await act(() => player().play(player().source!.next, true))
   expect(resolved().at(-1)).toMatchObject({ capabilities: { extension: true } })
+})
+
+it('says every codec the rule for these files knows by name, when the browser decodes it', async () => {
+  const probe = vi
+    .spyOn(HTMLMediaElement.prototype, 'canPlayType')
+    .mockReturnValue('probably')
+  onTestFinished(() => probe.mockRestore())
+  await open()
+  const { capabilities } = resolved()[0]!
+  expect(capabilities).toMatchObject({
+    video: expect.arrayContaining(['H.264', 'HEVC', 'AV1', 'VP9', 'VP8']),
+    audio: expect.arrayContaining(['AC-3', 'E-AC-3', 'MP3', 'FLAC', 'Vorbis']),
+  })
+})
+
+it('beside a Motor that converts, a Chromium is asked about no container', async () => {
+  localStorage.setItem('finder-motor-remux', '1')
+  const src = vi.spyOn(HTMLMediaElement.prototype, 'src', 'set')
+  onTestFinished(() => src.mockRestore())
+  Object.assign(navigator, {
+    userAgentData: { brands: [{ brand: 'Chromium' }] },
+  })
+  onTestFinished(() => void Reflect.deleteProperty(navigator, 'userAgentData'))
+  await open()
+  expect(resolved()[0]).toMatchObject({ remux: true })
+  expect(src).not.toHaveBeenCalled()
 })
 
 it('when it fails to play, the usual next source follows, and it is not tried again', async () => {

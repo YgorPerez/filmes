@@ -534,6 +534,13 @@ const heldInFullHd = (
   held(s, ranking) &&
   wanted(s, language, ranking)
 
+/** Known to play by itself, it goes ahead of better pictures (#3315), unless
+ * she picked a quality it does not have (#3240). */
+const leadsAlone = (
+  { resolution = 0 }: Stream,
+  { pickedQuality, cap = Infinity }: Ranking,
+) => !pickedQuality || resolution >= cap
+
 /** The highest first; on a phone 1080p leads, then the highest (#3240). */
 const qualityOrder = (
   { resolution = 0 }: Stream,
@@ -619,7 +626,8 @@ type Ranked = Stream & {
 
 /** The order source choice follows (#2575): plays on this device > audio in
  * the requested language, else the profile's > known to play by itself in it,
- * on the website alone (#3315) > sustainable by what the device
+ * on the website alone (#3315), below a quality she picked only between equal
+ * pictures (#3240) > sustainable by what the device
  * saw > held by Real-Debrid from 1080p up (#3240); for a browser, held at any
  * quality or already received (#2638) > quality, 1080p first on a phone
  * (#3240) > nothing to convert > the throughput and peers the device
@@ -642,13 +650,14 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
     return [
       last(way === undefined),
       last(!wanted(s, language, ranking)),
-      last(!alone),
+      last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
       last(
         !heldInFullHd(s, route, language, ranking) &&
           !readyInBrowser(s, route, language, ranking, seen),
       ),
       qualityOrder(s, ranking),
+      last(!alone),
       last(way === 'converted'),
       ...seenOrder(seen),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),

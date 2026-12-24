@@ -16,12 +16,32 @@ const live = new Set<string>()
 /** Entries that are the Casa's (a play uses them, or they were there), and the
  * ones deleted or being deleted, latest last. */
 const taken = new Set<string>()
-const deleted = new Map<string, Promise<void>>()
+const deleted = new Map<string, Deletion>()
+type Deletion = {
+  settled: Promise<void>
+  /** The `moment` it was over. */
+  over?: number
+}
 const MAX_REMEMBERED = 5000
 
 function forgetOldest(names: Set<string> | Map<string, unknown>) {
   const oldest = names.keys().next().value
   if (names.size > MAX_REMEMBERED && oldest !== undefined) names.delete(oldest)
+}
+
+let moments = 0
+/** Now, to compare with the end of a deletion: Real-Debrid may give a new entry
+ * the id of a deleted one, and only what it answers to an add or an unrestrict
+ * sent after the deletion was over is new. */
+export const moment = () => ++moments
+
+/** Whether the entry, in the answer to what was sent at `sent`, is not the one
+ * a check deleted. From then on the id is the new one's. */
+function isNew(name: string, sent?: number) {
+  const over = deleted.get(name)?.over
+  if (sent !== undefined && over !== undefined && over < sent)
+    deleted.delete(name)
+  return !deleted.has(name)
 }
 
 let opened: { path: string; db: DatabaseSync } | undefined
@@ -76,10 +96,10 @@ function forget({ kind, id }: Entry) {
 }
 
 /** Keeps an entry a check just added to `account`. False when a play already
- * uses it: Real-Debrid may answer an add with an entry it has. */
-export function recordEntry(account: string, entry: Entry) {
+ * uses it: Real-Debrid may answer an add, `sent` then, with an entry it has. */
+export function recordEntry(account: string, entry: Entry, sent: number) {
   const name = nameOf(entry)
-  if (taken.has(name) || live.has(name) || deleted.has(name)) return false
+  if (taken.has(name) || live.has(name) || !isNew(name, sent)) return false
   live.add(name)
   quietly((db) =>
     db
@@ -96,12 +116,12 @@ export const isCheckEntry = (entry: Entry) => live.has(nameOf(entry))
 export const isDeleted = (entry: Entry) => deleted.has(nameOf(entry))
 
 /** A play is about to use the entry: no check deletes it any more. False when
- * one already did, and then only once it is gone from the account. */
-export async function takeEntry(entry: Entry) {
+ * one already did, and then only once it is gone from the account. An entry
+ * from a list of the account has no `sent`: the list may be older than that. */
+export async function takeEntry(entry: Entry, sent?: number) {
   const name = nameOf(entry)
-  const deletion = deleted.get(name)
-  if (deletion) {
-    await deletion
+  if (!isNew(name, sent)) {
+    await deleted.get(name)?.settled
     return false
   }
   leaveEntry(entry)
@@ -139,11 +159,12 @@ export async function deleteEntry(entry: Entry, work: () => Promise<void>) {
   if (taken.has(name)) return
   // Before anything is asked: a play may look at any moment.
   const deletion = work()
-  const settled = deletion.catch(() => {})
-  deleted.set(name, settled)
+  const mine: Deletion = { settled: deletion.catch(() => {}) }
+  deleted.set(name, mine)
   forgetOldest(deleted)
   try {
     await deletion
+    mine.over = moment()
     forget(entry)
   } catch (error) {
     deleted.delete(name)

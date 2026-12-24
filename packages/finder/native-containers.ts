@@ -48,18 +48,29 @@ const late = () =>
     window.setTimeout(() => resolve(false), PROBE_MS)
   })
 
+/** Whether the clip opens. One that says nothing in time holds back only the
+ * first to ask, and its answer still counts once it comes. */
+function probedMkv() {
+  if (!mkv) {
+    const opening = opensMkv()
+    mkv = Promise.race([opening, late()])
+    void opening.then(() => (mkv = opening))
+  }
+  return mkv
+}
+
 /** What the page tells the resolver of the links it cannot read: the
  * containers the browser opens by itself, and whether the Extensão do Finder,
  * which reads any link, is here. The Extension leaves its mark before any
- * script of the page runs, and is looked for again at each request. */
-export async function linkCapabilities() {
+ * script of the page runs, and is looked for again at each request. Beside it,
+ * or beside the Motor (`motor`), no container matters: they read any track. */
+export async function linkCapabilities(motor = false) {
+  const extension = extensionVersion() !== undefined
   const probe = document.createElement('video')
   const nativeContainers = ['mp4', 'webm'].filter(
     (container) => probe.canPlayType(`video/${container}`) !== '',
   )
-  if (isChromium()) {
-    mkv ??= opensMkv()
-    if (await Promise.race([mkv, late()])) nativeContainers.unshift('mkv')
-  }
-  return { nativeContainers, extension: extensionVersion() !== undefined }
+  if (!motor && !extension && isChromium() && (await probedMkv()))
+    nativeContainers.unshift('mkv')
+  return { nativeContainers, extension }
 }
