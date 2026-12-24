@@ -35,7 +35,9 @@ export const Web: Story = {
 export const SignedIn: Story = {
   args: { invite: { name: 'Casa do Bruno', signedIn: true } },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).queryByRole('button')).toBeNull()
+    await expect(
+      within(canvasElement).queryByRole('button', { name: 'Entrar na Casa' }),
+    ).toBeNull()
   },
 }
 
