@@ -8,6 +8,7 @@ import { leaveLink, neutralLink, readsLink } from '@filmes/finder/extension'
 import type {
   EmbeddedFile,
   EmbeddedPlayback,
+  Lost,
   SwitchFailure,
 } from './embedded-file'
 
@@ -127,7 +128,7 @@ class LinkFile implements EmbeddedFile {
     { way, at }: Place,
     element: HTMLVideoElement,
     track: number,
-    lost: (reason: SwitchFailure) => void,
+    lost: Lost,
   ) {
     if (!(await this.convert())) return undefined
     return this.file[way](element, track, at, lost).catch(() => undefined)
@@ -138,7 +139,7 @@ class LinkFile implements EmbeddedFile {
     element: HTMLVideoElement,
     track: number,
     time: number,
-    lost: (reason: SwitchFailure) => void = () => undefined,
+    lost: Lost = () => undefined,
   ): Promise<EmbeddedPlayback> {
     const { file } = this
     if (file.reader === 'converter')
