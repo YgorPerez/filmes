@@ -1,7 +1,6 @@
 {
   "readme": "The test files slower than 20 s, each with its ceiling in seconds (.github/scripts/test-ceiling.ts). A file outside the list has 20 s. The list only goes down: whoever makes a file faster lowers its time or takes it out; raising one needs the owner.",
   "ceiling": {
-    "frontend/scripts/db-publish.test.ts": 45,
-    "frontend/scripts/vps.test.ts": 23
+    "frontend/scripts/db-publish.test.ts": 45
   }
 }
