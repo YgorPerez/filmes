@@ -2988,6 +2988,28 @@ open class ViewingActivity : Activity() {
         if (episode == null && id == titleId) source.data.optJSONObject("details")?.let { filmDetails = it }
         describeTitle()
         refreshControls()
+        if (source.data.optBoolean("more")) restOfList(id, source)
+    }
+
+    /** The files of the addons that answered after [source] began (#3239) join its list; it plays on. */
+    private fun restOfList(id: String, source: Source) {
+        val version = generation
+        requestAlternative(resolverBody(id, 0, null, false, emptySet()).put("list", true)) { response ->
+            if (ended || version != generation || prepared !== source) return@requestAlternative
+            val details = response.optJSONArray("sourceDetails") ?: return@requestAlternative
+            val file = source.data.optString("fileId")
+            val next = (0 until details.length()).firstNotNullOfOrNull { i ->
+                details.optJSONObject(i)?.takeIf { it.optString("fileId") == file }?.optInt("next")
+            } ?: return@requestAlternative
+            val data = JSONObject(source.data.toString()).put("next", next)
+                .put("sources", response.optJSONArray("sources")).put("sourceDetails", details)
+            data.remove("more")
+            val whole = runCatching { parseSource(data) }.getOrNull() ?: return@requestAlternative
+            val shown = source.copy(data = data, next = next, choices = whole.choices)
+            choices = shown.choices
+            if (playingSource === source) playingSource = shown
+            show(id, shown)
+        }
     }
 
     /**
