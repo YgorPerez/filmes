@@ -1,5 +1,6 @@
 import { EstimateBar } from './estimate-bar'
 import type { SyncState } from '@filmes/finder/web-player'
+import type { CutPlay } from '@filmes/finder/cut-game'
 import { useEstimate } from '@filmes/finder/progress'
 import {
   useCallback,
@@ -651,6 +652,8 @@ export function LoadingScreen({
   title,
   backdrop,
   step,
+  cut,
+  onCut,
   children,
 }: {
   children?: ReactNode
@@ -658,6 +661,9 @@ export function LoadingScreen({
   backdrop?: string | null
   step: string
   local?: boolean
+  /** The game, kept by who outlives this screen. */
+  cut?: CutPlay
+  onCut?: (play: CutPlay) => void
 }) {
   const [failedBackdrop, setFailedBackdrop] = useState<string>()
   const estimate = useEstimate(
@@ -683,7 +689,7 @@ export function LoadingScreen({
       )}
       <div className="relative grid size-full grid-cols-1 grid-rows-[1fr_auto_1fr] justify-items-center gap-1 overflow-auto px-3 py-2 text-center @lg:gap-3">
         <LoadingLines title={title} step={step} estimate={estimate} />
-        <CutGame record={CUT_RECORD} />
+        <CutGame record={CUT_RECORD} kept={cut} onPlay={onCut} />
         <div className="row-start-3">{children}</div>
       </div>
     </div>
