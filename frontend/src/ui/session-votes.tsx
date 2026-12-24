@@ -609,7 +609,9 @@ function DeckButtons({
   quitting?: boolean
 }) {
   return (
-    <div className="mx-auto w-full max-w-page px-4 pt-2 pb-sheet-foot">
+    // Under the card, in the middle of the stage: no `mx-auto`, which starts
+    // a wide window's column at its left edge (base.css).
+    <div className="w-full max-w-page self-center px-4 pt-2 pb-sheet-foot">
       <VoteButtons cast={answer} cue={cue} held={swipe.held} busy={quitting} />
     </div>
   )
