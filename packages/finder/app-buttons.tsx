@@ -17,6 +17,7 @@ export function button(text: string, action: () => void) {
 export function signOut(
   { open, lastShelf, setPlayback }: App,
   person?: string,
+  row = false,
 ) {
   function disconnect() {
     void open(async () => {
@@ -32,12 +33,7 @@ export function signOut(
       network={network}
       television={device.television}
       disconnect={disconnect}
+      row={row}
     />
   )
-}
-
-/** Sua Conta (#2102): only a phone signs in as a person; a TV stays the Casa's. */
-export function yourAccount({ verifiedPerson, setScreen, screen }: App) {
-  if (device.television || verifiedPerson) return null
-  return button('Sua Conta', () => setScreen({ kind: 'you', back: screen }))
 }

@@ -108,12 +108,14 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
   const layout = layoutOf(screen)
   const compact = !['shelf', 'search', 'film'].includes(layout)
   // The filters keep their foot under what scrolls (#2770).
+  // Quem vai assistir? keeps Continuar under what scrolls, too (#3312).
   // Início's skeleton has the hero's edges (#2943).
   if (
     (screen.kind === 'start' && screen.shape === 'home') ||
     page === 'shelf' ||
     page === 'filters' ||
     page === 'remote' ||
+    page === 'profiles' ||
     page === 'ask' ||
     (screen.kind === 'shelf' && screen.film) ||
     (device.television &&
