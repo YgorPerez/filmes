@@ -304,6 +304,7 @@ describe('constraints', () => {
       'no_violence',
       'min_duration',
       'list_filters',
+      'anime',
       'exceptions',
     ])
   })

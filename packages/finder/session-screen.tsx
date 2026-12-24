@@ -438,11 +438,11 @@ function SessionBody({
               <Choice
                 quiet
                 compact
-                accessibilityLabel="Mais ações do filme"
+                accessibilityLabel="Mais ações do título"
                 onPress={() =>
                   ask({
                     title: film.title,
-                    text: 'Quer vetar este filme nas próximas sessões?',
+                    text: 'Quer vetar este título nas próximas sessões?',
                     answers: [
                       {
                         text: 'Nunca mais',
@@ -467,7 +467,7 @@ function SessionBody({
           </View>
           <View className="min-h-12 flex-row flex-wrap items-center">
             <Text className={body}>
-              Filme {turn.at + 1} de {turn.films.length}
+              Título {turn.at + 1} de {turn.films.length}
             </Text>
             {/* At the right, the pass always last: Desfazer comes from the
              * second film on and moves nothing (#2885). */}
@@ -823,7 +823,7 @@ function Tonight({
       )}
       {tonight.confirmed && (
         <Text className={body}>
-          Os Votos fecharam. Depois do filme, conte como foi.
+          Os Votos fecharam. Depois de assistir, conte como foi.
         </Text>
       )}
     </View>
@@ -857,7 +857,11 @@ function Head({
     <View className="flex-row items-start gap-8">
       <View className="flex-1 gap-2">
         <PageTitle>
-          {view.kind === 'show' ? 'Sessão de séries' : 'Sessão de hoje'}
+          {view.anime
+            ? 'Sessão de anime'
+            : view.kind === 'show'
+              ? 'Sessão de séries'
+              : 'Sessão de hoje'}
         </PageTitle>
         <Text className={body}>{view.request}</Text>
         <Members view={view} />

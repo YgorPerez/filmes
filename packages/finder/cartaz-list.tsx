@@ -37,6 +37,7 @@ import {
   joinNames,
   removedLine,
   STRENGTH_WORDS,
+  thisTitle,
   withoutFactLine,
   type RowReason,
   type SessionCard,
@@ -187,8 +188,7 @@ function Reason({ card, view }: { card: SessionCard; view: SessionView }) {
   const { reason, why } = card
   const words = reason
     ? reasonText(reason, view.members.length)
-    : why &&
-      `Sem fato sobre ${view.kind === 'show' ? 'esta série' : 'este filme'}`
+    : why && `Sem fato sobre ${thisTitle(view)}`
   if (!words) return null
   return (
     <View className="flex-row gap-2">
@@ -356,9 +356,7 @@ function Reasons({
         </ReadingRow>
       ))}
       {why.withoutFact.length > 0 && (
-        <Text className={body}>
-          {withoutFactLine(why.withoutFact, view.kind === 'show')}
-        </Text>
+        <Text className={body}>{withoutFactLine(why.withoutFact, view)}</Text>
       )}
     </>
   )
@@ -395,7 +393,7 @@ function OpenFilm({
           {title && (
             <>
               <SectionTitle>
-                {alone ? 'O que o filme tem' : groupWhy}
+                {alone ? 'O que o título tem' : groupWhy}
               </SectionTitle>
               {title.reasons.map((line) => (
                 <Text key={line} className={body}>

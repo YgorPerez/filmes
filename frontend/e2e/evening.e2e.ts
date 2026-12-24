@@ -35,7 +35,7 @@ async function acceptDeck(page: Page) {
   await pastTutorial(page)
   for (const [index, name] of ['Quero', 'Topo', 'Topo'].entries()) {
     await expect(
-      page.getByText(`Filme ${index + 1} de 3`, { exact: true }).first(),
+      page.getByText(`Título ${index + 1} de 3`, { exact: true }).first(),
     ).toBeVisible()
     await page.getByRole('button', { name, exact: true }).click()
   }

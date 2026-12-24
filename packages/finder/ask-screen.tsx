@@ -9,7 +9,7 @@ import {
   Time,
   useRefusal,
 } from './ask-parts'
-import { ASK_FILM } from './ask-words'
+import { ANIME_KINDS, ASK_FILM, ASK_KINDS } from './ask-words'
 import { body } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
 import { guideFields, type Picks } from './request-guide'
@@ -19,7 +19,7 @@ import { Text as Words } from './ui/text'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
 // Pedir filme on the phone and the TV (#2956, map #2937 D28), one screen as
-// on the site: who, Filme or Série, the Clima, the time and Recomendar. Mais
+// on the site: who, Filme, Série or Anime, the Clima, the time and Recomendar. Mais
 // ajustes (`request-sheet.tsx`) has the rest and says how many are set. A
 // refusal is said on its question, or opens Mais ajustes on its field.
 
@@ -164,24 +164,55 @@ function Who({ profiles, state }: { profiles: Person[]; state: Ask }) {
   )
 }
 
-const KINDS = [
-  { value: 'filme', label: 'Filme' },
-  { value: 'serie', label: 'Série' },
-]
-
+/** Filme, Série or Anime; Anime asks once more, Série or Filme (#3190). */
 function Kind({ state: { picks, change } }: { state: Ask }) {
+  const chosen = picks.tipo?.[0]?.value ?? 'filme'
+  return (
+    <View className="gap-2.5">
+      <Kinds
+        name={ASK_FILM.kind}
+        kinds={ASK_KINDS}
+        chosen={chosen}
+        choose={(kind) => change({ ...picks, tipo: [kind] })}
+      />
+      {chosen === 'anime' && (
+        <Kinds
+          name={ASK_FILM.animeKind}
+          kinds={ANIME_KINDS}
+          chosen={picks.anime?.[0]?.value ?? 'serie'}
+          choose={(kind) => change({ ...picks, anime: [kind] })}
+        />
+      )}
+    </View>
+  )
+}
+
+type KindOption = (typeof ASK_KINDS)[number]
+
+function Kinds({
+  name,
+  kinds,
+  chosen,
+  choose,
+}: {
+  name: string
+  kinds: readonly KindOption[]
+  chosen: string
+  choose: (kind: KindOption) => void
+}) {
   return (
     <ToggleGroup
       type="single"
       size="chip"
-      value={picks.tipo?.[0]?.value ?? 'filme'}
+      accessibilityLabel={name}
+      value={chosen}
       onValueChange={(value) => {
         // The chosen one pressed again stays.
-        const kind = KINDS.find((k) => k.value === value)
-        if (kind) change({ ...picks, tipo: [kind] })
+        const kind = kinds.find((k) => k.value === value)
+        if (kind) choose(kind)
       }}
     >
-      {KINDS.map((kind) => (
+      {kinds.map((kind) => (
         <ToggleGroupItem
           key={kind.value}
           value={kind.value}
