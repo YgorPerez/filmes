@@ -129,9 +129,6 @@ import {
   moderationBack,
   parseModeration,
   type ModerationAction,
-  type ModerationNotice,
-  type ModerationRefusal,
-  HISTORY_PATH,
   parseHistoryForm,
   type HistoryNotice,
   type HistoryPost,
@@ -140,13 +137,18 @@ import {
   type PersonAction,
   parseReactionForm,
   reactionsHref,
-  type ReactionAnswer,
   type ReactionPost,
   parseShowMarking,
   showDoneQuery,
   type ShowDone,
   type ShowMarking,
 } from '#/content/person-action'
+import {
+  type ModerationNotice,
+  type ModerationRefusal,
+} from '#/content/moderation-search'
+import { HISTORY_PATH } from '#/content/history-paths'
+import { type ReactionAnswer } from '#/content/reaction-search'
 import {
   ACCOUNT_PAGE,
   sessionLinkSearch,

@@ -139,14 +139,14 @@ test('a page that cannot load what sends the failure leaves it for the next one,
   const waiting = () =>
     page.evaluate(() => localStorage.getItem('finder.failures'))
   // The service worker's requests too.
-  await context.route('**/assets/web-failure-report-*.js', (route) =>
+  await context.route('**/assets/failure-reports-*.js', (route) =>
     route.abort(),
   )
   await page.goto('/voce')
   await expect.poll(waiting).toContain('"raw":')
   expect(await waiting()).not.toContain('SEGREDO')
 
-  await context.unroute('**/assets/web-failure-report-*.js')
+  await context.unroute('**/assets/failure-reports-*.js')
   const sent = reportSent(page)
   await page.goto('/voce')
   expect((await sent).status()).toBe(204)
