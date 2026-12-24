@@ -6,7 +6,7 @@ import type { BillboardChange, SessionCard, SessionView } from './session-view'
 import { FILMS } from './story-films'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
-import { QR } from './story-you'
+import { QR } from './story-qr'
 import { MEMBERS, storySessions } from './story-sessions'
 
 // A Sessão on the phone and the TV (#2723): the Cartaz with its cards, who

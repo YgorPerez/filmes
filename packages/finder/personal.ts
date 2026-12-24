@@ -11,6 +11,7 @@ import {
   type FavoritesSource,
 } from './favorites.ts'
 import { FEED_ITEM } from './feed-words.ts'
+import type { FriendInviteView } from './friend-invite.ts'
 import {
   reviewOf,
   householdStatsOf,
@@ -436,6 +437,14 @@ export function personalClient(request: Request, origin = '') {
         'people',
         (view) =>
           Array.isArray(view.results) && Array.isArray(view.suggestions),
+      )
+    },
+    /** Her Convite de amizade (#3201). */
+    async invite(this: void) {
+      return shaped<FriendInviteView>(
+        await read('convite'),
+        'invite',
+        (view) => typeof view.profile === 'string',
       )
     },
     /** An item's Curtidas and comments. */
