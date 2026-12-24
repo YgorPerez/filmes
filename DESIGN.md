@@ -372,9 +372,9 @@ A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno 
 
 O Sheet do shadcn (`shadcn/sheet.tsx`, sobre o Dialog do Base UI), com o `<dialog>` nativo como janela. É a única folha do app: a do filme (no swipe e na Galeria), Indicar, Surpreenda-me, Sair sem salvar e as outras. No celular ela sobe de baixo e nunca passa de 85% da tela, com a alça no topo; a folha de filtros pode tomar a tela inteira. Durante a reprodução, Abrir página expande a ficha do filme ou da série até ocupar a tela inteira em qualquer largura (`page`). A URL passa a ser a do título. Voltar restaura a ficha com o mesmo vídeo e a mesma posição. Fecha pelo X, que fica à vista enquanto o conteúdo rola, por um toque fora dela, arrastando a alça ou o topo para baixo e pelo Esc ou pelo Voltar do celular. O foco fica nela e volta para o que a abriu, e a página atrás não rola. O que se faz com o filme vai no fim da rolagem, nunca numa barra presa por cima (#1342). Os tamanhos: `auto` (a altura do conteúdo), `tall` (os 85%), `full`, `center` (no celular, `tall`; a partir de 900px, uma caixa no meio) e `page`. Cabeçalho com Fechar (44px), título e uma ação; o pé, quando há, é fixo, acima da área segura. Uma frase do que a folha faz (`description`) abre o corpo e é a descrição do diálogo para o leitor de tela.
 
-### Filtros: `filter-panel.tsx`
+### Filtros: `filter-panel.tsx` e, no app, `packages/finder/filter-screens.tsx`
 
-Tela cheia no celular, uma caixa de 720px no meio a partir de 900px. O que aparece, em que ordem e em que linha vem de `packages/finder/filter-layout.ts`, um só para os clientes; o app ainda desenha a tela anterior (`filter-screens.tsx`) até o #3177.
+Tela cheia no celular, uma caixa de 720px no meio a partir de 900px. O que aparece, em que ordem e em que linha vem de `packages/finder/filter-layout.ts`, um só para os clientes; o que uma página mostra, de `filter-page.ts`, ao lado.
 
 - **Topo.** Fechar, o título e "Limpar", sempre à vista; sem nada ligado, "Limpar" fica desligado.
 - **Principais, abertos.** Tipo, Já vi, Gênero, Clima, Nota do IMDb, Ano e Onde assistir, cada um com o título e uma linha só de chips, que rola para o lado; a partir de 900px, até duas linhas. O Já vi é um controle segmentado, "Tanto faz · Já vi · Não vi".
@@ -382,6 +382,10 @@ Tela cheia no celular, uma caixa de 720px no meio a partir de 900px. O que apare
 - **Mais filtros**, em cinco linhas: Prêmios e listas, País e idioma, Pessoas, saga e estúdio, Tags, Votos e classificação. Cada linha diz em veludo o que tem ligado, com o excluído riscado, e abre uma página com os filtros dela.
 - **Nada muda de lugar enquanto está aberto.** Ao abrir, um valor escolhido que não estaria à vista vem primeiro; depois disso, a ordem é fixa. O que foi escolhido numa página e não está na linha é dito ao lado do título.
 - **Pé.** O botão com a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Com um serviço de streaming ligado, que a conta não alcança, ele diz "até". Acima dele, "Um toque inclui, outro exclui, o terceiro tira.", até a primeira exclusão naquele aparelho.
+
+- **Em grupo**, no app, Assistir com vem primeiro e "Só o que ninguém viu" fica no lugar do Já vi.
+- **Na TV**, esquerda e direita andam na linha, que rola com o foco e não o deixa sair pelas pontas; cima e baixo trocam de filtro. "Ver todos ›" é a última poltrona da linha, porque ao lado do título o controle não chegaria a ele. Limpar leva o foco à primeira poltrona, já que se desliga.
+- **No app, letra grande** (até 200%) aumenta tudo menos o topo, que para em 140% para o título e o Limpar caberem.
 
 As escolhas ficam num rascunho até o botão do pé. Voltar, Esc e o Voltar do navegador sobem um nível, e o foco volta a quem abriu a página. Nenhum menu suspenso. Lançamentos usa o mesmo desenho, só com os filtros dele. Na Nova Sessão, os mesmos chips ficam no Ajustar (`filter-sheet.tsx`), em grupos com "Limpar" ao lado do título e "Ver todos os N", que abre o resto ali mesmo.
 
