@@ -163,6 +163,7 @@ class Reader {
   async tellsDolbyVision() {
     const headers = { range: `bytes=0-${HEAD_BYTES - 1}` }
     const answer = await fetch(this.url, { headers })
+    if (!answer.ok) return false
     const head = new TextDecoder('latin1').decode(await answer.arrayBuffer())
     return /dv[cv]C/.test(head)
   }

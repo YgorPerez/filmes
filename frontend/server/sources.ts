@@ -284,19 +284,20 @@ const showsVideo = (stream: Stream, capabilities: Capabilities) =>
   decodesVideo(stream, capabilities) &&
   (!onlyDolbyVision(stream) || decodesDolbyVision(capabilities))
 
+/** What the page has to say it shows for the stream's picture. `DV` stands
+ * for its HEVC too, which a browser with a decoder for it does not repeat. */
+function pictureNeeds(stream: Stream) {
+  const { codec = 'HEVC', hdr } = stream
+  if (onlyDolbyVision(stream)) return codec === 'HEVC' ? ['DV'] : [codec, 'DV']
+  return [stream.codec ?? '', ...(hdr?.length ? ['HDR'] : [])]
+}
+
 /** Whether the page shows the picture itself (#2878): 2160p is too much work,
  * and HDR needs its colours changed (#3138). A release that names only Dolby
- * Vision counts for a page that says it shows it (#3160), also where the
- * browser has its own HEVC decoder. */
-function convertsVideo(stream: Stream, { convertVideo = [] }: Capabilities) {
-  if ((stream.resolution ?? 0) > 1080) return false
-  if (onlyDolbyVision(stream))
-    return (stream.codec ?? 'HEVC') === 'HEVC' && convertVideo.includes('DV')
-  return (
-    Boolean(stream.codec && convertVideo.includes(stream.codec)) &&
-    (!stream.hdr?.length || convertVideo.includes('HDR'))
-  )
-}
+ * Vision counts for a page that says it shows it (#3160). */
+const convertsVideo = (stream: Stream, { convertVideo = [] }: Capabilities) =>
+  (stream.resolution ?? 0) <= 1080 &&
+  pictureNeeds(stream).every((what) => convertVideo.includes(what))
 
 /** Whether a file the page does not read would play in wrong colours: a
  * browser that decodes HEVC takes a link, or the Motor's remux, as it comes. */
