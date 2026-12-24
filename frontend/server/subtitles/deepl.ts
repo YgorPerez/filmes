@@ -1,5 +1,6 @@
 // DeepL's API (#1944, map #1932): the cue texts of a subtitle, in batches,
 // with the Casa's own key. Only text goes out, never a timing or a file.
+import { AnswerError, successful } from '../outside-failure'
 import type { DeeplUsage, ServiceStatus } from '@filmes/finder/administration'
 
 /** The texts one request carries: DeepL takes 50. */
@@ -30,7 +31,11 @@ export const DEEPL_LANGUAGES = Object.keys(TARGETS)
 export const deeplTarget = (language: string) => TARGETS[language]
 
 /** The month's characters ran out (DeepL's 456). */
-export class QuotaExceeded extends Error {}
+export class QuotaExceeded extends AnswerError {
+  constructor() {
+    super(456)
+  }
+}
 
 /** A Free key ends in `:fx` and goes to the free API. The e2e points both at
  * its fake (`FILMES_DEEPL_URL`). */
@@ -51,9 +56,7 @@ async function ask(key: string, path: string, body?: unknown) {
     signal: AbortSignal.timeout(TIMEOUT),
   })
   if (reply.status === 456) throw new QuotaExceeded()
-  // Never the key in the error: only the status.
-  if (!reply.ok) throw new Error('deepl ' + reply.status)
-  return (await reply.json()) as unknown
+  return (await successful(reply).json()) as unknown
 }
 
 /** How much of the month is left, and when it renews when DeepL says. */
@@ -66,7 +69,7 @@ export async function deeplUsage(key: string) {
   const used = Number(usage.character_count)
   const limit = Number(usage.character_limit)
   if (!Number.isFinite(used) || !Number.isFinite(limit))
-    throw new Error('deepl usage')
+    throw new AnswerError('malformed')
   const end =
     typeof usage.end_time === 'string' &&
     !Number.isNaN(Date.parse(usage.end_time))
@@ -93,16 +96,14 @@ export async function deeplStatus(
     },
   )
   if (reply.status === 401 || reply.status === 403) return { state: 'refused' }
-  // Never the key in the error: only the status.
-  if (!reply.ok) throw new Error('deepl usage ' + reply.status)
-  const usage = (await reply.json()) as {
+  const usage = (await successful(reply).json()) as {
     character_count?: unknown
     character_limit?: unknown
   }
   const used = Number(usage.character_count)
   const limit = Number(usage.character_limit)
   if (!Number.isFinite(used) || !Number.isFinite(limit))
-    throw new Error('deepl usage')
+    throw new AnswerError('malformed')
   return { state: 'active', detail: { used, limit } }
 }
 
@@ -131,7 +132,7 @@ export async function deeplTranslate(
       const out = (reply.translations ?? []).map((t) =>
         typeof t.text === 'string' ? t.text : '',
       )
-      if (out.length !== batches[at]!.length) throw new Error('deepl count')
+      if (out.length !== batches[at]!.length) throw new AnswerError('malformed')
       done[at] = out
     }
   }

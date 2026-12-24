@@ -2,14 +2,14 @@
 # this file at `/etc/logrotate.d/filmes`.
 #
 # The error_log copies the request line, with the query, when something
-# fails: it rotates daily and never exceeds 3 days, today's file plus 2
+# fails: it rotates daily and never exceeds 14 days, today's file plus 13
 # rotated. `delaycompress` is left out so that yesterday already comes out
 # compressed.
 /var/log/nginx/filmes/error.log {
 	daily
-	rotate 2
+	rotate 13
 	missingok
-	notifempty
+	ifempty
 	compress
 	create 0640 www-data adm
 	sharedscripts
@@ -32,4 +32,17 @@
 	postrotate
 		invoke-rc.d nginx rotate >/dev/null 2>&1 || true
 	endscript
+}
+
+# What the app's containers wrote before each deploy removed them (#3406),
+# at most 3 days old when it goes in (`KEEP_LOG` in `scripts/deploy-plan.ts`).
+# It rotates empty too, so with no deploy the old lines still go: none passes
+# the 14 days of the privacy policy.
+/opt/filmes/logs/app.log {
+	daily
+	rotate 10
+	missingok
+	ifempty
+	compress
+	create 0600 root root
 }

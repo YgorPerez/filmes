@@ -1,5 +1,13 @@
+import {
+  AnswerError,
+  outsideFailed,
+  successful,
+} from '../../server/outside-failure'
 import { attemptLimit } from './attempt-limit'
-import { devicePage, escapeHtml } from './device-page'
+import { createElement } from 'react'
+import { DeviceLogin } from '#/ui/device-login'
+import { deviceAnswer, deviceConnected } from './device-page'
+import { drawnPage } from './drawn-page'
 import { existsSync } from 'node:fs'
 import {
   createHmac,
@@ -466,16 +474,31 @@ export class GoogleLogin {
           }
         : refusal
     } catch {
-      // Codes, tokens and identity never reach a log.
       return refusal
     }
   }
 
+  /** Google's answer to one step of the sign-in; null when it failed. Codes,
+   * tokens and identity never reach the log: only the step and how. */
+  private async asked(step: string, address: string, init: RequestInit) {
+    try {
+      const reply = await this.fetch(address, {
+        ...init,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+      })
+      const answer: unknown = await successful(reply).json()
+      if (!isRecord(answer)) throw new AnswerError('malformed')
+      return answer
+    } catch (error) {
+      outsideFailed('google', step, error)
+      return null
+    }
+  }
+
   private async verifiedIdentity(code: string, verifier: string) {
-    const tokenResponse = await this.fetch(this.endpoints.token, {
+    const token = await this.asked('token', this.endpoints.token, {
       method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
       body: new URLSearchParams({
         code,
         client_id: this.options.clientId,
@@ -485,29 +508,30 @@ export class GoogleLogin {
         code_verifier: verifier,
       }),
     })
-    if (!tokenResponse.ok) return null
-    const token: unknown = await tokenResponse.json()
-    if (!isRecord(token) || typeof token.access_token !== 'string') return null
-    const identityResponse = await this.fetch(this.endpoints.userinfo, {
+    if (!token) return null
+    if (typeof token.access_token !== 'string') {
+      outsideFailed('google', 'token', new AnswerError('empty'))
+      return null
+    }
+    const identity = await this.asked('identity', this.endpoints.userinfo, {
       headers: { authorization: `Bearer ${token.access_token}` },
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
     })
-    if (!identityResponse.ok) return null
-    const identity: unknown = await identityResponse.json()
-    return isRecord(identity) &&
+    if (!identity) return null
+    if (
       identity.email_verified === true &&
       typeof identity.email === 'string' &&
       identity.email.length <= 320 &&
       typeof identity.sub === 'string' &&
       identity.sub !== '' &&
       identity.sub.length <= 255
-      ? {
-          email: normalizeEmail(identity.email),
-          sub: identity.sub,
-          name: nameOf(identity.name),
-        }
-      : null
+    )
+      return {
+        email: normalizeEmail(identity.email),
+        sub: identity.sub,
+        name: nameOf(identity.name),
+      }
+    outsideFailed('google', 'identity', new AnswerError('empty'))
+    return null
   }
 }
 
@@ -1416,27 +1440,11 @@ export class OAuthServer {
    * asks for the connection and the button that logs in to allow it. */
   private devicePage(code: string | null, unknown = false) {
     const device = code === null ? null : this.waitingDevice(code)
-    if (!device)
-      return devicePage(
-        'Conectar um aplicativo ao Finder',
-        `${code !== null || unknown ? '<p role="alert">Esse código não existe ou já expirou. Peça um novo ao aplicativo.</p>' : ''}
-        <p>Digite o código que o aplicativo mostrou.</p>
-        <form method="get" action="/oauth/device">
-          <label>Código <input name="user_code" autocomplete="one-time-code" autocapitalize="characters" required></label>
-          <button>Continuar</button>
-        </form>`,
-        code !== null || unknown ? 400 : 200,
-      )
-    return devicePage(
+    const refused = !device && (code !== null || unknown)
+    return drawnPage(
       'Conectar um aplicativo ao Finder',
-      `<p><strong>${escapeHtml(device.client)}</strong> ${device.personal ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, o seu Diário, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.' : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}</p>
-      <p>Confira se o código é o mesmo que o aplicativo mostra:</p>
-      <p class="code">${device.shown}</p>
-      <form method="post" action="/oauth/device">
-        <input type="hidden" name="user_code" value="${device.shown}">
-        <button>Entrar com o Google e conectar</button>
-      </form>
-      <p>Se você não pediu isso, feche esta página.</p>`,
+      createElement(DeviceLogin, { device, refused }),
+      { status: refused ? 400 : 200 },
     )
   }
 
@@ -1467,11 +1475,7 @@ export class OAuthServer {
   private approveDevice(signed: SignIn | null, key: string, clear: string) {
     const page = signed
       ? this.deviceAnswer(signed, key)
-      : devicePage(
-          'Não deu para entrar',
-          '<p>Não deu para ler a sua conta agora. Tente de novo daqui a pouco.</p>',
-          503,
-        )
+      : deviceAnswer('unread')
     page.headers.append('set-cookie', clear)
     return page
   }
@@ -1498,34 +1502,10 @@ export class OAuthServer {
             this.options.now(),
           ).changes,
     )
-    if (!changed)
-      return devicePage(
-        'O código expirou',
-        '<p>Peça um novo código ao aplicativo e tente de novo.</p>',
-        400,
-      )
-    if (account)
-      return devicePage(
-        'Pronto, conectado',
-        `<p>O aplicativo agora usa o Finder como ${escapeHtml(account.login.person)}. Feche esta página e volte a ele.</p>`,
-      )
-    if (signed.kind === 'account')
-      return devicePage(
-        'Falta um passo no site',
-        `<p>Antes de conectar, entre no site, declare que tem 18 anos ou mais e aceite os Termos. Depois peça um novo código ao aplicativo.</p><p><a href="${consentPath()}">Abrir o site</a></p>`,
-        403,
-      )
-    return signed.kind === 'limited'
-      ? devicePage(
-          'Muitas contas novas',
-          '<p>Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.</p>',
-          429,
-        )
-      : devicePage(
-          'Esta Pessoa precisa ser reivindicada',
-          '<p>Uma Pessoa do Finder já tem o e-mail desta conta do Google. Entre no site para reivindicá-la e depois conecte o aplicativo de novo.</p>',
-          403,
-        )
+    if (!changed) return deviceAnswer('expired')
+    if (account) return deviceConnected(account.login.person)
+    if (signed.kind === 'account') return deviceAnswer('consent')
+    return deviceAnswer(signed.kind === 'limited' ? 'limited' : 'claim')
   }
 
   /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono logs in;

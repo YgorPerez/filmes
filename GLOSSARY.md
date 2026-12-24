@@ -412,6 +412,14 @@ _Evitar_: só clima, filtro de gênero
 Uma tag ou subgênero fora dos Climas que o pedido nomeia ("tipo enemies to lovers", "com a tag heist"). O vocabulário junta, pelo nome sem acento nem maiúscula, as tags do Tag Genome, as do MovieLens com usuários bastantes e os gêneros do Wikidata e do IMDb, com o rótulo em português quando há um. A tag sustenta o filme como a do Clima (Tag própria, aresta de gênero) e só puxa a ordem; nunca é Fato.
 _Evitar_: palavra-chave, etiqueta
 
+**Grupo das tags nos Filtros** [tag group, `tag_groups`, `browseTags`]:
+O título sob o qual a página Tags dos Filtros mostra uma tag ("Temas", "Personagens", "Lugares e países"). A lista fica em `config/tag_groups.toml`, feita à mão pelo rótulo em português; a tag que ela não tem vai para "Outras tags". Só arruma a página: não puxa a ordem nem tira filme, ao contrário do grupo de tags do Veto (`config/tag_vetoes.toml`).
+_Evitar_: categoria de tag
+
+**Conjunto de um idioma ou país** [origin, `origins`; variante [variant, `variants`]]:
+O valor dos filtros País e Idioma original que reúne as variantes de um idioma ou os itens de um mesmo país: "inglês" com o americano e o britânico, "China" com a República de 1912. A tabela é `config/origins.toml`, feita à mão; qualquer variante vale pelo conjunto. Não muda o Fato: o filme continua com o idioma que a Fonte deu.
+_Evitar_: grupo de idiomas, família de línguas
+
 **Palavra-chave do TMDB** [TMDB keyword, `TmdbKeyword`, `palavras_chave_tmdb`]:
 Um termo que o TMDB põe no filme ("dystopia", "found family"), em inglês, pedido junto com os extras de cada Candidato (#1403). É uma Fonte de tags, não a Tag pedida: entra no vocabulário de tags pelo nome, e num filme sem genoma é uma Tag própria dele, sempre fraca (#1404).
 
@@ -530,6 +538,13 @@ _Evitar_: sugestão (é o Hoje é este), palpite (é a Evidência sem Fato), Apo
 
 **País do filme** [main country, `main_countries`]:
 O único país a que um filme pertence no filtro de país e nas Estatísticas, escolhido no `rebuild` entre os países de origem dele (P495): aquele em que um idioma original do filme é oficial (`config/official_languages.toml`); com dois ou mais assim, ou nenhum, o primeiro listado. A Ficha técnica continua listando todos os países (#1155).
+
+**Entrada mostrada** [shown entry, `shown`, `shown_title`]:
+O Título que o Finder mostra de uma obra a que o IMDb deu dois IDs: o original, o mesmo para todos (#3377). As marcas feitas no outro ID valem nela. Numa obra com um ID só, é o próprio Título.
+
+**Outro lançamento** [other release, `otherRelease`, `OtherReleases`]:
+O outro ID da mesma obra no IMDb, como o Dragon Ball Z americano de 1996. Tem página e Episódios próprios e não aparece em lista nenhuma. O par vem de `config/other_releases.toml` ou da regra de mesma obra (#3368). Um Episódio dele só conta na Entrada mostrada com par certo.
+_Evitar_: duplicata, cópia
 
 **Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).

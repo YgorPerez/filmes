@@ -2,7 +2,7 @@
 // `manage.tsx`: the films, each taken off with a tap and a question, and the
 // search that puts one more in, as the site's folds.
 import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { Platform, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import {
@@ -10,10 +10,11 @@ import {
   type OwnedFilm,
   type WantedFilm,
 } from './household-page'
-import { AddFilm, type Search } from './list-editor'
+import type { Search } from './list-editor'
 import { ListRow } from './page-parts'
 import { ask } from './question'
 import { Cover, titled } from './social-parts'
+import { TitleFinder } from './title-finder'
 
 type Part = 'colecao' | 'lista'
 
@@ -117,14 +118,15 @@ export function HouseholdFilms({
               ))}
             </View>
           )}
-          <AddFilm
-            title={words.search}
+          <TitleFinder
+            label={words.search}
+            television={Platform.isTV}
             search={search}
-            items={films}
-            add={({ film }) =>
+            taken={films.map(({ film }) => film)}
+            pick={({ id }) =>
               save({
                 action: part + '-por',
-                film,
+                film: id,
                 ...(part === 'colecao' && { format }),
               })
             }

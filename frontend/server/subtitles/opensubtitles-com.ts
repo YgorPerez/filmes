@@ -1,3 +1,4 @@
+import { AnswerError, successful } from '../outside-failure'
 import { frameRate } from './frame-rate'
 // OpenSubtitles.com's REST API (map #1932, #1956), the second subtitle
 // source: the app's API key (`FILMES_OPENSUBTITLES_CHAVE`) and, when the
@@ -93,12 +94,11 @@ async function logIn(login: OpenSubtitlesLogin, signal: AbortSignal) {
     signal,
   })
   if (reply.status === 401 || reply.status === 400) return 'refused' as const
-  if (!reply.ok) throw new Error('opensubtitles.com login ' + reply.status)
-  const { token, base_url } = (await reply.json()) as {
+  const { token, base_url } = (await successful(reply).json()) as {
     token?: unknown
     base_url?: unknown
   }
-  if (typeof token !== 'string') throw new Error('opensubtitles.com login')
+  if (typeof token !== 'string') throw new AnswerError('malformed')
   const host =
     typeof base_url === 'string' && /^[a-z0-9.-]+$/i.test(base_url)
       ? base_url
@@ -127,8 +127,7 @@ export async function openSubtitlesStatus(
     redirect: 'error',
     signal,
   })
-  if (!reply.ok) throw new Error('opensubtitles.com user ' + reply.status)
-  const { data } = (await reply.json()) as {
+  const { data } = (await successful(reply).json()) as {
     data?: {
       level?: unknown
       remaining_downloads?: unknown
@@ -186,8 +185,7 @@ export async function openSubtitlesCom(
     headers: headers(),
     signal,
   })
-  if (!reply.ok) throw new Error('opensubtitles.com ' + reply.status)
-  const { data } = (await reply.json()) as { data?: Listed[] }
+  const { data } = (await successful(reply).json()) as { data?: Listed[] }
   const offers = (data ?? []).flatMap((s) =>
     ranked(s.attributes ?? {}, codes, Boolean(query.hash), language),
   )
@@ -226,13 +224,14 @@ function ranked(
   return [{ offer, order, downloads: Number(a.download_count) || 0 }]
 }
 
-/** The login's token: the kept one, or a fresh one. Null when the account
- * is refused. */
+/** The login's token: the kept one, or a fresh one. It throws when the
+ * account is refused. */
 async function session(login: OpenSubtitlesLogin, signal: AbortSignal) {
   const known = tokens.get(tokenKey(login))
   if (known && known.until > Date.now()) return known
   const done = await logIn(login, signal)
-  return done === 'refused' ? null : done
+  if (done === 'refused') throw new AnswerError(401)
+  return done
 }
 
 const askLink = (
@@ -248,19 +247,17 @@ const askLink = (
   })
 
 /** The link on the Casa's account; a kept token the API refuses is dropped
- * and the account logs in again, once. Null when it is refused: a Casa with
- * an account never spends the anonymous quota. */
+ * and the account logs in again, once. It throws when it is refused: a Casa
+ * with an account never spends the anonymous quota. */
 async function accountLink(
   file: number,
   signal: AbortSignal,
   login: OpenSubtitlesLogin,
 ) {
-  const kept = await session(login, signal)
-  const reply = kept && (await askLink(file, signal, kept))
-  if (reply?.status !== 401) return reply
+  const reply = await askLink(file, signal, await session(login, signal))
+  if (reply.status !== 401) return reply
   tokens.delete(tokenKey(login))
-  const fresh = await session(login, signal)
-  return fresh && askLink(file, signal, fresh)
+  return askLink(file, signal, await session(login, signal))
 }
 
 /** The link on the app key's anonymous quota, while there is any. */
@@ -272,8 +269,8 @@ async function anonymousLink(file: number, signal: AbortSignal) {
 }
 
 /** The file's text: asks for a download link (the quota of the Casa's
- * `login`; without one, the anonymous) and fetches it. Null when the source
- * gives none (the quota ran out, the file is gone). */
+ * `login`; without one, the anonymous) and fetches it. Null when there is
+ * nothing to ask (the anonymous quota ran out); a refusal throws. */
 export async function downloadOpenSubtitles(
   source: string,
   signal: AbortSignal,
@@ -285,9 +282,9 @@ export async function downloadOpenSubtitles(
   const reply = login
     ? await accountLink(file, signal, login)
     : await anonymousLink(file, signal)
-  if (!reply?.ok) return null
-  const { link } = (await reply.json()) as { link?: unknown }
-  if (typeof link !== 'string' || !link.startsWith('https://')) return null
-  const text = await fetch(link, { signal })
-  return text.ok ? text.text() : null
+  if (!reply) return null
+  const { link } = (await successful(reply).json()) as { link?: unknown }
+  if (typeof link !== 'string' || !link.startsWith('https://'))
+    throw new AnswerError('malformed')
+  return successful(await fetch(link, { signal })).text()
 }

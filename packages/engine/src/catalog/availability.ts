@@ -1333,7 +1333,7 @@ const releasesInCatalog = (
   Effect.gen(function* () {
     const out = new Map<number, Candidate>()
     for (const [id, tconst] of tconsts) {
-      const candidate = yield* catalogFilm(db, tconst)
+      const candidate = yield* catalogFilm(db, db.releases().shown(tconst))
       if (candidate !== undefined) out.set(id, candidate)
     }
     return out

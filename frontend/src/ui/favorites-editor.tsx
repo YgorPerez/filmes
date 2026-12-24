@@ -208,13 +208,13 @@ function Question({
 function useTyped() {
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
+  const name = text.trim()
+  const next = name.length < MIN_LENGTH ? '' : name
   useEffect(() => {
-    const name = text.trim()
-    const next = name.length < MIN_LENGTH ? '' : name
     const timer = setTimeout(() => setQuery(next), next ? TYPING_MS : 0)
     return () => clearTimeout(timer)
-  }, [text])
-  return { text, setText, query }
+  }, [next])
+  return { text, setText, query, typing: next !== query }
 }
 
 type OfferedProps = {
@@ -226,7 +226,7 @@ type OfferedProps = {
 
 /** The search, and the titles under it. */
 function Offered(props: OfferedProps) {
-  const { text, setText, query } = useTyped()
+  const { text, setText, query, typing } = useTyped()
   return (
     <>
       <SearchField
@@ -234,7 +234,8 @@ function Offered(props: OfferedProps) {
         value={text}
         onChange={(event) => setText(event.currentTarget.value)}
       />
-      <Titles {...props} query={query} />
+      {/* What the last text found is no answer to this one. */}
+      {typing ? <Waiting /> : <Titles {...props} query={query} />}
     </>
   )
 }

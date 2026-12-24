@@ -1,3 +1,4 @@
+import { outsideLog } from '../test/outside-log'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -72,6 +73,7 @@ test('a segment that ends before it starts, or out of the episode, is left out',
 })
 
 test('a failing IntroDB plays the episode without markers, and is asked again later', async () => {
+  const lines = outsideLog()
   let up = false
   const asked = stub(() =>
     up
@@ -80,6 +82,7 @@ test('a failing IntroDB plays the episode without markers, and is asked again la
   )
 
   expect(await episodeMarkers(marked)).toBeUndefined()
+  expect(lines()).toEqual(['outside: introdb markers: status 503'])
   up = true
   vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ['Date'] })
   onTestFinished(() => {
@@ -90,11 +93,13 @@ test('a failing IntroDB plays the episode without markers, and is asked again la
 })
 
 test('an IntroDB that does not answer in time plays the episode without markers', async () => {
+  const lines = outsideLog()
   stub(() => {
     throw new DOMException('The operation timed out.', 'TimeoutError')
   })
 
   expect(await episodeMarkers(marked)).toBeUndefined()
+  expect(lines()).toEqual(['outside: introdb markers: timeout'])
 })
 
 test('with recordings, the markers come from them and never from the network', async () => {

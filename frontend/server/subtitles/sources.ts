@@ -1,6 +1,7 @@
 // The subtitle sources after Stremio's OpenSubtitles v3 (map #1932, #1956),
 // asked in this order when v3 has nothing in the profile's language; the
 // first that has a subtitle answers. A source without its key gives none.
+import { successful } from '../outside-failure'
 import {
   downloadOpenSubtitles,
   openSubtitlesCom,
@@ -47,10 +48,16 @@ export const NEXT_SOURCES: readonly NextSource[] = [
   },
 ]
 
+/** Stremio's OpenSubtitles v3, asked before the next ones. */
+export const V3 = 'v3'
+
 const nextOf = (source: string) => {
   const scheme = /^([a-z]+):/.exec(source)?.[1] ?? ''
   return NEXT_SOURCES.find((s) => s.scheme === scheme)
 }
+
+/** The name of the source a file comes from. */
+export const sourceName = (source: string) => nextOf(source)?.name ?? V3
 
 /** Whether a file from `source` is kept only for the Casa that downloaded
  * it: OpenSubtitles.com's (map #2650). */
@@ -65,6 +72,5 @@ export async function downloadSource(
 ): Promise<string | null> {
   const next = nextOf(source)
   if (next) return next.download(source, signal, login)
-  const reply = await fetch(source, { signal })
-  return reply.ok ? reply.text() : null
+  return successful(await fetch(source, { signal })).text()
 }

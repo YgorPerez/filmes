@@ -1,3 +1,4 @@
+import { hasGenomeSql, noGenomeSql } from '../catalog/tag-films.ts'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { Array as Arr, Effect } from 'effect'
@@ -23,8 +24,6 @@ import {
   candidatesJson,
   scaleOf,
   type Round,
-  hasGenomeSql,
-  noGenomeSql,
   noNeighbourRowSql,
 } from './preferences.ts'
 import { compareTuple, pySum } from '../compat/text.ts'

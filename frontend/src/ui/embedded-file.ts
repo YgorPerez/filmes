@@ -24,8 +24,22 @@ export type SwitchFailure =
   | 'slow'
   | 'graphics'
 
+/** What the converter did instead of giving film: `refused`, with its status;
+ * `empty`, an answer with none; `silent`, nothing in time; `unreachable`, no
+ * answer at all. */
+export type ConverterAnswer = {
+  answer: 'refused' | 'empty' | 'silent' | 'unreachable'
+  status?: number
+}
+
+/** Hears why a play stopped, and what the converter did when it was that. */
+export type Lost = (reason: SwitchFailure, converter?: ConverterAnswer) => void
+
 export class EmbeddedSwitchError extends Error {
-  constructor(readonly reason: SwitchFailure) {
+  constructor(
+    readonly reason: SwitchFailure,
+    readonly converter?: ConverterAnswer,
+  ) {
     super('Embedded audio switch failed: ' + reason)
   }
 }
@@ -60,7 +74,7 @@ export type EmbeddedFile = {
     element: HTMLVideoElement,
     track: number,
     time: number,
-    lost?: (reason: SwitchFailure) => void,
+    lost?: Lost,
   ): Promise<EmbeddedPlayback>
   /** The same, without waiting for the element: the player watches its first
    * frame, and `lost` hears every failure once attached. */
@@ -68,7 +82,7 @@ export type EmbeddedFile = {
     element: HTMLVideoElement,
     track: number,
     time: number,
-    lost: (reason: SwitchFailure) => void,
+    lost: Lost,
   ): Promise<EmbeddedPlayback>
   /** Whether what converts the file gives the film of `track` at `time` now;
    * only where it may be down (#2936). */

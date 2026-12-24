@@ -188,6 +188,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
+        FinderStore.Refused.listener = {
+            if (!worker.isShutdown) worker.execute(::forgetCasa)
+            reactApplicationContext.emitDeviceEvent("FinderLeftCasa", null)
+        }
         connectivity?.registerDefaultNetworkCallback(network)
         deliveryWorker.execute { retryDepartures() }
         // Before the screens say who is there now: a crash is of whoever was there last.
@@ -234,6 +238,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
         if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
+        FinderStore.Refused.listener = null
         connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread {
             remote.close()
@@ -327,6 +332,14 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         val entered = store.acceptGrant(access)
         reactApplicationContext.runOnUiQueueThread { host?.signedIn() }
         return entered
+    }
+
+    /** What this app kept of the Casa it is no longer in. The Downloads and their protection stay (ADR 0014). */
+    private fun forgetCasa() {
+        reactApplicationContext.runOnUiQueueThread { remote.close() }
+        downloads.cancel()
+        pages.clear("")
+        runCatching { VideoCache.clear(reactApplicationContext) }
     }
 
     /** Takes this phone or TV out of its Casa. */
@@ -820,12 +833,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 if (status !in 200..299) {
                     val rejected = status == 401 || status == 410
-                    if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) {
-                        reactApplicationContext.runOnUiQueueThread { remote.close() }
-                        downloads.cancel()
-                        pages.clear("")
-                        runCatching { VideoCache.clear(reactApplicationContext) }
-                    }
+                    if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) forgetCasa()
                     promise.reject(when {
                         rejected -> "pair"
                         action == "amigos" && status == 404 -> "missing"
@@ -846,12 +854,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve(householdLinkScreen(result, reactApplicationContext).toString())
                     return@execute
                 }
-                if (action == "administrar" && result.optBoolean("signedOut")) {
-                    reactApplicationContext.runOnUiQueueThread { remote.close() }
-                    downloads.cancel()
-                    pages.clear("")
-                    runCatching { VideoCache.clear(reactApplicationContext) }
-                }
+                if (action == "administrar" && result.optBoolean("signedOut")) forgetCasa()
                 when (action) {
                     "sessao-ler" -> {
                         val view = sessionScreen(result, reactApplicationContext)

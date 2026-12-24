@@ -201,7 +201,7 @@ open class ViewingActivity : Activity() {
     /** The [resolution] the race answers to: another one started since, and its answers are late. */
     private var raceRequest = 0
     /** Reads the frames of the seek-bar thumbnails (#1948) on this device. */
-    internal open val frameReaders: FrameReaders = RetrieverReaders
+    internal open val frameReaders: FrameReaders = KeyFrameReaders()
     internal open val thumbnailWorker: java.util.concurrent.Executor by lazy {
         Executors.newSingleThreadExecutor { job ->
             Thread(job, "seek-thumbnails").apply {
@@ -370,7 +370,7 @@ open class ViewingActivity : Activity() {
     private var active = 0
     private var external: Intent? = null
 
-    private fun fileActions(message: String, details: String) {
+    private fun fileActions(message: String, details: String? = null) {
         stages.failed()
         active = 0
         recovering = false
@@ -381,7 +381,8 @@ open class ViewingActivity : Activity() {
             else -> "Trocar fonte"
         }
         val vlc = external?.takeIf { it.resolveActivity(packageManager) != null }
-        val hint = if (vlc == null) details else "$details\nO Finder mantém sua posição. O progresso no VLC não volta ao Finder."
+        val hint = if (vlc == null) details
+            else listOfNotNull(details, "O Finder mantém sua posição. O progresso no VLC não volta ao Finder.").joinToString("\n")
         loading.message(message, hint)
         if (vlc != null) loading.offer(loading.action.text.toString(), "Abrir no VLC")
         if (isTelevision()) loading.action.requestFocus()
@@ -1758,7 +1759,7 @@ open class ViewingActivity : Activity() {
         val status = response?.optInt("status") ?: 0
         val recovery = PlaybackRecovery.resolver(
             error, episode = episode != null, from = from,
-            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1, status = status
+            tried = deviceTried + (response?.optInt("tried") ?: 0), others = choices.size > 1
         )
         val broken = lastFailed.takeIf { error == "no_source" }
         if (broken != null) tellFailure(lastMedia.first, broken, lastMedia.second)
@@ -1767,13 +1768,13 @@ open class ViewingActivity : Activity() {
             tellFailure(error ?: "app_error", null, status.takeIf { it > 0 })
         else stages.drop()
         stages.failed()
-        if (error == "no_source" && choices.isNotEmpty()) return fileActions(recovery.message, recovery.details)
+        if (error == "no_source" && choices.isNotEmpty()) return fileActions(recovery.message)
         loading.message(when (error) {
             // The torrent engine is this app's: the web has its own torrent hand-off.
             "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
             "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
             else -> recovery.message
-        }, recovery.details)
+        })
         if (error == "file_restricted") {
             external = null
             sourceAction(failed = true)
@@ -2908,7 +2909,7 @@ open class ViewingActivity : Activity() {
                     val recovery = PlaybackRecovery.resolver(
                         "no_source", episode = episode != null, tried = deviceTried, others = choices.size > 1
                     )
-                    fileActions(recovery.message, recovery.details)
+                    fileActions(recovery.message)
                     showTransport()
                 } else if (restore == null) {
                     fellBack = true

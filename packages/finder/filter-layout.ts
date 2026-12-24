@@ -108,6 +108,8 @@ export const RELEASE_FILTERS: FilterLayout = {
   rows: [],
 }
 
+const number = (n: number) => n.toLocaleString('pt-BR')
+
 /** The words Filtros adds to `FILTER_SCREEN_WORDS` and `EXPLORE_WORDS`. */
 export const FILTER_LAYOUT_WORDS = {
   showAll: 'Ver todos',
@@ -115,6 +117,29 @@ export const FILTER_LAYOUT_WORDS = {
   showAllOf: (title: string) => `Ver todos, ${title}`,
   noneFound: (text: string) => `Nada encontrado com “${text}”.`,
   searchFailed: 'Não deu para buscar agora.',
+  searchShort: 'Digite pelo menos 2 letras.',
+  /** Over the first values of a long page: the ones with the most titles. */
+  mostUsed: 'Mais usadas',
+  tagsInAll: (n: number) =>
+    `${number(n)} tags ao todo, as mais usadas primeiro em cada grupo.`,
+  /** With another filter on. */
+  tagsLeft: (n: number) =>
+    n === 1
+      ? '1 tag tem título com os filtros que você escolheu.'
+      : `${number(n)} tags têm título com os filtros que você escolheu.`,
+  noTags: 'Nenhuma tag tem título com os filtros que você escolheu.',
+  tagsFailed: 'Não deu para carregar todas as tags agora.',
+  /** Under a group: how many more it has. */
+  more: (n: number) => `Ver mais (${number(n)})`,
+  moreOf: (n: number, title: string) => `Ver mais ${number(n)}, ${title}`,
+  /** Under País and Idioma, over the common ones (#3372). */
+  inAll: (n: number) => `${number(n)} ao todo. Aqui, os que têm mais títulos.`,
+  all: (n: number) => `Ver todos (${number(n)})`,
+  allOf: (n: number, title: string) => `Ver todos ${number(n)}, ${title}`,
+  byLetter: 'De A a Z',
+  letterOf: (letter: string, title: string) => `${title}, letra ${letter}`,
+  /** For the screen reader alone: the page shows it in shapes. */
+  searching: 'Buscando…',
 }
 
 /** What a filter says under its heading, on its page. */

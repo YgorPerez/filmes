@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, afterEach, expect, it } from 'vite-plus/test'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { OPEN_VALUES } from '@filmes/finder/filter-navigation'
@@ -63,6 +63,37 @@ describe('FilterGroupSection', () => {
     expect(chip(`País ${last - 1}`)).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Ver menos' }))
     expect(chip(`País ${last - 1}`)).toBeNull()
+  })
+})
+
+describe('a long list by letter (#3372)', () => {
+  afterEach(cleanup)
+
+  it('shows every value under its letter', async () => {
+    const names = ['Índia', 'Irã', 'Áustria', 'Brasil']
+    const group: FilterGroup = {
+      id: 'countries',
+      title: 'País',
+      letters: true,
+      options: [
+        ...Array.from({ length: OPEN_VALUES }, (_, i) => `Congo ${i}`),
+        ...names,
+      ].map((label) => ({ value: label, label })),
+    }
+    render(
+      <FilterGroupSection
+        group={group}
+        filters={EMPTY_FILTERS}
+        onChange={() => {}}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Áustria' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /^Ver todos/ }))
+    expect(
+      within(screen.getByRole('group', { name: 'País, I' }))
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['Índia', 'Irã'])
   })
 })
 

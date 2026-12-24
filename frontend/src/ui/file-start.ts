@@ -16,6 +16,7 @@ import {
   failureOf,
   type EmbeddedFile,
   type EmbeddedPlayback,
+  type ConverterAnswer,
   type SwitchFailure,
 } from './embedded-file'
 import { openTracks } from './open-file'
@@ -45,7 +46,7 @@ export type FileStart = () => {
   note?: (step: {
     step: string
     reason: string
-    [more: string]: string
+    [more: string]: string | number
   }) => void
 }
 
@@ -235,14 +236,19 @@ class Start {
     this.from().plays?.(playing?.language)
   }
 
-  private note(reason: string, origin?: SwitchFailure) {
+  private note(
+    reason: string,
+    failure?: SwitchFailure,
+    said?: ConverterAnswer,
+  ) {
     const converter = this.file?.reader === 'converter'
     const format = converter ? 'server' : 'device'
     this.from().note?.({
       step: 'conversion',
       reason,
       format,
-      ...(origin && { origin }),
+      ...(failure && { origin: said ? `${failure}/${said.answer}` : failure }),
+      ...(said?.status && { status: said.status }),
     })
   }
 
@@ -253,8 +259,8 @@ class Start {
         this.video,
         track,
         time,
-        (reason) => {
-          this.note('failed', reason)
+        (reason, converter) => {
+          this.note('failed', reason, converter)
           this.unconverted(track)
           if (!this.leaveConverter(track)) this.fail()
         },

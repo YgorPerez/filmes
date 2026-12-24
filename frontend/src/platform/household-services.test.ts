@@ -1,3 +1,4 @@
+import { outsideLog } from '../../test/outside-log'
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { makeEngine } from '@filmes/engine'
@@ -108,6 +109,7 @@ test('a Casa without an account has no status, and a Dono outside the Casa reads
 })
 
 test('a login OpenSubtitles now refuses reads as refused, and a service that fails as unavailable', async () => {
+  const lines = outsideLog()
   const port = useHouseholds()
   let answer: Response | undefined
   openSubtitles((path) => (path.endsWith('/login') ? answer : undefined))
@@ -121,11 +123,14 @@ test('a login OpenSubtitles now refuses reads as refused, and a service that fai
     opensubtitles: { state: 'refused' },
   })
 
+  expect(lines()).toEqual([])
+
   answer = new Response(null, { status: 503 })
   forgetServiceStatuses()
   expect(await port.serviceStatus(casa, bruno)).toEqual({
     opensubtitles: { state: 'unavailable' },
   })
+  expect(lines()).toEqual(['outside: opensubtitles account: status 503'])
 })
 
 test('an OpenSubtitles that does not answer in 5 s reads as unavailable', async () => {

@@ -761,7 +761,7 @@ const insertRow = (
   row.rating === null
     ? db.run(
         `INSERT INTO watchlist (fato_id, pessoa, filme_id, fonte, data)
-         VALUES (?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
+         VALUES (?, ?, shown_title(?), ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
         factId(IMDB_KIND, 'watchlist', person.slug, row.film, row.date),
         person.slug,
         row.film,
@@ -770,7 +770,7 @@ const insertRow = (
       )
     : db.run(
         `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota)
-         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
+         VALUES (?, ?, shown_title(?), ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
         factId(
           IMDB_KIND,
           'notas',

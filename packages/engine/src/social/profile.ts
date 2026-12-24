@@ -116,7 +116,11 @@ const readFollows = (
  * closed Perfil and a Bloqueio drop out (#1156). */
 export const followedBy = (
   slug: string,
-): Effect.Effect<readonly string[], EngineError, DataStore | Environment> =>
+): Effect.Effect<
+  readonly string[],
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.gen(function* () {
     const follows = yield* readFollows(slug)
     if (follows.length === 0) return []

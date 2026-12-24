@@ -20,7 +20,6 @@ import {
 // says must be the same on both. UPDATE_GOLDEN=1 writes the file again.
 type Case = {
   error?: string
-  status?: number
   episode?: boolean
   from?: number
   tried?: number
@@ -40,22 +39,22 @@ const CASES: Case[] = [
   { error: 'addon_unavailable' },
   { error: 'provider_denied' },
   { error: 'invalid_key' },
-  { error: 'file_restricted', status: 451, others: true },
+  { error: 'file_restricted', others: true },
   { error: 'age_rating' },
-  { error: 'playback_off', status: 403 },
-  { error: 'playback_terms', status: 403 },
-  { error: 'something_new', status: 500 },
+  { error: 'playback_off' },
+  { error: 'playback_terms' },
+  { error: 'something_new' },
   { episode: true },
-  { error: 'addon_throttled', status: 502 },
-  { error: 'unauthorized', status: 401 },
-  { error: 'locked', status: 403 },
-  { error: 'busy', status: 429 },
-  { error: 'unavailable', status: 503 },
-  { error: 'invalid_request', status: 400 },
-  { error: 'gateway_error', status: 502 },
-  { error: 'http_error', status: 405 },
-  { error: 'forbidden', status: 403 },
-  { error: 'not_found', status: 404 },
+  { error: 'addon_throttled' },
+  { error: 'unauthorized' },
+  { error: 'locked' },
+  { error: 'busy' },
+  { error: 'unavailable' },
+  { error: 'invalid_request' },
+  { error: 'gateway_error' },
+  { error: 'http_error' },
+  { error: 'forbidden' },
+  { error: 'not_found' },
   { error: 'app_error' },
   { error: 'network_timeout' },
   { error: 'network_offline' },
@@ -135,21 +134,28 @@ void test('A profile mismatch offers playback settings before another attempt', 
   assert.deepEqual(resolverRecovery('age_rating').actions, [])
 })
 
-void test('A throttled addon says so, offers another try and shows the code and status', () => {
-  assert.deepEqual(resolverRecovery('addon_throttled', { status: 502 }), {
+void test('A throttled addon says so, offers another try and shows no code', () => {
+  assert.deepEqual(resolverRecovery('addon_throttled'), {
     kind: 'provider',
     message:
       'As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto.',
     actions: ['retry'],
-    details: 'Detalhes: addon_throttled · HTTP 502',
   })
 })
 
-void test('A failure with no answer still names its cause in Detalhes', () => {
-  assert.equal(resolverRecovery(undefined).details, 'Detalhes: unknown')
+void test('A failure with no answer still has its kind', () => {
   assert.equal(resolverRecovery('network_timeout').kind, 'network')
   assert.equal(httpFailure(502), 'gateway_error')
   assert.equal(httpFailure(405), 'http_error')
+})
+
+void test('A Casa without playback says who can free it, and no code (#3373)', () => {
+  assert.deepEqual(resolverRecovery('playback_off'), {
+    kind: 'playback',
+    message:
+      'A reprodução não está liberada nesta Casa. Peça a quem cuida do Finder para liberar.',
+    actions: [],
+  })
 })
 
 void test('Every code the server or a host names has its own cause and a next step', () => {

@@ -27,6 +27,7 @@ import {
 } from '@filmes/finder/filter-navigation'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import type { FindOptions } from '@filmes/finder/filter-page'
+import type { ReadTags } from '@filmes/finder/tag-menu'
 import { pick } from '@filmes/finder/discovery'
 import { Dialog, DialogContent, DialogTitle } from '../shadcn/dialog'
 import { Button, IconButton } from './button'
@@ -58,6 +59,8 @@ export type FilterPanelProps = {
   /** Limpar on the first screen; none, nothing is on. */
   onClear?: () => void
   find: FindOptions
+  /** Reads every tag in its group (#3371). */
+  readTags?: ReadTags
   /** She has yet to exclude something on this device: the foot says how. */
   explain?: boolean
   /** What the button says; null while it is counted. */
@@ -114,6 +117,7 @@ export function FilterPanel(props: FilterPanelProps) {
                 found={props.found ?? []}
                 hints={props.hints ?? {}}
                 find={props.find}
+                readTags={props.readTags}
                 onTap={(group, value, option) =>
                   props.onChange(
                     pick(filters, group, value),

@@ -115,7 +115,7 @@ test('a visitor reads the privacy policy from Entrar, with no account', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Política de privacidade' }),
   ).toBeVisible()
-  await expect(page.getByText(/^Versão 4, em vigor desde /)).toBeVisible()
+  await expect(page.getByText(/^Versão 6, em vigor desde /)).toBeVisible()
   await expect(page.getByText(/CNPJ 60\.431\.991\/0001-99/)).toBeVisible()
   await expect(page).toHaveTitle('Política de privacidade · Finder')
 })
@@ -294,6 +294,40 @@ async function phoneAsks(page: Page, baseURL = '') {
   })}`
   return { back, verifier, client_id, address }
 }
+
+// Its policy allows only the site's own files: the look proves they load.
+test(
+  'the page that connects an app has the look of the site, and says when a code is not good (#3373)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await page.goto('/oauth/device')
+    await expect(page.getByLabel('Código')).toBeVisible()
+    await expect(page.locator('body')).toHaveCSS('font-family', /Archivo/)
+    await snap(page, info, 'device-login')
+    await page.getByLabel('Código').fill('abcd-efgh')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await expect(page.getByRole('alert')).toContainText('já expirou')
+    await snap(page, info, 'device-login-refused')
+
+    const registered = await page.request.post('/oauth/register', {
+      data: {
+        client_name: 'Finder no celular',
+        grant_types: ['urn:ietf:params:oauth:grant-type:device_code'],
+      },
+    })
+    const { client_id } = (await registered.json()) as { client_id: string }
+    const started = await page.request.post('/oauth/device_authorization', {
+      form: { client_id, scope: 'finder' },
+    })
+    const { user_code } = (await started.json()) as { user_code: string }
+    await page.goto(`/oauth/device?user_code=${user_code}`)
+    await expect(page.getByText(user_code)).toBeVisible()
+    await snap(page, info, 'device-login-code')
+    await expect(
+      page.getByRole('button', { name: 'Entrar com o Google e conectar' }),
+    ).toBeVisible()
+  },
+)
 
 // The phone app's side is a request each: what is asked in the browser is the page. The desktop has no app, so the
 // return stays on its page.

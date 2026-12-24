@@ -16,6 +16,7 @@ import { savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { shownIdSql } from '../catalog/shown-entry.ts'
 import { titleAndYear } from '../catalog/search.ts'
 import { searchKey } from '../catalog/title.ts'
 import type { LetterboxdRow } from './backups.ts'
@@ -678,10 +679,10 @@ const filmsAround = (
 ): Effect.Effect<Map<string, string[]>, SqliteError> =>
   Effect.map(
     db.all(
-      `SELECT DISTINCT f.id, t.chave, f.ano FROM filmes f
+      `SELECT DISTINCT ${shownIdSql('f.id')} AS id, t.chave, f.ano FROM filmes f
        JOIN titulos t ON t.filme_id = f.id
        WHERE f.ano IN (SELECT value FROM json_each(?)) AND t.chave <> ''
-       ORDER BY f.id, t.chave`,
+       ORDER BY id, t.chave`,
       JSON.stringify([...years]),
     ),
     (rows) => {

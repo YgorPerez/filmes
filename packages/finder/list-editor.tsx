@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { titleWord } from '@filmes/engine/title-word'
 import { Share, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { listSaveBody, moveItem } from './personal'
 import { Busy, Cover, Failed, Field, card, titled } from './social-parts'
-import type { ListView, ListItemView } from './social-views'
+import type { ListView } from './social-views'
+import { TitleFinder } from './title-finder'
 
 type Match = {
   id: string
@@ -15,82 +15,6 @@ type Match = {
   anime?: true
 }
 export type Search = (query: string) => Promise<readonly Match[]>
-
-function FoundFilm({
-  match: { id, title, year = null, kind, anime },
-  add,
-}: {
-  match: Match
-  add: (item: ListItemView) => void
-}) {
-  return (
-    <Choice
-      onPress={() => add({ film: id, title, year, kind, anime, note: null })}
-    >
-      <Text className={label}>
-        Adicionar {titled({ title, year })}
-        {(kind === 'show' || anime) && ` · ${titleWord({ kind, anime })}`}
-      </Text>
-    </Choice>
-  )
-}
-
-export function AddFilm({
-  title = 'Título para a Lista',
-  search,
-  add,
-  items,
-}: {
-  title?: string
-  search: Search
-  add: (item: ListItemView) => void
-  items: readonly { film: string }[]
-}) {
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<
-    readonly Match[] | 'busy' | 'failed' | null
-  >(null)
-  async function find() {
-    if (!query.trim()) return
-    setResults('busy')
-    try {
-      const films = await search(query.trim())
-      setResults(films.filter((f) => !items.some((item) => item.film === f.id)))
-    } catch {
-      setResults('failed')
-    }
-  }
-  return (
-    <>
-      <Field title={title} value={query} change={setQuery} limit={64} />
-      {results === 'busy' ? (
-        <Busy />
-      ) : (
-        <Choice onPress={() => void find()}>
-          <Text className={label}>Buscar título</Text>
-        </Choice>
-      )}
-      {results === 'failed' && (
-        <Failed>Não foi possível buscar. Tente de novo.</Failed>
-      )}
-      {results?.length === 0 && (
-        <Text className={body}>Nenhum título novo encontrado.</Text>
-      )}
-      {Array.isArray(results) &&
-        results.map((match) => (
-          <FoundFilm
-            key={match.id}
-            match={match}
-            add={(item) => {
-              add(item)
-              setResults(null)
-              setQuery('')
-            }}
-          />
-        ))}
-    </>
-  )
-}
 
 type Draft = ListView['list']
 
@@ -277,10 +201,19 @@ export function ListEditor({
           tentar de novo.
         </Failed>
       )}
-      <AddFilm
+      <TitleFinder
+        label="Título para a Lista"
+        television={tv}
         search={search}
-        items={items}
-        add={(item) => change({ items: [...items, item] })}
+        taken={items.map((item) => item.film)}
+        pick={({ id, title, year = null, kind, anime }) =>
+          change({
+            items: [
+              ...items,
+              { film: id, title, year, kind, anime, note: null },
+            ],
+          })
+        }
       />
       {items.length === 0 && (
         <Text className={body}>Esta Lista ainda não tem títulos.</Text>

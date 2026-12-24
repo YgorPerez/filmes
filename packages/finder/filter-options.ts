@@ -1,5 +1,9 @@
 import { GALLERY_YEARS } from './filter-fields.ts'
-type BrowseOption = { id: string; label: string }
+type BrowseOption = {
+  id: string
+  label: string
+  variants?: readonly { id: string; label: string }[]
+}
 export type ListOptions = {
   genres: readonly BrowseOption[]
   moods: readonly string[]
@@ -12,7 +16,12 @@ export type ListOptions = {
 }
 
 /** `chip` is what the value says away from its filter's title. */
-type FilterOption = { value: string; label: string; chip?: string }
+type FilterOption = {
+  value: string
+  label: string
+  chip?: string
+  also?: readonly { value: string; label: string }[]
+}
 export const GALLERY_RATINGS = [6, 7, 7.5, 8, 8.5]
 export const GALLERY_VOTES = [1000, 10000, 100000, 500000]
 export const LIST_FILTERS = {
@@ -46,6 +55,8 @@ export const LIST_FILTERS = {
   findComposer: 'Buscar compositor',
   findStudio: 'Buscar estúdio',
   findPerson: 'Buscar diretor ou ator',
+  findCountry: 'Buscar país',
+  findLanguage: 'Buscar idioma',
   /** The toast after a tap on the band took a filter out. */
   removed: (label: string) => `Tirei ${label}.`,
   removedExcluded: (label: string) => `Tirei sem ${label}.`,
@@ -74,11 +85,23 @@ export const LIST_FILTERS = {
 const DECADES = Array.from({ length: 11 }, (_, i) => 2020 - i * 10)
 
 const browse = (options: readonly BrowseOption[]): FilterOption[] =>
-  options.map((o) => ({ value: o.id, label: o.label }))
+  options.map(({ id, label, variants }) => ({
+    value: id,
+    label,
+    ...(variants && {
+      also: variants.map((v) => ({ value: v.id, label: v.label })),
+    }),
+  }))
+
+/** The lists of País and Idioma, which are long (#3372). */
+export const isOrigin = (group: string) =>
+  group === 'countries' || group === 'languages'
 
 /** The words that stay as they are when "língua" goes: no masculine of
- * their own ("persa", "croata", "vietnamita"). */
-const SAME_IN_BOTH = /(?:ita|ata|persa|maia)$/u
+ * their own ("persa", "croata", "vietnamita"), or the people's own name for
+ * it ("malaiala", "xhosa"). */
+const SAME_IN_BOTH =
+  /(?:ita|ata|persa|maia|malaiala|bambara|xhosa|lingala|kinyarwanda|kuna|venda|luganda|dinka|haida|caxemira|fula|dioula|tswana|rohingya|arikara|wiwa|ticuna|timbira|latgália|tigrínia|purépecha|haraia)$/u
 
 /** A word of a language's name said of "idioma", not of "língua" (#1556):
  * "turca" is "turco", "inglesa" "inglês", "alemã" "alemão", "espanhola"
@@ -97,7 +120,8 @@ const masculine = (word: string) => {
  * the words that agreed with "língua" in the masculine (#1556), so
  * "Língua turca" is "turco". */
 const languageLabel = (label: string) => {
-  const bare = label.replace(/^(?:língua|idioma)\s+/iu, '')
+  // "Língua de sinais" is the name itself.
+  const bare = label.replace(/^(?:língua|idioma)\s+(?!de\s)/iu, '')
   const lower = bare.charAt(0).toLocaleLowerCase('pt-BR') + bare.slice(1)
   return bare === label ? lower : lower.split(' ').map(masculine).join(' ')
 }

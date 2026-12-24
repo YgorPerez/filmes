@@ -41,7 +41,7 @@ import {
 } from './app-shelves'
 import { showViewing } from './app-viewing'
 import { avatarImage } from './avatars'
-import { backStep } from './back'
+import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
 import {
   afterViewing,
@@ -966,6 +966,27 @@ export function useApp() {
   const [savedThemes, setSavedThemes] = useState<
     Record<string, ThemePreference>
   >({})
+  /** The Casa took this device out (#3373), as the site answered the native
+   * side: her pages close at once, and the film with them (`monitor` in
+   * FinderStore.kt). A guest's Sessão is no page of the Casa. */
+  const leftCasa = useEffectEvent(() => {
+    if (invitation.start !== null || !leavesWithCasa(screen.kind)) return
+    householdLink.close()
+    playbackTerms.decline()
+    interrupt()
+    void pages.reset().catch(() => undefined)
+    toast('Este aparelho não está mais na Casa.')
+    if (!device.television) return accountChanged()
+    lastShelf.keep(undefined)
+    setPlayback(undefined)
+    void open(home, { switching: true })
+  })
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener('FinderLeftCasa', () =>
+      leftCasa(),
+    )
+    return () => listener.remove()
+  }, [])
   const system = useColorScheme()
   const viewer = shelfShell?.chooser
   useEffect(

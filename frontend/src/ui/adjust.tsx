@@ -35,6 +35,7 @@ import { InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { ChosenFilm } from './film-lookup'
 import { QuickMenu, type Choice } from './gallery'
 import { FinderCardSkeleton } from './ds/finder-card'
+import { SearchingTags } from './ds/searching'
 import { Skeleton } from './ds/skeleton'
 import {
   Carousel,
@@ -46,6 +47,7 @@ import {
 import { controlValues } from './session-actions'
 import { panelDefaultField, panelField } from '#/content/request-form'
 import { ADJUST, TAG_PICKER } from '@filmes/finder/ask-fields'
+import { useTypedSearch, type SearchAnswer } from '@filmes/finder/typed-search'
 import {
   insertAfter,
   LINE_TILES,
@@ -1077,44 +1079,21 @@ type TagChips = ReturnType<typeof useTagChips>
 // the popular tags under the field (`popularTags`) becomes a chip, which pulls the order and posts `tags`. Keeping
 // only a tag's films, or turning a tag away, is the filter sheet's (#989).
 
-const DEBOUNCE_MS = 300
-
-const MIN_LENGTH = 2
-
-/** The answer to what the field holds, searched once the Dono stops
- * typing; null with nothing to search, and "curta" under 2 letters. */
+/** The answer to what the field holds: the tags, or why there are none. */
 function useTagSearch(
   query: string,
   search: (text: string) => Promise<TagAnswer>,
 ) {
-  const text = query.trim()
-  const short = text.length < MIN_LENGTH
-  const [found, setFound] = useState<TagAnswer | null>(null)
-  const [searching, setSearching] = useState(false)
-  const latest = useRef(0)
-  useEffect(() => {
-    const run = ++latest.current
-    if (short) return
-    const land = (answer: TagAnswer) => {
-      if (run !== latest.current) return
-      setFound(answer)
-      setSearching(false)
-    }
-    const timer = setTimeout(() => {
-      setSearching(true)
-      search(text).then(land, () =>
-        land({ query: text, refused: 'indisponivel' }),
-      )
-    }, DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [text, short, search])
-  if (text === '') return { answer: null, searching: false }
-  if (short)
-    return {
-      answer: { query: text, refused: 'curta' } as TagAnswer,
-      searching: false,
-    }
-  return { answer: found, searching }
+  const ask = useCallback(
+    async (text: string) => {
+      const answer = await search(text)
+      if ('found' in answer) return answer.found
+      if (answer.refused === 'curta') return []
+      throw new Error(answer.refused)
+    },
+    [search],
+  )
+  return useTypedSearch(query.trim(), ask)
 }
 
 /** A chosen tag: its label and Tirar; posts `tags`. The chosen look of
@@ -1165,14 +1144,14 @@ function Results({
   chosen,
   onPick,
 }: {
-  answer: TagAnswer
+  answer: SearchAnswer<readonly TagMatch[]>
   chosen: ReadonlySet<string>
   onPick: (tag: TagMatch) => void
 }) {
-  if ('refused' in answer)
+  if (answer.said !== 'found')
     return (
       <p role="status" className="text-caption text-fg-2">
-        {answer.refused === 'curta' ? TAG_PICKER.short : TAG_PICKER.failed}
+        {answer.said === 'short' ? TAG_PICKER.short : TAG_PICKER.failed}
       </p>
     )
   const tags = answer.found.filter((tag) => !chosen.has(tag.name))
@@ -1278,10 +1257,18 @@ export function TagPicker({
         enterKeyHint="search"
       />
       <p id={hint} className="text-caption text-fg-2">
-        {searching ? TAG_PICKER.searching : said}
+        {said}
       </p>
-      {answer && <Results answer={answer} chosen={chosen} onPick={pick} />}
-      <Popular popular={popular} chosen={chosen} onPick={pick} />
+      {/* As tall as the rows on their way, so an answer of one tag, or none, pulls up nothing of what is under it;
+          the popular tags come back once the field is empty. */}
+      {query.trim() === '' ? (
+        <Popular popular={popular} chosen={chosen} onPick={pick} />
+      ) : (
+        <div className="min-h-44">
+          {searching && <SearchingTags />}
+          {answer && <Results answer={answer} chosen={chosen} onPick={pick} />}
+        </div>
+      )}
     </div>
   )
 }

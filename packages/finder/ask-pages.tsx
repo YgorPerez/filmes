@@ -1,5 +1,4 @@
-import { titleWord } from '@filmes/engine/title-word'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import {
   ADJUST,
@@ -22,14 +21,10 @@ import { cn } from './cn'
 import type { Group, Option } from './discovery'
 import { CYCLE_WORDS } from './filter-cycle'
 import type { FacetValue } from './filter-facets'
-import {
-  FILTER_LAYOUT_WORDS,
-  namedValues,
-  type FilterPage,
-} from './filter-layout'
+import { namedValues, type FilterPage } from './filter-layout'
 import { FilterPageScreen, Section } from './filter-page-screen'
 import { LIST_FILTERS } from './filter-options'
-import { ListRow, RowGroup, SectionTitle } from './page-parts'
+import { SectionTitle } from './page-parts'
 import {
   flipped,
   isOn,
@@ -47,10 +42,8 @@ import {
   withOnlyMoods,
   withStep,
 } from './request-guide'
-import type { Film } from './screens'
-import { SearchField } from './search-field'
-import { tileLabel } from './seed-tiles'
 import { TextField } from './text-field'
+import { TitleFinder } from './title-finder'
 import { TriSeat } from './tri-seat'
 import { Switch } from './ui/switch'
 
@@ -239,17 +232,12 @@ function Lists({
 }) {
   const { access, chosen, draft, set, tv } = view
   const { filters } = draft
-  const { lookup } = access
-  const find = useCallback(
-    (key: string, text: string) => lookup(chosen, lookupField(key), text),
-    [lookup, chosen],
-  )
   return (
     <FilterPageScreen
       page={page}
       draft={draft}
       television={tv}
-      find={find}
+      find={(key, text) => access.lookup(chosen, lookupField(key), text)}
       hints={hints}
       starts={starts}
       change={(next, found) =>
@@ -260,86 +248,23 @@ function Lists({
   )
 }
 
-/** What the Catálogo has by what she typed, asked as she stops. */
-function useTitles({ access, chosen }: PageView, text: string) {
-  const [answer, setAnswer] = useState<{
-    text: string
-    films: readonly Film[] | null
-  }>()
-  const { search } = access
-  useEffect(() => {
-    if (text.length < 2) return
-    const run = { active: true }
-    const say = (films: readonly Film[] | null) => {
-      if (run.active) setAnswer({ text, films })
-    }
-    const timer = setTimeout(
-      () => void search(chosen, text).then(say, () => say(null)),
-      300,
-    )
-    return () => {
-      run.active = false
-      clearTimeout(timer)
-    }
-  }, [search, chosen, text])
-  return answer?.text === text ? answer : undefined
-}
-
 function SimilarPage({ view }: PageProps) {
-  const { groups, seed, tv } = view
-  const [typed, type] = useState('')
-  const answer = useTitles(view, typed.trim())
-  const films = answer?.films?.slice(0, 8) ?? []
+  const { access, chosen, draft, groups, seed, tv } = view
   return (
     <>
       <View className="gap-3">
         <Label title={REQUEST_FIELDS.searchLabel} />
-        <SearchField
+        <TitleFinder
+          label={REQUEST_FIELDS.searchLabel}
+          placeholder={REQUEST_FIELDS.searchHint}
           television={tv}
-          preferred={tv && typed === ''}
-          field={{
-            label: REQUEST_FIELDS.searchLabel,
-            placeholder: REQUEST_FIELDS.searchHint,
-            value: typed,
-            change: type,
-            search: (text) => type(text ?? typed),
-          }}
+          starts
+          search={async (text) =>
+            (await access.search(chosen, text)).slice(0, 8)
+          }
+          taken={draft.filters.parecido?.split(',') ?? []}
+          pick={({ id }, label) => seed({ id, label })}
         />
-        {answer && films.length === 0 && (
-          <Text accessibilityRole="alert" className="text-body-m text-fg-2">
-            {answer.films
-              ? FILTER_LAYOUT_WORDS.noneFound(answer.text)
-              : FILTER_LAYOUT_WORDS.searchFailed}
-          </Text>
-        )}
-        {films.length > 0 && (
-          <RowGroup>
-            {films.map((film) => {
-              const label = tileLabel({
-                title: film.title,
-                year: Number(film.year) || null,
-              })
-              return (
-                <ListRow
-                  key={film.id}
-                  title={label}
-                  // As every search says it (#3189).
-                  detail={
-                    film.anime || film.kind === 'show' ? titleWord(film) : null
-                  }
-                  mark="+"
-                  onPress={() => {
-                    if (
-                      !view.draft.filters.parecido?.split(',').includes(film.id)
-                    )
-                      seed({ id: film.id, label })
-                    type('')
-                  }}
-                />
-              )
-            })}
-          </RowGroup>
-        )}
       </View>
       <SeedGrid view={view} />
       <View className="gap-3">

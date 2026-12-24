@@ -18,6 +18,7 @@ import type { EvidenceJson, Kind, Strength } from '../evidence/ruler.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { seeSession } from '../people/people.ts'
 import type { Nomination } from '../recommendation/kept.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 import { Owner, Run } from '../runtime/Run.ts'
 
 // The Session file in filmes-dados: `sessions/<date>-<attendees>.md` (`sessao/arquivo.py`). The file is the truth;
@@ -415,6 +416,25 @@ export const shownFilms = (version: YamlMapping): ReadonlyArray<ShownFilm> =>
         title: title === undefined || title === null ? null : pyStrValue(title),
       }
     })
+
+/** The Session's frontmatter with the entry shown in the place of every id of a Título (#3377), for a refazer to read: a
+ * film that went on the screen under another id of its work is that work. The file keeps what it says. */
+export const shownFront = (
+  releases: OtherReleases,
+  front: YamlMapping,
+): YamlMapping => {
+  const shown = (value: YamlValue): YamlValue =>
+    typeof value === 'string'
+      ? releases.shown(value)
+      : isSequence(value)
+        ? value.map(shown)
+        : isMapping(value)
+          ? shownIn(value)
+          : value
+  const shownIn = (map: YamlMapping): YamlMapping =>
+    new Map([...map].map(([key, value]) => [releases.shown(key), shown(value)]))
+  return releases.hidden.length === 0 ? front : shownIn(front)
+}
 
 /** `<date>-<attendees>`, with -2, -3... when that name is taken
  * (`arquivo.novo_id`). */

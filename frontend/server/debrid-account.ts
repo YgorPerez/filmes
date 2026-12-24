@@ -10,6 +10,7 @@ import type {
   DebridService,
   ServiceStatus,
 } from '@filmes/finder/administration'
+import { AnswerError, successful } from './outside-failure'
 
 type Body = Record<string, unknown>
 type Read = (body: Body) => ServiceStatus<Omit<DebridAccount, 'service'>>
@@ -45,8 +46,8 @@ const active = (account: unknown, premium: boolean, until: unknown) =>
       premiumUntil: premium ? dayOf(until) : null,
     },
   }) as const
-function answered(ok: boolean, service: string) {
-  if (!ok) throw new Error(service + ' user')
+function answered(ok: boolean) {
+  if (!ok) throw new AnswerError('malformed')
 }
 
 /** Where each service answers for its user, and how to read the answer;
@@ -69,7 +70,7 @@ const SERVICES: Record<
     read: (body) => {
       if (body.error === 'BAD_TOKEN' || body.error === 'AUTH_ERROR')
         return REFUSED
-      answered(body.success === true, 'torbox')
+      answered(body.success === true)
       const user = at(body, 'data')
       return active(
         at(user, 'email'),
@@ -85,7 +86,7 @@ const SERVICES: Record<
     read: (body) => {
       if (String(at(body, 'error', 'code')).startsWith('AUTH_')) return REFUSED
       const user = at(body, 'data', 'user')
-      answered(record(user), 'alldebrid')
+      answered(record(user))
       return active(
         at(user, 'username'),
         at(user, 'isPremium') === true,
@@ -99,7 +100,7 @@ const SERVICES: Record<
     path: 'account/info',
     read: (body) => {
       if (body.status === 'error') return REFUSED
-      answered(body.status === 'success', 'premiumize')
+      answered(body.status === 'success')
       return active(body.customer_id, true, body.premium_until)
     },
   },
@@ -124,8 +125,7 @@ export async function debridStatus(
   })
   if (reply.status === 401 || reply.status === 403) return REFUSED
   // Any other failure says nothing about the key.
-  answered(reply.ok, service)
-  const body: unknown = await reply.json()
+  const body: unknown = await successful(reply).json()
   const status = read(record(body) ? body : {})
   return status.state === 'active'
     ? { state: 'active', detail: { service, ...status.detail } }

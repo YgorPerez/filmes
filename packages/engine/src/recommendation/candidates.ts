@@ -14,6 +14,7 @@ import {
 } from '../runtime/EngineError.ts'
 import { num, text } from '../sqlite/row.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import { isShownSql } from '../catalog/shown-entry.ts'
 import {
   MIN_TASTE_RATERS,
   makeEvidence,
@@ -125,7 +126,8 @@ const readCandidates = (
       decodeFilms(
         yield* db.all(
           `SELECT *, ${animeSql('filmes')} FROM filmes WHERE kind = ? AND votos >= ?
-           AND (nota_imdb IS NULL OR nota_imdb >= ?) ORDER BY id`,
+           AND (nota_imdb IS NULL OR nota_imdb >= ?)
+           AND ${isShownSql('id')} ORDER BY id`,
           kind,
           weights.catalog.min_votes,
           weights.catalog.min_imdb_rating,
@@ -259,6 +261,7 @@ export const sampleRatedTitles = (
           yield* db.all(
             `SELECT *, ${animeSql('filmes')} FROM filmes
              WHERE id IN (SELECT DISTINCT filme_id FROM notas_gosto_movielens)
+               AND ${isShownSql('id')}
              ORDER BY id`,
           ),
         ),

@@ -233,7 +233,10 @@ export const prepareRegenerate = (
   }: RegenerateOptions,
 ): { readonly regenerate: Regenerate; readonly warnings: string[] } => {
   const version = currentVersion(front)
-  const screen = shownFilms(version)
+  // A screen from before two ids were one work (#3377) may have both.
+  const screen = shownFilms(version).filter(
+    (film, n, all) => all.findIndex((f) => f.id === film.id) === n,
+  )
   const positions = new Map(screen.map((f) => [f.id, f.position]))
   const warnings = keep
     .filter((id) => !positions.has(id))

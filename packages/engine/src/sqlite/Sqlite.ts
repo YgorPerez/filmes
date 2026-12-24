@@ -15,7 +15,14 @@ import {
   DatabaseSync,
   type StatementSync,
 } from 'node:sqlite'
-import { searchKey } from '../catalog/title.ts'
+import { searchKey } from '../catalog/search-key.ts'
+import {
+  OtherReleasesToml,
+  NO_RELEASES,
+  readOtherReleases,
+  RELEASE_FUNCTIONS,
+  type OtherReleases,
+} from '../catalog/shown-entry.ts'
 import { casefold } from '../compat/text.ts'
 import { statSync } from 'node:fs'
 import {
@@ -58,6 +65,7 @@ type Memo = <A, E, R>(
 function catalogMemo(): {
   readonly memoFor: (file: string) => Memo
   readonly forget: () => void
+  readonly generation: () => number
 } {
   const kept = new Map<string, unknown>()
   let generation = 0
@@ -91,8 +99,31 @@ function catalogMemo(): {
     forget: () => {
       generation += 1
     },
+    generation: () => generation,
   }
 }
+
+/** The pairs of the Catálogo in the file a connection opened, read the first
+ * time something asks and kept while `version` is the same. */
+type ReadReleases = (db: DatabaseSync) => OtherReleases
+
+const readReleases = (
+  proven: (typeof OtherReleasesToml.Type)['works'],
+  version: () => string = () => '',
+): ReadReleases => {
+  let kept:
+    | { readonly version: string; readonly value: OtherReleases }
+    | undefined
+  return (db) => {
+    const now = version()
+    if (kept?.version !== now)
+      kept = { version: now, value: readOtherReleases(db, proven) }
+    return kept.value
+  }
+}
+
+/** A file with no config at hand (a migration's): only the rule's pairs. */
+const RULE_ALONE: ReadReleases = (db) => readOtherReleases(db, [])
 
 /** The memo of a connection opened for one use: nothing is kept. */
 const noMemo: Memo = (_name, compute) => compute
@@ -255,6 +286,8 @@ export interface Connection {
   /** A value computed from the Catálogo alone, kept for as long as the
    * database file is the same (`catalog-memo.ts`, #888). */
   readonly memo: Memo
+  /** The works the IMDb lists twice and the entry each is shown as (#3377). */
+  readonly releases: () => OtherReleases
 }
 
 /** A statement someone typed, as Python's `sqlite3` sees it before running
@@ -397,7 +430,11 @@ const prepareTyped = (
  * with one `?` per id): the least recently used one goes. */
 const MAX_STATEMENTS = 256
 
-const makeConnection = (db: DatabaseSync, memo: Memo = noMemo): Connection => {
+const makeConnection = (
+  db: DatabaseSync,
+  releases: ReadReleases,
+  memo: Memo = noMemo,
+): Connection => {
   const statements = new Map<string, StatementSync>()
   const prepare = (sql: string): StatementSync => {
     let statement = statements.get(sql)
@@ -426,6 +463,7 @@ const makeConnection = (db: DatabaseSync, memo: Memo = noMemo): Connection => {
     exec: (sql) => attempt(() => db.exec(sql)),
     prepareTyped: (sql) => prepareTyped(db, sql),
     memo,
+    releases: () => releases(db),
   }
 }
 
@@ -512,6 +550,7 @@ function offsetParameters(sql: string, offset: number) {
 const openFile = (
   path: string,
   readOnly: boolean,
+  releases: ReadReleases,
   options: ReadOptions = {},
 ): Effect.Effect<DatabaseSync, SqliteError> =>
   Effect.try({
@@ -525,6 +564,10 @@ const openFile = (
         observer?.opened('filmes', db)
         for (const { name, fn } of SQL_FUNCTIONS)
           db.function(name, { deterministic: true }, fn)
+        for (const [name, fn] of Object.entries(RELEASE_FUNCTIONS))
+          db.function(name, { deterministic: true, varargs: true }, (id) =>
+            id === null ? null : fn(releases(db), String(id)),
+          )
         if (options.authorizer) db.setAuthorizer(options.authorizer)
       } catch (error) {
         db.close()
@@ -566,8 +609,8 @@ export const withDatabaseFile = <A, E, R>(
   use: (connection: Connection) => Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | SqliteError, R> =>
   Effect.acquireUseRelease(
-    openFile(path, false),
-    (db) => use(makeConnection(db)),
+    openFile(path, false, RULE_ALONE),
+    (db) => use(makeConnection(db, RULE_ALONE)),
     close,
   )
 
@@ -576,24 +619,51 @@ export const withDatabaseFile = <A, E, R>(
 export const withRebuildFile = <A, E, R>(
   path: string,
   use: (connection: Connection) => Effect.Effect<A, E, R>,
-): Effect.Effect<A, E | SqliteError, R> =>
-  Effect.acquireUseRelease(
-    openFile(path, false),
-    (db) =>
-      Effect.gen(function* () {
-        // Defensive mode silently ignores journal_mode=OFF.
-        yield* attempt(() => {
-          db.enableDefensive(false)
-          try {
-            db.exec('PRAGMA journal_mode = OFF')
-          } finally {
-            db.enableDefensive(true)
-          }
-        })
-        return yield* use(makeConnection(db))
-      }),
-    close,
+): Effect.Effect<A, E | EngineError | SqliteError, R | Environment> =>
+  Effect.flatMap(Effect.flatMap(Environment, provenReleases), (proven) => {
+    // Nothing asks before the Catálogo is in: only the user data's steps do.
+    const releases = readReleases(proven)
+    return Effect.acquireUseRelease(
+      openFile(path, false, releases),
+      (db) =>
+        Effect.gen(function* () {
+          // Defensive mode silently ignores journal_mode=OFF.
+          yield* attempt(() => {
+            db.enableDefensive(false)
+            try {
+              db.exec('PRAGMA journal_mode = OFF')
+            } finally {
+              db.enableDefensive(true)
+            }
+          })
+          return yield* use(makeConnection(db, releases))
+        }),
+      close,
+    )
+  })
+
+/** The pairs `config/other_releases.toml` proves. */
+const provenReleases = ({ readConfig }: Environment['Service']) =>
+  Effect.map(
+    readConfig('other_releases', OtherReleasesToml),
+    ({ works }) => works,
   )
+
+/** The works of the Catálogo served that the IMDb lists twice (#3377), for
+ * what asks before it has a connection. */
+export const otherReleases: Effect.Effect<
+  OtherReleases,
+  EngineError | SqliteError,
+  Sqlite
+> = Effect.suspend(() =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) => attempt(() => db.releases())),
+  ),
+)
+
+/** The same inside a write, which has no connection before the first database. */
+export const releasesIn = (db: Connection | null): OtherReleases =>
+  db === null ? NO_RELEASES : db.releases()
 
 /** How many idle read-only connections the pool keeps. More reads at once
  * open more; the extra ones close when they come back. */
@@ -638,6 +708,12 @@ interface Pooled {
   readonly db: DatabaseSync
   readonly connection: Connection
   readonly file: string
+}
+
+/** A connection just opened, with what reads its pairs. */
+interface Opened {
+  readonly db: DatabaseSync
+  readonly releases: ReadReleases
 }
 
 /** Closes a connection now, rolling back a transaction a failed or
@@ -733,7 +809,21 @@ export class Sqlite extends Context.Service<
       const writeLock = yield* Semaphore.make(1)
       const mmapBytes = environment.sqliteMmapBytes
       // The memo of what the Catálogo alone gives, by the file (#888).
-      const { memoFor, forget: forgetCatalog } = catalogMemo()
+      const { memoFor, forget: forgetCatalog, generation } = catalogMemo()
+      // The same for the works the IMDb lists twice (#3377).
+      let readPairs: ReadReleases | undefined
+      const releasesOf = Effect.suspend(() =>
+        readPairs === undefined
+          ? Effect.map(
+              provenReleases(environment),
+              (proven) =>
+                (readPairs = readReleases(
+                  proven,
+                  () => `${current ?? ''}\0${generation()}`,
+                )),
+            )
+          : Effect.succeed(readPairs),
+      )
 
       // The file the pool's connections opened, the idle readers and the
       // writer. `undefined` until the first lend, and again after `replace`.
@@ -894,10 +984,12 @@ export class Sqlite extends Context.Service<
         path: string,
         readOnly: boolean,
         options: ReadOptions = {},
-      ): Effect.Effect<DatabaseSync, EngineError | SqliteError> => {
+      ): Effect.Effect<Opened, EngineError | SqliteError> => {
         const { authorizer, temporary, ...rest } = options
-        return Effect.flatMap(openFile(path, readOnly, rest), (db) =>
-          Effect.gen(function* () {
+        return Effect.gen(function* () {
+          const releases = yield* releasesOf
+          const db = yield* openFile(path, readOnly, releases, rest)
+          return yield* Effect.gen(function* () {
             // The stamp is read before the authorizer, which may deny a
             // PRAGMA (`consultar`'s).
             const stamp = yield* attempt(() => stampOf(db))
@@ -906,21 +998,21 @@ export class Sqlite extends Context.Service<
               tune(db, mmapBytes, readOnly && temporary !== true),
             )
             if (authorizer) yield* attempt(() => db.setAuthorizer(authorizer))
-            return db
-          }).pipe(Effect.tapError(() => close(db))),
-        )
+            return { db, releases }
+          }).pipe(Effect.tapError(() => close(db)))
+        })
       }
 
-      const pooled = (db: DatabaseSync, at: string): Pooled => ({
+      const pooled = ({ db, releases }: Opened, at: string): Pooled => ({
         db,
-        connection: makeConnection(db, memoFor(at)),
+        connection: makeConnection(db, releases, memoFor(at)),
         file: at,
       })
 
       const lendReader = Effect.flatMap(file, ({ path, file: at }) => {
         const reader = idle.pop()
         return reader === undefined
-          ? Effect.map(openChecked(path, true), (db) => pooled(db, at))
+          ? Effect.map(openChecked(path, true), (opened) => pooled(opened, at))
           : Effect.succeed(reader)
       })
 
@@ -940,8 +1032,8 @@ export class Sqlite extends Context.Service<
 
       const lendWriter = Effect.flatMap(file, ({ path, file: at }) => {
         if (writer !== undefined) return Effect.succeed(writer)
-        return Effect.flatMap(openChecked(path, false), (db) => {
-          const opened = pooled(db, at)
+        return Effect.flatMap(openChecked(path, false), (file) => {
+          const opened = pooled(file, at)
           return toWal(opened.connection).pipe(
             Effect.as(opened),
             Effect.tap((ready) =>
@@ -1011,8 +1103,8 @@ export class Sqlite extends Context.Service<
                 Effect.flatMap(file, ({ path }) =>
                   openChecked(path, true, options),
                 ),
-                (db) => use(makeConnection(db)),
-                close,
+                ({ db, releases }) => use(makeConnection(db, releases)),
+                ({ db }) => close(db),
               ),
         write: (use) => writeLock.withPermits(1)(bumpingGlobal(runWrite(use))),
         writeScoped: (paths, use) =>

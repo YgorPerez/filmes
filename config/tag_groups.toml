@@ -1,0 +1,270 @@
+# Os grupos das tags em Filtros (#3371): em que grupo cada tag aparece, pelo
+# rótulo em português dela (`label` em tag_labels.toml), conferido à mão. Vale
+# a ordem dos grupos; dentro de um, a tela põe as mais usadas primeiro, então
+# a ordem aqui é só a alfabética. Uma tag que o arquivo não cita aparece no
+# grupo `other`, no fim. Um rótulo fica num grupo só.
+
+other = "Outras tags"
+
+[[groups]]
+id = "themes"
+title = "Temas"
+tags = [
+  "aborto", "abuso", "abuso de drogas", "abuso infantil", "abuso sexual", "adoção", "adolescência",
+  "adultério", "agressão sexual", "aids", "álcool", "alcoolismo", "alucinação", "amadurecimento",
+  "ambição", "ambiguidade moral", "amizade", "amizade feminina", "amnésia", "amor",
+  "amor adolescente", "amor proibido", "antiguerra", "antissemitismo", "apartheid",
+  "aquecimento global", "astronomia", "ateísmo", "ativismo", "austeridade", "autismo",
+  "autodescoberta", "autossacrifício", "bebida", "bem contra o mal", "Bíblia", "bissexual",
+  "brutalidade", "brutalidade policial", "budismo", "bullying", "câncer", "canibalismo",
+  "capitalismo", "casamento", "caso extraconjugal", "catolicismo", "cegueira", "censura",
+  "choque de culturas", "ciência", "ciúme", "classe trabalhadora", "colonialismo", "comunismo",
+  "conflito étnico", "consumismo", "conteúdo sexual", "contra o sistema", "coragem",
+  "corporações americanas", "corrupção", "corrupção policial", "criação de filhos", "criatividade",
+  "crise de meia-idade", "crise financeira", "cristianismo", "crítica social",
+  "crueldade com animais", "culpa", "deficiência", "demência", "depressão", "desemprego",
+  "destino", "Deus", "diferenças de classe", "dilema moral", "dinheiro", "direitos civis",
+  "ditadura", "divórcio", "doença", "doença mental", "doença terminal", "drogas", "ecologia",
+  "economia", "educação", "engano", "envelhecimento", "epidemia", "escalada", "escravidão",
+  "escrita", "esperança", "esquizofrenia", "estereótipos", "estupidez", "estupro", "ética",
+  "evolução", "existencial", "família", "fascismo", "fé", "feminismo", "feminista", "filosofia",
+  "filosofia de vida", "física", "ganância", "genética", "girl power", "gravidez", "heroína",
+  "heroísmo", "homofobia", "homossexualidade", "honra", "horrores da guerra", "humanidade",
+  "humano e animal", "idealismo", "identidade", "identidade de gênero", "identidade sexual",
+  "imaginação", "imigração", "imortalidade", "incesto", "infância", "infidelidade",
+  "inteligência artificial", "islamismo", "isolamento", "jornalismo", "judaísmo", "justiça",
+  "juventude", "laços familiares", "Lei Seca", "LGBT", "liberdade", "liberdade de expressão",
+  "loucura", "luto", "luxúria", "machismo", "maconha", "mãe e filha", "mãe e filho", "manipulação",
+  "matemática", "maternidade", "medicina", "meio ambiente", "memória", "mentiras", "metafísica",
+  "misoginia", "moda", "moralidade", "morte", "morte da mãe", "morte de filho", "morte do pai",
+  "mudança climática", "natureza", "natureza humana", "negócios", "niilismo", "nostalgia", "nudez",
+  "nudez masculina", "obsessão", "ocultismo", "opressão", "pai e filha", "pai e filho", "paixão",
+  "paranoia", "paternidade", "pedofilia", "pena de morte", "perda", "perda da inocência",
+  "perda de memória", "perda de um ente querido", "perdão", "petróleo", "pobreza", "poder",
+  "poliamor", "política", "política mundial", "preconceito", "primeiro amor", "privacidade",
+  "propaganda", "prostituição", "psicanálise", "psicologia", "psiquiatria", "publicidade",
+  "questões raciais", "racismo", "rebelião", "redenção", "relação entre irmãos",
+  "relação entre irmãs", "relação entre pais e filhos", "relação gay", "relação lésbica",
+  "relação professor e aluno", "relacionamentos", "relações familiares", "religião", "resistência",
+  "rivalidade", "rivalidade entre irmãos", "sacrifício", "sadismo", "sair do armário", "satanismo",
+  "saúde mental", "sedução", "segredos", "segregação", "sentido da vida", "sexo", "sexualidade",
+  "simbolismo", "sobrenatural", "solidão", "sonho americano", "sonhos", "subúrbio", "suicídio",
+  "surdez", "tecnologia", "temática gay", "tempo", "tentativa de suicídio", "terrorismo",
+  "tortura", "tragédia", "traição", "transformação", "transgênero", "trauma", "uso de heroína",
+  "utopia", "velhice", "vício", "vício em drogas", "vida", "vida após a morte", "vida e morte",
+  "vingança", "violência", "violência doméstica", "violência gratuita", "violência sexual",
+  "voyeurismo",
+]
+
+[[groups]]
+id = "plots"
+title = "O que acontece"
+tags = [
+  "acidente", "acidente de carro", "acusado injustamente", "alpinismo", "amizade improvável",
+  "amor entre vampiro e humano", "apocalipse", "apocalipse zumbi", "asilo político", "assalto",
+  "assalto a banco", "assassinato", "assombração", "batalha longa", "bondage", "busca", "caça",
+  "caça ao tesouro", "catástrofe", "cenas de luta", "chantagem", "clonagem", "coma", "competição",
+  "concurso de beleza", "concurso de soletrar", "conspiração", "contato alienígena", "contrabando",
+  "conversa", "corrida", "corrida contra o tempo", "crime organizado", "crime que dá errado",
+  "culto", "da pobreza à riqueza", "desastre", "desastre natural", "eleição", "em fuga",
+  "encobrimento", "engenharia genética", "escândalo", "espada e feitiçaria", "espionagem",
+  "exorcismo", "experimento", "explosão", "explosões", "fazer cinema", "férias", "festa",
+  "fim do mundo", "fraude", "fuga", "fuga da prisão", "funeral", "genocídio", "golpe elaborado",
+  "guerra nuclear", "hipnose", "homem contra máquina", "identidade trocada", "infecção", "intriga",
+  "intriga no palácio", "invasão alienígena", "invasão de domicílio", "investigação",
+  "investigação policial", "invisibilidade", "jogos de azar", "jornada",
+  "jornalismo investigativo", "julgamento", "justiceiro", "lavagem cerebral", "loop temporal",
+  "luta de espadas", "lutas", "maldição", "massacre", "missão divina", "mutação", "namoro",
+  "naufrágio", "negociação", "pacto com o diabo", "pandemia", "paradoxo temporal",
+  "peixe fora d'água", "perseguição", "perseguição de carro", "pesadelo", "possessão",
+  "possessão demoníaca", "premonição", "primeiro contato", "prisão", "quarentena",
+  "queda de avião", "quem matou", "radiação", "realidade virtual", "resgate", "reviravolta",
+  "revolução", "ritual", "romance gay", "romance inter-racial", "sequestro",
+  "situação constrangedora", "sobrevivência", "sozinho no mundo", "telecinese", "telepatia",
+  "teletransporte", "tempestade", "teoria da conspiração", "tiroteio", "travestismo",
+  "treinamento", "triângulo amoroso", "troca de identidade", "troca de lugares", "viagem",
+  "viagem de carro", "viagem espacial", "viagem mental", "viagem no tempo", "vida dupla",
+  "vigilância",
+]
+
+[[groups]]
+id = "characters"
+title = "Personagens"
+tags = [
+  "adolescentes", "advogado", "advogados", "afro-americano", "agente secreto", "alcoólatra",
+  "alter ego", "amigo imaginário", "amigos", "amish", "anti-herói", "artista", "assassina",
+  "assassino", "assassino de aluguel", "assassino mascarado", "assassinos de aluguel",
+  "astronautas", "atirador de elite", "azarão", "babá", "bebê", "cantor", "caroneiro",
+  "celebridade", "cientista", "cientista maluco", "cigano", "cowboy", "crianças", "cristão",
+  "denunciante", "detetive", "detetive particular", "dupla de policiais", "elenco coral",
+  "enfermeira", "escritor", "escritores", "espiões", "exército", "família disfuncional",
+  "família e crianças", "família real", "femme fatale", "folgados", "forças especiais",
+  "fotógrafo", "freira", "fugitivo", "gângster", "gângsteres", "gangue", "gangues",
+  "garota adolescente", "garoto adolescente", "gêmeos", "gênio", "golpista", "golpistas",
+  "guarda-costas", "hackers", "herói solitário", "herói sombrio", "imigrante", "imigrantes",
+  "indígena americano", "indígenas", "infiltrado", "inventor", "irlandês", "irmãos", "irmãs",
+  "isolados", "jornalista", "jovem adulto", "judaico", "judeus", "ladrão", "lésbica",
+  "líderes de torcida", "mãe solo", "máfia", "marinha", "médico", "médicos", "mentor", "militar",
+  "mudo", "mulher forte", "mulheres", "mulheres fortes", "músico", "músicos", "nazistas",
+  "neonazistas", "nerd", "nerds", "ninja", "órfão", "órfãos", "padre", "pai solteiro", "palhaços",
+  "paranoico", "personagem gay", "pessoa desaparecida", "pintor", "piratas", "pistoleiro",
+  "polícia", "policiais", "policial", "policial infiltrado", "povos indígenas", "presidente",
+  "princesa", "professor", "prostituta", "protagonista feminina", "psicopata", "psiquiatra",
+  "punk", "racista", "realeza", "refém", "samurai", "sem-teto", "serial killer", "serviço secreto",
+  "skinheads", "soldado", "sósia", "stalker", "stoner", "supervilão", "traficante",
+  "traficante de armas", "vegano", "yakuza",
+]
+
+[[groups]]
+id = "worlds"
+title = "Fantasia e ficção científica"
+tags = [
+  "alienígena", "alienígenas", "androide", "androides", "androides e ciborgues",
+  "animais falantes", "anjo", "brinquedos", "bruxaria", "bruxas", "casa mal-assombrada",
+  "ciborgue", "ciborgues", "civilização antiga", "clones", "conto de fadas", "contos de fadas",
+  "demônio", "demônios", "diabo", "dinossauros", "distopia", "dragão", "dragões", "espaço",
+  "espaço sideral", "estação espacial", "fantasma", "fantasmas", "fantasmas e além", "fantoches",
+  "folclore", "fonte da juventude", "futurista", "futuro", "futuro distópico",
+  "futuro pós-apocalíptico", "futuro próximo", "história alternativa", "história de fantasma",
+  "inferno", "kaiju", "lobisomens", "lua", "magia", "mágica", "mago", "magos", "Marte", "mito",
+  "mitologia", "mitologia grega", "monstro", "monstro gigante", "monstros", "mortos-vivos",
+  "multiverso", "múmia", "mundo de fantasia", "mutantes", "nave espacial", "parasita",
+  "pós-apocalíptico", "predador", "programa espacial", "realidade alternativa", "robôs",
+  "robôs gigantes", "sereia", "sociedade secreta", "submarino", "super-heróis",
+  "universo alternativo", "universo paralelo", "vampiros", "vírus", "vodu", "zumbis",
+]
+
+[[groups]]
+id = "tone"
+title = "Clima e tom"
+tags = [
+  "absurdismo", "absurdo", "ácido", "alucinante", "ameaçador", "apaixonante", "artístico",
+  "atmosférico", "bíblico", "brega", "brutal", "camp", "carinhoso", "cerebral", "cínico",
+  "claustrofóbico", "clichê", "clima pesado", "colorido", "comida", "comovente", "compassivo",
+  "complexo", "complicado", "confuso", "de chorar", "de partir o coração", "deprimente",
+  "discreto", "divertido", "doido", "dramático", "duro", "educativo", "emocionante", "empolgante",
+  "engraçado", "engraçado sem querer", "enigmático", "épico", "erótico", "estilizado", "estiloso",
+  "estranho", "exagerado", "excentricidade", "excêntrico", "fantasia sombria", "faz pensar",
+  "final feliz", "fofo", "fogo lento", "frases marcantes", "gore", "gótico", "hilário", "humor",
+  "humor besteirol", "humor irônico", "humor negro", "humor nojento", "humor seco", "inspirador",
+  "intelectual", "intenso", "intimista", "irônico", "irreverente", "lento", "linguagem forte",
+  "lírico", "longo", "macabro", "melancolia", "melancólico", "meloso", "nostálgico", "noturno",
+  "nuclear", "onírico", "poético", "polêmico", "político", "prazer culposo", "provocador",
+  "psicodélico", "psicológico", "realismo", "realista", "religioso", "reviravoltas", "sangrento",
+  "sangue", "sarcasmo", "sátira política", "sátira social", "sentimental", "sincero", "sinistro",
+  "surreal", "tão ruim que é bom", "tão ruim que é engraçado", "tempo de guerra", "tensão",
+  "triste", "violento", "visceral",
+]
+
+[[groups]]
+id = "style"
+title = "Gênero e formato"
+tags = [
+  "3D", "70mm", "ação com efeitos digitais", "ação realista", "adaptação",
+  "adaptação de videogame", "adaptação literária", "adaptado de livro", "adaptado de quadrinhos",
+  "adaptado de videogame", "alegoria", "alta fantasia", "animação adulta", "animação da Disney",
+  "animação por computador", "animado", "anime", "antologia", "arte", "atuação", "autorreferente",
+  "baixo orçamento", "baseado em conto", "baseado em fatos", "baseado em fatos reais",
+  "baseado em livro", "baseado em livro infantil", "baseado em livro jovem adulto",
+  "baseado em mangá", "baseado em memórias", "baseado em peça", "baseado em peça ou musical",
+  "baseado em quadrinhos", "baseado em série de TV", "baseado em videogame", "biográfico",
+  "câmera na mão", "cena pós-créditos", "cenário único", "CGI", "cinebiografia", "cinema de arte",
+  "cinema independente", "clássico", "clássico cult", "comédia britânica", "comédia de ação",
+  "comédia de parceiros", "comédia excêntrica", "comédia maluca", "comédia romântica",
+  "continuação", "continuações", "cult", "curta-metragem", "desenho animado", "design gráfico",
+  "diálogos", "drama de época", "drama de tribunal", "efeitos especiais", "episódico",
+  "estreia na direção", "estrutura incomum", "estudo de personagem", "experimental",
+  "expressionismo alemão", "falso documentário", "fantasia moderna", "faroeste spaghetti", "farsa",
+  "feito para TV", "ficção científica", "ficção científica cult", "ficção científica inteligente",
+  "ficção histórica", "filme adolescente", "filme B", "filme cult", "filme de animais",
+  "filme de época", "filme de monstro", "filme de parceiros", "filme mudo", "filme-catástrofe",
+  "finais alternativos", "final com reviravolta", "final fora do padrão", "final marcante",
+  "final surpreendente", "flashback", "flashbacks", "focado em diálogos", "folk horror",
+  "fotografia", "found footage", "franquia", "graphic novel", "grindhouse", "horror cósmico",
+  "independente", "indústria musical", "kung fu", "língua estrangeira", "literatura", "livros",
+  "massinha", "metaficção", "metalinguagem", "muito diálogo", "multilíngue", "mundo do cinema",
+  "mundo do espetáculo", "música clássica", "musical", "narrado", "narrador não confiável",
+  "narrativa", "narrativa não linear", "neo-noir", "noir", "Nouvelle Vague", "paródia",
+  "personagens complexos", "poesia", "prequel", "preto e branco", "pulp", "quadrinhos",
+  "quebra da quarta parede", "realismo mágico", "refilmagem", "retrato do cotidiano", "road movie",
+  "romance leve", "sátira", "sem diálogos", "sem enredo", "série", "slasher", "só diálogos",
+  "sotaque irlandês", "space opera", "stand-up", "stop motion", "superprodução", "surrealismo",
+  "teatro", "televisão", "tempo real", "terror psicológico", "thriller de espionagem",
+  "thriller erótico", "thriller noir", "thriller psicológico", "trama complicada", "trilha sonora",
+  "trilha sonora marcante", "trilogia", "várias histórias", "vários papéis", "vida de escritor",
+  "videogame",
+]
+
+[[groups]]
+id = "places"
+title = "Lugares e países"
+tags = [
+  "acampamento de verão", "aeroporto", "Afeganistão", "África", "África do Sul", "Alasca",
+  "Alcatraz", "Alemanha", "alemão", "América do Sul", "América Latina", "Antártida", "Argentina",
+  "Austrália", "australiano", "avião", "barco", "Berlim", "Boston", "Brasil", "britânico",
+  "Broadway", "Califórnia", "Canadá", "cassino", "castelo", "caverna", "cenário rural", "Chicago",
+  "Chile", "China", "cidade pequena", "clube de strip", "colégio", "coreano", "Coreia",
+  "Coreia do Sul", "Cuba", "debaixo d'água", "deserto", "Dinamarca", "Egito", "Escócia", "escola",
+  "escritório", "Espanha", "espanhol", "estrangeiro", "Europa", "faculdade", "fazenda",
+  "finlandês", "floresta", "Flórida", "França", "francês", "fraternidade universitária", "Grécia",
+  "gueto", "Havaí", "Hollywood", "Hong Kong", "hospital", "hospital psiquiátrico", "hotel",
+  "igreja", "ilha", "Índia", "Indonésia", "Inglaterra", "internato", "Irã", "Iraque", "Irlanda",
+  "Islândia", "Israel", "Itália", "italiano", "Japão", "japonês", "Las Vegas", "Londres",
+  "Los Angeles", "Luisiana", "mar", "metrô", "México", "Miami", "Minnesota", "montanha", "museu",
+  "museu de cera", "natureza selvagem", "navio", "neve", "Noruega", "norueguês", "Nova Jersey",
+  "Nova Orleans", "Nova York", "Nova Zelândia", "oceano", "Oriente Médio", "paisagens bonitas",
+  "Palestina", "Paris", "piscina", "Polônia", "praia", "Quênia", "restaurante", "rio",
+  "Rio de Janeiro", "Roma", "Romênia", "Rússia", "russo", "San Francisco", "selva", "soviético",
+  "Suécia", "sueco", "sul dos EUA", "Tailândia", "Texas", "Tóquio", "trem", "trens", "tribunal",
+  "União Soviética", "universidade", "Viena", "Vietnã", "vilarejo", "vulcão", "Wall Street",
+  "Washington, D.C.",
+]
+
+[[groups]]
+id = "eras"
+title = "Época e história"
+tags = [
+  "11 de setembro", "Alemanha nazista", "Alemanha Oriental", "anos 1920", "anos 1930", "anos 1940",
+  "anos 1950", "anos 1960", "anos 1970", "anos 1980", "anos 1990", "anos 80", "arqueologia",
+  "bomba atômica", "bomba nuclear", "carnaval", "chuva", "feriado", "Grande Depressão",
+  "guerra civil", "Guerra Civil Americana", "Guerra Civil Espanhola", "Guerra do Golfo",
+  "Guerra do Iraque", "Guerra do Vietnã", "Guerra Fria", "Halloween", "história dos EUA",
+  "Holocausto", "Império Romano", "inverno", "medieval", "Natal", "nazismo", "Primeira Guerra",
+  "Réveillon", "século XIX", "século XVI", "século XVII", "século XVIII", "Segunda Guerra",
+  "um dia", "uma noite", "verão",
+]
+
+[[groups]]
+id = "interests"
+title = "Esportes, música e bichos"
+tags = [
+  "animais", "armas", "artes marciais", "aviação", "balé", "banda", "basquete", "beisebol",
+  "boliche", "bomba", "bombas", "boxe", "cachorro", "cachorros", "cantoria", "caratê",
+  "carro clássico", "carros", "cavalo", "cavalos", "cerveja", "chocolate", "ciclismo", "circo",
+  "coelhos", "compras", "computadores", "coral", "culinária", "dança", "esportes", "futebol",
+  "futebol americano", "gato", "golfe", "golfinhos", "internet", "leões", "lobos", "luta livre",
+  "maçã", "macaco", "mercado de ações", "mineração", "moto", "música", "Olimpíadas", "parkour",
+  "pássaros", "patinação artística", "peixes", "piano", "pinguins", "pintura", "pôquer", "porcos",
+  "rádio", "ratos", "redes sociais", "rock and roll", "show", "skate", "surfe", "tênis", "tesouro",
+  "tiro com arco", "tubarão", "urso", "vela", "vinho", "xadrez",
+]
+
+[[groups]]
+id = "names"
+title = "Nomes e franquias"
+tags = [
+  "007", "Aardman", "Adolf Hitler", "Akira Kurosawa", "Alan Moore", "Alfred Hitchcock",
+  "Almodóvar", "Amy Smart", "Arnold Schwarzenegger", "Batman", "Beatles", "Buster Keaton",
+  "C.S. Lewis", "Carrie-Anne Moss", "Charles Dickens", "Chris Tucker", "CIA", "David Lynch",
+  "DC Comics", "Depp e Burton", "Disney", "Dr. Seuss", "Drácula", "DreamWorks", "Emma Watson",
+  "Ennio Morricone", "Facebook", "FBI", "Firefly", "Francis Ford Coppola", "Frankenstein",
+  "George Orwell", "Godzilla", "Hannibal Lecter", "Harry Potter", "Hayao Miyazaki", "Hitchcock",
+  "Homem de Ferro", "Indiana Jones", "Ingmar Bergman", "irmãos Coen", "Irmãos Marx", "James Bond",
+  "Jane Austen", "Jay e Silent Bob", "Jesus", "Jesus Cristo", "Jim Henson", "Júlio Verne",
+  "Ku Klux Klan", "Liv Tyler", "Lovecraft", "Marvel", "Monty Python", "MTV", "Muppets", "NASA",
+  "ONU", "Papai Noel", "Peter Pan", "Philip K. Dick", "Pixar", "Quentin Tarantino", "Rei Arthur",
+  "Richard Nixon", "Roald Dahl", "Robert Downey Jr.", "Robert Ludlum", "Robin Hood",
+  "Roman Polanski", "Shakespeare", "Sherlock Holmes", "Spock", "Stanley Kubrick", "Star Trek",
+  "Star Wars", "Steven Spielberg", "Studio Ghibli", "Terry Gilliam", "Tolkien", "Val Lewton",
+  "View Askew", "Zatoichi",
+]
