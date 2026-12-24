@@ -149,7 +149,7 @@ const real = (name: string, value: SQLOutputValue | undefined): number => {
 const domainError = (name: string): Error =>
   new RangeError(`${name}: math domain error`)
 
-const SQL_FUNCTIONS: ReadonlyArray<SqlFunction> = [
+export const SQL_FUNCTIONS: ReadonlyArray<SqlFunction> = [
   {
     name: 'ln',
     fn: (value) => {

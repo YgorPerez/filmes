@@ -3,7 +3,7 @@ import { mkdirSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Context, Effect, Layer } from 'effect'
-import { Environment } from './EngineError.ts'
+import { Environment, type SeedRankingWeights } from './EngineError.ts'
 
 // What outlives a restart of the app (#1800) and a deploy that leaves the engine as it was, in the cache database (`FILMES_CACHE`, beside the on-demand sources'
 // answers and the Notas previstas): not rebuilt, not swapped, not user data. Kept only when the engine
@@ -11,13 +11,16 @@ import { Environment } from './EngineError.ts'
 // dependencies, which the deploy's image sets), and under it, so a deploy never reads what other code computed; in a
 // checkout nothing is kept, and everything behaves as before.
 //
-// - The seed rankings of the Grade de sementes (`similarRanking`): a pure function of the Catálogo's file, the
-//   weights and the code, measured in about a minute on the VPS. Kept under a hash of the three; the warm-up drops
-//   the rest.
+// - The seed rankings of the Grade de sementes (`measureSeedRanking`): a pure function of the Catálogo's file, three
+//   tables of weights and the code it runs, measured in about a minute on the VPS. Kept under a hash of the three; the
+//   warm-up drops the rest. The code is its own (`FILMES_RANKING_CODE`), so most deploys that change the engine still
+//   find them.
 // - The reload mark: the derived database already holds users.sqlite up to change `n` (`changes.id`). Written after
 //   the reload's COMMIT and moved by each store transaction that committed both files, only from the value it had
 //   before that transaction, so a write that reached users.sqlite alone (a crash between the COMMITs, a write outside
-//   a transaction, another process) leaves it behind, and the next start reloads. It can lag, never lead.
+//   a transaction, another process) leaves it behind, and the next start reloads. It can lag, never lead. Its code is
+//   the whole engine's: a fix in what writes those rows, by the reload or by any request, repairs the old ones only
+//   if the next start reloads, and nearly every module can reach a write.
 //
 // A failure of this file never fails the app: a read gives nothing, a write is skipped, with a warning.
 
@@ -111,7 +114,7 @@ const openFile = (path: string): DatabaseSync => {
 
 const make = Effect.gen(function* () {
   const environment = yield* Environment
-  const { code } = environment
+  const { code, rankingCode, weights } = environment
   const { cache, database } = environment.paths
   if (code === undefined || cache === undefined || database === undefined)
     return keepsNothing
@@ -141,9 +144,16 @@ const make = Effect.gen(function* () {
         )
       }
     })
-  /** The Catálogo's file, the weights and the code, as the rankings' key. */
-  const catalog = () =>
-    sha(JSON.stringify([fileIdentity(database), environment.weights, code]))
+  /** The Catálogo's file, the weights and the code, as the rankings' key.
+   * The weights are the ones `measureSeedRanking` can read, by its type. */
+  const catalog = () => {
+    const read: SeedRankingWeights = {
+      catalog: weights.catalog,
+      similar: weights.similar,
+      model_tags: weights.model_tags,
+    }
+    return sha(JSON.stringify([fileIdentity(database), read, rankingCode]))
+  }
   return {
     ranking: (reference) =>
       withFile('ranking', undefined, (opened) => {

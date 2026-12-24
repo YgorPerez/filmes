@@ -487,6 +487,12 @@ const Weights = Schema.Struct({
 type Weights = typeof Weights.Type
 export { Weights }
 
+/** The weights the measuring of a seed ranking reads. */
+export type SeedRankingWeights = Pick<
+  Weights,
+  'catalog' | 'similar' | 'model_tags'
+>
+
 // Where the engine reads and writes, and its config, built once per process from the environment variables. The
 // variables keep the Portuguese names the Python engine gave them (`FILMES_*`), which the deploy and the machines
 // already set; the config is read from English TOML (ADR 0002) in the folder `FILMES_CONFIG` names.
@@ -531,6 +537,10 @@ export { Weights }
 //                          holds across a restart or a deploy
 //                          is kept under it (`restart-store.ts`, #1800);
 //                          unset, nothing is
+//     FILMES_RANKING_CODE  the same for the seed rankings alone, which few
+//                          changes of the engine touch
+//                          (`frontend/scripts/ranking-code.ts`, #3429);
+//                          unset, they are kept under FILMES_ENGINE_CODE
 //
 // The last ten came after the Python engine (which never committed), so they are named in English like the app's
 // `FILMES_DATABASE`. Environment only, never local.toml: only the VPS pushes (ADR 0005).
@@ -709,6 +719,9 @@ export interface EnvironmentShape {
    * another's, or undefined in a checkout (dev, tests), where nothing is
    * kept across a restart. */
   readonly code: string | undefined
+  /** `FILMES_RANKING_CODE`: what tells the code that measures the seed
+   * rankings from another's; `code` when unset. */
+  readonly rankingCode: string | undefined
   /** A path that must be set: `missing_config` names the variable and the
    * `local.toml` key that set it. */
   readonly path: (name: PathName) => Effect.Effect<string, EngineError>
@@ -865,6 +878,7 @@ const parseRuntimeOptions = Effect.fnUntraced(function* (get: Getter) {
     resultCacheBytes: Number(resultCache) * 1024 * 1024,
     fixedToday: pinned === undefined ? undefined : yield* checkToday(pinned),
     code: get('FILMES_ENGINE_CODE'),
+    rankingCode: get('FILMES_RANKING_CODE') ?? get('FILMES_ENGINE_CODE'),
   }
 })
 
