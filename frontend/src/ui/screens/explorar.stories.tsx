@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
+import { GridRate } from '../grid-rate'
 import { choosePosterSize } from '../poster-grid'
 import { STORY_SENDS } from '../card-marks.fixture'
 import { onScreen } from './screen.fixture'
@@ -75,6 +76,38 @@ export const Filtered: StoryObj<typeof GalleryScreen> = {
     await expect(
       canvasElement.querySelector('main :is(a, button)[class~="bg-brand"]'),
     ).toBeNull()
+  },
+}
+
+/** Dar notas on (#3174): the chip lit like a filter, over the same posters. */
+export const Rating: StoryObj<typeof GalleryScreen> = {
+  args: { search: { tipo: 'filme' } },
+  decorators: [
+    (Story) => (
+      <GridRate
+        value={{
+          on: true,
+          href: '/explorar?tipo=filme',
+          toggle: fn(),
+          draft: {},
+          written: {},
+          choose: fn(),
+          foot: null,
+        }}
+      >
+        <Story />
+      </GridRate>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('link', { name: 'Dar notas' }),
+    ).toHaveAttribute('aria-current', 'true')
+    await expect(canvas.getByRole('link', { name: /^Filmes/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('avaliar=1'),
+    )
   },
 }
 

@@ -12,12 +12,7 @@ import {
 } from './vote-sides'
 import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query'
 import { cursorListQuery } from './social-queries'
-import {
-  parseDraft,
-  undoLast,
-  withRating,
-  withoutRating,
-} from './import-status'
+import { parseDraft, undoLast, withRating, withoutRating } from './rating-draft'
 import {
   mergeRequestDraft,
   parseRequestDraft,

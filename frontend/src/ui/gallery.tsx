@@ -40,7 +40,6 @@ import {
   galleryHref,
   withListState,
   GALLERY_AGE_RATINGS,
-  rateModeHref,
   searchOnly,
   LIST_GROUPS,
   type ListState,
@@ -65,7 +64,6 @@ import {
   useContext,
   lazy,
   Suspense,
-  type MouseEvent,
   useRef,
   type ComponentProps,
   type ReactNode,
@@ -75,6 +73,7 @@ import {
 } from 'react'
 import type { GalleryView, GalleryFilm } from '#/platform/people'
 import { cx } from './ds/cx'
+import { GridRate, useRateTap } from './grid-rate'
 import { Icon } from './ds/icons'
 import { Menu, MenuLink } from './ds/popover'
 import { ListFilterControls, useLearned, TriToggle } from './list-filters'
@@ -82,6 +81,7 @@ import { ServiceLogo } from './explore-tabs'
 import {
   DisplayButton,
   ExploreHeader,
+  GridRateLink,
   RateLink,
   FiltersButton,
   HighlightChips,
@@ -782,21 +782,24 @@ function GalleryPosterLink({
   film,
   n,
 }: Omit<GalleryPosterProps, 'anchor'>) {
-  const onOpen = useFilmLinkClick(film.id)
+  const { openFilm } = useContext(PosterActions)!
+  const { mark, open, link } = useRateTap(film, () => openFilm(film.id))
+  const card = mark === undefined ? film : { ...film, seen: mark }
   const sizes = usePosterImage()
   return (
     <AppLink
       href={pathOf(film)}
-      onClick={onOpen}
+      {...link}
       data-card-title={film.title}
-      aria-label={[cardLabel(film), originalTitle, date]
+      aria-label={[cardLabel(card), originalTitle, date]
         .filter(Boolean)
         .join(', ')}
       className={CARD_LINK}
     >
       <FinderCard
         menu
-        film={film}
+        film={card}
+        open={open}
         priority={n === 1}
         sizes={sizes}
         release={date ? { date, originalTitle } : undefined}
@@ -1343,7 +1346,7 @@ type CatalogFiltersProps = {
     keep: Record<string, string>
     hrefOf: HrefOf
     lead: LeadShelf
-    /** Explorar's address of the query: the way back (#1803). */
+    /** Explorar's address of the query, with Dar notas off (#1803). */
     explore: string
   }
   gallery: GalleryView
@@ -1390,11 +1393,7 @@ export function CatalogFilters({
               </>
             }
             rate={
-              rating ? (
-                <RateLink href={rating.explore} rating />
-              ) : (
-                !visitor && <RateLink href={rateModeHref(search)} />
-              )
+              rating ? <RateLink href={rating.explore} on /> : <GridRateLink />
             }
             row={catalogRow({
               search,
@@ -1466,7 +1465,8 @@ export function GalleryFilters({
       on={filtersOn}
       others={(applied) => otherChips(applied, options.topRated.size, true)}
       more={moreOn}
-      // Dar notas lists what she has not seen, whatever she clears.
+      // Rating for another Pessoa lists what she has not seen, whatever
+      // the Dono clears.
       clear={(draft) => ({
         ...unfiltered(draft),
         ...(rating && draft.visto && { visto: draft.visto }),
@@ -1640,26 +1640,7 @@ const GalleryFilmSheet = lazy(async () => ({
   default: (await import('./film-sheet')).GalleryFilmSheet,
 }))
 
-/** The `onClick` of a link to a film's page (#990): where a sheet is set
- * up, a plain click opens it in place of the page; a click that asks for
- * a new tab or window (a modifier key, the middle button) is the link's. */
-function useFilmLinkClick(id: string) {
-  const { openFilm } = useContext(PosterActions)!
-  return (event: MouseEvent<HTMLAnchorElement>) => {
-    if (
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return
-    event.preventDefault()
-    openFilm(id)
-  }
-}
-
-/** The film sheet for the links under it (`useFilmLinkClick`), of the
+/** The film sheet for the posters under it (#990), of the
  * `kind` the screen lists, or of each title's own when the screen mixes
  * them (#2713). */
 export function FilmSheetHost({
@@ -1696,6 +1677,7 @@ export function FilmSheetHost({
       <Page>
         {children}
         <Foot reply={actions.nominations.reply} />
+        {useContext(GridRate)?.foot}
       </Page>
       {film !== null && (
         <Suspense fallback={null}>

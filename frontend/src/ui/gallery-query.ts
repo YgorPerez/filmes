@@ -7,6 +7,7 @@ import { newList } from '@filmes/finder/edits'
 import { NEW_LIST } from '@filmes/finder/list-card'
 import { starsLabel } from '@filmes/finder/stars'
 import type { CardSends, MarkedFilm } from './card-marks'
+import type { SeenMark } from '@filmes/finder/title-card'
 import { FILM_REFUSALS } from './film-refusals'
 import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
@@ -812,6 +813,22 @@ export async function stampPoster(client: QueryClient, id: string) {
   client.setQueriesData<GalleryPages>(
     { queryKey: ['galeria'], predicate: isGallery },
     (data) => (data === undefined ? data : stamped(data, id, mark)),
+  )
+}
+
+/** After Pronto over Explorar's grid (#3174): the posters say what it wrote,
+ * and no page is read again. */
+export function stampSeen(
+  client: QueryClient,
+  marks: Readonly<Record<string, SeenMark>>,
+) {
+  client.setQueriesData<GalleryPages>(
+    { queryKey: ['galeria'], predicate: isGallery },
+    (data) =>
+      Object.entries(marks).reduce(
+        (now, [id, seen]) => now && stamped(now, id, { seen }),
+        data,
+      ),
   )
 }
 

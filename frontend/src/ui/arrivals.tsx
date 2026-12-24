@@ -1,7 +1,6 @@
 import { AppLink } from './ds/button'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { ARRIVALS_HREF, filmPath } from '#/content/paths'
-import { rateModeHref } from '#/content/gallery-search'
 import { WATCH } from '@filmes/finder/watch-offers'
 import { ServiceLogo } from './explore-tabs'
 import { GalleryFilters, GalleryTitleSearch, useTitleSearch } from './gallery'
@@ -11,7 +10,7 @@ import {
   HighlightChips,
   KindChips,
   OwnOrder,
-  RateLink,
+  GridRateLink,
 } from './explore-header'
 import type { GallerySearch } from '#/content/gallery-search'
 import type {
@@ -23,6 +22,10 @@ import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
+import { SeenSeal } from './ds/finder-card'
+import { cx } from './ds/cx'
+import { seenStamp } from '@filmes/finder/title-card'
+import { useRateTap } from './grid-rate'
 import { type MorePages, LoadMoreFoot, PagedList } from './feed'
 
 const ARRIVALS = {
@@ -134,7 +137,7 @@ export function ArrivalsScreen({
                 />
               </>
             }
-            rate={<RateLink href={rateModeHref({})} />}
+            rate={<GridRateLink />}
             row={{
               kinds: <KindChips none />,
               highlights: <HighlightChips current="chegou" arrivals />,
@@ -213,6 +216,17 @@ type RowProps = {
 /** One arrival, under its day when it is the day's first. */
 function Row({ item, newDay, named }: RowProps) {
   const href = filmPath(item.film)
+  const {
+    mark,
+    written = null,
+    open,
+    link,
+  } = useRateTap({
+    id: item.film,
+    title: item.title,
+    year: item.year,
+  })
+  const said = mark ?? written
   const { name, logo } = item.service
   return (
     <>
@@ -227,22 +241,35 @@ function Row({ item, newDay, named }: RowProps) {
           href={href}
           tabIndex={-1}
           aria-hidden="true"
-          className="block w-16 shrink-0 self-start"
+          className="relative block w-16 shrink-0 self-start"
+          onClick={link.onClick}
         >
           <Poster
             src={item.poster}
             title={item.title}
             sizes="64px"
-            className="rounded-sm"
+            className={cx(
+              'rounded-sm',
+              open && 'outline-2 outline-offset-2 outline-brand-ink',
+            )}
           />
+          {said !== null && (
+            <span className="@container absolute inset-x-1 bottom-1">
+              <SeenSeal mark={said} />
+            </span>
+          )}
         </AppLink>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="text-title-s text-balance font-stretch-semi-condensed">
             <AppLink
               href={href}
+              {...link}
               className="text-fg underline-offset-3 hover:underline"
             >
               {item.title}
+              {said !== null && (
+                <span className="sr-only">{`, ${seenStamp(said)}`}</span>
+              )}
             </AppLink>
             {item.year !== null && (
               <span className="text-fg-2 tabular-nums"> ({item.year})</span>

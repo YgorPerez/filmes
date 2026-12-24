@@ -1,8 +1,10 @@
 import {
   Fragment,
+  use,
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -24,18 +26,20 @@ import { GALLERY_PATH, galleryHref } from '#/content/gallery-search'
 import { ARRIVALS_HREF, releasesHref } from '#/content/paths'
 import { AppLink, Button } from './ds/button'
 import { cx } from './ds/cx'
+import { GridRate, plainClick, useRateKept } from './grid-rate'
 import { buttonClass, MENU_LABEL, MENU_ROW } from './ds/button-class'
 import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { Icon, InlineIcon } from './ds/icons'
 import { Popover } from './ds/popover'
 import { Segmented } from './ds/segmented'
+import { useVisitorSignIn } from './visitor-sign-in'
 import { choosePosterSize, usePosterRoom, usePosterSize } from './poster-grid'
 
 // Explorar's header (#2715, spec #2709 D5 and D6): at most two rows over
 // the results. The first is the search, the Filtros button with how many
 // filters are on, and Ordenar (#2942: the order and the size of the posters,
-// in view whatever the chips do); the second is Dar notas, or the way back
-// from it (#2970), and one row of chips, in the order every client draws it
+// in view whatever the chips do); the second is Dar notas (#2970), lit while
+// it is on (#3174), and one row of chips, in the order every client draws it
 // (`EXPLORE_ROW`):
 // the kind, the Destaques (Lançamentos, Chegou with a Casa that has
 // Serviços, then the shelves), the quick filters and the chips of
@@ -54,6 +58,7 @@ export function ExploreHeader({
   rate?: ReactNode
   row: Partial<Record<ExploreRowPart, ReactNode>>
 }) {
+  const tabs = useVisitorSignIn() === null
   return (
     <>
       <h1 className="sr-only">{EXPLORE_WORDS.title}</h1>
@@ -62,8 +67,14 @@ export function ExploreHeader({
         {search}
       </div>
       {/* The chips stick to the top, on the canvas, so the posters pass
-          under them. */}
-      <div className="sticky top-0 z-[5] -mx-gutter border-b border-line bg-canvas px-gutter">
+          under them; from 900px, under the bar of the tabs, which a visitor
+          has not, so Dar notas is there wherever she is in the list. */}
+      <div
+        className={cx(
+          'sticky top-0 z-[5] -mx-gutter border-b border-line bg-canvas px-gutter',
+          tabs && 'min-[900px]:top-16',
+        )}
+      >
         <ChipRow lead={rate}>
           {EXPLORE_ROW.map((part) => (
             <Fragment key={part}>{row[part]}</Fragment>
@@ -177,17 +188,25 @@ const GROUP = 'flex gap-2 min-[560px]:contents'
 
 /** A chip that leads somewhere: on, on the velvet's tint with a check. One
  * of the cycle has a `state`, which it says after its name; excluded, it is
- * the taken seat, struck through (`TriChip`). */
-export function ChipLink({
+ * the taken seat, struck through (`TriChip`). It keeps Dar notas on. */
+export function ChipLink(props: ComponentProps<typeof Chip>) {
+  const kept = useRateKept()
+  return <Chip {...props} href={kept(props.href)} />
+}
+
+function Chip({
   href,
   on,
   state,
   current = 'page',
+  icon,
   go,
   children,
 }: {
   href: string
   on: boolean
+  /** Before its words while it is off. */
+  icon?: ReactNode
   /** How it says it is on. The row opens at a `page` (a kind, a Destaque),
    * never at a filter (`true`), which would hide the kinds. */
   current?: 'page' | 'true'
@@ -205,7 +224,7 @@ export function ChipLink({
       onClick={
         go &&
         ((event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey) return
+          if (!plainClick(event)) return
           event.preventDefault()
           go()
         })
@@ -219,7 +238,7 @@ export function ChipLink({
         className: 'relative shrink-0',
       })}
     >
-      {on && <Icon name="check" size={16} />}
+      {on ? <Icon name="check" size={16} /> : icon}
       {excluded && <Icon name="exclude" size={16} />}
       <span className={cx(excluded && 'line-through decoration-2')}>
         {children}
@@ -280,8 +299,7 @@ export function HighlightChips({
   current?: ExploreHighlight
   /** One of her Casas has Serviços (#1419). */
   arrivals: boolean
-  /** Lançamentos and Chegou: none in Dar notas, which rates the
-   * Catálogo. */
+  /** Lançamentos and Chegou: none while she rates for another Pessoa. */
   lists?: boolean
   children?: ReactNode
 }) {
@@ -432,6 +450,7 @@ function Orders<S>({
   go,
   close,
 }: OrdersProps<S> & { close: () => void }) {
+  const kept = useRateKept()
   return (
     <nav aria-label={EXPLORE_WORDS.sort} className="flex flex-col">
       <p aria-hidden="true" className={MENU_LABEL}>
@@ -440,7 +459,7 @@ function Orders<S>({
       {choices.map((choice) => (
         <AppLink
           key={choice.key}
-          href={hrefOf(choice.next)}
+          href={kept(hrefOf(choice.next))}
           aria-current={choice.on ? 'true' : undefined}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey) return
@@ -480,33 +499,33 @@ function PosterSizes() {
 }
 
 /** Dar notas, first in the chip row (#2970): the star in the velvet of her
- * own Notas; while she rates, the way back. */
-const rateLook = (rating: boolean) => ({
-  className: buttonClass({ size: 'seat', className: 'whitespace-nowrap' }),
-  children: rating ? (
-    EXPLORE_WORDS.backToExplore
-  ) : (
-    <>
-      <Icon name="star" size={18} className="text-brand-ink" />
-      {EXPLORE_WORDS.rate}
-    </>
-  ),
-})
+ * own Notas, and the look of a filter while it is on (#3174). */
+const STAR = <Icon name="star" size={18} className="text-brand-ink" />
 
-/** Explorar and Dar notas (#1803), a link from each to the other with the
- * same search, filters and order; `rating`, while in Dar notas. */
+/** Dar notas as a link to its other state. */
 export function RateLink({
   href,
-  rating = false,
+  on = false,
+  go,
 }: {
   href: string
-  rating?: boolean
+  on?: boolean
+  go?: () => void
 }) {
-  return <AppLink href={href} {...rateLook(rating)} />
+  return (
+    <Chip href={href} on={on} current="true" icon={STAR} go={go}>
+      {EXPLORE_WORDS.rate}
+    </Chip>
+  )
 }
 
-/** The same button where Dar notas is no page of its own but a state of the
- * grid: the Casa's Explorar, for the one who chooses (`name`). */
+/** Dar notas over the list on the screen (#3174); none for a visitor. */
+export function GridRateLink() {
+  const rate = use(GridRate)
+  return rate && <RateLink href={rate.href} on={rate.on} go={rate.toggle} />
+}
+
+/** The same chip in the Casa's Explorar, for the one who chooses (`name`). */
 export function RateToggle({
   name,
   rating,
@@ -516,13 +535,18 @@ export function RateToggle({
   rating: boolean
   onToggle: () => void
 }) {
-  const words = rating ? EXPLORE_WORDS.backToExplore : EXPLORE_WORDS.rate
   return (
     <Button
       type="button"
-      aria-label={`${words} · ${name}`}
+      size="seat"
+      selected={rating}
+      aria-label={`${EXPLORE_WORDS.rate} · ${name}`}
+      aria-pressed={rating}
       onClick={onToggle}
-      {...rateLook(rating)}
-    />
+      className="whitespace-nowrap"
+    >
+      {rating ? <Icon name="check" size={16} /> : STAR}
+      {EXPLORE_WORDS.rate}
+    </Button>
   )
 }
