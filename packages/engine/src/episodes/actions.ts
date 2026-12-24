@@ -12,6 +12,7 @@ import {
 } from '../sources/Source.ts'
 import {
   type WatchedEpisode,
+  episodeLines,
   syncEpisodes,
   readHistory,
   writeHistory,
@@ -37,7 +38,8 @@ import {
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { displayTitleSql, displayTitlesOf } from '../catalog/title.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 
 // The Envio ao Trakt of episodes (#533): after a marking's commit, the episodes it added go to the history of the
 // Pessoa's Trakt, and the episode ratings it gave or changed to its ratings, when she connected and consented. The
@@ -175,30 +177,67 @@ export const episodeCatalog = Effect.fnUntraced(function* (
 export const orderedEpisodes = (db: Connection, show: string) =>
   Effect.map(episodeCatalog(db, [show]), (read) => read(show))
 
-const progressIn = Effect.fnUntraced(function* (db: Connection, slug: string) {
-  const rows = yield* db.all(
-    `SELECT v.serie_id, ${displayTitleSql('f')} AS titulo, json_group_array(v.episodio_id) AS vistos, max(v.data) AS data
-     FROM episodios_vistos v JOIN filmes f ON f.id = v.serie_id
-     WHERE v.pessoa = ? GROUP BY v.serie_id ORDER BY data DESC, v.serie_id`,
+/** The release (#3377) her Progresso of a show is in: the one of her latest episode, and of those of the same day the one
+ * she has more of. */
+const releaseWatched = (marks: readonly Row[]) => {
+  const rank = (rows: readonly Row[]) =>
+    `${rows.map((row) => text(row, 'data')).reduce((a, b) => (a > b ? a : b))} ${String(rows.length).padStart(6, '0')}`
+  return [...Map.groupBy(marks, (row) => text(row, 'lancamento'))].reduce(
+    (a, b) => (rank(b[1]) > rank(a[1]) ? b : a),
+  )[0]
+}
+
+/** Her Progresso in each show, once for a work the IMDb lists twice, in the release she watches; `within` asks for it in
+ * that release instead. An episode of one release counts in the other when their match is certain. */
+const progressIn = Effect.fnUntraced(function* (
+  db: Connection,
+  slug: string,
+  within?: string,
+) {
+  const { episodeIds, shown, shownEpisode } = db.releases()
+  const marks = yield* db.all(
+    `SELECT v.serie_id, COALESCE(e.serie_id, v.serie_id) AS lancamento, v.episodio_id, v.data
+     FROM episodios_vistos v LEFT JOIN episodios e ON e.id = v.episodio_id
+     WHERE v.pessoa = ?`,
     slug,
+  )
+  const watched = [...Map.groupBy(marks, (row) => text(row, 'serie_id'))].map(
+    ([work, rows]) => ({
+      show:
+        within !== undefined && shown(within) === work
+          ? within
+          : releaseWatched(rows),
+      seen: new Set(
+        rows.flatMap((row) => episodeIds(text(row, 'episodio_id'))),
+      ),
+      count: new Set(rows.map((row) => shownEpisode(text(row, 'episodio_id'))))
+        .size,
+      date: rows
+        .map((row) => text(row, 'data'))
+        .reduce((a, b) => (a > b ? a : b)),
+    }),
+  )
+  const titles = yield* displayTitlesOf(
+    db,
+    watched.map((w) => w.show),
   )
   const catalog = yield* episodeCatalog(
     db,
-    rows.map((r) => text(r, 'serie_id')),
+    watched.map((w) => w.show),
   )
   const shows: ShowProgress[] = []
   const finished: FinishedShow[] = []
-  for (const row of rows) {
-    const show = text(row, 'serie_id')
-    const seen = new Set(JSON.parse(text(row, 'vistos')) as string[])
+  for (const { show, seen, count, date } of watched.toSorted(
+    (a, b) => b.date.localeCompare(a.date) || a.show.localeCompare(b.show),
+  )) {
     const episodes = catalog(show)
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
     if (at < 0) continue
     const last = episodes[at],
       next = episodes[at + 1]
-    const title = text(row, 'titulo'),
-      date = text(row, 'data')
-    const base = { show, title, last, watched: seen.size, date }
+    const title = titles.get(show)
+    if (title === undefined) continue
+    const base = { show, title, last, watched: count, date }
     if (next) shows.push({ ...base, next })
     else finished.push(base)
   }
@@ -441,26 +480,28 @@ function replayMark(episodes: readonly EpisodeJson[], prior: string[]) {
 }
 
 function addMarks(
+  releases: OtherReleases,
   lines: WatchedEpisode[],
   episodes: readonly EpisodeJson[],
   rating: number | null,
   entry: Omit<WatchedEpisode, 'episode' | 'episodeLabel' | 'rating'>,
 ) {
+  const held = episodeLines(releases, lines)
   const marked: EpisodeJson[] = []
   const already: EpisodeJson[] = []
   const history: WatchedEpisode[] = []
   const ratings: WatchedEpisode[] = []
   for (const e of episodes) {
-    const at = lines.findIndex((h) => h.episode === e.episode)
+    const at = held.at(e.episode)
     let line: WatchedEpisode
-    if (at === -1) {
+    if (at === undefined) {
       line = {
         ...entry,
         rating,
         episode: e.episode,
         episodeLabel: episodeLabel(e),
       }
-      lines.push(line)
+      held.add(line)
       marked.push(e)
       history.push(line)
     } else {
@@ -510,7 +551,7 @@ const writeMarking = (input: MarkEpisodesInput) =>
       const prior = receipt?.prior
       const { marked, already, history, ratings } = prior
         ? replayMark(episodes, prior)
-        : addMarks(lines, episodes, rating, {
+        : addMarks(db.releases(), lines, episodes, rating, {
             date,
             undated,
             source,
@@ -525,7 +566,7 @@ const writeMarking = (input: MarkEpisodesInput) =>
         yield* writeHistory(person.slug, lines)
         yield* syncEpisodes(db, person.slug)
       }
-      const { shows } = yield* progressIn(db, person.slug)
+      const { shows } = yield* progressIn(db, person.slug, show)
       const progress = shows.find((s) => s.show === show) ?? null
       const result = { person: person.slug, show, marked, already, progress }
       return { result, person, due: { history, ratings } }
@@ -617,17 +658,25 @@ const unmarkIn = (
       const allowed = new Set(
         by.receipt ? (book.entries[by.receipt] ?? []) : episodes,
       )
-      const gone = new Set(episodes.filter((id) => allowed.has(id)))
-      if (
-        personal &&
-        !history.some((h) => gone.has(h.episode) && editableEpisode(h.source))
+      const undone = episodes.filter((id) => allowed.has(id))
+      // The line may be under another release's id (#3377), but not the one a receipt marked.
+      const { episodeIds } = db.releases()
+      const ids = new Set(by.receipt ? undone : undone.flatMap(episodeIds))
+      const lines = history.filter(
+        (h) => ids.has(h.episode) && (!personal || editableEpisode(h.source)),
       )
+      if (personal && lines.length === 0)
         return yield* invalidUsage(
           'Não é possível desmarcar este episódio aqui.',
         )
-      const removed = history
-        .filter((h) => gone.has(h.episode))
-        .map((h) => h.episode)
+      const gone = new Set(lines.map((h) => h.episode))
+      const removed = [
+        ...new Set(
+          lines.flatMap((h) =>
+            episodeIds(h.episode).filter((id) => undone.includes(id)),
+          ),
+        ),
+      ]
       if (removed.length > 0) {
         if (revokeAdditions(book.entries, gone)) yield* book.save()
         yield* writeHistory(

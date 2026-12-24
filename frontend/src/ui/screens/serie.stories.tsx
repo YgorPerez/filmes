@@ -111,6 +111,29 @@ export const Carregando: StoryObj<typeof FilmScreen> = {
   },
 }
 
+/** The IMDb lists the series twice (#3377): Sobre links to its other release. */
+export const OutroLancamento: StoryObj<typeof FilmScreen> = {
+  args: {
+    page: playable({
+      ...SHOW_PAGE,
+      otherRelease: {
+        id: 'tt9000791',
+        title: SHOW_PAGE.title,
+        year: 2024,
+        shown: false,
+      },
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Sobre' }))
+    await expect(
+      canvas.getByRole('link', {
+        name: `Outro lançamento: ${SHOW_PAGE.title} (2024)`,
+      }),
+    ).toHaveAttribute('href', '/serie/tt9000791')
+  },
+}
+
 /** A series' Parecidos, beside its Episódios. */
 export const Parecidos: StoryObj<typeof FilmScreen> = {
   decorators: [withSimilar(SHOW_PAGE)],

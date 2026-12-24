@@ -45,6 +45,7 @@ import {
   Sqlite,
   type Row,
 } from '../sqlite/Sqlite.ts'
+import { isShownSql } from '../catalog/shown-entry.ts'
 import type { Candidate } from './candidates.ts'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -1234,8 +1235,8 @@ export interface PopularTagsRequest {
 export const POPULAR_TAGS_LIMIT = 8
 const POPULAR_TAGS_MAX = 50
 
-const CANDIDATE =
-  'JOIN filmes f ON f.id = p.filme_id AND f.votos >= ? AND (f.nota_imdb IS NULL OR f.nota_imdb >= ?)'
+const CANDIDATE = `JOIN filmes f ON f.id = p.filme_id AND f.votos >= ?
+  AND (f.nota_imdb IS NULL OR f.nota_imdb >= ?) AND ${isShownSql('f.id')}`
 
 const PopularTagsToml = Schema.Struct({
   lists: Schema.Array(Schema.String),

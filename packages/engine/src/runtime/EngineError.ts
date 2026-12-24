@@ -593,6 +593,7 @@ export type ConfigName =
   | 'content_notes'
   | 'popular_tags'
   | 'official_languages'
+  | 'other_releases'
   | 'saga_labels'
 
 const LocalToml = Schema.Struct({
