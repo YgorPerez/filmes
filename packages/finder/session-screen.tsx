@@ -672,7 +672,8 @@ function Starter({
               hasTVPreferredFocus={index === 0}
               accessibilityLabel={sharedVoting.start(member.name)}
               onPress={() => start(member.person)}
-              className="min-w-[40%] flex-1 gap-2 py-4"
+              // Not in %, which the TV took of the stage, wider than this.
+              className="min-w-36 flex-1 gap-2 py-4"
             >
               <PersonMark person={member} size="tile" />
               <Words className="text-center">{member.name}</Words>
