@@ -285,6 +285,20 @@ class EarlyUpgradeTest {
         assertEquals(hd.url, viewing.player().url)
     }
 
+    /** #3359: the server numbers the files by the choice too, and a tap that looks for nothing moves none. */
+    @Test fun aMarkedQualityThatPlaysAlreadyKeepsTheNumbers() {
+        val viewing = playing(fourK.copy(n = 1), fullHd.copy(n = 2))
+        viewing.quality("Até 4K")
+        assertEquals(1, viewing.asked.size)
+        viewing.tap { it.contentDescription == "Opções" }
+        viewing.tap { it.tag == "menu:Fonte" }
+        viewing.tap { it is Button && it.text.startsWith("Fonte 2") }
+        assertEquals(2, viewing.asked.size)
+        val (first, then) = viewing.asked
+        assertFalse(then.getBoolean("pickedQuality"))
+        assertEquals(first.getString("play"), then.getString("play"))
+    }
+
     @Test fun oneThatDoesNotOpenGivesTheVideoBack() {
         val viewing = playing(fullHd, fourK, File(3, 2160))
         viewing.watch(4)

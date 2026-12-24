@@ -54,6 +54,8 @@ class SourceWarmupTest {
         run()
         val body = asked.single()
         assertTrue(body.getBoolean("list"))
+        // The server would read a phone that does not say as an old app, and rank the highest first (#3359).
+        assertFalse(body.getBoolean("pickedQuality"))
         assertEquals("de", body.getString("requestedAudio"))
         assertEquals(listOf('b', 'c', 'd'), created())
         // The start of the two best is read already.

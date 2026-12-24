@@ -80,7 +80,7 @@ internal class SourceWarmup(
                 .put("attendees", viewing.getJSONArray("attendees")).put("from", 0)
         return language.write(body, asking = true).put("chooser", chooser).put("list", true)
             .put("sources", true).put("torrents", true).put("check", true).put("failedFiles", JSONArray())
-            .put("maxResolution", store.quality().maxResolution).put("capabilities", mediaCapabilities())
+            .put("maxResolution", store.quality().maxResolution).put("pickedQuality", false).put("capabilities", mediaCapabilities())
             .put("context", context())
     }
 
