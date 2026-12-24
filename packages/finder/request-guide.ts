@@ -1,11 +1,13 @@
 import {
   ANIME_KINDS,
   ASK_FILM,
-  ASK_GROUPS,
   ASK_KINDS,
+  ASK_LINES,
+  ASK_ROWS,
   kindFields,
   kindOfFields,
-  type AskGroup,
+  type AskLine,
+  type AskRow,
   type AskedKind,
 } from './ask-words.ts'
 import type { Option } from './discovery'
@@ -66,7 +68,7 @@ export function requestGroups(
     group('tipo', 'Tipo', [...ASK_KINDS]),
     group('anime', ASK_FILM.animeKind, [...ANIME_KINDS]),
     group('climas', 'Clima', choices(moods), { multiple: true }),
-    group('parecido', 'Filmes parecidos', [], {
+    group('parecido', ASK_FILM.lines.parecido, [], {
       multiple: true,
       lookup: 'parecido',
     }),
@@ -78,7 +80,7 @@ export function requestGroups(
     toggle('sem-violencia', 'Nada violento'),
     group('gatilhos', 'Gatilhos separados por vírgula', [], { input: true }),
     group('sem-ja-visto-campo', 'Já visto', [
-      { value: 'sim', label: 'Aceitar filmes já vistos' },
+      { value: 'sim', label: 'Aceitar títulos já vistos' },
     ]),
     toggle('so-das-listas', 'Só das Listas'),
     group('serie', 'Série na ordem', [
@@ -216,9 +218,9 @@ export function guideFields(picks: Picks) {
   return fields
 }
 
-/** The group of Mais ajustes each field is in (#2956), as the site's; the
- * Painel's rulers are the ones `painel-` opens. */
-const PLACES: Readonly<Record<AskGroup, readonly string[]>> = {
+/** The line or the row each field is in (#2956, #3191), as the site's; the
+ * Painel's rulers, the ones `painel-` opens, are in the Ajuste fino. */
+const PLACES = {
   parecido: ['parecido', SESSION_PARAMS.people.include],
   onde: ['servico', 'oferta', SESSION_PARAMS.services.include],
   limites: [
@@ -234,22 +236,23 @@ const PLACES: Readonly<Record<AskGroup, readonly string[]>> = {
     'so-das-listas',
     SESSION_PARAMS.moods.include,
   ],
-  genero: [
-    SESSION_PARAMS.genres.include,
+  genero: [SESSION_PARAMS.genres.include],
+  origem: [
     SESSION_PARAMS.decades.include,
     'desde',
     'ate',
-  ],
-  origem: [
     ...ORIGIN_GROUPS.map((name) => SESSION_PARAMS[name].include),
     'idioma',
     'maior-nota',
     'classificacao',
   ],
   tags: ['tags', SESSION_PARAMS.tags.include],
-  painel: [],
-  grupo: ['quantos', 'regra', 'serie'],
-}
+  ajuste: ['quantos', 'regra', 'serie'],
+} as const satisfies Partial<Record<AskLine | AskRow, readonly string[]>>
+
+type AskGroup = keyof typeof PLACES
+
+const isGroup = (key: AskLine | AskRow): key is AskGroup => key in PLACES
 
 export type AskFields = {
   key: AskGroup
@@ -257,8 +260,9 @@ export type AskFields = {
   fields: RequestGroup[]
 }
 
-/** Mais ajustes (#2956): the fields Pedir filme does not ask on its screen,
- * in the groups of the site. An open Sessão keeps its Regra, so Editar o
+/** Mais ajustes (#2956): the fields O que assistir? does not ask on its
+ * screen, in the order of the site: until #3192 brings the lines and the rows
+ * to the app, one sheet has them. An open Sessão keeps its Regra, so Editar o
  * pedido (`editing`) leaves it out. */
 export function askGroups(
   guide: RequestGuide,
@@ -278,10 +282,11 @@ export function askGroups(
   const held = (keys: readonly string[]) =>
     keys.flatMap((key) => all.get(key) ?? [])
   const rulers = [...all.keys()].filter((key) => key.startsWith('painel-'))
-  return ASK_GROUPS.map((key) => ({
+  const titles = { ...ASK_FILM.lines, ...ASK_FILM.rows }
+  return [...ASK_LINES, ...ASK_ROWS].filter(isGroup).map((key) => ({
     key,
-    title: ASK_FILM.groups[key],
-    fields: held(key === 'painel' ? rulers : PLACES[key]),
+    title: titles[key],
+    fields: held(key === 'ajuste' ? [...rulers, ...PLACES[key]] : PLACES[key]),
   }))
 }
 

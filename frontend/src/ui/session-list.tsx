@@ -1,3 +1,4 @@
+import { ASK_FILM } from '@filmes/finder/ask-words'
 import {
   SESSION_LIST,
   toTell,
@@ -24,14 +25,14 @@ import { NewSessionLink, SessionFrame } from './session-frame'
 
 /** The site's own words of the list. */
 const LIST = {
-  create: 'Pedir filme',
+  create: ASK_FILM.title,
   /** Her Sessions' Estatísticas (#623). */
   stats: 'Estatísticas',
   /** After Excluir (#936). */
   deleted: 'Sessão excluída.',
   emptyLead:
-    'Uma Sessão é uma noite de filme: você diz quem vai assistir, e a prateleira traz os filmes com o porquê de cada um.',
-  allToldLead: 'Depois de ver um filme, conte aqui como foi.',
+    'Uma Sessão é uma noite de filme, série ou anime: você diz quem vai assistir, e a prateleira traz os títulos com o porquê de cada um.',
+  allToldLead: 'Depois de assistir, conte aqui como foi.',
 }
 
 /** The posters a row leads with, one size whatever their number. */

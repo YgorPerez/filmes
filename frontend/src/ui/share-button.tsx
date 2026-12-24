@@ -44,7 +44,7 @@ type ShareButtonProps = {
   url: string
   /** The share sheet's title. */
   title: string
-  /** The message before the link: "Vem escolher o filme de hoje:". */
+  /** The message before the link: "Vem escolher o que vamos ver hoje:". */
   text: string
   /** Drawn before the word, as a menu row does. */
   icon?: ReactNode

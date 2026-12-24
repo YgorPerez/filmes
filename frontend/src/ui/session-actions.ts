@@ -5,6 +5,7 @@ import {
   type ButtonSize,
   type ButtonVariant,
 } from './ds/button-class'
+import { ASK_FILM } from '@filmes/finder/ask-words'
 import { relativeDay } from '@filmes/finder/relative-day'
 import { cx } from './ds/cx'
 import type { ImportSource } from '#/content/gallery-search'
@@ -221,7 +222,7 @@ const together = (names: readonly string[]) =>
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 export const HOME = {
-  request: 'Pedir filme',
+  request: ASK_FILM.title,
   ask: 'O que vai ser hoje?',
   guide: {
     title: 'Para começar',
@@ -258,7 +259,7 @@ export const HOME = {
       connector: {
         name: 'Conector no Claude',
         title: 'Conector no Claude',
-        text: 'Para pedir filme conversando com o Claude, também no celular.',
+        text: 'Para perguntar o que assistir ao Claude, numa conversa, também no celular.',
       },
     } satisfies Record<
       GuideStep['step'],
@@ -274,7 +275,7 @@ export const HOME = {
   tonight: {
     title: 'Sessão de hoje',
     people: (names: readonly string[]) => together(names),
-    films: 'Filmes da Sessão',
+    films: 'Títulos da Sessão',
     back: 'Voltar para a Sessão',
   },
 } as const
@@ -323,7 +324,7 @@ const midDay = (date: string, today: string | null) => {
 export const STALE_SESSIONS = {
   title: (film: string | null, date: string, today: string | null) =>
     `Como foi ${film ?? `a Sessão de ${midDay(date, today)}`}?`,
-  /** Pedir filme's thin line (#1655): Hoje has the cards. */
+  /** O que assistir?'s thin line (#1655): Hoje has the cards. */
   line: {
     count: (n: number) => `${n} Sessões para contar.`,
     tell: 'Contar',

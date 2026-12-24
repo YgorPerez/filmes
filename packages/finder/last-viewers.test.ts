@@ -136,6 +136,18 @@ await test('leaving the profile makes the next launch ask', async () => {
   )
 })
 
+await test('Trocar perfil says nobody is in, and keeps who watched last', async () => {
+  const sent: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    sent.push([action, body])
+    return {}
+  })
+  await client.leaveProfile()
+  assert.deepEqual(sent, [
+    ['ultimo', { people: [], chooser: '', switching: true }],
+  ])
+})
+
 await test('Back at Início warns once, and a second Back soon after closes', () => {
   const exit = exitGuard()
   assert.equal(exit.press(1000), 'warn')

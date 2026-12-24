@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 export function ApprovalForm({
   id,
   slug,
   personal,
   keeper,
+  code,
   holder,
   field,
   submit,
@@ -13,19 +14,26 @@ export function ApprovalForm({
   slug: string
   personal?: string
   keeper?: boolean
+  /** The code of the QR that opened the page (#3039): the form comes open
+   * with it filled in, and the person still confirms. */
+  code?: string
   holder: string
   field: string
   submit: (label: string) => ReactNode
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const form = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (code) form.current?.scrollIntoView({ block: 'center' })
+  }, [code])
   const label = keeper
     ? 'Autorizar só o PIN de @' + personal + ' no aparelho'
     : personal
       ? 'Autorizar minha Conta no aparelho'
       : 'Administrar no aparelho'
   return (
-    <details>
+    <details ref={form} open={Boolean(code)}>
       <summary className="cursor-pointer py-2 underline">{label}</summary>
       <form
         onSubmit={async (event) => {
@@ -96,6 +104,7 @@ export function ApprovalForm({
             name="code"
             className={field}
             placeholder={personal ? 'EU-…' : 'ADM-…'}
+            defaultValue={code}
             required
             maxLength={14}
             autoComplete="off"

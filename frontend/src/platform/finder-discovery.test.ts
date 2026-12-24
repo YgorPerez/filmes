@@ -261,8 +261,8 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
   expect(keys).toEqual(expect.arrayContaining(expected))
   const labels = (key: string) =>
     menu.groups.find((g) => g.key === key)?.options.map((o) => o.label)
-  expect(labels('nota')).toEqual(expect.arrayContaining(['9', '9,5']))
-  expect(labels('votos')).toContain('50.000')
+  expect(labels('nota')).toEqual(expect.arrayContaining(['9+', '9,5+']))
+  expect(labels('votos')).toContain('50 mil ou mais')
   expect(labels('decada')).toEqual(
     expect.arrayContaining(['Este ano', 'Ano passado', 'anos 2010']),
   )

@@ -217,7 +217,13 @@ export const PhoneRating = {
   render: () => (
     <Explore filters={{ tipo: 'anime' }} television={false} rating />
   ),
-  play: wholeHeader('Anime, incluído', 'Voltar ao Explorar, Iara'),
+  play: wholeHeader('Anime, incluído', 'Dar notas, Iara, ligado'),
+}
+
+export const TVRating = {
+  ...tv,
+  render: () => <Explore filters={{ tipo: 'anime' }} television rating />,
+  play: wholeHeader('Anime, incluído', 'Dar notas, Iara, ligado'),
 }
 
 /** Séries without Anime (#3172): the check, and the strike. */

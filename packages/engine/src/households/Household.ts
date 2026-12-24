@@ -134,8 +134,25 @@ const text = (value: YamlValue | undefined): string | null =>
 const dateText = (value: YamlValue | undefined): string | null =>
   value !== undefined && isPyDate(value) ? pyStrValue(value) : text(value)
 
-/** A paired Finder TV (#1810): the SHA-256 of its device token and the
- * pairing day, with an explicit grant for playback receivers. */
+/** A remote the TV remembers (#3035), by the phone's device id or the
+ * browser's (`isBrowserRemote`): who connected it, and the day. */
+export interface RemoteGrant {
+  readonly person: string
+  readonly addedOn: string
+}
+
+/** The id of a browser signed in to the site (#3040), which has no grant in
+ * the Casa: the app gives one to each login (ADR 0014), from
+ * the start of its hash. */
+export const browserRemoteId = (loginHash: string) =>
+  'browser-' + loginHash.slice(0, 16)
+export const isBrowserRemote = (id: string) => /^browser-[\w-]{16}$/.test(id)
+/** The start of the login's hash that the id holds. */
+export const browserLogin = (id: string) => id.slice('browser-'.length)
+
+/** A paired device (#1810): the SHA-256 of its device token and the pairing
+ * day. `target`: it said it is a TV. `remotes`: the phones and
+ * browsers a TV remembers. */
 export interface TvGrant {
   readonly name?: string
   readonly shared: boolean
@@ -147,6 +164,18 @@ export interface TvGrant {
   /** The hash of what tells one phone from another (#3204), so the same one
    * entering again replaces this entry. Never shown. */
   readonly installation?: string
+  readonly remotes: ReadonlyMap<string, RemoteGrant>
+}
+
+function remoteGrants(value: YamlValue | undefined) {
+  const remotes = new Map<string, RemoteGrant>()
+  for (const [id, item] of isMapping(value) ? value : []) {
+    if (!isMapping(item)) continue
+    const person = text(item.get('person'))
+    const addedOn = dateText(item.get('added_on'))
+    if (person && addedOn) remotes.set(id, { person, addedOn })
+  }
+  return remotes
 }
 
 /** The Casa's paired TVs by public id. Removing the Casa removes them,
@@ -172,12 +201,48 @@ export function tvGrants(h: Household): Map<string, TvGrant> {
         installation: isMapping(item)
           ? (text(item.get('installation')) ?? undefined)
           : undefined,
+        remotes: remoteGrants(
+          isMapping(item) ? item.get('remotes') : undefined,
+        ),
       })
   }
   return grants
 }
 
-/** The Casa with these TVs, for `writeHousehold`. */
+/** The remotes `grant` keeps: the ones still in the Casa, brought by someone
+ * who still is. */
+const keptRemotes = (
+  h: Household,
+  grants: ReadonlyMap<string, TvGrant>,
+  grant: TvGrant,
+) =>
+  [...grant.remotes].filter(
+    ([id, { person }]) =>
+      (grants.has(id) || isBrowserRemote(id)) && h.members.includes(person),
+  )
+
+const remotesYaml = (
+  remotes: readonly (readonly [string, RemoteGrant])[],
+): [string, YamlValue][] =>
+  remotes.length === 0
+    ? []
+    : [
+        [
+          'remotes',
+          new Map(
+            remotes.map(([id, { person, addedOn }]) => [
+              id,
+              new Map<string, YamlValue>([
+                ['person', person],
+                ['added_on', pyDate(addedOn)],
+              ]),
+            ]),
+          ),
+        ],
+      ]
+
+/** The Casa with these TVs, for `writeHousehold`. Every way out of the Casa
+ * writes through here, so each one forgets the remotes that left. */
 export function withTvGrants(
   h: Household,
   grants: ReadonlyMap<string, TvGrant>,
@@ -202,6 +267,7 @@ export function withTvGrants(
             ...(g.installation
               ? [['installation', g.installation] as [string, YamlValue]]
               : []),
+            ...remotesYaml(keptRemotes(h, grants, g)),
           ]),
         ]),
       ),

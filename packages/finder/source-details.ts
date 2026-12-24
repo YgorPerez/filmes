@@ -181,10 +181,9 @@ export const playingSourceLabel = (source: ListedSources) =>
 export type AudioSource = {
   /** The language, without its region: `pt`. */
   language: string
+  /** Its name, as Voz lists it (#3185). */
   label: string
   next: number
-  /** What that source is, as the row of Opções says it. */
-  summary: string
 }
 
 const AND = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
@@ -200,12 +199,13 @@ export function spokenLabel(audio: readonly string[] = [], channels?: string) {
   return [names, names && channels].filter(Boolean).join(' ') || undefined
 }
 
-/** The audio of the source playing (`Inglês 5.1`), and for each language it
- * lacks, the best ranked source that has it (#2049): what the web offers when
- * the browser cannot switch the file's own tracks. */
+/** The languages of the source playing (`Inglês`), and for each one it lacks,
+ * the best ranked source that has it (#2049). A `blocked` source, by its
+ * number, does not count (#3185). */
 export function audioSources(
   source: ListedSources,
   tracks?: string[],
+  blocked: ReadonlySet<number> = new Set(),
 ): {
   current?: string
   others: AudioSource[]
@@ -214,21 +214,21 @@ export function audioSources(
   const playing = details.find((d) => d.next === source.next)
   const heard = tracks ?? playing?.audio ?? source.audio ?? []
   const spoken = heard.map(languageBase)
-  const current = spokenLabel(heard, playing?.channels)
+  const current = spokenLabel(heard)
   const others = new Map<string, AudioSource>()
   for (const detail of [...details].sort((a, b) => a.next - b.next))
     for (const language of (detail.audio ?? []).map(languageBase))
       if (
         detail.next !== source.next &&
+        !blocked.has(detail.next) &&
         language &&
         !spoken.includes(language) &&
         !others.has(language)
       )
         others.set(language, {
           language,
-          label: 'Outras fontes com áudio em ' + languageName(language),
+          label: languageName(language),
           next: detail.next,
-          summary: sourceSummary(detail),
         })
   return { current, others: [...others.values()] }
 }

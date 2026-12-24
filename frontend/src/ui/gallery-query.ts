@@ -22,7 +22,6 @@ import {
   filmActionSubmit,
   readGallery,
   readNominationSessions,
-  readPosterMark,
   readRatingMode,
   readFilterItems,
   searchTagsFor,
@@ -43,15 +42,9 @@ import type {
   GalleryFilm,
   GalleryPage,
   GalleryView,
-  PosterMark,
   RatingModeView,
 } from '#/platform/people'
-import {
-  queryOptions,
-  type InfiniteData,
-  type Query,
-  type QueryClient,
-} from '@tanstack/react-query'
+import { queryOptions } from '@tanstack/react-query'
 import { cursorListQuery } from './social-queries'
 import type { TitleKind } from './billboard-lines'
 import type {
@@ -61,6 +54,7 @@ import type {
 } from '@filmes/engine'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
 import { searchCatalog } from './film-search'
+import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 
 /** The names she learned since the page came: values a search found. */
 export type Learned = Readonly<Record<string, Readonly<Record<string, string>>>>
@@ -96,6 +90,13 @@ export const ITEM_SEARCHES: Readonly<
   sagas: { label: LIST_FILTERS.findSaga, find: findItems('sagas') },
   composers: { label: LIST_FILTERS.findComposer, find: findItems('composers') },
   studios: { label: LIST_FILTERS.findStudio, find: findItems('studios') },
+}
+
+/** What Filtros finds of a filter too large to list, by its field. */
+export async function findOptions(key: string, text: string) {
+  if (key === GALLERY_PARAMS.tags.include) return findTags(text)
+  const group = LIST_GROUPS.find((each) => GALLERY_PARAMS[each].include === key)
+  return (group && ITEM_SEARCHES[group]?.find(text)) ?? []
 }
 
 /** A value's name when the group does not list it: one she found, an
@@ -143,7 +144,6 @@ export function listGroups(
       options: [...missing, ...listed],
       ...(group === 'services' && {
         hint: LIST_FILTERS.servicesHint,
-        uncounted: true,
       }),
       ...(group === 'tags' && {
         search: { label: LIST_FILTERS.findTag, find: findTags },
@@ -184,7 +184,7 @@ const andNames = (names: readonly string[]) =>
 export const NOMINATE = {
   invite: 'Indicar um título',
   /** The invitation asks; the page's one lead explains (#1298). */
-  inviteLead: 'Tem um título que você quer ver hoje?',
+  inviteLead: 'Tem algo que você quer ver hoje?',
   /** Once hers is in (#1298): what another one does. */
   invitedLead: (title: string) =>
     `Você indicou ${title}. Outra indicação entra no lugar dela.`,
@@ -195,7 +195,7 @@ export const NOMINATE = {
    * why on its row, and the invitation says that a new one replaces hers. */
   lead: 'O título entra na lista com o seu nome.',
   /** In her words, not the app's (#1357). */
-  label: 'Nome do título',
+  label: 'Título',
   submit: 'Buscar',
   nominate: 'Indicar',
   /** The Indicar's words, and "Não entra" on a film the check refused
@@ -204,7 +204,7 @@ export const NOMINATE = {
   /** The Indicar's name for the reader. */
   buttonName: (title: string, wontEnter: boolean) =>
     wontEnter ? `${title} não entra` : `Indicar ${title}`,
-  none: 'Nenhum título do Catálogo com esse nome.',
+  none: 'Nada no Catálogo com esse título.',
   short: 'Digite pelo menos 2 letras.',
   unavailable: 'Não deu para buscar agora. Tente de novo daqui a pouco.',
   /** The engine's refusal, the same on every screen (#1077): "Não deu
@@ -454,8 +454,6 @@ export const GALLERY = {
   ...EXPLORE_WORDS,
   title: 'Galeria',
   lead: 'O Catálogo inteiro. Cada capa abre o título.',
-  /** Under Séries (#1043). */
-  leadShows: 'O Catálogo inteiro. Cada capa abre a série.',
   count: (n: number) => (n === 1 ? '1 título' : `${thousands(n)} títulos`),
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os títulos…',
@@ -474,33 +472,19 @@ export const GALLERY = {
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',
-  curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
   /** Under "Classificação até" (#1102): the films with no rating are out,
    * on either side. */
   ageRatingHint: 'Título sem classificação fica de fora.',
   seen: 'Já vi?',
-  /** The chip of the Já vi? filter (#1977), the rating mode's default too. */
-  seenChipYes: 'Já vi? Sim',
-  seenChipNo: 'Já vi? Não',
   /** The sheet's line under the services (#1177): why the button says
    * "até", in the visitor's words, not the sheet's own labels (#1239). */
-  servicesHint:
-    'Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
   /** The row of logos over the grid (#1177): a tap turns the service's
    * filter on, another takes it out. */
   serviceRow: 'Onde assistir',
-  serviceOn: (name: string) => `${name}, filtro ligado`,
   /** With a service on, the offers that count (#1177). */
-  offers: 'O que conta no serviço',
   offersHint: 'Sem escolher, contam assinatura e grátis.',
-  offerNames: {
-    assinatura: 'Assinatura',
-    gratis: 'Grátis ou com anúncios',
-    aluguel: 'Aluguel',
-    compra: 'Compra',
-  },
   /** Under a service, in place of the count: how far the pages looked, in
    * the order of the page. */
   looked: (n: number, sort: keyof typeof LOOKED_IN) =>
@@ -519,7 +503,6 @@ export const GALLERY = {
   ratingFloor: (votes: number) =>
     `Da maior para a menor nota do IMDb, só títulos com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
   /** Explorar's search box (#1478). */
-  clearSearch: 'Limpar a busca',
   /** With the search and filters on, nothing left: the search alone. */
   searchWithoutFilters: EXPLORE_WORDS.everywhere,
   searchEmpty: (q: string) => `Nada com “${q}” e esses filtros`,
@@ -763,59 +746,6 @@ export const galleryQuery = (search: GallerySearch, person?: string) => ({
       ? COMPUTING_REFETCH_MS
       : false,
 })
-
-type GalleryPages = InfiniteData<GalleryPage | null, string | undefined>
-
-/** A query of `galleryQuery`: `['galeria', search]`, the search an object
- * (the rating mode's and the Indicar's keys go on with a word). */
-const isGallery = (query: Query) =>
-  query.queryKey.length === 2 &&
-  typeof query.queryKey[1] === 'object' &&
-  query.queryKey[1] !== null
-
-/** Whether a Galeria the client holds has film `id` on a page. */
-const holds = (client: QueryClient, id: string) =>
-  client
-    .getQueriesData<GalleryPages>({
-      queryKey: ['galeria'],
-      predicate: isGallery,
-    })
-    .some(([, data]) =>
-      data?.pages.some((page) => page?.films.some((film) => film.id === id)),
-    )
-
-/** The pages with film `id`'s poster saying `mark`; the rest as it was. */
-function stamped(data: GalleryPages, id: string, mark: PosterMark) {
-  return {
-    ...data,
-    pages: data.pages.map((page) =>
-      page?.films.some((film) => film.id === id)
-        ? {
-            ...page,
-            films: page.films.map((film) =>
-              film.id === id ? { ...film, ...mark } : film,
-            ),
-          }
-        : page,
-    ),
-  }
-}
-
-/** After an action on film `id` in its sheet or on its page (#1695): every
- * Galeria the client holds with the film says what its poster says now,
- * read for that film alone. No page is read again, so the grid keeps its
- * place, and a film that left the filters ("Não vi", and she saw it)
- * stays on it until the next read. Nothing is read when no Galeria holds
- * the film. */
-export async function stampPoster(client: QueryClient, id: string) {
-  if (!holds(client, id)) return
-  const mark = await readPosterMark({ data: id }).catch(() => null)
-  if (mark === null) return
-  client.setQueriesData<GalleryPages>(
-    { queryKey: ['galeria'], predicate: isGallery },
-    (data) => (data === undefined ? data : stamped(data, id, mark)),
-  )
-}
 
 /** The open Sessions she may nominate a film to (#506). Explorar seeds
  * this query on entry and the menu can refresh it independently. */

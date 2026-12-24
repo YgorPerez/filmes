@@ -97,12 +97,10 @@ test('a Dolby track of a Real-Debrid link starts with sound, changes and seeks, 
   await expectMoving(video)
   const audio = await audioGroup(page)
   const german = await video.getAttribute('src')
-  await audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }).click()
+  await audio.getByRole('radio', { name: /^Inglês$/ }).click()
   // The list marks it at once: the new stream is what says it changed.
   await expect(video).not.toHaveAttribute('src', german!)
-  await expect(
-    audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }),
-  ).toBeChecked()
+  await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
   await page.keyboard.press('Escape')
   await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 10))
   await expectTone(page, ENGLISH)

@@ -16,12 +16,12 @@ const OFFER_WORDS = {
 
 /** The words of Explorar's chips, the same on the web, the phone and the TV. */
 export const EXPLORE_WORDS = {
-  /** A filter off, the same word as in Pedir filme (#1556). */
+  /** A filter off, the same word as in O que assistir? (#1556). */
   any: 'Qualquer',
   genre: 'Gênero',
   /** The decades, with this year and the last (#3175). */
   year: LIST_FILTERS.year,
-  /** Without them, in Pedir filme. */
+  /** Without them, in O que assistir?. */
   decade: LIST_FILTERS.groups.decades,
   /** #1703: until her first stored set is there, the page is Mais votados. */
   computing: 'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
@@ -32,6 +32,10 @@ export const EXPLORE_WORDS = {
   /** The quick bar's chip (#1478). */
   quickRating: 'Nota mínima',
   ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
+  /** The same Notas in Filtros (#3176), a line of marks: "7+". */
+  rating: SORT_LABELS.nota,
+  ratingMark: (n: number) => `${n.toLocaleString('pt-BR')}+`,
+  topRatedTitle: 'Maior nota',
   topRated: (n: number) => `Top ${thousands(n)}`,
   /** The chips of the filters that are not a list (#1102). */
   chips: {
@@ -65,8 +69,17 @@ export const EXPLORE_WORDS = {
   ageRating: 'Classificação até',
   ageRatingOf: (rating: string | number) =>
     rating === 'L' ? 'Livre' : `${rating} anos`,
+  /** With a service on, which of its offers count (#1177). */
+  offers: 'O que conta no serviço',
+  offerNames: {
+    assinatura: 'Assinatura',
+    gratis: 'Grátis ou com anúncios',
+    aluguel: 'Aluguel',
+    compra: 'Compra',
+  },
   filmList: 'Lista de filmes',
   services: 'Onde assistir',
+  clearSearch: 'Limpar a busca',
   justWatch: 'dados: JustWatch',
   sort: 'Ordem',
   /** The button beside Filtros (#2942) and what it opens: the order, then
@@ -77,9 +90,6 @@ export const EXPLORE_WORDS = {
   /** The order on, for the apps that still draw it in the row (#1543). */
   sortBy: (order: string) => `Ordenar: ${order}`,
   sorts: SORT_LABELS,
-  /** Filtros' first section: the row's quick filters with no facet open
-   * under it (#2969, #3131). */
-  quick: 'Rápidos',
   /** Filtros' last section: the facets that are not open above it. */
   moreFilters: 'Mais filtros',
   kinds: 'Tipo de título',
@@ -104,9 +114,8 @@ export const EXPLORE_WORDS = {
   noArrivals:
     'Nada chegou ainda. O Finder confere os serviços da Casa uma vez por dia.',
   /** The header's first row (#2715): the page's name for a screen reader,
-   * the sheet's button and the mode's link each way. */
+   * the sheet's button and Dar notas. */
   title: 'Explorar',
   filters: 'Filtros',
   rate: 'Dar notas',
-  backToExplore: 'Voltar ao Explorar',
 } as const

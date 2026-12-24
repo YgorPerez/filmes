@@ -14,7 +14,7 @@ import type { WantedList } from '#/platform/session-link'
 
 export const HOUSEHOLD_DEFAULTS = {
   title: 'Padrões',
-  lead: 'O que toda Sessão desta Casa já começa marcando. Em Pedir filme, dá para mudar tudo.',
+  lead: 'O que toda Sessão desta Casa já começa marcando. Em “O que assistir?”, dá para mudar tudo.',
   none: 'Sem padrões: a Sessão começa só com quem está na Casa.',
   edit: 'Mudar os padrões',
   moods: 'Clima',
@@ -44,8 +44,8 @@ export const HISTORY = {
   title: 'Sessões da Casa',
   /** None yet: a Session of the same people opened without the Casa is
    * not one of hers, which a first look does not guess (#973). */
-  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas só aparece aqui se você pedir o filme pela Casa.',
-  /** Pedir filme filled from the Casa, as its chip fills it. */
+  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas só aparece aqui se você marcar a Casa em “O que assistir?”.',
+  /** O que assistir? filled from the Casa, as its chip fills it. */
   start: ASK_FILM.title,
   /** A member's Satisfação over the Casa's Sessions, as the line of the
    * Cartaz says it ("Teo: 22% nas últimas Sessões"). */

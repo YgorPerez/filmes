@@ -29,7 +29,7 @@ test('a phone that enters again replaces its own entry, keeps its name, and no o
   const unknown = await asBruno(f, pairTv(CASA))
 
   // By the Casa's password this time: still the same phone.
-  const again = await f.ok(signInDevice(...access, PHONE))
+  const again = await f.ok(signInDevice(...access, false, PHONE))
   await refuses(f.run(tvProfiles(first.deviceToken)))
   const listed = await asBruno(f, householdTvs(CASA))
   expect(listed.map((d) => d.id).toSorted()).toEqual(
@@ -43,7 +43,7 @@ test('a phone that enters again replaces its own entry, keeps its name, and no o
   // not kept as it came.
   expect(JSON.stringify(listed)).not.toMatch(/installation/)
   expect(f.docs.read(`households/${CASA}.md`)).not.toContain(PHONE)
-  await refuses(f.run(signInDevice(...access, 'not a hash')))
+  await refuses(f.run(signInDevice(...access, false, 'not a hash')))
 })
 
 test('a phone connected before it said who it is, is known from its next opening', async () => {

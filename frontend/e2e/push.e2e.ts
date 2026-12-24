@@ -318,7 +318,7 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
     await participant.addInitScript(stubPushManager, subscriptionAt(endpoint))
     await participant.goto(link.href)
     await participant.getByRole('link', { name, exact: true }).click()
-    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
     await pastTutorial(participant)
     const answer = (name: string) =>
       participant.getByRole('button', { name, exact: true })

@@ -17,7 +17,8 @@ import {
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { Icon } from './ds/icons'
 import { dark } from './ds/theme-decorators'
-import { SkipButton } from './finder-skip'
+import { OverPicture, SkipButton } from './finder-skip'
+import { NextEpisodeCard } from './next-episode-card'
 import type { usePlayer } from '@filmes/finder/web-player'
 
 // The skin with no media behind it (top bar, middle and bottom row, as when a file fails to load), the loading screen at
@@ -225,8 +226,8 @@ const [voice, subtitles]: [PanelGroup, PanelGroup] = [
     label: 'Voz',
     value: 'pt',
     choices: [
-      { value: 'pt', label: 'Faixa 1 · Português · estéreo · AAC' },
-      { value: 'en', label: 'Faixa 2 · Inglês · 5.1 · AC-3' },
+      { value: 'pt', label: 'Português' },
+      { value: 'en', label: 'Inglês' },
     ],
     empty: '',
     choose,
@@ -281,6 +282,46 @@ const frame = [
 export const VoicePanel: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => <PlayerPanel title="Voz" groups={[voice]} onClose={choose} />,
+}
+
+/** Two tracks in one language say what differs (#3185). */
+export const VoiceOfOneLanguage: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Voz"
+      groups={[
+        {
+          ...voice,
+          value: 'de',
+          choices: [
+            { value: 'de', label: 'Alemão', note: '5.1' },
+            { value: 'de2', label: 'Alemão', note: 'comentário · estéreo' },
+            { value: 'en', label: 'Inglês' },
+          ],
+        },
+      ]}
+      onClose={choose}
+    />
+  ),
+}
+
+/** One language left: the row that plays, checked (#3185). */
+export const VoiceAlone: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Voz"
+      groups={[
+        {
+          ...voice,
+          value: 'en',
+          choices: [{ value: 'en', label: 'Inglês' }],
+        },
+      ]}
+      onClose={choose}
+    />
+  ),
 }
 
 /** Legenda (#2949): the subtitles and their delay. */
@@ -463,12 +504,8 @@ export const PanelAudioBySource: StoryObj<typeof meta> = {
           label: 'Voz',
           value: 'current',
           choices: [
-            { value: 'current', label: 'Inglês 5.1' },
-            {
-              value: '2',
-              label: 'Outras fontes com áudio em Português',
-              note: '720p · H.264',
-            },
+            { value: 'current', label: 'Inglês' },
+            { value: '2', label: 'Português' },
           ],
           empty: '',
           choose,
@@ -537,4 +574,38 @@ export const SkipIntro: StoryObj<typeof meta> = {
 export const SkipRecap: StoryObj<typeof meta> = {
   ...SkipIntro,
   render: () => <SkipButton label="Pular resumo" onSkip={choose} />,
+}
+
+const overEnd = (seconds: number) => (
+  <div className="@container relative aspect-video w-full overflow-hidden rounded-md bg-sunken">
+    <img src={farolBackdrop} alt="" className="size-full object-cover" />
+    <OverPicture video={null} autoSkip={false} ended>
+      <NextEpisodeCard
+        code="T1E3"
+        title="O verão que não acabou na cidade pequena"
+        seconds={seconds}
+        onPlay={choose}
+        onCancel={choose}
+        onClose={choose}
+      />
+    </OverPicture>
+  </div>
+)
+
+/** The next episode counting down: on a phone, one line at the foot, with
+ * the picture in sight (#3166). */
+export const NextCountdown: StoryObj<typeof meta> = {
+  decorators: [dark],
+  render: () => overEnd(8),
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement).getByRole('status').parentElement!
+    const picture = within(canvasElement).getByRole('presentation')
+    await expect(card.clientHeight).toBeLessThan(picture.clientHeight / 2)
+  },
+}
+
+/** With no countdown, the card can be closed. */
+export const NextWaiting: StoryObj<typeof meta> = {
+  decorators: [dark],
+  render: () => overEnd(0),
 }

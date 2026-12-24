@@ -94,6 +94,7 @@ export function Choice({
   ref,
   onPress,
   onLongPress,
+  onFocus,
   children,
   accessibilityLabel,
   expanded,
@@ -113,6 +114,7 @@ export function Choice({
   /** Optional when a primitive's trigger gives it (`asChild`, #2748). */
   onPress?: () => void
   onLongPress?: () => void
+  onFocus?: () => void
   ref?: Ref<ViewNode>
   // The tag Android TV focus reports in FinderFocus (FinderHost.kt).
   testID?: string
@@ -150,6 +152,7 @@ export function Choice({
       disabled={disabled}
       onPress={onPress}
       onLongPress={onLongPress}
+      onFocus={onFocus}
       testID={testID}
       variant={choiceVariant({ compact, quiet, card, primary, danger })}
       size={compact ? 'chip' : card ? 'card' : 'default'}
@@ -216,6 +219,7 @@ export function Login({
   television,
   signIn,
   refused,
+  noQr,
   pair,
   continueAccount,
   enterSession,
@@ -228,6 +232,8 @@ export function Login({
   editing: (active: boolean) => void
   signIn: (identifier: string, password: string) => void
   refused?: boolean
+  /** The TV opens on its QR (#3039); here, it could not get one. */
+  noQr?: boolean
   /** The TV's way in by the QR, first there. */
   pair: () => void
   /** The phone's first way in (#3198): her browser, and back. */
@@ -250,6 +256,12 @@ export function Login({
   return (
     <>
       <PageTitle>Entrar no Finder</PageTitle>
+      {noQr && (
+        <Text accessibilityRole="alert" className={alert}>
+          Não foi possível mostrar o QR. Confira a conexão e tente de novo em
+          “Entrar com QR”.
+        </Text>
+      )}
       {television ? (
         <Choice primary preferred={!toDownloads} onPress={pair}>
           <Text className={primaryLabel}>Entrar com QR</Text>

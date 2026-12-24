@@ -9,6 +9,7 @@ import regular from '../../frontend/src/fonts/archivo-latin-500.ttf?url'
 import strong from '../../frontend/src/fonts/archivo-latin-650.ttf?url'
 import title from '../../frontend/src/fonts/archivo-condensed-latin-800.ttf?url'
 import { Palette } from './palette'
+import { closeQuestion } from './question'
 import { Questions } from './questions'
 import type { Insets } from './viewport'
 import { ViewportRoot } from './viewport-root'
@@ -45,6 +46,9 @@ function show() {
   sheet.media = 'all'
   return () => {
     if (--open === 0) sheet.media = 'not all'
+    // The app has one question for every screen: one a story leaves open
+    // would open over the next and hold its focus (#3274).
+    closeQuestion()
   }
 }
 

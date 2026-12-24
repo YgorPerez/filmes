@@ -1,7 +1,9 @@
+import type { Ref } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import { label as plain } from './access'
 import { cn } from './cn'
 import { stateWord, type TriState } from './filter-cycle'
+import type { ViewNode } from './native-refs'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 
@@ -15,12 +17,14 @@ const WORDS = {
  * Filtros: included with a check, excluded filled and struck through. It
  * keeps the focus as it is pressed, and only its name says the new state. */
 export function TriSeat({
+  ref,
   label,
   state,
   preferred,
   onLayout,
   onPress,
 }: {
+  ref?: Ref<ViewNode>
   label: string
   state: TriState
   preferred?: boolean
@@ -29,6 +33,7 @@ export function TriSeat({
 }) {
   return (
     <Button
+      ref={ref}
       size="seat"
       className="flex-row gap-1.5"
       focusable

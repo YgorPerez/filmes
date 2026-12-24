@@ -79,13 +79,13 @@ export type SessionAccess = ReturnType<typeof telling> & {
     shared?: SharedAction,
   ) => Promise<void>
   confirmTonight: (session: string, film: string) => Promise<void>
-  /** What Pedir filme offers. */
+  /** What O que assistir? offers. */
   guide: FinderClient['guide']
   lookup: FinderClient['options']
   search: FinderClient['search']
   /** Asks again as Sessão `session` was asked; the new one's id. */
   again: (session: string) => Promise<string>
-  /** Pedir filme: the Presentes and her words; the new Sessão's id. It
+  /** O que assistir?: the Presentes and her words; the new Sessão's id. It
    * throws the refusal's code as the message (`askRefusal`). */
   ask: (
     attendees: string[],
@@ -206,7 +206,7 @@ export function personalSessions(
   }
 }
 
-/** What Pedir filme still needs, or null when it can ask: the Casa opens a
+/** What O que assistir? still needs, or null when it can ask: the Casa opens a
  * Sessão for two or more (ADR 0014), her Conta for one. */
 export function askHint(attendees: readonly string[], personal: boolean) {
   if (attendees.length === 0) return 'Escolha quem vai ver.'

@@ -26,12 +26,12 @@ import { starsLabel } from './stars'
 import { BarRoom } from './viewport-root'
 import { toast } from './toast'
 
-export function useInvitation() {
+export function useInvitation(origin: string) {
   const [start, set] = useState<string | null>(null)
   useEffect(() => {
     let active = true
     const launch = ({ url }: { url: string }) => {
-      const path = readInvitation(url)
+      const path = readInvitation(url, origin)
       if (active && path) set(path)
     }
     const subscription = Linking.addEventListener('url', launch)
@@ -42,12 +42,20 @@ export function useInvitation() {
       active = false
       subscription.remove()
     }
-  }, [])
-  return { start, enter: () => set(''), exit: () => set(null) }
+  }, [origin])
+  return {
+    start,
+    enter: () => set(''),
+    /** Opens the Link da Sessão Ler QR read (#3038). */
+    follow: (path: string) => set(path),
+    exit: () => set(null),
+  }
 }
 type Props = {
   initial: string
-  origin: string
+  /** Opens the page of the site in a browser, never through its link: a
+   * verified one would come straight back here (#3038). */
+  browse: (path: string) => Promise<unknown>
   send: (data: object) => Promise<GuestResponse>
   tv: boolean
   posterWidth: number
@@ -131,10 +139,9 @@ export function InvitationScreen(props: Props) {
   }
   const back = () => (view?.step ? go('') : close())
   const browser = () =>
-    void Linking.openURL(props.origin + (view?.path || props.initial)).then(
-      close,
-      () => toast('Não foi possível abrir o navegador.'),
-    )
+    void props
+      .browse(view?.path || props.initial)
+      .then(close, () => toast('Não foi possível abrir o navegador.'))
   useEffect(() => {
     if (view) scroll.current?.scrollTo({ y: 0, animated: false })
   }, [view])
@@ -159,10 +166,7 @@ export function InvitationScreen(props: Props) {
           {page || (
             <>
               {!!view?.step && (
-                <BackLink
-                  label="Voltar aos meus filmes"
-                  onPress={() => go('')}
-                />
+                <BackLink label="Voltar à lista" onPress={() => go('')} />
               )}
               <PageTitle>{view?.selected || 'Entrar pelo convite'}</PageTitle>
               {!!error && (
@@ -363,7 +367,7 @@ function Nominate({ view, post, tv }: Page) {
   return (
     <>
       <Field
-        placeholder="Nome do título"
+        placeholder="Título"
         action="Buscar"
         tv={tv}
         submit={(title) =>
@@ -413,7 +417,7 @@ function Questions({ view, post, go }: Page) {
         )}
       </>
     )
-  if (!pair) return button('Concluído • ver meus filmes', () => go(''))
+  if (!pair) return button('Concluído • ver a lista', () => go(''))
   const choose = (choice: string) =>
     post({ action: 'answer', first: pair[0]!.id, second: pair[1]!.id, choice })
   return (
@@ -432,7 +436,7 @@ function Round({ view, post, tv, posterWidth, go }: Page) {
   const [stage, ask] = useState<'vote' | 'reaction' | 'rewatch'>('vote')
   const card = view.films[answers.length]
   if (!view.films.length)
-    return button('Votos enviados • ver meus filmes', () => go(''))
+    return button('Votos enviados • ver a lista', () => go(''))
   if (view.tutorial)
     return (
       <Practice

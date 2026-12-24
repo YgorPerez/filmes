@@ -24,8 +24,8 @@ import { Busy, Failed, Field } from './social-parts'
 import { Checkbox } from './ui/checkbox'
 import { BarRoom } from './viewport-root'
 
-// Mais ajustes on the phone and the TV (#2956): what Pedir filme does not
-// ask on its screen, in the site's groups, a row per field with what it
+// Mais ajustes on the phone and the TV (#2956): what O que assistir?
+// does not ask on its screen, in the site's order, a row per field with what it
 // holds; a row opens the field's values, and Back returns to the rows.
 
 /** The guide as `useRead` gives it. */

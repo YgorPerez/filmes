@@ -17,6 +17,12 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class UpgradeTest {
+    /** [DeviceRecord] is the only way into the records, so no feature can take a number outside this list. */
+    @Test fun noTwoFeaturesKeepTheirDataInTheSameRecord() {
+        val shared = DeviceRecord.entries.groupBy { it.number }.filterValues { it.size > 1 }
+        assertTrue("One number for more than one record: $shared", shared.isEmpty())
+    }
+
     @Test fun theProfileCanOnlyLowerTheDeviceLimit() {
         val device = FinderQualityPreference(maxResolution = 1080)
         assertEquals(720, device.limit(720))

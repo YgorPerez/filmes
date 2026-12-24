@@ -106,7 +106,7 @@ test('Bruno wants a film from its page, rates it, and Meu gosto → Notas has it
   await expect(veto).toBeVisible()
   await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeVisible()
   // It is over the Parecidos (#2978).
-  await expect(page.getByText(/^Pedir filme parecido/)).toBeHidden()
+  await expect(page.getByText(/^O que assistir parecido/)).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(veto).toBeHidden()
 
@@ -463,7 +463,7 @@ test(
     const order = [/Tinta e Papel/, /Mesa de Domingo/, /Rascunho/]
     await expect(films).toHaveText(order)
     const ask = page.getByRole('link', {
-      name: 'Pedir filme parecido com este',
+      name: 'O que assistir parecido com este?',
     })
     await expect(ask).toHaveCount(0)
 

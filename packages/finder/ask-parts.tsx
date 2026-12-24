@@ -27,7 +27,7 @@ import { RequestSheet, type GuideRead } from './request-sheet'
 import type { SessionAccess } from './session-access'
 import { Busy, Failed, Field } from './social-parts'
 
-// What Pedir filme (`ask-screen.tsx`, #2956) and Editar o pedido
+// What O que assistir? (`ask-screen.tsx`, #2956) and Editar o pedido
 // (`edit-request.tsx`, #2980) ask the same way: the Clima, the time, Mais
 // ajustes, and a refusal on its field.
 
@@ -156,7 +156,7 @@ export function Mood({
 }) {
   return (
     <Question
-      title={ASK_FILM.mood}
+      title={ASK_FILM.lines.clima}
       hint={tv ? ASK_FILM.moodRemoteHint : ASK_FILM.moodHint}
     >
       {menu.value === 'busy' ? (
@@ -241,7 +241,7 @@ export function Time({ state }: { state: AskState }) {
         : [],
     })
   return (
-    <Question title={ASK_FILM.time}>
+    <Question title={ASK_FILM.lines.tempo}>
       <View className="flex-row flex-wrap gap-2.5">
         {TIME_CHIPS.map(({ minutes, label: says }) => {
           const on = typed === undefined && now === minutes

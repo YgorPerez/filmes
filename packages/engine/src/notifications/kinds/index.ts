@@ -317,7 +317,7 @@ const sessionInvites = (id: string) =>
         session: id,
         person,
         title: `${name} abriu uma Sessão com você`,
-        body: 'Vote nos filmes de hoje',
+        body: 'Vote na lista de hoje',
         target: 'sessionLink',
         tag: `${InviteNAME}:${id}`,
       }))

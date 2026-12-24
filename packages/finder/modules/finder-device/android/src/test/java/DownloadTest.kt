@@ -170,9 +170,9 @@ class DownloadTest {
     }
 
     @org.robolectric.annotation.Implements(DeviceRecords::class)
-    class UnprotectedProfile {
+    internal class UnprotectedProfile {
         @org.robolectric.annotation.Implementation
-        fun read(slot: Int): String? = if (slot == 2) """{"bruno":false}""" else null
+        fun read(record: DeviceRecord): String? = if (record == DeviceRecord.LOCKS) """{"bruno":false}""" else null
     }
 
     @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])

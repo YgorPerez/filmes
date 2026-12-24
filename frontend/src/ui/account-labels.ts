@@ -436,7 +436,7 @@ export const PERSON = {
       import: (name: string) => `Trazer o histórico de ${name}`,
       rate: (name: string) => `Dar notas como ${name}`,
       veto: (name: string) => `Dizer o que ${name} não vê`,
-      ask: (name: string) => `Pedir filme com ${name}`,
+      ask: (name: string) => `O que assistir com ${name}?`,
     },
   },
   /** The fold of what fine-tunes her taste: Declarados, Relatos,

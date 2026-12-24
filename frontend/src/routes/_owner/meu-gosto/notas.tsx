@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { ratingModeHref } from '#/content/gallery-search'
+import { rateFromHref } from '#/content/gallery-search'
 import { filmParam, searchFor, searchParam } from '#/content/catalog-search'
 import { isRatingRefusal, writtenCount } from '#/content/gallery-search'
 import { readFilmCard, readMyRatings, readRatingQueue } from '#/content/people'
@@ -14,12 +14,12 @@ export const Route = createFileRoute('/_owner/meu-gosto/notas')({
     filme: filmParam(search.filme),
   }),
   loaderDeps: ({ search }) => ({ buscar: search.buscar, filme: search.filme }),
-  // Dar notas is Explorar in rating mode (#1508): only a film to rate
+  // Dar notas is a state of Explorar (#1508, #3174): only a film to rate
   // again ("Mudar" on Meu gosto) or a search of what she rated stays here.
   beforeLoad: ({ search }) => {
     if (search.filme !== undefined || search.buscar !== undefined) return
     throw redirect({
-      href: ratingModeHref(
+      href: rateFromHref(
         search.feito === undefined ? {} : { feito: search.feito },
       ),
     })

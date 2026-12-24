@@ -175,7 +175,7 @@ it('the first page has none', () => {
   })
 }
 
-// The decades as Pedir filme's summary says them (#1506).
+// The decades as O que assistir?'s summary says them (#1506).
 
 it('says the decades as the summary does', () => {
   expect(decadesLine([])).toBeNull()

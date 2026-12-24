@@ -130,7 +130,7 @@ function SeenOptions({
 }: {
   value?: number | 'seen'
   onSeen?: () => void
-  onSkip: () => void
+  onSkip?: () => void
 }) {
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -141,7 +141,7 @@ function SeenOptions({
           onClick={onSeen}
         />
       )}
-      <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
+      {onSkip && <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />}
     </div>
   )
 }
@@ -187,7 +187,9 @@ export function RatingStrip({
         value={value === 'seen' ? null : value}
         onRate={onRate}
       />
-      {onSkip && <SeenOptions value={value} onSeen={onSeen} onSkip={onSkip} />}
+      {(onSeen ?? onSkip) && (
+        <SeenOptions value={value} onSeen={onSeen} onSkip={onSkip} />
+      )}
       {onDetails && (
         <SessionButton type="button" variant="option" onClick={onDetails}>
           Ver detalhes

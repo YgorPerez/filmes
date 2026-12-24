@@ -1251,7 +1251,7 @@ const WITH_SEEDS = `SELECT pessoa FROM (
  * with a Nota or a watchlist: her own grid of films. A group's grid takes
  * turns over its members' seeds, the best first, so it mostly reads seeds
  * her own grid already measured (`similarRanking` keeps them by the file),
- * and the first Pedir filme after a restart does not measure them. After a
+ * and the first O que assistir? after a restart does not measure them. After a
  * restart of the same code, the rankings come back from the cache file. A
  * Pessoa whose grid fails is skipped. Gives how many grids it made. */
 export const warmSeedGrids: GridEffect<number> = Effect.gen(function* () {

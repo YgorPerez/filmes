@@ -149,6 +149,11 @@ void test('her other pages go back to where they opened, else to Início', () =>
   )
   // Amigos opens from her Perfil where it has no tab, and goes back there.
   const profile = { kind: 'social', menu }
+  // The TV's remote (#3036) covers any page and goes back to it.
+  assert.deepEqual(backStep({ kind: 'remote', back: profile }, true), {
+    step: 'show',
+    to: profile,
+  })
   assert.deepEqual(backStep({ kind: 'social', menu, back: profile }, true), {
     step: 'show',
     to: profile,
@@ -184,7 +189,7 @@ void test('her other pages go back to where they opened, else to Início', () =>
     step: 'show',
     to: login,
   })
-  for (const kind of ['you', 'friends', 'sessions']) {
+  for (const kind of ['you', 'friends', 'connect', 'sessions']) {
     assert.deepEqual(backStep({ kind, back: home }, true), {
       step: 'show',
       to: home,
@@ -196,7 +201,7 @@ void test('her other pages go back to where they opened, else to Início', () =>
     step: 'show',
     to: list,
   })
-  // Pedir filme (#2956), from the Sessões or from Início.
+  // O que assistir? (#2956), from the Sessões or from Início.
   assert.deepEqual(backStep({ kind: 'ask', back: home, list }, true), {
     step: 'show',
     to: list,
@@ -259,6 +264,14 @@ void test('Back never returns to the login or the picker once she is in', () => 
     step: 'show',
     // The login opens on Entrar com QR, where she left it.
     to: { ...login, from: 'pair' },
+  })
+  // The TV opens on the pairing's QR (#3039): Back closes the app there, and
+  // leaves the password for it.
+  const pair = { kind: 'pair', qr: 'data:image/png;base64,' }
+  assert.deepEqual(backStep(pair, false), { step: 'system' })
+  assert.deepEqual(backStep({ ...login, back: pair }, false), {
+    step: 'show',
+    to: { ...pair, from: 'password' },
   })
   for (const kind of ['login', 'profiles', 'pair'])
     assert.deepEqual(backStep({ kind: 'you', back: { kind } }, true), {

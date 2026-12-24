@@ -6,7 +6,6 @@ import {
   exploreChrome,
   EXPLORE_ROW,
   highlightChoices,
-  quickOver,
   unfiltered,
   type ExploreOptions,
   votesChoices,
@@ -92,26 +91,6 @@ void test('a quick chip says what it leaves out too', () => {
       ['Gênero: sem Terror', true],
       ['Ano · 2', true],
     ],
-  )
-})
-
-void test('Rápidos in Filtros keeps Nota mínima and Já vi, over the draft', () => {
-  const row = exploreChrome({ genero: 'Drama', visto: 'sim' }, options).quick
-  const draft = { decada: 1990, nota: 7.5, visto: 'nao' } as const
-  const quick = quickOver(row, draft)
-  assert.deepEqual(
-    quick.map((chip) => [chip.id, chip.text, chip.on]),
-    [
-      ['rating', 'Nota 7,5+', true],
-      ['seen', 'Não vi', true],
-    ],
-  )
-  // A choice there goes on from the draft, not from the row.
-  const any = quick[0]?.choices.find((c) => c.key === 'todas')
-  assert.deepEqual(any?.next, { decada: 1990, visto: 'nao' })
-  assert.deepEqual(
-    quickOver(quick, {}).map((chip) => chip.text),
-    ['Nota mínima', 'Já vi'],
   )
 })
 

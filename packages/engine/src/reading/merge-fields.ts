@@ -3,7 +3,7 @@ import type { ListFilter, ListFilters } from '../catalog/list-filters.ts'
 import type { ReadFields } from './reader.ts'
 
 // How a reading's items make its request, and how the web puts a reading, a Programa or a Casa's Padrões on a
-// request (#184). Pure, with no Effect nor database: the browser fills Pedir filme from a Casa's chip with it
+// request (#184). Pure, with no Effect nor database: the browser fills O que assistir? from a Casa's chip with it
 // (#1578), through the `@filmes/engine/merge-fields` entry.
 
 const LISTS = [

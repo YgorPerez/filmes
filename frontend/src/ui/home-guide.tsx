@@ -4,7 +4,7 @@ import { setupSkipSubmit } from '#/content/people-mutations'
 import { useEffect, useState, type ReactNode, Suspense, lazy } from 'react'
 
 import { importsPath } from '#/content/paths'
-import { RATING_MODE_PATH } from '#/content/gallery-search'
+import { rateFromHref } from '#/content/gallery-search'
 import type { GuideSetup } from './home'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import {
@@ -237,7 +237,7 @@ function RateLink({ lead = false }: { lead?: boolean }) {
   const { taste } = HOME.guide.steps
   return (
     <AppLink
-      href={RATING_MODE_PATH}
+      href={rateFromHref()}
       className={
         lead
           ? buttonClass({ size: 'lg', className: PAGE_ACTION })

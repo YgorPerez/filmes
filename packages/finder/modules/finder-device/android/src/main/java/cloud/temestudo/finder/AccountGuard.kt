@@ -2,10 +2,6 @@ package cloud.temestudo.finder
 
 import org.json.JSONObject
 
-/** The Casa's records (FinderStore) the rule reads: its token, each profile's PIN (`false` when open) and its people. */
-private const val CASA = 0
-private const val CASA_LOCKS = 2
-private const val CASA_PEOPLE = 3
 private const val OPENS = "opens"
 
 /**
@@ -23,9 +19,10 @@ private const val OPENS = "opens"
  * the phone (`signedInState`): in a Casa, only that person's own profile; with none, whoever has the phone.
  */
 internal class AccountGuard(private val records: DeviceRecords) {
-    private fun saved() = records.read(PERSONAL_SLOT)?.let(::JSONObject)
-    private fun inCasa() = records.read(CASA) != null
-    private fun casa(slot: Int) = records.read(slot)?.let(::JSONObject)
+    private fun saved() = records.read(DeviceRecord.PERSONAL)?.let(::JSONObject)
+    private fun inCasa() = records.read(DeviceRecord.GRANT) != null
+    /** The Casa's records (FinderStore) the rule reads: each profile's PIN (`false` when open) and its people. */
+    private fun casa(record: DeviceRecord) = records.read(record)?.let(::JSONObject)
     private fun JSONObject.person() = optString("person").ifEmpty { null }
 
     fun open(): JSONObject? = synchronized(DownloadStore.lock) {
@@ -39,19 +36,19 @@ internal class AccountGuard(private val records: DeviceRecords) {
 
     /** Whether the profile of [person] in this Casa asks a PIN; null when this phone has not read it. */
     private fun pin(person: String): Boolean? {
-        val lock = casa(CASA_LOCKS)?.takeIf { casa(CASA_PEOPLE)?.has(person) == true && !it.isNull(person) }
+        val lock = casa(DeviceRecord.LOCKS)?.takeIf { casa(DeviceRecord.MEMBERS)?.has(person) == true && !it.isNull(person) }
         return lock?.let { it.get(person) != false }
     }
 
     /** The browser confirmed: this Conta, in place of any other. */
     fun confirmed(tokens: JSONObject) = synchronized(DownloadStore.lock) {
-        records.write(PERSONAL_SLOT, tokens.put(OPENS, true).toString())
+        records.write(DeviceRecord.PERSONAL, tokens.put(OPENS, true).toString())
     }
 
     /** Changes the record of the sign-in [client] and nothing of another, nor whether it opens. */
     fun update(client: String, change: JSONObject.() -> Unit) = synchronized(DownloadStore.lock) {
         val tokens = saved()?.takeIf { it.optString("client") == client } ?: return
-        records.write(PERSONAL_SLOT, tokens.apply(change).toString())
+        records.write(DeviceRecord.PERSONAL, tokens.apply(change).toString())
     }
 
     /** Before the Casa's records go. */
@@ -59,13 +56,13 @@ internal class AccountGuard(private val records: DeviceRecords) {
 
     /** Before [people] replaces the Casa's list. */
     fun changePeople(people: JSONObject) = synchronized(DownloadStore.lock) {
-        val gone = casa(CASA_PEOPLE)?.keys()?.asSequence()?.filterNot(people::has)?.toSet().orEmpty()
+        val gone = casa(DeviceRecord.MEMBERS)?.keys()?.asSequence()?.filterNot(people::has)?.toSet().orEmpty()
         if (gone.isNotEmpty()) lose(gone)
     }
 
     /** With no Casa, a record that does not say waits. A new Casa must not make it one of its own. */
     fun joinCasa() = synchronized(DownloadStore.lock) {
-        saved()?.takeUnless { it.has(OPENS) }?.let { records.write(PERSONAL_SLOT, it.put(OPENS, false).toString()) }
+        saved()?.takeUnless { it.has(OPENS) }?.let { records.write(DeviceRecord.PERSONAL, it.put(OPENS, false).toString()) }
         Unit
     }
 
@@ -75,15 +72,15 @@ internal class AccountGuard(private val records: DeviceRecords) {
             val tokens = saved() ?: return
             val person = tokens.person()
             // Only a PIN this phone has read: one made since the Casa's last list is not known here.
-            val asked = casa(CASA_LOCKS)?.let { locks ->
+            val asked = casa(DeviceRecord.LOCKS)?.let { locks ->
                 locks.keys().asSequence().any {
                     locks.opt(it) != false && (people == null || it in people) && (person == null || it == person)
                 }
             } ?: false
             if (asked) tokens.put(OPENS, false)
             else if (people == null && !tokens.has(OPENS)) tokens.put(OPENS, person != null && pin(person) == false)
-            records.write(PERSONAL_SLOT, tokens.toString())
-        }.onFailure { records.write(PERSONAL_SLOT, null) }
+            records.write(DeviceRecord.PERSONAL, tokens.toString())
+        }.onFailure { records.write(DeviceRecord.PERSONAL, null) }
         Unit
     }
 }

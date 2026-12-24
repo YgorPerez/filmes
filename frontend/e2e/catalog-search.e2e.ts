@@ -112,8 +112,8 @@ test('Enter in Nova Sessão selects a film without recommending', async ({
 test('genre exclusions and tags reach the recommendation', async ({ page }) => {
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
-  await toStep(page, 'genero')
-  const drama = page.getByRole('button', { name: /^(só )?Drama/u })
+  const genres = await toStep(page, 'genero')
+  const drama = genres.getByRole('button', { name: /^(só )?Drama/u })
   await drama.click()
   await drama.click()
   await recommendNew(page)

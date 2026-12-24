@@ -4,12 +4,12 @@
 
 import { expect, loginAsBruno, test } from './support'
 
-test('Dica: the old link opens Pedir filme', async ({ page }) => {
+test('Dica: the old link opens O que assistir?', async ({ page }) => {
   await loginAsBruno(page)
   await page.goto('/dica')
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Pedir filme' }),
+    page.getByRole('heading', { level: 1, name: 'O que assistir?' }),
   ).toBeVisible()
 
   await page.goto('/dica?tipo=serie&clima=tanto-faz')

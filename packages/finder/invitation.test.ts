@@ -10,6 +10,7 @@ import {
   type GuestResponse,
 } from './invitation.ts'
 
+const site = 'https://finder.temestudo.cloud'
 const base = '/participar?sessao=2026-11-20-noite&chave=' + 'a'.repeat(43)
 const view = { path: base, step: '' as const, names: [], version: 1, films: [] }
 void test('a Link keeps exactly the invited step and person across the Android handoff', () => {
@@ -17,7 +18,7 @@ void test('a Link keeps exactly the invited step and person across the Android h
     const path = invitationStep(base, step, 'teo')
     const target = guestIntent('https://finder.temestudo.cloud' + path)
     assert.equal(
-      readInvitation(target.split('#')[0]!.replace('intent:', 'finder:')),
+      readInvitation(target.split('#')[0]!.replace('intent:', 'finder:'), site),
       path,
     )
     assert.ok(target.includes('package=cloud.temestudo.finder;'))
@@ -25,22 +26,38 @@ void test('a Link keeps exactly the invited step and person across the Android h
   }
   const importing =
     invitationStep(base, '/importar', 'teo') + '&inicio=1&de=csv'
-  assert.equal(readInvitation('finder:/' + importing), importing)
+  assert.equal(readInvitation('finder:/' + importing, site), importing)
   assert.equal(invitationStep(importing, ''), base + '&presente=teo')
   const revote = invitationStep(base, '/votar', 'teo') + '&mudar=true'
-  assert.equal(readInvitation('finder:/' + revote), revote)
-  assert.equal(readInvitation('finder://play/tt1234567'), null)
-  assert.equal(readInvitation('finder://participar/../../conta'), null)
+  assert.equal(readInvitation('finder:/' + revote, site), revote)
+  assert.equal(readInvitation('finder://play/tt1234567', site), null)
+  assert.equal(readInvitation('finder://participar/../../conta', site), null)
   assert.equal(invitationPath(base.replace('participar', 'sessoes')), null)
   assert.equal(invitationPath(base + '&presente=%ZZ'), null)
   assert.equal(invitationPath(base + '&redirect=/admin'), base)
 })
 
+void test('the Link da Sessão opens from the site address too, with or without a Presente (#3038)', () => {
+  for (const path of [base, base + '&presente=teo'])
+    assert.equal(readInvitation(site + path, site), path)
+  for (const other of [
+    'http://finder.temestudo.cloud',
+    'https://finder.temestudo.cloud.example.org',
+    'https://finder.temestudo.cloud@example.org',
+    'https://cinema.temestudo.cloud',
+  ])
+    assert.equal(readInvitation(other + base, site), null, other)
+  assert.equal(readInvitation(site + '/filme/tt9000102', site), null)
+})
+
 void test('a Como foi handoff keeps the dated grant separate from selectable Link identities', () => {
   const path = '/como-foi/noite/iara?chave=20261221.' + 'b'.repeat(43)
-  assert.equal(readInvitation('finder:/' + path), path)
-  assert.equal(readInvitation('finder:/' + path + '&presente=teo'), null)
-  assert.equal(readInvitation('finder:/' + path.replace('20261221.', '')), null)
+  assert.equal(readInvitation('finder:/' + path, site), path)
+  assert.equal(readInvitation('finder:/' + path + '&presente=teo', site), null)
+  assert.equal(
+    readInvitation('finder:/' + path.replace('20261221.', ''), site),
+    null,
+  )
   assert.equal(invitationPath(path.replace('/iara?', '/iara/enviar?')), null)
 })
 

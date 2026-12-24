@@ -13,7 +13,7 @@ import {
   Fragment,
 } from 'react'
 import { Combobox } from './ds/combobox'
-import { FIELD } from './ds/button-class'
+import { CHIP_LINE, FIELD } from './ds/button-class'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon, InlineIcon, Icon as DsIcon } from './ds/icons'
 import type { Missing } from './billboard-lines'
@@ -31,9 +31,9 @@ import { joinCodeSubmit } from '#/content/session-link'
 import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/paths'
 import { JOIN_CODE, GUEST_IMPORT } from './import-status'
 import { GuestTasteInvite } from './guest-link'
-import { BusyLabel } from './ds/button'
+import { BusyLabel, Button } from './ds/button'
 import { attendeeEditSubmit } from '#/content/session-mutations'
-import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-search'
+import { rateFromHref, ratingModeFor } from '#/content/gallery-search'
 import type { PersonCreateRefusal } from '#/content/new-person-search'
 import { sessionPath, personPath } from '#/content/paths'
 import type { SessionItem, SessionPerson } from '#/platform/session-item'
@@ -682,12 +682,19 @@ function splitPeople(
 function PersonChip({
   person,
   checked,
+  seat = false,
 }: {
   person: SessionPerson
   checked: boolean
+  seat?: boolean
 }) {
   return (
-    <Option name="presentes" value={person.person} defaultChecked={checked}>
+    <Option
+      name="presentes"
+      value={person.person}
+      defaultChecked={checked}
+      shape={seat ? 'seat' : 'pill'}
+    >
       {person.name}
     </Option>
   )
@@ -700,14 +707,13 @@ type AttendeeOptionsProps = {
   chips?: readonly string[]
   /** The Casas to start from (Nova Sessão). */
   household?: ReactNode
+  /** What the Casa chosen filled in, under the line. */
+  note?: ReactNode
   /** Nova Sessão's "Criar pessoa nova" (#971): a Pessoa made in place.
    * Absent, nobody is made here. */
   add?: PersonAdded
   /** "Acrescentar" is running. */
   busy?: boolean
-  /** On Nova Sessão's first step (#1480), whose question is the title:
-   * no card nor heading of its own. */
-  bare?: boolean
 }
 
 /** The chips of who comes, each a checkbox of the form. */
@@ -716,19 +722,26 @@ function PersonChips({
   people,
   starts,
   onChange,
+  line,
 }: {
   chips: RefObject<HTMLDivElement | null>
   people: readonly SessionPerson[]
   starts: (person: SessionPerson) => boolean
   onChange: (event: FormEvent<HTMLDivElement>) => void
+  line: boolean
 }) {
   return (
-    <div ref={chips} className="flex flex-wrap gap-2" onChange={onChange}>
+    <div
+      ref={chips}
+      className={line ? 'contents' : 'flex flex-wrap gap-2'}
+      onChange={onChange}
+    >
       {people.map((person) => (
         <PersonChip
           key={person.person}
           person={person}
           checked={starts(person)}
+          seat={line}
         />
       ))}
     </div>
@@ -738,16 +751,16 @@ function PersonChips({
 /** "Quem vai assistir?" (#1156): the chips are the Dono, the members of
  * the Casa chosen (`chips`), who was already marked and whoever the
  * combobox gave; everyone else of `people` waits in the combobox.
- * `household` is the Casa's row, at the top. */
-export function AttendeeOptions({
+ * `household` is the Casas' chips, at the start. `line` draws the chips
+ * into the row of O que assistir?. */
+function useAttendees({
   people,
   selected,
   chips: members = [],
-  household,
   add,
   busy = false,
-  bare = false,
-}: AttendeeOptionsProps) {
+  line,
+}: AttendeeOptionsProps & { line: boolean }) {
   const { starts, checked, onChange } = useChecked(people, selected)
   const { picked, chips, pick } = usePicked()
   const [creating, setCreating] = useState<string | null>(null)
@@ -758,43 +771,104 @@ export function AttendeeOptions({
   // account has only herself (#971).
   const asksName =
     add && (creating !== null || add.refusal || rest.length === 0)
-  const body = (
-    <>
-      {household}
+  return {
+    chosen: (
       <PersonChips
         chips={chips}
         people={shown}
         starts={starts}
         onChange={onChange}
+        line={line}
       />
-      {rest.length > 0 && (
-        <AttendeeCombobox
-          options={rest}
-          onPick={pick}
-          onCreate={add && ((typed) => setCreating(typed))}
+    ),
+    /** Whether there is someone to call. */
+    callable: rest.length > 0 || add !== undefined,
+    others: (
+      <>
+        {rest.length > 0 && (
+          <AttendeeCombobox
+            options={rest}
+            onPick={pick}
+            onCreate={add && ((typed) => setCreating(typed))}
+          />
+        )}
+        {asksName && (
+          <AddPerson
+            key={creating ?? ''}
+            add={add}
+            typed={creating ?? undefined}
+            focus={creating !== null}
+            busy={busy}
+          />
+        )}
+      </>
+    ),
+    said: (
+      <>
+        {add && <Added people={people} add={add} />}
+        <FewRatings
+          people={people.filter((p) => p.ratingMode && checked.has(p.person))}
         />
-      )}
-      {asksName && (
-        <AddPerson
-          key={creating ?? ''}
-          add={add}
-          typed={creating ?? undefined}
-          focus={creating !== null}
-          busy={busy}
-        />
-      )}
-      {add && <Added people={people} add={add} />}
-      <FewRatings
-        people={people.filter((p) => p.ratingMode && checked.has(p.person))}
-      />
-    </>
-  )
-  return bare ? (
-    <div className="flex flex-col gap-3.5">{body}</div>
-  ) : (
+      </>
+    ),
+  }
+}
+
+/** The people of a Session made, in a section of its own. */
+function AttendeeOptions(
+  props: Pick<AttendeeOptionsProps, 'people' | 'selected'>,
+) {
+  const { chosen, others, said } = useAttendees({ ...props, line: false })
+  return (
     <Section id="presentes" title={SESSIONS.form.attendees}>
-      {body}
+      {chosen}
+      {others}
+      {said}
     </Section>
+  )
+}
+
+/** The people on O que assistir? (#3191), whose question is the title: one
+ * line of chips, and the search behind "+ Alguém". */
+export function AttendeeLine(props: AttendeeOptionsProps) {
+  const { people, add, household, note } = props
+  const { chosen, callable, others, said } = useAttendees({
+    ...props,
+    line: true,
+  })
+  const [calling, call] = useState(
+    add?.refusal !== undefined || people.length === 1,
+  )
+  return (
+    <div className="flex flex-col gap-3">
+      <div className={CHIP_LINE}>
+        {household}
+        {chosen}
+        {callable && (
+          <CallOthers calling={calling} onCall={() => call(!calling)} />
+        )}
+      </div>
+      {calling && others}
+      {note}
+      {said}
+    </div>
+  )
+}
+
+/** "+ Alguém", the last chip of the line (#3191): it opens the search for
+ * somebody else, and closes it. */
+function CallOthers({
+  calling,
+  onCall,
+}: {
+  calling: boolean
+  onCall: () => void
+}) {
+  return (
+    <Button size="seat" aria-expanded={calling} onClick={onCall}>
+      <Icon name="plus" className="size-4" />
+      {SESSIONS.form.others.more}
+    </Button>
   )
 }
 
@@ -885,7 +959,7 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
               <AppLink
                 href={
                   person.owner
-                    ? RATING_MODE_PATH
+                    ? rateFromHref()
                     : ratingModeFor(person.person, person.childAge)
                 }
                 aria-label={many ? label : undefined}
