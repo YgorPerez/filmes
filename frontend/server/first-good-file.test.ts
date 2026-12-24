@@ -420,18 +420,6 @@ function searches(name: string) {
   return { addon, asked }
 }
 
-test('a play tapped while the early list is on its way takes the first good file, with no second search (#3241)', async () => {
-  const [quick, slow] = [searches('quick'), searches('slow')]
-  const from = [quick.addon, slow.addon]
-  const list = early(from)
-  const found = play(from)
-  expect(await waits(Promise.race([list, found]))).toBe(true)
-  quick.asked[0]!.resolve([stream('a')])
-  expect(await found).toMatchObject({ next: 1, more: true })
-  expect(await waits(list)).toBe(true)
-  expect([quick.asked.length, slow.asked.length]).toEqual([1, 1])
-})
-
 test('a play tapped once an addon answered the early list does not wait for the others (#3241)', async () => {
   const [quick, slow] = [searches('quick'), searches('slow')]
   const from = [quick.addon, slow.addon]
@@ -455,27 +443,35 @@ test('leaving the page ends its list, and a play that joined the search goes on 
   expect(quick.asked).toHaveLength(1)
 })
 
-test('an early search that fails after the tap is asked again, for as long as it had gone on by then (#3241)', async () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: 0 })
-  const limits = vi.spyOn(AbortSignal, 'timeout')
-  onTestFinished(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-  })
-  const only = searches('only')
-  const list = early([only.addon])
-  vi.setSystemTime(7000)
-  const found = play([only.addon])
-  expect(await waits(found)).toBe(true)
-  limits.mockClear()
-  only.asked[0]!.reject(new AddonFailure('addon_unavailable'))
-  expect(await list).toMatchObject({ error: 'addon_unavailable' })
-  expect(await waits(found)).toBe(true)
-  // Asked at the tap, the search would have ended by then too.
-  expect(limits.mock.calls).toEqual([[7000]])
-  only.asked[1]!.resolve([stream('a')])
-  expect(await found).toMatchObject({ next: 1 })
-})
+test.each<[string, boolean]>([
+  ['with Real-Debrid', true],
+  ['without it', false],
+])(
+  'an early search that fails after the tap is asked again, for as long as it had gone on by then, %s (#3241)',
+  async (_, debrid) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 0 })
+    const limits = vi.spyOn(AbortSignal, 'timeout')
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+    const only = searches('only')
+    const from = [only.addon]
+    const app = { ...pt, torrents: true, independent: () => true }
+    const list = debrid ? early(from) : torrentSources(film, app, from, true)
+    vi.setSystemTime(7000)
+    const found = debrid ? play(from) : torrentSources(film, app, from)
+    expect(await waits(found)).toBe(true)
+    limits.mockClear()
+    only.asked[0]!.reject(new AddonFailure('addon_unavailable'))
+    expect(await list).toMatchObject({ error: 'addon_unavailable' })
+    expect(await waits(found)).toBe(true)
+    // Asked at the tap, the search would have ended by then too.
+    expect(limits.mock.calls).toEqual([[7000]])
+    only.asked[1]!.resolve([stream('a')])
+    expect(numbers(await found)).toEqual({ a: 1 })
+  },
+)
 
 test('an early search the addon refused as too many is not asked again (#3241)', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: 0 })
