@@ -1,8 +1,8 @@
 // Opções in the player (#2098, map #2090): one order and one set of labels for
 // the web's `PlayerMenu` and Android's `optionRows` (phone and TV). A host
 // leaves out a row it cannot offer (only the phone has Baixar, a download has no Fonte, a browser without
-// a device to cast to has no Transmitir, only a TV that receives from phones
-// has Controles conectados), never reorders or renames one. Android reads
+// a device to cast to has no Transmitir, only a TV
+// has Conectar celular and Controles conectados), never reorders or renames one. Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
 import timing from './player-timing.json' with { type: 'json' }
@@ -23,6 +23,7 @@ export const PLAYER_OPTION_ROWS = [
   { key: 'download', label: 'Baixar' },
   { key: 'float', label: 'Janela flutuante' },
   { key: 'cast', label: 'Transmitir' },
+  { key: 'connect', label: 'Conectar celular' },
   { key: 'remote', label: 'Controles conectados' },
   { key: 'settings', label: 'Você › Reprodução' },
   { key: 'report', label: 'Relatar problema' },

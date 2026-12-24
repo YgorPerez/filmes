@@ -6,6 +6,7 @@ import {
   settle,
   shortError,
   vitestFailures,
+  vitestName,
   type Again,
   type Failure,
 } from './run-tests.ts'
@@ -150,6 +151,13 @@ describe('the reports', () => {
         error: 'Cannot find module',
       },
     ])
+  })
+
+  it("Vitest's name finds the nested test again, and only it (#3101)", () => {
+    const name = new RegExp(vitestName('ui/a.stories.tsx Phone (x) opens'))
+    expect(name.test('ui/a.stories.tsx > Phone (x) opens')).toBe(true)
+    expect(name.test('ui/a.stories.tsx > Phone (x) > opens')).toBe(true)
+    expect(name.test('ui/a.stories.tsx > Phone (x) opens late')).toBe(false)
   })
 
   it("Playwright's: each project's failure, in nested groups", () => {

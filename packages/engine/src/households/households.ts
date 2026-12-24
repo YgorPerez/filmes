@@ -42,6 +42,7 @@ import {
   removeHousehold,
   membership,
   tvGrants,
+  withTvGrants,
   type Household,
 } from './Household.ts'
 import { presenteName } from '../sessions/history.ts'
@@ -506,7 +507,8 @@ export const removeHouseholdMember = (
         )
       const rest = new Map(h.rest)
       rest.delete(membership(person.slug))
-      const removed = { ...h, members, rest }
+      // The TVs forget the phones she brought (#3035).
+      const removed = withTvGrants({ ...h, members, rest }, tvGrants(h))
       yield* writeHousehold(removed)
       return toJson(removed)
     }),

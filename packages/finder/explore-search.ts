@@ -92,7 +92,6 @@ export function exploreSearch({
       kind: 'profiles',
       household,
       profiles: screen.profiles,
-      target: screen.target,
       ...(screen.playback === false && { playback: screen.playback }),
     }
     const updated = {

@@ -62,6 +62,10 @@ export type Screen =
       back?: Screen
     }
   | { kind: 'friends'; back: ShelfScreen }
+  /** Conectar celular on the TV (#3035), from its menu. */
+  | { kind: 'connect'; back: ShelfScreen }
+  /** The TV's remote on the phone (#3036), over the page she was on. */
+  | { kind: 'remote'; back: Screen }
   /** The open Sessões (#2172), back to the home. */
   | SessionsScreen
   /** Pedir filme (#2956), back to the Sessões it opened from, or the home, or
@@ -113,6 +117,8 @@ export type Screen =
       kind: 'administration'
       id: string
       code: string
+      /** The site's page with the code filled in, and its QR (#3039). */
+      approval?: { url: string; qr: string }
       personal?: string
       section?: ProfileSection
       path?: string
@@ -151,7 +157,6 @@ export type Screen =
       /** What opened this title: the Histórico with it in a row (#2885), or
        * the page of another (#2978). */
       from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' | 'shelf' }>
-      target: boolean
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
       viewers: Profile[]

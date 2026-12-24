@@ -1,4 +1,5 @@
 import { viewingGrants } from '../../server/viewing-grants'
+import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
@@ -116,6 +117,10 @@ import {
   signInHousehold,
   signInDevice,
   signOutDevice,
+  forgetRemote,
+  isBrowserRemote,
+  rememberRemote,
+  tvRemotes,
   sharedProfiles,
   sharedShelves,
   type HouseholdAccess,
@@ -293,10 +298,9 @@ import {
 } from './device-sessions'
 import { playerFilm } from '#/content/player-details'
 import {
+  authFromEnvironment,
   confirmation,
   finderSigningKey,
-  attemptLimit,
-  type AttemptLimit,
   clientIpHash,
   readCookie,
   type Owner,
@@ -1771,7 +1775,6 @@ async function confirm(
   { code, household }: { code: string; household: string },
   owner: Owner,
   engine: Engine,
-  target: boolean,
 ) {
   prune(exchange)
   const { pending, attempts, now } = exchange
@@ -1785,7 +1788,7 @@ async function confirm(
   // Reserve synchronously before yielding to the Casa write.
   entry.confirming = true
   try {
-    const paired = await engine.run(pairTv(household, target && entry.target), {
+    const paired = await engine.run(pairTv(household, entry.target), {
       owner: owner.person,
     })
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
@@ -1823,13 +1826,8 @@ export function tvPairing(
     start: (origin: string, client: string, device: string | null = null) =>
       start(exchange, origin, client, device),
     poll: (token: string) => poll(exchange, token),
-    confirm: (
-      code: string,
-      household: string,
-      owner: Owner,
-      engine: Engine,
-      target = false,
-    ) => confirm(exchange, { code, household }, owner, engine, target),
+    confirm: (code: string, household: string, owner: Owner, engine: Engine) =>
+      confirm(exchange, { code, household }, owner, engine),
   }
 }
 
@@ -1864,7 +1862,6 @@ export async function tvAction(
     household,
     poster,
     engine,
-    request.data.target === 'sim',
   )
 }
 
@@ -4216,7 +4213,6 @@ const PERSONAL_PLAY: Readonly<
   >
 > = {
   baixar: pairedDownload,
-  transmitir: casting,
   resolver: resolvePlayback,
   legendas: subtitlesPlayback,
   conversao: conversionPlayback,
@@ -4225,15 +4221,14 @@ const PERSONAL_PLAY: Readonly<
   'termos-reproducao': acceptTerms,
 }
 
-/** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions but casting (`transmitir`,
- * only for her own browser), and the ones `personalPlayback` answers on its own. */
+/** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions and the ones `personalPlayback` answers on its own. */
 const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
   'verificar',
   'continuar',
   'desfecho',
   'posicao',
   'assistida',
-  ...Object.keys(PERSONAL_PLAY).filter((action) => action !== 'transmitir'),
+  ...Object.keys(PERSONAL_PLAY),
 ])
 
 const personalAction = (action: string) => PERSONAL_ACTIONS.has(action)
@@ -4384,7 +4379,13 @@ async function deviceLogin(request: Request, engine: Engine) {
     typeof body.password !== 'string'
   )
     return invalid()
-  const login = await engine.run(signInDevice(body.identifier, body.password))
+  const login = await engine.run(
+    signInDevice(
+      body.identifier,
+      body.password,
+      request.headers.get('x-finder-device') === 'android-tv',
+    ),
+  )
   if (login.exitCode !== 0 && login.output.error.code === 'invalid_usage') {
     attempts.wrong(client, Date.now())
     return response({ error: 'unauthorized' }, 401)
@@ -4417,9 +4418,7 @@ export async function tvRequest(
         )
       : response({ error: 'unavailable' }, 503)
   if (
-    (action === 'transmitir' ||
-      action === 'impressao' ||
-      personalAction(action)) &&
+    (action === 'impressao' || personalAction(action)) &&
     owner &&
     !request.headers.has('authorization')
   ) {
@@ -4491,6 +4490,45 @@ async function deviceProfiles(
   })
 }
 
+/** The phones and browsers a TV remembers (#3035), for its live connection:
+ * reads them, or remembers or forgets one first. */
+async function remotes(engine: Engine, token: string, body: unknown) {
+  if (!object(body)) return invalid()
+  const { remember, forget } = body
+  if (typeof forget === 'string')
+    return result(await engine.run(forgetRemote(token, forget)))
+  if (remember === undefined)
+    return result(await forgetSignedOut(engine, token))
+  if (
+    !object(remember) ||
+    typeof remember.phone !== 'string' ||
+    typeof remember.person !== 'string'
+  )
+    return invalid()
+  return result(
+    await engine.run(rememberRemote(token, remember.phone, remember.person)),
+  )
+}
+
+/** What the TV remembers, without the browsers that signed out of the site: a
+ * phone's grant leaves the Casa with it, and a login is not there. */
+async function forgetSignedOut(engine: Engine, token: string) {
+  const saved = await engine.run(tvRemotes(token))
+  if (saved.exitCode !== 0) return saved
+  const browsers = saved.output.remotes.filter(({ id }) => isBrowserRemote(id))
+  if (browsers.length === 0) return saved
+  const auth = authFromEnvironment()
+  const gone = browsers.filter(({ id }) => !auth.hasBrowserRemote(id))
+  if (gone.length === 0) return saved
+  const forgotten = await Promise.all(
+    gone.map(({ id }) => engine.run(forgetRemote(token, id))),
+  )
+  return (
+    forgotten.find(({ exitCode }) => exitCode !== 0) ??
+    (await engine.run(tvRemotes(token)))
+  )
+}
+
 /** The device actions that need nothing but the bearer, the Casa's profiles or its place. */
 const DEVICE_ANSWERS = new Map<
   string,
@@ -4512,6 +4550,11 @@ const DEVICE_ANSWERS = new Map<
       deviceProfiles(request, engine, delivery, token),
   ],
   ['debrid', (_, engine, __, token) => debrid(engine, token)],
+  [
+    'controles',
+    async (request, engine, __, token) =>
+      remotes(engine, token, await request.json().catch(() => null)),
+  ],
   ['retomar', takeHandoff],
   [
     'desfecho',
@@ -4576,10 +4619,11 @@ export async function serveTv(request: Request, action: string) {
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') {
     const { owner, origin } = await identity(request)
+    const id = owner && authFromEnvironment().browserRemote(request)
     if (
       !origin ||
       request.headers.get('origin') !== origin ||
-      !owner ||
+      !id ||
       request.method !== 'POST' ||
       request.headers.has('authorization')
     )
@@ -4595,16 +4639,12 @@ export async function serveTv(request: Request, action: string) {
       readHousehold({ household: body.household }),
       { owner: owner.person },
     )
-    return response(
-      {},
-      casa.exitCode === 0 && casa.output.members.includes(owner.person)
-        ? 200
-        : 403,
-    )
+    return casa.exitCode === 0 && casa.output.members.includes(owner.person)
+      ? response({ id })
+      : response({}, 403)
   }
   if (
     (action === 'aprovar' ||
-      action === 'transmitir' ||
       action === 'impressao' ||
       personalAction(action)) &&
     !request.headers.has('authorization')
@@ -6329,23 +6369,35 @@ async function sendDownload(
   return downloadExchange(scope, body, titles.output)
 }
 
+/** With the addons there is no list of titles to look in: the one asked
+ * for counts, and playing it is what finds its source (#3037). */
+async function anyTitle(engine: Engine, film: string) {
+  const show = await engine.run(showEpisodes({ show: film }))
+  const episodes = show.exitCode === 0 ? show.output.episodes : []
+  const codes = new Set(['', ...episodes.flatMap(({ code }) => code ?? [])])
+  return () => new Map([[film, codes]])
+}
+
+/** The titles to look for a cast in: the one asked for, or the Casa's list. */
+async function titlesToCast(engine: Engine, household: string, film: unknown) {
+  return typeof film === 'string' && dynamicSources()
+    ? anyTitle(engine, film)
+    : availableTitles(household)
+}
+
 async function casting(
   engine: Engine,
   token: string | null,
   { household, attendees, film }: Record<string, unknown>,
-  owner?: Owner,
 ) {
   if (typeof household !== 'string' || !strings(attendees)) return invalid()
   const read = castTitles(
     household,
     attendees,
     token,
-    availableTitles(household),
+    await titlesToCast(engine, household, film),
   )
-  const titles = await engine.run(
-    read,
-    owner ? { owner: owner.person } : undefined,
-  )
+  const titles = await engine.run(read)
   if (titles.exitCode !== 0 || film === undefined) return result(titles)
   if (typeof film !== 'string') return invalid()
   const allowed = await engine.run(childMayPlay(attendees, film))

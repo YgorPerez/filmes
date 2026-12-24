@@ -1,6 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FacetValue } from '@filmes/finder/filter-facets'
-import { FILTER_LAYOUT_WORDS, arrangeLine } from '@filmes/finder/filter-layout'
+import {
+  FILTER_LAYOUT_WORDS,
+  arrangeLine,
+  fitting,
+  type MeasuredLine,
+} from '@filmes/finder/filter-layout'
 import { OPEN_VALUES } from '@filmes/finder/filter-navigation'
 import { TriChip } from './chip'
 import { cx } from './cx'
@@ -14,32 +19,8 @@ const GROWTH = 30
 /** The most lines where the chips wrap. */
 const MAX_LINES = 2
 
-type Measured = {
-  readonly widths: ReadonlyMap<string, number>
-  readonly room: number
-  readonly gap: number
-  readonly lines: number
-}
-
-/** How many of `values`, in that order, the measured line shows. */
-function fitting(values: readonly string[], measured: Measured) {
-  const { widths, room, gap, lines } = measured
-  let line = 1
-  let used = 0
-  for (const [i, value] of values.entries()) {
-    const width = widths.get(value) ?? 0
-    if (used > 0 && used + width > room) {
-      line++
-      used = 0
-      if (line > lines) return i
-    }
-    used += width + gap
-  }
-  return values.length
-}
-
 /** The line's width, and its chips' as wide as each one gets. */
-function measure(line: HTMLElement): Measured {
+function measure(line: HTMLElement): MeasuredLine {
   const style = getComputedStyle(line)
   const pixels = (value: string) => Number.parseFloat(value) || 0
   return {
@@ -60,7 +41,7 @@ function measure(line: HTMLElement): Measured {
 /** The line's values in their order, and whether it hides any. */
 function useLine(values: readonly FacetValue[], opened: ReadonlySet<string>) {
   const ref = useRef<HTMLDivElement>(null)
-  const [measured, setMeasured] = useState<Measured>()
+  const [measured, setMeasured] = useState<MeasuredLine>()
   useLayoutEffect(() => {
     const line = ref.current
     if (!line) return

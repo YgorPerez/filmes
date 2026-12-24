@@ -72,13 +72,38 @@ export const codeStyle = 'text-display text-brand-ink'
 export const surface = color.sunken
 export const canvas = color.canvas
 
+/** The wordmark the APK carries, in the theme's ink. */
+const logoIn = (colors: ReturnType<typeof useColors>) =>
+  asset(colors === light ? 'finder-light' : 'finder')
+
+/** The logo at the top of the TV's menu (#3263), out of the centred column:
+ * the F is drawn 27px down, at the safe area's edge, on every page. It starts
+ * where the icons do and the rest of the name where the names do. Closed, the menu shows
+ * the same picture cut after the F, so nothing moves as it opens. */
+function MenuLogo({ open }: { open: boolean }) {
+  const colors = useColors()
+  return (
+    <View
+      className="absolute top-5 left-[11px] h-[52px] overflow-hidden"
+      style={{ width: open ? 149 : 37 }}
+    >
+      <Image
+        accessibilityLabel="Finder"
+        accessible={false}
+        source={logoIn(colors)}
+        style={{ width: 149, height: 52 }}
+      />
+    </View>
+  )
+}
+
 export function Brand({ onHome }: { onHome?: () => void }) {
   const colors = useColors()
   const logo = (
     <Image
       accessibilityLabel="Finder"
       accessible={false}
-      source={asset(colors === light ? 'finder-light' : 'finder')}
+      source={logoIn(colors)}
       style={{ width: 100, height: 35 }}
     />
   )
@@ -144,6 +169,7 @@ export function Navigation({
   // On the TV, Left into the rail lands on the tab she is on, as on Netflix
   // (#2103), not on whichever item sits beside the focused card.
   const Frame = vertical ? TVFocusGuideView : View
+  const named = !vertical || labels || !current || active !== ''
   const here =
     handles[
       Math.max(
@@ -207,7 +233,7 @@ export function Navigation({
             ) : (
               <Image source={asset(icon)} tintColor={tint} className="size-6" />
             )}
-            {(!vertical || labels || !current || active !== '') && (
+            {named && (
               <Text
                 numberOfLines={1}
                 className={ink}
@@ -229,7 +255,13 @@ export function Navigation({
   )
   // The phone's bar sits under a rule: React Native Reusables' Separator
   // (#2748), in `line`.
-  if (vertical) return bar
+  if (vertical)
+    return (
+      <>
+        <MenuLogo open={named} />
+        {bar}
+      </>
+    )
   return (
     <View>
       <Separator />

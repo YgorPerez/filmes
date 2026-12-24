@@ -1,0 +1,463 @@
+import { LIVE_CLOSE } from '@filmes/finder/live'
+import { beforeEach, expect, test, vi } from 'vite-plus/test'
+
+// The live connections over a stand-in of the app (#3035): what the e2e
+// cannot make happen, an app that fails to answer. The rest is proved over
+// the real app in `e2e/remotes.e2e.ts`.
+
+const household = 'casa-do-bruno'
+type Saved = { id: string; name: string; person: string }
+let remotes: Saved[]
+let members: string[]
+let down: boolean
+/** The site's login, which a sign-out ends. */
+let signedIn: boolean
+
+vi.mock('nitro/app', () => ({
+  serverFetch: (path: string, init: { headers: object; body?: string }) => {
+    if (down) return Promise.resolve(new Response(null, { status: 503 }))
+    if (path === '/api/tv/perfis') {
+      const [, id] = new Headers(init.headers as HeadersInit)
+        .get('authorization')!
+        .split(' ')
+      const profiles = members.map((person) => ({ person }))
+      return Promise.resolve(
+        Response.json({ id, target: false, household, profiles }),
+      )
+    }
+    if (path === '/api/tv/controle') {
+      const { person } = JSON.parse(init.body!) as { person: string }
+      const id = new Headers(init.headers as HeadersInit).get('cookie')
+      return Promise.resolve(
+        signedIn && members.includes(person)
+          ? Response.json({ id })
+          : new Response(null, { status: 403 }),
+      )
+    }
+    const { remember, forget } = JSON.parse(init.body!) as {
+      remember?: { phone: string; person: string }
+      forget?: string
+    }
+    if (remember) {
+      const { phone: id, person } = remember
+      remotes = [...remotes, { id, name: 'Celular de ' + person, person }]
+    }
+    remotes = remotes.filter((r) => r.id !== forget)
+    return Promise.resolve(
+      Response.json({
+        id: 'tv-da-sala',
+        household,
+        deviceName: 'TV da sala',
+        members,
+        remotes,
+      }),
+    )
+  },
+}))
+
+type Said = Record<string, unknown> & { type: string }
+type Peer = {
+  id: string
+  request: Request
+  send: (data: string) => void
+  close: (code: number) => void
+}
+type Hooks = {
+  open: (peer: Peer) => void
+  message: (peer: Peer, message: { text: () => string }) => void
+  close: (peer: Peer) => void
+}
+// The clock of the check of every connection is the test's.
+let sweep = () => {}
+const clock = vi.spyOn(globalThis, 'setInterval').mockImplementation(((
+  run: () => void,
+) => {
+  sweep = run
+  return { unref: () => {} }
+}) as unknown as typeof setInterval)
+const { default: handler } = await import('./live')
+clock.mockRestore()
+const { crossws: live } = handler({} as never) as unknown as {
+  crossws: Hooks
+}
+
+let connections = 0
+/** A device's connection; `token` is also its device id. */
+const connect = (token: string) =>
+  connection({ authorization: 'Bearer ' + token })
+/** A page of the site; `login` is also what the TVs remember. */
+const browser = (login: string) =>
+  connection({ cookie: login, origin: 'http://finder.test' })
+function connection(headers: Record<string, string>) {
+  const said: Said[] = []
+  const heard: Said[] = []
+  const types: string[] = []
+  let closed: number | undefined
+  const peer = {
+    id: String((connections += 1)),
+    request: new Request('http://finder.test/', { headers }),
+    send: (data: string) => {
+      const frame = JSON.parse(data) as Said
+      types.push(frame.type)
+      said.push(frame)
+    },
+    close: (code: number) => (closed = code),
+  }
+  live.open(peer)
+  return {
+    say: (message: object) =>
+      live.message(peer, { text: () => JSON.stringify(message) }),
+    /** The next frame of this type, whatever came before it. */
+    next: (type: string) =>
+      vi.waitFor(() => {
+        heard.push(...said.splice(0))
+        const at = heard.findIndex((frame) => frame.type === type)
+        expect(at).toBeGreaterThan(-1)
+        const [frame] = heard.splice(0, at + 1).slice(-1)
+        return frame!
+      }),
+    closed: () => vi.waitFor(() => (expect(closed).toBeDefined(), closed)),
+    /** The type of every frame so far. */
+    heard: () => types,
+    leave: () => live.close(peer),
+  }
+}
+async function openTv() {
+  const tv = connect('tv')
+  tv.say({ type: 'open', household })
+  await tv.next('opened')
+  return tv
+}
+const claim = (code: unknown, person = 'iara') => ({
+  type: 'claim',
+  household,
+  person,
+  code,
+})
+
+beforeEach(() => {
+  remotes = []
+  members = ['iara', 'bruno']
+  down = false
+  signedIn = true
+})
+
+test('an app that cannot answer tells the device to try again, not that it was removed', async () => {
+  const tv = await openTv()
+  down = true
+  tv.say({ type: 'idle' })
+  expect(await tv.closed()).toBe(LIVE_CLOSE.again)
+})
+
+test('a code whose connection could not be saved still works', async () => {
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const first = connect('celular')
+  first.say({ type: 'watch', household, person: 'iara' })
+  await first.next('tvs')
+  down = true
+  first.say(claim(code))
+  expect(await first.closed()).toBe(LIVE_CLOSE.again)
+
+  down = false
+  const back = connect('celular')
+  back.say(claim(code))
+  expect(await back.next('connected')).toMatchObject({ tv: 'tv-da-sala' })
+  expect((await tv.next('remotes')).remotes).toMatchObject([
+    { id: 'celular', name: 'Celular de iara' },
+  ])
+  tv.leave()
+  back.leave()
+})
+
+test('a TV that comes back before its old connection fell is taken again', async () => {
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const phone = connect('celular')
+  phone.say(claim(code))
+  await phone.next('connected')
+  await phone.next('tvs')
+  await tv.next('remotes')
+  const back = await openTv()
+  // Without the list that lost it, the phone would keep a remote of nothing.
+  expect(await phone.next('tvs')).toMatchObject({ tvs: [] })
+  expect(await phone.next('tvs')).toMatchObject({ tvs: [{ id: 'tv-da-sala' }] })
+  phone.say({ type: 'control', id: 'tv-da-sala' })
+  await phone.next('connected')
+  expect(await back.next('remotes')).toMatchObject({
+    remotes: [{ connected: true }],
+  })
+  back.leave()
+  tv.leave()
+})
+
+test('the phone removed on the TV closes as forgotten, and the other stays', async () => {
+  const tv = await openTv()
+  const phones = []
+  for (const person of ['iara', 'bruno']) {
+    tv.say({ type: 'invite' })
+    const { code } = await tv.next('invite')
+    const phone = connect('celular-' + person)
+    phone.say(claim(code, person))
+    await phone.next('connected')
+    phones.push(phone)
+  }
+  const [iara, bruno] = phones
+  tv.say({ type: 'forget', remote: 'celular-iara' })
+  expect(await iara!.closed()).toBe(LIVE_CLOSE.forgotten)
+  tv.say({ type: 'viewing', attendees: ['bruno'] })
+  expect(await bruno!.next('idle')).toEqual({ type: 'idle' })
+  tv.leave()
+  bruno!.leave()
+})
+
+test('a phone that missed the answer connects with the code it spent, and nobody else does', async () => {
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const phone = connect('celular')
+  phone.say(claim(code))
+  await phone.next('connected')
+  // The network dropped with the answer on its way.
+  phone.leave()
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  const other = connect('outro')
+  other.say(claim(code))
+  expect(await other.next('refused')).toMatchObject({ reason: 'used' })
+  const back = connect('celular')
+  back.say(claim(code))
+  expect(await back.next('connected')).toMatchObject({ tv: 'tv-da-sala' })
+  // Removed on the TV, it needs a new code as anyone else.
+  tv.say({ type: 'forget', remote: 'celular' })
+  expect(await back.closed()).toBe(LIVE_CLOSE.forgotten)
+  const removed = connect('celular')
+  removed.say(claim(code))
+  expect(await removed.next('refused')).toMatchObject({ reason: 'used' })
+  for (const each of [tv, other, removed]) each.leave()
+})
+
+test('the TV hears that its code was spent, and not that a phone it knows came back', async () => {
+  const { tv, phone, code } = await controlled()
+  expect(await tv.next('claimed')).toEqual({
+    type: 'claimed',
+    code,
+    name: 'Celular de iara',
+  })
+  phone.leave()
+  const back = connect('celular')
+  back.say({ type: 'watch', household, person: 'iara' })
+  await back.next('tvs')
+  back.say({ type: 'control', id: 'tv-da-sala' })
+  await back.next('connected')
+  // Nor the same phone saying its code again.
+  back.say(claim(code))
+  await back.next('connected')
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  expect(tv.heard().filter((type) => type === 'claimed')).toHaveLength(1)
+  tv.leave()
+  back.leave()
+})
+
+test('every open connection is checked now and then, with nothing sent', async () => {
+  const { tv, phone } = await controlled()
+  members = ['bruno']
+  sweep()
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  members = ['iara', 'bruno']
+  tv.leave()
+})
+
+async function controlled() {
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const phone = connect('celular')
+  phone.say(claim(code))
+  await phone.next('connected')
+  return { tv, phone, code }
+}
+
+test('keys, volume and text reach the TV as sent, and nothing else does', async () => {
+  const { tv, phone } = await controlled()
+  phone.say({ type: 'key', key: 'up', action: 'down', extra: 1 })
+  expect(await tv.next('key')).toEqual({
+    type: 'key',
+    key: 'up',
+    action: 'down',
+  })
+  phone.say({ type: 'volume', do: 'mute' })
+  expect(await tv.next('volume')).toEqual({ type: 'volume', do: 'mute' })
+  // None of these is something the remote does.
+  phone.say({ type: 'key', key: 'power', action: 'down' })
+  phone.say({ type: 'volume', do: 'max' })
+  phone.say({ type: 'text', value: 7 })
+  phone.say({ type: 'text', value: '1234' })
+  expect(await tv.next('text')).toEqual({ type: 'text', value: '1234' })
+  phone.say({ type: 'submit' })
+  expect(await tv.next('submit')).toEqual({ type: 'submit' })
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone that left the Casa delivers no key', async () => {
+  const { tv, phone } = await controlled()
+  members = ['bruno']
+  phone.say({ type: 'text', value: '1234' })
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  tv.say({ type: 'invite' })
+  // The next thing the TV hears is its own answer.
+  expect((await tv.next('invite')).type).toBe('invite')
+  expect(tv.heard()).not.toContain('text')
+  tv.leave()
+})
+
+test('the phone hears where the TV is, on connecting and on change', async () => {
+  const { tv, phone } = await controlled()
+  const field = { secret: true, numeric: true, label: 'PIN' }
+  const volume = { fixed: false, level: 3, max: 15, muted: false }
+  tv.say({
+    type: 'screen',
+    at: 'app',
+    field: { ...field, value: '12' },
+    volume,
+  })
+  const screen = { type: 'screen', at: 'app', field, volume }
+  expect(await phone.next('screen')).toEqual(screen)
+  phone.say({ type: 'control', id: 'tv-da-sala' })
+  await phone.next('connected')
+  expect(await phone.next('screen')).toEqual(screen)
+  tv.say({ type: 'screen', at: 'elsewhere' })
+  tv.say({ type: 'screen', at: 'player' })
+  expect(await phone.next('screen')).toEqual({ type: 'screen', at: 'player' })
+  tv.leave()
+  phone.leave()
+})
+
+test('the phone hears the names of the audios, the subtitles and the sources', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  tv.say({
+    type: 'state',
+    film: 'tt9000102',
+    playing: true,
+    position: 0,
+    duration: 60000,
+    generation: 1,
+    sample: 1,
+    audio: [1, 2],
+    audioNames: ['Inglês', 'Português'],
+    subtitles: [1],
+    subtitleNames: ['Português', 7],
+  })
+  const state = await phone.next('state')
+  expect(state.audioNames).toEqual(['Inglês', 'Português'])
+  expect(state).not.toHaveProperty('subtitleNames')
+  tv.leave()
+  phone.leave()
+})
+
+test('a title reaches a TV with nothing open, as the phone that sent it, and the answer goes back', async () => {
+  const { tv, phone } = await controlled()
+  const episode = {
+    film: 'tt9050703',
+    episodeId: 'tt9050733',
+    season: 2,
+    episode: 1,
+  }
+  phone.say({ type: 'title', ...episode, chooser: 'bruno', extra: 1 })
+  expect(await tv.next('title')).toEqual({
+    type: 'title',
+    ...episode,
+    chooser: 'iara',
+    controller: 'celular',
+  })
+  tv.say({ type: 'title', controller: 'celular', answer: 'asking', extra: 1 })
+  expect(await phone.next('title')).toEqual({ type: 'title', answer: 'asking' })
+  // None of these is a title, or an answer a TV gives.
+  phone.say({ type: 'title', film: 'Fronteira' })
+  phone.say({ type: 'title', film: 'tt9050703', episodeId: 'tt9050733' })
+  tv.say({ type: 'title', controller: 'celular', answer: 'other' })
+  tv.say({ type: 'title', controller: 'celular', answer: 'nobody' })
+  expect(await phone.next('title')).toEqual({ type: 'title', answer: 'nobody' })
+  phone.say({ type: 'title', film: 'tt9000102' })
+  expect((await tv.next('title')).film).toBe('tt9000102')
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone that left the Casa plays nothing on the TV', async () => {
+  const { tv, phone } = await controlled()
+  members = ['bruno']
+  phone.say({ type: 'title', film: 'tt9000102' })
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  expect(tv.heard()).not.toContain('title')
+  tv.leave()
+})
+
+async function controlledByBrowser() {
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const page = browser('browser-1')
+  page.say(claim(code))
+  expect(await page.next('connected')).toMatchObject({ tv: 'tv-da-sala' })
+  return { tv, page }
+}
+
+test('a browser connects by the code, and is one more remote the TV remembers and removes', async () => {
+  const { tv, page } = await controlledByBrowser()
+  await tv.next('remotes')
+  expect((await tv.next('remotes')).remotes).toMatchObject([
+    { id: 'browser-1', connected: true },
+  ])
+  page.say({ type: 'key', key: 'up', action: 'down' })
+  expect(await tv.next('key')).toMatchObject({ key: 'up' })
+  // Another login of hers read no code.
+  const other = browser('browser-2')
+  other.say({ type: 'watch', household, person: 'iara' })
+  expect((await other.next('tvs')).tvs).toEqual([])
+  tv.say({ type: 'forget', remote: 'browser-1' })
+  expect(await page.closed()).toBe(LIVE_CLOSE.forgotten)
+  tv.leave()
+  other.leave()
+})
+
+test('a browser signed out delivers nothing, nor one whose Pessoa left the Casa', async () => {
+  for (const end of [() => (signedIn = false), () => (members = ['bruno'])]) {
+    remotes = []
+    members = ['iara', 'bruno']
+    signedIn = true
+    const { tv, page } = await controlledByBrowser()
+    end()
+    page.say({ type: 'text', value: '1234' })
+    expect(await page.closed()).toBe(LIVE_CLOSE.revoked)
+    tv.say({ type: 'invite' })
+    await tv.next('invite')
+    expect(tv.heard()).not.toContain('text')
+    tv.leave()
+  }
+})
+
+test('a second tab takes the TV, and the first hears why', async () => {
+  const { tv, page } = await controlledByBrowser()
+  const tab = browser('browser-1')
+  tab.say({ type: 'watch', household, person: 'iara' })
+  await tab.next('tvs')
+  tab.say({ type: 'control', id: 'tv-da-sala' })
+  await tab.next('connected')
+  expect(await page.closed()).toBe(LIVE_CLOSE.taken)
+  tv.leave()
+  tab.leave()
+})
+
+test('a browser no longer asks an old TV for its approval', async () => {
+  const page = browser('browser-1')
+  page.say({ type: 'list', household, person: 'iara' })
+  expect(await page.closed()).toBe(LIVE_CLOSE.revoked)
+})

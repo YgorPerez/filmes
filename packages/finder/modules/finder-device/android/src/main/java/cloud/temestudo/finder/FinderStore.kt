@@ -13,7 +13,13 @@ import org.json.JSONObject
 
 const val ORIGIN = BuildConfig.ORIGIN
 
-class FinderStore(context: Context, private val now: () -> Long = System::currentTimeMillis, key: ((String) -> SecretKey)? = null) {
+class FinderStore internal constructor(
+    context: Context, private val now: () -> Long = System::currentTimeMillis, private val tvKeys: TvKeys,
+    key: ((String) -> SecretKey)? = null,
+) {
+    constructor(context: Context, now: () -> Long = System::currentTimeMillis, key: ((String) -> SecretKey)? = null) :
+        this(context, now, AndroidTvKeys, key)
+
     private val preferences = DeviceRecords(context, key)
     /** The Relatórios de falha that wait to leave (#2935). */
     internal val waiting = WaitingFailures(preferences)
@@ -24,10 +30,6 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     // Activities and the bridge share proofs in memory only, scoped to this pairing.
     private companion object {
-        const val PLAYBACK_EVENTS = 5
-        const val LOCAL_APPEARANCE = 7
-        const val DELIVERY_ACCESS = 11
-        const val LAST_FILES = 12
         /** Ends a last file she chose by hand (#2705). */
         private const val PICKED = "+"
         private const val SHOW_TORRENT = "torrent:"
@@ -57,8 +59,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         synchronized(DownloadStore.lock) {
             check(token == deviceToken() && member(person))
             if (pairing != token) lockProfiles()
-            val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
-            preferences.write(2, flags.put(person, verifier ?: true).toString())
+            val flags = preferences.read(DeviceRecord.LOCKS)?.let(::JSONObject) ?: JSONObject()
+            preferences.write(DeviceRecord.LOCKS, flags.put(person, verifier ?: true).toString())
             pairing = token
             proofs[person] = proof
         }
@@ -73,7 +75,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     // A recovery credential confirms a PIN even after removal. It is never a device grant.
     fun enrollmentToken(person: String): String? = synchronized(DownloadStore.lock) {
-        val flags = preferences.read(2)?.let(::JSONObject)
+        val flags = preferences.read(DeviceRecord.LOCKS)?.let(::JSONObject)
         if (person !in downloads.profiles()) return null
         when (val flag = flags?.opt(person)) {
             is String -> flag
@@ -86,8 +88,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         val verifier = verifier(pin)
         synchronized(DownloadStore.lock) {
             if (enrollmentToken(person) != token) return false
-            val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
-            preferences.write(2, flags.put(person, verifier).toString())
+            val flags = preferences.read(DeviceRecord.LOCKS)?.let(::JSONObject) ?: JSONObject()
+            preferences.write(DeviceRecord.LOCKS, flags.put(person, verifier).toString())
             localProfile = person
             return true
         }
@@ -95,7 +97,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     fun unlockLocal(person: String, pin: String): Boolean = synchronized(DownloadStore.lock) {
         localProfile = null
-        val flags = preferences.read(2)?.let(::JSONObject) ?: return false
+        val flags = preferences.read(DeviceRecord.LOCKS)?.let(::JSONObject) ?: return false
         val verifier = flags.optJSONObject(person) ?: return false
         if (verifier.optLong("until") > now() || !pin.matches(Regex("[0-9]{4}"))) return false
         val expected = Base64.decode(verifier.getString("hash"), Base64.NO_WRAP)
@@ -103,7 +105,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         val ok = MessageDigest.isEqual(expected, actual)
         val failures = if (ok) 0 else verifier.optInt("failures") + 1
         verifier.put("failures", failures % 5).put("until", if (failures == 5) now() + 60000 else 0L)
-        preferences.write(2, flags.toString())
+        preferences.write(DeviceRecord.LOCKS, flags.toString())
         if (ok) localProfile = person
         ok
     }
@@ -127,8 +129,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         val deliveries = JSONObject().put("exit", departure).put("household", household)
         val profiles = response.getJSONArray("profiles")
         val members = JSONObject()
-        val playback = preferences.read(4)?.let(::JSONObject) ?: JSONObject()
-        val flags = preferences.read(2)?.let(::JSONObject) ?: JSONObject()
+        val playback = preferences.read(DeviceRecord.PLAYBACK)?.let(::JSONObject) ?: JSONObject()
+        val flags = preferences.read(DeviceRecord.LOCKS)?.let(::JSONObject) ?: JSONObject()
         for (i in 0 until profiles.length()) {
             val profile = profiles.getJSONObject(i)
             val person = profile.getString("person")
@@ -139,8 +141,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             profile.optJSONObject("playbackProfile")?.let { fresh ->
                 val before = playback.optJSONObject(person)
                 if (before != null && SubtitleAppearance.of(before) != SubtitleAppearance.of(fresh)) {
-                    val local = preferences.read(LOCAL_APPEARANCE)?.let(::JSONObject)
-                    if (local?.remove(person) != null) preferences.write(LOCAL_APPEARANCE, local.toString())
+                    val local = preferences.read(DeviceRecord.LOCAL_APPEARANCE)?.let(::JSONObject)
+                    if (local?.remove(person) != null) preferences.write(DeviceRecord.LOCAL_APPEARANCE, local.toString())
                 }
                 playback.put(person, fresh)
             }
@@ -152,16 +154,16 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             }
         }
         proofs.keys.removeAll { !members.has(it) }
-        preferences.write(4, playback.toString())
-        preferences.write(3, members.toString())
-        preferences.write(DELIVERY_ACCESS, if (departure == null) null else deliveries.toString())
+        preferences.write(DeviceRecord.PLAYBACK, playback.toString())
+        preferences.write(DeviceRecord.MEMBERS, members.toString())
+        preferences.write(DeviceRecord.DELIVERY_ACCESS, if (departure == null) null else deliveries.toString())
         stopRevoked()
         val jobs = downloads.jobs()
         if (jobs.removeAll { !members.has(it.getString("person")) }) downloads.saveJobs(jobs)
-        preferences.write(2, flags.toString())
+        preferences.write(DeviceRecord.LOCKS, flags.toString())
     }
 
-    private fun playback(person: String) = preferences.read(4)?.let(::JSONObject)?.opt(person)
+    private fun playback(person: String) = preferences.read(DeviceRecord.PLAYBACK)?.let(::JSONObject)?.opt(person)
     fun autoplay(person: String) = when (val value = playback(person)) {
         is Boolean -> value
         is JSONObject -> value.optBoolean("autoplay", true)
@@ -169,18 +171,18 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     }
 
     internal fun appearance(person: String): SubtitleAppearance? = synchronized(DownloadStore.lock) {
-        preferences.read(LOCAL_APPEARANCE)?.let(::JSONObject)?.optJSONObject(person)?.let { SubtitleAppearance.of(it) }
+        preferences.read(DeviceRecord.LOCAL_APPEARANCE)?.let(::JSONObject)?.optJSONObject(person)?.let { SubtitleAppearance.of(it) }
     }
 
     internal fun saveAppearance(person: String, look: SubtitleAppearance) = synchronized(DownloadStore.lock) {
         if (!member(person) || deviceToken() == null) return@synchronized
-        val all = preferences.read(LOCAL_APPEARANCE)?.let(::JSONObject) ?: JSONObject()
-        preferences.write(LOCAL_APPEARANCE, all.put(person, look.fields()).toString())
+        val all = preferences.read(DeviceRecord.LOCAL_APPEARANCE)?.let(::JSONObject) ?: JSONObject()
+        preferences.write(DeviceRecord.LOCAL_APPEARANCE, all.put(person, look.fields()).toString())
     }
 
     /** The file a title last played from for her (#2607): a reopened play goes straight to it. */
     fun lastFile(person: String, title: String): LastFile? = synchronized(DownloadStore.lock) {
-        val saved = preferences.read(LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(title).orEmpty()
+        val saved = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(title).orEmpty()
         saved.removeSuffix(PICKED).takeIf { it.matches(Regex("[a-f0-9]{64}")) }?.let { LastFile(it, saved.endsWith(PICKED)) }
     }
 
@@ -192,18 +194,18 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     private fun keepLast(person: String, title: String, value: String) = synchronized(DownloadStore.lock) {
         if (!member(person) || deviceToken() == null) return@synchronized
-        val all = preferences.read(LAST_FILES)?.let(::JSONObject) ?: JSONObject()
+        val all = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject) ?: JSONObject()
         val hers = all.optJSONObject(person) ?: JSONObject()
         // The newest last: the oldest titles leave first.
         hers.remove(title)
         hers.put(title, value)
         while (hers.length() > LAST_FILES_KEPT) hers.remove(hers.keys().next())
-        preferences.write(LAST_FILES, all.put(person, hers).toString())
+        preferences.write(DeviceRecord.LAST_FILES, all.put(person, hers).toString())
     }
 
     /** The torrent [show] last played from for her (#2802): often a whole season, so its next Episode starts there. */
     fun showTorrent(person: String, show: String): String? = synchronized(DownloadStore.lock) {
-        preferences.read(LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(SHOW_TORRENT + show)
+        preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject)?.optJSONObject(person)?.optString(SHOW_TORRENT + show)
             ?.takeIf { it.matches(Regex("[a-f0-9]{40}")) }
     }
 
@@ -214,10 +216,10 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     fun locked(person: String) = synchronized(DownloadStore.lock) {
         expireProofs()
-        person != localProfile && person !in proofs && preferences.read(2)?.let { JSONObject(it).optBoolean(person, true) } != false
+        person != localProfile && person !in proofs && preferences.read(DeviceRecord.LOCKS)?.let { JSONObject(it).optBoolean(person, true) } != false
     }
 
-    fun deviceToken() = preferences.read(0)
+    fun deviceToken() = preferences.read(DeviceRecord.GRANT)
 
     fun libraryIfUnlocked(person: String) =
         if (locked(person)) null else downloads.library(person)
@@ -233,12 +235,12 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     fun keepPlace(film: Download, ms: Int) = downloads.savePlace(film.person, film.id, ms)
 
     // Before the first roster (including upgrades), the server still checks every request.
-    fun member(person: String) = preferences.read(3)?.let { JSONObject(it).has(person) } ?: true
+    fun member(person: String) = preferences.read(DeviceRecord.MEMBERS)?.let { JSONObject(it).has(person) } ?: true
 
     fun authorized(token: String, body: JSONObject?): Boolean {
         if (token != deviceToken()) return false
         if (body == null) return true
-        val members = preferences.read(3)?.let(::JSONObject) ?: return true
+        val members = preferences.read(DeviceRecord.MEMBERS)?.let(::JSONObject) ?: return true
         if (body.has("person") && !members.has(body.getString("person"))) return false
         body.optJSONArray("attendees")?.let { attendees ->
             for (i in 0 until attendees.length()) if (!members.has(attendees.getString(i))) return false
@@ -264,6 +266,23 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         }
     }
 
+    /** The TVs set up for the remote of the whole TV (#3145), kept for as long as the phone is in this Casa. */
+    internal val wholeTvs = object : TvSetups {
+        override fun read() = synchronized(DownloadStore.lock) {
+            preferences.read(DeviceRecord.WHOLE_TVS)?.let(::JSONObject) ?: JSONObject()
+        }
+        override fun write(setups: JSONObject) = synchronized(DownloadStore.lock) {
+            (deviceToken() != null).also { if (it) preferences.write(DeviceRecord.WHOLE_TVS, setups.toString()) }
+        }
+        override fun watch(left: () -> Unit) = deviceToken()?.let { monitor(it, JSONObject(), left) }
+    }
+
+    /** Without its record a key opens nothing, so one the Keystore fails to erase stops no sign-out. */
+    private fun forgetWholeTvs() {
+        preferences.write(DeviceRecord.WHOLE_TVS, null)
+        runCatching { tvKeys.clear() }
+    }
+
     fun beginDownload(token: String, film: Download) =
         downloads.Pending(film) { token == deviceToken() && member(film.person) }
 
@@ -271,10 +290,11 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         if (token == deviceToken()) {
             proofs.clear()
             pairing = null
-            preferences.write(PLAYBACK_EVENTS, null)
-            preferences.write(LOCAL_APPEARANCE, null)
-            preferences.write(LAST_FILES, null)
-            preferences.write(0, null)
+            preferences.write(DeviceRecord.PLAYBACK_EVENTS, null)
+            preferences.write(DeviceRecord.LOCAL_APPEARANCE, null)
+            preferences.write(DeviceRecord.LAST_FILES, null)
+            forgetWholeTvs()
+            preferences.write(DeviceRecord.GRANT, null)
             stopRevoked()
             downloads.saveJobs(emptyList())
             check(downloads.discardInterrupted())
@@ -288,9 +308,10 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     /** Leaves the Casa. The Entrada pessoal (#2102) is her own and stays: "Sair da sua Conta" ends it. */
     fun signOut() = synchronized(DownloadStore.lock) {
         lockProfiles()
-        val personal = runCatching { preferences.read(PERSONAL_SLOT) }.getOrNull()
+        val personal = runCatching { preferences.read(DeviceRecord.PERSONAL) }.getOrNull()
         preferences.clear()
-        personal?.let { preferences.write(PERSONAL_SLOT, it) }
+        personal?.let { preferences.write(DeviceRecord.PERSONAL, it) }
+        forgetWholeTvs()
         stopRevoked()
         downloads.clear()
     }
@@ -300,14 +321,14 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         check(downloads.discardInterrupted())
         downloads.saveJobs(emptyList())
         lockProfiles()
-        preferences.write(2, null)
-        preferences.write(PLAYBACK_EVENTS, null)
-        preferences.write(LOCAL_APPEARANCE, null)
-        preferences.write(3, null)
-        preferences.write(4, null)
-        preferences.write(DELIVERY_ACCESS, null)
+        preferences.write(DeviceRecord.LOCKS, null)
+        preferences.write(DeviceRecord.PLAYBACK_EVENTS, null)
+        preferences.write(DeviceRecord.LOCAL_APPEARANCE, null)
+        preferences.write(DeviceRecord.MEMBERS, null)
+        preferences.write(DeviceRecord.PLAYBACK, null)
+        preferences.write(DeviceRecord.DELIVERY_ACCESS, null)
         household = null
-        preferences.write(0, token)
+        preferences.write(DeviceRecord.GRANT, token)
     }
 
     fun logout(post: (String) -> Unit) {
@@ -332,14 +353,14 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     }
 
     private fun membership(person: String): String? {
-        val roster = preferences.read(3)?.let(::JSONObject) ?: return null
+        val roster = preferences.read(DeviceRecord.MEMBERS)?.let(::JSONObject) ?: return null
         if (!roster.has(person)) return null
         return roster.opt(person) as? String ?: ""
     }
 
     // A manual Já vi is separate from player checkpoints and cached pages.
     // Never store the pairing secret with a pending edit.
-    private fun viewings() = preferences.read(VIEWING_EDITS)?.let(::JSONObject) ?: JSONObject()
+    private fun viewings() = preferences.read(DeviceRecord.VIEWING_EDITS)?.let(::JSONObject) ?: JSONObject()
 
     fun saveViewing(token: String, body: JSONObject): Set<String> = synchronized(DownloadStore.lock) {
         check(deviceToken() == token)
@@ -363,7 +384,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
                 .put("completed", true).put("position", 0).put("manual", true))
         }
         check(ids.isNotEmpty())
-        preferences.write(VIEWING_EDITS, rows.toString())
+        preferences.write(DeviceRecord.VIEWING_EDITS, rows.toString())
         ids
     }
 
@@ -408,7 +429,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     }
 
     private fun writeViewings(rows: JSONObject) =
-        preferences.write(VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
+        preferences.write(DeviceRecord.VIEWING_EDITS, rows.takeIf { it.length() > 0 }?.toString())
 
     // Compare the displayed conflict again before resolving. Never act on
     // a different profile's row, even if a stale screen retained its ID.
@@ -465,14 +486,14 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         }
     }
 
-    fun hasDeliveryAccess() = preferences.read(DELIVERY_ACCESS) != null
+    fun hasDeliveryAccess() = preferences.read(DeviceRecord.DELIVERY_ACCESS) != null
 
-    private fun departures() = preferences.read(DEPARTURES)?.let(::JSONObject) ?: JSONObject()
+    private fun departures() = preferences.read(DeviceRecord.DEPARTURES)?.let(::JSONObject) ?: JSONObject()
 
     // Only receipt IDs and server-scoped capabilities survive local sign-out.
     fun disconnect() = synchronized(DownloadStore.lock) {
         try {
-            val grants = preferences.read(DELIVERY_ACCESS)?.let(::JSONObject)
+            val grants = preferences.read(DeviceRecord.DELIVERY_ACCESS)?.let(::JSONObject)
             if (deviceToken() != null && grants != null) {
                 val exit = grants.getString("exit")
                 val jobs = departures()
@@ -485,7 +506,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
                     if (!row.has("conflict") && row.getString("household") == grants.getString("household") &&
                         row.getString("membership") == access.getString("membership")) batch.put(id, access.getString("grant"))
                 }
-                preferences.write(DEPARTURES, jobs.put(exit, batch).toString())
+                preferences.write(DeviceRecord.DEPARTURES, jobs.put(exit, batch).toString())
             }
         } finally {
             signOut()
@@ -510,16 +531,16 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             if (status in 200..299 || status == 401 || status == 410) synchronized(DownloadStore.lock) {
                 val current = departures()
                 current.remove(exit)
-                preferences.write(DEPARTURES, current.takeIf { it.length() > 0 }?.toString())
+                preferences.write(DeviceRecord.DEPARTURES, current.takeIf { it.length() > 0 }?.toString())
             }
         }
     }
 
-    fun hasDepartures() = preferences.read(DEPARTURES) != null
-    fun hasEvents() = hasDepartures() || preferences.read(PLAYBACK_EVENTS) != null || preferences.read(VIEWING_EDITS) != null
-    fun pendingSync() = preferences.read(EDIT_SLOT) != null || hasEvents() || preferences.read(1) != null
+    fun hasDepartures() = preferences.read(DeviceRecord.DEPARTURES) != null
+    fun hasEvents() = hasDepartures() || preferences.read(DeviceRecord.PLAYBACK_EVENTS) != null || preferences.read(DeviceRecord.VIEWING_EDITS) != null
+    fun pendingSync() = preferences.read(DeviceRecord.PERSONAL_EDITS) != null || hasEvents() || preferences.read(DeviceRecord.OLD_DELIVERIES) != null
 
-    private fun events() = preferences.read(PLAYBACK_EVENTS)?.let(::JSONObject) ?: JSONObject()
+    private fun events() = preferences.read(DeviceRecord.PLAYBACK_EVENTS)?.let(::JSONObject) ?: JSONObject()
 
     fun record(item: Download, position: Int, completed: Boolean = false, rating: Int? = null,
                at: Long = now()) = synchronized(DownloadStore.lock) {
@@ -532,7 +553,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             .put("film", item.show ?: item.id).put("position", position).put("completed", completed)
             .put("at", at).put("day", day).put("rating", rating)
         if (item.show != null) entry.put("episodeId", item.id).put("season", item.season).put("episode", item.number)
-        preferences.write(PLAYBACK_EVENTS, events().put(id, entry).toString())
+        preferences.write(DeviceRecord.PLAYBACK_EVENTS, events().put(id, entry).toString())
     }
 
     // Acknowledge only the submitted event. The player may append while the request is in flight.
@@ -545,7 +566,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             val current = synchronized(DownloadStore.lock) {
                 if (deviceToken() != token) return
                 expireProofs()
-                val protected = preferences.read(2)?.let(::JSONObject)?.optBoolean(person, true) != false
+                val protected = preferences.read(DeviceRecord.LOCKS)?.let(::JSONObject)?.optBoolean(person, true) != false
                 if (protected && person !in proofs) blocked.add(person)
                 membership(person) == entry.getString("membership")
             }
@@ -561,7 +582,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
                 if (deviceToken() != token) return
                 val pending = events()
                 pending.remove(id)
-                preferences.write(PLAYBACK_EVENTS, pending.takeIf { it.length() > 0 }?.toString())
+                preferences.write(DeviceRecord.PLAYBACK_EVENTS, pending.takeIf { it.length() > 0 }?.toString())
             }
         }
     }
@@ -570,7 +591,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     // Leave even a rejected entry in place for recovery. The server deduplicates
     // an ambiguous acknowledgement by person, film and day (ADR 0014).
     @Synchronized fun drain(token: String, post: (JSONObject) -> Int) {
-        val saved = preferences.read(1)?.let(::JSONObject) ?: return
+        val saved = preferences.read(DeviceRecord.OLD_DELIVERIES)?.let(::JSONObject) ?: return
         val id = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
         if (saved.getString("pairing") != id) return
         val entries = saved.getJSONArray("entries")
@@ -596,7 +617,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
                         if (viewers.length() == 0) entries.remove(index)
                         synchronized(DownloadStore.lock) {
                             if (deviceToken() != token) return
-                            preferences.write(1, if (entries.length() == 0) null else saved.toString())
+                            preferences.write(DeviceRecord.OLD_DELIVERIES, if (entries.length() == 0) null else saved.toString())
                         }
                     }
                     400, 403 -> {
