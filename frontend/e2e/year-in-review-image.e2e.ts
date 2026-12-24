@@ -69,6 +69,12 @@ test('the kind goes along as she changes the year', async ({ page }, info) => {
   await expect(years.getByRole('link')).toHaveText(['2025', '2024'])
   await kinds.getByRole('link', { name: 'Filmes' }).click()
   await expect(page).toHaveURL(/retrospectiva\/2025\?tipo=filmes$/)
+  // The address changes before the page does: its links have the kind once
+  // the films came.
+  await expect(years.getByRole('link', { name: '2024' })).toHaveAttribute(
+    'href',
+    '/pessoas/xuxu/retrospectiva/2024?tipo=filmes',
+  )
   await years.getByRole('link', { name: '2024' }).click()
   await expect(page).toHaveURL(/retrospectiva\/2024\?tipo=filmes$/)
   await expect(
