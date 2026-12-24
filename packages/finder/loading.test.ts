@@ -66,6 +66,20 @@ void test('switching profiles drops the viewer before the new roster loads or fa
   assert.equal(shellAfter(cleared, { kind: 'error' }), undefined)
 })
 
+void test('a title lights the tab of the page it was opened from (#3202)', () => {
+  const film = { id: 'tt1' }
+  const stats = { kind: 'social' }
+  const opened = { kind: 'shelf', film, from: stats }
+  assert.equal(screenTab(opened), 'you')
+  assert.equal(screenTab({ kind: 'shelf', film, from: opened }), 'you')
+  assert.equal(
+    screenTab({ kind: 'shelf', film, fromSession: { kind: 'session' } }),
+    'sessions',
+  )
+  assert.equal(screenTab({ kind: 'shelf', film }), 'today')
+  assert.equal(screenTab({ kind: 'shelf', film, search: {} }), 'explore')
+})
+
 void test('each page lights its own tab', () => {
   assert.equal(screenTab({ kind: 'shelf' }), 'today')
   assert.equal(screenTab({ kind: 'shelf', search: {} }), 'explore')
