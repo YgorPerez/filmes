@@ -38,12 +38,18 @@ data class ExternalSubtitle(
             .joinToString(" · ")
     }
 
+    /** Found for the language she asked for in this viewing alone (#3466), beside the profile's. */
+    val asked get() = id.endsWith(ASKED)
+    fun asAsked() = if (asked) this else copy(id = id + ASKED)
+
     /** As the server sent it, to keep it with the source. */
     fun json(): JSONObject = JSONObject().put("url", url.removePrefix(ORIGIN)).put("language", language)
         .put("match", origin.name.lowercase()).put("note", note).put("provider", provider).put("release", release)
         .put("hearingImpaired", hearingImpaired).put("fps", fps).put("synced", synced).put("raw", raw?.removePrefix(ORIGIN))
 
     companion object {
+        private const val ASKED = "-asked"
+
         /** The server's list; an entry it cannot read is skipped. */
         fun list(values: JSONArray?): List<ExternalSubtitle> = (0 until (values?.length() ?: 0)).mapNotNull { i ->
             val item = values!!.optJSONObject(i) ?: return@mapNotNull null
@@ -107,6 +113,10 @@ fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int?
     if (onlyForced) return forced
     return inLanguage.filter { !tracks[it].forced }.minByOrNull { tracks[it].origin.ordinal } ?: forced
 }
+
+/** The one of these tracks in the language [code]: the whole one before the forced, then the most trusted. */
+internal fun List<Caption>.indexIn(code: String): Int? = indices.filter { language(this[it].language) == language(code) }
+    .minWithOrNull(compareBy({ this[it].forced }, { this[it].origin.ordinal }))
 
 private const val CHUNK = 65536L
 
