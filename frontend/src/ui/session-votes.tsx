@@ -36,6 +36,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useLayoutEffect,
   useState,
   useEffectEvent,
   useRef,
@@ -363,13 +364,14 @@ const KEYS: Readonly<Record<string, Vote>> = {
 const INFO_KEY = 'i'
 
 /** The arrow keys answer while a card is up, outside the fields; "i"
- * opens the sheet. */
+ * opens the sheet. A layout effect: they listen from the frame that shows the
+ * card, where a slow computer lost a key pressed on it (#3279). */
 function useArrowKeys(
   active: boolean,
   cast: (vote: Vote) => void,
   open: () => void,
 ) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat) return
