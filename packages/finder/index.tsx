@@ -10,6 +10,7 @@ import { tvLink, useFollowTvs, useTvLink, useTvNotice } from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
+import { phoneShell } from './launch-shell'
 import { leaveByLink } from './household-leave'
 import { leavingAs } from './household-link-flow'
 import { HouseholdLinkScreen } from './household-link-screen'
@@ -20,6 +21,7 @@ import { EXIT_HINT } from './last-viewers'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
 import { PhoneHeader } from './phone-header'
+import { launchTabs, PhoneTabs } from './phone-tabs'
 import { PlaybackTermsScreen } from './playback-terms-screen'
 import { Questions } from './questions'
 import { Routes, type FinderRoutes } from './phone-page'
@@ -28,6 +30,7 @@ import { inShellPath } from './routes'
 import { TvBar } from './tv-bar'
 import { TvShell } from './tv-shell'
 import { useApp } from './use-app'
+import { useLaunchShell } from './use-launch-shell'
 import { viewerTheme, viewingScreen } from './viewer-theme'
 import { ViewportRoot } from './viewport-root'
 import { tvBar } from './watch-on-tv'
@@ -89,7 +92,6 @@ function Finder({ children }: { children: ReactNode }) {
     shownPath,
     system,
     tab,
-    tabs,
     tvSearch,
   } = app
   // The phone's vote has the whole screen, with no chrome (#3313).
@@ -97,7 +99,14 @@ function Finder({ children }: { children: ReactNode }) {
   const follower = device.television ? undefined : shelfShell
   useFollowTvs(follower?.household, follower?.chooser.person)
   useTvNotice(screen.kind === 'remote')
-  const shellTabs = tab && shelfShell && (
+  const launching = useLaunchShell(screen)
+  const chrome = phoneShell({
+    screen,
+    shell: !!shelfShell,
+    tab: !!tab,
+    launching,
+  })
+  const menu = device.television && tab && shelfShell && (
     <Navigation
       vertical={rail}
       labels={beside}
@@ -114,12 +123,15 @@ function Finder({ children }: { children: ReactNode }) {
   const transient =
     !device.television &&
     shownPath === undefined &&
+    // The first frame waits for the device to say whether her shell is in it.
+    launching !== undefined &&
     framed(app, screen, transientFrame)
   const leaving =
     householdLink.step?.step === 'invite' && householdLink.step.leaves
       ? leavingAs(screen.kind, shelfShell?.chooser.person)
       : null
-  const inShell = !!shelfShell && segments[0] === '(abas)'
+  const inShell =
+    (!!shelfShell || chrome === 'still') && segments[0] === '(abas)'
   // The router comes to her shell a drawing after Perfis: until then Perfis'
   // route shows what came last, not its page again (#2709).
   const [onItsWay, setOnItsWay] = useState<Screen>()
@@ -135,6 +147,7 @@ function Finder({ children }: { children: ReactNode }) {
           shelves: false,
         })
       : onItsWay
+  const tabBar = !device.television && !!chrome && !voting
   const note = offline && tab && !voting ? offlineNote(offline) : undefined
   const routes: FinderRoutes = {
     path: shownPath,
@@ -145,11 +158,18 @@ function Finder({ children }: { children: ReactNode }) {
     transient: transient || undefined,
     inShell,
     chrome: {
-      tabs: tabs && !voting && shellTabs && (
-        <>
+      tabs: tabBar && (
+        <PhoneTabs
+          still={chrome === 'still'}
+          current={tab || 'today'}
+          items={
+            shelfShell
+              ? navigation(shelfShell)
+              : launchTabs(launching ?? {}, device.online())
+          }
+        >
           <OpenTvs openRemote={openRemote} />
-          {shellTabs}
-        </>
+        </PhoneTabs>
       ),
       offline: note,
     },
@@ -161,7 +181,7 @@ function Finder({ children }: { children: ReactNode }) {
         (viewerTheme(viewingScreen(device.television, screen), preference) ??
           system) === 'dark'
       }
-      tabBar={!!shellTabs && tabs && inShell}
+      tabBar={tabBar && inShell}
       stage={voting}
     >
       {invitation.start !== null && (
@@ -207,7 +227,7 @@ function Finder({ children }: { children: ReactNode }) {
           decline={playbackTerms.decline}
         />
       )}
-      {phone && !voting && shelfShell && <PhoneHeader onHome={goHome} />}
+      {tabBar && <PhoneHeader onHome={goHome} />}
       <WaysOut value={{ home: leaveUnopened, downloads }}>
         {/* An absolute page ignores the padding that keeps clear of the
          * system bars: this box is already inside it (#3170). */}
@@ -218,7 +238,7 @@ function Finder({ children }: { children: ReactNode }) {
               screen={screen}
               beside={beside}
               draw={(screen, frame) => framed(app, screen, frame)}
-              menu={rail && shellTabs}
+              menu={rail && menu}
               offline={note}
               hint={
                 exiting && !playbackTerms.asking && invitation.start === null
