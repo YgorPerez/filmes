@@ -212,7 +212,7 @@ Por baixo da sala, o Finder é uma ferramenta: abas embaixo, uma busca, chips, c
 
 Recusa o cinema de enfeite: rolo de filme, claquete, pipoca, letreiro de neon, grão de película, cortina de veludo desenhada. A sala aparece em três decisões (forma, cor, luz), não em ilustração.
 
-Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e a folha de filtros vira um painel à direita.
+Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e o Filtros vira uma caixa no meio.
 
 **Key Characteristics:**
 
@@ -317,7 +317,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 
 As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, Amigos no site, a Casa, Meu gosto, a página do filme e da série e toda tela do `Screen`.
 
-A partir de 900px, as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
+A partir de 900px, as abas sobem para uma barra no topo e o Filtros vira uma caixa no meio, com a página visível atrás.
 
 ### A largura do computador
 
@@ -372,13 +372,22 @@ A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno 
 
 O Sheet do shadcn (`shadcn/sheet.tsx`, sobre o Dialog do Base UI), com o `<dialog>` nativo como janela. É a única folha do app: a do filme (no swipe e na Galeria), Indicar, Surpreenda-me, Sair sem salvar e as outras. No celular ela sobe de baixo e nunca passa de 85% da tela, com a alça no topo; a folha de filtros pode tomar a tela inteira. Durante a reprodução, Abrir página expande a ficha do filme ou da série até ocupar a tela inteira em qualquer largura (`page`). A URL passa a ser a do título. Voltar restaura a ficha com o mesmo vídeo e a mesma posição. Fecha pelo X, que fica à vista enquanto o conteúdo rola, por um toque fora dela, arrastando a alça ou o topo para baixo e pelo Esc ou pelo Voltar do celular. O foco fica nela e volta para o que a abriu, e a página atrás não rola. O que se faz com o filme vai no fim da rolagem, nunca numa barra presa por cima (#1342). Os tamanhos: `auto` (a altura do conteúdo), `tall` (os 85%), `full`, `center` (no celular, `tall`; a partir de 900px, uma caixa no meio) e `page`. Cabeçalho com Fechar (44px), título e uma ação; o pé, quando há, é fixo, acima da área segura. Uma frase do que a folha faz (`description`) abre o corpo e é a descrição do diálogo para o leitor de tela.
 
-### Folha de filtros: `filter-sheet.tsx`
+### Filtros: `filter-panel.tsx`
 
-Tela cheia no celular, painel à direita a partir de 900px (no Explorar, uma caixa no meio). No topo, Fechar, o título e, no computador, "Limpar tudo"; no celular o "Limpar" fica no pé. A primeira tela do Filtros do Explorar (`filter-sections.tsx`; no app, `filter-screens.tsx`) tem três partes, nesta ordem, em todo cliente (#2969): **Rápidos**, só Nota mínima e Já vi, com o texto e o estado da fileira, sobre o rascunho (os outros filtros rápidos já estão abertos embaixo, e nenhum filtro aparece em dois lugares, #3131); os principais (Gênero, Clima, Ano, Onde assistir), abertos em chips; e **Mais filtros**, com quantos estão ligados ali. No celular e na TV, cada um de Mais filtros é uma linha que abre a tela dele e lista o que tem escolhido, o excluído riscado; no computador, os chips dele. Um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido, que no celular e na TV abre a tela do filtro. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Na tela de um filtro no celular a dica fica no mesmo lugar, e na TV ela diz o OK do controle (`CYCLE_WORDS`). Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
+Tela cheia no celular, uma caixa de 720px no meio a partir de 900px. O que aparece, em que ordem e em que linha vem de `packages/finder/filter-layout.ts`, um só para os clientes; o app ainda desenha a tela anterior (`filter-screens.tsx`) até o #3177.
+
+- **Topo.** Fechar, o título e "Limpar", sempre à vista; sem nada ligado, "Limpar" fica desligado.
+- **Principais, abertos.** Tipo, Já vi, Gênero, Clima, Nota do IMDb, Ano e Onde assistir, cada um com o título e uma linha só de chips, que rola para o lado; a partir de 900px, até duas linhas. O Já vi é um controle segmentado, "Tanto faz · Já vi · Não vi".
+- **"Ver todos ›"**, à direita do título, só onde a linha esconde algum valor. Abre a página do filtro, com todos e uma busca.
+- **Mais filtros**, em cinco linhas: Prêmios e listas, País e idioma, Pessoas, saga e estúdio, Tags, Votos e classificação. Cada linha diz em veludo o que tem ligado, com o excluído riscado, e abre uma página com os filtros dela.
+- **Nada muda de lugar enquanto está aberto.** Ao abrir, um valor escolhido que não estaria à vista vem primeiro; depois disso, a ordem é fixa. O que foi escolhido numa página e não está na linha é dito ao lado do título.
+- **Pé.** O botão com a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Com um serviço de streaming ligado, que a conta não alcança, ele diz "até". Acima dele, "Um toque inclui, outro exclui, o terceiro tira.", até a primeira exclusão naquele aparelho.
+
+As escolhas ficam num rascunho até o botão do pé. Voltar, Esc e o Voltar do navegador sobem um nível, e o foco volta a quem abriu a página. Nenhum menu suspenso. Lançamentos usa o mesmo desenho, só com os filtros dele. Na Nova Sessão, os mesmos chips ficam no Ajustar (`filter-sheet.tsx`), em grupos com "Limpar" ao lado do título e "Ver todos os N", que abre o resto ali mesmo.
 
 ### Faixa de filtros: `filter-sheet.tsx`
 
-Acima da grade: o botão "Filtros · n", que abre a folha, e um chip por filtro ligado, que se tira com um toque ("Tirar Drama", "Tirar sem Terror"): o incluído na aparência do escolhido, nunca em veludo cheio, e o excluído na cor dele. No Explorar, todo chip da fileira tem a forma da poltrona (#2830). Tirar um filtro dá o aviso com Desfazer.
+Acima da grade: o botão "Filtros · n", que abre o Filtros, e um chip por filtro ligado, que se tira com um toque ("Tirar Drama", "Tirar sem Terror"): o incluído na aparência do escolhido, nunca em veludo cheio, e o excluído na cor dele. No Explorar, todo chip da fileira tem a forma da poltrona (#2830). Tirar um filtro dá o aviso com Desfazer.
 
 ### Janela: `modal.tsx`
 

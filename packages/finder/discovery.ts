@@ -14,6 +14,9 @@ export type Group = {
   exclude?: string
   /** One value at a time, though it can be excluded (#3173). */
   single?: boolean
+  /** Several values at once, though none can be excluded: Gênero and Onde
+   * assistir in Lançamentos (#3176). */
+  many?: boolean
   lookup?: boolean
   options: Option[]
 }
@@ -97,7 +100,7 @@ export function pick(filters: Filters, group: Group, value: string) {
     }
     write(key, state === 'include')
     write(exclude, state === 'exclude')
-  } else if (key === 'grupo' || key === 'oferta') {
+  } else if (group.many || key === 'grupo' || key === 'oferta') {
     if (key === 'oferta') next[key] ??= 'assinatura,gratis'
     write(key, !values(next[key]).includes(value))
   } else if (had || (key === 'ordem' && value === 'votos')) delete next[key]
