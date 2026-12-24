@@ -72,6 +72,9 @@ const plain = (text: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
+/** Whether a name has what she typed, already plain. */
+const says = (label: string, asked: string) => plain(label).includes(asked)
+
 type PageProps = {
   page: FilterPage
   filters: Filters
@@ -175,7 +178,7 @@ function sectionValues(
   return openingOrder(was, (v) => v.state !== 'none', OPEN_VALUES)
     .filter(
       ({ value, label }) =>
-        asked === '' || found_.has(value) || plain(label).includes(asked),
+        asked === '' || found_.has(value) || says(label, asked),
     )
     .map((each) => ({ ...each, state: stateOf.get(each.value) ?? 'none' }))
 }
