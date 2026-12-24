@@ -156,7 +156,7 @@ describe.skipIf(NO_BASH)('db:publish on the VPS', () => {
     const calls = vps.calls()
     expect(calls).toContain(`send ${file} ${join(vps.db, 'v1.sqlite.part')}`)
     expect(calls).toContain(`chown 1000:1000 ${join(vps.db, 'v1.sqlite.part')}`)
-    expect(vps.log).toContain(
+    expect(vps.log.join('\n')).toContain(
       'App sha-aaaaaaa live on port 3092, with the database v1, for finder.temestudo.cloud.',
     )
   })
@@ -282,7 +282,7 @@ describe.skipIf(NO_BASH)('db:publish --rollback on the VPS', () => {
       image: `filmes-app:sha-${SHA_1}`,
       port: '3092',
     })
-    expect(vps.log).toContain(
+    expect(vps.log.join('\n')).toContain(
       'App sha-aaaaaaa live on port 3092, with the database v1, for finder.temestudo.cloud.',
     )
 

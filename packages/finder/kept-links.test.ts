@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { forgetLink, forgetLinks, keepLink, keptLink } from './kept-links.ts'
+import {
+  forgetLink,
+  forgetLinks,
+  keepBetter,
+  keepLink,
+  resumeLink,
+} from './kept-links.ts'
+
+/** What a resume of the title whose last file was `fileId` starts from. */
+const keptLink = (
+  from: ReturnType<typeof storage>,
+  key: string,
+  now?: number,
+  fileId = 'a',
+) => resumeLink(from, key, { fileId }, true, undefined, now)
 
 function storage() {
   const values = new Map<string, string>()
@@ -51,7 +65,7 @@ void test('a torrent or a file of hers that plays replaces the kept link with no
   for (const own of [{ local: true }, { supplied: true }]) {
     keepLink(kept, 'film', link('a'))
     keepLink(kept, 'film', { ...link('b'), ...own })
-    assert.equal(keptLink(kept, 'film'), undefined)
+    assert.equal(keptLink(kept, 'film', undefined, 'b'), undefined)
   }
 })
 
@@ -65,4 +79,48 @@ void test('a storage that throws or holds something else keeps nothing', () => {
   }
   keepLink(broken, 'film', link('a'))
   assert.equal(keptLink(broken, 'film'), undefined)
+})
+
+void test('a resume starts from the better file learned meanwhile, unless she picked the last one or the rule is not hers', () => {
+  const kept = storage()
+  const better = { ...link('b'), selfSufficient: true }
+  keepLink(kept, 'film', link('a'))
+  keepBetter(kept, 'film', better)
+  // The first one going on is no reason to forget it.
+  keepLink(kept, 'film', link('a'))
+  const resumed = (last: { fileId?: string; picked?: boolean }, alone = true) =>
+    resumeLink(kept, 'film', last, alone)
+  assert.equal(resumed({ fileId: 'a' })?.fileId, 'b')
+  assert.equal(resumed({ fileId: 'a' })?.selfSufficient, true)
+  assert.equal(resumed({ fileId: 'a', picked: true })?.fileId, 'a')
+  assert.equal(resumed({ fileId: 'a' }, false)?.fileId, 'a')
+  assert.equal(resumed({ fileId: 'c' }), undefined)
+  // Another file that plays takes the place of both.
+  keepLink(kept, 'film', link('c'))
+  assert.equal(resumed({ fileId: 'c' })?.fileId, 'c')
+})
+
+void test('a file that plays by itself is kept as one, for the pages the rule is for', () => {
+  const kept = storage()
+  keepLink(kept, 'film', { ...link('a'), selfSufficient: true })
+  const last = { fileId: 'a', picked: true }
+  assert.equal(resumeLink(kept, 'film', last, true)?.selfSufficient, true)
+  assert.equal(resumeLink(kept, 'film', last, false)?.selfSufficient, undefined)
+  // The same file, learned to be one after it was kept: picked or not.
+  keepLink(kept, 'film', link('a'))
+  assert.equal(resumeLink(kept, 'film', last, true)?.selfSufficient, undefined)
+  keepBetter(kept, 'film', { ...link('a'), selfSufficient: true })
+  assert.equal(resumeLink(kept, 'film', last, true)?.selfSufficient, true)
+})
+
+void test('a file the check found, and this page has no link of, leaves the resume to the server (#3318)', () => {
+  const kept = storage()
+  const resumed = (picked?: boolean) =>
+    resumeLink(kept, 'film', { fileId: 'a', picked }, true, 'found')?.fileId
+  keepLink(kept, 'film', link('a'))
+  assert.equal(resumed(), undefined)
+  assert.equal(resumed(true), 'a')
+  // A link that plays by itself needs no other.
+  keepLink(kept, 'film', { ...link('a'), selfSufficient: true })
+  assert.equal(resumed(), 'a')
 })

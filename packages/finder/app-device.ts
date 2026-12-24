@@ -27,7 +27,8 @@ export const device: {
   updateScreen(safe: boolean): void
   editingForm: (active: boolean) => void
   view(body: string): void
-  /** Looks for the sources [body] would play, ahead of the tap (#2803); null when its page was left. */
+  /** Looks for the sources [body] would play, ahead of the tap (#2803), on mobile data
+   * the list alone (#3244); null when its page was left. */
   prepare(body: string | null): void
   control(action: string, body: string): void
   /** The remote of the whole TV (#3145): `whole-tv.ts` says what to ask. */

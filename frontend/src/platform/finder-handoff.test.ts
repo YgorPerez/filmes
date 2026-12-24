@@ -2,11 +2,11 @@ import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   addHouseholdMember,
   createHousehold,
+  readSession,
   removeHouseholdMember,
-  setHouseholdLogin,
   setHouseholdOpenSubtitles,
   signIn,
-  type Engine,
+  yamlToJson,
 } from '@filmes/engine'
 import {
   useFixture,
@@ -18,14 +18,12 @@ import {
   tvOwner,
   tvPairingSetup,
   setFinderPin,
-  credentials,
+  casaBrowser,
   sources,
   direct,
 } from '../../test/finder'
 import { forgetSubtitles, subtitleFile } from '../../server/subtitles'
-import * as engines from './engine'
-import * as owners from './owners'
-import { serveHouseholdLogin, serveTv, tvRequest } from './households'
+import { serveTv, tvRequest } from './households'
 
 const film = { household: tvCasa, film: 'tt9000102' }
 const place = {
@@ -207,42 +205,6 @@ test('Continuar no app: the device must be paired to take one', async () => {
   expect(anonymous.status).toBe(401)
 })
 
-/** A browser signed in with the Casa's Acesso compartilhado, playing
- * [film] for Bruno. */
-async function casaBrowser(engine: Engine) {
-  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
-  vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
-  vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
-  vi.stubEnv('APP_ORIGIN', tvOrigin)
-  onTestFinished(() => {
-    vi.restoreAllMocks()
-  })
-  const { identifier, password } = credentials
-  const login = setHouseholdLogin(tvCasa, identifier, password)
-  expect((await engine.run(login, { owner: 'bruno' })).exitCode).toBe(0)
-  const entered = await serveHouseholdLogin(
-    new Request(tvOrigin + '/api/casa/entrar', {
-      method: 'POST',
-      headers: { origin: tvOrigin, 'x-forwarded-for': '192.0.2.71' },
-      body: new URLSearchParams({ identificador: identifier, senha: password }),
-    }),
-    'entrar',
-  )
-  const cookie = entered.headers.get('set-cookie')?.split(';')[0] ?? ''
-  expect(cookie).toMatch(/^finder_casa=./)
-  const casa = (action: string, body: object) =>
-    serveHouseholdLogin(
-      new Request(tvOrigin + '/api/casa/' + action, {
-        method: 'POST',
-        headers: { origin: tvOrigin, cookie },
-        body: JSON.stringify(body),
-      }),
-      action,
-    )
-  const playing = { ...film, session: '', attendees: ['bruno'] }
-  return { casa, playing }
-}
-
 test('Continuar no app: a Casa browser hands over the profile it is playing for', async () => {
   const { engine, deviceToken } = await handoff(useFixture())
   const { casa, playing } = await casaBrowser(engine)
@@ -262,6 +224,46 @@ test('Continuar no app: a Casa browser hands over the profile it is playing for'
   )
   expect(taken.status).toBe(200)
   expect(await taken.json()).toEqual(place)
+})
+
+test('the list a Casa browser asks for before the tap leaves what plays there alone (#3241)', async () => {
+  const { engine } = await handoff(useFixture())
+  const { casa, playing } = await casaBrowser(engine)
+  sources({ ...direct, film: film.film }, { ...direct, film: 'tt9000102' })
+  // Nothing plays yet, and a list starts nothing.
+  expect((await casa('resolver', { ...playing, list: true })).status).toBe(200)
+  expect((await casa('continuar', { ...playing, ...place })).status).toBe(400)
+  expect((await casa('resolver', playing)).status).toBe(200)
+  const other = { ...playing, film: 'tt9000102', list: true }
+  expect((await casa('resolver', other)).status).toBe(200)
+  expect((await casa('continuar', { ...playing, ...place })).status).toBe(200)
+})
+
+test('only a play in a Casa browser says Hoje é este, never the list its page asks for early (#3359)', async () => {
+  const { engine } = await handoff(useFixture())
+  const { casa, together } = await casaBrowser(engine)
+  const session = await together()
+  const read = async () => {
+    const shown = await engine.run(readSession(session))
+    if (shown.exitCode !== 0) throw new Error('unread')
+    return yamlToJson(shown.output.frontmatter) as {
+      recommendation: { id: string }[]
+      tonight?: { film: string }
+    }
+  }
+  const chosen = (await read()).recommendation[0]!.id
+  sources({ ...direct, film: chosen })
+  const asked = {
+    household: tvCasa,
+    film: chosen,
+    session,
+    attendees: ['bruno', 'iara'],
+  }
+  for (const early of [{ list: true }, { refresh: true }])
+    expect((await casa('resolver', { ...asked, ...early })).status).toBe(200)
+  expect((await read()).tonight).toBeUndefined()
+  expect((await casa('resolver', asked)).status).toBe(200)
+  expect((await read()).tonight).toMatchObject({ film: chosen })
 })
 
 test("a Casa browser downloads from OpenSubtitles.com on the Casa's own account, never on the anonymous quota (#2674)", async () => {
