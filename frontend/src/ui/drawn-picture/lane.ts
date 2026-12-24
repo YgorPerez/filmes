@@ -1,7 +1,7 @@
 // A decoder thread as the show sees it (#3159): it has one stretch at a time,
 // and gives each frame with the time it shows.
 
-import { dolbyUniforms, type DolbyUniforms } from './dolby-light'
+import type { DolbyMetadata } from './dolby-metadata'
 import { hevcUnits, metadataOf } from './hevc-units'
 import { SAME, type Stretch } from './stretches'
 import type { Frame, FromLane, Order, PictureFormat, ToLane } from './messages'
@@ -9,8 +9,8 @@ import type { Frame, FromLane, Order, PictureFormat, ToLane } from './messages'
 /** Packets sent to a thread and not answered yet. */
 const IN_FLIGHT = 4
 
-/** A packet fed: when it shows, and what its metadata makes of its frame. */
-type Due = { time: number; dolby?: DolbyUniforms }
+/** A packet fed: when it shows, and the metadata of its frame. */
+type Due = { time: number; dolby?: DolbyMetadata }
 
 type Heard = {
   frame: (time: number, frame: Frame) => void
@@ -96,7 +96,7 @@ export class Lane {
 
   feed() {
     const { time, data } = this.stretch!.packets[this.fed++]!
-    let dolby: DolbyUniforms | undefined
+    let dolby: DolbyMetadata | undefined
     try {
       dolby = this.dolbyOf(data)
     } catch (error) {
@@ -117,8 +117,7 @@ export class Lane {
   private dolbyOf(data: ArrayBuffer) {
     const { transfer, nalLengthSize } = this.format
     if (transfer !== 'dolby-vision') return undefined
-    const units = hevcUnits(new Uint8Array(data), nalLengthSize)
-    return dolbyUniforms(metadataOf(units))
+    return metadataOf(hevcUnits(new Uint8Array(data), nalLengthSize))
   }
 
   /** Once it has nothing more to take, its last frames come out. */

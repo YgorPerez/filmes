@@ -2,7 +2,7 @@
 // (page.ts), the worker that shows the frames (show-worker.ts) and its decoder
 // threads (lane-worker.ts).
 
-import type { DolbyUniforms } from './dolby-light'
+import type { DolbyMetadata } from './dolby-metadata'
 
 /** Milliseconds of a clock that every thread shares. */
 export const sharedNow = () => performance.timeOrigin + performance.now()
@@ -74,8 +74,8 @@ export type Frame = {
   height: number
   chromaWidth: number
   chromaHeight: number
-  /** What its own metadata makes of its samples (`dolby-vision`). */
-  dolby?: DolbyUniforms
+  /** What its samples mean (`dolby-vision`). */
+  dolby?: DolbyMetadata
 }
 
 /** The place of a picture in the order shown. */

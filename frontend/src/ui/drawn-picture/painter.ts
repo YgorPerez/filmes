@@ -4,7 +4,7 @@
 // then BT.2020 to BT.709. The canvas may be smaller than the frame: with no
 // graphics card, every pixel is the processor's work.
 
-import { DOLBY_LIGHT, setDolby } from './dolby-light'
+import { DOLBY_LIGHT, DolbyLight } from './dolby-light'
 import type { Frame, PictureFormat, Transfer } from './messages'
 
 const VERTEX = `#version 300 es
@@ -114,13 +114,14 @@ export class Painter {
     for (const [unit, name] of ['luma', 'chroma'].entries())
       gl.uniform1i(gl.getUniformLocation(made, name), unit)
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2)
-    return new Painter(canvas, gl, made)
+    const own = format.transfer === 'dolby-vision'
+    return new Painter(canvas, gl, own ? new DolbyLight(gl, made) : undefined)
   }
 
   private constructor(
     private readonly canvas: OffscreenCanvas,
     private readonly gl: WebGL2RenderingContext,
-    private readonly program: WebGLProgram,
+    private readonly dolby?: DolbyLight,
   ) {
     this.software = SOFTWARE.test(rendererOf(gl))
   }
@@ -145,7 +146,7 @@ export class Painter {
     }
     this.fill(gl.TEXTURE0, gl.RED, width, height, frame.luma)
     this.fill(gl.TEXTURE1, gl.RG, chromaWidth, chromaHeight, frame.chroma)
-    if (frame.dolby) setDolby(gl, this.program, frame.dolby)
+    if (frame.dolby) this.dolby?.use(frame.dolby)
     this.draw()
   }
 
