@@ -10,6 +10,7 @@ import { statsArea, type AreaReads, type AreaScreen } from './stats-area.ts'
 import type { CompareSideValues } from './stats-compare.ts'
 import type { GroupValues } from './stats-group.ts'
 import type { AppStatsPage, StatsPosters } from './stats-reads.ts'
+import type { StatsValues } from './stats-page.ts'
 import type { ReviewValues } from './stats-review.ts'
 
 // The pages of the Estatísticas on the phone and the TV beside one Pessoa's (#3196, spec #3166, D26): what each one
@@ -51,6 +52,24 @@ const STORY: ReviewValues = {
   milestones: [],
 }
 
+/** A year with a film a month and nothing else to say. */
+const YEAR: StatsValues = {
+  minutes: 100,
+  withoutDuration: 0,
+  titles: 1,
+  undated: 0,
+  numbers: [{ key: 'started', value: 1, titles: 1 }],
+  months: [{ key: 'month:03', titles: 1, viewings: 1, episodes: 0 }],
+  years: [],
+  weekdays: [],
+  days: [],
+  streak: null,
+  ratings: { count: 0, mean: null, bars: [] },
+  decades: [],
+  crowd: { count: 0, mean: null, shareAbove: null, bars: [] },
+  lists: [],
+}
+
 /** An area over answers from memory, and what it asked for. */
 function visiting(over: Partial<AreaReads> = {}, latest = false) {
   const asked: string[] = []
@@ -61,8 +80,9 @@ function visiting(over: Partial<AreaReads> = {}, latest = false) {
         return {
           own: false,
           name: 'Rui',
+          reviewYears: [2025, 2024, 2023],
           opening: {
-            values: { periods: [] },
+            values: { ...YEAR, periods: [2024, 2025] },
             titles: { total: none },
             lists: {},
           },
@@ -90,9 +110,11 @@ function visiting(over: Partial<AreaReads> = {}, latest = false) {
       asked.push(`casa ${household} ${year}`)
       return { name: 'Casa', values: GROUP } as unknown as HouseholdStats
     },
-    review: async ({ year }) => {
-      asked.push(`review ${year}`)
-      return { year, name: 'Rui', totals: {}, values: STORY } as Review
+    review: async (target) => {
+      const { year } = target
+      const kind = 'person' in target ? target.kind : undefined
+      asked.push(`review ${kind} ${year}`)
+      return { year, name: 'Rui', kind, totals: {}, values: STORY } as Review
     },
     ...over,
   }
@@ -111,7 +133,13 @@ function front<K extends AreaScreen['kind']>(
 
 const RUI_2025: ReviewTarget = { person: 'rui', year: 2025 }
 
-await test('a Retrospectiva is told once and stands over the charts of its year, for each kind', async () => {
+/** What the page in front has, section by section. */
+const sectionsOf = (area: ReturnType<typeof statsArea>) =>
+  front(area, 'review')
+    .visit.get()
+    .page?.story?.told.sections.map(({ id }) => id)
+
+await test('a Retrospectiva opens on everything, and each kind has its own story, read once (#3323)', async () => {
   const { area, asked } = visiting()
   area.review(RUI_2025)
   const { visit } = front(area, 'review')
@@ -120,19 +148,75 @@ await test('a Retrospectiva is told once and stands over the charts of its year,
   assert.deepEqual(page?.story?.scope, {
     own: false,
     name: 'Rui',
-    kind: 'films',
+    kind: 'all',
     year: 2025,
   })
+  // The story, then the year's sections, as the site's.
+  assert.deepEqual(sectionsOf(area), [
+    'maiores-notas',
+    'comecadas',
+    'calendario',
+    'progresso',
+  ])
   // The charts' titles and the story's own.
-  assert.ok(Object.keys(page?.opening.titles ?? {}).length > 1)
-  await visit.open({ ...visit.get().asked, kind: 'shows' })
+  assert.deepEqual(Object.keys(page?.opening.titles ?? {}).sort(), [
+    'favourite',
+    'marks',
+    'top',
+    'total',
+  ])
+  await visit.open({ ...visit.get().asked, kind: 'anime' })
+  assert.ok(sectionsOf(area)?.includes('maiores-notas'))
+  await visit.open({ ...visit.get().asked, kind: 'all' })
   assert.deepEqual(asked, [
-    'review 2025',
-    'page rui films 2025',
-    'page rui shows 2025',
+    'review all 2025',
+    'page rui all 2025',
+    'review anime 2025',
+    'page rui anime 2025',
+    'page rui all 2025',
   ])
   area.back()
   front(area, 'whole')
+})
+
+await test('a Retrospectiva opens on the kind she came from, and keeps it from year to year', async () => {
+  const { area, asked } = visiting()
+  area.review({ ...RUI_2025, kind: 'shows' })
+  const { visit } = front(area, 'review')
+  await visit.open(visit.get().asked)
+  // 2023 has nothing this viewer may see.
+  assert.deepEqual(visit.get().page?.years, [2025, 2024])
+  await visit.open({ ...visit.get().asked, year: 2024 })
+  assert.equal(visit.get().page?.story?.scope.year, 2024)
+  assert.deepEqual(asked, [
+    'review shows 2025',
+    'page rui shows 2025',
+    'review shows 2024',
+    'page rui shows 2024',
+  ])
+})
+
+await test('a server that tells only the films leaves the other kinds without their story', async () => {
+  const { area } = visiting({
+    review: async ({ year }) =>
+      ({
+        year,
+        name: 'Rui',
+        totals: {},
+        values: { ...STORY, sessions: 2, favourite: null },
+      }) as unknown as Review,
+  })
+  area.review(RUI_2025)
+  const { visit } = front(area, 'review')
+  await visit.open(visit.get().asked)
+  assert.deepEqual(sectionsOf(area), [
+    'comecadas',
+    'calendario',
+    'progresso',
+    'sessoes',
+  ])
+  await visit.open({ ...visit.get().asked, kind: 'films' })
+  assert.equal(sectionsOf(area)?.[0], 'maiores-notas')
 })
 
 await test('a Retrospectiva that did not come is asked for again; one not offered yet has no charts', async () => {

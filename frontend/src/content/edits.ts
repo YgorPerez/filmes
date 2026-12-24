@@ -137,14 +137,18 @@ export const retryEdit = (edit: Edit) =>
     if (!(await authorized(edit.person))) throw Error('Author required')
     return queue.retry(edit, send)
   })
+/** The server says who may discard. Without its answer, offline or while the
+ * connection is still coming up, she may drop the edits the page shows her
+ * then: all but a conflict. Refused, the edit would be sent after she had
+ * discarded it (#3129). */
 async function authorizeDiscard(person: string, id?: string) {
-  if (navigator.onLine) {
-    if (!(await authorized(person))) throw Error('Author required')
-  } else {
-    const rows = localEdits(person)
-    if (!rows || rows.some((row) => (!id || row.id === id) && row.conflict))
-      throw Error('Author required')
-  }
+  const owner = navigator.onLine
+    ? await ownerQuery.queryFn().catch(() => undefined)
+    : undefined
+  if (owner?.person === person) return
+  const rows = owner === undefined ? localEdits(person) : null
+  if (!rows || rows.some((row) => (!id || row.id === id) && row.conflict))
+    throw Error('Author required')
 }
 
 export const discardEdit = (person: string, id?: string, conflict?: string) =>

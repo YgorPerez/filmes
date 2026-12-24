@@ -220,12 +220,13 @@ export const FilmCoverSmall: FilmCoverStory = {
   },
 }
 
-/** A poster that does not load: the title on the cover. */
+/** A poster that does not load: the title on the cover. The empty image fails
+ * without a request, however slow the server is (#3101). */
 export const FilmCoverBrokenPoster: FilmCoverStory = {
   render: (args) => <filmCoverMeta.component {...args} />,
   args: {
     ...filmCoverMeta.args,
-    poster: '/nao-existe.jpg',
+    poster: 'data:,',
     title: 'Vento Norte',
   },
   play: async ({ canvasElement }) => {

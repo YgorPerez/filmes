@@ -28,12 +28,13 @@ class PairingTest {
 
     @Test fun annualReviewQrOnlyOpensTheRecipientsOwnView() {
         val context = RuntimeEnvironment.getApplication()
-        for (path in listOf("/u/bruno/retrospectiva/2025?tipo=tudo", "/casas/casa-do-bruno/retrospectiva/1901")) {
+        val kinds = listOf("tudo", "filmes", "series", "anime").map { "/u/bruno/retrospectiva/2025?tipo=$it" }
+        for (path in kinds + "/casas/casa-do-bruno/retrospectiva/1901") {
             val screen = siteQr(path, context)
             assertEquals("$ORIGIN$path", screen.getString("url"))
             assertTrue(screen.getString("qr").startsWith("data:image/png;base64,"))
         }
-        for (path in listOf("/pessoas/bruno/retrospectiva/2025", "/casas/sala/retrospectiva/2025?token=private")) {
+        for (path in listOf("/pessoas/bruno/retrospectiva/2025", "/u/bruno/retrospectiva/2025?tipo=outro", "/u/bruno/retrospectiva/2025?tipo=filmes&token=private", "/casas/sala/retrospectiva/2025?token=private")) {
             assertThrows(IllegalArgumentException::class.java) { siteQr(path, context) }
         }
     }

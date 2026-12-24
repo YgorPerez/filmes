@@ -134,6 +134,14 @@ function useLastViewers(household: string) {
   return last
 }
 
+/** Whether the page answers presses yet: not in the server's HTML. */
+const useHydrated = () =>
+  useSyncExternalStore(
+    once,
+    () => true,
+    () => false,
+  )
+
 /** Remember only a choice that the Casa accepted, after every required PIN.
  * A cancelled challenge leaves this browser's previous suggestion intact. */
 export function useRememberViewers(
@@ -218,6 +226,7 @@ function Choices<T extends PickerProfile>({
 }) {
   const { title, group, restored, focus, toggle, hint, ready, mode } =
     useViewerChoice(profiles, last)
+  const hydrated = useHydrated()
   const before = last?.people.length === 1 ? last.people[0] : undefined
   return (
     <>
@@ -270,9 +279,12 @@ function Choices<T extends PickerProfile>({
         })}
       </div>
       {mode && (
+        // Only the page answers this one: a press before it hydrates would
+        // be lost, with nothing said (#3100).
         <Button
           variant="secondary"
           className="self-center"
+          disabled={!hydrated}
           onClick={mode.toggle}
         >
           {mode.title}

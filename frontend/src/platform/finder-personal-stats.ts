@@ -14,6 +14,8 @@ import {
   statsPage,
   groupStatsView,
 } from './stats'
+import type { StatsKind } from '@filmes/finder/stats-page'
+import { KIND_WORDS } from '@filmes/finder/stats-reads'
 import type { ChosenFilm } from '@filmes/finder/personal-stats'
 import {
   compareSideOf,
@@ -164,20 +166,23 @@ export async function readHouseholdPeriod(
   }
 }
 
-/** Without a Conta an unlocked TV profile has no Perfil address to share. */
+/** The story of `kind`. An app from before #3323 names none: it reads the
+ * films', and shares the one address its QR takes. Without a Conta an
+ * unlocked TV profile has no Perfil address to share. */
 export async function readReview(
   engine: Engine,
   accountOwner: string | null,
   person: string,
   year: number,
   name: string,
+  asked: StatsKind | null,
 ): Promise<PersonalReview | 'unknown' | null> {
+  const kind = asked ?? 'films'
   const page = await yearInReviewPage(
     engine,
     person,
     year,
-    // The story of the films, as the installed APKs read it.
-    'films',
+    kind,
     accountOwner ?? person,
   )
   if (!page || page === 'unknown') return page
@@ -202,10 +207,11 @@ export async function readReview(
     sessions,
     favouriteChoice: favouriteChoice && choiceOf(favouriteChoice),
     values: reviewValuesOf(page.review, page.covers),
+    kind,
     ...(person === accountOwner && {
-      // The installed TVs draw a QR of this very address only
-      // (`siteQr`, PairingScreen.kt).
-      sharePath: `${publicYearInReviewPath(person, year)}?tipo=tudo`,
+      // The TVs draw a QR of an address with its kind only (`siteQr`,
+      // PairingScreen.kt).
+      sharePath: `${publicYearInReviewPath(person, year)}?tipo=${KIND_WORDS[asked ?? 'all']}`,
     }),
   }
 }
@@ -275,7 +281,8 @@ export async function readPersonalStats(
   year: number | null,
   selection: string | null,
   allowed?: ReadonlySet<string>,
-  review = false,
+  /** Of a Retrospectiva: the kind it tells. */
+  review: { readonly kind: StatsKind | null } | null = null,
   pairedHousehold?: string,
 ): Promise<PersonalStats | PersonalReview | 'unknown' | null> {
   const names = await namesFor(engine, allowed)
@@ -288,7 +295,14 @@ export async function readPersonalStats(
   if (review) {
     const person = selected[0]
     if (!person || selected.length !== 1 || year === null) return 'unknown'
-    return readReview(engine, self, person, year, names.get(person)!)
+    return readReview(
+      engine,
+      self,
+      person,
+      year,
+      names.get(person)!,
+      review.kind,
+    )
   }
   const period = year === null ? 'all' : { year }
   const pages = []

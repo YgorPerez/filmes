@@ -18,10 +18,12 @@ import {
   STATS_PAGE,
   STATS_ROW,
   statsPage,
+  statsSections,
   type StatsBar,
   type StatsChart,
   type StatsCount,
   type StatsPage,
+  type StatsSection,
   type StatsValues,
   type StatsView,
 } from './stats-page'
@@ -32,42 +34,57 @@ import { Text } from './ui/text'
 import { useLanding } from './use-landing'
 import { RING } from './focus-ring'
 
-/** Every section of the page, in its order. */
+/** The page under its choices. */
 export function StatsSections({ values }: { values: StatsValues }) {
   const { scope } = useStatsPlace()
   const page = statsPage(values, scope)
   return (
     <View className="gap-section">
-      <View className="gap-2">
-        <Time time={page.time} />
-        <Counts part="counts" label={STATS_PAGE.counts} counts={page.counts} />
-      </View>
-      {page.calendar && (
-        <Chart part="calendar" chart={page.calendar}>
-          <Counts
-            wide
-            part="facts"
-            label={STATS_PAGE.facts}
-            counts={page.facts}
-          />
-        </Chart>
-      )}
-      {page.ratings && <Chart part="ratings" chart={page.ratings} />}
-      <Rankings page={page} />
-      {page.crowd && (
-        <Chart part="crowd" chart={page.crowd}>
-          <Counts
-            wide
-            part="sides"
-            label={page.crowd.title}
-            counts={page.sides}
-          />
-        </Chart>
-      )}
-      <Most most={page.most} />
-      <Progress />
+      <Numbers page={page} />
+      {statsSections(page).map((section) => (
+        <Section key={section.id} section={section} page={page} />
+      ))}
     </View>
   )
+}
+
+/** The time in front of the screen, and the counts under it. */
+export function Numbers({ page }: { page: StatsPage }) {
+  return (
+    <View className="gap-2">
+      <Time time={page.time} />
+      <Counts part="counts" label={STATS_PAGE.counts} counts={page.counts} />
+    </View>
+  )
+}
+
+/** One of the sections `statsSections` lists. */
+export function Section({
+  section,
+  page,
+}: {
+  section: StatsSection
+  page: StatsPage
+}) {
+  switch (section.section) {
+    case 'chart':
+      return (
+        <Chart part={section.id} chart={section.chart}>
+          <Counts
+            wide
+            part={`${section.id}/counts`}
+            label={section.label}
+            counts={section.counts}
+          />
+        </Chart>
+      )
+    case 'rankings':
+      return <Rankings page={page} />
+    case 'most':
+      return <Most most={page.most} />
+    case 'progress':
+      return <Progress />
+  }
 }
 
 const { raised, fg } = theme.color

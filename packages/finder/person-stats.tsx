@@ -67,7 +67,7 @@ function Page(props: PersonStatsProps) {
           preferred={left === 'review'}
           onPress={() => {
             visit.leaveAt('review')
-            review({ person: page.person, year })
+            review({ person: page.person, year, kind: asked.kind })
           }}
         />
       )}

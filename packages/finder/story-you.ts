@@ -6,6 +6,7 @@ import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
 import {
   FEW_TITLES,
   MANY_TITLES,
+  NO_TITLES,
 } from '../../frontend/src/ui/screens/stats-opening-samples.fixture'
 import { diaryEntries } from './story-diary'
 import { QR } from './story-qr'
@@ -33,8 +34,15 @@ import { ofKinds } from './kind-choices'
 import type { SitePath } from './site-pages'
 import type { CompareSideValues } from './stats-compare'
 import type { GroupValues } from './stats-group'
-import type { StatsPerson } from './stats-page'
-import { statsAskOf, type StatsAsk, type StatsOpening } from './stats-reads'
+import type { StatsKind, StatsPerson } from './stats-page'
+import type { ReviewValues } from './stats-review'
+import {
+  KIND_WORDS,
+  kindOfWord,
+  statsAskOf,
+  type StatsAsk,
+  type StatsOpening,
+} from './stats-reads'
 import type {
   FeedView,
   HistoryView,
@@ -483,7 +491,6 @@ const seen = (filmId: FilmId, rating: number) => ({
 const REVIEW: PersonalReview = {
   year: 2026,
   name: 'Ana',
-  sharePath: '/u/ana/retrospectiva/2026',
   totals: { films: 61, minutes: 61 * 106, viewings: 68, withoutDuration: 1 },
   shows: { shows: 3, episodes: 34, minutes: 34 * 44 },
   first: { title: 'Cais', rating: 6 },
@@ -500,20 +507,86 @@ const REVIEW: PersonalReview = {
     date: '2026-11-15',
     session: 'sessao-1',
   },
-  values: {
-    top: [
-      seen('tt9000101', 9),
-      seen('tt9000601', 8),
-      seen('tt9000501', 8),
-      seen('tt9000301', 6),
-    ],
-    first: { ...seen('tt9000301', 6), count: 1, date: '2026-01-04' },
-    last: { ...seen('tt9000101', 9), count: 68, date: '2026-11-18' },
-    milestones: [{ ...seen('tt9000601', 8), count: 50, date: '2026-09-12' }],
-    sessions: 14,
-    favourite: { film: 'tt9000601', ...FILMS.tt9000601, date: '2026-11-15' },
-  },
+  values: { top: [], first: null, last: null, milestones: [] },
 }
+
+const SERIES = [
+  { filmId: 'tt9000701', title: 'Vila Serena', poster: milagres },
+  { filmId: 'tt9000801', title: 'A Casa Sem Porta', poster: farol },
+].map((show, i) => ({ ...show, rating: 9 - i, kind: 'show' as const }))
+
+const ANIME = [
+  { filmId: 'tt9271301', title: 'Lanterna do Vale', poster: farol, rating: 9 },
+  {
+    filmId: 'tt9000901',
+    title: 'O Menino e a Maré',
+    poster: milagres,
+    rating: 8,
+    kind: 'show' as const,
+  },
+]
+
+/** The year's story of a kind (#3323), as the server tells it. */
+const storyOf = (kind: StatsKind, year: number): ReviewValues => {
+  const films = [
+    seen('tt9000101', 9),
+    seen('tt9000601', 8),
+    seen('tt9000501', 8),
+    seen('tt9000301', 6),
+  ]
+  const own = {
+    sessions: 14,
+    favourite: {
+      film: 'tt9000601',
+      ...FILMS.tt9000601,
+      date: `${year}-11-15`,
+    },
+  }
+  if (isEmptyCut(kind, year))
+    return { top: [], first: null, last: null, milestones: [], ...own }
+  const first = {
+    ...seen('tt9000301', 6),
+    count: 1,
+    date: `${year}-01-04`,
+  }
+  const episode = { ...SERIES[0]!, count: null, date: `${year}-11-19` }
+  const marked = {
+    ...seen('tt9000601', 8),
+    count: 50,
+    date: `${year}-09-12`,
+  }
+  if (kind === 'shows')
+    return {
+      top: SERIES,
+      first: { ...SERIES[1]!, count: null, date: `${year}-01-09` },
+      last: episode,
+      milestones: [],
+      ...own,
+    }
+  if (kind === 'anime')
+    return {
+      top: ANIME,
+      first: { ...ANIME[0]!, count: 1, date: `${year}-02-01` },
+      last: { ...ANIME[1]!, count: null, date: `${year}-10-23` },
+      milestones: [],
+      ...own,
+    }
+  const top = kind === 'all' ? [...films, ...SERIES] : films
+  return {
+    top: [...top].sort((a, b) => b.rating - a.rating).slice(0, 5),
+    first,
+    last:
+      kind === 'all'
+        ? episode
+        : { ...seen('tt9000101', 9), count: 68, date: `${year}-11-18` },
+    milestones: [marked],
+    ...own,
+  }
+}
+
+/** The one kind she saw nothing of: no anime in 2025. */
+const isEmptyCut = (kind: StatsKind, year: number | null) =>
+  kind === 'anime' && year === 2025
 
 const CHOSEN = [
   {
@@ -736,7 +809,11 @@ function wholeStats(query: Fields) {
   )
   if (!ask) throw new Error('No client asks for this')
   const own = ask.person !== 'iara'
-  const opening = own ? MANY_TITLES(ask.kind, ask.year) : FEW_TITLES
+  const opening = !own
+    ? FEW_TITLES
+    : isEmptyCut(ask.kind, ask.year)
+      ? NO_TITLES
+      : MANY_TITLES(ask.kind, ask.year)
   if (ask.part === 'titles') return titlesOf(opening, ask.of, ask.offset)
   if (ask.part === 'entries') return entriesOf(opening, ask)
   return {
@@ -813,7 +890,16 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
     const year = query.ano ? Number(query.ano) : null
     if (query.como) return wholeStats(query)
     if (query.casa && query.retrospectiva) return { ...HOUSEHOLD_REVIEW, year }
-    if (query.retrospectiva) return { ...REVIEW, year }
+    if (query.retrospectiva && year !== null) {
+      const kind = kindOfWord(query.alvo) ?? 'films'
+      return {
+        ...REVIEW,
+        year,
+        kind,
+        values: storyOf(kind, year),
+        sharePath: `/u/ana/retrospectiva/${year}?tipo=${KIND_WORDS[kind]}`,
+      }
+    }
     if (query.casa) return { ...HOUSEHOLD, year }
     const selected = query.p?.split(',') ?? ['ana']
     return selected.length < 2
@@ -995,6 +1081,25 @@ export const TV_STATS = {
     ACCOUNT.review(target),
   householdStats: (_person: string, household: string, year: number | null) =>
     ACCOUNT.householdStats(household, year),
+}
+
+/** The same for a profile without a Conta: only her own, with no Casa, no
+ * one else and no address to share. */
+export const TV_STATS_ALONE: typeof TV_STATS = {
+  ...TV_STATS,
+  pages: () => ({
+    ...ACCOUNT.statsPages,
+    page: async (asked) => ({
+      ...(await ACCOUNT.statsPages.page(asked)),
+      people: [ANA].map(({ person, name }) => ({ slug: person, name })),
+      households: [],
+    }),
+  }),
+  review: async (_person, target) =>
+    ({
+      ...(await ACCOUNT.review(target)),
+      sharePath: undefined,
+    }) as Awaited<ReturnType<PersonalClient['review']>>,
 }
 
 /** A QR the TV shows for a site page, read from memory. */

@@ -193,6 +193,8 @@ export type ReviewSection =
       readonly part: StatsPart
     }
 
+export type ReviewScope = StatsScope & { readonly year: number }
+
 export interface ReviewPage {
   /** Her Estatísticas of the year, the numbers over the sections. */
   readonly page: StatsPage
@@ -206,7 +208,7 @@ export interface ReviewPage {
 export const reviewPage = (
   values: ReviewValues,
   year: StatsValues,
-  scope: StatsScope,
+  scope: ReviewScope,
 ): ReviewPage => {
   const whole = statsPage(year, scope)
   const page = { ...whole, facts: reviewFacts(whole.facts) }
@@ -232,8 +234,12 @@ const COUNTED: Readonly<Record<StatsKind, string>> = {
   anime: 'pelos animes',
 }
 
+/** The page's title. */
+export const reviewTitle = ({ own, name, year }: Omit<ReviewScope, 'kind'>) =>
+  own ? `Sua Retrospectiva de ${year}` : `Retrospectiva de ${year} de ${name}`
+
 /** Under the page's title: what the year is told by. */
-export const reviewLead = ({ own, name, kind, year }: StatsScope) =>
+export const reviewLead = ({ own, name, kind, year }: ReviewScope) =>
   own
     ? `O seu ${year}, contado ${COUNTED[kind]} que você viu com data.`
     : `O ${year} de ${name}, contado ${COUNTED[kind]} que viu com data.`

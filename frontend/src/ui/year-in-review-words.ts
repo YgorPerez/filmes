@@ -1,4 +1,5 @@
 import type { YearHighlights } from '@filmes/engine'
+import { reviewTitle } from '@filmes/finder/stats-review'
 import { KIND_PARAM, type StatsKind } from '#/content/paths'
 import { yearInReviewTitle } from './page-pending'
 
@@ -16,9 +17,7 @@ export const YEAR_IN_REVIEW_SHARE = {
 
 export const YEAR_IN_REVIEW = {
   title: (own: boolean, name: string, year: number) =>
-    own
-      ? `Sua Retrospectiva de ${year}`
-      : `Retrospectiva de ${year} de ${name}`,
+    reviewTitle({ own, name, year }),
   back: 'Estatísticas',
   unavailable:
     'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
