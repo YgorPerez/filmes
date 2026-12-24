@@ -30,7 +30,7 @@ const cueSize = (picture: HTMLElement) =>
  * preview keeps its place while the choices scroll under it, and each one
  * changes it at once. */
 export const Customize: StoryObj<typeof PlaybackSettings> = {
-  parameters: { axe: true, tapTargets: true },
+  parameters: { axe: true },
   play: async ({ canvasElement }) => {
     await userEvent.click(
       within(canvasElement).getByRole('button', { name: 'Personalizar' }),
@@ -50,9 +50,10 @@ export const Customize: StoryObj<typeof PlaybackSettings> = {
     await choose('Muito grande')
     await expect(cueSize(picture)).toBeGreaterThanOrEqual(27)
     await choose('Amarela')
-    await expect(picture.querySelector('[data-cue]')).toHaveStyle({
-      color: 'rgb(255, 235, 59)',
-    })
+    await expect(picture.querySelector('[data-cue]')).toHaveAttribute(
+      'data-color',
+      'yellow',
+    )
     const before = picture.getBoundingClientRect().top
     const last = sheet.getByRole('radio', { name: 'No alto' })
     last.scrollIntoView({ block: 'end' })

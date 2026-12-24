@@ -225,10 +225,10 @@ async function checkCustomize(sheet: Locator, info: TestInfo) {
   ).toBeChecked()
   await sheet.getByRole('radio', { name: '50%' }).check()
   const page = sheet.page()
-  await snap(page, info, 'subtitle-customize')
+  await snap(page, info, 'subtitle-customize', sheet)
   const desktop = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 844 })
-  await snap(page, info, 'subtitle-customize-phone')
+  await snap(page, info, 'subtitle-customize-phone', sheet)
   await page.setViewportSize(desktop)
 }
 

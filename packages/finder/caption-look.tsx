@@ -135,7 +135,7 @@ function Choices({ look, update }: Look) {
       onScroll={frame.scrolled}
       scrollEventThrottle={16}
       fadingEdgeLength={focusRoom}
-      className="m-[-3px] shrink"
+      className="mx-[-3px] shrink"
       contentContainerClassName="gap-5 p-[3px] pb-10"
     >
       <PageFrameContext value={frame}>

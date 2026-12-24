@@ -197,8 +197,18 @@ export function Manage({
       if (command.action === 'playback') waiting.current = command
       return
     }
-    hooks.opening()
     setBusy(true)
+    let next: Command | undefined = command
+    while (next) {
+      await deliver(next)
+      if (!hooks.active()) return
+      next = waiting.current
+      waiting.current = undefined
+    }
+    setBusy(false)
+  }
+  async function deliver(command: Command) {
+    hooks.opening()
     try {
       const next = await send(command)
       if (!hooks.active()) return
@@ -235,11 +245,6 @@ export function Manage({
           'Confira a autorização. Se o código expirou, saia e peça outro.',
         )
     }
-    if (!hooks.active()) return
-    setBusy(false)
-    const last = waiting.current
-    waiting.current = undefined
-    if (last) await change(last, true)
   }
   async function handleApproval(
     result: Awaited<ReturnType<PersonalClient['authorizeProfile']>>,
