@@ -948,6 +948,7 @@ async function twoConversions(page: Page) {
         ...file,
         sources: [1, 2],
         sourceDetails,
+        originalAudio: ['pt'],
         linkId: 'link-' + file.next,
         download: 'E2E' + file.next,
         remux: true,

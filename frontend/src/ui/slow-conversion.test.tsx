@@ -39,6 +39,41 @@ const answer = (given: ReturnType<typeof file>) =>
     sourceDetails: files,
   })
 
+/** The file a request names, the one she chose, or the best one left. */
+function wantedFile({ expectedFile, manual, from, failedFiles }: Body) {
+  if (expectedFile) return files.find((f) => f.fileId === expectedFile)
+  if (manual) return files[from as number]
+  return files.find((f) => !(failedFiles as string[]).includes(f.fileId))
+}
+
+const server: Record<
+  string,
+  (body: Body, init?: RequestInit) => Response | Promise<Response>
+> = {
+  falhas(body, init) {
+    if (init) reported.push((body.report as { code: string }).code)
+    return Response.json({ automatic: true })
+  },
+  desfecho(body) {
+    told.push(body)
+    return new Response(null, { status: 204 })
+  },
+  conversao(body, init) {
+    conversions.push(init!.signal!)
+    if (unconverted.has(body.download as string))
+      return Response.json({}, { status: 404 })
+    return new Promise<Response>(() => {})
+  },
+  async resolver(body) {
+    resolved.push(body)
+    const chosen = wantedFile(body)
+    if (chosen) await holds.get(chosen.fileId)
+    return chosen && !gone.has(chosen.fileId)
+      ? answer(chosen)
+      : Response.json({ error: 'no_source' }, { status: 404 })
+  },
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   // happy-dom has none of the browser's names for a readyState.
@@ -53,35 +88,12 @@ beforeEach(() => {
   gone = new Set()
   unconverted = new Set()
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    const body = (init?.body ? JSON.parse(init.body as string) : {}) as Body
-    if (url.startsWith('/api/falhas')) {
-      if (init) reported.push((body.report as { code: string }).code)
-      return Response.json({ automatic: true })
-    }
-    if (url.endsWith('desfecho')) {
-      told.push(body)
-      return new Response(null, { status: 204 })
-    }
-    if (url.endsWith('conversao')) {
-      conversions.push(init!.signal!)
-      if (unconverted.has(body.download as string))
-        return Response.json({}, { status: 404 })
-      return new Promise<Response>(() => {})
-    }
-    if (url.endsWith('resolver')) {
-      resolved.push(body)
-      const failed = body.failedFiles as string[]
-      const chosen = body.expectedFile
-        ? files.find((f) => f.fileId === body.expectedFile)
-        : body.manual
-          ? files[body.from as number]
-          : files.find((f) => !failed.includes(f.fileId))
-      if (chosen) await holds.get(chosen.fileId)
-      return chosen && !gone.has(chosen.fileId)
-        ? answer(chosen)
-        : Response.json({ error: 'no_source' }, { status: 404 })
-    }
-    return Response.json({ position: 0, revisions: [1] })
+    const body = JSON.parse((init?.body as string) ?? '{}') as Body
+    const path = /\w+$/u.exec(url.split('?')[0]!)![0]
+    return (
+      server[path]?.(body, init) ??
+      Response.json({ position: 0, revisions: [1] })
+    )
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
@@ -145,6 +157,14 @@ it('after 2 s with no answer, the next source is prepared beside the first, whic
   expect(resolved).toHaveLength(1)
   await pass(1)
   expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+  expect(files()).toEqual([A, B])
+})
+
+it('a profile with no quality limit prepares one too', async () => {
+  const profile = { ...film.profile, maxResolution: 0 as const }
+  const { files, waits } = await open({ ...film, profile })
+  await waits()
+  await pass(2000)
   expect(files()).toEqual([A, B])
 })
 

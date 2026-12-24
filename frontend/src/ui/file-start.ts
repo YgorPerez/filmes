@@ -92,13 +92,17 @@ class Start {
     this.converted = converted && {
       ...converted,
       ask: () => {
-        this.from().converting?.(true)
+        this.waits(true)
         return converted.ask()
       },
     }
   }
 
   private readonly converted?: Conversion
+
+  private waits(on: boolean) {
+    this.from().converting?.(on)
+  }
 
   async open() {
     // Likely in her language: the browser has it while the server answers.
@@ -127,10 +131,9 @@ class Start {
         read ? this.takeOver(read.track) : this.fail(),
       )
     })
-    const file = await reading
-    const read = file && !refused && !this.stopped && (await this.read())
+    const read = (await reading) ? await this.read() : undefined
     if (refused || this.stopped) return
-    if (!read || !read.needed) return this.from().converting?.(false)
+    if (!read?.needed) return this.waits(false)
     this.native.abort()
     if (!(await this.play(read.track))) this.asItIs()
   }
@@ -162,7 +165,7 @@ class Start {
   /** The browser plays the file; `refused` hears that it cannot. */
   private asItIs(refused?: () => void) {
     if (this.stopped) return
-    this.from().converting?.(false)
+    this.waits(false)
     this.setSource(refused)
   }
 

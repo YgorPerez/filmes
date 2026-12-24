@@ -2241,7 +2241,8 @@ function useSource(
     )
       return
     const first = source
-    const cap = Math.min(readMaxQuality(browserStorage()), maxResolution)
+    const device = readMaxQuality(browserStorage())
+    const cap = Math.min(device, maxResolution || device)
     const wanted = avoided.current
       ? undefined
       : automaticLanguage(props, listed.current)
