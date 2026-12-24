@@ -39,7 +39,7 @@ import { Opening, Sections, StatsChoice } from './stats-opening'
 import { PartsGrid } from './stats-parts'
 import type { StatsSource } from './stats-titles'
 import { ReviewSoon } from './stats-years'
-import { YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './year-in-review-words'
+import { YEAR_IN_REVIEW, YEAR_IN_REVIEW_SHARE } from './year-in-review-words'
 
 // A Pessoa's Retrospectiva (#624, map #586), at `/pessoas/<slug>/retrospectiva/<ano>` and, on her Perfil (#627),
 // `/u/<handle>/retrospectiva/<ano>`: her year as a story over the charts of her Estatísticas (#3196, spec #3166, D26),
@@ -104,7 +104,7 @@ function YearInReviewShare({
   /** After them, in the same line. */
   children?: ReactNode
 }) {
-  const copy = YEAR_IN_REVIEW_CARD.share
+  const copy = YEAR_IN_REVIEW_SHARE
   const hydrated = useHydrated()
   const [failed, setFailed] = useState(false)
   return (
@@ -150,9 +150,9 @@ function PersonalShare({
 }) {
   return (
     <YearInReviewShare
-      href={publicYearInReviewImagePath(slug, year, 'story')}
-      fileName={YEAR_IN_REVIEW_CARD.share.fileName(slug, year)}
-      title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
+      href={publicYearInReviewImagePath(slug, year, 'story', kind)}
+      fileName={YEAR_IN_REVIEW_SHARE.fileName(slug, year, kind)}
+      title={YEAR_IN_REVIEW_SHARE.title(name, year)}
     >
       <AppLink
         className={formButtonClass({ variant: 'link' })}
@@ -344,9 +344,9 @@ export function PublicYearInReviewScreen({
           hrefOf={(y, k) => publicYearInReviewPath(handle, y, k)}
         >
           <YearInReviewShare
-            href={publicYearInReviewImagePath(handle, year, 'story')}
-            fileName={YEAR_IN_REVIEW_CARD.share.fileName(handle, year)}
-            title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
+            href={publicYearInReviewImagePath(handle, year, 'story', kind)}
+            fileName={YEAR_IN_REVIEW_SHARE.fileName(handle, year, kind)}
+            title={YEAR_IN_REVIEW_SHARE.title(name, year)}
           />
         </ReviewBody>
       )}

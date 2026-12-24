@@ -304,11 +304,89 @@ export const RefusedAccount: Story = {
   },
 }
 
-/** The Acesso compartilhado was not saved: its part comes back open. */
+/** The server's answers for Entrar na Casa. */
+const sharing = () => {
+  const real = window.fetch
+  window.fetch = async (input, init) => {
+    const action = /\/api\/casa\/(\w+)$/.exec(
+      input instanceof Request ? input.url : input.toString(),
+    )?.[1]
+    if (action === 'senha')
+      return Response.json({
+        identifier: 'sala-azul',
+        password: 'senha de exemplo',
+      })
+    if (action === 'compartilhar')
+      return Response.json({
+        url: 'https://finder.example/entrar-na-casa#exemplo',
+        until: '27 nov 2026',
+        qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M1 1h1v1H1zM2 2h1v1H2z"/></svg>',
+      })
+    return action === 'cancelar' ? Response.json({}) : real(input, init)
+  }
+  return () => {
+    window.fetch = real
+  }
+}
+
+/** Entrar na Casa: the password behind Mostrar, no form before Mudar. */
+export const Access: Story = {
+  args: { technical: 'tecnicos' },
+  beforeEach: sharing,
+  play: async ({ canvasElement }) => {
+    const access = part(canvasElement, 'Entrar na Casa')
+    await expect(access.getByText('sala-azul')).toBeVisible()
+    await expect(canvasElement).not.toHaveTextContent('senha de exemplo')
+    await expect(access.getByLabelText('Nova senha da Casa')).not.toBeVisible()
+    await userEvent.click(access.getByRole('button', { name: 'Mostrar senha' }))
+    await expect(await access.findByText('senha de exemplo')).toBeVisible()
+    await userEvent.click(
+      access.getByRole('button', { name: 'Esconder senha' }),
+    )
+    await expect(canvasElement).not.toHaveTextContent('senha de exemplo')
+  },
+}
+
+/** Compartilhar: the QR, the link and the way to cancel it. */
+export const SharingAccess: Story = {
+  args: { technical: 'tecnicos' },
+  beforeEach: sharing,
+  play: async ({ canvasElement }) => {
+    const access = part(canvasElement, 'Entrar na Casa')
+    await userEvent.click(access.getByRole('button', { name: 'Compartilhar' }))
+    await expect(
+      await access.findByRole('img', { name: 'QR do link da Casa' }),
+    ).toBeVisible()
+    await expect(
+      access.getByRole('button', { name: 'Cancelar link' }),
+    ).toBeVisible()
+  },
+}
+
+/** The password was saved before it could be shown. */
+export const OldAccess: Story = {
+  args: {
+    technical: 'tecnicos',
+    household: {
+      ...CONFIGURED_HOUSEHOLD,
+      access: {
+        opened: true,
+        status: { identifier: 'sala-azul', configuredOn: '18 dez 2025' },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const access = part(canvasElement, 'Entrar na Casa')
+    await expect(access.getByText(/pode ser a mesma/)).toBeVisible()
+    await expect(access.queryByRole('button', { name: /^Mostrar/ })).toBeNull()
+  },
+}
+
+/** The login was not saved: its form comes back open. */
 export const RefusedAccess: Story = {
   args: { technical: 'tecnicos', refusal: 'acesso' },
   play: async ({ canvasElement }) => {
-    await expect(isOpen(canvasElement, 'Acesso compartilhado')).toBe(true)
+    await expect(isOpen(canvasElement, 'Entrar na Casa')).toBe(true)
   },
 }
 

@@ -933,7 +933,11 @@ O Presente que levou a Sessão ao Filme escolhido: o que pôs o filme em primeir
 _Evitar_: quem escolheu, vencedor, culpado
 
 **Acesso compartilhado** [household login, `HouseholdAccess`]:
-O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e vê suas Prateleiras. Trocar o acesso encerra as entradas anteriores. Os Donos membros veem de volta o identificador e quando foi salvo; a senha, nunca.
+O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e vê suas Prateleiras. Trocar o acesso encerra as entradas anteriores. Os Donos membros veem de volta o identificador e, entrando no site com a própria Conta, a senha.
+
+**Link da Casa** [household link, `HouseholdLink`]:
+O endereço, também em QR, que um Dono membro dá para entrar na Casa sem digitar o identificador e a senha. Dá o mesmo que o Acesso compartilhado, vale 7 dias para quantas pessoas quiserem, e acaba quando é cancelado ou a senha é salva de novo. A Casa tem um por vez.
+_Evitar_: convite, Link da Sessão (é de uma Sessão)
 
 **PIN do perfil** [profile PIN, `profilePin`]:
 Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. No acesso compartilhado, cada Pessoa protegida precisa desbloquear o próprio perfil antes de assistir, inclusive em grupo.

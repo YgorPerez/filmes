@@ -17,7 +17,7 @@ import {
   type DeviceStatuses,
 } from './administration'
 import { HouseholdFilms } from './household-films'
-import { HOUSEHOLD_PAGE } from './household-page'
+import { ENTER_WORDS, HOUSEHOLD_PAGE } from './household-page'
 import type { Search } from './list-editor'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { administrationExit } from './client'
@@ -516,10 +516,13 @@ function Settings({
     command: Command,
     clear?: () => void,
     danger = false,
+    more?: string,
   ) {
     ask({
       title: title + '?',
-      text: 'A mudança vale para toda a Casa · ' + data.name,
+      text: ['A mudança vale para toda a Casa · ' + data.name, more]
+        .filter(Boolean)
+        .join('\n\n'),
       answers: [
         {
           text: 'Confirmar',
@@ -588,6 +591,8 @@ function Settings({
                     { action: 'tirar', person: member.person },
                     undefined,
                     true,
+                    // She may know the password and have the link (#3205).
+                    member.owner && data.access ? ENTER_WORDS.goOn : undefined,
                   )
                 }
               />

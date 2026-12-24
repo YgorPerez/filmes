@@ -86,6 +86,18 @@ export const Series: Story = {
       '/pessoas/bruno/retrospectiva/2024?tipo=series',
     )
     await expect(regions(canvasElement)).toEqual(YEAR)
+    // The image to share tells of the Séries too (#3324).
+    const image = within(canvasElement).getByRole('link', {
+      name: 'Baixar imagem',
+    })
+    await expect(image).toHaveAttribute(
+      'href',
+      '/u/bruno/retrospectiva/2025/imagem.png?formato=story&tipo=series',
+    )
+    await expect(image).toHaveAttribute(
+      'download',
+      'retrospectiva-2025-bruno-series.png',
+    )
   },
 }
 

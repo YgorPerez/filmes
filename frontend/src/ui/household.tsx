@@ -7,6 +7,7 @@ import {
   filmCount,
   HOUSEHOLD_PAGE,
   householdTechnicalPath,
+  ENTER_WORDS,
   serviceName,
   technicalLine,
   type OwnedFilm,
@@ -1196,6 +1197,8 @@ type MemberRowProps = {
   color: number
   self: boolean
   last: boolean
+  /** The Casa has a password, and maybe a link. */
+  entered: boolean
 }
 
 /** Her avatar and name, DONO when she is one, and "você". */
@@ -1204,7 +1207,7 @@ function MemberName({
   color,
   self,
   last = false,
-}: Omit<MemberRowProps, 'slug' | 'last'> & { last?: boolean }) {
+}: Omit<MemberRowProps, 'slug' | 'last' | 'entered'> & { last?: boolean }) {
   return (
     <>
       <Avatar
@@ -1226,13 +1229,28 @@ function MemberName({
 /** A member: her avatar and name, DONO when she is one, and "Tirar", but
  * for the last Dono, who stays (the engine refuses it too). Herself:
  * "Sair da Casa", which says what it does and asks first (#1044). */
-function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
+function MemberRow({
+  slug,
+  member,
+  color,
+  self,
+  last,
+  entered,
+}: MemberRowProps) {
+  // She may know the password and have the link (#3205).
+  const goOn = entered && member.owner && (
+    <p className="text-body-m text-pretty text-fg-2">{ENTER_WORDS.goOn}</p>
+  )
   return (
     <li className="flex min-h-control flex-wrap items-center justify-between gap-2 border-line py-1.5 not-first:border-t">
       <span className="flex min-w-0 flex-wrap items-center gap-2">
         <MemberName member={member} color={color} self={self} last={last} />
       </span>
-      {!last && self && <LeaveRow slug={slug} member={member} />}
+      {!last && self && (
+        <LeaveRow slug={slug} member={member}>
+          {goOn}
+        </LeaveRow>
+      )}
       {!last && !self && (
         <RemoveFold label={page.remove} what={member.name}>
           <HouseholdForm
@@ -1243,6 +1261,7 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
           >
             {(busy) => (
               <>
+                {goOn}
                 <Button
                   type="submit"
                   disabled={busy}
@@ -1267,7 +1286,15 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
 
 /** Leaving the Casa: a fold that says what leaving does, with the
  * button that leaves in it. */
-function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
+function LeaveRow({
+  slug,
+  member,
+  children,
+}: {
+  slug: string
+  member: HouseholdPerson
+  children: ReactNode
+}) {
   return (
     <details className="w-full">
       <summary
@@ -1290,6 +1317,7 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
             <p className="text-body-m text-pretty text-fg-2">
               {page.leaveLead}
             </p>
+            {children}
 
             <Button type="submit" disabled={busy} variant="danger">
               <BusyLabel
@@ -1345,6 +1373,7 @@ function Members({
   /** Its form came back refused. */
   refused: boolean
 }) {
+  const { access } = household
   const colors = personColors(household.members.map((m) => m.person))
   const colorOf = (person: string) => colors.get(person) ?? 1
   return (
@@ -1372,6 +1401,7 @@ function Members({
               color={colorOf(member.person)}
               self={member.person === self}
               last={last}
+              entered={access.opened && access.status !== null}
             />
           )}
         />

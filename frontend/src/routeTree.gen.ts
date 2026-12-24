@@ -16,6 +16,7 @@ import { Route as ConfirmarRouteImport } from './routes/confirmar'
 import { Route as ControleRouteImport } from './routes/controle'
 import { Route as CreditosRouteImport } from './routes/creditos'
 import { Route as EntrarRouteImport } from './routes/entrar'
+import { Route as EntrarNaCasaRouteImport } from './routes/entrar-na-casa'
 import { Route as ExemploRouteImport } from './routes/exemplo'
 import { Route as ExplorarRouteImport } from './routes/explorar'
 import { Route as LancamentosRouteImport } from './routes/lancamentos'
@@ -169,6 +170,11 @@ const CreditosRoute = CreditosRouteImport.update({
 const EntrarRoute = EntrarRouteImport.update({
   id: '/entrar',
   path: '/entrar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EntrarNaCasaRoute = EntrarNaCasaRouteImport.update({
+  id: '/entrar-na-casa',
+  path: '/entrar-na-casa',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExemploRoute = ExemploRouteImport.update({
@@ -807,6 +813,7 @@ export interface FileRoutesByFullPath {
   '/controle': typeof ControleRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
+  '/entrar-na-casa': typeof EntrarNaCasaRoute
   '/exemplo': typeof ExemploRoute
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
@@ -935,6 +942,7 @@ export interface FileRoutesByTo {
   '/controle': typeof ControleRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
+  '/entrar-na-casa': typeof EntrarNaCasaRoute
   '/exemplo': typeof ExemploRoute
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
@@ -1064,6 +1072,7 @@ export interface FileRoutesById {
   '/controle': typeof ControleRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
+  '/entrar-na-casa': typeof EntrarNaCasaRoute
   '/exemplo': typeof ExemploRoute
   '/explorar': typeof ExplorarRoute
   '/lancamentos': typeof LancamentosRoute
@@ -1194,6 +1203,7 @@ export interface FileRouteTypes {
     | '/controle'
     | '/creditos'
     | '/entrar'
+    | '/entrar-na-casa'
     | '/exemplo'
     | '/explorar'
     | '/lancamentos'
@@ -1322,6 +1332,7 @@ export interface FileRouteTypes {
     | '/controle'
     | '/creditos'
     | '/entrar'
+    | '/entrar-na-casa'
     | '/exemplo'
     | '/explorar'
     | '/lancamentos'
@@ -1450,6 +1461,7 @@ export interface FileRouteTypes {
     | '/controle'
     | '/creditos'
     | '/entrar'
+    | '/entrar-na-casa'
     | '/exemplo'
     | '/explorar'
     | '/lancamentos'
@@ -1580,6 +1592,7 @@ export interface RootRouteChildren {
   ControleRoute: typeof ControleRoute
   CreditosRoute: typeof CreditosRoute
   EntrarRoute: typeof EntrarRoute
+  EntrarNaCasaRoute: typeof EntrarNaCasaRoute
   ExemploRoute: typeof ExemploRoute
   ExplorarRoute: typeof ExplorarRoute
   LancamentosRoute: typeof LancamentosRoute
@@ -1695,6 +1708,13 @@ declare module '@tanstack/react-router' {
       path: '/entrar'
       fullPath: '/entrar'
       preLoaderRoute: typeof EntrarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/entrar-na-casa': {
+      id: '/entrar-na-casa'
+      path: '/entrar-na-casa'
+      fullPath: '/entrar-na-casa'
+      preLoaderRoute: typeof EntrarNaCasaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/exemplo': {
@@ -2690,6 +2710,7 @@ const rootRouteChildren: RootRouteChildren = {
   ControleRoute: ControleRoute,
   CreditosRoute: CreditosRoute,
   EntrarRoute: EntrarRoute,
+  EntrarNaCasaRoute: EntrarNaCasaRoute,
   ExemploRoute: ExemploRoute,
   ExplorarRoute: ExplorarRoute,
   LancamentosRoute: LancamentosRoute,

@@ -8,10 +8,9 @@ import {
 } from '@filmes/finder/household-page'
 import type { ApprovalRequest } from './approval-request'
 import { householdPath, type HouseholdRefusal } from '#/content/session-request'
-import { FoldSection } from './ds/fold-section'
 import { Alert } from './ds/notice'
 import { Screen } from './ds/page-head'
-import { HouseholdAccessForm } from './household-access'
+import { HouseholdAccess } from './household-access'
 import { HouseholdDevice, HouseholdDevices } from './household-devices'
 import { HouseholdService, HouseholdServiceRows } from './household-services'
 import {
@@ -24,7 +23,7 @@ import {
 } from './household-view'
 
 // A Casa's Ajustes técnicos (#2988, #3204), views of its page: the list
-// (`?ajustes=tecnicos`) with the Acesso compartilhado, the services and the
+// (`?ajustes=tecnicos`) with Entrar na Casa (#3205), the services and the
 // devices, and a page for each service (`?ajustes=deepl`) and each device
 // (`?ajustes=aparelho-<id>`). No form shows until it is asked for. The
 // Casa's first page says nothing of them but the way here.
@@ -108,7 +107,7 @@ function TechnicalList({
         {managersLine(household.members, self)}
       </p>
       <div className="flex flex-col gap-section">
-        <SharedAccess household={household} refused={refusal === 'acesso'} />
+        <HouseholdAccess household={household} refused={refusal === 'acesso'} />
         <HouseholdServiceRows household={household} />
         <HouseholdDevices household={household} self={self} />
       </div>
@@ -130,36 +129,4 @@ export function useOldAddress(slug: string, moved: RegExp) {
   useEffect(() => {
     if (href) void router.navigate({ href, replace: true })
   }, [router, href])
-}
-
-/** The Acesso compartilhado, folded, with whether it is on (#2135). A link
- * to it opens it. */
-function SharedAccess({
-  household: { household, access },
-  refused,
-}: {
-  household: HouseholdPage
-  refused: boolean
-}) {
-  const linked =
-    useLocation({ select: (location) => location.hash }) === 'acesso'
-  return (
-    <FoldSection
-      id="acesso"
-      title={HOUSEHOLD_PAGE.access}
-      summary={
-        access.opened
-          ? HOUSEHOLDS.page.access(access.status)
-          : HOUSEHOLD_PAGE.unread
-      }
-      open={refused || linked}
-    >
-      <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
-        Para escolher um perfil e ver as Prateleiras, use um identificador de 4
-        a 48 letras sem acentos, números ou hífens e uma senha de pelo menos 4
-        caracteres. Salvar encerra os acessos compartilhados anteriores.
-      </p>
-      <HouseholdAccessForm household={household} />
-    </FoldSection>
-  )
 }
