@@ -206,6 +206,17 @@ describe('the preview’s words', () => {
       title: 'Séries de comédia no Finder',
       subtitle: '1 série, dos mais votados',
     })
+    // Kinds combine (#3172).
+    expect(
+      words({ tipo: 'serie', 'sem-tipo': 'anime' }, { total: 3 }),
+    ).toMatchObject({
+      title: 'Séries no Finder',
+      description:
+        '3 séries no Catálogo do Finder, sem Anime, dos mais votados.',
+    })
+    expect(words({ tipo: 'filme,anime' }).title).toBe(
+      'Filmes e Anime no Finder',
+    )
   })
 })
 

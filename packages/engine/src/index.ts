@@ -95,6 +95,8 @@ export {
   listFiltersLabel,
   type ListFilter,
   type ListFilterField,
+  FILTER_KINDS,
+  type FilterKind,
   type ListFilters,
   SAGAS_LIMIT,
   SAGAS_LIMIT_MAX,

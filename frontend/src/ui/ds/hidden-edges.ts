@@ -31,7 +31,9 @@ export function useHiddenEdges<T extends HTMLElement = HTMLElement>(
     // Measured against the track itself: `offsetLeft` counts from the
     // positioned ancestor, so a track that does not start at the page's
     // edge (beside the search, #2713) scrolled past a current view in sight.
-    const current = track.querySelector<HTMLElement>('[aria-current]')
+    // A filter's resting choice ("Tanto faz") is current too, as `true`,
+    // and is no view: with no kind on it scrolled the kinds away (#3172).
+    const current = track.querySelector<HTMLElement>('[aria-current="page"]')
     const past = current
       ? current.getBoundingClientRect().right -
         track.getBoundingClientRect().right

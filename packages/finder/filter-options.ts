@@ -1,9 +1,10 @@
 import {
   GALLERY_PARAMS,
+  KIND_PARAM,
   LIST_GROUPS,
   GALLERY_AGE_RATINGS,
 } from './filter-fields.ts'
-import { KIND_CHOICES } from './kind-choices.ts'
+import { GALLERY_KINDS, KIND_WORDS } from './kind-choices.ts'
 type BrowseOption = { id: string; label: string }
 type ListOptions = {
   genres: readonly BrowseOption[]
@@ -184,13 +185,15 @@ export function discoveryGroups(
       values.map((n) => [n, n === 'L' ? 'Livre' : n.toLocaleString('pt-BR')]),
     )
   const groups = [
-    single(
-      'tipo',
-      'Tipo',
-      Object.fromEntries(
-        KIND_CHOICES.flatMap(([label, tipo]) => (tipo ? [[tipo, label]] : [])),
-      ),
-    ),
+    {
+      key: KIND_PARAM.include,
+      exclude: KIND_PARAM.exclude,
+      title: 'Tipo',
+      options: GALLERY_KINDS.map((value) => ({
+        value,
+        label: KIND_WORDS[value],
+      })),
+    },
     single('ordem', 'Ordem', SORT_LABELS),
     ...LIST_GROUPS.map((group) => ({
       key: GALLERY_PARAMS[group].include,
