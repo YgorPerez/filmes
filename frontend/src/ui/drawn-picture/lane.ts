@@ -1,11 +1,16 @@
 // A decoder thread as the show sees it (#3159): it has one stretch at a time,
 // and gives each frame with the time it shows.
 
+import { dolbyUniforms, type DolbyUniforms } from './dolby-light'
+import { hevcUnits, metadataOf } from './hevc-units'
 import { SAME, type Stretch } from './stretches'
 import type { Frame, FromLane, Order, PictureFormat, ToLane } from './messages'
 
 /** Packets sent to a thread and not answered yet. */
 const IN_FLIGHT = 4
+
+/** A packet fed: when it shows, and what its metadata makes of its frame. */
+type Due = { time: number; dolby?: DolbyUniforms }
 
 type Heard = {
   frame: (time: number, frame: Frame) => void
@@ -28,7 +33,7 @@ export class Lane {
   /** The latest frame it gave. */
   private passed = -Infinity
   /** When the packets fed show, in order, until their frame comes. */
-  private due: number[] = []
+  private due: Due[] = []
   private suppressed: Order[] = []
   private readonly worker = new Worker(
     new URL('./lane-worker.ts', import.meta.url),
@@ -36,12 +41,13 @@ export class Lane {
   )
 
   constructor(
-    { nalLengthSize, parameterSets }: PictureFormat,
+    private readonly format: PictureFormat,
     private readonly heard: Heard,
   ) {
     this.worker.onmessage = ({ data }: MessageEvent<FromLane>) =>
       this.hear(data)
     this.worker.onerror = () => heard.failed()
+    const { nalLengthSize, parameterSets } = format
     this.send({ type: 'open', nalLengthSize, parameterSets })
   }
 
@@ -90,12 +96,29 @@ export class Lane {
 
   feed() {
     const { time, data } = this.stretch!.packets[this.fed++]!
-    const place = this.due.findLastIndex((other) => other <= time)
-    this.due.splice(place + 1, 0, time)
+    let dolby: DolbyUniforms | undefined
+    try {
+      dolby = this.dolbyOf(data)
+    } catch (error) {
+      console.error('Dolby Vision', error)
+      this.stretch = undefined
+      return this.heard.failed()
+    }
+    const place = this.due.findLastIndex((other) => other.time <= time)
+    this.due.splice(place + 1, 0, { time, dolby })
     this.waiting++
     // The packet stays: a seek back decodes it again.
     const copy = data.slice(0)
     this.send({ type: 'decode', data: copy }, [copy])
+  }
+
+  /** Read here, where its time is known: the decoder gives the frames in
+   * another order than it takes the packets. */
+  private dolbyOf(data: ArrayBuffer) {
+    const { transfer, nalLengthSize } = this.format
+    if (transfer !== 'dolby-vision') return undefined
+    const units = hevcUnits(new Uint8Array(data), nalLengthSize)
+    return dolbyUniforms(metadataOf(units))
   }
 
   /** Once it has nothing more to take, its last frames come out. */
@@ -128,18 +151,19 @@ export class Lane {
     const never = this.suppressed.length - waiting.length
     this.suppressed = waiting
     this.forget(this.due.splice(0, never))
-    const time = this.due.shift()
+    const due = this.due.shift()
     const { stretch } = this
-    if (time === undefined || !stretch) return
+    if (!due || !stretch) return
+    const { time, dolby } = due
     this.passed = time
     if (this.late || time < stretch.start || time >= stretch.end) return
-    this.heard.frame(time, frame)
+    this.heard.frame(time, { ...frame, dolby })
   }
 
-  private forget(times: readonly number[]) {
+  private forget(packets: readonly Due[]) {
     const { stretch } = this
-    if (!stretch || !times.length) return
-    const gone = new Set(times)
+    if (!stretch || !packets.length) return
+    const gone = new Set(packets.map(({ time }) => time))
     stretch.times = stretch.times.filter((time) => !gone.has(time))
   }
 

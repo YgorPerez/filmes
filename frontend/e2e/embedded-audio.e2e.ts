@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import { devices, type Locator, type Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
 import { LEFT } from './hdr-clip'
 import {
@@ -7,6 +7,8 @@ import {
   ENGLISH,
   expectClipColors,
   expectColor,
+  expectDolbyColors,
+  expectDolbyFrame,
   expectMoving,
   expectPictureOf,
   expectTone,
@@ -528,54 +530,105 @@ for (const [name, file] of [
     await expectClipColors(video)
   })
 
-for (const [name, file, hevc] of [
-  ['with no HEVC decoder', 'dv5-tracks.mkv', false],
-  ['that decodes HEVC', 'dv5-tracks.mkv', true],
-  ['that decodes HEVC, from an MP4 tagged for it,', 'dv5-tracks.mp4', true],
-] as const)
-  test(`a browser ${name} never shows a film in Dolby Vision with no base layer: the next source plays (#3160)`, async ({
-    page,
-  }) => {
-    await (hevc ? withHevc(page) : withoutHevc(page))
-    await expectRefused(page, file)
-  })
-
-/** Dolby Vision with no base layer goes to the next source, and the browser
- * never gets the file. */
-async function expectRefused(page: Page, file: string) {
+/** The browser never gets a file it would show in green and purple. */
+function filesPlayed(page: Page) {
   const played: string[] = []
   page.on('request', (request) => {
     if (request.resourceType() === 'media') played.push(request.url())
   })
+  return (file: string) => played.filter((url) => url.endsWith(file))
+}
+
+/** Dolby Vision the page cannot draw goes to the next source. */
+async function expectRefused(page: Page, file: string) {
+  const played = filesPlayed(page)
   await loginAsBruno(page)
   const video = await playFile(page, file, {
     language: 'de',
     remux: true,
-    next: 'audio-tracks.mkv',
+    next: 'fixture.webm',
   })
-  await listen(video)
-  await expectTone(page, GERMAN)
-  await expectMoving(video)
-  expect(played.filter((url) => url.endsWith(file))).toEqual([])
+  await expect(video).toHaveAttribute('src', /fixture\.webm$/)
+  expect(played(file)).toEqual([])
 }
 
-test('a browser that decodes Dolby Vision keeps a film with no base layer (#3160)', async ({
-  page,
-}) => {
-  await withHevc(page, true)
-  await loginAsBruno(page)
-  const video = await playFile(page, 'dv5-tracks.mkv', {
-    language: 'de',
-    remux: true,
+test.describe('Dolby Vision with no base layer, on a computer', () => {
+  test.use({ userAgent: devices['Desktop Chrome'].userAgent })
+
+  for (const [name, file, prepare] of [
+    ['with no HEVC decoder', 'dv5-tracks.mkv', withoutHevc],
+    ['that decodes HEVC', 'dv5-tracks.mkv', withHevc],
+    [
+      'that decodes Dolby Vision, from a file that does not say it,',
+      'dv5-silent.mkv',
+      (page: Page) => withHevc(page, true),
+    ],
+  ] as const)
+    test(`a browser ${name} shows it in the right colours, before and after its metadata changes (#3161)`, async ({
+      page,
+    }) => {
+      const played = filesPlayed(page)
+      await prepare(page)
+      await loginAsBruno(page)
+      const video = await playFile(page, file, { language: 'de', remux: true })
+      await listen(video)
+      await expectTone(page, GERMAN)
+      await expectMoving(video)
+      await pauseAt(video, 1, true)
+      for (const time of [1.52, 4.23, 2.98, 3.02])
+        await expectDolbyFrame(video, time)
+      expect(played(file)).toEqual([])
+    })
+
+  test('each frame has its own metadata, in a film that plays, seeks and has pictures shown before their keyframe (#3161)', async ({
+    page,
+  }) => {
+    await withoutHevc(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, 'dv5-mixed.mkv', {
+      language: 'de',
+      remux: true,
+    })
+    const ended = () => video.evaluate((v: HTMLVideoElement) => v.ended)
+    while (!(await ended())) await expectDolbyColors(video)
+    await pauseAt(video, 0.5, true)
+    // Frames 21 to 23 and 45 to 47 come after the keyframe they go before.
+    for (const frame of [22, 47, 26, 21, 58, 45, 73, 48, 95, 25, 0])
+      await expectDolbyFrame(video, (frame + 0.5) / 24)
   })
-  await expect(video).toHaveAttribute('src', /dv5-tracks\.mkv$/)
+
+  for (const [name, file, prepare] of [
+    ['an MP4 tagged for it', 'dv5-tracks.mp4', withHevc],
+    ['a file whose metadata is broken', 'dv5-broken.mkv', withHevc],
+    ['a file whose metadata breaks midway', 'dv5-breaks.mkv', withoutHevc],
+  ] as const)
+    test(`${name} is never shown: the next source plays (#3161)`, async ({
+      page,
+    }) => {
+      await prepare(page)
+      await expectRefused(page, file)
+    })
+
+  test('a browser that decodes it keeps the film (#3160)', async ({ page }) => {
+    await withHevc(page, true)
+    await loginAsBruno(page)
+    const video = await playFile(page, 'dv5-tracks.mkv', {
+      language: 'de',
+      remux: true,
+    })
+    await expect(video).toHaveAttribute('src', /dv5-tracks\.mkv$/)
+  })
 })
 
-test('a browser that decodes Dolby Vision never shows a file with no base layer that does not say so: the next source plays (#3160)', async ({
-  page,
-}) => {
-  await withHevc(page, true)
-  await expectRefused(page, 'dv5-silent.mkv')
+test.describe('Dolby Vision with no base layer, on a phone', () => {
+  test.use({ userAgent: devices['Pixel 7'].userAgent })
+
+  test('it is never shown, even where the browser decodes HEVC: the next source plays (#3161)', async ({
+    page,
+  }) => {
+    await withHevc(page)
+    await expectRefused(page, 'dv5-tracks.mkv')
+  })
 })
 
 test('a paused HDR film shows the frame of each seek, and changes its audio and its speed at the same point (#3159)', async ({

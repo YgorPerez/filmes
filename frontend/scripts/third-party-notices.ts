@@ -8,7 +8,8 @@
 //
 // - builds `virtual:third-party-notices`, the data of `/creditos/bibliotecas`,
 //   from `OPTIONAL_MEDIA` and the license files the installed packages ship
-//   (and the source maps of prebuilt bundles, for what they bundle);
+//   (and the source maps of prebuilt bundles, for what they bundle), with what
+//   was ported from a project that is no package here (`PORTED`);
 // - checks the client chunks after the build: every third-party package a
 //   chunk loads on demand has an entry here, and the optional media stay out
 //   of the entry, the route chunks and every chunk those import.
@@ -233,6 +234,24 @@ export const OPTIONAL_MEDIA: Readonly<Record<string, Entry>> = {
     embedded: bundledBy('dist/webtorrent.min.js.map'),
   },
 }
+
+/** Code of others in the player's own files, not from a package. */
+export const PORTED: readonly Notice[] = [
+  {
+    name: 'dovi_tool',
+    license: 'MIT',
+    // The version the port was read from.
+    source: 'https://github.com/quietvoid/dovi_tool/tree/41dae646/dolby_vision',
+    use: 'A leitura dos metadados de cada quadro em Dolby Vision, que a página usa para acertar as cores, foi portada dele para TypeScript.',
+    texts: [
+      {
+        title: 'LICENSE',
+        text: read(join(VENDORED, 'dovi_tool-LICENSE.txt')),
+      },
+    ],
+    includes: [],
+  },
+]
 
 /** Packages that load on demand but are not optional media: direct play
  * (Video.js, hls.js), subtitles (JASSUB), the shelves' carousel (Embla),
@@ -528,7 +547,7 @@ export function thirdPartyNotices(): Plugin {
     resolveId: (id) => (id === MODULE ? `\0${MODULE}` : undefined),
     load(id) {
       if (id !== `\0${MODULE}`) return undefined
-      return `export const NOTICES = ${JSON.stringify(readNotices(from))}`
+      return `export const NOTICES = ${JSON.stringify([...readNotices(from), ...PORTED])}`
     },
     generateBundle(_, bundle) {
       if (this.environment.name !== 'client') return

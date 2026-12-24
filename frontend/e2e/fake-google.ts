@@ -252,11 +252,35 @@ async function route(request: IncomingMessage, url: URL): Promise<Reply> {
   }
 }
 
+/** Where the metadata of each frame of a Dolby Vision clip starts. */
+function metadataOf(clip: Buffer) {
+  const found: number[] = []
+  const start = Buffer.from([0x7c, 0x01, 0x19, 0x08])
+  for (let at = clip.indexOf(start); at >= 0; at = clip.indexOf(start, at + 4))
+    found.push(at)
+  return found
+}
+
+/** The clips made of dv5-tracks.mkv: without the record that says what it is,
+ * and with one bit of a frame's metadata wrong, the first or one after 5 s. */
+const DV5: Partial<Record<string, (clip: Buffer) => void>> = {
+  '/dv5-silent.mkv': (clip) => {
+    clip.fill(0, clip.indexOf('dvcC'), clip.indexOf('dvcC') + 4)
+  },
+  '/dv5-broken.mkv': (clip) => {
+    clip[metadataOf(clip)[0]! + 40]! ^= 1
+  },
+  '/dv5-breaks.mkv': (clip) => {
+    clip[metadataOf(clip)[125]! + 40]! ^= 1
+  },
+}
+
 function clipAt(path: string): Buffer {
-  if (path !== '/dv5-silent.mkv')
-    return readFileSync(new URL('.' + path, import.meta.url))
-  const clip = clipAt('/dv5-tracks.mkv')
-  clip.fill(0, clip.indexOf('dvcC'), clip.indexOf('dvcC') + 4)
+  const change = DV5[path]
+  const clip = readFileSync(
+    new URL(change ? './dv5-tracks.mkv' : '.' + path, import.meta.url),
+  )
+  change?.(clip)
   return clip
 }
 
@@ -303,7 +327,10 @@ function serveClip(
  * colors: dv81 and dv84 over a base layer in HDR10 and in HLG, dv5 with none
  * (dovi_tool wrote their metadata, and mkvmerge the files), dv5-tracks.mp4 the
  * same under the name dvh1, and dv7 a disc's, with its enhancement layer
- * (dolby-clip.ts). dv5-silent.mkv is dv5 without the record that says it.
+ * (dolby-clip.ts). dv5-mixed.mkv is 4 s made as dv5 (#3161), with open GOPs:
+ * its reshaping curves change from frame to frame and its colors do not, so a
+ * frame with the metadata of another one has the wrong ones. Its box, and
+ * dv5's, moves 96 pixels a second along the bottom. `DV5` has dv5's variants.
  * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
  * subtitle sync by the audio, #2641). dialogue-surround.mkv is its
  * first 95 s in AAC 5.1: the lines on the centre alone, and louder copies of
@@ -328,7 +355,8 @@ const CLIPS = new Set([
   '/hlg-tracks.mkv',
   '/dv5-tracks.mkv',
   '/dv5-tracks.mp4',
-  '/dv5-silent.mkv',
+  '/dv5-mixed.mkv',
+  ...Object.keys(DV5),
   '/dv7-tracks.mkv',
   '/dv81-tracks.mkv',
   '/dv84-tracks.mkv',
@@ -398,7 +426,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // the name of a film, or none, which is how the extension's reader asks
   // for it (#3116).
   const link =
-    /^\/no-cors\/((?:audio|dolby|dts|dv5|hdr)-tracks)(?:\.mkv|\/[^/]+)$/.exec(
+    /^\/no-cors\/((?:audio|dolby|dts|dv5|hdr)-tracks|dv5-broken)(?:\.mkv|\/[^/]+)$/.exec(
       url.pathname,
     )
   if (link)

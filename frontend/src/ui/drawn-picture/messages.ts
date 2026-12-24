@@ -2,11 +2,14 @@
 // (page.ts), the worker that shows the frames (show-worker.ts) and its decoder
 // threads (lane-worker.ts).
 
+import type { DolbyUniforms } from './dolby-light'
+
 /** Milliseconds of a clock that every thread shares. */
 export const sharedNow = () => performance.timeOrigin + performance.now()
 
-/** How the picture's signal becomes light. */
-export type Transfer = 'pq' | 'hlg'
+/** How the picture's signal becomes light: by a curve of its own, or by the
+ * metadata of each frame. */
+export type Transfer = 'pq' | 'hlg' | 'dolby-vision'
 
 /** What the decoder and the painter need to know of a film's picture. */
 export type PictureFormat = {
@@ -71,6 +74,8 @@ export type Frame = {
   height: number
   chromaWidth: number
   chromaHeight: number
+  /** What its own metadata makes of its samples (`dolby-vision`). */
+  dolby?: DolbyUniforms
 }
 
 /** The place of a picture in the order shown. */
