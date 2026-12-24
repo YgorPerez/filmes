@@ -7,7 +7,13 @@ import {
 } from '../runtime/EngineError.ts'
 import { num, text, LINK_PREDICATE, numOrNull } from '../sqlite/row.ts'
 import { originOptions, type OriginOption } from './origins.ts'
-import { Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type SqliteError,
+  type Connection,
+  otherReleases,
+} from '../sqlite/Sqlite.ts'
+import { isShownSql } from './shown-entry.ts'
 import { searchEntities, titleClause } from './search.ts'
 import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
 import { visibleFilmList } from '../social/lists.ts'
@@ -452,8 +458,9 @@ function filtersOf(
       where.push(`${not}(${ON_WATCHLIST})`)
       params.push(person, person)
     }
-  // A request with no filter at all still has a WHERE.
-  return { where: where.length > 0 ? where : ['TRUE'], params }
+  // Last, so only the titles the filters keep are tested; and a request with no filter at all still has a WHERE.
+  where.push(isShownSql('f.id'))
+  return { where, params }
 }
 
 /** The offer types are of their list (#1177). */
@@ -1009,7 +1016,8 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
     if (request.filmList !== undefined) {
       const list = yield* visibleFilmList(request.filmList)
       where.push('f.id IN (SELECT value FROM json_each(?))')
-      params.push(JSON.stringify(list.items.map((item) => item.film)))
+      const { shown } = yield* otherReleases
+      params.push(JSON.stringify(list.items.map((item) => shown(item.film))))
     }
     const services: ServiceFilter | null =
       lists.services === null || request.offerTypes === undefined
@@ -1185,7 +1193,7 @@ const computeBrowseOptions: Effect.Effect<
         const genres = yield* options(
           db,
           `SELECT genero AS id, genero AS rotulo, count(DISTINCT filme_id) AS n
-           FROM generos_imdb GROUP BY genero`,
+           FROM generos_imdb WHERE ${isShownSql('filme_id')} GROUP BY genero`,
           (row) => genreInPortuguese(row.id),
         )
         const countries = yield* originOptions(db, 'countries')

@@ -136,6 +136,8 @@ export type TitleAbout = {
     readonly heading: string
     readonly films: readonly TitleCard[]
   }[]
+  /** The same work under its other IMDb id (#3377). */
+  readonly otherRelease?: { readonly words: string; readonly card: TitleCard }
   /** "venceu o Oscar de Melhor Filme", "na Criterion Collection". */
   readonly distinctions?: readonly string[]
   /** "93% no Rotten Tomatoes". */
@@ -306,6 +308,13 @@ export const TITLE_PAGE = {
   critics: 'Crítica',
   trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
+  /** From the entry shown to the other release, or back to the original (#3377). */
+  otherRelease: (other: {
+    readonly title: string
+    readonly year: number | null
+    readonly shown: boolean
+  }) =>
+    `${other.shown ? 'Lançamento original' : 'Outro lançamento'}: ${other.title}${other.year === null ? '' : ` (${other.year})`}`,
   lists: (total: number) => `Em ${plural(total, 'Lista', 'Listas')}`,
   listOf: (name: string, films: number) =>
     `de ${name} · ${plural(films, 'título', 'títulos')}`,

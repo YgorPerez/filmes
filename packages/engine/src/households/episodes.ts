@@ -92,7 +92,8 @@ const showProgress = (
     let at = -1
     let entry: HouseholdEpisode | undefined
     for (const e of entries) {
-      const index = ordered.findIndex((o) => o.episode === e.episode)
+      const ids = db.releases().episodeIds(e.episode)
+      const index = ordered.findIndex((o) => ids.includes(o.episode))
       if (index >= at && index !== -1) {
         at = index
         entry = e
@@ -118,12 +119,13 @@ const showProgress = (
 
 const progressOf = (db: Connection, h: Household) =>
   Effect.gen(function* () {
-    const shows = [...new Set(h.episodes.map((e) => e.show))]
-    const read = yield* Effect.forEach(shows, (show) =>
+    // A show the IMDb lists twice is one (#3377), in the release the Casa watched last.
+    const works = Map.groupBy(h.episodes, (e) => db.releases().shown(e.show))
+    const read = yield* Effect.forEach([...works.values()], (entries) =>
       showProgress(
         db,
-        show,
-        h.episodes.filter((e) => e.show === show),
+        entries.reduce((a, b) => (b.date >= a.date ? b : a)).show,
+        entries,
       ),
     )
     const all = read
@@ -233,7 +235,8 @@ const markMember = (
 ) =>
   Effect.gen(function* () {
     const history = [...(yield* readHistory(member))]
-    const had = new Set(history.map((h) => h.episode))
+    const { episodeIds } = db.releases()
+    const had = new Set(history.flatMap((h) => episodeIds(h.episode)))
     const added = range.filter((e) => !had.has(e.episode)).map(lines)
     if (added.length === 0) return added
     yield* writeHistory(member, [...history, ...added])
@@ -248,7 +251,7 @@ const progressIn = (db: Connection, h: Household, show: string) =>
     showProgress(
       db,
       show,
-      h.episodes.filter((e) => e.show === show),
+      h.episodes.filter((e) => db.releases().same(e.show, show)),
     ),
     (p) => (p === null || p.next === null ? null : p),
   )
@@ -380,7 +383,6 @@ export const unmarkHouseholdEpisodes = (
       return yield* invalidUsage('episodes não pode ser vazio')
     const dono = yield* requester
     const store = yield* DataStore
-    const gone = new Set(input.episodes)
     return yield* store.transactionFiles(
       {
         author: authorOf(dono),
@@ -391,6 +393,8 @@ export const unmarkHouseholdEpisodes = (
           const db = yield* required(maybeDb)
           const h = yield* visible(input.household, dono)
           const source = memberSource(h.slug)
+          const { episodeIds, same } = db.releases()
+          const gone = new Set(input.episodes.flatMap(episodeIds))
           for (const member of h.members) {
             const history = yield* readHistory(member)
             const left = history.filter(
@@ -406,7 +410,7 @@ export const unmarkHouseholdEpisodes = (
               (e) =>
                 !(
                   e.source === BY_HOUSEHOLD &&
-                  e.show === input.show &&
+                  same(e.show, input.show) &&
                   gone.has(e.episode)
                 ),
             ),

@@ -3,6 +3,7 @@ import { isIsoDate, factId } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 
 // The episode history [episode history] of a Pessoa (#513): her file `episodes/<slug>.md` on the DataStore, one
 // line per watched Episódio under `## Episódios vistos`, in Portuguese like the Pessoa's body:
@@ -150,11 +151,14 @@ const median = (sorted: readonly number[]): number => {
 const latest = (episodes: readonly WatchedEpisode[]): WatchedEpisode =>
   episodes.reduce((a, b) => (b.date >= a.date ? b : a))
 
+// A mark on another release (#3377) is on the show the lists have, and its row keeps the episode she marked: `episodios`
+// says which release that is.
 const insertWatched = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
   history: readonly WatchedEpisode[],
 ) {
+  const { shown } = db.releases()
   for (const e of history)
     yield* db.run(
       `INSERT OR IGNORE INTO episodios_vistos
@@ -162,8 +166,8 @@ const insertWatched = Effect.fnUntraced(function* (
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       factId('episodios_vistos', slug, e.episode),
       slug,
-      e.show,
-      factId('series_vistas', slug, e.show),
+      shown(e.show),
+      factId('series_vistas', slug, shown(e.show)),
       e.episode,
       e.date,
       e.undated ? 1 : 0,
@@ -172,7 +176,7 @@ const insertWatched = Effect.fnUntraced(function* (
     )
 })
 
-/** The derived Notas of her shows with no Nota of their own. */
+/** The derived Notas of her shows with no Nota of their own. An episode she rated in two releases has the newest rating. */
 const refreshDerived = (
   db: Connection,
   slug: string,
@@ -183,8 +187,16 @@ const refreshDerived = (
       "DELETE FROM notas WHERE pessoa = ? AND fato_id LIKE 'notas_de_episodios:%'",
       slug,
     )
-    const rated = history.filter((e) => e.rating !== null)
-    for (const [show, episodes] of Map.groupBy(rated, (e) => e.show)) {
+    const { shown, shownEpisode } = db.releases()
+    const newest = new Map<string, WatchedEpisode>()
+    for (const e of history) {
+      if (e.rating === null) continue
+      const same = newest.get(shownEpisode(e.episode))
+      if (same === undefined || e.date >= same.date)
+        newest.set(shownEpisode(e.episode), e)
+    }
+    const rated = [...newest.values()]
+    for (const [show, episodes] of Map.groupBy(rated, (e) => shown(e.show))) {
       if (episodes.length < DERIVED_RATING_MIN) continue
       const own = yield* db.get(
         'SELECT 1 AS found FROM notas WHERE pessoa = ? AND filme_id = ?',
@@ -233,6 +245,28 @@ export interface ImportedEpisode extends Omit<
   readonly undated?: boolean
 }
 
+/** Finds her line of an episode: the one with its id, else the newest under another id of the work (#3377). `add` puts a
+ * new line at the end of `lines`. */
+export const episodeLines = (
+  { shownEpisode }: OtherReleases,
+  lines: WatchedEpisode[],
+) => {
+  const exact = new Map<string, number>()
+  const newest = new Map<string, number>()
+  const index = (line: WatchedEpisode, at: number) => {
+    exact.set(line.episode, at)
+    const work = shownEpisode(line.episode)
+    if (line.date >= (lines[newest.get(work) ?? -1]?.date ?? ''))
+      newest.set(work, at)
+  }
+  lines.forEach(index)
+  return {
+    at: (episode: string) =>
+      exact.get(episode) ?? newest.get(shownEpisode(episode)),
+    add: (line: WatchedEpisode) => index(line, lines.push(line) - 1),
+  }
+}
+
 /** Merges the episodes into her history and syncs her episode rows (and
  * her derived Notas, which a show Nota of the import may now replace). */
 export const mergeImportedEpisodes = Effect.fnUntraced(function* (
@@ -242,14 +276,14 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
   episodes: readonly ImportedEpisode[],
 ) {
   const lines = [...(yield* readHistory(slug))]
-  const at = new Map(lines.map((line, i) => [line.episode, i]))
+  // An episode she has under another release's id (#3377) is there already.
+  const held = episodeLines(db.releases(), lines)
   let added = 0
   let rated = 0
   for (const e of episodes) {
-    const i = at.get(e.episode)
+    const i = held.at(e.episode)
     if (i === undefined) {
-      at.set(e.episode, lines.length)
-      lines.push({ ...e, source, undated: e.undated ?? false })
+      held.add({ ...e, source, undated: e.undated ?? false })
       added += 1
       if (e.rating !== null) rated += 1
       continue

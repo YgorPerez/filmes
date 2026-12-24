@@ -35,6 +35,7 @@ import {
   type ShowProgressView,
 } from './title-page'
 import { TitleHeader } from './title-header'
+import { TITLE_PAGE } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
@@ -61,6 +62,22 @@ const press = () => undefined
 const done = async () => undefined
 
 const client = titleClient(SHOW_PAGE)
+
+/** The IMDb lists the series twice (#3377): the link to its other release. */
+const twice = titleClient({
+  ...SHOW_PAGE,
+  about: {
+    ...SHOW_PAGE.about,
+    otherRelease: {
+      words: TITLE_PAGE.otherRelease({
+        title: SHOW.title,
+        year: 2024,
+        shown: false,
+      }),
+      card: { id: 'tt9000791', kind: 'show', title: SHOW.title, year: 2024 },
+    },
+  },
+})
 
 /** Where she stopped, from Continuar assistindo. */
 const resume = SHELF.unfinished?.find((item) => item.id === SHOW.id)
@@ -221,9 +238,11 @@ function Episodes({
 function Serie({
   television,
   tvOpen = false,
+  reads = client,
 }: {
   television: boolean
   tvOpen?: boolean
+  reads?: typeof client
 }) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
@@ -241,7 +260,7 @@ function Serie({
         listen={listen}
         person={ANA.person}
         film={SHOW.id}
-        client={client}
+        client={reads}
         television={television}
         open={press}
         askSimilar={press}
@@ -312,12 +331,27 @@ async function cast(page: Page) {
   await page.canvas.findByText('Rosa Amaral')
 }
 
+/** Sobre, down to the link to the other release (#3377). */
+async function other(page: Page) {
+  await episodes(page)
+  await page.userEvent.click(await find('[role=tab]', 'Sobre'))
+  const link = await page.canvas.findByText(
+    `Outro lançamento: ${SHOW.title} (2024)`,
+  )
+  link.scrollIntoView({ block: 'center' })
+}
+
 const phonePage = { ...phone, render: () => <Serie television={false} /> }
 const tvPage = { ...tv, render: () => <Serie television /> }
 
 export const Phone = { ...phonePage, play: episodes }
 export const PhoneMenu = { ...phonePage, play: menu }
 export const PhoneCast = { ...phonePage, play: cast }
+export const PhoneOtherRelease = {
+  ...phone,
+  render: () => <Serie television={false} reads={twice} />,
+  play: other,
+}
 /** Finder is open on a TV that remembers this phone (#3037). */
 const tvOpenPage = {
   ...phone,
@@ -336,3 +370,8 @@ export const PhoneTvOpenMenu = {
 export const TV = { ...tvPage, play: episodes }
 export const TVMenu = { ...tvPage, play: menu }
 export const TVCast = { ...tvPage, play: cast }
+export const TVOtherRelease = {
+  ...tv,
+  render: () => <Serie television reads={twice} />,
+  play: other,
+}

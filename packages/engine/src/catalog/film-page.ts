@@ -27,6 +27,7 @@ import {
   type Connection,
   type Row,
 } from '../sqlite/Sqlite.ts'
+import { isShownSql } from './shown-entry.ts'
 import {
   catalogFilm,
   type Candidate,
@@ -483,10 +484,10 @@ const showPageProgress = (
   Effect.gen(function* () {
     const seen = new Set(
       (yield* db.all(
-        'SELECT episodio_id FROM episodios_vistos WHERE pessoa = ? AND serie_id = ?',
+        'SELECT episodio_id FROM episodios_vistos WHERE pessoa = ? AND serie_id = shown_title(?)',
         person,
         id,
-      )).map((row) => text(row, 'episodio_id')),
+      )).flatMap((row) => db.releases().episodeIds(text(row, 'episodio_id'))),
     )
     const episodes = yield* orderedEpisodes(db, id)
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
@@ -732,6 +733,12 @@ export interface FilmPageViewer {
   readonly progress: ShowPageProgress | null
 }
 
+/** The page of the same work under its other IMDb id. */
+export interface OtherReleaseLink extends RelatedFilm {
+  /** Whether the link leads to the entry shown. */
+  readonly shown: boolean
+}
+
 /** A film or a Série de TV (#529): the page serves both. */
 export interface FilmPage extends TitleKindMark {
   readonly id: string
@@ -765,6 +772,9 @@ export interface FilmPage extends TitleKindMark {
   readonly cast: ReadonlyArray<FilmPerson>
   readonly series: ReadonlyArray<FilmSeries>
   readonly tmdbCollection: FilmTmdbCollection | null
+  /** The same work under its other IMDb id (#3377): the other release on the page of the entry shown, and the entry
+   * shown on the page of the other release. Null for a work the IMDb lists once. */
+  readonly otherRelease: OtherReleaseLink | null
   /** "venceu o Oscar de Melhor Filme". */
   readonly awards: ReadonlyArray<string>
   /** "na Criterion Collection". */
@@ -842,7 +852,8 @@ const tmdbCollectionOf = Effect.fnUntraced(function* (
        FROM colecoes_tmdb a
        JOIN colecoes_tmdb b ON b.colecao_id = a.colecao_id
        JOIN filmes f ON f.id = b.filme_id
-      WHERE a.filme_id = ? AND b.filme_id <> a.filme_id
+      WHERE a.filme_id = ? AND ${isShownSql('f.id')}
+        AND f.id <> shown_title(a.filme_id)
       ORDER BY coalesce((SELECT min(r.data) FROM estreias r WHERE r.filme_id = f.id), CAST(f.ano AS TEXT)) NULLS LAST,
                f.id`,
     id,
@@ -869,6 +880,7 @@ const series = (
          LEFT JOIN estreias r ON r.filme_id = f.id
         WHERE a.filme_id = ? AND a.predicado = 'serie'
           AND a.entidade_id IN (SELECT item FROM series_de_filmes)
+          AND ${isShownSql('f.id')}
         GROUP BY s.id, f.id
         ORDER BY s.rotulo, s.id, coalesce(r.data, CAST(f.ano AS TEXT)) IS NULL,
                  coalesce(r.data, CAST(f.ano AS TEXT)), f.id`,
@@ -884,12 +896,32 @@ const series = (
       }
       entry.films.push({
         ...relatedFilm(row),
-        current: text(row, 'id') === id,
+        current: text(row, 'id') === db.releases().shown(id),
       })
       out.set(key, entry)
     }
     return [...out.values()]
   })
+
+/** The work's other id in the Catálogo; null when the IMDb lists it once. */
+const otherReleaseOf = Effect.fnUntraced(function* (
+  db: Connection,
+  id: string,
+) {
+  const other = db
+    .releases()
+    .idsOf(id)
+    .find((one) => one !== id)
+  if (other === undefined) return null
+  const row = yield* db.get(
+    `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM filmes f
+      WHERE f.id = ?`,
+    other,
+  )
+  return row === undefined
+    ? null
+    : { ...relatedFilm(row), shown: db.releases().shown(other) === other }
+})
 
 const strongestFirst = (weights: Weights) => (a: Evidence, b: Evidence) =>
   compareTuple(
@@ -937,10 +969,12 @@ const latest = (
       : { date: text(row, 'data'), source: text(row, 'fonte') },
   )
 
+/** What `person` said and did about the film of `round`, with her place in the episodes of `page`. */
 const viewerOf = (
   db: Connection,
   round: Round,
   person: string,
+  page: string,
 ): PageEffect<FilmPageViewer> =>
   Effect.gen(function* () {
     const [film] = round.candidates.keys()
@@ -990,7 +1024,7 @@ const viewerOf = (
     return {
       person,
       progress:
-        kind === 'show' ? yield* showPageProgress(db, person, id) : null,
+        kind === 'show' ? yield* showPageProgress(db, person, page) : null,
       rating:
         rating === undefined || ten === null
           ? null
@@ -1148,9 +1182,10 @@ const catalogPage = (
         const header = yield* filmHeader(db, film)
         const trailer = yield* tmdb.trailer(film.id)
         const synopsis = yield* tmdb.synopsis(film.id)
+        // Her marks and what they say of the work are the entry shown's; the episodes are this page's.
         const round = yield* roundOf(
           db,
-          film,
+          (yield* catalogFilm(db, db.releases().shown(film.id))) ?? film,
           request.viewer === undefined ? [] : [request.viewer],
         )
         const tmdbCollection = yield* tmdbCollectionOf(db, film.id)
@@ -1174,6 +1209,7 @@ const catalogPage = (
           cast: yield* cast(db, film.id),
           series: yield* series(db, film.id),
           tmdbCollection,
+          otherRelease: yield* otherReleaseOf(db, film.id),
           awards: yield* linesOf(awards, round),
           curatedLists: yield* linesOf(curatedLists, round),
           poster: header.poster?.replace('/w185/', '/w500/') ?? null,
@@ -1184,7 +1220,7 @@ const catalogPage = (
           viewer:
             request.viewer === undefined
               ? null
-              : yield* viewerOf(db, round, request.viewer),
+              : yield* viewerOf(db, round, request.viewer, film.id),
         }
       }),
     )
@@ -1298,6 +1334,7 @@ const FILMS_SQL = `
     LEFT JOIN atores_imdb i ON a.predicado = 'elenco' AND i.item = a.entidade_id
     LEFT JOIN elenco_principal_imdb c ON c.filme_id = f.id AND c.ator_imdb = i.imdb
    WHERE a.entidade_id = ?1 AND a.predicado IN (${NAME_ROLES.map((r) => `'${LINK_PREDICATE[r]}'`).join(', ')})
+     AND ${isShownSql('f.id')}
    GROUP BY a.predicado, f.id
    ORDER BY f.ano IS NULL, f.ano DESC, f.votos DESC, f.id`
 

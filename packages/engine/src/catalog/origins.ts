@@ -3,6 +3,7 @@ import { engineError, Environment } from '../runtime/EngineError.ts'
 import { casefold } from '../compat/text.ts'
 import { num, text, textOrNull } from '../sqlite/row.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
+import { isShownSql } from './shown-entry.ts'
 
 // The values of País and Idioma original (#3372), by the hand-checked `config/origins.toml`: the variants, old names
 // and repeated items of one language or country are one value, and what is neither is not offered. Any id of a join
@@ -152,11 +153,14 @@ export interface OriginOption {
   }>
 }
 
-/** Each field's ids in the Catálogo with their titles. */
+/** Each field's ids in the Catálogo with the titles that have an entry
+ * shown, as a list has them. */
 const TITLES: Readonly<Record<OriginField, string>> = {
-  languages: `SELECT idioma_id AS id, filme_id AS film, rotulo FROM idiomas_originais`,
+  languages: `SELECT idioma_id AS id, filme_id AS film, rotulo FROM idiomas_originais
+              WHERE ${isShownSql('filme_id')}`,
   countries: `SELECT m.country_id AS id, m.film_id AS film, e.rotulo FROM main_countries m
-              JOIN entidades e ON e.id = m.country_id`,
+              JOIN entidades e ON e.id = m.country_id
+              WHERE ${isShownSql('m.film_id')}`,
 }
 
 /** What a filter offers, the ones with the most titles first. */
