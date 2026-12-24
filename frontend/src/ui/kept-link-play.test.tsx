@@ -227,9 +227,14 @@ function lastPlay(changes: object = {}) {
   const key = Object.keys(localStorage).find((k) =>
     k.startsWith('finder:last:'),
   )!
-  const last = { ...JSON.parse(localStorage.getItem(key)!), ...changes }
+  const kept = JSON.parse(localStorage.getItem(key)!) as {
+    fileId: string
+    picked?: boolean
+    subtitles?: string
+  }
+  const last = { ...kept, ...changes }
   localStorage.setItem(key, JSON.stringify(last))
-  return last as { fileId: string; picked?: boolean; subtitles?: string }
+  return last
 }
 /** The title resumed, with nothing on the screen until `respond`. */
 async function resumed() {

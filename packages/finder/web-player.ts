@@ -3910,6 +3910,19 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       }
     }
   }
+  /** The answer's Real-Debrid link, with its converted version. */
+  function linked({
+    download,
+    ...link
+  }: Source & { remux?: boolean; download?: string }): Source & {
+    remux?: boolean
+  } {
+    return {
+      ...link,
+      converted: download ? conversion(props, download, link, note) : undefined,
+      ...(link.selfSufficient && { file: link.url, container: 'direct' }),
+    }
+  }
   async function candidate(
     from: number,
     quality: number,
@@ -3964,19 +3977,6 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       if (!found) throw error
       torrentOnly.current = true
       return playTorrent(found, from, cap, recovery)
-    }
-  }
-  /** The answer's Real-Debrid link, with its converted version. */
-  function linked({
-    download,
-    ...link
-  }: Source & { remux?: boolean; download?: string }): Source & {
-    remux?: boolean
-  } {
-    return {
-      ...link,
-      converted: download ? conversion(props, download, link, note) : undefined,
-      ...(link.selfSufficient && { file: link.url, container: 'direct' }),
     }
   }
   /** A file the browser may not open plays through the remux when the

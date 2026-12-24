@@ -159,7 +159,10 @@ async function leftConverted(page: Page, picked = false) {
           if (key.startsWith('finder:last:'))
             localStorage.setItem(
               key,
-              JSON.stringify({ ...JSON.parse(value as string), picked: true }),
+              JSON.stringify({
+                ...(JSON.parse(value as string) as object),
+                picked: true,
+              }),
             )
       })
     await start.click()
