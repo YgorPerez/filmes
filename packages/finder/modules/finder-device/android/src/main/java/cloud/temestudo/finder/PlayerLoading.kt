@@ -81,6 +81,12 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         cinemaStyle(false)
         visibility = GONE
     }
+    /** The two choices: one above the other, or side by side on a phone lying down, which is short. */
+    private val buttons = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        addView(action)
+        addView(alternative)
+    }
     private var image: String? = null
 
     init {
@@ -102,14 +108,51 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
             addView(remaining, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
             addView(details, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
             addView(game, LinearLayout.LayoutParams(-1, -2))
-            addView(action, (action.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(18) })
-            addView(alternative, (alternative.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0; topMargin = dp(10) })
+            addView(buttons, LinearLayout.LayoutParams(-2, -2))
         }, LayoutParams(minOf(dp(640), resources.displayMetrics.widthPixels), -2, Gravity.CENTER))
+        arrange(LinearLayout.VERTICAL)
     }
 
-    /** The remote stands on what takes its OK: the game while it plays, so no choice looks focused, else the main button. */
+    private fun arrange(direction: Int) {
+        buttons.orientation = direction
+        val row = direction == LinearLayout.HORIZONTAL
+        // Set again, so Android reads the new margins.
+        action.layoutParams = (action.layoutParams as LinearLayout.LayoutParams).apply {
+            marginStart = 0
+            topMargin = dp(if (row) 8 else 18)
+        }
+        alternative.layoutParams = (alternative.layoutParams as LinearLayout.LayoutParams).apply {
+            marginStart = if (row) dp(10) else 0
+            topMargin = dp(if (row) 8 else 10)
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val short = !tv && MeasureSpec.getSize(heightMeasureSpec) < dp(480)
+        val direction = if (short) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        if (buttons.orientation != direction) arrange(direction)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * The words of the button an arrow chose, while the game goes on (#3238). Every step hides the buttons
+     * and shows them again, maybe in another place, so the words find it, and OK never acts on another one.
+     */
+    private var chosen: CharSequence? = null
+
+    private fun choose(button: Button): Boolean {
+        if (button.visibility != VISIBLE || !button.requestFocus()) return false
+        chosen = button.text
+        return true
+    }
+
+    /** The remote stands on what takes its OK: the button an arrow chose, else the game, else the main button. */
     fun holdFocus() {
-        if (game.visibility != VISIBLE || !game.requestFocus()) action.requestFocus()
+        val button = listOf(action, alternative).firstOrNull { it.visibility == VISIBLE && it.text == chosen }
+        if (button != null && button.requestFocus()) return
+        chosen = null
+        if (game.visibility == VISIBLE && game.requestFocus()) return
+        if (!alternative.hasFocus()) action.requestFocus()
     }
 
     private var heldKey: Int? = null
@@ -124,21 +167,41 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         if (event.action != KeyEvent.ACTION_DOWN) return false
         if (event.repeatCount > 0) return heldKey == code
         if (game.visibility != VISIBLE || controlsActive) return false
+        if (game.hasFocus()) chosen = null
         when (code) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                val held = game.hasFocus()
-                game.visibility = INVISIBLE
-                // The choice takes OK back, and shows it: this arrow only did that.
-                if (held && action.requestFocus()) return true
-            }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> return move(code)
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                // The button an arrow chose takes OK, and so do the player's controls below it.
+                if (chosen != null) return false
                 heldKey = code
                 game.attempt()
                 return true
             }
         }
         return false
+    }
+
+    /** Any arrow leaves the game for the first button. From the buttons, down goes on and the others come back. */
+    private fun move(code: Int): Boolean {
+        val down = code == KeyEvent.KEYCODE_DPAD_DOWN
+        return when {
+            chosen == null -> choose(action) || choose(alternative)
+            action.hasFocus() -> if (down) choose(alternative) else play()
+            alternative.hasFocus() -> when {
+                down -> false
+                code == KeyEvent.KEYCODE_DPAD_UP && choose(action) -> true
+                else -> play()
+            }
+            else -> false
+        }
+    }
+
+    /** OK is the game's again. */
+    private fun play(): Boolean {
+        chosen = null
+        game.requestFocus()
+        return true
     }
 
     private var touching = false
@@ -247,9 +310,8 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         details.visibility = VISIBLE
     }
 
-    /** Two choices under the message: [first] on the main button, [second] beside it. */
+    /** Two choices, [first] on the main button. The game goes on with them (#3238): only [message], a failure, ends it. */
     fun offer(first: String, second: String) {
-        game.visibility = GONE
         action.text = first
         action.visibility = VISIBLE
         alternative.text = second
@@ -260,6 +322,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     fun message(text: String, detail: String? = null) {
         visibility = VISIBLE
         game.visibility = GONE
+        chosen = null
         phase = -1
         settle()
         remaining.visibility = GONE
@@ -284,6 +347,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     fun cancel() {
         val was = visibility == VISIBLE
         game.visibility = GONE
+        chosen = null
         phase = -1
         visibility = GONE
         if (was) onHidden()
