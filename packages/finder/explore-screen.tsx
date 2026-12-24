@@ -22,6 +22,7 @@ import { GridRating } from './grid-rating'
 import { HeldGrid } from './poster-grid'
 import { SORT_FACET } from './filter-facets'
 import { restoreCard, cardLabel, withProgress } from './home'
+import { NotOpened } from './not-opened'
 import { savedOn, pageKey } from './page-cache'
 import { ResultsSkeleton } from './page-skeleton'
 import { Shelf, type Film } from './screens'
@@ -137,9 +138,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       {search.status === 'short' && (
         <Text className={label}>Digite pelo menos duas letras ou números.</Text>
       )}
-      {search.status === 'failed' && (
-        <Text className={label}>Não foi possível buscar agora.</Text>
-      )}
+      {search.status === 'failed' && <NotOpened again={retry} />}
       {!status && search.films?.length === 0 && (
         <Text className={label}>Nenhum filme ou série encontrado.</Text>
       )}
@@ -214,7 +213,6 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
               <Text className={label}>Salvo em {savedOn(kept.savedAt)}</Text>
             )}
             {kept?.changed && button('Ver nova ordem', retry)}
-            {search.status === 'slow' && button('Tentar novamente', retry)}
             <Text className={label}>{searchScope(search.query)}</Text>
             {gallery && button(gallery.label, () => explore(gallery.filters))}
             {messages}
@@ -259,7 +257,6 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
               })
           })
         : kept?.changed && button('Ver nova ordem', retry)}
-      {search.status === 'slow' && button('Tentar novamente', retry)}
       <View
         accessibilityLabel={filters ? EXPLORE_WORDS.title : undefined}
         style={{
@@ -405,11 +402,6 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
           {status?.notice && <Text className={label}>{status.notice}</Text>}
           {status && !films.length && (
             <Text className={label}>{status.title}</Text>
-          )}
-          {search.status === 'failed' && (
-            <Choice preferred onPress={() => explore(search.filters ?? {})}>
-              <Text className={label}>Tentar novamente</Text>
-            </Choice>
           )}
         </>
       )}

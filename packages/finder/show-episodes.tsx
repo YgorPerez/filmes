@@ -1,6 +1,7 @@
 // A series' episodes on its page.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
+import { PartNotOpened } from './not-opened'
 import { listRead } from './app-openings'
 import { Choice, label, PinPrompt, primaryLabel } from './access'
 import { device, network, pages, client, liveAccount } from './app-device'
@@ -176,13 +177,9 @@ export function ShowEpisodes({
   if (seasons === null)
     return layout({
       episodes: (
-        <Choice
-          onPress={() => {
-            setSeasons(undefined)
-          }}
-        >
-          <Text className={label}>Tentar buscar episódios novamente</Text>
-        </Choice>
+        <PartNotOpened again={() => setSeasons(undefined)}>
+          Os episódios não abriram.
+        </PartNotOpened>
       ),
     })
   if (!selectedSeason)

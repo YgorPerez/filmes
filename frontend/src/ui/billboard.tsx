@@ -91,11 +91,7 @@ import { MutationForm } from './post-form'
 import { usePageBody } from './page-pending'
 import { CardWantedToggle, CardWantedForms } from './guest-link'
 import { WatchProvidersBlock } from './explore-tabs'
-import {
-  childLimitOf,
-  isSetupWarning,
-  plainWarnings,
-} from '#/content/form-fields'
+import { childLimitOf, isSetupWarning, plainWarnings } from '#/content/warnings'
 import { Notice } from './ds/notice'
 import { focusInToast } from './mutation-submit'
 import { Popover } from './ds/popover'

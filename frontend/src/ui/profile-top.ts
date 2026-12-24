@@ -1,6 +1,6 @@
 import { AS_FOLLOWER } from '#/content/paths'
 import { asFollowerSearch } from '#/content/owner'
-import { historyWatchPath } from '#/content/person-action'
+import { historyWatchPath } from '#/content/history-paths'
 import { buttonClass } from './ds/button-class'
 
 // What the pieces of a Perfil share (#2984).

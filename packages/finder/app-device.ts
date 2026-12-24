@@ -3,7 +3,9 @@
 import * as Updates from 'expo-updates'
 import { bundleName, watchErrors } from './app-errors'
 import version from './app-version.json'
+import { limited } from './app-reads'
 import { downloadReceiver, finderClient } from './client'
+import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
 import { pendingLinks } from './handoff'
 import { keptAnswer } from './loading'
@@ -17,6 +19,8 @@ export const device: {
   practiced: boolean
   finishPractice(): void
   television: boolean
+  /** Whether there is a network now (#3170). */
+  online(): boolean
   /** Whether an update may leave this page (#2945). */
   updateScreen(safe: boolean): void
   editingForm: (active: boolean) => void
@@ -28,6 +32,8 @@ export const device: {
   /** Writes what is about to close the app (#2935). */
   crashed: (failure: string) => void
 } = FinderDevice
+
+receiveConnection(() => device.online())
 
 const globals = globalThis as {
   ErrorUtils?: Parameters<typeof watchErrors>[0]['errors']
@@ -85,16 +91,16 @@ export const pages = authorizedPages(
   network,
   devicePageStore((action, body) => device.call(action, body)),
 )
-export const request = pages.request
+export const request = limited(pages.request)
 export const client = finderClient(request)
 
 export const receiver = downloadReceiver(network)
-export const liveClient = finderClient((action, body) =>
-  pages.request(action, body, true),
+export const liveClient = finderClient(
+  limited((action, body) => pages.request(action, body, true)),
 )
 export const account = personalClient(request, device.origin)
 // Identity must come from the live grant, never a kept profile page.
-export const liveAccount = personalClient(network)
+export const liveAccount = personalClient(limited(network))
 /** Início's Sessões, tonight's and the last one (#2944), kept so that the
  * page does not move when the new answer comes (#2711): as her own Conta, or
  * the Casa's for the profile chosen here. */
