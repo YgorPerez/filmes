@@ -14,7 +14,7 @@ import SheetDialog from './sheet-dialog'
 import { SheetHeader } from './sheet-header'
 import { scrollSheetTo } from './sheet-behaviour'
 import { dark, light, sampleLabel } from './theme-decorators'
-import { FilterBand } from './filter-sheet'
+import { FilterBand } from './filter-band'
 import { Toast, ToastRegion } from './toast'
 
 export default { title: 'Design system/Sheet' } satisfies Meta
