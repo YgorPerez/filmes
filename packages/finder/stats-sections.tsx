@@ -88,8 +88,10 @@ export function Section({
 }
 
 const { raised, fg } = theme.color
-/** The dark at the foot of the posters, under the words. */
-const SHADE = `linear-gradient(to top, ${raised} 15%, ${raised}cc 45%, ${raised}1a 100%)`
+/** The dark at the foot of the posters, under the words: whole up to `FOOT`, then thinner. As one gradient its three
+ * spans took a shader that kills the phone's emulator (#3202), and two spans take a simpler one. */
+const FOOT = '15%'
+const SHADE = `linear-gradient(to top, ${raised} 0%, ${raised}cc 35.3%, ${raised}1a 100%)`
 
 /** The time in front of the screen, over the posters she liked most; opens everything she saw. The dark room's in the
  * light theme too, as every picture's words. */
@@ -142,8 +144,12 @@ export function Time({
             ))}
           </View>
           <View
-            className="absolute inset-0"
-            style={{ backgroundImage: SHADE }}
+            className="absolute inset-x-0 top-0"
+            style={{ bottom: FOOT, backgroundImage: SHADE }}
+          />
+          <View
+            className="absolute inset-x-0 bottom-0"
+            style={{ height: FOOT, backgroundColor: raised }}
           />
           <Text variant="display" role="none" style={{ color: fg }}>
             {time.value}
