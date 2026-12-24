@@ -11,15 +11,10 @@ import {
   type Engine,
 } from '@filmes/engine'
 import type { FailureLinks } from '@filmes/mcp-server'
-import {
-  add,
-  call,
-  downloadId,
-  ProviderFailure,
-  reason,
-  torrentLink,
-} from './real-debrid'
-import { takeEntry } from './check-entries'
+import { downloadId, reason, type DebridClient } from './debrid-client'
+import { add, openEntry } from './debrid-files'
+import { realDebrid } from './real-debrid-client'
+import { takeEntry, type Entry } from './check-entries'
 
 // A temporary Real-Debrid link to the file of a Relatório de falha (#2932), for an admin to repeat the failure on her
 // own PC. It is her own Casa's account, never the one of whoever reported. The key stays here, and the link leaves
@@ -47,41 +42,35 @@ const ticketOf = (key: string, download: string, torrent: string) => {
 
 /** The file's link, and the torrent only when this added it: what the Casa
  * already had stays. */
-async function openedFile(key: string, file: File, signal: AbortSignal) {
-  const source = { filename: file.name, index: file.fileIndex }
+async function openedFile(
+  client: DebridClient,
+  file: File,
+  signal: AbortSignal,
+) {
   const hash = file.infoHash.toLowerCase()
-  const { data } = await call(key, signal, 'info', 'torrents?limit=5000')
-  const rows = (data.rows ?? []) as { hash?: unknown; id?: unknown }[]
-  const had = rows.find((row) => String(row.hash).toLowerCase() === hash)
-  if (
-    typeof had?.id === 'string' &&
-    (await takeEntry({ kind: 'torrents', id: had.id }))
-  )
+  const source = { hash, filename: file.name, index: file.fileIndex }
+  const id = await client.find(hash, signal)
+  if (id !== undefined && (await takeEntry({ kind: 'torrents', id })))
     try {
-      const link = await torrentLink(had.id, source, key, signal)
-      return { ...link, torrent: '' }
+      return {
+        ...(await openEntry(client, id, source, signal)),
+        torrent: '',
+      }
     } catch (error) {
       // Hers may leave this file out.
       if (reason(error) !== 'no_source') throw error
     }
-  const torrent = await add(key, signal, hash)
+  const torrent = await add(client, source, signal)
   try {
-    return { ...(await torrentLink(torrent, source, key, signal)), torrent }
+    return { ...(await openEntry(client, torrent, source, signal)), torrent }
   } catch (error) {
-    await remove(key, 'torrents/delete/' + torrent)
+    await remove(client, 'torrents', torrent)
     throw error
   }
 }
 
-/** Deletes it at Real-Debrid; one that is gone already is no error. */
-async function remove(key: string, path: string) {
-  try {
-    await call(key, AbortSignal.timeout(10_000), 'remove', path)
-  } catch (error) {
-    if (!(error instanceof ProviderFailure) || error.upstreamStatus !== 404)
-      throw error
-  }
-}
+const remove = (client: DebridClient, kind: Entry['kind'], id: string) =>
+  client.remove({ kind, id }, AbortSignal.timeout(10_000))
 
 type Key = { key: string } | { error: string }
 type As = { owner: string; account: string }
@@ -133,9 +122,12 @@ export function failureLinks(engine: Engine, as: As): FailureLinks {
     open: (file, sealingKey) =>
       withKey(async (key) => {
         const signal = AbortSignal.timeout(30_000)
-        const { url, download, torrent } = await openedFile(key, file, signal)
-        if (typeof url !== 'string' || !download || url.includes(key))
-          return { error: 'provider_unavailable' }
+        const { url, download, torrent } = await openedFile(
+          realDebrid(key),
+          file,
+          signal,
+        )
+        if (!url || !download) return { error: 'provider_unavailable' }
         return {
           link: sealed(url, sealingKey),
           ticket: ticketOf(key, download, torrent),
@@ -152,8 +144,9 @@ export function failureLinks(engine: Engine, as: As): FailureLinks {
           !timingSafeEqual(given, expected)
         )
           return { error: 'invalid_ticket' }
-        await remove(key, 'downloads/delete/' + download)
-        if (torrent) await remove(key, 'torrents/delete/' + torrent)
+        const client = realDebrid(key)
+        await remove(client, 'downloads', download)
+        if (torrent) await remove(client, 'torrents', torrent)
         return { deleted: true }
       }),
   }

@@ -15,15 +15,15 @@ import {
   untried,
 } from '../../server/playback-file'
 import { readShowProgressView } from './title-page'
+import { downloadId, type DebridClient } from '../../server/debrid-client'
+import { debridClient } from '../../server/debrid-clients'
 import {
   compatibleTorrent,
-  convertedFile,
-  downloadId,
   refreshAddon,
   resolveAddon,
   torrentSources,
-  validateAccount,
-} from '../../server/real-debrid'
+} from '../../server/debrid-playback'
+import { validateAccount } from '../../server/real-debrid-client'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
@@ -2393,6 +2393,9 @@ function unavailableFile({
   )
 }
 
+/** The Casa's debrid, for one request. */
+type OpenDebrid = { client: DebridClient; key: string }
+
 type PlaybackRecovery = {
   failures: Map<string, string>
   signal: AbortSignal | undefined
@@ -2402,15 +2405,16 @@ async function addonPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
-  key: string,
+  openDebrid: OpenDebrid,
   authorize: () => Promise<Outcome<PlaybackCredential>>,
   recovery: PlaybackRecovery,
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
+  const { client, key } = openDebrid
   const check = addonAuthorization(authorize, key)
   if (listing(body)) {
-    const found = await refreshAddon(request, key, {
+    const found = await refreshAddon(request, client, {
       ...sourceOptions(body),
       ...recovery,
     })
@@ -2420,8 +2424,13 @@ async function addonPlayback(
       response(playbackOptions(found.choices, body, undefined))
     )
   }
-  const resolved = await asPlay(key, () =>
-    resolveAddon(request, key, { ...sourceOptions(body), ...recovery }, check),
+  const resolved = await asPlay(client.account, () =>
+    resolveAddon(
+      request,
+      client,
+      { ...sourceOptions(body), ...recovery },
+      check,
+    ),
   )
   if (resolved instanceof Response) return resolved
   if (resolved.advance)
@@ -2455,11 +2464,11 @@ async function addonPlayback(
       },
       check,
     )
-  const url = directLink(resolved.url, key)
+  const { url } = resolved
   if (!url) return unavailableFile(resolved)
   const [extras, denied] = await Promise.all([
     episodeExtras(engine, request, body, {
-      service: 'real-debrid',
+      service: client.service,
       key,
       torrentio: true,
     }),
@@ -2467,7 +2476,7 @@ async function addonPlayback(
   ])
   if (denied) return denied
   // The page cannot read the link and hears its first audio track (#3110).
-  if (body.browser === true) learnBeside(resolved, url, key)
+  if (body.browser === true) learnBeside(resolved, url, client)
   return response({
     url,
     remaining: resolved.remaining,
@@ -2538,7 +2547,7 @@ async function torrentAnswer(
   })
 }
 
-/** What the player learns of a Real-Debrid file beside its link. */
+/** What the player learns of a debrid's file beside its link. */
 function addonSource(
   resolved: {
     next: number
@@ -3082,7 +3091,7 @@ async function debridPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
-  key: string,
+  openDebrid: OpenDebrid,
   authorize: () => Promise<Outcome<PlaybackCredential>>,
   recovery: PlaybackRecovery,
 ) {
@@ -3090,7 +3099,7 @@ async function debridPlayback(
     engine,
     request,
     body,
-    key,
+    openDebrid,
     authorize,
     recovery,
   )
@@ -3102,6 +3111,13 @@ async function debridPlayback(
   )
 }
 
+/** The debrid the Casa plays through, when it has one that plays. */
+function openDebridOf(credential: PlaybackCredential): OpenDebrid | undefined {
+  if (!credential?.torrentio) return undefined
+  const client = debridClient(credential)
+  return client && { client, key: credential.key }
+}
+
 /** A source from the Casa's addons, each part of the search timed (#3236). */
 function dynamicPlayback(
   engine: Engine,
@@ -3111,16 +3127,16 @@ function dynamicPlayback(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
   recovery: PlaybackRecovery,
 ) {
-  const key = credential?.torrentio ? credential.key : undefined
-  const route = key === undefined ? 'torrent' : 'debrid'
+  const openDebrid = openDebridOf(credential)
+  const route = openDebrid ? 'debrid' : 'torrent'
   return timeResolver(
     body,
     listing(body) ? 'list' : route,
     recovery.signal,
     () =>
-      key === undefined
-        ? torrentPlayback(engine, request, body)
-        : debridPlayback(engine, request, body, key, authorize, recovery),
+      openDebrid
+        ? debridPlayback(engine, request, body, openDebrid, authorize, recovery)
+        : torrentPlayback(engine, request, body),
   )
 }
 
@@ -3160,14 +3176,14 @@ async function checkPlayback(
   if (play instanceof Response) return play
   const { request, access, authorizePlayback } = play
   if (!(await addonTitle(engine, request, asked))) return invalid()
-  const credential = access.output
-  if (!dynamicSources() || !credential?.torrentio) return response({})
+  const openDebrid = openDebridOf(access.output)
+  if (!dynamicSources() || !openDebrid) return response({})
   const body = { ...asked, originalAudio: await originals(engine, asked) }
   const found = await checkTracks(
     request,
-    credential.key,
+    openDebrid.client,
     { ...sourceOptions(body), signal },
-    addonAuthorization(authorizePlayback, credential.key),
+    addonAuthorization(authorizePlayback, openDebrid.key),
   )
   if (found instanceof Response) return found
   return found.error === undefined ? response(found) : addonFailure(found.error)
@@ -3263,7 +3279,7 @@ async function subtitlesPlayback(
   return translatedSubtitles(engine, wanted, request.household, body)
 }
 
-/** Real-Debrid's converted version of the file a browser plays (#2879), for
+/** The debrid's converted version of the file a browser plays (#2879), for
  * whoever may play it: the page reads its audio tracks and pieces, and no
  * byte of it passes through this server. */
 async function conversionPlayback(
@@ -3290,18 +3306,17 @@ async function convertedAnswer(
   credential: PlaybackCredential,
   download: string,
 ) {
-  if (credential?.service !== 'real-debrid')
-    return response({ error: 'no_source' }, 404)
+  const client = credential ? debridClient(credential) : undefined
+  if (!client?.converted) return response({ error: 'no_source' }, 404)
   try {
-    const { key } = credential
-    const file = await asPlay(key, () =>
-      convertedFile(key, download, AbortSignal.timeout(10_000)),
+    const file = await asPlay(client.account, async () =>
+      client.converted?.(download, AbortSignal.timeout(10_000)),
     )
     if (file) return response(file)
-    outsideFailed('real-debrid', 'converted file', new AnswerError('empty'))
+    outsideFailed(client.service, 'converted file', new AnswerError('empty'))
     return response({ error: 'no_source' }, 404)
   } catch (error) {
-    outsideFailed('real-debrid', 'converted file', error)
+    outsideFailed(client.service, 'converted file', error)
     return response({ error: 'provider_unavailable' }, 502)
   }
 }

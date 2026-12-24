@@ -1,0 +1,508 @@
+// Real-Debrid as a `DebridClient`. Only Real-Debrid receives the bearer, and
+// this file is all that talks to it while something plays.
+import { createHash } from 'node:crypto'
+import {
+  DebridFailure,
+  downloadId,
+  patiently,
+  type AccountContents,
+  type ConvertedFile,
+  type DebridClient,
+  type DebridFailureKind,
+  type DebridSource,
+  type EntryState,
+  type ReadyFile,
+} from './debrid-client'
+import type { Entry } from './check-entries'
+import { directLink } from './direct-link'
+import type { FileTracks } from './file-tracks'
+import { statedLanguage } from './matroska-tracks'
+
+const api = 'https://api.real-debrid.com/rest/1.0/'
+/** The most it lists at once: a longer list is not all there. */
+const FULL_LIST = 5000
+const record = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+type FileRow = { id: number; path: string; selected: number }
+
+const noSource = () => new DebridFailure('file_not_found')
+
+function transportCategory(error: unknown, signal: AbortSignal) {
+  if (
+    signal.aborted ||
+    (error instanceof Error && error.name === 'TimeoutError')
+  )
+    return 'timeout'
+  if (error instanceof SyntaxError) return 'malformed'
+  if (error instanceof TypeError) return 'transport'
+  return 'local'
+}
+// Real-Debrid documents -1 and 1 through 37. Never propagate its message.
+async function rejectionCode(reply: Response) {
+  const data: unknown = await reply.json().catch(() => null)
+  const code = record(data) ? data.error_code : undefined
+  return typeof code === 'number' &&
+    Number.isInteger(code) &&
+    (code === -1 || (code >= 1 && code <= 37))
+    ? code
+    : undefined
+}
+
+/** What each documented code says; every other one is `account_down`. So is 7,
+ * an entry the account no longer has: the file itself may still be opened. */
+const FAILURES = new Map<number | undefined, DebridFailureKind>([
+  // Slow down; too many requests.
+  ...([5, 34] as const).map((c) => [c, 'account_limited'] as const),
+  // Bad token, permission, two-factor, login, locked or inactive account, IP.
+  ...([8, 9, 10, 11, 12, 13, 14, 15, 22] as const).map(
+    (c) => [c, 'account_refused'] as const,
+  ),
+  // Not for free users.
+  [20, 'account_no_premium'],
+  // Unavailable; torrent too big; invalid torrent.
+  ...([24, 29, 30] as const).map((c) => [c, 'file_not_found'] as const),
+  // Not allowed; infringing.
+  ...([28, 35] as const).map((c) => [c, 'file_refused'] as const),
+])
+
+/** The failure behind a refusal. A 401, a 403 and a 429 are of the account
+ * whatever the code; `aboutFile` is false when no file was asked about. */
+function failureKind(
+  status: number,
+  code: number | undefined,
+  aboutFile: boolean,
+): DebridFailureKind {
+  const coded = FAILURES.get(code) ?? 'account_down'
+  if (status === 429) return 'account_limited'
+  if (status === 401 || status === 403)
+    return coded === 'account_no_premium' ? coded : 'account_refused'
+  const kind = status === 451 ? 'file_refused' : coded
+  return kind.startsWith('file_') && !aboutFile ? 'account_down' : kind
+}
+
+/** The Finder's clients tell a wrong key from a denied account by the status,
+ * and read any other refusal of the account as an outage. */
+function accountReason(status: number) {
+  if (status === 401) return 'invalid_key'
+  return status === 403 ? 'provider_denied' : 'provider_unavailable'
+}
+
+function rejection(
+  status: number,
+  code: number | undefined,
+  operation: Operation,
+) {
+  const kind = failureKind(status, code, operation !== 'account')
+  return new DebridFailure(kind, {
+    reason: kind.startsWith('file_') ? undefined : accountReason(status),
+    diagnostic: operation + '/rejected',
+    upstreamStatus: status,
+    upstreamCode: code,
+  })
+}
+
+async function replyData(reply: Response) {
+  if (reply.status === 204 || reply.status === 202) return {}
+  const data: unknown = await reply.json()
+  if (Array.isArray(data)) return { rows: data as unknown[] }
+  if (!record(data)) throw new SyntaxError()
+  return data
+}
+type Operation = 'account' | 'add' | 'select' | 'info' | 'link' | 'remove'
+export async function call(
+  key: string,
+  signal: AbortSignal,
+  operation: Operation,
+  path: string,
+  fields?: Record<string, string>,
+) {
+  let status: number | undefined
+  try {
+    const reply = await fetch(api + path, {
+      signal,
+      redirect: 'error',
+      headers: { Authorization: 'Bearer ' + key },
+      method: fields ? 'POST' : operation === 'remove' ? 'DELETE' : 'GET',
+      body: fields ? new URLSearchParams(fields) : undefined,
+    })
+    status = reply.status
+    if (!reply.ok)
+      throw rejection(status, await rejectionCode(reply), operation)
+    return { data: await replyData(reply), status }
+  } catch (error) {
+    if (error instanceof DebridFailure) throw error
+    throw new DebridFailure('account_down', {
+      diagnostic: operation + '/' + transportCategory(error, signal),
+      upstreamStatus: status,
+    })
+  }
+}
+const text = (value: unknown) =>
+  typeof value === 'string' && value.length <= 40 ? value : undefined
+
+/** The audio tracks Real-Debrid read in a file, by the name its converter
+ * takes for each (`ger1`), in the file's order. */
+function audioTracks(audio: unknown) {
+  if (!record(audio)) return []
+  return Object.entries(audio).flatMap(([track, about]) =>
+    record(about) && /^[a-z]{3}\d{1,2}$/.test(track)
+      ? [
+          {
+            track,
+            language: text(about.lang_iso) ?? 'und',
+            codec: text(about.codec),
+            channels:
+              typeof about.channels === 'number' ? about.channels : undefined,
+          },
+        ]
+      : [],
+  )
+}
+
+/** What Real-Debrid read in a download, for its converter. */
+const mediaInfo = async (key: string, download: string, signal: AbortSignal) =>
+  (await call(key, signal, 'link', 'streaming/mediaInfos/' + download)).data
+
+const firstVideo = ({ video }: Record<string, unknown>) =>
+  record(video) ? Object.values(video).find(record) : undefined
+
+/** Real-Debrid's converted version of a download (#2879): H.264 and AAC in
+ * pieces of MP4, with the audio track the page names, and with CORS, which
+ * its plain links lack. Undefined when it converts nothing of the file. */
+async function convertedFile(
+  key: string,
+  download: string,
+  signal: AbortSignal,
+): Promise<ConvertedFile | undefined> {
+  const { modelUrl, duration, details } = await mediaInfo(key, download, signal)
+  if (
+    typeof modelUrl !== 'string' ||
+    !/^https:\/\/[\w.-]+\.real-debrid\.com\/[^?#]*\{audio\}[^?#]*\{format\}$/.test(
+      modelUrl,
+    ) ||
+    modelUrl.includes(key) ||
+    typeof duration !== 'number' ||
+    !(duration > 0) ||
+    !record(details)
+  )
+    return undefined
+  const audio = audioTracks(details.audio)
+  if (!audio.length) return undefined
+  const video = text(firstVideo(details)?.codec)
+  return { url: modelUrl, duration, video, audio }
+}
+
+/** A codec by its name, and nothing else a provider may write there. */
+const codecName = (value: unknown) =>
+  typeof value === 'string' && /^[a-z0-9_]{1,20}$/.test(value) ? value : null
+const pixels = (value: unknown) =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0
+    ? value
+    : null
+/** Real-Debrid writes 5.1 where a file says 6. */
+const channelCount = (channels: number | undefined) =>
+  channels === undefined
+    ? null
+    : Math.floor(channels) + Math.round((channels % 1) * 10)
+
+/** The tracks as Real-Debrid lists them, even for a file it does not convert
+ * (`convertedFile` wants one it does). */
+async function listedTracks(
+  key: string,
+  download: string,
+  signal: AbortSignal,
+): Promise<FileTracks | undefined> {
+  const { details } = await mediaInfo(key, download, signal)
+  if (!record(details) || !record(details.audio)) return undefined
+  const audio = audioTracks(details.audio)
+  // One track left out could be the first.
+  if (!audio.length || audio.length !== Object.keys(details.audio).length)
+    return undefined
+  const video = firstVideo(details)
+  return {
+    source: 'provider',
+    video: video
+      ? {
+          codec: codecName(video.codec),
+          width: pixels(video.width),
+          height: pixels(video.height),
+        }
+      : null,
+    audio: audio.map(({ language, codec, channels }) => ({
+      language: statedLanguage(language),
+      codec: codecName(codec),
+      channels: channelCount(channels),
+      role: null,
+      default: null,
+    })),
+  }
+}
+
+export async function validateAccount(key: string) {
+  try {
+    const { data: account } = await call(
+      key,
+      AbortSignal.timeout(5000),
+      'account',
+      'user',
+    )
+    return account.type === 'premium' ? 'valid' : 'not_premium'
+  } catch (error) {
+    return (error as DebridFailure).message
+  }
+}
+
+function chooseFile(files: FileRow[], source: DebridSource) {
+  const videos = files.filter((f) =>
+    /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path),
+  )
+  const byName = videos.filter(
+    (f) => f.path.split('/').at(-1) === source.filename,
+  )
+  if (byName.length === 1) return byName[0]
+  const file = source.index === undefined ? undefined : files[source.index]
+  if (file && videos.includes(file)) return file
+  if (source.index === undefined && videos.length === 1) return videos[0]
+  throw noSource()
+}
+
+async function addMagnet(
+  key: string,
+  { hash }: DebridSource,
+  signal: AbortSignal,
+  sending = () => signal,
+) {
+  const { data: result, status } = await patiently(signal, () =>
+    call(key, sending(), 'add', 'torrents/addMagnet', {
+      magnet: 'magnet:?xt=urn:btih:' + hash,
+    }),
+  )
+  if (typeof result.id !== 'string' || !/^\w+$/.test(result.id))
+    throw new DebridFailure('account_down', {
+      diagnostic: 'add/malformed',
+      upstreamStatus: status,
+    })
+  return result.id
+}
+
+function fileRow(v: unknown): v is FileRow {
+  return (
+    record(v) &&
+    typeof v.id === 'number' &&
+    Number.isSafeInteger(v.id) &&
+    typeof v.path === 'string' &&
+    typeof v.selected === 'number'
+  )
+}
+function availableFiles(data: Record<string, unknown>) {
+  if (!Array.isArray(data.files) || !data.files.length) return
+  if (!data.files.every(fileRow)) throw noSource()
+  return data.files
+}
+
+/** A torrent of the account has one link for each file selected. */
+function readyFile(
+  files: FileRow[],
+  links: unknown[],
+  file: FileRow,
+): ReadyFile {
+  const link = links[files.filter((f) => f.selected === 1).indexOf(file)]
+  return {
+    position: files.indexOf(file),
+    link:
+      typeof link === 'string' &&
+      /^https:\/\/real-debrid\.com\/d\/[a-z0-9_-]+$/i.test(link)
+        ? link
+        : undefined,
+  }
+}
+
+/** The link to the bytes of a file, which Real-Debrid also lists among the
+ * account's downloads. */
+async function unrestrict(
+  key: string,
+  { link, position }: ReadyFile,
+  signal: AbortSignal,
+) {
+  if (link === undefined) throw noSource()
+  const { data: result } = await call(key, signal, 'link', 'unrestrict/link', {
+    link,
+    remote: '0',
+  })
+  const { id: download } = result
+  return {
+    url: directLink(result.download, key),
+    position,
+    download: downloadId(download) ? download : undefined,
+  }
+}
+
+const torrentInfo = async (key: string, id: string, signal: AbortSignal) =>
+  (await call(key, signal, 'info', 'torrents/info/' + id)).data
+
+function throwDead({ status }: Record<string, unknown>) {
+  if (['error', 'virus', 'dead', 'magnet_error'].includes(String(status)))
+    throw noSource()
+}
+
+/** The file of `source`, selected if nothing in the torrent is. */
+async function whenReady(
+  key: string,
+  id: string,
+  source: DebridSource,
+  signal: AbortSignal,
+  maySelect = () => true,
+) {
+  for (let step = 0; step < 5; step++) {
+    if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
+    const data = await torrentInfo(key, id, signal)
+    throwDead(data)
+    const files = availableFiles(data)
+    if (!files) continue
+    const file = chooseFile(files, source)
+    if (data.status === 'waiting_files_selection') {
+      if (!maySelect()) throw noSource()
+      await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
+        files: String(file.id),
+      })
+      continue
+    }
+    if (data.status !== 'downloaded' || !Array.isArray(data.links)) continue
+    return readyFile(files, data.links, file)
+  }
+  throw new DebridFailure('file_not_ready')
+}
+
+/** The file of `source` in a torrent as it is, with nothing selected for it. */
+function heldFile(source: DebridSource, data: Record<string, unknown>) {
+  throwDead(data)
+  if (typeof data.hash === 'string' && data.hash.toLowerCase() !== source.hash)
+    throw noSource()
+  const files = availableFiles(data)
+  if (!files || data.status !== 'downloaded' || !Array.isArray(data.links))
+    return undefined
+  const file = chooseFile(files, source)
+  return file.selected === 1 ? readyFile(files, data.links, file) : undefined
+}
+
+const NEW = ['magnet_conversion', 'magnet_error', 'waiting_files_selection']
+
+async function torrentState(
+  key: string,
+  id: string,
+  signal: AbortSignal,
+): Promise<EntryState> {
+  const data = await torrentInfo(key, id, signal)
+  return {
+    // A new torrent has no file selected yet.
+    isNew: NEW.includes(String(data.status)),
+    file: (source) => heldFile(source, data),
+  }
+}
+
+/** The torrents the account already downloaded: Real-Debrid answers them at
+ * once, and a play opens its file from them (#3390), so all of them count.
+ * Nothing is known when the list does not come. */
+async function downloadedTorrents(key: string, signal: AbortSignal) {
+  try {
+    const reply = await fetch(`${api}torrents?limit=${FULL_LIST}`, {
+      signal,
+      redirect: 'error',
+      headers: { Authorization: 'Bearer ' + key },
+    })
+    if ([401, 403, 429, 451].includes(reply.status) || reply.status >= 500)
+      throw rejection(reply.status, undefined, 'account')
+    return downloadedIds(reply.ok ? await reply.json() : [])
+  } catch (error) {
+    if (error instanceof DebridFailure) throw error
+    return new Map<string, string>()
+  }
+}
+function downloadedIds(rows: unknown) {
+  const downloaded = new Map<string, string>()
+  if (Array.isArray(rows))
+    for (const row of rows) {
+      if (
+        record(row) &&
+        row.status === 'downloaded' &&
+        typeof row.hash === 'string'
+      )
+        downloaded.set(
+          row.hash.toLowerCase(),
+          typeof row.id === 'string' && /^\w+$/.test(row.id) ? row.id : '',
+        )
+    }
+  return downloaded
+}
+
+/** The rows of a list of the account; undefined when Real-Debrid answered
+ * none. */
+async function listed(key: string, kind: Entry['kind'], signal: AbortSignal) {
+  const path = `${kind}?limit=${FULL_LIST}`
+  const { data, status } = await call(key, signal, 'info', path)
+  const rows: unknown = status === 204 ? [] : data.rows
+  return Array.isArray(rows)
+    ? (rows as { id?: unknown; hash?: unknown; status?: unknown }[])
+    : undefined
+}
+
+async function accountContents(
+  key: string,
+  signal: AbortSignal,
+): Promise<AccountContents | undefined> {
+  const [torrents, downloads] = await Promise.all([
+    listed(key, 'torrents', signal),
+    listed(key, 'downloads', signal),
+  ])
+  if (!torrents || !downloads) return undefined
+  if (Math.max(torrents.length, downloads.length) >= FULL_LIST) return undefined
+  const byHash = new Map<string, string>()
+  for (const { id, hash, status } of torrents) {
+    const name = String(hash).toLowerCase()
+    if (status === 'downloaded' || !byHash.has(name))
+      byHash.set(name, String(id))
+  }
+  return {
+    ids: new Set([...torrents, ...downloads].map(({ id }) => id)),
+    torrents: byHash,
+  }
+}
+
+async function torrentOf(key: string, hash: string, signal: AbortSignal) {
+  const rows = (await listed(key, 'torrents', signal)) ?? []
+  const id = rows.find((row) => String(row.hash).toLowerCase() === hash)?.id
+  return typeof id === 'string' ? id : undefined
+}
+
+async function remove(
+  key: string,
+  { kind, id }: Entry,
+  signal: AbortSignal,
+): Promise<void> {
+  try {
+    await call(key, signal, 'remove', `${kind}/delete/${id}`)
+  } catch (error) {
+    // Gone already.
+    if (!(error instanceof DebridFailure) || error.upstreamStatus !== 404)
+      throw error
+  }
+}
+
+export const realDebrid = (key: string): DebridClient => ({
+  service: 'real-debrid',
+  account: createHash('sha256').update(key).digest('hex'),
+  takes: new Set(['torrent'] as const),
+  // The check it documents is not usable any more (ADR 0020).
+  checksCache: false,
+  held: (signal) => downloadedTorrents(key, signal),
+  contents: (signal) => accountContents(key, signal),
+  find: (hash, signal) => torrentOf(key, hash, signal),
+  add: (source, signal, sending) => addMagnet(key, source, signal, sending),
+  state: (id, signal) => torrentState(key, id, signal),
+  ready: (id, source, signal, mayPrepare) =>
+    whenReady(key, id, source, signal, mayPrepare),
+  open: (file, signal) => unrestrict(key, file, signal),
+  remove: (entry, signal) => remove(key, entry, signal),
+  converted: (download, signal) => convertedFile(key, download, signal),
+  tracks: (download, signal) => listedTracks(key, download, signal),
+})
