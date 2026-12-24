@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import {
   exploreHref,
@@ -8,13 +7,12 @@ import {
 } from '#/content/explore-search'
 import { RATING_MODE_SEND } from '#/content/gallery-search'
 import {
-  useGalleryRatingDraft,
+  useGalleryRatingMarks,
   type PendingDraft,
-} from './gallery-rating-draft'
-import { stampSeen } from './gallery-stamp'
+} from './gallery-rating-marks'
 import { GridRate } from './grid-rate'
 
-// The stars and the Pronto bar come with the rating page's module, once she turns Dar notas on or has Notas waiting:
+// The stars, the Pronto bar and what they write come with the rating page's module, once she turns Dar notas on or has Notas waiting:
 // Explorar's own navigation stays within its network budget.
 const RateFoot = lazy(async () => ({
   default: (await import('./ratings')).RateFoot,
@@ -41,15 +39,10 @@ export function GridRateHost({
   onToggle: () => void
   children: ReactNode
 }) {
-  const client = useQueryClient()
   const on = search.avaliar === 1
-  const state = useGalleryRatingDraft(
-    owner.person,
-    true,
-    (next) => next.pessoa !== undefined,
-  )
+  const marks = useGalleryRatingMarks(owner.person, true)
   const [written, setWritten] = useState<PendingDraft>({})
-  const { draft, open, setOpen } = state
+  const { draft, open, setOpen } = marks
   const list = listHref(search)
   const waiting = Object.keys(draft).length > 0
   return (
@@ -69,13 +62,10 @@ export function GridRateHost({
           <Suspense fallback={null}>
             <RateFoot
               name={owner.name}
-              state={state}
+              marks={marks}
               action={actionOf(search)}
               said={search}
-              onWritten={(gone) => {
-                stampSeen(client, gone)
-                setWritten((all) => ({ ...all, ...gone }))
-              }}
+              onWritten={(gone) => setWritten((all) => ({ ...all, ...gone }))}
             />
           </Suspense>
         ),

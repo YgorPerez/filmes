@@ -1,7 +1,7 @@
 import { createContext, use, type MouseEvent, type ReactNode } from 'react'
 import { rateHref } from '#/content/explore-search'
 import type { SeenMark } from '@filmes/finder/title-card'
-import type { RatedFilm } from './gallery-rating-draft'
+import type { RatedFilm } from './gallery-rating-marks'
 
 // Dar notas as a state of the grid (#3174): the chip in Explorar's header turns it on and off, and while it is on a
 // tap on a title opens its stars in place of the title. The list under it is never read again for it. `GridRateHost`

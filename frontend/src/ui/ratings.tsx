@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { KIND_WORDS } from '@filmes/finder/kind-choices'
 import { rateModeSubmit, rateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers } from '#/ui/post-form'
@@ -59,25 +60,32 @@ import {
 import { RATINGS } from './import-status'
 import { Toast, ToastRegion } from './ds/toast'
 import {
-  lastTaken,
   loadDraft,
   saveDraft,
-  sending,
-  settle,
   storedDraft,
   subscribeDraft,
   parseDraft,
-  undoLast,
-  withoutRating,
-  withRating,
   type Draft,
 } from './rating-draft'
 import {
+  lastTaken,
+  sending,
+  settle,
+  undoLast,
+  withoutRating,
+  withRating,
+} from './rating-draft-edits'
+import {
   useGalleryRatingDraft,
   type GalleryRatingDraft,
+} from './gallery-rating-draft'
+import {
+  useGalleryRatingMarks,
+  type GalleryRatingMarks,
   type PendingDraft,
   type RatedFilm,
-} from './gallery-rating-draft'
+} from './gallery-rating-marks'
+import { stampSeen } from './gallery-stamp'
 import { Chip } from './ds/chip'
 import { PageHeader } from './ds/page-header'
 import { Screen } from './ds/page-head'
@@ -1501,18 +1509,23 @@ function Foot({
  * answered, none of it over the posters. */
 export function RateFoot({
   name,
-  state,
+  marks,
   action,
   said,
   onWritten,
 }: {
   name: string
-  state: GalleryRatingDraft
+  marks: GalleryRatingMarks
   action: string
   /** What the address says Pronto did. */
   said: Pick<RatingModeSearch, 'feito' | 'vistos' | 'erro'>
   onWritten: (gone: PendingDraft) => void
 }) {
+  const client = useQueryClient()
+  const state = useGalleryRatingDraft(
+    marks,
+    (next) => next.pessoa !== undefined,
+  )
   const [closed, close] = useState(false)
   return (
     <>
@@ -1527,7 +1540,9 @@ export function RateFoot({
         }
         onAnswered={(gone, written) => {
           close(false)
-          if (written) onWritten(gone)
+          if (!written) return
+          stampSeen(client, gone)
+          onWritten(gone)
         }}
       />
       {said.feito !== undefined && !closed && (
@@ -1678,8 +1693,7 @@ function RatingFilters({
 function RatingPage(props: RatingPageProps) {
   const { view, gallery, more, search, sagas, sagaPending = 0 } = props
   const state = useGalleryRatingDraft(
-    view.person,
-    false,
+    useGalleryRatingMarks(view.person, false),
     (next) => String(next.avaliar) !== '1' || next.pessoa !== search.pessoa,
   )
   const [hidden, hide] = useHidden(view.person)
