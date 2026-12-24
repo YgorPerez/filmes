@@ -1,4 +1,5 @@
 import {
+  browseSeason,
   clearOfControls,
   holdResolver,
   keepPositionsInPage,
@@ -1938,18 +1939,6 @@ async function expectTitleBeforeEpisodes(page: Page, start: Locator) {
       await start.elementHandle(),
     ),
   ).toBe(true)
-}
-
-async function browseSeason(page: Page, number: number) {
-  const choose = page.getByRole('button', { name: /Escolher temporada/ })
-  await reactHydrated(choose)
-  if (await page.getByRole('list', { name: 'Temporada ' + number }).isVisible())
-    return
-  await choose.click()
-  await page
-    .getByRole('button', { name: 'Temporada ' + number, exact: true })
-    .click()
-  await expect(page.locator('video')).toHaveCount(0)
 }
 
 async function casaEpisodeControls(page: Page) {

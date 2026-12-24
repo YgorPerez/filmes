@@ -5,7 +5,6 @@
 
 import type { Conversion } from '@filmes/finder/converted-file'
 import { leaveLink, neutralLink, readsLink } from '@filmes/finder/extension'
-import { pictureTooSlow } from '@filmes/finder/picture-conversion'
 import type {
   EmbeddedFile,
   EmbeddedPlayback,
@@ -71,12 +70,16 @@ function byPosition(file: EmbeddedFile): EmbeddedFile {
 class LinkFile implements EmbeddedFile {
   private disposed = false
   private changing?: Promise<boolean>
+  /** What the page read of the link holds when the converter plays it. */
+  readonly wrongColours?: boolean
 
   constructor(
     private readonly url: string,
     private file: EmbeddedFile,
     private readonly converted: Conversion,
-  ) {}
+  ) {
+    this.wrongColours = file.wrongColours
+  }
 
   get reader() {
     return this.file.reader
@@ -144,7 +147,6 @@ class LinkFile implements EmbeddedFile {
     let playback: EmbeddedPlayback | undefined
     const leave = async (reason: SwitchFailure) => {
       const place = placeOf(element, { way, at: time })
-      if (reason === 'slow') pictureTooSlow()
       // Its reads end, and so does what it does on a seek.
       playback?.stop()
       playback = await this.follow(place, element, track, lost)
