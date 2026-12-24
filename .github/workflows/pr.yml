@@ -619,9 +619,10 @@ jobs:
           E2E_BUILT: '1'
           # The share of the tests each of the ten takes: the slow ones sit
           # together (`sustained-playback`, `shared`), so equal shares leave
-          # one running twice as long. From the times of a run on `master`; an
+          # one running twice as long. From the times of runs on `master`, with a
+          # quarter more for the `playback-*` files, which slow each other; an
           # old number only makes a shard slower.
-          PWTEST_SHARD_WEIGHTS: ${{ !inputs.complete && '81:63:59:69:97:134:153:108:75:25' || '' }}
+          PWTEST_SHARD_WEIGHTS: ${{ !inputs.complete && '81:81:65:63:104:123:141:107:60:39' || '' }}
         run: |
           node .github/scripts/run-tests.ts e2e --name "e2e $SHARD" \
             --out "settled/e2e-${SHARD%/*}.json" -- --shard="$SHARD"
