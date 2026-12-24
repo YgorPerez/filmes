@@ -1,4 +1,10 @@
-import { type ProfileFavorite, withPosters } from './favorites'
+import {
+  favoriteAsk,
+  favoriteTitles,
+  type ProfileFavorite,
+  withPosters,
+} from './favorites'
+import type { FavoriteAsk } from '@filmes/finder/favorites'
 import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
@@ -128,19 +134,18 @@ import {
   type Edit,
   type PersonAction,
   type PersonDone,
-  type PersonNotice,
-  type PersonRefusal,
   parseNewPerson,
   queryOfTyped,
   typedPerson,
   type NewPersonForm,
-  type PersonCreateRefusal,
   type TypedPerson,
   choiceBack,
   choicePersonOf,
   isReset,
   parseChoiceForm,
 } from '#/content/person-action'
+import { type PersonNotice, type PersonRefusal } from '#/content/person-search'
+import { type PersonCreateRefusal } from '#/content/new-person-search'
 import type { CatalogScope } from '#/content/catalog-search'
 import {
   ratingModeFor,
@@ -2346,4 +2351,18 @@ export async function rateAction(
   if (outcome.exitCode !== 0)
     return destination(`${RATINGS_PATH}?erro=${ratingsRefusalOf(outcome)}`)
   return destination(`${RATINGS_PATH}?feito=${outcome.output.added}`)
+}
+
+/** A page of the titles she may pick as Favoritos (#3197) for the site, as the logged-in Dono; it throws when there is
+ * none, and the screen offers to try again. */
+export async function appFavoriteTitles(
+  { person, ...asked }: { person: string } & FavoriteAsk,
+  owner: string,
+) {
+  const ask = favoriteAsk(asked)
+  if (!ask) throw new Error('title search required')
+  const page = await favoriteTitles(appEngine(), person, ask, { owner })
+  if (page.exitCode === 0) return page.output
+  logEngineError(page)
+  throw new Error('favorite titles unavailable')
 }

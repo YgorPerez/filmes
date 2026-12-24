@@ -18,7 +18,18 @@ import {
   visitorReleasesSearch,
   groupStatsPath,
 } from './paths'
-import { restoreSearch } from '#/content/person-action'
+import { restoreSearch } from '#/content/taste-search'
+import {
+  nameSearch,
+  personSearch,
+  readProblemParam,
+} from '#/content/person-search'
+import {
+  groupSlugs,
+  kindSearch,
+  searchKind,
+  searchYear,
+} from '#/content/stats-search'
 import {
   browseRequestOf,
   filtersOn,
@@ -38,15 +49,7 @@ import {
 } from '@tanstack/react-router'
 import { nominatePath, nominateSearch, ownNominatePath } from './catalog-search'
 import { checkFilms } from './sessions'
-import {
-  parseAction,
-  formProblem,
-  nameSearch,
-  personSearch,
-  problemParam,
-  readProblemParam,
-  spotOf,
-} from './person-action'
+import { parseAction, formProblem, problemParam, spotOf } from './person-action'
 import {
   draftOf,
   parseSessionEdit,
@@ -59,16 +62,12 @@ import {
 import { personActionInput } from '#/content/people-mutations'
 import { profileNotice, profilePageNumber } from './owner'
 import {
-  groupSlugs,
   slugList,
   groupReviewAddress as groupReview,
-  kindSearch,
   pairOfSlugs,
-  searchKind,
   statsAddress,
   pathYear,
   reviewAddress,
-  searchYear,
   publicReviewAddress,
   publicStatsAddress,
 } from './stats'
@@ -1100,14 +1099,12 @@ describe('paths', () => {
     })
 
     describe('Favoritos (#660)', () => {
-      it('reads the new order, with a film added at the end', () => {
+      it('reads the whole list in its new order', () => {
         expect(
           parseAction(
             form({
               acao: 'favoritos',
-              filmes: 'tt9000103,tt9000101',
-              adicionar: 'sim',
-              filme: 'tt9000102',
+              filmes: 'tt9000103,tt9000101,tt9000102',
             }),
           ),
         ).toEqual({
@@ -1124,20 +1121,10 @@ describe('paths', () => {
       })
 
       it.each<Record<string, string>>([
-        { filmes: 'tt1,tt2,tt3,tt4', adicionar: 'sim', filme: 'tt5' },
+        { filmes: 'tt1,tt2,tt3,tt4,tt5' },
         { filmes: 'tt1,Q2' },
-        { filmes: 'tt1', adicionar: 'sim' },
       ])('refuses %o', (fields) => {
         expect(parseAction(form({ acao: 'favoritos', ...fields }))).toBeNull()
-      })
-
-      it('marks the film field when the add form has none', () => {
-        expect(
-          formProblem(form({ acao: 'favoritos', adicionar: 'sim' })),
-        ).toEqual({
-          field: 'filme',
-          problem: 'required',
-        })
       })
     })
 
@@ -1149,11 +1136,6 @@ describe('paths', () => {
         [{ acao: 'nascimento', ano: '2016' }, null],
         [{ acao: 'nascimento', tirar: 'sim' }, null],
         [{ acao: 'favoritos' }, null],
-        [
-          { acao: 'favoritos', adicionar: 'sim', filme: 'Q1' },
-          { field: 'filme', problem: 'film' },
-        ],
-        [{ acao: 'favoritos', adicionar: 'sim', filme: 'tt1' }, null],
         [{ acao: 'responder' }, { field: 'texto', problem: 'required' }],
         [{ acao: 'dar-acesso' }, { field: 'email', problem: 'required' }],
         [

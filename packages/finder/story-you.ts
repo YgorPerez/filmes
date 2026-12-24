@@ -11,6 +11,11 @@ import type {
   TasteView,
   TvProfile,
 } from './client'
+import type {
+  FavoriteChoicesPage,
+  FavoritesSource,
+  FavoriteTitle,
+} from './favorites'
 import { personalClient, type PersonalClient } from './personal'
 import type {
   HouseholdStats,
@@ -186,12 +191,14 @@ const PROFILE: ProfileView = {
   favorites: [
     {
       film: 'tt9000101',
+      kind: 'film',
       title: 'O Farol de Areia',
       year: 2012,
       poster: farol,
     },
     {
       film: 'tt9000601',
+      kind: 'film',
       title: 'Milagres de Domingo',
       year: 2019,
       poster: milagres,
@@ -458,12 +465,54 @@ const HOUSEHOLD: HouseholdStats = {
 
 type Fields = Record<string, string | undefined>
 
+/** What her Favoritos are picked from (#3197): films, a series and an anime, most without a poster. */
+const RATED: readonly FavoriteTitle[] = [
+  ...PROFILE.favorites,
+  ...(
+    [
+      ['tt9000701', 'Vila Serena', 2021, 'show', milagres],
+      ['tt9000301', 'Cais', 2008, 'film', null],
+      ['tt9000501', 'Sal', 2021, 'film', farol],
+      ['tt9000801', 'O Menino e a Maré', 2016, 'show', null],
+      ['tt9000401', 'A Última Sessão da Meia-Noite', 1998, 'film', null],
+      ['tt9000901', 'Quarto 12', 2015, 'film', milagres],
+      ['tt9001001', 'Noite sem Vento', 2003, 'film', null],
+      ['tt9001101', 'Fronteira', 2010, 'film', farol],
+    ] as const
+  ).map(([film, title, year, kind, poster]) => ({
+    film,
+    title,
+    year,
+    kind,
+    poster,
+  })),
+]
+
+/** What the search or her Notas give; with no Notas, `votes`. */
+const choices = (
+  source: FavoriteChoicesPage['source'],
+  query?: string,
+): FavoriteChoicesPage => ({
+  source: query ? 'search' : source,
+  titles: RATED.filter(
+    ({ title }) => !query || title.toLowerCase().includes(query.toLowerCase()),
+  ),
+  next: null,
+})
+
+/** Someone with no Nota yet: the most voted titles. */
+export const VOTED: FavoritesSource = {
+  choices: async ({ query }) => choices('votes', query),
+  save: async () => undefined,
+}
+
 /** What `/api/pessoal/*` answers each read, by its path. */
 const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
   perfil: (query) => ({
     ...(query.de === 'iara' ? FRIEND : PROFILE),
     ...(query.como === 'seguidor' && { asFollower: 'open' }),
   }),
+  'favoritos-titulos': (query) => choices('ratings', query.q),
   historico: (query) => diaryPage(query.antes && String(query.antes)),
   listas: () => ({ person: 'ana', lists: LISTS }),
   lista: () => LIST,
@@ -588,6 +637,7 @@ export const TV_CLIENT: Pick<
   | 'search'
   | 'sharedList'
   | 'tasteView'
+  | 'favorites'
 > & {
   socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
   socialList: (
@@ -610,6 +660,7 @@ export const TV_CLIENT: Pick<
     history: await ACCOUNT.history(),
   }),
   socialList: async () => LIST,
+  favorites: () => ACCOUNT.favorites,
   friends: () => ACCOUNT,
 }
 

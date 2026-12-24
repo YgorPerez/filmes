@@ -10,6 +10,8 @@ import {
 } from '@filmes/engine'
 import { isFilm, tasteView } from './taste-view'
 import { reply, missing } from './app-reply'
+import { object } from './is-object'
+import { favoriteAsk, favoriteTitles } from './favorites'
 import {
   compatibilityOf,
   peopleFromEngine,
@@ -46,7 +48,72 @@ function changeFavorite(
   )
 }
 
-/** One place up in her order (#2984), as the site's "Subir"; the first one stays. */
+const filmIds = (value: unknown) =>
+  Array.isArray(value) &&
+  value.every(
+    (film): film is string => typeof film === 'string' && isFilm(film),
+  )
+    ? value
+    : null
+
+/** A page of the titles she may pick as Favoritos (#3197). */
+async function offerFavorites(
+  engine: Engine,
+  person: string,
+  titles: unknown,
+  refused: Refused,
+) {
+  const ask = object(titles) ? favoriteAsk(titles) : null
+  if (!ask) return invalid()
+  const page = await favoriteTitles(engine, person, ask)
+  return page.exitCode === 0 ? reply({ person, ...page.output }) : refused(page)
+}
+
+/** Saves her Favoritos, the whole list in its new order: one she did not have must be in `seen`, what she may see. */
+async function saveFavorites(
+  engine: Engine,
+  person: string,
+  films: string[],
+  seen: readonly string[],
+  refused: Refused,
+) {
+  const view = await engine.run(personView(person))
+  if (view.exitCode !== 0) return refused(view)
+  const known = new Set([
+    ...seen,
+    ...view.output.favorites.map(({ film }) => film),
+  ])
+  if (!films.every((film) => known.has(film))) return missing()
+  const saved = await peopleFromEngine(engine).act(
+    person,
+    { kind: 'favorites', films },
+    { person, name: view.output.name, email: '' },
+  )
+  return saved.exitCode === 0
+    ? reply({ person, ok: true })
+    : reply({ error: 'refused' }, 409)
+}
+
+type Refused = (outcome: Outcome<never>) => Response
+
+/** Her Favoritos (#3197): `titles` asks for a page of what she may pick, and `favorites` saves them. */
+async function appFavorites(
+  engine: Engine,
+  token: string,
+  person: string,
+  { titles, favorites }: Record<string, unknown>,
+  refused: Refused,
+) {
+  const films = favorites === undefined ? [] : filmIds(favorites)
+  if (!films) return invalid()
+  const grant = await engine.run(tvTitles(token, person, films))
+  if (grant.exitCode !== 0) return refused(grant)
+  return favorites === undefined
+    ? offerFavorites(engine, person, titles, refused)
+    : saveFavorites(engine, person, films, grant.output, refused)
+}
+
+/** One place up in her order: the "Subir" of a Finder from before #3197; the first one stays. */
 function raiseFavorite({ people, owner, view, target }: TasteChange) {
   const films = view.favorites.map((f) => f.film)
   const place = films.indexOf(target)
@@ -151,6 +218,8 @@ export async function appTaste(
 ) {
   const { person, target, action } = body
   if (typeof person !== 'string') return invalid()
+  if (body.titles !== undefined || body.favorites !== undefined)
+    return appFavorites(engine, token, person, body, refused)
   if (target !== undefined && (typeof target !== 'string' || !target))
     return invalid()
   if ((target === undefined) !== (action === undefined)) return invalid()

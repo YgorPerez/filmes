@@ -96,10 +96,10 @@ const profile = (changes: Partial<PublicProfile> = {}) =>
     public: true,
     counts: { lists: 1, followers: 0, following: 0, watched: 0, history: 0 },
     favorites: [
-      { film: 'tt9000001', title: 'Cais 2', year: 2019 },
-      { film: 'tt9000002', title: 'Sal e Ferrugem', year: 2021 },
-      { film: 'tt9000003', title: 'Deserto Branco', year: 2018 },
-      { film: 'tt9000004', title: 'Maré Baixa', year: 2020 },
+      { film: 'tt9000001', kind: 'film', title: 'Cais 2', year: 2019 },
+      { film: 'tt9000002', kind: 'film', title: 'Sal e Ferrugem', year: 2021 },
+      { film: 'tt9000003', kind: 'film', title: 'Deserto Branco', year: 2018 },
+      { film: 'tt9000004', kind: 'film', title: 'Maré Baixa', year: 2020 },
     ],
     ...changes,
   }) as PublicProfile

@@ -1,0 +1,36 @@
+import { oneOf } from './form-fields'
+
+// A page that marks episodes: what it reads from its query. The route's `validateSearch` reads this, so it loads on every page
+// (AGENTS.md, "Peso do JavaScript"): keep forms, their parsers and server functions out of here.
+
+export const EPISODE = /^tt\d+$/
+
+const RESULTS = ['marcado', 'desfeito', 'recusado'] as const
+
+/** The query's part a page with the list keeps (`validateSearch`); every key optional, so a link to the page needs none. */
+export type ShowSearch = {
+  serie?: string
+  resultado?: (typeof RESULTS)[number]
+  recibo?: string
+  marcados?: string
+}
+
+export const showSearch = (search: Record<string, unknown>): ShowSearch => ({
+  serie:
+    typeof search.serie === 'string' && EPISODE.test(search.serie)
+      ? search.serie
+      : undefined,
+  resultado: oneOf(
+    RESULTS,
+    typeof search.resultado === 'string' ? search.resultado : undefined,
+  ),
+  recibo:
+    typeof search.recibo === 'string' && /^[a-f0-9]{64}$/.test(search.recibo)
+      ? search.recibo
+      : undefined,
+  marcados:
+    typeof search.marcados === 'string' &&
+    /^(?:tt\d+(?:,tt\d+)*)?$/.test(search.marcados)
+      ? search.marcados
+      : undefined,
+})

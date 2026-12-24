@@ -7,6 +7,7 @@
 // page is the 404; "Ver meu Perfil" still opens it for her. She opens it
 // again.
 
+import type { Locator, Page } from '@playwright/test'
 import {
   addOwner,
   expect,
@@ -166,6 +167,74 @@ test('an unknown handle and a Pessoa without a Conta are the 404', async ({
   }
 })
 
+test('her Favoritos are picked from her highest Notas', async ({ page }) => {
+  await loginAs(page, 'bruno@example.org')
+  await page.goto('/u/bruno')
+  await page
+    .getByRole('button', { name: /^(Editar|Escolher seus) Favoritos/ })
+    .click()
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Favoritos' })
+      .getByRole('heading', { name: 'Suas maiores notas' }),
+  ).toBeVisible()
+})
+
+const placesOf = (sheet: Locator) =>
+  sheet.getByRole('list', { name: 'Seus quatro lugares' })
+
+/** With no Nota, the most voted titles, which grow as she scrolls; nothing failed before she tries. */
+async function offersTheMostVoted(sheet: Locator) {
+  await expect(
+    sheet.getByRole('heading', { name: 'Os mais votados' }),
+  ).toBeVisible()
+  await expect(sheet.getByRole('alert')).toHaveCount(0)
+  await expect(
+    sheet.getByRole('button', { name: 'Pôr nos Favoritos', exact: true }),
+  ).toHaveCount(0)
+  await expect(placesOf(sheet).getByRole('button')).toHaveCount(0)
+
+  const posters = sheet.getByRole('button', { name: /^Pôr / })
+  await expect(posters).toHaveCount(24)
+  await posters.last().scrollIntoViewIfNeeded()
+  await expect.poll(() => posters.count()).toBeGreaterThan(24)
+}
+
+/** One tap each, a series among them. A fifth asks which one leaves, and Desfazer brings it back. */
+async function fillsTheFour(page: Page, sheet: Locator) {
+  const places = sheet.getByRole('list', { name: 'Seus quatro lugares' })
+  const offer = (title: string) =>
+    sheet.getByRole('button', { name: new RegExp(`^Pôr ${title} \\(`) })
+  const search = sheet.getByRole('searchbox', { name: 'Buscar um título' })
+  for (const title of [
+    'O Farol de Areia',
+    'Vila Serena',
+    'Pequenos Milagres',
+    'Fronteira',
+  ]) {
+    await search.fill(title)
+    await offer(title).first().click()
+    await expect(
+      places.getByRole('button', { name: new RegExp(`^${title}`) }),
+    ).toBeVisible()
+  }
+
+  // All four taken: she says which one leaves, and Desfazer brings it back.
+  await search.fill('O Vale Calado')
+  await offer('O Vale Calado').click()
+  await page
+    .getByRole('dialog', { name: 'Quem sai para O Vale Calado entrar?' })
+    .getByRole('button', { name: /^Fronteira/ })
+    .click()
+  await expect(
+    places.getByRole('button', { name: /^O Vale Calado.*lugar 4$/ }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Desfazer' }).click()
+  await expect(
+    places.getByRole('button', { name: /^Fronteira.*lugar 4$/ }),
+  ).toBeVisible()
+}
+
 test('she picks and orders her Favoritos on her own Perfil', async ({
   page,
   browser,
@@ -177,17 +246,19 @@ test('she picks and orders her Favoritos on her own Perfil', async ({
 
   await page.getByRole('button', { name: /^Escolher seus Favoritos/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Favoritos' })
-  for (const film of ['O Farol de Areia', 'Pequenos Milagres']) {
-    await sheet.getByRole('combobox', { name: 'Filme' }).fill(film)
-    await sheet.getByRole('option', { name: film }).first().click()
-    await sheet.getByRole('button', { name: 'Pôr nos Favoritos' }).click()
-    // The sheet stays, with the film in the list.
-    await expect(
-      sheet.getByRole('listitem').filter({ hasText: film }),
-    ).toBeVisible()
-  }
-  await sheet.getByRole('button', { name: 'Subir Pequenos Milagres' }).click()
-  await expect(sheet.getByRole('listitem').first()).toContainText('Milagres')
+  await offersTheMostVoted(sheet)
+  await fillsTheFour(page, sheet)
+
+  const places = placesOf(sheet)
+  // A filled place offers to move or to take out.
+  await places.getByRole('button', { name: /^Pequenos Milagres/ }).click()
+  await page.getByRole('button', { name: 'Mover para antes' }).click()
+  await expect(
+    places.getByRole('button', { name: /^Pequenos Milagres.*lugar 2$/ }),
+  ).toBeVisible()
+  await places.getByRole('button', { name: /^Fronteira/ }).click()
+  await page.getByRole('button', { name: 'Tirar Fronteira' }).click()
+  await expect(places.getByRole('button')).toHaveCount(3)
   await snap(page, info, 'profile-favorites-editor')
   await page.keyboard.press('Escape')
 
@@ -199,7 +270,11 @@ test('she picks and orders her Favoritos on her own Perfil', async ({
       const films = reader
         .getByRole('region', { name: 'Favoritos' })
         .getByRole('listitem')
-      await expect(films).toHaveText([/Milagres/, /Farol/])
+      await expect(films).toHaveText([/Farol/, /Milagres/, /Vila Serena/])
+      await expect(films.last().getByRole('link')).toHaveAttribute(
+        'href',
+        /^\/serie\//,
+      )
     }
     await expect(
       anonymous.getByRole('button', { name: 'Editar Favoritos' }),

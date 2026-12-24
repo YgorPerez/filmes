@@ -221,6 +221,8 @@ export type FavoriteView = {
   readonly title: string
   readonly year: number | null
   readonly poster: string | null
+  /** A series or a film (#3197); a page kept from before does not say. */
+  readonly kind?: 'film' | 'show'
 }
 
 /** A Perfil as the viewer sees it: the header, her Favoritos, her Listas and, for another's, whether she follows it. */
@@ -332,6 +334,8 @@ export type SocialActions = {
   'lista-copiar': { id: string }
   denunciar: { target: string; reason: FlagReasonView; text?: string }
   bloquear: { handle: string }
+  /** Her Favoritos (#3197): the whole list, in its new order. */
+  favoritos: { films: readonly string[] }
   /** Edits or removes an entry of her Diário (#2983). */
   diario: DiaryPost
 }

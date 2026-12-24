@@ -44,18 +44,32 @@ const PAGE: PersonPage = {
   favorites: [
     {
       film: 'tt9000101',
+      kind: 'film',
       title: 'O Farol de Areia',
       year: 2012,
       poster: farol,
     },
     {
       film: 'tt9000601',
+      kind: 'film',
       title: 'Milagres de Domingo',
       year: 2019,
       poster: milagres,
     },
-    { film: 'tt0317248', title: 'Cidade de Deus', year: 2002, poster: null },
-    { film: 'tt0140888', title: 'Central do Brasil', year: 1998, poster: null },
+    {
+      film: 'tt0317248',
+      kind: 'film',
+      title: 'Cidade de Deus',
+      year: 2002,
+      poster: null,
+    },
+    {
+      film: 'tt0140888',
+      kind: 'film',
+      title: 'Central do Brasil',
+      year: 1998,
+      poster: null,
+    },
   ],
   ratings: [
     {

@@ -13,6 +13,7 @@ export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
   review: 'Retrospectiva',
   history: 'Diário',
   lists: 'Listas',
+  favorites: 'Favoritos',
 }
 
 /** Where Voltar goes from the top page of `stack`: the page under it, or

@@ -21,16 +21,38 @@ export const PROFILE_WORDS = {
     editLabel: 'Editar Favoritos',
     /** Her own Perfil with none yet. */
     pick: 'Escolher seus Favoritos',
-    pickHint: 'Até 4 filmes, no alto do seu Perfil',
-    lead: 'Até 4 filmes, na sua ordem. Quem vê seu Perfil vê os seus Favoritos.',
-    full: 'Já são 4 Favoritos: tire um para pôr outro.',
-    up: (title: string) => `Subir ${title}`,
-    down: (title: string) => `Descer ${title}`,
-    remove: (title: string) => `Tirar ${title} dos Favoritos`,
-    removeShort: 'Tirar',
-    upShort: 'Subir',
-    downShort: 'Descer',
-    add: 'Acrescentar um filme',
+    pickHint: 'Até 4 títulos, no alto do seu Perfil',
+    lead: 'Até 4 filmes, séries ou animes, na sua ordem. Quem vê seu Perfil vê os seus Favoritos.',
+    places: 'Seus quatro lugares',
+    /** A free place, by its number. */
+    free: (n: number) => `Lugar ${n}, livre`,
+    /** A filled one: a tap offers to take it out or move it. */
+    filled: (title: string, n: number) => `${title}, lugar ${n}`,
+    put: (title: string) => `Pôr ${title} nos Favoritos`,
+    remove: (title: string) => `Tirar ${title}`,
+    earlier: 'Mover para antes',
+    later: 'Mover para depois',
+    /** With the four taken: her answer is the one that leaves. */
+    whoLeaves: (title: string) => `Quem sai para ${title} entrar?`,
+    added: (title: string) => `${title} entrou nos Favoritos.`,
+    swapped: (title: string, gone: string) =>
+      `${title} entrou no lugar de ${gone}.`,
+    removed: (title: string) => `${title} saiu dos Favoritos.`,
+    moved: (title: string) => `${title} mudou de lugar.`,
+    undo: 'Desfazer',
+    failed: 'Não deu para salvar os Favoritos. Tente de novo.',
+    search: 'Buscar um título',
+    /** The heading of the titles offered, by where they come from. */
+    offered: {
+      ratings: 'Suas maiores notas',
+      votes: 'Os mais votados',
+      search: 'Encontrados',
+    },
+    none: 'Nenhum título com esse nome.',
+    unread: 'Não deu para trazer os títulos. Tente de novo.',
+    retry: 'Tentar de novo',
+    more: 'Mais títulos',
+    loading: 'Trazendo mais títulos…',
   },
   /** Her Listas past the first `LISTS_OPEN`. */
   allLists: (n: number) => `Ver as ${n.toLocaleString('pt-BR')} Listas`,

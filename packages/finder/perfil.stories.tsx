@@ -1,3 +1,6 @@
+import { useCallback } from 'react'
+import type { FavoriteTitle } from './favorites'
+import { PersonalArea } from './personal-screens'
 import { ScreenFrame } from './story-screen'
 import { LatestEntries } from './diary-screen'
 import { diaryEntries } from './story-diary'
@@ -6,7 +9,7 @@ import { framed, framedNarrowLargeText, phone, tv } from './story-rooms'
 import { OwnProfile } from './tv-social'
 import { FavoritesScreen } from './favorites-screen'
 import { ProfileScreen } from './social-screens'
-import { ACCOUNT, ORIGIN, TV_CLIENT } from './story-you'
+import { ACCOUNT, ORIGIN, TV_CLIENT, VOTED } from './story-you'
 
 // Ana's own Perfil on the phone and the TV (#2723, #2984), which her face over
 // Você opens: her Avatar, her Favoritos with Editar, her numbers and the
@@ -65,18 +68,38 @@ export const PhoneWithoutFavorites = {
   ),
 }
 
-function Picker({ television }: { television: boolean }) {
+function Picker({
+  television,
+  source = ACCOUNT.favorites,
+  favorites,
+}: {
+  television: boolean
+  source?: typeof ACCOUNT.favorites
+  /** The ones she has; none given, Ana's. */
+  favorites?: readonly FavoriteTitle[]
+}) {
+  const read = useCallback(
+    async () => favorites ?? (await ACCOUNT.profile()).favorites,
+    [favorites],
+  )
   return (
     <ScreenFrame television={television} tab="you">
       <FavoritesScreen
-        person="ana"
-        client={TV_CLIENT}
-        read={async () => (await ACCOUNT.profile()).favorites}
+        source={source}
+        read={read}
         back={press}
         television={television}
       />
     </ScreenFrame>
   )
+}
+
+type Play = {
+  canvas: {
+    findByLabelText: (text: string) => Promise<HTMLElement>
+    findByText: (text: string) => Promise<HTMLElement>
+  }
+  userEvent: { click: (element: HTMLElement) => Promise<void> }
 }
 
 export const FavoritesPhone = {
@@ -85,6 +108,60 @@ export const FavoritesPhone = {
 }
 
 export const FavoritesTV = { ...tv, render: () => <Picker television /> }
+
+/** A tap puts the title in the first free place, and Desfazer takes it back. */
+export const FavoritesPhonePicked = {
+  ...FavoritesPhone,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      await canvas.findByLabelText('Pôr Vila Serena (2021) nos Favoritos'),
+    )
+    await canvas.findByLabelText('Vila Serena (2021), lugar 3')
+    await canvas.findByText('Desfazer')
+  },
+}
+
+const NONE: readonly FavoriteTitle[] = []
+
+/** With no Nota, the most voted titles. */
+export const FavoritesPhoneWithoutRatings = {
+  ...phone,
+  render: () => <Picker television={false} source={VOTED} favorites={NONE} />,
+}
+
+/** All four taken: a tap asks which one leaves. */
+const asksWho = async ({ canvas, userEvent }: Play) => {
+  for (const title of ['Vila Serena (2021)', 'Cais (2008)', 'Sal (2021)'])
+    await userEvent.click(
+      await canvas.findByLabelText(`Pôr ${title} nos Favoritos`),
+    )
+}
+
+export const FavoritesPhoneFull = { ...FavoritesPhone, play: asksWho }
+
+export const FavoritesTVFull = { ...FavoritesTV, play: asksWho }
+
+/** Sua Conta, as her own Conta and not the Casa's profile, leads to the same page (#3087). */
+export const FavoritesPhoneAccount = {
+  ...phone,
+  render: () => (
+    <ScreenFrame television={false} tab="you">
+      <PersonalArea
+        viewer="ana"
+        friendsOnly={false}
+        account={ACCOUNT}
+        openUrl={press}
+        back={press}
+        openTitle={press}
+        accountChanged={press}
+      />
+    </ScreenFrame>
+  ),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByLabelText('Editar Favoritos'))
+    await canvas.findByLabelText('O Farol de Areia (2012), lugar 1')
+  },
+}
 
 function Friend({ television }: { television: boolean }) {
   return (

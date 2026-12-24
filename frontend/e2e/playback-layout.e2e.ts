@@ -38,7 +38,7 @@ test(
       .filter({ hasText: 'Procurando fonte' })
       .locator('../..')
     await snap(page, info, 'episode-opening', loading)
-    await expect(loading).toContainText('T1E2')
+    await expect(loading).toContainText('T1E2 · ')
     const estimate = loading.getByRole('progressbar')
     await expect(estimate).toBeVisible()
     expect((await estimate.boundingBox())!.width).toBeGreaterThan(100)

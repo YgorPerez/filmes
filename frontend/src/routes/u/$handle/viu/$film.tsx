@@ -1,11 +1,8 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { moderationSearch } from '#/content/person-action'
+import { moderationSearch } from '#/content/moderation-search'
+import { commentParam, isReactionAnswer } from '#/content/reaction-search'
 import { PROFILE_HEADERS } from '#/content/owner'
-import {
-  commentParam,
-  isReactionAnswer,
-  watchedPath,
-} from '#/content/person-action'
+import { watchedPath } from '#/content/person-action'
 import { readReactions } from '#/content/household-collection'
 import { readWatchedPage } from '#/content/film-page'
 import { CommentModeration } from '#/ui/profile'

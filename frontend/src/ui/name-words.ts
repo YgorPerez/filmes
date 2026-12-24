@@ -1,5 +1,4 @@
 import type { NameRole } from '@filmes/engine'
-import { starsLabel } from '@filmes/finder/stars'
 
 const ROLES = {
   director: 'Direção',
@@ -11,30 +10,13 @@ const ROLES = {
 
 export const NAME_PAGE = {
   roles: ROLES,
-  /** The one list of the name's films, each once with its roles (#1232). */
-  films: 'Filmes',
-  /** The order of the films. */
-  order: 'Ordem dos filmes',
-  newest: 'Mais novos',
-  byVotes: 'Mais votados',
+  /** The one grid of the name's titles, each once (#3179). */
+  titles: 'Títulos',
+  count: (n: number) => (n === 1 ? '1 título' : `${n} títulos`),
+  /** The roles over the grid, as filters. */
+  filters: 'Papéis',
   /** The new Sessão with the name in "Com" (#650, #930). */
   newSession: (name: string) => `Pedir filme com ${name}`,
-  /** The fold of the whole list under the shelves (#1368). */
-  all: (n: number) => (n === 1 ? 'O filme' : `Todos os ${n} filmes`),
-  seeAll: 'Ver todos',
-  seeAllLabel: (role: string) => `Ver todos os filmes: ${role.toLowerCase()}`,
-  count: (n: number) => (n === 1 ? '1 filme' : `${n} filmes`),
-  billing: (place: number) => `${place}º no elenco`,
-  /** A film's roles in a sentence: "Direção, roteiro e 3º no elenco". */
-  rolesLine: (parts: readonly string[]) => {
-    const line =
-      parts.length < 2
-        ? (parts[0] ?? '')
-        : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
-    return line.charAt(0).toUpperCase() + line.slice(1)
-  },
-  rated: (value: number) => `sua nota: ${starsLabel(value)}`,
-  seen: 'você já viu',
   you: 'Você e este nome',
   /** Her elo weight on a role of the name, said only when it changes the
    * name's films for her: she rated a film of the name in that role
