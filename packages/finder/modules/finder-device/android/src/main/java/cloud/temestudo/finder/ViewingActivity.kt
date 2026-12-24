@@ -2505,7 +2505,7 @@ open class ViewingActivity : Activity() {
     /** The next Episode's sources, looked for while this one ends (#2803). */
     private val warmup by lazy {
         torrentEngine?.let { engine ->
-            SourceWarmup(engine, store, torrentWorker, { playbackContext() }) { body ->
+            SourceWarmup(engine, store, torrentWorker, { playbackContext() }, { onWifi() }) { body ->
                 token?.let { requests.resolve(it, body) }
             }
         }
