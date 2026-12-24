@@ -9,6 +9,7 @@ import {
   RESOLVER_TIMEOUT_MS,
   resolverRecovery,
   switchedNote,
+  triesLeft,
   tryNextSource,
   type RecoveryAction,
 } from './playback-recovery'
@@ -910,16 +911,20 @@ function useSource(
     props.profile.maxResolution,
   )
   const engine = useLocalEngine(props)
-  /** Sources of this play that did not open in the browser (#2092). */
+  /** Sources of this play that did not open, in the browser or skipped by
+   * the server (#2092, #2180). */
   const tried = useRef(0)
   /** A source found while where she stopped could not be read (#2092). */
   const held = useRef<{ chosen: Source; quality: number }>(undefined)
   function show(chosen: Source, quality: number, fromStart = false) {
     remember()
     setMaxResolution(quality)
-    // The play says what it switched on its own (#2052, #2092).
-    const skipped = tried.current + (chosen.skipped ?? 0)
-    const note = fromStart ? POSITION_FAILURE.fromStart : switchedNote(skipped)
+    // The sources the server skipped count with the browser's own (#2180),
+    // and the play says what it switched on its own (#2052, #2092).
+    tried.current += chosen.skipped ?? 0
+    const note = fromStart
+      ? POSITION_FAILURE.fromStart
+      : switchedNote(tried.current)
     setSource({ ...chosen, note })
   }
   /** Where she stopped, then the source; a failed read keeps the source
@@ -960,7 +965,12 @@ function useSource(
     let chosen: Source
     try {
       chosen = {
-        ...(await engine.resolve(from, quality)),
+        ...(await engine.resolve(
+          from,
+          quality,
+          // The sources that did not open spend the server's tries too (#2180).
+          mediaFailed ? triesLeft(tried.current) : undefined,
+        )),
         ...(next?.retried && { retried: true }),
         // The player says the last one did not open (#2052), or that the
         // one she chose took over (#2097).
@@ -1062,7 +1072,12 @@ function useLocalEngine(props: FilmPlayerProps) {
     maxResolution,
     successor: props.episode ? true : undefined,
   })
-  async function resolve(from: number, quality: number): Promise<Source> {
+  /** `tries`: what is left of the play's automatic sources (#2180), when it switches on its own. */
+  async function resolve(
+    from: number,
+    quality: number,
+    tries?: number,
+  ): Promise<Source> {
     const device = readMaxQuality(browserStorage())
     const cap = Math.min(device, quality || device)
     const local = torrentOnly.current ? await engine.find() : null
@@ -1073,6 +1088,7 @@ function useLocalEngine(props: FilmPlayerProps) {
         from,
         browser: true,
         remux: remux || undefined,
+        tries,
       })
       return remuxed((await response.json()) as Source & { remux?: boolean })
     } catch (error) {

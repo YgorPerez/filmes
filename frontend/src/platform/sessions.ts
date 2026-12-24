@@ -2123,15 +2123,17 @@ const NO_SHELF: HomeShelf = {
   stale: async () => [],
 }
 
-/** The Claude app holds a connection (an OAuth grant) for the email. */
-function hasConnector(
+/** The Claude app holds a connection (an OAuth grant with the `mcp` scope) for the email: a phone's Entrada
+ * pessoal (`finder`) is not one (#2112). */
+export function hasConnector(
   db: Pick<DatabaseSync, 'prepare'>,
   email: string,
 ): boolean {
   return (
     db
       .prepare(
-        'SELECT 1 FROM oauth_grants WHERE lower(email) = lower(?) LIMIT 1',
+        `SELECT 1 FROM oauth_grants WHERE lower(email) = lower(?)
+          AND ' ' || scope || ' ' LIKE '% mcp %' LIMIT 1`,
       )
       .get(email) !== undefined
   )

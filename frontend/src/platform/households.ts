@@ -1991,6 +1991,7 @@ function sourceOptions(body: Record<string, unknown>) {
     browser: body.browser === true,
     remux: body.remux === true,
     torrents: body.torrents === true,
+    tries: body.tries,
   }
 }
 /** A Casa without Real-Debrid. A device with its own torrent engine (it says

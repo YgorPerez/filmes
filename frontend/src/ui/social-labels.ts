@@ -180,10 +180,8 @@ export const FEED = {
   on: (date: string) => `em ${date}`,
   forgot: 'não lembra quando',
   watchedMany: FEED_ITEM.watchedMany,
-  /** Where an import day came from, after its day. */
-  via: (source: string) => `pelo ${source}`,
-  sources: FEED_ITEM.sources,
-  otherSource: FEED_ITEM.otherSource,
+  /** Where an import day came from, by its source kind, after its day. */
+  via: FEED_ITEM.via,
   /** The title of an import day: its first films. */
   importTitle: (titles: readonly string[]) =>
     titles.length <= 2

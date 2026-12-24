@@ -36,7 +36,6 @@ export function HistoryDayScreen({
   /** What the last Moderação form said. */
   notice?: ReactNode
 }) {
-  const source = FEED.sources[day.source.kind] ?? FEED.otherSource
   const when =
     day.day === null
       ? PROFILE.importDay.entered(shortDate(day.recorded))
@@ -46,7 +45,7 @@ export function HistoryDayScreen({
       title={FEED.watchedMany(author.name, day.watches.length)}
       lead={
         <span className="tabular-nums">
-          {when} {FEED.via(source)}
+          {when} {FEED.via(day.source.kind)}
         </span>
       }
       back={{

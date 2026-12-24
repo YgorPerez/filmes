@@ -183,7 +183,19 @@ async function held(key: string, signal: AbortSignal) {
 }
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   resolution?: unknown
+  /** What is left of the play's AUTOMATIC_SOURCES after the device's own failures (#2180): the server tries no more.
+   * Anything but 1 to AUTOMATIC_SOURCES is the whole budget. */
+  tries?: unknown
 }
+
+/** How many candidates one request may try: what the device says is left, else AUTOMATIC_SOURCES. */
+const budgetOf = (tries: unknown) =>
+  typeof tries === 'number' &&
+  Number.isInteger(tries) &&
+  tries >= 1 &&
+  tries <= AUTOMATIC_SOURCES
+    ? tries
+    : AUTOMATIC_SOURCES
 const numbered = (streams: Stream[]) =>
   streams.map((s, i) => ({ ...s, next: i + 1 }))
 /** The torrents of a Casa without Real-Debrid, best first, for a device that
@@ -257,7 +269,7 @@ export async function resolveAddon(
     const denied = await authorize()
     if (denied) return denied
     const { selected, url, skipped } = await firstOpening(
-      compatible.slice(0, AUTOMATIC_SOURCES),
+      compatible.slice(0, budgetOf(options.tries)),
       key,
       signal,
     )

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {
   barLabel,
   calendarLines,
+  progressGroups,
+  progressRow,
   rankDetails,
   ratingsLead,
   showsLine,
@@ -38,8 +40,32 @@ const stats: PersonalStats = {
     bars: [{ key: '2025-03', viewings: 4 }],
   },
   decades: [{ decade: 1990, films: 3, mean: null }],
-  rankings: { genres: [], countries: [], directors: [], cast: [] },
+  rankings: {
+    genres: [],
+    countries: [],
+    languages: [],
+    directors: [],
+    cast: [],
+    themes: [],
+    moods: [],
+  },
   shows: { shows: 1, episodes: 8, minutes: 400, finished: 1 },
+  progress: {
+    lists: {
+      rows: [{ label: 'Criterion Collection', seen: 3, total: 10, note: null }],
+      more: 0,
+    },
+    awards: { rows: [], more: 0 },
+    series: {
+      rows: [
+        { label: 'Trilogia X', seen: 3, total: 3, note: 'completa' },
+        { label: 'Saga Y', seen: 2, total: 3, note: 'falta Z (1999)' },
+      ],
+      more: 4,
+    },
+    filmLists: { rows: [], more: 0 },
+    watchlist: { current: 5, listed: 8, seen: 1 },
+  },
 }
 
 await test('the stats say her films, hours, directors and countries as the site does (#2113)', () => {
@@ -117,4 +143,39 @@ await test("the client asks for a year's stats, or all time, and refuses a broke
     ['conta', { op: 'ler', path: 'estatisticas' }],
     ['conta', { op: 'ler', path: 'estatisticas' }],
   ])
+})
+
+await test("Progresso: each group with a film seen, the site's words, and the watchlist (#2180)", () => {
+  assert.equal(
+    progressRow({ label: 'Saga Y', seen: 2, total: 3, note: 'falta Z (1999)' }),
+    'Saga Y · 2 de 3 · falta Z (1999)',
+  )
+  assert.equal(
+    progressRow({ label: 'Lista', seen: 1200, total: 2000, note: null }),
+    'Lista · 1.200 de 2.000',
+  )
+  assert.deepEqual(progressGroups(stats), [
+    { title: 'Listas', lines: ['Criterion Collection · 3 de 10'] },
+    {
+      title: 'Séries de filmes',
+      lines: [
+        'Trilogia X · 3 de 3 · completa',
+        'Saga Y · 2 de 3 · falta Z (1999)',
+        'E mais 4 no site.',
+      ],
+    },
+    {
+      title: 'Watchlist',
+      lines: [
+        '5 filmes na lista agora. Dos 8 filmes que já estiveram nela, 1 foi visto em 2025.',
+      ],
+    },
+  ])
+  assert.deepEqual(
+    progressGroups({
+      year: null,
+      progress: { ...stats.progress, watchlist: null },
+    }).map((group) => group.title),
+    ['Listas', 'Séries de filmes'],
+  )
 })

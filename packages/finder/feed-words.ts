@@ -25,9 +25,12 @@ export const FEED_ITEM = {
   list: (name: string, created: boolean) =>
     `${name} ${created ? 'criou' : 'mudou'} uma Lista`,
   sources: SOURCES,
-  otherSource: 'import',
-  /** Where an import day came from, after its day: "pelo Letterboxd". */
-  via: (kind: string) => `pelo ${SOURCES[kind] ?? 'import'}`,
+  /** Where an import day came from, by its source kind, after its day: "pelo Letterboxd", or "por importação" for
+   * a source without a name here. */
+  via: (kind: string) => {
+    const name = SOURCES[kind]
+    return name ? `pelo ${name}` : 'por importação'
+  },
   /** Who watched a Sessão's film with her (#1746): "com você, Caio e mais 2 pessoas"; `null` for nobody. */
   with: (names: readonly string[], you: boolean, others: number) => {
     const all = [

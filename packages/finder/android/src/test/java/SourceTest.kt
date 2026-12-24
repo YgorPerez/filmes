@@ -276,6 +276,32 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun theFirstSourceSaysSoWhenTheServerSkippedOneThatDidNotOpen() {
+        // #2097, #2180: as on the web, a source the server passed over is a switch made on its own.
+        phone.answer(source(2).put("skipped", 1))
+        ready()
+        assertEquals("A fonte anterior não abriu. Tocando: Fonte 2", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun sourcesTheServerSkippedSpendTheSameBudget() {
+        // #2180: the server passed over a source that did not open, so the device has two left.
+        val all = org.json.JSONArray(listOf(1, 2, 3, 4))
+        phone.answer(source(2).put("skipped", 1).put("manualFallback", true).put("sources", all))
+        error()
+        assertEquals(2, phone.resolutions)
+        assertEquals(1, phone.request.getInt("tries"))
+        phone.answer(source(3).put("manualFallback", true).put("sources", all))
+        error()
+        // One skipped on the server and two on the device: she chooses.
+        assertEquals(2, phone.resolutions)
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any {
+            it.text == "Tentamos ${PlaybackRecovery.AUTOMATIC_SOURCES} fontes deste filme e nenhuma abriu."
+        })
+        controller.destroy()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun revocationStopsPlaybackAndInvalidatesPendingSourcesAndPhoneRollback() {
         start()
         phone.store.revokeIfRejected("fixture", 403)

@@ -44,6 +44,7 @@ import {
   OAuthServer,
 } from './owners'
 import { connections, disconnect } from './connections'
+import { hasConnector } from './sessions'
 import {
   openAuthDatabase,
   tokenHash,
@@ -2130,7 +2131,7 @@ describe('oauth-server', () => {
     const html = await page!.text()
     expect(html).toContain('Finder no celular')
     expect(html).toContain(
-      'ver o seu Perfil, o seu Histórico, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.',
+      'ver o seu Perfil, Histórico, Listas, Amigos, Resenhas, Estatísticas e Sessões; agir por você (seguir, curtir, comentar, mexer nas suas Listas, votar e pedir filme nas Sessões); e abrir o site já com a sua Conta.',
     )
     expect(html).not.toContain('Sessões e o gosto das Pessoas')
     await deviceLogin(server, device.user_code!)
@@ -2166,6 +2167,31 @@ describe('oauth-server', () => {
         }),
       ),
     ).toBe('invalid_scope')
+  })
+
+  it('a ChatGPT pilot client never gets the finder scope, by redirect or device code (ADR 0007)', async () => {
+    const server = new Server()
+    const registered = await server.register({
+      redirect_uris: [CHATGPT],
+      grant_types: ['authorization_code', DEVICE, 'refresh_token'],
+    })
+    const clientId = (await json(registered)).client_id!
+    const refused = location(
+      await server.authorize(clientId, {
+        redirect_uri: CHATGPT,
+        scope: 'finder',
+      }),
+    )
+    expect(refused.searchParams.get('error')).toBe('invalid_scope')
+    const device = await server.post('/oauth/device_authorization', {
+      client_id: clientId,
+      scope: 'finder',
+    })
+    expect(await error(device)).toBe('invalid_scope')
+    const mcp = location(
+      await server.authorize(clientId, { redirect_uri: CHATGPT, scope: 'mcp' }),
+    )
+    expect(mcp.searchParams.get('error')).toBeNull()
   })
 
   it('Entrada pessoal: one network gets ten device codes, then a minute of waiting', async () => {
@@ -2291,6 +2317,23 @@ describe('oauth-server', () => {
       expect(connections(server.oauth, BRUNO).map((c) => c.kind)).toEqual([
         'connector',
       ])
+    })
+
+    it('a grant whose refresh token expired is no longer listed', async () => {
+      const server = new Server()
+      await brunoPhone(server)
+      expect(connections(server.oauth, BRUNO)).toHaveLength(1)
+      server.clock += 91 * 24 * 60 * 60_000
+      expect(connections(server.oauth, BRUNO)).toEqual([])
+    })
+
+    it("only an mcp grant completes the guide's Claude connector step", async () => {
+      const server = new Server()
+      await brunoPhone(server)
+      const connected = () => server.sql((db) => hasConnector(db, BRUNO.email))
+      expect(connected()).toBe(false)
+      await server.tokens()
+      expect(connected()).toBe(true)
     })
 
     it('refuses without a login, from another site, without an id and on a grant not hers', async () => {

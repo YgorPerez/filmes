@@ -47,6 +47,7 @@ async function signedIn(
     phone: ['finder', 'offline_access'],
     mcp: ['mcp', 'offline_access'],
     orphan: ['finder'],
+    pilot: ['finder'],
   }
   const verify = async (token: string) => {
     const scopes = tokens[token]
@@ -55,7 +56,10 @@ async function signedIn(
       token,
       clientId: 'client',
       scopes,
-      extra: token === 'orphan' ? {} : { account, owner: tvOwner },
+      extra:
+        token === 'orphan'
+          ? {}
+          : { account, owner: tvOwner, chatgpt: token === 'pilot' },
     }
   }
   const cursorKey = randomBytes(32)
@@ -85,6 +89,11 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
   const mcp = await ask('perfil', bearer('mcp'))
   expect(mcp.status).toBe(403)
   expect(await mcp.json()).toEqual({ error: 'insufficient_scope' })
+  // A ChatGPT pilot client gets the Sessions tools only (ADR 0007), even
+  // with a finder token.
+  const pilot = await ask('perfil', bearer('pilot'))
+  expect(pilot.status).toBe(403)
+  expect(await pilot.json()).toEqual({ error: 'insufficient_scope' })
   expect(
     (await ask('perfil', { ...bearer('phone'), method: 'POST' })).status,
   ).toBe(405)
@@ -163,6 +172,24 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
   )
   expect(all.calendar.bars.reduce((sum, bar) => sum + bar.viewings, 0)).toBe(
     mine.output.calendar.months.reduce((sum, m) => sum + m.viewings, 0),
+  )
+  // Idiomas, Temas, Climas and the Progresso, as the site has them (#2180).
+  expect(all.rankings.languages.map((item) => item.label)).toEqual(
+    mine.output.languages.mostWatched.slice(0, 5).map((item) => item.label),
+  )
+  expect(all.rankings.themes.map((item) => item.label)).toEqual(
+    mine.output.themes.tags.mostWatched.slice(0, 5).map((item) => item.label),
+  )
+  expect(all.rankings.moods).toHaveLength(
+    Math.min(5, mine.output.themes.moods.mostWatched.length),
+  )
+  const { progress } = mine.output
+  const seenLists = progress.lists.filter((list) => list.seen > 0)
+  expect(all.progress.lists.rows.length + all.progress.lists.more).toBe(
+    seenLists.length + (progress.topRated.seen > 0 ? 1 : 0),
+  )
+  expect(all.progress.watchlist?.listed ?? 0).toBe(
+    progress.watchlist?.listed ?? 0,
   )
 
   const year = all.years.at(-1) ?? 2026

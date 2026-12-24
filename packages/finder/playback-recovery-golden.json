@@ -33,6 +33,28 @@
       "note": "Trocamos de fonte: 3 fontes não abriram"
     }
   ],
+  "budget": [
+    {
+      "tried": 0,
+      "left": 3
+    },
+    {
+      "tried": 1,
+      "left": 2
+    },
+    {
+      "tried": 2,
+      "left": 1
+    },
+    {
+      "tried": 3,
+      "left": 0
+    },
+    {
+      "tried": 4,
+      "left": 0
+    }
+  ],
   "http": [
     {
       "status": 400,
