@@ -27,6 +27,7 @@ import { createHash } from 'node:crypto'
 import type { BetRecord } from '../sessions/votes.ts'
 import { NEUTRAL_UTILITY, type Round } from './preferences.ts'
 import { RECENT_SWAPS_TABLE, TASTE_NEIGHBORS_TABLE } from './signals/index.ts'
+import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { resolvePanel } from './programs.ts'
 import { resolvePerson } from '../people/people.ts'
 import { readRatingScale } from '../people/facts.ts'
@@ -60,6 +61,8 @@ const FilmRow = Schema.Struct({
   data_imdb: Schema.NullOr(Schema.String),
   data_votos_imdb: Schema.NullOr(Schema.String),
   kind: Schema.Literals(['film', 'show']),
+  /** `animeSql`: 0 or 1. */
+  anime: Schema.Int,
 })
 
 /** What a Título [title] is: a film or a Série de TV [show]. */
@@ -84,6 +87,8 @@ export interface Candidate {
   readonly imdbDate: string | null
   readonly imdbVotesDate: string | null
   readonly kind: TitleKind
+  /** Only on an anime (#3188). */
+  readonly anime?: true
 }
 
 const decodeFilms = Schema.decodeUnknownEffect(Schema.Array(FilmRow))
@@ -113,7 +118,7 @@ const readCandidates = (
     const rows = yield* Effect.orDie(
       decodeFilms(
         yield* db.all(
-          `SELECT * FROM filmes WHERE kind = ? AND votos >= ?
+          `SELECT *, ${animeSql('filmes')} FROM filmes WHERE kind = ? AND votos >= ?
            AND (nota_imdb IS NULL OR nota_imdb >= ?) ORDER BY id`,
           kind,
           weights.catalog.min_votes,
@@ -194,6 +199,7 @@ const toCandidate = (row: typeof FilmRow.Type): Candidate => {
     imdbDate: row.data_imdb,
     imdbVotesDate: row.data_votos_imdb,
     kind: row.kind,
+    ...animeOf(row),
   }
 }
 
@@ -202,7 +208,7 @@ export const catalogFilms = (db: Connection, ids: readonly string[]) =>
     const rows = yield* Effect.orDie(
       decodeFilms(
         yield* db.all(
-          'SELECT * FROM filmes WHERE id IN (SELECT value FROM json_each(?))',
+          `SELECT *, ${animeSql('filmes')} FROM filmes WHERE id IN (SELECT value FROM json_each(?))`,
           JSON.stringify(ids),
         ),
       ),
@@ -222,7 +228,10 @@ export const catalogFilm = (
   id: string,
 ): Effect.Effect<Candidate | undefined, SqliteError> =>
   Effect.gen(function* () {
-    const row = yield* db.get('SELECT * FROM filmes WHERE id = ?', id)
+    const row = yield* db.get(
+      `SELECT *, ${animeSql('filmes')} FROM filmes WHERE id = ?`,
+      id,
+    )
     if (row === undefined) return undefined
     const [film] = yield* withEpisodeRuntimes(db, [
       yield* Effect.orDie(decodeFilm(row)),
@@ -242,7 +251,7 @@ export const sampleRatedTitles = (
       const rows = yield* Effect.orDie(
         decodeFilms(
           yield* db.all(
-            `SELECT * FROM filmes
+            `SELECT *, ${animeSql('filmes')} FROM filmes
              WHERE id IN (SELECT DISTINCT filme_id FROM notas_gosto_movielens)
              ORDER BY id`,
           ),

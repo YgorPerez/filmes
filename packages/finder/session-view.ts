@@ -1,3 +1,4 @@
+import { titleWord } from '@filmes/engine/title-word'
 import type { TitleAbout } from './title-page.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import type { TitleCard } from './title-card.ts'
@@ -37,6 +38,7 @@ type GroupFacts = {
   readonly id: string
   readonly chips: readonly string[]
   readonly show?: string
+  readonly anime?: boolean
   readonly imdbRatingText: string | null
   readonly votesText: string
   readonly awards?: readonly string[]
@@ -66,7 +68,10 @@ export function groupReasons(
     film.outsideRequest
       ? 'Fora do pedido: ' + film.outsideRequest
       : 'Passou pelas restrições da Sessão.',
-    [...film.chips, film.show].filter(Boolean).join(' · '),
+    // A Série's own line says what it is, an anime's too.
+    [film.anime && !film.show && titleWord(film), ...film.chips, film.show]
+      .filter(Boolean)
+      .join(' · '),
     ...(rating
       ? ['Nota ' + rating + ' no IMDb · ' + film.votesText + ' votos']
       : []),

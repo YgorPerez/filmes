@@ -17,6 +17,7 @@ import {
 } from '@filmes/finder/explore-chrome'
 import { useRouter } from '@tanstack/react-router'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { stateWord, type TriState } from '@filmes/finder/filter-cycle'
 import { posterChoices } from '@filmes/finder/poster-size'
 import type { GallerySearch } from '@filmes/finder/filter-query'
 import { GALLERY_PATH, galleryHref } from '#/content/gallery-search'
@@ -82,7 +83,7 @@ const FADE = 12
 const PICKED = '[aria-current], [data-on]'
 
 /** Keeps the chip she picked whole in the row (#2970): on coming in, the
- * Destaque or the kind that is on; then each one that turns on, whether she
+ * Destaque or the kind that is on or excluded; then each one that turns on, whether she
  * taps it half out of sight or its words grow. Her own scroll stays. */
 function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
   const router = useRouter({ warn: false })
@@ -98,7 +99,7 @@ function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
     before.current = new Set(on.map((chip) => chip.textContent))
     const picked = was
       ? on.find((chip) => !was.has(chip.textContent))
-      : on.findLast((chip) => chip.getAttribute('aria-current') === 'page')
+      : on.findLast((chip) => chip.matches('[aria-current="page"], a[data-on]'))
     if (!picked) return
     latest.current = picked
     bringWhole(row, picked)
@@ -174,23 +175,29 @@ function ChipRow({ lead, children }: { lead: ReactNode; children: ReactNode }) {
  * chips flow in the row's own lines. */
 const GROUP = 'flex gap-2 min-[560px]:contents'
 
-/** A chip that leads somewhere: on, on the velvet's tint with a check. */
+/** A chip that leads somewhere: on, on the velvet's tint with a check. One
+ * of the cycle has a `state`, which it says after its name; excluded, it is
+ * the taken seat, struck through (`TriChip`). */
 export function ChipLink({
   href,
   on,
+  state,
   go,
   children,
 }: {
   href: string
   on: boolean
+  state?: TriState | undefined
   /** Goes there in place; none, the link's own navigation. */
   go?: () => void
   children: ReactNode
 }) {
+  const excluded = state === 'exclude'
   return (
     <AppLink
       href={href}
       aria-current={on ? 'page' : undefined}
+      data-on={excluded || undefined}
       onClick={
         go &&
         ((event) => {
@@ -202,18 +209,24 @@ export function ChipLink({
       className={buttonClass({
         size: 'seat',
         selected: on,
+        excluded,
         className: 'shrink-0',
       })}
     >
       {on && <Icon name="check" size={16} />}
-      {children}
+      {excluded && <Icon name="exclude" size={16} />}
+      <span className={cx(excluded && 'line-through decoration-2')}>
+        {children}
+      </span>
+      {state && <span className="sr-only">{stateWord(state)}</span>}
     </AppLink>
   )
 }
 
-/** Todos, Filmes, Séries and Anime (#531, #2713) as chips: each the same
- * filters of its kind; `none`, where the list on is no kind's (a Destaque
- * of its own), each leads to the Galeria of that kind. */
+/** Filmes, Séries and Anime (#3172) as chips: a tap includes the kind, the
+ * next excludes it, the third takes it off, and they combine; `none`, where
+ * the list on is no kind's (a Destaque of its own), each leads to the
+ * Galeria of that kind. */
 export function KindChips({
   search = {},
   none = false,
@@ -227,11 +240,12 @@ export function KindChips({
 }) {
   return (
     <nav aria-label={EXPLORE_WORDS.kinds} className={GROUP}>
-      {kindChoices(search).map((choice) => (
+      {kindChoices(search, none ? {} : undefined).map((choice) => (
         <ChipLink
           key={choice.key}
           href={hrefOf(choice.next)}
-          on={!none && choice.on}
+          on={choice.on}
+          state={choice.state}
           go={go && (() => go(choice.next))}
         >
           {choice.label}

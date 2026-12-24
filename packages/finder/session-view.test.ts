@@ -204,6 +204,18 @@ void test('Por que para nós includes only catalog facts and the shared exceptio
     request: { parts: ['leve', 'nota 7'], floor: 'nota 7', speech: 'privado' },
     tonight: { allYes: ['tt1'] },
   }
+  // An anime film says so; a Série's own line already does (#3188).
+  assert.ok(
+    groupReasons({ ...film, anime: true }, session).includes(
+      'Anime · 2020 · 1h45 · Drama',
+    ),
+  )
+  const show = 'anime · 2 temporadas · episódios de ~24 min'
+  assert.ok(
+    groupReasons({ ...film, anime: true, show }, session).includes(
+      `2020 · 1h45 · Drama · ${show}`,
+    ),
+  )
   assert.deepEqual(groupReasons(film, session), [
     'Todos toparam este filme.',
     'Pedido do grupo · leve',

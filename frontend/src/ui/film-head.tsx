@@ -1,3 +1,4 @@
+import { titleWord } from '@filmes/engine/title-word'
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { FILM_PAGE } from './film-declared'
@@ -13,6 +14,15 @@ import { PlayIcon } from './ds/icons'
 
 const factsOf = (page: FilmPage) =>
   [
+    // What the title is, for an anime (#3188), and a series' seasons.
+    ...(page.anime
+      ? [
+          titleWord(page),
+          ...(page.seasons.length
+            ? [FILM_PAGE.seasons(page.seasons.length)]
+            : []),
+        ]
+      : []),
     ...(page.year
       ? [
           page.kind === 'show'

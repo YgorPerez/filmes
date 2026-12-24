@@ -1,3 +1,9 @@
+import {
+  animeOf,
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from './title-kind.ts'
 import type { PlaybackProfile } from '../people/audio-profile.ts'
 import { Effect } from 'effect'
 import {
@@ -120,7 +126,7 @@ export interface PublicFilmCard extends TitleSpan {
 /** Lightweight tile metadata for poster grids (`/explorar`, `/amigos`) and
  * the title card's view model (#2151): the display title, the w342 poster
  * and the Catálogo's facts a card shows, skipping `filmDetails`. */
-export interface FilmTileMeta {
+export interface FilmTileMeta extends TitleKindMark {
   readonly runtimeMinutes: number | null
   readonly seasonCount: number | null
   readonly id: string
@@ -129,7 +135,6 @@ export interface FilmTileMeta {
   /** The TMDB poster at w342, or null. */
   readonly poster: string | null
   readonly year: number | null
-  readonly kind: 'film' | 'show'
   /** The IMDb rating, 0 to 10, or null. */
   readonly imdbRating: number | null
 }
@@ -144,8 +149,7 @@ const tileNames = (rows: readonly Row[]) =>
         brTitle: textOrNull(row, 'titulo_br'),
         originalTitle: textOrNull(row, 'titulo_original') ?? '',
         year: numOrNull(row, 'ano'),
-        kind:
-          text(row, 'kind') === 'show' ? ('show' as const) : ('film' as const),
+        kind: titleKindOf(row),
         imdbRating: numOrNull(row, 'nota_imdb'),
       },
     ]),
@@ -167,7 +171,7 @@ export const filmTileMeta = (
     const sqlite = yield* Sqlite
     const rows = yield* sqlite.read((db) =>
       db.all(
-        `SELECT f.id, f.ano, f.kind, f.nota_imdb, f.duracao_min,
+        `SELECT f.id, f.ano, ${titleKindSql('f')}, f.nota_imdb, f.duracao_min,
                 CASE WHEN f.kind = 'show' THEN
                   (SELECT nullif(count(DISTINCT temporada), 0) FROM episodios
                    WHERE serie_id = f.id AND temporada > 0)
@@ -192,9 +196,10 @@ export const filmTileMeta = (
         title,
         poster: card?.poster?.replace('/w185/', '/w342/') ?? null,
         year: names.year,
-        runtimeMinutes: names.kind === 'film' ? names.runtimeMinutes : null,
+        runtimeMinutes:
+          names.kind.kind === 'film' ? names.runtimeMinutes : null,
         seasonCount: names.seasonCount,
-        kind: names.kind,
+        ...names.kind,
         imdbRating: names.imdbRating,
       })
     }
@@ -236,7 +241,7 @@ export const filmCards = (
                 : imdbRatingLabel(header.imdbRating),
             votesText: votesText(header.imdbVotes),
             synopsis: header.synopsis,
-            ...(yield* titleSpan(db, id, row.kind)),
+            ...(yield* titleSpan(db, id, row)),
           })
         }
         return cards
@@ -312,7 +317,7 @@ export interface FilmCard extends TitleSpan {
 const catalogCard = (db: Connection, film: string) =>
   Effect.gen(function* () {
     const row = yield* db.get(
-      'SELECT id, titulo, titulo_original, titulo_br, ano, duracao_min, votos, kind FROM filmes WHERE id = ?',
+      `SELECT id, titulo, titulo_original, titulo_br, ano, duracao_min, votos, ${titleKindSql('filmes')} FROM filmes WHERE id = ?`,
       film,
     )
     if (row === undefined) return undefined
@@ -329,11 +334,7 @@ const catalogCard = (db: Connection, film: string) =>
       year: numOrNull(row, 'ano'),
       runtime: numOrNull(row, 'duracao_min'),
       directors: directors.map((d) => text(d, 'rotulo')),
-      ...(yield* titleSpan(
-        db,
-        film,
-        text(row, 'kind') === 'show' ? 'show' : 'film',
-      )),
+      ...(yield* titleSpan(db, film, titleKindOf(row))),
     }
   })
 
@@ -697,10 +698,9 @@ export interface FilmPageViewer {
   readonly progress: ShowPageProgress | null
 }
 
-export interface FilmPage {
+/** A film or a Série de TV (#529): the page serves both. */
+export interface FilmPage extends TitleKindMark {
   readonly id: string
-  /** A film or a Série de TV (#529): the page serves both. */
-  readonly kind: 'film' | 'show'
   /** The year a show ended; null for a film or a show still running. */
   readonly endYear: number | null
   /** A show's seasons with their episodes; empty for a film. */
@@ -1129,6 +1129,7 @@ const catalogPage = (
         return {
           id: film.id,
           ...(yield* titleKindPart(db, film)),
+          ...animeOf(film),
           title: header.title,
           originalTitle: header.originalTitle,
           ...numbersOf(film),

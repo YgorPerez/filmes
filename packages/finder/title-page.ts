@@ -179,6 +179,8 @@ export type TitlePage = {
   readonly progress?: import('./personal').ShowProgress
   readonly id: string
   readonly kind?: 'show'
+  /** Only on an anime (#3188). */
+  readonly anime?: boolean
   /** Its name and year, for a page a link opened with no card (#2755);
    * a page kept from before they came has neither. */
   readonly title?: string
