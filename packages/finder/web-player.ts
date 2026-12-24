@@ -2385,7 +2385,9 @@ function useSource(
       tried.current += 1 + (first.skipped ?? 0)
     }
     controller.current?.abort()
-    revision.current++
+    const work = new AbortController()
+    controller.current = work
+    const version = ++revision.current
     replaying.current = false
     began.current = since
     setReplacement(undefined)
@@ -2407,6 +2409,12 @@ function useSource(
       maxResolution,
     )
     first.converted?.leave()
+    // The wait for the late files of `first` ended with it.
+    void restOfList(found, maxResolution, version, {
+      ...besideRecovery(work.signal),
+      failedFiles: [...failedFiles.current],
+      expectedFile: found.fileId,
+    })
   }
   /** Playing from the kept link (#2889), and no frame showed yet. */
   const replaying = useRef(false)
