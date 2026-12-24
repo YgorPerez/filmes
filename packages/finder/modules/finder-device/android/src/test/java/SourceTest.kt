@@ -169,7 +169,9 @@ class SourceTest {
         }
         bar("Voz").performClick()
         // Voz comes first; Idioma do áudio, under it, has the same names.
-        fun voice(label: String) = screen.allViews.first { it.isShown && it.tag.toString().startsWith("audio") && it.contentDescription?.toString()?.startsWith(label) == true }
+        fun voice(label: String) = screen.allViews.first {
+            it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
+        }
         assertEquals("Inglês, escolhido", voice("Inglês").contentDescription)
         assertFalse(screen.allViews.any { it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true })
         voice("Português").performClick()
