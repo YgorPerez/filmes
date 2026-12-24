@@ -37,6 +37,11 @@ jobs:
           . packages/finder/modules/finder-device/android/engine/source.sh
           engine_source "$(mktemp -d)"
           cd "$dir/../torrent" && GOWORK=off go test -run 'TestReaderGetsItsBytes|TestResponsiveReader' .
+      - name: A film gets its bytes whatever the other torrents do (#3245)
+        run: |
+          . packages/finder/modules/finder-device/android/engine/source.sh
+          engine_source "$(mktemp -d)"
+          cd "$dir" && GOWORK=off go test -run 'TestAFilm|TestACheckedTorrent|TestAFewBytes' ./internal/engine ./internal/api
       - name: Build
         run: FILMES_MOTOR_VERSION=$(v=${GITHUB_REF_NAME#motor-v}; [[ $GITHUB_REF == refs/tags/motor-v* ]] && echo "$v" || echo 0.0.1) packages/pc-service/build.sh dist linux/amd64 linux/arm64
       - name: Install, answer the site's origin only, uninstall

@@ -2121,6 +2121,8 @@ function Media({
     ? {
         ...media,
         preload: 'auto' as const,
+        onLoadedMetadata: (event: { currentTarget: HTMLVideoElement }) =>
+          player.placed(event.currentTarget),
         onCanPlay: (event: { currentTarget: HTMLVideoElement }) =>
           preview.check(event.currentTarget),
         onError: () => preview.check(),

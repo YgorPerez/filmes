@@ -5251,6 +5251,11 @@ export function usePlayer(
       : undefined,
     video: () => current.current,
     finished,
+    /** A replacement opened, still hidden: it gets ready at the place the film
+     * goes on from, the only one a conversion sends (#3245). */
+    placed(video: HTMLVideoElement) {
+      video.currentTime = position.current
+    },
     /** The file opened. `sought` is where the element says it is by then: a
      * seek she made while it opened, as when another track gives the element
      * a new stream (#3223). */

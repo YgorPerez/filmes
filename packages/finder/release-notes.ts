@@ -34,6 +34,7 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'No aplicativo do celular, entrar com a sua Conta abre o Google e volta sozinho.',
       'Na TV, o menu e o destaque acompanham o controle, e Voltar devolve ao mesmo título.',
       'O filme começa na primeira fonte boa no seu idioma, sem esperar as outras. As que chegam depois entram na lista.',
+      'No aplicativo, um torrent parado não segura mais os outros: o filme começa antes e trava menos.',
       'No aplicativo, com Wi-Fi ou cabo, a imagem pode melhorar sozinha no começo do filme.',
       'Nos dados móveis, o aplicativo não baixa nada do vídeo antes de você tocar em Assistir.',
       'Nos Filtros, Tags mostra todas as tags em grupos, e País e idioma lista tudo por letra, sem repetir variantes.',

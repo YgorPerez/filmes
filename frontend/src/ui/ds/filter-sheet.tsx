@@ -5,22 +5,18 @@ import { searchNotice, useTypedSearch } from '@filmes/finder/typed-search'
 import { useState } from 'react'
 import { Button } from './button'
 import { TextField } from './field'
-import { cx } from './cx'
 import {
   FILTER_SHEET,
   activeCount,
   clearGroup,
   tapValue,
-  setState,
   stateOf,
   type FilterState,
   type TriState,
-  activeFilters,
 } from './filter-state'
 import { Notice } from './notice'
 import { TriChip } from './chip'
 import { SearchingChips } from './searching'
-import { Icon } from './icons'
 
 // A group of filters as three-state chips (#986, map #985), in Nova Sessão's Ajustar: several values at once, each
 // included or excluded, with "Limpar" beside a group that has something on. A long group shows its first values and
@@ -308,90 +304,5 @@ export function FilterGroupSection(props: GroupProps) {
         <AllButton group={group} open={all} onToggle={() => setAll(!all)} />
       )}
     </section>
-  )
-}
-
-// The band of what is on (#986), in the row over the results (#2715): each value that is on, in its state, so the
-// filters stay in view while the results scroll. A tap on a value takes it out. The screen's filters that are no
-// list's value (a minimum, a mark) come after them as `others`, each a chip that takes it out too (#1102).
-
-export type OtherChip = {
-  readonly key: string
-  readonly label: string
-  /** One she takes out (the Top 250, #3173), drawn as a list's. */
-  readonly state?: 'exclude' | 'single'
-}
-
-/** What a chip of the band says as it takes the filter out. */
-const removeWords = (label: string, excluded: boolean) =>
-  `Tirar ${excluded ? `sem ${label}` : label}`
-
-/** A filter on, as a chip that takes it out. */
-function BandChip({
-  label,
-  excluded,
-  onRemove,
-}: {
-  label: string
-  excluded: boolean
-  onRemove: () => void
-}) {
-  return (
-    <Button
-      type="button"
-      onClick={onRemove}
-      aria-label={removeWords(label, excluded)}
-      size="seat"
-      selected={!excluded}
-      excluded={excluded}
-      className="shrink-0"
-    >
-      <span
-        className={cx(
-          'text-control-s',
-          excluded && 'line-through decoration-2',
-        )}
-      >
-        {label}
-      </span>
-      <Icon name="close" size={16} className="-ml-0.5" />
-    </Button>
-  )
-}
-
-export function FilterBand({
-  filters,
-  labelOf,
-  onChange,
-  others = [],
-  onRemoveOther,
-}: {
-  filters: FilterState
-  /** The value's name, as the sheet shows it. */
-  labelOf: (group: string, value: string) => string
-  onChange: (filters: FilterState) => void
-  /** The other filters on, after the list's values. */
-  others?: ReadonlyArray<OtherChip>
-  onRemoveOther?: (key: string) => void
-}) {
-  return (
-    <div className="contents font-ui">
-      {activeFilters(filters).map(({ group, value, state }) => (
-        <BandChip
-          key={`${group}:${value}`}
-          label={labelOf(group, value)}
-          excluded={state === 'exclude'}
-          onRemove={() => onChange(setState(filters, group, value, 'none'))}
-        />
-      ))}
-      {others.map(({ key, label, state }) => (
-        <BandChip
-          key={key}
-          label={label}
-          excluded={state === 'exclude'}
-          onRemove={() => onRemoveOther?.(key)}
-        />
-      ))}
-    </div>
   )
 }
