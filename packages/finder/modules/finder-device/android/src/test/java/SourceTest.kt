@@ -922,7 +922,7 @@ class SourceTest {
                 "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}""")
             phone.answer(JSONObject("""{"error":"no_source"}"""))
             val loading = screen.allViews.filterIsInstance<PlayerLoading>().single()
-            assertTrue(loading.allViews.filterIsInstance<TextView>().any { it.isShown && it.text == "Vila Serena · T2E1" })
+            assertTrue(loading.allViews.filterIsInstance<TextView>().any { it.isShown && it.text == "T2E1 · Inverno" })
             val buttons = loading.allViews.filterIsInstance<Button>().filter { it.isShown }.toList()
             assertEquals(listOf("Você › Reprodução", "Tentar novamente"), buttons.map { it.text.toString() })
             if (television) assertTrue(buttons.first().hasFocus())
@@ -1623,8 +1623,10 @@ class SourceTest {
         assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("tentativa 2") })
         val cancel = shownButton("Cancelar")
         if (tv) {
-            // OK plays the game while it shows; an arrow ends it, and then OK is Cancelar's.
+            // The first OK starts the game and the next one plays it; an arrow ends it, and then OK is Cancelar's.
             assertTrue(screen.allViews.filterIsInstance<CutGame>().single().hasFocus())
+            press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("OK na hora certa") })
             press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
             assertFalse(phone.isFinishing)
             assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("Sequência") })
