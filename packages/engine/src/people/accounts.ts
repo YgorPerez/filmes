@@ -808,10 +808,8 @@ const takeOver = (
  * only Dono of close. */
 const leave = (db: Connection | null, slug: string, account: string) =>
   Effect.gen(function* () {
-    const old = yield* readPersonBySlug(slug).pipe(
-      Effect.orElseSucceed(() => null),
-    )
-    if (old === null) return
+    if ((yield* (yield* DataStore).read(personFile(slug))) === null) return
+    const old = yield* readPersonBySlug(slug)
     if ((yield* isEmpty(old, account)) && !(yield* inSomeSession(slug))) {
       yield* takeOut(db, new Set([slug]))
       return

@@ -261,7 +261,10 @@ const addToFile = (f: Fixture, slug: string, more: string) => {
 }
 
 test.skipIf(!onSqlite).each([
-  ['a Lista do Finder', 'watchlist:\n- {film: tt9000301, since: 2026-11-02}'],
+  [
+    'a Lista do Finder',
+    'watchlist:\n- {film: tt9000301, label: Um filme, date: 2026-11-02, added_by: ana}',
+  ],
   ['a rating prompt answered', 'playback_ratings: {tt9000301: 1}'],
   [
     'where she stopped a film',
@@ -277,7 +280,34 @@ test.skipIf(!onSqlite).each([
 
   expect(await claim()).toMatchObject({ output: { kind: 'account' } })
   expect(f.docs.read('people/ana.md')).toContain(more.split(':')[0])
+  // Kept, and no longer Dono.
+  expect(f.docs.read('people/ana.md')).not.toContain('owner: true')
 })
+
+test.skipIf(!onSqlite)(
+  'an old Pessoa whose file cannot be read stops the claim',
+  async () => {
+    const f = useFixture()
+    const { claim } = await withLink(f)
+    addToFile(f, 'ana', 'watchlist: [x]')
+    const before = f.docs.read('people/ana.md')
+
+    expect(await claim()).toMatchObject({
+      output: { error: { code: 'invalid_data' } },
+    })
+    expect(f.docs.read('people/ana.md')).toBe(before)
+    expect(f.docs.read('people/nina.md')).not.toContain('owner: true')
+    expect(
+      users(f, (db) =>
+        db
+          .prepare(
+            'SELECT count(*) AS n FROM claim_links WHERE used_on IS NULL',
+          )
+          .get(),
+      ),
+    ).toEqual({ n: 1 })
+  },
+)
 
 test.skipIf(!onSqlite)(
   'words of her own in the body keep the old Pessoa of a claim, empty titles do not',
