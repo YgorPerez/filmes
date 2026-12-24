@@ -101,7 +101,7 @@ export const cancelHouseholdLink = Effect.fnUntraced(function* (input: {
 })
 
 /** The Casa a working token enters and its login; null for any other. */
-const linked = Effect.fnUntraced(function* (token: string) {
+export const linked = Effect.fnUntraced(function* (token: string) {
   const today = yield* (yield* Today).date
   const row = yield* readAccounts((db) =>
     db

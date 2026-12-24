@@ -97,6 +97,7 @@ import {
   withTvGrants,
   writeHousehold,
 } from './Household.ts'
+import { linked } from './household-link.ts'
 import {
   change,
   debridCredentialOf,
@@ -256,6 +257,20 @@ type Entering = {
   readonly installation?: string
 }
 
+/** How many devices may be in a Casa by its password or its link, as many as
+ * the browsers. */
+const SHARED_DEVICES = 128
+
+/** Lets one more of those in: past the limit, the one unused for longest
+ * leaves. One a Conta or a Dono connected never does. */
+function makeRoom(grants: Map<string, TvGrant>) {
+  const byUse = [...grants]
+    .filter(([, { shared }]) => shared)
+    .map(([id, { usedOn, pairedOn }]) => ({ id, since: usedOn ?? pairedOn }))
+    .toSorted((a, b) => a.since.localeCompare(b.since))
+  for (const { id } of byUse.slice(0, -(SHARED_DEVICES - 1))) grants.delete(id)
+}
+
 const issueDevice = Effect.fnUntraced(function* (
   h: Household,
   today: string,
@@ -273,6 +288,7 @@ const issueDevice = Effect.fnUntraced(function* (
     name = grant.name ?? name
     grants.delete(device)
   }
+  if (shared) makeRoom(grants)
   grants.set(id, {
     hash: digest(deviceToken),
     pairedOn: today,
@@ -608,17 +624,21 @@ const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
   return h
 })
 
-/** Pairs the device of who proved the identifier and the password. */
+/** Pairs the device of who proved the identifier and the password, or opened
+ * `link`, the token of the Link da Casa, which must still work now. */
 export const pairSignedIn = Effect.fnUntraced(function* (
   access: HouseholdAccess,
   target = false,
   installation?: string,
+  link?: string,
 ) {
   const today = yield* requestToday
   return yield* (yield* DataStore).transactionFiles(
     { author: ENGINE_AUTHOR, message: 'sign in Casa device' },
     Effect.fnUntraced(function* () {
       const h = yield* sharedHousehold(access)
+      if (link !== undefined && (yield* linked(link))?.slug !== h.slug)
+        return yield* loginDenied()
       return yield* issueDevice(h, today, {
         target,
         shared: true,

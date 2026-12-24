@@ -4436,8 +4436,7 @@ async function personalWatch(
 
 async function deviceLogin(request: Request, engine: Engine) {
   const client = clientNetworkHash(request)
-  if (attempts.waiting(client, Date.now()))
-    return response({ error: 'busy' }, 429)
+  if (entryWaits(client)) return response({ error: 'busy' }, 429)
   const body: unknown = await request.json().catch(() => null)
   if (
     !object(body) ||
@@ -4448,14 +4447,14 @@ async function deviceLogin(request: Request, engine: Engine) {
   const login = await engine.run(
     signInHousehold(body.identifier, body.password),
   )
-  // Others of hers were answered while this one was checked.
-  if (attempts.waiting(client, Date.now()))
-    return response({ error: 'busy' }, 429)
+  // As in `signInBrowser`: checked again, and no await until it is counted.
+  if (entryWaits(client)) return response({ error: 'busy' }, 429)
   if (login.exitCode !== 0) {
     if (login.output.error.code !== 'invalid_usage') return result(login)
     attempts.wrong(client, Date.now())
     return response({ error: 'unauthorized' }, 401)
   }
+  entries.count(client, Date.now())
   return result(
     await engine.run(
       pairSignedIn(
@@ -4767,6 +4766,10 @@ export async function serveTv(request: Request, action: string) {
 const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
 /** Entries that worked, by the password or the link. */
 const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
+/** Whether `client` waits before the identifier and the password, on the site
+ * and on a device. */
+const entryWaits = (client: string) =>
+  attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
 const cookie = 'finder_casa'
 const sharedLifetime = 86400
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
@@ -4952,13 +4955,11 @@ async function signInBrowser(
   previous: ReturnType<typeof readCookie>,
 ) {
   const client = clientNetworkHash(request)
-  const waiting = () =>
-    attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
-  if (waiting()) return sharedRedirect('/perfis?erro=limite')
+  if (entryWaits(client)) return sharedRedirect('/perfis?erro=limite')
   const result = await appEngine().run(signInHousehold(identifier, password))
   // Others of hers were answered while this one was checked. No await from
   // here on, so the counts below are the ones just read.
-  if (waiting()) return sharedRedirect('/perfis?erro=limite')
+  if (entryWaits(client)) return sharedRedirect('/perfis?erro=limite')
   if (result.exitCode !== 0) {
     if (result.output.error.code === 'invalid_usage')
       attempts.wrong(client, Date.now())
@@ -4984,11 +4985,12 @@ async function serveShare(
       : null
   const early = busy()
   if (early) return early
-  const { answerHouseholdShare } = await import('./household-share')
+  const { answerHouseholdShare, linkEnded } = await import('./household-share')
+  const asked: unknown = await request.json().catch(() => null)
   const { status, body, access } = await answerHouseholdShare({
     engine: appEngine(),
     action,
-    body: await request.json().catch(() => null),
+    body: asked,
     owner,
     origin,
     client,
@@ -5000,11 +5002,18 @@ async function serveShare(
   const late = busy()
   if (late) return late
   entries.count(client, Date.now())
+  const token = startSession(access)
+  // Read once more with the session there: one cancelled before it is over.
+  const ended = await linkEnded(appEngine(), asked)
+  if (ended) {
+    sessions.delete(token)
+    return response(ended.body, ended.status)
+  }
   const previous = readCookie(request, cookie)
   if (previous) sessions.delete(previous)
   answered.headers.set(
     'set-cookie',
-    browserCookie(startSession(access), origin.startsWith('https:')),
+    browserCookie(token, origin.startsWith('https:')),
   )
   return answered
 }

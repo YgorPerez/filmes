@@ -138,6 +138,14 @@ async function linkOf(
   return { ...read.output, token }
 }
 
+/** Why the link of `body` no longer enters; null while it does. */
+export async function linkEnded(engine: Engine, body: unknown) {
+  if (!object(body) || typeof body.chave !== 'string') return invalid
+  const read = await engine.run(readHouseholdLink(body.chave))
+  if (read.exitCode !== 0) return given(read)
+  return read.output === null ? missing : null
+}
+
 const invite = (
   casa: { household: string; name: string },
   owner: Owner | null,
@@ -210,9 +218,12 @@ export async function answerDeviceLink({
   }
   if (!('revision' in read.output)) return answer(read.output)
   entries.count(client, Date.now())
-  return given(
-    await engine.run(
-      pairSignedIn(read.output, device.target, device.installation),
-    ),
+  // The link is read once more as it pairs: cancelled by then, it is over.
+  const { target, installation } = device
+  const paired = await engine.run(
+    pairSignedIn(read.output, target, installation, chave),
   )
+  return paired.exitCode !== 0 && paired.output.error.code === 'invalid_usage'
+    ? missing
+    : given(paired)
 }
