@@ -1274,18 +1274,22 @@ export function TagPicker({
       <p id={hint} className="text-caption text-fg-2">
         {said}
       </p>
-      {searching && (
-        <>
-          <p role="status" className="sr-only">
-            {TAG_PICKER.searching}
-          </p>
-          <SearchingTags />
-        </>
-      )}
-      {answer && <Results answer={answer} chosen={chosen} onPick={pick} />}
-      {/* The search's rows take their place, so an answer pushes nothing. */}
-      {query.trim() === '' && (
+      {/* As tall as the rows on their way, so an answer of one tag, or none, pulls up nothing of what is under it;
+          the popular tags come back once the field is empty. */}
+      {query.trim() === '' ? (
         <Popular popular={popular} chosen={chosen} onPick={pick} />
+      ) : (
+        <div className="min-h-44">
+          {searching && (
+            <>
+              <p role="status" className="sr-only">
+                {TAG_PICKER.searching}
+              </p>
+              <SearchingTags />
+            </>
+          )}
+          {answer && <Results answer={answer} chosen={chosen} onPick={pick} />}
+        </div>
       )}
     </div>
   )

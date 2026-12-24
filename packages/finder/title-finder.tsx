@@ -63,36 +63,44 @@ export function TitleFinder<T extends FoundTitle>({
           search: (now) => type(now ?? typed),
         }}
       />
-      {searching && <SearchingRows />}
-      {notice && (
-        <Text accessibilityRole="alert" className="text-body-m text-fg-2">
-          {notice}
-        </Text>
-      )}
-      {titles.length > 0 && (
-        <RowGroup>
-          {titles.map((title) => {
-            const name = tileLabel({
-              title: title.title,
-              year: Number(title.year) || null,
-            })
-            return (
-              <ListRow
-                key={title.id}
-                title={name}
-                // As every search says it (#3189).
-                detail={
-                  title.anime || title.kind === 'show' ? titleWord(title) : null
-                }
-                mark="+"
-                onPress={() => {
-                  pick(title, name)
-                  type('')
-                }}
-              />
-            )
-          })}
-        </RowGroup>
+      {text !== '' && (
+        // As tall as the rows on their way, so an answer of one title, or
+        // none, pulls up nothing of what is under it.
+        <View className="min-h-[191px]">
+          {searching && <SearchingRows />}
+          {notice && (
+            <Text accessibilityRole="alert" className="text-body-m text-fg-2">
+              {notice}
+            </Text>
+          )}
+          {titles.length > 0 && (
+            <RowGroup>
+              {titles.map((title) => {
+                const name = tileLabel({
+                  title: title.title,
+                  year: Number(title.year) || null,
+                })
+                return (
+                  <ListRow
+                    key={title.id}
+                    title={name}
+                    // As every search says it (#3189).
+                    detail={
+                      title.anime || title.kind === 'show'
+                        ? titleWord(title)
+                        : null
+                    }
+                    mark="+"
+                    onPress={() => {
+                      pick(title, name)
+                      type('')
+                    }}
+                  />
+                )
+              })}
+            </RowGroup>
+          )}
+        </View>
       )}
     </>
   )

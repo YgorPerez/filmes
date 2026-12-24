@@ -150,28 +150,30 @@ function GroupSearch({
         value={search.text}
         onChange={(event) => search.setText(event.target.value)}
       />
-      {(search.searching || search.found.length > 0) && (
-        <div className="flex flex-wrap gap-2">
-          {search.found.map((option) => (
-            <TriChip
-              key={option.value}
-              label={option.label}
-              state="none"
-              onCycle={() => {
-                onFound?.(group.id, option)
-                onChange(tapValue(group, filters, option.value))
-              }}
-            />
-          ))}
-          {search.searching && <SearchingChips />}
-        </div>
-      )}
-      <p
-        role="status"
-        className={search.notice ? 'text-body-m text-fg-2' : 'sr-only'}
-      >
-        {search.notice ?? (search.searching && FILTER_LAYOUT_WORDS.searching)}
-      </p>
+      <div className={search.text.trim() === '' ? undefined : 'min-h-control'}>
+        {(search.searching || search.found.length > 0) && (
+          <div className="flex flex-wrap gap-2">
+            {search.found.map((option) => (
+              <TriChip
+                key={option.value}
+                label={option.label}
+                state="none"
+                onCycle={() => {
+                  onFound?.(group.id, option)
+                  onChange(tapValue(group, filters, option.value))
+                }}
+              />
+            ))}
+            {search.searching && <SearchingChips />}
+          </div>
+        )}
+        <p
+          role="status"
+          className={search.notice ? 'text-body-m text-fg-2' : 'sr-only'}
+        >
+          {search.notice ?? (search.searching && FILTER_LAYOUT_WORDS.searching)}
+        </p>
+      </div>
     </div>
   )
 }

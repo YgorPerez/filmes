@@ -68,7 +68,8 @@ export function SearchingChips() {
         <Skeleton
           key={width}
           width={width}
-          className="h-control rounded-t-seat-top rounded-b-seat-bottom"
+          shape="seat"
+          className="h-control"
         />
       ))}
     </span>
