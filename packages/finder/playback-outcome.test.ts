@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { outcomeAttempt, playbackContext } from './playback-outcome.ts'
+import { outcomeAttempt, playbackContext, playTimer } from './playback-outcome.ts'
 
 void test('the device says only a coarse class and network type', () => {
   const phone = { coarse: true, width: 412, height: 915 }
@@ -79,4 +79,37 @@ void test('a file with no known provider, or one she supplied, is not reported',
     outcomeAttempt({ fileId: 'a'.repeat(64), sourceDetails: details }),
     undefined,
   )
+})
+
+void test('a play is timed from the tap to its first frame, each stage the first time, and told once', () => {
+  let now = 500
+  const timer = playTimer(() => now)
+  timer.start()
+  now = 1400
+  timer.mark('list')
+  now = 3000
+  timer.mark('list')
+  timer.mark('firstBytes')
+  timer.via('debrid')
+  now = 3500
+  assert.deepEqual(timer.end('firstFrame'), {
+    route: 'debrid',
+    stages: { list: 900, firstBytes: 2500, firstFrame: 3000 },
+  })
+  timer.mark('playerReady')
+  assert.equal(timer.end('failed'), undefined)
+})
+
+void test('a play that ends without a frame says so, and one she left says nothing', () => {
+  let now = 0
+  const timer = playTimer(() => now)
+  timer.start()
+  now = 7000
+  assert.deepEqual(timer.end('failed'), {
+    route: 'none',
+    stages: { failed: 7000 },
+  })
+  timer.start()
+  timer.drop()
+  assert.equal(timer.end('firstFrame'), undefined)
 })

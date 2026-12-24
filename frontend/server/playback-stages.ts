@@ -1,0 +1,248 @@
+// How long each stage of a play takes, on the server and in the players
+// (#3236): the "before" and the "after" of films starting sooner (#3235).
+//
+// Kept as counts alone: how many times a stage took about so long, by client,
+// coarse device class, route, whether it worked and UTC day. No play has a row
+// of its own, and no title, link, file, address, account, Casa, profile or
+// device is ever stored or logged. `FILMES_PLAYBACK_STAGES` names the file, in
+// the volume so a new container goes on counting; without it, the counts live
+// in memory. `data:playback` reads it (`scripts/data-store.ts`).
+
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { DatabaseSync } from 'node:sqlite'
+import {
+  DEVICE_CLASSES,
+  PLAY_CLIENTS,
+  PLAY_ROUTES,
+  PLAY_STAGES,
+} from '@filmes/finder/playback-outcome'
+
+/** Whose stage it is. For the resolver, `route` is `debrid` when the Casa has
+ * Real-Debrid, `torrent` when it has not, and `list` when the client only
+ * asked for the files. */
+type Labels = { client: string; device: string; route: string }
+type Stage = { stage: string; ms: number; ok: boolean }
+
+/** The days kept, so that a change can be compared with a month before it. */
+const KEPT_DAYS = 90
+const DAY = 86_400_000
+/** Times are counted in steps of this many milliseconds. */
+const STEP = 100
+/** Anything longer counts as this long. */
+const LONGEST = 600_000
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS stage_counts (
+    day TEXT NOT NULL,
+    client TEXT NOT NULL,
+    device TEXT NOT NULL,
+    route TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    step INTEGER NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, client, device, route, stage, ok, step)
+  ) STRICT, WITHOUT ROWID`
+
+type Counted = Labels & {
+  stage: string
+  ok: number
+  step: number
+  count: number
+}
+type Measured = Labels & {
+  stage: string
+  ok: boolean
+  count: number
+  medianMs: number
+}
+
+/** The time half of `rows`, one stage's by ascending time, took or beat. */
+function median(rows: readonly Counted[]) {
+  const total = rows.reduce((sum, row) => sum + row.count, 0)
+  let seen = 0
+  for (const row of rows) {
+    seen += row.count
+    if (seen * 2 >= total) return row.step * STEP
+  }
+  return 0
+}
+
+export function playbackStages(
+  path = ':memory:',
+  now: () => number = Date.now,
+) {
+  // Short: a play does not wait on another process's lock.
+  const db = new DatabaseSync(path, { timeout: 500 })
+  if (path !== ':memory:')
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL')
+  db.exec(SCHEMA)
+  const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
+  const add = db.prepare(
+    `INSERT INTO stage_counts VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+     ON CONFLICT DO UPDATE SET count = count + 1`,
+  )
+  const expire = db.prepare('DELETE FROM stage_counts WHERE day <= ?')
+  function record({ client, device, route }: Labels, stages: Stage[]) {
+    const day = dayOf(now())
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      expire.run(dayOf(now() - KEPT_DAYS * DAY))
+      for (const { stage, ms, ok } of stages) {
+        const step = Math.round(Math.min(ms, LONGEST) / STEP)
+        add.run(day, client, device, route, stage, Number(ok), step)
+      }
+      db.exec('COMMIT')
+    } catch (error) {
+      if (db.isTransaction) db.exec('ROLLBACK')
+      throw error
+    }
+  }
+  /** The plays and each stage's median between two UTC days, both included. */
+  function report(from = '0000-00-00', to = '9999-99-99') {
+    const rows = db
+      .prepare(
+        `SELECT client, device, route, stage, ok, step, SUM(count) AS count
+         FROM stage_counts WHERE day BETWEEN ? AND ?
+         GROUP BY client, device, route, stage, ok, step
+         ORDER BY client, device, route, stage, ok DESC, step`,
+      )
+      .all(from, to) as Counted[]
+    const groups = Object.values(
+      Object.groupBy(rows, (r) =>
+        [r.client, r.device, r.route, r.stage, r.ok].join(' '),
+      ),
+    ) as Counted[][]
+    const stages = groups.map((group): Measured => {
+      const { client, device, route, stage, ok } = group[0]!
+      const count = group.reduce((sum, row) => sum + row.count, 0)
+      const medianMs = median(group)
+      return { client, device, route, stage, ok: ok === 1, count, medianMs }
+    })
+    // Each play ends once, in a first frame or in a failure.
+    const plays = new Map<string, Labels & { played: number; failed: number }>()
+    for (const { client, device, route, stage, count } of stages) {
+      if (stage !== 'firstFrame' && stage !== 'failed') continue
+      const key = [client, device, route].join(' ')
+      const known = plays.get(key)
+      const row = known ?? { client, device, route, played: 0, failed: 0 }
+      row[stage === 'failed' ? 'failed' : 'played'] += count
+      plays.set(key, row)
+    }
+    return { plays: [...plays.values()], stages }
+  }
+  return { record, report, close: () => db.close() }
+}
+
+type Stages = ReturnType<typeof playbackStages>
+let kept: Stages | undefined
+
+/** The server's counts. */
+export const serverStages = () =>
+  (kept ??= playbackStages(process.env.FILMES_PLAYBACK_STAGES))
+
+/** Closes the server's counts, to be opened again on the next use: for
+ * tests. */
+export function closeServerStages() {
+  kept?.close()
+  kept = undefined
+}
+
+/** Counts, or says why not: measuring never fails a play. */
+function keep(labels: Labels, stages: Stage[]) {
+  try {
+    serverStages().record(labels, stages)
+  } catch (error) {
+    console.warn('playback stages: not counted:', (error as Error).message)
+  }
+}
+
+const record = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+const oneOf = (list: readonly string[], value: unknown) =>
+  typeof value === 'string' && list.includes(value) ? value : undefined
+
+/** A player's report of one play, from the tap to its first frame or its
+ * failure, or none when it is not one. What it says besides is dropped. */
+function playOf(body: unknown) {
+  if (!record(body) || !record(body.stages) || !record(body.context)) return
+  const client = oneOf(PLAY_CLIENTS, body.client)
+  const device = oneOf(DEVICE_CLASSES, body.context.device)
+  const route = oneOf(PLAY_ROUTES, body.route)
+  const { stages: said } = body
+  const played = said.firstFrame !== undefined
+  if (!client || !device || !route || played === (said.failed !== undefined))
+    return
+  const stages: Stage[] = []
+  for (const stage of PLAY_STAGES) {
+    const ms = said[stage]
+    if (ms === undefined) continue
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return
+    stages.push({ stage, ms, ok: played })
+  }
+  return { labels: { client, device, route }, stages }
+}
+
+/** Counts a player's report; false when the body is none. */
+export function recordPlay(body: unknown) {
+  const play = playOf(body)
+  if (play) keep(play.labels, play.stages)
+  return Boolean(play)
+}
+
+const resolving = new AsyncLocalStorage<Stage[]>()
+
+/** `run`, its time kept as `stage` of the resolver call it is part of; outside
+ * one, just `run`. What throws failed, and so did what `worked` refuses. */
+export async function timed<A>(
+  stage: string,
+  run: () => Promise<A>,
+  worked: (done: A) => boolean = () => true,
+): Promise<A> {
+  const stages = resolving.getStore()
+  if (!stages) return run()
+  const began = performance.now()
+  let ok = false
+  try {
+    const done = await run()
+    ok = worked(done)
+    return done
+  } finally {
+    stages.push({ stage, ms: performance.now() - began, ok })
+  }
+}
+
+/** Whether the call starts a play, not one more file of it. */
+const starts = ({ from, manual, failedFiles }: Record<string, unknown>) =>
+  !from &&
+  manual !== true &&
+  !(Array.isArray(failedFiles) && failedFiles.length > 0)
+
+/** `run`, one resolver call, with the time of each stage in it counted and in
+ * one log line. A call its client gave up on says nothing. */
+export async function timeResolver(
+  body: Record<string, unknown>,
+  route: 'debrid' | 'torrent' | 'list',
+  signal: AbortSignal | undefined,
+  run: () => Promise<Response>,
+) {
+  const stages: Stage[] = []
+  const whole = starts(body) ? 'resolver' : 'resolver-next'
+  const answer = await resolving.run(stages, () =>
+    timed(whole, run, (reply) => reply.status === 200),
+  )
+  if (signal?.aborted) return answer
+  const context = record(body.context) ? body.context : {}
+  const labels = {
+    client: body.browser === true || body.motor === true ? 'site' : 'app',
+    device: oneOf(DEVICE_CLASSES, context.device) ?? 'unknown',
+    route,
+  }
+  keep(labels, stages)
+  const said = stages.map(
+    ({ stage, ms, ok }) => `${stage} ${Math.round(ms)}ms${ok ? '' : ' failed'}`,
+  )
+  const { client, device } = labels
+  console.log(`resolver: ${client} ${device} ${route}: ${said.join(', ')}`)
+  return answer
+}

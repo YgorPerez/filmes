@@ -573,7 +573,7 @@ class SourceTest {
         shownButton("Tentar novamente").performClick()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(2, phone.posts.size)
+        assertEquals(2, phone.posts.count { it.first != "desfecho" })
         phone.finish()
     }
 
@@ -1797,7 +1797,7 @@ class SourceTest {
             .put("linkId", "link-$n").put("sources", org.json.JSONArray("[1,2,3,4]")).put("sourceDetails", details)
         fun outcomes(): List<JSONObject> {
             phone.worker.runAll()
-            return phone.posts.filter { it.first == "desfecho" }.map { it.second }
+            return phone.posts.filter { it.first == "desfecho" && !it.second.has("stages") }.map { it.second }
         }
         val context = phone.request.getJSONObject("context")
         assertEquals(if (tv) "tv" else "phone", context.getString("device"))
@@ -1808,6 +1808,14 @@ class SourceTest {
         ready()
         PlayerEvents.listener.onRenderedFirstFrame()
         val first = outcomes().single()
+        // The play itself is told once it has a frame and enough to go on, stage by stage (#3236).
+        val play = phone.posts.map { it.second }.single { it.has("stages") }
+        assertEquals(listOf("app", "debrid", context.toString()),
+            listOf(play.getString("client"), play.getString("route"), play.getJSONObject("context").toString()))
+        val stages = play.getJSONObject("stages")
+        assertEquals(setOf("list", "playerReady", "firstFrame"), stages.keys().asSequence().toSet())
+        assertTrue(stages.getLong("list") >= 700)
+        assertFalse(Regex("1111|fixture|link-|tt9000101|bruno|home").containsMatchIn(play.toString()))
         assertEquals("""{"provider":"torrentio","route":"debrid","context":$context,"played":true}""",
             JSONObject(first.toString()).apply { remove("firstFrame") }.toString())
         assertTrue(first.getLong("firstFrame") >= android.os.SystemClock.elapsedRealtime() - asked - 1)
@@ -1829,7 +1837,25 @@ class SourceTest {
         assertEquals(listOf(true, false), reports.map { it.getBoolean("played") })
         assertEquals("brazuca", reports[1].getString("provider"))
         assertFalse(reports[1].has("firstFrame"))
+        assertEquals(1, phone.posts.count { it.second.has("stages") })
         for (report in reports) assertFalse(Regex("1111|4444|fixture|link-|tt9000101|bruno|home").containsMatchIn(report.toString()))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aPlayThatFindsNoSourceIsToldAsFailedAndTryingAgainIsAnotherPlay() {
+        fun plays(): List<Set<String>> {
+            phone.worker.runAll()
+            return phone.posts.map { it.second }.filter { it.has("stages") }
+                .map { it.getJSONObject("stages").keys().asSequence().toSet() }
+        }
+        phone.answer(JSONObject("""{"error":"no_source","status":404}"""))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(setOf("failed")), plays())
+        shownButton("Tentar novamente").performClick()
+        phone.answer(source(1))
+        PlayerEvents.listener.onRenderedFirstFrame()
+        ready()
+        assertEquals(listOf(setOf("failed"), setOf("list", "firstFrame", "playerReady")), plays())
     }
 
     private fun press(code: Int) {

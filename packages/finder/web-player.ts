@@ -60,6 +60,7 @@ import {
   browserContext,
   onWifi,
   outcomeAttempt,
+  playTimer,
   type OutcomeAttempt,
   watchConnection,
 } from './playback-outcome'
@@ -1669,7 +1670,8 @@ function useSource(
   /** The Relatório de falha of a play that ended without a film (#2924).
    * Nothing about a file or link of her own ever leaves. */
   function reportFailed(failed: Failure, chosen?: number) {
-    if (failed.terms || failed.refused) return
+    if (failed.terms || failed.refused) return timer.drop()
+    endPlay('failed')
     tell(failed.code ?? lastMedia.current, { status: failed.status }, chosen)
   }
   /** This play as it is now, `code` being what went wrong. */
@@ -1752,7 +1754,18 @@ function useSource(
     props.profile.maxResolution,
   )
   const [trace] = useState(playbackTrace)
-  const engine = useLocalEngine(props, trace.note)
+  /** This play from the tap to its first frame or its failure (#3236). */
+  const [timer] = useState(playTimer)
+  function endPlay(stage: 'firstFrame' | 'failed') {
+    const play = timer.end(stage)
+    const context = browserContext()
+    if (!play || !context) return
+    const report = { client: 'site', context, ...play }
+    void post(props, 'desfecho', report).catch(() => undefined)
+  }
+  /** The kept link did not play: what follows is the same play. */
+  const goingOn = useRef(false)
+  const engine = useLocalEngine(props, trace.note, timer.mark)
   /** When this play began, and the file shown for it until it plays or
    * fails: reported once to the anonymous aggregates (#2576). */
   const began = useRef(0)
@@ -1885,6 +1898,7 @@ function useSource(
       setRecovering('')
       return
     }
+    timer.drop()
     if (!choose) {
       failedFiles.current.clear()
       links.current = []
@@ -1927,6 +1941,16 @@ function useSource(
             : 'automatic',
       format: chosen.container,
     })
+    if (chosen.supplied) timer.drop()
+    timer.via(
+      replaying.current
+        ? 'kept'
+        : chosen.linkId
+          ? 'debrid'
+          : chosen.local
+            ? 'torrent'
+            : 'none',
+    )
     if (attempt.current?.fileId !== chosen.fileId) {
       const next = outcomeAttempt(chosen)
       attempt.current = next && { ...next, began: began.current }
@@ -2128,6 +2152,8 @@ function useSource(
     } catch {
       if (version !== revision.current) return
       held.current = { chosen, quality }
+      // From here the wait is hers.
+      timer.drop()
       setFailure({
         mediaFailed: false,
         position: true,
@@ -2150,6 +2176,7 @@ function useSource(
     controller.current?.abort()
     revision.current++
     attempt.current = undefined
+    goingOn.current = true
     setSource(undefined)
     setAgain((n) => n + 1)
   }
@@ -2250,6 +2277,9 @@ function useSource(
     setLanguageInApp(undefined)
     setEndSearch(undefined)
     began.current = performance.now()
+    // A switch while one is on its way, or plays, is no new wait.
+    if ((!source || failure) && !mediaFailed && !goingOn.current) timer.start()
+    goingOn.current = false
     if (mode !== 'others') setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
@@ -2311,6 +2341,7 @@ function useSource(
       requestedAudio,
       avoidAudio: avoided.current,
       listed: (found: Listing) => {
+        timer.mark('list')
         listed.current = {
           sourceDetails: found.sourceDetails ?? listed.current.sourceDetails,
           originalAudio: found.originalAudio ?? listed.current.originalAudio,
@@ -3086,6 +3117,7 @@ function useSource(
     maxResolution,
     stalledVideo,
     note: trace.note,
+    reached: timer.mark,
     tell,
     wantedAudio,
     recovering,
@@ -3106,6 +3138,7 @@ function useSource(
       if (!pending) setRecovering('')
       setTorrents(undefined)
       if (attempt.current?.fileId === source?.fileId) report(true)
+      endPlay('firstFrame')
       if (!pending) seekPreferred()
     },
   }
@@ -3190,7 +3223,7 @@ const besideMotor = ({ remux }: LocalService) => ({
  * torrent for a Casa without Real-Debrid, or a remux for a file the browser
  * cannot open (#1940). Nothing listening is asked again on the next play, so
  * an engine installed meanwhile is found. */
-function useEngineService() {
+function useEngineService(reached: Reached) {
   const service = useRef<Promise<LocalService | null>>(null)
   const opened = useRef(new Map<string, () => void>())
   useEffect(() => {
@@ -3239,7 +3272,7 @@ function useEngineService() {
   /** A torrent in this browser (#2573), its peers kept, as an engine's
    * source is, until a replacement plays or she leaves. */
   async function openBrowser(torrent: BrowserTorrent, signal: AbortSignal) {
-    const played = await openBrowserTorrent(torrent, signal)
+    const played = await openBrowserTorrent(torrent, signal, reached)
     if (signal.aborted) {
       played.close()
       signal.throwIfAborted()
@@ -3342,6 +3375,8 @@ function browserCapabilities() {
 }
 
 type Note = (step: Omit<FailureStep, 'ago'>) => void
+/** Told of a play's stages (#3236). */
+type Reached = ReturnType<typeof playTimer>['mark']
 
 /** The converted version of a Real-Debrid download, asked for once; a failure
  * is asked again. */
@@ -3391,8 +3426,12 @@ function conversion(
 /** The source to play from `from` on: from the server, as the browser plays
  * it or through the engine's remux; or, once the Casa turned out to play
  * only torrents and this computer has an engine, a torrent in it. */
-function useLocalEngine(props: FilmPlayerProps, note: Note) {
-  const engine = useEngineService()
+function useLocalEngine(
+  props: FilmPlayerProps,
+  note: Note,
+  reached: Reached,
+) {
+  const engine = useEngineService(reached)
   const torrentOnly = useRef(false)
   const motor = useRef<ReturnType<typeof besideMotor>>(undefined)
   // Fixed for the play: the server numbers the sources in this order.
@@ -3653,6 +3692,8 @@ function useLocalEngine(props: FilmPlayerProps, note: Note) {
         { torrent: chosen.torrent },
         recovery.signal,
       )
+      // The Motor answers once a peer gave it the list of files.
+      reached('firstPeer')
       return ownPlay(chosen, url)
     } catch (error) {
       recovery.signal.throwIfAborted()
@@ -4010,8 +4051,15 @@ export function usePlayer(
     },
     () => current.current?.error?.code,
   )
-  const { found, stalledVideo, languageInApp, tell, wantedAudio, ...shared } =
-    controls
+  const {
+    found,
+    stalledVideo,
+    languageInApp,
+    tell,
+    wantedAudio,
+    reached,
+    ...shared
+  } = controls
   const { note } = controls
   const [elsewhereClosed, setElsewhereClosed] = useState(false)
   const shown = controls.source
@@ -4183,10 +4231,16 @@ export function usePlayer(
         persist()
       }
       const retry = () => save(video)
+      const opened = () => reached('firstBytes')
+      const ready = () => reached('playerReady')
+      video.addEventListener('loadedmetadata', opened)
+      video.addEventListener('canplay', ready)
       window.addEventListener('beforeunload', exit)
       window.addEventListener('pagehide', exit)
       window.addEventListener('online', retry)
       return () => {
+        video.removeEventListener('loadedmetadata', opened)
+        video.removeEventListener('canplay', ready)
         window.removeEventListener('beforeunload', exit)
         window.removeEventListener('pagehide', exit)
         window.removeEventListener('online', retry)
@@ -4197,7 +4251,7 @@ export function usePlayer(
         detach()
       }
     },
-    [profile, save, key, fileId, initialTracks],
+    [profile, save, key, fileId, initialTracks, reached],
   )
   const original = shown?.originalAudio?.join()
   /** The file has her language and only another of its tracks plays here:

@@ -112,4 +112,52 @@ class PlaybackOutcomeTest {
             assertEquals(false, Regex("aaaa|bbbb|fixture|link-1|tt9000101|bruno|127\\.0").containsMatchIn(report.toString()))
         }
     }
+
+    private val plays = mutableListOf<JSONObject>()
+    private val stages = PlayStages({ now }, { JSONObject("""{"device":"tv","network":"wired"}""") }) { plays += it }
+
+    @Test fun aPlayIsToldOnceWithTheTimeFromTheTapToEachStage() {
+        now = 1_000
+        stages.start()
+        for ((at, stage) in listOf(1_900L to "list", 3_000L to "firstPeer", 3_500L to "firstBytes", 9_000L to "firstPeer")) {
+            now = at
+            stages.mark(stage)
+        }
+        stages.via(torrent().put("film", "tt9000101"), kept = false)
+        now = 9_500
+        stages.rendered()
+        assertEquals(0, plays.size)
+        now = 9_700
+        stages.ready()
+        // The film goes on: a later stop is of no play.
+        stages.rendered()
+        stages.failed()
+        assertEquals(
+            listOf("""{"client":"app","context":{"device":"tv","network":"wired"},"route":"torrent",""" +
+                """"stages":{"list":900,"firstPeer":2000,"firstBytes":2500,"firstFrame":8500,"playerReady":8700}}"""),
+            plays.map { it.toString() },
+        )
+    }
+
+    @Test fun aPlayThatFailsIsToldApartFromAFrameAndOneSheLeftSaysNothing() {
+        stages.start()
+        now = 7_000
+        stages.failed()
+        assertEquals(listOf("""{"failed":7000}"""), plays.map { it.getJSONObject("stages").toString() })
+        assertEquals("none", plays.single().getString("route"))
+        stages.start()
+        stages.drop()
+        stages.rendered()
+        stages.ready()
+        // A source picked while the first is on its way is still the same play.
+        now = 10_000
+        stages.start()
+        now = 11_000
+        stages.pick()
+        stages.via(debrid(), kept = true)
+        now = 12_000
+        stages.rendered()
+        stages.ready()
+        assertEquals(listOf("kept" to 2_000L), plays.drop(1).map { it.getString("route") to it.getJSONObject("stages").getLong("firstFrame") })
+    }
 }

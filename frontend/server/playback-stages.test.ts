@@ -1,0 +1,142 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { tempFolder } from '../../packages/engine/test/temp-folder'
+import {
+  closeServerStages,
+  playbackStages,
+  recordPlay,
+  serverStages,
+} from './playback-stages'
+
+const day = 86_400_000
+const tv = { client: 'app', device: 'tv', route: 'torrent' }
+
+const file = () => join(tempFolder('filmes-stages'), 'stages.sqlite')
+
+test('the median of each stage and the plays of each client are read back by whoever opens the file next', () => {
+  const path = file()
+  const before = playbackStages(path)
+  for (const ms of [2000, 9000, 4000])
+    before.record(tv, [{ stage: 'firstFrame', ms, ok: true }])
+  before.record(tv, [{ stage: 'failed', ms: 30_000, ok: false }])
+  before.record({ ...tv, client: 'site', device: 'desktop' }, [
+    { stage: 'firstFrame', ms: 1000, ok: true },
+  ])
+  before.close()
+  const after = playbackStages(path)
+  onTestFinished(after.close)
+  after.record(tv, [{ stage: 'firstFrame', ms: 4040, ok: true }])
+  expect(after.report()).toEqual({
+    plays: [
+      { ...tv, played: 4, failed: 1 },
+      { ...tv, client: 'site', device: 'desktop', played: 1, failed: 0 },
+    ],
+    stages: [
+      { ...tv, stage: 'failed', ok: false, count: 1, medianMs: 30_000 },
+      { ...tv, stage: 'firstFrame', ok: true, count: 4, medianMs: 4000 },
+      {
+        ...tv,
+        client: 'site',
+        device: 'desktop',
+        stage: 'firstFrame',
+        ok: true,
+        count: 1,
+        medianMs: 1000,
+      },
+    ],
+  })
+})
+
+test('a report covers the days asked for, and 90 days are kept', () => {
+  let now = Date.UTC(2026, 10, 20)
+  const stages = playbackStages(undefined, () => now)
+  const counted = (from?: string, to?: string) =>
+    stages.report(from, to).plays.reduce((sum, row) => sum + row.played, 0)
+  const play = () =>
+    stages.record(tv, [{ stage: 'firstFrame', ms: 100, ok: true }])
+  play()
+  now += 10 * day
+  play()
+  expect(counted()).toBe(2)
+  expect(counted('2026-11-21')).toBe(1)
+  expect(counted('2026-11-01', '2026-11-20')).toBe(1)
+  now += 80 * day
+  play()
+  expect(counted('2026-11-01', '2026-11-20')).toBe(0)
+  expect(counted()).toBe(2)
+})
+
+const report = {
+  client: 'app',
+  context: { device: 'tv', network: 'wired' },
+  route: 'debrid',
+  stages: { list: 900, firstBytes: 1500, playerReady: 1900, firstFrame: 2000 },
+}
+
+test('a play that failed is counted apart from one that showed a frame, its stages too', () => {
+  onTestFinished(closeServerStages)
+  expect(recordPlay(report)).toBe(true)
+  expect(recordPlay({ ...report, stages: { list: 800, failed: 9000 } })).toBe(
+    true,
+  )
+  const { plays, stages } = serverStages().report()
+  expect(plays).toEqual([
+    { client: 'app', device: 'tv', route: 'debrid', played: 1, failed: 1 },
+  ])
+  expect(
+    stages
+      .filter((s) => s.stage === 'list')
+      .map(({ ok, medianMs }) => [ok, medianMs]),
+  ).toEqual([
+    [true, 900],
+    [false, 800],
+  ])
+})
+
+test('nothing but the fixed categories and the times is ever written', () => {
+  const path = file()
+  vi.stubEnv('FILMES_PLAYBACK_STAGES', path)
+  onTestFinished(() => {
+    closeServerStages()
+    vi.unstubAllEnvs()
+  })
+  const secrets = ['tt9000102', 'casa-secreta', 'bruno', 'Film.mkv', '10.0.0.7']
+  const [film, household, person, release, address] = secrets
+  expect(
+    recordPlay({
+      ...report,
+      film,
+      household,
+      attendees: [person],
+      context: { ...report.context, address },
+      stages: { ...report.stages, [release!]: 5, url: 7 },
+    }),
+  ).toBe(true)
+  for (const wrong of [
+    { client: person },
+    { route: release },
+    { context: { device: household } },
+    { stages: { list: address, firstFrame: 1 } },
+    { stages: { list: 1 } },
+    { stages: { firstFrame: 1, failed: 1 } },
+    { stages: { firstFrame: -1 } },
+  ])
+    expect(recordPlay({ ...report, ...wrong })).toBe(false)
+  expect(serverStages().report().stages).toHaveLength(4)
+  closeServerStages()
+  const bytes = readFileSync(path, 'latin1')
+  expect(bytes).toContain('firstBytes')
+  for (const secret of secrets) expect(bytes).not.toContain(secret)
+})
+
+test('a file that cannot be opened does not fail the play', () => {
+  vi.stubEnv('FILMES_PLAYBACK_STAGES', '/nowhere/at/all.sqlite')
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    warned.mockRestore()
+  })
+  expect(recordPlay(report)).toBe(true)
+  expect(warned).toHaveBeenCalledOnce()
+})
