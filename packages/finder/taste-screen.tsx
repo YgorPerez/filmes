@@ -3,6 +3,7 @@
 // with its Nota, its Veto and whether it is a Favorito.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, Platform, View } from 'react-native'
+import { NotOpened } from './not-opened'
 import { Choice } from './access'
 import { Artwork } from './cinema'
 import type { finderClient, TasteChange, TasteItem, TasteView } from './client'
@@ -143,6 +144,8 @@ function useTaste(client: Client, person: string, name: string) {
     }
     setBusy(false)
   }
+  /** Her taste again, for a page that did not open. */
+  const again = () => void run({})
   /** Another page: what was said of the last one goes. */
   function clear() {
     setNotice('')
@@ -155,6 +158,7 @@ function useTaste(client: Client, person: string, name: string) {
     retry,
     notice,
     run,
+    again,
     clear,
     forget: () => setResults(undefined),
   }
@@ -201,6 +205,7 @@ export function TasteScreen({
     return () => listener.remove()
   })
   const from = selected ? PAGE_TITLES[page] : TASTE_WORDS.title
+  if (retry && !view) return <NotOpened again={taste.again} />
   return (
     <View className="gap-6">
       <View className="gap-4">
@@ -219,11 +224,15 @@ export function TasteScreen({
       {retry && (
         <View className="items-start gap-3">
           <Failed>
-            Não deu para confirmar. Confira sua conexão e o acesso de {name}.
+            {retry.query
+              ? 'Não deu para buscar.'
+              : `Não deu para confirmar. Confira sua conexão e o acesso de ${name}.`}
           </Failed>
-          <Choice onPress={() => void taste.run(retry)}>
-            <Text>Tentar de novo</Text>
-          </Choice>
+          {!retry.query && (
+            <Choice onPress={() => void taste.run(retry)}>
+              <Text>Tentar de novo</Text>
+            </Choice>
+          )}
         </View>
       )}
       {!!notice && <Text className={muted}>{notice}</Text>}

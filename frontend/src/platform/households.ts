@@ -89,9 +89,10 @@ import {
   discoverySearch,
   type GalleryAgeRating,
 } from '@filmes/finder/filter-query'
-import { discoveryGroups } from '@filmes/finder/filter-options'
+import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { groupKind, singleKind } from '@filmes/finder/kind-choices'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
@@ -217,14 +218,11 @@ import {
   type Person,
   type StreamingService,
   type StreamingServicesJson,
-  attendeeOptions,
   browseOptions,
   editSessionRequest,
   mergeReadFields,
   popularTags,
   readRequest,
-  childAges,
-  childBirthYears,
   childMayPlay,
   originalLanguages,
   groupLimit,
@@ -233,11 +231,12 @@ import {
   releases,
   stricterRating,
   sessionRequestEditDraft,
-  type AttendeeOptions,
   type BrowseOptions,
   type Mood,
   type PopularTag,
   type ReadFields,
+  type ListFilter,
+  presenteName,
 } from '@filmes/engine'
 import {
   parseCollectionAction,
@@ -290,6 +289,7 @@ import { withMarks, withTitleCards } from './title-cards'
 import { editBillboard } from './billboard-actions'
 import { deviceCriteria } from './device-request'
 import type { SessionPerson } from './session-item'
+import { sessionPeople } from './session-people'
 import {
   deviceSessionRead,
   deviceSessions,
@@ -322,98 +322,6 @@ import { object } from './is-object'
 // current version (`sessionRequestEditDraft`), and saving redoes the Session with every film on the screen kept where
 // it still passes (`editSessionRequest`). Only a Dono among the Presentes edits, and a told Session has no edit. The
 // form's route is `sessionEditAction`, in `sessions.ts`. Server only.
-
-/** Every Pessoa as `viewer` (the logged-in Dono's slug) sees them, she
- * first; `toChoose`, only whom she may call as a Presente (#1156): the
- * members of her Casas, whom she follows and the Pessoas without a Conta
- * she keeps (`attendeeOptions`, over the rule of #516), and the Presentes
- * `keep` of a Session she sees. */
-export async function sessionPeople(
-  engine: Engine,
-  viewer: string | null,
-  toChoose = false,
-  keep: readonly string[] = [],
-): Promise<Outcome<SessionPerson[]>> {
-  const found = await peopleToName(engine, viewer, toChoose, keep)
-  return found.exitCode === 0
-    ? { exitCode: 0, output: found.output.people }
-    : found
-}
-
-/** Whom the Dono `viewer` may call as a Presente, she first, and the Casa
- * Nova Sessão opens on: the one of her last Session that had one (#1156). */
-export const attendeeChoices = (engine: Engine, viewer: string | null) =>
-  peopleToName(engine, viewer, true, [])
-
-async function peopleToName(
-  engine: Engine,
-  viewer: string | null,
-  toChoose: boolean,
-  keep: readonly string[],
-): Promise<Outcome<{ people: SessionPerson[]; lastHousehold: string | null }>> {
-  // A Dono with no Conta yet sees no other Conta's Pessoa (#920).
-  const as = viewer === null ? undefined : { owner: viewer }
-  const listed = await engine.run(readPeople, as)
-  if (listed.exitCode !== 0) return listed
-  let chosen = listed.output
-  let lastHousehold: string | null = null
-  if (toChoose) {
-    const offered = await engine.run(attendeeOptions, as)
-    if (offered.exitCode !== 0) return offered
-    const order = attendeeOrder(offered.output, keep)
-    chosen = listed.output
-      .filter((p) => order.has(p.slug))
-      .toSorted((a, b) => (order.get(a.slug) ?? 0) - (order.get(b.slug) ?? 0))
-    lastHousehold = offered.output.lastHousehold
-  }
-  // Without the ages the forms only miss "por causa de": the engine still
-  // applies the Restrição.
-  const [ages, years] = await Promise.all([
-    engine.run(childAges, as),
-    engine.run(childBirthYears, as),
-  ])
-  const ageOf = (slug: string) =>
-    ages.exitCode === 0 ? ages.output[slug] : undefined
-  const yearOf = (slug: string) =>
-    years.exitCode === 0 ? years.output[slug] : undefined
-  return {
-    exitCode: 0,
-    output: {
-      lastHousehold,
-      people: chosen
-        .map((p) => {
-          const childAge = ageOf(p.slug)
-          const childBirthYear = yearOf(p.slug)
-          return {
-            person: p.slug,
-            name: p.name,
-            owner: viewer === null ? p.owner : p.slug === viewer,
-            ...(childAge !== undefined && { childAge }),
-            ...(childAge !== undefined &&
-              childBirthYear !== undefined && { childBirthYear }),
-          }
-        })
-        .toSorted((a, b) => Number(b.owner) - Number(a.owner)),
-    },
-  }
-}
-
-/** Where each Pessoa to choose comes: the Dono, the members of her Casas,
- * the Presentes kept, then the rest by name. */
-const attendeeOrder = (
-  offered: AttendeeOptions,
-  keep: readonly string[],
-): Map<string, number> => {
-  const order = new Map<string, number>()
-  for (const slug of [
-    offered.owner.person,
-    ...offered.households.flatMap((h) => h.members.map((m) => m.person)),
-    ...keep,
-    ...offered.others.map((p) => p.person),
-  ])
-    if (!order.has(slug)) order.set(slug, order.size)
-  return order
-}
 
 /** The Climas as chips: every one, and the ones "Nada de" can turn away. */
 export const moodChoices = (moods: ReadonlyArray<Mood>) => ({
@@ -1514,11 +1422,13 @@ async function householdPage(
   if (pickable.exitCode !== 0) return failed(pickable)
   const { household: h, people, services, home, ...technical } = read
   const members = new Set(h.members)
-  const creator = people.find((p) => p.person === h.createdBy)
   return {
     ...home,
     ...technical,
-    createdBy: creator?.name ?? h.createdBy,
+    createdBy: presenteName(
+      h.createdBy,
+      new Map(people.map((p) => [p.person, p.name])),
+    ),
     createdOn: h.createdOn,
     others: pickable.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,
@@ -1690,7 +1600,7 @@ const isTechnical = (action: string | undefined) =>
  * Casa goes to the list (`?feito=excluida`), and so does one the Dono can
  * no longer see (`?erro=casa`): she took herself out, or it is gone. */
 async function householdAction(
-  request: HouseholdActionCommand,
+  request: Pick<HouseholdActionCommand, 'headers' | 'data'>,
   household: string,
   owner: Owner | null,
   households: Households,
@@ -1729,6 +1639,14 @@ export const appNewHouseholdPage = (owner: Owner) =>
 export const appHouseholdPage = (household: string, owner: Owner) =>
   householdPage(household, appHouseholds(), owner)
 
+/** A Casa's name as `owner` sees it, or its slug. */
+export async function appHouseholdName(household: string, owner: Owner) {
+  const found = await appEngine().run(readHousehold({ household }), {
+    owner: owner.person,
+  })
+  return found.exitCode === 0 ? found.output.name : household
+}
+
 export const appHouseholdServiceStatus = (household: string, owner: Owner) =>
   appHouseholds().serviceStatus(household, owner)
 
@@ -1742,10 +1660,27 @@ export const serveHouseholdAction = async (
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)
-  const prompt = owner && confirmation(request.http, 'casa', household)
-  if (prompt) return destination(prompt)
-  return householdAction(request, household, owner, appHouseholds(), origin)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const action = parseHouseholdAction(request.data)
+  if (typeof action !== 'string' && action.kind === 'delete') {
+    const prompt = confirmation(request.http, {
+      action: 'casa',
+      target: household,
+      input: request.data,
+    })
+    if (prompt) return destination(prompt)
+  }
+  return runHouseholdAction(request, household, poster, origin)
 }
+
+/** A form of the Casa's page over the app's engine, its Google done. */
+export const runHouseholdAction = (
+  request: Pick<HouseholdActionCommand, 'headers' | 'data'>,
+  household: string,
+  owner: Owner | null,
+  origin: string | undefined,
+) => householdAction(request, household, owner, appHouseholds(), origin)
 
 // Finder TV (#1810, ADR 0014): a TV shows a code and QR, a Dono member
 // confirms it at `/tv` and picks the Casa, and the TV collects a device
@@ -1934,11 +1869,6 @@ export async function tvAction(
 
 export async function serveTvAction(request: TvCommand) {
   const { owner, origin } = await identity(request.http)
-  const prompt =
-    owner &&
-    request.data.household &&
-    confirmation(request.http, 'tv', request.data.household)
-  if (prompt) return destination(prompt)
   return tvAction(request, owner, origin, appEngine(), pairing)
 }
 
@@ -4745,30 +4675,11 @@ export async function serveTv(request: Request, action: string) {
     !request.headers.has('authorization')
   ) {
     const { owner, origin } = await identity(request)
-    if (
-      action === 'aprovar' &&
-      owner &&
-      origin &&
-      request.headers.get('origin') === origin
-    ) {
-      const prompt = await tvConfirmation(request)
-      if (prompt) return sharedRedirect(prompt)
-    }
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
   }
   const origin =
     action === 'codigo' ? (await identity(request)).origin : undefined
   return tvRequest(request, action, appLinkEngine(), pairing, origin)
-}
-
-async function tvConfirmation(request: Request) {
-  const household = (
-    await request
-      .clone()
-      .formData()
-      .catch(() => null)
-  )?.get('household')
-  return typeof household === 'string' && confirmation(request, 'tv', household)
 }
 
 // Shared browser sessions (#1845).
@@ -4808,7 +4719,8 @@ async function openGroup(
   const filters = Object.fromEntries(new URLSearchParams(explore))
   if (
     explore !== undefined &&
-    (filters.grupo !== attendees.slice(1).join(',') || filters.tipo === 'serie')
+    (filters.grupo !== attendees.slice(1).join(',') ||
+      groupKind(filters) === 'serie')
   )
     return null
   const options =
@@ -4935,8 +4847,6 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     const household = form?.get('casa')
     if (typeof household !== 'string' || !/^[a-z0-9-]+$/.test(household))
       return new Response(null, { status: 400 })
-    const prompt = confirmation(request, 'casa', household)
-    if (prompt) return sharedRedirect(prompt)
     const saved = await appEngine().run(
       setHouseholdLogin(household, identifier, password),
       { owner: owner.person },
@@ -5170,7 +5080,7 @@ async function browserSeries(
 
 function browserFilters(explore: string, group?: StoredGroup) {
   const filters = Object.fromEntries(new URLSearchParams(explore))
-  if (!group && filters.grupo && filters.tipo !== 'serie') return
+  if (!group && filters.grupo && groupKind(filters) !== 'serie') return
   return filters
 }
 
@@ -5789,8 +5699,7 @@ async function profileAction(
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
   if (action === 'pin') {
     if (!owner) return forbidden()
-    const prompt = confirmation(request, 'pin', person)
-    return prompt ? sharedRedirect(prompt) : savePin(owner, person, form)
+    return savePin(owner, person, form)
   }
   if (owner) return forbidden()
   return unlockSharedProfile(request, form, person, previous)
@@ -6082,7 +5991,7 @@ async function discoveryResults(
     return galleryPage(engine, person, search, {
       cursor: discoveryCursor(filters.cursor),
     })
-  const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
+  const kind = GROUP_KINDS[groupKind(search)]
   const unseen = filters.visto !== 'todos'
   const results = stored
     ? groupResults(stored)
@@ -6094,12 +6003,14 @@ async function discoveryResults(
   return { ...results, films, warnings, total: films.length }
 }
 
-/** Todos and Anime have no Recomendação of their own: a group gets the
- * films', and is told so (#2713). */
+const GROUP_KINDS = { filme: 'film', serie: 'show' } as const
+
+/** A Recomendação is of one kind: a group whose kinds ask for both is told
+ * which it got (#2713). */
 function groupWarnings(warnings: readonly string[], search: GallerySearch) {
-  return search.tipo === undefined || search.tipo === 'anime'
-    ? [...warnings, EXPLORE_WORDS.groupFilms]
-    : warnings
+  return singleKind(search)
+    ? warnings
+    : [...warnings, EXPLORE_WORDS.groupKind[groupKind(search)]]
 }
 
 function groupTitles<T extends { id: string; title?: string | null }>(
@@ -6198,21 +6109,55 @@ async function groupFilms(
   return groupResults(ranked.output)
 }
 
+/** One side of the filters under the group's kind, which the Recomendação
+ * takes apart (#3172): of the kinds, only what still narrows it stays, such
+ * as Séries without Anime. */
+function ofGroupKind(
+  filter: ListFilter | undefined,
+  kind: 'film' | 'show',
+  side: 'include' | 'exclude',
+) {
+  if (!filter?.kinds) return filter
+  const { kinds, ...rest } = filter
+  const narrows =
+    side === 'include'
+      ? kinds.includes(kind)
+        ? []
+        : kinds
+      : kinds.filter((each) => each === kind || each === 'anime')
+  return narrows.length > 0 ? { ...rest, kinds: narrows } : rest
+}
+
 function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
   const {
     include,
     exclude,
     offerTypes,
     topRated,
+    notTopRated,
     maxAgeRating,
+    aboveAgeRating,
     minRating,
+    belowRating,
     minVotes,
+    belowVotes,
   } = browseRequestOf(search, person)
+  const kind = GROUP_KINDS[groupKind(search)]
   return {
     minRating,
     minVotes,
     unseen,
-    filters: { include, exclude, offerTypes, topRated, maxAgeRating },
+    filters: {
+      include: ofGroupKind(include, kind, 'include'),
+      exclude: ofGroupKind(exclude, kind, 'exclude'),
+      offerTypes,
+      topRated,
+      notTopRated,
+      belowRating,
+      belowVotes,
+      maxAgeRating,
+      aboveAgeRating,
+    },
   }
 }
 

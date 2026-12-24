@@ -80,6 +80,19 @@ class WaitingFailuresTest {
         assertEquals(listOf<String?>("Bearer casa.token"), bearers)
     }
 
+    @Test fun aSlowScreenIsAnotherByItsRoute() {
+        online = false
+        listOf("/voce", "/explorar", "/voce").forEach {
+            failures().tell(app, Viewers("casa.token", listOf("bruno")), JSONObject().put("operation", "page").put("code", "slow")
+                .put("route", it).put("took", 4200))
+        }
+        online = true
+        flush()
+        assertEquals(listOf("/voce" to 2, "/explorar" to 0),
+            sent.map { it.getJSONObject("report") }.map { it.getString("route") to it.optInt("times") })
+        assertEquals(4200, sent.first().getJSONObject("report").getInt("took"))
+    }
+
     @Test fun theServersLimitKeepsThemForLaterAndTheDeviceKeepsTheNewest20() {
         status = 429
         repeat(25) { fail("code_$it") }

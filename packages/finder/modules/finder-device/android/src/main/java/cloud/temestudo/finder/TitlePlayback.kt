@@ -62,9 +62,8 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         }
     /** Without a plan, the source's own caption style shows until the viewer picks a look. */
     private var styled = plan != null
-    /** The controls show: the cues keep clear of them. */
-    internal var controlsShown = false
-    internal var captionBottom = 0f
+    /** What the controls leave to the cues while they show. */
+    internal var captionRoom: CaptionRoom? = null
     /** Opções › Aparência da legenda is open: a sample line stands in while no cue shows. */
     internal var sample = false
     /** Where the text renderers' cues go, to place them again after a change. */
@@ -85,16 +84,18 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     fun style(view: PlayerView) {
         val captions = view.subtitleView ?: return
         val look = appearance
+        val placement = placement()
+        val size = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale
         if (styled) {
             captions.setApplyEmbeddedStyles(false)
-            captions.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale)
+            captions.setFractionalTextSize(minOf(size, placement.largest ?: size))
             captions.setStyle(look.captionStyle(view.context.token(look.colorToken), view.context.token(R.color.finder_subtitle_edge)))
         }
-        val placement = look.placement(controlsShown && !sample)
-        captions.setBottomPaddingFraction(if (controlsShown && !sample)
-            maxOf(placement.bottomFraction, captionBottom) else placement.bottomFraction)
+        captions.setBottomPaddingFraction(placement.bottomFraction)
         cues?.again()
     }
+
+    internal fun placement() = appearance.placement(captionRoom.takeUnless { sample })
 
     fun restore(position: Int, playing: Boolean = playWhenReady) {
         positionMs = position.toLong()
@@ -319,7 +320,7 @@ internal class PlacedCues(private val output: TextOutput, private val playback: 
     private fun send() {
         val current = playback()
         val cues = last.cues.ifEmpty { if (current?.sample == true) listOf(SAMPLE) else emptyList() }
-        val placed = current?.appearance?.placement(current.controlsShown && !current.sample)?.place(cues) ?: cues
+        val placed = current?.placement()?.place(cues) ?: cues
         output.onCues(CueGroup(placed, last.presentationTimeUs))
     }
 

@@ -9,17 +9,18 @@ import {
   galleryHref,
   offersOf,
   sideOf,
-  browseKindOf,
 } from '@filmes/finder/filter-query'
+import {
+  kindFields,
+  kindsOn,
+  kindStateOf,
+  type GalleryKind,
+} from '@filmes/finder/kind-choices'
 export {
   type GallerySearch,
   type ListState,
-  type GalleryOffer,
-  GALLERY_KINDS,
   GALLERY_PATH,
   GALLERY_SORTS,
-  GALLERY_YEARS,
-  GALLERY_OFFERS,
   SESSION_PARAMS,
   listFieldsOf,
   listStateOf,
@@ -34,29 +35,27 @@ import {
   HIGHLIGHTS,
   LIST_GROUPS,
   GALLERY_AGE_RATINGS,
+  isGalleryYear,
+  type GalleryYear,
 } from '@filmes/finder/filter-fields'
-export {
-  LIST_GROUPS,
-  GALLERY_AGE_RATINGS,
-  ORIGIN_GROUPS,
-} from '@filmes/finder/filter-fields'
+export { LIST_GROUPS, ORIGIN_GROUPS } from '@filmes/finder/filter-fields'
 import type {
   BrowseRequest,
   BrowseSort,
   ClassIndRating,
   OfferType,
+  ReleaseYear,
   AwardOption,
   BrowseOption,
   BrowseService,
   CuratedListOption,
+  FilterKind,
   ListFilter,
   ListFilterField,
   ListFilters,
   PopularTag,
   CsvMapping,
   CsvPreview,
-  NamePage,
-  NameRoleFilms,
 } from '@filmes/engine'
 import { type RateModeInput, within, field } from './form-fields'
 import type { NominateFromGalleryInput } from '#/content/gallery'
@@ -105,6 +104,22 @@ export function fieldsOf(form: MutationFields): Record<string, string[]> {
 /** The suffix of an award that asks for its nominees (#658). */
 export const NOMINATED = '-indicado'
 
+const RELEASE_YEAR: Readonly<Record<GalleryYear, ReleaseYear>> = {
+  este: 'this',
+  passado: 'last',
+}
+
+/** The Ano filter's values as the engine's two fields, which it reads as
+ * one set (#3175). */
+function yearsOf(values: readonly string[]): ListFilter {
+  const decades = values.filter((v) => !isGalleryYear(v)).map(Number)
+  const releaseYears = values.filter(isGalleryYear).map((v) => RELEASE_YEAR[v])
+  return {
+    ...(decades.length > 0 && { decades }),
+    ...(releaseYears.length > 0 && { releaseYears }),
+  }
+}
+
 /** One side of the state as the engine's `ListFilter`; an award's
  * `-indicado` left out (the request's `awardStatus` says it). */
 function filterOf(
@@ -112,16 +127,17 @@ function filterOf(
   side: 'include' | 'exclude',
   only: ReadonlyArray<ListFilterField>,
 ): ListFilter | undefined {
-  const entries = only.flatMap((group) => {
+  const entries = only.flatMap((group): [string, unknown][] => {
     const values = sideOf(state, group, side)
     if (values.length === 0) return []
+    if (group === 'decades') return Object.entries(yearsOf(values))
     const typed =
-      group === 'decades' || group === 'services'
+      group === 'services'
         ? values.map(Number)
         : group === 'awards'
           ? [...new Set(values.map((v) => v.replace(NOMINATED, '')))]
           : values
-    return [[group, typed] as const]
+    return [[group, typed]]
   })
   return entries.length === 0
     ? undefined
@@ -902,6 +918,7 @@ export { VISITOR_SORTS } from '@filmes/finder/filter-query'
 export const asksForAPessoa = (search: GallerySearch): boolean =>
   search.visto !== undefined ||
   search.lista !== undefined ||
+  search['sem-lista'] !== undefined ||
   search.lista_id !== undefined ||
   search.oferta !== undefined ||
   search.servico !== undefined ||
@@ -913,6 +930,7 @@ export function visitorSearch(search: GallerySearch): GallerySearch {
   const {
     visto: _seen,
     lista: _watchlist,
+    'sem-lista': _notOnWatchlist,
     lista_id: _list,
     oferta: _offer,
     servico: _service,
@@ -923,8 +941,21 @@ export function visitorSearch(search: GallerySearch): GallerySearch {
   return ordem === undefined || ordem === 'prevista' ? rest : { ...rest, ordem }
 }
 
-/** Editorial picks are mandatory. Other values still use OR within a group. */
-function browseLists(state: ListState) {
+const FILTER_KIND: Readonly<Record<GalleryKind, FilterKind>> = {
+  filme: 'film',
+  serie: 'show',
+  anime: 'anime',
+}
+
+/** The kinds on one side as the engine's filter; nothing with none. */
+function browseKinds(search: GallerySearch, side: 'include' | 'exclude') {
+  const kinds = kindsOn(kindStateOf(search), side)
+  return kinds.length > 0 && { kinds: kinds.map((kind) => FILTER_KIND[kind]) }
+}
+
+/** Editorial picks are mandatory: they leave the lists, whose other values
+ * still use OR within a group. */
+function editorialPicks(state: ListState) {
   const remaining = { ...state }
   const requiredAwards: string[] = []
   let requiredCuratedList: string | undefined
@@ -936,9 +967,24 @@ function browseLists(state: ListState) {
     else requiredCuratedList = value
   }
   return {
-    ...listFiltersOf(remaining),
-    ...(requiredAwards.length > 0 && { requiredAwards }),
-    ...(requiredCuratedList && { requiredCuratedList }),
+    remaining,
+    required: {
+      ...(requiredAwards.length > 0 && { requiredAwards }),
+      ...(requiredCuratedList && { requiredCuratedList }),
+    },
+  }
+}
+
+/** The query's list filters, its kinds with them. */
+function browseLists(search: GallerySearch, state: ListState) {
+  const { remaining, required } = editorialPicks(state)
+  const lists = listFiltersOf(remaining)
+  const include = { ...lists?.include, ...browseKinds(search, 'include') }
+  const exclude = { ...lists?.exclude, ...browseKinds(search, 'exclude') }
+  return {
+    ...(Object.keys(include).length > 0 && { include }),
+    ...(Object.keys(exclude).length > 0 && { exclude }),
+    ...required,
   }
 }
 
@@ -952,36 +998,44 @@ export function browseRequestOf(
   const search = person === null ? visitorSearch(asked) : asked
   const state = galleryListState(search)
   return {
-    kind: browseKindOf(search.tipo),
+    kind: 'all',
     ...(search.q !== undefined && { q: search.q }),
-    ...browseLists(state),
+    ...browseLists(search, state),
     ...(state.awards !== undefined && {
       awardStatus: asksNominees(state)
         ? ('nominated' as const)
         : ('won' as const),
     }),
     ...(search.nota !== undefined && { minRating: search.nota }),
+    ...(search['sem-nota'] !== undefined && {
+      belowRating: search['sem-nota'],
+    }),
     ...(search.votos !== undefined && { minVotes: search.votos }),
+    ...(search['sem-votos'] !== undefined && {
+      belowVotes: search['sem-votos'],
+    }),
     ...(search.classificacao !== undefined && {
       maxAgeRating: badgeOf(search.classificacao),
+    }),
+    ...(search['sem-classificacao'] !== undefined && {
+      aboveAgeRating: badgeOf(search['sem-classificacao']),
     }),
     ...(search.oferta !== undefined && {
       offerTypes: offersOf(search).map((offer) => OFFER_TYPE[offer]),
     }),
-    ...(search.ano !== undefined && {
-      releaseYear:
-        search.ano === 'este' ? ('this' as const) : ('last' as const),
-    }),
     ...((search.visto !== undefined ||
       search.lista !== undefined ||
+      search['sem-lista'] !== undefined ||
       search.ordem === 'prevista') &&
       person !== null && { person }),
     ...(search.visto !== undefined && {
       seen: search.visto === 'sim' ? 'seen' : 'unseen',
     }),
     ...(search.lista !== undefined && { onWatchlist: true }),
+    ...(search['sem-lista'] !== undefined && { notOnWatchlist: true }),
     ...(search.lista_id !== undefined && { filmList: search.lista_id }),
     ...(search.maior_nota !== undefined && { topRated: true }),
+    ...(search['sem-maior_nota'] !== undefined && { notTopRated: true }),
     sort: SORT_OF[search.ordem ?? 'votos'],
   }
 }
@@ -991,7 +1045,7 @@ export { filtersOn } from '@filmes/finder/filter-query'
 /** The query with only its kind and its title search: "buscar sem os
  * filtros" (#1478). */
 export const searchOnly = (search: GallerySearch): GallerySearch => ({
-  ...(search.tipo !== undefined && { tipo: search.tipo }),
+  ...kindFields(search),
   ...(search.q !== undefined && { q: search.q }),
 })
 
@@ -999,11 +1053,11 @@ export const searchOnly = (search: GallerySearch): GallerySearch => ({
 // the logged-in Dono rates for herself or for a Pessoa with no account (a guest, a kid). Its query is the Galeria's
 // filters, whose taste (`pessoa`, the Dono's own when absent) and what Pronto came back with (`feito`, `vistos`,
 // `erro`). Pronto posts the draft to `RATING_MODE_SEND` with the page's query in the address: `nota.<tt…>` for a Nota
-// of 1 to 10, `visto.<tt…>` for "Vi, sem nota". It is Explorar in rating mode (#1508): the same search, quick
-// filters, shelves and order, and a shelf of its own, the Sagas (`sagas=sim`), that opens the Sagas picker in place
-// of the grid. Client-safe.
+// of 1 to 10, `visto.<tt…>` for "Vi, sem nota". For another Pessoa it is a page of its own, with Explorar's header
+// (#1508) and a shelf of its own, the Sagas (`sagas=sim`), that opens the Sagas picker in place of the grid; for
+// herself it is a state of Explorar's grid (#3174, `explore-search.ts`). Client-safe.
 
-export const RATING_MODE_PATH = '/explorar?avaliar=1'
+const RATING_MODE_PATH = '/explorar?avaliar=1'
 export const RATING_MODE_SEND = '/galeria/avaliar/enviar'
 
 const REFUSALS = [
@@ -1061,18 +1115,25 @@ export function ratingModeSearch(
   ) as RatingModeSearch
 }
 
-/** Explorar's query, and with `avaliar=1` Dar notas'. Dar notas' "Já vi?
- * Não" is implied, never written into the address (#1977): back in
- * Explorar it is gone, while a Já vi? she picked stays. Taking it away
- * travels as `todos=1` through history, a reload and Pronto. */
+/** Explorar's query, and with `avaliar=1` and a `pessoa` the page where she
+ * rates for that Pessoa. Its "Já vi? Não" is implied, never written into the
+ * address (#1977); taking it away travels as `todos=1` through history, a
+ * reload and Pronto. Her own Dar notas is Explorar's grid as it is (#3174),
+ * with no filter of its own; `sagas`, an old link, leads to Importar. */
 export function exploreSearch(
   search: Record<string, unknown>,
 ): RatingModeSearch {
   if (String(search.avaliar) !== '1') return gallerySearch(search)
-  return { avaliar: 1, ...ratingModeSearch(search) }
+  const read = ratingModeSearch(search)
+  if (read.pessoa) return { avaliar: 1, ...read }
+  return {
+    avaliar: 1,
+    ...gallerySearch(search),
+    ...(read.sagas && { sagas: read.sagas }),
+  }
 }
 
-/** Whether Dar notas' "Já vi? Não" holds only by default. */
+/** Whether the "Já vi? Não" of a Pessoa rated for holds only by default. */
 const impliedUnseen = (search: RatingModeSearch) =>
   !search.visto && !search.todos
 
@@ -1121,8 +1182,14 @@ export function ratingModeHref(
     : path
 }
 
-export const rateModeHref = (search: GallerySearch) =>
-  ratingModeHref(search.visto ? search : { ...search, todos: 1 })
+/** Dar notas from another page: with no Já vi? of its own, the titles she
+ * has not seen (#1977), said in the address as any filter (#3174). */
+export const rateFromHref = (search: RatingModeSearch = {}) =>
+  ratingModeHref(
+    search.pessoa || search.visto || search.todos
+      ? search
+      : { ...search, visto: 'nao' },
+  )
 export const exploreModeHref = (search: RatingModeSearch) =>
   galleryHref(gallerySearch(search))
 
@@ -1431,20 +1498,3 @@ export const SAGA_COVERS = 12
 /** Whether `value` is a Wikidata id, as a saga's is. */
 export const isSagaId = (value: unknown): value is string =>
   typeof value === 'string' && /^Q\d+$/u.test(value)
-
-// The name page's shelves (#1368): each role's newest films, as posters, over the one list of them all. The engine
-// gives each role's films newest first, films without a year last.
-
-/** How many films a role's shelf shows. */
-const SHELF_FILMS = 6
-
-/** A role's shelf: its newest films. */
-export const shelfOf = (role: NameRoleFilms) => role.films.slice(0, SHELF_FILMS)
-
-/** Whether a role has more films than its shelf shows. */
-export const hasMore = (role: NameRoleFilms) => role.films.length > SHELF_FILMS
-
-/** The films of every shelf, each once: the posters to ask TMDB for. */
-export const shelfFilmIds = (page: NamePage): readonly string[] => [
-  ...new Set(page.roles.flatMap((role) => shelfOf(role).map((f) => f.id))),
-]

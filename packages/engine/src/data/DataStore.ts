@@ -373,6 +373,30 @@ export const writeAccounts = <A, R = never>(
     ),
   )
 
+/** A step on users.sqlite from inside a `DataStore` transaction, whose lock
+ * the caller holds. With the sqlite store it commits with the documents, or
+ * not at all; with git, whose documents are not there, on its own. */
+export const accountsWithin = <A>(step: (db: DatabaseSync) => A) =>
+  Effect.flatMap(CurrentTransaction, (tx) =>
+    tx !== null
+      ? Effect.sync(() => step(tx.db))
+      : withAccountConnection((db) =>
+          Effect.sync(() => {
+            db.exec('BEGIN IMMEDIATE')
+            const result = step(db)
+            db.exec('COMMIT')
+            return result
+          }),
+        ),
+  )
+
+/** `accountsWithin` for what must go with the documents; nothing to do
+ * while there is no users.sqlite. */
+export const eraseWithin = (step: (db: DatabaseSync) => void) =>
+  Effect.gen(function* () {
+    if (yield* existingUsers) yield* accountsWithin(step)
+  })
+
 export const readAccounts = <A>(step: (db: DatabaseSync) => A) =>
   withAccountConnection((db) => Effect.sync(() => step(db)))
 
@@ -851,6 +875,18 @@ export const withMarkdown = <A, E, R>(
  * Session, and in the `changes` she wrote. */
 export const DELETED_NAME = 'Pessoa excluída'
 
+/** The slug that stands for her there. No Pessoa ever gets it (#3205). */
+export const DELETED_SLUG = 'pessoa-excluida'
+
+/** Whether a slug is one of a deleted Pessoa. */
+export const isDeletedSlug = (slug: string): boolean =>
+  slug === DELETED_SLUG || /^pessoa-excluida-\d+$/u.test(slug)
+
+/** Whether a document's text has the slug as a word of its own: for a
+ * document nothing else can be read from. */
+export const namesSlug = (text: string, slug: string): boolean =>
+  new RegExp(`(?<![a-z0-9-])${slug}(?![a-z0-9-])`, 'u').test(text)
+
 /** The message of the deletion's own change, without her name. */
 export const DELETION_MESSAGE = 'conta excluída'
 
@@ -920,28 +956,53 @@ const scrubChanges = (db: DatabaseSync, erasure: AccountErasure) => {
   }
 }
 
-/** Takes the Conta out of users.sqlite, in one transaction, then empties
- * the WAL. */
-export const eraseAccountRows = (erasure: AccountErasure) =>
-  Effect.gen(function* () {
-    yield* writeAccounts((db) => {
-      const access = db.prepare('DELETE FROM person_access WHERE person = ?')
-      for (const person of erasure.people) access.run(person)
-      db.prepare('DELETE FROM person_access WHERE account = ?').run(
-        erasure.account,
-      )
-      db.prepare('DELETE FROM accounts WHERE id = ?').run(erasure.account)
-      scrubChanges(db, erasure)
-      const record = db.prepare(
-        'INSERT INTO erasures (at, account_hash, path_hash) VALUES (?, ?, ?)',
-      )
-      const account = sha256(erasure.account)
-      record.run(erasure.at, account, null)
-      for (const path of erasure.paths)
-        record.run(erasure.at, account, sha256(path))
-    })
-    yield* readAccounts((db) => db.exec('PRAGMA wal_checkpoint(TRUNCATE)'))
-  })
+/** Every table that keeps a row of a Casa by its slug. A new one goes here,
+ * or the next Casa of that slug gets the row. */
+const HOUSEHOLD_TABLES = [
+  'household_debrid',
+  'household_deepl',
+  'household_opensubtitles',
+  'household_access',
+  'household_playback',
+]
+
+/** Drops what the Casas keep outside their documents. */
+export const eraseHouseholds = (
+  db: DatabaseSync,
+  households: readonly string[],
+) => {
+  for (const table of HOUSEHOLD_TABLES)
+    for (const household of households)
+      db.prepare(`DELETE FROM ${table} WHERE household = ?`).run(household)
+}
+
+/** Drops the rows of the Pessoas: a slug may come back as someone else. */
+export const erasePeople = (db: DatabaseSync, people: readonly string[]) => {
+  for (const table of ['person_access', 'claim_links'])
+    for (const person of people)
+      db.prepare(`DELETE FROM ${table} WHERE person = ?`).run(person)
+}
+
+/** Takes the Conta out of users.sqlite, in the transaction that takes out
+ * her documents. `emptyWal` follows its commit. */
+export const eraseAccountRows = (db: DatabaseSync, erasure: AccountErasure) => {
+  erasePeople(db, erasure.people)
+  db.prepare('DELETE FROM person_access WHERE account = ?').run(erasure.account)
+  db.prepare('DELETE FROM accounts WHERE id = ?').run(erasure.account)
+  scrubChanges(db, erasure)
+  const record = db.prepare(
+    'INSERT INTO erasures (at, account_hash, path_hash) VALUES (?, ?, ?)',
+  )
+  const account = sha256(erasure.account)
+  record.run(erasure.at, account, null)
+  for (const path of erasure.paths)
+    record.run(erasure.at, account, sha256(path))
+}
+
+/** Empties the WAL, where what was erased may still be. */
+export const emptyWal = readAccounts((db) =>
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE)'),
+)
 
 // The sqlite store (#465, `FILMES_DATA_STORE=sqlite`): the documents of filmes-dados as rows of users.sqlite
 // (`FILMES_USERS_DB`), the exact text or bytes the git store would write at each path, so the codecs and `rebuild`

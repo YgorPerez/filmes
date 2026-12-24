@@ -5,7 +5,6 @@ import {
   personPath,
 } from '#/content/paths'
 import {
-  readProblemParam,
   bonusField,
   CHOICE_ACTION,
   linkField,
@@ -14,9 +13,9 @@ import {
   stepValue,
   VOTE_STEPS,
   WEIGHT_STEPS,
-  type ChoiceDone,
-  type ChoiceRefusal,
 } from '#/content/person-action'
+import { readProblemParam } from '#/content/person-search'
+import { type ChoiceDone, type ChoiceRefusal } from '#/content/taste-search'
 import {
   BlockedPeople,
   ProfileSwitch,

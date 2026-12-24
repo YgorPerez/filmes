@@ -184,8 +184,13 @@ export const SHOW_PAGE: TitlePage = {
     ageRating: '12 anos',
     votes: '12 mil votos',
     imdbUrl: 'https://www.imdb.com/title/tt9000701/',
+    backdrop,
     cast: [
-      { name: 'Rosa Amaral', character: 'Dona Celeste' },
+      {
+        name: 'Rosa Amaral',
+        character: 'Dona Celeste',
+        photo: milagres.poster ?? undefined,
+      },
       { name: 'Davi Montes', character: 'Juca' },
     ],
     critics: ['88% no Rotten Tomatoes'],

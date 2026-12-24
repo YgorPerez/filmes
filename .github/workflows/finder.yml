@@ -83,11 +83,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # ~/.gradle (dependencies, the wrapper and the build cache).
+      # ~/.gradle (dependencies, the wrapper and the build cache). Only `master`
+      # writes it, the action's default, and every branch reads that copy: one
+      # copy per branch (1.7 GB each) pushed it out of the repository's 10 GB.
       - uses: gradle/actions/setup-gradle@v4
         if: steps.green.outputs.cache-hit != 'true'
-        with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
       # The torrent engine (#1937): Go and NDK r27 build it, and the cache
       # keeps it until its build script or bridge changes.
       - uses: actions/cache@v4

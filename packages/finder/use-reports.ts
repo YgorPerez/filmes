@@ -2,8 +2,11 @@
 // player, her pages and "Relatar problema" (#2931) all send from here.
 import { useEffect, useMemo } from 'react'
 import { appFailures, reportPage } from './app-failure-report'
-import { device, lookAt } from './app-device'
+import { AppState } from 'react-native'
+import { device, lookAt, pages } from './app-device'
 import { routeOf } from './app-errors'
+import { atPlace, connectionLost, screenSeen } from './app-openings'
+import { isOnline } from './connection'
 import { type Screen, type ShelfScreen } from './app-screens'
 import { receiveFailures } from './failure-report'
 
@@ -46,6 +49,23 @@ export function useReports({
     [route, pathname, people, guest],
   )
   useEffect(() => lookAt(place), [place])
+  useEffect(
+    () => atPlace({ path: pathname, watchers: place.watchers }),
+    [pathname, place],
+  )
+  // The player and another app put this one behind: she waits for no screen.
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) =>
+      screenSeen(state === 'active'),
+    )
+    const stop = pages.listen(({ kind }) => {
+      if (kind === 'offline' && !isOnline()) connectionLost()
+    })
+    return () => {
+      listener.remove()
+      stop()
+    }
+  }, [])
   /** "Relatar problema" of the page she is on. */
   return (child?: boolean) =>
     reportPage((action, body) => device.call(action, body), place, {

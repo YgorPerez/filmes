@@ -3,10 +3,12 @@
 // chunk.
 
 import type { QueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { PAGE_LIMIT_MS } from '@filmes/finder/page-read'
 import type { readHomeShelves } from '#/content/gallery'
 import { ownerQuery } from '#/content/owner'
 import type { CardFacts, CardSends } from './card-marks'
+import { listOpening } from './page-openings'
 
 type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
 
@@ -31,6 +33,9 @@ export function useLastShelves(
 ) {
   useEffect(() => {
     if (!shelves) return
+    // The ones she saw last are on the page meanwhile.
+    if (shelves instanceof Promise && !keptShelves(client, person))
+      listOpening(shelves)
     // An entry a mutation dropped meanwhile stays dropped: late shelves only
     // reach this one.
     const kept = client.getQueryCache().build<HomeShelves>(client, {
@@ -42,6 +47,29 @@ export function useLastShelves(
     })
   }, [client, person, shelves])
   return keptShelves(client, person)
+}
+
+const LATE: HomeShelves = { failed: true, shelves: [] }
+
+/** `shelves`, or that they did not come once they pass a page's time (#3169):
+ * the rest of Início stays, and they still take their place if they arrive.
+ * A read of the browser ends by itself; the ones the server streams into the
+ * page do not. */
+export function useTimelyShelves(
+  shelves: Promise<HomeShelves> | HomeShelves | undefined,
+) {
+  const [over, setOver] = useState<unknown>()
+  useEffect(() => {
+    if (!(shelves instanceof Promise)) return
+    const timer = setTimeout(() => setOver(shelves), PAGE_LIMIT_MS)
+    const arrived = () => {
+      clearTimeout(timer)
+      setOver(undefined)
+    }
+    shelves.then(arrived, () => clearTimeout(timer))
+    return () => clearTimeout(timer)
+  }, [shelves])
+  return over !== undefined && over === shelves ? LATE : shelves
 }
 
 /** What Início's cards and its hero post (#2943, #2968), as Explorar's do,

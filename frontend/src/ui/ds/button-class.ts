@@ -94,7 +94,7 @@ const SIZES: Record<Exclude<ButtonSize, SeatSize>, string> = {
 
 // A filter's chip, the seat of the room: its corners are the seat's, and its colours the state's, so it takes no variant.
 const SEAT =
-  'inline-flex min-h-control cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) font-ui text-control-s no-underline transition-[background-color,border-color,color] duration-(--duration-state) ease-(--ease-house) select-none'
+  'inline-flex min-h-control min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) font-ui text-control-s no-underline transition-[background-color,border-color,color] duration-(--duration-state) ease-(--ease-house) select-none'
 
 function seatState({ selected, excluded }: SeatState) {
   if (excluded) return 'border-excluded bg-excluded text-on-excluded'

@@ -3,6 +3,8 @@
 // offline page a navigation without network gets. The manifest's fields
 // and icons are `src/platform/pwa.test.ts`'s.
 
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 import { expect, test, loginAsBruno, tab, snap, reactHydrated } from './support'
 
@@ -77,9 +79,12 @@ test('without network, a navigation shows the offline page', async ({
     page.getByRole('heading', { level: 1, name: 'Sem conexão' }),
   ).toBeVisible()
   await expect(
-    page.getByText('O Finder volta quando a internet voltar.'),
+    page.getByText('A página abre sozinha quando a conexão voltar.'),
   ).toBeVisible()
   await context.setOffline(false)
+  await expect(page.getByRole('heading', { name: 'Sem conexão' })).toHaveCount(
+    0,
+  )
 })
 
 test(
@@ -112,7 +117,7 @@ test(
     if (info.project.name === 'mobile')
       expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y)
     else expect(bar!.y + bar!.height).toBeLessThanOrEqual(button!.y)
-    await context.setOffline(false)
+    // Still offline: the page would open by itself with the connection.
     await voltar.click()
     await expect(page).toHaveURL(/\/entrar$/)
   },
@@ -145,8 +150,12 @@ test(
     await snap(page, info, 'offline-card')
     await expect(page.locator('main section')).toContainText('2019')
     await expect(page.getByRole('button', { name: 'Voltar' })).toBeVisible()
+    // The page opens by itself as the connection returns (#3169).
+    await expect(
+      page.getByRole('button', { name: 'Tentar de novo' }),
+    ).toHaveCount(0)
     await context.setOffline(false)
-    await page.getByRole('button', { name: 'Tentar de novo' }).click()
+    await expect(page.getByText(/Dados do cartão/)).toHaveCount(0)
     await expect(page.locator('h1')).toContainText('Pequenos Milagres')
   },
 )
@@ -179,8 +188,8 @@ test('a verified tab can read its saved page but a cold tab cannot', async ({
   const cold = await context.newPage()
   await cold.goto('/voce')
   await expect(cold.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()
+  // The connection's return opens the page by itself (#3169).
   await context.setOffline(false)
-  await cold.goto('/voce')
   await cold.getByRole('button', { name: 'Sair', exact: true }).click()
   await expect(cold).toHaveURL(/\/entrar$/)
   await expect(page.getByText(/Cópia salva/)).toHaveCount(0)
@@ -224,83 +233,9 @@ test('a saved page expires after a week', async ({ page, context }) => {
   await expect(page.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()
 })
 
-test.describe('client navigation', () => {
-  test.use({ serviceWorkers: 'block' })
-  test('a stalled navigation offers recovery and ends the wait', async ({
-    page,
-  }) => {
-    await loginAsBruno(page)
-    await page.goto('/voce')
-    await page.clock.install()
-    const stalled = Promise.withResolvers<void>()
-    await page.route('**/_serverFn/**', async (route) => {
-      await stalled.promise
-      await route.continue()
-    })
-    await reactHydrated(tab(page, 'Explorar'))
-    const request = page.waitForRequest('**/_serverFn/**')
-    await tab(page, 'Explorar').click()
-    await request
-    await expect(page).toHaveURL(/\/explorar$/)
-    await page.clock.fastForward(3000)
-    await expect(page.getByText('A página está demorando.')).toBeVisible()
-    await page.clock.fastForward(7000)
-    await expect(page).toHaveURL(/\/voce$/)
-    stalled.resolve()
-    await expect(page.getByText('O tempo de espera acabou.')).toBeVisible()
-    await page.getByRole('button', { name: 'Voltar', exact: true }).click()
-    await expect(page).toHaveURL(/\/voce$/)
-  })
-
-  test('retry leaves the stalled request behind without reloading the document @layout', async ({
-    page,
-  }, info) => {
-    await loginAsBruno(page)
-    await page.goto('/voce')
-    await page.clock.install()
-    await page.evaluate(() => {
-      document.documentElement.dataset.sameDocument = 'yes'
-    })
-    const release = Promise.withResolvers<void>()
-    let stalled = true
-    await page.route('**/_serverFn/**', async (route) => {
-      if (stalled) await release.promise
-      await route.continue()
-    })
-    try {
-      await reactHydrated(tab(page, 'Explorar'))
-      const first = page.waitForRequest('**/_serverFn/**')
-      await tab(page, 'Explorar').click()
-      const initial = await first
-      await page.clock.fastForward(3000)
-      const retry = page.getByRole('button', { name: 'Tentar de novo' })
-      await expect(retry).toBeVisible()
-      await snap(page, info, 'retry')
-      stalled = false
-      const fresh = page.waitForRequest(
-        (request) =>
-          new URL(request.url()).pathname === new URL(initial.url()).pathname,
-      )
-      await retry.click()
-      await fresh
-      await expect(
-        page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
-      ).toBeVisible({ timeout: 6000 })
-      await page.clock.fastForward(10000)
-      await expect(page).toHaveURL(/\/explorar$/)
-      await expect(page.locator('html')).toHaveAttribute(
-        'data-same-document',
-        'yes',
-      )
-    } finally {
-      release.resolve()
-    }
-  })
-})
-
-// A cold open (#2685): the worker is installed, no page of ours is open, and
-// the server holds the document until the test lets it go. The hold stands
-// for the slow server, which the fixture's own never is.
+// A page the browser loads (#2685): the worker is installed, no page of ours
+// is open, and the server holds the document until the test lets it go. The
+// hold stands for the slow server, which the fixture's own never is.
 async function coldOpen(page: Page, path: string) {
   const context = page.context()
   await page.goto('/entrar')
@@ -313,6 +248,7 @@ async function coldOpen(page: Page, path: string) {
     await ((await held.promise) === 'fail' ? route.abort() : route.continue())
   })
   const cold = await context.newPage()
+  await cold.clock.install()
   await page.close()
   const titles: string[] = []
   cold.on('domcontentloaded', () => {
@@ -322,14 +258,12 @@ async function coldOpen(page: Page, path: string) {
     )
   })
   await cold.goto(origin + path, { waitUntil: 'commit' })
-  await expect(
-    cold.getByRole('heading', { level: 1, name: 'A página está demorando.' }),
-  ).toBeVisible()
+  await expect(cold.locator('main[aria-busy=true]')).toBeVisible()
   return { cold, held, titles, requests: () => asked }
 }
 
 test(
-  'a slow cold open says so, then the page opens by itself from the one request',
+  'a slow cold open shows the skeleton, then the page opens by itself from the one request',
   { tag: '@layout' },
   async ({ page }, info) => {
     const { cold, held, titles, requests } = await coldOpen(
@@ -337,6 +271,8 @@ test(
       '/filme/tt9000601',
     )
     await snap(cold, info, 'slow-cold-open')
+    await expect(cold.locator('main')).toHaveText('Abrindo a página')
+    await expect(cold.locator('html')).toHaveAttribute('data-theme', 'dark')
     // Kept since the first install: a stalled server cannot hold its paint.
     const styled = await cold.evaluate(async () => {
       const link = document.querySelector<HTMLLinkElement>(
@@ -345,27 +281,38 @@ test(
       return (await caches.match(link!.href))?.ok
     })
     expect(styled).toBe(true)
-    const retry = cold.getByRole('button', { name: 'Tentar de novo' })
-    const bar = await cold
-      .getByRole('navigation', { name: 'Principal' })
-      .boundingBox()
-    const button = await retry.boundingBox()
-    if (info.project.name === 'mobile')
-      expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y)
-    else expect(bar!.y + bar!.height).toBeLessThanOrEqual(button!.y)
-    await retry.click()
-    await expect(cold.getByRole('status')).toContainText('Ainda sem resposta.')
-    expect((await retry.boundingBox())!.y).toBe(button!.y)
-    await snap(cold, info, 'slow-cold-open-retry')
 
     held.resolve('answer')
     await expect(cold.locator('h1')).toContainText('Pequenos Milagres')
     await expect(cold).toHaveURL(/\/filme\/tt9000601$/)
     expect(requests()).toBe(1)
     expect(titles.join()).not.toContain('Sem conexão')
-    // The page took the message's place in the history.
+    // The page took the skeleton's place in the history.
     await cold.goBack()
     expect(cold.url()).toBe('about:blank')
+  },
+)
+
+test(
+  'a cold open that takes 10 s did not open, with the way home alone',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const { cold, held, requests } = await coldOpen(page, '/filme/tt9000601')
+    try {
+      await cold.clock.fastForward(7000)
+      const error = cold.getByRole('alert')
+      await expect(
+        error.getByRole('heading', { name: 'Esta página não abriu' }),
+      ).toBeVisible()
+      await expect(error.getByRole('button')).toHaveCount(0)
+      await snap(cold, info, 'cold-open-not-opened')
+      expect(requests()).toBe(1)
+      await error.getByRole('link', { name: 'Ir para o início' }).click()
+      await expect(cold).toHaveURL(/\/$/)
+      await expect(cold.locator('h1')).toBeVisible()
+    } finally {
+      held.resolve('answer')
+    }
   },
 )
 
@@ -375,62 +322,42 @@ test('a slow cold open follows the redirect it was waiting for', async ({
   const { cold, held, requests } = await coldOpen(page, '/voce')
   held.resolve('answer')
   await expect(cold).toHaveURL(/\/entrar/)
-  await expect(cold.locator('h1')).not.toContainText('demorando')
+  await expect(cold.locator('h1')).toBeVisible()
   expect(requests()).toBe(1)
 })
 
-test('a slow cold open whose network then fails says "Sem conexão"', async ({
+test('a slow cold open whose network then fails is asked once more, then says "Sem conexão"', async ({
   page,
 }) => {
   const { cold, held, requests } = await coldOpen(page, '/filme/tt9000601')
   held.resolve('fail')
   await expect(cold.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()
-  expect(requests()).toBe(1)
+  expect(requests()).toBe(2)
 })
 
-test('a controlled document can still open after the warning', async ({
+test('a page she left for a slow one gives way to its skeleton', async ({
   page,
   context,
 }) => {
   await page.goto('/explorar')
   await page.evaluate(async () => navigator.serviceWorker.ready)
+  await page.waitForFunction(() => navigator.serviceWorker.controller)
   const release = Promise.withResolvers<void>()
+  let asked = 0
   await context.route('**/filme/tt9000601', async (route) => {
+    asked += 1
     await release.promise
     await route.continue()
   })
-  const opened: string[] = []
-  page.on('response', (response) => {
-    if (response.request().isNavigationRequest()) opened.push(response.url())
-  })
   try {
-    // Playwright locators wait for the new document to commit. Observe
-    // the controls on the outgoing page while that request is pending.
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          const observer = new MutationObserver(() => {
-            const warning = document.querySelector('[role=alert]')?.textContent
-            if (
-              warning?.includes('A página está demorando.') &&
-              warning.includes('Tentar de novo') &&
-              warning.includes('Voltar')
-            ) {
-              observer.disconnect()
-              // The worker asks about the same 3 s: give it the time to
-              // put its own message here, which it must not (#2685).
-              setTimeout(resolve, 1000)
-            }
-          })
-          observer.observe(document.body, { childList: true, subtree: true })
-          location.assign('/filme/tt9000601')
-        }),
-    )
+    await page.goto('/filme/tt9000601', { waitUntil: 'commit' })
+    await expect(page.locator('main[aria-busy=true]')).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
   } finally {
     release.resolve()
   }
   await expect(page.locator('h1')).toContainText('Pequenos Milagres')
-  expect(opened).toHaveLength(1)
+  expect(asked).toBe(1)
 })
 
 test.describe('Android installation', () => {
@@ -579,63 +506,223 @@ test(
   },
 )
 
-test('a waiting worker respects other tabs, forms, playback, casting and saved edits', async ({
-  page,
-  context,
-}, info) => {
-  await loginAsBruno(page)
-  await page.goto('/voce')
-  const other = await context.newPage()
-  await other.goto('/explorar')
-  await reactHydrated(tab(other, 'Explorar'))
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-    await navigator.serviceWorker.register('/sw.js?next', { scope: '/' })
+/** Marks the document: a tab that loads another one loses the mark. */
+const mark = (page: Page) =>
+  page.evaluate(() => {
+    ;(window as { oldTab?: true }).oldTab = true
   })
-  const notice = page.getByRole('region', { name: 'Atualização' })
-  await expect(notice).toContainText('Atualização pronta')
-  await snap(page, info, 'you-ready')
-  // The page says the same, with the one tap on it too.
-  const sobre = page.getByRole('link', { name: /^Sobre o Finder/ })
-  await sobre.click()
-  await expect(
-    page
-      .getByRole('region', { name: 'Versão' })
-      .getByText('Atualização pronta'),
-  ).toBeVisible()
-  await snap(page, info, 'about-ready')
-  await tab(page, 'Você').click()
-  const apply = notice.getByRole('button', { name: 'Atualizar' })
-  await apply.click()
-  await expect(page.getByText(/Feche as outras abas/)).toBeVisible()
-  await snap(page, info, 'waiting')
-  await other.close()
-  for (const tag of ['textarea', 'video', 'div', 'edit']) {
-    await page.evaluate((kind) => {
-      if (kind === 'edit')
-        return localStorage.setItem(
-          'finder.edits.v1.test',
-          '{"person":"other"}',
+const marked = (page: Page) =>
+  page.evaluate(() => (window as { oldTab?: true }).oldTab === true)
+
+/** The app behind an address of its own, which can go on to a next version:
+ * its worker's script and its documents then say so. In front of the server,
+ * because Chrome checks for a new script by itself, past Playwright. */
+async function siteOf(server: string, run: (site: Site) => Promise<void>) {
+  let live = false
+  const proxy = createServer((request, response) => {
+    void (async () => {
+      const {
+        host: _host,
+        connection: _connection,
+        ...headers
+      } = request.headers
+      const answer = await fetch(server + request.url, {
+        method: request.method,
+        headers: headers as Record<string, string>,
+        redirect: 'manual',
+      })
+      const type = answer.headers.get('content-type') ?? ''
+      let body = Buffer.from(await answer.arrayBuffer())
+      if (
+        live &&
+        /javascript|html/u.test(type) &&
+        !request.url!.includes('/assets/')
+      )
+        body = Buffer.from(
+          body
+            .toString()
+            .replace(/^const BUILD = "\w+"/u, 'const BUILD = "next"')
+            .replace(/data-build="\w+"/u, 'data-build="next"'),
         )
-      const node = document.createElement(kind)
-      node.id = 'busy-test'
-      if (kind === 'div') node.dataset.casting = ''
-      document.body.append(node)
-    }, tag)
-    await apply.click()
-    await expect(page.getByText(/Conclua as alterações/)).toBeVisible()
-    await page.evaluate(() => {
-      document.querySelector('#busy-test')?.remove()
-      localStorage.removeItem('finder.edits.v1.test')
+      const kept = [...answer.headers].filter(
+        ([name]) =>
+          !/^(?:content-(?:length|encoding)|transfer-encoding|connection)$/u.test(
+            name,
+          ),
+      )
+      response.writeHead(answer.status, Object.fromEntries(kept)).end(body)
+    })().catch(() => response.destroy())
+  })
+  await new Promise<void>((done) => proxy.listen(0, 'localhost', done))
+  const { port } = proxy.address() as AddressInfo
+  try {
+    await run({
+      origin: `http://localhost:${port}`,
+      async release(page) {
+        await page.evaluate(async () => navigator.serviceWorker.ready)
+        live = true
+        await page.evaluate(async () => {
+          await (await navigator.serviceWorker.ready).update()
+        })
+      },
     })
+  } finally {
+    proxy.closeAllConnections()
+    proxy.close()
   }
-  await Promise.all([
-    page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame()),
-    apply.click(),
-  ])
-  await expect(sobre).toBeVisible()
-  await expect(notice).toHaveCount(0)
+}
+type Site = {
+  origin: string
+  /** The next version goes live, and `page` finds it. */
+  release: (page: Page) => Promise<void>
+}
+
+const updateTest = test.extend<{ site: Site }>({
+  site: ({ baseURL }, run) => siteOf(baseURL!, run),
 })
+
+const updateNotice = (page: Page) =>
+  page.getByRole('region', { name: 'Atualização' })
+const onNextVersion = (page: Page) =>
+  expect(page.locator('html[data-build="next"]')).toBeAttached()
+
+updateTest(
+  'Atualizar changes its own tab and leaves the one playing alone, which changes at its next page',
+  async ({ page, context, site }, info) => {
+    await loginAsBruno(page)
+    await page.goto(site.origin + '/voce')
+    const playing = await context.newPage()
+    await playing.goto(site.origin + '/explorar')
+    await reactHydrated(tab(playing, 'Explorar'))
+    await playing.evaluate(() => {
+      const video = document.createElement('video')
+      const canvas = document.createElement('canvas')
+      const pen = canvas.getContext('2d')!
+      video.srcObject = canvas.captureStream()
+      const draw = () => {
+        pen.fillRect(0, 0, 9, 9)
+        requestAnimationFrame(draw)
+      }
+      draw()
+      video.muted = true
+      document.body.append(video)
+      return video.play()
+    })
+    await mark(playing)
+    await site.release(page)
+
+    const notice = updateNotice(page)
+    await expect(notice).toContainText('Atualização pronta')
+    await snap(page, info, 'you-ready')
+    await mark(page)
+    await notice.getByRole('button', { name: 'Atualizar' }).click()
+    await onNextVersion(page)
+    expect(await marked(page)).toBe(false)
+    await expect(
+      page.getByRole('link', { name: /^Sobre o Finder/ }),
+    ).toBeVisible()
+    await expect(notice).toHaveCount(0)
+    await snap(page, info, 'you-updated')
+
+    // The other tab goes on, with the pages of its own version.
+    await tab(playing, 'Você').click()
+    await expect(updateNotice(playing)).toBeVisible()
+    expect(await marked(playing)).toBe(true)
+    await playing.getByRole('link', { name: /^Sobre o Finder/ }).click()
+    const version = playing.getByRole('region', { name: 'Versão' })
+    await expect(version.getByText('Atualização pronta')).toBeVisible()
+    await snap(playing, info, 'about-ready')
+    expect(await marked(playing)).toBe(true)
+    expect(
+      await playing
+        .locator('body > video')
+        .evaluate((video) => (video as HTMLVideoElement).paused),
+    ).toBe(false)
+
+    await playing.locator('body > video').evaluate((video) => video.remove())
+    await tab(playing, 'Sessões').click()
+    await expect(playing).toHaveURL(/\/sessoes$/)
+    await onNextVersion(playing)
+    expect(await marked(playing)).toBe(false)
+  },
+)
+
+updateTest(
+  'a waiting version holds for forms, playback, casting and saved edits',
+  async ({ page, site }, info) => {
+    await loginAsBruno(page)
+    await page.goto(site.origin + '/voce')
+    await site.release(page)
+    await mark(page)
+    const notice = updateNotice(page)
+    const apply = notice.getByRole('button', { name: 'Atualizar' })
+    const sessions = page.getByRole('heading', { name: 'Sessões', level: 1 })
+    const blocked = page.getByText(/Conclua as alterações/)
+    await expect(apply).toBeVisible()
+    // Neither the tap nor the next page takes it.
+    for (const kind of ['textarea', 'video', 'cast', 'toast', 'edit']) {
+      await page.evaluate((what) => {
+        if (what === 'edit')
+          return localStorage.setItem(
+            'finder.edits.v1.test',
+            '{"person":"other"}',
+          )
+        const node = document.createElement(
+          what === 'textarea' || what === 'video' ? what : 'div',
+        )
+        node.id = 'busy-test'
+        if (what === 'cast') node.dataset.casting = ''
+        if (what === 'toast') node.className = 'ds-toast'
+        if (node instanceof HTMLTextAreaElement) node.value = 'Ainda escrevendo'
+        document.body.append(node)
+      }, kind)
+      if (kind !== 'toast') {
+        await apply.click()
+        await expect(blocked).toBeVisible()
+        if (kind === 'video') await snap(page, info, 'you-blocked')
+      }
+      await tab(page, 'Sessões').click()
+      await expect(page).toHaveURL(/\/sessoes$/)
+      await expect(sessions).toBeVisible()
+      await page.goBack()
+      await expect(apply).toBeVisible()
+      expect(await marked(page)).toBe(true)
+      await page.evaluate(() => {
+        document.querySelector('#busy-test')?.remove()
+        localStorage.removeItem('finder.edits.v1.test')
+      })
+    }
+
+    // Free, the next page takes it, and Back returns to where she was.
+    await tab(page, 'Sessões').click()
+    await onNextVersion(page)
+    await expect(page).toHaveURL(/\/sessoes$/)
+    await expect(sessions).toBeVisible()
+    expect(await marked(page)).toBe(false)
+    expect(
+      await page.evaluate(
+        () => (history.state as { __TSR_index?: number }).__TSR_index,
+      ),
+    ).toBeGreaterThan(0)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/voce$/)
+    await expect(
+      page.getByRole('link', { name: /^Sobre o Finder/ }),
+    ).toBeVisible()
+    // The only tab: the worker of its version takes over by itself.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async () => (await navigator.serviceWorker.ready).waiting === null,
+        ),
+      )
+      .toBe(true)
+    await page.getByRole('link', { name: /^Sobre o Finder/ }).click()
+    await expect(
+      page.getByRole('region', { name: 'Versão' }).getByText('Em dia'),
+    ).toBeVisible()
+  },
+)
 
 test.describe('Apple installation', () => {
   test.use({

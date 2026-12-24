@@ -3,6 +3,7 @@
 // The site's Tailwind classes on the phone and the TV (#2150).
 import './global.css'
 import { type ReactNode, useState } from 'react'
+import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WatchTogether } from './access'
 import { device, client } from './app-device'
@@ -11,6 +12,7 @@ import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
 import { InvitationScreen } from './invitation-screen'
+import { WaysOut } from './not-opened'
 import { offlineNote } from './page-cache'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
@@ -60,8 +62,10 @@ function Finder({ children }: { children: ReactNode }) {
     cardWidth,
     changeGroup,
     discoverFilms,
+    downloads,
     goHome,
     invitation,
+    leaveUnopened,
     navigation,
     offline,
     openRemote,
@@ -204,8 +208,14 @@ function Finder({ children }: { children: ReactNode }) {
             }}
           />
         )}
-      <Routes value={routes}>{children}</Routes>
-      {transient && !inShell && <Transient>{transient}</Transient>}
+      <WaysOut value={{ home: leaveUnopened, downloads }}>
+        {/* An absolute page ignores the padding that keeps clear of the
+         * system bars: this box is already inside it (#3170). */}
+        <View className="flex-1">
+          <Routes value={routes}>{children}</Routes>
+          {transient && !inShell && <Transient>{transient}</Transient>}
+        </View>
+      </WaysOut>
       <Questions />
     </Palette>
   )

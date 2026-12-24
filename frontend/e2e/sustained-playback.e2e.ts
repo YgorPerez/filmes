@@ -458,7 +458,7 @@ async function chooseGerman(page: Page, video: Locator) {
   await page.getByRole('button', { name: 'Voz', exact: true }).click()
   const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
   const began = Date.now()
-  await panel.getByRole('radio', { name: /^Faixa 2 · Alemão/ }).click()
+  await panel.getByRole('radio', { name: /^Alemão/ }).click()
   await expect(video).toHaveAttribute('src', /^blob:/)
   const switched = Date.now() - began
   await page.keyboard.press('Escape')
@@ -712,9 +712,7 @@ test('a seek while the connection is down plays the chosen track at her seek onc
       'A faixa escolhida parou de carregar.',
       { timeout: 30_000 },
     )
-    await expect(
-      audio.getByRole('radio', { name: /^Faixa 1 · Inglês/ }),
-    ).toBeChecked()
+    await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
     await page.keyboard.press('Escape')
     await expect(video).toHaveAttribute('src', clip.url)
     await playsPast(video, 21.5)

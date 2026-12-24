@@ -150,12 +150,16 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            // A page that waits for it opens by itself (#3170).
+            reactApplicationContext.emitDeviceEvent("FinderConnection", null)
             reconnect()
             if (!worker.isShutdown)
                 worker.execute { runCatching { downloads.resume() } }
         }
     }
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    /** Whether there is a network now: a read that failed does not say why. */
+    fun online() = connectivity?.activeNetwork != null
     private val csv = CsvPicker(worker)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init {
@@ -559,6 +563,15 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 runCatching { page(JSONObject(requireNotNull(body))) }
                     .onSuccess { promise.resolve(it ?: "null") }
                     .onFailure { promise.reject("offline", "Unable to read saved page") }
+            }
+            return
+        }
+        if (action == "downloads" && body != null && JSONObject(body).has("kept")) {
+            // A launch with no answer (#3170): [worker] may still wait for the server.
+            pageWorker.execute {
+                runCatching { store.lockProfiles(); downloads.list(null) }
+                    .onSuccess(promise::resolve)
+                    .onFailure { promise.reject("offline", "Unable to read the downloads") }
             }
             return
         }

@@ -82,8 +82,6 @@ import {
 import {
   parseFilmAction,
   type FilmAction,
-  type FilmNotice,
-  type FilmRefusal,
   parseShowAction,
   showDoneQuery,
   showPagePath,
@@ -93,6 +91,7 @@ import {
   type ShowFormWhere,
   type ShowDone,
 } from '#/content/person-action'
+import { type FilmNotice, type FilmRefusal } from '#/content/film-search'
 import type { SeasonSelection } from '#/content/season-previews'
 import type { Owner } from './owners'
 import { makeUnseenSends, type UnseenSends } from './unsee'
@@ -102,7 +101,7 @@ import {
   ownerAuthor,
   type Owner as ShowProgressOwner,
 } from './people'
-import { shelfFilmIds } from '#/content/gallery-search'
+import { firstTitleIds, nameTitles } from '#/content/name-grid'
 import {
   nameCardFilmIds,
   namePreview,
@@ -119,7 +118,7 @@ import type {
 import type { ReplyRefusal, SessionNotice } from '#/content/owner'
 import { ownNominatePath } from '#/content/catalog-search'
 import { appNotes, type Note, type Notes } from './operations'
-import { isSetupWarning } from '#/content/form-fields'
+import { isSetupWarning } from '#/content/warnings'
 import {
   pairwiseAnswerAction,
   pairwiseDecisionAction,
@@ -502,7 +501,7 @@ export const appFilmLists = (id: string, viewer: string | null, page: number) =>
   filmListsFor(appEngine().run, id, viewer, page)
 
 // The name page (#474): what `/nome/<id>` shows, from the engine's `namePage`, with the logged-in Dono's marks on
-// each film, and the posters of the films its shelves show (#1368).
+// each film, and the posters of the first titles of its grid (#3179).
 
 /** The page of name `id` for `viewer`, or the Catálogo's part alone
  * without one (#1633); `unknown` when the Catálogo does not have it, null
@@ -523,7 +522,7 @@ async function namePageFor(
 }
 
 /** What the screen gets: the page, or null, the posters by film id of
- * its shelves and of its link preview's card (none where TMDB has none),
+ * its first titles and of its link preview's card (none where TMDB has none),
  * and that preview (#1996), from the Catálogo's part alone. */
 interface NameRead {
   readonly page: NamePage | null
@@ -531,7 +530,7 @@ interface NameRead {
   readonly preview: NamePreview | null
 }
 
-/** The page and its shelves' posters; `unknown` as `namePageFor`. */
+/** The page and its first posters; `unknown` as `namePageFor`. */
 async function nameReadFor(
   run: Engine['run'],
   id: string,
@@ -540,7 +539,7 @@ async function nameReadFor(
   const page = await namePageFor(run, id, viewer)
   if (page === 'unknown') return page
   if (page === null) return { page, covers: {}, preview: null }
-  const films = [...new Set([...shelfFilmIds(page), ...nameCardFilmIds(page)])]
+  const films = [...new Set([...firstTitleIds(page), ...nameCardFilmIds(page)])]
   const read = await run(filmCovers({ films }))
   const covers = read.exitCode === 0 ? read.output : {}
   return { page, covers, preview: namePreview(page, covers) }
@@ -550,6 +549,23 @@ async function nameReadFor(
  * nobody. */
 export const appNamePage = (id: string, owner: Owner | null) =>
   nameReadFor(appEngine().run, id, owner?.person ?? null)
+
+/** The posters of titles of the name `id`, which the grid asks for as it
+ * nears them (#3179). Anyone reads the page, so a title that is not the
+ * name's is not asked of TMDB. */
+export async function appNameCovers(
+  id: string,
+  titles: readonly string[],
+): Promise<Readonly<Record<string, string | null>>> {
+  const { run } = appEngine()
+  const page = await namePageFor(run, id, null)
+  if (page === null || page === 'unknown') return {}
+  const own = new Set(nameTitles(page).map((film) => film.id))
+  const films = titles.filter((film) => own.has(film))
+  if (films.length === 0) return {}
+  const read = await run(filmCovers({ films }))
+  return read.exitCode === 0 ? read.output : {}
+}
 
 // How a Nota prevista came about (#651), for the panel its line opens on the Cartaz and in the film sheet. Server
 // only. A Dono may ask for any Pessoa, as her Cartaz shows everyone's; the Link da Sessão only for the Presente it

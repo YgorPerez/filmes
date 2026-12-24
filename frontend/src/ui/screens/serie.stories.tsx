@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, waitFor } from 'storybook/test'
+import still from '../fixture-posters/tt9000101-backdrop.svg?url'
+import face from '../fixture-posters/tt9000601.svg?url'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
 import { withSimilar } from './similar.fixture'
@@ -21,15 +23,18 @@ export default {
 
 export const Web: StoryObj<typeof FilmScreen> = {}
 
+/** Bruno, past the first episode. */
+const HALFWAY = {
+  id: SHOW_PAGE.id,
+  about: { imdbUrl: SHOW_PAGE.imdbUrl },
+  viewerProgress: { watched: ['tt9000711'], next: 'T1E2' },
+}
+
 /** A series her Casa plays: the header's play action has the velvet. */
 export const ComFonte: StoryObj<typeof FilmScreen> = {
   args: {
     page: playable(SHOW_PAGE),
-    view: {
-      id: SHOW_PAGE.id,
-      about: { imdbUrl: SHOW_PAGE.imdbUrl },
-      viewerProgress: { watched: ['tt9000711'], next: 'T1E2' },
-    },
+    view: HALFWAY,
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(
@@ -51,6 +56,58 @@ export const ComFonte: StoryObj<typeof FilmScreen> = {
     await expect(
       canvas.getByRole('heading', { name: 'T1E1 · Episódio 1' }),
     ).toBeVisible()
+  },
+}
+
+/** The page with what TMDB brings of a series (#3178): the wide image, and
+ * a photo of the first of the cast. */
+const WITH_ART = playable({
+  ...SHOW_PAGE,
+  details: {
+    ...SHOW_PAGE.details,
+    backdrop: still,
+    cast: SHOW_PAGE.details.cast.map((member, at) => ({
+      ...member,
+      photo: at === 0 ? face : null,
+    })),
+  },
+})
+
+/** The Elenco under the wide image; who has no photo keeps the initials. */
+export const Elenco: StoryObj<typeof FilmScreen> = {
+  args: { page: WITH_ART },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByTestId('film-backdrop')).toBeVisible()
+    await userEvent.click(canvas.getByRole('tab', { name: 'Elenco' }))
+    const [marta, caio] = canvas
+      .getAllByRole('listitem')
+      .filter((item) => /Marta Lume|Caio Pena/.test(item.textContent))
+    await expect(marta!.querySelector('img')).toHaveAttribute('src', face)
+    await expect(caio!.querySelector('img')).toBeNull()
+    await expect(caio).toHaveTextContent('CP')
+  },
+}
+
+/** An episode while its source starts: the series' wide image behind. */
+export const Carregando: StoryObj<typeof FilmScreen> = {
+  args: { page: WITH_ART, view: HALFWAY },
+  beforeEach: () => {
+    const { fetch } = globalThis
+    globalThis.fetch = () => new Promise<Response>(() => undefined)
+    return () => {
+      globalThis.fetch = fetch
+    }
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Assistir T1E2' }))
+    // The player's piece loads with the first play.
+    await waitFor(
+      () =>
+        expect(
+          canvasElement.querySelector('[data-cut-area] img'),
+        ).toHaveAttribute('src', still),
+      { timeout: 10_000 },
+    )
   },
 }
 

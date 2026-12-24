@@ -4,6 +4,8 @@
 import { LINK_HOST } from './app-links.ts'
 import { linkFilters } from './explore-link.ts'
 import { readFinderQr } from './finder-qr.ts'
+import type { Destination } from './navigation.ts'
+import type { PageShape } from './page-shape.ts'
 import { isTvCode } from './tv-code.ts'
 
 type Shown = {
@@ -95,6 +97,41 @@ export function screenPath(
     default:
       return PATHS[screen.kind]
   }
+}
+
+/** The pages of one thing each, whose path ends in it. */
+const ONE_OF =
+  /^\/(filme|serie|nome|sessoes|downloads|explorar\/filtros)\/(?!nova$).+$/
+
+/** What a Relatório de falha says of the page at `path` (#3167): its route,
+ * with a name for what is hers or a title's, and the title it is about. */
+export const routePlace = (path: string) => ({
+  route: path.replace(ONE_OF, '/$1/$id'),
+  film: /\/(tt\d{7,10})$/.exec(path)?.[1],
+})
+
+const TAB_PATHS: Readonly<Record<Destination, string>> = {
+  today: '/',
+  explore: '/explorar',
+  sessions: '/sessoes',
+  friends: '/amigos',
+  you: '/voce',
+}
+
+/** Where a page still on its way goes, as far as its skeleton knows: the
+ * title page, or the tab it lights. */
+export function openingPath({
+  shape,
+  shelves,
+  tab,
+}: {
+  shape?: PageShape
+  shelves?: boolean
+  tab?: Destination
+}) {
+  if (shape === 'film') return '/filme/$id'
+  if (shelves) return '/'
+  return tab && TAB_PATHS[tab]
 }
 
 /** A page a link asks for. */
