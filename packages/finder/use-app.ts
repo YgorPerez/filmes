@@ -244,14 +244,11 @@ export function useApp() {
       'FinderDownload',
       (data: string) => {
         const entry: DownloadEvent = JSON.parse(data)
-        setScreen((current) =>
-          current.kind === 'library'
-            ? {
-                ...current,
-                films: updateLibrary(current.person, current.films, entry),
-              }
-            : current,
-        )
+        setScreen((current) => {
+          if (current.kind !== 'library') return current
+          const films = updateLibrary(current.person, current.films, entry)
+          return films === current.films ? current : { ...current, films }
+        })
       },
     )
     return () => listener.remove()
