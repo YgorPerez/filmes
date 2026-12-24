@@ -178,15 +178,6 @@ test('paired downloads reconcile a lost reply and isolate the receiving library'
   expect((await send()).ok).toBe(false)
 })
 
-test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
-  const { api, deviceToken, engine } = await pairedDevice(useFixture())
-  await saveDebrid(engine, 'torbox', 'fixture-service-key')
-  sources()
-  const legacy = await api('debrid', deviceToken)
-  expect(legacy.status).toBe(410)
-  expect(await legacy.text()).not.toContain('fixture-service-key')
-})
-
 test('Finder playback: a phone can switch between authorized resolutions of this film', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const { low } = phoneResolutions()
@@ -2415,16 +2406,15 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   const deviceRequest = (action: string) =>
     tvRequest(
       new Request(tvOrigin + '/api/tv/' + action, {
-        method: action === 'resolver' ? 'POST' : 'GET',
+        method: 'POST',
         headers: { authorization: 'Bearer ' + bearer },
-        body: action === 'resolver' ? JSON.stringify(request) : undefined,
+        body: JSON.stringify(request),
       }),
       action,
       engine,
       tvPairing(),
       tvOrigin,
     )
-  expect((await deviceRequest('debrid')).status).toBe(403)
   expect((await deviceRequest('resolver')).status).toBe(200)
   const episode = { ...request, film: 'tt9050701', season: 1, episode: 2 }
   expect((await post('resolver', { ...episode, episode: 999 })).status).toBe(

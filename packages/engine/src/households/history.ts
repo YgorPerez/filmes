@@ -375,7 +375,6 @@ const paired = Effect.fnUntraced(function* (token: string) {
     id: grant[0],
     deviceName: grant[1].name,
     target: grant[1].target,
-    shared: grant[1].shared,
   }
 })
 
@@ -798,14 +797,6 @@ const predictionOf = (film: RecommendedFilm, person: string) => {
     ? { predicted: { value: rating.value, confidence: rating.confidence } }
     : {}
 }
-
-/** The service and key of the TV's own Casa (#1812), never another's. */
-export const tvDebrid = Effect.fnUntraced(function* (token: string) {
-  const { h, shared, locked } = yield* paired(token)
-  if (shared || locked.size) return yield* denied()
-  yield* requirePlayback(h.slug)
-  return { debrid: yield* debridCredentialOf(h.slug) }
-})
 
 /** The credential of a play the access may make, once the gate is open for `players` (none: the Casa alone). */
 const playbackGrant = Effect.fnUntraced(function* (

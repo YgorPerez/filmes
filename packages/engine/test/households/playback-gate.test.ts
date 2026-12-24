@@ -12,7 +12,6 @@ import {
   playbackHouseholds,
   setHouseholdDebrid,
   setHouseholdPlayback,
-  tvDebrid,
   tvPosition,
   tvProfiles,
 } from '../../src/index.ts'
@@ -54,9 +53,6 @@ test('a new Casa does not play until an admin lets it, and plays no more once sh
     ),
   ).toMatchObject({
     code: 'invalid_usage',
-    reason: 'playback_off',
-  })
-  expect(await errorOf(f.run(tvDebrid(deviceToken), ENV))).toMatchObject({
     reason: 'playback_off',
   })
   expect((await f.ok(tvProfiles(deviceToken))).playback).toBe(false)

@@ -11,7 +11,6 @@ import {
   openDevice,
   pairTv,
   setHouseholdOpenSubtitles,
-  tvDebrid,
 } from '@filmes/engine'
 import type { Page } from '@playwright/test'
 import {
@@ -213,19 +212,7 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
     section.getByRole('link', { name: 'Pegar a chave no TorBox' }),
   ).toBeVisible()
 
-  // Only a TV paired with the Casa gets the key back, once the Casa plays.
   letPlay(slug)
-  const tv = await engineRun((engine) =>
-    engine.run(pairTv(slug), { owner: 'bruno' }),
-  )
-  const credential = await engineRun(
-    (engine) => engine.run(tvDebrid(tv.deviceToken)),
-    { FILMES_DEBRID_CHAVE: 'e2e-debrid-encryption-key' },
-  )
-  expect(credential).toEqual({
-    debrid: { service: 'torbox', key: 'fake-tv-debrid-token' },
-  })
-
   await section.getByRole('button', { name: 'Remover chave' }).click()
   await expect(notice(page)).toHaveText('Chave do serviço removida.')
   // Removed, it is a line of the list again.
