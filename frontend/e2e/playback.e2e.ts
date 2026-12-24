@@ -694,11 +694,16 @@ test('Space starts the game of the loading screen, and it goes on when the sourc
 
 const OPENING_BUTTONS = ['Detalhes', 'Voz', 'Legenda', 'Opções']
 
-/** Where each button of the loading screen is, or the player's own. */
+/** Where each button of the loading screen, or of the player, is in the
+ * picture: a phone's sheet scrolls the page. */
 const buttonPlaces = (page: Page) =>
   Promise.all(
     OPENING_BUTTONS.map((name) =>
-      page.getByRole('button', { name, exact: true }).boundingBox(),
+      page.getByRole('button', { name, exact: true }).evaluate((button) => {
+        const frame = button.closest('[data-theme]')!.getBoundingClientRect()
+        const { x, y } = button.getBoundingClientRect()
+        return [Math.round(x - frame.x), Math.round(y - frame.y)]
+      }),
     ),
   )
 
