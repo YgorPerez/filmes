@@ -1,6 +1,12 @@
 import { Effect } from 'effect'
 import { pyInt } from '../compat/text.ts'
-import { DataStore } from '../data/DataStore.ts'
+import {
+  DataStore,
+  eraseHouseholds,
+  eraseWithin,
+  namesSlug,
+} from '../data/DataStore.ts'
+import { collectionFile, householdOffersFile } from './collection-file.ts'
 import {
   formatMarkdown,
   parseMarkdown,
@@ -60,8 +66,18 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 
 const HOUSEHOLDS_FOLDER = 'households'
 
-export const householdFile = (slug: string): string =>
+const householdFile = (slug: string): string =>
   `${HOUSEHOLDS_FOLDER}/${slug}.md`
+
+/** Every document of the Casa. */
+const householdFiles = (slug: string): readonly string[] => [
+  householdFile(slug),
+  collectionFile(slug),
+  householdOffersFile(slug),
+]
+
+/** The key in `rest` that tells this membership from an earlier one. */
+export const membership = (person: string) => 'membership_' + person
 
 /** A film on the Lista da Casa: who put it there, and when. */
 interface HouseholdListEntry {
@@ -395,23 +411,59 @@ export const readHouseholdFile = (
     )
   })
 
-/** Every Casa, by slug. */
-export const readHouseholds: Effect.Effect<
-  readonly Household[],
-  EngineError,
-  DataStore
-> = Effect.gen(function* () {
+const householdSlugs = Effect.gen(function* () {
   const store = yield* DataStore
   const prefix = `${HOUSEHOLDS_FOLDER}/`
-  const slugs = (yield* store.list(HOUSEHOLDS_FOLDER))
+  return (yield* store.list(HOUSEHOLDS_FOLDER))
     .filter(
       (path) =>
         path.endsWith('.md') && !path.slice(prefix.length).includes('/'),
     )
     .map((path) => path.slice(prefix.length, -'.md'.length))
-  const found = yield* Effect.forEach(slugs, readHouseholdFile)
-  return found.filter((h): h is Household => h !== null)
 })
+
+const present = (found: readonly (Household | null)[]) =>
+  found.filter((h): h is Household => h !== null)
+
+/** Every Casa, by slug. */
+export const readHouseholds: Effect.Effect<
+  readonly Household[],
+  EngineError,
+  DataStore
+> = Effect.flatMap(householdSlugs, (slugs) =>
+  Effect.map(Effect.forEach(slugs, readHouseholdFile), present),
+)
+
+/** The Casas to look for the Pessoas in. One that cannot be read is passed
+ * over, unless its text names one of them: only then is it theirs to fail.
+ * With `named` as `skip`, that one is passed over too. */
+export const householdsAround = (
+  people: ReadonlySet<string>,
+  named: 'fail' | 'skip' = 'fail',
+) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const found = yield* Effect.forEach(yield* householdSlugs, (slug) =>
+      readHouseholdFile(slug).pipe(
+        Effect.catchIf(
+          (error) => error.code === 'invalid_data',
+          (error) =>
+            Effect.gen(function* () {
+              const text = (yield* store.read(householdFile(slug))) ?? ''
+              if (
+                named === 'fail' &&
+                [...people].some((person) => namesSlug(text, person))
+              )
+                return yield* error
+              // Without its slug, which is made from a name.
+              yield* Effect.logWarning('a Casa that cannot be read was skipped')
+              return null
+            }),
+        ),
+      ),
+    )
+    return present(found)
+  })
 
 /** A default as YAML: a number is an int (minutes, years, an age); the
  * Painel (#505) a map of slider to step. */
@@ -510,6 +562,28 @@ export const writeHousehold = (
       ),
     ),
   )
+
+/** Takes out every document and row under the slug, inside a transaction:
+ * the Casa that goes, or what one before left for a new Casa. The paths. */
+export const removeHousehold = (slug: string) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const paths = householdFiles(slug)
+    for (const path of paths) yield* store.remove(path)
+    yield* eraseWithin((db) => eraseHouseholds(db, [slug]))
+    return paths
+  })
+
+/** Writes the Casa with every way in and every key ended, inside a
+ * transaction: the Acesso compartilhado, the paired devices, the services. */
+export const closeHousehold = (h: Household) =>
+  Effect.gen(function* () {
+    const rest = new Map(h.rest)
+    for (const key of ['household_login', 'tv_devices', 'torrentio'])
+      rest.delete(key)
+    yield* writeHousehold({ ...h, rest })
+    yield* eraseWithin((db) => eraseHouseholds(db, [h.slug]))
+  })
 
 /** Keep the original bytes for a Casa without shared credentials. */
 export const withoutHouseholdLogin = Effect.fnUntraced(function* (

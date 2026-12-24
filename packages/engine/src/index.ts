@@ -1549,3 +1549,4 @@ export {
 } from './social/moderation.ts'
 export * from './social/people-search.ts'
 export { votingReport } from './sessions/voting-report.ts'
+export { presenteName } from './sessions/history.ts'
