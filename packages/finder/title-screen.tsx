@@ -28,6 +28,7 @@ import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
+import { filledFilm } from './title-page'
 import { TABS_ROOM } from './title-scroll'
 import { TitleSections } from './title-sections'
 import { toast } from './toast'
@@ -221,7 +222,9 @@ export function titlePage(
         show={film.kind === 'show'}
         // The TV's header has a film's, beside its poster.
         synopsis={
-          device.television && film.kind !== 'show' ? null : film.synopsis
+          device.television && film.kind !== 'show'
+            ? null
+            : (film.synopsis ?? undefined)
         }
         room={pageRoom('film')}
         // Back from it brings her here again.
@@ -238,7 +241,7 @@ export function titlePage(
         {({ page, actions, more, draw, openTab }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.
           const wide = {
-            ...film,
+            ...filledFilm(film, page),
             backdrop: film.backdrop ?? page?.about.backdrop,
           }
           const header = (play?: ReactNode) => (
@@ -251,8 +254,8 @@ export function titlePage(
                 </View>
               )}
               <TitleHeader
-                film={film}
-                card={withProgress(film, shelf.unfinished ?? [])}
+                film={wide}
+                card={withProgress(wide, shelf.unfinished ?? [])}
                 page={page}
                 posterWidth={posterWidth}
                 television={device.television}
@@ -297,7 +300,7 @@ export function titlePage(
               }
               key={film.id}
               show={film.id}
-              seriesImage={wide.backdrop || film.poster}
+              seriesImage={wide.backdrop || wide.poster}
               resume={resume}
               // A Casa that does not play (#2610) offers no
               // download: the notice stands in for it.

@@ -94,6 +94,7 @@ import {
 import { casaSessions } from './session-access'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
 import { FRESH_MS } from './page-cache'
+import { filledFilm } from './title-page'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
@@ -431,13 +432,17 @@ export function useApp() {
             const shelf = await openViewers(fresh, [profile], profile)
             return {
               ...shelf,
-              film: {
-                lookupCode: result.code,
-                id: page.id,
-                title: result.title,
-                kind: page.kind,
-                anime: page.anime,
-              },
+              film: filledFilm(
+                {
+                  lookupCode: result.code,
+                  id: page.id,
+                  title: result.title,
+                  year: page.year,
+                  kind: page.kind,
+                  anime: page.anime,
+                },
+                page,
+              ),
             }
           },
           { shelves: true },
@@ -1160,13 +1165,16 @@ export function useApp() {
         return {
           ...returnToShelf(shell),
           from,
-          film: {
-            id: page.id,
-            title: page.title ?? '',
-            year: page.year,
-            kind: page.kind ?? 'film',
-            anime: page.anime,
-          },
+          film: filledFilm(
+            {
+              id: page.id,
+              title: page.title ?? '',
+              year: page.year,
+              kind: page.kind ?? ('film' as const),
+              anime: page.anime,
+            },
+            page,
+          ),
         }
       },
       { shape: 'film' },

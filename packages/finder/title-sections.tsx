@@ -92,8 +92,8 @@ export function TitleSections({
   /** Another one reads the page again: a Nota was saved on it. */
   revision?: number
   account: PersonalClient
-  /** The synopsis on her card, which Sobre starts with; none where the
-   * header has it. */
+  /** The synopsis on her card, which Sobre starts with (the page's when the
+   * card has none, #3457); null where the header has it. */
   synopsis?: string | null
   /** A series: it opens on Episódios. */
   show?: boolean
@@ -243,7 +243,7 @@ export function TitleSections({
       {show && <TitlePart name="episodes">{episodes}</TitlePart>}
       <TitlePart name="about">
         <AboutPart
-          synopsis={synopsis}
+          synopsis={synopsis === undefined ? page?.header?.synopsis : synopsis}
           page={page}
           television={television}
           open={open}
