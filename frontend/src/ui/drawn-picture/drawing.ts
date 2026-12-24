@@ -1,6 +1,6 @@
 // The picture the page draws over an element that plays the sound alone
 // (#3159), as the player sees it: apart from what draws it (page.ts), which
-// only a film like that loads.
+// comes with the page's own reader of a file (embedded-audio-stream.ts).
 
 import { useCallback, useSyncExternalStore } from 'react'
 

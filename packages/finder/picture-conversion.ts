@@ -53,12 +53,16 @@ export type DolbyVision = 'base' | 'metadata' | 'unreadable'
 /** Profile 5 as a browser that decodes it by itself knows it. */
 export const DOLBY_VISION = 'dvh1.05.06'
 
+/** How a drawn picture's signal becomes light: by a curve of its own, or by the
+ * metadata of each frame. */
+export type Transfer = 'pq' | 'hlg' | 'dolby-vision'
+
 /** Left to the browser, converted to H.264, or drawn by the page, with the
  * light it is in. */
 export type PictureWay =
   | { way: 'copied' }
   | { way: 'converted' }
-  | { way: 'drawn'; transfer: 'pq' | 'hlg' | 'dolby-vision' }
+  | { way: 'drawn'; transfer: Transfer }
 
 /** The most lines: 2160p is four times the work of 1080p. */
 const MAX_HEIGHT = 1088
@@ -69,19 +73,14 @@ const MAX_HEIGHT = 1088
 export function pictureWay(picture: Picture): PictureWay | undefined {
   const { codec, dolbyVision, height, hdr, rotation, transfer } = picture
   if (dolbyVision === 'unreadable') return undefined
-  if (dolbyVision === 'metadata')
-    return codec === 'hevc' &&
-      height <= MAX_HEIGHT &&
-      !rotation &&
-      able() &&
-      drawsHdr()
-      ? { way: 'drawn', transfer: 'dolby-vision' }
-      : undefined
-  if (picture.decoded) return { way: 'copied' }
-  if (codec !== 'hevc' || height > MAX_HEIGHT) return undefined
+  const metadata = dolbyVision === 'metadata'
+  if (picture.decoded && !metadata) return { way: 'copied' }
+  if (codec !== 'hevc' || height > MAX_HEIGHT || !able()) return undefined
   // A base layer that does not say what it is could be in HDR.
-  if (!hdr) return dolbyVision && !transfer ? undefined : { way: 'converted' }
+  if (!metadata && !hdr)
+    return dolbyVision && !transfer ? undefined : { way: 'converted' }
   if (rotation || !drawsHdr()) return undefined
+  if (metadata) return { way: 'drawn', transfer: 'dolby-vision' }
   return transfer === 'pq' || transfer === 'hlg'
     ? { way: 'drawn', transfer }
     : undefined
