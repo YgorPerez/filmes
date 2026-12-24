@@ -367,20 +367,23 @@ internal class TorrentEngine(
     }
 }
 
+/** Whether fewer torrents open at once on this device, with less of them in memory. */
+internal fun Context.hasLittleMemory(): Boolean {
+    val activity = getSystemService(ActivityManager::class.java)
+    val memory = ActivityManager.MemoryInfo().also { activity.getMemoryInfo(it) }
+    return activity.isLowRamDevice || memory.totalMem < 2_500L * 1024 * 1024
+}
+
 /** The engine inside the app process, its server on a free loopback port. */
 internal class NativeEngineServer(private val context: Context, client: OkHttpClient) : EngineServer {
     private val probe = client.newBuilder().connectTimeout(1, TimeUnit.SECONDS).readTimeout(2, TimeUnit.SECONDS).build()
     private val folder get() = File(context.filesDir, "torrent-engine")
     private val cache get() = File(context.cacheDir, "torrent-engine")
 
-    /** The piece cache stays in memory and bounded: a read-ahead window of half the budget per stream,
-     * plus the file's head and tail. The disk cache would grow to the whole film in play. */
-    private fun memoryBudget(): Long {
-        val activity = context.getSystemService(ActivityManager::class.java)
-        val memory = ActivityManager.MemoryInfo().also { activity.getMemoryInfo(it) }
-        val small = activity.isLowRamDevice || memory.totalMem < 2_500L * 1024 * 1024
-        return (if (small) 32L else 64L) shl 20
-    }
+    /** The piece cache stays in memory and bounded: this much for the film that plays, half of it ahead of
+     * the player, and twice this for every torrent together (#3245, `engine/within-memory.patch`). The disk
+     * cache would grow to the whole film in play. */
+    private fun memoryBudget() = (if (context.hasLittleMemory()) 32L else 64L) shl 20
 
     override fun start(): HttpUrl {
         val loopback = InetAddress.getByName("127.0.0.1")

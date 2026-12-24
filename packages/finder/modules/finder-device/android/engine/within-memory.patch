@@ -1,0 +1,1066 @@
+--- a/internal/api/api.go
++++ b/internal/api/api.go
+@@ -939,7 +939,7 @@
+ 		return
+ 	}
+ 
+-	rc, length, err := eng.NewReader(idx)
++	rc, length, err := openStream(r, eng, idx)
+ 	if err != nil {
+ 		http.Error(w, err.Error(), http.StatusInternalServerError)
+ 		return
+@@ -1031,6 +1031,22 @@
+ 	copyStream(w, rc, *bufp)
+ }
+ 
++// openStream opens file idx for the request. Finder (#3245): one for a few bytes
++// only looks whether the torrent sends any.
++func openStream(r *http.Request, eng types.Engine, idx int) (io.ReadSeekCloser, int64, error) {
++	const few = 64 << 10
++	first, last, bounded := strings.Cut(strings.TrimPrefix(r.Header.Get("Range"), "bytes="), "-")
++	start, errStart := strconv.ParseInt(first, 10, 64)
++	end, errEnd := strconv.ParseInt(last, 10, 64)
++	prober, able := eng.(interface {
++		NewProbe(ctx context.Context, idx int) (io.ReadSeekCloser, int64, error)
++	})
++	if able && bounded && errStart == nil && errEnd == nil && end-start < few {
++		return prober.NewProbe(r.Context(), idx)
++	}
++	return eng.NewReader(idx)
++}
++
+ // resolveIndex picks the file index from the URL segment, a fileMustInclude
+ // match, an exact filename, or the guess heuristic.
+ func resolveIndex(seg string, files []types.FileInfo, mustInc []*regexp.Regexp, eng types.Engine) int {
+--- a/internal/api/probe_test.go
++++ b/internal/api/probe_test.go
+@@ -0,0 +1,50 @@
++package api
++
++import (
++	"bytes"
++	"context"
++	"errors"
++	"io"
++	"net/http/httptest"
++	"testing"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++type probedEngine struct {
++	types.Engine
++	opened string
++}
++
++func (e *probedEngine) NewReader(int) (io.ReadSeekCloser, int64, error) {
++	e.opened = "stream"
++	return nil, 0, errors.New("none")
++}
++
++func (e *probedEngine) NewProbe(context.Context, int) (io.ReadSeekCloser, int64, error) {
++	e.opened = "probe"
++	return nil, 0, errors.New("none")
++}
++
++// Finder (#3245): the app checks 64 KB at each end of a film; a player asks for
++// the rest of it.
++func TestAFewBytesAreAProbe(t *testing.T) {
++	for asked, want := range map[string]string{
++		"":                    "stream",
++		"bytes=0-":            "stream",
++		"bytes=-65536":        "stream",
++		"bytes=0-65535":       "probe",
++		"bytes=900000-965535": "probe",
++		"bytes=0-65536":       "stream",
++	} {
++		r := httptest.NewRequest("GET", "/", bytes.NewReader(nil))
++		if asked != "" {
++			r.Header.Set("Range", asked)
++		}
++		e := &probedEngine{}
++		_, _, _ = openStream(r, e, 0)
++		if e.opened != want {
++			t.Errorf("%q opened a %s", asked, e.opened)
++		}
++	}
++}
+--- a/internal/engine/engine.go
++++ b/internal/engine/engine.go
+@@ -67,9 +67,9 @@
+ // engine is a single torrent handle satisfying types.Engine.
+ type engine struct {
+ 	t        *torrent.Torrent
+-	infoHash string      // lower-cased
+-	path     string      // cache path (reported in Stats.opts.path)
+-	mem      *memStorage // in-RAM backend, nil on disk storage; streams report reads to it
++	infoHash string     // lower-cased
++	path     string     // cache path (reported in Stats.opts.path)
++	mem      *memStores // in-RAM backend, nil on disk storage; streams report reads to it
+ 
+ 	// connectionTries is a best-effort count of outbound dial churn: it sums
+ 	// increases in HalfOpenPeers between successive Stats() samples. anacrolix
+@@ -215,7 +215,7 @@
+ 
+ 	// mem is the in-RAM backend when the in-RAM cache is on (storage is then
+ 	// the same object), else nil. Engines open a memCursor on it per stream.
+-	mem *memStorage
++	mem *memStores
+ 
+ 	mu        sync.RWMutex
+ 	engines   map[string]*engine // keyed by lower-cased infoHash
+@@ -376,9 +376,9 @@
+ 	// the default storage it creates itself, never a provided one, so the manager
+ 	// closes it (see Close).
+ 	var storageCloser io.Closer
+-	var memStore *memStorage
++	var memStore *memStores
+ 	if cfg.MemoryCacheSize > 0 {
+-		ms := newMemStorage(cfg.MemoryCacheSize)
++		ms := newMemStores(cfg.MemoryCacheSize)
+ 		cc.DefaultStorage = ms
+ 		storageCloser = ms
+ 		memStore = ms
+@@ -607,7 +607,11 @@
+ 
+ 		// Spawn a one-shot goroutine that boosts container-metadata (moov-atom /
+ 		// codec-init) reads once the torrent info dict is available.
+-		go applyBoundaryPriorities(e)
++		// Finder (#3245): not with the in-RAM cache, where a play checks a dozen
++		// torrents and reads a few: NewReader raises the ends of the file it reads.
++		if e.mem == nil {
++			go applyBoundaryPriorities(e)
++		}
+ 
+ 		return e, nil
+ 	}
+@@ -1399,6 +1403,11 @@
+ // readahead window starts small (8 MiB) so playback begins quickly, then grows
+ // with measured throughput up to 64 MiB for a deep buffer (see pinnedReader).
+ func (e *engine) NewReader(idx int) (io.ReadSeekCloser, int64, error) {
++	return e.newReader(idx, false)
++}
++
++// newReader opens a player's stream, or a probe (see NewProbe).
++func (e *engine) newReader(idx int, probe bool) (io.ReadSeekCloser, int64, error) {
+ 	// Mark this engine as recently active before any blocking work.
+ 	e.mu.Lock()
+ 	e.lastAccess = time.Now()
+@@ -1419,15 +1428,18 @@
+ 	}
+ 	e.reading[idx]++
+ 	e.mu.Unlock()
++	e.mem.reading(e.infoHash, 1)
+ 	e.shareWhileRead()
+ 	e.ensureDownloading(idx) // fetch the file being played; demote abandoned ones
+-	e.primeBoundary(idx)     // top-priority the header/moov so playback starts fast
+-	e.warmMoov(idx)          // pre-read the tail so the moov downloads with the front
+-	e.prefetchNext(idx)      // opportunistically warm the next episode's header (binge UX)
++	readahead := int64(0)
++	if !probe {
++		readahead = e.streamReadahead(cachedSpeed)
++		e.warmStart(idx)
++	}
+ 	r := f.NewReader()
+ 	// Finder (#2818): bytes as they arrive, not once their whole piece is checked.
+ 	r.SetResponsive()
+-	r.SetReadahead(e.streamReadahead(cachedSpeed))
++	r.SetReadahead(readahead)
+ 	now := time.Now()
+ 	// ctx is the reader's long-lived context: it lives for the reader's
+ 	// whole lifetime and is cancelled only from pinnedReader.Close (see the
+@@ -1438,6 +1450,7 @@
+ 		tr:       r,
+ 		e:        e,
+ 		idx:      idx,
++		probe:    probe,
+ 		deadline: now.Add(startupReadTimeout),
+ 		ctx:      ctx,
+ 		cancel:   cancel,
+@@ -1450,6 +1463,18 @@
+ 	return pr, f.Length(), nil
+ }
+ 
++// warmStart asks for what a play needs first. Finder (#3245): in RAM, once the
++// torrent has all its room; with less, these pieces would take the place of
++// those the player reads.
++func (e *engine) warmStart(idx int) {
++	if e.mem != nil && e.mem.play(e.infoHash) < max(e.mem.capacity, 4*e.t.Info().PieceLength) {
++		return
++	}
++	e.primeBoundary(idx) // top-priority the header/moov so playback starts fast
++	e.warmMoov(idx)      // pre-read the tail so the moov downloads with the front
++	e.prefetchNext(idx)  // opportunistically warm the next episode's header (binge UX)
++}
++
+ // warmMoov pre-fetches the bytes a player needs to start before they would
+ // arrive on their own. Non-faststart MP4s (e.g. most RARBG encodes) and MKVs
+ // keep their index (moov atom / Cues) at the END of the file; primeBoundary
+@@ -1651,7 +1676,7 @@
+ // pieces just played (evicted first) without evicting the window itself.
+ func (e *engine) streamReadahead(speed float64) int64 {
+ 	if e.mem != nil {
+-		return e.mem.capacity / 2
++		return e.mem.play(e.infoHash) / 2
+ 	}
+ 	return readaheadFor(speed)
+ }
+@@ -1686,6 +1711,8 @@
+ 	e    *engine
+ 	idx  int
+ 	once sync.Once
++	// probe reads a few bytes and wants no window (Finder, #3245).
++	probe bool
+ 
+ 	// ctx/cancel: see the type doc above. ctx is only ever installed on tr
+ 	// by Read (single-goroutine caller, per torrent.Reader's "not safe for
+@@ -1779,6 +1806,7 @@
+ 		// storageReader close) to make a concurrent double call harmless.
+ 		p.closeErr = p.tr.Close()
+ 		p.cur.close()
++		p.e.mem.reading(p.e.infoHash, -1)
+ 		var demote bool
+ 		p.e.mu.Lock()
+ 		p.e.openReaders--
+@@ -1829,6 +1857,9 @@
+ // adjustReadahead recomputes the window from the latest measured speed, at most
+ // once per readaheadAdjustInterval, so the buffer deepens as throughput rises.
+ func (p *pinnedReader) adjustReadahead() {
++	if p.probe {
++		return
++	}
+ 	now := time.Now().UnixNano()
+ 	// Lock-free throttle: skip recompute if still within the current interval.
+ 	// A benign double-adjust on a rare CAS race is acceptable and harmless.
+@@ -1839,7 +1870,14 @@
+ 	p.e.mu.Lock()
+ 	sp := p.e.lastDLSpeed
+ 	p.e.mu.Unlock()
+-	p.tr.SetReadahead(p.e.streamReadahead(sp))
++	readahead := p.e.streamReadahead(sp)
++	p.tr.SetReadahead(readahead)
++	// Finder (#3245): the torrents that lost are about to give their room back.
++	if p.e.mem != nil && readahead < p.e.mem.capacity/2 {
++		p.nextRAAdj.Store(now + int64(readaheadAdjustInterval/10))
++	} else if p.e.mem != nil {
++		p.e.warmStart(p.idx)
++	}
+ }
+ 
+ // prefetchNext opportunistically warms the NEXT video file's header and tail
+--- a/internal/engine/memstorage.go
++++ b/internal/engine/memstorage.go
+@@ -157,6 +157,14 @@
+ 	return *(v.(*sync.Pool).Get().(*[]byte))
+ }
+ 
++// blockLen is how much of a piece is allocated at a time, as its bytes arrive.
++// Finder (#3245): a torrent that was only checked keeps the few it was sent of a
++// piece it did not finish, and nothing evicts those.
++const blockLen = 256 << 10
++
++// blockSize is the length of block i of a piece of length bytes.
++func blockSize(i int, length int64) int64 { return min(blockLen, length-int64(i)*blockLen) }
++
+ // putPieceBuf returns b to the pool it was drawn from (keyed by cap).
+ // The caller must not use b after this call.
+ func putPieceBuf(b []byte) {
+@@ -267,10 +275,7 @@
+ 	for _, mp := range s.lru {
+ 		mp.lruIdx = -1
+ 		mp.mu.Lock()
+-		if mp.data != nil {
+-			putPieceBuf(mp.data)
+-			mp.data = nil
+-		}
++		mp.dropData()
+ 		mp.complete = false
+ 		mp.mu.Unlock()
+ 	}
+@@ -294,13 +299,7 @@
+ // for any in-flight ReadAt copy on that piece to finish.
+ func (s *memStorage) freeLocked(mp *memPiece) {
+ 	mp.mu.Lock()
+-	if mp.data != nil {
+-		// Return buffer to pool; no zeroing needed — anacrolix writes all chunks
+-		// before MarkComplete and ReadAt only serves resident complete data.
+-		putPieceBuf(mp.data)
+-		s.used -= mp.length
+-		mp.data = nil
+-	}
++	s.used -= mp.dropData()
+ 	mp.complete = false
+ 	mp.consumed.Store(false)
+ 	mp.mu.Unlock()
+@@ -692,8 +691,8 @@
+ 	// completion transitions take it exclusively. Never held while acquiring
+ 	// allocMu or store.mu.
+ 	mu       sync.RWMutex
+-	data     []byte // nil when not resident (never written or evicted)
+-	complete bool   // hash-verified by anacrolix and still resident
++	data     [][]byte // its blocks, each nil until written; nil when not resident (never written or evicted)
++	complete bool     // hash-verified by anacrolix and still resident
+ 
+ 	// allocMu serialises the first write into a non-resident piece so racing
+ 	// chunk writers reserve the budget (and allocate the buffer) only once.
+@@ -731,13 +730,27 @@
+ var _ storage.PieceImpl = (*memPiece)(nil)
+ var _ io.WriterTo = (*memPiece)(nil)
+ 
+-// lockResident returns with mp.mu held for writing and mp.data allocated. On
++// dropData frees the piece's blocks and returns their bytes. Caller holds mp.mu.
++// No zeroing: anacrolix writes all chunks before MarkComplete and reads only
++// what it wrote.
++func (mp *memPiece) dropData() (freed int64) {
++	for _, block := range mp.data {
++		if block != nil {
++			freed += int64(len(block))
++			putPieceBuf(block)
++		}
++	}
++	mp.data = nil
++	return freed
++}
++
++// lockBlock returns with mp.mu held for writing and block i allocated. On its
+ // first write the budget is reserved (evicting complete pieces) and the buffer
+ // allocated with no piece lock held, preserving the allocMu -> store.mu ->
+ // memPiece.mu order.
+-func (mp *memPiece) lockResident() {
++func (mp *memPiece) lockBlock(i int) {
+ 	mp.mu.Lock()
+-	if mp.data != nil {
++	if mp.data != nil && mp.data[i] != nil {
+ 		return
+ 	}
+ 	mp.mu.Unlock()
+@@ -745,24 +758,28 @@
+ 	mp.allocMu.Lock()
+ 	defer mp.allocMu.Unlock()
+ 	mp.mu.Lock()
+-	if mp.data != nil {
++	if mp.data != nil && mp.data[i] != nil {
+ 		return // a racing writer made it resident while we waited
+ 	}
+ 	mp.mu.Unlock()
+ 
+-	// First write: make room for this piece, then allocate it resident. mp is
++	// First write: make room for this block, then allocate it resident. mp is
+ 	// not in the LRU (incomplete), so eviction cannot target it.
+-	mp.store.reserve(mp.length)
+-	buf := getPieceBuf(mp.length) // pooled; no zeroing needed (all chunks written before MarkComplete)
++	size := blockSize(i, mp.length)
++	mp.store.reserve(size)
++	buf := getPieceBuf(size) // pooled; no zeroing needed (all chunks written before MarkComplete)
+ 	mp.mu.Lock()
+-	// Only allocMu holders install a buffer and we hold it, so data is still
+-	// nil here (an eviction or torrent close can only have cleared it).
+-	mp.data = buf
++	// Only allocMu holders install a buffer and we hold it, so the block is
++	// still nil here (an eviction or torrent close can only have cleared it).
++	if mp.data == nil {
++		mp.data = make([][]byte, (mp.length+blockLen-1)/blockLen)
++	}
++	mp.data[i] = buf
+ 	mp.evictedReads.Store(0)
+ }
+ 
+-// WriteAt stores chunk bytes at off within the piece, allocating the full piece
+-// buffer from the pool (and making room in the budget) on first write.
++// WriteAt stores chunk bytes at off within the piece, allocating the blocks they
++// fall in from the pool (and making room in the budget) on first write.
+ func (mp *memPiece) WriteAt(b []byte, off int64) (int, error) {
+ 	if off < 0 {
+ 		return 0, errors.New("engine: memstorage: negative offset")
+@@ -770,12 +787,33 @@
+ 	if off >= mp.length {
+ 		return 0, io.EOF
+ 	}
+-	mp.lockResident()
+-	n := copy(mp.data[off:], b)
+-	mp.mu.Unlock()
++	n := 0
++	for n < len(b) && off < mp.length {
++		i := int(off / blockLen)
++		mp.lockBlock(i)
++		c := copy(mp.data[i][off%blockLen:], b[n:])
++		mp.mu.Unlock()
++		n += c
++		off += int64(c)
++	}
+ 	return n, nil
+ }
+ 
++// copyAt fills b from the blocks at off, up to one that was never written.
++// Caller holds mp.mu.
++func (mp *memPiece) copyAt(b []byte, off int64) (n int) {
++	for n < len(b) && off < mp.length {
++		block := mp.data[off/blockLen]
++		if block == nil {
++			break
++		}
++		c := copy(b[n:], block[off%blockLen:])
++		n += c
++		off += int64(c)
++	}
++	return n
++}
++
+ // ReadAt serves bytes from the resident buffer. It holds only this piece's read
+ // lock, so reads of other pieces and torrents — and of this piece — run in
+ // parallel, and no store-wide lock is involved. Recency (for eviction ordering)
+@@ -787,8 +825,8 @@
+ 	mp.mu.RLock()
+ 	// Fast path: resident bytes in range. This is the ONLY way ReadAt returns a
+ 	// non-zero count; every other outcome is a zero-byte "miss" handled below.
+-	if mp.data != nil && off >= 0 && off < mp.length {
+-		n := copy(b, mp.data[off:mp.length])
++	if mp.data != nil && off >= 0 && off < mp.length && mp.data[off/blockLen] != nil {
++		n := mp.copyAt(b, off)
+ 		mp.mu.RUnlock()
+ 		// A tiny lag between the copy and the stamp is acceptable for eviction
+ 		// ordering.
+@@ -799,7 +837,7 @@
+ 		}
+ 		return n, nil
+ 	}
+-	evicted := mp.data == nil
++	evicted := mp.data == nil || (off >= 0 && off < mp.length)
+ 	mp.mu.RUnlock()
+ 
+ 	// Handle non-eviction cases immediately — no refetch or sleep needed.
+@@ -880,8 +918,11 @@
+ 			mp.mu.RUnlock()
+ 			return total, errPieceEvicted
+ 		}
+-		n := copy(scratch, mp.data[total:mp.length])
++		n := mp.copyAt(scratch, total)
+ 		mp.mu.RUnlock()
++		if n == 0 {
++			return total, errPieceEvicted
++		}
+ 
+ 		wn, err := w.Write(scratch[:n])
+ 		total += int64(wn)
+--- a/internal/engine/own_cache.go
++++ b/internal/engine/own_cache.go
+@@ -0,0 +1,251 @@
++// Finder (#3245): each torrent has its own in-RAM cache, and all of them share
++// a cap of twice the budget.
++//
++// With one cache for all, a play that checks a dozen torrents starved the film
++// it wanted. anacrolix walks the wanted pieces of every torrent on the budget,
++// the rarest first, and stops when it is spent: the film most people share came
++// last and was asked for nothing. While it played, what the films ready beside
++// it had read pushed its read-ahead out of memory, to be downloaded again.
++//
++// A torrent is lent room when somebody reads it: [probePieces] pieces for a
++// probe of a film's ends, the budget for a stream that plays. It asks peers for
++// no more than that. When the room is short, those nobody reads give theirs
++// back, and then those that were sent nothing.
++
++package engine
++
++import (
++	"context"
++	"io"
++	"sync"
++	"time"
++
++	"github.com/anacrolix/torrent/metainfo"
++	"github.com/anacrolix/torrent/storage"
++)
++
++const (
++	// probePieces hold the start of a film while its end arrives.
++	probePieces = 2
++	// silentAfter is how long a torrent keeps its room without a byte while
++	// another waits for it.
++	silentAfter = 2 * time.Second
++)
++
++type memStores struct {
++	capacity int64 // bytes, for the torrent that plays
++	total    int64 // bytes, for all of them
++	// refetch is memStorage's, for every torrent. Written before any read.
++	refetch func(ih metainfo.Hash, piece int) <-chan struct{}
++
++	// mu is taken before a memStorage's own.
++	mu   sync.Mutex
++	open map[string]*ownCache // by lower-case hex infohash
++}
++
++type ownCache struct {
++	*memStorage
++	least   int64 // what a probe is lent
++	lent    int64
++	since   time.Time
++	readers int
++}
++
++var _ storage.ClientImplCloser = (*memStores)(nil)
++
++func newMemStores(capacity int64) *memStores {
++	return &memStores{capacity: capacity, total: 2 * capacity, open: map[string]*ownCache{}}
++}
++
++func (s *memStores) OpenTorrent(ctx context.Context, info *metainfo.Info, ih metainfo.Hash) (storage.TorrentImpl, error) {
++	own := &ownCache{memStorage: newMemStorage(0), least: probePieces * info.PieceLength}
++	own.refetch = func(ih metainfo.Hash, piece int) <-chan struct{} {
++		if s.refetch == nil {
++			return nil
++		}
++		return s.refetch(ih, piece)
++	}
++	impl, err := own.OpenTorrent(ctx, info, ih)
++	if err != nil {
++		return impl, err
++	}
++	key := ih.HexString()
++	s.mu.Lock()
++	s.open[key] = own
++	s.mu.Unlock()
++	capacity := func() (int64, bool) {
++		s.mu.Lock()
++		defer s.mu.Unlock()
++		// It lost its room before a peer let it in.
++		if own.lent == 0 && own.readers > 0 {
++			s.lendLocked(own, own.least)
++		}
++		return own.lent, true
++	}
++	impl.Capacity = &capacity
++	closeTorrent := impl.Close
++	impl.Close = func() error {
++		s.mu.Lock()
++		if s.open[key] == own {
++			delete(s.open, key)
++		}
++		s.mu.Unlock()
++		return closeTorrent()
++	}
++	return impl, nil
++}
++
++func (s *memStores) Close() error {
++	s.mu.Lock()
++	open := s.open
++	s.open = map[string]*ownCache{}
++	s.mu.Unlock()
++	for _, own := range open {
++		_ = own.Close()
++	}
++	return nil
++}
++
++// openCursor is memStorage's, for the torrent ih. A nil s is the disk storage.
++func (s *memStores) openCursor(ih string) *memCursor {
++	if s == nil {
++		return nil
++	}
++	s.mu.Lock()
++	own := s.open[ih]
++	s.mu.Unlock()
++	if own == nil {
++		return nil
++	}
++	return own.openCursor(ih)
++}
++
++// reading counts the open readers of ih, by n more.
++func (s *memStores) reading(ih string, n int) {
++	if s == nil {
++		return
++	}
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if own := s.open[ih]; own != nil {
++		own.readers += n
++	}
++}
++
++// awaitProbe returns once ih has the room of a probe, or ctx ends.
++func (s *memStores) awaitProbe(ctx context.Context, ih string) error {
++	tick := time.NewTicker(100 * time.Millisecond)
++	defer tick.Stop()
++	for {
++		s.mu.Lock()
++		own := s.open[ih]
++		lent := own == nil || own.lent >= own.least || s.lendLocked(own, own.least)
++		s.mu.Unlock()
++		if lent {
++			return nil
++		}
++		select {
++		case <-ctx.Done():
++			return ctx.Err()
++		case <-tick.C:
++		}
++	}
++}
++
++// play lends ih, which a player reads, the budget, or what there is of it, and
++// returns how much it has.
++func (s *memStores) play(ih string) int64 {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	own := s.open[ih]
++	if own == nil {
++		return s.capacity
++	}
++	want := max(s.capacity, own.least)
++	if own.lent < want {
++		// The film that plays never waits: with every other one read and sent
++		// something, it goes over the cap by the room of a probe.
++		s.lendLocked(own, want)
++		own.lend(max(own.lent, own.least, min(want, s.roomLocked(own))))
++	}
++	return own.lent
++}
++
++// roomLocked is what the others leave of the cap.
++func (s *memStores) roomLocked(own *ownCache) int64 {
++	room := s.total
++	for _, other := range s.open {
++		if other != own {
++			// What was on its way when it gave its room back still came.
++			room -= max(other.lent, other.held())
++		}
++	}
++	return room
++}
++
++// lendLocked lends own want bytes if there is room, or once others gave theirs
++// back. The first torrent always has its room, however large its pieces.
++func (s *memStores) lendLocked(own *ownCache, want int64) bool {
++	for _, give := range []func(*ownCache) int64{
++		func(o *ownCache) int64 { return o.lent },
++		// Nobody reads it: its ends stay, for a play to start from at once.
++		func(o *ownCache) int64 {
++			if o.readers == 0 {
++				return min(o.lent, o.least)
++			}
++			return o.lent
++		},
++		// It was sent nothing.
++		func(o *ownCache) int64 {
++			if o.held() == 0 && (o.readers == 0 || time.Since(o.since) > silentAfter) {
++				return 0
++			}
++			return o.lent
++		},
++		func(o *ownCache) int64 {
++			if o.readers == 0 {
++				return 0
++			}
++			return o.lent
++		},
++	} {
++		for _, other := range s.open {
++			if left := give(other); other != own && left < other.lent {
++				other.lend(left)
++			}
++		}
++		if room := s.roomLocked(own); room >= want || room == s.total {
++			own.lend(want)
++			own.since = time.Now()
++			return true
++		}
++	}
++	return false
++}
++
++// lend changes what the cache may hold. Pieces still arriving stay.
++func (o *ownCache) lend(bytes int64) {
++	o.mu.Lock()
++	defer o.mu.Unlock()
++	o.capacity = bytes
++	o.evictLocked(0, nil)
++	o.lent = max(bytes, o.used)
++}
++
++func (o *ownCache) held() int64 {
++	o.mu.Lock()
++	defer o.mu.Unlock()
++	return o.used
++}
++
++// NewProbe is NewReader for a few bytes at a place of the file: nothing else is
++// asked for, and the torrent takes only a probe's room, which it waits for.
++func (e *engine) NewProbe(ctx context.Context, idx int) (io.ReadSeekCloser, int64, error) {
++	if e.mem == nil {
++		return e.NewReader(idx)
++	}
++	if err := e.mem.awaitProbe(ctx, e.infoHash); err != nil {
++		return nil, 0, err
++	}
++	return e.newReader(idx, true)
++}
+--- a/internal/engine/own_cache_test.go
++++ b/internal/engine/own_cache_test.go
+@@ -0,0 +1,365 @@
++package engine
++
++import (
++	"bytes"
++	"context"
++	"errors"
++	"fmt"
++	"io"
++	"math/rand/v2"
++	"testing"
++	"time"
++
++	"github.com/anacrolix/torrent"
++	"github.com/anacrolix/torrent/bencode"
++	"github.com/anacrolix/torrent/metainfo"
++
++	"github.com/rivulet-kodi/rivulet-engine/internal/types"
++)
++
++// The phone's own cache budget (NativeEngineServer), and the piece sizes of films.
++const (
++	phoneBudget = 64 << 20
++	filmPiece   = 8 << 20
++	bigPiece    = 16 << 20
++)
++
++// silentTorrents adds n films whose file lists are known and that nobody sends.
++// They come before the film of ahead in the engine's order of pieces, as every
++// torrent with fewer people than it does: there, a tie is settled by the hash.
++func silentTorrents(t *testing.T, m *manager, ahead *engine, n int, pieceLen int64) []*engine {
++	t.Helper()
++	const pieces = 200
++	hashes := make([]byte, pieces*20)
++	films := rand.NewChaCha8([32]byte{7})
++	var added []*engine
++	for len(added) < n {
++		_, _ = films.Read(hashes)
++		infoBytes, err := bencode.Marshal(metainfo.Info{
++			Name: "film.mkv", PieceLength: pieceLen, Length: pieceLen * pieces, Pieces: hashes,
++		})
++		if err != nil {
++			t.Fatal(err)
++		}
++		mi := &metainfo.MetaInfo{InfoBytes: infoBytes}
++		if mi.HashInfoBytes().HexString() < ahead.infoHash {
++			added = append(added, addTorrent(t, m, mi))
++		}
++	}
++	return added
++}
++
++func addTorrent(t *testing.T, m *manager, mi *metainfo.MetaInfo) *engine {
++	t.Helper()
++	var buf bytes.Buffer
++	if err := mi.Write(&buf); err != nil {
++		t.Fatal(err)
++	}
++	eng, err := m.EnsureEngine(mi.HashInfoBytes().HexString(), types.AddOptions{MetaInfo: buf.Bytes()})
++	if err != nil {
++		t.Fatal(err)
++	}
++	e := eng.(*engine)
++	<-e.t.GotInfo()
++	return e
++}
++
++func localSeeder(t *testing.T, dir string, mi *metainfo.MetaInfo) *torrent.Client {
++	t.Helper()
++	cfg := torrent.NewDefaultClientConfig()
++	cfg.DataDir = dir
++	cfg.Seed = true
++	cfg.NoDHT = true
++	cfg.DisableTrackers = true
++	cfg.DisableIPv6 = true
++	cfg.DisableUTP = true
++	cfg.NoDefaultPortForwarding = true
++	cfg.ListenPort = 0
++	cfg.ListenHost = func(string) string { return "127.0.0.1" }
++	seeder, err := torrent.NewClient(cfg)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { seeder.Close() })
++	st, err := seeder.AddTorrent(mi)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := st.VerifyDataContext(t.Context()); err != nil {
++		t.Fatal(err)
++	}
++	return seeder
++}
++
++// bothEnds reads what the app asks before it calls a film ready: 64 KB at its
++// start, then at its end, each up to limit.
++func bothEnds(t *testing.T, e *engine, limit time.Duration) (time.Duration, error) {
++	t.Helper()
++	began := time.Now()
++	for _, whence := range []int{io.SeekStart, io.SeekEnd} {
++		ctx, cancel := context.WithTimeout(t.Context(), limit)
++		defer cancel()
++		r, _, err := e.NewProbe(ctx, 0)
++		if err != nil {
++			return time.Since(began), err
++		}
++		stop := time.AfterFunc(limit, func() { _ = r.Close() })
++		var off int64
++		if whence == io.SeekEnd {
++			off = -64 << 10
++		}
++		if _, err = r.Seek(off, whence); err == nil {
++			_, err = io.ReadFull(r, make([]byte, 64<<10))
++		}
++		stop.Stop()
++		_ = r.Close()
++		if err != nil {
++			return time.Since(began), err
++		}
++	}
++	return time.Since(began), nil
++}
++
++// reads probes e, which sends nothing, until the test ends.
++func reads(t *testing.T, e *engine) {
++	t.Helper()
++	ctx, cancel := context.WithCancel(t.Context())
++	done := make(chan struct{})
++	go func() {
++		defer close(done)
++		r, _, err := e.NewProbe(ctx, 0)
++		if err != nil {
++			return
++		}
++		context.AfterFunc(ctx, func() { _ = r.Close() })
++		_, _ = r.Read(make([]byte, 1))
++	}()
++	t.Cleanup(func() { cancel(); <-done })
++}
++
++// A film somebody sends starts whatever the others do: those a play only checks
++// (nobody reads them), and those it reads that send nothing.
++func TestAFilmStartsBesideOthersThatSendNothing(t *testing.T) {
++	for _, tc := range []struct {
++		name          string
++		checked, read int
++		pieceLen      int64
++	}{
++		{"alone", 0, 0, filmPiece},
++		{"twelve checked", 12, 0, filmPiece},
++		{"two read, in large pieces", 0, 2, bigPiece},
++		{"seven read", 0, 7, filmPiece},
++		{"twelve checked and seven read", 12, 7, filmPiece},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			dir := t.TempDir()
++			_, mi := newPayloadTorrent(t, dir, tc.pieceLen, 6)
++			m, e := newTestEngine(t, phoneBudget, mi)
++			for i, other := range silentTorrents(t, m, e, tc.checked+tc.read, tc.pieceLen) {
++				if i >= tc.checked {
++					reads(t, other)
++				}
++			}
++			time.Sleep(300 * time.Millisecond) // what they want is known
++			e.t.AddClientPeer(localSeeder(t, dir, mi))
++			took, err := bothEnds(t, e, 5*time.Second)
++			if err != nil {
++				t.Fatalf("no bytes in %v: %v", took, err)
++			}
++			t.Logf("both ends in %v", took)
++		})
++	}
++}
++
++// A film that plays goes on when a search starts beside it: one that waited 3 s
++// for bytes has a dozen others checked (#2819).
++func TestAFilmGoesOnWhileOthersAreChecked(t *testing.T) {
++	dir := t.TempDir()
++	want, mi := newPayloadTorrent(t, dir, filmPiece, 24)
++	m, e := newTestEngine(t, phoneBudget, mi)
++	e.t.AddClientPeer(localSeeder(t, dir, mi))
++	r, _, err := e.NewReader(0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = r.Close() })
++	if _, err := io.ReadFull(r, make([]byte, filmPiece)); err != nil {
++		t.Fatal(err)
++	}
++	silentTorrents(t, m, e, 12, filmPiece)
++	stop := time.AfterFunc(10*time.Second, func() { _ = r.Close() })
++	defer stop.Stop()
++	if n, err := io.Copy(io.Discard, r); err != nil || n != int64(len(want)-filmPiece) {
++		t.Fatalf("the film stopped %d MB on, of %d: %v", n>>20, (len(want)-filmPiece)>>20, err)
++	}
++}
++
++// A torrent a play only checks downloads nothing: nobody may ever read it.
++func TestACheckedTorrentWantsNothing(t *testing.T) {
++	dir := t.TempDir()
++	_, mi := newPayloadTorrent(t, dir, filmPiece, 12)
++	_, e := newTestEngine(t, phoneBudget, mi)
++	e.t.AddClientPeer(localSeeder(t, dir, mi))
++	time.Sleep(time.Second)
++	if got := e.downloaded(); got != 0 {
++		t.Fatalf("downloaded %d bytes of a film nobody reads", got)
++	}
++}
++
++// Two films ready beside the one that plays do not push what it is about to
++// play out of memory, to be downloaded again.
++func TestAFilmKeepsItsReadAheadBesideTwoReadyOnes(t *testing.T) {
++	dir := t.TempDir()
++	want, mi := newPayloadTorrent(t, dir, bigPiece, 14)
++	m, e := newTestEngine(t, phoneBudget, mi)
++	for i := range 2 {
++		dir := t.TempDir()
++		_, mi := newPayloadTorrent(t, dir, bigPiece+int64(i+1)*(16<<10), 4)
++		other := addTorrent(t, m, mi)
++		other.t.AddClientPeer(localSeeder(t, dir, mi))
++		if _, err := bothEnds(t, other, 10*time.Second); err != nil {
++			t.Fatal(err)
++		}
++	}
++	e.t.AddClientPeer(localSeeder(t, dir, mi))
++	r, _, err := e.NewReader(0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = r.Close() })
++	stop := time.AfterFunc(20*time.Second, func() { _ = r.Close() })
++	defer stop.Stop()
++	read := 0
++	buf := make([]byte, 1<<20)
++	for {
++		_, err := io.ReadFull(r, buf)
++		if errors.Is(err, io.EOF) {
++			break
++		}
++		if err != nil {
++			t.Fatalf("stopped %d MB on, of %d, with %d MB downloaded: %v", read>>20, len(want)>>20, e.downloaded()>>20, err)
++		}
++		read += len(buf)
++		time.Sleep(10 * time.Millisecond)
++	}
++	got := e.downloaded()
++	if got > int64(len(want))*11/10 {
++		t.Errorf("the film came down %.1f times", float64(got)/float64(len(want)))
++	}
++}
++
++// mostHeld reports the most bytes of pieces that were in memory at once, of
++// every torrent together, until stop.
++func mostHeld(m *manager) (stop func() int64) {
++	done, most := make(chan struct{}), make(chan int64)
++	go func() {
++		var top int64
++		for {
++			var now int64
++			m.mem.mu.Lock()
++			for _, own := range m.mem.open {
++				now += own.held()
++			}
++			m.mem.mu.Unlock()
++			top = max(top, now)
++			select {
++			case <-done:
++				most <- top
++				return
++			case <-time.After(time.Millisecond):
++			}
++		}
++	}()
++	return func() int64 { close(done); return <-most }
++}
++
++// A phone kills an app that takes too much memory: with eight films that all
++// send at once, in the largest pieces, every one gets ready within the cap.
++func TestAFilmStartsWithinTheMemoryOfAll(t *testing.T) {
++	for _, budget := range []int64{phoneBudget, phoneBudget / 2} {
++		t.Run(fmt.Sprint(budget>>20), func(t *testing.T) {
++			dir := t.TempDir()
++			_, mi := newPayloadTorrent(t, dir, bigPiece, 4)
++			m, e := newTestEngine(t, budget, mi)
++			stop := mostHeld(m)
++			films := []*engine{e}
++			e.t.AddClientPeer(localSeeder(t, dir, mi))
++			for i := range 7 {
++				dir := t.TempDir()
++				_, mi := newPayloadTorrent(t, dir, bigPiece+int64(i+1)*(16<<10), 4)
++				other := addTorrent(t, m, mi)
++				other.t.AddClientPeer(localSeeder(t, dir, mi))
++				films = append(films, other)
++			}
++			errs := make(chan error, len(films))
++			for _, film := range films {
++				go func() {
++					took, err := bothEnds(t, film, 10*time.Second)
++					t.Logf("both ends in %v", took)
++					errs <- err
++				}()
++			}
++			for range films {
++				if err := <-errs; err != nil {
++					t.Error(err)
++				}
++			}
++			// The pieces here are a little over 16 MB.
++			if most := stop(); most > 2*budget+2<<20 {
++				t.Errorf("%d MB in memory", most>>20)
++			} else {
++				t.Logf("%d MB in memory", most>>20)
++			}
++		})
++	}
++}
++
++// Those ready beside the film that plays keep their ends, and it has its budget.
++func TestAFilmThatPlaysHasTheRoomOfThoseThatLost(t *testing.T) {
++	dir := t.TempDir()
++	want, mi := newPayloadTorrent(t, dir, filmPiece, 24)
++	m, e := newTestEngine(t, phoneBudget, mi)
++	stop := mostHeld(m)
++	for i := range 7 {
++		dir := t.TempDir()
++		_, mi := newPayloadTorrent(t, dir, filmPiece+int64(i+1)*(16<<10), 4)
++		other := addTorrent(t, m, mi)
++		other.t.AddClientPeer(localSeeder(t, dir, mi))
++		if _, err := bothEnds(t, other, 10*time.Second); err != nil {
++			t.Fatal(err)
++		}
++	}
++	e.t.AddClientPeer(localSeeder(t, dir, mi))
++	r, _, err := e.NewReader(0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = r.Close() })
++	time.AfterFunc(20*time.Second, func() { _ = r.Close() })
++	if n, err := io.Copy(io.Discard, r); err != nil || n != int64(len(want)) {
++		t.Fatalf("the film stopped %d MB on: %v", n>>20, err)
++	}
++	if lent := m.mem.play(e.infoHash); lent != phoneBudget {
++		t.Errorf("the film plays with %d MB", lent>>20)
++	}
++	if most := stop(); most > 2*phoneBudget {
++		t.Errorf("%d MB in memory", most>>20)
++	}
++}
++
++// The least memory and the largest pieces: the cache holds two of them.
++func TestAFilmPlaysInTwoPieces(t *testing.T) {
++	dir := t.TempDir()
++	want, mi := newPayloadTorrent(t, dir, bigPiece, 8)
++	_, e := newTestEngine(t, phoneBudget/2, mi)
++	e.t.AddClientPeer(localSeeder(t, dir, mi))
++	r, _, err := e.NewReader(0)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Cleanup(func() { _ = r.Close() })
++	time.AfterFunc(20*time.Second, func() { _ = r.Close() })
++	if n, err := io.Copy(io.Discard, r); err != nil || n != int64(len(want)) {
++		t.Fatalf("the film stopped %d MB on: %v", n>>20, err)
++	}
++}

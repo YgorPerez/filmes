@@ -2599,6 +2599,7 @@ open class ViewingActivity : Activity() {
             // The language she stopped waiting for (#2703) goes behind the others, and a higher quality she
             // picked is waited for (#3240).
             wanted = { !pickedQuality && language.avoided == null && speaks(it) },
+            openAtOnce = if (hasLittleMemory()) SourceRace.OPEN_AT_ONCE_SMALL else SourceRace.OPEN_AT_ONCE,
         )
         race = self
         self.start()
