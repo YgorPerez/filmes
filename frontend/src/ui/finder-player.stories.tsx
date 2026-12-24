@@ -17,7 +17,8 @@ import {
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { Icon } from './ds/icons'
 import { dark } from './ds/theme-decorators'
-import { SkipButton } from './finder-skip'
+import { OverPicture, SkipButton } from './finder-skip'
+import { NextEpisodeCard } from './next-episode-card'
 import type { usePlayer } from '@filmes/finder/web-player'
 
 // The skin with no media behind it (top bar, middle and bottom row, as when a file fails to load), the loading screen at
@@ -573,4 +574,38 @@ export const SkipIntro: StoryObj<typeof meta> = {
 export const SkipRecap: StoryObj<typeof meta> = {
   ...SkipIntro,
   render: () => <SkipButton label="Pular resumo" onSkip={choose} />,
+}
+
+const overEnd = (seconds: number) => (
+  <div className="@container relative aspect-video w-full overflow-hidden rounded-md bg-sunken">
+    <img src={farolBackdrop} alt="" className="size-full object-cover" />
+    <OverPicture video={null} autoSkip={false} ended>
+      <NextEpisodeCard
+        code="T1E3"
+        title="O verão que não acabou na cidade pequena"
+        seconds={seconds}
+        onPlay={choose}
+        onCancel={choose}
+        onClose={choose}
+      />
+    </OverPicture>
+  </div>
+)
+
+/** The next episode counting down: on a phone, one line at the foot, with
+ * the picture in sight (#3166). */
+export const NextCountdown: StoryObj<typeof meta> = {
+  decorators: [dark],
+  render: () => overEnd(8),
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement).getByRole('status').parentElement!
+    const picture = within(canvasElement).getByRole('presentation')
+    await expect(card.clientHeight).toBeLessThan(picture.clientHeight / 2)
+  },
+}
+
+/** With no countdown, the card can be closed. */
+export const NextWaiting: StoryObj<typeof meta> = {
+  decorators: [dark],
+  render: () => overEnd(0),
 }

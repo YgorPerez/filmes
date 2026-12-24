@@ -454,8 +454,6 @@ export const GALLERY = {
   ...EXPLORE_WORDS,
   title: 'Galeria',
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
-  /** Under Séries (#1043). */
-  leadShows: 'O Catálogo inteiro. Cada capa abre a série.',
   count: (n: number) => (n === 1 ? '1 título' : `${thousands(n)} títulos`),
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
@@ -474,22 +472,17 @@ export const GALLERY = {
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',
-  curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
   /** Under "Classificação até" (#1102): the films with no rating are out,
    * on either side. */
   ageRatingHint: 'Filme sem classificação fica de fora.',
   seen: 'Já vi?',
-  /** The chip of the Já vi? filter (#1977), the rating mode's default too. */
-  seenChipYes: 'Já vi? Sim',
-  seenChipNo: 'Já vi? Não',
   /** The sheet's line under the services (#1177): why the button says
    * "até", in the visitor's words, not the sheet's own labels (#1239). */
   /** The row of logos over the grid (#1177): a tap turns the service's
    * filter on, another takes it out. */
   serviceRow: 'Onde assistir',
-  serviceOn: (name: string) => `${name}, filtro ligado`,
   /** With a service on, the offers that count (#1177). */
   offersHint: 'Sem escolher, contam assinatura e grátis.',
   /** Under a service, in place of the count: how far the pages looked, in

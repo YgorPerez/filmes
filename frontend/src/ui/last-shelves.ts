@@ -49,20 +49,27 @@ export function useLastShelves(
   return keptShelves(client, person)
 }
 
-/** Whether `shelves` did not come within a page's time (#3169). A read of the
- * browser ends by itself; the ones the server streams into the page do not. */
-export function useShelvesOver(
+const LATE: HomeShelves = { failed: true, shelves: [] }
+
+/** `shelves`, or that they did not come once they pass a page's time (#3169):
+ * the rest of Início stays, and they still take their place if they arrive.
+ * A read of the browser ends by itself; the ones the server streams into the
+ * page do not. */
+export function useTimelyShelves(
   shelves: Promise<HomeShelves> | HomeShelves | undefined,
 ) {
   const [over, setOver] = useState<unknown>()
   useEffect(() => {
     if (!(shelves instanceof Promise)) return
     const timer = setTimeout(() => setOver(shelves), PAGE_LIMIT_MS)
-    const stop = () => clearTimeout(timer)
-    shelves.then(stop, stop)
-    return stop
+    const arrived = () => {
+      clearTimeout(timer)
+      setOver(undefined)
+    }
+    shelves.then(arrived, () => clearTimeout(timer))
+    return () => clearTimeout(timer)
   }, [shelves])
-  return over !== undefined && over === shelves
+  return over !== undefined && over === shelves ? LATE : shelves
 }
 
 /** What Início's cards and its hero post (#2943, #2968), as Explorar's do,

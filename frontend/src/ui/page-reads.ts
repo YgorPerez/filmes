@@ -12,11 +12,12 @@ class Broken extends Error {
   }
 }
 
-let drop: (() => void) | undefined
+let drop: (() => Promise<void>) | undefined
 
 /** While a page opens behind a video: a read that fails calls `give`, which
- * drops that page, in place of the error that would end the video. */
-export const behindVideo = (give?: () => void) => void (drop = give)
+ * drops that page, and fails only once the router has left it: until then
+ * its error would end the video. */
+export const behindVideo = (give?: () => Promise<void>) => void (drop = give)
 
 /** `fetch` for the server functions. A change she makes goes as it is. */
 export async function readFetch(url: string, init: RequestInit) {
@@ -32,10 +33,7 @@ export async function readFetch(url: string, init: RequestInit) {
       () => navigator.onLine && !init.signal?.aborted,
     )
   } catch (error) {
-    if (drop) {
-      drop()
-      return new Promise<never>(() => {})
-    }
+    await drop?.()
     if (error instanceof Broken) return error.response
     throw error
   }
