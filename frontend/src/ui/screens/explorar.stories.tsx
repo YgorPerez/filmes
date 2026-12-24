@@ -78,6 +78,22 @@ export const Filtered: StoryObj<typeof GalleryScreen> = {
   },
 }
 
+/** Séries without Anime (#3172): the check, and the strike that says it. */
+export const Kinds: StoryObj<typeof GalleryScreen> = {
+  args: { search: { tipo: 'serie', 'sem-tipo': 'anime' } },
+  play: async ({ canvasElement }) => {
+    const kinds = within(
+      within(canvasElement).getByRole('navigation', { name: 'Tipo de título' }),
+    )
+    await expect(
+      kinds.getByRole('link', { name: /^Séries\s*, incluído$/ }),
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(
+      kinds.getByRole('link', { name: /^Anime\s*, excluído$/ }),
+    ).not.toHaveAttribute('aria-current')
+  },
+}
+
 /** Filtros opens on Rápidos, Nota mínima and Já vi over the draft, and on
  * the main facets as chips (#2969), each filter in one place (#3131). */
 export const Filters: StoryObj<typeof GalleryScreen> = {

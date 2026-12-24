@@ -20,7 +20,7 @@ import { filtersOn, gallerySearch, type GallerySearch } from './filter-query'
 import type { Filters } from './discovery'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
+import { TriSeat } from './tri-seat'
 
 // Explorar's chip row on the phone and the TV (#2154, map #2146; #2716,
 // spec #2709 D5): the same row the web draws, in `EXPLORE_ROW`'s order,
@@ -170,7 +170,21 @@ export function ExploreChips({
   const parts: Record<ExploreRowPart, ReactNode> = {
     // Cached responses from before the top row have no kinds.
     kinds: chrome.kinds && (
-      <Kinds key="kinds" kinds={chrome.kinds} go={go} revealed={revealed} />
+      <View
+        accessibilityLabel={EXPLORE_WORDS.kinds}
+        className="flex-row items-center gap-2"
+      >
+        {chrome.kinds.map((item) => (
+          <TriSeat
+            key={item.key}
+            label={item.label}
+            state={item.state ?? (item.on ? 'include' : 'none')}
+            preferred={item.key === start}
+            onLayout={revealed(item.key)}
+            onPress={() => go(item.next, item.key)}
+          />
+        ))}
+      </View>
     ),
     highlights: (chrome.highlights ?? []).map((item) =>
       choice(item, () => open(highlightFilters(item.next, filters))),
@@ -329,48 +343,5 @@ export function RateChip({
         {words}
       </Text>
     </Button>
-  )
-}
-
-/** Todos, Filmes, Séries and Anime (#2714): one of them, a ToggleGroup
- * (#2748), the row's first part. Pressing the one that is on opens it
- * again, as before; with a Destaque of its own on, none is. */
-function Kinds({
-  kinds,
-  go,
-  revealed,
-}: {
-  revealed: (key: string) => ((event: LayoutChangeEvent) => void) | undefined
-  kinds: readonly ExploreChoice[]
-  go: (next: GallerySearch) => void
-}) {
-  const on = kinds.find((item) => item.on)
-  return (
-    <View accessibilityLabel={EXPLORE_WORDS.kinds}>
-      <ToggleGroup
-        type="single"
-        size="seat"
-        value={on?.key}
-        onValueChange={(key) => {
-          const item = kinds.find((kind) => kind.key === key) ?? on
-          if (item) go(item.next)
-        }}
-        className="flex-nowrap"
-      >
-        {kinds.map((item) => (
-          <ToggleGroupItem
-            key={item.key}
-            value={item.key}
-            onLayout={revealed(item.key)}
-            accessibilityLabel={item.label + (item.on ? ', ligado' : '')}
-          >
-            <Text>
-              {item.on ? '✓ ' : ''}
-              {item.label}
-            </Text>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-    </View>
   )
 }
