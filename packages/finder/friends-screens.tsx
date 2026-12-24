@@ -1,3 +1,4 @@
+import { PartNotOpened } from './not-opened'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { useCallback, useState, type ReactNode } from 'react'
 import { Image, Platform, Pressable, Text, View } from 'react-native'
@@ -17,7 +18,6 @@ import {
   Busy,
   Cover,
   EntryCard,
-  Failed,
   Field,
   HeartLine,
   PagesFoot,
@@ -288,7 +288,7 @@ function FindPeople({ nav }: { nav: SocialNav }) {
       </Choice>
       {value === 'busy' && <Busy />}
       {value === 'failed' && (
-        <Failed>A busca falhou. Tente buscar de novo.</Failed>
+        <PartNotOpened again={reload}>A busca não abriu.</PartNotOpened>
       )}
       {asked.trim() !== '' &&
         typeof value === 'object' &&

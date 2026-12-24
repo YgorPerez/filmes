@@ -6,6 +6,7 @@ import { AppState } from 'react-native'
 import { device, lookAt, pages } from './app-device'
 import { routeOf } from './app-errors'
 import { atPlace, connectionLost, screenSeen } from './app-openings'
+import { isOnline } from './connection'
 import { type Screen, type ShelfScreen } from './app-screens'
 import { receiveFailures } from './failure-report'
 
@@ -58,7 +59,7 @@ export function useReports({
       screenSeen(state === 'active'),
     )
     const stop = pages.listen(({ kind }) => {
-      if (kind === 'offline') connectionLost()
+      if (kind === 'offline' && !isOnline()) connectionLost()
     })
     return () => {
       listener.remove()
