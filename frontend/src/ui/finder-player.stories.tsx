@@ -80,6 +80,7 @@ const player = {
     converting: idle,
     besideOver: idle,
     another: () => Promise.resolve(undefined),
+    unconverted: idle,
     note: idle,
   }),
   note: idle,
