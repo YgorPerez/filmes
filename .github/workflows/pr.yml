@@ -621,7 +621,7 @@ jobs:
           # together (`sustained-playback`, `shared`), so equal shares leave
           # one running twice as long. From the times of a run on `master`; an
           # old number only makes a shard slower.
-          PWTEST_SHARD_WEIGHTS: ${{ !inputs.complete && '59:61:41:51:94:113:118:94:52:35' || '' }}
+          PWTEST_SHARD_WEIGHTS: ${{ !inputs.complete && '81:63:59:69:97:134:153:108:75:25' || '' }}
         run: |
           node .github/scripts/run-tests.ts e2e --name "e2e $SHARD" \
             --out "settled/e2e-${SHARD%/*}.json" -- --shard="$SHARD"
