@@ -36,6 +36,12 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'O filme começa na primeira fonte boa no seu idioma, sem esperar as outras. As que chegam depois entram na lista.',
       'No aplicativo, com Wi-Fi ou cabo, a imagem pode melhorar sozinha no começo do filme.',
       'Nos dados móveis, o aplicativo não baixa nada do vídeo antes de você tocar em Assistir.',
+      'Nos Filtros, Tags mostra todas as tags em grupos, e País e idioma lista tudo por letra, sem repetir variantes.',
+      'As buscas mostram que estão procurando desde a primeira letra.',
+      'Personalizar a legenda mostra o resultado na hora, no site, no celular e na TV.',
+      'Dragon Ball, Dragon Ball Z e Sailor Moon aparecem uma vez só, com pôster e fotos dos episódios.',
+      'Os episódios que não batiam com a foto perderam a foto errada ou ganharam a certa.',
+      'Uma TV tirada da Casa sai dela na hora.',
     ],
   },
   {
