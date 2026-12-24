@@ -224,6 +224,19 @@ test('Continuar no app: a Casa browser hands over the profile it is playing for'
   expect(await taken.json()).toEqual(place)
 })
 
+test('the list a Casa browser asks for before the tap leaves what plays there alone (#3241)', async () => {
+  const { engine } = await handoff(useFixture())
+  const { casa, playing } = await casaBrowser(engine)
+  sources({ ...direct, film: film.film }, { ...direct, film: 'tt9000102' })
+  // Nothing plays yet, and a list starts nothing.
+  expect((await casa('resolver', { ...playing, list: true })).status).toBe(200)
+  expect((await casa('continuar', { ...playing, ...place })).status).toBe(400)
+  expect((await casa('resolver', playing)).status).toBe(200)
+  const other = { ...playing, film: 'tt9000102', list: true }
+  expect((await casa('resolver', other)).status).toBe(200)
+  expect((await casa('continuar', { ...playing, ...place })).status).toBe(200)
+})
+
 test("a Casa browser downloads from OpenSubtitles.com on the Casa's own account, never on the anonymous quota (#2674)", async () => {
   vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', 'fake-app-key')
   const { engine } = tvPairingSetup(useFixture())

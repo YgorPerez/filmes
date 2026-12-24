@@ -482,3 +482,106 @@ test('the check of the files sees every addon, whatever play asks it, and moves 
   const whole = await refreshAddon(film, 'key', website, from)
   expect(numbers(whole)).toEqual({ a: 1, c: 2 })
 })
+
+/** The list the title's page asks for before the tap (#3241). */
+const early = (from: Addon[], options: Partial<SourceOptions> = {}) =>
+  refreshAddon(film, 'key', { language: 'en', ...options }, from)
+
+/** An addon that keeps each search on its own, for the test to end. */
+function searches(name: string) {
+  const asked: PromiseWithResolvers<Stream[]>[] = []
+  const addon: Addon = {
+    name,
+    streams: () => {
+      const search = Promise.withResolvers<Stream[]>()
+      asked.push(search)
+      return search.promise
+    },
+  }
+  return { addon, asked }
+}
+
+test('a play tapped once an addon answered the early list does not wait for the others (#3241)', async () => {
+  const [quick, slow] = [searches('quick'), searches('slow')]
+  const from = [quick.addon, slow.addon]
+  const list = early(from)
+  quick.asked[0]!.resolve([stream('a', { audio: ['en'] }), stream('b')])
+  expect(await waits(list)).toBe(true)
+  // The page asked in English: the play ranks for itself.
+  expect(await play(from)).toMatchObject({ next: 1, audio: ['pt-BR'] })
+  expect([quick.asked.length, slow.asked.length]).toEqual([1, 1])
+})
+
+test('leaving the page ends its list, and a play that joined the search goes on (#3241)', async () => {
+  const quick = searches('quick')
+  const page = new AbortController()
+  const list = early([quick.addon], { signal: page.signal })
+  const found = play([quick.addon])
+  page.abort()
+  quick.asked[0]!.resolve([stream('a')])
+  expect(await found).toMatchObject({ next: 1 })
+  await list
+  expect(quick.asked).toHaveLength(1)
+})
+
+test.each<[string, boolean]>([
+  ['with Real-Debrid', true],
+  ['without it', false],
+])(
+  'an early search that fails after the tap is asked again, for as long as it had gone on by then, %s (#3241)',
+  async (_, debrid) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 0 })
+    const limits = vi.spyOn(AbortSignal, 'timeout')
+    onTestFinished(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+    const only = searches('only')
+    const from = [only.addon]
+    const app = { ...pt, torrents: true, independent: () => true }
+    const list = debrid ? early(from) : torrentSources(film, app, from, true)
+    vi.setSystemTime(7000)
+    const found = debrid ? play(from) : torrentSources(film, app, from)
+    expect(await waits(found)).toBe(true)
+    limits.mockClear()
+    only.asked[0]!.reject(new AddonFailure('addon_unavailable'))
+    expect(await list).toMatchObject({ error: 'addon_unavailable' })
+    expect(await waits(found)).toBe(true)
+    // Asked at the tap, the search would have ended by then too.
+    expect(limits.mock.calls).toEqual([[7000]])
+    only.asked[1]!.resolve([stream('a')])
+    expect(numbers(await found)).toEqual({ a: 1 })
+  },
+)
+
+test('an early search the addon refused as too many is not asked again (#3241)', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 0 })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const only = searches('only')
+  const list = early([only.addon])
+  vi.setSystemTime(7000)
+  const found = play([only.addon])
+  expect(await waits(found)).toBe(true)
+  only.asked[0]!.reject(new AddonFailure('addon_throttled'))
+  await list
+  expect(await found).toMatchObject({ error: 'addon_unavailable' })
+  expect(only.asked).toHaveLength(1)
+})
+
+test('an early list half an hour old is not used (#3241)', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 0 })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const only = searches('only')
+  const list = early([only.addon])
+  only.asked[0]!.resolve([stream('a')])
+  await list
+  vi.setSystemTime(31 * 60_000)
+  const found = play([only.addon])
+  expect(await waits(found)).toBe(true)
+  only.asked[1]!.resolve([stream('b')])
+  expect(numbers(await found)).toEqual({ b: 1 })
+})

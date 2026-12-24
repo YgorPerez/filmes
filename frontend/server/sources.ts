@@ -25,8 +25,11 @@ import { object } from '#/platform/is-object'
 
 const kept = 30 * 60_000
 const throttled = 60_000
+/** No addon answers a search given less time than this. */
+const WORTH_ASKING_MS = 1000
 const answers = new Map<string, { expires: number; streams: Stream[] }>()
-const pending = new Map<string, Promise<Stream[]>>()
+type Search = { listing: Promise<Stream[]>; began: number }
+const pending = new Map<string, Search>()
 const resting = new Map<string, number>()
 
 /** Forgets every cached answer and throttle: for tests. */
@@ -36,6 +39,9 @@ export function forgetAddonAnswers() {
   resting.clear()
 }
 
+/** Whether the addon asked for a pause. */
+const rests = ({ name }: Addon) => (resting.get(name) ?? 0) > Date.now()
+
 async function ask(
   addon: Addon,
   media: Media,
@@ -43,8 +49,7 @@ async function ask(
   refresh: boolean,
 ) {
   const now = Date.now()
-  if ((resting.get(addon.name) ?? 0) > now)
-    throw new AddonFailure('addon_throttled')
+  if (rests(addon)) throw new AddonFailure('addon_throttled')
   const ref = addon.name + ' ' + resource(media)
   const cached = answers.get(ref)
   if (!refresh && cached && cached.expires > now) return cached.streams
@@ -52,34 +57,49 @@ async function ask(
   // provider URL still belong to each playback request.
   // An answer already here costs nothing, and says nothing of the addon; nor
   // does the rest of a search another request began, which times it (#3239).
-  return (
-    pending.get(ref) ??
-    timed('addon-' + addon.name, () =>
-      listStreams(addon, media, signal, ref, now),
-    )
-  )
+  const search = (until: AbortSignal) =>
+    timed('addon-' + addon.name, () => listStreams(addon, media, until, ref))
+  const running = pending.get(ref)
+  if (!running) return search(signal)
+  const ahead = now - running.began
+  return running.listing.catch((error: unknown) => {
+    if (ahead < WORTH_ASKING_MS || rests(addon)) throw error
+    return askedAgain(ref, search, signal, ahead)
+  })
 }
+
+/** What a request that joined a search already on its way does when it fails:
+ * its own would still have the time that one was `ahead`, so a play is no
+ * worse off for the list its page asked before the tap (#3241). */
+const askedAgain = (
+  ref: string,
+  search: (until: AbortSignal) => Promise<Stream[]>,
+  signal: AbortSignal,
+  ahead: number,
+) =>
+  pending.get(ref)?.listing ??
+  search(AbortSignal.any([signal, AbortSignal.timeout(ahead)]))
 
 async function listStreams(
   addon: Addon,
   media: Media,
   signal: AbortSignal,
   ref: string,
-  now: number,
 ) {
+  const began = Date.now()
   const listing = addon.streams(media, signal)
-  pending.set(ref, listing)
+  pending.set(ref, { listing, began })
   try {
     const streams = await listing
     if (answers.size >= 500) answers.delete(answers.keys().next().value!)
-    answers.set(ref, { expires: now + kept, streams })
+    answers.set(ref, { expires: began + kept, streams })
     return streams
   } catch (error) {
     if (error instanceof AddonFailure && error.message === 'addon_throttled')
-      resting.set(addon.name, now + throttled)
+      resting.set(addon.name, began + throttled)
     throw error
   } finally {
-    if (pending.get(ref) === listing) pending.delete(ref)
+    if (pending.get(ref)?.listing === listing) pending.delete(ref)
   }
 }
 

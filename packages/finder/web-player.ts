@@ -4407,6 +4407,48 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   }
 }
 
+/** How long a title's page is open before its sources are looked for. */
+const EARLY_MS = 1000
+
+/** Looks for the sources of what the page's main button would play, once the
+ * page is open for a second (#3241): the server keeps what the addons say, and
+ * a play joins a search still on its way. The answer is not read here, since
+ * the play ranks for its own language, quality and profile. It opens no file,
+ * and a refusal says nothing: the play tells why. None without `props`, for
+ * who may not play, and none once something is `playing`. */
+export function useEarlySources(
+  props: FilmPlayerProps | undefined,
+  playing: boolean,
+) {
+  const look = useEffectEvent((signal: AbortSignal) => {
+    if (!props || playing) return
+    const cap = readMaxQuality(browserStorage())
+    const { preferredAudioLanguage: audio, maxResolution } = props.profile
+    const request = {
+      list: true,
+      sources: true,
+      browser: true,
+      independent: true,
+      webTorrents: browserTorrents() || undefined,
+      capabilities: browserCapabilities(),
+      context: browserContext(),
+      audio,
+      maxResolution: Math.min(cap, maxResolution || cap),
+    }
+    post(props, 'resolver', request, undefined, signal).catch(() => undefined)
+  })
+  const title = props && cacheScope(props)
+  useEffect(() => {
+    if (!title) return
+    const left = new AbortController()
+    const timer = window.setTimeout(() => look(left.signal), EARLY_MS)
+    return () => {
+      window.clearTimeout(timer)
+      left.abort()
+    }
+  }, [title])
+}
+
 /** How long the player waits before asking the Motor again for the frames
  * it is still making. */
 const THUMBNAIL_POLL = 5_000
