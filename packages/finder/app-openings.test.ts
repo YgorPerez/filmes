@@ -7,6 +7,7 @@ import {
   screenOpening,
   screenSeen,
 } from './app-openings.ts'
+import { receiveConnection } from './connection.ts'
 import { receiveFailures } from './failure-report.ts'
 import { openingPath } from './routes.ts'
 
@@ -81,8 +82,10 @@ void test('time behind another app or without a connection is not the screen’s
   let reject: (error: Error) => void = () => {}
   listRead(new Promise((_, no) => (reject = no)))
   pass(9000)
+  receiveConnection(() => false)
   reject(offline)
   await settled()
+  receiveConnection(() => true)
   const kept = screenOpening()
   pass(9000)
   connectionLost()

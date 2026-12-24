@@ -1,7 +1,5 @@
-import { EstimateBar } from './estimate-bar'
-import { useEstimate } from './progress'
 import type { ReactNode } from 'react'
-import { Text, View, type DimensionValue } from 'react-native'
+import { View, type DimensionValue } from 'react-native'
 import { HeroSkeleton } from './home-hero'
 import { OPENING, type PageShape } from './page-shape'
 import { Skeleton } from './ui/skeleton'
@@ -163,14 +161,6 @@ export function ResultsSkeleton({
   )
 }
 
-const Estimate = ({ estimate }: { estimate: string }) =>
-  estimate !== '' && (
-    <View className="gap-2">
-      <Text className="text-body-m text-fg">Abrindo a página · {estimate}</Text>
-      <EstimateBar estimate={estimate} />
-    </View>
-  )
-
 /** The page of `shape` while it opens, `poster` wide posters included. */
 export function PageSkeleton({
   shape,
@@ -181,12 +171,10 @@ export function PageSkeleton({
   poster: number
   tv?: boolean
 }) {
-  const estimate = useEstimate('page.' + shape, 0, 2000)
-  const words = <Estimate estimate={estimate} />
   return (
     <View
       accessible
-      accessibilityLabel={estimate || OPENING}
+      accessibilityLabel={OPENING}
       accessibilityLiveRegion="polite"
       accessibilityState={{ busy: true }}
       className={
@@ -200,7 +188,7 @@ export function PageSkeleton({
         // Início in the app, from edge to edge: the hero's box, then the
         // shelves.
         <>
-          <HeroSkeleton tv={tv} note={words} />
+          <HeroSkeleton tv={tv} />
           {repeat(2, () => (
             <View className={'gap-2.5 ' + (tv ? 'pl-[84px]' : 'pl-gutter')}>
               <Line width="40%" height={20} />
@@ -213,10 +201,7 @@ export function PageSkeleton({
           ))}
         </>
       ) : (
-        <>
-          {words}
-          {SHAPES[shape](poster)}
-        </>
+        SHAPES[shape](poster)
       )}
     </View>
   )

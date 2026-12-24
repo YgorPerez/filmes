@@ -579,6 +579,8 @@ open class ViewingActivity : Activity() {
         picture().applyTo(view)
         titleView = view
         placeCues(view)
+        // The picture takes its shape once the video says it, under controls that stay where they are.
+        view.subtitleView?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (titleView === view) placeCues(view) }
         val phone = phone
         if (phone != null) phone.show(view) else stage.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
     }
@@ -627,8 +629,6 @@ open class ViewingActivity : Activity() {
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
-        overlay.nudge.delay = { media?.takeIf { titleView?.player?.showsSubtitle() == true }?.subtitleDelayMs }
-        overlay.nudge.onNudge = { step -> media?.shiftSubtitles(step) }
         // Subtitles keep clear of the bars while they show.
         overlay.onShown = { titleView?.let(::placeCues) }
         overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> titleView?.let(::placeCues) }
@@ -859,9 +859,9 @@ open class ViewingActivity : Activity() {
     /** The cues of [view] in the Aparência da legenda, clear of the controls while they show. */
     private fun placeCues(view: PlayerView) {
         val playback = media ?: return
-        playback.controlsShown = overlay.shown
-        playback.captionBottom = overlay.captionBottom
-        view.subtitleView?.setPadding(0, 0, overlay.captionInset, 0)
+        val captions = view.subtitleView ?: return
+        playback.captionRoom = overlay.captionRoom(captions)
+        captions.setPadding(0, 0, overlay.captionInset, 0)
         playback.style(view)
     }
 

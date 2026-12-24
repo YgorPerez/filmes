@@ -1,3 +1,4 @@
+import { isOnline } from './connection.ts'
 import { reportFailure } from './failure-report.ts'
 import { watchOpenings, type OpeningPlace } from './openings.ts'
 import { routePlace } from './routes.ts'
@@ -46,17 +47,13 @@ export function screenOpening(path?: string) {
 
 const place: OpeningPlace = () => routePlace(here.path)
 
-/** Whether a read failed for want of a connection. */
-export const isOffline = (error: unknown) =>
-  error instanceof Object && 'code' in error && error.code === 'offline'
-
 /** The page she is on waits for `read`; returns how to say that she left. */
 export function listRead(read: Promise<unknown>) {
   const key = {}
   openings.list(key, place)
   const done = () => openings.done(key)
-  void read.then(done, (error: unknown) => {
-    if (isOffline(error)) connectionLost()
+  void read.then(done, () => {
+    if (!isOnline()) connectionLost()
     done()
   })
   return done
