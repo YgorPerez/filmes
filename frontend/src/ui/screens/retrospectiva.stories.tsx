@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { GroupYearInReviewScreen } from '../stats'
+import { GroupYearInReviewScreen } from '../stats-group'
 import { GROUP_REVIEW } from './people-stats-samples.fixture'
 import { onScreen } from './screen.fixture'
 

@@ -90,7 +90,7 @@ export const PhoneLists = {
     await behind(page, 'Maiores notas do IMDb: faltam 218')
     await userEvent.click(await behind(page, 'Diretores'))
     await userEvent.click(await button(page, /^Hayao Miyazaki/))
-    await button(page, STATS_LISTS.gallery + ' ›')
+    await button(page, STATS_LISTS.gallery)
     await userEvent.click(await button(page, 'Voltar para Diretores'))
     await userEvent.click(await button(page, 'Voltar para Estatísticas'))
     await behind(page, 'Agnès Varda: 7 títulos, média 4,1 de 5 estrelas')
@@ -127,13 +127,16 @@ export const PhoneProgress = {
   },
 }
 
-/** Side by side, as before. */
+/** Side by side (#3196): what is behind each one's bar comes from her own page. */
 export const PhoneCompare = {
   ...phone,
   render: onPhone,
   play: async ({ canvas: page, userEvent }: Play) => {
     await userEvent.click(await button(page, 'Iara'))
-    await page.findByRole('heading', { name: 'Iara · Sempre' })
+    await page.findByRole('heading', { name: 'Notas' })
+    await userEvent.click(await button(page, /^Iara: 74 filmes/))
+    await page.findByRole('heading', { name: 'Sessões do grupo' })
+    await button(page, /^5 filmes escolhidos/)
   },
 }
 
@@ -143,7 +146,7 @@ export const PhoneLittle = {
   render: onPhone,
   play: async ({ canvas: page, userEvent }: Play) => {
     await userEvent.click(await button(page, 'Iara'))
-    await page.findByRole('heading', { name: 'Iara · Sempre' })
+    await page.findByRole('heading', { name: 'Notas' })
     await userEvent.click(await button(page, '✓ Ana'))
     await behind(page, 'Diretores')
     await page.findByRole('heading', { name: 'Estatísticas de Iara' })
@@ -194,5 +197,51 @@ export const TVWholeList = {
   play: async ({ canvas: page, userEvent }: Play) => {
     await userEvent.click(await button(page, /na frente da tela/))
     await page.findByRole('heading', { name: STATS_PAGE.everything })
+  },
+}
+
+/** Two on the TV, side by side. */
+export const TVCompare = {
+  ...tv,
+  render: onTv,
+  play: PhoneCompare.play,
+}
+
+const openHousehold = async ({ canvas: page, userEvent }: Play) => {
+  await userEvent.click(await button(page, /^Casa Moreira/))
+  await button(page, /^Retrospectiva de/)
+  await userEvent.click(await button(page, /^Iara: 2 filmes/))
+}
+
+/** The Casa's (#3196): what its Sessões chose. */
+export const PhoneHousehold = {
+  ...phone,
+  render: onPhone,
+  play: openHousehold,
+}
+
+export const TVHousehold = { ...tv, render: onTv, play: openHousehold }
+
+/** The Casa's Retrospectiva. */
+export const PhoneHouseholdReview = {
+  ...phone,
+  render: onPhone,
+  play: async (play: Play) => {
+    await openHousehold(play)
+    const { canvas: page, userEvent } = play
+    await userEvent.click(await button(page, /^Retrospectiva de/))
+    await page.findByRole('heading', { name: 'Satisfação no fim do ano' })
+    await button(page, 'Compartilhar link')
+  },
+}
+
+export const TVHouseholdReview = {
+  ...tv,
+  render: onTv,
+  play: async (play: Play) => {
+    await openHousehold(play)
+    const { canvas: page, userEvent } = play
+    await userEvent.click(await button(page, /^Retrospectiva de/))
+    await page.findByRole('heading', { name: 'Satisfação no fim do ano' })
   },
 }

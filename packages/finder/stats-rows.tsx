@@ -2,6 +2,7 @@
 // her photo, a genre with its bar, or a list of the progress with its ring.
 import { Animated, ScrollView, View } from 'react-native'
 import { cn } from './cn'
+import { Chevron } from './mark-glyph'
 import { Small } from './stats-behind'
 import { useEntrance } from './stats-charts'
 import {
@@ -11,6 +12,7 @@ import {
   type StatsOrder,
   type StatsRing,
 } from './stats-lists'
+import { STATS_PAGE } from './stats-page'
 import { useStatsPlace, useWayBack } from './stats-place'
 import type { StatsFace } from './stats-reads'
 import { Stars } from './star-scale'
@@ -60,6 +62,34 @@ export function Chips<V extends string>({
         )
       })}
     </ScrollView>
+  )
+}
+
+const ALWAYS = 'sempre'
+
+/** Sempre, then each year with something, the latest first. */
+export function YearChips({
+  years,
+  year,
+  choose,
+}: {
+  years: readonly number[]
+  year: number | null
+  choose: (year: number | null) => void
+}) {
+  const all = [...new Set([...years, ...(year === null ? [] : [year])])].sort(
+    (a, b) => b - a,
+  )
+  return (
+    <Chips
+      label={STATS_PAGE.years}
+      options={[
+        { id: ALWAYS, label: STATS_PAGE.always },
+        ...all.map((one) => ({ id: String(one), label: String(one) })),
+      ]}
+      value={year === null ? ALWAYS : String(year)}
+      choose={(id) => choose(id === ALWAYS ? null : Number(id))}
+    />
   )
 }
 
@@ -135,12 +165,7 @@ export function EntryRow({
             </View>
           )}
         </View>
-        <Text
-          accessible={false}
-          className={cn('text-title-m text-fg-2', open && 'rotate-180')}
-        >
-          {open === undefined ? '›' : '⌄'}
-        </Text>
+        <Chevron to={open === undefined ? 'right' : open ? 'up' : 'down'} />
       </View>
     </Button>
   )
@@ -169,9 +194,7 @@ export function RingRow({
       <View className="flex-row items-center gap-3">
         <Ring share={ring.share}>{ring.count}</Ring>
         <RingWords ring={ring} />
-        <Text accessible={false} className="text-title-m text-fg-2">
-          ›
-        </Text>
+        <Chevron to="right" />
       </View>
     </Button>
   )

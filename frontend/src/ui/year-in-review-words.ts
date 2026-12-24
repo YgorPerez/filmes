@@ -41,9 +41,6 @@ export const YEAR_IN_REVIEW_CARD = {
   },
 }
 
-/** The sentence with its period, once: "jan." already ends in one. */
-const endSentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
-
 export const YEAR_IN_REVIEW = {
   title: (own: boolean, name: string, year: number) =>
     own
@@ -69,75 +66,8 @@ export const YEAR_IN_REVIEW = {
       : `A Retrospectiva de ${year} de ${name} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`,
     link: `Ver as Estatísticas de ${year}`,
   }),
-  tiles: {
-    films: (n: number) => (n === 1 ? 'filme' : 'filmes'),
-    hours: (n: number) => (n === 1 ? 'hora' : 'horas'),
-    viewings: (n: number) =>
-      n === 1 ? 'vez, com as Reprises' : 'vezes, com as Reprises',
-  },
-  withoutDuration: (n: number) =>
-    n === 1
-      ? '1 filme sem duração conhecida ficou fora das horas.'
-      : `${yearInReviewCardFilmsCount(n)} filmes sem duração conhecida ficaram fora das horas.`,
-  first: 'O primeiro do ano',
-  last: 'O último do ano',
-  milestones: 'Marcos',
-  milestone: (n: number) => `${yearInReviewCardFilmsCount(n)}º filme do ano`,
-  top: {
-    title: 'As maiores Notas',
-    caption: (year: number) => `Os filmes de ${year} com as suas maiores Notas`,
-  },
-  people: {
-    title: 'Quem mais apareceu',
-    director: 'Diretor',
-    actor: 'Elenco',
-    films: yearInReviewCardFilmsFilms,
-  },
-  numbers: {
-    title: 'O ano em números',
-    repeats: (first: number, repeats: number) =>
-      `${yearInReviewCardFilmsFilms(first)} pela primeira vez e ${repeats === 1 ? '1 Reprise' : `${yearInReviewCardFilmsCount(repeats)} Reprises`}.`,
-    released: (year: number, inYear: number, earlier: number) =>
-      `${yearInReviewCardFilmsFilms(inYear)} ${inYear === 1 ? 'lançado' : 'lançados'} em ${year} e ${yearInReviewCardFilmsFilms(earlier)} ${earlier === 1 ? 'mais antigo' : 'mais antigos'}.`,
-    /** One day only (#927, #969) reads "1 semana com filme (10 de jan.)". The dates may end
-     * in a period ("jan."): the sentence does not add another. */
-    streak: (weeks: number, start: string, end: string) =>
-      endSentence(
-        start === end
-          ? `A maior sequência: 1 semana com filme (${start})`
-          : weeks === 1
-            ? `A maior sequência: 1 semana com filme, de ${start} a ${end}`
-            : `A maior sequência: ${yearInReviewCardFilmsCount(weeks)} semanas seguidas com filme, de ${start} a ${end}`,
-      ),
-  },
-  sessions: {
-    title: 'Sessões',
-    count: (n: number) =>
-      n === 0
-        ? 'Nenhuma Sessão no ano.'
-        : n === 1
-          ? '1 Sessão no ano.'
-          : `${yearInReviewCardFilmsCount(n)} Sessões no ano.`,
-    favourite: 'O Filme escolhido de que mais gostou',
-    liked: 'gostou',
-  },
   /** Her Séries de TV of the year (#629). */
   shows: {
-    title: 'Séries do ano',
-    lead: (episodes: number, shows: number) =>
-      `${episodes === 1 ? '1 episódio' : `${yearInReviewCardFilmsCount(episodes)} episódios`} de ${shows === 1 ? '1 série' : `${yearInReviewCardFilmsCount(shows)} séries`}.`,
-    hours: (n: number) =>
-      n === 1
-        ? '1 hora de episódios.'
-        : `${yearInReviewCardFilmsCount(n)} horas de episódios.`,
-    started: (n: number) =>
-      n === 1
-        ? '1 série começada no ano.'
-        : `${yearInReviewCardFilmsCount(n)} séries começadas no ano.`,
-    most: 'As mais vistas',
-    episodes: (n: number) =>
-      n === 1 ? '1 episódio' : `${yearInReviewCardFilmsCount(n)} episódios`,
-    finished: 'Terminou',
     empty: (own: boolean, name: string, year: number) =>
       own
         ? `Nenhum episódio com data de quando você viu em ${year}.`

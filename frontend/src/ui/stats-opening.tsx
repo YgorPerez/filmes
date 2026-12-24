@@ -1,15 +1,20 @@
 import { useId, useState, type ReactNode } from 'react'
 import {
+  behindBar,
+  nameOfBar,
   STATS_KINDS,
   STATS_PAGE,
   STATS_ROW,
   statsPage,
+  type StatsBar,
   type StatsChart,
   type StatsCount,
   type StatsKind,
   type StatsPage,
+  type StatsView,
 } from '@filmes/finder/stats-page'
 import type { StatsOpening } from '#/platform/stats'
+import { Avatar } from './ds/avatar'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
@@ -29,15 +34,20 @@ import { useTitles, type StatsSource } from './stats-titles'
 
 /** The time in front of the screen, over the posters she liked most;
  * opens everything she saw. */
-function Time({
+export function Time({
   time,
   source,
+  of = 'total',
+  caption = STATS_PAGE.everything,
 }: {
   time: StatsPage['time']
   source: StatsSource
+  /** What it opens, and its name. */
+  of?: string
+  caption?: string
 }) {
   const [all, setAll] = useState(false)
-  const { titles } = useTitles(source, 'total')
+  const { titles } = useTitles(source, of)
   const wall = titles
     .flatMap(({ id, poster }) => (poster ? [{ id, poster }] : []))
     .slice(0, STATS_ROW)
@@ -62,8 +72,8 @@ function Time({
       )}
       <AllTitles
         source={source}
-        of="total"
-        caption={STATS_PAGE.everything}
+        of={of}
+        caption={caption}
         open={all}
         onClose={() => setAll(false)}
       />
@@ -102,7 +112,7 @@ function Wall({
 
 /** Numbers as tiles, and what is behind the chosen one under them; the
  * same one again closes it. */
-function Counts({
+export function Counts({
   label,
   counts,
   source,
@@ -129,15 +139,23 @@ function Counts({
             : 'auto-cols-fr grid-flow-col',
         )}
       >
-        {counts.map((count) => (
-          <CountTile
-            key={count.key}
-            count={count}
-            wide={wide}
-            on={count.key === chosen}
-            onToggle={() => setChosen(count.key === chosen ? null : count.key)}
-          />
-        ))}
+        {counts.map((count) =>
+          count.still ? (
+            <div key={count.key} className={tileClass(wide)}>
+              <CountWords count={count} on={false} />
+            </div>
+          ) : (
+            <CountTile
+              key={count.key}
+              count={count}
+              wide={wide}
+              on={count.key === chosen}
+              onToggle={() =>
+                setChosen(count.key === chosen ? null : count.key)
+              }
+            />
+          ),
+        )}
       </div>
       {open && (
         <Behind
@@ -148,6 +166,33 @@ function Counts({
         />
       )}
     </div>
+  )
+}
+
+const tileClass = (wide: boolean) =>
+  cx(
+    'flex min-h-14 min-w-0 rounded-md border-(length:--border-width-stroke) border-line bg-raised px-1.5 py-2 text-fg',
+    wide
+      ? 'items-center gap-2 px-3 text-left'
+      : 'flex-col items-center justify-center gap-0.5 text-center',
+  )
+
+function CountWords({ count, on }: { count: StatsCount; on: boolean }) {
+  return (
+    <>
+      <span className="text-title-m tabular-nums">{count.value}</span>
+      <span
+        className={cx(
+          'flex min-w-0 items-center gap-1 text-caption',
+          on ? 'font-bold' : 'text-fg-2',
+        )}
+      >
+        {count.label}
+        {on && (
+          <Icon name="chevronDown" size={14} className="shrink-0 rotate-180" />
+        )}
+      </span>
+    </>
   )
 }
 
@@ -169,24 +214,11 @@ function CountTile({
       aria-label={count.caption}
       onClick={onToggle}
       className={cx(
-        'flex min-h-14 min-w-0 cursor-pointer rounded-md border-(length:--border-width-stroke) border-line bg-raised px-1.5 py-2 text-fg hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink aria-expanded:border-brand aria-expanded:bg-brand-tint',
-        wide
-          ? 'items-center gap-2 px-3 text-left'
-          : 'flex-col items-center justify-center gap-0.5 text-center',
+        tileClass(wide),
+        'cursor-pointer hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink aria-expanded:border-brand aria-expanded:bg-brand-tint',
       )}
     >
-      <span className="text-title-m tabular-nums">{count.value}</span>
-      <span
-        className={cx(
-          'flex min-w-0 items-center gap-1 text-caption',
-          on ? 'font-bold' : 'text-fg-2',
-        )}
-      >
-        {count.label}
-        {on && (
-          <Icon name="chevronDown" size={14} className="shrink-0 rotate-180" />
-        )}
-      </span>
+      <CountWords count={count} on={on} />
     </button>
   )
 }
@@ -220,7 +252,7 @@ function ChartHead({ id, chart }: { id: string; chart: StatsChart }) {
 }
 
 /** A chart, its ways to look at it, and what is behind the chosen part. */
-function Chart({
+export function Chart({
   id,
   chart,
   source,
@@ -262,16 +294,45 @@ function Chart({
         chosen={chosen}
         onChoose={pick}
       />
-      {bar && (
-        <Behind
-          source={source}
-          of={bar.key}
-          caption={bar.caption}
-          detail={bar.detail}
-        />
-      )}
+      {bar && view.people && <Said people={view.people} bar={bar} />}
+      {bar &&
+        behindBar(bar).map(({ of, caption }) => (
+          <Behind
+            key={of}
+            source={source}
+            of={of}
+            caption={caption}
+            detail={bar.detail}
+          />
+        ))}
       {children}
     </section>
+  )
+}
+
+/** Whose bars they are and what each has in the chosen one; a screen reader
+ * has it in the bar's name. */
+function Said({
+  people,
+  bar,
+}: {
+  people: NonNullable<StatsView['people']>
+  bar: StatsBar
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-body-m text-fg"
+    >
+      <span className="font-bold">{nameOfBar(bar)}</span>
+      {people.map((person, i) => (
+        <span key={person.key} className="flex items-center gap-1.5">
+          <Avatar person={person} named />
+          {person.name}
+          <span className="font-bold tabular-nums">{bar.parts?.[i]?.said}</span>
+        </span>
+      ))}
+    </div>
   )
 }
 
@@ -341,7 +402,7 @@ function Against({ page, source }: { page: StatsPage; source: StatsSource }) {
   )
 }
 
-const SIDE_BY_SIDE =
+export const SIDE_BY_SIDE =
   'grid min-w-0 grid-cols-1 items-start gap-section min-[900px]:grid-cols-2'
 
 function Seat({

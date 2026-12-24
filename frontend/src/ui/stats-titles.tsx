@@ -6,15 +6,17 @@ import {
   STATS_PAGE,
   type StatsScope,
 } from '@filmes/finder/stats-page'
-import { titlePath } from '#/content/paths'
 import type {
   StatsFaces,
   StatsOpening,
   StatsPoster,
   StatsPosters,
-} from '#/platform/stats'
+} from '@filmes/finder/stats-reads'
+import { sessionPath, titlePath } from '#/content/paths'
 import { AppLink } from './ds/button'
+import { Avatar } from './ds/avatar'
 import { CARD_LINK, FinderCard } from './ds/finder-card'
+import { Stars } from './ds/stars'
 
 // What the Estatísticas read (#3193, #3194): the titles behind a value and the entries of a list, where they come from
 // and how a title is drawn, in the row under the value (`stats-behind.tsx`) and in the whole list
@@ -113,10 +115,17 @@ export function TitlePoster({
 }) {
   const under = underPoster(of, title)
   const lines =
-    day && title.day !== null ? [...under, shortDate(title.day)] : under
+    day && title.day !== null && title.under === undefined
+      ? [...under, shortDate(title.day)]
+      : under
+  const said = title.said ?? []
   return (
     <AppLink
-      href={titlePath(title.id, title.kind)}
+      href={
+        title.session === undefined
+          ? titlePath(title.id, title.kind === 'show' ? 'show' : 'film')
+          : sessionPath(title.session)
+      }
       aria-label={posterName(title, under)}
       className={CARD_LINK}
     >
@@ -130,13 +139,19 @@ export function TitlePoster({
         caption={false}
         sizes={sizes}
       />
-      {lines.length > 0 && (
+      {lines.length + said.length > 0 && (
         <span
           aria-hidden="true"
           className="mt-1.5 flex flex-col text-caption text-fg-2 tabular-nums"
         >
           {lines.map((line) => (
             <span key={line}>{line}</span>
+          ))}
+          {said.map(({ person, rating, words }) => (
+            <span key={person.key} className="mt-1 flex items-center gap-1.5">
+              <Avatar person={person} named />
+              {rating === null ? words : <Stars rating={rating} />}
+            </span>
           ))}
         </span>
       )}

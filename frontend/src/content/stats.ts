@@ -170,15 +170,17 @@ export function pathYear(value: string): number | null {
 export function reviewAddress(value: unknown): {
   person: string
   year: number
+  kind: StatsKind
 } {
-  const { person, year } = (value ?? {}) as Record<string, unknown>
+  const { person, year, kind } = (value ?? {}) as Record<string, unknown>
   if (typeof year !== 'number' || !Number.isInteger(year))
     throw new Error('year required')
-  return { person: pathSlug(person), year }
+  return { person: pathSlug(person), year, kind: kindOf(kind) }
 }
 
 /** What `/pessoas/<slug>/retrospectiva/<ano>` shows (#624): her name, her
- * Retrospectiva and its posters, `'unknown'` for no one or a year not
+ * Retrospectiva, its posters and the charts of the year for the `kind` the
+ * tab counts, `'unknown'` for no one or a year not
  * offered, null when the engine cannot run. */
 export const readYearInReviewPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
@@ -186,7 +188,7 @@ export const readYearInReviewPage = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appYearInReviewPage } = await import('#/platform/stats')
-    return appYearInReviewPage(data.person, data.year)
+    return appYearInReviewPage(data.person, data.year, data.kind)
   })
 
 // The Estatísticas and the Retrospectiva on a Perfil (#627): open to anyone, as the logged-in Pessoa (or nobody) sees
@@ -252,11 +254,12 @@ export const readPublicStatsEntries = createServerFn({ method: 'GET' })
 export function publicReviewAddress(value: unknown): {
   handle: string
   year: number
+  kind: StatsKind
 } {
-  const { handle, year } = (value ?? {}) as Record<string, unknown>
+  const { handle, year, kind } = (value ?? {}) as Record<string, unknown>
   if (typeof year !== 'number' || !Number.isInteger(year))
     throw new Error('year required')
-  return { handle: pathSlug(handle), year }
+  return { handle: pathSlug(handle), year, kind: kindOf(kind) }
 }
 
 /** What `/u/<handle>/retrospectiva/<ano>` shows: `'unknown'` where she has
@@ -266,10 +269,11 @@ export const readPublicYearInReviewPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(publicReviewAddress)
   .handler(async ({ context, data }) => {
-    const { appPublicYearInReviewPage } = await import('#/platform/stats')
-    return appPublicYearInReviewPage(
+    const { appPublicYearInReviewSitePage } = await import('#/platform/stats')
+    return appPublicYearInReviewSitePage(
       data.handle,
       context.owner?.person ?? null,
       data.year,
+      data.kind,
     )
   })
