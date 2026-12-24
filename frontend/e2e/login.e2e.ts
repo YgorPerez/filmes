@@ -255,28 +255,54 @@ test('a Dono goes back to Sobre o Finder from the Termos de uso; a visitor sees 
   await expect(page).toHaveURL(/\/voce\/sobre$/)
 })
 
+/** The phone is in her Casa, and in its list of devices, until it is removed there (#3199). */
+async function leavesHerCasa(
+  page: Page,
+  { deviceToken, id }: { deviceToken: string; id: string },
+) {
+  const profiles = async () => {
+    const answer = await page.request.get('/api/tv/perfis', {
+      headers: { authorization: `Bearer ${deviceToken}` },
+    })
+    return answer.status()
+  }
+  expect(await profiles()).toBe(200)
+  await page.goto(`/casas/casa-do-bruno?ajustes=aparelho-${id}`)
+  await page.getByRole('button', { name: 'Desconectar', exact: true }).click()
+  await expect.poll(profiles).toBe(401)
+}
+
+/** What the phone app opens in her browser, in no Casa yet. */
+async function phoneAsks(page: Page, baseURL = '') {
+  const back = `${baseURL}/oauth/app`
+  const verifier = randomBytes(32).toString('base64url')
+  const registered = await page.request.post('/oauth/register', {
+    data: { redirect_uris: [back] },
+  })
+  const { client_id } = (await registered.json()) as { client_id: string }
+  const address = `/oauth/authorize?${new URLSearchParams({
+    response_type: 'code',
+    client_id,
+    redirect_uri: back,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    scope: 'finder',
+    state: 'e2e-state',
+    casa: 'sim',
+  })}`
+  return { back, verifier, client_id, address }
+}
+
 // The phone app's side is a request each: what is asked in the browser is the page. The desktop has no app, so the
 // return stays on its page.
 test(
   'the app sends her to the site: Google when she is out, one confirmation for her Conta and her Casa, and the code is good once',
   { tag: '@layout' },
   async ({ page, baseURL }, info) => {
-    const back = `${baseURL}/oauth/app`
-    const verifier = randomBytes(32).toString('base64url')
-    const registered = await page.request.post('/oauth/register', {
-      data: { redirect_uris: [back] },
-    })
-    const { client_id } = (await registered.json()) as { client_id: string }
-    const address = `/oauth/authorize?${new URLSearchParams({
-      response_type: 'code',
-      client_id,
-      redirect_uri: back,
-      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-      code_challenge_method: 'S256',
-      scope: 'finder',
-      state: 'e2e-state',
-      casa: 'sim',
-    })}`
+    const { back, verifier, client_id, address } = await phoneAsks(
+      page,
+      baseURL,
+    )
 
     await page.goto(address)
     await page.getByLabel('E-mail').fill('bruno@example.org')
@@ -324,17 +350,6 @@ test(
     expect(token).toMatchObject({ scope: 'finder', person: 'bruno' })
     expect((await trade()).status()).toBe(400)
 
-    // The phone is in her Casa, and in its list of devices, until it is removed there.
-    const { deviceToken, id } = token.household
-    const profiles = async () => {
-      const answer = await page.request.get('/api/tv/perfis', {
-        headers: { authorization: `Bearer ${deviceToken}` },
-      })
-      return answer.status()
-    }
-    expect(await profiles()).toBe(200)
-    await page.goto(`/casas/casa-do-bruno?ajustes=aparelho-${id}`)
-    await page.getByRole('button', { name: 'Desconectar', exact: true }).click()
-    await expect.poll(profiles).toBe(401)
+    await leavesHerCasa(page, token.household)
   },
 )

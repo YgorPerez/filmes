@@ -336,6 +336,16 @@ describe('auth', () => {
     body: new URLSearchParams(fields),
   })
 
+  const authorizeQuery = (clientId: string, verifier: string) => ({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: RETURN,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    scope: 'finder',
+    state: 'phone-state',
+  })
+
   /** The phone app asking for a sign-in: its registration, its proof key
    * and what it opens in her browser. */
   async function phoneApp(auth: Auth, asked: Record<string, string> = {}) {
@@ -350,15 +360,7 @@ describe('auth', () => {
     const { client_id } = (await registered!.json()) as { client_id: string }
     const query = (changed: Record<string, string> = {}) =>
       new URLSearchParams({
-        response_type: 'code',
-        client_id,
-        redirect_uri: RETURN,
-        code_challenge: createHash('sha256')
-          .update(verifier)
-          .digest('base64url'),
-        code_challenge_method: 'S256',
-        scope: 'finder',
-        state: 'phone-state',
+        ...authorizeQuery(client_id, verifier),
         ...asked,
         ...changed,
       })
