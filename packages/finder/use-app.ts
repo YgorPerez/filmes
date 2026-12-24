@@ -1,5 +1,12 @@
 // The app's state (#2755), which decides the page she sees.
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import {
   useColorScheme,
   AppState,
@@ -13,7 +20,6 @@ import {
   useRouter,
   useSegments,
 } from 'expo-router'
-import { CommonActions } from 'expo-router/react-navigation'
 import {
   approvalQr,
   device,
@@ -83,14 +89,8 @@ import { readQr } from './read-qr'
 import { optionRowLabel } from './player-options'
 import { toast } from './toast'
 import { similarDraft, type AskDraft } from './request-guide'
-import {
-  placePath,
-  routeMove,
-  screenPath,
-  tabMove,
-  tabState,
-  type Place,
-} from './routes'
+import { placePath, screenPath, type Place } from './routes'
+import { useArrived, useFollowPage } from './follow-page'
 import { casaSessions } from './session-access'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
 import { FRESH_MS } from './page-cache'
@@ -174,14 +174,23 @@ export function useApp() {
   const invitation = useInvitation(device.origin)
   const householdLink = useHouseholdLink(askHouseholdLink)
   const {
-    screen,
-    shelfShell,
+    screen: nextScreen,
+    shelfShell: nextShell,
     setScreen,
     open,
     interrupt,
     reread,
     afterDownload,
   } = useScreen(device.television ? client.entrance : undefined)
+  const pathname = usePathname()
+  const nextPath = screenPath(nextScreen, device.television)
+  const { screen, shelfShell } = useArrived(
+    { screen: nextScreen, shelfShell: nextShell },
+    (a, b) => a.screen === b.screen && a.shelfShell === b.shelfShell,
+    nextPath,
+    pathname,
+    device.television,
+  )
   // The Casa was refused while she saw kept pages: start over, as a launch.
   const [lastShelf] = useState(lastShelfMemory)
   /** The phone's tabs she has been to (#3416). */
@@ -945,7 +954,6 @@ export function useApp() {
     if (screen.kind === 'shelf') lastExplore.see(owner, screen)
   }, [screen, owner, lastExplore])
   const router = useRouter()
-  const pathname = usePathname()
   const segments = useSegments()
   const container = useNavigationContainerRef()
   const report = useReports({
@@ -956,29 +964,13 @@ export function useApp() {
     segments,
   })
   const shownPath = screenPath(screen, device.television)
-  const written = useRef<string>(undefined)
-  // The paths she came through, as the router's stack holds them: a page
-  // she goes back to is still there, as she left it.
-  const history = useRef<string[]>(undefined)
-  /** Takes the router to the page she sees. */
-  function follow(path: string) {
-    const { move, stack } = (device.television ? routeMove : tabMove)(
-      history.current ?? [pathname],
-      path,
-    )
-    history.current = stack
-    written.current = path
-    if (move === 'push') router.push(path)
-    else if (move === 'pop') router.dismissTo(path)
-    else if (move === 'reset') router.replace(path)
-    else if (move === 'tab') {
-      const state = container.getRootState()
-      const next = tabState(state, path)
-      if (next)
-        container.dispatch({ ...CommonActions.reset(next), target: state.key })
-      else router.dismissTo(path)
-    }
-  }
+  useFollowPage({
+    path: nextPath,
+    pathname,
+    router,
+    container,
+    television: device.television,
+  })
   const waitingPlace = useRef<Place>(undefined)
   function back() {
     const step = backStep(screen, !!shelfShell)
@@ -1108,15 +1100,22 @@ export function useApp() {
       )
     })
   }
+  // The tab she is on, with the one she has just tapped and is not drawn yet:
+  // on two quick taps Explorar took itself for the lit one and started over
+  // (#3416).
+  const tapped = useRef<string>(tab)
+  useLayoutEffect(() => {
+    tapped.current = tab
+  }, [tab])
   /** What each tab opens (#2755); the router follows to its path. */
   function tabActions(shell: ShelfScreen) {
     return {
       today: goHome,
-      explore: () => {
+      explore: (again?: boolean) => {
         interrupt()
         // Her lit tab starts over; from another one it is as she left it.
         const left =
-          device.television || tab === 'explore'
+          device.television || (again ?? tab === 'explore')
             ? undefined
             : lastExplore.last(owner, shell)
         if (left?.search) return returnToSearch(shell, left.search)
@@ -1253,9 +1252,6 @@ export function useApp() {
       household: householdLink.follow,
       control: (code) => openPlace({ page: 'control', code }),
     })
-  useEffect(() => {
-    if (shownPath && shownPath !== written.current) follow(shownPath)
-  })
   const openLink = useEffectEvent((place: Place) => {
     // The invitation is a window over every page: the link's page would open
     // behind it (#2918). It stays while the page has to wait for a login.
@@ -1292,8 +1288,10 @@ export function useApp() {
       go: () => {
         // The TV's menu on the page she is on: the remote goes back into it.
         if (device.television && id === rootTab && landShown()) return
-        go[id]()
-        if (!device.television && id === tab) toTop()
+        const again = tapped.current === id
+        tapped.current = id
+        go[id](again)
+        if (!device.television && again) toTop()
       },
       image:
         id === 'you'

@@ -289,6 +289,19 @@ const OUTSIDE = /^\/(entrar|parear|perfis|downloads)(\/|$)/
 export const inShellPath = (path: string) =>
   !OUTSIDE.test(path) && !path.startsWith(FILTERS_PATH) && path !== REMOTE_PATH
 
+const decoded = (path: string) => {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    // A stray `%` is part of the name.
+    return path
+  }
+}
+
+/** Whether the router is at `path`: it says where it is decoded. */
+export const samePath = (path: string, pathname: string) =>
+  decoded(path) === decoded(pathname)
+
 /** How the router reaches the path of the page she sees (#2755): a page she
  * came through is gone back to, kept as she left it (its scroll, Explorar's
  * results), and a new one goes on top. */
@@ -331,10 +344,14 @@ export function tabState<S extends RouterState>(
 ): S | undefined {
   const { routes } = state
   if (state.type === 'tab') {
-    const index = routes.findIndex(({ name }) => name === TAB_ROUTES[path])
-    if (index < 0) return undefined
-    const history = [{ type: 'route', key: routes[index]!.key }]
-    return { ...state, index, history }
+    const name = TAB_ROUTES[path]
+    if (!name) return undefined
+    const at = routes.findIndex((route) => route.name === name)
+    // The state has only the tabs she has been to.
+    const all = at < 0 ? [...routes, { key: `${name}-tab`, name }] : routes
+    const index = at < 0 ? routes.length : at
+    const history = [{ type: 'route', key: all[index]!.key }]
+    return { ...state, routes: all, index, history }
   }
   for (let index = routes.length - 1; index >= 0; index--) {
     const route = routes[index]!

@@ -633,6 +633,15 @@ void test('the router goes to a tab without dropping the pages of the others (#3
       },
     ],
   })
+  // One she has not been to is not in the state yet: without a route for it
+  // the router got there a frame after her tab was lit.
+  const first = tabState(tabs, '/amigos')
+  assert.deepEqual(first, {
+    ...tabs,
+    index: 3,
+    routes: [...tabs.routes, { key: 'amigos-tab', name: 'amigos' }],
+    history: [{ type: 'route', key: 'amigos-tab' }],
+  })
   assert.equal(
     tabState({ ...root, routes: root.routes.slice(1) }, '/voce'),
     undefined,

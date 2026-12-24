@@ -4,7 +4,8 @@ import { type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { ABOUT } from './about-words'
 import { aboutPage } from './about-screen'
-import { device } from './app-device'
+import { WatchTogether } from './access'
+import { client, device } from './app-device'
 import { pageOf, layoutOf, type ShelfScreen, type Screen } from './app-screens'
 import { Brand } from './cinema'
 import { connectPage } from './connect-screen'
@@ -103,9 +104,65 @@ const show = (app: App, screen: Screen, frame: PageFrame) =>
       frame: PageFrame,
     ) => ReactNode
   )(app, screen, frame)
+/** Who watches with her, over the phone's title and over the pages of a
+ * group. It is part of the page (#3416): over all of them, it came and went a
+ * frame before the page it is for, which jumped. */
+function together(app: App, screen: Screen) {
+  if (
+    !app.phone ||
+    screen.kind !== 'shelf' ||
+    screen.profiles.length < 2 ||
+    !(screen.film || screen.viewers.length > 1)
+  )
+    return null
+  return (
+    <WatchTogether
+      unlock={client.unlock}
+      viewers={[
+        screen.chooser,
+        ...screen.viewers.filter((p) => p.person !== screen.chooser.person),
+      ]}
+      profiles={screen.profiles}
+      apply={(viewers) => {
+        const updated = app.changeGroup(screen, viewers)
+        if (updated === screen) return
+        if (screen.search?.filters)
+          app.discoverFilms(
+            { ...updated, film: undefined },
+            {
+              ...screen.search.filters,
+              grupo: viewers
+                .slice(1)
+                .map((p) => p.person)
+                .join(','),
+            },
+          )
+        else if (screen.film) app.setScreen(updated)
+        else {
+          app.setScreen(updated)
+          app.showShelf(updated)
+        }
+      }}
+    />
+  )
+}
+
+/** A page of hers as its route draws it. */
+export function framed(app: App, screen: Screen, frame: PageFrame) {
+  const page = scrolled(app, screen, frame)
+  if (device.television) return page
+  // The same shape with and without the row: the page keeps its scroll.
+  return (
+    <>
+      {together(app, screen)}
+      <View className="flex-1">{page}</View>
+    </>
+  )
+}
+
 /** A page in its frame (#2755), drawn by the route that keeps it: it
  * scrolls on its own, as Início and the TV's Buscar scroll their rows. */
-export function framed(app: App, screen: Screen, frame: PageFrame) {
+function scrolled(app: App, screen: Screen, frame: PageFrame) {
   const { pageRoom, phone, goHome, rail, report } = app
   const page = pageOf(screen)
   const layout = layoutOf(screen)

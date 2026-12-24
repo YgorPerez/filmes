@@ -5,8 +5,7 @@ import './global.css'
 import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { WatchTogether } from './access'
-import { device, client, network } from './app-device'
+import { device, network } from './app-device'
 import { tvLink, useFollowTvs, useTvLink, useTvNotice } from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
@@ -67,8 +66,6 @@ function Finder({ children }: { children: ReactNode }) {
   const {
     beside,
     cardWidth,
-    changeGroup,
-    discoverFilms,
     downloads,
     enterHousehold,
     exiting,
@@ -87,10 +84,8 @@ function Finder({ children }: { children: ReactNode }) {
     report,
     screen,
     segments,
-    setScreen,
     stage,
     shelfShell,
-    showShelf,
     shownPath,
     system,
     tab,
@@ -125,8 +120,8 @@ function Finder({ children }: { children: ReactNode }) {
       ? leavingAs(screen.kind, shelfShell?.chooser.person)
       : null
   const inShell = !!shelfShell && segments[0] === '(abas)'
-  // The native stack takes a moment to draw her shell after Perfis: until
-  // then Perfis' route shows what came last, not its page again (#2709).
+  // The router comes to her shell a drawing after Perfis: until then Perfis'
+  // route shows what came last, not its page again (#2709).
   const [onItsWay, setOnItsWay] = useState<Screen>()
   if (shownPath === undefined && screen !== onItsWay) setOnItsWay(screen)
   else if (shownPath && !inShellPath(shownPath) && onItsWay)
@@ -213,41 +208,6 @@ function Finder({ children }: { children: ReactNode }) {
         />
       )}
       {phone && !voting && shelfShell && <PhoneHeader onHome={goHome} />}
-      {phone &&
-        screen.kind === 'shelf' &&
-        screen.profiles.length > 1 &&
-        (screen.film || screen.viewers.length > 1) && (
-          <WatchTogether
-            unlock={client.unlock}
-            viewers={[
-              screen.chooser,
-              ...screen.viewers.filter(
-                (p) => p.person !== screen.chooser.person,
-              ),
-            ]}
-            profiles={screen.profiles}
-            apply={(viewers) => {
-              const updated = changeGroup(screen, viewers)
-              if (updated === screen) return
-              if (screen.search?.filters)
-                discoverFilms(
-                  { ...updated, film: undefined },
-                  {
-                    ...screen.search.filters,
-                    grupo: viewers
-                      .slice(1)
-                      .map((p) => p.person)
-                      .join(','),
-                  },
-                )
-              else if (screen.film) setScreen(updated)
-              else {
-                setScreen(updated)
-                showShelf(updated)
-              }
-            }}
-          />
-        )}
       <WaysOut value={{ home: leaveUnopened, downloads }}>
         {/* An absolute page ignores the padding that keeps clear of the
          * system bars: this box is already inside it (#3170). */}

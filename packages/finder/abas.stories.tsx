@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { useArrived, useFollowPage } from './follow-page'
 import { PhonePage, Routes } from './phone-page'
 import type { SessionRow } from './session-list'
 import { SessionsScreen } from './sessions-screen'
@@ -188,3 +189,99 @@ const dropped = (change: string) => ({
 export const AnotherProfile = dropped('Outro perfil')
 export const AnotherCasa = dropped('Outra Casa')
 export const AnotherConta = dropped('Outra Conta')
+
+/** A router as Expo Router's: `push` and `dispatch` wait in a queue that is
+ * emptied once a drawing is on the screen, `dispatchSync` does not. */
+function useQueuedRouter() {
+  const [state, setState] = useState(ROUTER)
+  const later = (next: typeof ROUTER) => void setTimeout(() => setState(next))
+  const over = (path: string) => () => later({ ...state, over: path })
+  const reset = (action: object) => {
+    const { payload } = action as { payload: typeof ROUTER }
+    return { ...payload, over: undefined }
+  }
+  const { name } = state.routes[state.index]!
+  return {
+    pathname: state.over ?? (name === 'index' ? '/' : `/${name}`),
+    router: {
+      push: over('/filme/tt1'),
+      dismissTo: over('/filme/tt1'),
+      replace: over('/filme/tt1'),
+    },
+    container: {
+      getRootState: () => state,
+      dispatch: (action: object) => later(reset(action)),
+      dispatchSync: (action: object) => setState(reset(action)),
+    } as unknown as Parameters<typeof useFollowPage>[0]['container'],
+  }
+}
+
+const ROUTER = {
+  type: 'tab',
+  key: 'tabs',
+  index: 0,
+  routes: [{ key: 'i', name: 'index' }],
+  over: undefined as string | undefined,
+}
+
+const NAMES: Readonly<Record<string, string>> = {
+  '/': 'Início',
+  '/amigos': 'Amigos',
+  '/filme/tt1': 'Título',
+}
+
+function Following() {
+  const [asked, ask] = useState('/')
+  const { pathname, router, container } = useQueuedRouter()
+  const seen = useArrived(asked, Object.is, asked, pathname, false)
+  useFollowPage({ path: asked, pathname, router, container, television: false })
+  return (
+    <View className="gap-3 p-4">
+      {['/', '/amigos', '/filme/tt1'].map((path) => (
+        <Step
+          key={path}
+          name={`Ir para ${NAMES[path]}`}
+          // As an answer that came, or a tap on the phone: not a click of
+          // the browser, whose effects React runs at once.
+          go={() => void setTimeout(() => ask(path))}
+        />
+      ))}
+      <Text testID="lit" className="text-body text-fg">
+        {NAMES[seen]}
+      </Text>
+      <Text testID="page" className="text-body text-fg">
+        {NAMES[pathname]}
+      </Text>
+    </View>
+  )
+}
+
+/** Each drawing has the lit tab and the page of the same place: the page she
+ * was leaving came back under the next one's tab. */
+export const OneDrawing = {
+  ...phone,
+  render: () => <Following />,
+  play: async ({ canvas, userEvent }: Play) => {
+    const read = (id: string) =>
+      document.querySelector(`[data-testid=${id}]`)?.textContent
+    await canvas.findByLabelText('Ir para Início')
+    const drawn: string[] = []
+    const observer = new MutationObserver(() =>
+      drawn.push(`${read('lit')} > ${read('page')}`),
+    )
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    })
+    for (const name of ['Amigos', 'Título', 'Início', 'Título', 'Amigos']) {
+      await userEvent.click(await canvas.findByLabelText(`Ir para ${name}`))
+      for (let i = 0; i < 50 && read('page') !== name; i++)
+        await new Promise(requestAnimationFrame)
+      if (read('page') !== name) throw Error(`${name} never came`)
+    }
+    observer.disconnect()
+    const mixed = drawn.filter((pair) => new Set(pair.split(' > ')).size > 1)
+    if (mixed.length) throw Error(`Drawn together: ${mixed.join(', ')}`)
+  },
+}

@@ -1,30 +1,46 @@
-import { Slot, Stack } from 'expo-router'
+import {
+  createStandardRouterNavigator,
+  Slot,
+  StackRouter,
+  type NavigatorContentProps,
+} from 'expo-router'
 import { Tabs } from 'expo-router/js-tabs'
 import { use, type ReactNode } from 'react'
 import { Platform, StyleSheet, Text, View } from 'react-native'
 import { PhonePage, Routes } from './phone-page'
 import { TAB_ROUTE_NAMES } from './routes'
 
+/** Every page of the stack stays mounted and only the top one shows. The native
+ * stack changed pages some frames after React had drawn: the title she had left
+ * covered the tab she had tapped, and the page under came back between the
+ * skeleton and the page she had opened (#3416). Nothing here animates and Back
+ * is the app's, so the phone needs nothing else of it. */
+function Pages({ state, descriptors }: NavigatorContentProps<object>) {
+  return state.routes.map(({ key }, i) => (
+    <View
+      key={key}
+      style={[
+        StyleSheet.absoluteFill,
+        i === state.index ? undefined : { display: 'none' },
+      ]}
+    >
+      {descriptors[key]?.render()}
+    </View>
+  ))
+}
+
+const PhoneStack = createStandardRouterNavigator(Pages, StackRouter)
+
 /** Her pages, one over the other: on the phone the one under stays as she
  * left it. On the TV the routes only keep her path: `TvShell` draws the page,
  * in the same commit as the menu beside it (#3327). */
 export function PageStack() {
-  if (Platform.isTV) return <Slot />
-  return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        animation: 'none',
-        freezeOnBlur: true,
-        contentStyle: { backgroundColor: 'transparent' },
-      }}
-    />
-  )
+  return Platform.isTV ? <Slot /> : <PhoneStack />
 }
 
 /** The pages of her tabs, side by side (#3416): one she has been to stays as
- * she left it. A native stack cannot keep them: it shows another page, or none,
- * once a page under comes back to the top. The bar is the shell's. */
+ * she left it, whatever the order she goes through them. The bar is the
+ * shell's. */
 export function TabPages() {
   if (Platform.isTV) return <Slot />
   return (
