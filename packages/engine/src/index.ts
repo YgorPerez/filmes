@@ -1356,6 +1356,13 @@ export {
   type StatsCrowd,
 } from './stats/sections/index.ts'
 export * from './stats/titles.ts'
+export {
+  type StatsEntry,
+  type StatsListId,
+  type StatsListOrder,
+  type StatsProgressId,
+  type StatsRankingId,
+} from './stats/lists.ts'
 export * from './stats/compare.ts'
 export {
   correctEpisode,

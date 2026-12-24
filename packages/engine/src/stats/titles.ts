@@ -10,11 +10,13 @@ import { titleKindOf } from '../catalog/title-kind.ts'
 import type { TitleKindMark } from '../catalog/title-kind.ts'
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead } from '../runtime/Run.ts'
-import { engineError } from '../runtime/EngineError.ts'
+import { engineError, Environment } from '../runtime/EngineError.ts'
 import { publicProfile } from '../social/profile.ts'
 import type { Viewer } from '../social/visibility.ts'
 import {
   asJson,
+  listsInView,
+  NOT_SHOW,
   statsSet,
   titleRowsSql,
   type FilmSet,
@@ -31,6 +33,23 @@ import {
   weekdayOf,
   type StatsStreak,
 } from './sections/index.ts'
+import {
+  isProgress,
+  isRanking,
+  ordered,
+  progressKinds,
+  progressOf,
+  rankingOf,
+  rankingsPresent,
+  type Listed,
+  type StatsEntry,
+  type StatsListId,
+  type StatsListOrder,
+  type StatsProgressId,
+  type StatsRankingId,
+} from './lists.ts'
+import { withMarkdown } from '../data/DataStore.ts'
+import { pyRound } from '../compat/text.ts'
 
 // What the Estatísticas count, and the titles behind each number (#3193, spec #3166, D26). Films and Séries de TV
 // count together here: everything she saw in the period falls in groups (a month, a day, a Nota, "Reprises"), a bar
@@ -53,6 +72,10 @@ export type StatsNumberKey =
   | 'repeats'
   | 'released'
   | 'earlier'
+  | 'above'
+  | 'below'
+  | 'mostFilms'
+  | 'mostShows'
 
 export interface StatsNumber {
   readonly key: StatsNumberKey
@@ -100,6 +123,32 @@ export interface StatsValues {
     /** One per Nota from 1 to 10; none without Notas. */
     readonly bars: ReadonlyArray<StatsBar>
   }
+  /** `decade:1990`, every one from the oldest to the newest. */
+  readonly decades: ReadonlyArray<StatsDecadeBar>
+  readonly crowd: StatsAgainst
+  /** The rankings with something in them. */
+  readonly lists: ReadonlyArray<StatsRankingId>
+  /** Every year with something seen, whatever the kind and the period, the
+   * oldest first: what the page offers. */
+  readonly periods: ReadonlyArray<number>
+}
+
+export interface StatsDecadeBar extends StatsBar {
+  readonly rated: number
+  /** The mean of her Notas, 1 to 10; null without any. */
+  readonly mean: number | null
+}
+
+/** Her Notas against IMDb's, over the titles that have both. */
+export interface StatsAgainst {
+  readonly count: number
+  /** Her Nota minus IMDb's, 1 to 10, in the mean; null without any. */
+  readonly mean: number | null
+  /** The share she rated above, 0 to 1; null without any. */
+  readonly shareAbove: number | null
+  /** By the difference in whole points, `crowd:-4` (4 or more below) to
+   * `crowd:4`; none without any. */
+  readonly bars: ReadonlyArray<StatsBar>
 }
 
 /** A title behind a value. */
@@ -112,6 +161,11 @@ export interface StatsTitle extends TitleKindMark {
   readonly rating: number | null
   /** The day of the value she last saw it on; null without one. */
   readonly day: string | null
+  /** IMDb's rating, 1 to 10. */
+  readonly imdb: number | null
+  /** How many times she saw the film in the period, or how many episodes
+   * of the Série. */
+  readonly times: number
 }
 
 export interface StatsTitles {
@@ -135,7 +189,7 @@ interface Seen {
   readonly watches: ReadonlyArray<Watch>
 }
 
-type TitleRow = Omit<StatsTitle, 'day'>
+type TitleRow = Omit<StatsTitle, 'day' | 'times'>
 
 /** What a value holds: each title at her latest day there. */
 interface Group {
@@ -149,6 +203,7 @@ type Groups = Record<string, Group>
 interface Counted {
   readonly titles: Readonly<Record<string, TitleRow>>
   readonly groups: Readonly<Groups>
+  readonly times: Readonly<Record<string, number>>
   readonly values: StatsValues
 }
 
@@ -265,6 +320,82 @@ const groupTitles = (
   }
 }
 
+/** The furthest a bar of the difference goes: past it, they join it. */
+const FURTHEST = 4
+
+/** Her Nota minus IMDb's; null where one is missing. */
+const differenceOf = ({ rating, imdb }: Pick<StatsTitle, 'rating' | 'imdb'>) =>
+  rating === null || imdb === null ? null : pyRound(rating - imdb, 1)
+
+/** Her Notas against IMDb's: each title by how far apart they are. */
+const groupCrowd = (
+  groups: Groups,
+  titles: ReadonlyArray<TitleRow>,
+): StatsAgainst => {
+  const apart: number[] = []
+  for (const title of titles) {
+    const difference = differenceOf(title)
+    if (difference === null) continue
+    apart.push(difference)
+    const bar = Math.max(-FURTHEST, Math.min(FURTHEST, Math.round(difference)))
+    const day = groups['total']?.days[title.id] ?? null
+    // `+ 0`: a difference of -0,3 rounds to -0.
+    add(groups, `crowd:${bar + 0}`, title.id, day)
+    if (difference !== 0)
+      add(groups, difference > 0 ? 'above' : 'below', title.id, day)
+  }
+  const count = apart.length
+  if (count === 0) return { count, mean: null, shareAbove: null, bars: [] }
+  return {
+    count,
+    mean: apart.reduce((sum, difference) => sum + difference, 0) / count,
+    shareAbove: size(groups, 'above') / count,
+    bars: barsOf(groups, numbered('crowd', -FURTHEST, FURTHEST)),
+  }
+}
+
+/** The titles of each decade of release. */
+const groupDecades = (
+  groups: Groups,
+  titles: ReadonlyArray<TitleRow>,
+): ReadonlyArray<StatsDecadeBar> => {
+  const found = Map.groupBy(
+    titles.filter(({ year }) => year !== null),
+    ({ year }) => Math.floor((year ?? 0) / 10) * 10,
+  )
+  for (const [decade, seen] of found)
+    for (const { id } of seen)
+      add(groups, `decade:${decade}`, id, groups['total']?.days[id] ?? null)
+  const decades = [...found.keys()].toSorted((a, b) => a - b)
+  if (decades.length === 0) return []
+  const all = Array.from(
+    { length: (decades.at(-1)! - decades[0]!) / 10 + 1 },
+    (_, i) => decades[0]! + i * 10,
+  )
+  return barsOf(
+    groups,
+    all.map((decade) => `decade:${decade}`),
+  ).map((bar, i) => {
+    const notas = (found.get(all[i]!) ?? []).flatMap((t) => t.rating ?? [])
+    return { ...bar, rated: notas.length, mean: meanOf(notas) }
+  })
+}
+
+const meanOf = (notas: ReadonlyArray<number>) =>
+  notas.length === 0
+    ? null
+    : notas.reduce((sum, nota) => sum + nota, 0) / notas.length
+
+/** The films she saw more than once, and the Séries with an episode. */
+const groupMost = (groups: Groups, watches: ReadonlyArray<Watch>) => {
+  const times: Record<string, number> = {}
+  for (const { title } of watches) times[title] = (times[title] ?? 0) + 1
+  for (const { title, day, episode } of watches)
+    if (episode) add(groups, 'mostShows', title, day)
+    else if (times[title]! > 1) add(groups, 'mostFilms', title, day)
+  return times
+}
+
 const barsOf = (
   groups: Readonly<Groups>,
   keys: ReadonlyArray<string>,
@@ -310,7 +441,7 @@ const ratingsOf = (
   if (given.length === 0) return { count: 0, mean: null, bars: [] }
   return {
     count: given.length,
-    mean: given.reduce((sum, rating) => sum + rating, 0) / given.length,
+    mean: meanOf(given),
     bars: barsOf(groups, numbered('rating', 1, 10)),
   }
 }
@@ -360,10 +491,15 @@ const titleOf = (row: Row): TitleRow => {
     title: text(row, 'titulo'),
     year: numOrNull(row, 'ano'),
     rating: rating === null ? null : outOfTen(rating),
+    imdb: numOrNull(row, 'nota_imdb'),
   }
 }
 
-const titlesOf = (db: Connection, set: FilmSet, ids: ReadonlyArray<string>) =>
+const titlesOf = (
+  db: Connection,
+  set: Pick<FilmSet, 'audience' | 'person' | 'films'>,
+  ids: ReadonlyArray<string>,
+) =>
   Effect.map(
     db.all(titleRowsSql(scaleRatingOf(set, 'f.id')), set.person, asJson(ids)),
     (rows) => {
@@ -378,6 +514,7 @@ const titlesOf = (db: Connection, set: FilmSet, ids: ReadonlyArray<string>) =>
         title: null,
         year: null,
         rating: null,
+        imdb: null,
       })
       return { titles: ids.map((id) => found.get(id) ?? outside(id)), minutes }
     },
@@ -447,6 +584,10 @@ const NUMBERS: ReadonlyArray<StatsNumberKey> = [
   'repeats',
   'released',
   'earlier',
+  'above',
+  'below',
+  'mostFilms',
+  'mostShows',
 ]
 
 /** The time watching, and how many watches have no known runtime. */
@@ -463,6 +604,22 @@ const timeSpent = (
     withoutDuration: lengths.length - known.length,
   }
 }
+
+/** Every year she saw something in; `?2` is 1 for the public set. */
+const PERIODS = `
+SELECT DISTINCT CAST(substr(data, 1, 4) AS INTEGER) AS ano FROM assistidas
+WHERE pessoa = ?1 AND NOT (?2 AND privada) AND ${NOT_SHOW}
+UNION
+SELECT DISTINCT CAST(substr(data, 1, 4) AS INTEGER) FROM episodios_vistos
+WHERE pessoa = ?1 AND NOT sem_data
+ORDER BY ano
+`
+
+const periodsOf = (db: Connection, { person, audience }: FilmSet) =>
+  Effect.map(
+    db.all(PERIODS, person, audience === 'public' ? 1 : 0),
+    (rows) => rows.flatMap((row) => numOrNull(row, 'ano') ?? []),
+  )
 
 const NOTHING: Group = { days: {}, viewings: 0, episodes: 0 }
 
@@ -486,6 +643,9 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
     const busy = groupBusy(groups, seen.watches)
     const streak = groupStreak(groups, seen.watches)
     groupTitles(groups, titles, year)
+    const times = groupMost(groups, seen.watches)
+    const crowd = groupCrowd(groups, titles)
+    const decades = groupDecades(groups, titles)
     const linked = yield* groupLinks(db, groups, seen.titles)
     yield* groupShows(db, groups, seen.episodes, year)
     const { total = NOTHING, first = NOTHING, repeats = NOTHING } = groups
@@ -505,10 +665,15 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
       ...calendarOf(groups, year),
       streak,
       ratings: ratingsOf(groups, titles),
+      decades,
+      crowd,
+      lists: yield* rankingsPresent(db, seen.titles),
+      periods: yield* periodsOf(db, set),
     }
     return {
       titles: Object.fromEntries(titles.map((title) => [title.id, title])),
       groups,
+      times,
       values,
     } satisfies Counted
   })
@@ -562,46 +727,225 @@ const byDay: Order = (a, b) => (b.day ?? '').localeCompare(a.day ?? '')
 const byName: Order = (a, b) =>
   (a.title ?? a.id).localeCompare(b.title ?? b.id, 'pt-BR')
 
-/** Her highest Notas first in the whole list, which the page opens over;
- * her latest first behind any other value. */
-const orderOf = (of: string): Order => {
-  const [first, then] = of === 'total' ? [byRating, byDay] : [byDay, byRating]
-  return (a, b) => first(a, b) || then(a, b) || byName(a, b)
+const byTimes: Order = (a, b) => b.times - a.times
+/** By how far her Nota is from IMDb's, on `side` or on either. */
+const byDifference =
+  (side?: 1 | -1): Order =>
+  (a, b) => {
+    const [x, y] = [differenceOf(a) ?? 0, differenceOf(b) ?? 0]
+    return side === undefined ? Math.abs(y) - Math.abs(x) : side * (y - x)
+  }
+
+const RATING_FIRST = [byRating, byDay]
+
+/** Her highest Notas first in the whole list, which the page opens over,
+ * and behind an entry of a list; her latest first behind most values. */
+const ordersOf = (of: string): ReadonlyArray<Order> => {
+  if (of === 'total' || of.startsWith('decade:')) return RATING_FIRST
+  if (of === 'mostFilms' || of === 'mostShows') return [byTimes, byRating]
+  if (of === 'above') return [byDifference(1), byDay]
+  if (of === 'below') return [byDifference(-1), byDay]
+  if (of.startsWith('crowd:')) return [byDifference(), byDay]
+  return [byDay, byRating]
 }
 
+const sorted = (
+  titles: ReadonlyArray<StatsTitle>,
+  orders: ReadonlyArray<Order>,
+) =>
+  titles.toSorted((a, b) => {
+    for (const order of orders) {
+      const found = order(a, b)
+      if (found !== 0) return found
+    }
+    return byName(a, b)
+  })
+
 const BAR =
-  /^(month:(0[1-9]|1[0-2])|year:\d{4}|weekday:[1-7]|day:\d{4}-\d{2}-\d{2}|rating:([1-9]|10))$/
+  /^(month:(0[1-9]|1[0-2])|year:\d{4}|weekday:[1-7]|day:\d{4}-\d{2}-\d{2}|rating:([1-9]|10)|decade:\d{3}0|crowd:(-[1-4]|[0-4]))$/
 
 const isValue = (of: string) =>
   of === 'total' || BAR.test(of) || NUMBERS.some((key) => key === of)
 
-const pageOf = (
-  { titles, groups }: Counted,
-  { of, offset = 0, limit = MOST_TITLES }: StatsTitlesPage,
+const sliceOf = <A>(
+  all: ReadonlyArray<A>,
+  { offset = 0, limit = MOST_TITLES }: Omit<StatsTitlesPage, 'of'>,
 ) => {
-  const days = groups[of]?.days ?? {}
-  const all = Object.entries(days)
-    .flatMap(([id, day]) => {
-      const title = titles[id]
-      return title === undefined ? [] : [{ ...title, day }]
-    })
-    .toSorted(orderOf(of))
   const from = Math.max(0, offset)
-  const to = from + Math.min(MOST_TITLES, Math.max(1, limit))
-  return { of, total: all.length, titles: all.slice(from, to) }
+  return all.slice(from, from + Math.min(MOST_TITLES, Math.max(1, limit)))
 }
+
+const titleIn = (
+  { titles, times }: Counted,
+  id: string,
+  day: string | null,
+): StatsTitle | undefined => {
+  const title = titles[id]
+  return title && { ...title, day, times: times[id] ?? 0 }
+}
+
+const valueTitles = (base: Counted, page: StatsTitlesPage): StatsTitles => {
+  const all = Object.entries(base.groups[page.of]?.days ?? {}).flatMap(
+    ([id, day]) => titleIn(base, id, day) ?? [],
+  )
+  return {
+    of: page.of,
+    total: all.length,
+    titles: sliceOf(sorted(all, ordersOf(page.of)), page),
+  }
+}
+
+/** Every entry of a list, kept as `counted` is: the whole progress is one
+ * read, whatever kind of it is asked for. */
+const listed = (
+  request: StatsValuesRequest,
+  audience: StatsAudience,
+  of: StatsListId,
+) => {
+  const { person, period, kind = 'all' } = request
+  const list = isRanking(of) ? of : 'progress'
+  return cachedRead(
+    'statsList',
+    { person, period, kind, audience, list },
+    { perViewer: true, scope: { people: [person], sessions: true } },
+    withMarkdown(
+      ['people', 'lists', 'blocks', 'moderation'],
+      Effect.gen(function* () {
+        const { slug } = yield* resolvePerson(person)
+        const { titles } = yield* counted(request, audience)
+        const notas = new Map(
+          Object.values(titles).map(({ id, rating }) => [id, rating]),
+        )
+        const hers =
+          audience === 'self' && !isRanking(list)
+            ? { person: slug, lists: yield* listsInView(slug) }
+            : null
+        return yield* (yield* Sqlite).read((connection) => {
+          const db = batchReads(connection)
+          return isRanking(list)
+            ? rankingOf(db, list, notas)
+            : progressOf(db, notas, hers)
+        })
+      }),
+    ),
+  )
+}
+
+/** `directors/Q123`, or `lists/Q456/left`. */
+const entryOf = (of: string) => {
+  // `directors` alone is a number of the page.
+  if (!of.includes('/')) return null
+  const [list = ''] = of.split('/', 1)
+  if (isRanking(list)) return { list, key: of, side: 'seen' as const }
+  if (!isProgress(list) || list === 'progress') return null
+  const side = /\/(seen|left)$/.exec(of)?.[1]
+  return side === undefined
+    ? null
+    : {
+        list,
+        key: of.slice(0, -5),
+        side: side === 'left' ? ('left' as const) : ('seen' as const),
+      }
+}
+
+/** Titles she did not see, in the order they are given. */
+const titlesLeft = (
+  request: StatsValuesRequest,
+  audience: StatsAudience,
+  ids: ReadonlyArray<string>,
+) =>
+  Effect.gen(function* () {
+    const { slug } = yield* resolvePerson(request.person)
+    const { titles } = yield* (yield* Sqlite).read((db) =>
+      titlesOf(db, { audience, person: slug, films: ids }, ids),
+    )
+    return titles.map((title) => ({ ...title, day: null, times: 0 }))
+  })
+
+const entryTitles = (
+  request: StatsValuesRequest & StatsTitlesPage,
+  audience: StatsAudience,
+  { list, key, side }: NonNullable<ReturnType<typeof entryOf>>,
+) =>
+  Effect.gen(function* () {
+    const all = yield* listed(request, audience, list)
+    const ids = all.find(({ entry }) => entry.key === key)?.[side] ?? []
+    const { of } = request
+    if (side === 'left') {
+      const titles = yield* titlesLeft(
+        request,
+        audience,
+        sliceOf(ids, request),
+      )
+      return { of, total: ids.length, titles }
+    }
+    const base = yield* counted(request, audience)
+    const days = base.groups['total']?.days ?? {}
+    const seen = ids.flatMap((id) => titleIn(base, id, days[id] ?? null) ?? [])
+    return {
+      of,
+      total: seen.length,
+      titles: sliceOf(sorted(seen, RATING_FIRST), request),
+    }
+  })
 
 const titlesFor = (
   request: StatsValuesRequest & StatsTitlesPage,
   audience: StatsAudience,
 ) =>
   Effect.gen(function* () {
+    const entry = entryOf(request.of)
+    if (entry !== null) return yield* entryTitles(request, audience, entry)
     if (!isValue(request.of))
       return yield* engineError(
         'invalid_usage',
         `as Estatísticas não têm '${request.of}'`,
       )
-    return pageOf(yield* counted(request, audience), request)
+    return valueTitles(yield* counted(request, audience), request)
+  })
+
+/** A page of a list of the Estatísticas. */
+export interface StatsEntriesPage {
+  readonly of: StatsListId
+  /** `watched`, the default. The progress has one order. */
+  readonly order?: StatsListOrder
+  readonly offset?: number
+  /** At most `MOST_TITLES`, the default. */
+  readonly limit?: number
+}
+
+export interface StatsEntries {
+  readonly of: StatsListId
+  readonly total: number
+  readonly entries: ReadonlyArray<StatsEntry>
+  /** Of the progress: its kinds with something to show. */
+  readonly kinds: ReadonlyArray<Exclude<StatsProgressId, 'progress'>>
+}
+
+const entriesFor = (
+  request: StatsValuesRequest & StatsEntriesPage,
+  audience: StatsAudience,
+) =>
+  Effect.gen(function* () {
+    const { of, order = 'watched' } = request
+    if (!isRanking(of) && !isProgress(of))
+      return yield* engineError(
+        'invalid_usage',
+        `as Estatísticas não têm a lista '${String(of)}'`,
+      )
+    const { weights } = yield* Environment
+    const all = yield* listed(request, audience, of)
+    const chosen: ReadonlyArray<Listed> = isRanking(of)
+      ? ordered(all, order, weights.stats.min_films_highest_rated)
+      : of === 'progress'
+        ? all
+        : all.filter(({ entry }) => entry.progress?.kind === of)
+    return {
+      of,
+      total: chosen.length,
+      entries: sliceOf(chosen, request).map(({ entry }) => entry),
+      kinds: isRanking(of) ? [] : progressKinds(all),
+    } satisfies StatsEntries
   })
 
 /** What the page of her Estatísticas counts. Fails `unknown_person` on a
@@ -613,6 +957,11 @@ export const statsValues = (request: StatsValuesRequest) =>
  * `invalid_usage` on what is no value of the page. */
 export const statsTitles = (request: StatsValuesRequest & StatsTitlesPage) =>
   titlesFor(request, 'self')
+
+/** One of her lists, a page at a time: who and what appears most, or her
+ * progress. Fails `invalid_usage` on what is no list of the page. */
+export const statsEntries = (request: StatsValuesRequest & StatsEntriesPage) =>
+  entriesFor(request, 'self')
 
 export interface PublicStatsValuesRequest extends Omit<
   StatsValuesRequest,
@@ -640,4 +989,14 @@ export const publicStatsTitles = (
   Effect.gen(function* () {
     const { handle } = yield* publicProfile(request)
     return yield* titlesFor({ ...request, person: handle }, 'public')
+  })
+
+/** `statsEntries` as her Perfil shows it, without her Listas and her
+ * watchlist. */
+export const publicStatsEntries = (
+  request: PublicStatsValuesRequest & StatsEntriesPage,
+) =>
+  Effect.gen(function* () {
+    const { handle } = yield* publicProfile(request)
+    return yield* entriesFor({ ...request, person: handle }, 'public')
   })

@@ -59,6 +59,8 @@ const chosen = (values: StatsValues): [string, number][] => [
     ...values.weekdays,
     ...values.days,
     ...values.ratings.bars,
+    ...values.decades,
+    ...values.crowd.bars,
   ].map((bar): [string, number] => [bar.key, bar.titles]),
 ]
 
@@ -189,6 +191,8 @@ describe('the titles behind a value', () => {
         year: 2012,
         rating: 9,
         day: '2024-03-05',
+        imdb: null,
+        times: 2,
       },
       expect.objectContaining({ id: MARE, rating: 4, day: '2024-02-11' }),
     ])

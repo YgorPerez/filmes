@@ -9,8 +9,9 @@ import {
   type Viewing,
   filmListsProgress,
   type ListInView,
-  awardsProgress,
-  curatedListsProgress,
+  awardWinners,
+  curatedLists,
+  listsProgress,
   type ProgressConfig,
   topRatedProgress,
   watchlistProgress,
@@ -661,7 +662,7 @@ interface StatsThemes {
   readonly moods: StatsRanking
 }
 
-const ownTags = (positions: number) => `
+export const ownTags = (positions: number) => `
 SELECT DISTINCT g.filme_id, g.tag AS chave, g.tag AS rotulo
 FROM genoma g JOIN posicoes_das_tags p
   ON p.fonte = 'genoma' AND p.filme_id = g.filme_id AND p.tag = g.tag
@@ -688,6 +689,33 @@ const tags = (
     )
   })
 
+/** Each of `films` with each Clima that has it. */
+export const moodLinks = (
+  db: Connection,
+  films: ReadonlyArray<string>,
+  weights: Weights,
+) =>
+  Effect.gen(function* () {
+    const vocabulary = (yield* readMoods).filter((m) => m.popularity === null)
+    const found = yield* Effect.forEach(
+      vocabulary,
+      (mood) =>
+        Effect.map(
+          moodFilms(db, [mood], weights, asJson(films), 'few'),
+          (of) =>
+            films
+              .filter((film) => of.has(film))
+              .map((film) => ({
+                filme_id: film,
+                chave: mood.name,
+                rotulo: mood.name,
+              })),
+        ),
+      { concurrency: 'unbounded' },
+    )
+    return found.flat()
+  })
+
 const moods = (
   db: Connection,
   set: FilmSet,
@@ -695,24 +723,14 @@ const moods = (
   weights: Weights,
 ): Effect.Effect<StatsRanking, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
-    const films = yield* filmRows(db, set)
-    const rows: Array<Row> = []
-    const vocabulary = (yield* readMoods).filter((m) => m.popularity === null)
-    const membership = yield* Effect.forEach(
-      vocabulary,
-      (mood) =>
-        Effect.map(
-          moodFilms(db, [mood], weights, asJson(set.films), 'few'),
-          (of) => ({ mood, of }),
-        ),
-      { concurrency: 'unbounded' },
+    const films = new Map(
+      (yield* filmRows(db, set)).map((row) => [text(row, 'filme_id'), row]),
     )
-    for (const { mood, of } of membership) {
-      for (const row of films)
-        if (of.has(text(row, 'filme_id')))
-          rows.push({ ...row, chave: mood.name, rotulo: mood.name })
-    }
-    return rankRows(rows, tuning)
+    const links = yield* moodLinks(db, [...films.keys()], weights)
+    return rankRows(
+      links.map((link) => ({ ...films.get(link.filme_id), ...link })),
+      tuning,
+    )
   })
 
 const themes = (
@@ -952,8 +970,18 @@ const progress = (
 ) =>
   Effect.all(
     {
-      lists: curatedListsProgress(db, set, config, tuning.max_films),
-      awards: awardsProgress(db, set, config, tuning.max_films),
+      lists: listsProgress(
+        db,
+        set,
+        curatedLists(db, config),
+        tuning.max_films,
+      ),
+      awards: listsProgress(
+        db,
+        set,
+        awardWinners(db, config),
+        tuning.max_films,
+      ),
       topRated: topRatedProgress(db, set, tuning),
       series: seriesProgress(db, set, tuning.max_films),
       watchlist: watchlistProgress(db, set, tuning.max_films),
@@ -1050,6 +1078,22 @@ FROM arestas a JOIN entidades e ON e.id = a.entidade_id
 WHERE a.predicado = 'criador'
   AND a.filme_id IN (SELECT value FROM json_each(?2))
 `
+
+/** What ties the titles in the JSON list `?2` to each ranking's items: rows
+ * of (filme_id, chave, rotulo). */
+export const RANKING_LINKS = {
+  directors: edges('diretor'),
+  creators: CREATORS,
+  cast: edges('elenco', ` AND ${TOP_BILLED}`),
+  writers: edges('roteiro'),
+  cinematographers: edges('fotografia'),
+  producers: edges('produtor'),
+  composers: edges('musica'),
+  studios: edges('estudio'),
+  genres: GENRES,
+  countries: COUNTRIES,
+  languages: LANGUAGES,
+} as const satisfies Record<string, Links>
 
 interface Episode {
   readonly show: string
