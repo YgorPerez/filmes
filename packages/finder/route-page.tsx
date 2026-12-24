@@ -2,6 +2,7 @@ import { Slot, Stack } from 'expo-router'
 import {
   createContext,
   Fragment,
+  memo,
   use,
   useEffect,
   useState,
@@ -60,6 +61,16 @@ export function RoutePage({ path }: { path: string }) {
   return Platform.isTV ? null : <PhonePage path={path} />
 }
 
+/** A page as it was last drawn while `held` (#3416): every change of the app's
+ * state gives its pages new props, and Explorar's or Início's cards took
+ * longer to draw again than the page she had asked for. */
+const Held = memo(
+  function Held({ children }: { held: boolean; children: ReactNode }) {
+    return children
+  },
+  (_, next) => next.held,
+)
+
 /** On the phone the route draws the page she sees on its path and keeps it, its
  * scroll included, while she is on a page above. One outside her shell is not
  * gone back to: while the stack takes it away it shows the page on its way,
@@ -78,7 +89,11 @@ function PhonePage({ path }: { path: string }) {
   const left = inShellPath(path) ? undefined : routes?.onItsWay
   const shown = current ?? left ?? kept
   if (!shown) return null
-  return <Fragment key={fontScale}>{routes?.framed(shown, frame)}</Fragment>
+  return (
+    <Fragment key={fontScale}>
+      <Held held={!current && !left}>{routes?.framed(shown, frame)}</Held>
+    </Fragment>
+  )
 }
 
 /** The phone's page on its way, over the one she is on. */
