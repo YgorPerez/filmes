@@ -5,10 +5,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { Context, Effect, Layer } from 'effect'
 import { Environment } from './EngineError.ts'
 
-// What outlives a restart of the app (#1800), in the cache database (`FILMES_CACHE`, beside the on-demand sources'
-// answers and the Notas previstas): not rebuilt, not swapped, not user data. Kept only when the code knows the
-// commit it was built from (`FILMES_COMMIT`, which the deploy's image sets), and under it, so a deploy never reads
-// what older code computed; in a checkout nothing is kept, and everything behaves as before.
+// What outlives a restart of the app (#1800) and a deploy that leaves the engine as it was, in the cache database (`FILMES_CACHE`, beside the on-demand sources'
+// answers and the Notas previstas): not rebuilt, not swapped, not user data. Kept only when the engine
+// knows what tells its code from another's (`FILMES_ENGINE_CODE`, a hash of the engine's source, config and
+// dependencies, which the deploy's image sets), and under it, so a deploy never reads what other code computed; in a
+// checkout nothing is kept, and everything behaves as before.
 //
 // - The seed rankings of the Grade de sementes (`similarRanking`): a pure function of the Catálogo's file, the
 //   weights and the code, measured in about a minute on the VPS. Kept under a hash of the three; the warm-up drops
@@ -30,7 +31,7 @@ CREATE TABLE IF NOT EXISTS seed_rankings (
 CREATE TABLE IF NOT EXISTS reload_marks (
     database  TEXT PRIMARY KEY,
     users     TEXT NOT NULL,
-    commit_id TEXT NOT NULL,
+    commit_id TEXT NOT NULL, -- the engine's code
     change_id INTEGER NOT NULL
 );
 `
@@ -110,9 +111,9 @@ const openFile = (path: string): DatabaseSync => {
 
 const make = Effect.gen(function* () {
   const environment = yield* Environment
-  const commit = environment.commit
+  const { code } = environment
   const { cache, database } = environment.paths
-  if (commit === undefined || cache === undefined || database === undefined)
+  if (code === undefined || cache === undefined || database === undefined)
     return keepsNothing
   let db: DatabaseSync | undefined
   yield* Effect.addFinalizer(() =>
@@ -142,7 +143,7 @@ const make = Effect.gen(function* () {
     })
   /** The Catálogo's file, the weights and the code, as the rankings' key. */
   const catalog = () =>
-    sha(JSON.stringify([fileIdentity(database), environment.weights, commit]))
+    sha(JSON.stringify([fileIdentity(database), environment.weights, code]))
   return {
     ranking: (reference) =>
       withFile('ranking', undefined, (opened) => {
@@ -178,7 +179,7 @@ const make = Effect.gen(function* () {
         return (
           row !== undefined &&
           String(row['users']) === state.users &&
-          String(row['commit_id']) === commit &&
+          String(row['commit_id']) === code &&
           Number(row['change_id']) === state.changeId
         )
       }),
@@ -196,7 +197,7 @@ const make = Effect.gen(function* () {
             .prepare(
               'INSERT OR REPLACE INTO reload_marks (database, users, commit_id, change_id) VALUES (?, ?, ?, ?)',
             )
-            .run(identity, state.users, commit, state.changeId)
+            .run(identity, state.users, code, state.changeId)
           opened.exec('COMMIT')
         } catch (error) {
           opened.exec('ROLLBACK')
@@ -211,12 +212,12 @@ const make = Effect.gen(function* () {
               .prepare(
                 'UPDATE reload_marks SET change_id = ? WHERE database = ? AND users = ? AND commit_id = ? AND change_id = ?',
               )
-              .run(after, fileIdentity(database), users, commit, before)
+              .run(after, fileIdentity(database), users, code, before)
           }),
   } satisfies RestartStoreShape
 })
 
-/** The store of the process: keeps under `FILMES_COMMIT` in the cache
+/** The store of the process: keeps under `FILMES_ENGINE_CODE` in the cache
  * file, or nothing without it. */
 export const restartStoreLayer: Layer.Layer<never, never, Environment> =
   Layer.effect(RestartStore, make)

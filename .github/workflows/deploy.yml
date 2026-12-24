@@ -171,6 +171,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Everything the engine's results depend on besides the data: a deploy
+      # that leaves it as it was starts from what the live app computed.
+      - name: Name the engine's code
+        id: engine
+        shell: bash
+        run: |
+          code=$(git rev-parse HEAD:packages/engine/src HEAD:config HEAD:pnpm-lock.yaml HEAD:pnpm-workspace.yaml HEAD:frontend/Dockerfile | sha256sum | cut -c1-32)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
       # The layers that did not change come from the last push's image: any
       # job may write the Actions cache, and only this one writes here. With
       # no such image, they are made again.
@@ -182,7 +191,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ghcr.io/ygorperez/filmes-app:sha-${{ github.sha }}
-          build-args: FILMES_COMMIT=${{ github.sha }}
+          build-args: FILMES_ENGINE_CODE=${{ steps.engine.outputs.code }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           provenance: false
           sbom: false
