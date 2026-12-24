@@ -25,6 +25,22 @@ export const HOUSEHOLD: Profile[] = [
   },
 ]
 
+/** `count` people of a Casa, from one alone to more than a line holds. */
+export const householdOf = (count: number) =>
+  [
+    ...HOUSEHOLD,
+    people('caio', 'Caio', 'C', 2),
+    people('lia', 'Lia', 'L', 4),
+    { ...people('rui', 'Rui', 'R', 6), locked: true },
+  ].slice(0, count)
+
+/** Names longer than a line, with a space to break at and without one. */
+export const LONG_NAMES: Profile[] = [
+  people('maria', 'Maria Eduarda Albuquerque', 'M', 3),
+  { ...people('wan', 'Wanderlucyanderson', 'W', 1), locked: true },
+  ...HOUSEHOLD.slice(2),
+]
+
 /** Ana's titles on this device: a film, one on its way, two episodes. */
 export const SAVED: Download[] = [
   { id: 'tt9000101', title: 'O Farol de Areia', quality: 1080 },
