@@ -139,13 +139,6 @@ jobs:
         run: |
           ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
           sudo apt-get install -y --no-install-recommends ccache > /dev/null
-      # Here and not in the module's build.gradle, which the runtime version
-      # hashes: a change there cuts the installed APKs off from the updates.
-      - name: Two processes for the Kotlin tests
-        if: steps.green.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/.gradle/init.d
-          echo 'allprojects { tasks.withType(Test).configureEach { maxParallelForks = 2 } }' > ~/.gradle/init.d/tests.gradle
       # `expo prebuild --clean` writes android/ (ADR 0019), then Gradle builds
       # the debug APK and runs the module's Kotlin tests.
       - name: The APK and the Kotlin tests
