@@ -22,7 +22,13 @@ import {
   type EngineError,
   Environment,
 } from '../runtime/EngineError.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  otherReleases,
+  Sqlite,
+  type Connection,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import type { GitError } from '../data/git.ts'
 import { readPersonBySlug, resolvePerson } from '../people/people.ts'
@@ -308,7 +314,12 @@ const insert = (db: Connection, list: FilmList) =>
     )
     yield* db.runMany(
       'INSERT INTO film_list_items (list, position, film, note) VALUES (?, ?, ?, ?)',
-      list.items.map((i, n) => [list.id, n + 1, i.film, i.note]),
+      shownItems(db.releases(), list.items).map((i, n) => [
+        list.id,
+        n + 1,
+        i.film,
+        i.note,
+      ]),
     )
   })
 
@@ -450,12 +461,13 @@ const optional = (raw: string | null | undefined): string | null => {
  * max_films`. */
 const itemsOf = (raw: readonly FilmListItemInput[]) =>
   Effect.gen(function* () {
+    const { shown } = yield* otherReleases
     const seen = new Set<string>()
     const items: FilmListItem[] = []
     for (const i of raw) {
       const film = pyStrip(i.film)
-      if (seen.has(film)) continue
-      seen.add(film)
+      if (seen.has(shown(film))) continue
+      seen.add(shown(film))
       items.push({ film, note: optional(i.note) })
     }
     const max = (yield* Environment).weights.film_lists.max_films
@@ -499,11 +511,40 @@ const itemOf = (list: FilmList): SocialItem => ({
   target: `list:${list.id}`,
 })
 
+/** The items as everyone sees them: a work the IMDb lists twice is once, as its entry shown (#3377), where its first item
+ * is. The document keeps the id each item was added with. */
+export const shownItems = (
+  releases: OtherReleases,
+  items: readonly FilmListItem[],
+) => {
+  const shown = new Map<string, FilmListItem>()
+  for (const item of items) {
+    const film = releases.shown(item.film)
+    if (!shown.has(film)) shown.set(film, { ...item, film })
+  }
+  return [...shown.values()]
+}
+
+/** What the document keeps of the items an edit gives, which name the entries shown: the items of the same work already in
+ * the Lista stay under their ids, in the place and with the note the edit says. */
+const keptItems = (
+  releases: OtherReleases,
+  before: readonly FilmListItem[],
+  given: readonly FilmListItem[],
+) =>
+  given.flatMap(({ film, note }) => {
+    const works = releases.idsOf(film)
+    const kept = before.filter((item) => works.includes(item.film))
+    const [first, ...others] = kept
+    return [{ film: first?.film ?? film, note }, ...others]
+  })
+
 /** The Lista as the edges show it; read through `rule`, with its Oculto
  * notice. */
 const toJson = (list: FilmList, rule?: Visibility) =>
   Effect.gen(function* () {
-    const rows = yield* catalog(list.items.map((i) => i.film))
+    const items = shownItems(yield* otherReleases, list.items)
+    const rows = yield* catalog(items.map((i) => i.film))
     const films = new Map(rows.map((row) => [rowText(row, 'id'), row]))
     return {
       id: list.id,
@@ -515,7 +556,7 @@ const toJson = (list: FilmList, rule?: Visibility) =>
       createdOn: list.createdOn,
       editedOn: list.editedOn,
       clonedFrom: list.clonedFrom,
-      items: list.items.map((i) => {
+      items: items.map((i) => {
         const row = films.get(i.film)
         const year = row?.['ano']
         return {
@@ -644,6 +685,7 @@ export const listEdit = (
       input.title === undefined ? undefined : yield* titleOf(input.title)
     const items =
       input.items === undefined ? undefined : yield* itemsOf(input.items)
+    const releases = yield* otherReleases
     const edited = yield* commit(
       by,
       `editar ${input.id}`,
@@ -659,7 +701,10 @@ export const listEdit = (
               : optional(input.description),
           ranked: input.ranked ?? list.ranked,
           visibility: input.visibility ?? list.visibility,
-          items: items ?? list.items,
+          items:
+            items === undefined
+              ? list.items
+              : keptItems(releases, list.items, items),
           editedOn: today,
         }
         yield* writeFilmList(next)
@@ -859,7 +904,7 @@ const listsWithFilmVisibleLists = (
                 AS followed
          FROM film_lists l
         WHERE l.visibility = 'public'
-          AND l.id IN (SELECT list FROM film_list_items WHERE film = ?)
+          AND l.id IN (SELECT list FROM film_list_items WHERE film = shown_title(?))
         ORDER BY followed DESC, l.edited_on DESC, l.title COLLATE NOCASE, l.id`,
       viewer,
       film,

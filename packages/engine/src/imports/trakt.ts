@@ -677,7 +677,7 @@ const insertFact = (
   if (row.watchlist)
     return db.run(
       `INSERT INTO watchlist (fato_id, pessoa, filme_id, fonte, data)
-       VALUES (?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
+       VALUES (?, ?, shown_title(?), ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
       factId(TRAKT_KIND, 'watchlist', slug, film, row.instant),
       slug,
       film,
@@ -688,7 +688,7 @@ const insertFact = (
   if (row.rating === null)
     return db.run(
       `INSERT INTO ja_visto (fato_id, pessoa, filme_id, fonte, data, tipo, assistida)
-       VALUES (?, ?, ?, ?, ?, 'declarado', ?) ON CONFLICT(fato_id) DO NOTHING`,
+       VALUES (?, ?, shown_title(?), ?, ?, 'declarado', ?) ON CONFLICT(fato_id) DO NOTHING`,
       factId(TRAKT_KIND, 'ja_visto', slug, film, row.instant),
       slug,
       film,
@@ -698,7 +698,7 @@ const insertFact = (
     )
   return db.run(
     `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota)
-     VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
+     VALUES (?, ?, shown_title(?), ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
     factId(TRAKT_KIND, 'notas', slug, film, row.instant, pyFloat(row.rating)),
     slug,
     film,

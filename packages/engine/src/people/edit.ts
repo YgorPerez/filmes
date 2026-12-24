@@ -8,7 +8,6 @@ import {
   finderSource,
   onlineRating,
   type Person,
-  addItem,
   skipQuestion,
   type OpenQuestion,
   type Veto,
@@ -42,6 +41,7 @@ import {
   type SeenJson,
   type StatementJson,
   importedStated,
+  addVeto,
 } from './actions.ts'
 import {
   checkBirthYear,
@@ -71,7 +71,13 @@ import { pyReprStr } from '../compat/text.ts'
 import { isTagGroup, readTagGroups } from '../recommendation/vetoes.ts'
 import { targetLabel } from './facts.ts'
 import { readRating } from '../data/yaml.ts'
-import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  releasesIn,
+  Sqlite,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 import { watchParts, withoutWatch, type WatchFields } from './watch.ts'
 import type { Link } from '../evidence/ruler.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -562,11 +568,13 @@ export const personVeto = (
         label,
         date: yield* dateOf(input.date),
       }
-      const { person: updated, added } = yield* addItem(person, 'vetoes', veto)
+      const { person: updated, added } = yield* addVeto(db, person, veto)
       if (added) yield* savePersonAndSync(db, updated)
       const kept = added
         ? veto
-        : (person.vetoes.find((v) => v.target === input.target) ?? veto)
+        : (person.vetoes.find((v) =>
+            releasesIn(db).same(v.target, input.target),
+          ) ?? veto)
       return {
         person: person.slug,
         veto: vetoJson(person.slug, kept),
@@ -737,9 +745,11 @@ const pick = <A>(
   id: string,
   entries: readonly Entry<A>[],
   targetOf: (item: A) => string | null,
+  { same }: OtherReleases,
 ) => {
   let found = entries.filter((e) => e.json.factId === id)
-  if (found.length === 0) found = entries.filter((e) => targetOf(e.item) === id)
+  if (found.length === 0)
+    found = entries.filter((e) => same(targetOf(e.item), id))
   const [first] = found
   if (first === undefined) return Effect.fail(notFound(person, kind, id))
   if (found.length > 1)
@@ -787,6 +797,7 @@ const editStatement = (
       input.id,
       entries,
       (s) => s.target,
+      releasesIn(db),
     )
     const target =
       input.target === undefined ? item.target : input.target || null
@@ -841,6 +852,7 @@ const editVeto = (
       input.id,
       entries,
       (v) => v.target,
+      releasesIn(db),
     )
     const target = input.target ?? item.target
     const next: Veto = {
@@ -853,7 +865,11 @@ const editVeto = (
     if (sameContent(next, item))
       return { json: vetoJson(person.slug, item), changed: false, person }
     // One Veto per target.
-    if (person.vetoes.some((v) => v !== item && v.target === target))
+    if (
+      person.vetoes.some(
+        (v) => v !== item && releasesIn(db).same(v.target, target),
+      )
+    )
       return yield* duplicate(person, 'veto')
     return {
       json: vetoJson(person.slug, next),
@@ -863,7 +879,12 @@ const editVeto = (
   })
 
 /** The edit of a Já visto: its Nota and its Fonte; the film stays. */
-const editSeen = (person: Person, input: EditInput, today: string) =>
+const editSeen = (
+  person: Person,
+  input: EditInput,
+  db: Connection | null,
+  today: string,
+) =>
   Effect.gen(function* () {
     const list = yield* items(person, 'seen')
     const entries = list.map((item) => ({
@@ -871,8 +892,15 @@ const editSeen = (person: Person, input: EditInput, today: string) =>
       json: seenJson(person.slug, item),
     }))
     const target = (s: Seen) => s.target
-    const { item } = yield* pick(person, 'seen', input.id, entries, target)
-    if (input.target != null && input.target !== item.target)
+    const { item } = yield* pick(
+      person,
+      'seen',
+      input.id,
+      entries,
+      target,
+      releasesIn(db),
+    )
+    if (input.target != null && !releasesIn(db).same(input.target, item.target))
       return yield* engineError(
         'invalid_usage',
         'o filme de um Já visto não muda: tire este e acrescente o outro',
@@ -924,7 +952,7 @@ const edit = (
     case 'veto':
       return editVeto(person, input, db, today)
     case 'seen':
-      return editSeen(person, input, today)
+      return editSeen(person, input, db, today)
   }
 }
 
@@ -1201,13 +1229,23 @@ export const personRemove = (
         ]
         let found = all.filter((f) => f.json.factId === id)
         if (found.length === 0)
-          found = all.filter((f) => targetOf(f.json) === id)
+          found = all.filter((f) => releasesIn(db).same(targetOf(f.json), id))
         const [first] = found
         if (first === undefined)
           return yield* engineError(
             `unknown_${kind}`,
             removeNotFound(person, kind, id),
           )
+        // A Veto kept under both ids of its work (#3377) goes whole.
+        if (kind === 'veto') {
+          const { same } = releasesIn(db)
+          const vetoed = targetOf(first.json)
+          yield* savePersonAndSync(db, {
+            ...person,
+            vetoes: person.vetoes.filter((v) => !same(v.target, vetoed)),
+          })
+          return { person: person.slug, kind, removed: first.json }
+        }
         if (found.length > 1)
           return yield* engineError(
             `ambiguous_${kind}`,

@@ -541,7 +541,7 @@ const proposedRating = Effect.fnUntraced(function* (
 ) {
   if (!gesture.rated || gesture.reaction === 'rewatch') return null
   const prior = yield* db.get(
-    "SELECT 1 FROM notas WHERE pessoa = ? AND filme_id = ? AND tipo = 'nota' AND NOT par_a_par LIMIT 1",
+    "SELECT 1 FROM notas WHERE pessoa = ? AND filme_id = shown_title(?) AND tipo = 'nota' AND NOT par_a_par LIMIT 1",
     person,
     gesture.film,
   )
@@ -562,6 +562,7 @@ export const recordGestures = (
     let person = input.person
     if (gestures.length === 0) return person
     const connection = yield* required(db)
+    const { same } = connection.releases()
     const source = billboardSource(session)
     for (const gesture of gestures) {
       const { film } = gesture
@@ -570,7 +571,7 @@ export const recordGestures = (
       const rating = yield* proposedRating(connection, person.slug, gesture)
       if (
         rating !== null ||
-        !seen.some((s) => s.source === source && s.target === film)
+        !seen.some((s) => s.source === source && same(s.target, film))
       )
         person = (yield* addItem(person, 'seen', {
           date: today,
@@ -580,7 +581,7 @@ export const recordGestures = (
           rating,
         })).person
       for (const s of yield* items(person, 'stated'))
-        if (s.source === source && s.target === film)
+        if (s.source === source && same(s.target, film))
           person = yield* removeItem(person, 'stated', s)
       person = (yield* addItem(
         person,
@@ -990,7 +991,7 @@ const insertSession = (
     const context = front.get('context')
     yield* db.run(
       `INSERT INTO sessoes (id, data, regra, regra_pessoa, pedido, escolhido, escolhido_na_recomendacao, feedback_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, shown_title(?), ?, ?)`,
       id,
       pyStrValue(front.get('date') ?? null),
       ruleName === undefined
@@ -1022,7 +1023,7 @@ const insertSession = (
     for (const item of isSequence(recommendation) ? recommendation : [])
       if (isMapping(item))
         yield* db.run(
-          'INSERT INTO sessao_recomendacao (sessao, posicao, filme_id) VALUES (?, ?, ?)',
+          'INSERT INTO sessao_recomendacao (sessao, posicao, filme_id) VALUES (?, ?, shown_title(?))',
           id,
           bind(item.get('position')),
           bind(item.get('id')),
@@ -1051,7 +1052,7 @@ const insertReactions = (
         const level = r.reaction === null ? null : REPORT_LEVELS[r.reaction].db
         yield* db.run(
           `INSERT INTO reacoes (fato_id, sessao, pessoa, filme_id, tipo, nota, reacao, repassada, valor, data, fonte)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, shown_title(?), ?, ?, ?, ?, ?, ?, ?)`,
           r.factId,
           r.session,
           r.person,
@@ -1067,7 +1068,7 @@ const insertReactions = (
       }
       if (r.kind === 'rating' && !show)
         yield* db.run(
-          'INSERT INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, sessao) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, sessao) VALUES (?, ?, shown_title(?), ?, ?, ?, ?)',
           r.factId,
           r.person,
           r.filmId,
@@ -1091,7 +1092,7 @@ const insertOwnerFacts = (
     for (const c of comments(id, front, owners))
       yield* db.run(
         `INSERT INTO declarados (fato_id, pessoa, data, fonte, especifico, reacao, alvo, rotulo, texto, sessao)
-         VALUES (?, ?, ?, ?, 1, ?, ?, (SELECT ${displayTitleSql('filmes')} FROM filmes WHERE id = ?), ?, ?)`,
+         VALUES (?, ?, ?, ?, 1, ?, shown_title(?), (SELECT ${displayTitleSql('filmes')} FROM filmes WHERE id = ?), ?, ?)`,
         c.factId,
         c.person,
         c.date,
@@ -1106,7 +1107,7 @@ const insertOwnerFacts = (
     const night = pyStrValue(front.get('date') ?? null)
     for (const v of show ? [] : sessionSeen(id, front, owners))
       yield* db.run(
-        'INSERT INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, sessao, assistida) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, sessao, assistida) VALUES (?, ?, shown_title(?), ?, ?, ?, ?, ?)',
         v.factId,
         v.person,
         v.filmId,

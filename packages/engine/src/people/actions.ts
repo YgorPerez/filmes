@@ -28,10 +28,12 @@ import {
 import { Owner, requestToday, Run, AccountAccess } from '../runtime/Run.ts'
 import {
   missingDatabase,
+  releasesIn,
   Sqlite,
   type Connection,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
+import { isShownSql } from '../catalog/shown-entry.ts'
 import {
   onlyGenre,
   questionId,
@@ -505,6 +507,7 @@ export const personView = (
         const tasteAnalysis = options.tasteAnalysis
           ? yield* personTasteAnalysis(db, slug, env.weights)
           : null
+        const { shown } = db.releases()
         const statements = [...stated, ...imported]
         const titles = yield* displayTitlesOf(db, [
           ...[...statements, ...reports, ...view.vetoes].flatMap((s) =>
@@ -518,7 +521,9 @@ export const personView = (
           s: T,
         ): T => {
           const title = s.target === null ? undefined : titles.get(s.target)
-          return title === undefined ? s : { ...s, label: title }
+          return title === undefined || s.target === null
+            ? s
+            : { ...s, target: shown(s.target), label: title }
         }
         return {
           ...view,
@@ -528,6 +533,7 @@ export const personView = (
           reports: reports.map(titled),
           seen: seen.map((s) => ({
             ...s,
+            film: shown(s.film),
             title: titles.get(s.film) ?? s.title,
           })),
           favorites: yield* favoritesOf(db, slug),
@@ -847,6 +853,12 @@ export interface NeverAgainVeto {
   readonly new: boolean
 }
 
+/** Adds the Veto, one per target: a film she vetoed under either id of its work (#3377) keeps the first. */
+export const addVeto = (db: Connection | null, person: Person, veto: Veto) =>
+  person.vetoes.some((v) => releasesIn(db).same(v.target, veto.target))
+    ? Effect.succeed({ person, added: false })
+    : addItem(person, 'vetoes', veto)
+
 /** Records each film Veto on its Pessoa, inside a write already open, and
  * saves each Pessoa whose file changed once. A film outside the Catálogo
  * writes nothing. */
@@ -873,7 +885,7 @@ export const recordNeverAgain = (
     const vetoes: NeverAgainVeto[] = []
     for (const { person: slug, film, title } of labelled) {
       const person = people.get(slug) ?? (yield* resolvePerson(slug))
-      const { person: updated, added } = yield* addItem(person, 'vetoes', {
+      const { person: updated, added } = yield* addVeto(connection, person, {
         text: NEVER_AGAIN,
         target: film,
         label: title,
@@ -1094,6 +1106,7 @@ const queueOrder = (db: Connection, person: string, limit: number) =>
               (SELECT genero FROM generos_imdb g WHERE g.filme_id = f.id AND g.ordem = 1) AS genero
        FROM filmes f
        WHERE f.id NOT IN (SELECT filme_id FROM ja_vistos WHERE pessoa = ?)
+         AND ${isShownSql('f.id')}
        ORDER BY f.votos DESC, f.id
        LIMIT ?`,
       person,
@@ -1179,10 +1192,11 @@ export const personRatingsOf = (
     if (films.length === 0) return {}
     const rows = yield* (yield* Sqlite).read((db) =>
       db.all(
-        `SELECT filme_id, nota FROM notas_vigentes
-         WHERE pessoa = ? AND filme_id IN (${films.map(() => '?').join(', ')})`,
+        `SELECT asked.value AS filme_id, nota FROM json_each(?) asked
+         JOIN notas_vigentes ON filme_id = shown_title(asked.value)
+         WHERE pessoa = ?`,
+        JSON.stringify(films),
         person.slug,
-        ...films,
       ),
     )
     return Object.fromEntries(
@@ -1221,7 +1235,7 @@ export const personRatingOf = (
     const row = yield* (yield* Sqlite).read((db) =>
       db.get(
         `SELECT nota, fonte, data FROM notas_vigentes
-         WHERE pessoa = ? AND filme_id = ? AND tipo = 'nota' AND NOT par_a_par`,
+         WHERE pessoa = ? AND filme_id = shown_title(?) AND tipo = 'nota' AND NOT par_a_par`,
         person.slug,
         request.film,
       ),
@@ -1253,13 +1267,14 @@ export const personSeenOf = (
     if (films.length === 0) return {}
     const rows = yield* (yield* Sqlite).read((db) =>
       db.all(
-        `SELECT j.filme_id, max(n.nota) AS nota FROM ja_vistos j
+        `SELECT asked.value AS filme_id, max(n.nota) AS nota FROM json_each(?) asked
+         JOIN ja_vistos j ON j.filme_id = shown_title(asked.value)
          LEFT JOIN notas_vigentes n
            ON n.pessoa = j.pessoa AND n.filme_id = j.filme_id
-         WHERE j.pessoa = ? AND j.filme_id IN (${films.map(() => '?').join(', ')})
-         GROUP BY j.filme_id`,
+         WHERE j.pessoa = ?
+         GROUP BY asked.value`,
+        JSON.stringify(films),
         person.slug,
-        ...films,
       ),
     )
     return Object.fromEntries(
@@ -1583,7 +1598,8 @@ export const watchlistAdd = (
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
       const film = yield* filmOf(input.film)
-      const there = person.watchlist.find((e) => e.film === film)
+      const { same } = releasesIn(db)
+      const there = person.watchlist.find((e) => same(e.film, film))
       if (there !== undefined)
         return {
           person: person.slug,
@@ -1615,7 +1631,7 @@ export const watchlistAdd = (
 const importedFrom = (db: Connection, slug: string, film: string) =>
   Effect.map(
     db.get(
-      `SELECT fato_id FROM watchlist WHERE pessoa = ? AND filme_id = ?
+      `SELECT fato_id FROM watchlist WHERE pessoa = ? AND filme_id = shown_title(?)
          AND fato_id NOT LIKE '${FILMES_SOURCE}:%' ORDER BY data DESC, fato_id`,
       slug,
       film,
@@ -1651,12 +1667,13 @@ export const watchlistRemove = (
   writePerson(input, `lista ${input.person}: - ${input.film}`, (db) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
-      const entry = person.watchlist.find((e) => e.film === input.film)
+      const { same } = releasesIn(db)
+      const entry = person.watchlist.find((e) => same(e.film, input.film))
       if (entry === undefined)
         return yield* notOnList(yield* required(db), person, input.film)
       yield* savePersonAndSync(db, {
         ...person,
-        watchlist: person.watchlist.filter((e) => e !== entry),
+        watchlist: person.watchlist.filter((e) => !same(e.film, input.film)),
       })
       return {
         person: person.slug,
@@ -1688,11 +1705,12 @@ export const personWatchlistOf = (
     if (films.length === 0) return {}
     const rows = yield* (yield* Sqlite).read((db) =>
       db.all(
-        `SELECT filme_id, fato_id FROM watchlist
-         WHERE pessoa = ? AND filme_id IN (${films.map(() => '?').join(', ')})
+        `SELECT asked.value AS filme_id, fato_id FROM json_each(?) asked
+         JOIN watchlist ON filme_id = shown_title(asked.value)
+         WHERE pessoa = ?
          ORDER BY fato_id LIKE '${FILMES_SOURCE}:%' DESC, data DESC, fato_id`,
+        JSON.stringify(films),
         person.slug,
-        ...films,
       ),
     )
     const marks: Record<string, WatchlistMark> = {}

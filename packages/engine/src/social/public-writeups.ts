@@ -11,7 +11,7 @@ import {
   type EngineError,
   engineError,
 } from '../runtime/EngineError.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite, type Connection, type SqliteError, otherReleases } from '../sqlite/Sqlite.ts'
 import type { FeedPerson } from './feed.ts'
 import { profileWatchedMarks, type WatchedMark } from './watched.ts'
 import {
@@ -215,6 +215,7 @@ export const friendsWatched = (
   Effect.gen(function* () {
     const { film, viewer } = input
     if (viewer === null) return { film, friends: [], average: null }
+    const shown = (yield* otherReleases).shown(film)
     const followed = yield* (yield* Sqlite).read((db) =>
       db.all('SELECT followed FROM follows WHERE follower = ?', viewer),
     )
@@ -222,7 +223,7 @@ export const friendsWatched = (
     for (const row of followed) {
       const owner = String(row['followed'])
       const latest = (yield* wholeHistory(owner, viewer)).find(
-        (item) => item.film === film,
+        (item) => item.film === shown,
       )
       if (latest !== undefined) rows.push(toRow(owner, latest))
     }

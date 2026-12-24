@@ -361,7 +361,7 @@ const insertFrontmatter = (db: Connection, person: Person) =>
       )
     for (const veto of person.vetoes)
       yield* db.run(
-        'INSERT OR IGNORE INTO vetos (fato_id, pessoa, alvo, rotulo, texto, data) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT OR IGNORE INTO vetos (fato_id, pessoa, alvo, rotulo, texto, data) VALUES (?, ?, shown_title(?), ?, ?, ?)',
         vetoId(slug, veto),
         slug,
         dbTarget(veto.target),
@@ -394,7 +394,7 @@ const insertStatements = (db: Connection, person: Person) =>
         const id = statementId(table, slug, statement)
         yield* db.run(
           `INSERT OR IGNORE INTO ${table} (fato_id, pessoa, data, fonte, especifico, reacao, alvo, rotulo, texto)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, shown_title(?), ?, ?)`,
           id,
           slug,
           statement.date,
@@ -408,7 +408,7 @@ const insertStatements = (db: Connection, person: Person) =>
         const rating = statedRating(statement)
         if (rating !== null)
           yield* db.run(
-            'INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            'INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo) VALUES (?, ?, shown_title(?), ?, ?, ?, ?)',
             id,
             slug,
             statement.target,
@@ -431,7 +431,7 @@ const insertSeen = (db: Connection, person: Person) =>
       const watched = seen.watched ?? null
       if (seen.rating === null)
         yield* db.run(
-          "INSERT OR IGNORE INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, assistida, reprise) VALUES (?, ?, ?, 'declarado', ?, ?, ?, ?)",
+          "INSERT OR IGNORE INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, assistida, reprise) VALUES (?, ?, shown_title(?), 'declarado', ?, ?, ?, ?)",
           id,
           slug,
           seen.target,
@@ -443,7 +443,7 @@ const insertSeen = (db: Connection, person: Person) =>
       // Every Nota is a Já visto too (view ja_vistos): no row in ja_visto.
       else
         yield* db.run(
-          "INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo, par_a_par, assistida) VALUES (?, ?, ?, ?, ?, ?, 'nota', ?, ?)",
+          "INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo, par_a_par, assistida) VALUES (?, ?, shown_title(?), ?, ?, ?, 'nota', ?, ?)",
           id,
           slug,
           seen.target,
@@ -481,7 +481,7 @@ const insertGroupPicks = (db: Connection, person: Person) =>
       const id = groupPickId(slug, pick)
       for (const [order, film] of pick.films.entries())
         yield* db.run(
-          'INSERT OR IGNORE INTO escolhas_de_grupo (fato_id, pessoa, grupo, rotulo, filme_id, ordem, data, fonte) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT OR IGNORE INTO escolhas_de_grupo (fato_id, pessoa, grupo, rotulo, filme_id, ordem, data, fonte) VALUES (?, ?, ?, ?, shown_title(?), ?, ?, ?)',
           id,
           slug,
           pick.group,
@@ -886,7 +886,7 @@ export const seenElsewhere = (
   Effect.map(
     db.all(
       `SELECT fonte, max(data) AS data FROM ja_vistos
-        WHERE pessoa = ? AND filme_id = ? AND NOT ${OWN_FACTS}
+        WHERE pessoa = ? AND filme_id = shown_title(?) AND NOT ${OWN_FACTS}
         GROUP BY fonte ORDER BY data DESC, fonte`,
       person,
       film,

@@ -1,6 +1,7 @@
 import type { StatsKind } from './kind.ts'
 import { Effect } from 'effect'
-import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import { type Connection, type SqliteError, Sqlite, otherReleases } from '../sqlite/Sqlite.ts'
+import { isShownSql } from '../catalog/shown-entry.ts'
 import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
 import { displayTitleSql, portugueseLabelSql } from '../catalog/title.ts'
 import { animeSql, titleKindSql } from '../catalog/title-kind.ts'
@@ -14,7 +15,12 @@ import {
   type EngineError,
   type Environment,
 } from '../runtime/EngineError.ts'
-import { readFilmList, readFilmLists, type FilmList } from '../social/lists.ts'
+import {
+  readFilmList,
+  readFilmLists,
+  shownItems,
+  type FilmList,
+} from '../social/lists.ts'
 import { visibilityFor, type SocialItem } from '../social/visibility.ts'
 
 // The film set of the Estatísticas (#610, map #586): the period picks the films and the viewings a section counts, and every
@@ -281,6 +287,7 @@ interface WatchlistProgress {
 const TOP_RATED = `
 SELECT id FROM filmes
 WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL
+  AND ${isShownSql('id')}
 ORDER BY nota_imdb DESC, votos DESC, id
 LIMIT ?2
 `
@@ -385,6 +392,7 @@ SELECT DISTINCT alvo.chave, a.filme_id
 FROM alvo
 JOIN arestas a ON a.predicado = alvo.predicado AND a.entidade_id = alvo.entidade
 JOIN filmes f ON f.id = a.filme_id
+WHERE ${isShownSql('a.filme_id')}
 ORDER BY alvo.chave, a.filme_id
 `
 
@@ -528,7 +536,9 @@ export const listsInView = (
           Effect.orElseSucceed(() => owner),
         ),
       )
+    const releases = yield* otherReleases
     return lists
+      .map((list) => ({ ...list, items: shownItems(releases, list.items) }))
       .toSorted(
         (a, b) =>
           Number(a.owner !== person) - Number(b.owner !== person) ||
@@ -543,13 +553,17 @@ export const listsInView = (
 export const listInView = (
   person: string,
   id: string,
-): Effect.Effect<FilmList, EngineError, DataStore | Environment> =>
+): Effect.Effect<
+  FilmList,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.gen(function* () {
     const list = yield* readFilmList(id)
     const counts = yield* canCount(person)
     if (list === null || !counts(list))
       return yield* engineError('not_found', `nenhuma Lista '${id}'`)
-    return list
+    return { ...list, items: shownItems(yield* otherReleases, list.items) }
   })
 
 /** Each Lista with its films in the set; an empty Lista is out. */
@@ -611,7 +625,7 @@ FROM arestas a
 JOIN filmes f ON f.id = a.filme_id
 JOIN entidades e ON e.id = a.entidade_id
 LEFT JOIN rotulos_wikidata r ON r.item = e.id
-WHERE a.predicado = 'serie'
+WHERE a.predicado = 'serie' AND ${isShownSql('a.filme_id')}
   AND a.entidade_id IN (SELECT item FROM series_de_filmes WHERE raiz = ?2)
   AND a.entidade_id IN (
     SELECT entidade_id FROM arestas

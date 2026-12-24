@@ -18,7 +18,13 @@ import {
   type Environment,
 } from '../runtime/EngineError.ts'
 import { type ResultCache, Run, AccountAccess } from '../runtime/Run.ts'
-import { Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
+import {
+  otherReleases,
+  Sqlite,
+  type SqliteError,
+  type Connection,
+} from '../sqlite/Sqlite.ts'
+import { shownTarget } from '../catalog/shown-entry.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import { readFilmList } from './lists.ts'
 import { importDayItem } from './history-day.ts'
@@ -315,6 +321,7 @@ const targetFinder = (
   Services
 > =>
   Effect.gen(function* () {
+    const releases = yield* otherReleases
     const marks = targets.flatMap((t) => watchedTargetParts(t) ?? [])
     const films = yield* watchedFilms(marks.map((mark) => mark.handle))
     const people = new Set(marks.map((mark) => mark.handle))
@@ -334,7 +341,9 @@ const targetFinder = (
             ? {
                 owner: mark.handle,
                 visibility:
-                  shown?.has(mark.film) === true ? 'public' : 'private',
+                  shown?.has(releases.shown(mark.film)) === true
+                    ? 'public'
+                    : 'private',
                 hidden: false,
               }
             : null,
@@ -355,7 +364,9 @@ const targetFinder = (
                 : finders[name.kind]
       if (name === null || find === undefined) return Effect.succeed(null)
       return Effect.map(find(name.id), (item) =>
-        item === null ? null : { ...item, target },
+        item === null
+          ? null
+          : { ...item, target: shownTarget(releases, target) },
       )
     }
   })
@@ -471,7 +482,7 @@ const syncHearts = (db: Connection, person: string, hearts: readonly Heart[]) =>
   Effect.gen(function* () {
     yield* db.run('DELETE FROM hearts WHERE person = ?', person)
     yield* db.runMany(
-      'INSERT OR IGNORE INTO hearts (person, target, since) VALUES (?, ?, ?)',
+      'INSERT OR IGNORE INTO hearts (person, target, since) VALUES (?, shown_target(?), ?)',
       hearts.map((h) => [person, h.target, h.since]),
     )
   })
@@ -570,14 +581,20 @@ const saveHearts = (
   self: string,
   change: (
     hearts: readonly Heart[],
+    isTarget: (heart: Heart) => boolean,
   ) => Effect.Effect<readonly Heart[] | null, EngineError, Run>,
 ) =>
-  Effect.flatMap(DataStore, (store) =>
+  Effect.flatMap(Effect.all([DataStore, otherReleases]), ([store, releases]) =>
     store.transactionFiles(
       { author: input.author ?? ENGINE_AUTHOR, message },
       (db) =>
         Effect.gen(function* () {
-          const changed = yield* change(yield* readHearts(self))
+          const { target } = input
+          const changed = yield* change(
+            yield* readHearts(self),
+            (h) =>
+              shownTarget(releases, h.target) === shownTarget(releases, target),
+          )
           if (changed === null) return false
           yield* writeHearts(self, changed)
           if (db !== null) yield* syncHearts(db, self, changed)
@@ -609,9 +626,9 @@ export const heart = (
       input,
       `curtir ${input.target}`,
       self,
-      (hearts) =>
+      (hearts, isTarget) =>
         Effect.gen(function* () {
-          if (hearts.some((h) => h.target === input.target)) return null
+          if (hearts.some(isTarget)) return null
           const since = (yield* Run).today
           return [...hearts, { target: input.target, since }]
         }),
@@ -629,10 +646,10 @@ export const unheart = (
       input,
       `descurtir ${input.target}`,
       self,
-      (hearts) =>
+      (hearts, isTarget) =>
         Effect.succeed(
-          hearts.some((h) => h.target === input.target)
-            ? hearts.filter((h) => h.target !== input.target)
+          hearts.some(isTarget)
+            ? hearts.filter((h) => !isTarget(h))
             : null,
         ),
     )
@@ -712,7 +729,7 @@ const json = (said: PublicComment, rule?: Visibility) =>
 const insert = (db: Connection, said: PublicComment) =>
   db.run(
     `INSERT INTO public_comments (id, target, author, text, written, edited)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+     VALUES (?, shown_target(?), ?, ?, ?, ?)`,
     said.id,
     said.target,
     said.author,
@@ -844,7 +861,7 @@ export interface CommentPage {
 const visibleComments = (db: Connection, rule: Visibility, target: string) =>
   Effect.map(
     db.all(
-      'SELECT id, target, author, text, written, edited FROM public_comments WHERE target = ?',
+      'SELECT id, target, author, text, written, edited FROM public_comments WHERE target = shown_target(?)',
       target,
     ),
     (rows) =>
@@ -930,7 +947,7 @@ export interface SocialCount {
 export const countOf = (db: Connection, rule: Visibility, target: string) =>
   Effect.gen(function* () {
     const hearts = (yield* db.all(
-      'SELECT person FROM hearts WHERE target = ?',
+      'SELECT person FROM hearts WHERE target = shown_target(?)',
       target,
     ))
       .map((row) => String(row['person']))

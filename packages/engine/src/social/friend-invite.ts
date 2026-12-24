@@ -16,7 +16,7 @@ import {
   type EngineError,
   type Environment,
 } from '../runtime/EngineError.ts'
-import type { Connection, Sqlite } from '../sqlite/Sqlite.ts'
+import type { Connection, Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 import {
   addFollows,
   type FriendInvite,
@@ -143,8 +143,8 @@ const profileOf = (rule: Visibility, slug: string) => {
 /** Her own invite and whether she may make one. */
 export const friendInvite: Effect.Effect<
   FriendInviteState,
-  EngineError,
-  DataStore | Environment | Run
+  EngineError | SqliteError,
+  DataStore | Environment | Run | Sqlite
 > = Effect.gen(function* () {
   const self = yield* adult
   const live = yield* liveInvite(self)
@@ -251,8 +251,8 @@ export const readFriendInvite = (
   input: FriendInviteLink & { readonly viewer: Viewer },
 ): Effect.Effect<
   OpenedFriendInvite | null,
-  EngineError,
-  DataStore | Environment | Run
+  EngineError | SqliteError,
+  DataStore | Environment | Run | Sqlite
 > =>
   Effect.gen(function* () {
     const { viewer, handle } = input

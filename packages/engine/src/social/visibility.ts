@@ -15,6 +15,12 @@ import {
   type EngineError,
   type Environment,
 } from '../runtime/EngineError.ts'
+import {
+  otherReleases,
+  type Sqlite,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
+import { shownTarget } from '../catalog/shown-entry.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 
@@ -398,16 +404,31 @@ export const hiddenNotice = (
   return mark === null ? {} : { hidden: { on: mark.on, reason: mark.reason } }
 }
 
+/** What the admins hid, by the target the items have now: a mark on a film's other release (#3377) hides the entry shown. */
+const hiddenByShown = Effect.gen(function* () {
+  const hidden = yield* readHidden
+  if (![...hidden.keys()].some((target) => target.startsWith('seen:')))
+    return hidden
+  const releases = yield* otherReleases
+  return new Map(
+    [...hidden].map(([target, mark]) => [shownTarget(releases, target), mark]),
+  )
+})
+
 /** The rule for `viewer`, over the Perfis public now, the Bloqueios and what the admins hid. `as: 'follower'` reads as one
  * of her followers (`ViewAs`): she is no author of anything and no admin. */
 export const visibilityFor = (
   viewer: Viewer,
   as: ViewAs = 'self',
-): Effect.Effect<Visibility, EngineError, DataStore | Environment> =>
+): Effect.Effect<
+  Visibility,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.gen(function* () {
     const open = yield* publicPeople
     const pairs = yield* blockedPairs
-    const hidden = yield* readHidden
+    const hidden = yield* hiddenByShown
     const asFollower = as === 'follower'
     const admin =
       !asFollower &&
@@ -438,12 +459,20 @@ export const visibilityFor = (
 /** Whether the Pessoa has a public Perfil: her own Conta, and not turned off. */
 export const isPublic = (
   person: string,
-): Effect.Effect<boolean, EngineError, DataStore | Environment> =>
+): Effect.Effect<
+  boolean,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.map(visibilityFor(null), (rule) => rule.isPublic(person))
 
 /** Whether `viewer` may see `item`. A read of many items loads the rule once, with `visibilityFor`. */
 export const canSee = (
   viewer: Viewer,
   item: SocialItem,
-): Effect.Effect<boolean, EngineError, DataStore | Environment> =>
+): Effect.Effect<
+  boolean,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.map(visibilityFor(viewer), (rule) => rule.canSee(item))

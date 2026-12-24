@@ -8,7 +8,13 @@ import {
   engineError,
   type EngineError,
 } from '../runtime/EngineError.ts'
-import type { Sqlite, SqliteError, Connection } from '../sqlite/Sqlite.ts'
+import {
+  otherReleases,
+  type Sqlite,
+  type SqliteError,
+  type Connection,
+} from '../sqlite/Sqlite.ts'
+import { shownTarget } from '../catalog/shown-entry.ts'
 import { dropFollow } from './profile.ts'
 import { forgetAccepted } from './friend-invite.ts'
 import {
@@ -270,6 +276,14 @@ const checkFlagText = (input: FlagInput) => {
   return Effect.succeed(text)
 }
 
+/** Whether a stored target is the one asked about: a watched mark is one under either id of its work (#3377). */
+const sameTarget = (asked: string) =>
+  Effect.map(
+    otherReleases,
+    (releases) => (stored: string) =>
+      shownTarget(releases, stored) === shownTarget(releases, asked),
+  )
+
 /** She reports a target she sees, not her own, to the admins. */
 export const flag = (
   input: FlagInput,
@@ -277,6 +291,7 @@ export const flag = (
   Effect.gen(function* () {
     const me = yield* self
     const text = yield* checkFlagText(input)
+    const isTarget = yield* sameTarget(input.target)
     const rule = yield* visibilityFor(me)
     const item = yield* findTarget(rule, input.target)
     if (!rule.canSee(item)) return yield* notFound(input.target)
@@ -296,7 +311,7 @@ export const flag = (
           (f) =>
             f.status === 'open' &&
             f.reporter === me &&
-            f.target === input.target,
+            isTarget(f.target),
         )
         if (open !== undefined) return { id: open.id, new: false }
         const last = all.reduce((n, f) => Math.max(n, Number(f.id) || 0), 0)
@@ -390,6 +405,7 @@ export const hide = (
     const me = yield* admin
     const rule = yield* visibilityFor(me)
     yield* findTarget(rule, input.target)
+    const isTarget = yield* sameTarget(input.target)
     const on = (yield* Run).today
     const result = { target: input.target, hidden: true }
     const changed = yield* write(
@@ -397,7 +413,7 @@ export const hide = (
       `ocultar ${input.target}`,
       Effect.gen(function* () {
         const marks = new Map(yield* readHidden)
-        if (marks.has(input.target)) return false
+        if ([...marks.keys()].some(isTarget)) return false
         marks.set(input.target, {
           target: input.target,
           by: me,
@@ -406,7 +422,7 @@ export const hide = (
         })
         yield* writeHidden(marks.values())
         for (const f of yield* readFlags)
-          if (f.status === 'open' && f.target === input.target)
+          if (f.status === 'open' && isTarget(f.target))
             yield* writeFlag({
               ...f,
               status: 'resolved',
@@ -431,7 +447,9 @@ export const unhide = (
     yield* admin
     const result = { target: input.target, hidden: false }
     const marks = new Map(yield* readHidden)
-    if (!marks.delete(input.target)) return { ...result, new: false }
+    const hidden = [...marks.keys()].filter(yield* sameTarget(input.target))
+    if (hidden.length === 0) return { ...result, new: false }
+    for (const target of hidden) marks.delete(target)
     yield* write(input, `mostrar ${input.target}`, writeHidden(marks.values()))
     return { ...result, new: true }
   })

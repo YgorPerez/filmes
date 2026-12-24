@@ -163,7 +163,7 @@ const applyOne = (
         ...facts,
       )
       const rated = yield* db.get(
-        "SELECT 1 FROM notas WHERE pessoa = ? AND filme_id = ? AND fato_id LIKE 'trakt:%'",
+        "SELECT 1 FROM notas WHERE pessoa = ? AND filme_id = shown_title(?) AND fato_id LIKE 'trakt:%'",
         slug,
         edit.film,
       )
@@ -171,7 +171,7 @@ const applyOne = (
       if (Number(changed.changes) === 0 && rated === undefined)
         yield* db.run(
           `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota)
-           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
+           VALUES (?, ?, shown_title(?), ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
           editedRatingId(slug, edit),
           slug,
           edit.film,

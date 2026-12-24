@@ -61,6 +61,7 @@ import {
   type SqliteError,
   Sqlite,
 } from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 
 import {
   type Person,
@@ -302,7 +303,7 @@ export const insertWatchlist = (
     person.watchlist,
     (entry) =>
       db.run(
-        'INSERT OR IGNORE INTO watchlist (fato_id, pessoa, filme_id, data, fonte) VALUES (?, ?, ?, ?, ?)',
+        'INSERT OR IGNORE INTO watchlist (fato_id, pessoa, filme_id, data, fonte) VALUES (?, ?, shown_title(?), ?, ?)',
         watchlistId(person.slug, entry),
         person.slug,
         entry.film,
@@ -1306,6 +1307,11 @@ const readFavorites = (
     return text === null ? [] : yield* parseFavorites(favoritesPath(slug), text)
   })
 
+/** The entries shown of the films, each once. */
+const shownOnce = (db: Connection, films: ReadonlyArray<string>) => [
+  ...new Set(films.map(db.releases().shown)),
+]
+
 /** Her rows of `favorites`, as her file has them. */
 export const syncFavorites = (
   db: Connection,
@@ -1316,7 +1322,11 @@ export const syncFavorites = (
     yield* db.run('DELETE FROM favorites WHERE person = ?', slug)
     yield* db.runMany(
       'INSERT INTO favorites (person, position, film) VALUES (?, ?, ?)',
-      films.map((film, n) => [slug, n + 1, film]),
+      shownOnce(db, films).map((film, n) => [
+        slug,
+        n + 1,
+        film,
+      ]),
     )
   })
 
@@ -1391,6 +1401,21 @@ const favoritesJson = (
     ),
   )
 
+/** What her document keeps of the Favoritos she chose, which are entries shown (#3377): one she had under another id of the
+ * same work stays under it. */
+const keptFavorites = (
+  { same }: OtherReleases,
+  own: readonly string[],
+  films: readonly string[],
+) => [
+  ...new Set(
+    films.flatMap((film) => {
+      const kept = own.filter((other) => same(other, film))
+      return kept.length === 0 ? [film] : kept
+    }),
+  ),
+]
+
 /** Her Favoritos for her page, in her order; one that left the Catálogo
  * is not shown. */
 export const favoritesOf = (
@@ -1399,7 +1424,7 @@ export const favoritesOf = (
 ): Effect.Effect<FavoriteJson[], EngineError | SqliteError, DataStore> =>
   Effect.flatMap(readFavorites(slug), (films) =>
     Effect.map(
-      Effect.forEach(films, (film) => favoriteOf(db, film)),
+      Effect.forEach(shownOnce(db, films), (film) => favoriteOf(db, film)),
       (all) => all.filter((favorite) => favorite !== null),
     ),
   )
@@ -1450,14 +1475,22 @@ export const favoritesSet = (input: FavoritesSetInput) =>
               'missing_database',
               'os Favoritos precisam do banco para achar os filmes',
             )
-          const favorites = yield* favoritesJson(db, input.films)
-          yield* input.films.length === 0
+          const favorites = yield* favoritesJson(
+            db,
+            shownOnce(db, input.films),
+          )
+          const films = keptFavorites(
+            db.releases(),
+            yield* readFavorites(person.slug),
+            input.films,
+          )
+          yield* films.length === 0
             ? store.remove(favoritesPath(person.slug))
             : store.write(
                 favoritesPath(person.slug),
-                `${JSON.stringify(input.films, null, 2)}\n`,
+                `${JSON.stringify(films, null, 2)}\n`,
               )
-          yield* syncFavorites(db, person.slug, input.films)
+          yield* syncFavorites(db, person.slug, films)
           return { person: person.slug, favorites }
         }),
     )

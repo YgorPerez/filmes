@@ -1,0 +1,606 @@
+# Obras que o IMDb lista duas vezes (#3377), conferidas à mão: `original` é a entrada que o Finder mostra e `release`,
+# o outro lançamento. As que a regra do #3368 acha sozinha (catalog/same-work.ts) não precisam estar aqui.
+#
+# `episodes` diz qual episódio do original é o do outro lançamento, e só tem o par certo: uma marca nele vale para o
+# original. Um episódio em dúvida, ou que junta dois do original, fica de fora e só vale para o lançamento dele. As
+# chaves são tconsts porque a numeração do IMDb muda; o comentário diz o episódio de cada lado.
+
+# Dragon Ball: 153 episodes.
+# The two lists have the same 153 episodes in the same order. The IMDb's stray 1x21 of the release stays out.
+[[works]]
+original = "tt0088509"
+release = "tt0280249"
+
+[works.episodes]
+tt4237536 = "tt0838666" # 1x1 The Secret of the Dragon Balls = 1x1
+tt0838685 = "tt3919572" # 1x2 The Emperor's Quest = 1x2
+tt0838722 = "tt3919570" # 1x3 The Nimbus Cloud of Roshi = 1x3
+tt0565997 = "tt3919578" # 1x4 Oolong the Terrible = 1x4
+tt0838709 = "tt3919580" # 1x5 Yamcha the Desert Bandit = 1x5
+tt0838715 = "tt3919584" # 1x6 Keep an Eye on the Dragon Balls = 1x6
+tt0838665 = "tt3919594" # 1x7 The Ox-King on Fire Mountain = 1x7
+tt0838728 = "tt3919590" # 1x8 The Kamehameha Wave = 1x8
+tt0838664 = "tt3919600" # 1x9 Boss Rabbit's Magic Touch = 1x9
+tt0838670 = "tt3919602" # 1x10 The Dragon Balls Are Stolen = 1x10
+tt0838704 = "tt4237558" # 1x11 The Penalty Is Pinball = 1x11
+tt0838725 = "tt4237560" # 1x12 A Wish to the Eternal Dragon = 1x12
+tt0838695 = "tt4191870" # 1x13 The Legend of Goku = 1x13
+tt1167751 = "tt0838697" # 2x1 Goku's Rival = 1x14
+tt1167754 = "tt0838699" # 2x2 Look Out for Launch = 1x15
+tt1167748 = "tt0838681" # 2x3 Find That Stone! = 1x16
+tt1167755 = "tt0838691" # 2x4 Milk Delivery = 1x17
+tt1167912 = "tt0838724" # 2x5 The Turtle Hermit Way = 1x18
+tt1167773 = "tt0838726" # 2x6 The Tournament Begins = 1x19
+tt1167747 = "tt0838730" # 2x7 Elimination Round = 1x20
+tt1167762 = "tt0838679" # 2x8 Smells Like Trouble = 1x21
+tt1167915 = "tt0838732" # 2x9 Yamcha vs. Jackie Chun = 1x22
+tt1167756 = "tt0838719" # 2x10 Monster Beast Giran = 1x23
+tt1167753 = "tt0838680" # 2x11 Krillin's Frantic Attack! = 1x24
+tt1167895 = "tt0838731" # 2x12 Danger from Above = 1x25
+tt1167768 = "tt0838676" # 2x13 The Grand Finals = 1x26
+tt1167757 = "tt0838694" # 2x14 Number One Under the Moon = 1x27
+tt1167906 = "tt0838658" # 2x15 The Final Blow = 1x28
+tt1167911 = "tt0838659" # 3x1 The Roaming Lake = 1x29
+tt1168034 = "tt0838686" # 3x2 Pilaf and the Mystery Force = 1x30
+tt1168077 = "tt0838671" # 3x3 Wedding Plans? = 1x31
+tt1168055 = "tt0838703" # 3x4 The Flying Fortress - Vanished! = 1x32
+tt1168059 = "tt0838714" # 3x5 The Legend of a Dragon = 1x33
+tt1168001 = "tt0838707" # 3x6 Cruel General Red = 1x34
+tt1168000 = "tt0838674" # 3x7 Cold Reception = 1x35
+tt1168027 = "tt0838720" # 3x8 Major Metallitron = 1x36
+tt1168062 = "tt0838688" # 3x9 Ninja Murasaki Is Coming! = 1x37
+tt1168012 = "tt0838669" # 3x10 Five Murasakis = 1x38
+tt1168030 = "tt0838717" # 3x11 Mysterious Android No. 8 = 1x39
+tt1168020 = "tt0838729" # 3x12 Horrifying Buyon = 1x40
+tt1168053 = "tt0838706" # 3x13 The Fall of Muscle Tower = 1x41
+tt1168066 = "tt0838733" # 3x14 The Secret of Dr. Flappe = 1x42
+tt1167990 = "tt0838727" # 3x15 A Trip to the City = 1x43
+tt1168029 = "tt0838683" # 3x16 Master Thief, Hasky = 1x44
+tt1168002 = "tt0838662" # 3x17 Danger in the Air = 1x45
+tt1167998 = "tt0838667" # 4x1 Bulma's Bad Day = 1x46
+tt1168022 = "tt0838723" # 4x2 Kame House - Found! = 1x47
+tt1168004 = "tt0838668" # 4x3 Deep Blue Sea = 1x48
+tt1168040 = "tt0838684" # 4x4 Roshi Surprise = 1x49
+tt1168068 = "tt0838687" # 4x5 The Trap is Sprung = 1x50
+tt1167996 = "tt0838675" # 4x6 Beware of Robot = 1x51
+tt1168064 = "tt0838721" # 4x7 The Pirate Treasure = 1x52
+tt1167997 = "tt0838663" # 4x8 Blue, Black and Blue = 1x53
+tt1168008 = "tt0838672" # 4x9 Escape from Pirate Cave = 1x54
+tt1167758 = "tt0838689" # 4x10 Penguin Village = 1x55
+tt1167764 = "tt0838660" # 4x11 Strange Visitor = 1x56
+tt1167991 = "tt0838661" # 4x12 Arale vs. Blue = 1x57
+tt1168056 = "tt0838678" # 5x1 The Land of Korin = 1x58
+tt1168063 = "tt0838698" # 5x2 The Notorious Mercenary = 1x59
+tt1168044 = "tt0838677" # 5x3 Tao Attacks! = 1x60
+tt1168025 = "tt0838682" # 5x4 Korin Tower = 1x61
+tt1167761 = "tt0838705" # 5x5 Sacred Water = 1x62
+tt1168065 = "tt0838696" # 5x6 The Return of Goku = 1x63
+tt1168058 = "tt0838713" # 5x7 The Last of Mercenary Tao = 1x64
+tt1167893 = "tt0838692" # 5x8 Confront the Red Ribbon Army = 1x65
+tt1167743 = "tt0838718" # 5x9 A Real Bind = 1x66
+tt1168050 = "tt0838690" # 5x10 The End of Commander Red = 1x67
+tt1168057 = "tt0838712" # 6x1 The Last Dragon Ball = 1x68
+tt1167776 = "tt0838700" # 6x2 Who Is Fortuneteller Baba? = 1x69
+tt1168076 = "tt0838708" # 6x3 We Are the Five Warriors = 1x70
+tt1168003 = "tt0838702" # 6x4 Deadly Battle = 1x71
+tt1167752 = "tt0838693" # 6x5 Goku's Turn = 1x72
+tt1167746 = "tt0838701" # 6x6 The Devilmite Beam = 1x73
+tt1168060 = "tt0838716" # 6x7 The Mysterious Fifth Man = 1x74
+tt1167772 = "tt0838673" # 6x8 The Strong Ones = 1x75
+tt1167774 = "tt0838710" # 6x9 The True Colors of the Masked Man = 1x76
+tt1167759 = "tt0842978" # 6x10 Pilaf's Tactics = 1x77
+tt1168052 = "tt0843911" # 6x11 The Eternal Dragon Rises = 1x78
+tt1168047 = "tt0842982" # 6x12 Terror and Plague = 1x79
+tt1167750 = "tt0842981" # 6x13 Goku vs. Sky Dragon = 1x80
+tt1168015 = "tt0842980" # 6x14 Goku Goes to Demon Land = 1x81
+tt0565998 = "tt0842977" # 6x15 The Rampage of InoShikaCho = 1x82
+tt1168078 = "tt0845173" # 6x16 Which Way to Papaya Island? = 1x83
+tt1167760 = "tt0843905" # 7x1 Rivals and Arrivals = 1x84
+tt1168035 = "tt0842979" # 7x2 Preliminary Peril = 1x85
+tt1167913 = "tt0843916" # 7x3 Then There Were Eight = 1x86
+tt1168079 = "tt0843919" # 7x4 Yamcha vs. Tien = 1x87
+tt1167777 = "tt0843906" # 7x5 Yamcha's Big Break = 1x88
+tt1168013 = "tt0843914" # 7x6 Full-Moon Vengeance = 1x89
+tt1168049 = "tt0843910" # 7x7 The Dodon Wave = 1x90
+tt1167745 = "tt0843908" # 7x8 Counting Controversy! = 1x91
+tt1168014 = "tt0843915" # 7x9 Goku Enters the Ring = 1x92
+tt1168072 = "tt0843903" # 7x10 Tien Shinhan vs. Jackie Chun = 1x93
+tt1167763 = "tt0843912" # 7x11 Stepping Down = 1x94
+tt1167749 = "tt0843902" # 7x12 Goku vs. Krillin = 1x95
+tt1167765 = "tt0843907" # 7x13 Tail's Tale = 1x96
+tt1168010 = "tt0843918" # 7x14 Final Match: Goku vs. Tien = 1x97
+tt1167775 = "tt0843904" # 7x15 Victory's Edge = 1x98
+tt1168074 = "tt0843913" # 7x16 Tien's Insurrection = 1x99
+tt1167771 = "tt0843909" # 7x17 The Spirit Canon = 1x100
+tt1167767 = "tt0843917" # 7x18 The Fallen = 1x101
+tt1168007 = "tt0845144" # 8x1 Enter King Piccolo = 1x102
+tt1168043 = "tt0845170" # 8x2 Tambourine Attacks! = 1x103
+tt1168028 = "tt0845130" # 8x3 Mark of the Demon = 1x104
+tt1167899 = "tt0845179" # 8x4 Here Comes Yajirobe = 1x105
+tt1168046 = "tt0845133" # 8x5 Terrible Tambourine = 1x106
+tt1168073 = "tt0845152" # 8x6 Tien's Atonement = 1x107
+tt1167898 = "tt0845131" # 8x7 Goku's Revenge = 1x108
+tt1168017 = "tt0845150" # 8x8 Goku vs. King Piccolo = 1x109
+tt1168033 = "tt0845137" # 8x9 Piccolo Closes In = 1x110
+tt1168039 = "tt0845171" # 8x10 Roshi's Gambit = 1x111
+tt1168024 = "tt0845176" # 8x11 King Piccolo's Wish = 1x112
+tt1167904 = "tt0845143" # 8x12 Siege on Chow Castle = 1x113
+tt1167894 = "tt0845139" # 8x13 Conquest and Power = 1x114
+tt1167992 = "tt0845165" # 8x14 Awaken Darkness = 1x115
+tt1167890 = "tt0845662" # 8x15 A Taste of Destiny = 1x116
+tt1168069 = "tt0845149" # 8x16 The Ultimate Sacrifice = 1x117
+tt1168037 = "tt0845160" # 8x17 Prelude to Vengeance = 1x118
+tt1167993 = "tt0845177" # 8x18 Battle Cry = 1x119
+tt1168016 = "tt0845153" # 8x19 Goku Strikes Back = 1x120
+tt1168048 = "tt0845157" # 8x20 The Biggest Crisis = 1x121
+tt1168011 = "tt0845163" # 8x21 Final Showdown = 1x122
+tt1168026 = "tt0845168" # 9x1 Lost and Found = 1x123
+tt1168045 = "tt0845164" # 9x2 Temple Above the Clouds = 1x124
+tt1168006 = "tt0845138" # 9x3 Earth's Guardian Emerges = 1x125
+tt1168009 = "tt0845148" # 9x4 Eternal Dragon Resurrected = 1x126
+tt1168038 = "tt0845135" # 9x5 Quicker Than Lightning = 1x127
+tt1168041 = "tt0845146" # 9x6 Secret of the Woods = 1x128
+tt1168067 = "tt0845158" # 9x7 The Time Room = 1x129
+tt1168018 = "tt0845155" # 9x8 Goku's Doll = 1x130
+tt1168075 = "tt0845134" # 9x9 Walking Their Own Ways = 1x131
+tt1168021 = "tt0845141" # 9x10 Hotter Than Lava = 1x132
+tt1167999 = "tt0845147" # 9x11 Changes = 1x133
+tt1168036 = "tt0845169" # 9x12 Preliminary Peril = 1x134
+tt1167995 = "tt0845162" # 9x13 Battle of Eight = 1x135
+tt1168071 = "tt0845159" # 9x14 Tien Shinhan vs. Mercenary Tao = 1x136
+tt1167892 = "tt0845154" # 9x15 Anonymous Proposal = 1x137
+tt1168061 = "tt0845166" # 9x16 The Mysterious Hero = 1x138
+tt1167902 = "tt0845151" # 9x17 Rematch = 1x139
+tt1167896 = "tt0845174" # 9x18 Goku Gains Speed = 1x140
+tt1167907 = "tt0845136" # 9x19 The Four Faces of Tien = 1x141
+tt1168023 = "tt0845175" # 9x20 Kami vs. Piccolo = 1x142
+tt1167994 = "tt0845178" # 9x21 Battle for the Future = 1x143
+tt1168042 = "tt0845172" # 9x22 Super Kamehameha = 1x144
+tt1167900 = "tt0845132" # 9x23 Junior No More = 1x145
+tt1168019 = "tt0845156" # 9x24 Goku's Trap = 1x146
+tt1167897 = "tt0845129" # 9x25 Goku Hangs On = 1x147
+tt1168070 = "tt0845140" # 9x26 The Victor = 1x148
+tt1168005 = "tt0845128" # 9x27 Dress in Flames = 1x149
+tt1168054 = "tt0845167" # 9x28 The Fire-Eater = 1x150
+tt1168032 = "tt0845161" # 9x29 Outrageous Octagon = 1x151
+tt1168031 = "tt0845142" # 9x30 Mystery of the Dark World = 1x152
+tt1168051 = "tt0845145" # 9x31 The End, the Beginning = 1x153
+
+# Dragon Ball Z: 263 episodes.
+# The release cut the first 67 episodes into 53. The 14 that join two originals stay out:
+# 1, 4, 5, 6, 8, 10, 19, 23, 25, 27, 28, 29, 39 and 53, by running number.
+[[works]]
+original = "tt0121220"
+release = "tt0214341"
+
+[works.episodes]
+tt0843687 = "tt0845127" # 1x2 The World's Strongest Team = 1x3
+tt0843689 = "tt0843686" # 1x3 Gohan's Hidden Powers = 1x4
+tt1168339 = "tt0847640" # 1x7 Trouble on Arlia = 1x11
+tt1168320 = "tt0847642" # 1x9 Princess Snake's Hospitality = 1x14
+tt1168323 = "tt0849917" # 1x11 Showdown in the Past = 1x17
+tt1168329 = "tt0849915" # 1x12 The End of Snake Way = 1x18
+tt1168296 = "tt0849912" # 1x13 A Fight Against Gravity... Catch Bubbles! = 1x19
+tt1168330 = "tt0849916" # 1x14 The Legend of the Saiyans = 1x20
+tt1168294 = "tt0852448" # 1x15 A Black Day for Planet Earth = 1x21
+tt1168326 = "tt0851653" # 1x16 The Battle Begins... Goku Where Are You? = 1x22
+tt1168334 = "tt0851659" # 1x17 The Saibamen Strike = 1x23
+tt1168318 = "tt0851643" # 1x18 Nappa... The Invincible? = 1x24
+tt1168337 = "tt0851646" # 1x20 Time's Up! = 1x27
+tt1168332 = "tt0851656" # 1x21 The Return of Goku = 1x28
+tt1168310 = "tt0851658" # 1x22 Goku Strikes Back = 1x29
+tt1168341 = "tt0851640" # 1x24 Vegeta... Saiyan Style! = 1x32
+tt1168327 = "tt0847263" # 1x26 The Battle Ends = 1x35
+tt1168315 = "tt0851648" # 2x4 Hunt for a Dragonball = 1x42
+tt1168342 = "tt0852447" # 2x5 Who's Who?! = 1x43
+tt1168338 = "tt0854746" # 2x6 Touchdown on Namek = 1x44
+tt1168305 = "tt0854748" # 2x7 Face-Off on Namek = 1x45
+tt1168333 = "tt0855021" # 2x8 The Ruthless Frieza = 1x46
+tt1168331 = "tt0855017" # 2x9 The Nameks Versus Frieza = 1x47
+tt1168303 = "tt0855019" # 2x10 Escape from Dodoria = 1x48
+tt1168322 = "tt0855018" # 2x11 Secrets Revealed = 1x49
+tt1168295 = "tt0854757" # 2x12 A Collision Course = 1x50
+tt1168343 = "tt0855020" # 2x14 Zarbon Transformed = 1x53
+tt1168328 = "tt0854755" # 2x15 The Eldest Namek = 1x54
+tt1168307 = "tt0854749" # 2x16 Get Vegeta! = 1x55
+tt1168340 = "tt0854753" # 2x17 Vegeta Revived = 1x56
+tt1168297 = "tt0856568" # 2x18 A Heavy Burden = 1x57
+tt1168316 = "tt0856563" # 2x19 Immortality Denied = 1x58
+tt1168300 = "tt0856843" # 2x20 Big Trouble for Bulma = 1x59
+tt1168321 = "tt0856564" # 2x21 Scramble for the Dragon Balls! = 1x60
+tt1168299 = "tt0856572" # 2x22 Arrival of the Ginyu Force = 1x61
+tt1168301 = "tt0856567" # 2x23 Elite Fighters of the Universe... The Ginyu Force = 1x62
+tt1168336 = "tt0856842" # 2x24 Time Tricks and Body Binds = 1x63
+tt1168319 = "tt0856566" # 2x25 No Refuge from Recoome = 1x64
+tt1168302 = "tt0856561" # 2x26 Enter Goku = 1x65
+tt0276085 = "tt0856562" # 3x1 Ginyu Assault = 1x68
+tt0276086 = "tt0856844" # 3x2 Incredible Force! = 1x69
+tt0276087 = "tt0856845" # 3x3 Frieza Approaches = 1x70
+tt1170729 = "tt0857807" # 3x4 Goku is Ginyu and Ginyu is Goku = 1x71
+tt1170685 = "tt0857799" # 3x5 Calling the Eternal Dragon = 1x72
+tt1170724 = "tt0857802" # 3x6 Gohan, Defeat Your Dad!! = 1x73
+tt1170687 = "tt0857801" # 3x7 Captain Ginyu... The Frog = 1x74
+tt1170776 = "tt0857804" # 4x1 Password is Porunga = 1x75
+tt1170781 = "tt0857805" # 4x2 Piccolo's Return = 1x76
+tt1170808 = "tt0857806" # 4x3 The Fusion = 1x77
+tt1170711 = "tt0857800" # 4x4 Fighting Power: One Million?? = 1x78
+tt1170723 = "tt0857803" # 4x5 Gohan Attacks = 1x79
+tt1170779 = "tt0857798" # 4x6 Piccolo the Super-Namek = 1x80
+tt1170701 = "tt0868029" # 4x7 Déjà vu = 1x81
+tt1170719 = "tt0868034" # 4x8 Frieza's Second Transformation = 1x82
+tt1170669 = "tt0868019" # 4x9 Another Transformation = 1x83
+tt1170697 = "tt0868021" # 4x10 Dende's Demise = 1x84
+tt1170823 = "tt0868022" # 4x11 The Renewed Goku = 1x85
+tt1170805 = "tt0868020" # 4x12 The End of Vegeta = 1x86
+tt1170827 = "tt0868032" # 4x13 The Ultimate Battle = 1x87
+tt1170693 = "tt0868033" # 4x14 Clash of the Super Powers = 1x88
+tt1170718 = "tt0868023" # 4x15 Frieza's Boast = 1x89
+tt1170677 = "tt0868024" # 4x16 Bold and Fearless = 1x90
+tt1170703 = "tt0868027" # 4x17 Embodiment of Fire = 1x91
+tt0276089 = "tt0868017" # 4x18 Trump Card = 1x92
+tt0276090 = "tt0868028" # 4x19 Keep the Chance Alive = 1x93
+tt1170782 = "tt0868035" # 4x20 Power of the Spirit = 1x94
+tt1170837 = "tt0868031" # 4x21 Transformed at Last = 1x95
+tt1170706 = "tt0868025" # 4x22 Explosion of Anger = 1x96
+tt1170766 = "tt0868018" # 4x23 Namek's Destruction = 1x97
+tt1170661 = "tt0868026" # 4x24 A Final Attack = 1x98
+tt1170670 = "tt0868030" # 4x25 Approaching Destruction = 1x99
+tt1170726 = "tt0976418" # 4x26 Gohan Returns = 1x100
+tt1170816 = "tt0976417" # 4x27 The Last Wish = 1x101
+tt1170700 = "tt0976416" # 4x28 Duel on a Vanishing Planet = 1x102
+tt1170777 = "tt1161209" # 4x29 Pathos of Frieza = 1x103
+tt1170717 = "tt1161210" # 4x30 Frieza Defeated!! = 1x104
+tt1170762 = "tt1161212" # 4x31 Mighty Blast of Rage = 1x105
+tt1170767 = "tt1161211" # 4x32 Namek's Explosion... Goku's End? = 1x106
+tt1170732 = "tt1161213" # 4x33 Goku's Alive! = 1x107
+tt1170811 = "tt1161208" # 5x1 The Heavens Tremble = 1x108
+tt1170675 = "tt1237121" # 5x2 Black Fog of Terror = 1x109
+tt1170671 = "tt1237120" # 5x3 Battle in Kami's Lookout = 1x110
+tt1170710 = "tt1237119" # 5x4 Fight with Piccolo = 1x111
+tt1170684 = "tt1237124" # 5x5 Call for Restoration = 1x112
+tt1170796 = "tt1237122" # 5x6 Suicidal Course = 1x113
+tt1170707 = "tt1237123" # 5x7 Extreme Measures = 1x114
+tt1170832 = "tt1342686" # 5x8 The World Awakens = 1x115
+tt1170680 = "tt1342685" # 5x9 Brief Chance for Victory = 1x116
+tt0847262 = "tt1342687" # 5x10 Krillin's Proposal = 1x117
+tt0875307 = "tt1371841" # 6x1 Frieza's Counterattack = 1x118
+tt0880021 = "tt1371826" # 6x2 The Mysterious Youth = 1x119
+tt1170668 = "tt1371814" # 6x3 Another Super Saiyan? = 1x120
+tt1170854 = "tt1371822" # 6x4 Welcome Back Goku = 1x121
+tt1170765 = "tt1371832" # 6x5 Mystery Revealed = 1x122
+tt1170736 = "tt1371819" # 6x6 Goku's Special Technique = 1x123
+tt1170857 = "tt1371853" # 6x7 Z Warriors Prepare = 1x124
+tt1170735 = "tt1371831" # 6x8 Goku's Ordeal = 1x125
+tt1170801 = "tt1371871" # 7x1 The Androids Appear = 1x126
+tt1170663 = "tt1371846" # 7x2 A Handy Trick = 1x127
+tt1170699 = "tt1371803" # 7x3 Double Trouble for Goku = 1x128
+tt1170847 = "tt1371854" # 7x4 Upgrade to Super Saiyan = 1x129
+tt1170825 = "tt1371860" # 7x5 The Secret of Dr. Gero = 1x130
+tt1170764 = "tt1371795" # 7x6 More Androids?! = 1x131
+tt1170714 = "tt1371858" # 7x7 Follow Dr. Gero = 1x132
+tt1170769 = "tt1371833" # 7x8 Nightmare Comes True = 1x133
+tt1170733 = "tt1371865" # 7x9 Goku's Assassin = 1x134
+tt1170695 = "tt1371834" # 7x10 Deadly Beauty = 1x135
+tt1170770 = "tt1371829" # 7x11 No Match for the Androids = 1x136
+tt1170753 = "tt1371837" # 7x12 Last Ditch Effort = 1x137
+tt1170694 = "tt1371842" # 7x13 Closing In = 1x138
+tt1170845 = "tt1371800" # 7x14 Unwelcome Discovery = 1x139
+tt1170794 = "tt1371847" # 8x1 Seized with Fear = 1x140
+tt1007248 = "tt1371798" # 8x2 The Reunion = 1x141
+tt1170678 = "tt1371855" # 8x3 Borrowed Powers = 1x142
+tt1170742 = "tt1371823" # 8x4 His Name Is Cell = 1x143
+tt1170780 = "tt1371805" # 8x5 Piccolo's Folly = 1x144
+tt1170752 = "tt1371859" # 8x6 Laboratory Basement = 1x145
+tt1170774 = "tt1371817" # 8x7 Our Hero Awakens = 1x146
+tt1170835 = "tt1371828" # 8x8 Time Chamber = 1x147
+tt1170819 = "tt1371835" # 8x9 The Monster Is Coming = 1x148
+tt1170740 = "tt1371804" # 8x10 He's Here = 1x149
+tt1170846 = "tt1371836" # 8x11 Up to Piccolo = 1x150
+tt1170795 = "tt1371867" # 8x12 Silent Warrior = 1x151
+tt1170792 = "tt1371864" # 8x13 Say Goodbye, 17 = 1x152
+tt1170788 = "tt1371868" # 9x1 Sacrifice = 1x153
+tt1170789 = "tt1371796" # 9x2 Saiyans Emerge = 1x154
+tt1170799 = "tt1371861" # 9x3 Super Vegeta = 1x155
+tt1170679 = "tt1371824" # 9x4 Bow to the Prince = 1x156
+tt1170743 = "tt1371792" # 9x5 Hour of Temptation = 1x157
+tt1170750 = "tt1371830" # 9x6 Krillin's Decision = 1x158
+tt1170815 = "tt1371810" # 9x7 The Last Defense = 1x159
+tt1170688 = "tt1371799" # 9x8 Cell Is Complete = 1x160
+tt1170849 = "tt1371797" # 9x9 Vegeta Must Pay = 1x161
+tt1170840 = "tt1371840" # 9x10 Trunks Ascends = 1x162
+tt1170791 = "tt1371869" # 9x11 Saving Throw = 1x163
+tt0980467 = "tt1371870" # 9x12 Ghosts from Tomorrow = 1x164
+tt1170802 = "tt1371809" # 9x13 The Cell Games = 1x165
+tt1170855 = "tt1371856" # 10x1 What Is the Tournament? = 1x166
+tt1170804 = "tt1371802" # 10x2 The Doomsday Broadcast = 1x167
+tt1170759 = "tt1371818" # 10x3 Meet Me in the Ring = 1x168
+tt1170772 = "tt1371839" # 10x4 No Worries Here = 1x169
+tt1170662 = "tt1371850" # 10x5 A Girl Named Lime = 1x170
+tt1170761 = "tt1371852" # 10x6 Memories of Gohan = 1x171
+tt1170665 = "tt1371813" # 10x7 A New Guardian = 1x172
+tt1170698 = "tt1371811" # 10x8 Dende's Dragon = 1x173
+tt1170822 = "tt1371820" # 10x9 The Puzzle of General Tao = 1x174
+tt1170810 = "tt1371857" # 10x10 The Games Begin = 1x175
+tt1170755 = "tt1371851" # 10x11 Losers Fight First = 1x176
+tt1170730 = "tt1371862" # 10x12 Goku vs. Cell = 1x177
+tt1170690 = "tt1371808" # 10x13 Cell's Bag of Tricks = 1x178
+tt1170771 = "tt1371821" # 10x14 No More Rules = 1x179
+tt1170807 = "tt1371848" # 10x15 The Fight Is Over = 1x180
+tt1170708 = "tt1371838" # 10x16 Faith in a Boy = 1x181
+tt1170727 = "tt1371816" # 10x17 Gohan's Plea = 1x182
+tt1170667 = "tt1371844" # 10x18 Android Explosion = 1x183
+tt1170692 = "tt1371863" # 10x19 Cell Juniors Attack! = 1x184
+tt1170828 = "tt1371845" # 10x20 The Unleashing = 1x185
+tt1170829 = "tt1371806" # 10x21 The Unstoppable Gohan = 1x186
+tt1170691 = "tt1371807" # 10x22 Cell's Break Down = 1x187
+tt1170664 = "tt1371801" # 10x23 A Hero's Farewell = 1x188
+tt1170689 = "tt1371794" # 10x24 Cell Returns! = 1x189
+tt1170812 = "tt1371815" # 10x25 The Horror Won't End = 1x190
+tt1170790 = "tt1371849" # 10x26 Save the World = 1x191
+tt1170734 = "tt1371825" # 10x27 Goku's Decision = 1x192
+tt1170773 = "tt1371793" # 10x28 One More Wish = 1x193
+tt1170716 = "tt1371812" # 10x29 Free the Future = 1x194
+tt0847989 = "tt1371843" # 11x1 Warriors of the Dead = 1x195
+tt0875309 = "tt1371827" # 11x2 Tournament Begins = 1x196
+tt1170853 = "tt1371872" # 11x3 Water Fight = 1x197
+tt1170713 = "tt1371791" # 11x4 Final Round = 1x198
+tt1170731 = "tt1371866" # 11x5 Goku vs. Pikkon = 1x199
+tt1170725 = "tt1376544" # 11x6 Gohan Goes to High School = 1x200
+tt1170744 = "tt1376558" # 11x7 I Am Saiyaman = 1x201
+tt1170728 = "tt1376536" # 11x8 Gohan's First Date = 1x202
+tt1170785 = "tt1376537" # 11x9 Rescue Videl = 1x203
+tt1170676 = "tt1376763" # 11x10 Blackmail = 1x204
+tt1170746 = "tt1376757" # 11x11 I'll Fight Too! = 1x205
+tt1170820 = "tt1376755" # 11x12 The Newest Super Saiyan = 1x206
+tt1170800 = "tt1376567" # 11x13 Take Flight Videl = 1x207
+tt1170720 = "tt1376773" # 11x14 Gather for the Tournament = 1x208
+tt1170686 = "tt1376570" # 11x15 Camera Shy = 1x209
+tt1170833 = "tt1376548" # 12x1 The World Tournament = 1x210
+tt1170841 = "tt1376759" # 12x2 Trunks vs. Goten = 1x211
+tt1170673 = "tt1376766" # 12x3 Best of the Boys = 1x212
+tt1170674 = "tt1376549" # 12x4 Big Trouble, Little Trunks = 1x213
+tt1170856 = "tt1376532" # 12x5 Who Will Fight Who? = 1x214
+tt1170715 = "tt1376568" # 12x6 Forfeit of Piccolo = 1x215
+tt1170660 = "tt1376561" # 12x7 A Dark and Secret Power = 1x216
+tt1170852 = "tt1376519" # 12x8 Videl Is Crushed = 1x217
+tt1170747 = "tt1376754" # 12x9 Identities Revealed = 1x218
+tt1170705 = "tt1376756" # 12x10 Energy Drain = 1x219
+tt1170831 = "tt1376560" # 13x1 The Wizard's Curse = 1x220
+tt1170749 = "tt1376745" # 13x2 King of the Demons = 1x221
+tt1170848 = "tt1376563" # 13x3 Vegeta Attacks = 1x222
+tt1170768 = "tt1376539" # 13x4 Next Up, Goku = 1x223
+tt1170672 = "tt1376553" # 13x5 Battle Supreme = 1x224
+tt1170702 = "tt1376555" # 13x6 Eighteen Unmasks = 1x225
+tt1170778 = "tt1376750" # 13x7 Pay to Win = 1x226
+tt1170741 = "tt1376521" # 13x8 Heart of a Villain = 1x227
+tt1170803 = "tt1376565" # 13x9 The Dark Prince Returns = 1x228
+tt1170850 = "tt1376557" # 13x10 Vegeta's Pride = 1x229
+tt1170817 = "tt1376760" # 13x11 The Long Awaited Fight = 1x230
+tt1170756 = "tt1376768" # 13x12 Magical Ball of Buu = 1x231
+tt1170682 = "tt1376543" # 14x1 Buu Is Hatched = 1x232
+tt1170818 = "tt1376518" # 14x2 The Losses Begin = 1x233
+tt1170826 = "tt1376528" # 14x3 The Terror of Mr. Buu = 1x234
+tt1170758 = "tt1376540" # 14x4 Meal Time = 1x235
+tt1170830 = "tt1376520" # 14x5 The Warrior's Decision = 1x236
+tt1170712 = "tt1376533" # 14x6 Final Atonement = 1x237
+tt0847260 = "tt1376767" # 14x7 Evil Lives On = 1x238
+tt0875306 = "tt1376562" # 14x8 Find the Dragon Balls = 1x239
+tt0880020 = "tt1376531" # 14x9 Revival = 1x240
+tt1170722 = "tt1376541" # 14x10 Global Announcement = 1x241
+tt1170754 = "tt1376535" # 14x11 Learn to Fuse! = 1x242
+tt1170834 = "tt1376559" # 14x12 The Z Sword = 1x243
+tt1170783 = "tt1376774" # 14x13 Race to Capsule Corp. = 1x244
+tt1170798 = "tt1376524" # 14x14 Super Saiyan 3?! = 1x245
+tt1170683 = "tt1376749" # 14x15 Buu's Mutiny = 1x246
+tt1170809 = "tt1376523" # 14x16 The Fusion Dance = 1x247
+tt1170737 = "tt1376554" # 14x17 Goku's Time Is Up = 1x248
+tt1170786 = "tt1376776" # 14x18 Return to the Other World = 1x249
+tt1170775 = "tt1376770" # 14x19 Out from the Broken Sword = 1x250
+tt1170739 = "tt1376746" # 14x20 Gotenks Is Born = 1x251
+tt1170843 = "tt1376764" # 14x21 Unlikely Friendship = 1x252
+tt1170745 = "tt1376545" # 14x22 I Kill No More = 1x253
+tt1170806 = "tt1376552" # 15x1 The Evil of Men = 1x254
+tt1170681 = "tt1376514" # 15x2 Buu Against Buu = 1x255
+tt1170704 = "tt1376530" # 15x3 Empty Planet = 1x256
+tt1170836 = "tt1376769" # 15x4 Time Struggle = 1x257
+tt1170797 = "tt1376522" # 15x5 Super Moves of Gotenks = 1x258
+tt1170838 = "tt1376747" # 15x6 Trapped in Forever = 1x259
+tt1170709 = "tt1376752" # 15x7 Feeding Frenzy = 1x260
+tt1170738 = "tt1376525" # 15x8 Gotenks Is Awesome = 1x261
+tt1170844 = "tt1376517" # 15x9 Unlucky Break = 1x262
+tt1170666 = "tt1376526" # 15x10 A Whole New Gohan = 1x263
+tt1101159 = "tt1376546" # 15x11 Search for Survivors = 1x264
+tt1101151 = "tt1376748" # 15x12 Majin Buu Transforms = 1x265
+tt1101163 = "tt1376534" # 15x13 The Old Kai's Weapon = 1x266
+tt1101157 = "tt1376778" # 15x14 Ready to Fuse? = 1x267
+tt1170842 = "tt1376547" # 15x15 Union of Rivals = 1x268
+tt1101152 = "tt1376566" # 15x16 Meet Vegito = 1x269
+tt1101158 = "tt1376513" # 15x17 Rip in the Universe = 1x270
+tt1101166 = "tt1376556" # 15x18 Vegito... Downsized = 1x271
+tt1101161 = "tt1376772" # 15x19 The Incredible Fighting Candy = 1x272
+tt1101162 = "tt1376775" # 15x20 The Innards of Buu = 1x273
+tt1101153 = "tt1376538" # 15x21 Mind Trap = 1x274
+tt1101145 = "tt1376516" # 15x22 Deadly Vision = 1x275
+tt1101148 = "tt1376777" # 16x1 Evil Kid Buu = 1x276
+tt1101147 = "tt1376529" # 16x2 End of Earth = 1x277
+tt1101164 = "tt1376527" # 16x3 True Saiyans Fight Alone = 1x278
+tt1101140 = "tt1376761" # 16x4 Battle for the Universe Begins = 1x279
+tt1101165 = "tt1376771" # 16x5 Vegeta's Respect = 1x280
+tt1101154 = "tt1376551" # 16x6 Minute of Desperation = 1x281
+tt1101155 = "tt1376751" # 16x7 Old Buu Emerges = 1x282
+tt1101146 = "tt1376564" # 16x8 Earth Reborn = 1x283
+tt1101142 = "tt1376515" # 16x9 Call to Action = 1x284
+tt1101156 = "tt1376765" # 16x10 People of Earth Unite = 1x285
+tt1101160 = "tt1376762" # 16x11 Spirit Bomb Triumphant = 1x286
+tt1101143 = "tt1376550" # 16x12 Celebrations with Majin Buu = 1x287
+tt1101150 = "tt1376569" # 16x13 He's Always Late = 1x288
+tt1101149 = "tt1376542" # 16x14 Granddaughter Pan = 1x289
+tt1101141 = "tt1376758" # 16x15 Buu's Reincarnation = 1x290
+tt1101144 = "tt1376753" # 16x16 Goku's Next Journey = 1x291
+
+# Sailor Moon: 158 episodes.
+# The release skipped 1x2, 1x5, 1x6, 1x20, 1x42 and 2x21 of the original and joined 1x45 and 1x46 in its 1x40,
+# which stays out, as does its 4x40, which the original does not have.
+[[works]]
+original = "tt0103369"
+release = "tt0114327"
+
+[works.episodes]
+tt0693378 = "tt0526434" # 1x1 A Moon Star is Born = 1x1
+tt0693453 = "tt0526445" # 1x2 Talk Radio = 1x3
+tt0693446 = "tt0965275" # 1x3 Slim City = 1x4
+tt0693449 = "tt0526454" # 1x4 So You Want to Be a Superstar = 1x7
+tt0693395 = "tt0526440" # 1x5 Computer School Blues = 1x8
+tt0693460 = "tt0526458" # 1x6 Time Bomb = 1x9
+tt0693384 = "tt0526435" # 1x7 An Uncharmed Life = 1x10
+tt0693430 = "tt0526455" # 1x8 Nightmare in Dreamland = 1x11
+tt0693396 = "tt0526437" # 1x9 Cruise Blues = 1x12
+tt0693407 = "tt0965271" # 1x10 Fight to the Finish = 1x13
+tt0693423 = "tt0965262" # 1x11 Match Point for Sailor Moon = 1x14
+tt0693385 = "tt0965274" # 1x12 An Unnatural Phenomena = 1x15
+tt0693467 = "tt0526436" # 1x13 Wedding Day Blues = 1x16
+tt0693443 = "tt0526439" # 1x14 Shutter Bugged = 1x17
+tt0693398 = "tt0526451" # 1x15 Dangerous Dollies = 1x18
+tt0693468 = "tt1108048" # 1x16 Who Is That Masked Man? = 1x19
+tt0693382 = "tt0526447" # 1x17 An Animated Mess = 1x21
+tt0693469 = "tt0526450" # 1x18 Worth a Princess's Ransom = 1x22
+tt0693426 = "tt0965268" # 1x19 Molly's Folly = 1x23
+tt0693376 = "tt0965269" # 1x20 A Friend in Wolf's Clothing = 1x24
+tt0693417 = "tt0965265" # 1x21 Jupiter Comes Thundering In = 1x25
+tt0693456 = "tt0526433" # 1x22 The Power of Friendship = 1x26
+tt0693424 = "tt0526443" # 1x23 Mercury's Mental Match = 1x27
+tt0693383 = "tt0526438" # 1x24 An Artful Attack = 1x28
+tt0693461 = "tt0965263" # 1x25 Too Many Girlfriends = 1x29
+tt0693414 = "tt0965270" # 1x26 Grandpa's Follies = 1x30
+tt0693419 = "tt0526442" # 1x27 Kitty Chaos = 1x31
+tt0693464 = "tt0965273" # 1x28 Tuxedo Melvin = 1x32
+tt0693440 = "tt0965272" # 1x29 Sailor V Makes the Scene = 1x33
+tt0693374 = "tt0965264" # 1x30 A Crystal Clear Destiny = 1x34
+tt0693380 = "tt0965277" # 1x31 A Reluctant Princess = 1x35
+tt0693386 = "tt0965276" # 1x32 Bad Hair Day = 1x36
+tt0693422 = "tt0526444" # 1x33 Little Miss Manners = 1x37
+tt0693445 = "tt0526460" # 1x34 Ski Bunny Blues = 1x38
+tt0693415 = "tt0526459" # 1x35 Ice Princess = 1x39
+tt0693420 = "tt0965266" # 1x36 Last Resort = 1x40
+tt0693465 = "tt0965267" # 1x37 Tuxedo Unmasked = 1x41
+tt0693411 = "tt0963822" # 1x38 Fractious Friends = 1x43
+tt0693455 = "tt0526456" # 1x39 The Past Returns = 1x44
+tt0693457 = "tt1047722" # 2x1 The Return of Sailor Moon = 2x1
+tt0693448 = "tt1415004" # 2x2 So You Want to Be in Pictures = 2x2
+tt0693377 = "tt1415007" # 2x3 A Knight to Remember = 2x3
+tt0693466 = "tt1415006" # 2x4 VR Madness = 2x4
+tt0693393 = "tt1415005" # 2x5 Cherry Blossom Time = 2x5
+tt0693418 = "tt1016571" # 2x6 Kindergarten Chaos = 2x6
+tt0693427 = "tt1015552" # 2x7 Much Ado About Baby Sitting = 2x7
+tt0693436 = "tt1419719" # 2x8 Raye's Day in the Spotlight = 2x8
+tt0693410 = "tt1419718" # 2x9 Food Fetish = 2x9
+tt0693425 = "tt1419717" # 2x10 Mirror, Mirror on the Wall = 2x10
+tt0693400 = "tt1419720" # 2x11 Detention Doldrums = 2x11
+tt0693441 = "tt1421500" # 2x12 Secret Garden = 2x12
+tt0693462 = "tt0526387" # 2x13 Treed = 2x13
+tt0693442 = "tt1015551" # 2x14 Serena Times Two = 2x14
+tt0693454 = "tt1422232" # 2x15 The Cosmetics Caper = 2x15
+tt0693439 = "tt1422231" # 2x16 Sailor Mercury Moving On? = 2x16
+tt0693413 = "tt1422228" # 2x17 Gramps in a Pickle = 2x17
+tt0693463 = "tt1422230" # 2x18 Trouble Comes Thundering Down = 2x18
+tt0693373 = "tt1422229" # 2x19 A Charmed Life = 2x19
+tt0693375 = "tt1428108" # 2x20 A Curried Favor = 2x20
+tt0693429 = "tt1428107" # 2x21 Naughty N' Nice = 2x22
+tt0693434 = "tt1429527" # 2x22 Prediction of Doom = 2x23
+tt0693406 = "tt1429528" # 2x23 Enemies No More = 2x24
+tt0693392 = "tt1429529" # 2x24 Checkmate = 2x25
+tt0693444 = "tt1429530" # 2x25 Sibling Rivalry = 2x26
+tt0693437 = "tt1022903" # 2x26 Rubeus Evens the Score = 2x27
+tt0693438 = "tt1430163" # 2x27 Rubeus Strikes Out = 2x28
+tt0693458 = "tt1430164" # 2x28 The Secret of the Luna Sphere = 2x29
+tt0693405 = "tt1430165" # 2x29 Emerald Takes Over = 2x30
+tt0693435 = "tt1430166" # 2x30 Promises Fulfilled = 2x31
+tt0693432 = "tt1430167" # 2x31 No Thanks, Nurse Venus! = 2x32
+tt0693402 = "tt1430168" # 2x32 Dog Day for Artemis = 2x33
+tt0693447 = "tt1430169" # 2x33 Smart Pay Off = 2x34
+tt0693394 = "tt1430170" # 2x34 Child's Play = 2x35
+tt0693412 = "tt1430171" # 2x35 Future Shocked = 2x36
+tt0693421 = "tt0990531" # 2x36 Legend of the Negamoon = 2x37
+tt0693416 = "tt1430172" # 2x37 Jealousy's Just Reward = 2x38
+tt0693389 = "tt1019566" # 2x38 Birth of Wicked Lady = 2x39
+tt0693391 = "tt1430173" # 2x39 Brotherly Love = 2x40
+tt0693401 = "tt1044020" # 2x40 Diamond in the Rough = 2x41
+tt0693408 = "tt0874442" # 2x41 Final Battle = 2x42
+tt0693409 = "tt1448055" # 2x42 Follow the Leader = 2x43
+tt0693450 = "tt1021269" # 3x1 Star Struck, Bad Luck = 3x1
+tt0693397 = "tt0526403" # 3x2 Crystal Clear Again = 3x2
+tt0693404 = "tt0526392" # 3x3 Driving Dangerously = 3x3
+tt0693387 = "tt1449886" # 3x4 Bad Harmony = 3x4
+tt0693452 = "tt0526401" # 3x5 Swept Off Her Feet = 3x5
+tt0693390 = "tt0526400" # 3x6 Blinded by Love's Light = 3x6
+tt1174550 = "tt0526396" # 3x7 Lita Borrows Trouble = 3x7
+tt1174541 = "tt0526414" # 3x8 Damp Spirits = 3x8
+tt1174544 = "tt0526404" # 3x9 Friendly Foes = 3x9
+tt1176029 = "tt0526413" # 3x10 Mixed Emotions = 3x10
+tt1174548 = "tt0526402" # 3x11 Individual Happiness = 3x11
+tt1174539 = "tt0526416" # 3x12 Birthday Blues: Part 1 = 3x12
+tt1174540 = "tt0526415" # 3x13 Birthday Blues: Part 2 = 3x13
+tt1174547 = "tt0526410" # 3x14 Hello, Sailor Mini Moon = 3x14
+tt1174558 = "tt0526405" # 3x15 Tainted Tea Party = 3x15
+tt1174554 = "tt0526418" # 3x16 People Who Need People = 3x16
+tt1174555 = "tt0526411" # 3x17 Related by Destiny = 3x17
+tt1174538 = "tt0526393" # 3x18 Art Appreciation = 3x18
+tt1174543 = "tt0526417" # 3x19 Everything's Coming Up Rosey = 3x19
+tt1174553 = "tt0526391" # 3x20 No Turning Back = 3x20
+tt1174542 = "tt1457089" # 3x21 Destiny's Arrival = 3x21
+tt1174559 = "tt1050809" # 3x22 The Purity Chalice = 3x22
+tt1174557 = "tt0526419" # 3x23 Show Stoppers = 3x23
+tt1174556 = "tt0526388" # 3x24 Rini's Risky Friendship = 3x24
+tt1174551 = "tt0526397" # 3x25 Mimet's Mess = 3x25
+tt1174560 = "tt0526407" # 3x26 The Shadow of Silence = 3x26
+tt1174561 = "tt0526409" # 3x27 Thorny Weather = 3x27
+tt1174546 = "tt0526398" # 3x28 Heightened Hazard = 3x28
+tt1174549 = "tt1457093" # 3x29 It's in the Cards = 3x29
+tt1174545 = "tt0526394" # 3x30 Goodness Eclipsed = 3x30
+tt1174552 = "tt0526399" # 3x31 Next in Line = 3x31
+tt1176030 = "tt0526389" # 3x32 Fiendish Ferns = 3x32
+tt1174890 = "tt0526395" # 3x33 The Science of Love = 3x33
+tt1174891 = "tt0526408" # 3x34 Wake Up Call = 3x34
+tt1175599 = "tt0526412" # 3x35 Who's Really Who? = 3x35
+tt1175596 = "tt1457095" # 3x36 Darkness, My Old Friend = 3x36
+tt1175597 = "tt0526390" # 3x37 Second Chance = 3x37
+tt1175598 = "tt0526406" # 3x38 Tough Kindness = 3x38
+tt0693403 = "tt0526427" # 4x1 Dreams Take Flight = 4x1
+tt0693431 = "tt0526430" # 4x2 No Ordinary Horsepower = 4x2
+tt0693451 = "tt0526429" # 4x3 Sweet Dreams = 4x3
+tt0693388 = "tt0526422" # 4x4 Baiting the Trap = 4x4
+tt0693433 = "tt0526420" # 4x5 Perfect Couple = 4x5
+tt0693428 = "tt0526421" # 4x6 Much Ado About Kitten = 4x6
+tt0693379 = "tt0526426" # 4x7 A Pegasus Pager Turner = 4x7
+tt0693381 = "tt0526425" # 4x8 A Teacher's Lesson = 4x8
+tt0693459 = "tt0526428" # 4x9 The Trouble with Love = 4x9
+tt0757667 = "tt0526424" # 4x10 Phony Fairy = 4x10
+tt0757657 = "tt0526423" # 4x11 Driven Dreamer = 4x11
+tt0757651 = "tt0526431" # 4x12 Cutting It Close = 4x12
+tt0757650 = "tt3954714" # 4x13 Clothes Call = 4x13
+tt0757654 = "tt3954718" # 4x14 Double Trouble = 4x14
+tt0757668 = "tt3954720" # 4x15 Recipe for Danger = 4x15
+tt0757662 = "tt3954722" # 4x16 Kickin' Into High Gear = 4x16
+tt0757649 = "tt3954726" # 4x17 Beach Blanket Bungle = 4x17
+tt0757675 = "tt3954724" # 4x18 Tutu Treachery = 4x18
+tt0757658 = "tt3954732" # 4x19 Duchess's Day Off = 4x19
+tt0757664 = "tt3954734" # 4x20 No Prince Charming = 4x20
+tt0757648 = "tt1118762" # 4x21 A True Reflection = 4x21
+tt0757659 = "tt1690567" # 4x22 Eternal Dreams = 4x22
+tt0757647 = "tt3954736" # 4x23 A New Nightmare = 4x23
+tt0757661 = "tt3954738" # 4x24 Heartfelt Melody = 4x24
+tt0757656 = "tt3954740" # 4x25 Dreams of Her Own = 4x25
+tt0757653 = "tt1690568" # 4x26 Dental Dilemma = 4x26
+tt0757663 = "tt1016572" # 4x27 Nightmare Garden = 4x27
+tt0757676 = "tt3954742" # 4x28 Vaulting to Victory = 4x28
+tt0757669 = "tt3954744" # 4x29 Reflections of Reality = 4x29
+tt0757655 = "tt3954746" # 4x30 Dream Believer = 4x30
+tt0757666 = "tt3954748" # 4x31 Pegasus Revealed = 4x31
+tt0757670 = "tt2140514" # 4x32 Rini's Lovely Rhapsody = 4x32
+tt0757674 = "tt3954750" # 4x33 Tomorrow's Big Dreams = 4x33
+tt0757652 = "tt3954752" # 4x34 Day of Night = 4x34
+tt0757671 = "tt3954756" # 4x35 Show Time Showdown = 4x35
+tt0757672 = "tt3954764" # 4x36 The Dark Legend = 4x36
+tt0757665 = "tt3954760" # 4x37 One in the Hand = 4x37
+tt0757660 = "tt3954762" # 4x38 Golden Revival = 4x38
+tt0757673 = "tt4925784" # 4x39 The Sweetest Dream = 4x39

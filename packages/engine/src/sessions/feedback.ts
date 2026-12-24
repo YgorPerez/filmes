@@ -46,6 +46,7 @@ import {
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
+import { isShownSql } from '../catalog/shown-entry.ts'
 import {
   ownersOf,
   syncSession,
@@ -384,7 +385,7 @@ const findFilm = (
     let candidates = (yield* db.all(
       `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
        WHERE (dobrar(filmes.titulo) = ?1 OR dobrar(${displayTitleSql('filmes')}) = ?1)
-         AND (?2 IS NULL OR ano = ?2)
+         AND (?2 IS NULL OR ano = ?2) AND ${isShownSql('id')}
        ORDER BY votos DESC, id`,
       casefold(title),
       year,

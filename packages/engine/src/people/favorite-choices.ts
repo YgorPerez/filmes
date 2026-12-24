@@ -4,6 +4,7 @@ import { forChildren } from '../households/child-limit.ts'
 import { titleSuggestions } from '../households/history.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { type Connection, Sqlite } from '../sqlite/Sqlite.ts'
+import { isShownSql } from '../catalog/shown-entry.ts'
 import {
   FAVORITE_COLUMNS,
   type FavoriteJson,
@@ -70,6 +71,7 @@ const rowsOf = (
       )
     : db.all(
         `SELECT ${FAVORITE_COLUMNS} FROM filmes f
+         WHERE ${isShownSql('f.id')}
          ORDER BY f.votos DESC, f.id LIMIT ? OFFSET ?`,
         PAGE + 1,
         offset,

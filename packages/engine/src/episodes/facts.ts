@@ -150,11 +150,14 @@ const median = (sorted: readonly number[]): number => {
 const latest = (episodes: readonly WatchedEpisode[]): WatchedEpisode =>
   episodes.reduce((a, b) => (b.date >= a.date ? b : a))
 
+// A mark on another release (#3377) is on the show the lists have, and its row keeps the episode she marked: `episodios`
+// says which release that is.
 const insertWatched = Effect.fnUntraced(function* (
   db: Connection,
   slug: string,
   history: readonly WatchedEpisode[],
 ) {
+  const { shown } = db.releases()
   for (const e of history)
     yield* db.run(
       `INSERT OR IGNORE INTO episodios_vistos
@@ -162,8 +165,8 @@ const insertWatched = Effect.fnUntraced(function* (
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       factId('episodios_vistos', slug, e.episode),
       slug,
-      e.show,
-      factId('series_vistas', slug, e.show),
+      shown(e.show),
+      factId('series_vistas', slug, shown(e.show)),
       e.episode,
       e.date,
       e.undated ? 1 : 0,
@@ -172,7 +175,7 @@ const insertWatched = Effect.fnUntraced(function* (
     )
 })
 
-/** The derived Notas of her shows with no Nota of their own. */
+/** The derived Notas of her shows with no Nota of their own. An episode she rated in two releases has the newest rating. */
 const refreshDerived = (
   db: Connection,
   slug: string,
@@ -183,8 +186,16 @@ const refreshDerived = (
       "DELETE FROM notas WHERE pessoa = ? AND fato_id LIKE 'notas_de_episodios:%'",
       slug,
     )
-    const rated = history.filter((e) => e.rating !== null)
-    for (const [show, episodes] of Map.groupBy(rated, (e) => e.show)) {
+    const { shown, shownEpisode } = db.releases()
+    const newest = new Map<string, WatchedEpisode>()
+    for (const e of history) {
+      if (e.rating === null) continue
+      const same = newest.get(shownEpisode(e.episode))
+      if (same === undefined || e.date >= same.date)
+        newest.set(shownEpisode(e.episode), e)
+    }
+    const rated = [...newest.values()]
+    for (const [show, episodes] of Map.groupBy(rated, (e) => shown(e.show))) {
       if (episodes.length < DERIVED_RATING_MIN) continue
       const own = yield* db.get(
         'SELECT 1 AS found FROM notas WHERE pessoa = ? AND filme_id = ?',
@@ -242,13 +253,15 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
   episodes: readonly ImportedEpisode[],
 ) {
   const lines = [...(yield* readHistory(slug))]
-  const at = new Map(lines.map((line, i) => [line.episode, i]))
+  // An episode she has under another release's id (#3377) is there already.
+  const { shownEpisode } = db.releases()
+  const at = new Map(lines.map((line, i) => [shownEpisode(line.episode), i]))
   let added = 0
   let rated = 0
   for (const e of episodes) {
-    const i = at.get(e.episode)
+    const i = at.get(shownEpisode(e.episode))
     if (i === undefined) {
-      at.set(e.episode, lines.length)
+      at.set(shownEpisode(e.episode), lines.length)
       lines.push({ ...e, source, undated: e.undated ?? false })
       added += 1
       if (e.rating !== null) rated += 1
