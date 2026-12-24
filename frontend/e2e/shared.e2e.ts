@@ -501,6 +501,7 @@ async function rateFromResults(
   await expect(
     page.getByRole('button', { name: 'Dar notas · Iara' }),
   ).toHaveAttribute('aria-pressed', 'true')
+  await snap(page, info, 'rate-grid')
   await choose('Dar notas · Iara')
   await expect(
     page.getByRole('button', { name: 'Dar notas · Iara' }),
