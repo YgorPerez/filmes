@@ -2408,6 +2408,21 @@ type Wait = { cut?: CutPlay; setCut: (cut?: CutPlay) => void }
 const bufferingClass =
   'pointer-events-none absolute inset-0 z-10 place-items-center'
 
+/** The spinner over a picture that stands. */
+function Buffering({ drawing }: { drawing?: Drawing }) {
+  const spinner = <SpinnerIcon className="size-12 animate-spin text-brand" />
+  // The element has the sound, and does not know the film stands.
+  if (drawing?.state === 'waiting')
+    return <div className={bufferingClass + ' grid'}>{spinner}</div>
+  return (
+    <BufferingIndicator
+      className={bufferingClass + ' hidden data-visible:grid'}
+    >
+      {spinner}
+    </BufferingIndicator>
+  )
+}
+
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
   local,
@@ -2445,17 +2460,7 @@ function Loading({
         {player.recovering && <RecoveryActions player={player} />}
       </LoadingScreen>
     )
-  const spinner = <SpinnerIcon className="size-12 animate-spin text-brand" />
-  // The element has the sound, and does not know the film stands.
-  if (drawing?.state === 'waiting')
-    return <div className={bufferingClass + ' grid'}>{spinner}</div>
-  return (
-    <BufferingIndicator
-      className={bufferingClass + ' hidden data-visible:grid'}
-    >
-      {spinner}
-    </BufferingIndicator>
-  )
+  return <Buffering drawing={drawing} />
 }
 
 function useEpisodeActions(source: Source, advance: Props['advance']) {
