@@ -588,174 +588,168 @@ describe('auth', () => {
     })
   })
 
-  describe('the same tap connects her Casa (#3199)', () => {
-    const HOME = 'casa-do-bruno'
-    const PHONE = 'a'.repeat(64)
+  // The same tap connects the phone to her Casa (#3199).
+  const HOME = 'casa-do-bruno'
+  const PHONE = 'a'.repeat(64)
 
-    async function signedIn(options: Parameters<typeof setup>[0] = {}) {
-      const site = setup(options)
-      const cookie = site.session((await site.login())!)!
-      const devices = async (household = HOME) => {
-        const read = await site.engine.run(householdTvs(household), {
-          owner: 'bruno',
-        })
-        if (read.exitCode !== 0) throw new Error('no devices')
-        return read.output
-      }
-      return { ...site, cookie, devices }
-    }
-    type Traded = {
-      access_token: string
-      person?: string
-      household?: { deviceToken: string; id: string } | null
-    }
-    const traded = async (answer: Promise<Response | null>) => {
-      const response = (await answer)!
-      expect(response.status).toBe(200)
-      return (await response.json()) as Traded
-    }
-
-    it('names her only Casa, and the trade brings the access of this phone, which the Casa lists and removes', async () => {
-      const { auth, engine, cookie, devices } = await signedIn()
-      const before = (await devices()).length
-      const app = await phoneApp(auth, { casa: 'sim' })
-      const html = await (await app.open(cookie))!.text()
-      expect(html).toContain('Casa do Bruno')
-      expect(html).toContain(`value="${HOME}"`)
-
-      const back = await app.confirm(cookie, 'bruno', ORIGIN, HOME)
-      const code = codeOf(back)
-      // Confirming alone connects nothing: only the app that asked does.
-      expect(await devices()).toHaveLength(before)
-      const { household, person } = await traded(app.trade(code, {}, PHONE))
-      expect(person).toBe('bruno')
-      expect(household!.deviceToken).toMatch(/^casa-do-bruno\./)
-      expect(back!.headers.get('location')).not.toContain(HOME)
-      const roster = await engine.run(tvProfiles(household!.deviceToken))
-      expect(roster.exitCode).toBe(0)
-      expect((await devices()).map((d) => d.id)).toContain(household!.id)
-
-      // The same phone again takes the place of its own entry.
-      const again = await traded(
-        app.trade(
-          codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME)),
-          {},
-          PHONE,
-        ),
-      )
-      const ids = (await devices()).map((d) => d.id)
-      expect(ids).toHaveLength(before + 1)
-      expect(ids).toContain(again.household!.id)
-
-      await engine.run(revokeTv(HOME, again.household!.id), { owner: 'bruno' })
-      const gone = await engine.run(tvProfiles(again.household!.deviceToken))
-      expect(gone.exitCode).not.toBe(0)
-    })
-
-    it('with more than one Casa she picks, and only one of hers counts', async () => {
-      const { auth, engine, cookie, devices } = await signedIn()
-      const made = await engine.run(
-        createHousehold({ name: 'Casa da Praia' }),
-        {
-          owner: 'bruno',
-        },
-      )
-      expect(made.exitCode).toBe(0)
-      const app = await phoneApp(auth, { casa: 'sim' })
-      const html = await (await app.open(cookie))!.text()
-      expect(html).toContain('Casa do Bruno')
-      expect(html).toContain('Casa da Praia')
-      // None of them comes chosen.
-      expect(html.match(/<option[^>]*selected[^>]*>[^<]*/gu)).toEqual([
-        expect.stringMatching(/Escolha uma Casa$/u),
-      ])
-      for (const casa of [undefined, '', 'casa-de-outra'])
-        expect(
-          (await app.confirm(cookie, 'bruno', ORIGIN, casa))!.headers.get(
-            'location',
-          ),
-        ).toBe(app.address)
-      const { household } = await traded(
-        app.trade(
-          codeOf(await app.confirm(cookie, 'bruno', ORIGIN, 'casa-da-praia')),
-        ),
-      )
-      expect(household!.deviceToken).toMatch(/^casa-da-praia\./)
-      expect(await devices('casa-da-praia')).toHaveLength(1)
-    })
-
-    it('with no Casa she enters with her Conta alone', async () => {
-      const { auth, engine, cookie } = await signedIn()
-      const left = await engine.run(deleteHousehold({ household: HOME }), {
+  async function inHerCasa(options: Parameters<typeof setup>[0] = {}) {
+    const site = setup(options)
+    const cookie = site.session((await site.login())!)!
+    const devices = async (household = HOME) => {
+      const read = await site.engine.run(householdTvs(household), {
         owner: 'bruno',
       })
-      expect(left.exitCode).toBe(0)
-      const app = await phoneApp(auth, { casa: 'sim' })
-      expect(await (await app.open(cookie))!.text()).not.toContain(
-        'name="casa"',
-      )
-      const tokens = await traded(app.trade(codeOf(await app.confirm(cookie))))
-      expect(tokens).not.toHaveProperty('household')
+      if (read.exitCode !== 0) throw new Error('no devices')
+      return read.output
+    }
+    return { ...site, cookie, devices }
+  }
+  type Traded = {
+    access_token: string
+    person?: string
+    household?: { deviceToken: string; id: string } | null
+  }
+  const traded = async (answer: Promise<Response | null>) => {
+    const response = (await answer)!
+    expect(response.status).toBe(200)
+    return (await response.json()) as Traded
+  }
+
+  it('one tap, one Casa: names her only Casa, and the trade brings the access of this phone, which the Casa lists and removes', async () => {
+    const { auth, engine, cookie, devices } = await inHerCasa()
+    const before = (await devices()).length
+    const app = await phoneApp(auth, { casa: 'sim' })
+    const html = await (await app.open(cookie))!.text()
+    expect(html).toContain('Casa do Bruno')
+    expect(html).toContain(`value="${HOME}"`)
+
+    const back = await app.confirm(cookie, 'bruno', ORIGIN, HOME)
+    const code = codeOf(back)
+    // Confirming alone connects nothing: only the app that asked does.
+    expect(await devices()).toHaveLength(before)
+    const { household, person } = await traded(app.trade(code, {}, PHONE))
+    expect(person).toBe('bruno')
+    expect(household!.deviceToken).toMatch(/^casa-do-bruno\./)
+    expect(back!.headers.get('location')).not.toContain(HOME)
+    const roster = await engine.run(tvProfiles(household!.deviceToken))
+    expect(roster.exitCode).toBe(0)
+    expect((await devices()).map((d) => d.id)).toContain(household!.id)
+
+    // The same phone again takes the place of its own entry.
+    const again = await traded(
+      app.trade(
+        codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME)),
+        {},
+        PHONE,
+      ),
+    )
+    const ids = (await devices()).map((d) => d.id)
+    expect(ids).toHaveLength(before + 1)
+    expect(ids).toContain(again.household!.id)
+
+    await engine.run(revokeTv(HOME, again.household!.id), { owner: 'bruno' })
+    const gone = await engine.run(tvProfiles(again.household!.deviceToken))
+    expect(gone.exitCode).not.toBe(0)
+  })
+
+  it('one tap, one Casa: with more than one she picks, and only one of hers counts', async () => {
+    const { auth, engine, cookie, devices } = await inHerCasa()
+    const made = await engine.run(createHousehold({ name: 'Casa da Praia' }), {
+      owner: 'bruno',
     })
-
-    it('a phone already in a Casa asks for none, and is given none', async () => {
-      const { auth, cookie, devices } = await signedIn()
-      const before = (await devices()).length
-      const app = await phoneApp(auth)
-      expect(await (await app.open(cookie))!.text()).not.toContain(
-        'Casa do Bruno',
-      )
-      const tokens = await traded(
-        app.trade(codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME))),
-      )
-      expect(tokens).not.toHaveProperty('household')
-      expect(await devices()).toHaveLength(before)
-    })
-
-    it('out of the Casa before the return, she is in with her Conta and the phone in no Casa', async () => {
-      const { auth, engine, cookie } = await signedIn()
-      const app = await phoneApp(auth, { casa: 'sim' })
-      const code = codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME))
-      const added = await engine.run(
-        addHouseholdMember({ household: HOME, person: 'vera' }),
-        { owner: 'bruno' },
-      )
-      expect(added.exitCode).toBe(0)
-      const out = await engine.run(
-        removeHouseholdMember({ household: HOME, person: 'bruno' }),
-        { owner: 'bruno' },
-      )
-      expect(out.exitCode).toBe(0)
-      const tokens = await traded(app.trade(code))
-      expect(tokens.household).toBeNull()
-      expect(tokens.access_token).toBeTruthy()
-
-      // And before her tap: the page comes again, without that Casa.
+    expect(made.exitCode).toBe(0)
+    const app = await phoneApp(auth, { casa: 'sim' })
+    const html = await (await app.open(cookie))!.text()
+    expect(html).toContain('Casa do Bruno')
+    expect(html).toContain('Casa da Praia')
+    // None of them comes chosen.
+    expect(html.match(/<option[^>]*selected[^>]*>[^<]*/gu)).toEqual([
+      expect.stringMatching(/Escolha uma Casa$/u),
+    ])
+    for (const casa of [undefined, '', 'casa-de-outra'])
       expect(
-        (await app.confirm(cookie, 'bruno', ORIGIN, HOME))!.headers.get(
+        (await app.confirm(cookie, 'bruno', ORIGIN, casa))!.headers.get(
           'location',
         ),
       ).toBe(app.address)
-    })
+    const { household } = await traded(
+      app.trade(
+        codeOf(await app.confirm(cookie, 'bruno', ORIGIN, 'casa-da-praia')),
+      ),
+    )
+    expect(household!.deviceToken).toMatch(/^casa-da-praia\./)
+    expect(await devices('casa-da-praia')).toHaveLength(1)
+  })
 
-    it('a refused trade connects no phone', async () => {
-      const { auth, cookie, devices } = await signedIn()
-      const before = (await devices()).length
-      const app = await phoneApp(auth, { casa: 'sim' })
-      const other = await phoneApp(auth, { casa: 'sim' })
-      const fresh = async () =>
-        codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME))
-      const wrong = await app.trade(await fresh(), {
-        code_verifier: other.verifier,
-      })
-      expect(wrong!.status).toBe(400)
-      expect((await other.trade(await fresh()))!.status).toBe(400)
-      expect(await devices()).toHaveLength(before)
-      const code = await fresh()
-      await traded(app.trade(code))
-      expect((await app.trade(code))!.status).toBe(400)
-      expect(await devices()).toHaveLength(before + 1)
+  it('one tap, one Casa: with none she enters with her Conta alone', async () => {
+    const { auth, engine, cookie } = await inHerCasa()
+    const left = await engine.run(deleteHousehold({ household: HOME }), {
+      owner: 'bruno',
     })
+    expect(left.exitCode).toBe(0)
+    const app = await phoneApp(auth, { casa: 'sim' })
+    expect(await (await app.open(cookie))!.text()).not.toContain('name="casa"')
+    const tokens = await traded(app.trade(codeOf(await app.confirm(cookie))))
+    expect(tokens).not.toHaveProperty('household')
+  })
+
+  it('one tap, one Casa: a phone already in one asks for none, and is given none', async () => {
+    const { auth, cookie, devices } = await inHerCasa()
+    const before = (await devices()).length
+    const app = await phoneApp(auth)
+    expect(await (await app.open(cookie))!.text()).not.toContain(
+      'Casa do Bruno',
+    )
+    const tokens = await traded(
+      app.trade(codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME))),
+    )
+    expect(tokens).not.toHaveProperty('household')
+    expect(await devices()).toHaveLength(before)
+  })
+
+  it('one tap, one Casa: out of it before the return, she is in with her Conta and the phone in no Casa', async () => {
+    const { auth, engine, cookie } = await inHerCasa()
+    const app = await phoneApp(auth, { casa: 'sim' })
+    const code = codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME))
+    const added = await engine.run(
+      addHouseholdMember({ household: HOME, person: 'vera' }),
+      { owner: 'bruno' },
+    )
+    expect(added.exitCode).toBe(0)
+    const out = await engine.run(
+      removeHouseholdMember({ household: HOME, person: 'bruno' }),
+      { owner: 'bruno' },
+    )
+    expect(out.exitCode).toBe(0)
+    const tokens = await traded(app.trade(code))
+    expect(tokens.household).toBeNull()
+    expect(tokens.access_token).toBeTruthy()
+
+    // And before her tap: the page comes again, without that Casa.
+    expect(
+      (await app.confirm(cookie, 'bruno', ORIGIN, HOME))!.headers.get(
+        'location',
+      ),
+    ).toBe(app.address)
+  })
+
+  it('one tap, one Casa: a refused trade connects no phone', async () => {
+    const { auth, cookie, devices } = await inHerCasa()
+    const before = (await devices()).length
+    const app = await phoneApp(auth, { casa: 'sim' })
+    const other = await phoneApp(auth, { casa: 'sim' })
+    const fresh = async () =>
+      codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME))
+    const wrong = await app.trade(await fresh(), {
+      code_verifier: other.verifier,
+    })
+    expect(wrong!.status).toBe(400)
+    expect((await other.trade(await fresh()))!.status).toBe(400)
+    expect(await devices()).toHaveLength(before)
+    const code = await fresh()
+    await traded(app.trade(code))
+    expect((await app.trade(code))!.status).toBe(400)
+    expect(await devices()).toHaveLength(before + 1)
   })
 
   describe('the sign-up step (#2534)', () => {
