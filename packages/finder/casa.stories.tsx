@@ -129,6 +129,10 @@ type Play = {
   canvas: {
     getByText: (text: string) => HTMLElement
     findByText: (text: string) => Promise<HTMLElement>
+    findByRole: (
+      role: string,
+      options: { name: RegExp },
+    ) => Promise<HTMLElement>
   }
   userEvent: { click: (element: HTMLElement) => Promise<void> }
 }
@@ -195,6 +199,6 @@ export const PhoneRefused = {
     },
   }),
   play: async ({ canvas }: Play) => {
-    await canvas.findByText('Ligado')
+    await canvas.findByRole('button', { name: /^Entrar na Casa.*Ligado/ })
   },
 }

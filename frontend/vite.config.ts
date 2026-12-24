@@ -307,7 +307,7 @@ export default defineConfig({
                 // The page of a Link da Casa (#3205) is one too, a few lines.
                 {
                   name: 'sign-in',
-                  test: /\/routes\/(?:entrar|entrar-na-casa|reivindicar)\.tsx\?|\/ui\/(?:household-invite|card-page)\.tsx$/,
+                  test: /\/routes\/(?:entrar|entrar-na-casa|reivindicar)\.tsx\?|\/ui\/(?:household-invite|card-page)\.tsx$|\/finder\/household-link-flow\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
