@@ -117,7 +117,7 @@ test(
     if (info.project.name === 'mobile')
       expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y)
     else expect(bar!.y + bar!.height).toBeLessThanOrEqual(button!.y)
-    await context.setOffline(false)
+    // Still offline: the page would open by itself with the connection.
     await voltar.click()
     await expect(page).toHaveURL(/\/entrar$/)
   },
