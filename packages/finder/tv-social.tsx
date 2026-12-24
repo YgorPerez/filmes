@@ -344,7 +344,7 @@ export function OwnProfile({
   openTitle,
 }: {
   origin: string
-  client: Pick<ReturnType<typeof finderClient>, 'tasteView' | 'search'> &
+  client: Pick<ReturnType<typeof finderClient>, 'favorites'> &
     Pick<Reads, 'socialProfile'> & {
       friends: (person: string) => PersonalClient
     }
@@ -360,6 +360,7 @@ export function OwnProfile({
   const account = useMemo(() => client.friends(person), [client, person])
   const { stack, top, pop, go } = useStack()
   const [picking, setPicking] = useState(false)
+  const source = useMemo(() => client.favorites(person), [client, person])
   useEffect(() => {
     if (!picking) return
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -388,8 +389,7 @@ export function OwnProfile({
   if (picking)
     return (
       <FavoritesScreen
-        person={person}
-        client={client}
+        source={source}
         read={readFavorites}
         back={() => setPicking(false)}
       />

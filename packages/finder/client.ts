@@ -14,6 +14,11 @@ import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
+import {
+  choicesPage,
+  favoriteSaves,
+  type FavoritesSource,
+} from './favorites.ts'
 import { deadline } from './page-cache.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
@@ -589,7 +594,22 @@ export function finderClient(request: Request) {
     const { code, url, qr } = (await request('codigo')) as Pairing
     return { kind: 'pair', code, url, qr }
   }
+  /** Each profile's saves, for its Perfil to wait for the last. */
+  const saves = new Map<string, ReturnType<typeof favoriteSaves>>()
+  /** Where her Favoritos are read and saved, as the chosen profile (#3197). */
+  function favorites(person: string): FavoritesSource {
+    const own =
+      saves.get(person) ??
+      favoriteSaves((films) => request('gosto', { person, favorites: films }))
+    saves.set(person, own)
+    return {
+      choices: async (ask) =>
+        choicesPage(await request('gosto', { person, titles: ask })),
+      save: own.save,
+    }
+  }
   return {
+    favorites,
     home,
     challenge,
     async administer(this: void, body: Record<string, unknown>) {
@@ -844,6 +864,7 @@ export function finderClient(request: Request) {
       if (!result?.ok) throw new Error('Episode correction failed')
     },
     async socialProfile(person: string, personal = false) {
+      await saves.get(person)?.settled()
       const page = (await request('perfil', {
         person,
         ...(personal && { personal }),

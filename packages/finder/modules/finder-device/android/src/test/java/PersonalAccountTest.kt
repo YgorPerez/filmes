@@ -271,6 +271,11 @@ class PersonalAccountTest {
         // An entry of her Diário (#2983), and why it did not change.
         site.routes["/api/pessoal/diario"] = mutableListOf(404 to """{"error":"alvo"}""")
         assertEquals(404 to """{"error":"alvo"}""", account.act("diario", """{"action":"apagar"}"""))
+        // Her Favoritos (#3197), and the titles she picks from.
+        site.routes["/api/pessoal/favoritos"] = mutableListOf(200 to """{"ok":true}""")
+        assertEquals(200, account.act("favoritos", """{"films":["tt1"]}""").first)
+        site.routes["/api/pessoal/favoritos-titulos"] = mutableListOf(200 to "{}")
+        assertEquals(200, account.read("favoritos-titulos", mapOf("q" to "cais")).first)
         assertThrows(IllegalArgumentException::class.java) { account.act("perfil", "{}") }
         assertThrows(IllegalArgumentException::class.java) { account.act("../tv/sair", "{}") }
     }

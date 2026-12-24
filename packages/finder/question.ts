@@ -11,6 +11,8 @@ export type Question = {
   cancel?: string
   /** The answers that act, the main one first. */
   answers: readonly Answer[]
+  /** No answer is the main one: they all look alike. */
+  even?: boolean
 }
 
 /** A piece the TV's remote can stand on. */

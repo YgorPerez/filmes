@@ -1,3 +1,4 @@
+import { SearchField } from './search-field'
 import { Stars } from './ds/stars'
 import { Button, AppLink } from './ds/button'
 import { ReportProblem } from './report-button'
@@ -68,7 +69,6 @@ import type {
   FollowSuggestion,
   ProfileMatch,
 } from '@filmes/engine'
-import { TextField } from './ds/field'
 import { cx } from './ds/cx'
 import { BESIDE, COLUMN, LEVEL, STAYS } from './ds/page-title'
 import { ScreenBackLink } from './ds/screen-back-link'
@@ -242,15 +242,12 @@ export function ProfileSearch({
       >
         {tab === 'resenhas' && <input type="hidden" name="aba" value={tab} />}
         <div className="min-w-0 flex-1">
-          <TextField
-            type="search"
+          <SearchField
             name="pessoa"
             label={t.label}
-            icon="search"
             defaultValue={query}
             required
             minLength={MIN_LETTERS}
-            autoComplete="off"
           />
         </div>
         <Button type="submit" variant="secondary" className="min-h-12">

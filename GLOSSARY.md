@@ -675,7 +675,7 @@ O toque no Vi de um filme que a Pessoa já viu, na página do filme: apaga numa 
 _Evitar_: desmarcar, desver
 
 **Favorito** [favorite, `favoritesSet`]:
-Um dos até 4 filmes que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660). É público com o Perfil dela, e a página do filme diz quem o tem entre os Favoritos (#1174).
+Um dos até 4 títulos (filmes, séries ou animes) que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660). É público com o Perfil dela, e a página do título diz quem o tem entre os Favoritos (#1174).
 _Evitar_: preferido, top 4
 
 **Já vi, mas reveria** [rewatch, `rewatch`; `reveria:` no texto do Cartaz]:
