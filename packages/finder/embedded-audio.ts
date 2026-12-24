@@ -59,7 +59,7 @@ export function audioRole(track: {
   return 'main'
 }
 
-const ROLE_NAMES: Partial<Record<AudioRole, string>> = {
+export const ROLE_NAMES: Partial<Record<AudioRole, string>> = {
   commentary: 'comentário',
   description: 'audiodescrição',
 }

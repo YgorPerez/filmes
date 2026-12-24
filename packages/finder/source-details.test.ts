@@ -75,23 +75,40 @@ void test('the audio of the source playing, and the best source for each other l
       sourceDetails: [english, dubbed, dual],
     }),
     {
-      current: 'Inglês 5.1',
+      current: 'Inglês',
       others: [
-        {
-          language: 'pt',
-          label: 'Outras fontes com áudio em Português',
-          next: 2,
-          summary: 'Fonte 2 · 720p · H.264',
-        },
-        {
-          language: 'es',
-          label: 'Outras fontes com áudio em Espanhol',
-          next: 3,
-          summary: 'Fonte 3 · 4K · HEVC',
-        },
+        { language: 'pt', label: 'Português', next: 2 },
+        { language: 'es', label: 'Espanhol', next: 3 },
       ],
     },
   )
+})
+
+void test('a source known to be blocked is not offered, nor a language left with none (#3185)', () => {
+  const listed = {
+    next: 1,
+    sources: [1, 2, 3],
+    sourceDetails: [english, dubbed, dual],
+  }
+  const offered = (blocked: number[]) =>
+    audioSources(listed, undefined, new Set(blocked)).others.map(
+      ({ label, next }) => [label, next],
+    )
+  assert.deepEqual(offered([2]), [
+    ['Português', 3],
+    ['Espanhol', 3],
+  ])
+  assert.deepEqual(offered([3]), [['Português', 2]])
+  assert.deepEqual(offered([2, 3]), [])
+})
+
+void test('what plays is said even when its source is blocked now (#3185)', () => {
+  const { current } = audioSources(
+    { next: 1, sources: [2], sourceDetails: [english, dubbed] },
+    undefined,
+    new Set([1, 2]),
+  )
+  assert.equal(current, 'Inglês')
 })
 
 void test('a source with dual audio offers only the languages it lacks', () => {

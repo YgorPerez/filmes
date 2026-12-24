@@ -801,27 +801,18 @@ open class ViewingActivity : Activity() {
         val view = titleView
         val shown = shownMedia
         val source = prepared
-        sections += trackSections(shown, playback, ::tell, { tracks ->
-            if (source == null || offline || tracks.size > 1) null
-            else sourceAudioSection(source.data, choices, active, tracks.singleOrNull(), ::switchSource)
+        sections += trackSections(shown, playback, ::tell, { tracks, file ->
+            if (source == null || offline) file
+            else sourceAudioSection(source.data, choices, active, tracks, file, blockedFiles, ::switchSource)
         }) {
             view?.let { playback?.style(it) }
             report()
         }
         if (shown == null) for ((key, title) in listOf("audio" to "Voz", "subtitles" to "Legenda"))
             sections += PanelSection(key, title, note = "O vídeo ainda está abrindo.")
-        if (download == null && !offline) sections += audioLanguages(shown)
+        if (download == null && !offline) sections += languageSection(
+            language.picked ?: language.profile?.takeIf { it != "original" }, ::pickAudio)
         return sections
-    }
-
-    /** Idioma do áudio (#2636): what this play asks for, what the file and the other sources speak. */
-    private fun audioLanguages(shown: Player?): PanelSection {
-        val heard = shown?.currentTracks?.available(C.TRACK_TYPE_AUDIO).orEmpty().map { language(it.language) }.toMutableSet()
-        val data = prepared?.data
-        val details = SourceDetail.list(data?.optJSONArray("sourceDetails"))
-        if (heard.isEmpty()) details.find { it.next == active }?.audio?.forEach { heard += language(it) }
-        val offered = details.filter { it.next != active }.flatMap { it.audio }.map(::language).toSet()
-        return languageSection(language.picked ?: language.profile?.takeIf { it != "original" }, heard, offered, ::pickAudio)
     }
 
     /**
