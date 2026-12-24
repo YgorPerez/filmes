@@ -76,6 +76,7 @@ import { optionRowLabel } from './player-options'
 import { toast } from './toast'
 import { similarDraft, type AskDraft } from './request-guide'
 import { placePath, routeMove, screenPath, type Place } from './routes'
+import { filledFilm } from './title-page'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
@@ -409,13 +410,17 @@ export function useApp() {
             const shelf = await openViewers(fresh, [profile], profile)
             return {
               ...shelf,
-              film: {
-                lookupCode: result.code,
-                id: page.id,
-                title: result.title,
-                kind: page.kind,
-                anime: page.anime,
-              },
+              film: filledFilm(
+                {
+                  lookupCode: result.code,
+                  id: page.id,
+                  title: result.title,
+                  year: page.year,
+                  kind: page.kind,
+                  anime: page.anime,
+                },
+                page,
+              ),
             }
           },
           { shelves: true },
@@ -1065,13 +1070,16 @@ export function useApp() {
         return {
           ...returnToShelf(shell),
           from,
-          film: {
-            id: page.id,
-            title: page.title ?? '',
-            year: page.year,
-            kind: page.kind ?? 'film',
-            anime: page.anime,
-          },
+          film: filledFilm(
+            {
+              id: page.id,
+              title: page.title ?? '',
+              year: page.year,
+              kind: page.kind ?? ('film' as const),
+              anime: page.anime,
+            },
+            page,
+          ),
         }
       },
       { shape: 'film' },

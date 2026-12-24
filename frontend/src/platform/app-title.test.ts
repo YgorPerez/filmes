@@ -72,6 +72,23 @@ test('the app reads the title page the web builds, with her explained Nota previ
   )
 })
 
+test('a page a link opens brings what its header shows, without what the title lacks', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const header = async (film: string) =>
+    (
+      (await (
+        await api('titulo', deviceToken, { person: 'bruno', film })
+      ).json()) as TitlePage
+    ).header
+  // Vila Serena, a series, and a film with little known.
+  expect(await header('tt9050701')).toEqual({
+    seasons: 3,
+    runtimeMinutes: 45,
+    imdbRating: 8.4,
+  })
+  expect(await header(FICHA_COMPLETA)).toEqual({ runtimeMinutes: 104 })
+})
+
 test('the title page says the Ficha, the cast, the rating and the related films', async () => {
   const { api, deviceToken } = await pairedDevice(useFixture())
   const read = async (film: string) =>
