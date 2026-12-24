@@ -44,7 +44,7 @@ export function discoveryStatus(page: Discovery) {
       notice,
       title: page.next
         ? 'Nenhum resultado até aqui'
-        : 'Nenhum filme ou série encontrado.',
+        : 'Nenhum título encontrado.',
     }
   return {
     notice,

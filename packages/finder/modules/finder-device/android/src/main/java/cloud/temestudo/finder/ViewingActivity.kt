@@ -508,7 +508,7 @@ open class ViewingActivity : Activity() {
             override fun onPlayerError(error: PlaybackException) {
                 if (titleView !== view) return
                 tellDownload(error)
-                loading.message("Não foi possível reproduzir o filme baixado.")
+                loading.message("Não foi possível reproduzir o título baixado.")
                 showTransport()
             }
 
@@ -692,7 +692,7 @@ open class ViewingActivity : Activity() {
         }
         if (offline) return playDownload(session.getString("person"), session.getString("film"))
         if (session.has("film")) play(session.getString("film"))
-        else loading.message("Escolha o filme no celular e peça para controlar esta TV.")
+        else loading.message("Escolha o título no celular e peça para controlar esta TV.")
         if (!session.optBoolean("target")) return
         connect()
         main.post(object : Runnable {
@@ -1170,7 +1170,7 @@ open class ViewingActivity : Activity() {
             "request" -> {
                 val label = frame.getString("label") + " · " + id.takeLast(4).uppercase()
                 pending[id] = AlertDialog.Builder(this).setTitle("Permitir controle da TV?")
-                    .setMessage("$label\nConfira o código no aparelho. O acesso continua ao trocar de filme.")
+                    .setMessage("$label\nConfira o código no aparelho. O acesso continua ao trocar de título.")
                     .setNegativeButton("Recusar") { _, _ -> pending.remove(id); decision(id, false) }
                     .setPositiveButton("Permitir") { _, _ ->
                         pending.remove(id)

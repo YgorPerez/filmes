@@ -1155,8 +1155,7 @@ const WATCHED_PAGE = {
   /** The way back: her Perfil, where the film is in "Já viu". */
   back: (name: string) => `Perfil de ${name}`,
   /** The line under the title. */
-  lead: (name: string, kind: 'film' | 'show') =>
-    `${name} viu ${kind === 'show' ? 'esta série' : 'este filme'}.`,
+  lead: (name: string) => `${name} viu este título.`,
   marks: 'O que marcou',
   rating: 'Nota',
   night: (day: string) => `Numa Sessão em ${weekdayDate(day)}`,
@@ -1197,7 +1196,7 @@ export function WatchedScreen({
   return (
     <SocialPage
       title={<FilmTitle mark={mark} linked={linked} />}
-      lead={WATCHED_PAGE.lead(mark.name, mark.kind)}
+      lead={WATCHED_PAGE.lead(mark.name)}
       back={{
         href: `/u/${encodeURIComponent(mark.handle)}`,
         label: WATCHED_PAGE.back(mark.name),

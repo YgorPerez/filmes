@@ -1199,7 +1199,7 @@ export function finderClient(request: Request) {
         group ? viewers.map((v) => v.person) : undefined,
       )
       if (group) return { ...current, unfinished: own?.unfinished ?? [] }
-      return own ?? { title: 'Sem filmes nas Prateleiras', films: [] }
+      return own ?? { title: 'Sem títulos nas Prateleiras', films: [] }
     },
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */

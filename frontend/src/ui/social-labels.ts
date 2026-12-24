@@ -173,11 +173,11 @@ export const PROFILE = {
   },
   /** The page of what she watched close together (#2960). */
   watches: {
-    films: 'Filmes',
+    films: 'Títulos',
     private:
-      'Só você vê estes filmes: seu Diário não aparece no Perfil, e ninguém curte nem comenta.',
+      'Só você vê estes títulos: seu Diário não aparece no Perfil, e ninguém curte nem comenta.',
     wrote: 'com Resenha',
-    more: 'Mais filmes',
+    more: 'Mais títulos',
   },
 } as const
 
@@ -227,7 +227,7 @@ export const WRITEUPS = {
   recent: 'Recentes',
   empty: {
     title: 'Nenhuma Resenha pública ainda',
-    body: 'Quando alguém com Perfil público escreve o que achou de um filme, junto da nota, aparece aqui. Escreva o seu na página do filme, sem marcar “só eu”.',
+    body: 'Quando alguém com Perfil público escreve o que achou de um título, junto da nota, aparece aqui. Escreva o seu na página do título, sem marcar “só eu”.',
   },
   end: 'Isso é tudo por enquanto.',
 } as const

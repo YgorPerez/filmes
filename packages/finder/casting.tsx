@@ -109,7 +109,7 @@ type BrowserProps = {
 }
 
 const suffix = (id: string) => id.slice(-4).toUpperCase()
-const searchLabel = 'Buscar filme ou episódio'
+const searchLabel = 'Buscar título ou episódio'
 
 export function BrowserCasting(props: BrowserProps) {
   const [control, setControl] = useState<BrowserControl>()

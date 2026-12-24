@@ -106,13 +106,13 @@ export const durationText = (minutes: number): string => {
 }
 
 /** The taste neighbours' line (#174, worded by #221): "23 pessoas de gosto
- * parecido deram 8,6 de 10 em média a este filme", their mean rating on
+ * parecido deram 8,6 de 10 em média a este título", their mean rating on
  * the 1 to 10 scale, to one place (#272). */
 export const tasteNeighborsText = (
   raters: number,
   meanRating: number,
 ): string =>
-  `${integerText(raters)} pessoas de gosto parecido deram ${ratingText(pyRound(meanRating * 2, 1))} de 10 em média a este filme`
+  `${integerText(raters)} pessoas de gosto parecido deram ${ratingText(pyRound(meanRating * 2, 1))} de 10 em média a este título`
 
 /** The MovieLens "4+" of 5 stars: a seed Nota under it did not do what
  * the neighbourhood's people did. */

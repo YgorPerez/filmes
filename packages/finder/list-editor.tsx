@@ -283,7 +283,7 @@ export function ListEditor({
         add={(item) => change({ items: [...items, item] })}
       />
       {items.length === 0 && (
-        <Text className={body}>Esta Lista ainda não tem filmes.</Text>
+        <Text className={body}>Esta Lista ainda não tem títulos.</Text>
       )}
       {items.map((item, index) => (
         <FilmRow

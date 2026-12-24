@@ -201,12 +201,12 @@ test('what a Pessoa saw in one week is one block, whose last place opens the res
   }
 
   await page.goto('/amigos')
-  const title = `${writer} viu 6 filmes`
+  const title = `${writer} viu 6 títulos`
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
   await expect(page.getByText('de 17 a 18 nov 2026')).toBeVisible()
   await expect(page.getByText(WRITEUP)).toHaveCount(0)
   await snap(page, info, 'feed-bloco')
-  await page.getByRole('link', { name: 'Ver os 6 filmes' }).click()
+  await page.getByRole('link', { name: 'Ver os 6 títulos' }).click()
   await expect(page).toHaveURL(`/u/${slug}/historico/semana-2026-11-16`)
   await expect(
     page.getByRole('heading', { level: 1, name: title }),

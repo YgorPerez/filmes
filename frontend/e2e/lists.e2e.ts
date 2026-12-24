@@ -43,7 +43,7 @@ async function newList(page: Page) {
 
 /** Searches the Catálogo in the editor and puts the film in. */
 async function putIn(page: Page, query: string, title: RegExp) {
-  const field = page.getByRole('combobox', { name: 'Filme para a Lista' })
+  const field = page.getByRole('combobox', { name: 'Título para a Lista' })
   await field.fill(query)
   await page.getByRole('option', { name: title }).click()
 }
@@ -208,7 +208,7 @@ test('the editor asks before leaving with changes not saved', async ({
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
 
   // A search typed is not a change of the Lista.
-  await page.getByRole('combobox', { name: 'Filme para a Lista' }).fill('Farol')
+  await page.getByRole('combobox', { name: 'Título para a Lista' }).fill('Farol')
   await page.getByRole('option', { name: /^O Farol de Areia/ }).click()
   await expect(page.getByText('Há mudanças não salvas.')).toBeVisible()
 
@@ -244,7 +244,7 @@ test('Enter puts a film in before the answer, and asks between films of the same
   await page.getByRole('button', { name: 'Criar Lista' }).click()
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
 
-  const field = page.getByRole('combobox', { name: 'Filme para a Lista' })
+  const field = page.getByRole('combobox', { name: 'Título para a Lista' })
   for (const [query, title] of [
     ['Maré Baixa', /Maré Baixa/],
     ['Cidade de Vidro', /Cidade de Vidro/],
@@ -333,7 +333,7 @@ test('a card puts its film in a new Lista', async ({ page }, info) => {
   ).toBeVisible()
 
   await page.goto('/listas')
-  const list = page.getByRole('link', { name: 'Faróis 1 filme, privada' })
+  const list = page.getByRole('link', { name: 'Faróis 1 título, privada' })
   await expect(list).toBeVisible()
   await expect(page.getByRole('textbox')).toHaveCount(0)
   await snap(page, info, 'lists-cards')

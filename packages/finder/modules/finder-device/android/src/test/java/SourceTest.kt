@@ -730,7 +730,7 @@ class SourceTest {
         }
         assertTrue(screen.allViews.filterIsInstance<Button>().any { it.text == "Trocar fonte" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
-            it.text == "Tentamos 3 fontes deste filme e nenhuma abriu."
+            it.text == "Tentamos 3 fontes deste título e nenhuma abriu."
         })
         controller.destroy()
     }

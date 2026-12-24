@@ -15,7 +15,7 @@ export const TASTE_WORDS = {
     },
     decade: (year: string) => `Anos ${year}`,
     empty:
-      'Nenhum gênero, diretor, ator ou década passa da mediana em dois filmes ou mais.',
+      'Nenhum gênero, diretor, ator ou década passa da mediana em dois títulos ou mais.',
   },
   vetoes: {
     title: 'Vetos',
@@ -43,7 +43,7 @@ export const TASTE_WORDS = {
     title: 'Compatibilidade',
     /** The agreement, 0 to 1, as a whole percentage. */
     agreement: (value: number) => `${Math.round(value * 100)}% de acordo`,
-    shared: (n: number) => plural(n, 'filme em comum', 'filmes em comum'),
+    shared: (n: number) => plural(n, 'título em comum', 'títulos em comum'),
   },
   ratings: 'Notas',
   programs: 'Programas',

@@ -70,7 +70,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   ).toBeFocused()
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   const status = page.getByRole('status')
-  await expect(status).toHaveText('Comece por quem escolhe o filme.')
+  await expect(status).toHaveText('Comece por quem escolhe o título.')
   // The first one tapped chooses; taking them out passes it to the next.
   const iara = page.getByRole('button', { name: 'Iara', exact: true })
   await iara.click()
@@ -576,7 +576,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await expect(search).toHaveValue('zzzzzz')
   await search.press('Enter')
   await expect(
-    page.getByText('Nenhum filme ou série encontrado.'),
+    page.getByText('Nenhum título encontrado.'),
   ).toBeVisible()
   await snap(page, info, 'no-results')
   await exploreBeforeHydration(page, results)
@@ -614,7 +614,7 @@ async function exploreBeforeHydration(page: Page, results: string) {
     await tab.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
     await expect(tab).not.toHaveURL(page.url())
     await expect(
-      tab.getByText('Nenhum filme ou série encontrado.'),
+      tab.getByText('Nenhum título encontrado.'),
     ).toBeVisible()
     await expect(drama).toHaveCount(0)
 

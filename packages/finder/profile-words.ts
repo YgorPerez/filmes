@@ -10,7 +10,7 @@ export const PROFILE_WORDS = {
   /** Her numbers, each opening what it counts. */
   counts: {
     label: 'Em números',
-    watched: (n: number) => plural(n, 'filme', 'filmes'),
+    watched: (n: number) => plural(n, 'título', 'títulos'),
     lists: (n: number) => plural(n, 'Lista', 'Listas'),
     followers: (n: number) => plural(n, 'seguidor', 'seguidores'),
     following: (n: number) => `${n.toLocaleString('pt-BR')} seguindo`,

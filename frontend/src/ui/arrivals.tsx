@@ -35,14 +35,14 @@ import { type MorePages, LoadMoreFoot, PagedList } from './feed'
 
 const ARRIVALS = {
   title: 'Chegou',
-  lead: 'Os filmes das listas de vocês que chegaram a um serviço da Casa. O Finder confere todo dia.',
+  lead: 'Os títulos das listas de vocês que chegaram a um serviço da Casa. O Finder confere todo dia.',
   /** "Chegou na Netflix". */
   on: (service: string) => `Chegou na ${service}`,
   /** The list of services did not open: the service has no name. */
   onSome: 'Chegou a um serviço da Casa',
   /** The Casa's name, when she has more than one. */
   household: (name: string) => `em ${name}`,
-  see: 'Ver o filme',
+  see: 'Ver o título',
   end: 'É tudo o que chegou até agora.',
   empty: {
     /** She has no Casa. */
@@ -54,20 +54,20 @@ const ARRIVALS = {
     /** None of her Casas has Serviços. */
     noServices: {
       title: 'Diga os serviços da Casa',
-      body: 'Marque na Casa os streamings que vocês têm. Quando um filme das listas chegar a um deles, ele aparece aqui.',
+      body: 'Marque na Casa os streamings que vocês têm. Quando um título das listas chegar a um deles, ele aparece aqui.',
       action: 'Ver suas Casas',
     },
     /** Nothing arrived yet. */
     nothing: {
       title: 'Nada chegou ainda',
-      body: 'Ponha filmes na sua lista ou no Queremos ver da Casa. O Finder confere os serviços uma vez por dia e mostra aqui o que chegar.',
-      action: 'Procurar filmes na Galeria',
+      body: 'Ponha títulos na sua lista ou no Queremos ver da Casa. O Finder confere os serviços uma vez por dia e mostra aqui o que chegar.',
+      action: 'Procurar títulos na Galeria',
     },
   },
   pages: {
-    more: 'Mais filmes',
+    more: 'Mais títulos',
     loading: 'Carregando…',
-    failed: 'Não deu para trazer mais filmes.',
+    failed: 'Não deu para trazer mais títulos.',
   },
   attribution: WATCH.attribution,
 } as const

@@ -89,7 +89,7 @@ function Explore({
       <View className="flex-row items-center gap-2">
         {television && !query ? (
           <Choice onPress={press}>
-            <Text className={label}>Buscar filmes e séries</Text>
+            <Text className={label}>Buscar filmes, séries e animes</Text>
           </Choice>
         ) : (
           <TitleSearch value={query} change={press} submit={press}>

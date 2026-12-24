@@ -56,7 +56,7 @@ export function FilmSocial({
         </section>
       )}
       {favorites.total > 0 && (
-        <FavoritedPeople favorites={favorites} kind={kind} />
+        <FavoritedPeople favorites={favorites} />
       )}
     </>
   )
@@ -94,10 +94,8 @@ const TAB =
 /** Who has the film among the Favoritos, under Amigos and Todos; Amigos opens first when she follows one of them. */
 function FavoritedPeople({
   favorites,
-  kind,
 }: {
   favorites: FavoritedBy
-  kind: FilmSocialKind
 }) {
   const name = useId()
   const { title, tabs, noFriends, more } = FILM_SOCIAL.favorites
@@ -134,7 +132,7 @@ function FavoritedPeople({
       </div>
       <div className="hidden flex-col gap-2 group-has-[[data-tab=friends]:checked]:flex">
         {favorites.friends.length === 0 ? (
-          <p className="text-body-m text-fg-2">{noFriends(kind)}</p>
+          <p className="text-body-m text-fg-2">{noFriends}</p>
         ) : (
           <People label={tabs.friends} people={favorites.friends} />
         )}

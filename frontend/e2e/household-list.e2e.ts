@@ -71,7 +71,7 @@ test('a Dono puts a film on the Lista da Casa from the Cartaz and takes it off o
   await list
     .getByRole('button', { name: new RegExp(`^Tirar .+ da lista$`) })
     .click()
-  await expect(notice(page)).toHaveText('Filme tirado da lista.')
+  await expect(notice(page)).toHaveText('Título tirado da lista.')
   await expect(list.getByRole('listitem')).toHaveCount(0)
   await page.reload()
   await expect(list.getByText(/^Os filmes que a Casa quer ver/)).toBeVisible()
@@ -102,7 +102,7 @@ test('a new Casa says no Session left it yet, and the search says who saw a film
 
   const list = page.getByRole('region', { name: 'Queremos ver' })
   await unfold(list)
-  const field = list.getByRole('combobox', { name: 'Filme para Queremos ver' })
+  const field = list.getByRole('combobox', { name: 'Título para Queremos ver' })
   await reactHydrated(field)
   await field.fill('Jardim Suspenso')
   // Bruno rated it in the fixture, on 5 May 2024; Iara did not.

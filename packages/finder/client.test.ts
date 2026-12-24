@@ -953,7 +953,7 @@ await test('Explore announces empty, singular and plural results', async () => {
       next: null,
     }).title
   assert.equal(resultCount(0), '0 resultados')
-  assert.equal(title(0), 'Nenhum filme ou série encontrado.')
+  assert.equal(title(0), 'Nenhum título encontrado.')
   assert.equal(title(1), '1 resultado')
   assert.equal(title(2), '2 resultados')
 })

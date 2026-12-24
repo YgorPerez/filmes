@@ -149,7 +149,7 @@ export function PhoneRemote({
                 )
               ) : (
                 <Text className={label}>
-                  Escolha um filme para assistir na TV.
+                  Escolha um título para assistir na TV.
                 </Text>
               ))}
             {frame.type === 'idle' && (
@@ -175,8 +175,8 @@ export function PhoneRemote({
                 search={(query, update) => (
                   <Input
                     className="border-0"
-                    accessibilityLabel="Buscar filme ou episódio"
-                    placeholder="Buscar filme ou episódio"
+                    accessibilityLabel="Buscar título ou episódio"
+                    placeholder="Buscar título ou episódio"
                     value={query}
                     onChangeText={update}
                   />

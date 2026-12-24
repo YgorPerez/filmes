@@ -216,7 +216,7 @@ const SMALLEST_SHIFT = 0.1
 export const BREAKDOWN = {
   title: 'Como chegamos nisso',
   raters: (raters: number, neighbors: number) =>
-    `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido ${raters === 1 ? 'deu' : 'deram'} nota a este filme.`,
+    `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido ${raters === 1 ? 'deu' : 'deram'} nota a este título.`,
   spread: (
     who: string,
     raters: number,
@@ -229,7 +229,7 @@ export const BREAKDOWN = {
       : `${scale}, dariam de ${meanStars(min)} a ${starsAmount(max)}; no meio, ${meanStars(median)}.`
   },
   shared: (who: string, raters: number, films: number) =>
-    `${raters === 1 ? 'Ela tem' : 'Cada uma tem'} por volta de ${plural(Math.round(films), 'filme', 'filmes')} em comum com ${isYou(who) ? 'você' : who}.`,
+    `${raters === 1 ? 'Ela tem' : 'Cada uma tem'} por volta de ${plural(Math.round(films), 'título', 'títulos')} em comum com ${isYou(who) ? 'você' : who}.`,
   few: (raters: number) =>
     `Com ${raters === 1 ? 'uma pessoa só' : 'só duas pessoas'}, a confiança fica baixa: elas não dizem quanto as outras discordariam.`,
   steps: (raw: number, value: number) =>
@@ -241,13 +241,13 @@ export const BREAKDOWN = {
     const theirs = isYou(who) ? 'Seus vizinhos' : `Os vizinhos de ${who}`
     const than = isYou(who) ? 'você' : who
     if (films === 0)
-      return `Sem filmes ${isYou(who) ? 'seus' : `de ${who}`} para comparar, fica a nota dos vizinhos.`
+      return `Sem títulos ${isYou(who) ? 'seus' : `de ${who}`} para comparar, fica a nota dos vizinhos.`
     // Under this, the shift would read as no star at all.
     if (shift <= -SMALLEST_SHIFT)
       return `${theirs} dão notas mais altas que ${than}: descontamos ${starsAmount(-shift)}.`
     if (shift >= SMALLEST_SHIFT)
       return `${theirs} dão notas mais baixas que ${than}: somamos ${starsAmount(shift)}.`
-    return `Com ${plural(films, 'filme', 'filmes')} para comparar, a Calibração não mexe nesta nota.`
+    return `Com ${plural(films, 'título', 'títulos')} para comparar, a Calibração não mexe nesta nota.`
   },
   confidence: (
     who: string,
@@ -307,7 +307,7 @@ export const TITLE_PAGE = {
   imdb: 'Abrir no IMDb',
   lists: (total: number) => `Em ${plural(total, 'Lista', 'Listas')}`,
   listOf: (name: string, films: number) =>
-    `de ${name} · ${plural(films, 'filme', 'filmes')}`,
+    `de ${name} · ${plural(films, 'título', 'títulos')}`,
   favorites: (total: number) =>
     `Nos Favoritos de ${plural(total, 'pessoa', 'pessoas')}`,
   actions: {
