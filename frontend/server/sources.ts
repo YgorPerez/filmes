@@ -211,6 +211,12 @@ export type Capabilities = {
   audio?: readonly string[]
   /** Video codecs it decodes, and `DV` for Dolby Vision; none said, any. */
   video?: readonly string[]
+  /** Containers it opens by itself from a link the page cannot read, by
+   * extension (`mkv`, #3110). Only `self-sufficient.ts` reads this and the
+   * next; an older page says neither. */
+  nativeContainers?: readonly string[]
+  /** Whether the page has the Extensão do Finder, which reads any link. */
+  extension?: boolean
 }
 
 const words = (value: unknown): value is string[] =>
@@ -223,7 +229,15 @@ const words = (value: unknown): value is string[] =>
 export function capabilitiesOf(value: unknown): Capabilities | undefined {
   if (!object(value)) return undefined
   const { repackage, convertAudio, convertVideo, audio, video } = value
-  const lists = [repackage, convertAudio, convertVideo, audio, video]
+  const { nativeContainers, extension } = value
+  const lists = [
+    repackage,
+    convertAudio,
+    convertVideo,
+    audio,
+    video,
+    nativeContainers,
+  ]
   if (!lists.every((list) => list === undefined || words(list)))
     return undefined
   return {
@@ -233,6 +247,8 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     convertLinks: value.convertLinks === true || undefined,
     audio: audio as string[] | undefined,
     video: video as string[] | undefined,
+    nativeContainers: nativeContainers as string[] | undefined,
+    extension: typeof extension === 'boolean' ? extension : undefined,
   }
 }
 

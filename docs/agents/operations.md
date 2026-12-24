@@ -41,6 +41,10 @@ A via `list` é um pedido só da lista. Nas etapas do servidor, `debrid` e `torr
 
 O que o servidor aprendeu das faixas de áudio de cada arquivo fica em `FILMES_FILE_TRACKS` (na imagem, `/data/file-tracks.sqlite`), sem backup: apagar o arquivo com o contêiner parado só faz o servidor aprender de novo. Guarda até 50 mil arquivos, e os primeiros aprendidos saem primeiro.
 
+## Conferência do arquivo (#3316)
+
+O que a conferência acrescentou à conta do Real-Debrid de uma Casa fica em `FILMES_CHECK_ENTRIES` (na imagem, `/data/check-entries.sqlite`) até ser removido: o número da entrada e um resumo da chave, nunca a chave. Apagar esse arquivo deixa na conta o que uma queda não removeu, porque a próxima conferência só remove o que está nele. Um `track check: entry left` no log é uma entrada que o Real-Debrid não removeu; ela sai na próxima conferência daquela Casa.
+
 ## SSH do deploy (#2397)
 
 O deploy e o rollback tentam o WireGuard antes do SSH direto. Na VPS, o serviço

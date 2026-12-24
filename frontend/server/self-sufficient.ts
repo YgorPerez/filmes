@@ -1,0 +1,170 @@
+// Whether a file plays by itself on the website (#3110): the browser opens the
+// Real-Debrid link, which the page cannot read, and hears its first audio
+// track. The Faixas do arquivo are the same for everyone; this answer is not,
+// so it is worked out for each request and never kept.
+import { languageBase } from '@filmes/finder/source-details'
+import type { Release } from './addons/release'
+import type { FileTracks } from './file-tracks'
+import type { Capabilities } from './sources'
+
+/** What the listing says of a file. */
+export type StatedRelease = Pick<
+  Release,
+  'release' | 'codec' | 'hdr' | 'audioCodec'
+> & { filename?: string; resolution?: number }
+
+/** The names of `file-tracks.ts`, in the words of `Capabilities`. */
+const AUDIO: Record<string, string> = {
+  aac: 'AAC',
+  opus: 'Opus',
+  ac3: 'AC-3',
+  eac3: 'E-AC-3',
+  dts: 'DTS',
+  truehd: 'TrueHD',
+  mp3: 'MP3',
+  flac: 'FLAC',
+  vorbis: 'Vorbis',
+}
+const VIDEO: Record<string, string> = {
+  h264: 'H.264',
+  hevc: 'HEVC',
+  av1: 'AV1',
+  vp9: 'VP9',
+  vp8: 'VP8',
+}
+/** Every browser that opens a container by itself decodes these. */
+const PLAIN_AUDIO = ['AAC', 'Opus']
+
+const decodesAudio = (codec: string | undefined, { audio }: Capabilities) =>
+  codec !== undefined &&
+  (PLAIN_AUDIO.includes(codec) || audio?.includes(codec) === true)
+
+/** Unlike the ranking, where a browser that says nothing decodes anything:
+ * here what it did not say is not known to play. */
+const decodesVideo = (codec: string | undefined, { video }: Capabilities) =>
+  codec !== undefined && video?.includes(codec) === true
+
+const containerOf = (filename?: string) => {
+  const extension = /\.(\w+)$/.exec(filename ?? '')?.[1]?.toLowerCase()
+  return extension === 'm4v' ? 'mp4' : extension
+}
+
+/** Whether the colours come out right: a file that names Dolby Vision needs a
+ * decoder for it, and no browser decodes H.264 in 10 bits. */
+const showsColours = (
+  { hdr, release, filename }: StatedRelease,
+  codec: string | undefined,
+  { video }: Capabilities,
+) =>
+  (!hdr?.includes('DV') || video?.includes('DV') === true) &&
+  !(
+    codec === 'H.264' &&
+    /\b(?:10[ .-]?bits?|hi10p?)\b/i.test(`${release ?? ''} ${filename ?? ''}`)
+  )
+
+/** Whether the request comes from a page whose best file is a self-sufficient
+ * one: the website, without the Motor or the Extension, which read any track.
+ * The page has to say it opens files itself and has no Extension: an older one
+ * says neither, and keeps the answers it had. */
+export const wantsSelfSufficient = ({
+  browser,
+  motor,
+  remux,
+  capabilities,
+}: {
+  browser?: boolean
+  motor?: boolean
+  remux?: boolean
+  capabilities?: Capabilities
+}) =>
+  browser === true &&
+  !motor &&
+  !remux &&
+  capabilities?.extension === false &&
+  Boolean(capabilities.nativeContainers?.length)
+
+/** Whether what the listing states leaves room for the file to be one: false
+ * when it names a container or a codec this browser does not play. */
+export function maySuffice(stated: StatedRelease, capabilities: Capabilities) {
+  const { codec, audioCodec, filename } = stated
+  const container = containerOf(filename)
+  return (
+    (!container ||
+      capabilities.nativeContainers?.includes(container) === true) &&
+    (!codec || decodesVideo(codec, capabilities)) &&
+    (!audioCodec || decodesAudio(audioCodec, capabilities)) &&
+    showsColours(stated, codec, capabilities)
+  )
+}
+
+const regionOf = (tag: string) =>
+  /^[a-z]+(?:-[a-z]{4})?-([a-z]{2}|\d{3})\b/i.exec(tag)?.[1]?.toUpperCase()
+
+/** Whether audio stated as `stated` is what `wanted` asks for. European
+ * Portuguese is not Brazilian; Portuguese alone may be either. */
+function sameLanguage(stated: string, wanted: string) {
+  const regions = [regionOf(stated), regionOf(wanted)]
+  return (
+    languageBase(stated) !== '' &&
+    languageBase(stated) === languageBase(wanted) &&
+    (languageBase(wanted) !== 'pt' ||
+      regions.includes(undefined) ||
+      regions[0] === regions[1])
+  )
+}
+
+/** Whether the first track is proven to be the dialogue in a language wanted.
+ * A browser may start by the track the file marks instead of the first, so a
+ * mark on another one leaves it unproven. */
+function heardFirst(
+  [first, ...others]: FileTracks['audio'],
+  language: string | readonly string[],
+) {
+  if (!first?.language) return false
+  if (first.role === 'commentary' || first.role === 'description') return false
+  if (first.default === false && others.some((track) => track.default))
+    return false
+  const { language: stated } = first
+  return [language].flat().some((wanted) => sameLanguage(stated, wanted))
+}
+
+/** By the label or by the width, never by the height: a cropped 720p picture
+ * is less than 720 lines tall. */
+const isHighDefinition = (
+  { resolution = 0 }: StatedRelease,
+  video: NonNullable<FileTracks['video']>,
+) => resolution >= 720 || (video.width ?? 0) >= 1280
+
+/** Whether the file plays by itself, in `language`, in a browser that does
+ * what `capabilities` says: it opens the container, hears `language` in the
+ * first audio track, decodes that track and the picture, and the picture is
+ * 720p or better. What is unknown does not count. */
+export function selfSufficient(
+  tracks: FileTracks,
+  {
+    language,
+    stated,
+    capabilities,
+  }: {
+    language: string | readonly string[]
+    stated: StatedRelease
+    capabilities: Capabilities
+  },
+) {
+  const { audio, video } = tracks
+  if (!video) return false
+  // Only a Matroska header is read (`matroska-tracks.ts`).
+  const container =
+    containerOf(stated.filename) ??
+    (tracks.source === 'header' ? 'mkv' : undefined)
+  const codec = VIDEO[video.codec ?? '']
+  return (
+    container !== undefined &&
+    capabilities.nativeContainers?.includes(container) === true &&
+    heardFirst(audio, language) &&
+    decodesAudio(AUDIO[audio[0]?.codec ?? ''], capabilities) &&
+    decodesVideo(codec, capabilities) &&
+    showsColours(stated, codec, capabilities) &&
+    isHighDefinition(stated, video)
+  )
+}
