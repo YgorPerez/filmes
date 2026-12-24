@@ -61,9 +61,14 @@ function landing(app: App, screen: Menu) {
           !device.television && {
             scan: () => scanQr(shelf.chooser.person),
           }),
-        ...(!device.television && {
-          remote: () => setScreen({ kind: 'remote', back: from('remote') }),
-        }),
+        ...(device.television
+          ? {
+              connect: () =>
+                setScreen({ kind: 'connect', back: from('connect') }),
+            }
+          : {
+              remote: () => setScreen({ kind: 'remote', back: from('remote') }),
+            }),
         downloads: () => downloadsFrom(from('downloads')),
         settings: () =>
           setScreen({ ...screen, settings: true, focus: undefined }),

@@ -54,7 +54,7 @@ export function ConnectPhoneView({
   const { link, button, removing } = useFocusAfterRemoval(remotes)
   return (
     <>
-      <BackLink onPress={back} />
+      <BackLink label="Você" onPress={back} />
       <PageTitle>Conectar celular</PageTitle>
       {invite ? (
         <QrFirst
