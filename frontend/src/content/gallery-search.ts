@@ -1296,7 +1296,7 @@ export const isPeopleNotice = (value: unknown): value is 'removida' =>
 
 // The Galeria's Indicação (#567, map #452): a poster's menu posts to `GALLERY_NOMINATE` the open Session (`sessao`)
 // and the film (`filme`), and gets JSON back (`NominateAnswer`). With no open Session, the menu offers a new one like
-// the film (`newSessionLike`). Client-safe.
+// the film (`similarPath` of `film-marks.ts`). Client-safe.
 
 export const GALLERY_NOMINATE = '/galeria/indicar'
 
@@ -1335,10 +1335,6 @@ export function parseNominate(
   if (typeof session !== 'string' || !/^[\w-]{1,80}$/.test(session)) return null
   return { session, film }
 }
-
-/** "Pedir algo parecido": the form with the Parecido filled (#473). */
-export const newSessionLike = (film: string) =>
-  `/sessoes/nova?parecido=${encodeURIComponent(film)}`
 
 // What a card's sheet says of a title (#562, #566, #2968): her Já vi, with or without a Nota, or the Fatos "Desfazer"
 // takes back (each `seen:<id>` or `stated:<id>`), and her Lista do Finder. Client-safe.

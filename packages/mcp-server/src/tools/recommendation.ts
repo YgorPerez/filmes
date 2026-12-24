@@ -192,6 +192,7 @@ export const recommendTool = defineTool({
     'Presentes por slug, nome ou apelido; "dono" é o Dono. ' +
     'Com `kind: "show"`, a lista é só de Séries de TV (a resposta traz `kind: "show"`): a duração vale para o episódio (o tempo de episódio do IMDb, ' +
     'ou a mediana dos episódios), a Série na ordem não vale, e o resto (Restrições, Vetos, Climas, Aposta) vale como para filmes. ' +
+    'Com `anime: true`, fica só o anime desse tipo. ' +
     'Restrições opcionais (duração máxima e mínima, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, nada violento, parecido) tiram filmes antes da ordenação; ' +
     '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
     'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, das listas curadas (Criterion Collection, competição de Cannes, Berlim ou Veneza), da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
@@ -248,6 +249,14 @@ export const recommendTool = defineTool({
       .describe(
         'film (o padrão) ou show: "uma série", "um seriado", "uma série pra começar" é show. ' +
           'A lista é toda de um tipo, nunca mistura filme e Série de TV. Com session, o refazer sem kind continua com o tipo da Sessão',
+      ),
+    anime: z
+      .boolean()
+      .optional()
+      .describe(
+        'fica só anime (animação em japonês ou do Japão), do tipo de kind: "um anime" é anime: true com kind: "show", e "um filme de anime", ' +
+          'anime: true com kind: "film". Sem kind, a lista é de filmes, como sempre. Nunca afrouxa: se faltar, `shortfall.anime` diz. ' +
+          'Com session, todo refazer continua só com anime; anime: false tira',
       ),
     rule: z
       .enum(['default', 'average', 'by'])

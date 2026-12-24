@@ -31,7 +31,7 @@ export function SimilarTitles({
           className={buttonClass({ variant: 'secondary' })}
         >
           <Icon name="film" size={20} />
-          {TITLE_PAGE.similar[page.kind]}
+          {TITLE_PAGE.similar[page.anime ? 'anime' : page.kind]}
         </AppLink>
       )}
       <MarkedCards sends={sends ?? undefined}>

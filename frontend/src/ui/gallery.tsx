@@ -42,9 +42,9 @@ import {
   searchOnly,
   LIST_GROUPS,
   type ListState,
-  newSessionLike,
   type NominationSession,
 } from '#/content/gallery-search'
+import { similarPath } from './film-marks'
 import { useSorts, useVisitorSignIn } from './visitor-sign-in'
 import { VisitorActions } from './open-page'
 import { Segmented } from './ds/segmented'
@@ -643,7 +643,7 @@ function NominateRows({
 }) {
   if (sessions.length === 0)
     return (
-      <AppLink href={newSessionLike(film.id)} className={CARD_ACTION}>
+      <AppLink href={similarPath(film)} className={CARD_ACTION}>
         {GALLERY.newSessionLike}
       </AppLink>
     )

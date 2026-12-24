@@ -29,6 +29,7 @@ import {
   tvCasa,
   tvOrigin,
 } from '../../test/finder'
+import { makeAnime } from '../../../packages/engine/test/make-anime.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 // The Sessões of a Casa on its TV and phone (#2156): the device reads the
@@ -865,4 +866,38 @@ test("Início on the TV: the Casa's last Sessão and Refazer, and none of outsid
   expect(
     (await call('sessao', { repeat: elsewhere.output.session.id })).status,
   ).toBe(400)
+})
+
+test('the app asks for an anime by the guide or in words, and Editar o pedido keeps it (#3190)', async () => {
+  const fixture = useFixture()
+  makeAnime(fixture, 'tt9050702', 'tt9000101')
+  const seen = { 'sem-ja-visto-campo': ['sim'] }
+  const { call, read, profile, open, save, draft } = await requestEditor(
+    fixture,
+    { guide: { tipo: ['anime'], anime: ['filme'], ...seen } },
+  )
+  const cards = async (session: string) =>
+    (await read({ ...profile, session })).cards.map((card) => card.id)
+  expect(await cards(profile.session)).toEqual(['tt9000101'])
+
+  const opened = await open()
+  expect(opened.form.fields).toMatchObject({
+    tipo: ['anime'],
+    anime: ['filme'],
+  })
+  expect(await save(opened, opened.picks)).toEqual({ ok: true })
+  expect(await draft()).toMatchObject({ anime: true })
+  expect(await cards(profile.session)).toEqual(['tt9000101'])
+
+  const { session } = (await (
+    await call('sessao', {
+      attendees: ['bruno', 'iara'],
+      request: 'um anime',
+      guide: seen,
+    })
+  ).json()) as { session: string }
+  expect(await cards(session)).toEqual(['tt9050702'])
+  const cartaz = await read({ session })
+  expect(cartaz.request).toContain('só anime')
+  expect(cartaz.anime).toBe(true)
 })

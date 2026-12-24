@@ -1,5 +1,6 @@
 // A request written back as its form's fields (#2980): out of
 // `session-request.ts`, which every page loads for its refusals.
+import { kindFields, type AskedKind } from '@filmes/finder/ask-words'
 import {
   SESSION_PARAMS,
   listFieldsOf,
@@ -86,14 +87,18 @@ function textFields(
   }
 }
 
-/** The request `asked` as the fields a device sends (`deviceRequestFields`). */
+/** The request `asked` as the fields a device sends (`deviceRequestFields`),
+ * with the kind an open Sessão keeps, for the screen to say it. */
 export function requestGuideOf(
-  asked: SessionRequestEditForm,
+  asked: SessionRequestEditForm & AskedKind,
 ): Record<string, string[]> {
   const fields: Record<string, string[]> = {}
   const put = (name: string, value: string | number) =>
     (fields[name] ??= []).push(String(value))
-  for (const [name, value] of Object.entries(textFields(asked)))
+  for (const [name, value] of [
+    ...Object.entries(textFields(asked)),
+    ...Object.entries(kindFields(asked)),
+  ])
     if (value !== undefined && value !== false && value !== '') put(name, value)
   for (const mood of asked.moods) put('climas', mood)
   for (const film of asked.similar ?? []) put('parecido', film)

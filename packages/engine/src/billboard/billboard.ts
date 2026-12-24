@@ -1436,6 +1436,9 @@ export const billboardModel = (
           ...(storedKind(front.get('context')) === 'show' && {
             kind: 'show' as const,
           }),
+          ...(mappings(get(front.get('context'), 'constraints')).some(
+            (item) => get(item, 'name') === 'anime',
+          ) && { anime: true as const }),
           ...(typeof front.get('household') === 'string' && {
             household: front.get('household') as string,
           }),
