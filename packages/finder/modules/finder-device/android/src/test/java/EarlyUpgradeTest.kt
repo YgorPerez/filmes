@@ -1,0 +1,398 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.content.Intent
+import android.net.NetworkCapabilities
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import androidx.core.view.allViews
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+import org.robolectric.shadow.api.Shadow.directlyOn
+import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.shadows.ShadowToast
+import java.time.Duration
+
+/** A play that began in a lower quality moves to a higher one by itself, once, soon after it starts (#3251). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, shadows = [PausedTitle::class, EarlyUpgradeTest.Waiting::class])
+class EarlyUpgradeTest {
+    @get:Rule val screens = Screens()
+
+    /** Hands over the activity's listener, and waits for bytes that do not come when told to. */
+    @Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
+    class Waiting {
+        companion object {
+            lateinit var listener: Player.Listener
+            var stuck = false
+        }
+        @RealObject lateinit var real: ExoPlayer
+        @Implementation fun addListener(value: Player.Listener) { listener = value }
+        @Implementation fun getPlaybackState(): Int = if (stuck) Player.STATE_BUFFERING else directlyOn(real, IMPL, "getPlaybackState")
+        @Implementation fun getPlayWhenReady(): Boolean = stuck || directlyOn(real, IMPL, "getPlayWhenReady")
+    }
+
+    class Viewing : ViewingActivity() {
+        override val requests by lazy { offline(store) }
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+            FoundSubtitles(emptyList())
+        override val torrentEngine by lazy { if (torrents) TorrentEngine(engine, OkHttpClient()) else null }
+        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        val asked = mutableListOf<JSONObject>()
+        lateinit var answer: (JSONObject?) -> Unit
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            asked += JSONObject(body.toString())
+            answer = done
+        }
+        /** What is got ready beside the video, by file, and its answer. */
+        val beside = linkedMapOf<String, (JSONObject) -> Unit>()
+        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+            beside[body.getString("expectedFile")] = done
+        }
+    }
+
+    private companion object {
+        const val IMPL = "androidx.media3.exoplayer.ExoPlayerImpl"
+        val key: javax.crypto.SecretKey = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val engine = FakeEngine()
+        /** Whether the device has the engine, which then relays a link too. */
+        var torrents = false
+    }
+
+    private data class File(val n: Int, val height: Int, val audio: String = "de", val torrent: Boolean = false) {
+        val id = "$n".repeat(64)
+        val url = "https://fixture.test/$n"
+        fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height).put("audio", JSONArray().put(audio))
+            .also { if (torrent) it.put("torrent", hash()) }
+        fun hash() = JSONObject().put("infoHash", "$n".repeat(40)).put("fileIdx", 2).put("trackers", JSONArray())
+    }
+
+    private var files = emptyList<File>()
+    private fun answer(file: File) = JSONObject().put("next", file.n).put("fileId", file.id).put("audio", JSONArray().put(file.audio))
+        .put("sources", JSONArray(files.map { it.n })).put("sourceDetails", JSONArray(files.map { it.detail() }))
+        .also { if (file.torrent) it.put("torrent", file.hash()) else it.put("url", file.url) }
+
+    private val connectivity get() = RuntimeEnvironment.getApplication().getSystemService(android.net.ConnectivityManager::class.java)
+    private fun connected(transport: Int) = shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork,
+        ShadowNetworkCapabilities.newInstance().also { shadowOf(it).addTransportType(transport) })
+
+    @Before fun onWifi() {
+        torrents = false
+        synchronized(engine.requests) { engine.requests.clear() }
+        connected(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+    @After fun reset() {
+        Waiting.stuck = false
+        engine.length = null
+        engine.silent = ""
+    }
+
+    /** The first of [listed] plays, as the resolver answers it. */
+    private fun playing(vararg listed: File, tv: Boolean = true, cap: Int = 2160): Viewing {
+        files = listed.toList()
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
+        val viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000101","household":"home",
+            "attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "maxResolution":$cap,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}}""")).get()
+        viewing.answer(answer(listed[0]))
+        idle()
+        plays()
+        return viewing
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun plays() {
+        Waiting.listener.onRenderedFirstFrame()
+        Waiting.listener.onPlaybackStateChanged(Player.STATE_READY)
+        idle()
+    }
+    private fun fails() {
+        Waiting.listener.onPlayerError(PlaybackException("unplayable", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+        idle()
+    }
+    private fun Viewing.screen() = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+    private fun Viewing.player() = screen().allViews.filterIsInstance<PlayerView>().single().player!!
+    /** [seconds] of video go by. */
+    private fun Viewing.watch(seconds: Int) = repeat(seconds) {
+        player().seekTo(player().currentPosition + 1000)
+        // A seek still on its way counts as a stall.
+        player().settle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+    }
+    private fun Viewing.gotReady(file: File) {
+        beside.getValue(file.id)(answer(file))
+        idle()
+    }
+    private fun Viewing.tap(what: (View) -> Boolean) {
+        screen().allViews.first { it.isShown && what(it) }.performClick()
+        idle()
+    }
+    private fun Viewing.quality(label: String) {
+        tap { it.contentDescription == "Opções" }
+        tap { it.tag == "menu:Qualidade" }
+        tap { it is Button && it.text.toString().removePrefix("✓  ") == label }
+    }
+
+    private val hd = File(1, 720)
+    private val fullHd = File(1, 1080)
+    private val fourK = File(2, 2160)
+
+    @Test fun aTvThatBeganInFullHdMovesTo4KWhereItIs() {
+        val viewing = playing(fullHd, fourK, File(3, 2160))
+        viewing.watch(7)
+        val title = openedPlayback
+        viewing.gotReady(fourK)
+        assertEquals(fourK.url, viewing.player().url)
+        assertEquals(7_000, viewing.player().currentPosition)
+        // The title's own state goes on: the tracks she chose are in it.
+        assertSame(title, openedPlayback)
+        plays()
+        assertEquals("Tocando: Fonte 2 · 4K", ShadowToast.getTextOfLatestToast())
+        assertEquals(1, viewing.asked.size)
+    }
+
+    @Test fun itMovesOnlyOnce() {
+        val viewing = playing(hd, File(2, 1080), File(3, 2160))
+        viewing.watch(1)
+        viewing.gotReady(files[1])
+        plays()
+        val before = viewing.beside.size
+        viewing.watch(5)
+        assertEquals(files[1].url, viewing.player().url)
+        assertEquals(before, viewing.beside.size)
+    }
+
+    @Test fun aPhoneInFullHdStays() {
+        val viewing = playing(fullHd, fourK, tv = false)
+        viewing.watch(5)
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    @Test fun aPhoneThatBeganLowerMovesToFullHd() {
+        val viewing = playing(hd, fourK, File(3, 1080), tv = false)
+        viewing.watch(1)
+        assertEquals(setOf(files[2].id), viewing.beside.keys)
+        viewing.gotReady(files[2])
+        viewing.watch(1)
+        assertEquals(files[2].url, viewing.player().url)
+    }
+
+    @Test fun onMobileDataNothingIsLookedFor() {
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(5)
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    /** The network is read when it moves: she left the Wi-Fi with the better one on its way. */
+    @Test fun leavingTheWifiBeforeItIsReadyKeepsTheVideo() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(1)
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        viewing.gotReady(fourK)
+        viewing.watch(2)
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    @Test fun afterThirtySecondsOfVideoItStays() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(30)
+        viewing.gotReady(fourK)
+        viewing.watch(2)
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    /** What counts is the video she watched: she jumps ahead, and it is still the start of the play. */
+    @Test fun aSeekIsNotVideoWatched() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(2)
+        viewing.player().seekTo(50_000)
+        viewing.watch(1)
+        viewing.gotReady(fourK)
+        viewing.watch(1)
+        assertEquals(fourK.url, viewing.player().url)
+    }
+
+    @Test fun theProfilesLimitHolds() {
+        val viewing = playing(fullHd, fourK, cap = 1080)
+        viewing.watch(5)
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    @Test fun aFileInAnotherLanguageIsNotBetter() {
+        val viewing = playing(fullHd, File(2, 2160, "en"))
+        viewing.watch(5)
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    @Test fun aSourceShePickedStays() {
+        val viewing = playing(hd, fullHd.copy(n = 2), File(3, 2160))
+        viewing.tap { it.contentDescription == "Opções" }
+        viewing.tap { it.tag == "menu:Fonte" }
+        viewing.tap { it is Button && it.text.startsWith("Fonte 2") }
+        viewing.answer(answer(files[1]))
+        idle()
+        plays()
+        viewing.beside.clear()
+        viewing.watch(5)
+        assertEquals(files[1].url, viewing.player().url)
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    /** The one already marked counts too (#3240): the phone in 1080p goes to the 4K she asks for. */
+    @Test fun tappingTheMarkedQualityIsAChoice() {
+        val viewing = playing(fullHd, fourK, tv = false)
+        viewing.quality("Até 4K")
+        assertEquals(2, viewing.asked.size)
+        assertTrue(viewing.asked.last().getBoolean("pickedQuality"))
+        viewing.answer(answer(fourK))
+        idle()
+        plays()
+        // Asked and answered: once more changes nothing.
+        viewing.quality("Até 4K")
+        assertEquals(2, viewing.asked.size)
+    }
+
+    @Test fun aMarkedQualityThatTheFileAlreadyHasKeepsTheVideoAndStopsTheMove() {
+        val viewing = playing(hd, fullHd.copy(n = 2), cap = 1080)
+        viewing.watch(1)
+        viewing.quality("Até 1080p")
+        assertEquals(1, viewing.asked.size)
+        viewing.gotReady(files[1])
+        viewing.watch(2)
+        assertEquals(hd.url, viewing.player().url)
+    }
+
+    @Test fun oneThatDoesNotOpenGivesTheVideoBack() {
+        val viewing = playing(fullHd, fourK, File(3, 2160))
+        viewing.watch(4)
+        viewing.gotReady(fourK)
+        assertEquals(fourK.url, viewing.player().url)
+        ShadowToast.reset()
+        fails()
+        plays()
+        assertEquals(fullHd.url, viewing.player().url)
+        assertEquals(4_000, viewing.player().currentPosition)
+        // She asked for nothing: nothing is said, and it is not tried again.
+        assertNull(ShadowToast.getTextOfLatestToast())
+        val before = viewing.beside.size
+        viewing.watch(5)
+        assertEquals(before, viewing.beside.size)
+        assertEquals(1, viewing.asked.size)
+    }
+
+    @Test fun oneThatNeverStartsGivesTheVideoBack() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(4)
+        viewing.gotReady(fourK)
+        assertEquals(fourK.url, viewing.player().url)
+        Waiting.stuck = true
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
+        Waiting.stuck = false
+        plays()
+        assertEquals(fullHd.url, viewing.player().url)
+        assertEquals(4_000, viewing.player().currentPosition)
+        assertEquals(1, viewing.asked.size)
+    }
+
+    /** #3243: the 1080p won the race while the 4K was still on its way. */
+    @Test fun theOneStillPreparingBesideTheWinnerTakesOver() {
+        val viewing = playing(File(1, 1080), File(2, 2160), File(3, 1080))
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        fails()
+        viewing.gotReady(files[2])
+        plays()
+        connected(NetworkCapabilities.TRANSPORT_WIFI)
+        assertEquals(files[2].url, viewing.player().url)
+        viewing.gotReady(files[1])
+        viewing.watch(1)
+        assertEquals(files[1].url, viewing.player().url)
+        plays()
+        // The 1080p waits beside it: a 4K that stops gives the video back with no new search.
+        fails()
+        plays()
+        assertEquals(files[2].url, viewing.player().url)
+        assertEquals(1, viewing.asked.size)
+    }
+
+    /** A torrent is asked for the bytes at the place of the video before it takes over. */
+    @Test fun aTorrentTakesOverOnlyWithThePlaceOfTheVideo() {
+        torrents = true
+        engine.length = 60_000_000
+        val viewing = playing(fullHd, fourK.copy(torrent = true))
+        viewing.watch(3)
+        idle()
+        viewing.gotReady(files[1])
+        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
+        // A minute of video in 60 MB: 3 s in is at 3 MB.
+        val last = synchronized(engine.requests) { engine.requests.last { it.path!!.endsWith("/2") } }
+        assertTrue(last.getHeader("Range")!!.startsWith("bytes=3000000-"))
+        plays()
+        assertFalse(engine.paths().any { it.endsWith("2".repeat(40) + "/remove") })
+    }
+
+    @Test fun aTorrentWithoutThePlaceOfTheVideoLeavesItPlaying() {
+        torrents = true
+        val viewing = playing(fullHd, fourK.copy(torrent = true))
+        val relayed = viewing.player().url
+        viewing.watch(1)
+        idle()
+        engine.silent = "2"
+        viewing.gotReady(files[1])
+        viewing.watch(3)
+        assertEquals(relayed, viewing.player().url)
+        assertTrue(engine.paths().any { it.endsWith("2".repeat(40) + "/remove") })
+    }
+
+    /** It got ready before the video began: its place is read only when it would take over. */
+    @Test fun aTorrentReadyBesideTheWinnerAlsoNeedsThePlace() {
+        torrents = true
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val viewing = playing(File(1, 1080), fourK.copy(torrent = true), File(3, 1080))
+        // The relay of a link fails, then the link itself.
+        fails()
+        fails()
+        idle()
+        viewing.gotReady(files[2])
+        plays()
+        val playing = viewing.player().url
+        viewing.gotReady(files[1])
+        engine.silent = "2"
+        connected(NetworkCapabilities.TRANSPORT_WIFI)
+        viewing.watch(3)
+        assertEquals(playing, viewing.player().url)
+        engine.silent = ""
+        viewing.watch(3)
+        assertEquals(playing, viewing.player().url)
+    }
+
+    @Test fun aCodecTheDeviceDoesNotDecodeIsNotBetter() {
+        val listed = JSONObject().put("sources", JSONArray("[1,2,3]")).put("sourceDetails", JSONArray(listOf(
+            fullHd.detail(), fourK.detail().put("codec", "AV1"), File(3, 2160).detail().put("codec", "HEVC"))))
+        fun better(video: String?) = betterSources(listed, 1, 1080, 2160, "de", emptySet(), video?.let(::JSONArray)).map { it.getInt("next") }
+        assertEquals(listOf(3), better("""["H.264","HEVC"]"""))
+        assertEquals(listOf(2, 3), better(null))
+    }
+}

@@ -2035,6 +2035,48 @@ test('a device that checks torrents side by side learns each one it plays by its
   ).toBeUndefined()
 })
 
+test('a player that goes on file by file starts before the slowest addon and then gets the rest of the list; an older one gets it whole (#3239)', async () => {
+  forgetAddonAnswers()
+  onTestFinished(forgetAddonAnswers)
+  const { post } = personalPlayback(useFixture())
+  const listed = (hash: string, resolution: string) => ({
+    name: 'Torrentio ' + resolution,
+    title: 'Film.2021.Dublado.' + resolution + '.mkv\n👤 3',
+    infoHash: hash.repeat(40),
+  })
+  const late = Promise.withResolvers<Response>()
+  vi.stubGlobal('fetch', async (input: string) =>
+    new URL(input).host === 'torrentio.test'
+      ? Response.json({ streams: [listed('b', '1080p')] })
+      : late.promise,
+  )
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+    failedFiles: [],
+  }
+  const older = post('resolver', request)
+  const first = await post('resolver', { ...request, step: true })
+  const started = (await first.json()) as { remaining: number }
+  expect(started).toMatchObject({ next: 1, sources: [1], more: true })
+  // It goes on asking: the late addon may bring more files.
+  expect(started.remaining).toBeGreaterThan(0)
+  const rest = post('resolver', { ...request, step: true, list: true })
+  late.resolve(Response.json({ streams: [listed('c', '2160p')] }))
+  const whole = (await (await rest).json()) as { sources: number[] }
+  expect(whole.sources).toEqual([2, 1])
+  const answer = await (await older).json()
+  expect(answer).toMatchObject({
+    next: 1,
+    sources: [1, 2],
+    sourceDetails: [{ resolution: 2160 }, { resolution: 1080 }],
+  })
+  expect(answer).not.toHaveProperty('more')
+})
+
 test("a profile that asks for the original audio gets a file in the title's own language first (#2702)", async () => {
   const { post } = personalPlayback(useFixture())
   const original = {

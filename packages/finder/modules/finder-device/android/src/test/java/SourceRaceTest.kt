@@ -125,6 +125,39 @@ class SourceRaceTest {
         assertFalse(race.lost(Exception("stopped")))
     }
 
+    /** #3251: a better one ready beside the winner takes its place, and the winner waits in its turn. */
+    @Test fun theWinnerGivesItsPlaceToAnotherAndStaysReadyBesideIt() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("B")
+        assertEquals(listOf("A" to null, "C" to null), race.beside().map { it.first.name to it.second })
+        assertFalse(race.swap { it.name == "A" })
+        sources.ready("A")
+        assertEquals(listOf("A" to "url:A", "C" to null), race.beside().map { it.first.name to it.second })
+        assertTrue(race.swap { it.name == "A" })
+        assertEquals(listOf("B" to "url:B", "C" to null), race.beside().map { it.first.name to it.second })
+        // Nobody is told again, and nothing closed.
+        assertEquals("url:B", play.winner)
+        assertTrue(sources.aborted.isEmpty())
+        race.lost(Exception("stopped"))
+        assertEquals("url:B", play.winner)
+        assertEquals(listOf("A"), sources.aborted)
+    }
+
+    @Test fun oneThatDidNotPlayBesideTheWinnerIsDroppedForGood() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("B")
+        sources.ready("A")
+        race.drop { it.name == "A" }
+        assertEquals(listOf("A"), sources.aborted)
+        assertEquals(listOf("C"), race.beside().map { it.first.name })
+        race.lost(Exception("stopped"))
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        assertEquals(listOf("A", "B", "C"), sources.started)
+    }
+
     @Test fun aWinnerThatPlaysWellKeepsTheTwoBestBesideIt() {
         val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D"), de("E")))
         val (play, race) = race(sources, Clock(), keepsOthers = true)

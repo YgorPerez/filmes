@@ -814,6 +814,8 @@ export type Source = {
   /** The viewer picked this file. */
   manual?: boolean
   remaining?: number
+  /** Some addons had not answered yet: the list has more to come (#3239). */
+  more?: boolean
   /** Played in place of a source that would not open. */
   replaced?: boolean
   /** Sources the server skipped before this one: their files did not open
@@ -2076,6 +2078,30 @@ function useSource(
     setSource((now) => now && { ...now, ...listing })
     return { ...shown, ...listing }
   }
+  /** The rest of an unfinished list, once every addon answered (#3239):
+   * `shown` plays on, and without it the list stays as it was. */
+  async function restOfList(
+    shown: Source,
+    quality: number,
+    version: number,
+    recovery: Omit<RecoveryOptions, 'trace'>,
+  ) {
+    if (!shown.more) return
+    const device = readMaxQuality(browserStorage())
+    const cap = Math.min(device, quality || device)
+    const asking = {
+      ...recovery,
+      manual: undefined,
+      failedFiles: [...recovery.failedFiles],
+      skipped: () => undefined,
+      trace: trace.begin('selection'),
+    }
+    const whole = await engine
+      .confirm(cap, shown.fileId, asking, true)
+      .catch(() => undefined)
+    if (whole && version === revision.current)
+      relist(shown, shown.sourceDetails ?? [], whole, shown.fileId)
+  }
   const [offer, setOffer] = useState<{
     language: string
     offer: LanguageOffer<string>
@@ -2279,7 +2305,7 @@ function useSource(
       : automaticLanguage(props, listed.current)
     const seen = new Set([first.fileId])
     const candidates = [...(first.sourceDetails ?? [])]
-      .sort((a, b) => a.next - b.next)
+      .sort(inTryingOrder)
       .filter((d) => {
         if (!d.fileId || seen.has(d.fileId)) return false
         seen.add(d.fileId)
@@ -2384,7 +2410,9 @@ function useSource(
       tried.current += 1 + (first.skipped ?? 0)
     }
     controller.current?.abort()
-    revision.current++
+    const work = new AbortController()
+    controller.current = work
+    const version = ++revision.current
     replaying.current = false
     began.current = since
     setReplacement(undefined)
@@ -2406,6 +2434,12 @@ function useSource(
       maxResolution,
     )
     first.converted?.leave()
+    // The wait for the late files of `first` ended with it.
+    void restOfList(found, maxResolution, version, {
+      ...besideRecovery(work.signal),
+      failedFiles: [...failedFiles.current],
+      expectedFile: found.fileId,
+    })
   }
   /** Playing from the kept link (#2889), and no frame showed yet. */
   const replaying = useRef(false)
@@ -2488,9 +2522,12 @@ function useSource(
         },
       )
       if (!current()) return
-      if (answer.selfSufficient && moveTo(shown, answer, quality)) return
-      relist(shown, shown.sourceDetails ?? [], answer, fileId)
+      if (answer.selfSufficient && moveTo(shown, answer, quality))
+        return void restOfList(answer, quality, version, recovery)
+      const now = relist(shown, shown.sourceDetails ?? [], answer, fileId)
       setSource((now) => now && { ...now, ...around(answer, fileId) })
+      const listing = { ...(now ?? shown), more: answer.more }
+      void restOfList(listing, quality, version, recovery)
     }
     void untilAnswered(readPosition, current)
     void untilAnswered(confirm, current, serverAway).catch((error: unknown) => {
@@ -2857,9 +2894,7 @@ function useSource(
           speaks(d.audio, wanted),
       )
     async function search() {
-      let details = [...(source?.sourceDetails ?? [])].sort(
-        (a, b) => a.next - b.next,
-      )
+      let details = [...(source?.sourceDetails ?? [])].sort(inTryingOrder)
 
       const triedFiles = new Set<string>()
       attempted.add(from + 1)
@@ -3252,6 +3287,7 @@ function useSource(
     // Until the new source shows: the wait it ends is still on (#3237).
     setRecovering('')
     setPending(false)
+    void restOfList(chosen, quality, version, recovery)
   }
   /** After a failed read: "Tentar de novo" reads it again, "Começar do
    * início" plays from 0 and saves no position in this play. */
@@ -3511,6 +3547,12 @@ async function untilAnswered(
 const serverAway = (error: unknown) =>
   error instanceof PlaybackProblem &&
   ['network', 'server'].includes(recoveryKind(error.code))
+
+/** The order the files of a play are tried in: by number, but one known to
+ * play by itself goes first, though a late addon numbered it last (#3239). */
+const inTryingOrder = (a: SourceDetail, b: SourceDetail) =>
+  Number(b.selfSufficient ?? false) - Number(a.selfSufficient ?? false) ||
+  a.next - b.next
 
 /** What the server says around the file that already plays; an answer for
  * another file leaves out what is that file's. */
@@ -4301,11 +4343,13 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   }
   /** What the server says of the title while it plays from the kept link:
    * the play's own request. A file ranked ahead of `playing` that does not
-   * open leaves the question to the next one (#3317). */
+   * open leaves the question to the next one (#3317). With `list`, only its
+   * files, from every addon, and none is opened (#3239). */
   async function confirm(
     cap: number,
     playing: string | undefined,
     recovery: RecoveryOptions,
+    list = false,
   ) {
     const local = await engine.known()
     if (local) {
@@ -4316,6 +4360,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       ...options(cap),
       from: 0,
       check: true,
+      list: list || undefined,
       ...(motor.current ?? {
         browser: true,
         independent: true,

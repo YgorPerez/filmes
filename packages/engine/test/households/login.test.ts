@@ -275,8 +275,14 @@ test('profile PIN requires a personal account with access and binds an unlock to
   await refuses(f.run(set(pin), {}, outsider))
   await f.ok(set(pin), {}, AS_BRUNO)
   const { profiles } = await f.ok(tvProfiles(deviceToken))
-  expect(profiles[1]).toMatchObject({ locked: true })
-  expect(JSON.stringify(profiles)).not.toContain(pin)
+  // The recovery key is made of random ids, which can hold any four digits
+  // by chance (#3298): it is checked by its shape, and the rest by the PIN.
+  expect(profiles[1]).toMatchObject({
+    locked: true,
+    recovery: expect.stringMatching(/^local\.[a-f0-9]{16}\.[\w-]{43}$/),
+  })
+  const shown = profiles.map((profile) => ({ ...profile, recovery: null }))
+  expect(JSON.stringify(shown)).not.toContain(pin)
   await refuses(f.run(tvShelves(deviceToken, 'iara')))
   await f.ok(tvShelves(deviceToken, 'teo'))
   await refuses(f.run(unlockProfile(deviceToken, 'iara', '1234')))

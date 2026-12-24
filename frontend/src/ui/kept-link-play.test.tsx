@@ -278,6 +278,26 @@ it('before its first frame, a resume moves to the file that plays by itself, at 
   })
 })
 
+it('a resume that moved gets the files of the addons still searching too', async () => {
+  await watchedUntil(620)
+  const again = await resumed()
+  await again.respond({ ...alone, more: true })
+  expect(asked.map(({ list }) => list)).toEqual([undefined, true])
+  await again.respond({
+    sources: [1, 2, 3],
+    sourceDetails: [
+      { next: 1, fileId: ALONE, audio: ['pt-BR'] },
+      { next: 2, fileId: FILE, audio: ['pt-BR'] },
+      { next: 3, fileId: 'd'.repeat(64), audio: ['pt-BR'] },
+    ],
+  })
+  expect(again.player().source).toMatchObject({
+    url: 'https://link.example/alone',
+    next: 1,
+    sources: [1, 2, 3],
+  })
+})
+
 it('after the first frame nothing switches, and the next resume starts from the better file', async () => {
   await watchedUntil(620)
   const again = await resumed()

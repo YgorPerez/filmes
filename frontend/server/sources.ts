@@ -1,5 +1,6 @@
 // The torrents of a film or an episode, from every addon at once, merged by
 // infoHash and ranked for the device and the profile that asked.
+import { setImmediate as turn } from 'node:timers/promises'
 import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
@@ -49,10 +50,13 @@ async function ask(
   if (!refresh && cached && cached.expires > now) return cached.streams
   // Only the public listing is shared. Ranking, authorization and the
   // provider URL still belong to each playback request.
-  // An answer already here costs nothing, and says nothing of the addon.
-  return timed(
-    'addon-' + addon.name,
-    () => pending.get(ref) ?? listStreams(addon, media, signal, ref, now),
+  // An answer already here costs nothing, and says nothing of the addon; nor
+  // does the rest of a search another request began, which times it (#3239).
+  return (
+    pending.get(ref) ??
+    timed('addon-' + addon.name, () =>
+      listStreams(addon, media, signal, ref, now),
+    )
   )
 }
 
@@ -104,21 +108,16 @@ function merged(known: Stream, stream: Stream): Stream {
   } as Stream
 }
 
-/** Every addon's streams, one per infoHash: the first addon to list a torrent
- * keeps it, and the others add their seeds, audio languages, names and what
- * it lacked to it. Each keeps its trackers beside the public ones, which find
- * it peers sooner (#2814). Only every addon failing fails the list. */
-export async function discover(
-  media: Media,
-  signal: AbortSignal,
-  from: readonly Addon[] = listed,
-  refresh = false,
-) {
-  const replies = await Promise.allSettled(
-    from.map((addon) => ask(addon, media, signal, refresh)),
-  )
+type Replies = (PromiseSettledResult<Stream[]> | undefined)[]
+
+/** The streams of the addons that answered, one per infoHash: the first
+ * addon to list a torrent keeps it, and the others add their seeds, audio
+ * languages, names and what it lacked to it. Each keeps its trackers beside
+ * the public ones, which find it peers sooner (#2814). */
+function listing(replies: Replies) {
   const found = new Map<string, Stream>()
   for (const reply of replies) {
+    if (!reply) continue
     if (reply.status === 'rejected') {
       if (reply.reason instanceof AddonFailure) continue
       throw reply.reason
@@ -128,12 +127,59 @@ export async function discover(
       found.set(stream.hash, known ? merged(known, stream) : { ...stream })
     }
   }
-  if (!replies.some((r) => r.status === 'fulfilled'))
-    throw new AddonFailure('addon_unavailable')
-  const streams = [...found.values()].map(withPublicTrackers)
-  rememberListing(media.film, streams)
-  return streams
+  return [...found.values()].map(withPublicTrackers)
 }
+
+/** The addons' streams once they are `enough`, else once every addon
+ * answered (#3239), with how many are still `waiting`. Those go on by
+ * themselves, and a later request finds their answers. Only every addon
+ * failing fails the list. */
+export async function discoverUntil(
+  media: Media,
+  signal: AbortSignal,
+  from: readonly Addon[] = listed,
+  refresh = false,
+  enough?: (streams: Stream[]) => boolean,
+) {
+  const replies: Replies = from.map(() => undefined)
+  const waiting = () => replies.filter((r) => r === undefined).length
+  const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
+  let over = false
+  const every = Promise.all(
+    from.map(async (addon, i) => {
+      const work = ask(addon, media, signal, refresh)
+      const [reply] = await Promise.allSettled([work])
+      replies[i] = reply
+      if (!enough || reply.status === 'rejected') return
+      // Answers already here come in together.
+      await turn()
+      if (over || !waiting()) return
+      const streams = listing(replies)
+      if (!enough(streams)) return
+      over = true
+      early.resolve({ streams, waiting: waiting() })
+    }),
+  ).then(() => {
+    const streams = listing(replies)
+    if (!replies.some((r) => r?.status === 'fulfilled'))
+      throw new AddonFailure('addon_unavailable')
+    return { streams, waiting: 0 }
+  })
+  const found = await Promise.race([early.promise, every])
+  over = true
+  rememberListing(media.film, found.streams)
+  return found
+}
+
+/** Every addon's streams. */
+export const discover = async (...asked: DiscoverAll) =>
+  (await discoverUntil(...asked)).streams
+type DiscoverAll = [
+  media: Media,
+  signal: AbortSignal,
+  from?: readonly Addon[],
+  refresh?: boolean,
+]
 
 export type Ranking = {
   /** The profile's audio language (`pt-BR`, `en`...), or the title's original
@@ -515,6 +561,27 @@ function standingOf({ history }: Ranking) {
 function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
   if (!ranking.debrid) return ['torrent']
   return ranking.independent?.(s) ? ['debrid', 'torrent'] : ['debrid']
+}
+
+/** Whether the device plays the stream, by any of its routes. A browser on a
+ * Casa without Real-Debrid plays only what its own peers reach (#2573). */
+const playsHere = (s: Stream, ranking: Ranking) =>
+  ranking.browser && !ranking.debrid
+    ? ranking.independent?.(s) === true && browserOpens(s, ranking.capabilities)
+    : routesOf(s, ranking).some((r) => delivery(s, ranking, r) !== undefined)
+
+/** Whether the stream is reason enough not to wait for the other addons
+ * (#3239): it plays on the device, in the wanted language, at 1080p or more,
+ * or at the quality she picked above it for this play (#3240), or at what she
+ * limits the play to when that is less. */
+export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
+  const { requestedAudio, language, pickedQuality, cap = 2160 } = ranking
+  const least = pickedQuality ? cap : Math.min(1080, cap)
+  return (
+    (s.resolution ?? 0) >= Math.min(least, limit) &&
+    wanted(s, requestedAudio ?? language, ranking) &&
+    (s.selfSufficient === true || playsHere(s, ranking))
+  )
 }
 
 const NEUTRAL = [0, 0] as const
