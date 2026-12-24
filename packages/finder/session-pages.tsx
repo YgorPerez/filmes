@@ -64,7 +64,7 @@ export function sessionPage(
   app: App,
   screen: Extract<Screen, { kind: 'session' }>,
 ) {
-  const { back, cardWidth, setScreen } = app
+  const { back, cardWidth, report, setScreen, setStage } = app
   return (
     <SessionScreen
       practiced={hasPracticed()}
@@ -78,6 +78,8 @@ export function sessionPage(
       }
       posterWidth={cardWidth}
       originCard={screen.originCard}
+      stage={setStage}
+      report={() => report()}
       open={(card) =>
         setScreen({
           ...screen.back,

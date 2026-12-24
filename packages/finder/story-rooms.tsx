@@ -27,6 +27,13 @@ export const framedInBars = (Story: () => ReactNode) => (
   </StoryFrame>
 )
 
+/** The same bars over a page that reaches under them (#3313). */
+export const framedOnStage = (Story: () => ReactNode) => (
+  <StoryFrame insets={{ top: 40, right: 0, bottom: 24, left: 0 }} stage>
+    <Story />
+  </StoryFrame>
+)
+
 /** The same frame on the narrowest phone, 320 wide, with the system's font at its largest (#3180). */
 export const framedNarrowLargeText = (Story: () => ReactNode) => (
   <FontScale value={2}>

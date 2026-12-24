@@ -843,7 +843,7 @@ function deckNavigation(
     <button
       type="button"
       aria-label={stage === 'rewatch' ? 'Voltar' : 'Voltar à votação'}
-      className="-ml-2 grid size-control shrink-0 place-items-center"
+      className="-ml-3.5 grid size-control shrink-0 place-items-center"
       onClick={cancel}
     >
       {BACK_ARROW}
@@ -905,7 +905,7 @@ function DeckExit({
   close?: () => void
 }) {
   const look =
-    '-ml-2 grid size-control shrink-0 cursor-pointer place-items-center rounded-full text-fg'
+    '-ml-3.5 grid size-control shrink-0 cursor-pointer place-items-center rounded-full text-fg'
   return voted ? (
     <button
       type="button"
@@ -950,7 +950,7 @@ function HelpButton({
       aria-expanded={expanded}
       aria-description={expanded === undefined ? 'Treinar' : undefined}
       aria-label={VOTES.help}
-      className="grid size-control cursor-pointer place-items-center rounded-full text-control-m text-fg"
+      className="-mr-2 grid size-control cursor-pointer place-items-center rounded-full text-control-m text-fg"
     >
       <span
         aria-hidden="true"

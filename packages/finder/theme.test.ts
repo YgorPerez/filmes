@@ -195,6 +195,7 @@ await test('cn keeps a size and a colour of the site scale together', () => {
 
 const SCREENS = [
   'about-parts.tsx',
+  'app-icon.tsx',
   'ask-screen.tsx',
   'request-sheet.tsx',
   'about-screen.tsx',
@@ -239,6 +240,8 @@ const SCREENS = [
   'posters.tsx',
 ]
 const MORE_SCREENS = [
+  'vote-practice.tsx',
+  'vote-stage.tsx',
   'feed-block.tsx',
   'friends-screens.tsx',
   'last-session.tsx',
@@ -301,6 +304,8 @@ await test('a fixed layout of the personal screens is a class, not a style', () 
     'title-sections.tsx',
     'social-screens.tsx',
     'session-screen.tsx',
+    'vote-practice.tsx',
+    'vote-stage.tsx',
   ]
   const found = files.flatMap((file) =>
     [...read(file).matchAll(fixed)]

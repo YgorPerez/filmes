@@ -1,0 +1,374 @@
+import { useState } from 'react'
+import { SessionScreen } from './session-screen'
+import type { SessionAccess } from './session-access'
+import type { SessionCard, SessionView, SharedTurn } from './session-view'
+import { FILMS } from './story-films'
+import { FontScale } from './story-react-native'
+import { framed, framedOnStage, phone, tv } from './story-rooms'
+import { ScreenFrame } from './story-screen'
+import { MEMBERS, storySessions } from './story-sessions'
+
+// The shared vote on the phone and the TV (#3313): each Presente's turn over
+// the same titles, the card between the header and the four answers. On the
+// phone it takes the whole screen, with no tab bar; on the TV it stands beside
+// the rail. The variants are the steps of one turn: who starts, the training,
+// the pass from hand to hand, a Já vi's two questions and what all said yes to.
+
+export default {
+  title: 'Screens/Votacao',
+  decorators: [framed],
+  parameters: { layout: 'fullscreen' },
+}
+
+const press = () => undefined
+
+const [farol, milagres] = FILMS
+
+const DECK: SessionCard[] = [
+  {
+    id: farol!.id,
+    title: farol!.title,
+    year: 2012,
+    runtimeMinutes: 104,
+    imdbRating: 7.6,
+    poster: farol!.poster ?? undefined,
+  },
+  {
+    id: 'tt9000602',
+    title: 'Aquele Querido Mês de Agosto em que Ninguém Voltou para Casa',
+    year: 1998,
+    runtimeMinutes: 147,
+    imdbRating: 7.1,
+    poster: milagres!.poster ?? undefined,
+  },
+  { id: 'tt9000301', title: 'Cais', year: 2008, runtimeMinutes: 88 },
+  {
+    id: 'tt9000605',
+    title: 'Otorrinolaringologistas em Guaratinguetá',
+    year: 1974,
+  },
+].map((film, index) => ({ ...film, number: index + 1 }))
+
+const TURN: SharedTurn = {
+  person: 'ana',
+  films: DECK.map((film) => film.id),
+  at: 0,
+  accepted: 0,
+  goal: 3,
+  handoff: false,
+  canPass: false,
+}
+
+const STARTING: SessionView = {
+  id: 's-1222',
+  date: '2026-12-22T21:00:00Z',
+  open: true,
+  members: MEMBERS,
+  request: 'Iara, Teo e Ana · até 1h50 · leve',
+  cards: DECK,
+  canVote: true,
+  canShareVoting: true,
+  sharedPlan: { size: 11, goal: 3 },
+  revision: 'r1',
+}
+
+const turnAt = (turn: Partial<SharedTurn>): SessionView => ({
+  ...STARTING,
+  canShareVoting: undefined,
+  shared: { ...TURN, ...turn },
+})
+
+const FIRST = turnAt({})
+const MIDDLE = turnAt({ at: 1, accepted: 1, canPass: true })
+/** What the others said shows on the second turn. */
+const NAMED: SessionView = {
+  ...MIDDLE,
+  sharedCard: {
+    ...DECK[1]!,
+    namedVotes: { want: ['Iara'], willing: ['Teo'] },
+  },
+}
+const NO_POSTER = turnAt({ at: 2, accepted: 1, canPass: true })
+const HANDOFF = turnAt({ handoff: true })
+const NONE_LEFT = turnAt({ at: 4, retry: ['iara', 'teo'] })
+const MATCHES: SessionView = {
+  ...STARTING,
+  canShareVoting: undefined,
+  canConfirm: true,
+  matches: [
+    { ...DECK[0]!, namedVotes: { want: ['Iara', 'Ana'], willing: ['Teo'] } },
+    { ...DECK[1]!, namedVotes: { want: [], willing: ['Iara', 'Teo', 'Ana'] } },
+    { ...DECK[2]!, namedVotes: { want: ['Teo'], willing: ['Iara', 'Ana'] } },
+  ],
+}
+
+/** What the screen sent, in order. */
+const sent: string[] = []
+/** Each time Relatar problema opened. */
+const reports: true[] = []
+
+function Votacao({
+  television = false,
+  view,
+  practiced = true,
+  refuses = false,
+}: {
+  television?: boolean
+  view: SessionView
+  practiced?: boolean
+  /** The vote never reaches the server. */
+  refuses?: boolean
+}) {
+  const [stage, setStage] = useState<string>()
+  const [access] = useState((): SessionAccess => {
+    const kept = storySessions({ view })
+    const now = { view }
+    return {
+      ...kept,
+      read: async (_id, revision) =>
+        revision === now.view.revision ? null : now.view,
+      sharedVote: async (_session, person, _film, value, action) => {
+        sent.push([person, action, value].join(' '))
+        if (refuses) throw new Error('No connection')
+        const { shared } = now.view
+        if (action !== 'answer' || !shared) return
+        now.view = {
+          ...now.view,
+          shared: { ...shared, at: shared.at + 1, canPass: true },
+          revision: 'r' + sent.length + 1,
+        }
+      },
+    }
+  })
+  return (
+    <ScreenFrame television={television} tab="sessions" stage={!!stage}>
+      <SessionScreen
+        practiced={practiced}
+        finishPractice={press}
+        id={view.id}
+        tv={television}
+        access={access}
+        back={press}
+        backLabel="Sessões"
+        posterWidth={television ? 180 : 150}
+        open={press}
+        today="2026-12-22"
+        stage={setStage}
+        report={() => reports.push(true)}
+      />
+    </ScreenFrame>
+  )
+}
+
+type Play = { userEvent: { click: (element: Element) => Promise<void> } }
+
+const buttons = () => [
+  ...document.querySelectorAll<HTMLElement>('[role=button], button'),
+]
+
+/** A button by its name, once it is on the page; `Topo: …` by its start. */
+async function button(name: string) {
+  for (let i = 0; i < 100; i++) {
+    const found = buttons().find((node) => {
+      const said = node.getAttribute('aria-label') ?? node.textContent
+      return said === name || said.startsWith(name + ': ')
+    })
+    if (found) return found
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('No button ' + name)
+}
+
+async function says(text: string) {
+  for (let i = 0; i < 100; i++) {
+    if (document.body.textContent.includes(text)) return
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('The page does not say: ' + text)
+}
+
+function check(holds: boolean, what: string) {
+  if (!holds) throw new Error(what)
+}
+
+/** Every one of `names` stands whole on the screen, with nothing to scroll. */
+async function onScreen(...names: string[]) {
+  for (const name of names) {
+    const { top, left, right, bottom } = (
+      await button(name)
+    ).getBoundingClientRect()
+    check(
+      top >= -1 &&
+        left >= -4 &&
+        right <= window.innerWidth + 4 &&
+        bottom <= window.innerHeight + 4,
+      `${name} is off the screen: ${Math.round(top)} to ${Math.round(bottom)} of ${window.innerHeight}`,
+    )
+  }
+}
+
+const ANSWERS = ['Não', 'Já vi', 'Quero', 'Topo']
+
+const answers = async () => onScreen(...ANSWERS)
+
+export const Phone = {
+  ...phone,
+  render: () => <Votacao view={FIRST} />,
+  play: answers,
+}
+
+/** The second title, a long one, under the system's bars. */
+export const PhoneMiddle = {
+  ...phone,
+  decorators: [framedOnStage],
+  render: () => <Votacao view={MIDDLE} />,
+  play: () => onScreen(...ANSWERS, 'Desfazer', 'Passar a vez'),
+}
+
+export const PhoneNamed = {
+  ...phone,
+  render: () => <Votacao view={NAMED} />,
+  play: answers,
+}
+
+export const PhoneNoPoster = {
+  ...phone,
+  render: () => <Votacao view={NO_POSTER} />,
+  play: answers,
+}
+
+const larger = (fontScale: number) => ({
+  ...phone,
+  render: () => (
+    <FontScale value={fontScale}>
+      <Votacao view={MIDDLE} />
+    </FontScale>
+  ),
+  play: answers,
+})
+
+export const PhoneLargeText = larger(1.3)
+export const PhoneLargestText = larger(2)
+
+/** Topo sends her Voto and brings the next title. */
+export const PhoneAnswered = {
+  ...phone,
+  render: () => <Votacao view={FIRST} />,
+  play: async ({ userEvent }: Play) => {
+    sent.length = 0
+    await userEvent.click(await button('Topo'))
+    await says('Título 2 de 4')
+    check(sent.join() === 'ana answer willing', 'Sent ' + sent.join())
+  },
+}
+
+/** A Voto that did not get there: the card stays, with the way to go on. */
+export const PhoneFailed = {
+  ...phone,
+  render: () => <Votacao view={FIRST} refuses />,
+  play: async ({ userEvent }: Play) => {
+    await userEvent.click(await button('Topo'))
+    await onScreen('Atualizar votação', ...ANSWERS)
+  },
+}
+
+/** Nunca mais and Relatar problema, behind the ••• of the header. */
+export const PhoneMore = {
+  ...phone,
+  render: () => <Votacao view={MIDDLE} />,
+  play: async ({ userEvent }: Play) => {
+    reports.length = 0
+    await userEvent.click(await button('Mais ações do título'))
+    await userEvent.click(await button('Relatar problema'))
+    check(reports.length === 1, 'No report opened')
+    await userEvent.click(await button('Mais ações do título'))
+    await button('Nunca mais')
+  },
+}
+
+const seen = async ({ userEvent }: Play) => {
+  sent.length = 0
+  await userEvent.click(await button('Já vi'))
+  await says('O que achou?')
+  check(sent.length === 0, 'The question sent ' + sent.join())
+}
+
+const again = async (play: Play) => {
+  await seen(play)
+  await play.userEvent.click(await button('Gostei muito · 4,5\u00a0estrelas'))
+  await says('Veria de novo hoje?')
+}
+
+export const PhoneSeen = { ...Phone, play: seen }
+export const PhoneSeenLargestText = {
+  ...phone,
+  render: () => (
+    <FontScale value={2}>
+      <Votacao view={MIDDLE} />
+    </FontScale>
+  ),
+  play: seen,
+}
+export const PhoneRewatch = { ...Phone, play: again }
+
+export const PhoneStarter = {
+  ...phone,
+  render: () => <Votacao view={STARTING} />,
+}
+
+export const PhoneHandoff = {
+  ...phone,
+  render: () => <Votacao view={HANDOFF} />,
+}
+
+export const PhonePractice = {
+  ...phone,
+  render: () => <Votacao view={FIRST} practiced={false} />,
+  play: answers,
+}
+
+export const PhoneNoneLeft = {
+  ...phone,
+  render: () => <Votacao view={NONE_LEFT} />,
+}
+
+export const PhoneMatches = {
+  ...phone,
+  render: () => <Votacao view={MATCHES} />,
+}
+
+export const TV = {
+  ...tv,
+  render: () => <Votacao television view={FIRST} />,
+  play: answers,
+}
+
+export const TVMiddle = {
+  ...tv,
+  render: () => <Votacao television view={NAMED} />,
+  play: () => onScreen(...ANSWERS, 'Desfazer', 'Passar a vez'),
+}
+
+export const TVSeen = { ...TV, play: seen }
+export const TVRewatch = { ...TV, play: again }
+
+export const TVStarter = {
+  ...tv,
+  render: () => <Votacao television view={STARTING} />,
+}
+
+export const TVHandoff = {
+  ...tv,
+  render: () => <Votacao television view={HANDOFF} />,
+}
+
+export const TVPractice = {
+  ...tv,
+  render: () => <Votacao television view={FIRST} practiced={false} />,
+  play: answers,
+}
+
+export const TVMatches = {
+  ...tv,
+  render: () => <Votacao television view={MATCHES} />,
+}

@@ -23,7 +23,7 @@ import { heroBox } from './viewport'
 import { useViewport } from './viewport-root'
 
 /** The dark room over the picture, `alpha` of it. */
-const dark = (alpha: number) =>
+export const dark = (alpha: number) =>
   theme.color.canvas +
   Math.round(alpha * 255)
     .toString(16)
@@ -38,7 +38,7 @@ const SHADE = (
 const FOOT = `linear-gradient(to top, ${dark(1)} 0%, ${dark(0)} 100%)`
 
 /** TMDB's poster at the width the hero needs: a card's is 185px wide. */
-const large = (poster: string) =>
+export const large = (poster: string) =>
   poster.replace(
     /^(https:\/\/image\.tmdb\.org\/t\/p\/)w\d+\//,
     (_, host: string) => host + 'w780/',
