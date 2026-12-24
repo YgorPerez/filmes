@@ -1,3 +1,4 @@
+import type { StatsKind } from './stats-kind.ts'
 import { MONTH_NAMES, shortDate } from './dates.ts'
 import {
   HALVES,
@@ -20,9 +21,6 @@ import { capitalized, plural } from './words.ts'
 // sections in order, their words, what each value is called and which part of a chart opens chosen. Each client only
 // draws it. A `key` is what the engine's `statsTitles` takes in `of`: whatever has one can be chosen, and its titles
 // show under it.
-
-/** What the page counts. An anime is a film or a Série too. */
-export type StatsKind = 'all' | 'films' | 'shows' | 'anime'
 
 export const STATS_KINDS: ReadonlyArray<{
   readonly kind: StatsKind

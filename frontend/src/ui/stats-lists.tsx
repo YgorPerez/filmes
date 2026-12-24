@@ -13,8 +13,7 @@ import {
 import type { StatsPage } from '@filmes/finder/stats-page'
 import { ShadcnSkeleton } from './shadcn/skeleton'
 import { Button } from './ds/button'
-import { buttonClass } from './ds/button-class'
-import { cx } from './ds/cx'
+import { CHIP_LINE } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { ProgressRing } from './ds/progress-ring'
 import { Segmented } from './ds/segmented'
@@ -67,28 +66,20 @@ function Chips<V extends string>({
 }) {
   if (options.length < 2) return null
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="scrollbar-pointer -mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1 min-[900px]:mx-0 min-[900px]:flex-wrap min-[900px]:px-0"
-    >
+    <div role="group" aria-label={label} className={CHIP_LINE}>
       {options.map((option) => {
         const on = option.id === value
         return (
-          <button
+          <Button
             key={option.id}
-            type="button"
+            size="seat"
+            selected={on}
             aria-pressed={on}
             onClick={() => onChange(option.id)}
-            className={buttonClass({
-              size: 'seat',
-              selected: on,
-              className: 'shrink-0',
-            })}
           >
             {on && <Icon name="check" size={16} />}
             {option.label}
-          </button>
+          </Button>
         )
       })}
     </div>
@@ -507,20 +498,17 @@ function RingTile({
   onChoose: () => void
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="card"
       aria-pressed={on}
       aria-label={ring.caption}
       onClick={onChoose}
-      className={cx(
-        'flex min-h-20 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md border-(length:--border-width-stroke) p-2.5 text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-        on
-          ? 'border-brand bg-brand-tint font-bold'
-          : 'border-line bg-raised hover:border-line-strong',
-      )}
+      className="min-h-20"
     >
-      <ProgressRing share={ring.share}>{ring.count}</ProgressRing>
-      <RingWords ring={ring} />
-    </button>
+      <span className="flex w-full min-w-0 items-center gap-2.5 p-2.5">
+        <ProgressRing share={ring.share}>{ring.count}</ProgressRing>
+        <RingWords ring={ring} />
+      </span>
+    </Button>
   )
 }

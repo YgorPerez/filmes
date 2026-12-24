@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   favoritesEditor,
   offered,
@@ -19,7 +19,7 @@ import { FinderCardSkeleton } from './ds/finder-card'
 import { Alert } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Toast, ToastRegion } from './ds/toast'
-import { LoadMore } from './ds/virtual-grid'
+import { LoadMore, useNearEnd } from './ds/virtual-grid'
 import { MIN_LENGTH } from './film-search'
 import { useFavoriteTitles } from './favorites-queries'
 import { SearchField } from './search-field'
@@ -36,9 +36,6 @@ const TOAST_MS = 8000
 
 /** Her four places, by their number. */
 const PLACES = Array.from({ length: FAVORITES_MAX }, (_, i) => i + 1)
-
-const PRESS =
-  'block w-full cursor-pointer rounded-md text-left text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
 export type FavoritesEditorProps = {
   /** Whose they are: her pages of titles are kept under it. */
@@ -130,15 +127,15 @@ function Places({
           // By its number, so the focus stays on the place when its title changes.
           <li key={place} className="min-w-0">
             {title ? (
-              <button
-                type="button"
+              <Button
+                variant="cover"
+                className="flex-col"
                 aria-haspopup="dialog"
                 aria-label={words.filled(
                   titled(title.title, title.year),
                   place,
                 )}
                 onClick={() => press(title)}
-                className={PRESS}
               >
                 <Poster
                   key={title.film}
@@ -146,7 +143,7 @@ function Places({
                   title={title.title}
                   sizes="(min-width: 560px) 110px, 22vw"
                 />
-              </button>
+              </Button>
             ) : (
               <div className="grid aspect-[2/3] place-items-center rounded-md border-2 border-dashed border-line-strong text-title-m text-fg-2">
                 <span aria-hidden="true">{place}</span>
@@ -310,11 +307,11 @@ function Posters({
     <ul className={GRID}>
       {placed.map(({ place, title }) => (
         <li key={place} className="min-w-0">
-          <button
-            type="button"
+          <Button
+            variant="cover"
+            className="flex-col"
             aria-label={words.put(titled(title.title, title.year))}
             onClick={() => pick(title)}
-            className={PRESS}
           >
             <Poster
               key={title.film}
@@ -325,7 +322,7 @@ function Posters({
             <span className="mt-1.5 line-clamp-2 text-caption text-pretty">
               {titled(title.title, title.year)}
             </span>
-          </button>
+          </Button>
         </li>
       ))}
     </ul>
@@ -342,15 +339,7 @@ function Growing({
     'more' | 'loading' | 'failed'
   >
 }) {
-  const end = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (failed || !end.current) return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) more()
-    })
-    observer.observe(end.current)
-    return () => observer.disconnect()
-  }, [more, failed])
+  const end = useNearEnd(failed ? undefined : more)
   return (
     <div ref={end}>
       <LoadMore

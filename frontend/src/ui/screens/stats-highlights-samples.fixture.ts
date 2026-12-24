@@ -1,5 +1,5 @@
+import type { StatsKind } from '@filmes/finder/stats-kind'
 import type { YearHighlights } from '@filmes/engine'
-import type { StatsKind } from '@filmes/finder/stats-page'
 import farol from '../fixture-posters/tt9000101.svg?url'
 import milagres from '../fixture-posters/tt9000601.svg?url'
 

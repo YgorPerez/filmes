@@ -1,5 +1,5 @@
+import type { StatsKind } from './kind.ts'
 import type { TitleKindMark } from '../catalog/title-kind.ts'
-import type { StatsKind } from './film-set.ts'
 import type { StatsFilm } from './sections/index.ts'
 
 // The highlights of a year (#3321, spec #3290): the story the Retrospectiva tells of a kind, over the same titles and

@@ -13,14 +13,12 @@ import {
 import {
   type SessionRequestForm,
   draftOf,
-  PRESENT_CHILD,
   PRESENT_CHILD_SHOWN,
   DEFAULT_SERIES_ORDER_CHOICE,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
   readSessionContext,
-  UNSEEN_SHOWN,
   fillFromHousehold,
   MIN_RATINGS,
   SESSION_AGE_RATINGS,
@@ -28,7 +26,6 @@ import {
   panelDefaultField,
   panelField,
   type SessionOffer,
-  MAX_CHILD_AGE,
 } from '#/content/request-form'
 import {
   useEffect,
@@ -139,6 +136,9 @@ import {
   MIN_VOTES,
   ONLY_OURS_FIELD,
   TAG_PICKER,
+  PRESENT_CHILD,
+  UNSEEN_SHOWN,
+  MAX_CHILD_AGE,
 } from '@filmes/finder/ask-fields'
 import { ORIGIN_GROUPS } from '@filmes/finder/filter-fields'
 import {

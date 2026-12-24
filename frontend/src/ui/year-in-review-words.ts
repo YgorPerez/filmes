@@ -1,6 +1,6 @@
+import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import type { YearHighlights } from '@filmes/engine'
 import { REVIEW, reviewTitle } from '@filmes/finder/stats-review'
-import { KIND_PARAM, type StatsKind } from '#/content/paths'
 import { yearInReviewTitle } from './page-pending'
 
 /** The image to share (#628), on the page that shares it. */
@@ -9,7 +9,7 @@ export const YEAR_IN_REVIEW_SHARE = {
   download: 'Baixar imagem',
   /** The file the phone saves or shares, one for each kind (#3324). */
   fileName: (handle: string, year: number, kind: StatsKind) =>
-    `retrospectiva-${year}-${handle}${kind === 'all' ? '' : `-${KIND_PARAM[kind]}`}.png`,
+    `retrospectiva-${year}-${handle}${kind === 'all' ? '' : `-${STATS_KIND_PARAM[kind]}`}.png`,
   title: yearInReviewTitle,
   failed:
     'Não deu para compartilhar a imagem. Tente de novo ou baixe a imagem.',

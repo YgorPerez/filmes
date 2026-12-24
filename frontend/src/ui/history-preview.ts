@@ -1,3 +1,4 @@
+import type { StatsKind } from '@filmes/finder/stats-kind'
 import type {
   HistoryItem,
   PublicYearInReview,
@@ -6,7 +7,6 @@ import type {
 import {
   publicYearInReviewImagePath,
   publicYearInReviewPath,
-  type StatsKind,
 } from '#/content/paths'
 import { starsLabel, starsText } from '@filmes/finder/stars'
 import { linkPreview, type CardImage, type Meta } from './link-preview'

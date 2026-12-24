@@ -110,13 +110,8 @@ import { useHydrated as useRouterHydrated } from '@tanstack/react-router'
 import { BRING_TASTE } from './session-actions'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
-import {
-  CatalogFilters,
-  ResultsHeader,
-  Warnings,
-  FOOT,
-  titleWords,
-} from './gallery'
+import { CatalogFilters, ResultsHeader, Warnings, FOOT } from './gallery'
+import { titleWords } from './gallery-query'
 import { RatingStrip } from './rating-strip'
 import { EmptyState, Notice } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'

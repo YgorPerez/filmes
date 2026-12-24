@@ -16,7 +16,7 @@ import {
 } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { singleKind } from '@filmes/finder/kind-choices'
+import { KIND_WORDS, kindSlot, singleKind } from '@filmes/finder/kind-choices'
 import {
   nominateFromGallerySubmit,
   filmActionSubmit,
@@ -529,7 +529,6 @@ export const GALLERY = {
     others.length === 0
       ? `Sessão de ${day}`
       : `Sessão de ${day} com ${listed(others)}`,
-  newSessionLike: 'Pedir algo parecido',
   nominated: {
     entrou: (title: string) => `${title} entrou na Sessão.`,
     'na-lista': (title: string) =>
@@ -796,4 +795,30 @@ export const nounOf = (search: GallerySearch) => {
   return kind === 'serie'
     ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
     : { one: 'título', many: 'títulos', none: 'Nenhum título' }
+}
+
+/** The words of the page's kind: films, Séries de TV (#531), or titles
+ * where the kinds on mix both (#2713, #3172). */
+export const titleWords = (search: GallerySearch) => {
+  const kind = singleKind(search)
+  if (kind === 'serie')
+    return {
+      list: KIND_WORDS.serie,
+      more: GALLERY.moreShows,
+      empty: GALLERY.showsEmpty,
+      emptyHint: GALLERY.showsEmptyHint,
+    }
+  if (kind === 'filme')
+    return {
+      list: KIND_WORDS.filme,
+      more: GALLERY.more,
+      empty: GALLERY.empty,
+      emptyHint: GALLERY.emptyHint,
+    }
+  return {
+    list: kindSlot(search) === 'anime' ? KIND_WORDS.anime : GALLERY.titles,
+    more: GALLERY.moreTitles,
+    empty: GALLERY.titlesEmpty,
+    emptyHint: GALLERY.emptyHint,
+  }
 }

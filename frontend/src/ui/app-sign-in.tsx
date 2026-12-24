@@ -3,30 +3,22 @@ import { googleLoginPath } from '#/content/paths'
 import { FormButton } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { PickField } from './household-field'
-import { BrandBar } from './outside-shell'
+import { CardPage } from './card-page'
 
 // The two pages of the app's sign-in with her Conta (#3198), which the server draws whole (`platform/app-sign-in.ts`):
 // no route and no script, so neither weighs on the site.
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col">
-      <BrandBar column="max-w-[464px]" />
-      <main className="mx-auto flex w-full max-w-[464px] flex-col px-4 py-8 sm:pt-14">
-        <section
-          aria-labelledby="entrar-no-app"
-          className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 text-fg"
-        >
-          <h1
-            id="entrar-no-app"
-            className="text-display text-balance break-words font-stretch-condensed"
-          >
-            {title}
-          </h1>
-          {children}
-        </section>
-      </main>
-    </div>
+    <CardPage title="entrar-no-app">
+      <h1
+        id="entrar-no-app"
+        className="text-display text-balance break-words font-stretch-condensed"
+      >
+        {title}
+      </h1>
+      {children}
+    </CardPage>
   )
 }
 

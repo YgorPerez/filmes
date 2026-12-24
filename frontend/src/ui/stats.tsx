@@ -1,3 +1,4 @@
+import type { StatsKind } from '@filmes/finder/stats-kind'
 import type { ReactNode } from 'react'
 import type { StatsOrder } from '@filmes/finder/stats-lists'
 import { nothingSeen, type StatsScope } from '@filmes/finder/stats-page'
@@ -9,7 +10,6 @@ import {
   publicYearInReviewPath,
   statsPath,
   yearInReviewPath,
-  type StatsKind,
 } from '#/content/paths'
 import {
   readPublicStatsEntries,

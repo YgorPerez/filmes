@@ -1,3 +1,4 @@
+import type { StatsKind } from './stats-kind.ts'
 import type {
   HouseholdStats,
   PersonalStats,
@@ -6,7 +7,6 @@ import type {
 } from './personal-stats.ts'
 import { comparePage } from './stats-compare.ts'
 import { groupPage } from './stats-group.ts'
-import type { StatsKind } from './stats-page.ts'
 import {
   entriesOfPerson,
   personOfKey,

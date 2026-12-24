@@ -1,3 +1,4 @@
+import type { StatsKind } from './stats-kind.ts'
 import { shortDate } from './dates.ts'
 import {
   isPresent,
@@ -10,7 +11,6 @@ import {
   statsPage,
   statsSections,
   type StatsCount,
-  type StatsKind,
   type StatsPage,
   type StatsScope,
   type StatsSection,

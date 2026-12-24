@@ -1353,10 +1353,10 @@ export {
   type FilmListProgress,
   type FilmSet,
   type StatsAudience,
-  type StatsKind,
   type StatsPeriod,
   type Viewing,
 } from './stats/film-set.ts'
+export type { StatsKind } from './stats/kind.ts'
 export {
   type FinishedShowStat,
   type StatsShow,

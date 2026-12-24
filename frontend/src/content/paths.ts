@@ -1,3 +1,4 @@
+import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import { within } from './form-fields'
 import { IMPORT_REFUSALS, type ImportRefusal } from './gallery-search'
 import type { ReleasesRequest } from '@filmes/engine'
@@ -407,23 +408,12 @@ export const isAccountDeletionError = (
 
 const slug = (value: string) => encodeURIComponent(value)
 
-/** What the Estatísticas and the Retrospectiva count (#629): the films, the Séries de TV, or both. */
-export type StatsKind = 'films' | 'shows' | 'anime' | 'all'
-
-/** The address word of each kind. */
-export const KIND_PARAM: Readonly<Record<StatsKind, string>> = {
-  films: 'filmes',
-  shows: 'series',
-  anime: 'anime',
-  all: 'tudo',
-}
-
 /** `?ano=2025&tipo=series`, the parts that are not the default: every page
  * counts everything without a kind (#3321). */
 const query = (year: number | null, kind: StatsKind) => {
   const parts = [
     year === null ? null : `ano=${year}`,
-    kind === 'all' ? null : `tipo=${KIND_PARAM[kind]}`,
+    kind === 'all' ? null : `tipo=${STATS_KIND_PARAM[kind]}`,
   ].filter((part) => part !== null)
   return parts.length === 0 ? '' : `?${parts.join('&')}`
 }
@@ -517,7 +507,7 @@ export const publicYearInReviewImagePath = (
 ) => {
   const parts = [
     ...(format === 'story' ? ['formato=story'] : []),
-    ...(kind === 'all' ? [] : [`tipo=${KIND_PARAM[kind]}`]),
+    ...(kind === 'all' ? [] : [`tipo=${STATS_KIND_PARAM[kind]}`]),
   ]
   return `${publicYearInReviewPath(handle, year)}/imagem.png${parts.length === 0 ? '' : `?${parts.join('&')}`}`
 }

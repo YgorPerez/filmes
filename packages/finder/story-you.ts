@@ -1,6 +1,7 @@
 // Ana's Você and Amigos for the screen stories (#2723): her Conta read
 // from memory through the real `personalClient`, and the TV client's reads
 // of the same Perfil, Gosto and Estatísticas, with no server.
+import { STATS_KIND_PARAM, type StatsKind, statsKindOf } from './stats-kind'
 import farol from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
 import {
@@ -34,15 +35,9 @@ import { ofKinds } from './kind-choices'
 import type { SitePath } from './site-pages'
 import type { CompareSideValues } from './stats-compare'
 import type { GroupValues } from './stats-group'
-import type { StatsKind, StatsPerson } from './stats-page'
+import type { StatsPerson } from './stats-page'
 import type { ReviewValues } from './stats-review'
-import {
-  KIND_WORDS,
-  kindOfWord,
-  statsAskOf,
-  type StatsAsk,
-  type StatsOpening,
-} from './stats-reads'
+import { statsAskOf, type StatsAsk, type StatsOpening } from './stats-reads'
 import type {
   FeedView,
   HistoryView,
@@ -891,13 +886,13 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
     if (query.como) return wholeStats(query)
     if (query.casa && query.retrospectiva) return { ...HOUSEHOLD_REVIEW, year }
     if (query.retrospectiva && year !== null) {
-      const kind = kindOfWord(query.alvo) ?? 'films'
+      const kind = statsKindOf(query.alvo) ?? 'films'
       return {
         ...REVIEW,
         year,
         kind,
         values: storyOf(kind, year),
-        sharePath: `/u/ana/retrospectiva/${year}?tipo=${KIND_WORDS[kind]}`,
+        sharePath: `/u/ana/retrospectiva/${year}?tipo=${STATS_KIND_PARAM[kind]}`,
       }
     }
     if (query.casa) return { ...HOUSEHOLD, year }

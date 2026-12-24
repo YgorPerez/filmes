@@ -1,6 +1,6 @@
 // A request written back as its form's fields (#2980): out of
 // `session-request.ts`, which every page loads for its refusals.
-import { DEFAULT_SIZE } from '@filmes/finder/ask-fields'
+import { DEFAULT_SIZE, UNSEEN_SHOWN } from '@filmes/finder/ask-fields'
 import { kindFields, type AskedKind } from '@filmes/finder/ask-words'
 import {
   SESSION_PARAMS,
@@ -11,7 +11,6 @@ import {
 import {
   SERIES_ORDER_CHOICES,
   SESSION_OFFERS,
-  UNSEEN_SHOWN,
   panelField,
   type SessionRequestEditForm,
   type SessionRequestForm,

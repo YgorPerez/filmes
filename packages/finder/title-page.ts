@@ -7,6 +7,7 @@
 
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
+import { EXPLORE_WORDS } from './explore-words.ts'
 import { FEED_ITEM } from './feed-words.ts'
 import {
   meanStars,
@@ -317,11 +318,7 @@ export const TITLE_PAGE = {
     unveto: (text: string) => `Tirar o Veto “${text}”`,
   },
   /** Over the Parecidos: the new Sessão with the title as its Parecido. */
-  similar: {
-    film: 'O que assistir parecido com este?',
-    show: 'O que assistir parecido com esta?',
-    anime: 'O que assistir parecido com este?',
-  },
+  similar: EXPLORE_WORDS.similar,
   /** The ⋯ with the title's rare actions. */
   more: 'Mais opções',
   /** This phone sends it once there is a connection. */

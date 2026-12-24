@@ -32,6 +32,9 @@ export type ButtonVariant =
   | 'remove'
   | 'choice'
   | 'menu'
+  | BlockVariant
+/** A button that holds more than its words. */
+type BlockVariant = 'card' | 'row' | 'cover'
 export type ButtonSize =
   | 'md'
   | 'lg'
@@ -54,7 +57,31 @@ const SECONDARY =
 export const HERO_FOCUS =
   'outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-fg'
 
-const VARIANTS: Record<ButtonVariant, string> = {
+const BLOCK =
+  'flex w-full min-w-0 cursor-pointer text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-brand-ink'
+
+/** The boxes that hold more than words (#3193): they take no size, and what is inside sets the text's. */
+const BLOCKS: Record<BlockVariant, string> = {
+  // A number or a ring in its box, chosen (`aria-pressed`) or open (`aria-expanded`).
+  card: cx(
+    BLOCK,
+    'rounded-md border-(length:--border-width-stroke) border-line bg-raised hover:border-line-strong focus-visible:outline-offset-2',
+    'aria-expanded:border-brand aria-expanded:bg-brand-tint',
+    'aria-pressed:border-brand aria-pressed:bg-brand-tint aria-pressed:font-bold aria-pressed:hover:border-brand',
+  ),
+  // A line of a list that opens.
+  row: cx(
+    BLOCK,
+    'min-h-14 items-center gap-3 rounded-sm py-2 hover:bg-sunken focus-visible:-outline-offset-2',
+  ),
+  // A picture, whole.
+  cover: cx(BLOCK, 'rounded-md focus-visible:outline-offset-2'),
+}
+
+const isBlock = (variant: ButtonVariant): variant is BlockVariant =>
+  Object.hasOwn(BLOCKS, variant)
+
+const VARIANTS: Record<Exclude<ButtonVariant, BlockVariant>, string> = {
   // Disabled, the velvet goes: a faded velvet read as a light velvet, the
   // chosen look, so the action that cannot run yet is neutral (#1350).
   primary:
@@ -134,6 +161,7 @@ export function buttonClass({
       seatState({ selected, excluded }),
       className,
     )
+  if (isBlock(variant)) return cx(BLOCKS[variant], className)
   return cx(BASE, FOCUS, SIZES[size], VARIANTS[variant], className)
 }
 
@@ -222,9 +250,17 @@ export const MENU_PANEL = 'rounded-md border border-line bg-raised p-1 font-ui'
 /** The name of a group of rows, over them. */
 export const MENU_LABEL = 'px-3 pt-2 pb-1 text-overline text-fg-2 uppercase'
 
+const CHIPS =
+  '-mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1 *:shrink-0'
+
+/** One line of chips that scrolls sideways at every width: the years, which
+ * may be dozens. */
+export const CHIP_STRIP = cx(CHIPS, 'scrollbar-pointer')
+
 /** One line of chips: it scrolls sideways on the phone, to the screen's
  * edges, and wraps from 900px. */
 export const CHIP_LINE = cx(
-  '-mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1 [scrollbar-width:none] *:shrink-0',
+  CHIPS,
+  '[scrollbar-width:none]',
   'min-[900px]:mx-0 min-[900px]:flex-wrap min-[900px]:overflow-visible min-[900px]:px-0',
 )

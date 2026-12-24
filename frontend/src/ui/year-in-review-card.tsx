@@ -1,10 +1,10 @@
+import type { StatsKind } from '@filmes/finder/stats-kind'
 import type { YearHighlights } from '@filmes/engine'
 import {
   nothingSeen,
   STATS_KINDS,
   statsPage,
   type StatsCount,
-  type StatsKind,
   type StatsValues,
 } from '@filmes/finder/stats-page'
 import { starsText } from '@filmes/finder/stars'

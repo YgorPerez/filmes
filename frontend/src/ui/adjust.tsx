@@ -54,11 +54,12 @@ import {
   seedWords,
   tileLabel,
 } from '@filmes/finder/seed-tiles'
-import { DJ_PANEL, stepOfMood, capitalized } from './household-settings'
+import { capitalized } from '@filmes/finder/words'
+import { DJ_PANEL, stepOfMood } from './household-settings'
 import { AppLink, Button } from './ds/button'
 import { formButtonClass } from './ds/button-class'
 
-// The list filters of O que assistir? and Editar o pedido (#1531, map #1503): the Galeria's filter groups, each in a step
+// The list filters of O que assistir? and Editar o pedido (#1531, map #1503): the Galeria's filter groups, each in a page
 // of its own (the Climas' Só de and Nada de in Clima, the people in Parecido, the services in Onde assistir, the
 // genres in Gênero, decade, country, language, prize and curated list in Época, origem e prêmios, the tags in Tags),
 // with the Galeria's pieces, so a filter looks and works the same in both places. The Ajustar sheet that held

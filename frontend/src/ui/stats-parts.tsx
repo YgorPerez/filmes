@@ -1,3 +1,4 @@
+import { Button } from './ds/button'
 import { useId, useState, type ReactNode } from 'react'
 import type { StatsPerson } from '@filmes/finder/stats-page'
 import {
@@ -121,41 +122,69 @@ function Section({
       )}
     </div>
   )
-  // What a row says of itself, when its title does not say it all.
-  const apart = part.part !== 'shelf' || part.caption !== part.title
   return (
     <section
       id={part.id}
       aria-labelledby={titleId}
       className="flex min-w-0 scroll-mt-4 flex-col gap-3"
     >
-      {part.part === 'lines' && part.all?.[0] ? (
-        <EachWhole
-          part={part}
-          first={part.all[0]}
-          head={head}
-          source={source}
-        />
-      ) : (
-        apart && head
-      )}
+      {part.part === 'words' && head}
       {part.part === 'shelf' && (
-        <Behind
-          source={source}
-          of={part.of}
-          caption={part.caption}
-          head={apart ? undefined : head}
-        />
+        <Shelf part={part} head={head} source={source} />
       )}
       {part.part === 'lines' && (
-        <>
-          <Lines part={part} source={source} />
-          {part.note !== null && (
-            <p className="text-caption text-fg-2">{part.note}</p>
-          )}
-        </>
+        <LinesPart part={part} head={head} source={source} />
       )}
     </section>
+  )
+}
+
+function Shelf({
+  part,
+  head,
+  source,
+}: {
+  part: Extract<StatsPart, { part: 'shelf' }>
+  head: ReactNode
+  source: StatsSource
+}) {
+  // What a row says of itself, when its title does not say it all.
+  const apart = part.caption !== part.title
+  return (
+    <>
+      {apart && head}
+      <Behind
+        source={source}
+        of={part.of}
+        caption={part.caption}
+        head={apart ? undefined : head}
+      />
+    </>
+  )
+}
+
+function LinesPart({
+  part,
+  head,
+  source,
+}: {
+  part: Extract<StatsPart, { part: 'lines' }>
+  head: ReactNode
+  source: StatsSource
+}) {
+  const first = part.all?.[0]
+  return (
+    <>
+      {first ? (
+        <EachWhole part={part} first={first} head={head} source={source} />
+      ) : (
+        head
+      )}
+      <Lines part={part} source={source} />
+      {part.note !== null && (
+        <p className="text-caption text-fg-2">{part.note}</p>
+      )}
+    </>
   )
 }
 
@@ -213,12 +242,11 @@ function Lines({
               {opens.length > 0 && <span className="w-[18px] shrink-0" />}
             </div>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="row"
               aria-label={line.caption}
               aria-expanded={line.id === open}
               onClick={() => pick(line.id === open ? '' : line.id)}
-              className={cx(LINE, LINE_BUTTON)}
             >
               <LineWords line={line} on={line.id === open} />
               <Icon
@@ -229,7 +257,7 @@ function Lines({
                   line.id === open && 'rotate-180',
                 )}
               />
-            </button>
+            </Button>
           )}
           {line.id === open && (
             <div className="pb-3">
@@ -252,8 +280,6 @@ function Lines({
 
 const LINE =
   'flex min-h-14 w-full min-w-0 items-center gap-3 py-2 text-left font-ui text-fg'
-const LINE_BUTTON =
-  'cursor-pointer rounded-sm hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink'
 
 /** A line's avatars, name, value and bars; its name says them all to a
  * screen reader. */

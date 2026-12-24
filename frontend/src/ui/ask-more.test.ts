@@ -1,6 +1,6 @@
+import { UNSEEN_SHOWN } from '@filmes/finder/ask-fields'
 import { describe, expect, it } from 'vite-plus/test'
 import { askRowLines } from './request-summary'
-import { UNSEEN_SHOWN } from '#/content/request-form'
 
 const form = (fields: readonly (readonly [string, string])[]) => {
   const data = new FormData()

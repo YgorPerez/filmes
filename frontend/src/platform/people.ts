@@ -2402,7 +2402,7 @@ export async function rateAction(
 }
 
 /** A page of the titles she may pick as Favoritos (#3197) for the site, as the logged-in Dono; it throws when there is
- * none, and the screen offers to try again. */
+ * none, and the screen says so. */
 export async function appFavoriteTitles(
   { person, ...asked }: { person: string } & FavoriteAsk,
   owner: string,

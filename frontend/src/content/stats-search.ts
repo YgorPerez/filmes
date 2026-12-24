@@ -1,4 +1,8 @@
-import { KIND_PARAM, type StatsKind } from './paths'
+import {
+  STATS_KIND_PARAM,
+  statsKindOf,
+  type StatsKind,
+} from '@filmes/finder/stats-kind'
 
 // A page of Estatísticas: what it reads from its query. The route's `validateSearch` reads this, so it loads on every page
 // (AGENTS.md, "Peso do JavaScript"): keep forms, their parsers and server functions out of here.
@@ -25,15 +29,12 @@ export function searchYear(value: unknown): number | null {
 
 /** The kind in the address (`?tipo=series`, #629): everything, unless it
  * names one (#3321). */
-export const searchKind = (value: unknown): StatsKind => {
-  for (const [kind, word] of Object.entries(KIND_PARAM))
-    if (word === value) return kind as StatsKind
-  return 'all'
-}
+export const searchKind = (value: unknown): StatsKind =>
+  statsKindOf(value) ?? 'all'
 
 /** The search of a page with the switch: the kind's word, left out for
  * everything. */
 export const kindSearch = (value: unknown) => {
   const kind = searchKind(value)
-  return kind === 'all' ? undefined : KIND_PARAM[kind]
+  return kind === 'all' ? undefined : STATS_KIND_PARAM[kind]
 }

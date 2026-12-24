@@ -1,3 +1,4 @@
+import type { StatsKind } from './kind.ts'
 import {
   batchReads,
   Sqlite,
@@ -9,7 +10,6 @@ import {
   narrowTo,
   statsSet,
   type FilmSet,
-  type StatsKind,
   type StatsAudience,
   type StatsPeriod,
   listInView,

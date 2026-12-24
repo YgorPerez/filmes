@@ -140,21 +140,24 @@ export interface FilmTileMeta extends TitleKindMark {
   readonly imdbRating: number | null
 }
 
-const tileNames = (rows: readonly Row[]) =>
-  new Map(
-    rows.map((row) => [
-      text(row, 'id'),
-      {
-        runtimeMinutes: numOrNull(row, 'duracao_min'),
-        seasonCount: numOrNull(row, 'season_count'),
-        brTitle: textOrNull(row, 'titulo_br'),
-        originalTitle: textOrNull(row, 'titulo_original') ?? '',
-        year: numOrNull(row, 'ano'),
-        kind: titleKindOf(row),
-        imdbRating: numOrNull(row, 'nota_imdb'),
-      },
-    ]),
-  )
+/** A tile's titles in the Catálogo, and what else the tile says. */
+const tileRow = (row: Row) => {
+  const kind = titleKindOf(row)
+  return {
+    names: {
+      brTitle: textOrNull(row, 'titulo_br'),
+      originalTitle: textOrNull(row, 'titulo_original') ?? '',
+    },
+    meta: {
+      year: numOrNull(row, 'ano'),
+      runtimeMinutes:
+        kind.kind === 'film' ? numOrNull(row, 'duracao_min') : null,
+      seasonCount: numOrNull(row, 'season_count'),
+      ...kind,
+      imdbRating: numOrNull(row, 'nota_imdb'),
+    },
+  }
+}
 
 /** Batched lightweight metadata (`title`, `poster`) for `ids`, in that order;
  * ids outside the Catálogo are omitted. Uses 1 batched SQLite title query +
@@ -182,26 +185,20 @@ export const filmTileMeta = (
         JSON.stringify(unique),
       ),
     )
-    const namesById = tileNames(rows)
-    if (namesById.size === 0) return []
+    const rowsById = new Map(rows.map((row) => [text(row, 'id'), tileRow(row)]))
+    if (rowsById.size === 0) return []
     const tmdb = yield* Tmdb
-    const cards = yield* tmdb.cards([...namesById.keys()])
+    const cards = yield* tmdb.cards([...rowsById.keys()])
     const tiles: FilmTileMeta[] = []
     for (const id of ids) {
-      const names = namesById.get(id)
-      if (names === undefined) continue
+      const row = rowsById.get(id)
+      if (row === undefined) continue
       const card = cards.get(id)
-      const { title } = filmTitles(names, card?.titlePt ?? null)
       tiles.push({
         id,
-        title,
+        title: filmTitles(row.names, card?.titlePt ?? null).title,
         poster: card?.poster?.replace('/w185/', '/w342/') ?? null,
-        year: names.year,
-        runtimeMinutes:
-          names.kind.kind === 'film' ? names.runtimeMinutes : null,
-        seasonCount: names.seasonCount,
-        ...names.kind,
-        imdbRating: names.imdbRating,
+        ...row.meta,
       })
     }
     return tiles

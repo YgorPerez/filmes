@@ -390,7 +390,7 @@ Tela cheia no celular, uma caixa de 720px no meio a partir de 900px. O que apare
 - **Na TV**, esquerda e direita andam na linha, que rola com o foco e não o deixa sair pelas pontas; cima e baixo trocam de filtro. "Ver todos ›" é a última poltrona da linha, porque ao lado do título o controle não chegaria a ele. Limpar leva o foco à primeira poltrona, já que se desliga.
 - **No app, letra grande** (até 200%) aumenta tudo menos o topo, que para em 140% para o título e o Limpar caberem.
 
-As escolhas ficam num rascunho até o botão do pé. Voltar, Esc e o Voltar do navegador sobem um nível, e o foco volta a quem abriu a página. Nenhum menu suspenso. Lançamentos usa o mesmo desenho, só com os filtros dele. Na Nova Sessão, os mesmos chips ficam no Ajustar (`filter-sheet.tsx`), em grupos com "Limpar" ao lado do título e "Ver todos os N", que abre o resto ali mesmo.
+As escolhas ficam num rascunho até o botão do pé. Voltar, Esc e o Voltar do navegador sobem um nível, e o foco volta a quem abriu a página. Nenhum menu suspenso. Lançamentos usa o mesmo desenho, só com os filtros dele.
 
 ### O que assistir? e Editar o pedido: `new-session.tsx`, `ask-page.tsx`
 

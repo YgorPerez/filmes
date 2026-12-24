@@ -1,5 +1,6 @@
+import type { StatsKind } from './stats-kind.ts'
 import { meanStars, meanStarsLabel } from './stars.ts'
-import type { StatsKind, StatsScope, StatsValues } from './stats-page.ts'
+import type { StatsScope, StatsValues } from './stats-page.ts'
 import { capitalized, plural } from './words.ts'
 
 // The lists of the Estatísticas, once for the site, the phone and the TV (#3194, spec #3166, D26): who and what

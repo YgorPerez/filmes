@@ -158,9 +158,6 @@ const seriesOrderChoices = Object.keys(
   SERIES_ORDER_CHOICES,
 ) as SeriesOrderChoice[]
 
-/** The oldest child the Restrição takes (the engine's `MAX_CHILD_AGE`). */
-export { MAX_CHILD_AGE }
-
 /** The Session the form asks for, with the engine's field names
  * (`RecommendSessionRequest`). */
 export type SessionRequestForm = {
@@ -345,10 +342,6 @@ const tagsOf = (form: Filters) => {
 const checked = (form: Filters, name: string) =>
   form[name]?.[0] === 'sim' || undefined
 
-/** The form field that says the "Só o que ninguém viu" chip was on
- * the form, so an unchecked chip is a "no" (#996). */
-export { UNSEEN_SHOWN }
-
 /** "Só o que ninguém viu", on by default in a Sessão (#996): `false`
  * when the form showed the chip and it went unchecked; otherwise nothing,
  * and the engine's default holds (a form without the chip that sends it,
@@ -363,8 +356,6 @@ const unseenOf = (form: Filters): boolean | undefined =>
 /** The marker the "por causa de" box sends when the form shows it
  * (#1116): its box unchecked is then the child Restrição off tonight. */
 export const PRESENT_CHILD_SHOWN = 'crianca-presente-mostrada'
-/** The box itself, its value the youngest child's age. */
-export { PRESENT_CHILD }
 
 /** The child's age the form asks (#1116): the one picked (the Programa's
  * chips, the Restrições in "Ajustar"), else the "por causa de" box's, or `false` with the

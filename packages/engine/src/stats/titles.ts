@@ -1,3 +1,4 @@
+import type { StatsKind } from './kind.ts'
 import { Effect } from 'effect'
 import {
   batchReads,
@@ -22,7 +23,6 @@ import {
   titleRowsSql,
   type FilmSet,
   type StatsAudience,
-  type StatsKind,
   type StatsPeriod,
 } from './film-set.ts'
 import {

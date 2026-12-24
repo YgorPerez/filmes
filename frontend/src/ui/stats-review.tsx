@@ -1,3 +1,4 @@
+import type { StatsKind } from '@filmes/finder/stats-kind'
 import { useState, type ReactNode } from 'react'
 import { useHydrated } from '@tanstack/react-router'
 import {
@@ -17,7 +18,6 @@ import {
   publicYearInReviewPath,
   statsPath,
   yearInReviewPath,
-  type StatsKind,
 } from '#/content/paths'
 import {
   readPublicStatsEntries,

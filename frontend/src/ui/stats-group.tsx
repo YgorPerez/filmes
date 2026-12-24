@@ -5,7 +5,7 @@ import {
 } from '@filmes/finder/stats-group'
 import { REVIEW, reviewYears } from '@filmes/finder/stats-review'
 import { STATS } from '@filmes/finder/stats-words'
-import { listed } from '@filmes/finder/words'
+import { capitalized, listed } from '@filmes/finder/words'
 import {
   groupStatsPath,
   groupYearInReviewPath,
@@ -26,7 +26,7 @@ import { useBack } from './came-from'
 import { YOU_BACK } from './dates'
 import { Alert } from './ds/notice'
 import { Screen } from './ds/page-head'
-import { capitalized, membersOf, YOU, type Member } from './household-settings'
+import { membersOf, YOU, type Member } from './household-settings'
 import { NewSessionLink } from './session-frame'
 import { ShareButton } from './share-button'
 import { StatsParts } from './stats-parts'

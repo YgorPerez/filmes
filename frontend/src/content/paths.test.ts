@@ -1,3 +1,4 @@
+import { PRESENT_CHILD } from '@filmes/finder/ask-fields'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   guestImportPostPath,
@@ -60,7 +61,6 @@ import {
   parseSessionEdit,
   parseRestrictions,
   parseSessionRequest,
-  PRESENT_CHILD,
   PRESENT_CHILD_SHOWN,
   presetChildAge,
 } from './request-form'

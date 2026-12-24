@@ -925,7 +925,7 @@ As contagens e médias que o motor tira, na hora do pedido, das Notas, dos Filme
 _Evitar_: análise, métricas, relatório
 
 **Retrospectiva** [year in review, `yearInReview`]:
-As Estatísticas de um ano de uma Pessoa, de um grupo ou de uma Casa, contadas pelas Assistidas daquele ano, com as Reprises, numa página que se lê de cima a baixo. O Já visto sem data fica fora (mapa #586).
+As Estatísticas de um ano de uma Pessoa, de um grupo ou de uma Casa, contadas pelas Assistidas e pelos Episódios vistos daquele ano, com as Reprises, numa página que se lê de cima a baixo. O que foi visto sem data fica fora (mapa #586). A de uma Pessoa conta Tudo, Filmes, Séries ou Anime (#3321) e abre com a história do ano: as maiores Notas, o primeiro, o último e os **Marcos do ano** [year highlights, `YearHighlights`], o 50º, o 100º filme e assim por diante. A do grupo e a da Casa contam Sessões e não têm tipos.
 _Evitar_: wrapped, resumo do ano, balanço
 
 **Puxou a escolha** [picked by, `pickedBy`]:

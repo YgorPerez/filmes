@@ -1,3 +1,4 @@
+import type { StatsKind } from './kind.ts'
 import { Effect } from 'effect'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
@@ -27,10 +28,6 @@ import { visibilityFor, type SocialItem } from '../social/visibility.ts'
 
 /** The period a stats page covers: all time or one calendar year. */
 export type StatsPeriod = 'all' | { readonly year: number }
-
-/** What a stats page counts: her films, her Séries de TV, the anime among
- * both (#3193), or everything. */
-export type StatsKind = 'films' | 'shows' | 'anime' | 'all'
 
 /** One Assistida of the set. */
 export interface Viewing {

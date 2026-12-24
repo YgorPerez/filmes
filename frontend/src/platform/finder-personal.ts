@@ -6,7 +6,7 @@
 // action runs as her Conta, as the web's, and the engine's `canSee` rules stay the engine's. A TV never holds such a
 // token: it pairs with a Casa (ADR 0014).
 
-import { kindOfWord } from '@filmes/finder/stats-reads'
+import { statsKindOf } from '@filmes/finder/stats-kind'
 import { asHolder, cursorsOf } from './finder-cursors'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import {
@@ -133,7 +133,7 @@ function reviewAsked({ searchParams }: URL) {
   if (searchParams.get('retrospectiva') !== '1') return null
   const word = searchParams.get('alvo')
   if (word === null) return { kind: null }
-  const kind = kindOfWord(word)
+  const kind = statsKindOf(word)
   return kind && { kind }
 }
 

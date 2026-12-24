@@ -1,3 +1,6 @@
+import { Button } from './ds/button'
+import { CHIP_STRIP } from './ds/button-class'
+import type { StatsKind } from '@filmes/finder/stats-kind'
 import { useLocation } from '@tanstack/react-router'
 import { useId, useState, type ReactNode } from 'react'
 import {
@@ -11,7 +14,6 @@ import {
   type StatsBar,
   type StatsChart,
   type StatsCount,
-  type StatsKind,
   type StatsPage,
   type StatsSection,
   type StatsView,
@@ -27,7 +29,7 @@ import { useKeptChoice } from './kept-choice'
 import { AllTitles, Behind } from './stats-behind'
 import { Most, Progress, Rankings } from './stats-lists'
 import { useTitles, type StatsSource } from './stats-titles'
-import { Seat, SEATS, YearChoice } from './stats-years'
+import { Seat, YearChoice } from './stats-years'
 
 // The Estatísticas (#3193, #3194, spec #3166, D26): what to count and the year, the time she spent over her own
 // posters, the counts, when she watched, her Notas, who and what appears most (`stats-lists.tsx`), her Notas against
@@ -56,20 +58,21 @@ export function Time({
     .slice(0, STATS_ROW)
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
+      <Button
+        variant="cover"
         aria-haspopup="dialog"
         onClick={() => setAll(true)}
         data-theme="dark"
-        className="relative isolate flex min-h-44 w-full cursor-pointer flex-col items-start justify-end overflow-hidden rounded-md bg-raised p-4 text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink min-[900px]:min-h-60"
       >
-        {wall.length > 0 && <Wall titles={wall} />}
-        <span className="text-display-wide tabular-nums">{time.value}</span>
-        <span className="flex w-full items-center justify-between gap-3 text-body-l">
-          {time.label}
-          <span className="text-control-m">{STATS_PAGE.all}</span>
+        <span className="relative isolate flex min-h-44 w-full flex-col items-start justify-end overflow-hidden rounded-md bg-raised p-4 min-[900px]:min-h-60">
+          {wall.length > 0 && <Wall titles={wall} />}
+          <span className="text-display-wide tabular-nums">{time.value}</span>
+          <span className="flex w-full items-center justify-between gap-3 text-body-l">
+            {time.label}
+            <span className="text-control-m">{STATS_PAGE.all}</span>
+          </span>
         </span>
-      </button>
+      </Button>
       {time.note !== null && (
         <p className="text-caption text-fg-2">{time.note}</p>
       )}
@@ -144,7 +147,13 @@ export function Counts({
       >
         {counts.map((count) =>
           count.still ? (
-            <div key={count.key} className={tileClass(wide)}>
+            <div
+              key={count.key}
+              className={cx(
+                tileClass(wide),
+                'min-h-14 rounded-md border-(length:--border-width-stroke) border-line bg-raised text-fg',
+              )}
+            >
               <CountWords count={count} on={false} />
             </div>
           ) : (
@@ -174,7 +183,7 @@ export function Counts({
 
 const tileClass = (wide: boolean) =>
   cx(
-    'flex min-h-14 min-w-0 rounded-md border-(length:--border-width-stroke) border-line bg-raised px-1.5 py-2 text-fg',
+    'flex w-full min-w-0 px-1.5 py-2',
     wide
       ? 'items-center gap-2 px-3 text-left'
       : 'flex-col items-center justify-center gap-0.5 text-center',
@@ -211,18 +220,17 @@ function CountTile({
   onToggle: () => void
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="card"
       aria-expanded={on}
       aria-label={count.caption}
       onClick={onToggle}
-      className={cx(
-        tileClass(wide),
-        'cursor-pointer hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink aria-expanded:border-brand aria-expanded:bg-brand-tint',
-      )}
+      className="min-h-14"
     >
-      <CountWords count={count} on={on} />
-    </button>
+      <span className={tileClass(wide)}>
+        <CountWords count={count} on={on} />
+      </span>
+    </Button>
   )
 }
 
@@ -464,7 +472,7 @@ export function StatsChoice({
   ).find((cut) => hrefOf(cut.year, cut.kind) === going) ?? { kind, year }
   return (
     <div className="flex flex-col gap-2">
-      <nav aria-label={STATS_PAGE.kinds} className={SEATS}>
+      <nav aria-label={STATS_PAGE.kinds} className={CHIP_STRIP}>
         {STATS_KINDS.map((one) => (
           <Seat
             key={one.kind}

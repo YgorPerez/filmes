@@ -1,4 +1,4 @@
-import type { StatsKind } from '@filmes/finder/stats-page'
+import type { StatsKind } from '@filmes/finder/stats-kind'
 import type {
   StatsFace,
   StatsFaces,

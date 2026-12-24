@@ -1,7 +1,7 @@
+import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, requireOwner, pathSlug } from './owner'
 import { searchYear } from './stats-search'
-import { KIND_PARAM, type StatsKind } from './paths'
 import type { StatsListId, StatsListOrder } from '@filmes/engine'
 
 export function slugList(value: unknown): string[] {
@@ -54,7 +54,7 @@ export const readGroupYearInReviewPage = createServerFn({ method: 'GET' })
   })
 
 const kindOf = (value: unknown): StatsKind =>
-  typeof value === 'string' && Object.hasOwn(KIND_PARAM, value)
+  typeof value === 'string' && Object.hasOwn(STATS_KIND_PARAM, value)
     ? (value as StatsKind)
     : 'all'
 
