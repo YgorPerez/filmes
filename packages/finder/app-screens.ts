@@ -4,6 +4,7 @@ import {
   type Download,
   type Downloads,
   type Home,
+  type Pairing,
   type Profile,
   type ShelfData,
 } from './client'
@@ -141,7 +142,9 @@ export type Screen =
       waiting?: { load: ScreenLoader; options: OpenOptions }
       tab?: Tab
     }
-  | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads>
+  | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads | Pairing>
+  /** `back`: Sua Conta, which connects the phone to a Casa (#3199). */
+  | (Pairing & { back?: Extract<Screen, { kind: 'you' }> })
   /** Downloads and its pages, back to Você when it opened them (#2955). */
   | (Downloads & { menu?: Menu })
   | { kind: 'unlock'; person: string; name: string; menu?: Menu }

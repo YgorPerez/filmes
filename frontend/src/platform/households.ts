@@ -1,3 +1,4 @@
+import { installationOf } from './server-env'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import { downloadExchange } from './paired-download'
@@ -1736,13 +1737,6 @@ function newCode(pending: Map<string, Pending>) {
     ).join('')
   } while (pending.has(code))
   return code
-}
-
-/** Which phone this is (#3204): a hash the app makes, so the same one
- * entering again replaces its entry. An app from before it sends none. */
-function installationOf(request: Request) {
-  const sent = request.headers.get('x-finder-installation') ?? ''
-  return /^[a-f0-9]{64}$/.test(sent) ? sent : undefined
 }
 
 function start(

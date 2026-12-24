@@ -267,9 +267,11 @@ class PersonalAccountTest {
     }
 
     /** A phone in a Casa where [lockedPerson] has a PIN, with the Conta of bruno signed in (#3198). */
-    private inner class SharedPhone(lockedPerson: String? = "bruno", val token: String = "casa") {
+    private inner class SharedPhone(
+        lockedPerson: String? = "bruno", val token: String = "casa", now: () -> Long = System::currentTimeMillis,
+    ) {
         val site = site()
-        val store = FinderStore(app, key = { key })
+        val store = FinderStore(app, now) { key }
         val requests = FinderRequests(site.client, store)
         val account get() = PersonalAccount(site.client, records)
 
@@ -284,8 +286,9 @@ class PersonalAccountTest {
             requests.request("perfis", token)
         }
 
+        /** As the site answers: only a locked profile has the field. */
         fun roster(lockedPerson: String?) = JSONObject().put("household", "home").put("profiles", org.json.JSONArray(
-            listOf("bruno", "caio").map { JSONObject().put("person", it).put("membership", it).put("locked", it == lockedPerson) },
+            listOf("bruno", "caio").map { JSONObject().put("person", it).put("membership", it).put("locked", if (it == lockedPerson) true else null) },
         )).toString()
 
         fun signIn() = account.let { assertEquals("done", it.comeBack(back(it.askBrowser()))) }
@@ -369,7 +372,7 @@ class PersonalAccountTest {
     }
 
     private fun roster(vararg people: String, pin: String? = null) = JSONObject().put("household", "other").put("profiles",
-        org.json.JSONArray(people.map { JSONObject().put("person", it).put("membership", it).put("locked", it == pin) }))
+        org.json.JSONArray(people.map { JSONObject().put("person", it).put("membership", it).put("locked", if (it == pin) true else null) }))
 
     @Test fun anotherCasaKeepsAContaWaitingAndEndsTheSignInThatWaited() {
         val phone = SharedPhone()
@@ -439,9 +442,98 @@ class PersonalAccountTest {
         }
     }
 
+    /** What the site answers the trade of a phone that asked for a Casa (#3199). */
+    private fun connected(household: Any? = JSONObject().put("deviceToken", "hers.secret").put("id", "abc")) =
+        JSONObject(tokens(1)).put("person", "bruno").put("household", household ?: JSONObject.NULL).toString()
+
+    /** "Continuar com a minha Conta" on a phone in no Casa, as DeviceModule does it. */
+    private fun tapOnce(site: Site, store: FinderStore, answer: String): String {
+        site.routes["/oauth/register"] = mutableListOf(201 to """{"client_id":"phone"}""")
+        site.routes["/oauth/token"] = mutableListOf(200 to answer)
+        val account = PersonalAccount(site.client, records)
+        val asked = account.askBrowser(store.canPair())
+        return account.comeBack(back(asked)) { store.acceptGrant(it) }
+    }
+
+    @Test fun oneConfirmationOpensTheContaAndPutsThePhoneInHerCasa() {
+        val site = site()
+        val store = FinderStore(app, key = { key })
+        assertEquals("done", tapOnce(site, store, connected()))
+        assertEquals("sim", PersonalAccount(site().client, records).askBrowser(casa = true).toHttpUrl().queryParameter("casa"))
+        assertEquals("hers.secret", store.deviceToken())
+        val account = PersonalAccount(site.client, records)
+        assertTrue(account.signedIn())
+        // Known from the first moment, so only her own PIN counts for her Conta.
+        assertEquals("bruno", account.person())
+        store.rememberLocks("hers.secret", "hers.secret", roster("bruno", "caio", pin = "caio"))
+        store.signOut()
+        assertTrue(account.signedIn())
+        assertEquals(null, store.deviceToken())
+    }
+
+    @Test fun herPinStillGuardsTheContaAfterOneConfirmationConnectedTheCasa() {
+        val site = site()
+        val store = FinderStore(app, key = { key })
+        tapOnce(site, store, connected())
+        store.rememberLocks("hers.secret", "hers.secret", roster("bruno", "caio", pin = "bruno"))
+        assertTrue(store.locked("bruno"))
+        assertFalse(store.using("bruno"))
+        val account = PersonalAccount(site.client, records)
+        assertTrue(account.signedIn())
+        store.signOut()
+        assertFalse(account.signedIn())
+        assertEquals(null, account.person())
+        // A new confirmation opens it, and with no Casa any more it brings none.
+        assertEquals("unpaired", tapOnce(site, store, connected(household = null)))
+        assertTrue(account.signedIn())
+        assertEquals(null, store.deviceToken())
+    }
+
+    @Test fun oneConfirmationInPlaceOfAContaThatWaitedOpensOnlyTheNewOne() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        phone.store.signOut()
+        assertFalse(phone.account.signedIn())
+        assertEquals("done", tapOnce(phone.site, phone.store, connected().replace("bruno", "caio")))
+        assertEquals("caio", phone.account.person())
+        assertEquals("hers.secret", phone.store.deviceToken())
+    }
+
+    @Test fun aPhoneThatACasaCannotTakeSignsInAlone() {
+        val phone = SharedPhone(lockedPerson = null)
+        // In a Casa already: it asks for none, and takes none that comes all the same.
+        assertFalse(phone.store.canPair())
+        assertEquals("done", tapOnce(phone.site, phone.store, connected()))
+        assertEquals("casa", phone.store.deviceToken())
+        assertEquals(null, phone.site.urls.last().queryParameter("casa"))
+        // The Casa could not be kept: she is in all the same.
+        phone.store.signOut()
+        phone.site.routes["/oauth/register"] = mutableListOf(201 to """{"client_id":"phone"}""")
+        phone.site.routes["/oauth/token"] = mutableListOf(200 to connected())
+        val account = phone.account
+        assertEquals("unpaired", account.comeBack(back(account.askBrowser(casa = true))) { error("Not kept") })
+        // The access nothing kept leaves the Casa's list.
+        assertEquals(Triple("/api/tv/sair", "Bearer hers.secret", "{}"), phone.site.seen.last())
+        assertTrue(account.signedIn())
+        // A site from before it says nothing of a Casa.
+        assertEquals("done", tapOnce(phone.site, phone.store, tokens(1)))
+        assertEquals(null, phone.store.deviceToken())
+    }
+
+    @Test fun aCasaEnteredByItsPasswordMeanwhileEndsTheConfirmationWithItsCasa() {
+        val site = site()
+        val store = FinderStore(app, key = { key })
+        val account = PersonalAccount(site.client, records)
+        val asked = account.askBrowser(store.canPair())
+        store.pair("other")
+        assertEquals("none", account.comeBack(back(asked)) { error("Not asked for") })
+        assertEquals("other", store.deviceToken())
+        assertFalse(account.signedIn())
+    }
+
     /** Opens the page that edits [person], as the app does from the picker and from Ajustes. */
-    private fun SharedPhone.manage(person: String) {
-        site.routes["/api/tv/perfis"] = mutableListOf(200 to roster("bruno"))
+    private fun SharedPhone.manage(person: String, locked: String? = "bruno") {
+        site.routes["/api/tv/perfis"] = mutableListOf(200 to roster(locked))
         requests.request("perfis", token)
         site.routes["/api/tv/administrar"] = mutableListOf(200 to """{"code":"ABC","proof":"proof"}""")
         requests.request("administrar", token, """{"action":"start","personal":"$person"}""")
@@ -479,7 +571,7 @@ class PersonalAccountTest {
         // With its PIN she is in it, and Ajustes reading the profiles again changes nothing.
         phone.choose("bruno", pin = true)
         phone.manage("bruno")
-        assertEquals(200, phone.requests.approveSelf(account, "tv", "bruno"))
+        assertEquals(200, phone.approve())
         assertEquals(1, phone.approvals())
         // Back at the picker, the screen names no one.
         phone.manage("bruno")
@@ -507,6 +599,7 @@ class PersonalAccountTest {
         assertEquals(listOf(null, null), opened("caio"))
         assertEquals(listOf(null, null), opened("bruno"))
         phone.choose("bruno", pin = true)
+        phone.site.routes["/api/tv/perfis"] = MutableList(2) { 200 to phone.roster(null) }
         assertEquals(listOf(link, link), opened("bruno"))
         assertThrows(IllegalArgumentException::class.java) { phone.requests.siteLink(account, "/auth/logout") }
         // With no Casa, whoever has the phone is who confirmed the Conta.
@@ -526,11 +619,131 @@ class PersonalAccountTest {
         // The profiles come again, locked: she is still in hers, and a page outside any profile is in nobody's.
         phone.site.routes["/api/tv/perfis"] = mutableListOf(200 to phone.roster("bruno"))
         phone.requests.request("perfis", phone.token)
+        phone.site.routes["/api/tv/perfis"] = MutableList(2) { 200 to phone.roster(null) }
         assertEquals(link, opened("bruno"))
         assertEquals(null, opened(null))
         // Trocar perfil leaves it, whatever page comes next.
         phone.store.selectViewers(JSONObject("""{"people":[],"chooser":"","switching":true}"""))
         assertEquals(null, opened("bruno"))
+    }
+
+    @Test fun aQrOpensTheSiteAsHerOnlyWhileTheSiteSaysThePinStillOpensHerProfile() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        val link = "$ORIGIN/auth/app?chave=one-use"
+        phone.site.routes["/api/pessoal/site"] = MutableList(9) { 200 to JSONObject().put("url", link).toString() }
+        fun opened(path: String = "/tv?codigo=ABCDEFGH") = phone.requests.siteLink(phone.account, path, "bruno")
+        fun lists() = phone.site.seen.filter { it.first == "/api/tv/perfis" }.map { it.second }
+        phone.choose("bruno", pin = true)
+        phone.site.routes["/api/tv/perfis"] = mutableListOf(200 to phone.roster(null))
+        assertEquals(link, opened())
+        assertEquals("Bearer casa.9999999999999.proof", lists().last())
+        // Another PIN, no answer, or out of the Casa: the plain page, and she chooses her profile again.
+        for (answer in listOf(200 to phone.roster("bruno"), 500 to "", 200 to roster("caio").toString())) {
+            phone.choose("bruno", pin = true)
+            phone.site.routes["/api/tv/perfis"] = mutableListOf(answer, 200 to phone.roster(null))
+            assertEquals(null, opened())
+            assertEquals(null, opened())
+        }
+        // A page of the site that is no QR's asks nothing of the profile.
+        val asked = lists().size
+        assertEquals(link, opened("/casas"))
+        assertEquals(asked, lists().size)
+    }
+
+    /** Approves the page of bruno, with the site's list saying that [locked] is locked for what the phone sends. */
+    private fun SharedPhone.approve(locked: String? = null): Int? {
+        site.routes["/api/tv/perfis"] = mutableListOf(200 to roster(locked))
+        return requests.approveSelf(account, "tv", "bruno")
+    }
+
+    @Test fun theProfileInUseEndsWhenItsPinChangesOnTheSite() {
+        val phone = SharedPhone()
+        phone.site.routes["/api/pessoal/autorizar-perfil"] = MutableList(9) { 200 to """{"ok":true}""" }
+        fun lists() = phone.site.seen.filter { it.first == "/api/tv/perfis" }.map { it.second }
+        // Ajustes reads the profiles with the Casa's access alone, so they come locked with the old PIN or the new.
+        phone.choose("bruno", pin = true)
+        phone.manage("bruno")
+        assertEquals("Bearer casa", lists().last())
+        assertEquals(null, phone.approve(locked = "bruno"))
+        // It ended: a later answer does not bring it back.
+        assertEquals(null, phone.approve())
+        assertEquals(0, phone.approvals())
+        // With the same PIN she is still in it, and asking opens nothing else on the phone.
+        phone.choose("bruno", pin = true)
+        phone.manage("bruno")
+        assertEquals(200, phone.approve())
+        assertEquals("Bearer casa.9999999999999.proof", lists().last())
+        assertTrue(phone.store.locked("bruno"))
+        assertEquals("casa", phone.store.bearer(phone.token))
+        // Without an answer, or out of the list, the browser confirms too.
+        for (answer in listOf(500 to "", 200 to roster("caio").toString())) {
+            phone.choose("bruno", pin = true)
+            phone.manage("bruno")
+            phone.site.routes["/api/tv/perfis"] = mutableListOf(answer)
+            assertEquals(null, phone.requests.approveSelf(phone.account, "tv", "bruno"))
+        }
+        assertEquals(1, phone.approvals())
+    }
+
+    @Test fun aPinMadeAfterThePhoneReadTheProfilesEndsTheOneInUse() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.site.routes["/api/pessoal/autorizar-perfil"] = MutableList(9) { 200 to """{"ok":true}""" }
+        phone.choose("bruno", pin = false)
+        phone.manage("bruno", locked = null)
+        assertEquals(200, phone.approve())
+        phone.manage("bruno", locked = null)
+        assertEquals(null, phone.approve(locked = "bruno"))
+        assertEquals(1, phone.approvals())
+    }
+
+    @Test fun theProfileInUseEndsWithTheProofOfItsPin() {
+        var clock = 1_000_000L
+        val phone = SharedPhone(now = { clock })
+        phone.site.routes["/api/pessoal/autorizar-perfil"] = MutableList(9) { 200 to """{"ok":true}""" }
+        phone.site.routes["/api/tv/desbloquear"] = mutableListOf(200 to """{"unlock":"0000002000000.proof"}""")
+        phone.requests.request("desbloquear", phone.token, """{"person":"bruno","pin":"1234"}""")
+        phone.choose("bruno", pin = false)
+        phone.manage("bruno")
+        assertEquals(200, phone.approve())
+        clock = 2_000_000L
+        phone.manage("bruno")
+        assertEquals(null, phone.approve())
+        // Her PIN again, and in her profile again.
+        phone.choose("bruno", pin = true)
+        phone.manage("bruno")
+        assertEquals(200, phone.approve())
+    }
+
+    @Test fun aProfileOpenedWithNoPinIsNoLongerInUseOnceThePhoneReadsOne() {
+        val phone = SharedPhone(lockedPerson = null)
+        phone.site.routes["/api/pessoal/autorizar-perfil"] = MutableList(9) { 200 to """{"ok":true}""" }
+        phone.choose("bruno", pin = false)
+        assertTrue(phone.store.using("bruno"))
+        // The list says bruno has a PIN now.
+        phone.manage("bruno")
+        assertEquals(null, phone.approve())
+        // Nor does the PIN alone put anyone back in it.
+        phone.site.routes["/api/tv/desbloquear"] = mutableListOf(200 to """{"unlock":"9999999999999.proof"}""")
+        phone.requests.request("desbloquear", phone.token, """{"person":"bruno","pin":"1234"}""")
+        assertEquals(null, phone.approve())
+        assertEquals(0, phone.approvals())
+        phone.choose("bruno", pin = true)
+        phone.manage("bruno")
+        assertEquals(200, phone.approve())
+    }
+
+    @Test fun aRefusedProofOrLeavingTheListEndsTheProfileInUse() {
+        for (list in listOf(roster("bruno", "caio", pin = "bruno"), roster("caio"))) {
+            val phone = SharedPhone()
+            phone.choose("bruno", pin = true)
+            assertTrue(phone.store.using("bruno"))
+            // Sent with the proof, as the Downloads read it.
+            phone.store.rememberLocks(phone.token, phone.store.bearer(phone.token), list)
+            phone.store.rememberLocks(phone.token, phone.store.bearer(phone.token), roster("bruno", "caio", pin = "bruno"))
+            assertFalse(phone.store.using("bruno"))
+            phone.store.signOut()
+        }
     }
 
     @Test fun aConfirmationInTheBrowserApprovesOnlyThePageThatAskedForIt() {
