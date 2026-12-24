@@ -541,12 +541,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await expect(covers.nth(1)).toBeFocused()
   await pickChip(page, 'Gênero', 'Drama')
   await pickChip(page, 'Ano', 'anos 2010')
-  await (
-    await openFilters(page)
-  )
-    .getByRole('button', { name: /^Votos e classificação/ })
-    .click()
-  const filters = page.getByRole('dialog', { name: 'Votos e classificação' })
+  const filters = await openFilters(page, 'Votos e classificação')
   await filters.getByRole('button', { name: '1 mil ou mais' }).click()
   const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })
   await expect(apply).toBeVisible()
