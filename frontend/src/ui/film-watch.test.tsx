@@ -1502,6 +1502,42 @@ it('tries a Fonte the viewer taps in the player, with its state and reason under
   )
 })
 
+/** The site's reports of its plays (#3236), the resolver never answering. */
+function endlessSearch() {
+  const plays: { stages: object; keepalive?: boolean }[] = []
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    if (!url.endsWith('desfecho')) return new Promise(() => undefined)
+    const body = JSON.parse(init.body as string) as { stages?: object }
+    if (body.stages)
+      plays.push({ stages: body.stages, keepalive: init.keepalive })
+    return Promise.resolve(new Response(null, { status: 204 }))
+  })
+  return plays
+}
+const leftOnce = [
+  { stages: { left: expect.any(Number) as number }, keepalive: true },
+]
+
+it.each(['closes the page', 'goes to another page', 'cancels'])(
+  'tells how long she waited when she %s before the first frame, once (#3236)',
+  async (how) => {
+    const plays = endlessSearch()
+    const player = renderHook(() => usePlayer(film, () => {}))
+    act(() => void player.result.current.play(0))
+    expect(plays).toEqual([])
+    if (how === 'closes the page') window.dispatchEvent(new Event('pagehide'))
+    if (how === 'cancels') act(() => player.result.current.stopRecovery(false))
+    player.unmount()
+    expect(plays).toEqual(leftOnce)
+  },
+)
+
+it('a page left with nothing on its way tells of no play (#3236)', () => {
+  const plays = endlessSearch()
+  renderHook(() => usePlayer(film, () => {})).unmount()
+  expect(plays).toEqual([])
+})
+
 /** A resolver that asks the Termos de reprodução (#2611) until they are
  * accepted, then finds no source; what the page posted, in order. */
 function termsServer() {

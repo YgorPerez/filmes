@@ -109,10 +109,10 @@ internal class PlaybackOutcomes(
 }
 
 /**
- * One play from the tap to its first frame, or to its failure, with the milliseconds until each stage
+ * One play from the tap to its first frame, its failure or her leaving, with the milliseconds until each stage
  * first happened, whichever file it was of (#3236, the web's `playTimer`): `list`, `firstPeer`,
- * `firstBytes`, `playerReady`, and `firstFrame` or `failed`. The server keeps only counts of them. A
- * play she left, and a copy on the device, say nothing. The engine marks from its own thread.
+ * `firstBytes`, `playerReady`, and `firstFrame`, `failed` or `left`. The server keeps only counts of them. A
+ * copy on the device says nothing. The engine marks from its own thread.
  */
 internal class PlayStages(
     private val clock: () -> Long,
@@ -123,8 +123,9 @@ internal class PlayStages(
     private var route = "none"
     private var stages: JSONObject? = null
 
-    /** The tap. A play still on its way is dropped. */
+    /** The tap. A play still on its way was left for this one. */
     @Synchronized fun start() {
+        left()
         began = clock()
         route = "none"
         stages = JSONObject()
@@ -135,7 +136,7 @@ internal class PlayStages(
         if (stages == null) start()
     }
 
-    /** She left, or the wait is hers. */
+    /** Refused on purpose, or the wait is hers. */
     @Synchronized fun drop() {
         stages = null
     }
@@ -170,8 +171,13 @@ internal class PlayStages(
     }
 
     /** Nothing else is tried. */
-    @Synchronized fun failed() {
-        if (stages?.has("firstFrame") == false) mark("failed")
+    fun failed() = end("failed")
+
+    /** She gave up: it says how long she waited. */
+    fun left() = end("left")
+
+    @Synchronized private fun end(how: String) {
+        if (stages?.has("firstFrame") == false) mark(how)
         tell()
     }
 

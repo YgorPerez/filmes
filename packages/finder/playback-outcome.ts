@@ -26,15 +26,27 @@ export const PLAY_ROUTES = [...PLAYBACK_ROUTES, 'kept', 'none'] as const
 export type PlayRoute = (typeof PLAY_ROUTES)[number]
 /** Milliseconds from the tap to the server's list, the first peer of a
  * torrent, the first bytes of the film, a player with enough of it to start,
- * and the end of the wait: the first frame, or the play's failure. */
+ * and the one end of the wait, a `PLAY_ENDS`. */
 export const PLAY_STAGES = [
   'list',
   'firstPeer',
   'firstBytes',
   'playerReady',
   'firstFrame',
+  'awaitingTap',
   'failed',
+  'left',
 ] as const
+/** What each end says of the play. `awaitingTap`: the browser refused to
+ * start by itself, so the wait ended with the player ready; the rest is hers.
+ * `left`: she gave up before the first frame. */
+export const PLAY_ENDS = {
+  firstFrame: 'ok',
+  awaitingTap: 'ok',
+  failed: 'failed',
+  left: 'left',
+} as const
+export type PlayEnd = keyof typeof PLAY_ENDS
 type PlayStage = (typeof PLAY_STAGES)[number]
 type PlayReport = {
   route: PlayRoute
@@ -53,7 +65,7 @@ export function playTimer(now: () => number = () => performance.now()) {
     start() {
       play ??= { began: now(), route: 'none', stages: {} }
     },
-    /** She left, or the wait is hers: the play says nothing. */
+    /** Refused on purpose, or the wait is hers: the play says nothing. */
     drop() {
       play = undefined
     },
@@ -63,7 +75,10 @@ export function playTimer(now: () => number = () => performance.now()) {
       if (play) play.route = route
     },
     /** The play's report, once; none when no play is being timed. */
-    end(stage: 'firstFrame' | 'failed'): PlayReport | undefined {
+    end(stage: PlayEnd): PlayReport | undefined {
+      const ready = play?.stages.playerReady
+      if (stage === 'awaitingTap' && ready !== undefined)
+        play!.stages.awaitingTap = ready
       mark(stage)
       const ended = play
       play = undefined

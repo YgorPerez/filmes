@@ -110,7 +110,7 @@ open class ViewingActivity : Activity() {
     private val capabilities by lazy { mediaCapabilities() }
     /** Each file handed to the player, reported once to the anonymous ranking aggregates (#2594). */
     private val outcomes = PlaybackOutcomes(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
-    /** This play from the tap to its first frame or its failure (#3236). */
+    /** This play from the tap to its first frame, its failure or her leaving (#3236). */
     private val stages = PlayStages(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
     private fun tellOutcome(outcome: JSONObject) {
         val device = token ?: return
@@ -1315,7 +1315,7 @@ open class ViewingActivity : Activity() {
         loadingChoice = Pair({
             ++resolution
             cancelOpening()
-            stages.drop()
+            stages.left()
             recovering = false
             stopSource()
             loading.done()
@@ -2994,6 +2994,8 @@ open class ViewingActivity : Activity() {
 
     override fun finish() {
         if (isFinishing) return
+        // The Casa ended the session: she did not leave.
+        if (revoked) stages.drop() else stages.left()
         race?.cancel()
         stopLanguageSearch()
         if (::loading.isInitialized) {

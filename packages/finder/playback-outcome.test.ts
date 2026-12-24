@@ -102,7 +102,7 @@ void test('a play is timed from the tap to its first frame, each stage the first
   assert.equal(timer.end('failed'), undefined)
 })
 
-void test('a play that ends without a frame says so, and one she left says nothing', () => {
+void test('a play that ends without a frame says so, one she left how long she waited, and one dropped nothing', () => {
   let now = 0
   const timer = playTimer(() => now)
   timer.start()
@@ -112,6 +112,31 @@ void test('a play that ends without a frame says so, and one she left says nothi
     stages: { failed: 7000 },
   })
   timer.start()
+  now = 7800
+  timer.mark('list')
+  timer.via('torrent')
+  now = 27_000
+  assert.deepEqual(timer.end('left'), {
+    route: 'torrent',
+    stages: { list: 800, left: 20_000 },
+  })
+  timer.start()
   timer.drop()
+  assert.equal(timer.end('left'), undefined)
+})
+
+void test('a play whose autoplay the browser refuses ends when the player is ready, not at her second tap', () => {
+  let now = 0
+  const timer = playTimer(() => now)
+  timer.start()
+  now = 2000
+  timer.mark('playerReady')
+  // The refusal is heard a little later.
+  now = 2300
+  assert.deepEqual(timer.end('awaitingTap'), {
+    route: 'none',
+    stages: { playerReady: 2000, awaitingTap: 2000 },
+  })
+  now = 60_000
   assert.equal(timer.end('firstFrame'), undefined)
 })

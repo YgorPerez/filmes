@@ -346,12 +346,12 @@ it('prints how long the plays took between two days, and opens nothing that is n
   expect(await run()).toBe(1)
   const stages = playbackStages(path, () => Date.UTC(2026, 10, 20))
   stages.record({ client: 'app', device: 'tv', route: 'torrent' }, [
-    { stage: 'firstFrame', ms: 8000, ok: true },
+    { stage: 'firstFrame', ms: 8000, ended: 'ok' },
   ])
   stages.close()
   expect(await run('2026-11-20', '2026-11-20')).toBe(0)
   expect(JSON.parse(output[1]!)).toMatchObject({
-    plays: [{ client: 'app', device: 'tv', played: 1, failed: 0 }],
+    plays: [{ client: 'app', device: 'tv', started: 1, failed: 0, left: 0 }],
     stages: [{ stage: 'firstFrame', count: 1, medianMs: 8000 }],
   })
   expect(await run('2026-11-21')).toBe(0)

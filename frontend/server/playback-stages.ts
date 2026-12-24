@@ -2,7 +2,7 @@
 // (#3236): the "before" and the "after" of films starting sooner (#3235).
 //
 // Kept as counts alone: how many times a stage took about so long, by client,
-// coarse device class, route, whether it worked and UTC day. No play has a row
+// coarse device class, route, how it ended and UTC day. No play has a row
 // of its own, and no title, link, file, address, account, Casa, profile or
 // device is ever stored or logged. `FILMES_PLAYBACK_STAGES` names the file, in
 // the volume so a new container goes on counting; without it, the counts live
@@ -13,15 +13,19 @@ import { DatabaseSync } from 'node:sqlite'
 import {
   DEVICE_CLASSES,
   PLAY_CLIENTS,
+  PLAY_ENDS,
   PLAY_ROUTES,
   PLAY_STAGES,
+  type PlayEnd,
 } from '@filmes/finder/playback-outcome'
 
 /** Whose stage it is. For the resolver, `route` is `debrid` when the Casa has
  * Real-Debrid, `torrent` when it has not, and `list` when the client only
  * asked for the files. */
 type Labels = { client: string; device: string; route: string }
-type Stage = { stage: string; ms: number; ok: boolean }
+/** `left`: a play she gave up before its first frame. */
+type Ended = (typeof PLAY_ENDS)[PlayEnd]
+type Stage = { stage: string; ms: number; ended: Ended }
 
 /** The days kept, so that a change can be compared with a month before it. */
 const KEPT_DAYS = 90
@@ -38,21 +42,21 @@ const SCHEMA = `
     device TEXT NOT NULL,
     route TEXT NOT NULL,
     stage TEXT NOT NULL,
-    ok INTEGER NOT NULL,
+    ended TEXT NOT NULL,
     step INTEGER NOT NULL,
     count INTEGER NOT NULL,
-    PRIMARY KEY (day, client, device, route, stage, ok, step)
+    PRIMARY KEY (day, client, device, route, stage, ended, step)
   ) STRICT, WITHOUT ROWID`
 
 type Counted = Labels & {
   stage: string
-  ok: number
+  ended: Ended
   step: number
   count: number
 }
 type Measured = Labels & {
   stage: string
-  ok: boolean
+  ended: Ended
   count: number
   medianMs: number
 }
@@ -72,27 +76,33 @@ function median(rows: readonly Counted[]) {
 function measured(rows: Counted[]) {
   const groups = Object.values(
     Object.groupBy(rows, (r) =>
-      [r.client, r.device, r.route, r.stage, r.ok].join(' '),
+      [r.client, r.device, r.route, r.stage, r.ended].join(' '),
     ),
   ) as Counted[][]
   return groups.map((group): Measured => {
-    const { client, device, route, stage, ok } = group[0]!
+    const { client, device, route, stage, ended } = group[0]!
     const count = group.reduce((sum, row) => sum + row.count, 0)
     const medianMs = median(group)
-    return { client, device, route, stage, ok: ok === 1, count, medianMs }
+    return { client, device, route, stage, ended, count, medianMs }
   })
 }
 
-/** How many plays each client had: every one ends once, in a first frame or
- * in a failure. */
+const ends = Object.keys(PLAY_ENDS) as PlayEnd[]
+const endOf = new Map<string, Ended>(Object.entries(PLAY_ENDS))
+
+/** How many plays each client had, by how they ended: each one says a single
+ * `PLAY_ENDS`. */
 function playsOf(stages: readonly Measured[]) {
-  const plays = new Map<string, Labels & { played: number; failed: number }>()
+  type Plays = Labels & { started: number; failed: number; left: number }
+  const plays = new Map<string, Plays>()
   for (const { client, device, route, stage, count } of stages) {
-    if (stage !== 'firstFrame' && stage !== 'failed') continue
+    const ended = endOf.get(stage)
+    if (!ended) continue
     const key = [client, device, route].join(' ')
     const known = plays.get(key)
-    const row = known ?? { client, device, route, played: 0, failed: 0 }
-    row[stage === 'failed' ? 'failed' : 'played'] += count
+    const none = { started: 0, failed: 0, left: 0 }
+    const row = known ?? { client, device, route, ...none }
+    row[ended === 'ok' ? 'started' : ended] += count
     plays.set(key, row)
   }
   return [...plays.values()]
@@ -118,9 +128,9 @@ export function playbackStages(
     db.exec('BEGIN IMMEDIATE')
     try {
       expire.run(dayOf(now() - KEPT_DAYS * DAY))
-      for (const { stage, ms, ok } of stages) {
+      for (const { stage, ms, ended } of stages) {
         const step = Math.round(Math.min(ms, LONGEST) / STEP)
-        add.run(day, client, device, route, stage, Number(ok), step)
+        add.run(day, client, device, route, stage, ended, step)
       }
       db.exec('COMMIT')
     } catch (error) {
@@ -132,10 +142,10 @@ export function playbackStages(
   function report(from = '0000-00-00', to = '9999-99-99') {
     const rows = db
       .prepare(
-        `SELECT client, device, route, stage, ok, step, SUM(count) AS count
+        `SELECT client, device, route, stage, ended, step, SUM(count) AS count
          FROM stage_counts WHERE day BETWEEN ? AND ?
-         GROUP BY client, device, route, stage, ok, step
-         ORDER BY client, device, route, stage, ok DESC, step`,
+         GROUP BY client, device, route, stage, ended, step
+         ORDER BY client, device, route, stage, ended DESC, step`,
       )
       .all(from, to) as Counted[]
     const stages = measured(rows)
@@ -185,18 +195,19 @@ function labelsOf(body: Record<string, unknown>): Labels | undefined {
 const duration = (ms: unknown): ms is number =>
   typeof ms === 'number' && Number.isFinite(ms) && ms >= 0
 
-/** The stages a play says, which end in a first frame or in its failure, never
- * both; none when a time is no time. What it says besides is dropped. */
+/** The stages a play says, a single one of them its end; none when a time is no
+ * time. What it says besides is dropped. */
 function timesOf(said: Record<string, unknown>): Stage[] | undefined {
-  const ok = said.firstFrame !== undefined
-  if (ok === (said.failed !== undefined)) return undefined
+  const [end, another] = ends.filter((stage) => said[stage] !== undefined)
+  if (!end || another) return undefined
+  const ended = PLAY_ENDS[end]
   const times = PLAY_STAGES.filter((stage) => said[stage] !== undefined)
   if (!times.every((stage) => duration(said[stage]))) return undefined
-  return times.map((stage) => ({ stage, ms: said[stage] as number, ok }))
+  return times.map((stage) => ({ stage, ms: said[stage] as number, ended }))
 }
 
-/** Counts a player's report of one play, from the tap to its first frame or its
- * failure; false when the body is none. */
+/** Counts a player's report of one play, from the tap to its end; false when
+ * the body is none. */
 export function recordPlay(body: unknown) {
   if (!record(body) || !record(body.stages)) return false
   const labels = labelsOf(body)
@@ -218,13 +229,13 @@ export async function timed<A>(
   const stages = resolving.getStore()
   if (!stages) return run()
   const began = performance.now()
-  let ok = false
+  let ended: Ended = 'failed'
   try {
     const done = await run()
-    ok = worked(done)
+    if (worked(done)) ended = 'ok'
     return done
   } finally {
-    stages.push({ stage, ms: performance.now() - began, ok })
+    stages.push({ stage, ms: performance.now() - began, ended })
   }
 }
 
@@ -256,7 +267,8 @@ export async function timeResolver(
   }
   keep(labels, stages)
   const said = stages.map(
-    ({ stage, ms, ok }) => `${stage} ${Math.round(ms)}ms${ok ? '' : ' failed'}`,
+    ({ stage, ms, ended }) =>
+      `${stage} ${Math.round(ms)}ms${ended === 'ok' ? '' : ' failed'}`,
   )
   const { client, device } = labels
   console.log(`resolver: ${client} ${device} ${route}: ${said.join(', ')}`)

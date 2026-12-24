@@ -6040,6 +6040,40 @@ test('Play tells the resolver only a coarse device class and network, and report
   expect(times.firstFrame).toBeGreaterThanOrEqual(played.firstFrame as number)
 })
 
+test('where the browser refuses to start by itself, the play ends with the player ready, and her tap adds nothing (#3236)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const { plays } = await reportedPlays(page)
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () =>
+      Promise.reject(new DOMException('No gesture', 'NotAllowedError'))
+  })
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect.poll(() => plays.length).toBe(1)
+  const times = plays[0].stages as Record<string, number>
+  expect(Object.keys(times).sort()).toEqual([
+    'awaitingTap',
+    'firstBytes',
+    'list',
+    'playerReady',
+  ])
+  expect(times.awaitingTap).toBe(times.playerReady)
+  // Her tap: the first frame, and then leaving, are of no play.
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.dispatchEvent(new Event('play'))
+    v.dispatchEvent(new Event('playing'))
+  })
+  await page.goto('/')
+  expect(plays).toHaveLength(1)
+})
+
 /** The resolver lists a pt-BR file the browser cannot play and an English
  * one that plays; a refresh finds nothing new (#2578). Every request is
  * kept, and the place the app is asked to continue. */

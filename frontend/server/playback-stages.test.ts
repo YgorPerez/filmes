@@ -18,29 +18,36 @@ test('the median of each stage and the plays of each client are read back by who
   const path = file()
   const before = playbackStages(path)
   for (const ms of [2000, 9000, 4000])
-    before.record(tv, [{ stage: 'firstFrame', ms, ok: true }])
-  before.record(tv, [{ stage: 'failed', ms: 30_000, ok: false }])
+    before.record(tv, [{ stage: 'firstFrame', ms, ended: 'ok' }])
+  before.record(tv, [{ stage: 'failed', ms: 30_000, ended: 'failed' }])
   before.record({ ...tv, client: 'site', device: 'desktop' }, [
-    { stage: 'firstFrame', ms: 1000, ok: true },
+    { stage: 'firstFrame', ms: 1000, ended: 'ok' },
   ])
   before.close()
   const after = playbackStages(path)
   onTestFinished(after.close)
-  after.record(tv, [{ stage: 'firstFrame', ms: 4040, ok: true }])
+  after.record(tv, [{ stage: 'firstFrame', ms: 4040, ended: 'ok' }])
   expect(after.report()).toEqual({
     plays: [
-      { ...tv, played: 4, failed: 1 },
-      { ...tv, client: 'site', device: 'desktop', played: 1, failed: 0 },
+      { ...tv, started: 4, failed: 1, left: 0 },
+      {
+        ...tv,
+        client: 'site',
+        device: 'desktop',
+        started: 1,
+        failed: 0,
+        left: 0,
+      },
     ],
     stages: [
-      { ...tv, stage: 'failed', ok: false, count: 1, medianMs: 30_000 },
-      { ...tv, stage: 'firstFrame', ok: true, count: 4, medianMs: 4000 },
+      { ...tv, stage: 'failed', ended: 'failed', count: 1, medianMs: 30_000 },
+      { ...tv, stage: 'firstFrame', ended: 'ok', count: 4, medianMs: 4000 },
       {
         ...tv,
         client: 'site',
         device: 'desktop',
         stage: 'firstFrame',
-        ok: true,
+        ended: 'ok',
         count: 1,
         medianMs: 1000,
       },
@@ -52,9 +59,9 @@ test('a report covers the days asked for, and 90 days are kept', () => {
   let now = Date.UTC(2026, 10, 20)
   const stages = playbackStages(undefined, () => now)
   const counted = (from?: string, to?: string) =>
-    stages.report(from, to).plays.reduce((sum, row) => sum + row.played, 0)
+    stages.report(from, to).plays.reduce((sum, row) => sum + row.started, 0)
   const play = () =>
-    stages.record(tv, [{ stage: 'firstFrame', ms: 100, ok: true }])
+    stages.record(tv, [{ stage: 'firstFrame', ms: 100, ended: 'ok' }])
   play()
   now += 10 * day
   play()
@@ -74,24 +81,39 @@ const report = {
   stages: { list: 900, firstBytes: 1500, playerReady: 1900, firstFrame: 2000 },
 }
 
-test('a play that failed is counted apart from one that showed a frame, its stages too', () => {
+test('plays that started, failed and were left are counted apart, their stages too', () => {
   onTestFinished(closeServerStages)
-  expect(recordPlay(report)).toBe(true)
-  expect(recordPlay({ ...report, stages: { list: 800, failed: 9000 } })).toBe(
-    true,
-  )
+  for (const stages of [
+    report.stages,
+    { list: 800, failed: 9000 },
+    { list: 700, firstPeer: 6000, left: 40_000 },
+    // The browser waits for her tap: it started, and has no first frame.
+    { list: 500, playerReady: 1500, awaitingTap: 1500 },
+  ])
+    expect(recordPlay({ ...report, stages })).toBe(true)
   const { plays, stages } = serverStages().report()
   expect(plays).toEqual([
-    { client: 'app', device: 'tv', route: 'debrid', played: 1, failed: 1 },
+    {
+      client: 'app',
+      device: 'tv',
+      route: 'debrid',
+      started: 2,
+      failed: 1,
+      left: 1,
+    },
   ])
-  expect(
+  const medians = (stage: string) =>
     stages
-      .filter((s) => s.stage === 'list')
-      .map(({ ok, medianMs }) => [ok, medianMs]),
-  ).toEqual([
-    [true, 900],
-    [false, 800],
+      .filter((s) => s.stage === stage)
+      .map(({ ended, count, medianMs }) => [ended, count, medianMs])
+  expect(medians('list')).toEqual([
+    ['ok', 2, 500],
+    ['left', 1, 700],
+    ['failed', 1, 800],
   ])
+  expect(medians('firstPeer')).toEqual([['left', 1, 6000]])
+  expect(medians('left')).toEqual([['left', 1, 40_000]])
+  expect(medians('firstFrame')).toEqual([['ok', 1, 2000]])
 })
 
 test('nothing but the fixed categories and the times is ever written', () => {
@@ -119,7 +141,7 @@ test('nothing but the fixed categories and the times is ever written', () => {
     { context: { device: household } },
     { stages: { list: address, firstFrame: 1 } },
     { stages: { list: 1 } },
-    { stages: { firstFrame: 1, failed: 1 } },
+    { stages: { firstFrame: 1, failed: 1, left: 0 } },
     { stages: { firstFrame: -1 } },
   ])
     expect(recordPlay({ ...report, ...wrong })).toBe(false)

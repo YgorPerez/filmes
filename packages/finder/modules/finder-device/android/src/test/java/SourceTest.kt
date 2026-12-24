@@ -1842,6 +1842,18 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun leavingBeforeTheFirstFrameTellsHowLongSheWaited() {
+        shadowOf(phone.mainLooper).idleFor(java.time.Duration.ofSeconds(5))
+        phone.finish()
+        phone.worker.runAll()
+        val play = phone.posts.single { it.first == "desfecho" }.second
+        val stages = play.getJSONObject("stages")
+        assertEquals(setOf("left"), stages.keys().asSequence().toSet())
+        assertTrue(play.toString(), stages.getLong("left") >= 5_000)
+        assertFalse(Regex("tt9000101|bruno|home").containsMatchIn(play.toString()))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun aPlayThatFindsNoSourceIsToldAsFailedAndTryingAgainIsAnotherPlay() {
         fun plays(): List<Set<String>> {
             phone.worker.runAll()

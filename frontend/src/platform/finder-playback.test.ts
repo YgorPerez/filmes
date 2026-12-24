@@ -1298,15 +1298,15 @@ test('a resolver call times each addon and Real-Debrid apart, and a player its o
   const stages = () =>
     serverStages()
       .report()
-      .stages.map(({ client, device, route, stage, ok, count }) => ({
+      .stages.map(({ client, device, route, stage, ended, count }) => ({
         client,
         device,
         route,
         stage,
-        ok,
+        ended,
         count,
       }))
-  const once = { ...site, ok: true, count: 1 }
+  const once = { ...site, ended: 'ok', count: 1 }
   expect(stages()).toEqual(
     expect.arrayContaining([
       { ...once, stage: 'addon-torrentio' },
@@ -1330,7 +1330,7 @@ test('a resolver call times each addon and Real-Debrid apart, and a player its o
   }
   expect((await post('desfecho', report)).status).toBe(204)
   expect(serverStages().report().plays).toEqual([
-    { ...site, played: 1, failed: 0 },
+    { ...site, started: 1, failed: 0, left: 0 },
   ])
   const lines = logged.filter((line) => line.startsWith('resolver:'))
   expect(lines).toHaveLength(2)

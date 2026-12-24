@@ -139,7 +139,33 @@ class PlaybackOutcomeTest {
         )
     }
 
-    @Test fun aPlayThatFailsIsToldApartFromAFrameAndOneSheLeftSaysNothing() {
+    @Test fun aPlaySheLeavesSaysHowLongSheWaitedAndTheStagesReached() {
+        fun told() = plays.map { it.getJSONObject("stages").toString() }
+        stages.left()
+        assertEquals(emptyList<String>(), told())
+        stages.start()
+        now = 800
+        stages.mark("list")
+        stages.via(torrent(), kept = false)
+        now = 40_000
+        stages.left()
+        stages.left()
+        assertEquals(listOf("""{"list":800,"left":40000}"""), told())
+        assertEquals("torrent", plays.single().getString("route"))
+        // Another title before the first frame leaves the one on its way.
+        stages.start()
+        now = 45_000
+        stages.start()
+        assertEquals("""{"left":5000}""", told().last())
+        // It showed a frame: leaving then is no giving up.
+        now = 46_000
+        stages.rendered()
+        stages.left()
+        assertEquals("""{"firstFrame":1000}""", told().last())
+        assertEquals(3, plays.size)
+    }
+
+    @Test fun aPlayThatFailsIsToldApartFromAFrameAndOneDroppedSaysNothing() {
         stages.start()
         now = 7_000
         stages.failed()

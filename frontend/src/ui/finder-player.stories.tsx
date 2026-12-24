@@ -76,6 +76,7 @@ const player = {
   }),
   note: idle,
   audioChosen: idle,
+  awaitingTap: idle,
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {

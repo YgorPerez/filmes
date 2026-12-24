@@ -62,6 +62,7 @@ import {
   outcomeAttempt,
   playTimer,
   type OutcomeAttempt,
+  type PlayEnd,
   watchConnection,
 } from './playback-outcome'
 import {
@@ -990,7 +991,8 @@ async function post(
             }),
       }),
       signal,
-      keepalive: action === 'posicao',
+      // Both are sent on the way out of the page.
+      keepalive: action === 'posicao' || action === 'desfecho',
     },
   ).catch((error: unknown) => {
     trace?.(
@@ -1754,15 +1756,26 @@ function useSource(
     props.profile.maxResolution,
   )
   const [trace] = useState(playbackTrace)
-  /** This play from the tap to its first frame or its failure (#3236). */
+  /** This play from the tap to its first frame, its failure or her leaving
+   * (#3236). */
   const [timer] = useState(playTimer)
-  function endPlay(stage: 'firstFrame' | 'failed') {
+  function endPlay(stage: PlayEnd) {
     const play = timer.end(stage)
     const context = browserContext()
     if (!play || !context) return
     const report = { client: 'site', context, ...play }
     void post(props, 'desfecho', report).catch(() => undefined)
   }
+  const leavePlay = useEffectEvent(() => endPlay('left'))
+  useEffect(() => {
+    // Leaving the site unmounts nothing.
+    const leave = () => leavePlay()
+    window.addEventListener('pagehide', leave)
+    return () => {
+      window.removeEventListener('pagehide', leave)
+      leave()
+    }
+  }, [])
   const engine = useLocalEngine(props, trace.note, timer.mark)
   /** When this play began, and the file shown for it until it plays or
    * fails: reported once to the anonymous aggregates (#2576). */
@@ -1896,7 +1909,7 @@ function useSource(
       setRecovering('')
       return
     }
-    timer.drop()
+    endPlay('left')
     if (!choose) {
       failedFiles.current.clear()
       links.current = []
@@ -3114,6 +3127,7 @@ function useSource(
     stalledVideo,
     note: trace.note,
     reached: timer.mark,
+    awaitingTap: () => endPlay('awaitingTap'),
     tell,
     wantedAudio,
     recovering,
@@ -4365,7 +4379,12 @@ export function usePlayer(
       note({ step: 'link', reason: 'opened' })
       resuming.current = position.current
       video.currentTime = position.current
-      if (resume.current) void video.play().catch(() => video.focus())
+      if (!resume.current) return
+      void video.play().catch((error: unknown) => {
+        video.focus()
+        if ((error as Error).name === 'NotAllowedError')
+          whenReady(video, controls.awaitingTap)
+      })
     },
     ended,
     end(video: HTMLVideoElement) {
@@ -4388,6 +4407,15 @@ export function usePlayer(
     subtitleDelay,
     subtitleSync,
   }
+}
+
+/** `then`, once `video` has enough to start, unless it started meanwhile. */
+function whenReady(video: HTMLVideoElement, then: () => void) {
+  if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return then()
+  const ready = () => {
+    if (video.paused) then()
+  }
+  video.addEventListener('canplay', ready, { once: true })
 }
 
 export function useViewing(props: FilmPlayerProps) {
