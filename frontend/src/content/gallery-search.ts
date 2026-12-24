@@ -47,6 +47,7 @@ import type {
   ReleaseYear,
   AwardOption,
   BrowseOption,
+  OriginOption,
   BrowseService,
   CuratedListOption,
   FilterKind,
@@ -81,8 +82,8 @@ import type { QueueActionCommand } from './import-actions'
 export type ListOptions = {
   readonly genres: readonly BrowseOption[]
   readonly moods: readonly string[]
-  readonly countries: readonly BrowseOption[]
-  readonly languages: readonly BrowseOption[]
+  readonly countries: readonly OriginOption[]
+  readonly languages: readonly OriginOption[]
   readonly services: readonly BrowseService[]
   readonly awards: readonly AwardOption[]
   readonly curatedLists: readonly CuratedListOption[]

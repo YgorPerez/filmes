@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { clearAll } from '@filmes/finder/filter-facets'
 import { EXPLORE_FILTERS } from '@filmes/finder/filter-layout'
 import { openFilters } from '@filmes/finder/filter-navigation'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { FilterLine } from './filter-line'
 import { FilterPageBody } from './filter-page'
 import { FilterPanel, type FilterPanelProps } from './filter-panel'
@@ -12,6 +12,7 @@ import {
   FILTER_NAMES,
   findSample,
   MANY_ON,
+  readSampleTags,
 } from './filter-samples.fixture'
 import { dark, light } from './theme-decorators'
 
@@ -53,6 +54,7 @@ export default {
     onNavigate: fn(),
     onChange: fn(),
     find: findSample,
+    readTags: readSampleTags,
     explain: true,
     result: { words: 'Ver 1.284 títulos', empty: false },
     onApply: fn(),
@@ -131,6 +133,78 @@ export const Line: Story = {
       onTap={fn()}
     />
   ),
+}
+
+/** Every tag in its group (#3371): the most used first, more of a group with
+ * a tap, and the keyboard goes on from the first that came. */
+export const PageOfTags: Story = {
+  args: { navigation: openFilters('tag') },
+  play: async () => {
+    const more = await panel().findByRole('button', {
+      name: 'Ver mais 7, Temas',
+    })
+    await userEvent.click(more)
+    const first = await panel().findByRole('button', { name: 'morte' })
+    await waitFor(() => expect(first).toHaveFocus())
+  },
+}
+
+/** A group's next tags on their way: the button that asked keeps the focus
+ * until they come. */
+export const PageOfTagsMoreLoading: Story = {
+  args: {
+    navigation: openFilters('tag'),
+    readTags: (filters, asked) =>
+      asked.group
+        ? new Promise(() => undefined)
+        : readSampleTags(filters, asked),
+  },
+  play: async () => {
+    const more = await panel().findByRole('button', {
+      name: 'Ver mais 7, Temas',
+    })
+    await userEvent.click(more)
+    await waitFor(() =>
+      expect(document.querySelector('[data-searching]')).not.toBeNull(),
+    )
+    await expect(more).toHaveFocus()
+  },
+}
+
+/** The groups on their way. */
+export const PageOfTagsLoading: Story = {
+  args: {
+    navigation: openFilters('tag'),
+    readTags: () => new Promise(() => undefined),
+  },
+}
+
+/** País and Idioma apart, each with its common ones first; Ver todos brings
+ * every letter, and the focus goes to the first (#3372). */
+export const PageOfOrigin: Story = {
+  args: { navigation: openFilters('pais') },
+  play: async () => {
+    await userEvent.click(
+      panel().getByRole('button', { name: 'Ver todos 42, País' }),
+    )
+    await waitFor(() =>
+      expect(panel().getByRole('group', { name: 'País, A' })).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    )
+  },
+}
+
+/** The language's name, by one of its variants. */
+export const PageFindsVariant: Story = {
+  args: { navigation: openFilters('pais') },
+  play: async () => {
+    await userEvent.type(
+      panel().getByRole('searchbox', { name: 'Buscar país ou idioma' }),
+      'americano',
+    )
+    await expect(panel().getByRole('button', { name: 'inglês' })).toBeVisible()
+  },
 }
 
 /** A page's own search with nothing to show. */

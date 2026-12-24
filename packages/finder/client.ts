@@ -15,6 +15,7 @@ import type { TitleCard } from './title-card.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
+import type { ReadTags, TagMenu } from './tag-menu'
 import { clockText } from './live.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
 import {
@@ -1032,13 +1033,36 @@ export function finderClient(request: Request) {
         throw new Error('Invalid discovery response')
       return page
     },
-    async options(this: void, person: string, field: string, query: string) {
+    async options(
+      this: void,
+      person: string,
+      field: string,
+      query: string,
+      filters?: Filters,
+    ) {
       const { options } = (await request('explorar', {
         person,
         field,
         query,
+        ...(filters && { filters }),
       })) as { options: Option[] }
       return options
+    },
+    /** Every tag with a title under `filters`, in its group (#3371). */
+    async tags(
+      this: void,
+      person: string,
+      filters: Filters,
+      asked: Parameters<ReadTags>[1],
+    ) {
+      const { tags } = (await request('explorar', {
+        person,
+        field: 'tag',
+        filters,
+        ...asked,
+      })) as { tags: TagMenu | null }
+      if (!tags) throw new Error('No tags')
+      return tags
     },
     async search(
       this: void,

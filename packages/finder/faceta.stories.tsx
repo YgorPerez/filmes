@@ -24,6 +24,66 @@ const AWARDS: FilterNavigation = { level: 'facet', facet: 'premio' }
 const PEOPLE: FilterNavigation = { level: 'facet', facet: 'com' }
 const SERVICES: FilterNavigation = { level: 'facet', facet: 'servico' }
 
+const TAGS: FilterNavigation = { level: 'facet', facet: 'tag' }
+
+/** The rest of a group comes under what it shows (#3371). */
+const moreTags =
+  (button: string) =>
+  async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByLabelText(button))
+    await userEvent.click(await canvas.findByLabelText('psicologia'))
+    await canvas.findByLabelText('psicologia, incluído')
+  }
+
+/** Every tag in its group, the most used first. */
+export const PhoneTags = {
+  ...phone,
+  render: () => <Filtros television={false} start={TAGS} />,
+}
+export const PhoneMoreTags = {
+  ...PhoneTags,
+  play: moreTags('Ver mais 7, Temas'),
+}
+export const TVTags = {
+  ...tv,
+  render: () => <Filtros television start={TAGS} />,
+}
+export const TVMoreTags = {
+  ...TVTags,
+  play: moreTags('Ver mais 10, Temas'),
+}
+
+const ORIGIN: FilterNavigation = { level: 'facet', facet: 'pais' }
+
+/** País and Idioma apart, each with its common ones first (#3372). */
+export const PhoneOrigin = {
+  ...phone,
+  render: () => <Filtros television={false} start={ORIGIN} />,
+}
+/** All of them, each under its letter. */
+export const PhoneAllLanguages = {
+  ...PhoneOrigin,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(
+      await canvas.findByLabelText('Ver todos 38, Idioma original'),
+    )
+    await canvas.findByLabelText('Idioma original, Z')
+  },
+}
+export const TVOrigin = {
+  ...tv,
+  render: () => <Filtros television start={ORIGIN} />,
+}
+/** The TV shows a letter at a time, under the row of them. */
+export const TVAllCountries = {
+  ...TVOrigin,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByLabelText('Ver todos 42, País'))
+    await userEvent.click(await canvas.findByLabelText('País, letra C'))
+    await canvas.findByLabelText('Colômbia')
+  },
+}
+
 /** A row's filters, each under its heading. */
 export const PhoneAwards = {
   ...phone,
@@ -56,7 +116,10 @@ export const TVPeople = {
 const ORDER: FilterNavigation = { level: 'facet', facet: 'ordem' }
 
 type Play = {
-  canvas: { getByLabelText: (text: string) => HTMLElement }
+  canvas: {
+    getByLabelText: (text: string) => HTMLElement
+    findByLabelText: (text: string) => Promise<HTMLElement>
+  }
   userEvent: { click: (element: HTMLElement) => Promise<void> }
 }
 

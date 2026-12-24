@@ -1,5 +1,6 @@
 import { OPEN_VALUES, openValues } from '@filmes/finder/filter-navigation'
 import { FILTER_LAYOUT_WORDS } from '@filmes/finder/filter-layout'
+import { byLetter } from '@filmes/finder/long-list'
 import { searchNotice, useTypedSearch } from '@filmes/finder/typed-search'
 import { useState } from 'react'
 import { Button } from './button'
@@ -31,6 +32,8 @@ export type FilterOption = {
   /** What the band's chip says, away from the group's title: "Lançados este
    * ano". */
   chip?: string
+  /** The variants it joins (#3372), which a search finds too. */
+  also?: readonly { value: string; label: string }[]
 }
 
 export type FilterGroup = {
@@ -49,6 +52,8 @@ export type FilterGroup = {
   /** A tap only marks and unmarks: no "excluded" state, where leaving a
    * value out means nothing (the services under Só o que temos, #1645). */
   includeOnly?: boolean
+  /** A long list of names (#3372): Ver todos shows them by letter. */
+  letters?: boolean
   /** A group too large to list (people, tags): a field that finds values
    * as she types, shown as chips under it. */
   search?: {
@@ -260,12 +265,14 @@ export function FilterGroupSection(props: GroupProps) {
   const { group, filters, onChange } = props
   const [all, setAll] = useState(false)
   const long = group.options.length > OPEN_VALUES
-  const shown = all
-    ? group.options
-    : openValues(
-        group.options,
-        (o) => stateOf(filters, group.id, o.value) !== 'none',
-      )
+  const byLetters = all && group.letters
+  const shown =
+    all && !byLetters
+      ? group.options
+      : openValues(
+          group.options,
+          (o) => stateOf(filters, group.id, o.value) !== 'none',
+        )
   const search = useFound(group.search, shown)
   const heading = `filtro-${group.id}`
   return (
@@ -280,6 +287,21 @@ export function FilterGroupSection(props: GroupProps) {
         filters={filters}
         onChange={onChange}
       />
+      {byLetters &&
+        byLetter(group.options).map(([letter, options]) => (
+          <fieldset key={letter} className="m-0 mt-4 min-w-0 border-0 p-0">
+            <legend className="mb-2 p-0 text-control-s text-fg-2">
+              <span className="sr-only">{group.title}, </span>
+              {letter}
+            </legend>
+            <ValueChips
+              group={group}
+              options={options}
+              filters={filters}
+              onChange={onChange}
+            />
+          </fieldset>
+        ))}
       {group.note && <Notice className="mt-3">{group.note}</Notice>}
       <GroupSearch {...props} search={search} />
       {long && (

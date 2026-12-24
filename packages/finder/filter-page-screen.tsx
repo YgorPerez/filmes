@@ -20,6 +20,8 @@ import {
 import { SearchField } from './search-field'
 import type { FilterDraft } from './title-search'
 import { TriSeat } from './tri-seat'
+import type { ReadTags } from './tag-menu'
+import { Button } from './ui/button'
 import { Skeleton } from './ui/skeleton'
 import { Text as Words } from './ui/text'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
@@ -40,12 +42,15 @@ export function FilterPageScreen({
   television,
   change,
   find,
+  readTags,
   startRef,
   hints = FILTER_HINTS,
   starts = true,
 }: PageProps & {
   page: FilterPage
   find: FindOptions
+  /** Reads every tag in its group (#3371). */
+  readTags?: ReadTags
   /** What a filter says under its heading, by its key. */
   hints?: Readonly<Record<string, string>>
   /** The TV's focus lands here as the page opens. */
@@ -59,9 +64,11 @@ export function FilterPageScreen({
     filters,
     found,
     find,
+    readTags,
+    television,
   })
-  const spots = sections.flatMap(({ group, values }) =>
-    values.map(({ value }) => chipSpot(group.key, value)),
+  const spots = sections.flatMap(({ key, values }) =>
+    values.map(({ value }) => chipSpot(key, value)),
   )
   // Where the TV's focus lands as the page opens; a search moves no focus.
   const [landing, setLanding] = useState(
@@ -94,26 +101,43 @@ export function FilterPageScreen({
           }}
         />
       )}
-      {sections.map(({ group, named, values, searching }) => (
+      {sections.map(({ key, group, values, more, ...section }) => (
         <Section
-          key={group.key}
-          title={named ? undefined : group.title}
-          hint={hints[group.key]}
+          key={key}
+          title={section.named ? undefined : section.title}
+          under={section.under}
+          letters={section.letters}
+          hint={section.hint ?? hints[group.key]}
         >
           {values.map((each) => {
-            const spot = chipSpot(group.key, each.value)
+            const spot = chipSpot(key, each.value)
             return (
               <TriSeat
                 key={each.value}
                 ref={spot === spots[0] ? startRef : undefined}
                 label={each.label}
                 state={each.state}
-                preferred={spot === landing}
+                preferred={
+                  spot === landing ||
+                  (television && each.value === section.fresh)
+                }
                 onPress={() => press(group, each)}
               />
             )
           })}
-          {searching && <SearchingChips />}
+          {/* The button that asked stays, with the focus, until they come. */}
+          {more && (
+            <Button
+              variant="quiet"
+              size="seat"
+              focusable
+              accessibilityLabel={more.name}
+              onPress={more.press}
+            >
+              <Words>{more.label}</Words>
+            </Button>
+          )}
+          {section.searching && <SearchingChips />}
         </Section>
       ))}
       {shape && (
@@ -151,11 +175,17 @@ function SearchingChips() {
 
 export function Section({
   title,
+  under,
   hint,
+  letters,
   children,
 }: {
   title?: string
+  /** The filter a letter's part is of: the reader hears both. */
+  under?: string
   hint?: string
+  /** The TV's letters, over the values of the one on. */
+  letters?: ReturnType<typeof useFilterPage>['sections'][number]['letters']
   children: React.ReactNode
 }) {
   return (
@@ -163,11 +193,38 @@ export function Section({
       {(title || hint) && (
         <View className="gap-1">
           {title && (
-            <Text accessibilityRole="header" className="text-title-s text-fg">
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel={under && `${under}, ${title}`}
+              className={
+                under ? 'text-control-s text-fg-2' : 'text-title-s text-fg'
+              }
+            >
               {title}
             </Text>
           )}
           {hint && <Text className="text-caption text-fg-2">{hint}</Text>}
+        </View>
+      )}
+      {letters && (
+        <View className="flex-row flex-wrap gap-2">
+          {letters.map(({ letter, on, starts, press }) => (
+            <Button
+              key={letter}
+              selected={on}
+              size="seat"
+              focusable
+              hasTVPreferredFocus={starts}
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={FILTER_LAYOUT_WORDS.letterOf(
+                letter,
+                under ?? '',
+              )}
+              onPress={press}
+            >
+              <Words>{letter}</Words>
+            </Button>
+          ))}
         </View>
       )}
       <View className="flex-row flex-wrap gap-2">{children}</View>

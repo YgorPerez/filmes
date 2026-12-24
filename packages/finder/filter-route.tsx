@@ -18,6 +18,7 @@ import { SORT_FACET } from './filter-facets'
 import { chipSpot } from './filter-first'
 import { TAPS_LEARNED, excludesAny, withoutServices } from './filter-layout'
 import { FilterScreen, type FilterScreenProps } from './filter-screens'
+import type { ReadTags } from './tag-menu'
 import { titleFilters, type Search } from './title-search'
 import { type App } from './use-app'
 
@@ -206,7 +207,7 @@ function FilterRoute({
   ...props
 }: Omit<
   FilterScreenProps,
-  'total' | 'upTo' | 'television' | 'find' | 'explain' | 'change'
+  'total' | 'upTo' | 'television' | 'find' | 'readTags' | 'explain' | 'change'
 > & {
   profiles: Profile[]
   person: string
@@ -222,7 +223,12 @@ function FilterRoute({
   const explain = useTapsUnknown(draft.filters)
   const names = useNames(person, props.groups, props.opened)
   const find = useCallback(
-    (field: string, query: string) => client.options(person, field, query),
+    (field: string, query: string, filters?: Filters) =>
+      client.options(person, field, query, filters),
+    [person],
+  )
+  const readTags = useCallback<ReadTags>(
+    (filters, asked) => client.tags(person, filters, asked),
     [person],
   )
   if (pending) {
@@ -250,6 +256,7 @@ function FilterRoute({
       television={device.television}
       explain={explain}
       find={find}
+      readTags={readTags}
       change={(next, found) => {
         const profile = lockedIn(profiles, draft.filters, next)
         if (profile) setPending({ profile, next })

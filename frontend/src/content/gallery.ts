@@ -113,6 +113,46 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
     return appGalleryCount(context.owner.person, data.search, data.pessoa)
   })
 
+const filtersAsked = (value: unknown) => {
+  const { search, query, group, limit } = (value ?? {}) as {
+    search?: unknown
+    query?: unknown
+    group?: unknown
+    limit?: unknown
+  }
+  return {
+    search: gallerySearch((search ?? {}) as Record<string, unknown>),
+    query: searchParam(query) ?? '',
+    ...(typeof group === 'string' && /^[a-z]{1,20}$/.test(group) && { group }),
+    ...(Number.isInteger(limit) && { limit: Number(limit) }),
+  }
+}
+
+/** Every tag with a title under the filters she has on, in its group
+ * (#3371), as the count reads them. */
+export const readTagMenu = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(filtersAsked)
+  .handler(async ({ context, data }) => {
+    const { appTagMenu } = await import('#/platform/people')
+    const { search, query: _, ...asked } = data
+    const menu = await appTagMenu(context.owner?.person ?? null, search, asked)
+    if (!menu) throw new Error('unavailable')
+    return menu
+  })
+
+/** The tags a search in Filtros finds, under the same filters. */
+export const readTagsFound = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(filtersAsked)
+  .handler(async ({ context, data }) => {
+    const { appTagsFound } = await import('#/platform/people')
+    const person = context.owner?.person ?? null
+    const found = await appTagsFound(person, data.search, data.query)
+    if (!found) throw new Error('unavailable')
+    return found
+  })
+
 /** The open Sessions where the logged-in Dono is a Presente, for the
  * posters' Indicação (#567). */
 export const readNominationSessions = createServerFn({ method: 'GET' })

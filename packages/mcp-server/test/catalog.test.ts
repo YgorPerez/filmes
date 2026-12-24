@@ -1,3 +1,4 @@
+import { DatabaseSync } from 'node:sqlite'
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
 import { useFixture, ROOT } from '../../engine/test/fixture.ts'
@@ -13,6 +14,21 @@ describe('browse catalog', () => {
     page.films.map((f) => f.id)
 
   describe('browse_catalog', () => {
+    test('a language goes by the name of a variant too (#3372)', async () => {
+      const fixture = useFixture()
+      const db = new DatabaseSync(fixture.database)
+      db.exec(`UPDATE idiomas_originais SET idioma_id = 'Q7976', rotulo = 'inglês americano'
+                WHERE filme_id = 'tt9000201'`)
+      db.close()
+      const c = await connect(fixture)
+      const whole = await c.ok('browse_catalog', { language: 'inglês' })
+      const variant = await c.ok('browse_catalog', {
+        language: 'Inglês Americano',
+      })
+      assert.ok(whole.total > 1)
+      assert.equal(variant.total, whole.total)
+    })
+
     test('sorts by IMDb rating above 25,000 votes unless minVotes replaces the floor', async () => {
       const c = await connect(useFixture(), 'bruno')
 

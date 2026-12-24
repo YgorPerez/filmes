@@ -284,6 +284,12 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
     ['Tags', 'Buscar tag', 'omanc', 'Romance'],
   ] as const) {
     const facet = await openPage(page, title)
+    // Every tag is there to browse, in its group (#3371).
+    if (title === 'Tags')
+      for (const name of ['Mais usadas', 'O que acontece', 'Outras tags'])
+        await expect(
+          facet.getByRole('group', { name }).getByRole('button').first(),
+        ).toBeVisible()
     // The server function answers her (a tag the page already lists shows no
     // new chip, so the answer itself is what is checked).
     const answers: string[] = []

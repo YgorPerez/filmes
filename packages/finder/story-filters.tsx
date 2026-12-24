@@ -5,6 +5,7 @@ import {
   FILTER_NAMES,
   MANY_ON,
   findSample,
+  readSampleTags,
 } from '../../frontend/src/ui/ds/filter-samples.fixture'
 import type { Filters, Group } from './discovery'
 import { excludesAny } from './filter-layout'
@@ -72,6 +73,7 @@ export function Filtros({
         back={() => setLevel(back(level))}
         apply={() => setLevel(back(back(level)))}
         find={find}
+        readTags={readSampleTags}
       />
     </View>
   )

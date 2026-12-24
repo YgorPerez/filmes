@@ -1,3 +1,5 @@
+import type { Option } from '@filmes/finder/discovery'
+import type { TagMenu } from '@filmes/finder/tag-menu'
 import { awardCatalog } from '../../../packages/engine/test/titled-catalog.ts'
 import { expect, test, vi } from 'vite-plus/test'
 import {
@@ -280,6 +282,42 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
       expect.objectContaining({ label: 'Helena Prado' }),
     ]),
   })
+})
+
+test('Finder gives every tag in its group, only with a title under the filters (#3371)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const tags = async (body: object) => {
+    const asked = { person: 'bruno', field: 'tag', ...body }
+    return (await (await api('explorar', deviceToken, asked)).json()) as {
+      tags: TagMenu
+      options: Option[]
+    }
+  }
+  const { tags: all } = await tags({ filters: {}, limit: 8 })
+  expect(all.groups.map((group) => group.title)).toContain('Personagens')
+  expect(all.groups.flatMap((group) => group.tags)).toContainEqual({
+    value: 'writers',
+    label: 'escritores',
+  })
+  const { tags: one } = await tags({
+    filters: {},
+    group: 'characters',
+    limit: 8,
+  })
+  expect(one.groups.map((group) => group.id)).toEqual(['characters'])
+  const { tags: horror } = await tags({
+    filters: { genero: 'Horror' },
+    limit: 8,
+  })
+  expect(horror.total).toBeLessThan(all.total)
+  const query = 'escritor'
+  expect((await tags({ query })).options).toContainEqual({
+    value: 'writers',
+    label: 'escritores',
+  })
+  expect(
+    (await tags({ query, filters: { genero: 'Horror' } })).options,
+  ).toEqual([])
 })
 
 test('Finder: a child profile explores and plays only what her age allows (#1957)', async () => {

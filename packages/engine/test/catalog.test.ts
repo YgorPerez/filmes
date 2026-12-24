@@ -2,6 +2,8 @@ import { describe, expect, test, onTestFinished } from 'vite-plus/test'
 import {
   browseCatalog,
   browseCount,
+  browseTags,
+  findTags,
   type BrowseRequest,
   personView,
   type BrowseFilm,
@@ -67,6 +69,35 @@ import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { awardCatalog, titledCatalog } from './titled-catalog.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { zipOf } from './imports/zip.ts'
+
+/** The fixture with titles under variants, repeated items and values
+ * that are no language or country. */
+function useVariants() {
+  const fixture = useFixture()
+  const db = new DatabaseSync(fixture.database)
+  const speak = db.prepare(
+    `INSERT INTO idiomas_originais (fato_id, filme_id, idioma_id, codigo, rotulo, fonte, data)
+     VALUES (?, ?, ?, NULL, ?, 'Wikidata', '2026-11-20')`,
+  )
+  speak.run('t1', 'tt9000302', 'Q7976', 'inglês americano')
+  speak.run('t2', 'tt9000201', 'Q7976', 'inglês americano')
+  speak.run('t3', 'tt9000301', 'Q9307', 'galego')
+  speak.run('t4', 'tt9000101', 'Q252', 'Indonésia')
+  const place = db.prepare('INSERT INTO entidades (id, rotulo) VALUES (?, ?)')
+  const from = db.prepare(
+    'UPDATE main_countries SET country_id = ? WHERE film_id = ?',
+  )
+  for (const [id, label, film] of [
+    ['Q39', 'Suíça', 'tt9000101'],
+    ['Q80282', 'Switzerland', 'tt9000102'],
+    ['Q46', 'Europa', 'tt9000103'],
+  ] as const) {
+    place.run(id, label)
+    from.run(id, film)
+  }
+  db.close()
+  return fixture
+}
 
 describe('catalog browse', () => {
   const errorOf = (outcome: { exitCode: number; output: unknown }) =>
@@ -713,6 +744,66 @@ describe('catalog filters', () => {
     )
   })
 
+  describe('País and Idioma (#3372)', () => {
+    const titles = async (
+      fixture: Fixture,
+      field: 'languages' | 'countries',
+      value: string,
+      side: 'include' | 'exclude' = 'include',
+    ) =>
+      (
+        await fixture.ok(
+          browseCatalog({ kind: 'all', [side]: { [field]: [value] } }),
+        )
+      ).films
+        .map((film) => film.id)
+        .sort()
+
+    test('offers a language once, with the titles of its variants', async () => {
+      const { languages } = await useVariants().ok(browseOptions)
+      const english = languages.find((each) => each.id === 'Q1860')
+
+      expect(english?.label).toBe('inglês')
+      // tt9000201 has both, and counts once; tt9000302 has the variant alone.
+      expect(english?.films).toBe(6)
+      expect(english?.variants).toContainEqual({
+        id: 'Q7976',
+        label: 'inglês americano',
+      })
+      expect(languages.map((each) => each.id)).not.toContain('Q7976')
+    })
+
+    test('keeps galego apart from português, and leaves out what is no language or country', async () => {
+      const { languages, countries } = await useVariants().ok(browseOptions)
+      const ids = languages.map((each) => each.id)
+
+      expect(ids).toEqual(expect.arrayContaining(['Q9307', 'Q5146']))
+      expect(ids).not.toContain('Q252')
+      expect(countries.map((each) => each.id)).not.toContain('Q46')
+      expect(countries.find((each) => each.id === 'Q39')?.films).toBe(2)
+      for (const { films } of [...languages, ...countries])
+        expect(films).toBeGreaterThan(0)
+    })
+
+    test('finds the titles of the whole language by its name or by any variant of an old link', async () => {
+      const fixture = useVariants()
+      const english = await titles(fixture, 'languages', 'Q1860')
+
+      expect(english).toContain('tt9000302')
+      expect(english).toHaveLength(6)
+      expect(await titles(fixture, 'languages', 'Q7976')).toEqual(english)
+      expect(await titles(fixture, 'countries', 'Q80282')).toEqual([
+        'tt9000101',
+        'tt9000102',
+      ])
+      expect(
+        await titles(fixture, 'languages', 'Q7976', 'exclude'),
+      ).not.toContain('tt9000302')
+      // Not offered, and an old link to it still finds its title.
+      expect(await titles(fixture, 'languages', 'Q252')).toEqual(['tt9000101'])
+    })
+  })
+
   // Watch providers
 
   // Where to watch a film in Brazil (#478): TMDB's watch providers, from
@@ -1307,6 +1398,95 @@ describe('catalog search', () => {
     )
     db.close()
   }
+
+  // Every tag, in the groups of `config/tag_groups.toml` (#3371).
+  describe('browseTags', () => {
+    type Tags = Awaited<ReturnType<typeof tagsOf>>
+    const tagsOf = (
+      fixture: Fixture,
+      request: Parameters<typeof browseTags>[0] = {},
+    ) => fixture.ok(browseTags({ kind: 'all', limit: 100, ...request }))
+    const offeredIn = ({ groups }: Tags) => groups.flatMap((g) => g.tags)
+
+    test('puts each tag in its group, the most used first, and the rest in the last', async () => {
+      const page = await tagsOf(useFixture())
+      const groupOf = (name: string) =>
+        page.groups.find((g) => g.tags.some((tag) => tag.name === name))?.title
+
+      expect(groupOf('violence')).toBe('Temas')
+      expect(groupOf('shootout')).toBe('O que acontece')
+      expect(groupOf('writers')).toBe('Personagens')
+      expect(page.groups.at(-1)?.title).toBe('Outras tags')
+      expect(page.total).toBe(offeredIn(page).length)
+      for (const { tags, total } of page.groups) {
+        const films = tags.map((tag) => tag.films)
+        expect(films).toEqual([...films].sort((a, b) => b - a))
+        expect(total).toBe(tags.length)
+      }
+    })
+
+    test('offers a tag only with the titles it leaves under the other filters', async () => {
+      const fixture = useFixture()
+      const all = await tagsOf(fixture)
+      const some = await tagsOf(fixture, { include: { genres: ['Drama'] } })
+
+      expect(some.total).toBeGreaterThan(0)
+      expect(some.total).toBeLessThan(all.total)
+      for (const { name } of offeredIn(all)) {
+        const { total } = await fixture.ok(
+          browseCount({
+            kind: 'all',
+            include: { genres: ['Drama'], tags: [name] },
+          }),
+        )
+        const tag = offeredIn(some).find((each) => each.name === name)
+        expect([name, tag?.films ?? 0]).toEqual([name, total])
+      }
+    })
+
+    test('leaves the tags on out of the filters, so she can choose another', async () => {
+      const fixture = useFixture()
+      expect(await tagsOf(fixture, { include: { tags: ['writers'] } })).toEqual(
+        await tagsOf(fixture),
+      )
+    })
+
+    test('gives the first of each group, and more of the one asked', async () => {
+      const fixture = useFixture()
+      const { groups } = await tagsOf(fixture)
+      const long = groups.find((group) => group.total > 1)!
+      const first = await tagsOf(fixture, { limit: 1 })
+      expect(first.groups.map((g) => [g.id, g.total, g.tags.length])).toEqual(
+        groups.map((g) => [g.id, g.total, 1]),
+      )
+      expect((await tagsOf(fixture, { group: long.id })).groups).toEqual([long])
+    })
+
+    test('finds by name or label only the tags with a title under the other filters', async () => {
+      const fixture = useFixture()
+      const found = async (request: Parameters<typeof findTags>[0]) =>
+        (await fixture.ok(findTags({ kind: 'all', ...request }))).map(
+          (tag) => tag.name,
+        )
+
+      expect(await found({ query: 'writ' })).toContain('writers')
+      expect(await found({ query: 'escritor' })).toContain('writers')
+      // Found from its genre alone, as the filter finds its titles.
+      expect(await found({ query: 'drama' })).toContain('Drama')
+      expect(
+        await found({ query: 'writ', include: { genres: ['Horror'] } }),
+      ).toEqual([])
+      expect(
+        await found({ query: 'writ', include: { tags: ['violence'] } }),
+      ).toContain('writers')
+    })
+
+    test('refuses a limit out of range and a group outside the config', async () => {
+      const fixture = useFixture()
+      for (const wrong of [{ limit: 0 }, { group: 'nenhum' }])
+        expect((await fixture.run(browseTags(wrong))).exitCode).toBe(2)
+    })
+  })
 
   describe('warmGallery', () => {
     test('counts the tags once after the start, and the first Explorar reads them (#3168)', async () => {
