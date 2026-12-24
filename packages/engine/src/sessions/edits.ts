@@ -1016,6 +1016,7 @@ export type SessionRequestEdit = Pick<
   | 'filters'
   | 'panel'
   | 'exceptions'
+  | 'anime'
 > & {
   readonly moods: ReadonlyArray<string>
   /** The new group (#548); the current Presentes when left out. */
@@ -1049,6 +1050,7 @@ const EDIT_FIELDS = [
   'minVotes',
   'watchlistOnly',
   'panel',
+  'anime',
 ] as const satisfies ReadonlyArray<keyof SessionRequestEdit>
 
 /** What the edit form starts with: the current version's request and

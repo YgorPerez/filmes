@@ -254,11 +254,18 @@ function listOf(value: unknown, pattern: RegExp, max: number): string[] {
   return value as string[]
 }
 
-/** The grid's kind (#531): `show` for Séries de TV; films when absent. */
-function kindOf(value: unknown): { kind?: 'show' } {
-  if (value === undefined || value === 'film') return {}
-  if (value === 'show') return { kind: 'show' }
-  throw new Error('bad kind')
+/** The grid's kind (#531): `show` for Séries de TV; films when absent; and
+ * whether it is only of anime (#3190). */
+function kindOf({ kind, anime }: Record<string, unknown>): {
+  kind?: 'show'
+  anime?: true
+} {
+  if (kind !== undefined && kind !== 'film' && kind !== 'show')
+    throw new Error('bad kind')
+  return {
+    ...(kind === 'show' && { kind }),
+    ...(anime === true && { anime }),
+  }
 }
 
 const record = (value: unknown): Record<string, unknown> => {
@@ -306,7 +313,7 @@ function seedGridParams(value: unknown) {
   return {
     attendees: listOf(data.attendees, SLUG, 20),
     picked: listOf(data.picked ?? [], IMDB_ID, 5),
-    ...kindOf(data.kind),
+    ...kindOf(data),
     ...filtersOf(data.filters),
   }
 }
@@ -320,7 +327,7 @@ function seedExpansionParams(value: unknown) {
     attendees: listOf(data.attendees, SLUG, 20),
     filmId: filmId as string,
     shown: listOf(data.shown, IMDB_ID, 200),
-    ...kindOf(data.kind),
+    ...kindOf(data),
   }
 }
 

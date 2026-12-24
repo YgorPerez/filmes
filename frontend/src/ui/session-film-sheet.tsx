@@ -42,9 +42,9 @@ const SESSION_SHEET = {
   /** The tabs' name, for a screen reader. */
   tabs: 'De quem',
   /** A Presente with no Fato about the film. */
-  noFact: (name: string) => `${name}: sem fato sobre este filme`,
+  noFact: (name: string) => `${name}: sem fato sobre este título`,
   /** A Presente's tab with nothing to say: no line, no Nota prevista. */
-  nothing: 'Nada a dizer sobre este filme ainda.',
+  nothing: 'Nada a dizer sobre este título ainda.',
 } as const
 
 /** The night's people and their part of the film. */

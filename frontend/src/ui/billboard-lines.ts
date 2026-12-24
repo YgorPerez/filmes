@@ -62,12 +62,14 @@ const sectionName = (title: string): string | null => {
   return null
 }
 
-/** What the Cartaz's titles are: films, or Séries de TV in a show Sessão (#804). */
-export type TitleKind = 'film' | 'show'
+/** What the Cartaz's titles are: films, Séries de TV in a show Sessão (#804), or anime in one that asked for it (#3190). */
+export type TitleKind = 'film' | 'show' | 'anime'
 
-/** The kind of a Cartaz: films unless its model says `show`. */
-export const titleKind = (model: { readonly kind?: 'show' }): TitleKind =>
-  model.kind ?? 'film'
+/** The kind of a Cartaz: films unless its model says otherwise. */
+export const titleKind = (model: {
+  readonly kind?: 'show'
+  readonly anime?: boolean
+}): TitleKind => (model.anime ? 'anime' : (model.kind ?? 'film'))
 
 /** A title of the Cartaz's kind, in each form its words take. */
 const NOUN = {
@@ -75,6 +77,7 @@ const NOUN = {
     one: 'filme',
     many: 'filmes',
     the: 'o filme',
+    of: 'do filme',
     this: 'este filme',
     none: 'Nenhum filme',
     chosen: 'Filme escolhido',
@@ -84,10 +87,21 @@ const NOUN = {
     one: 'série',
     many: 'séries',
     the: 'a série',
+    of: 'da série',
     this: 'esta série',
     none: 'Nenhuma série',
     chosen: 'Série escolhida',
     list: 'As séries do Cartaz',
+  },
+  anime: {
+    one: 'anime',
+    many: 'animes',
+    the: 'o anime',
+    of: 'do anime',
+    this: 'este anime',
+    none: 'Nenhum anime',
+    chosen: 'Anime escolhido',
+    list: 'Os animes do Cartaz',
   },
 } as const satisfies Record<TitleKind, Record<string, string>>
 
@@ -219,7 +233,7 @@ export const BILLBOARD = {
     /** The Já vi note's field: "o que Iara achou (opcional)". */
     thought: (who: string) => `o que ${who} achou (opcional)`,
     thoughtLabel: (who: string, n: number, kind: TitleKind = 'film') =>
-      `o que ${who} achou ${kind === 'show' ? 'da série' : 'do filme'} ${n}`,
+      `o que ${who} achou ${NOUN[kind].of} ${n}`,
     swap: 'Trocar',
     /** Why the Trocar came on by itself (#326): "Trocar marcado: você já viu", "Trocar marcado: pouca vontade de ver". */
     swapWhy: {
@@ -870,9 +884,6 @@ export const SESSIONS = {
       media: 'Média dos Presentes',
       de: 'O gosto de uma Pessoa',
     },
-    /** Films or Séries de TV (#512). */
-    kind: 'Filme ou série?',
-    kinds: { filme: 'Filme', serie: 'Série' },
     by: 'De quem',
     byHint: 'se a Regra for pelo gosto de uma Pessoa',
     byNone: 'ninguém',
@@ -897,8 +908,6 @@ export const SESSIONS = {
     forOne: (name: string) => `Para ${name}`,
     /** The bar's Restrições, as the Cartaz's label says them (#272). */
     night: {
-      /** A Session of Séries de TV (#512). */
-      show: 'série',
       noMoods: (names: readonly string[]) => `nada ${names.join(' nem ')}`,
       onlyMoods: (names: readonly string[]) => `só ${names.join(' ou ')}`,
       /** "nota 8+", "nota 7,5+" (#648). */
