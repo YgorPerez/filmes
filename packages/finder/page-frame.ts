@@ -16,13 +16,19 @@ type Span = { y: number; height: number }
 export const EDGE = 24
 
 /** Where a page at `offset` scrolls for `item` to stand in the middle of
- * `view`; none while the whole of it shows, clear of the edges. Both are in
- * the window. */
-export function bringOffset(offset: number, view: Span, item: Span) {
+ * `view`; none while the whole of it shows, `room` clear of the edges. Both
+ * are in the window. */
+export function bringOffset(
+  offset: number,
+  view: Span,
+  item: Span,
+  room = EDGE,
+) {
   const top = item.y - view.y
   // Nothing is above a page's top: a piece there needs no room over it.
-  const over = Math.min(EDGE, offset)
-  if (top >= over && top + item.height + EDGE <= view.height) return
+  const over = Math.min(room, offset)
+  // The pixel is what Android rounds.
+  if (top >= over - 1 && top + item.height + room <= view.height + 1) return
   return Math.max(0, offset + top - (view.height - item.height) / 2)
 }
 
@@ -35,11 +41,13 @@ export function pageFrame() {
   let rested: Focusable | undefined
   const watchers = new Set<(offset: number) => void>()
   return {
-    attach: (next: ScrollNode | null) => {
+    /** `from`: where a page that comes back opens. No scroll event tells it
+     * (#3327). */
+    attach: (next: ScrollNode | null, from = 0) => {
       node = next
       // Another screen of the same page starts at its top. The same one,
       // back from under another page, is where she left it.
-      if (next && next !== last) offset = 0
+      if (next && next !== last) offset = from
       if (next) last = next
     },
     scrolled: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -98,7 +106,7 @@ export function pageFrame() {
     },
     /** Shows a part of the page she cannot see; leaves the page alone when
      * she can. */
-    bring: (target: Measured) => {
+    bring: (target: Measured, room?: number) => {
       const view = node
       if (!view) return
       target.measureInWindow((_x, y, _width, height) =>
@@ -109,6 +117,7 @@ export function pageFrame() {
               offset,
               { y: top, height: tall },
               { y, height },
+              room,
             )
             if (next !== undefined) view.scrollTo({ y: next, animated: false })
           }),

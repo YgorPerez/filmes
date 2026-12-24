@@ -15,7 +15,7 @@ import {
   DeviceEventEmitter,
   findNodeHandle,
 } from 'react-native'
-import type { ViewNode } from './native-refs'
+import type { ScrollNode, ViewNode } from './native-refs'
 import { useInsets, useViewport } from './viewport-root'
 import { shelfCardWidth } from './viewport'
 import { Separator } from './ui/separator'
@@ -631,7 +631,9 @@ function ShelfCard({
   // shelf attaches it again.
   const [landed, land] = useState(false)
   const asks = landing && !landed
-  const [node, bring] = useLanding(asks, hold.ref)
+  // The TV's card is as tall as the shelves' part of the page: with room
+  // around it, the page moved each time she came back.
+  const [node, bring] = useLanding(asks, hold.ref, 0)
   return (
     <Pressable
       testID={testID}
@@ -896,7 +898,7 @@ export function Catalog({
       )}
       <PageFrameContext value={page}>
         <ScrollView
-          ref={attach}
+          ref={(node: ScrollNode | null) => attach(node, down)}
           contentOffset={{ x: 0, y: down }}
           onScroll={(event) => {
             scrolled(event)

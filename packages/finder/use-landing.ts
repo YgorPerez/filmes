@@ -31,6 +31,9 @@ export const focusFoot = Platform.isTV ? 40 : undefined
 export function useLanding(
   landing: boolean,
   ref?: Ref<ComponentRef<typeof View>>,
+  /** What stays clear between the piece and the page's edge, for one that
+   * fills the page's height (#3327). */
+  room?: number,
 ) {
   const frame = use(PageFrameContext)
   const node = useRef<ViewNode>(null)
@@ -43,8 +46,8 @@ export function useLanding(
     // she pressed leaves in the same commit, or when a piece already on the
     // page becomes the next step (#2709).
     node.current.requestTVFocus()
-    frame?.bring(node.current)
-  }, [landing, frame])
+    frame?.bring(node.current, room)
+  }, [landing, frame, room])
   useImperativeHandle<
     ComponentRef<typeof View> | null,
     ComponentRef<typeof View> | null
@@ -55,7 +58,7 @@ export function useLanding(
   const onFocus = useCallback(() => {
     if (!pending.current || !node.current) return
     pending.current = false
-    frame?.bring(node.current)
-  }, [frame])
+    frame?.bring(node.current, room)
+  }, [frame, room])
   return [node, onFocus] as const
 }
