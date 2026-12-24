@@ -92,6 +92,22 @@ async function seenAndBelow({ canvas, userEvent }: Play) {
   canvas.getByLabelText('7 ou mais, excluído')
 }
 
+/** Years and decades are one set, "Ano" (#3175). */
+export const PhoneYear = {
+  ...phone,
+  render: () => <Filtros television={false} start={FACETS} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    canvas.getByText('Ano')
+    await userEvent.click(canvas.getByLabelText('Este ano'))
+    await userEvent.click(canvas.getByLabelText('anos 90'))
+    await userEvent.click(canvas.getByLabelText('Ano passado'))
+    await userEvent.click(canvas.getByLabelText('Ano passado, incluído'))
+    canvas.getByLabelText('Este ano, incluído')
+    canvas.getByLabelText('anos 90, incluído')
+    canvas.getByLabelText('Ano passado, excluído')
+  },
+}
+
 export const PhoneSeenAndBelow = {
   ...phone,
   render: () => <Filtros television={false} start={FACETS} />,

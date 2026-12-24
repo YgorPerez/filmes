@@ -41,9 +41,10 @@ import {
   resolveTags,
   tagText,
 } from '../recommendation/preferences.ts'
-import { ratingText } from '../evidence/wording.ts'
+import { integerText, ratingText } from '../evidence/wording.ts'
 import { LIST_FILTER_FIELDS } from './list-filter-fields.ts'
 import {
+  ABOVE_AGE_RATING_SQL,
   AGE_RATING_SQL,
   CLASSIND_BADGES,
   CLASSIND_PROPERTIES,
@@ -937,6 +938,10 @@ const ANIME_SQL = `(f.id IN (SELECT filme_id FROM generos_imdb WHERE genero = 'A
   AND (f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = '${JAPANESE}')
     OR f.id IN (SELECT film_id FROM main_countries WHERE country_id = '${JAPAN}')))`
 
+/** The year shortcuts (#1177), counted from `Today`, never the clock. */
+export const RELEASE_YEARS = ['this', 'last'] as const
+export type ReleaseYear = (typeof RELEASE_YEARS)[number]
+
 /** The values of each list filter. */
 export interface ListFilter {
   readonly kinds?: ReadonlyArray<FilterKind>
@@ -956,6 +961,9 @@ export interface ListFilter {
   /** Decades by their first year: 1980 is 1980 to 1989. A film with no
    * year is in none. */
   readonly decades?: ReadonlyArray<number>
+  /** This year or the last, by `Today` (#3175): one set with `decades`, so
+   * a film of either passes. */
+  readonly releaseYears?: ReadonlyArray<ReleaseYear>
   /** TMDB provider ids: offered in Brazil by subscription, free or with
    * ads (rent and buy do not count). */
   readonly services?: ReadonlyArray<number>
@@ -995,6 +1003,12 @@ export interface ListFilters {
   /** Only the films rated up to this ClassInd badge by the stored chain,
    * the Galeria's "Classificação até" (#1102, #1531). */
   readonly maxAgeRating?: ClassIndRating
+  /** Only the films rated above this badge by the same chain (#3175); one
+   * with no rating is out, as under `maxAgeRating`. With both, both hold: a
+   * child's limit stays over it. */
+  readonly aboveAgeRating?: ClassIndRating
+  /** Only the titles with fewer IMDb votes than this (#3175). */
+  readonly belowVotes?: number
 }
 
 export interface Clause {
@@ -1018,14 +1032,29 @@ const listFiltersInvalid = (message: string) =>
 const valuesOf = (filter: ListFilter | undefined, field: ListFilterField) =>
   (filter?.[field] ?? []) as ReadonlyArray<string | number>
 
-/** Whether neither side names a value, and neither the top 250, a Nota nor
- * an age rating is asked. */
+/** The filters of one value that are not a mark. */
+const BOUNDS = [
+  'belowRating',
+  'maxAgeRating',
+  'aboveAgeRating',
+  'belowVotes',
+] as const satisfies ReadonlyArray<keyof ListFilters>
+
+/** Those of `filters` that are set. */
+const boundsOf = (filters: ListFilters): ListFilters =>
+  Object.fromEntries(
+    BOUNDS.flatMap((key) =>
+      filters[key] === undefined ? [] : [[key, filters[key]]],
+    ),
+  )
+
+/** Whether neither side names a value, and neither the top 250, a Nota,
+ * the votes nor an age rating is asked. */
 export const isEmptyListFilters = (filters: ListFilters | undefined) =>
   filters === undefined ||
   (filters.topRated !== true &&
     filters.notTopRated !== true &&
-    filters.belowRating === undefined &&
-    filters.maxAgeRating === undefined &&
+    BOUNDS.every((key) => filters[key] === undefined) &&
     LIST_FILTER_FIELDS.every(
       (field) =>
         valuesOf(filters.include, field).length === 0 &&
@@ -1058,12 +1087,7 @@ export const normalListFilters = (filters: ListFilters): ListFilters => {
     ...(offers.length > 0 && servicesAsked(filters) && { offerTypes: offers }),
     ...(filters.topRated === true && { topRated: true }),
     ...(filters.notTopRated === true && { notTopRated: true }),
-    ...(filters.belowRating !== undefined && {
-      belowRating: filters.belowRating,
-    }),
-    ...(filters.maxAgeRating !== undefined && {
-      maxAgeRating: filters.maxAgeRating,
-    }),
+    ...boundsOf(filters),
   }
 }
 
@@ -1088,6 +1112,11 @@ function wrongValues(
       isDecade,
       'decades: cada década é o primeiro ano dela (1980 são os anos 80)',
     )
+  if (field === 'releaseYears')
+    return all(
+      (year) => RELEASE_YEARS.some((known) => known === year),
+      `o ano de lançamento é um de: ${RELEASE_YEARS.join(', ')}`,
+    )
   if (field === 'services')
     return all(
       (id) => Number.isSafeInteger(id) && Number(id) > 0,
@@ -1105,15 +1134,22 @@ function wrongValues(
   )
 }
 
-/** What is wrong with the filters of one value: the offers, the age rating
- * and the Nota. */
-function wrongSingle({ offerTypes, maxAgeRating, belowRating }: ListFilters) {
+/** What is wrong with the filters of one value: the offers, the age
+ * ratings, the Nota and the votes. */
+function wrongSingle(filters: ListFilters) {
+  const { offerTypes, belowRating, belowVotes } = filters
   if (offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
     return `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`
-  if (maxAgeRating !== undefined && !CLASSIND_BADGES.includes(maxAgeRating))
+  const badges = [filters.maxAgeRating, filters.aboveAgeRating]
+  if (badges.some((b) => b !== undefined && !CLASSIND_BADGES.includes(b)))
     return `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`
   if (belowRating !== undefined && !(belowRating >= 0 && belowRating <= 10))
     return 'a nota do IMDb vai de 0 a 10'
+  if (
+    belowVotes !== undefined &&
+    !(Number.isInteger(belowVotes) && belowVotes >= 0)
+  )
+    return 'os votos são um número inteiro, 0 ou mais'
   return undefined
 }
 
@@ -1183,7 +1219,7 @@ const listClause = (sql: (marks: string) => string, values: Clause['params']) =>
  * prize or a curated list outside the config. */
 const fieldClause = (
   db: Connection,
-  field: Exclude<ListFilterField, 'services'>,
+  field: Exclude<ListFilterField, 'services' | YearField>,
   values: ReadonlyArray<string | number>,
   awardStatus: AwardStatus,
   kind: TitleKind,
@@ -1228,11 +1264,6 @@ const fieldClause = (
         return listClause(
           (m) =>
             `f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id IN (${m}))`,
-          values,
-        )
-      case 'decades':
-        return listClause(
-          (m) => `(f.ano IS NOT NULL AND (f.ano / 10) * 10 IN (${m}))`,
           values,
         )
       case 'awards': {
@@ -1294,14 +1325,55 @@ const fieldClause = (
     }
   })
 
+/** The fields that are one set of years (#3175). */
+const YEAR_FIELDS = ['decades', 'releaseYears'] as const
+type YearField = (typeof YEAR_FIELDS)[number]
+const isYearField = (field: ListFilterField): field is YearField =>
+  YEAR_FIELDS.some((known) => known === field)
+
+/** A film of one side's decades, of this year or of the last, by `today`;
+ * nothing with none asked. */
+function yearClause(filter: ListFilter | undefined, today: string): Clause[] {
+  const { decades = [], releaseYears = [] } = filter ?? {}
+  if (decades.length === 0 && releaseYears.length === 0) return []
+  const now = Number(today.slice(0, 4))
+  const years = releaseYears.map((year) => (year === 'this' ? now : now - 1))
+  return [
+    {
+      sql: `(f.ano IS NOT NULL AND ((f.ano / 10) * 10 IN (${marks(decades)}) OR f.ano IN (${marks(years)})))`,
+      params: [...decades, ...years],
+    },
+  ]
+}
+
+const without = ({ sql, params }: Clause): Clause => ({
+  sql: `NOT (${sql})`,
+  params,
+})
+
+/** The age rating's two sides and the votes'. */
+const boundClauses = (filters: ListFilters): Clause[] => [
+  ...(
+    [
+      [AGE_RATING_SQL, filters.maxAgeRating],
+      [ABOVE_AGE_RATING_SQL, filters.aboveAgeRating],
+    ] as const
+  ).flatMap(([sql, badge]) =>
+    badge === undefined
+      ? []
+      : [{ sql, params: [...CLASSIND_PROPERTIES, ratingAge(badge)] }],
+  ),
+  ...(filters.belowVotes === undefined
+    ? []
+    : [{ sql: 'f.votos < ?', params: [filters.belowVotes] }]),
+]
+
 /** The top 250, without them, and below a Nota do IMDb. */
 function ratingClauses(filters: ListFilters, weights: Weights): Clause[] {
   const top = topRatedClause(weights)
   return [
     ...(filters.topRated === true ? [top] : []),
-    ...(filters.notTopRated === true
-      ? [{ sql: `NOT (${top.sql})`, params: top.params }]
-      : []),
+    ...(filters.notTopRated === true ? [without(top)] : []),
     // A title with no Nota is not below any.
     ...(filters.belowRating !== undefined
       ? [{ sql: 'f.nota_imdb < ?', params: [filters.belowRating] }]
@@ -1323,28 +1395,28 @@ export const listFilterClauses = (
     readonly services: ServiceFilter | null
   },
   EngineError | SqliteError,
-  Environment
+  Environment | Run
 > =>
   Effect.gen(function* () {
     yield* checkListFilters(filters)
-    const clauses: Clause[] = []
+    const { today } = yield* Run
+    const clauses: Clause[] = [
+      ...yearClause(filters.include, today),
+      ...yearClause(filters.exclude, today).map(without),
+    ]
     for (const field of LIST_FILTER_FIELDS) {
-      if (field === 'services') continue
+      if (field === 'services' || isYearField(field)) continue
       const include = [...new Set(valuesOf(filters.include, field))]
       const exclude = [...new Set(valuesOf(filters.exclude, field))]
       if (include.length > 0)
         clauses.push(yield* fieldClause(db, field, include, awardStatus, kind))
       if (exclude.length > 0) {
         const clause = yield* fieldClause(db, field, exclude, awardStatus, kind)
-        clauses.push({ sql: `NOT (${clause.sql})`, params: clause.params })
+        clauses.push(without(clause))
       }
     }
     clauses.push(...ratingClauses(filters, (yield* Environment).weights))
-    if (filters.maxAgeRating !== undefined)
-      clauses.push({
-        sql: AGE_RATING_SQL,
-        params: [...CLASSIND_PROPERTIES, ratingAge(filters.maxAgeRating)],
-      })
+    clauses.push(...boundClauses(filters))
     const services = (filter: ListFilter | undefined) => {
       const ids = (filter?.services ?? []).map(Number)
       return ids.length === 0 ? null : new Set(ids)
@@ -1417,11 +1489,21 @@ export const listFilterNames = (
     return names
   })
 
+const YEAR_LABELS: Readonly<Record<string, string>> = {
+  this: 'este ano',
+  last: 'ano passado',
+}
+
 const KIND_LABELS: Readonly<Record<string, string>> = {
   film: 'filmes',
   show: 'séries',
   anime: 'anime',
 }
+
+/** The fields whose values have names of their own. */
+const FIXED_LABELS: Partial<
+  Record<ListFilterField, Readonly<Record<string, string>>>
+> = { kinds: KIND_LABELS, releaseYears: YEAR_LABELS }
 
 /** How one value reads. */
 const valueText = (
@@ -1429,13 +1511,13 @@ const valueText = (
   value: string | number,
   names: Readonly<Record<string, string>>,
 ): string => {
-  if (field === 'kinds') return KIND_LABELS[String(value)] ?? String(value)
   if (field === 'genres') return genreInPortuguese(String(value))
   if (field === 'decades') return `anos ${String(value)}`
   if (field === 'tags') return tagText({ name: String(value), label: null })
   if (field === 'services')
     return names[String(value)] ?? `serviço ${String(value)}`
-  return names[String(value)] ?? String(value)
+  const fixed = FIXED_LABELS[field] ?? names
+  return fixed[String(value)] ?? String(value)
 }
 
 const TOP_RATED_LABEL = 'os 250 de maior nota'
@@ -1456,8 +1538,11 @@ export const listFiltersLabel = (
 ): string => {
   const side = (filter: ListFilter | undefined, or: boolean) =>
     LIST_FILTER_FIELDS.flatMap((field) => {
-      const values = valuesOf(filter, field).map((v) =>
-        valueText(field, v, names),
+      // The years are one set (#3175), said with the decades.
+      if (field === 'releaseYears') return []
+      const fields = field === 'decades' ? YEAR_FIELDS : [field]
+      const values = fields.flatMap((each) =>
+        valuesOf(filter, each).map((v) => valueText(each, v, names)),
       )
       if (values.length === 0) return []
       return or ? [values.join(' ou ')] : values
@@ -1470,6 +1555,12 @@ export const listFiltersLabel = (
       : []),
     ...(filters.maxAgeRating !== undefined
       ? [`classificação até ${filters.maxAgeRating}`]
+      : []),
+    ...(filters.belowVotes !== undefined
+      ? [`menos de ${integerText(filters.belowVotes)} votos no IMDb`]
+      : []),
+    ...(filters.aboveAgeRating !== undefined
+      ? [`classificação acima de ${filters.aboveAgeRating}`]
       : []),
   ]
   const exclude = [

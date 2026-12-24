@@ -67,12 +67,12 @@ export const NARROW_FROM = 12
 const values = (field?: string) => (field ? field.split(',') : [])
 
 /** The groups a screen of these filters shows: a group drops what only one
- * person orders (Ordenar, Ano, Lista), and the offer shows only with a
+ * person orders (Ordenar, Lista), and the offer shows only with a
  * service. */
 function shown(groups: readonly Group[], filters: Filters) {
   return groups.filter(
     ({ key }) =>
-      !(filters.grupo && ['ordem', 'ano', 'lista'].includes(key)) &&
+      !(filters.grupo && ['ordem', 'lista'].includes(key)) &&
       !(key === 'oferta' && !filters.servico && !filters['sem-servico']),
   )
 }

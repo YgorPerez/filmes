@@ -6067,9 +6067,11 @@ function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
     topRated,
     notTopRated,
     maxAgeRating,
+    aboveAgeRating,
     minRating,
     belowRating,
     minVotes,
+    belowVotes,
   } = browseRequestOf(search, person)
   const kind = GROUP_KINDS[groupKind(search)]
   return {
@@ -6083,7 +6085,9 @@ function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
       topRated,
       notTopRated,
       belowRating,
+      belowVotes,
       maxAgeRating,
+      aboveAgeRating,
     },
   }
 }
