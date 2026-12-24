@@ -3,7 +3,7 @@ import type { FacetValue } from '@filmes/finder/filter-facets'
 import { FILTER_LAYOUT_WORDS, arrangeLine } from '@filmes/finder/filter-layout'
 import { OPEN_VALUES } from '@filmes/finder/filter-navigation'
 import { TriChip } from './chip'
-import { CHIP_LINE } from './chip-line'
+import { CHIP_LINE } from './button-class'
 import { Icon } from './icons'
 
 // A line of Filtros' first screen (#3176, D23 of #3166): the chips of one filter, on one line that scrolls sideways on

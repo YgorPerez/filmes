@@ -160,7 +160,6 @@ import {
   type FilterState,
   type TriState,
 } from './ds/filter-state'
-import { CHIP_LINE } from './ds/chip-line'
 import { FilterLine, LineHead, PageRow } from './ds/filter-line'
 import type { FacetValue } from '@filmes/finder/filter-facets'
 import { AskPage, useAskPages, type AskPages } from './ask-page'
@@ -183,7 +182,7 @@ import {
   type AskRow,
   type AskedKind,
 } from '@filmes/finder/ask-words'
-import { buttonClass } from './ds/button-class'
+import { CHIP_LINE, buttonClass } from './ds/button-class'
 import { flushSync } from 'react-dom'
 import { Select } from './ds/field'
 import { groupPickSubmit } from '#/content/session-link'
