@@ -1339,6 +1339,24 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aQualityPickedAbove1080pAsksForTheHighestAndNotForTheLastFile() {
+        val last = "a".repeat(64)
+        phone.store.saveLastFile("bruno", "tt9000101", last, false)
+        phone.answer(source(1).put("resolution", 1080))
+        ready()
+        assertFalse(phone.request.has("pickedQuality"))
+        pickQuality(1080)
+        assertFalse(phone.request.has("pickedQuality"))
+        assertEquals(last, phone.request.getString("preferredFile"))
+        phone.answer(source(1).put("resolution", 1080))
+        ready()
+        pickQuality(2160)
+        assertTrue(phone.request.getBoolean("pickedQuality"))
+        assertFalse(phone.request.has("preferredFile"))
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun qualityAndSourceShareTheCursorAndReturnTheLastPausedFilm() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
         assertEquals("iara", phone.request.getString("chooser"))
