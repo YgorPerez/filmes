@@ -4985,8 +4985,10 @@ async function serveShare(
       : null
   const early = busy()
   if (early) return early
-  const { answerHouseholdShare, linkEnded } = await import('./household-share')
-  const asked: unknown = await request.json().catch(() => null)
+  const [{ answerHouseholdShare, linkEnded }, asked] = await Promise.all([
+    import('./household-share'),
+    request.json().catch((): unknown => null),
+  ])
   const { status, body, access } = await answerHouseholdShare({
     engine: appEngine(),
     action,
