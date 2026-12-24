@@ -5585,6 +5585,12 @@ const SHARED_BOUND = new Map<
   ],
 ])
 
+/** The ones that look for a source, which answer before anything plays. */
+const SHARED_SOURCE = new Map([
+  ['resolver', resolveShared],
+  ['conferir', checkShared],
+])
+
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
   if (!entry) return response({ error: 'unauthorized' }, 401)
@@ -5607,9 +5613,8 @@ function playSelection(
 ) {
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
-  if (action === 'resolver')
-    return resolveShared(request, entry, body, selection)
-  if (action === 'conferir') return checkShared(request, entry, body, selection)
+  const source = SHARED_SOURCE.get(action)
+  if (source) return source(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
   // It names no title, and a play that found no source reports too (#3236).
   if (action === 'desfecho') return outcomeAnswer(body)

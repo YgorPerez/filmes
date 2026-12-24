@@ -119,24 +119,33 @@ function realDebrid(listed: [string, Listed][]) {
   }
   const remove = (from: { delete: (id: string) => boolean }, id: string) =>
     from.delete(id) ? new Response(null, { status: 204 }) : rejected(404, 7)
+  const lists: Record<string, () => Response> = {
+    user: () => Response.json({ type: 'premium' }),
+    torrents: () =>
+      Response.json(
+        [...torrents].map(([id, { hash, status }]) => ({ id, hash, status })),
+      ),
+    downloads: () =>
+      downloads.size
+        ? Response.json([...downloads].map((id) => ({ id })))
+        : new Response(null, { status: 204 }),
+  }
+  type Action = (id: string, body: URLSearchParams) => Response
+  const actions: Record<string, Action> = {
+    'torrents/addMagnet': (_, body) => add(body.get('magnet')!.slice(-40)),
+    'torrents/info': info,
+    'torrents/selectFiles': (id, body) => select(id, body.get('files')!),
+    'unrestrict/link': (_, body) => unrestrict(body.get('link')!),
+    'torrents/delete': (id) => remove(torrents, id),
+    'downloads/delete': (id) => remove(downloads, id),
+  }
   const answer = (path: string, body: URLSearchParams) => {
     const [kind, action, id = ''] = path.split('/')
-    if (path === 'user') return Response.json({ type: 'premium' })
-    if (path === 'torrents')
-      return Response.json(
-        [...torrents].map(([id, { hash, status }]) => ({ id, hash, status })),
-      )
-    if (path === 'downloads')
-      return downloads.size
-        ? Response.json([...downloads].map((id) => ({ id })))
-        : new Response(null, { status: 204 })
-    if (action === 'addMagnet') return add(body.get('magnet')!.slice(-40))
-    if (action === 'info') return info(id)
-    if (action === 'selectFiles') return select(id, body.get('files')!)
-    if (action === 'link') return unrestrict(body.get('link')!)
-    if (action === 'delete')
-      return remove(kind === 'torrents' ? torrents : downloads, id)
-    throw new Error(path)
+    return lists[path]?.() ?? actions[`${kind}/${action}`]!(id, body)
+  }
+  const cdn = async (letter: string) => {
+    reads.push(letter)
+    return (await hooks.get('read')?.()) ?? header(files[letter]?.language)
   }
   const listing = () =>
     Response.json({
@@ -157,11 +166,7 @@ function realDebrid(listed: [string, Listed][]) {
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
     if (url.host === 'torrentio.test') return listing()
-    if (url.host === 'cdn.example') {
-      const letter = url.pathname[1]!
-      reads.push(letter)
-      return (await hooks.get('read')?.()) ?? header(files[letter]?.language)
-    }
+    if (url.host === 'cdn.example') return cdn(url.pathname[1]!)
     if (url.host !== 'api.real-debrid.com')
       return new Response(null, { status: 503 })
     const path = url.pathname.replace('/rest/1.0/', '')

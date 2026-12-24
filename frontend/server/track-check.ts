@@ -245,13 +245,15 @@ class Check {
   /** Deletes the entries. It has its own time: the check's is over. */
   async #cleanUp(entries: readonly Entry[]) {
     const signal = AbortSignal.timeout(CLEANUP_MS)
-    for (const entry of entries)
-      await deleteEntry(entry, () => this.#delete(entry, signal)).catch(
-        (error: unknown) => {
-          const { diagnostic, upstreamStatus } = error as ProviderFailure
-          console.warn('track check: entry left', diagnostic, upstreamStatus)
-        },
-      )
+    const remove = async (entry: Entry) => {
+      try {
+        await deleteEntry(entry, () => this.#delete(entry, signal))
+      } catch (error) {
+        const { diagnostic, upstreamStatus } = error as ProviderFailure
+        console.warn('track check: entry left', diagnostic, upstreamStatus)
+      }
+    }
+    await Promise.all(entries.map(remove))
   }
 
   async #delete({ kind, id }: Entry, signal: AbortSignal) {
