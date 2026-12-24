@@ -555,15 +555,18 @@ const counted = (
     }),
   )
 
+type Order = (a: StatsTitle, b: StatsTitle) => number
+
+const byRating: Order = (a, b) => (b.rating ?? 0) - (a.rating ?? 0)
+const byDay: Order = (a, b) => (b.day ?? '').localeCompare(a.day ?? '')
+const byName: Order = (a, b) =>
+  (a.title ?? a.id).localeCompare(b.title ?? b.id, 'pt-BR')
+
 /** Her highest Notas first in the whole list, which the page opens over;
  * her latest first behind any other value. */
-const orderOf = (of: string) => (a: StatsTitle, b: StatsTitle) => {
-  const rating = (b.rating ?? 0) - (a.rating ?? 0)
-  const day = (b.day ?? '').localeCompare(a.day ?? '')
-  return (
-    (of === 'total' ? rating || day : day || rating) ||
-    (a.title ?? a.id).localeCompare(b.title ?? b.id, 'pt-BR')
-  )
+const orderOf = (of: string): Order => {
+  const [first, then] = of === 'total' ? [byRating, byDay] : [byDay, byRating]
+  return (a, b) => first(a, b) || then(a, b) || byName(a, b)
 }
 
 const BAR =
