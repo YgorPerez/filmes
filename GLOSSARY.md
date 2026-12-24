@@ -403,6 +403,10 @@ _Evitar_: palavra-chave, etiqueta
 O título sob o qual a página Tags dos Filtros mostra uma tag ("Temas", "Personagens", "Lugares e países"). A lista fica em `config/tag_groups.toml`, feita à mão pelo rótulo em português; a tag que ela não tem vai para "Outras tags". Só arruma a página: não puxa a ordem nem tira filme, ao contrário do grupo de tags do Veto (`config/tag_vetoes.toml`).
 _Evitar_: categoria de tag
 
+**Conjunto de um idioma ou país** [origin, `origins`; variante [variant, `variants`]]:
+O valor dos filtros País e Idioma original que reúne as variantes de um idioma ou os itens de um mesmo país: "inglês" com o americano e o britânico, "China" com a República de 1912. A tabela é `config/origins.toml`, feita à mão; qualquer variante vale pelo conjunto. Não muda o Fato: o filme continua com o idioma que a Fonte deu.
+_Evitar_: grupo de idiomas, família de línguas
+
 **Palavra-chave do TMDB** [TMDB keyword, `TmdbKeyword`, `palavras_chave_tmdb`]:
 Um termo que o TMDB põe no filme ("dystopia", "found family"), em inglês, pedido junto com os extras de cada Candidato (#1403). É uma Fonte de tags, não a Tag pedida: entra no vocabulário de tags pelo nome, e num filme sem genoma é uma Tag própria dele, sempre fraca (#1404).
 
