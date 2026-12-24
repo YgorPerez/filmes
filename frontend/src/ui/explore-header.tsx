@@ -2,6 +2,7 @@ import {
   Fragment,
   use,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -94,13 +95,16 @@ const FADE = 12
 const PICKED = '[aria-current], [data-on]'
 
 /** Keeps the chip she picked whole in the row (#2970): on coming in, the
- * Destaque or the kind that is on or excluded; then each one that turns on, whether she
- * taps it half out of sight or its words grow. Her own scroll stays. */
+ * Destaque or the kind that is on or excluded; then each one that turns on,
+ * whether she taps it half out of sight or its words grow. Her own scroll
+ * stays, also the one from before the page hydrated: a row that jumped back
+ * under her finger lost the tap (#3068). */
 function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
   const router = useRouter({ warn: false })
   const before = useRef<Set<string> | null>(null)
   const latest = useRef<HTMLElement | null>(null)
-  useEffect(() => {
+  // Before `useHiddenEdges` scrolls the row: what moved it so far was her.
+  useLayoutEffect(() => {
     const row = ref.current
     if (!row) return
     const on = [...row.querySelectorAll<HTMLElement>(PICKED)].filter(
@@ -111,7 +115,7 @@ function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
     const picked = was
       ? on.find((chip) => !was.has(chip.textContent))
       : on.findLast((chip) => chip.matches('[aria-current="page"], a[data-on]'))
-    if (!picked) return
+    if (!picked || (!was && row.scrollLeft > 0)) return
     latest.current = picked
     bringWhole(row, picked)
   })
