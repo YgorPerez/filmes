@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
 import { displayTitleSql, portugueseLabelSql } from '../catalog/title.ts'
+import { animeSql } from '../catalog/title-kind.ts'
 import type { RankingTuning } from './sections/index.ts'
 import { casefold } from '../compat/text.ts'
 import type { DataStore } from '../data/DataStore.ts'
@@ -26,6 +27,10 @@ import { visibilityFor, type SocialItem } from '../social/visibility.ts'
 
 /** The period a stats page covers: all time or one calendar year. */
 export type StatsPeriod = 'all' | { readonly year: number }
+
+/** What a stats page counts: her films, her Séries de TV, the anime among
+ * both (#3193), or everything. */
+export type StatsKind = 'films' | 'shows' | 'anime' | 'all'
 
 /** One Assistida of the set. */
 export interface Viewing {
@@ -129,15 +134,60 @@ export const narrowTo = (
   set: FilmSet,
   films: ReadonlyArray<string>,
 ): FilmSet => {
-  const kept = new Set(films)
+  const already = set.within === null ? null : new Set(set.within)
+  const within = films.filter((film) => already?.has(film) ?? true)
+  const kept = new Set(within)
   return {
     ...set,
-    within: films,
+    within,
     films: set.films.filter((film) => kept.has(film)),
     repeats: set.repeats.filter((film) => kept.has(film)),
     viewings: set.viewings.filter((viewing) => kept.has(viewing.film)),
   }
 }
+
+/** Her set with no film, read from nothing: the film sections of a page
+ * that counts only the Séries de TV, whose section reads her episodes. */
+const noFilms = (
+  person: string,
+  period: StatsPeriod,
+  audience: StatsAudience,
+): FilmSet => ({
+  person,
+  audience,
+  year: period === 'all' ? null : period.year,
+  films: [],
+  repeats: [],
+  viewings: [],
+  within: null,
+})
+
+/** The anime among the films and the Séries she saw. */
+const ANIME_SEEN = `SELECT id FROM (
+  SELECT f.id, ${animeSql('f')} FROM filmes f WHERE f.id IN (
+    SELECT filme_id FROM watch_facts WHERE pessoa = ?1
+    UNION SELECT serie_id FROM episodios_vistos WHERE pessoa = ?1)
+) WHERE anime`
+
+/** Her set for what the page counts: no film for the Séries, her anime
+ * alone, films and Séries, for Anime. */
+export const statsSet = (
+  db: Connection,
+  person: string,
+  period: StatsPeriod,
+  audience: StatsAudience,
+  kind: StatsKind,
+): Effect.Effect<FilmSet, SqliteError> =>
+  Effect.gen(function* () {
+    if (kind === 'shows') return noFilms(person, period, audience)
+    const set = yield* filmSet(db, person, period, audience)
+    if (kind !== 'anime') return set
+    const rows = yield* db.all(ANIME_SEEN, person)
+    return narrowTo(
+      set,
+      rows.map((row) => text(row, 'id')),
+    )
+  })
 
 /** `films`, bound as one parameter for `IN (SELECT value FROM
  * json_each(?))`. */

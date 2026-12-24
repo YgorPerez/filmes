@@ -94,7 +94,7 @@ const scaleRatings = (set: Pick<FilmSet, 'audience'>): string =>
  * filme_id). A section that joins her Notas to many rows reads them this
  * way: the join to `scaleRatings` read every Nota of hers again for each
  * row, its subquery having no index (#1085). */
-const scaleRatingOf = (
+export const scaleRatingOf = (
   set: Pick<FilmSet, 'audience'>,
   film: string,
 ): string => `(SELECT CASE WHEN n.tipo = 'nota' AND NOT n.par_a_par
@@ -105,7 +105,7 @@ const scaleRatingOf = (
   ORDER BY n.data DESC, n.fato_id LIMIT 1)`
 
 /** A Nota of 0,5 to 5 on 1 to 10. */
-const outOfTen = (rating: number): number =>
+export const outOfTen = (rating: number): number =>
   Math.min(10, Math.max(1, Math.round(rating * 2)))
 
 export const ratings = (
@@ -419,7 +419,7 @@ const weeks = (viewings: ReadonlyArray<Viewing>): ReadonlyArray<StatsWeek> =>
 
 const weekdays = (viewings: ReadonlyArray<Viewing>): ReadonlyArray<number> => {
   if (viewings.length === 0) return []
-  const counts = tally(viewings.map((v) => weekday(v.date)))
+  const counts = tally(viewings.map((v) => weekdayOf(v.date)))
   return Array.from({ length: 7 }, (_, day) => counts.get(day) ?? 0)
 }
 
@@ -428,7 +428,7 @@ interface Run extends StatsStreak {
 }
 
 /** The run after `viewing`, which is in `run`'s week or starts another. */
-const extend = (run: Run | null, { date }: Viewing): Run => {
+const extend = (run: Run | null, { date }: Pick<Viewing, 'date'>): Run => {
   const monday = mondayOf(date)
   if (run !== null && run.monday === monday) return { ...run, end: date }
   if (run !== null && followsWeek(run.monday, monday))
@@ -436,7 +436,10 @@ const extend = (run: Run | null, { date }: Viewing): Run => {
   return { weeks: 1, start: date, end: date, monday }
 }
 
-const streak = (viewings: ReadonlyArray<Viewing>): StatsStreak | null => {
+/** The longest run of weeks in a row, of days in order. */
+export const streakOf = (
+  viewings: ReadonlyArray<Pick<Viewing, 'date'>>,
+): StatsStreak | null => {
   let run: Run | null = null
   let best: Run | null = null
   for (const viewing of viewings) {
@@ -517,7 +520,7 @@ const titles = (
     )
     const days = calendarGrouped(
       viewings,
-      (v) => String(weekday(v.date)),
+      (v) => String(weekdayOf(v.date)),
       films,
     )
     return {
@@ -542,7 +545,7 @@ export const calendar = (
       weekdays: weekdays(viewings),
       days: days.map(([date, n]) => ({ date, viewings: n })),
       busyDays: days.filter(([, n]) => n >= 2).length,
-      streak: streak(viewings),
+      streak: streakOf(viewings),
       repeats: { first: viewings.length - repeats, repeats },
       released: yield* released(db, set),
       years: yield* viewingYears(db, set),
@@ -1070,7 +1073,7 @@ const count = <K>(keys: ReadonlyArray<K>): Map<K, number> => {
 }
 
 /** The day she watched each show's last numbered episode, when she did. */
-const finishedOn = (
+export const finishedOn = (
   db: Connection,
   shows: ReadonlyArray<string>,
   mine: ReadonlyArray<Episode>,
@@ -1089,7 +1092,7 @@ const finishedOn = (
   )
 
 /** Her episodes and shows of the period, kept to the set's Lista. */
-const herShows = (db: Connection, set: FilmSet) =>
+export const herShows = (db: Connection, set: FilmSet) =>
   Effect.gen(function* () {
     const within = set.within === null ? null : new Set(set.within)
     const kept = (show: string) => within === null || within.has(show)
@@ -1294,11 +1297,11 @@ const DAY = 86_400_000
 const utc = (date: string): number => Date.parse(`${date}T00:00:00Z`)
 
 /** 0 for Monday to 6 for Sunday. */
-const weekday = (date: string): number =>
+export const weekdayOf = (date: string): number =>
   (new Date(utc(date)).getUTCDay() + 6) % 7
 
 /** The Monday of the day's week, in ms since the epoch. */
-const mondayOf = (date: string): number => utc(date) - weekday(date) * DAY
+const mondayOf = (date: string): number => utc(date) - weekdayOf(date) * DAY
 
 /** Whether `next` is the week right after `previous`, both Mondays. */
 const followsWeek = (previous: number, next: number): boolean =>
