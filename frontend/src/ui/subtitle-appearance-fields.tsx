@@ -118,6 +118,49 @@ function Choices({
   ))
 }
 
+/** The preview, still, over the choices that change it: a sheet on the phone,
+ * a dialog on the desktop. */
+function CustomizeSheet({
+  open,
+  close,
+  look,
+  choose,
+  undo,
+  failure,
+}: {
+  open: boolean
+  close: () => void
+  look: SubtitleAppearance
+  choose: (look: SubtitleAppearance) => void
+  undo: () => void
+  failure: ReactNode
+}) {
+  return (
+    <Sheet
+      open={open}
+      onClose={close}
+      size="center"
+      title={CUSTOMIZE.title}
+      action={
+        <Button type="button" variant="quiet" onClick={undo}>
+          {CUSTOMIZE.undo}
+        </Button>
+      }
+      footer={open && failure}
+    >
+      <div className="flex h-full flex-col gap-4">
+        {/* Low on a phone held sideways, where the choices need the room. */}
+        <SubtitlePreview appearance={look} className="max-h-[32dvh] shrink-0" />
+        {/* Its own scroll, so nothing that takes the focus goes under the
+            preview. */}
+        <div className="-mx-4 -mb-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pb-4">
+          <Choices look={look} choose={choose} />
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
 /** The preview and the presets, and every choice of a look of her own in
  * Personalizar's sheet (#3369), all posted with the form. */
 export function SubtitleAppearanceFields({
@@ -157,38 +200,17 @@ export function SubtitleAppearanceFields({
       >
         {CUSTOMIZE.open}
       </Button>
-      <Sheet
+      <CustomizeSheet
         open={open}
-        onClose={() => setOpen(false)}
-        size="center"
-        title={CUSTOMIZE.title}
-        action={
-          <Button
-            type="button"
-            variant="quiet"
-            onClick={() => {
-              setLook(PADRAO)
-              changed()
-            }}
-          >
-            {CUSTOMIZE.undo}
-          </Button>
-        }
-        footer={open && failure}
-      >
-        <div className="flex h-full flex-col gap-4">
-          {/* Low on a phone held sideways, where the choices need the room. */}
-          <SubtitlePreview
-            appearance={look}
-            className="max-h-[32dvh] shrink-0"
-          />
-          {/* Its own scroll, so nothing that takes the focus goes under the
-              preview. */}
-          <div className="-mx-4 -mb-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pb-4">
-            <Choices look={look} choose={setLook} />
-          </div>
-        </div>
-      </Sheet>
+        close={() => setOpen(false)}
+        look={look}
+        choose={setLook}
+        undo={() => {
+          setLook(PADRAO)
+          changed()
+        }}
+        failure={failure}
+      />
     </div>
   )
 }
