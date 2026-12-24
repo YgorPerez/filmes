@@ -1,6 +1,7 @@
 package cloud.temestudo.finder
 
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -21,9 +22,10 @@ class SourceWarmupTest {
     /** Runs a search only when the test says so. */
     private val jobs = ArrayDeque<Runnable>()
     private var stops = 0
+    private var wifi = true
     /** What she does while the resolver looks. */
     private var meanwhile = {}
-    private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }, { stops++ }) {
+    private val warmup = SourceWarmup(engine, FinderStore(RuntimeEnvironment.getApplication()), { jobs += it }, { JSONObject() }, { wifi }, { stops++ }) {
         asked += it
         meanwhile()
         list
@@ -52,6 +54,8 @@ class SourceWarmupTest {
         run()
         val body = asked.single()
         assertTrue(body.getBoolean("list"))
+        // The server would read a phone that does not say as an old app, and rank the highest first (#3359).
+        assertFalse(body.getBoolean("pickedQuality"))
         assertEquals("de", body.getString("requestedAudio"))
         assertEquals(listOf('b', 'c', 'd'), created())
         // The start of the two best is read already.
@@ -103,6 +107,135 @@ class SourceWarmupTest {
         warmup.prepare(viewing())
         run()
         assertTrue(created().isEmpty())
+        assertEquals(0, fake.starts)
+    }
+
+    private fun change(toWifi: Boolean) {
+        wifi = toWifi
+        warmup.networkChanged()
+    }
+
+    /** Mobile data (#3244): the list is all the title page asks for. */
+    @Test fun onMobileDataOnlyTheListIsAsked() {
+        wifi = false
+        list = answer(file('b', 1, "de"), file('c', 2, "de"))
+        warmup.prepare(viewing())
+        run()
+        assertTrue(asked.single().getBoolean("list"))
+        assertTrue(fake.paths().isEmpty())
+        assertEquals(0, fake.starts)
+    }
+
+    @Test fun aTapOnMobileDataLeavesTheListOnItsWay() {
+        wifi = false
+        list = answer(file('b', 1, "de"))
+        meanwhile = { warmup.handOver() }
+        warmup.prepare(viewing())
+        run()
+        assertEquals(0, stops)
+        assertEquals(1, asked.size)
+        assertEquals(0, fake.starts)
+    }
+
+    @Test fun wifiReachedOnThePageConnectsTheTorrents() {
+        wifi = false
+        list = answer(file('b', 1, "de"))
+        warmup.prepare(viewing())
+        run()
+        change(toWifi = true)
+        run()
+        assertEquals(listOf('b'), created())
+    }
+
+    @Test fun wifiReachedDuringTheListConnectsEachTorrentOnce() {
+        wifi = false
+        list = answer(file('b', 1, "de"))
+        meanwhile = { meanwhile = {}; change(toWifi = true) }
+        warmup.prepare(viewing())
+        run()
+        assertEquals(listOf('b'), created())
+        assertTrue(removed().isEmpty())
+    }
+
+    @Test fun mobileDataOnThePageClosesTheTorrentsAndKeepsAList() {
+        list = answer(file('b', 1, "de"))
+        warmup.prepare(viewing())
+        run()
+        change(toWifi = false)
+        run()
+        assertEquals(listOf('b'), removed())
+        assertEquals(1, fake.stops)
+        assertEquals(listOf('b'), created())
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun wifiLostDuringTheListConnectsNothing() {
+        list = answer(file('b', 1, "de"))
+        meanwhile = { wifi = false }
+        warmup.prepare(viewing())
+        run()
+        assertEquals(0, fake.starts)
+    }
+
+    @Test fun theSameNetworkAsksNothingAgain() {
+        wifi = false
+        list = answer(file('b', 1, "de"))
+        warmup.prepare(viewing())
+        run()
+        change(toWifi = false)
+        run()
+        assertEquals(1, asked.size)
+    }
+
+    /** After the tap the play goes by its own rules; after the page, nobody waits. */
+    @Test fun aNetworkThatChangesAfterTheTapOrThePageTouchesNothing() {
+        list = answer(file('b', 1, "de"))
+        warmup.prepare(viewing())
+        run()
+        warmup.handOver()
+        change(toWifi = false)
+        run()
+        assertTrue(removed().isEmpty())
+        warmup.leave()
+        change(toWifi = true)
+        run()
+        assertEquals(1, asked.size)
+    }
+
+    /** The play's request does not queue behind the list's: here the list only comes after the play's answer. */
+    @Test fun thePlayIsAnsweredWhileTheListIsStillOnItsWay() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        val device = FinderStore(RuntimeEnvironment.getApplication()) { key }
+        device.pair("fixture.grant")
+        device.rememberLocks("fixture.grant", "fixture.grant",
+            JSONObject("""{"household":"home","profiles":[{"person":"bruno","membership":"one"}]}"""))
+        val listed = java.util.concurrent.CountDownLatch(1)
+        val played = java.util.concurrent.CountDownLatch(1)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val body = okio.Buffer().also { chain.request().body!!.writeTo(it) }.readUtf8()
+            if (JSONObject(body).optBoolean("list")) {
+                listed.countDown()
+                check(played.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "The play waited for the list" }
+            }
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body(answer(file('b', 1, "de")).toString().toResponseBody()).build()
+        }.build()
+        val requests = FinderRequests(client, device)
+        val lists = java.util.concurrent.Executors.newSingleThreadExecutor()
+        var early: JSONObject? = null
+        val page = SourceWarmup(engine, device, lists, { JSONObject() }, { false }, requests::cancelResolution) { body ->
+            requests.resolve("fixture.grant", body).also { early = it }
+        }
+        page.prepare(viewing())
+        assertTrue(listed.await(30, java.util.concurrent.TimeUnit.SECONDS))
+        page.handOver()
+        val play = JSONObject(viewing().toString()).put("step", true)
+        assertEquals("[1]", requests.resolve("fixture.grant", play).getJSONArray("sources").toString())
+        assertNull(early)
+        played.countDown()
+        lists.shutdown()
+        assertTrue(lists.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS))
+        assertNotNull(early)
         assertEquals(0, fake.starts)
     }
 }

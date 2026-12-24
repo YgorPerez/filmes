@@ -781,3 +781,61 @@ export const point = (position: number, ...revisions: number[]) => ({
   position,
   revisions,
 })
+
+/** A browser signed in with the Casa's Acesso compartilhado, playing
+ * a film for Bruno. */
+export async function casaBrowser(engine: Engine) {
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
+  vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+  const { identifier, password } = credentials
+  const login = setHouseholdLogin(tvCasa, identifier, password)
+  expect((await engine.run(login, { owner: 'bruno' })).exitCode).toBe(0)
+  const entered = await serveHouseholdLogin(
+    new Request(tvOrigin + '/api/casa/entrar', {
+      method: 'POST',
+      headers: { origin: tvOrigin, 'x-forwarded-for': '192.0.2.71' },
+      body: new URLSearchParams({ identificador: identifier, senha: password }),
+    }),
+    'entrar',
+  )
+  const cookie = entered.headers.get('set-cookie')?.split(';')[0] ?? ''
+  expect(cookie).toMatch(/^finder_casa=./)
+  const casa = (action: string, body: object) =>
+    serveHouseholdLogin(
+      new Request(tvOrigin + '/api/casa/' + action, {
+        method: 'POST',
+        headers: { origin: tvOrigin, cookie },
+        body: JSON.stringify(body),
+      }),
+      action,
+    )
+  /** Bruno and Iara choose together: the Sessão opened for them. */
+  const together = async () => {
+    const chosen = await serveHouseholdLogin(
+      new Request(tvOrigin + '/api/casa/escolher', {
+        method: 'POST',
+        headers: { origin: tvOrigin, cookie },
+        body: new URLSearchParams([
+          ['pessoa', 'bruno'],
+          ['pessoa', 'iara'],
+          ['escolha', 'bruno'],
+        ]),
+      }),
+      'escolher',
+    )
+    const to = new URL(chosen.headers.get('location')!, tvOrigin)
+    return to.searchParams.get('sessao')!
+  }
+  const playing = {
+    household: tvCasa,
+    film: 'tt9000102',
+    session: '',
+    attendees: ['bruno'],
+  }
+  return { casa, playing, together }
+}

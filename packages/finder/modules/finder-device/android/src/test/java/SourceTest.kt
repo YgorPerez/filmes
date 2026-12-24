@@ -1355,6 +1355,24 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aQualityPickedAbove1080pAsksForTheHighestAndNotForTheLastFile() {
+        val last = "a".repeat(64)
+        phone.store.saveLastFile("bruno", "tt9000101", last, false)
+        phone.answer(source(1).put("resolution", 1080))
+        ready()
+        assertFalse(phone.request.getBoolean("pickedQuality"))
+        pickQuality(1080)
+        assertFalse(phone.request.getBoolean("pickedQuality"))
+        assertEquals(last, phone.request.getString("preferredFile"))
+        phone.answer(source(1).put("resolution", 1080))
+        ready()
+        pickQuality(2160)
+        assertTrue(phone.request.getBoolean("pickedQuality"))
+        assertFalse(phone.request.has("preferredFile"))
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun qualityAndSourceShareTheCursorAndReturnTheLastPausedFilm() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara"}""")
         assertEquals("iara", phone.request.getString("chooser"))
@@ -1741,7 +1759,7 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(file(5), phone.alternatives[3].first.getString("expectedFile"))
         assertTrue(phone.alternatives[3].first.getJSONArray("failedFiles").toString().contains(file(2)))
-        // A worse file ready in the same language waits five seconds for the better one.
+        // This play says no language it wants: a worse file ready waits five seconds for the better one.
         val answered = android.os.SystemClock.uptimeMillis()
         phone.alternatives[3].second(answer(5))
         idleUntil(answered + SourceRace.GRACE_MS - 1)

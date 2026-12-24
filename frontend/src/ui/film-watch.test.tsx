@@ -20,9 +20,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** How many times the page asked the resolver for a source. */
+/** The list the page asks for once it is open for 1 s (#3241), which a slow
+ * run reaches: it is no play. */
+const asksForList = (url: unknown, init?: { body?: unknown }) =>
+  url === '/api/tv/resolver' &&
+  (JSON.parse(init!.body as string) as { list?: boolean }).list === true
+
+/** How many times a play asked the resolver for a source. */
 const resolutions = (asked: Mock<typeof fetch>) =>
-  asked.mock.calls.filter(([url]) => url === '/api/tv/resolver').length
+  asked.mock.calls.filter(
+    ([url, init]) => url === '/api/tv/resolver' && !asksForList(url, init),
+  ).length
 
 it('names the failed episode and links to playback settings when no source matches', async () => {
   const resolve = vi.fn<typeof fetch>(async () =>
@@ -517,7 +525,9 @@ it('confirms the named phone, viewer and title before requesting a download', as
         ],
       }),
     )
-  vi.stubGlobal('fetch', request)
+  vi.stubGlobal('fetch', async (url: string, options: { body: string }) =>
+    asksForList(url, options) ? Response.json({}) : request(url, options),
+  )
   render(<FilmPlayer {...film} extras={document.body} />)
   await user.click(screen.getByText('Baixar no celular'))
   await user.click(await screen.findByText('Atualizar pedidos'))
@@ -1562,6 +1572,7 @@ it('tries a Fonte the viewer taps in the player, with its state and reason under
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.startsWith('http://127.0.0.1')) throw new TypeError('refused')
     if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    if (asksForList(url, init)) return Response.json({})
     asked.push(JSON.parse(init?.body as string) as (typeof asked)[number])
     if (asked.length === 1) return fonteListing('peers')
     return new Promise<Response>((resolve) => (answer = resolve))
@@ -1643,6 +1654,7 @@ function termsServer() {
   const posted: { url: string; body: unknown }[] = []
   let accepted = false
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (asksForList(url, init)) return Response.json({})
     const body: unknown =
       typeof init.body === 'string' ? JSON.parse(init.body) : null
     posted.push({ url, body })

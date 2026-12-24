@@ -10,19 +10,19 @@ import org.json.JSONObject
  * Real-Debrid file) has a queue of its own, as long. One nobody answered for, or that may open [later],
  * gets a second check once every other failed.
  *
- * The best ready source starts; a worse one ready in the same language waits at most [GRACE_MS] for a
- * better one still on its way, and starts sooner if that one fails. What lost is cancelled, and a late
- * answer changes nothing. With [keepsOthers] the ones already preparing stay beside the winner, the best
- * [BESIDE] of them for as long as it plays ([settle]). When the winner stops moving, [hurry] looks for
- * more beside it, and [lost] goes on with the one that is ready (#2780, #2819). SourceRaceTest replays
- * the web's timelines (packages/finder/source-race.ts).
+ * A source in the language the play wants ([wanted]) starts as soon as it is ready (#3243). Without one,
+ * the best ready source starts: it waits for a better one in another language, and at most [GRACE_MS] for
+ * one that is not, less if that one fails. What lost is cancelled, and a late answer
+ * changes nothing. With [keepsOthers] the ones already preparing stay beside the winner, the best [BESIDE] of
+ * them for as long as it plays ([settle]). When the winner stops moving, [hurry] looks for more beside it, and [lost] goes on with the one that is ready (#2780, #2819). SourceRaceTest replays
+ * the web's timelines (packages/finder/source-race.ts), where every ready source waits.
  *
  * Single-threaded: [start], [cancel], each `prepare` answer and each timer run on one thread (the
  * main looper in the player).
  */
 internal class SourceRace<C, T>(
     /** Best first, as the resolver ranked them. */
-    private val candidates: List<C>,
+    first: List<C>,
     /** Gets a candidate ready to start; answers once, with a failure when it will not open. */
     private val prepare: (candidate: C, cancel: RaceCancel, done: (Result<T>) -> Unit) -> Unit,
     private val sameLanguage: (C, C) -> Boolean,
@@ -43,6 +43,8 @@ internal class SourceRace<C, T>(
     private val keepsOthers: Boolean = false,
     /** A failure to prepare that a second try may mend. */
     private val later: (Throwable) -> Boolean = { false },
+    /** Speaks the language the play wants: it starts as soon as it is ready (#3243). */
+    private val wanted: (C) -> Boolean = { false },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -60,10 +62,12 @@ internal class SourceRace<C, T>(
         data class Preparing(val stop: RaceCancel) : State<Nothing>
         data class Ready<T>(val stop: RaceCancel, val value: T) : State<T>
         /** Handed to the player, the others kept beside it. */
-        data class Playing(val stop: RaceCancel) : State<Nothing>
+        data class Playing<T>(val stop: RaceCancel, val value: T) : State<T>
     }
 
-    private val states = MutableList<State<T>>(candidates.size) { State.Idle }
+    /** Every file that takes part, the late ones ([join]) last. */
+    private val candidates = first.toMutableList()
+    private val states = MutableList<State<T>>(first.size) { State.Idle }
     private var done = false
     private val attempted = mutableSetOf<Int>()
     private var secondRound = false
@@ -75,6 +79,22 @@ internal class SourceRace<C, T>(
 
     fun start() {
         if (candidates.isEmpty()) finish(null, RaceExhausted(null)) else launch()
+    }
+
+    /** How many files take part. */
+    val size get() = candidates.size
+
+    fun has(which: (C) -> Boolean) = candidates.any(which)
+
+    /**
+     * Files that turned up while it runs (#3359) go after the others, and what is open goes on. Beside a
+     * winner they wait until one is needed; once it is over they change nothing.
+     */
+    fun join(late: List<C>) {
+        if (done) return
+        candidates += late
+        late.forEach { states += State.Idle }
+        if (!paused) launch()
     }
 
     /** The play no longer wants a source: what is on its way is cancelled, later answers ignored. */
@@ -92,6 +112,34 @@ internal class SourceRace<C, T>(
 
     /** Another one can start at once. */
     val ready get() = !done && states.any { it is State.Ready }
+
+    /** Those open beside the winner, best first, each with what it prepared once it is ready (#3251). */
+    fun beside(): List<Pair<C, T?>> = if (!playing) emptyList() else states.indices.mapNotNull { i ->
+        when (val state = states[i]) {
+            is State.Ready -> candidates[i] to state.value
+            is State.Preparing -> candidates[i] to null
+            else -> null
+        }
+    }
+
+    /** The ready one that [to] names plays now in the winner's place; the winner stays ready beside it. */
+    fun swap(to: (C) -> Boolean): Boolean {
+        val from = states.indexOfFirst { it is State.Playing }
+        val i = states.indices.firstOrNull { states[it] is State.Ready && to(candidates[it]) } ?: return false
+        if (done || from < 0) return false
+        val left = states[from] as State.Playing<T>
+        val next = states[i] as State.Ready<T>
+        states[from] = State.Ready(left.stop, left.value)
+        states[i] = State.Playing(next.stop, next.value)
+        return true
+    }
+
+    /** The one beside the winner that [which] names did not play: it closes, and is not tried again. */
+    fun drop(which: (C) -> Boolean) {
+        val i = states.indices.firstOrNull { states[it] !is State.Playing && which(candidates[it]) } ?: return
+        release(i)
+        states[i] = State.Failed
+    }
 
     /** The winner plays well: the best [BESIDE] others stay, and the rest close until they are needed. */
     fun settle() {
@@ -150,7 +198,7 @@ internal class SourceRace<C, T>(
     private fun play(i: Int, won: State.Ready<T>) {
         timer?.let(timers::cancel)
         timer = null
-        states[i] = State.Playing(won.stop)
+        states[i] = State.Playing(won.stop, won.value)
         states.forEachIndexed { other, state ->
             if (state is State.Checking || state is State.Checked) release(other)
         }
@@ -241,6 +289,8 @@ internal class SourceRace<C, T>(
 
     private fun decide() {
         if (done || playing) return
+        val spoken = states.indices.firstOrNull { states[it] is State.Ready && wanted(candidates[it]) }
+        if (spoken != null) return finish(spoken, null)
         val ready = states.indexOfFirst { it is State.Ready }
         if (ready < 0) {
             if (states.any { it == State.Idle || stopOf(it) != null }) return
@@ -261,7 +311,7 @@ internal class SourceRace<C, T>(
     }
 
     companion object {
-        /** How long a ready source waits for a better one in its language. */
+        /** How long a ready source not in the wanted language waits for a better one like it. */
         const val GRACE_MS = 5_000L
         /** Files prepared at once, in each queue: Real-Debrid allows 250 requests a minute. */
         const val PREPARED_AT_ONCE = 3
