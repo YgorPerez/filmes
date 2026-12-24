@@ -301,13 +301,14 @@ export function shownCard<F extends { id: string }>(
   return row && film && { film, row: row.key }
 }
 
-/** The title the TV's Início opens with (#3327): the one she left, or what the
- * shelves have in its place; the recommendation when she has been on none. */
+/** The card the TV's Início opens on (#3327): the one she left, or what the
+ * shelves have in its place; the first of the page when she has been on none
+ * (#3421). */
 export function openingTitle<F extends { id: string }>(
   rows: readonly HomeRow<F>[],
   at?: HomeCard,
 ) {
-  const row = at ? focusRow(rows, at.id, at.row) : heroRow(rows)
+  const row = focusRow(rows, at?.id, at?.row)
   const film =
     row && restoreCard(row.films, at?.id, row.key === at?.row ? at.index : 0)
   return row && film && { film, row: row.key }

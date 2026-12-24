@@ -12,6 +12,7 @@ import {
 } from 'react'
 import {
   Image as WebImage,
+  Pressable as WebPressable,
   StyleSheet,
   Text as WebText,
   useWindowDimensions as useWebDimensions,
@@ -46,9 +47,24 @@ export function Text(props: ComponentProps<typeof WebText>) {
 }
 
 /** The TV's focus guide: on the web, focus moves by itself. It takes no
- * `className` on a device, so none here either (#2918). */
-export function TVFocusGuideView(props: ComponentProps<typeof View>) {
-  return <View {...props} className={undefined} />
+ * `className` on a device, so none here either (#2918). Where Up stops is in
+ * the page, for a story to read (#3421). */
+export function TVFocusGuideView({
+  trapFocusUp,
+  ...props
+}: ComponentProps<typeof View> & { trapFocusUp?: boolean }) {
+  const says = { dataSet: { trapUp: trapFocusUp } }
+  return <View {...props} {...says} className={undefined} />
+}
+
+/** A browser starts the focus nowhere: the piece the TV's remote starts on
+ * says so, for a story to read (#3421). */
+export function Pressable({
+  hasTVPreferredFocus,
+  ...props
+}: ComponentProps<typeof WebPressable>) {
+  const says = { dataSet: { tvFocus: hasTVPreferredFocus || undefined } }
+  return <WebPressable {...props} {...says} />
 }
 
 /** No native node on the web: React Native Reusables' primitives (#2748)
