@@ -1569,10 +1569,11 @@ const startingFields = (
 
 /** The night the form asks for so far, kept as the Dono changes it: on
  * the bar by Recomendar (#272). */
-function useNight(asked: NewSessionAsked) {
+function useNight(asked: NewSessionAsked, people: RequestOptions['people']) {
   const [data, setData] = useState<FormData | null>(null)
   const [attendees, setAttendees] = useState<readonly string[]>(
-    asked.attendees ?? [],
+    // Nobody asked for: the Dono, as her chip starts.
+    () => asked.attendees ?? people.filter((p) => p.owner).map((p) => p.person),
   )
   const [kind, setKind] = useState<NightKind>(asked)
   // The fields as the form holds them, for the Programa that still holds
@@ -1764,7 +1765,7 @@ function useRequestForm(props: NewSessionFormProps) {
     if (props.owner) clearRequestDraft(props.owner)
   })
   const films = useChosenFilms(similar)
-  const { start, ...heard } = useNight(asked)
+  const { start, ...heard } = useNight(asked, options.people)
   const today = overlapping(options.today, heard.attendees)
   const choice = useTodayChoice(today, post.send)
   const grid = useSeedGrid({
