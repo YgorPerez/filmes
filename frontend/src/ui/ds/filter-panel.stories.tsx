@@ -149,6 +149,28 @@ export const PageOfTags: Story = {
   },
 }
 
+/** A group's next tags on their way: the button that asked keeps the focus
+ * until they come. */
+export const PageOfTagsMoreLoading: Story = {
+  args: {
+    navigation: openFilters('tag'),
+    readTags: (filters, asked) =>
+      asked.group
+        ? new Promise(() => undefined)
+        : readSampleTags(filters, asked),
+  },
+  play: async () => {
+    const more = await panel().findByRole('button', {
+      name: 'Ver mais 7, Temas',
+    })
+    await userEvent.click(more)
+    await waitFor(() =>
+      expect(document.querySelector('[data-searching]')).not.toBeNull(),
+    )
+    await expect(more).toHaveFocus()
+  },
+}
+
 /** The groups on their way. */
 export const PageOfTagsLoading: Story = {
   args: {

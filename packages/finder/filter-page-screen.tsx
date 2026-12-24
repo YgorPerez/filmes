@@ -123,21 +123,19 @@ export function FilterPageScreen({
               />
             )
           })}
-          {section.searching ? (
-            <SearchingChips />
-          ) : (
-            more && (
-              <Button
-                variant="quiet"
-                size="seat"
-                focusable
-                accessibilityLabel={more.name}
-                onPress={more.press}
-              >
-                <Words>{more.label}</Words>
-              </Button>
-            )
+          {/* The button that asked stays, with the focus, until they come. */}
+          {more && (
+            <Button
+              variant="quiet"
+              size="seat"
+              focusable
+              accessibilityLabel={more.name}
+              onPress={more.press}
+            >
+              <Words>{more.label}</Words>
+            </Button>
           )}
+          {section.searching && <SearchingChips />}
         </Section>
       ))}
       {shape && (

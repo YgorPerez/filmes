@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Filters, Group, Option } from '@filmes/finder/discovery'
 import {
   FILTER_LAYOUT_WORDS,
@@ -67,19 +67,13 @@ export function FilterPageBody(props: PageProps) {
               />
             </span>
           ))}
-          {section.searching ? (
-            <SearchingChips />
-          ) : (
-            more && (
-              <Button
-                variant="quiet"
-                aria-label={more.name}
-                onClick={more.press}
-              >
-                {more.label}
-              </Button>
-            )
+          {/* The button that asked stays, with the focus, until they come. */}
+          {more && (
+            <Button variant="quiet" aria-label={more.name} onClick={more.press}>
+              {more.label}
+            </Button>
           )}
+          {section.searching && <SearchingChips />}
         </Section>
       ))}
       {shape && (
@@ -114,7 +108,9 @@ function Section({
   children: ReactNode
 }) {
   const chips = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  // In the commit that takes the button away: a moment later, the dialog has
+  // already taken the focus back for itself.
+  useLayoutEffect(() => {
     if (fresh === undefined) return
     chips.current
       ?.querySelector<HTMLElement>(`[data-value="${CSS.escape(fresh)}"] button`)
