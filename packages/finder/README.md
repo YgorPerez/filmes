@@ -90,7 +90,7 @@ ROOT é uma árvore local de distribuição fora do repositório. Para publicar,
 
 Os canais distribuem só APKs. Informe as novidades em português em `FINDER_RELEASE_NOTES` no passo `test`.
 
-As atualizações de JavaScript vêm do site, pelo `expo-updates` (#2757): cada push no `master` que muda o JavaScript do app o publica, depois do deploy, para os APKs da mesma versão de runtime (a impressão digital do código nativo), assinado com a chave cujo certificado o app carrega em `certs/updates.pem`. Sem o certificado, o app não aceita atualização nenhuma. Uma mudança nativa pede um APK novo. A chave e o certificado vêm do `frontend/scripts/updates-wizard.sh`; a operação está em `docs/agents/operations.md`.
+As atualizações de JavaScript vêm do site, pelo `expo-updates` (#2757): cada push no `master` que muda o JavaScript do app o publica, depois do deploy, para os APKs da mesma versão de runtime (a impressão digital do código nativo), assinado com a chave cujo certificado o app carrega em `certs/updates.pem`. Sem o certificado, o app não aceita atualização nenhuma. Uma mudança nativa pede um APK novo. O app entra sozinho no JavaScript mais novo (#3328): antes das páginas, na primeira abertura de um APK, e na volta ao app quando nada se perde (`update-restart.ts`). A chave e o certificado vêm do `frontend/scripts/updates-wizard.sh`; a operação está em `docs/agents/operations.md`.
 
 Em **Você › Sobre o Finder** ficam a versão, a verificação e a instalação do APK disponível. **Receber versões de teste** troca o canal. As novidades que a tela mostra vêm de `release-notes.ts`, iguais no site e no app; `FINDER_RELEASE_NOTES` vai só para o `versions.json`.
 

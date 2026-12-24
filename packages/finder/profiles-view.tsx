@@ -34,6 +34,8 @@ type Props = {
   /** She came to go on with what her browser plays. */
   cancelTarget?: () => void
   report: () => void
+  /** Whether a PIN is being typed: the app restarts for no update then. */
+  editing?: (active: boolean) => void
   /** The rows of the list, before Relatar problema. */
   children?: ReactNode
 }
@@ -65,6 +67,14 @@ export function ProfilesView(props: Props) {
   }
   const parts = { ...props, picker, start, left }
   const asksPin = locked && pending
+  const { editing } = props
+  const typing = Boolean(asksPin)
+  useEffect(() => {
+    editing?.(typing)
+    return () => {
+      editing?.(false)
+    }
+  }, [editing, typing])
   return (
     <View className="flex-1 bg-canvas">
       <ScrollView
