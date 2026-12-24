@@ -274,6 +274,35 @@ test('the list alone, and a list asked again, wait for every addon', async () =>
   expect(numbers(await again)).toEqual({ a: 1, b: 2 })
 })
 
+test.each<[string, boolean]>([
+  ['with Real-Debrid', true],
+  ['without it', false],
+])(
+  'a play she taps while the list is on its way does not wait for it, %s',
+  async (_, debrid) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    const from = [quick.addon, slow.addon]
+    const searches = from.map((addon) => vi.spyOn(addon, 'streams'))
+    const device = { ...pt, torrents: true, independent: () => true }
+    const list = debrid
+      ? refreshAddon(film, 'key', pt, from)
+      : torrentSources(film, device, from, true)
+    expect(await waits(list)).toBe(true)
+    const tapped = debrid ? play(from) : torrentSources(film, device, from)
+    expect(await waits(tapped)).toBe(true)
+    quick.answer(stream('a'))
+    // The first good file ends the play's wait, and only the play's.
+    const found = await tapped
+    expect(found).toMatchObject({ more: true })
+    expect(numbers(found)).toEqual({ a: 1 })
+    expect(await waits(list)).toBe(true)
+    slow.answer(stream('b'))
+    expect(numbers(await list)).toEqual({ a: 1, b: 2 })
+    // The play joined the searches the list began.
+    for (const search of searches) expect(search).toHaveBeenCalledTimes(1)
+  },
+)
+
 test('without Real-Debrid, a torrent the device plays is enough, and one it cannot reach is not', async () => {
   const [quick, slow] = [held('quick'), held('slow')]
   const from = [quick.addon, slow.addon]
