@@ -81,9 +81,19 @@ const SEVERAL: readonly DebridKey[] = [
   { service: 'alldebrid', configuredOn: '2026-11-19', plays: false },
 ]
 
+type Lent = {
+  /** An admin lets the Casa use the Chave do Finder (#3451). */
+  platformKey?: boolean
+  /** The services that refuse the Casa's key. */
+  refused?: readonly string[]
+}
+
 /** The Casa as the server keeps it: what she changes comes back in the next
  * page, and what each key answers comes after it. */
-function casa(keys: readonly DebridKey[]) {
+function casa(
+  keys: readonly DebridKey[],
+  { platformKey, refused = ['alldebrid'] }: Lent = {},
+) {
   let saved = keys
   return {
     send: async (command: Record<string, unknown>) => {
@@ -103,19 +113,23 @@ function casa(keys: readonly DebridKey[]) {
             plays: true,
           },
         ]
-      return { ...CASA, service: saved[0]?.service, debridKeys: saved }
+      return {
+        ...CASA,
+        service: saved[0]?.service,
+        debridKeys: saved,
+        platformKey,
+      }
     },
     status: async (): Promise<DeviceStatuses> => ({
       deepl: { state: 'active', detail: { used: 182_400, limit: 500_000 } },
       debridKeys: saved.map(({ service }) => ({
         service,
-        status:
-          service === 'alldebrid'
-            ? { state: 'refused' }
-            : {
-                state: 'active',
-                detail: { service, premiumUntil: '2027-02-20' },
-              },
+        status: refused.includes(service)
+          ? { state: 'refused' }
+          : {
+              state: 'active',
+              detail: { service, premiumUntil: '2027-02-20' },
+            },
       })),
     }),
   }
@@ -125,12 +139,14 @@ function Administrar({
   television,
   section,
   keys = CASA.debridKeys!,
+  lent,
 }: {
   television: boolean
   section?: string
   keys?: readonly DebridKey[]
+  lent?: Lent
 }) {
-  const [server] = useState(() => casa(keys))
+  const [server] = useState(() => casa(keys, lent))
   return (
     <ScreenFrame television={television}>
       <Manage
@@ -287,12 +303,14 @@ const debrid = (
   television: boolean,
   keys: readonly DebridKey[],
   play: (play: Play) => Promise<void>,
+  lent?: Lent,
 ) => ({
   ...(television ? tv : phone),
   render: () => (
     <Administrar
       television={television}
       keys={keys}
+      lent={lent}
       section={serviceTitle(
         'debrid',
         keys.map(({ service }) => service),
@@ -404,6 +422,44 @@ export const PhoneSeveralDebridKeys = debrid(false, SEVERAL, several)
 export const TVSeveralDebridKeys = debrid(true, SEVERAL, several)
 export const PhoneChangingDebridKeys = debrid(false, SEVERAL, touch)
 export const TVChangingDebridKeys = debrid(true, SEVERAL, remote)
+
+/** An admin lets the Casa use the Chave do Finder (#3451): it has no key of
+ * its own, its own key works, or its own needs fixing. */
+async function lentAlone({ canvas }: Play) {
+  await canvas.findByText(page.platformKeyMay)
+  says([page.platformKeyCovers], false)
+}
+async function lentIdle({ canvas }: Play) {
+  await canvas.findByText(/^Real-Debrid ativo: conta da Casa, premium até/)
+  says([page.platformKeyMay])
+  says([page.platformKeyCovers], false)
+}
+async function covers({ canvas }: Play) {
+  await canvas.findByText(page.platformKeyCovers)
+  says([page.platformKeyMay])
+}
+const LENT: Lent = { platformKey: true }
+const COVERING: Lent = { platformKey: true, refused: ['real-debrid'] }
+export const PhonePlatformKey = debrid(false, [], lentAlone, LENT)
+export const TVPlatformKey = debrid(true, [], lentAlone, LENT)
+export const PhonePlatformKeyIdle = debrid(
+  false,
+  CASA.debridKeys!,
+  lentIdle,
+  LENT,
+)
+export const PhonePlatformKeyCovers = debrid(
+  false,
+  CASA.debridKeys!,
+  covers,
+  COVERING,
+)
+export const TVPlatformKeyCovers = debrid(
+  true,
+  CASA.debridKeys!,
+  covers,
+  COVERING,
+)
 
 /** Before anyone approves. */
 export const PhoneAsking = { ...Phone, play: undefined }

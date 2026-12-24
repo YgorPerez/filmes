@@ -15,6 +15,7 @@ import type {
   PlatformKeyStatuses,
 } from '#/content/platform-keys'
 import { debridStatus } from '../../server/debrid-account'
+import { keySaved } from '../../server/debrid-clients'
 import { appEngine, logEngineError } from './engine'
 import {
   authorize,
@@ -149,6 +150,7 @@ export async function platformKeyAction(
     logEngineError(outcome)
     return back('erro=falha')
   }
+  if (action.kind === 'save') keySaved(action)
   if ('service' in action)
     forgetServiceStatus(scopeOf(action.service), 'debrid')
   return back(`feito=${done}`)

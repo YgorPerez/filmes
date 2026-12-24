@@ -339,6 +339,9 @@ _Evitar_: pool, debrid compartilhado, chave do admin
 Um link que a Chave do Finder deu a uma Casa para assistir ou para um Download. Uma reprodução conta uma vez, mesmo quando tenta vários arquivos. Operações mostra quantas cada Casa teve por dia, por 90 dias, sem título, arquivo, Pessoa nem hora (#3452). A Conferência do arquivo não é uma Abertura.
 _Evitar_: uso, play, acesso
 
+**Descanso da chave** [key rest, `KeyFailure`]:
+O tempo em que o servidor deixa por último uma chave de Serviço de debrid que falhou por inteiro: 15 minutos se foi recusada ou está sem premium, 1 minuto se o serviço está fora do ar, e o que o serviço pedir, ou 1 minuto, se ele pediu menos pedidos (#3451).
+
 **Referência da chave** [debrid reference, `debridRef`; no motor, `reference`]:
 O que a resposta de uma reprodução diz da chave que abriu o arquivo: um código que não mostra a chave nem de quem ela é. A página o devolve quando pede a versão convertida do arquivo, e o servidor o recusa se a Casa não pode mais usar aquela chave (#3450).
 

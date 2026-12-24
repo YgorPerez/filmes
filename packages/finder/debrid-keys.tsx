@@ -22,7 +22,7 @@ import {
   movedDebrid,
   type DebridStep,
 } from './debrid-order'
-import { debridSaved, SERVICE_WORDS } from './household-page'
+import { debridSaved, platformKeyLines, SERVICE_WORDS } from './household-page'
 import { SectionTitle } from './page-parts'
 import { ServiceSite } from './service-site'
 
@@ -36,6 +36,8 @@ type Props = {
   keys: readonly DebridKey[]
   /** How each one answers; empty until the services do. */
   statuses: Statuses
+  /** The Casa may use a Chave do Finder (#3451). */
+  platformKey?: boolean
   save: (command: Command) => void
   /** Saves after she confirms; `danger` takes something away. */
   confirmed: (
@@ -53,7 +55,15 @@ type Props = {
   ) => ReactNode
 }
 
-export function DebridKeys({ keys, statuses, save, confirmed, field }: Props) {
+export function DebridKeys({
+  keys,
+  statuses,
+  platformKey,
+  save,
+  confirmed,
+  field,
+}: Props) {
+  const lent = platformKeyLines(platformKey, keys, statuses)
   const services = keys.map(({ service }) => service)
   const [step, setStep] = useState<DebridStep>()
   const [picked, setPicked] = useState<DebridService>()
@@ -81,6 +91,10 @@ export function DebridKeys({ keys, statuses, save, confirmed, field }: Props) {
   return (
     <>
       <Text className={body}>{SERVICE_WORDS.debrid.lead}</Text>
+      {lent.covers && (
+        <Text className="text-body-m text-error">{lent.covers}</Text>
+      )}
+      {lent.may && <Text className={body}>{lent.may}</Text>}
       {keys.length > 0 && <SectionTitle>{page.debridKeys}</SectionTitle>}
       {keys.length > 1 && <Text className={body}>{page.debridOrder}</Text>}
       {keys.map((saved, index) => (

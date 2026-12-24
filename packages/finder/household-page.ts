@@ -7,6 +7,7 @@ import {
   HOUSEHOLDS,
   type DebridKey,
   type DebridService,
+  type DeviceStatuses,
 } from './administration'
 import { shortDate } from './dates'
 
@@ -177,6 +178,34 @@ export function debridWaiting(
   return HOUSEHOLDS.page.debridWaiting(
     keys.map(({ service }) => debridNames[service]),
   )
+}
+
+type KeyAnswer = NonNullable<DeviceStatuses['debridKeys']>[number]
+
+const needsFixing = ({ status, playRefused }: KeyAnswer) =>
+  playRefused === true ||
+  status.state === 'refused' ||
+  (status.state === 'active' && status.detail.premiumUntil === null)
+
+/** What a Dono reads of the Chave do Finder (#3451): that the Casa may use it,
+ * and that it covers for the Casa's keys while every one that plays needs
+ * fixing. A service that is down needs none. */
+export function platformKeyLines(
+  may: boolean | undefined,
+  keys: readonly Pick<DebridKey, 'service' | 'plays'>[],
+  answers: readonly KeyAnswer[] = [],
+): { may?: string; covers?: string } {
+  if (!may) return {}
+  const playing = keys.filter(({ plays }) => plays)
+  const covers =
+    playing.length > 0 &&
+    playing.every(({ service }) =>
+      answers.some((one) => one.service === service && needsFixing(one)),
+    )
+  return {
+    may: HOUSEHOLDS.page.platformKeyMay,
+    covers: covers ? HOUSEHOLDS.page.platformKeyCovers : undefined,
+  }
 }
 
 /** The debrid's row: on, how many keys, or that none of them plays yet. */

@@ -149,19 +149,39 @@ const lentCredential = Effect.fnUntraced(function* (household: string) {
 
 /** The clear key the Casa plays with now: its own of a service that plays,
  * else a Chave do Finder it may use (`platform`), else its own, which plays
- * nothing yet. `reference` names the key to whoever got a file from it, and
- * says nothing of the key; another Casa's for the same key is another one.
- * Server only, for a caller that already proved its right to the Casa. */
+ * nothing yet. Beside its own that plays goes the Chave do Finder it may use
+ * when that one fails (`fallback`, #3451): the engine knows no key's state,
+ * so the caller decides. `reference` names a key to whoever got a file from
+ * it, and says nothing of the key; another Casa's for the same key is another
+ * one. Server only, for a caller that already proved its right to the Casa. */
 export const playingCredentialOf = Effect.fnUntraced(function* (
   household: string,
 ) {
   const own = yield* debridCredentialOf(household)
-  const found = own?.plays ? own : ((yield* lentCredential(household)) ?? own)
+  const lent = yield* lentCredential(household)
+  const found = own?.plays ? own : (lent ?? own)
   if (found === null) return null
-  const reference = createHmac('sha256', yield* encryptionKey)
-    .update(JSON.stringify([household, found.service, found.key]))
-    .digest('base64url')
-  return { ...found, reference }
+  const secret = yield* encryptionKey
+  const named = <C extends { service: string; key: string }>(one: C) => ({
+    ...one,
+    reference: createHmac('sha256', secret)
+      .update(JSON.stringify([household, one.service, one.key]))
+      .digest('base64url'),
+  })
+  return {
+    ...named(found),
+    ...(found === own && own.plays && lent && { fallback: named(lent) }),
+  }
+})
+
+/** Whether the Casa may use a Chave do Finder that plays, for one of its
+ * Donos (#3451). */
+export const householdPlatformKey = Effect.fnUntraced(function* (input: {
+  readonly household: string
+}) {
+  // Refuses whoever is not one of them.
+  yield* readHouseholdDebrid(input)
+  return yield* readAccounts((db) => lentRows(db, input.household).length > 0)
 })
 
 /** Whether the Casa, seen by one of its Donos, plays through a debrid: its own
@@ -170,6 +190,8 @@ export const playsThroughDebrid = Effect.fnUntraced(function* (
   household: string,
 ) {
   const own = yield* readHouseholdDebrid({ household })
-  if (own.some(({ plays }) => plays)) return true
-  return yield* readAccounts((db) => lentRows(db, household).length > 0)
+  return (
+    own.some(({ plays }) => plays) ||
+    (yield* householdPlatformKey({ household }))
+  )
 })

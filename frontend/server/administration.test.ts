@@ -7,8 +7,11 @@ import {
   revokeTv,
   signInHousehold,
   setHouseholdLogin,
+  setHouseholdPlatformKey,
+  setPlatformKey,
 } from '@filmes/engine'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
+import { asAdmin } from '../../packages/engine/test/data/accounts.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
 import type { AdminPage } from '@filmes/finder/administration'
 import {
@@ -845,6 +848,31 @@ test('the app lists, orders and removes the Casa’s debrid keys, and none of th
   })
   expect(removed).toMatchObject({ saved: true })
   expect(removed.debridKeys).toMatchObject([premiumize])
+})
+
+test('the app reads whether the Casa may use the Chave do Finder (#3451)', async () => {
+  const fixture = useFixture()
+  const as = await asAdmin(fixture)
+  const device = await approvedDevice(fixture)
+  await device.engine.run(
+    setPlatformKey({ service: 'real-debrid', key: 'fake-platform-key' }),
+    as,
+  )
+  let { proof } = device
+  const open = async () => {
+    const answer = await device.send({ action: 'open', proof })
+    const text = await answer.text()
+    expect(text).not.toContain('fake-platform-key')
+    const page = JSON.parse(text) as AdminPage & { proof: string }
+    proof = page.proof
+    return page.platformKey
+  }
+  expect(await open()).toBe(false)
+  await device.engine.run(
+    setHouseholdPlatformKey({ household: tvCasa, enabled: true }),
+    as,
+  )
+  expect(await open()).toBe(true)
 })
 
 test('a debrid order the app sends must name services the Finder knows (#3449)', async () => {

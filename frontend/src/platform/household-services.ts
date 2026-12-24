@@ -13,6 +13,8 @@ import type {
   ServiceStatuses,
 } from '@filmes/finder/administration'
 import { debridStatus } from '../../server/debrid-account'
+import { debridClient } from '../../server/debrid-clients'
+import { needsFixing } from '../../server/key-rests'
 import { outsideFailed } from '../../server/outside-failure'
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
@@ -144,6 +146,12 @@ async function statusOf<S extends SingleService>(
     : {}
 }
 
+/** Whether a play lately had the key refused (#3451): never cached. */
+function playRefused(service: string, key: string) {
+  const client = debridClient({ service, key })
+  return client !== undefined && needsFixing(client)
+}
+
 /** The status of each debrid key of the Casa, in its order (#2134, #3447);
  * keys that no longer open are none. */
 async function debridStatuses(
@@ -156,6 +164,7 @@ async function debridStatuses(
   if (credentials.length === 0) return {}
   const asked = credentials.map(async ({ service, key }) => ({
     service,
+    ...(playRefused(service, key) && { playRefused: true as const }),
     status: await cachedStatus<DebridAccount>(
       household,
       'debrid',

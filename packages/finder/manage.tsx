@@ -756,6 +756,7 @@ function Settings({
       <DebridKeys
         keys={keys}
         statuses={data.status?.debridKeys ?? []}
+        platformKey={data.platformKey}
         save={save}
         confirmed={confirmed}
         field={field}

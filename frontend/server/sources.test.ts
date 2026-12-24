@@ -583,6 +583,7 @@ test('A provider outage is not asked again with the next source', async () => {
     diagnostic: 'add/rejected',
     upstreamStatus: 503,
     tried: undefined,
+    failure: 'account_down',
   })
   expect(magnets(asked)).toHaveLength(0)
 })
@@ -665,16 +666,17 @@ test.each([24, 28, 29, 30, 35])(
 )
 
 test.each([
-  [400, 25, 'provider_unavailable', 25],
-  [400, -1, 'provider_unavailable', -1],
-  [400, '24', 'provider_unavailable', undefined],
-  [400, 24.1, 'provider_unavailable', undefined],
-  [400, 38, 'provider_unavailable', undefined],
-  [401, 24, 'invalid_key', 24],
-  [403, 35, 'provider_denied', 35],
+  [400, 25, 'provider_unavailable', 25, 'account_down'],
+  [400, -1, 'provider_unavailable', -1, 'account_down'],
+  [400, '24', 'provider_unavailable', undefined, 'account_down'],
+  [400, 24.1, 'provider_unavailable', undefined, 'account_down'],
+  [400, 38, 'provider_unavailable', undefined, 'account_down'],
+  [401, 24, 'invalid_key', 24, 'account_refused'],
+  // Of the file, by its code: the key may work.
+  [403, 35, 'provider_denied', 35, undefined],
 ] as const)(
   'HTTP %i with provider code %s stops at the first candidate',
-  async (status, error_code, error, upstreamCode) => {
+  async (status, error_code, error, upstreamCode, failure) => {
     stub()
     const base = globalThis.fetch
     let calls = 0
@@ -688,6 +690,7 @@ test.each([
       diagnostic: 'add/rejected',
       upstreamStatus: status,
       upstreamCode,
+      failure,
     })
     expect(calls).toBe(1)
   },

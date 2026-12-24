@@ -17,11 +17,13 @@ import { knownTracks } from './file-tracks'
 import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
 import { afterPlays } from './play-first'
+import { keyFailed } from './key-rests'
 import { definiteFile, playbackFile } from './playback-file'
 import {
   reason,
   type AccountContents,
   type DebridClient,
+  type DebridFailureKind,
   type ReadyFile,
 } from './debrid-client'
 import { clientOf, type DebridAccess } from './debrid-clients'
@@ -61,6 +63,8 @@ class Check {
   #waiting = 0
   /** Why the account as a whole refused, if it did. */
   error: string | undefined
+  /** How it did, when that says something of its key (#3451). */
+  failure: DebridFailureKind | undefined
   /** Once nothing is left to find or to wait for. */
   readonly over: Promise<void>
   /** Once the account is as it was, too. */
@@ -99,10 +103,15 @@ class Check {
       const before = await this.client.contents(this.#signal)
       if (before) await this.#look(before)
     } catch (error) {
-      if (this.running) this.error = reason(error)
+      if (this.running) this.#refused(error)
     } finally {
       this.#stop.abort()
     }
+  }
+
+  #refused(error: unknown) {
+    this.error = reason(error)
+    this.failure = keyFailed(this.client, error)
   }
 
   /** A play of the account goes first (#3318). */
@@ -145,7 +154,7 @@ class Check {
     } catch (error) {
       const why = reason(error)
       if (this.running && why !== 'no_source' && why !== 'preparing') {
-        this.error = why
+        this.#refused(error)
         this.#stop.abort()
       }
       return false
@@ -257,14 +266,16 @@ export async function checkTracks(
   options: SourceOptions,
   authorize: () => Promise<Response | null>,
   from: readonly Addon[] = listed,
-): Promise<Response | { fileId?: string; error?: string }> {
+): Promise<
+  Response | { fileId?: string; error?: string; failure?: DebridFailureKind }
+> {
   if (!wantsSelfSufficient(options)) return {}
   const limit = AbortSignal.timeout(CHECK_MS)
   const signal = options.signal
     ? AbortSignal.any([limit, options.signal])
     : limit
+  const client = clientOf(access)
   try {
-    const client = clientOf(access)
     const candidates = await playCandidates(
       media,
       client,
@@ -286,9 +297,13 @@ export async function checkTracks(
     await check?.join(signal)
     const fileId = sufficientFile(files, options)
     return (
-      (await authorize()) ?? (fileId ? { fileId } : { error: check?.error })
+      (await authorize()) ??
+      (fileId ? { fileId } : { error: check?.error, failure: check?.failure })
     )
   } catch (error) {
-    return { error: reason(error) }
+    return {
+      error: reason(error),
+      failure: keyFailed(client, error, options.signal),
+    }
   }
 }
