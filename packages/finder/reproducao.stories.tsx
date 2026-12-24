@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import type { AccountPage } from './administration'
 import { Manage } from './manage'
 import type { ProfileSection } from './profile-sections'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, ORIGIN } from './story-you'
+import { SAMPLE_CUE } from './subtitle-appearance'
 
 // Reprodução and Meu perfil on the phone and the TV (#2961), once Ana
 // authorized the change: the phone by her own Conta, the TV by the code.
@@ -16,7 +18,7 @@ export default {
 
 const press = () => undefined
 
-const ANA: AccountPage = {
+const ANA: Extract<AccountPage, { playback: unknown }> = {
   person: 'ana',
   name: 'Ana',
   public: true,
@@ -48,28 +50,58 @@ type Play = {
     getByText: (text: string) => HTMLElement
     findByText: (text: string) => Promise<HTMLElement>
   }
-  userEvent: { click: (element: HTMLElement) => Promise<void> }
+  userEvent: { click: (element: Element) => Promise<void> }
 }
 
-const page = (section: ProfileSection, television: boolean) => ({
+/** The Conta that answers: it keeps each choice, after `wait` ms. */
+function account(wait = 0) {
+  let kept = ANA
+  return async (command: Record<string, unknown>) => {
+    await new Promise((done) => setTimeout(done, wait))
+    if (command.action === 'playback')
+      kept = {
+        ...ANA,
+        playback: command.profile as typeof ANA.playback,
+      }
+    // A new answer each time, as the server's.
+    return { ...kept }
+  }
+}
+
+function Page({
+  section,
+  television,
+  wait,
+}: {
+  section: ProfileSection
+  television: boolean
+  wait: number
+}) {
+  const [send] = useState(() => account(wait))
+  return (
+    <Manage
+      account={{ ...ACCOUNT, authorizeProfile: async () => 'approved' }}
+      id="aparelho-7f3a"
+      code="482913"
+      personal="ana"
+      section={section}
+      both={television}
+      television={television}
+      origin={ORIGIN}
+      send={send}
+      serviceStatus={async () => ({})}
+      onTheme={press}
+      exit={press}
+      signedOut={press}
+    />
+  )
+}
+
+const page = (section: ProfileSection, television: boolean, wait = 0) => ({
   ...(television ? tv : phone),
   render: () => (
     <ScreenFrame television={television}>
-      <Manage
-        account={{ ...ACCOUNT, authorizeProfile: async () => 'approved' }}
-        id="aparelho-7f3a"
-        code="482913"
-        personal="ana"
-        section={section}
-        both={television}
-        television={television}
-        origin={ORIGIN}
-        send={async () => ANA}
-        serviceStatus={async () => ({})}
-        onTheme={press}
-        exit={press}
-        signedOut={press}
-      />
+      <Page section={section} television={television} wait={wait} />
     </ScreenFrame>
   ),
   play: async ({ canvas, userEvent }: Play) => {
@@ -84,3 +116,76 @@ export const PhonePlayback = page('playback', false)
 export const TVPlayback = page('playback', true)
 export const PhoneProfile = page('profile', false)
 export const TVProfile = page('profile', true)
+
+function expect(what: string, held: boolean) {
+  if (!held) throw new Error('Expected ' + what)
+}
+
+const customize = () => document.querySelector('[role=dialog]')
+
+/** A choice of Personalizar, which opens outside the story's canvas. */
+function choice(name: string) {
+  const found = customize()?.querySelector(`[aria-label="${name}"]`)
+  if (!found) throw new Error('No choice says ' + name)
+  return found
+}
+
+const line = () => {
+  const found = [...(customize()?.querySelectorAll('[role=img] *') ?? [])]
+    .filter((node) => node.textContent === SAMPLE_CUE && !node.children.length)
+    .at(-1)
+  if (!found) throw new Error('No line in the preview')
+  return getComputedStyle(found)
+}
+
+const YELLOW = 'rgb(255, 235, 59)'
+
+/** Personalizar (#3369): the line changes before the Conta answers, the
+ * choices scroll under the preview, and closing keeps the last of two choices
+ * made while the first was on its way. */
+const customized = (television: boolean) => {
+  const reproducao = page('playback', television, 300)
+  return {
+    ...reproducao,
+    play: async (play: Play) => {
+      const { canvas, userEvent } = play
+      await reproducao.play(play)
+      await userEvent.click(canvas.getByText('Personalizar'))
+      const medium = Number.parseFloat(line().fontSize)
+      await userEvent.click(choice('Tamanho, Muito grande'))
+      expect('a larger line', Number.parseFloat(line().fontSize) > medium * 1.4)
+      await userEvent.click(choice('Cor do texto, Amarela'))
+      expect('a yellow line', line().color === YELLOW)
+      const picture = customize()!.querySelector('[role=img]')!
+      const { top } = picture.getBoundingClientRect()
+      const last = choice('Posição, No alto')
+      last.scrollIntoView({ block: 'end' })
+      expect(
+        'the preview in place',
+        picture.getBoundingClientRect().top === top,
+      )
+      expect(
+        'the last choice under the preview',
+        last.getBoundingClientRect().top >
+          picture.getBoundingClientRect().bottom &&
+          last.getBoundingClientRect().bottom <= window.innerHeight,
+      )
+      // Both saves have answered.
+      await new Promise((done) => setTimeout(done, 900))
+      expect('the yellow line kept', line().color === YELLOW)
+      const close = television ? 'Voltar para Reprodução' : undefined
+      await userEvent.click(
+        close
+          ? choice(close)
+          : [...customize()!.querySelectorAll('[role=button]')].find(
+              (node) => node.textContent === 'Fechar',
+            )!,
+      )
+      await canvas.findByText('Personalizada')
+      expect('nothing over the page', !customize())
+    },
+  }
+}
+
+export const PhoneCustomize = customized(false)
+export const TVCustomize = customized(true)
