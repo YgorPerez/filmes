@@ -9,7 +9,7 @@
 # (#3001).
 #
 # `plan` decides that; then the jobs in parallel, each on its own runner:
-# `check-app`, `check-engine`, `stories`, `build` and, in the whole suite,
+# `check-app 1/2` and `2/2`, `check-engine`, `stories`, `build` and, in the whole suite,
 # `e2e 1/10` to `e2e 10/10` (three at night). `check-code` waits for no plan.
 #
 # Each suite runs through `.github/scripts/run-tests.ts`, which runs a failing
@@ -281,8 +281,19 @@ jobs:
 
   # The tests of `check:app`: the frontend's, the MCP server's and the root
   # scripts'.
+  #
+  # The frontend's files, most of the time, are split in two by Vitest's
+  # `--shard`; the other folders run after the second half, the faster one (#3429).
   check-app:
+    name: check-app ${{ matrix.part }}/2
     needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    env:
+      # Read by `test-ceiling.ts` too: this run has not every listed file.
+      TEST_SHARD: ${{ matrix.part }}/2
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -318,15 +329,18 @@ jobs:
         if: needs.plan.outputs.mode == 'full'
         run: |
           failed=
-          for folder in frontend packages/mcp-server .; do
+          folders=(frontend)
+          if [ "$TEST_SHARD" = 2/2 ]; then folders+=(packages/mcp-server .); fi
+          reports=()
+          for folder in "${folders[@]}"; do
+            args=()
+            if [ "$folder" = frontend ]; then args+=("--shard=$TEST_SHARD"); fi
             node .github/scripts/run-tests.ts vitest --folder "$folder" \
               --name "$folder" --base "$TEST_BASE" \
-              --out "settled/app-${folder//[^a-z]/-}.json" || failed=1
+              --out "settled/app-${folder//[^a-z]/-}.json" -- "${args[@]}" || failed=1
+            reports+=("$folder/coverage/test-durations.json")
           done
-          node .github/scripts/test-ceiling.ts \
-            coverage/test-durations.json \
-            frontend/coverage/test-durations.json \
-            packages/mcp-server/coverage/test-durations.json || failed=1
+          node .github/scripts/test-ceiling.ts "${reports[@]}" || failed=1
           test -z "$failed"
 
       # Vitest in the folders the plan picked, the engine's aside
@@ -343,6 +357,11 @@ jobs:
           for folder in $FOLDERS; do
             if [ "$folder" = packages/engine ]; then continue; fi
             args=(--passWithNoTests)
+            if [ "$folder" = frontend ]; then
+              args+=("--shard=$TEST_SHARD")
+            elif [ "$TEST_SHARD" != 2/2 ]; then
+              continue
+            fi
             if [ -z "$FULL" ]; then args+=(--changed "$TEST_BASE"); fi
             node .github/scripts/run-tests.ts vitest --folder "$folder" \
               --name "$folder" --base "$TEST_BASE" \
@@ -354,7 +373,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: settled-app
+          name: settled-app-${{ matrix.part }}
           path: settled/
           if-no-files-found: ignore
           retention-days: 7
