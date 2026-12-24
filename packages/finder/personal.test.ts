@@ -451,8 +451,26 @@ await test('opening a profile only uses an existing personal session and require
   assert.equal(await account.authorizeProfile('phone'), 'denied')
   assert.equal(await account.authorizeProfile('phone'), 'approved')
   const state = ['conta', { op: 'estado' }]
-  const approval = ['conta', { op: 'autorizar-perfil', device: 'phone' }]
+  const approval = [
+    'conta',
+    { op: 'autorizar-perfil', device: 'phone', person: undefined },
+  ]
   assert.deepEqual(calls, [state, state, approval, state, approval])
+})
+
+await test('the phone hears who is in, and a profile it would not approve by itself asks the browser', async () => {
+  const calls: unknown[] = []
+  const account = personalClient(async (action, body) => {
+    calls.push([action, body])
+    return (body as { op: string }).op === 'estado'
+      ? { signedIn: true }
+      : { ok: false, confirm: true }
+  })
+  assert.equal(await account.authorizeProfile('phone', 'ana'), 'absent')
+  assert.deepEqual(calls.at(-1), [
+    'conta',
+    { op: 'autorizar-perfil', device: 'phone', person: 'ana' },
+  ])
 })
 
 await test('only the unlocked account chooser can read history after a cancelled PIN or profile switch', async () => {

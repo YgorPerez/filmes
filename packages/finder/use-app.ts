@@ -578,11 +578,13 @@ export function useApp() {
             personal: person,
             section: 'playback',
             code,
+            // She is still in the profile she played from.
+            menu: { kind: 'menu', home: next, back: lastShelf.last() },
           }
         }),
     )
     return () => listener.remove()
-  }, [open])
+  }, [open, lastShelf])
   // The next step of a failed play (#2171), as the web's link: "Abrir a
   // Casa" opens its Ajustes técnicos here (#2988), "Entrar de novo" reads the start again,
   // which asks for the login when this device left the account. "Ver os

@@ -19,7 +19,7 @@ import org.json.JSONObject
 internal const val EDIT_SLOT = 8
 internal const val PERSONAL_SLOT = 6
 /** The sign-in that waits for the browser (#3198): its proof key and state. */
-internal const val RETURN_SLOT = 14
+internal const val RETURN_SLOT = 15
 private const val RETURN_MS = 10 * 60_000L
 /** Where the site sends the browser back to the app (`app-links.ts`). */
 internal const val RETURN_URL = "$ORIGIN/oauth/app"

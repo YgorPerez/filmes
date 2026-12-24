@@ -439,6 +439,105 @@ class PersonalAccountTest {
         }
     }
 
+    /** Opens the page that edits [person], as the app does from the picker and from Ajustes. */
+    private fun SharedPhone.manage(person: String) {
+        site.routes["/api/tv/perfis"] = mutableListOf(200 to roster("bruno"))
+        requests.request("perfis", token)
+        site.routes["/api/tv/administrar"] = mutableListOf(200 to """{"code":"ABC","proof":"proof"}""")
+        requests.request("administrar", token, """{"action":"start","personal":"$person"}""")
+    }
+
+    private fun SharedPhone.choose(person: String, pin: Boolean) {
+        if (pin) {
+            site.routes["/api/tv/desbloquear"] = mutableListOf(200 to """{"unlock":"9999999999999.proof"}""")
+            requests.request("desbloquear", token, """{"person":"$person","pin":"1234"}""")
+        }
+        store.selectViewers(JSONObject("""{"household":"home","people":["$person"],"chooser":"$person"}"""))
+    }
+
+    private fun SharedPhone.approvals() = site.seen.count { it.first == "/api/pessoal/autorizar-perfil" }
+
+    @Test fun theContaApprovesByItselfOnlyTheProfileInUse() {
+        val phone = SharedPhone()
+        val account = phone.account
+        account.read("perfil")
+        phone.site.routes["/api/pessoal/autorizar-perfil"] = MutableList(9) { 200 to """{"ok":true}""" }
+        // From the picker nobody is in, whatever the screen says.
+        phone.manage("bruno")
+        assertEquals(null, phone.requests.approveSelf(account, "tv", null))
+        assertEquals(null, phone.requests.approveSelf(account, "tv", "bruno"))
+        // Choosing it without its PIN does not open it.
+        phone.choose("bruno", pin = false)
+        phone.manage("bruno")
+        assertEquals(null, phone.requests.approveSelf(account, "tv", "bruno"))
+        // Someone else's profile in use says nothing of hers.
+        phone.choose("caio", pin = false)
+        phone.manage("bruno")
+        assertEquals(null, phone.requests.approveSelf(account, "tv", "caio"))
+        assertEquals(null, phone.requests.approveSelf(account, "tv", "bruno"))
+        assertEquals(0, phone.approvals())
+        // With its PIN she is in it, and Ajustes reading the profiles again changes nothing.
+        phone.choose("bruno", pin = true)
+        phone.manage("bruno")
+        assertEquals(200, phone.requests.approveSelf(account, "tv", "bruno"))
+        assertEquals(1, phone.approvals())
+        // Back at the picker, the screen names no one.
+        phone.manage("bruno")
+        assertEquals(null, phone.requests.approveSelf(account, "tv", null))
+        // Leaving the Casa ends it.
+        phone.store.signOut()
+        phone.store.pair(phone.token)
+        phone.signIn()
+        phone.manage("bruno")
+        assertEquals(null, phone.requests.approveSelf(account, "tv", "bruno"))
+        assertEquals(1, phone.approvals())
+    }
+
+    @Test fun aConfirmationInTheBrowserApprovesOnlyThePageThatAskedForIt() {
+        val phone = SharedPhone()
+        phone.site.routes["/api/pessoal/autorizar-perfil"] = MutableList(9) { 200 to """{"ok":true}""" }
+        phone.site.routes["/oauth/register"] = mutableListOf(201 to """{"client_id":"second"}""")
+        phone.manage("bruno")
+        assertEquals(null, phone.requests.approveSelf(phone.account, "tv", null))
+        phone.signIn()
+        assertEquals(200, phone.requests.approveSelf(phone.account, "tv", null))
+        phone.manage("bruno")
+        assertEquals(null, phone.requests.approveSelf(phone.account, "tv", null))
+        assertEquals(1, phone.approvals())
+    }
+
+    @Test fun aContaFromAnOlderVersionStaysOnlyAfterACasaWhereHerOwnProfileHadNoPin() {
+        fun leftWith(person: String?, change: () -> Unit): Boolean {
+            val phone = SharedPhone(lockedPerson = null)
+            forgetMark()
+            if (person != null) records.write(PERSONAL_SLOT, JSONObject(records.read(PERSONAL_SLOT)!!).put("person", person).toString())
+            change()
+            phone.store.signOut()
+            return phone.account.signedIn()
+        }
+        assertTrue(leftWith("bruno") {})
+        // Whose it is, that Casa's people or its PIN not known: it waits.
+        assertFalse(leftWith(null) {})
+        assertFalse(leftWith("dora") {})
+        assertFalse(leftWith("bruno") { records.write(2, """{"caio":false}""") })
+        assertFalse(leftWith("bruno") { records.write(2, null) })
+        assertFalse(leftWith("bruno") { records.write(3, null) })
+    }
+
+    @Test fun aPinThePhoneHasNotReadOpensNothing() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        phone.store.signOut()
+        phone.store.pair("again")
+        phone.store.rememberLocks("again", "again", roster("bruno", "caio", pin = "bruno"))
+        assertTrue(phone.account.signedIn())
+        // The list is kept before the PINs: between the two, hers is missing.
+        for (locks in listOf(null, """{"caio":false}""", """{"bruno":null}""")) {
+            records.write(2, locks)
+            assertFalse(phone.account.signedIn())
+        }
+    }
+
     @Test fun aRefreshUnderWayWhenTheCasaGoesDoesNotOpenTheConta() {
         val phone = SharedPhone()
         phone.account.read("perfil")
@@ -457,10 +556,14 @@ class PersonalAccountTest {
         phone.account.read("perfil")
         phone.store.signOut()
         assertEquals(null, phone.account.reporter())
-        assertEquals(WaitingFailures.Login.GUEST, phone.store.waiting.loginOf(emptyList(), false))
+        assertEquals(WaitingFailures.Login.GUEST, phone.store.waiting.loginOf(false))
         phone.signIn()
         assertTrue(phone.account.reporter()!!.startsWith("access-"))
-        assertEquals(WaitingFailures.Login.ACCOUNT, phone.store.waiting.loginOf(emptyList(), false))
+        assertEquals(WaitingFailures.Login.ACCOUNT, phone.store.waiting.loginOf(false))
+        // In a Casa with nobody chosen, she may not be the one at the picker.
+        phone.store.pair("other")
+        assertTrue(phone.account.signedIn())
+        assertEquals(WaitingFailures.Login.HOUSEHOLD, phone.store.waiting.loginOf(false))
     }
 
     @Test fun theCasasListComingMeanwhileLeavesTheSignInWaiting() {

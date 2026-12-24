@@ -285,7 +285,7 @@ class WaitingFailuresTest {
         val again = reopened()
         val (people, guest) = again.waiting.watching()
         val crash = AppCrashes.collect(app).single()
-        again.waiting.keep(again.waiting.loginOf(people, guest), people, failures(again).reportOf(app, crash))
+        again.waiting.keep(again.waiting.loginOf(guest), people, failures(again).reportOf(app, crash))
         online = true
         flush(again)
         assertEquals("tv", sent.single().getJSONObject("report").getString("client"))

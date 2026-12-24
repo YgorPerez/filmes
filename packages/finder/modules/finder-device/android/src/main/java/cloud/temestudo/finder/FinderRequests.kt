@@ -41,14 +41,29 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     private var proof: String? = null
     private var recovery: String? = null
 
-    fun approveSelf(account: PersonalAccount, device: String): Int {
+    // The profile the pending approval edits, and the Conta's sign-in this phone had when the page asked for it.
+    private var editing: String? = null
+    private var signIn: String? = null
+
+    /**
+     * Her Conta approves the page that edits her profile. The Conta alone does not say who has the phone: it approves
+     * when [person], the profile the screens are in, is the one being edited, or when the browser confirmed her Conta
+     * after that page opened. Null when neither is so: she confirms in the browser, or uses the code.
+     */
+    fun approveSelf(account: PersonalAccount, device: String, person: String?): Int? {
         val current = proof ?: return 403
+        val hers = person != null && person == editing && store.using(person)
+        if (!hers && store.signIn() == signIn) return null
         return account.act("autorizar-perfil", JSONObject().put("device", device).put("proof", current).toString()).first
     }
 
     private fun administer(token: String, body: JSONObject): Pair<Int, String> {
         val action = body.getString("action")
-        if (action == "start") proof = null
+        if (action == "start") {
+            proof = null
+            editing = body.optString("personal").ifEmpty { null }
+            signIn = store.signIn()
+        }
         if (action != "files") recovery = null
         body.put("proof", proof)
         if (action == "exit") proof = null
@@ -108,12 +123,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     fun reporter(token: String) = bearer(token, castProof)
 
-    /** Whose login says who she is: the Casa's of [token] for its profiles, else her own Conta's. A guest's report has
-     * neither, whoever this device belongs to. */
-    fun reporter(guest: Boolean, watchers: List<String>, token: String?, account: PersonalAccount): String? {
+    /** Whose login says who she is: in a Casa, the Casa's of [token], which names no one by itself; with no Casa,
+     * her own Conta's. A guest's report has neither, whoever this device belongs to. */
+    fun reporter(guest: Boolean, token: String?, account: PersonalAccount): String? {
         if (guest) return null
-        val household = token?.let(::reporter)
-        return household?.takeIf { watchers.isNotEmpty() } ?: runCatching { account.reporter() }.getOrNull() ?: household
+        return token?.let(::reporter) ?: runCatching { account.reporter() }.getOrNull()
     }
 
     private fun bearer(token: String, proof: String?) = store.bearer(token) + (proof?.let { ".$it" } ?: "")

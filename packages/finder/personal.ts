@@ -251,15 +251,18 @@ export function personalClient(request: Request, origin = '') {
         (v) => v.ok === true,
       )
     },
-    async authorizeProfile(this: void, device: string) {
+    /** Her Conta approves the page that edits her profile: with `inUse`, the
+     * profile she is in, or once the browser confirmed her for this page. The
+     * phone checks both, and `absent` asks for the browser (#3198). */
+    async authorizeProfile(this: void, device: string, inUse?: string) {
       if (!(await signedIn())) return 'absent' as const
-      const result = await request('conta', { op: 'autorizar-perfil', device })
-      return !!result &&
-        typeof result === 'object' &&
-        'ok' in result &&
-        result.ok === true
-        ? ('approved' as const)
-        : ('denied' as const)
+      const { ok, confirm } = ((await request('conta', {
+        op: 'autorizar-perfil',
+        device,
+        person: inUse,
+      })) ?? {}) as { ok?: unknown; confirm?: unknown }
+      if (ok === true) return 'approved' as const
+      return confirm === true ? ('absent' as const) : ('denied' as const)
     },
     access,
     signedIn,

@@ -165,7 +165,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         failureWorker.execute {
             runCatching {
                 val (people, guest) = store.waiting.watching()
-                val login = store.waiting.loginOf(people, guest)
+                val login = store.waiting.loginOf(guest)
                 for (crash in AppCrashes.collect(context)) {
                     val at = crash.remove("at") as Long
                     store.waiting.keep(login, people, requests.failures.reportOf(context, crash), at)
@@ -287,9 +287,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private fun personal(input: JSONObject, promise: Promise) {
         when (input.getString("op")) {
             "autorizar-perfil" -> {
-                val status = requests.approveSelf(account, input.getString("device"))
+                val status = requests.approveSelf(account, input.getString("device"), input.optString("person").ifEmpty { null })
                 if (status == 401) promise.reject("pair", "Sign in again")
-                else promise.resolve(JSONObject().put("ok", status == 200).toString())
+                else promise.resolve(JSONObject().put("ok", status == 200).put("confirm", status == null).toString())
             }
             "edicoes" -> promise.resolve(account.edits(input).toString())
             "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
@@ -487,8 +487,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
             return@execute
         }
-        val login = store.waiting.loginOf(watchers, guest)
-        val bearer = requests.reporter(guest, watchers, store.deviceToken(), account)
+        val login = store.waiting.loginOf(guest)
+        val bearer = requests.reporter(guest, store.deviceToken(), account)
         // The network takes its time apart from the screens' requests.
         failureWorker.execute {
             val report = input.optJSONObject("report")
@@ -510,8 +510,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             picture = !guest) {
             // Only [worker] may refresh her Conta's token.
             worker.submit(java.util.concurrent.Callable {
-                requests.reporter(guest, watchers, store.deviceToken(), account).also {
-                    if (it == null && store.waiting.loginOf(watchers, guest) != WaitingFailures.Login.GUEST) throw java.io.IOException("No login now")
+                requests.reporter(guest, store.deviceToken(), account).also {
+                    if (it == null && store.waiting.loginOf(guest) != WaitingFailures.Login.GUEST) throw java.io.IOException("No login now")
                 }
             }).get()
         }, failureWorker, requests.failures).show()

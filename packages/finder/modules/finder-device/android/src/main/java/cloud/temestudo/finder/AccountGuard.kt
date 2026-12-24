@@ -16,8 +16,10 @@ private const val OPENS = "opens"
  * 2. its record says so (`opens`), which the browser's confirmation writes, and which the phone takes away when it
  *    loses a profile of that person that had a PIN: the Casa left, ended or disconnected, or the person left it.
  *
- * A record that does not say is of an older version: it opens in the Casa it was in, and waits for the browser with no
- * Casa. Not knowing whose the Conta is, any PIN of the Casa counts as that person's. The screens then add who is using
+ * A record that does not say is of an older version: it opens in the Casa it is in, and waits for the browser with no
+ * Casa, unless the Casa it left had that person with no PIN. Not knowing whose the Conta is, any PIN of the Casa counts
+ * as that person's. A PIN this phone has not read opens nothing. To approve a change to her own profile, being open is
+ * not enough: see [FinderRequests.approveSelf]. The screens then add who is using
  * the phone (`signedInState`): in a Casa, only that person's own profile; with none, whoever has the phone.
  */
 internal class AccountGuard(private val records: DeviceRecords) {
@@ -30,8 +32,16 @@ internal class AccountGuard(private val records: DeviceRecords) {
         saved()?.takeIf { it.optBoolean(OPENS, inCasa()) || casaAsks(it.person()) }
     }
 
-    private fun casaAsks(person: String?) = person != null && inCasa() &&
-        casa(CASA_PEOPLE)?.has(person) == true && casa(CASA_LOCKS)?.opt(person) != false
+    /** Which sign-in is here, open or not: each one has its own number. */
+    fun client(): String? = saved()?.optString("client")
+
+    private fun casaAsks(person: String?) = person != null && inCasa() && pin(person) == true
+
+    /** Whether the profile of [person] in this Casa asks a PIN; null when this phone has not read it. */
+    private fun pin(person: String): Boolean? {
+        val lock = casa(CASA_LOCKS)?.takeIf { casa(CASA_PEOPLE)?.has(person) == true && !it.isNull(person) }
+        return lock?.let { it.get(person) != false }
+    }
 
     /** The browser confirmed: this Conta, in place of any other. */
     fun confirmed(tokens: JSONObject) = synchronized(DownloadStore.lock) {
@@ -65,12 +75,13 @@ internal class AccountGuard(private val records: DeviceRecords) {
             val tokens = saved() ?: return
             val person = tokens.person()
             // Only a PIN this phone has read: one made since the Casa's last list is not known here.
-            val pin = casa(CASA_LOCKS)?.let { locks ->
+            val asked = casa(CASA_LOCKS)?.let { locks ->
                 locks.keys().asSequence().any {
                     locks.opt(it) != false && (people == null || it in people) && (person == null || it == person)
                 }
             } ?: false
-            if (pin) tokens.put(OPENS, false) else if (people == null && !tokens.has(OPENS)) tokens.put(OPENS, true)
+            if (asked) tokens.put(OPENS, false)
+            else if (people == null && !tokens.has(OPENS)) tokens.put(OPENS, person != null && pin(person) == false)
             records.write(PERSONAL_SLOT, tokens.toString())
         }.onFailure { records.write(PERSONAL_SLOT, null) }
         Unit
