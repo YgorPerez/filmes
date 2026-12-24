@@ -35,6 +35,7 @@ import {
 import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
+import { cardsWithPosters, titleCard } from './same-work.ts'
 import { titleSpan, type TitleSpan } from './search.ts'
 import {
   filmTitles,
@@ -187,8 +188,7 @@ export const filmTileMeta = (
     )
     const rowsById = new Map(rows.map((row) => [text(row, 'id'), tileRow(row)]))
     if (rowsById.size === 0) return []
-    const tmdb = yield* Tmdb
-    const cards = yield* tmdb.cards([...rowsById.keys()])
+    const cards = yield* cardsWithPosters([...rowsById.keys()])
     const tiles: FilmTileMeta[] = []
     for (const id of ids) {
       const row = rowsById.get(id)
@@ -267,16 +267,13 @@ export interface CoversRequest {
 /** Each film's poster URL, or null, by IMDb id. */
 export const filmCovers = (
   request: CoversRequest,
-): Effect.Effect<Record<string, string | null>, never, Tmdb | Run> =>
+): Effect.Effect<Record<string, string | null>, never, Sqlite | Tmdb | Run> =>
   Effect.gen(function* () {
-    const tmdb = yield* Tmdb
-    const cards = yield* tmdb
-      .cards(request.films)
-      .pipe(
-        Effect.orElseSucceed(
-          () => new Map<string, { readonly poster: string | null }>(),
-        ),
-      )
+    const cards = yield* cardsWithPosters(request.films).pipe(
+      Effect.orElseSucceed(
+        () => new Map<string, { readonly poster: string | null }>(),
+      ),
+    )
     return Object.fromEntries(
       request.films.map((id) => [id, cards.get(id)?.poster ?? null]),
     )
@@ -410,7 +407,7 @@ export const filmCard = (
         `${request.film} não está no Catálogo`,
       )
     const tmdb = yield* Tmdb
-    const card = yield* tmdb.card(found.id)
+    const card = yield* titleCard(found.id)
     const { brTitle, originalTitle, belowFloor, ...rest } = found
     const movie = belowFloor ? yield* tmdb.detailsByImdbId(found.id) : null
     const fromTmdb = movie !== null || hasCardData(card)
