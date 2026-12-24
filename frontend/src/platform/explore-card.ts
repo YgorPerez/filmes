@@ -1,4 +1,5 @@
-import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
+import { isGalleryYear } from '@filmes/finder/filter-fields'
+import { LIST_FILTERS, galleryOffered } from '@filmes/finder/filter-options'
 import {
   KIND_WORDS,
   kindsOn,
@@ -78,10 +79,27 @@ const valuesOf = (state: ListState, group: string, on: 'include' | 'exclude') =>
 type Names = (group: string, value: string) => string | null
 
 const namesOf = (page: GalleryPage): Names => {
-  const lists = page.options ? offered(page.options) : null
-  return (group, value) =>
-    lists?.[group as keyof typeof lists]?.find((o) => o.value === value)
-      ?.label ?? null
+  const lists = page.options ? galleryOffered(page.options) : null
+  return (group, value) => {
+    if (isGalleryYear(value)) return LIST_FILTERS.years[value].toLowerCase()
+    return (
+      lists?.[group as keyof typeof lists]?.find((o) => o.value === value)
+        ?.label ?? null
+    )
+  }
+}
+
+const YEAR_WORDS = { este: 'deste ano', passado: 'do ano passado' } as const
+
+/** The Ano filter's included values as the title and the description say
+ * them: "dos anos 80 e 90", "deste ano" (#3175). */
+function periodsOf(state: ListState) {
+  const values = valuesOf(state, 'decades', 'include')
+  const decades = values.filter((value) => !isGalleryYear(value)).map(Number)
+  return {
+    decades: decades.length > 0 ? [`dos ${decadesOf(decades)}`] : [],
+    years: values.filter(isGalleryYear).map((year) => YEAR_WORDS[year]),
+  }
 }
 
 /** The names of what `group` has on or out, those it knows. */
@@ -107,7 +125,7 @@ function headOf(search: GallerySearch, state: ListState, names: Names) {
     ),
     ...valuesOf(state, 'moods', 'include'),
   ]
-  const decades = valuesOf(state, 'decades', 'include').map(Number)
+  const { decades, years } = periodsOf(state)
   const what =
     subject.length > 0
       ? shows
@@ -119,7 +137,9 @@ function headOf(search: GallerySearch, state: ListState, names: Names) {
           ? 'Títulos'
           : null
   if (what !== null)
-    return decades.length > 0 ? `${what} dos ${decadesOf(decades)}` : what
+    return decades.length > 0
+      ? `${what} ${listed([...decades, ...years])}`
+      : what
   return search.q === undefined ? null : searchHead(search.q)
 }
 
@@ -130,20 +150,34 @@ const searchHead = (q: string) => `Busca por “${q}”`
 const SCALARS: ReadonlyArray<(search: GallerySearch) => string | null> = [
   (s) =>
     s.nota === undefined ? null : `nota ${number(s.nota)} ou mais no IMDb`,
+  (s) =>
+    s['sem-nota'] === undefined
+      ? null
+      : `nota abaixo de ${number(s['sem-nota'])} no IMDb`,
   (s) => (s.votos === undefined ? null : `${number(s.votos)} votos ou mais`),
+  (s) =>
+    s['sem-votos'] === undefined
+      ? null
+      : `menos de ${number(s['sem-votos'])} votos`,
   (s) =>
     s.classificacao === undefined
       ? null
       : s.classificacao === 'L'
         ? 'classificação livre'
         : `classificação até ${s.classificacao} anos`,
-  (s) =>
-    s.ano === undefined
-      ? null
-      : s.ano === 'este'
-        ? 'deste ano'
-        : 'do ano passado',
+  (s) => {
+    const above = s['sem-classificacao']
+    if (above === undefined) return null
+    return `classificação acima de ${above === 'L' ? 'livre' : `${above} anos`}`
+  },
+  // Beside the decades, the title says them.
+  (s) => {
+    const { decades, years } = periodsOf(galleryListState(s))
+    return decades.length > 0 || years.length === 0 ? null : listed(years)
+  },
   (s) => (s.maior_nota === undefined ? null : 'entre os 250 de maior nota'),
+  (s) =>
+    s['sem-maior_nota'] === undefined ? null : 'fora dos 250 de maior nota',
 ]
 
 /** What the description adds to the count: the search, the other groups'

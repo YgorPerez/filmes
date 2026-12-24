@@ -166,12 +166,14 @@ test(
     // The chip menus (#1478): each choice applies at once.
     await pick(page, 'Gênero', 'Drama')
     await expect(page).toHaveURL(/[?&]genero=Drama$/)
-    // Já vi is the toggle triplo, right in the row (#1543).
-    const unseen = page
-      .getByRole('group', { name: 'Já vi' })
-      .getByRole('link', { name: 'Não vi', exact: true })
-    await reactHydrated(unseen)
-    await unseen.click()
+    // Já vi goes around in place, with no menu (#3173).
+    const row = page.locator('[data-chip-row]')
+    const seen = row.getByRole('link', { name: 'Já vi', exact: true })
+    const unseen = row.getByRole('link', { name: /^Não vi\s*, incluído$/ })
+    await reactHydrated(seen)
+    await seen.click()
+    await expect(page).toHaveURL(/[?&]genero=Drama&visto=sim$/)
+    await row.getByRole('link', { name: /^Já vi\s*, incluído$/ }).click()
     await expect(page).toHaveURL(/[?&]genero=Drama&visto=nao$/)
     await snap(page, info, 'galeria-filtros')
     await expect(
@@ -185,6 +187,7 @@ test(
     await expect(page).toHaveURL(/genero=Drama&visto=nao$/)
     await unseen.click()
     await expect(page).toHaveURL(/genero=Drama$/)
+    await expect(seen).toBeVisible()
     await page.getByRole('button', { name: 'Tirar Drama' }).click()
     await expect(page).toHaveURL(/\/explorar$/)
     await expect(resultCount(page)).toHaveText(`${catalogSize} títulos`)
@@ -340,12 +343,24 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
     'page',
   )
   await snap(page, info, 'galeria-prateleira')
-  await shelves.getByRole('link', { name: 'Criterion' }).click()
+  // Three taps on each (#3173): in, out, off.
+  const criterion = shelves.getByRole('link', { name: 'Criterion' })
+  await criterion.click()
   await expect(page).toHaveURL(/curadoria=Q1204187&maior_nota=sim&ordem=nota$/)
-  await shelves.getByRole('link', { name: 'Criterion' }).click()
+  await criterion.click()
+  await expect(page).toHaveURL(
+    /sem-curadoria=Q1204187&maior_nota=sim&ordem=nota$/,
+  )
+  await expect(criterion).toHaveAccessibleName(/^Criterion\s*, excluído$/)
+  await criterion.click()
 
   await shelves.getByRole('link', { name: 'Palma de Ouro' }).click()
   await expect(page).toHaveURL(/premio=Q179808&maior_nota=sim&ordem=nota$/)
+  await shelves.getByRole('link', { name: 'Top 250' }).click()
+  await expect(page).toHaveURL(/premio=Q179808&sem-maior_nota=sim&ordem=nota$/)
+  await expect(
+    page.getByRole('button', { name: 'Tirar sem Top 250' }),
+  ).toBeVisible()
   await shelves.getByRole('link', { name: 'Top 250' }).click()
   await expect(page).toHaveURL(/premio=Q179808&ordem=nota$/)
   await expect(page.getByText('Nenhum título com esses filtros')).toBeVisible()
@@ -353,6 +368,46 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
     page.getByRole('button', { name: 'Tirar Palma de Ouro' }),
   ).toBeVisible()
 })
+
+// #3173: the second tap on a value of Nota mínima means below it, and on the
+// Top 250, without it. The count of Filtros agrees with the grid.
+test(
+  'a second tap on a Nota shows the titles below it, and the count says so',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?ordem=nota&votos=1')
+    const seven = page.getByRole('menuitem', { name: /^7 ou mais/ })
+    const card = (name: string) =>
+      page.getByRole('link', { name: new RegExp(`^${name}`) })
+    await pick(page, 'Nota mínima', '7 ou mais')
+    await expect(page).toHaveURL(/nota=7&votos=1&ordem=nota$/)
+    await expect(card('As Horas Lentas')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Nota 7+', exact: true }).click()
+    await seven.click()
+    await expect(page).toHaveURL(/sem-nota=7&votos=1&ordem=nota$/)
+    await expect(
+      page.getByRole('button', { name: 'Nota abaixo de 7', exact: true }),
+    ).toBeVisible()
+    await expect(card('As Horas Lentas')).toHaveCount(0)
+    const shown = (await resultCount(page).textContent())!.trim()
+    expect(shown).toMatch(/^[1-9]\d* títulos?$/)
+    await openSheet(page)
+    await expect(
+      sheet(page).getByRole('button', { name: `Ver ${shown}` }),
+    ).toBeVisible()
+    await sheet(page)
+      .getByRole('button', { name: 'Nota abaixo de 7', exact: true })
+      .click()
+    await expect(seven).toHaveAccessibleName(/^7 ou mais\s*, excluído$/)
+    await snap(page, info, 'nota-abaixo')
+    await seven.click()
+    await expect(
+      sheet(page).getByRole('button', { name: 'Nota mínima', exact: true }),
+    ).toBeVisible()
+  },
+)
 
 // The mode switch (#1803, #2715): one quiet link in the search row, "Dar
 // notas" in Explorar and "Voltar ao Explorar" in Dar notas, each keeping the
@@ -376,9 +431,7 @@ test(
         .filter({ hasText: 'Onde assistir' }),
     ).toBeVisible()
     await expect(
-      page
-        .locator('[data-chip-row]')
-        .getByRole('link', { name: 'Já vi', exact: true }),
+      page.locator('[data-chip-row]').getByRole('link', { name: /^Já vi/ }),
     ).toHaveAttribute('aria-current', 'true')
     await snap(page, info, 'galeria-modo-dar-notas')
 
@@ -393,7 +446,9 @@ test(
 // Dar notas starts at "Não vi" (#1977): the row's switch takes it away, and
 // the address keeps her choice (`todos=1`) through a reload, so the films
 // she rated come back, in the grid and in the count.
-test('Dar notas starts at Não vi, and Tanto faz sticks', async ({ page }) => {
+test('Dar notas starts at Não vi, and taking it off sticks', async ({
+  page,
+}) => {
   await loginAsBruno(page)
   await page.goto('/galeria/avaliar?q=farol')
   await expect(page).toHaveURL(/\/explorar\?avaliar=1&q=farol$/)
@@ -404,17 +459,14 @@ test('Dar notas starts at Não vi, and Tanto faz sticks', async ({ page }) => {
   const unseen = Number((await count.innerText()).replace(/\D/g, ''))
 
   const seen = page.locator('[data-chip-row]')
-  const unset = seen.getByRole('link', { name: 'Tanto faz' })
-  await expect(seen.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
-    'aria-current',
-    'true',
-  )
-  // The switch says it: no chip says it again (#2947).
+  const only = seen.getByRole('link', { name: /^Não vi/ })
+  await expect(only).toHaveAttribute('aria-current', 'true')
+  // The chip says it: no chip says it again (#2947).
   await expect(
     page.getByRole('button', { name: 'Tirar Já vi? Não' }),
   ).toHaveCount(0)
-  await reactHydrated(unset)
-  await unset.click()
+  await reactHydrated(only)
+  await only.click()
   await expect(page).toHaveURL(/[?&]todos=1(&|$)/)
   await expect(page).not.toHaveURL(/[?&]visto=/)
   await expect(farol).toBeVisible()
@@ -424,7 +476,9 @@ test('Dar notas starts at Não vi, and Tanto faz sticks', async ({ page }) => {
 
   await page.reload()
   await expect(page).toHaveURL(/[?&]todos=1(&|$)/)
-  await expect(unset).toHaveAttribute('aria-current', 'true')
+  await expect(
+    seen.getByRole('link', { name: 'Já vi', exact: true }),
+  ).toBeVisible()
   await expect(farol).toBeVisible()
 })
 
@@ -667,8 +721,8 @@ test('the rating mode keeps the Pessoa after a filter, and Classificação até 
   // Explorar's bar (#1508): the quick chips and Filtros.
   await openSheet(page, 'Filtros')
   const more = sheet(page, 'Filtros')
-  await more.getByLabel('Classificação até').selectOption('12')
-  await more.getByLabel('Votos no IMDb').selectOption('10000')
+  await more.getByRole('button', { name: '12 anos', exact: true }).click()
+  await more.getByRole('button', { name: '10 mil ou mais' }).click()
   await more
     .getByRole('button', { name: /^Ver \d+ (filmes?|títulos?)$/ })
     .click()
@@ -1214,8 +1268,9 @@ test(
     await expect(page).toHaveURL(/explorar\?genero=Drama&ordem=ano$/)
     await page.getByRole('link', { name: 'Séries', exact: true }).click()
     await expect(page).toHaveURL(/explorar\?tipo=serie$/)
-    const unseen = page.getByRole('link', { name: 'Não vi', exact: true })
-    await unseen.click()
+    const unseen = page.getByRole('link', { name: /^Não vi/ })
+    await page.getByRole('link', { name: 'Já vi', exact: true }).click()
+    await page.getByRole('link', { name: /^Já vi\s*, incluído$/ }).click()
     await expect(page).toHaveURL(/visto=nao/)
     await page.goto('/explorar')
     await expect(page).toHaveURL(/tipo=serie&visto=nao$/)
@@ -1255,19 +1310,72 @@ test(
     await expect(award).toHaveAttribute('data-state', 'none')
     if (onPhone(page))
       await facet.getByRole('button', { name: 'Voltar' }).click()
-    const age = more.getByLabel('Classificação até')
-    await age.selectOption('12')
-    await expect(age).toHaveValue('12')
-    await age.selectOption({ label: '12 anos', value: '' })
-    await expect(age).toHaveValue('')
-    const year = more.getByText('Ano passado', { exact: true })
-    await year.click()
-    await year.click()
+    // Classificação até, Votos and Na minha lista take the same three taps
+    // (#3175); a filter of one value lets the other one go.
+    const threeTaps = async (name: string) => {
+      const value = more.getByRole('button', { name: new RegExp(`^${name}`) })
+      for (const state of ['include', 'exclude', 'none']) {
+        await value.click()
+        await expect(value).toHaveAttribute('data-state', state)
+      }
+    }
+    await threeTaps('12 anos')
+    await threeTaps('10 mil ou mais')
+    await threeTaps('Na minha lista')
+    await threeTaps('Ano passado')
     // Every title, and any Lançamento that joined the Catálogo when another
     // spec read the list (#2459).
     await more.getByRole('button', { name: /^Ver \d+ títulos$/ }).click()
     await expect(more).toBeHidden()
     await expect(page).toHaveURL(/\/explorar$/)
+  },
+)
+
+// #3175: one Ano, and the second tap of the filters of one value.
+test(
+  'the years add up in one Ano, and a second tap turns a limit over',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?ordem=titulo')
+    await openSheet(page, 'Filtros')
+    const more = sheet(page, 'Filtros')
+    const tap = async (name: string, times = 1) => {
+      const value = more.getByRole('button', { name: new RegExp(`^${name}`) })
+      for (let i = 0; i < times; i++) await value.click()
+    }
+    await tap('Este ano')
+    await tap('anos 2010')
+    await tap('Ano passado', 2)
+    await tap('100 mil ou mais', 2)
+    await tap('10 anos', 2)
+    await tap('Na minha lista', 2)
+    await snap(page, info, 'filtros-ano-tres-toques')
+    const apply = more.getByRole('button', { name: /^Ver \d+ títulos?$/ })
+    const total = (await apply.innerText()).match(/\d+/)![0]
+    await apply.click()
+    await expect(page).toHaveURL(/[?&]decada=2010%2Ceste&sem-decada=passado/)
+    await expect(page).toHaveURL(/[?&]sem-votos=100000(&|$)/)
+    await expect(page).toHaveURL(/[?&]sem-classificacao=10(&|$)/)
+    await expect(page).toHaveURL(/[?&]sem-lista=sim(&|$)/)
+    await expect(resultCount(page)).toHaveText(
+      new RegExp(`^${total} títulos?$`),
+    )
+    for (const name of [
+      'Tirar Menos de 100 mil votos',
+      'Tirar Acima de 10 anos',
+      'Tirar sem Na minha lista',
+    ])
+      await expect(page.getByRole('button', { name })).toBeVisible()
+    await snap(page, info, 'explorar-ano-tres-toques')
+
+    // An address of before keeps its year and its decade (D23).
+    await page.goto('/explorar?ano=este&decada=2010')
+    await openSheet(page, 'Filtros')
+    for (const name of ['Este ano', 'anos 2010'])
+      await expect(
+        more.getByRole('button', { name: new RegExp(`^${name}`) }),
+      ).toHaveAttribute('data-state', 'include')
   },
 )
 
@@ -1434,10 +1542,14 @@ test(
       ['/explorar?tipo=anime', /^Anime\s*, incluído$/, 'anime'],
       ['/explorar?destaque=lancamentos', 'Lançamentos', 'lancamentos'],
       ['/explorar?destaque=chegou', 'Chegou', 'chegou'],
-      ['/explorar?maior_nota=sim', 'Top 250', 'maior-nota'],
+      ['/explorar?maior_nota=sim', /^Top 250\s*, incluído$/, 'maior-nota'],
       ['/explorar?avaliar=1', undefined, 'notas'],
       ['/explorar?avaliar=1&sagas=sim', 'Sagas', 'notas-sagas'],
-      ['/explorar?avaliar=1&maior_nota=sim', 'Top 250', 'notas-maior-nota'],
+      [
+        '/explorar?avaliar=1&maior_nota=sim',
+        /^Top 250\s*, incluído$/,
+        'notas-maior-nota',
+      ],
     ] as const) {
       await page.goto(path)
       const rate = page.getByRole('link', {
@@ -1499,7 +1611,7 @@ test(
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/explorar')
     const row = page.locator('[data-chip-row]')
-    const chip = row.getByRole('link', { name: 'Criterion', exact: true })
+    const chip = row.getByRole('link', { name: /^Criterion/ })
     await reactHydrated(chip)
     const inside = (await row.boundingBox())!
     // Half of it past the row's end.
@@ -1689,10 +1801,10 @@ test(
     await apply.click()
     await expect(filters).toBeHidden()
     await expect(page).toHaveURL(
-      /genero=Drama%2CComedy&decada=2010&ordem=ano&visto=nao&nota=6$/,
+      /genero=Drama%2CComedy&decada=2010&nota=6&visto=nao&ordem=ano$/,
     )
     await expect(chip(row, 'Gênero · 2')).toBeVisible()
-    await expect(chip(row, 'Década: anos 2010')).toBeVisible()
+    await expect(chip(row, 'Ano: anos 2010')).toBeVisible()
     await expect(chip(row, 'Nota 6+')).toBeVisible()
 
     // The other way round: the row's choice, then Limpar.

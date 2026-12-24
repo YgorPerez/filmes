@@ -117,8 +117,7 @@ type FilmWatchProps = {
   page: FilmPage
   /** The title's own page (an address to share), with its ⋯. */
   paged: boolean
-  /** The ⋯, or the place under her marks in a sheet, where the player puts
-   * what is not Assistir. */
+  /** The ⋯, where the player puts what is not Assistir. */
   extras?: HTMLElement | null
 }
 
@@ -179,7 +178,7 @@ function FilmPlayback({
       key={page.id}
       fullWidth
       extras={extras}
-      extrasLook={paged ? 'menu' : 'column'}
+      extrasLook="menu"
       resumeNow={
         paged &&
         typeof window !== 'undefined' &&

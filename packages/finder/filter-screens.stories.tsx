@@ -81,6 +81,45 @@ export const PhoneKind = {
   },
 }
 
+/** Já vi is written out over the draft, and a second tap on a Nota means
+ * below it (#3173). */
+async function seenAndBelow({ canvas, userEvent }: Play) {
+  canvas.getByLabelText('Tanto faz, Já vi, ligado')
+  await userEvent.click(canvas.getByLabelText('Não vi, Já vi'))
+  canvas.getByLabelText('Não vi, Já vi, ligado')
+  await userEvent.click(canvas.getByText('Nota 7+ ›'))
+  await userEvent.click(canvas.getByLabelText('7 ou mais, incluído'))
+  canvas.getByLabelText('7 ou mais, excluído')
+}
+
+/** Years and decades are one set, "Ano" (#3175). */
+export const PhoneYear = {
+  ...phone,
+  render: () => <Filtros television={false} start={FACETS} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    canvas.getByText('Ano')
+    await userEvent.click(canvas.getByLabelText('Este ano'))
+    await userEvent.click(canvas.getByLabelText('anos 90'))
+    await userEvent.click(canvas.getByLabelText('Ano passado'))
+    await userEvent.click(canvas.getByLabelText('Ano passado, incluído'))
+    canvas.getByLabelText('Este ano, incluído')
+    canvas.getByLabelText('anos 90, incluído')
+    canvas.getByLabelText('Ano passado, excluído')
+  },
+}
+
+export const PhoneSeenAndBelow = {
+  ...phone,
+  render: () => <Filtros television={false} start={FACETS} />,
+  play: seenAndBelow,
+}
+
+export const TVSeenAndBelow = {
+  ...tv,
+  render: () => <Filtros television start={FACETS} />,
+  play: seenAndBelow,
+}
+
 export const TV = {
   ...tv,
   render: () => <Filtros television start={FACETS} />,

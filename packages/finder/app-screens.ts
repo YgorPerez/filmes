@@ -130,10 +130,9 @@ export type Screen =
   /** `tab`: the page that failed keeps her tabs (#2170). */
   | {
       kind: 'error'
-      retry?: ScreenLoader
-      /** What she was opening (#2709): the same options try it again. */
-      options?: OpenOptions
-      timeout?: boolean
+      /** With no connection (#3170): what opens when it returns, with the
+       * options she was opening it with (#2709). */
+      waiting?: { load: ScreenLoader; options: OpenOptions }
       tab?: Tab
     }
   | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads>
@@ -151,10 +150,6 @@ export type Screen =
       kind: 'shelf'
       household: string
       shelf: ShelfData
-      recovery?: Promise<
-        { kind: 'ready'; shelf: ShelfData } | { kind: 'refused' | 'failed' }
-      >
-      failedShelves?: boolean
       film?: Film & { lookupCode?: string }
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** What opened this title: the Histórico with it in a row (#2885), or
@@ -174,7 +169,10 @@ export type Screen =
 
 export type ScreenLoader = (isCurrent: () => boolean) => Promise<Screen>
 
-export type OpenOptions = Parameters<typeof opening>[1]
+export type OpenOptions = Parameters<typeof opening>[1] & {
+  /** What opens when nothing answered: at a launch, her downloads. */
+  instead?: () => Promise<Screen | undefined>
+}
 
 /** Which page a screen shows, for its frame and its chrome. */
 export function pageOf(screen: Screen) {

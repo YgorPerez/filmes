@@ -1,22 +1,10 @@
 // @vitest-environment happy-dom
 import { usePlayer } from '@filmes/finder/web-player'
-import { holdContinuation, type PlaybackResume } from '@filmes/finder/handoff'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import {
-  act,
-  cleanup,
-  render,
-  renderHook,
-  screen,
-} from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import type { ReactNode } from 'react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
-import { HeldContinuation } from './continue-in-app'
 
 const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/130.0 Mobile'
 const handoff = 'h'.repeat(32)
-const place = { position: 13000, paused: false, subtitles: null }
 
 const film = {
   household: 'home',
@@ -43,30 +31,10 @@ const film = {
   },
 } as const
 
-function queries({ children }: { children: ReactNode }) {
-  return (
-    <QueryClientProvider client={new QueryClient()}>
-      {children}
-    </QueryClientProvider>
-  )
-}
-
-/** The resolver's answers by action; the stable APK by `apk`. */
-function server(
-  resolver: (from: number) => Response | Promise<Response>,
-  apk = true,
-) {
+/** The resolver's answers by action. */
+function server(resolver: (from: number) => Response | Promise<Response>) {
   const sent: Record<string, unknown>[] = []
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.endsWith('Finder.apk'))
-      return apk
-        ? new Response(null, {
-            headers: {
-              'content-type': 'application/vnd.android.package-archive',
-              'content-length': '1000',
-            },
-          })
-        : new Response(null, { status: 404 })
     const body =
       typeof init?.body === 'string'
         ? (JSON.parse(init.body) as Record<string, unknown>)
@@ -95,7 +63,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('puts the Finder app before VLC once the browser runs out, and keeps the continuation for the return', async () => {
+it('puts the Finder app before VLC once the browser runs out, at her place', async () => {
   const sent = server((from) =>
     Response.json({
       url: 'https://fixture.test/' + from,
@@ -117,20 +85,8 @@ it('puts the Finder app before VLC once the browser runs out, and keeps the cont
   expect(sent).toEqual([
     expect.objectContaining({ film: 'tt9000101', position: 13 }),
   ])
-  // Back in the browser: one tap opens the same place, never on its own.
-  render(
-    <HeldContinuation
-      target={{ film: 'tt9000101' }}
-      continueAgain={() => undefined}
-    />,
-    { wrapper: queries },
-  )
-  expect(
-    screen.getByRole('link', { name: 'Continuar no app' }).getAttribute('href'),
-  ).toBe(link)
-  expect(
-    await screen.findByRole('link', { name: 'Instalar o Finder' }),
-  ).toHaveProperty('pathname', '/android/estavel/Finder.apk')
+  // Nothing of it stays in the browser (#3186).
+  expect(JSON.stringify(localStorage)).not.toContain(handoff)
 })
 
 it.each([
@@ -156,59 +112,4 @@ it('offers the app, at the saved position, when she ends the search', async () =
   expect(failure.links?.map((l) => l.label)).toEqual(['Abrir no Finder'])
   // Nothing played here: the app opens the title where she last stopped.
   expect(failure.continueInApp).toBeUndefined()
-})
-
-it('asks for a new hold once the kept one expired, and forgets it on Agora não', async () => {
-  server(() => Response.json({}), false)
-  holdContinuation(
-    localStorage,
-    { film: 'tt9000101' },
-    {
-      handoff,
-      expiresAt: new Date(Date.now() - 1).toISOString(),
-      place,
-    },
-  )
-  const again = vi.fn<(held: PlaybackResume) => undefined>(() => undefined)
-  render(
-    <HeldContinuation target={{ film: 'tt9000101' }} continueAgain={again} />,
-    { wrapper: queries },
-  )
-  expect(screen.getByText(/expirou/)).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'Continuar no app' })).toBeNull()
-  const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: 'Continuar no app' }))
-  expect(again).toHaveBeenCalledWith(place)
-  // No stable APK to download: no Instalar o Finder.
-  expect(screen.queryByRole('link', { name: 'Instalar o Finder' })).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Agora não' }))
-  expect(screen.queryByRole('region', { name: 'Continuar no app' })).toBeNull()
-  expect(localStorage.length).toBe(0)
-})
-
-it('shows nothing on a TV or a computer', () => {
-  holdContinuation(
-    localStorage,
-    { film: 'tt9000101' },
-    {
-      handoff,
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      place,
-    },
-  )
-  for (const agent of [
-    'Mozilla/5.0 (Linux; Android 12; Android TV) Chrome/130.0',
-    'Mozilla/5.0 (X11; Linux x86_64) Chrome/130.0',
-  ]) {
-    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent)
-    const { container } = render(
-      <HeldContinuation
-        target={{ film: 'tt9000101' }}
-        continueAgain={() => undefined}
-      />,
-      { wrapper: queries },
-    )
-    expect(container.textContent).toBe('')
-    cleanup()
-  }
 })

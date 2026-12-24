@@ -31,7 +31,6 @@ export type FindPeopleProps = {
   /** The answer to `query` is still on its way. */
   pending: boolean
   failed: boolean
-  retry: () => void
   onLook: (query: string) => void
   onFollow: OnFollow
 }
@@ -42,7 +41,6 @@ export function FindPeopleScreen({
   view,
   pending,
   failed,
-  retry,
   onFollow,
 }: FindPeopleProps) {
   const [typed] = useState(() => typing(onLook))
@@ -71,12 +69,9 @@ export function FindPeopleScreen({
         />
       </form>
       {failed && (
-        <div className="flex flex-col items-start gap-3">
-          <Alert>{FIND_PEOPLE.failed}</Alert>
-          <Button variant="secondary" onClick={retry}>
-            {FIND_PEOPLE.retry}
-          </Button>
-        </div>
+        <p role="alert" className="text-body-m text-fg-2">
+          {FIND_PEOPLE.failed}
+        </p>
       )}
       {view && (
         <div aria-busy={pending}>

@@ -3,9 +3,7 @@ import { test } from 'node:test'
 import { finderClient } from './client.ts'
 import { titleFacts } from './title-facts.ts'
 import {
-  deadline,
   devicePageStore,
-  phoneRead,
   authorizedPages as authorized,
   offlineNote,
   pageOf,
@@ -510,28 +508,6 @@ void test('phone expires week-old pages and never reuses provisional predictions
     n: 3,
     computing: false,
   })
-})
-
-void test('a launch that says nothing ends as a timeout (#2885)', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  assert.equal(await deadline(Promise.resolve('home'), 60000), 'home')
-  const silent = deadline(new Promise(() => {}), 60000)
-  t.mock.timers.tick(60000)
-  await assert.rejects(silent, { code: 'timeout' })
-})
-
-void test('phone offers recovery at three seconds and stops at ten', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  let slow = false
-  const pending = phoneRead(new Promise(() => {}), () => {
-    slow = true
-  })
-  t.mock.timers.tick(2999)
-  assert.equal(slow, false)
-  t.mock.timers.tick(1)
-  assert.equal(slow, true)
-  t.mock.timers.tick(7000)
-  await assert.rejects(pending, { code: 'timeout' })
 })
 
 void test('first verified profile stays available and shared snapshots refuse writes offline', async () => {
