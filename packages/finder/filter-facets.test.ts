@@ -160,6 +160,12 @@ await test('the velvet says how many titles the filters leave', () => {
   assert.equal(FILTER_SCREEN_WORDS.apply(1), 'Ver 1 título')
   assert.equal(FILTER_SCREEN_WORDS.apply(0), 'Nenhum título com esses filtros')
   assert.equal(FILTER_SCREEN_WORDS.apply(null), 'Ver títulos')
+  const { apply } = FILTER_SCREEN_WORDS
+  assert.equal(apply(9, { tipo: 'filme' }), 'Ver 9 filmes')
+  assert.equal(apply(1, { tipo: 'serie' }, true), 'Ver até 1 série')
+  assert.equal(apply(0, { tipo: 'serie' }), 'Nenhuma série com esses filtros')
+  assert.equal(apply(9, { tipo: 'anime' }), 'Ver 9 títulos')
+  assert.equal(apply(null, { 'sem-tipo': 'serie' }), 'Ver filmes')
 })
 
 await test('the row shows the chip she just picked, else the Destaque on, else the kind (#2970)', () => {

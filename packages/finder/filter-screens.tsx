@@ -199,12 +199,14 @@ function Foot({
   apply,
   page,
   facet,
+  draft,
 }: FilterScreenProps & { page: FilterPage | undefined }) {
   const cycles = page
     ? facet !== SORT_FACET && page.groups.some((group) => group.exclude)
     : true
   const counting = total === undefined
   const empty = total === 0
+  const words = counting ? 'Contando…' : WORDS.apply(total, draft.filters, upTo)
   return (
     <View
       className="gap-2 border-t border-line bg-raised px-gutter py-3"
@@ -222,14 +224,14 @@ function Foot({
         focusable
         className="min-h-[58px]"
         disabled={empty}
-        accessibilityLabel={counting ? 'Contando…' : WORDS.apply(total, upTo)}
+        accessibilityLabel={words}
         accessibilityState={{ disabled: empty, busy: counting }}
         onPress={apply}
       >
         {counting ? (
           <View className="h-4 w-40 rounded-xs bg-on-brand/25" />
         ) : (
-          <Words className="text-center">{WORDS.apply(total, upTo)}</Words>
+          <Words className="text-center">{words}</Words>
         )}
       </Button>
     </View>

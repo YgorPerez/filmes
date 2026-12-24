@@ -1,8 +1,8 @@
-import { EXPLORE_WORDS } from './explore-words.ts'
 import { pick, type Filters, type Group, type Option } from './discovery.ts'
 import type { TriState } from './filter-cycle.ts'
 import type { ExploreChrome, QuickChipId } from './explore-chrome.ts'
 import { GALLERY_PARAMS } from './filter-fields.ts'
+import { singleKind } from './kind-choices.ts'
 import { clearGallery } from './title-search.ts'
 
 // What Filtros knows of one filter, on every client (#2770, spec #2709 D7;
@@ -15,6 +15,12 @@ export type FacetValue = {
   state: TriState
 }
 
+const NOUNS = {
+  filme: { one: 'filme', many: 'filmes', none: 'Nenhum filme' },
+  serie: { one: 'série', many: 'séries', none: 'Nenhuma série' },
+  both: { one: 'título', many: 'títulos', none: 'Nenhum título' },
+}
+
 /** The words of the filter screens, the same on the phone and the TV. */
 export const FILTER_SCREEN_WORDS = {
   title: 'Filtros',
@@ -22,13 +28,15 @@ export const FILTER_SCREEN_WORDS = {
   back: 'Voltar',
   clear: 'Limpar',
   nobodySaw: 'Só o que ninguém viu',
-  /** The one velvet: how many titles the filters leave, live. */
-  apply: (total: number | null, upTo = false) =>
-    total === null
-      ? 'Ver títulos'
-      : total === 0
-        ? EXPLORE_WORDS.none
-        : `Ver ${upTo ? 'até ' : ''}${total.toLocaleString('pt-BR')} ${total === 1 ? 'título' : 'títulos'}`,
+  /** The one velvet: how many titles the filters leave, live, called films
+   * or séries when they leave one kind alone, as on the site. */
+  apply: (total: number | null, filters: Filters = {}, upTo = false) => {
+    const { one, many, none } = NOUNS[singleKind(filters) ?? 'both']
+    if (total === null) return `Ver ${many}`
+    if (total === 0) return `${none} com esses filtros`
+    const count = total.toLocaleString('pt-BR')
+    return `Ver ${upTo ? 'até ' : ''}${count} ${total === 1 ? one : many}`
+  },
 }
 
 const values = (field?: string) => (field ? field.split(',') : [])
