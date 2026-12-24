@@ -78,6 +78,7 @@ function Finder({ children }: { children: ReactNode }) {
     navigation,
     offline,
     openRemote,
+    owner,
     phone,
     playbackTerms,
     preference,
@@ -141,6 +142,7 @@ function Finder({ children }: { children: ReactNode }) {
   const note = offline && tab && !voting ? offlineNote(offline) : undefined
   const routes: FinderRoutes = {
     path: shownPath,
+    owner,
     screen,
     onItsWay: taken,
     framed: (screen: Screen, frame) => framed(app, screen, frame),

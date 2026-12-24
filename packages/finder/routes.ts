@@ -118,6 +118,16 @@ const TAB_PATHS: Readonly<Record<Destination, string>> = {
   you: '/voce',
 }
 
+/** The route that draws each tab's page (app/(abas)/(raiz)). */
+const TAB_ROUTES: Readonly<Record<string, string>> = {
+  '/': 'index',
+  '/explorar': 'explorar',
+  '/sessoes': 'sessoes/index',
+  '/amigos': 'amigos',
+  '/voce': 'voce/index',
+}
+export const TAB_ROUTE_NAMES = Object.values(TAB_ROUTES)
+
 /** Where a page still on its way goes, as far as its skeleton knows: the
  * title page, or the tab it lights. */
 export function openingPath({
@@ -293,4 +303,48 @@ export function routeMove(
   const at = stack.indexOf(path)
   if (at >= 0) return { move: 'pop', stack: stack.slice(0, at + 1) }
   return { move: 'push', stack: [...stack, path] }
+}
+
+/** How the phone's router reaches a path (#3416): the pages of her tabs stand
+ * side by side under every other one, so a tab is gone to as she left it and
+ * the pages opened from the last one go. Any other page, as `routeMove`. */
+export function tabMove(
+  stack: readonly string[],
+  path: string,
+): { move: ReturnType<typeof routeMove>['move'] | 'tab'; stack: string[] } {
+  const at = stack.findIndex((each) => Object.hasOwn(TAB_ROUTES, each))
+  if (at < 0 || !Object.hasOwn(TAB_ROUTES, path) || stack.at(-1) === path)
+    return routeMove(stack, path)
+  return { move: 'tab', stack: [...stack.slice(0, at), path] }
+}
+
+type RouterState = {
+  type?: string
+  routes: readonly { key?: string; name: string; state?: object }[]
+}
+
+/** The router's state on the tab of `path`, without the pages over it; none
+ * when the router does not have her tabs. The other tabs stay in it. */
+export function tabState<S extends RouterState>(
+  state: S,
+  path: string,
+): S | undefined {
+  const { routes } = state
+  if (state.type === 'tab') {
+    const index = routes.findIndex(({ name }) => name === TAB_ROUTES[path])
+    if (index < 0) return undefined
+    const history = [{ type: 'route', key: routes[index]!.key }]
+    return { ...state, index, history }
+  }
+  for (let index = routes.length - 1; index >= 0; index--) {
+    const route = routes[index]!
+    const tabs = route.state && tabState(route.state as RouterState, path)
+    if (tabs)
+      return {
+        ...state,
+        routes: [...routes.slice(0, index), { ...route, state: tabs }],
+        index,
+      }
+  }
+  return undefined
 }

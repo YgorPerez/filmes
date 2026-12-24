@@ -4,7 +4,11 @@ import { device, client, account, liveAccount } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type Profile, type ShelfData } from './client'
 import { shelfMemory } from './loading'
-import { viewerSessions, type SessionAccess } from './session-access'
+import {
+  personalSessions,
+  viewerSessions,
+  type SessionAccess,
+} from './session-access'
 
 /** Use the signed-in phone account or the selected Casa profile. */
 export async function sessionAccess(
@@ -17,6 +21,18 @@ export async function sessionAccess(
     device.television ? undefined : liveAccount,
   )
 }
+
+/** Her Sessões as her own Conta, the same each time she comes to them. */
+export const ownSessions = personalSessions(account, client)
+
+/** Whether this phone's Conta is no longer `person`'s. An answer that did not
+ * come says nothing. */
+export const signedOut = (person: string) =>
+  liveAccount.profile().then(
+    ({ profile }) => profile.handle !== person,
+    (error: unknown) =>
+      error instanceof Object && 'code' in error && error.code === 'pair',
+  )
 
 /** The shelves she last saw with these people, kept for this run (#2148). */
 export const lastShelves = shelfMemory<ShelfData>()

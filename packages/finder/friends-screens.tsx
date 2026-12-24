@@ -19,6 +19,7 @@ import {
   PagesFoot,
   titled,
   usePages,
+  useVisit,
   type Page,
   type SocialNav,
 } from './social-parts'
@@ -226,12 +227,15 @@ function TabList<T>({
   tab,
   read,
   render,
+  visit,
 }: {
   tab: Tab
+  visit?: number
   read: (before?: string | null) => Promise<Page<T>>
   render: (item: T, index: number) => ReactNode
 }) {
   const list = usePages(read)
+  useVisit(visit, list.revisit)
   const { pages } = list
   return (
     <>
@@ -300,7 +304,14 @@ function FriendsHead({ nav }: { nav: SocialNav }) {
 }
 
 /** Amigos: Seguindo (her Feed), under whom to follow while she follows few, or the Resenhas. */
-export function FriendsSection({ nav }: { nav: SocialNav }) {
+export function FriendsSection({
+  nav,
+  visit,
+}: {
+  nav: SocialNav
+  /** Another each time she comes to the tab: the list is read again. */
+  visit?: number
+}) {
   const [tab, setTab] = useState<Tab>('feed')
   /** Each follow from the suggestions reads the Feed again. */
   const [follows, setFollows] = useState(0)
@@ -333,6 +344,7 @@ export function FriendsSection({ nav }: { nav: SocialNav }) {
           <TabList
             key={`feed-${follows}`}
             tab="feed"
+            visit={visit}
             read={nav.account.feed}
             render={(item, index) => (
               <FeedCard key={`${item.at}-${index}`} item={item} nav={nav} />
@@ -343,6 +355,7 @@ export function FriendsSection({ nav }: { nav: SocialNav }) {
         <TabList
           key="writeups"
           tab="writeups"
+          visit={visit}
           read={nav.account.writeups}
           render={(writeup, index) => (
             <WriteupCard

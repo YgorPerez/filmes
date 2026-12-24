@@ -6,6 +6,9 @@ import {
   inShellPath,
   linkPlace,
   routeMove,
+  TAB_ROUTE_NAMES,
+  tabMove,
+  tabState,
   placePath,
   screenPath,
 } from './routes.ts'
@@ -555,4 +558,93 @@ void test('Perfis, the login, Downloads and the filters stand outside her shell'
     assert.equal(inShellPath(path), false, path)
   for (const path of ['/', '/explorar', '/filme/tt0133093', '/voce'])
     assert.equal(inShellPath(path), true, path)
+})
+
+void test("a tab leaves the others under it and takes the last one's pages away (#3416)", () => {
+  assert.deepEqual(tabMove(['/', '/filme/tt1'], '/explorar'), {
+    move: 'tab',
+    stack: ['/explorar'],
+  })
+  // Back from a film, and her lit tab.
+  assert.deepEqual(tabMove(['/explorar', '/filme/tt1'], '/explorar'), {
+    move: 'tab',
+    stack: ['/explorar'],
+  })
+  assert.equal(tabMove(['/explorar'], '/explorar').move, 'stay')
+  // Any other page, and the ones outside her shell, go as before.
+  assert.deepEqual(tabMove(['/voce'], '/voce/ajustes'), {
+    move: 'push',
+    stack: ['/voce', '/voce/ajustes'],
+  })
+  assert.equal(tabMove(['/perfis'], '/').move, 'reset')
+  assert.equal(tabMove(['/voce'], '/perfis').move, 'reset')
+  assert.equal(tabMove(['/filme/tt1'], '/').move, 'push')
+})
+
+void test('the router goes to a tab without dropping the pages of the others (#3416)', () => {
+  const tabs = {
+    type: 'tab',
+    index: 0,
+    history: [],
+    routes: [
+      { key: 'i', name: 'index' },
+      { key: 'e', name: 'explorar' },
+      { key: 'v', name: 'voce/index' },
+    ],
+  }
+  const shell = {
+    type: 'stack',
+    index: 1,
+    routes: [
+      { key: 'r', name: '(raiz)', state: tabs },
+      { key: 'f', name: 'filme/[id]' },
+    ],
+  }
+  const root = {
+    type: 'stack',
+    index: 1,
+    routes: [
+      { key: 's', name: '(abas)', state: shell },
+      { key: 'x', name: 'explorar/filtros/index' },
+    ],
+  }
+  const next = tabState(root, '/voce')
+  assert.ok(next)
+  assert.deepEqual(next, {
+    ...root,
+    index: 0,
+    routes: [
+      {
+        ...root.routes[0],
+        state: {
+          ...shell,
+          index: 0,
+          routes: [
+            {
+              ...shell.routes[0],
+              state: {
+                ...tabs,
+                index: 2,
+                history: [{ type: 'route', key: 'v' }],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  })
+  assert.equal(
+    tabState({ ...root, routes: root.routes.slice(1) }, '/voce'),
+    undefined,
+  )
+})
+
+void test('each tab has its page in the group of her tabs (#3416)', () => {
+  const files = readdirSync(new URL('app/(abas)/(raiz)', import.meta.url), {
+    recursive: true,
+  })
+    .map(String)
+    .filter((file) => file.endsWith('.tsx') && file !== '_layout.tsx')
+    .map((file) => file.replace('.tsx', ''))
+  assert.deepEqual(files.sort(), [...TAB_ROUTE_NAMES].sort())
 })
