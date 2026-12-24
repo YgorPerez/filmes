@@ -5,7 +5,7 @@ import { button } from './app-buttons'
 import { client, device, network, receiver, homeSessions } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess, shelfFor } from './app-shelves'
-import { shelfPlay } from './app-viewing'
+import { removeContinue, shelfPlay } from './app-viewing'
 import { Catalog } from './cinema'
 import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
@@ -161,6 +161,7 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
         shelf={shelf}
         tv={device.television}
         marks={marks}
+        remove={(item) => removeContinue(app, screen, item.id)}
         select={(item) => {
           setSelected(item.id)
           setScreen({ ...screen, film: item })
