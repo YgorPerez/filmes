@@ -1,11 +1,7 @@
 import { kindSlot } from '@filmes/finder/kind-choices'
 import { catalogPreferences } from '#/ui/catalog-preferences'
-import { lazy, Suspense, useEffect, useState } from 'react'
-import {
-  type QueryClient,
-  useInfiniteQuery,
-  useQuery,
-} from '@tanstack/react-query'
+import { lazy, Suspense, useEffect } from 'react'
+import { type QueryClient, useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
   redirect,
@@ -26,7 +22,6 @@ import {
   type ReleasesHighlight,
 } from '#/content/explore-search'
 import { releasesAskForAPessoa, visitorReleasesSearch } from '#/content/paths'
-import { useListPages } from '#/ui/social-queries'
 import { arrivalsQuery } from '#/ui/social-queries'
 import {
   galleryHref,
@@ -71,10 +66,10 @@ const Releases = import.meta.env.SSR
   : lazy(async () => ({
       default: (await import('#/ui/shelf-page')).Releases,
     }))
-const ArrivalsScreen = import.meta.env.SSR
-  ? (await import('#/ui/arrivals')).ArrivalsScreen
+const Arrivals = import.meta.env.SSR
+  ? (await import('#/ui/arrivals')).Arrivals
   : lazy(async () => ({
-      default: (await import('#/ui/arrivals')).ArrivalsScreen,
+      default: (await import('#/ui/arrivals')).Arrivals,
     }))
 
 // Explorar is the Galeria (#556, #1478): the grid of the whole Catálogo,
@@ -243,6 +238,8 @@ declare module '@tanstack/react-router' {
 }
 
 function ExploreRoute() {
+  const navigate = useNavigate({ from: Route.fullPath })
+  const person = Route.useRouteContext().owner?.person
   const search = Route.useSearch()
   const { alert } = Route.useLoaderData()
   return (
@@ -252,7 +249,10 @@ function ExploreRoute() {
           {search.destaque === 'lancamentos' ? (
             <ReleasesRoute search={search} />
           ) : (
-            <ArrivalsRoute />
+            <Arrivals
+              person={person}
+              onSearch={(next) => void navigate({ search: next })}
+            />
           )}
         </Suspense>
       ) : search.avaliar ? (
@@ -365,38 +365,6 @@ function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
         onSearch={(next) =>
           void navigate({ search: { destaque: 'lancamentos', ...next } })
         }
-      />
-    </FilmSheetHost>
-  )
-}
-
-/** Chegou under Explorar's header (#2715): what arrived on the Serviços
- * of her Casas, a page at a time (#895). */
-function ArrivalsRoute() {
-  const navigate = useNavigate({ from: Route.fullPath })
-  const list = useListPages(arrivalsQuery())
-  // Filtros over Chegou are the Galeria's (#2970): their options come with
-  // its first page, read once she opens them.
-  const [filtering, setFiltering] = useState(false)
-  const gallery = useInfiniteQuery({
-    ...galleryQuery({}, Route.useRouteContext().owner?.person),
-    enabled: filtering,
-  }).data?.pages[0]
-  const read = list.pages.filter((page) => page !== null)
-  const first = read[0]
-  return (
-    <FilmSheetHost>
-      <ArrivalsScreen
-        page={{
-          items: read.flatMap((p) => p.items),
-          next: read.at(-1)?.next ?? null,
-          households: first?.households ?? 0,
-          withServices: first?.withServices ?? 0,
-        }}
-        more={list}
-        onSearch={(next) => void navigate({ search: next })}
-        options={gallery?.options}
-        onFilters={() => setFiltering(true)}
       />
     </FilmSheetHost>
   )
