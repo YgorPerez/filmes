@@ -2334,6 +2334,38 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
   await rejectStaleGroup(page, origin, household, true)
 })
 
+test('Assistir em grupo takes no press before the page hydrates, which would be lost (#3100)', async ({
+  page,
+  browser,
+}) => {
+  await enterCasa(page)
+  // No service worker here, which would give the scripts from its cache.
+  const context = await browser.newContext({
+    storageState: await page.context().storageState(),
+    serviceWorkers: 'block',
+  })
+  const scripts = Promise.withResolvers<void>()
+  try {
+    await context.route('**/assets/*.js', async (route) => {
+      await scripts.promise
+      await route.continue()
+    })
+    const early = await context.newPage()
+    await early.goto(page.url(), { waitUntil: 'commit' })
+    const group = early.getByRole('button', { name: 'Assistir em grupo' })
+    await expect(group).toBeDisabled()
+    scripts.resolve()
+    await group.click()
+    // Not Teo, whom the test above takes out of the Casa.
+    await expect(
+      early.getByRole('button', { name: 'Iara', exact: true }),
+    ).toBeVisible()
+  } finally {
+    scripts.resolve()
+    await context.close()
+  }
+})
+
 async function replayGroup(page: Page, film: string) {
   const play = page.getByRole('button', { name: 'Assistir filme' })
   const video = page.getByLabel('Reprodução do filme')
