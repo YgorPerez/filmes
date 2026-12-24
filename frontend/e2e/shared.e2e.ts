@@ -190,7 +190,13 @@ async function configureCasa(
   await unfold(members.getByRole('region', { name: 'Quem está' }))
   await unfold(services.getByRole('region', { name: 'Serviços' }))
   await openTechnical(devices)
-  await unfold(devices.getByRole('region', { name: 'Aparelhos' }))
+  await devices
+    .getByRole('region', { name: 'Aparelhos' })
+    .getByRole('link', { name: /^Aparelho/ })
+    .click()
+  await expect(
+    devices.getByRole('button', { name: 'Desconectar' }),
+  ).toBeVisible()
   await context.clearCookies()
 
   return { slug, casa, identifier, password, members, services, devices }
@@ -232,7 +238,7 @@ async function expectManagementDenied(
   await services.getByRole('checkbox', { name: 'Netflix' }).first().check()
   await services.getByRole('button', { name: 'Salvar serviços' }).click()
   await expect(services).toHaveURL(/\/entrar/)
-  await devices.getByRole('button', { name: 'Desconectar aparelho' }).click()
+  await devices.getByRole('button', { name: 'Desconectar' }).click()
   await expect(devices).toHaveURL(/\/entrar/)
   await page.goto(casa)
   await expect(page).toHaveURL(/\/entrar/)
@@ -714,10 +720,9 @@ test(
     await loginAsBruno(page)
     await page.goto('/casas/' + slug + '#tvs')
     // The devices are in Ajustes técnicos, and their old address leads there.
-    const panel = page.locator('#tvs details details').filter({
-      hasText: 'Administrar no aparelho ' + tv.id.slice(-4).toUpperCase(),
-    })
     await expect(page).toHaveURL('/casas/' + slug + '?ajustes=tecnicos#tvs')
+    const panel = approval(page, 'Administrar no aparelho')
+    await openApprovals(page)
     await expect(async () => {
       if (!(await panel.getByLabel('Código de administração').isVisible()))
         await panel.locator('summary').click()
@@ -740,14 +745,28 @@ test(
     const current = (await opened.json()) as { proof: string }
     expect((await post('exit', current.proof)).status()).toBe(200)
     expect((await post('open', current.proof)).status()).toBe(403)
-    await checkPersonalApproval(page, info, tv.id, post)
+    await checkPersonalApproval(page, info, post)
   },
 )
+
+/** A form of a device's page that lets it act by a code (#3204). */
+const approval = (page: Page, name: string) =>
+  page.locator('details details').filter({ hasText: name })
+
+/** From the devices to the TV's page, its approvals unfolded. */
+async function openApprovals(page: Page) {
+  await page
+    .getByRole('region', { name: 'Aparelhos' })
+    .getByRole('link', { name: /^TV/ })
+    .click()
+  const fold = page.getByText('Autorizar com código')
+  await reactHydrated(fold)
+  await fold.click()
+}
 
 async function checkPersonalApproval(
   page: Page,
   info: TestInfo,
-  id: string,
   post: (
     action: string,
     proof?: string,
@@ -757,9 +776,8 @@ async function checkPersonalApproval(
   const account = (await (
     await post('start', undefined, { personal: 'bruno' })
   ).json()) as { proof: string; code: string }
-  const personal = page.locator('#tvs details details').filter({
-    hasText: 'Autorizar minha Conta no aparelho ' + id.slice(-4).toUpperCase(),
-  })
+  const personal = approval(page, 'Autorizar minha Conta no aparelho')
+  await openApprovals(page)
   await personal.locator('summary').click()
   await snap(page, info, 'account-approval', personal)
   await personal.getByLabel('Código da Conta').fill(account.code)

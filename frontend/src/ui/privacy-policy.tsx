@@ -84,8 +84,12 @@ function DataWeKeep() {
         <strong>Do aparelho.</strong> O ponto em que você parou cada filme ou
         episódio. Se você permitir os avisos, a inscrição de push do navegador
         (o endereço do serviço de push, as chaves dele e um nome do aparelho
-        tirado do navegador). Se um perfil tem PIN, guardamos só um verificador
-        derivado dele, do qual não dá para voltar ao PIN.
+        tirado do navegador). De cada celular ou TV que você conecta a uma Casa,
+        o nome, o dia em que se conectou, o do último uso e um resumo (hash) da
+        identificação que o Android dá ao app nele, para o mesmo aparelho não
+        aparecer duas vezes; saem quando ele é desconectado. Se um perfil tem
+        PIN, guardamos só um verificador derivado dele, do qual não dá para
+        voltar ao PIN.
       </p>
       <p>
         <strong>Da rede.</strong> O servidor anota cada acesso com o endereço
@@ -459,6 +463,11 @@ function Changes() {
         <strong>Versão 3:</strong> o Finder passou a guardar relatórios de
         falha. Quem já tinha conta vê um aviso na visita seguinte, e nenhum
         relatório automático sai antes dele.
+      </p>
+      <p>
+        <strong>Versão 4:</strong> de cada aparelho conectado a uma Casa,
+        passamos a guardar o dia do último uso e um resumo (hash) do que o
+        identifica, para ele aparecer uma vez só.
       </p>
     </>
   )

@@ -95,7 +95,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     init {
         worker.execute { downloads.resume() }
     }
-    private val client = OkHttpClient.Builder().followRedirects(false).build()
+    private val client = OkHttpClient.Builder().followRedirects(false).addInterceptor(Installation(context)).build()
     private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
     private val account = PersonalAccount(client, DeviceRecords(context), importFile)
     // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.

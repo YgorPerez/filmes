@@ -182,7 +182,7 @@ export const CONFIGURED_HOUSEHOLD: typeof HOUSEHOLD = {
   ],
   technical: {
     access: true,
-    devices: 1,
+    devices: 3,
     debrid: 'torbox',
     deepl: true,
     openSubtitles: true,
@@ -221,7 +221,21 @@ export const CONFIGURED_HOUSEHOLD: typeof HOUSEHOLD = {
       id: 'tv-da-sala-4f2a',
       name: 'TV da sala',
       pairedOn: '2026-11-10',
+      usedOn: '2026-11-19',
       target: true,
+    },
+    {
+      id: 'aparelho-7ca7',
+      name: 'Pixel 8',
+      pairedOn: '2026-11-02',
+      usedOn: '2026-11-20',
+    },
+    {
+      id: 'aparelho-b0d1',
+      name: 'Pixel 8',
+      pairedOn: '2026-08-14',
+      usedOn: '2026-09-30',
+      unused: true,
     },
   ],
 }

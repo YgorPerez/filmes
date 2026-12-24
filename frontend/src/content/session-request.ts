@@ -332,6 +332,7 @@ const HOUSEHOLD_NOTICES = [
   'tv',
   'celular',
   'desconectada',
+  'limpos',
   'administracao',
   'acesso',
   'criada',
@@ -486,11 +487,13 @@ export function parseHouseholdAction(
 }
 
 /** The query a Casa page keeps: a notice or a refusal it knows, and its
- * Ajustes técnicos (#2988). */
+ * Ajustes técnicos (#2988), or one service or device of them (#3204). The
+ * screen opens the list for one it does not know, so nothing is checked in
+ * the entry's JavaScript. */
 export const householdSearch = (search: Record<string, unknown>) => ({
   feito: isHouseholdNotice(search.feito) ? search.feito : undefined,
   erro: isHouseholdRefusal(search.erro) ? search.erro : undefined,
-  ajustes: search.ajustes === 'tecnicos' ? search.ajustes : undefined,
+  ajustes: typeof search.ajustes === 'string' ? search.ajustes : undefined,
 })
 
 // The Lista da Casa's forms (#502) and what they hear back. A Dono posts to `POST /casas/<slug>/lista` from the

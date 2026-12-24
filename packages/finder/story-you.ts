@@ -360,11 +360,18 @@ const WRITEUPS: WriteupsView = {
   next: null,
 }
 
-const PEOPLE: ProfileSearchView = {
-  query: '',
-  results: [],
-  suggestions: [IARA, TEO],
-}
+/** Whom she may add (#3200): what the text finds, or her Casa's and Sessões'. */
+const people = (query = ''): ProfileSearchView => ({
+  query,
+  results: query ? [{ ...TEO, following: false }] : [],
+  suggestions: query
+    ? []
+    : [
+        { ...IARA, sessions: 4, household: true },
+        { ...TEO, sessions: 1 },
+      ],
+  follows: 2,
+})
 
 const STATS: PersonalStats = {
   name: 'Ana',
@@ -522,7 +529,7 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
     block: { ...BLOCK, watches: WEEK, next: null },
   }),
   resenhas: () => WRITEUPS,
-  pessoas: () => PEOPLE,
+  pessoas: (query) => people(query.q),
   estatisticas: (query) =>
     query.retrospectiva
       ? { ...REVIEW, year: Number(query.ano) }

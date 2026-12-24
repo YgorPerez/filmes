@@ -104,6 +104,8 @@ type BrowserProps = {
   person: string
   viewer: string
   id: string
+  /** The TV, as the page around it calls it (#3204). */
+  name: string
 }
 
 const suffix = (id: string) => id.slice(-4).toUpperCase()
@@ -117,7 +119,7 @@ export function BrowserCasting(props: BrowserProps) {
 }
 
 function browserPanel(
-  { field, button, household, person, viewer, id }: BrowserProps,
+  { field, button, household, person, viewer, id, name }: BrowserProps,
   control: BrowserControl | undefined,
   { connect, disconnect }: ReturnType<typeof browserSession>,
 ) {
@@ -136,14 +138,12 @@ function browserPanel(
     return (
       <div>
         {frame && message('Controle desconectado.')}
-        {button('Controlar TV ' + suffix(id), () =>
-          connect(household, person, id),
-        )}
+        {button('Controlar TV', () => connect(household, person, id))}
       </div>
     )
   return (
     <div data-casting="" className="flex w-full flex-col gap-sm">
-      {message('Transmitir como ' + viewer + ' · TV ' + suffix(id))}
+      {message('Transmitir como ' + viewer + ' · ' + name)}
       {frame.type === 'waiting' &&
         message('Confirme o controle ' + suffix(frame.controller) + ' na TV.')}
       {frame.type === 'idle' && message('Sem reprodução na TV.')}

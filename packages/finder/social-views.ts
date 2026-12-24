@@ -270,11 +270,20 @@ export type FollowListView = {
   }
 }
 
-/** "Encontrar pessoas": the Perfis a text finds and the ones she shares a Sessão or a Casa with. */
+/** Adicionar amigos (#3200): the Perfis a text finds or, without one, the ones she shares a Sessão or a Casa with. */
 export type ProfileSearchView = {
   readonly query: string
   readonly results: readonly (SocialPerson & { readonly following: boolean })[]
-  readonly suggestions: readonly SocialPerson[]
+  readonly suggestions: readonly (SocialPerson & {
+    /** How many Sessões they were in together. */
+    readonly sessions?: number
+    /** Whether they share a Casa. */
+    readonly household?: boolean
+    /** Followed from this list, where she still shows. */
+    readonly following?: boolean
+  })[]
+  /** How many she follows, read with the suggestions; null when it could not be. */
+  readonly follows?: number | null
 }
 
 export type CommentView = {

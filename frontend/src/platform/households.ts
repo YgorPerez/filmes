@@ -144,6 +144,8 @@ import {
   groupMembers,
   type TvDevice,
   type TvViewer,
+  disconnectUnused,
+  openDevice,
   pairTv,
   revokeTv,
   nameDevice,
@@ -1582,9 +1584,18 @@ const NOTICES: Record<
   'opensubtitles-remove': 'opensubtitles-removido',
 }
 
-/** A form of Ajustes técnicos (#2988), which hears back there. */
-const isTechnical = (action: string | undefined) =>
-  /^(debrid|deepl|opensubtitles)/.test(action ?? '')
+/** Where a form of a Casa hears back: a service's own, on that service's
+ * page of Ajustes técnicos (#3204); one that removed it, on their list. */
+function answerPage(household: string, action = '') {
+  const [service] = /^(debrid|deepl|opensubtitles)/.exec(action) ?? []
+  if (!service) return householdPath(household) + '?'
+  return (
+    householdTechnicalPath(
+      household,
+      action.endsWith('-remover') ? undefined : service,
+    ) + '&'
+  )
+}
 
 /** `POST /casas/<slug>/acao`: runs the form's action on the Casa as the
  * logged-in Dono and goes back to its page with what happened. A deleted
@@ -1599,9 +1610,7 @@ async function householdAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const page = isTechnical(request.data.action)
-    ? householdTechnicalPath(household) + '&'
-    : householdPath(household) + '?'
+  const page = answerPage(household, request.data.action)
   const back = (query: string) => destination(page + query)
   const action = parseHouseholdAction(request.data)
   if (typeof action === 'string') return back(`erro=${action}`)
@@ -1693,6 +1702,7 @@ type Pending = {
   expires: number
   pollToken: string
   confirming: boolean
+  installation: string | undefined
   grant?: { deviceToken: string; id: string }
 }
 
@@ -1719,11 +1729,19 @@ function newCode(pending: Map<string, Pending>) {
   return code
 }
 
+/** Which phone this is (#3204): a hash the app makes, so the same one
+ * entering again replaces its entry. An app from before it sends none. */
+function installationOf(request: Request) {
+  const sent = request.headers.get('x-finder-installation') ?? ''
+  return /^[a-f0-9]{64}$/.test(sent) ? sent : undefined
+}
+
 function start(
   exchange: Exchange,
   origin: string,
   client: string,
   device: string | null,
+  installation: string | undefined,
 ) {
   prune(exchange)
   const { pending, now } = exchange
@@ -1740,6 +1758,7 @@ function start(
     expires: now() + lifetime * 1000,
     pollToken,
     confirming: false,
+    installation,
   })
   const url = origin + '/tv?codigo=' + code + (phone ? '&celular=sim' : '')
   return response({
@@ -1782,9 +1801,10 @@ async function confirm(
   // Reserve synchronously before yielding to the Casa write.
   entry.confirming = true
   try {
-    const paired = await engine.run(pairTv(household, target && entry.target), {
-      owner: owner.person,
-    })
+    const paired = await engine.run(
+      pairTv(household, target && entry.target, entry.installation),
+      { owner: owner.person },
+    )
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
     entry.grant = paired.output
     return destination(
@@ -1817,8 +1837,12 @@ export function tvPairing(
       servicesOf,
       householdMembers,
     ),
-    start: (origin: string, client: string, device: string | null = null) =>
-      start(exchange, origin, client, device),
+    start: (
+      origin: string,
+      client: string,
+      device: string | null = null,
+      installation?: string,
+    ) => start(exchange, origin, client, device, installation),
     poll: (token: string) => poll(exchange, token),
     confirm: (
       code: string,
@@ -1843,9 +1867,20 @@ export async function tvAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const { code, household, device } = request.data
+  const { code, household, device, unused } = request.data
   if (!household || !/^[a-z0-9-]+$/.test(household))
     return destination('/tv?erro=casa')
+  if (unused) {
+    const cleaned = await engine.run(
+      disconnectUnused(household, unused.split(',')),
+      { owner: poster.person },
+    )
+    if (cleaned.exitCode !== 0) return destination('/tv?erro=casa')
+    return destination(
+      householdTechnicalPath(household) +
+        (cleaned.output.disconnected ? '&feito=limpos' : ''),
+    )
+  }
   if (device) {
     const result = await engine.run(revokeTv(household, device), {
       owner: poster.person,
@@ -4381,7 +4416,9 @@ async function deviceLogin(request: Request, engine: Engine) {
     typeof body.password !== 'string'
   )
     return invalid()
-  const login = await engine.run(signInDevice(body.identifier, body.password))
+  const login = await engine.run(
+    signInDevice(body.identifier, body.password, installationOf(request)),
+  )
   if (login.exitCode !== 0 && login.output.error.code === 'invalid_usage') {
     attempts.wrong(client, Date.now())
     return response({ error: 'unauthorized' }, 401)
@@ -4411,6 +4448,7 @@ export async function tvRequest(
           origin,
           clientIpHash(request),
           request.headers.get('x-finder-device'),
+          installationOf(request),
         )
       : response({ error: 'unavailable' }, 503)
   if (
@@ -4470,6 +4508,9 @@ async function deviceProfiles(
   delivery: ReturnType<typeof viewingGrants>,
   token: string,
 ) {
+  // The day of its last use (#3204). A write that fails takes nothing from
+  // who is opening the app; a revoked token is refused right below.
+  await engine.run(openDevice(token, installationOf(request)))
   const roster = await engine.run(tvProfiles(token))
   if (roster.exitCode !== 0 || !request.headers.has('x-finder-delivery'))
     return result(roster)

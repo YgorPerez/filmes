@@ -82,6 +82,7 @@ import {
   type Household,
   readHouseholds,
   readHouseholdFile,
+  type TvGrant,
   tvGrants,
   withTvGrants,
   writeHousehold,
@@ -189,6 +190,10 @@ export interface TvDevice {
   readonly target?: boolean
   readonly id: string
   readonly pairedOn: string
+  /** The last day it opened (#3204); absent when none was recorded. */
+  readonly usedOn?: string
+  /** Not used for `UNUSED_DAYS`: the ones Limpar offers to disconnect. */
+  readonly unused?: true
 }
 
 const signedIn = Effect.gen(function* () {
@@ -196,35 +201,74 @@ const signedIn = Effect.gen(function* () {
     return yield* engineError('invalid_usage', 'Entre para cuidar da TV.')
 })
 
-export function pairedDevices(h: Household) {
-  return [...tvGrants(h)].map(([id, { pairedOn, target, name }]): TvDevice => ({
-    ...(name && { name }),
-    ...(target ? { target } : {}),
-    id,
-    pairedOn,
-  }))
+const UNUSED_DAYS = 30
+/** The day the last use began to be recorded (#3204). A device with none
+ * counts from here, so one in use is not called unused for its old pairing. */
+const USE_RECORDED_SINCE = '2026-12-23'
+
+function isUnused({ pairedOn, usedOn }: TvGrant, today: string) {
+  const since =
+    usedOn ?? (pairedOn > USE_RECORDED_SINCE ? pairedOn : USE_RECORDED_SINCE)
+  return (Date.parse(today) - Date.parse(since)) / 86400000 >= UNUSED_DAYS
+}
+
+/** `today` for what is unused by then; without it, nothing is said of it. */
+export function pairedDevices(h: Household, today?: string) {
+  return [...tvGrants(h)].map(([id, grant]): TvDevice => {
+    const { pairedOn, usedOn, target, name } = grant
+    return {
+      ...(name && { name }),
+      ...(target ? { target } : {}),
+      id,
+      pairedOn,
+      ...(usedOn && { usedOn }),
+      ...(today && isUnused(grant, today) && { unused: true }),
+    }
+  })
 }
 
 export const householdTvs = Effect.fnUntraced(function* (household: string) {
   yield* signedIn
   const h = yield* visible(household, yield* requester)
-  return pairedDevices(h)
+  return pairedDevices(h, yield* requestToday)
 })
+
+/** The hash kept of what a phone says it is: a SHA-256 in hex, never kept as
+ * it came. */
+const installationHash = (value: string) =>
+  /^[a-f0-9]{64}$/.test(value)
+    ? Effect.succeed(digest(value))
+    : engineError('invalid_usage', 'Confira o aparelho.')
+
+type Entering = {
+  readonly kind: 'shared' | 'receiver' | 'paired'
+  readonly installation?: string
+}
 
 const issueDevice = Effect.fnUntraced(function* (
   h: Household,
   today: string,
-  kind: 'shared' | 'receiver' | 'paired',
+  { kind, installation }: Entering,
 ) {
   const deviceToken =
     h.slug + '.' + crypto.randomBytes(32).toString('base64url')
   const id = crypto.randomBytes(8).toString('hex')
   const grants = tvGrants(h)
+  const phone = installation && (yield* installationHash(installation))
+  // The same phone again: its old entry goes, and the name she gave it stays.
+  let name: string | undefined
+  for (const [device, grant] of grants) {
+    if (!phone || grant.installation !== phone) continue
+    name = grant.name ?? name
+    grants.delete(device)
+  }
   grants.set(id, {
     hash: digest(deviceToken),
     pairedOn: today,
     target: kind === 'receiver',
     shared: kind === 'shared',
+    ...(name && { name }),
+    ...(phone && { installation: phone }),
   })
   yield* writeHousehold(withTvGrants(h, grants))
   return { deviceToken, id }
@@ -233,11 +277,15 @@ const issueDevice = Effect.fnUntraced(function* (
 export const pairTv = Effect.fnUntraced(function* (
   household: string,
   target = false,
+  installation?: string,
 ) {
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
-    issueDevice(h, today, target ? 'receiver' : 'paired'),
+    issueDevice(h, today, {
+      kind: target ? 'receiver' : 'paired',
+      installation,
+    }),
   )
 })
 
@@ -247,6 +295,28 @@ export const revokeTv = Effect.fnUntraced(function* (
 ) {
   yield* signedIn
   yield* change(household, 'revoke TV', (h) => removeGrant(h, id))
+})
+
+/** Limpar (#3204): disconnects the devices she was shown, but for one used
+ * since then. */
+export const disconnectUnused = Effect.fnUntraced(function* (
+  household: string,
+  ids: readonly string[],
+) {
+  yield* signedIn
+  const today = yield* requestToday
+  return yield* change(household, 'disconnect unused devices', (h) =>
+    Effect.gen(function* () {
+      const grants = tvGrants(h)
+      const before = grants.size
+      for (const id of ids) {
+        const grant = grants.get(id)
+        if (grant && isUnused(grant, today)) grants.delete(id)
+      }
+      yield* writeHousehold(withTvGrants(h, grants))
+      return { disconnected: before - grants.size }
+    }),
+  )
 })
 
 function removeGrant(h: Household, id: string) {
@@ -293,6 +363,35 @@ export const signOutDevice = Effect.fnUntraced(function* (token: string) {
       const { h, id } = yield* paired(token)
       yield* removeGrant(h, id)
       return { signedOut: true }
+    }),
+  )
+})
+
+/** The device opened the app (#3204): the day, once a day, and which phone it
+ * is, for one connected before it said so. */
+export const openDevice = Effect.fnUntraced(function* (
+  token: string,
+  installation?: string,
+) {
+  const today = yield* requestToday
+  const phone = installation && (yield* installationHash(installation))
+  const known = (grant: TvGrant | undefined) =>
+    grant?.usedOn === today && (!phone || grant.installation === phone)
+  const { h: seen, id: device } = yield* paired(token)
+  if (known(tvGrants(seen).get(device))) return
+  yield* (yield* DataStore).transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'open Casa device' },
+    Effect.fnUntraced(function* () {
+      const { h, id } = yield* paired(token)
+      const grants = tvGrants(h)
+      const grant = grants.get(id)
+      if (!grant || known(grant)) return
+      grants.set(id, {
+        ...grant,
+        usedOn: today,
+        ...(phone && { installation: phone }),
+      })
+      yield* writeHousehold(withTvGrants(h, grants))
     }),
   )
 })
@@ -437,6 +536,7 @@ const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
 export const signInDevice = Effect.fnUntraced(function* (
   identifier: string,
   password: string,
+  installation?: string,
 ) {
   const access = yield* signInHousehold(identifier, password)
   const today = yield* requestToday
@@ -444,7 +544,7 @@ export const signInDevice = Effect.fnUntraced(function* (
     { author: ENGINE_AUTHOR, message: 'sign in Casa device' },
     Effect.fnUntraced(function* () {
       const h = yield* sharedHousehold(access)
-      return yield* issueDevice(h, today, 'shared')
+      return yield* issueDevice(h, today, { kind: 'shared', installation })
     }),
   )
 })
