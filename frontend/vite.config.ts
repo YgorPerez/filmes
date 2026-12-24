@@ -318,6 +318,13 @@ export default defineConfig({
                   test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
                 },
+                // What the title page and the player's own chunks both read while a film opens (#3237).
+                {
+                  name: 'opening',
+                  test: /\/ui\/(?:drawn-picture\/drawing|player-loading)\.ts$|\/ui\/next-episode-card\.tsx$|\/finder\/(?:cut-game|extension|play-watch)\.ts$/,
+                  minSize: 0,
+                  priority: 8,
+                },
                 // The invite and the steps it shows (#2946): one file, that only
                 // a phone not invited yet loads.
                 {

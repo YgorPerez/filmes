@@ -21,7 +21,7 @@ import {
   withHevc,
   withoutHevc,
 } from './embedded-audio-support'
-import { browseSeason, watchForGaps } from './playback-support'
+import { browseSeason, startTheCut, watchForGaps } from './playback-support'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 
 // A picture the browser cannot decode, which the page decodes itself: HEVC
@@ -676,8 +676,10 @@ test('the game stays until the first frame the page draws, and the play is timed
 }) => {
   const { video, plays, release } = await heldDrawing(page)
   const game = page.locator('[data-cut-marker]')
-  await expect(game).toBeVisible()
-  await expect(page.locator('[data-cut-area]')).toContainText('Carregando')
+  await startTheCut(page)
+  await expect(page.locator('[data-cut-area]')).toContainText(
+    'Preparando vídeo',
+  )
   expect(plays).toEqual([])
   release('draws')
   await expect(game).toHaveCount(0)
@@ -691,7 +693,7 @@ test('a drawing that breaks before its first frame keeps the game until the next
   page,
 }) => {
   const { video, plays, release } = await heldDrawing(page)
-  await expect(page.locator('[data-cut-marker]')).toBeVisible()
+  await startTheCut(page)
   // The next source's own first frame waits too.
   const asked = Promise.withResolvers<void>()
   const next = Promise.withResolvers<void>()

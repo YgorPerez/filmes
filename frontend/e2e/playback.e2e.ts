@@ -5,6 +5,7 @@ import {
   keepPositionsInPage,
   shownSubtitle,
   stubAudioTracks,
+  startTheCut,
   watchForGaps,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
@@ -813,8 +814,10 @@ async function hitTheCut(page: Page) {
         const look = () => {
           const marker =
             document.querySelector<HTMLElement>('[data-cut-marker]')
-          const at = Number(marker?.style.getPropertyValue('--cut') || NaN)
-          if (Math.abs(at - 0.5) > 0.04) return requestAnimationFrame(look)
+          const at = marker
+            ? Number(getComputedStyle(marker).getPropertyValue('--cut'))
+            : NaN
+          if (!(Math.abs(at - 0.5) <= 0.04)) return requestAnimationFrame(look)
           window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))
           return resolve()
         }
@@ -834,6 +837,7 @@ test.describe('the game until the first frame (#3237)', () => {
     await tapPlay(page)
     const area = page.locator('[data-cut-area]')
     await expect(area).toContainText('Procurando fonte')
+    await startTheCut(page)
     const gaps = await watchForGaps(page)
     await hitTheCut(page)
     const streak = area.getByText('Acertou! · Sequência 1 · Recorde 1')
@@ -879,6 +883,7 @@ test.describe('the game until the first frame (#3237)', () => {
       const area = page.locator('[data-cut-area]')
       const cancel = area.getByRole('button', { name: 'Cancelar', exact: true })
       await expect(cancel).toBeVisible()
+      await startTheCut(page)
       await hitTheCut(page)
       await expect(area.getByText(/Sequência 1/)).toBeVisible()
       if (way === 'cancel') await cancel.click()
@@ -897,7 +902,8 @@ test.describe('the game until the first frame (#3237)', () => {
           name: /^(Assistir filme|Continuar de .*|Tentar novamente)$/u,
         })
         .click()
-      await expect(area.getByText(/^Acertar o corte · Toque/)).toBeVisible()
+      await startTheCut(page)
+      await expect(area.getByText(CUT_PROMPT)).toBeVisible()
       again()
     })
 
@@ -963,6 +969,7 @@ test.describe('the game until the first frame (#3237)', () => {
     const browser = await withoutFrame(page, false)
     await open(page)
     const area = page.locator('[data-cut-area]')
+    await startTheCut(page)
     await browser.hears('progress')
     await browser.hears('suspend')
     await expect(area.locator('[data-cut-marker]')).toBeVisible()

@@ -126,6 +126,16 @@ export async function browseSeason(page: Page, number: number) {
   await expect(page.locator('video')).toHaveCount(0)
 }
 
+/** The first press starts Acertar o corte (#3181), and is not scored. */
+export async function startTheCut(page: Page) {
+  await expect(page.locator('[data-cut-area]')).toBeVisible()
+  await expect(page.locator('[data-cut-marker]')).toHaveCount(0)
+  await page.evaluate(() =>
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })),
+  )
+  await expect(page.locator('[data-cut-marker]')).toBeVisible()
+}
+
 /** Counts each time the page was left without the game from here on. */
 export async function watchForGaps(page: Page) {
   await page.evaluate(() => {
