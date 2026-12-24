@@ -346,6 +346,13 @@ function Rateable({
   const [marks, setMarks] = useState(NO_MARKS)
   const hydrated = useHydrated()
   if (!owner) return children
+  function handleToggle(next: ExploreRouteSearch) {
+    void navigate({
+      search: next,
+      state: { catalogEdited: true },
+      resetScroll: false,
+    })
+  }
   return (
     <GridRate
       value={gridRate(
@@ -354,12 +361,7 @@ function Rateable({
         marks,
         setMarks,
         hydrated && draftWaits(owner.person),
-        (next) =>
-          void navigate({
-            search: next,
-            state: { catalogEdited: true },
-            resetScroll: false,
-          }),
+        handleToggle,
       )}
     >
       {children}
