@@ -688,6 +688,251 @@ test('the player says the real step while loading, fades its controls after 5 s 
   await pauseScreen(page, info, video, shown)
 })
 
+/** Two files whose resolver answer and whose bytes the test lets go, one by
+ * one, and the player's own chunk, held too. The first file is broken. */
+async function heldPlay(page: Page) {
+  const gate = () => Promise.withResolvers<void>()
+  const gates = {
+    chunk: gate(),
+    find: [gate(), gate()],
+    file: [gate(), gate()],
+  }
+  await isolateEpisodePosition(page)
+  await page.route(/\/assets\/finder-player-[^/]*\.js$/u, async (route) => {
+    await gates.chunk.promise
+    await route.continue()
+  })
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { failedFiles = [] } = route.request().postDataJSON() as {
+      failedFiles?: string[]
+    }
+    const at = failedFiles.length ? 1 : 0
+    await gates.find[at]!.promise
+    await route
+      .fulfill({
+        json: {
+          next: at + 1,
+          fileId: 'file-' + at,
+          remaining: 1 - at,
+          sources: [1, 2],
+          url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${at}`,
+        },
+      })
+      .catch(() => {})
+  })
+  await page.route(/fixture\.webm\?file=/u, async (route) => {
+    const at = Number(new URL(route.request().url()).searchParams.get('file'))
+    await gates.file[at]!.promise
+    await (
+      at
+        ? route.continue()
+        : route.fulfill({ contentType: 'video/webm', body: 'broken' })
+    ).catch(() => {})
+  })
+  return gates
+}
+
+/** Opens a film nobody has a saved place in and taps play. */
+async function tapPlay(page: Page) {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', { name: START })
+  await reactHydrated(start)
+  await start.click()
+}
+
+/** Marks the cut as the marker crosses the target. */
+async function hitTheCut(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const look = () => {
+          const marker =
+            document.querySelector<HTMLElement>('[data-cut-marker]')
+          const at = Number(marker?.style.getPropertyValue('--cut') || NaN)
+          if (Math.abs(at - 0.5) > 0.04) return requestAnimationFrame(look)
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))
+          return resolve()
+        }
+        look()
+      }),
+  )
+}
+
+/** Counts each time the page was left without the game from here on. */
+async function watchForGaps(page: Page) {
+  await page.evaluate(() => {
+    const seen = { gaps: 0 }
+    Object.assign(window, { cutSeen: seen })
+    new MutationObserver(() => {
+      if (!document.querySelector('[data-cut-marker]')) seen.gaps++
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { cutSeen: { gaps: number } }).cutSeen.gaps,
+    )
+}
+
+test.describe('the game until the first frame (#3237)', () => {
+  // The worker would answer for the held files.
+  test.use({ serviceWorkers: 'block' })
+
+  test('one game, with its streak, from the tap through the source found and a failed one @layout', async ({
+    page,
+  }, info) => {
+    const held = await heldPlay(page)
+    await tapPlay(page)
+    const area = page.locator('[data-cut-area]')
+    await expect(area).toContainText('Procurando fonte')
+    const gaps = await watchForGaps(page)
+    await hitTheCut(page)
+    const streak = area.getByText('Acertou! · Sequência 1 · Recorde 1')
+    await expect(streak).toBeVisible()
+    await snap(page, info, 'game-chunk', area)
+
+    held.chunk.resolve()
+    held.find[0]!.resolve()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', /file=0/)
+    await expect(area).toContainText('Conectando')
+    await expect(streak).toBeVisible()
+    await snap(page, info, 'game-connecting', area)
+
+    held.file[0]!.resolve()
+    await expect(
+      area.getByRole('button', { name: 'Cancelar', exact: true }),
+    ).toBeVisible()
+    await expect(streak).toBeVisible()
+    await snap(page, info, 'game-next-source', area)
+
+    held.find[1]!.resolve()
+    await expect(video).toHaveAttribute('src', /file=1/)
+    await expect(streak).toBeVisible()
+    expect(await gaps()).toBe(0)
+
+    held.file[1]!.resolve()
+    await expect(area).toHaveCount(0)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+  })
+
+  for (const way of ['cancel', 'failure'] as const)
+    test(`a ${way} takes the game away, and the next play has a new one @layout`, async ({
+      page,
+    }) => {
+      const held = await heldPlay(page)
+      held.chunk.resolve()
+      held.find[0]!.resolve()
+      held.file[0]!.resolve()
+      await tapPlay(page)
+      const area = page.locator('[data-cut-area]')
+      const cancel = area.getByRole('button', { name: 'Cancelar', exact: true })
+      await expect(cancel).toBeVisible()
+      await hitTheCut(page)
+      await expect(area.getByText(/Sequência 1/)).toBeVisible()
+      if (way === 'cancel') await cancel.click()
+      else {
+        // The second file does not play either.
+        await page.route(/fixture\.webm\?file=/u, (route) =>
+          route.fulfill({ contentType: 'video/webm', body: 'broken' }),
+        )
+        held.find[1]!.resolve()
+      }
+      await expect(area).toHaveCount(0)
+      await page.unroute('**/api/tv/resolver')
+      const again = await holdResolver(page)
+      await page
+        .getByRole('button', {
+          name: /^(Assistir filme|Continuar de .*|Tentar novamente)$/u,
+        })
+        .click()
+      await expect(area.getByText(/^Acertar o corte · Toque/)).toBeVisible()
+      again()
+    })
+
+  /** A browser that has the first seconds and no frame yet; `refuses`, one
+   * that also wants a tap before it plays. */
+  async function withoutFrame(page: Page, refuses: boolean) {
+    await page.addInitScript((refuses) => {
+      const media = HTMLMediaElement.prototype
+      const ready = Object.getOwnPropertyDescriptor(media, 'readyState')!
+      const play = Reflect.get(media, 'play') as () => Promise<void>
+      const hold = { frame: true, play: refuses }
+      Object.assign(window, { hold })
+      Object.defineProperty(media, 'readyState', {
+        get(this: HTMLMediaElement) {
+          const now = ready.get!.call(this) as number
+          return hold.frame ? Math.min(1, now) : now
+        },
+      })
+      media.play = function (this: HTMLMediaElement) {
+        return hold.play
+          ? Promise.reject(new DOMException('No', 'NotAllowedError'))
+          : play.call(this)
+      }
+    }, refuses)
+    /** The browser says what it has, then lets it go. */
+    return {
+      hears: (event: string) =>
+        page.locator('video').evaluate((v, event) => {
+          v.dispatchEvent(new Event(event))
+        }, event),
+      release: () =>
+        page.locator('video').evaluate((v) => {
+          Object.assign((window as unknown as { hold: object }).hold, {
+            frame: false,
+            play: false,
+          })
+          v.dispatchEvent(new Event('loadeddata'))
+        }),
+    }
+  }
+
+  async function open(page: Page) {
+    const held = await heldPlay(page)
+    held.chunk.resolve()
+    held.find[0]!.resolve()
+    await page.route(/fixture\.webm\?file=/u, (route) => route.continue())
+    await tapPlay(page)
+    const video = page.getByLabel('Reprodução do filme')
+    await expect
+      .poll(() =>
+        video.evaluate(
+          ({ buffered }: HTMLVideoElement) =>
+            buffered.length > 0 && buffered.end(0) > 10,
+        ),
+      )
+      .toBe(true)
+    return video
+  }
+
+  test('buffered seconds and a suspend do not end the game before the frame @layout', async ({
+    page,
+  }) => {
+    const browser = await withoutFrame(page, false)
+    await open(page)
+    const area = page.locator('[data-cut-area]')
+    await browser.hears('progress')
+    await browser.hears('suspend')
+    await expect(area.locator('[data-cut-marker]')).toBeVisible()
+    await browser.release()
+    await expect(area).toHaveCount(0)
+  })
+
+  test('a refused autoplay leaves Play in reach @layout', async ({ page }) => {
+    const browser = await withoutFrame(page, true)
+    const video = await open(page)
+    await browser.hears('suspend')
+    await expect(page.locator('[data-cut-area]')).toHaveCount(0)
+    await browser.release()
+    const play = page.getByRole('button', { name: 'Reproduzir', exact: true })
+    await play.filter({ visible: true }).first().click()
+    await expect(video).toHaveJSProperty('paused', false)
+  })
+})
+
 /** The bar (#2043): the title in the middle, Voz, Legenda, Velocidade,
  * Opções and Tela cheia on the right, Detalhes up top. */
 async function expectBar(
