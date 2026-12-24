@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { editLabel, type Edit } from '@filmes/finder/edits'
 import {
   discardEdit,
-  hasPendingEdits,
+  editsWait,
   subscribeEdits,
   pendingEdits,
   retryEdit,
@@ -20,18 +20,28 @@ function guardLogout(
   refresh: () => void,
   setLogout: (form: HTMLFormElement) => void,
 ) {
+  const free = new WeakSet<HTMLFormElement>()
   const leaving = (event: SubmitEvent) => {
     const form = event.target
     if (
-      form instanceof HTMLFormElement &&
-      new URL(form.action).pathname === '/auth/logout' &&
-      hasPendingEdits(person)
-    ) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      refresh()
-      setLogout(form)
-    }
+      !(form instanceof HTMLFormElement) ||
+      new URL(form.action).pathname !== '/auth/logout' ||
+      // Nothing of hers waits: this is the sign-out below.
+      free.delete(form)
+    )
+      return
+    // The edits are read as she leaves, whatever this tab last heard.
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    void editsWait(person).then((waits) => {
+      if (waits) {
+        refresh()
+        setLogout(form)
+        return
+      }
+      free.add(form)
+      form.requestSubmit()
+    })
   }
   window.addEventListener('submit', leaving, { capture: true, signal })
 }
@@ -121,12 +131,12 @@ function AuthorEdits({ person }: { person: string }) {
       await resend(one)
     } else {
       await syncEdits(person, client).catch(() => undefined)
-      if (hasPendingEdits(person))
+      if (await editsWait(person))
         window.alert(
           'Não foi possível enviar. Suas alterações continuam neste aparelho.',
         )
     }
-    if (!one && !hasPendingEdits(person)) logout?.requestSubmit()
+    if (!one && !(await editsWait(person))) logout?.requestSubmit()
   }
   if (error)
     return (
