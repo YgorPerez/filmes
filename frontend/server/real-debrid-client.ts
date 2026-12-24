@@ -67,6 +67,10 @@ const FAILURES = new Map<number | undefined, DebridFailureKind>([
   ...([28, 35] as const).map((c) => [c, 'file_refused'] as const),
 ])
 
+/** What a refusal's code says, or its status when the code says nothing. */
+const codedKind = (status: number, code: number | undefined) =>
+  FAILURES.get(code) ?? (status === 404 ? 'entry_gone' : 'account_down')
+
 /** The failure behind a refusal. A 401, a 403 and a 429 are of the account
  * whatever the code; `aboutFile` is false when no file was asked about. */
 function failureKind(
@@ -74,8 +78,7 @@ function failureKind(
   code: number | undefined,
   aboutFile: boolean,
 ): DebridFailureKind {
-  const uncoded = status === 404 ? 'entry_gone' : 'account_down'
-  const coded = FAILURES.get(code) ?? uncoded
+  const coded = codedKind(status, code)
   if (status === 429) return 'account_limited'
   if (status === 401 || status === 403)
     return coded === 'account_no_premium' ? coded : 'account_refused'
