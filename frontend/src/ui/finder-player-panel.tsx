@@ -630,18 +630,18 @@ function LoadingLines({
   estimate: string
 }) {
   return (
-    <div className="flex w-full min-w-0 flex-col items-center justify-end gap-1 px-24 @lg:gap-3">
+    <div className="flex w-full min-w-0 flex-col items-center justify-end gap-1 px-16 @lg:gap-3">
       {title && (
-        <p className="w-full shrink-0 truncate text-title-s @lg:text-title-m">
+        <p className="w-full shrink-0 truncate px-8 text-title-s @lg:text-title-m">
           {title}
         </p>
       )}
-      <div className="flex h-1 w-full shrink-0 justify-center">
+      <div className="flex h-1 w-full shrink-0 justify-center px-8">
         {estimate && <EstimateBar thin estimate={estimate} />}
       </div>
       <p
         role="status"
-        className="min-h-[2lh] text-caption tabular-nums @lg:min-h-[1lh] @lg:text-body-m"
+        className="min-h-[2lh] text-caption text-balance tabular-nums @lg:min-h-[1lh] @lg:text-body-m"
       >
         {loadingLine(step)}
       </p>

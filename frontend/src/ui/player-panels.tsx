@@ -215,7 +215,7 @@ export function OpeningBar({
   const chooses = !player.source?.supplied
   return (
     <div
-      data-opening
+      data-controls-content
       onFocus={({ target }) => {
         focused.current = target.dataset.opens as PanelKind | undefined
       }}
@@ -230,12 +230,14 @@ export function OpeningBar({
       </div>
       {chooses && (
         <div
-          data-opening-bottom
+          data-controls-bottom
           className="mt-auto flex justify-end gap-1 px-3 @lg:px-5 @lg:pb-3 [&>button]:pointer-events-auto"
         >
           <PanelButton kind="voice" open={open} />
           <PanelButton kind="subtitles" open={open} />
-          <span className="hidden size-11 pointer-fine:@lg:block" />
+          <span className="hidden pointer-fine:@lg:contents">
+            <span className="size-11" />
+          </span>
           <PanelButton kind="options" open={open} />
           <span className="size-11" />
         </div>

@@ -8,17 +8,17 @@ import { OpeningBar, OpeningPanel, type About } from './player-panels'
 // What the player shows from the tap to the first frame (#3237), apart from the player: this small chunk is there while
 // the player's own arrives. The player draws the same screen in the same frame, so one takes the place of the other.
 
-const way =
-  tap + ' min-h-11 px-4 @max-2xl:absolute @max-2xl:px-1 @max-2xl:text-caption '
-const foot = way + '@max-2xl:bottom-0 @max-2xl:@lg:bottom-3 '
+const way = tap + ' min-h-11 px-4'
 
 /** The ways out of a recovery, under the game. A small frame has no room
- * there: they go to the corners the player's buttons leave free (#3466). */
+ * there: they go to the corners the player's buttons leave free (#3466),
+ * by `data-way` (finder-player.css). */
 function RecoveryActions({ player }: { player: ReturnType<typeof usePlayer> }) {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2 @max-2xl:contents">
+    <div className="flex flex-wrap items-center justify-center gap-2">
       <button
-        className={foot + '@max-2xl:left-1 @max-2xl:@lg:left-4'}
+        data-way="cancel"
+        className={way}
         type="button"
         onClick={() => player.stopRecovery(false)}
       >
@@ -27,7 +27,8 @@ function RecoveryActions({ player }: { player: ReturnType<typeof usePlayer> }) {
       {player.watchAnotherLanguage && (
         <button
           type="button"
-          className={way + '@max-2xl:top-3 @max-2xl:right-2 @max-2xl:max-w-24'}
+          data-way="language"
+          className={way}
           onClick={player.watchAnotherLanguage}
         >
           {OTHER_LANGUAGE}
@@ -36,9 +37,8 @@ function RecoveryActions({ player }: { player: ReturnType<typeof usePlayer> }) {
       {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
         <button
           type="button"
-          className={
-            foot + '@max-2xl:left-17 @max-2xl:max-w-16 @max-2xl:@lg:left-20'
-          }
+          data-way="sources"
+          className={way}
           onClick={() => player.stopRecovery(true)}
         >
           Escolher fonte
@@ -95,7 +95,7 @@ export function Searching({
   source?: Source
 }) {
   return (
-    <div ref={reveal} data-theme="dark" className={frameClass}>
+    <div ref={reveal} data-player data-theme="dark" className={frameClass}>
       <PlayerLoading
         player={player}
         wait={wait}
