@@ -122,6 +122,12 @@ type Asked = {
   offset: number
 }
 
+/** Sempre and each year with something seen or shown, the latest first. */
+const periodsOf = (seen: ReadonlyArray<number>, year: number | null) => {
+  const years = [...new Set([...seen, ...(year === null ? [] : [year])])]
+  return years.length === 0 ? [] : [null, ...years.toSorted((a, b) => b - a)]
+}
+
 /** The page under its title, her own or her Perfil's. */
 function StatsBody({
   slug,
@@ -150,7 +156,7 @@ function StatsBody({
       <StatsChoice
         kind={kind}
         year={year}
-        years={opening.values.periods}
+        years={periodsOf(opening.values.periods, year)}
         hrefOf={(y, k) => links.stats(slug, y, k)}
       />
       {opening.values.titles === 0 ? (
@@ -171,10 +177,7 @@ function StatsBody({
         />
       )}
       {review !== null && (
-        <ReviewLink
-          year={review}
-          href={links.review(slug, review, kind === 'anime' ? 'all' : kind)}
-        />
+        <ReviewLink year={review} href={links.review(slug, review, kind)} />
       )}
     </>
   )

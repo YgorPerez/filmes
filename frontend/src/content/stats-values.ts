@@ -3,8 +3,9 @@ import type {
   CompareStats,
   GroupStats,
   GroupYearInReview,
+  HighlightWatch,
+  YearHighlights,
   YearInReview,
-  YearStory,
 } from '@filmes/engine'
 import { personColors } from '@filmes/engine/person-colors'
 import type {
@@ -253,42 +254,49 @@ export const compareValuesOf = (
   pair: pairValuesOf(pair, covers),
 })
 
-/** The films a year's story names. */
-export const reviewFilms = (
-  review: Pick<YearInReview, 'first' | 'last' | 'milestones' | 'top'> &
-    Partial<Pick<YearInReview, 'favouriteChoice'>>,
-): string[] => [
+/** The titles a year's story names. */
+export const reviewFilms = ({
+  highlights: { first, last, milestones, top },
+  favouriteChoice,
+}: Pick<YearInReview, 'highlights'> &
+  Partial<Pick<YearInReview, 'favouriteChoice'>>): string[] => [
   ...new Set([
-    ...[review.first, review.last, ...review.milestones, ...review.top].flatMap(
-      (film) => film?.filmId ?? [],
+    ...[first, last, ...milestones, ...top].flatMap(
+      (title) => title?.filmId ?? [],
     ),
-    ...(review.favouriteChoice ? [review.favouriteChoice.film] : []),
+    ...(favouriteChoice ? [favouriteChoice.film] : []),
   ]),
 ]
 
-/** Her year's story; a Perfil's has no Sessões. */
+/** Her year's story of the kind asked for; a Perfil's has no Sessões. */
 export const reviewValuesOf = (
-  review: Pick<YearStory, 'first' | 'last' | 'milestones' | 'top'> &
+  review: Pick<YearInReview, 'highlights'> &
     Partial<Pick<YearInReview, 'sessions' | 'favouriteChoice'>>,
   covers: Covers,
 ): ReviewValues => {
-  const rated = ({ filmId, title, rating }: YearStory['top'][number]) => ({
+  const rated = ({
     filmId,
     title,
     rating,
+    kind,
+  }: YearHighlights['top'][number]) => ({
+    filmId,
+    title,
+    rating,
+    kind,
     poster: covers[filmId] ?? null,
   })
-  const seen = (film: NonNullable<YearStory['first']>) => ({
+  const seen = (film: HighlightWatch) => ({
     ...rated(film),
     count: film.count,
     date: film.date,
   })
-  const { favouriteChoice: choice } = review
+  const { highlights, favouriteChoice: choice } = review
   return {
-    top: review.top.map(rated),
-    first: review.first && seen(review.first),
-    last: review.last && seen(review.last),
-    milestones: review.milestones.map(seen),
+    top: highlights.top.map(rated),
+    first: highlights.first && seen(highlights.first),
+    last: highlights.last && seen(highlights.last),
+    milestones: highlights.milestones.map(seen),
     ...(review.sessions !== undefined && {
       sessions: review.sessions,
       favourite: choice

@@ -50,6 +50,7 @@ import {
 } from './lists.ts'
 import { withMarkdown } from '../data/DataStore.ts'
 import { pyRound } from '../compat/text.ts'
+import { highlightsOf, type YearHighlights } from './highlights.ts'
 
 // What the Estatísticas count, and the titles behind each number (#3193, spec #3166, D26). Films and Séries de TV
 // count together here: everything she saw in the period falls in groups (a month, a day, a Nota, "Reprises"), a bar
@@ -205,6 +206,7 @@ interface Counted {
   readonly groups: Readonly<Groups>
   readonly times: Readonly<Record<string, number>>
   readonly values: StatsValues
+  readonly highlights: YearHighlights
 }
 
 const LINKED = `
@@ -674,6 +676,7 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
       groups,
       times,
       values,
+      highlights: highlightsOf(titles, seen.watches, kind),
     } satisfies Counted
   })
 
@@ -718,6 +721,12 @@ const counted = (
       )
     }),
   )
+
+/** The story of a year for a kind, as `audience` may see it. */
+export const yearHighlights = (
+  request: StatsValuesRequest & { readonly period: { readonly year: number } },
+  audience: StatsAudience,
+) => Effect.map(counted(request, audience), ({ highlights }) => highlights)
 
 type Order = (a: StatsTitle, b: StatsTitle) => number
 

@@ -1,9 +1,17 @@
 import { useState, type ReactNode } from 'react'
 import { useHydrated } from '@tanstack/react-router'
-import type { YearStory } from '@filmes/engine'
-import { statsPage, STATS_PAGE } from '@filmes/finder/stats-page'
-import { reviewParts } from '@filmes/finder/stats-review'
-import { STATS } from '@filmes/finder/stats-words'
+import {
+  nothingSeen,
+  statsPage,
+  STATS_PAGE,
+  type StatsScope,
+} from '@filmes/finder/stats-page'
+import {
+  reviewFacts,
+  reviewLead,
+  reviewParts,
+  reviewYears,
+} from '@filmes/finder/stats-review'
 import {
   publicStatsPath,
   publicYearInReviewImagePath,
@@ -28,49 +36,19 @@ import { AppLink, Button } from './ds/button'
 import { buttonClass, formButtonClass } from './ds/button-class'
 import { Alert } from './ds/notice'
 import { Screen } from './ds/page-head'
-import { SegmentedLinks } from './ds/segmented-links'
 import { Most, Rankings } from './stats-lists'
-import { Chart, Counts, SIDE_BY_SIDE, Time } from './stats-opening'
+import { Chart, Counts, SIDE_BY_SIDE, StatsChoice, Time } from './stats-opening'
 import { Parts } from './stats-parts'
 import type { StatsSource } from './stats-titles'
 import { ReviewSoon } from './stats-years'
-import {
-  hasShows,
-  YEAR_IN_REVIEW,
-  YEAR_IN_REVIEW_CARD,
-} from './year-in-review-words'
+import { YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './year-in-review-words'
 
 // A Pessoa's Retrospectiva (#624, map #586), at `/pessoas/<slug>/retrospectiva/<ano>` and, on her Perfil (#627),
 // `/u/<handle>/retrospectiva/<ano>`: her year as a story over the charts of her Estatísticas (#3196, spec #3166, D26),
-// with their tap. The time and the counts, her highest Notas, the first, every fiftieth and the last, when she watched,
-// what she saw most, her Sessões, and who and what appeared most. Her Perfil's leaves out the Sessões, and its charts
-// read what a visitor may see. "Filmes / Séries / Tudo" (#629) picks what it counts.
-
-const KINDS = ['films', 'shows', 'all'] as const
-
-/** "Filmes / Séries / Tudo" (#629): what the Retrospectiva tells, each a link
- * (`?tipo=series`). */
-function StatsKindTabs({
-  current,
-  href,
-}: {
-  current: StatsKind
-  href: (kind: StatsKind) => string
-}) {
-  return (
-    <div className="max-w-96">
-      <SegmentedLinks
-        route
-        label={STATS.kinds.label}
-        options={KINDS.map((kind) => ({
-          href: href(kind),
-          label: STATS.kinds[kind],
-          current: kind === current,
-        }))}
-      />
-    </div>
-  )
-}
+// with their tap. What it counts and the years on offer stand over it, as on the Estatísticas, and each kind has its own
+// story (#3321, spec #3290). The time and the counts, her highest Notas, the first, every fiftieth and the last, the
+// Séries she began and finished, when she watched, what she saw most, her Sessões, and who and what appeared most. Her
+// Perfil's leaves out the Sessões, and its charts read what a visitor may see.
 
 // Her Retrospectiva's image to share (#628): "Compartilhar" opens the system share sheet with the PNG itself where
 // the browser shares files (a phone), else saves it as "Baixar imagem" does. "Baixar imagem" is a plain link. Dismissing the sheet says nothing. On her own Retrospectiva and on her
@@ -118,19 +96,22 @@ function YearInReviewShare({
   href,
   fileName,
   title,
+  children,
 }: {
   /** The story image (1080×1920). */
   href: string
   fileName: string
   /** The share sheet's title. */
   title: string
+  /** After them, in the same line. */
+  children?: ReactNode
 }) {
   const copy = YEAR_IN_REVIEW_CARD.share
   const hydrated = useHydrated()
   const [failed, setFailed] = useState(false)
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {hydrated && (
           <Button
             type="button"
@@ -149,6 +130,7 @@ function YearInReviewShare({
         >
           {copy.download}
         </AppLink>
+        {children}
       </div>
       <p role="status" className="text-caption text-fg-2 empty:hidden">
         {failed && copy.failed}
@@ -169,19 +151,18 @@ function PersonalShare({
   kind: StatsKind
 }) {
   return (
-    <>
+    <YearInReviewShare
+      href={publicYearInReviewImagePath(slug, year, 'story')}
+      fileName={YEAR_IN_REVIEW_CARD.share.fileName(slug, year)}
+      title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
+    >
       <AppLink
         className={formButtonClass({ variant: 'link' })}
         href={publicYearInReviewPath(slug, year, kind)}
       >
         Ver como aparece no Perfil
       </AppLink>
-      <YearInReviewShare
-        href={publicYearInReviewImagePath(slug, year, 'story')}
-        fileName={YEAR_IN_REVIEW_CARD.share.fileName(slug, year)}
-        title={YEAR_IN_REVIEW_CARD.share.title(name, year)}
-      />
-    </>
+    </YearInReviewShare>
   )
 }
 
@@ -190,7 +171,7 @@ export function YearInReviewScreen({
   own,
   year,
   page,
-  kind = 'films',
+  kind = 'all',
 }: {
   slug: string
   /** Meu gosto's Dono looking at her own. */
@@ -199,14 +180,15 @@ export function YearInReviewScreen({
   /** `soon` for a year not offered yet (#927); null when the engine cannot
    * run here. */
   page: YearInReviewSitePage | YearInReviewSoon | null
-  /** What the story counts (#629); the films unless said. */
+  /** What the story counts (#629); everything unless said. */
   kind?: StatsKind
 }) {
   const name = page?.name ?? slug
+  const scope = { own, name, kind, year }
   return (
     <Screen
       title={YEAR_IN_REVIEW.title(own, name, year)}
-      lead={YEAR_IN_REVIEW.lead(own, name, year)}
+      lead={reviewLead(scope)}
       back={{
         href: statsPath(slug, year, kind) + '#retrospectiva-' + year,
         label: YEAR_IN_REVIEW.back,
@@ -223,7 +205,7 @@ export function YearInReviewScreen({
       ) : (
         <ReviewBody
           page={page}
-          scope={{ own, name, kind, year }}
+          scope={scope}
           subject={statsPath(slug, null, 'all')}
           readTitles={(of, offset) =>
             readStatsTitles({
@@ -235,12 +217,7 @@ export function YearInReviewScreen({
               data: { person: slug, year, kind, of, order, offset },
             })
           }
-          kindHref={(k) => yearInReviewPath(slug, year, k)}
-          empty={(k) =>
-            k === 'shows'
-              ? YEAR_IN_REVIEW.shows.empty(own, name, year)
-              : YEAR_IN_REVIEW.empty(own, name, year)
-          }
+          hrefOf={(y, k) => yearInReviewPath(slug, y, k)}
         >
           {/* Her own story's image to share, as on her Perfil (#1044):
               the Perfil's image, which she always sees. */}
@@ -253,47 +230,38 @@ export function YearInReviewScreen({
   )
 }
 
-/** Whether the story has anything of the kind to tell. */
-const reviewHas = (review: YearStory, kind: StatsKind) =>
-  kind === 'films'
-    ? review.totals.viewings > 0
-    : kind === 'shows'
-      ? hasShows(review.shows)
-      : review.totals.viewings > 0 || hasShows(review.shows)
+type ReviewScope = StatsScope & { readonly year: number }
 
 type ReviewBodyProps = {
   page: YearInReviewSitePage | PublicYearInReviewSitePage
+  scope: ReviewScope
   /** Whose lists they are: her own page's, or her Perfil's. */
   subject: string
-  kindHref: (kind: StatsKind) => string
-  empty: (kind: StatsKind) => string
+  hrefOf: (year: number, kind: StatsKind) => string
   /** Over the story when it has one: the share (#628). */
   children?: ReactNode
-} & Pick<StatsSource, 'scope' | 'readTitles' | 'readEntries'>
+} & Pick<StatsSource, 'readTitles' | 'readEntries'>
 
-/** The kind switch, once she has a Série de TV in the year, and the story
- * of the kind, or what it says without one. */
-function ReviewBody({
-  page,
-  subject,
-  kindHref,
-  empty,
-  children,
-  ...asking
-}: ReviewBodyProps) {
-  const { review } = page
-  const { kind } = asking.scope
-  const switchable = kind !== 'films' || hasShows(review.shows)
+/** What it counts and the year, always in sight, and the story of the kind,
+ * or what it says without one. */
+function ReviewBody({ page, hrefOf, children, ...told }: ReviewBodyProps) {
+  const { scope } = told
+  const { kind, year } = scope
   return (
     <>
-      {switchable && <StatsKindTabs current={kind} href={kindHref} />}
-      {reviewHas(review, kind) ? (
+      <StatsChoice
+        kind={kind}
+        year={year}
+        years={reviewYears(page.reviewYears, year)}
+        hrefOf={(y, k) => hrefOf(y ?? year, k)}
+      />
+      {page.opening.values.titles === 0 ? (
+        <p className="text-fg-2">{nothingSeen(scope)}</p>
+      ) : (
         <>
           {children}
-          <Story key={kind} page={page} subject={subject} {...asking} />
+          <Story key={`${kind} ${year}`} page={page} {...told} />
         </>
-      ) : (
-        <p className="text-fg-2">{empty(kind)}</p>
       )}
     </>
   )
@@ -304,11 +272,14 @@ function Story({
   page: { review, covers, opening },
   subject,
   ...asking
-}: Pick<ReviewBodyProps, 'page' | 'subject'> &
-  Pick<StatsSource, 'scope' | 'readTitles' | 'readEntries'>) {
+}: Omit<ReviewBodyProps, 'hrefOf' | 'children'>) {
   const { scope } = asking
   const page = statsPage(opening.values, scope)
-  const story = reviewParts(reviewValuesOf(review, covers), scope.kind)
+  const story = reviewParts(
+    reviewValuesOf(review, covers),
+    scope.kind,
+    opening.values.numbers,
+  )
   const source: StatsSource = {
     ...asking,
     key: [subject, scope.kind, String(scope.year)],
@@ -334,7 +305,7 @@ function Story({
             <Counts
               wide
               label={STATS_PAGE.facts}
-              counts={page.facts}
+              counts={reviewFacts(page.facts)}
               source={source}
             />
           </Chart>
@@ -354,20 +325,21 @@ export function PublicYearInReviewScreen({
   handle,
   year,
   page,
-  kind = 'films',
+  kind = 'all',
 }: {
   handle: string
   year: number
   /** Null when the engine cannot run here. */
   page: PublicYearInReviewSitePage | null
-  /** What the story counts (#629); the films unless said. */
+  /** What the story counts (#629); everything unless said. */
   kind?: StatsKind
 }) {
   const name = page?.review.name ?? handle
+  const scope = { own: false, name, kind, year }
   return (
     <Screen
       title={YEAR_IN_REVIEW.title(false, name, year)}
-      lead={YEAR_IN_REVIEW.lead(false, name, year)}
+      lead={reviewLead(scope)}
       back={{
         href: publicStatsPath(handle, year, kind) + '#retrospectiva-' + year,
         label: YEAR_IN_REVIEW.back,
@@ -379,7 +351,7 @@ export function PublicYearInReviewScreen({
       ) : (
         <ReviewBody
           page={page}
-          scope={{ own: false, name, kind, year }}
+          scope={scope}
           subject={publicStatsPath(handle, null, 'all')}
           readTitles={(of, offset) =>
             readPublicStatsTitles({ data: { handle, year, kind, of, offset } })
@@ -389,12 +361,7 @@ export function PublicYearInReviewScreen({
               data: { handle, year, kind, of, order, offset },
             })
           }
-          kindHref={(k) => publicYearInReviewPath(handle, year, k)}
-          empty={(k) =>
-            k === 'shows'
-              ? YEAR_IN_REVIEW.shows.empty(false, name, year)
-              : YEAR_IN_REVIEW.empty(false, name, year)
-          }
+          hrefOf={(y, k) => publicYearInReviewPath(handle, y, k)}
         >
           <YearInReviewShare
             href={publicYearInReviewImagePath(handle, year, 'story')}
