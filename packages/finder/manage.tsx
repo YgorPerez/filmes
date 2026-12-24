@@ -58,6 +58,7 @@ import { PinSettings } from './settings-screens'
 
 import type { PersonalClient, PersonalPairing } from './personal'
 import { ask } from './question'
+import { useBroughtIn } from './use-landing'
 import { toast } from './toast'
 
 type Command = Record<string, unknown>
@@ -488,6 +489,37 @@ export function Manage({
   )
 }
 
+/** A part of the Casa under its row. The one open before it folds, which can
+ * take the row she pressed off the page: it comes back into view (#3202). */
+function Fold({
+  title,
+  preferred,
+  open,
+  onPress,
+  children,
+}: {
+  title: string
+  preferred: boolean
+  open: boolean
+  onPress: () => void
+  children: ReactNode
+}) {
+  const row = useBroughtIn()
+  return (
+    <View className="gap-2.5" onLayout={open ? row.onLayout : undefined}>
+      <View ref={row.ref} collapsable={false}>
+        <ListRow
+          title={title}
+          preferred={preferred}
+          expanded={open}
+          onPress={onPress}
+        />
+      </View>
+      {open && children}
+    </View>
+  )
+}
+
 function Settings({
   data,
   id,
@@ -514,19 +546,19 @@ function Settings({
   const [deeplKey, setDeeplKey] = useState('')
   const [subtitleUser, setSubtitleUser] = useState('')
   const [subtitlePassword, setSubtitlePassword] = useState('')
-  const [service, setService] = useState(data.service ?? 'premiumize')
+  const [service, setService] = useState(data.service ?? 'real-debrid')
   const [chosen, setChosen] = useState(data.chosen)
   function fold(title: string, children: ReactNode, part = title) {
     return (
-      <View key={part} className="gap-2.5">
-        <ListRow
-          title={title}
-          preferred={opens === part}
-          expanded={section === part}
-          onPress={() => setSection(section === part ? '' : part)}
-        />
-        {section === part && children}
-      </View>
+      <Fold
+        key={part}
+        title={title}
+        preferred={opens === part}
+        open={section === part}
+        onPress={() => setSection(section === part ? '' : part)}
+      >
+        {children}
+      </Fold>
     )
   }
   /** A change for the whole Casa, after a question; `danger` takes something
