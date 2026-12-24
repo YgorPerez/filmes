@@ -101,14 +101,15 @@ export const BlankCoverEmpty: BlankCoverStory = {
 }
 
 /** A poster that does not load: the title on the cover, never the
- * broken-image glyph (#274), and never a blank while it tries (#968). */
+ * broken-image glyph (#274), and never a blank while it tries (#968). The
+ * empty image fails without a request, however slow the server is (#3101). */
 export const BlankCoverBrokenPoster: BlankCoverStory = {
   render: (args) => <blankCoverMeta.component {...args} />,
   args: {
     ...blankCoverMeta.args,
     cover: (
       <PosterCover
-        src="/nao-existe.jpg"
+        src="data:,"
         title="Vento Norte"
         alt="Cartaz de Vento Norte"
         sizes="120px"

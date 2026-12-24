@@ -736,7 +736,11 @@ type Play = {
   selfSufficient?: boolean
   remux?: boolean
   audio?: string[]
-  sourceDetails?: { fileId: string; audio?: string[] }[]
+  sourceDetails?: {
+    fileId: string
+    audio?: string[]
+    selfSufficient?: boolean
+  }[]
 }
 /** Bruno's browser on a Casa whose last file, and no other, is known to play
  * by itself in German (#3315). */
@@ -775,6 +779,7 @@ test('the website plays the file known to play by itself first, and hears that i
   expect(answer.sourceDetails?.[0]).toMatchObject({
     fileId: idOf('c'),
     audio: ['de'],
+    selfSufficient: true,
   })
 })
 
@@ -857,6 +862,7 @@ test.each([
   expect(answer.fileId).toBe(idOf('a'))
   expect(answer.selfSufficient).toBeUndefined()
   expect(answer.audio).not.toContain('de')
+  expect(answer.sourceDetails?.some((d) => d.selfSufficient)).toBe(false)
   // A resumed title goes back to its last file (#3317).
   const resumed = await play({ ...more, preferredFile: idOf('b') })
   expect(resumed.fileId).toBe(idOf('b'))

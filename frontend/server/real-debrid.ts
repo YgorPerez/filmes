@@ -14,11 +14,19 @@ import {
 import { addons as listed } from './addons/index'
 import {
   AddonFailure,
+  MOST_STREAMS,
   type Addon,
   type Media,
   type Stream,
 } from './addons/stremio'
-import { playsAsItIs, discover, rank, type Ranking } from './sources'
+import {
+  discoverUntil,
+  goodEnough,
+  playsAsItIs,
+  rank,
+  type Ranking,
+} from './sources'
+import { sourceNumbers } from './source-numbers'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 const api = 'https://api.real-debrid.com/rest/1.0/'
@@ -539,6 +547,10 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   preferredFile?: string
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
+  /** The play this request is part of, from a client that goes on file by
+   * file: it may be answered before every addon (#3239), and its files keep
+   * their numbers. Any other client waits for all, as it always did. */
+  play?: string
 }
 export function compatibleTorrent(
   source: Stream & { next: number },
@@ -569,20 +581,86 @@ export function compatibleTorrent(
   )
 }
 
-const numbered = <S extends Stream>(streams: S[]) =>
-  streams.map((s, i) => ({ ...s, next: i + 1 }))
+/** Whether the request begins a play, whose files have no numbers yet. */
+const begins = (media: Media, options: SourceOptions) =>
+  media.from === 0 &&
+  !options.manual &&
+  !options.refresh &&
+  !options.failedFiles?.size
+
+/** The numbered list, `more` of it to come while addons still answer. With
+ * `whole`, or for a client that does not go on file by file, every addon is
+ * waited for. */
+async function numberedList(
+  media: Media,
+  options: Omit<Ranking, 'cached'> & SourceOptions,
+  from: readonly Addon[],
+  signal: AbortSignal,
+  whole: boolean,
+) {
+  const numbers = sourceNumbers(options.play, !whole && begins(media, options))
+  const { blocked, preferredFile, expectedFile, manual } = options
+  const limit = Number(options.resolution ?? media.quality ?? Infinity)
+  function enough(streams: Stream[]) {
+    const files = numbers
+      .number(rank(numbers.files(streams), options))
+      .filter((c) => !blocked?.has(playbackFile(c)))
+    // Her last file is worth the wait: the play goes back to it (#2705).
+    if (
+      !manual &&
+      preferredFile &&
+      !files.some((c) => playbackFile(c) === preferredFile)
+    )
+      return false
+    return files.some(
+      (c) =>
+        compatibleTorrent(c, media, options) &&
+        (expectedFile !== undefined ||
+          (manual ? numbers.sent(c.hash) : goodEnough(c, options, limit))),
+    )
+  }
+  const early = options.play !== undefined && !options.refresh && !whole
+  const found = await discoverUntil(
+    media,
+    signal,
+    from,
+    options.refresh,
+    early ? enough : undefined,
+  )
+  return {
+    streams: numbers.files(found.streams),
+    waiting: found.waiting,
+    choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
+    /** Keeps the numbers of the files sent, while something may still move
+     * them. */
+    keep: numbers.keep,
+  }
+}
+
+/** The files an unfinished list may still bring: the client goes on asking
+ * for as long as some remain. */
+const toCome = (waiting: number) => waiting * MOST_STREAMS
+
 /** The torrents of a Casa without Real-Debrid, best first, for a device that
- * plays torrents or to hand off to one. */
+ * plays torrents or to hand off to one. `whole` waits for every addon. */
 export async function torrentSources(
   media: Media,
   options: SourceOptions,
   from: readonly Addon[] = listed,
+  whole = false,
 ) {
   try {
-    const streams = await withLiveSeeds(
-      await discover(media, AbortSignal.timeout(15000), from, options.refresh),
-    )
-    return { choices: numbered(rank(streams, { ...options, debrid: false })) }
+    const ranking = { ...options, debrid: false }
+    const signal = AbortSignal.timeout(15000)
+    const list = await numberedList(media, ranking, from, signal, whole)
+    const streams = await withLiveSeeds(list.streams)
+    const choices = list.choices(rank(streams, ranking))
+    list.keep(choices, list.waiting > 0)
+    return {
+      choices,
+      more: list.waiting > 0 || undefined,
+      toCome: toCome(list.waiting) || undefined,
+    }
   } catch (error) {
     return { error: reason(error) }
   }
@@ -832,48 +910,82 @@ async function rankedCandidates(
   key: string,
   options: SourceOptions,
   from: readonly Addon[],
+  whole = false,
 ) {
   const deadline = AbortSignal.timeout(15000)
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
     : deadline
-  const [found, cached] = await Promise.all([
+  const [list, cached] = await Promise.all([
     // The public listing can have other waiters. Only cancel this play’s private work.
-    discover(media, deadline, from, options.refresh),
+    numberedList(media, { ...options, debrid: true }, from, deadline, whole),
     timed('debrid-list', () => held(key, signal)),
   ])
+  const ranking = { ...options, debrid: true, cached: new Set(cached.keys()) }
+  function arrange(streams: Stream[]) {
+    const files = list.choices(rank(streams, ranking))
+    const allowed = files.filter((c) => !options.blocked?.has(playbackFile(c)))
+    const compatible = allowed.filter((s) =>
+      compatibleTorrent(s, media, options),
+    )
+    preferLastFile(compatible, options)
+    const { waiting } = list
+    return { files, allowed, compatible, signal, cached, waiting }
+  }
   // Seeds only matter for what the device plays as a torrent, and never for
   // what Real-Debrid already holds (#2814).
-  const streams = await withLiveSeeds(
-    found,
+  const counting = withLiveSeeds(
+    list.streams,
     (s) => !cached.has(s.hash) && options.independent?.(s) === true,
   )
-  const choices = numbered(
-    rank(streams, { ...options, debrid: true, cached: new Set(cached.keys()) }),
-  )
-  const allowed = options.blocked?.size
-    ? choices.filter((c) => !options.blocked?.has(playbackFile(c)))
-    : choices
-  const compatible = allowed.filter((s) => compatibleTorrent(s, media, options))
-  preferLastFile(compatible, options)
-  return { allowed, compatible, signal, cached }
+  if (options.play !== undefined && !options.refresh && !whole) {
+    const now = arrange(list.streams)
+    if (leadsAnyway(now.compatible, cached, options)) {
+      list.keep(now.files, true)
+      return now
+    }
+  }
+  const counted = arrange(await counting)
+  list.keep(counted.files, list.waiting > 0)
+  return counted
 }
 
-/** The files a play that opens one at a time would try, in its order. */
+/** Whether the first file is the one to open whatever the counts say (#3239):
+ * the only one, her last, or one Real-Debrid holds, which ranks ahead of a
+ * torrent with as many seeds as it may have. */
+function leadsAnyway(
+  [first, second]: Candidate[],
+  cached: Map<string, string>,
+  { preferredFile }: SourceOptions,
+) {
+  if (!first) return false
+  return (
+    !second ||
+    playbackFile(first) === preferredFile ||
+    (first.route !== 'torrent' && cached.has(first.hash))
+  )
+}
+
+/** The files a play that opens one at a time would try, in its order, from
+ * every addon: it is no play itself, and takes no part in one's numbers. */
 export const playCandidates = async (
   media: Media,
   key: string,
   options: SourceOptions,
   from: readonly Addon[] = listed,
-) => (await rankedCandidates(media, key, options, from)).compatible
+) => {
+  const whole = { ...options, play: undefined }
+  return (await rankedCandidates(media, key, whole, from)).compatible
+}
 
 export async function refreshAddon(
   media: Media,
   key: string,
   options: SourceOptions,
+  from: readonly Addon[] = listed,
 ) {
   try {
-    const { allowed } = await rankedCandidates(media, key, options, listed)
+    const { allowed } = await rankedCandidates(media, key, options, from, true)
     return { choices: allowed }
   } catch (error) {
     return { error: reason(error) }
@@ -942,17 +1054,26 @@ const firstBatch = (
     ? compatible
     : compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH)
 
+const advancing = <A extends { remaining: number }>(
+  advance: A,
+  waiting: number,
+) => ({ ...advance, remaining: advance.remaining + toCome(waiting) })
+
 /** What the answer says of the files besides the one it opens. */
 function whatIsLeft(
   rejected: Set<string>,
   options: SourceOptions,
   compatible: Candidate[],
   allowed: Candidate[],
+  waiting: number,
 ) {
   return {
-    remaining: options.step
-      ? remainingFiles(compatible) - rejected.size
-      : undefined,
+    remaining:
+      options.step || waiting > 0
+        ? remainingFiles(options.step ? compatible : allowed) -
+          rejected.size +
+          toCome(waiting)
+        : undefined,
     choices: rejected.size
       ? allowed.filter((c) => !rejected.has(playbackFile(c)))
       : allowed,
@@ -968,12 +1089,8 @@ export async function resolveAddon(
   from: readonly Addon[] = listed,
 ) {
   try {
-    const { allowed, compatible, signal, cached } = await rankedCandidates(
-      media,
-      key,
-      options,
-      from,
-    )
+    const { allowed, compatible, signal, cached, waiting } =
+      await rankedCandidates(media, key, options, from)
     if (!compatible.length) return fail('no_source')
     const denied = await authorize()
     if (denied) return denied
@@ -983,17 +1100,27 @@ export async function resolveAddon(
       cached,
     })
     if ('advance' in opened)
-      return { advance: opened.advance, choices: allowed }
+      return { advance: advancing(opened.advance, waiting), choices: allowed }
     const { remaining, choices, rejectedFiles } = whatIsLeft(
       opened.rejected,
       options,
       compatible,
       allowed,
+      waiting,
     )
+    const more = waiting > 0 || undefined
     if ('independent' in opened && opened.independent) {
       const { independent, skipped } = opened
       const next = independent.next
-      return { independent, next, skipped, remaining, choices, rejectedFiles }
+      return {
+        independent,
+        next,
+        skipped,
+        remaining,
+        choices,
+        rejectedFiles,
+        more,
+      }
     }
     const { selected, url, skipped } = opened
     const tracksId = definiteFile(selected, opened.position)
@@ -1021,6 +1148,8 @@ export async function resolveAddon(
       remaining,
       choices,
       rejectedFiles,
+      /** Addons still answer: the list grows (#3239). */
+      more,
     }
   } catch (error) {
     return { error: reason(error), ...resolutionDiagnostic(error) }

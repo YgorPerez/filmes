@@ -15,6 +15,7 @@ import {
   TITLE_PAGE,
   type TitlePage,
 } from '@filmes/finder/title-page'
+import { useEarlySources } from '@filmes/finder/web-player'
 import { useRouter } from '@tanstack/react-router'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import type {
@@ -286,6 +287,19 @@ function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
   )
 }
 
+/** Looks for the sources of the episode the main button plays (#3241), until
+ * one plays. */
+function useMainEpisode(
+  playback: ComponentProps<typeof CasaEpisodes>['playback'],
+  main: CasaEpisode | undefined,
+  playing: boolean,
+) {
+  useEarlySources(
+    main && { ...playback, episode: played(main), position: 0 },
+    playing,
+  )
+}
+
 /** A series' seasons, each episode with its play button. */
 function CasaEpisodes({
   ask,
@@ -307,13 +321,19 @@ function CasaEpisodes({
   ask: SharedHouseholdAsk
 }) {
   const item = playback.details
+  const episodes = seasons.flatMap((s) => s.episodes)
   const show = useShowControls(
-    seasons.flatMap((s) => s.episodes),
+    episodes,
     (episode) => ({ ...playback, episode: played(episode), position: 0 }),
     viewerProgress && {
       ...viewerProgress,
       interrupted: item.position ? item.episode?.episode : undefined,
     },
+  )
+  useMainEpisode(
+    playback,
+    episodes.find((e) => e.episode === show.main),
+    Boolean(show.selection[0] ?? resume),
   )
   return (
     <>

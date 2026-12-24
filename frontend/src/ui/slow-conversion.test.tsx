@@ -28,6 +28,8 @@ let holds: Map<string, Promise<void>>
 let gone: Set<string>
 /** Files whose converted version the server says there is none of. */
 let unconverted: Set<string>
+/** The file of an addon still searching, and when it answers (#3239). */
+let late: { file: ReturnType<typeof file>; arrives: Promise<void> } | undefined
 
 const answer = (given: ReturnType<typeof file>) =>
   Response.json({
@@ -35,13 +37,20 @@ const answer = (given: ReturnType<typeof file>) =>
     url: `https://link.example/${given.next}`,
     linkId: 'link' + given.next,
     download: 'D' + given.next,
-    sources: files.map((f) => f.next),
-    sourceDetails: files,
+    ...listing(files),
+    more: late && true,
   })
+const listing = (all: typeof files) => ({
+  sources: all.map((f) => f.next),
+  sourceDetails: all,
+})
 
 /** The file a request names, the one she chose, or the best one left. */
 function wantedFile({ expectedFile, manual, from, failedFiles }: Body) {
-  if (expectedFile) return files.find((f) => f.fileId === expectedFile)
+  if (expectedFile)
+    return [...files, ...(late ? [late.file] : [])].find(
+      (f) => f.fileId === expectedFile,
+    )
   if (manual) return files[from as number]
   return files.find((f) => !(failedFiles as string[]).includes(f.fileId))
 }
@@ -65,6 +74,10 @@ const server: Record<
     return new Promise<Response>(() => {})
   },
   async resolver(body) {
+    if (body.list) {
+      await late!.arrives
+      return Response.json(listing([...files, late!.file]))
+    }
     resolved.push(body)
     const chosen = wantedFile(body)
     if (chosen) await holds.get(chosen.fileId)
@@ -87,6 +100,7 @@ beforeEach(() => {
   holds = new Map()
   gone = new Set()
   unconverted = new Set()
+  late = undefined
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     const body = JSON.parse((init?.body as string) ?? '{}') as Body
     const path = /\w+$/u.exec(url.split('?')[0]!)![0]
@@ -199,6 +213,48 @@ it('the one beside plays once it is ready first, and the slow one goes without a
   await pass()
   expect(told.filter((t) => 'stages' in t)).toHaveLength(1)
   expect(reported).toEqual([])
+})
+
+it('the files of the addons still searching join the list of the one that took over', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  late = { file: file(4, 'd'), arrives: promise }
+  const { player, files, waits, besideReady } = await open()
+  await waits()
+  await pass(2000)
+  await besideReady()
+  expect(player().source?.sources).toEqual([1, 2, 3])
+  resolve()
+  await pass()
+  expect(files()).toEqual([B, undefined])
+  expect(player().source).toMatchObject({ next: 2, sources: [1, 2, 3, 4] })
+})
+
+/** The first source on the screen, and a file that plays by itself come late
+ * to its list. */
+async function openWithLate() {
+  const alone = { ...file(4, 'd'), selfSufficient: true }
+  late = { file: alone, arrives: Promise.resolve() }
+  const opened = await open()
+  // It joins the list, and what plays stays.
+  expect(opened.player().source).toMatchObject({
+    fileId: A,
+    sources: [1, 2, 3, 4],
+  })
+  return { ...opened, alone: alone.fileId }
+}
+
+it('a late file that plays by itself is the one prepared beside a slow conversion', async () => {
+  const { files, waits, alone } = await openWithLate()
+  await waits()
+  await pass(2000)
+  expect(files()).toEqual([A, alone])
+})
+
+it('a late file that plays by itself is the first to follow a source that fails', async () => {
+  const { player, files, alone } = await openWithLate()
+  await act(async () => void player().play(1, true))
+  await pass()
+  expect(files()).toEqual([alone, undefined])
 })
 
 it('a conversion that answers within 2 s asks for nothing else', async () => {

@@ -44,6 +44,8 @@ export function useShowControls<
   return {
     seasons,
     selection,
+    /** The episode the main button plays. */
+    main: play?.item.episode,
     controls: available.length > 0 && (
       <div className={cx('flex flex-wrap items-center gap-2', HEAD_COLUMN)}>
         {play && (

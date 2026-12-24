@@ -2,7 +2,13 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import type { Addon, Stream } from './addons/stremio'
 import { stremioAddon } from './addons/stremio'
 import { PUBLIC_TRACKERS, resetLiveSeeds } from './live-seeds'
-import { resolveAddon, torrentSources } from './real-debrid'
+import {
+  refreshAddon,
+  resolveAddon,
+  torrentSources,
+  type SourceOptions,
+} from './real-debrid'
+import { forgetNumbers } from './source-numbers'
 import { forgetAddonAnswers } from './sources'
 import type { Transport } from './tracker-scrape'
 
@@ -286,4 +292,79 @@ test('With Real-Debrid, only what the device plays as a torrent is asked about, 
   await vi.advanceTimersByTimeAsync(200)
   await app
   expect(asked.scrapes.map((s) => s.hashes)).toEqual([[b, c]])
+})
+
+/** A play in the app on a Casa whose Real-Debrid holds `a`. */
+function appPlay(...streams: Stream[]) {
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input).pathname
+    if (path.endsWith('/torrents'))
+      return Response.json([{ hash: a, status: 'downloaded', id: 'RD1' }])
+    if (path.endsWith('/addMagnet')) return Response.json({ id: 'RD1' })
+    if (path.includes('/info/'))
+      return Response.json({
+        status: 'downloaded',
+        files: [{ id: 1, path: '/film.mp4', selected: 1 }],
+        links: ['https://real-debrid.com/d/FILM'],
+      })
+    return Response.json({ download: 'https://cdn.example/film.mp4' })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    forgetNumbers()
+  })
+  const options = {
+    language: 'en',
+    step: true,
+    play: 'play',
+    failedFiles: new Set<string>(),
+    independent: () => true,
+  }
+  const from = listing(...streams)
+  const played = async () => {
+    const asking: SourceOptions = options
+    const found = await resolveAddon(film, 'k', asking, async () => null, from)
+    if (found instanceof Response) throw new Error('refused')
+    return found
+  }
+  return { played, rest: () => refreshAddon(film, 'k', options, from) }
+}
+const numbers = (found: { choices?: { hash: string; next: number }[] }) =>
+  found.choices?.map(({ hash, next }) => [hash[0], next]).toSorted()
+
+test('A file Real-Debrid holds that ranks first plays without waiting for the counts, which still come and move no number (#3239)', async () => {
+  // Nobody answers: a wait would last the whole second, and no clock moves.
+  const asked = trackers({ [OPENTRACKR]: { [c]: 50 } })
+  const { played, rest } = appPlay(stream(a, 1), stream(b, 9), stream(c, 1))
+  const found = await played()
+  expect(found).toMatchObject({ url: 'https://cdn.example/film.mp4', next: 1 })
+  expect(numbers(found)).toEqual([
+    ['a', 1],
+    ['b', 2],
+    ['c', 3],
+  ])
+  await asked.opened
+  const list = rest()
+  await vi.advanceTimersByTimeAsync(1000)
+  const whole = await list
+  expect(whole.choices?.map(({ hash }) => hash)).toEqual([a, c, b])
+  expect(numbers(whole)).toEqual(numbers(found))
+})
+
+test('While a torrent ranks first, the counts choose which one, and the play waits for them', async () => {
+  const asked = trackers({ [OPENTRACKR]: { [b]: 1, [c]: 50 } })
+  const better = { resolution: 2160 }
+  const { played } = appPlay(
+    // Held, but too low to lead a better torrent (#3240).
+    stream(a, 1, { resolution: 720 }),
+    stream(b, 9, better),
+    stream(c, 1, better),
+  )
+  let done = false
+  const found = played().finally(() => (done = true))
+  await asked.opened
+  await vi.advanceTimersByTimeAsync(199)
+  expect(done).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await found).toMatchObject({ independent: { hash: c } })
 })
