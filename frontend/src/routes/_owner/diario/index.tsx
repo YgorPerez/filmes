@@ -4,7 +4,7 @@ import { filmParam } from '#/content/catalog-search'
 import { isHistoryNotice } from '#/content/person-action'
 import { FILM_RATING_ID } from '#/content/paths'
 import { DiaryScreen } from '#/ui/diary'
-import { diaryOf } from '#/ui/diary-grid'
+import { diaryOf } from '#/ui/diary-view'
 import { useKeptListPages, myHistoryQuery } from '#/ui/social-queries'
 import { pendingShape } from '#/ui/page-pending'
 

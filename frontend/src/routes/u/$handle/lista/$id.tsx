@@ -8,8 +8,8 @@ import { readReactions } from '#/content/household-collection'
 import { CommentModeration, Reactions } from '#/ui/profile'
 import { FilmListScreen, FilmListSkeleton } from '#/ui/film-list'
 import { ModerationNotice } from '#/ui/profile'
-import { kindFields } from '@filmes/finder/kind-choices'
-import { kindSearch } from '#/ui/kind-row'
+import { kindFields, type KindFields } from '@filmes/finder/kind-choices'
+import { kindSearch } from '#/content/kinds-address'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { readListPreview } from '#/content/social-preview'
 import { noindexPreviewHead } from '#/ui/route-head'
@@ -72,18 +72,18 @@ function PublicListRoute() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const back = publicListPath(page.list.owner, page.list.id)
+  const goTo = (next: KindFields) =>
+    void navigate({
+      search: kindSearch(next),
+      replace: true,
+      resetScroll: false,
+    })
   return (
     <PublicShell owner={owner} handle={page.list.owner}>
       <FilmListScreen
         {...page}
         kinds={kindFields(search)}
-        go={(next) =>
-          void navigate({
-            search: kindSearch(next),
-            replace: true,
-            resetScroll: false,
-          })
-        }
+        go={goTo}
         reactions={
           reactions && (
             <Reactions

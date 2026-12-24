@@ -3,9 +3,10 @@ import { anyKind } from '@filmes/finder/kind-choices'
 import { seenText } from '@filmes/finder/seen-words'
 import { followerViewPath } from '#/content/paths'
 import { profilePath } from '#/content/person-action'
-import { DiaryKinds, diaryOf, ProfileDiaryMonths } from './diary-grid'
+import { DiaryKinds, ProfileDiaryMonths } from './diary-grid'
+import { diaryOf } from './diary-view'
 import { wholeDiaryPath } from './profile-top'
-import type { KindCut } from './kind-row'
+import type { KindCut } from '#/content/kinds-address'
 import { Screen } from './ds/page-head'
 import {
   profileHistoryQuery,
