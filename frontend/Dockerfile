@@ -64,6 +64,9 @@ EXPOSE 3000
 # (`packages/engine/src/runtime/RestartStore.ts`, #1800).
 ARG FILMES_ENGINE_CODE
 ENV FILMES_ENGINE_CODE=${FILMES_ENGINE_CODE}
+# The same for the seed rankings alone (`scripts/ranking-code.ts`, #3429).
+ARG FILMES_RANKING_CODE
+ENV FILMES_RANKING_CODE=${FILMES_RANKING_CODE}
 
 # Each request goes to stdout as `GET /path 200 12ms`, without the query
 # (`src/platform/request-log.ts`), and that is what `docker logs` shows.

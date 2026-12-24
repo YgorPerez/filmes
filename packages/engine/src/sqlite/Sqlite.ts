@@ -149,7 +149,7 @@ const real = (name: string, value: SQLOutputValue | undefined): number => {
 const domainError = (name: string): Error =>
   new RangeError(`${name}: math domain error`)
 
-const SQL_FUNCTIONS: ReadonlyArray<SqlFunction> = [
+export const SQL_FUNCTIONS: ReadonlyArray<SqlFunction> = [
   {
     name: 'ln',
     fn: (value) => {
@@ -744,6 +744,65 @@ export interface CacheScope {
   readonly all?: boolean
 }
 
+const PERSON_HEADS = new Set(['people', 'imports'])
+const SOCIAL_HEADS = new Set([
+  'diary',
+  'lists',
+  'favorites',
+  'follows',
+  'invites',
+  'reactions',
+  'comments',
+  'social',
+])
+
+/** What a write to the document at `raw` changes, for the cache scopes. */
+type Touched =
+  /** Her data, all of it social too: in her own document, or outside it. */
+  | {
+      readonly kind: 'person'
+      readonly slug: string
+      readonly inDocument: boolean
+    }
+  | { readonly kind: 'session'; readonly id: string }
+  /** Social data of nobody in particular. */
+  | { readonly kind: 'social' }
+  | { readonly kind: 'catalog' }
+  /** Anything else, which every scope reads. */
+  | { readonly kind: 'other' }
+
+const touchedBy = (raw: string): Touched => {
+  const [head = '', second = ''] = raw.replace(/^\/+/u, '').split('/')
+  const slug = second.replace(/\.(?:md|json|jsonl)$/u, '')
+  if (PERSON_HEADS.has(head) && slug)
+    return { kind: 'person', slug, inDocument: head === 'people' }
+  if (head === 'sessions' && slug) return { kind: 'session', id: slug }
+  if (SOCIAL_HEADS.has(head))
+    return slug
+      ? { kind: 'person', slug, inDocument: false }
+      : { kind: 'social' }
+  return { kind: head === CATALOG_FOLDER ? 'catalog' : 'other' }
+}
+
+/** Whether a write to the document at `path` changes what `scope` reads:
+ * the rule of `versionFor`, for a write of another process (#3429). */
+export const touchesScope = (scope: CacheScope, path: string): boolean => {
+  const touched = touchedBy(path)
+  if (scope.all || touched.kind === 'catalog' || touched.kind === 'other')
+    return true
+  if (scope.social) return true
+  if (touched.kind === 'session')
+    return (
+      scope.sessions === true || scope.sessions?.includes(touched.id) === true
+    )
+  if (touched.kind === 'social') return false
+  return (
+    scope.people?.includes(touched.slug) === true ||
+    (!touched.inDocument &&
+      scope.outsideDocument?.includes(touched.slug) === true)
+  )
+}
+
 /** The part of a cache scope for `keys`: each one's version, in a stable
  * order; empty without keys. */
 const scopedVersions = (
@@ -849,43 +908,24 @@ export class Sqlite extends Context.Service<
         map.set(key, (map.get(key) ?? 0) + 1)
       }
 
-      const PERSON_HEADS = new Set(['people', 'imports'])
-      const SOCIAL_HEADS = new Set([
-        'diary',
-        'lists',
-        'favorites',
-        'follows',
-        'invites',
-        'reactions',
-        'comments',
-        'social',
-      ])
-
-      /** Her data changed: in her own document, or outside it. */
-      const bumpPerson = (slug: string, inDocument: boolean) => {
-        bumpMap(personVersions, slug)
-        if (!inDocument) bumpMap(otherVersions, slug)
-      }
-
       const bumpPath = (raw: string) => {
-        const [head = '', second = ''] = raw.replace(/^\/+/u, '').split('/')
-        const slug = second.replace(/\.(?:md|json|jsonl)$/u, '')
-        if (PERSON_HEADS.has(head) && slug) {
-          bumpPerson(slug, head === 'people')
+        const touched = touchedBy(raw)
+        if (touched.kind === 'person') {
+          bumpMap(personVersions, touched.slug)
+          if (!touched.inDocument) bumpMap(otherVersions, touched.slug)
           socialVersion += 1
-        } else if (head === 'sessions' && slug) {
-          bumpMap(sessionVersions, slug)
+        } else if (touched.kind === 'session') {
+          bumpMap(sessionVersions, touched.id)
           sessionsVersion += 1
           socialVersion += 1
-        } else if (SOCIAL_HEADS.has(head)) {
+        } else if (touched.kind === 'social') {
           socialVersion += 1
-          if (slug) bumpPerson(slug, false)
-        } else if (head === CATALOG_FOLDER) {
-          catalogVersion += 1
-          globalVersion += 1
-          forgetCatalog()
         } else {
           globalVersion += 1
+          if (touched.kind === 'catalog') {
+            catalogVersion += 1
+            forgetCatalog()
+          }
         }
       }
 

@@ -168,6 +168,35 @@ test('a show’s id under /filme goes to its /serie page', async ({
   ).toHaveCount(0)
 })
 
+test('the next episode has the title its card has', async ({ page }, info) => {
+  const slug = 'a-seguir-' + info.project.name
+  const email = slug + '@example.org'
+  await addOwner('A Seguir ' + info.project.name, email)
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({ person: slug, show: 'tt9050701', upTo: 'tt9050712' }),
+    ),
+  )
+  await loginAs(page, email)
+  await page.route('**/winter.jpg', (route) => route.abort())
+  await page.goto('/serie/tt9050701')
+  // The Catálogo calls it "Inverno".
+  const next = page.getByText('A seguir: T2E1 · O inverno chega')
+  await expect(
+    page.getByRole('heading', { name: 'T2E1 · O inverno chega' }),
+  ).toBeVisible()
+  await snap(page, info, 'serie-a-seguir')
+  await expect(next).toBeVisible()
+
+  // Another season has titles of its own, and leaves this one.
+  const choose = page.getByRole('button', { name: /Escolher temporada/ })
+  await reactHydrated(choose)
+  await choose.click()
+  await page.getByRole('button', { name: 'Temporada 1', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
+  await expect(next).toBeVisible()
+})
+
 test('confirming across seasons and undoing preserves earlier history', async ({
   page,
 }, info) => {

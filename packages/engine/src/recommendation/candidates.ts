@@ -7,6 +7,7 @@ import {
   pySum,
 } from '../compat/text.ts'
 import {
+  type SeedRankingWeights,
   type Weights,
   engineError,
   type EngineError,
@@ -944,8 +945,7 @@ interface Pool {
   /** The Candidatos after the Vetos, before the filters: a picked tile
    * leads the grid even when a filter leaves it out. */
   readonly vetted: ReadonlyMap<string, Candidate>
-  /** Every Candidato, before the Vetos. */
-  readonly eligible: ReadonlyArray<string>
+  readonly kind: TitleKind
   readonly seen: ReadonlySet<string>
   readonly reader: FactReader
 }
@@ -1021,7 +1021,7 @@ const openPool = (
       attendees,
       candidates: yield* filtered(db, vetted, seen, filters),
       vetted,
-      eligible: [...eligible.keys()],
+      kind,
       seen,
       reader,
     }
@@ -1156,13 +1156,34 @@ const mostSimilar = (
     return films
   })
 
+/** `similarRanking`, measured. Everything it depends on beside the database
+ * comes in here or is code it calls: the deploy names that code
+ * (`ranking-code.ts`), and the rankings stay while it does not change. */
+export const measureSeedRanking = (
+  db: Connection,
+  weights: SeedRankingWeights,
+  kind: TitleKind,
+  reference: string,
+): Effect.Effect<ReadonlyArray<string>, SqliteError> =>
+  Effect.gen(function* () {
+    const { similar, model_tags } = weights
+    const eligible = yield* chooseCandidates(db, weights, kind)
+    const pairs = yield* measure(db, reference, similar, model_tags, [
+      ...eligible.keys(),
+    ])
+    return [...pairs]
+      .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)
+      .sort((a, b) => compareTuple([-a[1], a[0]], [-b[1], b[0]]))
+      .map(([id]) => id)
+  })
+
 /** Every Candidato with something in common with `reference`, the most
  * similar first; on a tie, by id. A pair's Parecença does not depend on
  * the other films measured, so the ranking over every Candidato, read
  * once per database file (`Connection.memo`, #888), gives any subset's
  * order: the grid, its redraws and each `expandSeed` measure a seed once.
- * A ranking measured before a restart of the same code on the same file
- * is read back from the cache file instead (`RestartStore`, #1800). */
+ * A ranking the same code measured on the same file before a restart is
+ * read back from the cache file instead (`RestartStore`, #1800). */
 const similarRanking = (
   pool: Pool,
   reference: string,
@@ -1173,18 +1194,12 @@ const similarRanking = (
       const kept = yield* RestartStore
       const before = yield* kept.ranking(reference)
       if (before !== undefined) return before
-      const { similar, model_tags } = pool.weights
-      const pairs = yield* measure(
+      const ranking = yield* measureSeedRanking(
         pool.db,
+        pool.weights,
+        pool.kind,
         reference,
-        similar,
-        model_tags,
-        pool.eligible,
       )
-      const ranking = [...pairs]
-        .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)
-        .sort((a, b) => compareTuple([-a[1], a[0]], [-b[1], b[0]]))
-        .map(([id]) => id)
       yield* kept.keepRanking(reference, ranking)
       return ranking
     }),

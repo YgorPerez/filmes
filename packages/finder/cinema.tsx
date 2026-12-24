@@ -609,6 +609,8 @@ type ShelfProps = {
   marks?: CardMarks
   select: (item: Film, row?: string) => void
   resume: (item: Film, row?: string) => void
+  /** Remover de Continuar assistindo, from the sheet of its cards. */
+  remove?: (item: Film) => void
 }
 
 type TrackProps = ShelfProps & {
@@ -768,6 +770,7 @@ function ShelfTrack({
   marks,
   select,
   resume,
+  remove,
   bring,
 }: TrackProps & {
   /** Brings the whole shelf onto the page. */
@@ -835,6 +838,9 @@ function ShelfTrack({
             tv={tv}
             select={go(select)}
             resume={go(resume)}
+            remove={
+              remove && row.key === 'continuar' ? () => remove(item) : undefined
+            }
           >
             {(hold) => (
               <ShelfCard
@@ -877,6 +883,7 @@ export function Catalog({
   tv,
   select,
   resume,
+  remove,
   marks,
   explore,
   toTell,
@@ -908,6 +915,8 @@ export function Catalog({
   tv: boolean
   resume: (item: Film, row?: string) => void
   select: (item: Film, row?: string) => void
+  /** Remover de Continuar assistindo, from the sheet of its cards. */
+  remove?: (item: Film) => void
   marks?: CardMarks
   explore: () => void
   /** To the Sessões still to tell. */
@@ -962,7 +971,7 @@ export function Catalog({
       rows.findIndex(({ key }) => key === at?.row),
     ),
   )
-  const tracks = { place, page, tv, marks, select, resume }
+  const tracks = { place, page, tv, marks, select, resume, remove }
   return (
     <View
       className={cn(

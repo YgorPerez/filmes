@@ -61,6 +61,7 @@ import {
   Run,
   sharedRead,
 } from '../runtime/Run.ts'
+import { RestartStore } from '../runtime/RestartStore.ts'
 import {
   attendedSessions,
   listSessions,
@@ -88,6 +89,7 @@ import { confirmOpenTonight } from '../sessions/votes.ts'
 import {
   otherReleases,
   Sqlite,
+  type CacheScope,
   type Connection,
   type Row,
 } from '../sqlite/Sqlite.ts'
@@ -1114,7 +1116,9 @@ export const sharedProgress = Effect.fnUntraced(function* (
 
 /** Remover de Continuar assistindo (#1973): from a device, the shared
  * Casa or, with `{ household }`, her signed-in browser (#2030). Where she
- * stopped stays, but no read resumes it, until she plays the title again. */
+ * stopped is forgotten, so the title starts over everywhere (#3464); its
+ * entry stays, for the revision and so a series she marked does not come
+ * back by itself. */
 export const dismissPlayback = Effect.fnUntraced(function* (
   access: PlaybackAccess,
   person: string,
@@ -1127,13 +1131,12 @@ export const dismissPlayback = Effect.fnUntraced(function* (
       const viewer = members.find((m) => m.slug === person)!
       const saved = positionOf(viewer, film)
       if (saved && saved.household !== h.slug) return yield* invalid()
-      const point = saved ?? {
-        film,
-        household: h.slug,
+      const point = {
+        ...(saved ?? { film, household: h.slug, revision: 0 }),
         position: 0,
-        revision: 0,
+        dismissed: true,
       }
-      yield* savePerson(withPoint(viewer, { ...point, dismissed: true }))
+      yield* savePerson(withPoint(viewer, point))
       return { film }
     }),
   )
@@ -1201,6 +1204,25 @@ const digestWithoutPlayback = (viewer: Person) => {
   )
 }
 
+/** What names a home's rows across a restart (#3429): their input and the
+ * last change of users.sqlite that touches what they read. None when the
+ * derived database may lack a change: the rows would lack it too. */
+const homeKey = (
+  person: string,
+  maxRating: ClassIndRating | null,
+  input: unknown,
+  scope: CacheScope,
+) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    if (store.stateFor === undefined) return undefined
+    const state = yield* store.stateFor(scope)
+    if (state.touched === undefined) return undefined
+    if (!(yield* (yield* RestartStore).inSync(state))) return undefined
+    const read = JSON.stringify([input, scope, state.users, state.touched])
+    return { whose: JSON.stringify([person, maxRating]), read }
+  })
+
 /** Her Prateleiras and Séries within `limit`, for the site and the app
  * (#2795). One computation per Pessoa, limit and day while her taste is
  * the same (#2632): the loads that ask meanwhile wait for it, and a reload
@@ -1212,13 +1234,24 @@ const homeTitles = Effect.fnUntraced(function* (
   limit: ChildLimit | null | undefined,
 ) {
   const person = viewer.slug
+  const scope = {
+    catalog: true,
+    sessions: yield* attendedSessions(person),
+    outsideDocument: [person],
+  }
+  const maxRating = limit?.maxRating ?? null
+  const input = [person, digestWithoutPlayback(viewer), maxRating]
   return yield* sharedRead(
     'homeTitles',
-    [person, digestWithoutPlayback(viewer), limit?.maxRating ?? null],
+    input,
     Effect.gen(function* () {
       const shows = yield* timedPart(
         'finderShows',
-        suggestedShows(person, limit?.maxRating),
+        suggestedShows(
+          person,
+          limit?.maxRating,
+          yield* homeKey(person, maxRating, input, scope),
+        ),
       )
       const result = yield* timedPart(
         'finderFilms',
@@ -1227,11 +1260,7 @@ const homeTitles = Effect.fnUntraced(function* (
       return { shows, shelves: result.shelves }
     }),
     {
-      scope: {
-        catalog: true,
-        sessions: yield* attendedSessions(person),
-        outsideDocument: [person],
-      },
+      scope,
       perViewer: false,
       clone: false,
     },
@@ -1694,11 +1723,6 @@ function validReport(
   return validPosition(position, completed)
 }
 
-/** A title removed from Continuar assistindo starts over only in her signed-in browser, whose film page no longer
- * offers "Continuar de" (#2030); the TV, the APK and a shared Finder resume it (#1973). */
-const resumesFrom = (prior: Position, access: PlaybackAccess) =>
-  prior.dismissed && !groupAccess(access) ? 0 : prior.position
-
 // Revisions always follow attendee order, independent of the starting point.
 // A closing page can supersede its own unacknowledged pause by ID, never another device's write.
 export const tvPosition = Effect.fnUntraced(function* (
@@ -1731,7 +1755,7 @@ export const tvPosition = Effect.fnUntraced(function* (
     if (index < 0) return yield* invalid()
     const prior = saved[index]
     const same = prior?.household === h.slug && prior.episode === episode
-    const start = same ? resumesFrom(prior, access) : 0
+    const start = same ? prior.position : 0
     if (reading)
       return { result: { film, position: start, revisions }, due: undefined }
     const follows = saved.every(

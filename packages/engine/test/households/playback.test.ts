@@ -374,13 +374,11 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
     { id: film, position: 2_400_000, lengthMs: length },
   ])
   await f.ok(dismissPlayback(token, 'iara', film))
-  expect((await unfinished()).find((t) => t.id === film)).toMatchObject({
-    dismissed: true,
-  })
+  expect((await unfinished()).find((t) => t.id === film)).toBeUndefined()
   await f.ok(play(2_500_000, 1, length))
-  expect(
-    (await unfinished()).find((t) => t.id === film)?.dismissed,
-  ).toBeUndefined()
+  expect((await unfinished()).find((t) => t.id === film)).toMatchObject({
+    position: 2_500_000,
+  })
   await f.ok(
     markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
   )
@@ -425,14 +423,13 @@ test("the web home's Continuar assistindo is the TV's: the same titles, with the
   // The TV's carry the backdrop besides.
   expect(tv).toMatchObject(web)
   expect(web).toMatchObject([
-    { id: 'tt9000303', position: 3_000_000, dismissed: true },
     { id: 'tt9000302', position: 60_000, lengthMs: 6_000_000 },
     { id: film, position: 2_400_000, lengthMs: 6_000_000, year: 2017 },
     { id: VILA, kind: 'show', episode: { code: 'T1E2' } },
   ])
 })
 
-test("Remover on the web is the TV's: her signed-in removal drops the title from both rows and its poster bar, the TV still resumes it, and playing brings it back", async () => {
+test("Remover on the web is the TV's: her signed-in removal drops the title from both rows and its poster bar, it starts over everywhere, and playing brings it back", async () => {
   const { f, token, film } = await viewingFixture(useFixture())
   const play = (position: number, revision: number) =>
     tvPosition(
@@ -450,22 +447,40 @@ test("Remover on the web is the TV's: her signed-in removal drops the title from
   await f.ok(dismissPlayback(casa, 'bruno', film), {}, AS_BRUNO)
   const tv = (await f.ok(tvShelves(token, 'bruno'))).unfinished
   const row = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
-  expect(tv.find((t) => t.id === film)).toMatchObject({ dismissed: true })
-  expect(row.find((t) => t.id === film)).toMatchObject({ dismissed: true })
-  const saved = await f.ok(playbackPositions(film), {}, AS_BRUNO)
-  expect(saved).toMatchObject({
-    [film]: { dismissed: true, position: 2_400_000 },
-  })
+  expect(tv.find((t) => t.id === film)).toBeUndefined()
+  expect(row.find((t) => t.id === film)).toBeUndefined()
   // Removed, no poster shows how far she got.
-  expect(saved[film]?.fraction).toBeUndefined()
-  // The TV and the APK resume it as before (#1973); only her signed-in browser starts over.
+  expect(await f.ok(playbackPositions(film), {}, AS_BRUNO)).toEqual({})
+  // The TV and the APK start over too (#3464).
   const read = await f.ok(tvPosition(token, ['bruno'], film), {}, AS_BRUNO)
-  expect(read).toMatchObject({ position: 2_400_000, revisions: [1] })
+  expect(read).toMatchObject({ position: 0, revisions: [1] })
   const web = await f.ok(tvPosition(casa, ['bruno'], film), {}, AS_BRUNO)
   expect(web).toMatchObject({ position: 0, revisions: [1] })
   await f.ok(play(60_000, 1))
   const back = await f.ok(unfinishedFilms(), {}, AS_BRUNO)
-  expect(back.find((t) => t.id === film)?.dismissed).toBeUndefined()
+  expect(back.find((t) => t.id === film)).toMatchObject({ position: 60_000 })
+})
+
+test('a series removed from Continuar assistindo starts the same episode over, and one removed before #3464 forgets where she stopped', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const episode = { episode: 'tt9050711', season: 1, number: 1 }
+  const at = (position?: number) =>
+    tvPosition(token, ['iara'], VILA, position, [0], episode)
+  await f.ok(at(600_000))
+  await f.ok(dismissPlayback(token, 'iara', VILA))
+  expect(await f.ok(at())).toMatchObject({ position: 0, revisions: [1] })
+  const { unfinished } = await f.ok(tvShelves(token, 'iara'))
+  expect(unfinished.find((t) => t.id === VILA)).toMatchObject({
+    position: 0,
+    dismissed: true,
+    episode: { code: 'T1E1' },
+  })
+  // As a removal before #3464 left it in her file.
+  const file = 'people/iara.md'
+  const text = f.docs.read(file)
+  expect(text).toContain('position: 0')
+  f.docs.write(file, text.replace('position: 0', 'position: 600000'))
+  expect(await f.ok(at())).toMatchObject({ position: 0, revisions: [1] })
 })
 
 test('completion fences delayed pauses, and stale completion and history retries preserve replay', async () => {
