@@ -114,3 +114,17 @@ internal fun languageSection(wanted: String?, pick: (String) -> Unit): PanelSect
         PanelChoice(languageName(code), language(code) == chosen) { pick(code) }
     }, note = "Escolha o idioma e o Finder procura uma fonte com ele.")
 }
+
+/**
+ * Legenda before the title opens (#3466): the file's tracks are not known yet, so she chooses a language, the
+ * profile's first, or none. It holds for this viewing.
+ */
+internal fun captionSection(playback: TitlePlayback, pick: (String) -> Unit): PanelSection {
+    val hers = playback.plan?.let { listOf(it.subtitleLanguage) + it.subtitleFallbacks }.orEmpty()
+    val off = playback.subtitleChoice == NO_CAPTIONS
+    val chosen = (playback.askedCaption ?: hers.firstOrNull())?.takeUnless { off }?.let(::language)
+    return PanelSection("subtitles", "Legenda", listOf(PanelChoice("Desligada", off) { pick(NO_CAPTIONS) }) +
+        (hers + AUDIO_LANGUAGES).filter { it.isNotBlank() }.distinctBy(::language).map { code ->
+            PanelChoice(languageName(code), language(code) == chosen) { pick(code) }
+        }, note = "Vale assim que o vídeo começar.")
+}

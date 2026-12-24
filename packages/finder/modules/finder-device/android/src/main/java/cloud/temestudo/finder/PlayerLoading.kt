@@ -140,11 +140,43 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
 
     /** The remote stands on what takes its OK: the button an arrow chose, else the game, else the main button. */
     fun holdFocus() {
+        if (outside() != null) return
         val button = listOf(action, alternative).firstOrNull { it.visibility == VISIBLE && it.text == chosen }
         if (button != null && button.requestFocus()) return
         chosen = null
         if (game.visibility == VISIBLE && game.requestFocus()) return
         if (!alternative.hasFocus()) action.requestFocus()
+    }
+
+    /** The player's own buttons (#3466): the ⓘ, above the game, and Voz, Legenda and Opções, below its
+     * buttons. Each takes the remote's focus, or says it cannot. */
+    var above: () -> Boolean = { false }
+    var below: () -> Boolean = { false }
+
+    /** A panel over the screen holds the game still. */
+    fun hold(on: Boolean) = game.hold(on)
+
+    private fun holds(view: View?) = generateSequence(view?.parent) { it.parent }.any { it === this }
+
+    /** The button outside this screen an arrow led to; none when the focus is anywhere else. */
+    private fun outside() = if (chosen != OUTSIDE) null else rootView.findFocus()?.takeIf { it.isShown && !holds(it) }
+
+    private fun leave(to: () -> Boolean): Boolean {
+        if (!to()) return false
+        chosen = OUTSIDE
+        return true
+    }
+
+    /** From the player's own buttons, up and down come back; sideways stays among them. */
+    private fun moveOutside(from: View, code: Int): Boolean {
+        val at = IntArray(2)
+        from.getLocationInWindow(at)
+        val top = at[1] < height / 2
+        return when (code) {
+            KeyEvent.KEYCODE_DPAD_UP -> top || choose(alternative) || choose(action) || play()
+            KeyEvent.KEYCODE_DPAD_DOWN -> !top || play()
+            else -> holds(from.focusSearch(if (code == KeyEvent.KEYCODE_DPAD_LEFT) View.FOCUS_LEFT else View.FOCUS_RIGHT))
+        }
     }
 
     private var heldKey: Int? = null
@@ -174,14 +206,16 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         return false
     }
 
-    /** Any arrow leaves the game for the first button. From the buttons, down goes on and the others come back. */
+    /** Up leaves the game for the ⓘ, and any other arrow for the first button. From the buttons, down goes on and
+     * the others come back. */
     private fun move(code: Int): Boolean {
         val down = code == KeyEvent.KEYCODE_DPAD_DOWN
+        outside()?.let { return moveOutside(it, code) }
         return when {
-            chosen == null -> choose(action) || choose(alternative)
-            action.hasFocus() -> if (down) choose(alternative) else play()
+            chosen == null -> (code == KeyEvent.KEYCODE_DPAD_UP && leave(above)) || choose(action) || choose(alternative) || leave(below)
+            action.hasFocus() -> if (down) choose(alternative) || leave(below) else play()
             alternative.hasFocus() -> when {
-                down -> false
+                down -> leave(below)
                 code == KeyEvent.KEYCODE_DPAD_UP && choose(action) -> true
                 else -> play()
             }
@@ -336,6 +370,8 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
     }
 
     private companion object {
+        /** In [chosen]: no button of this screen says nothing. */
+        const val OUTSIDE = ""
         val loader = Executors.newSingleThreadExecutor()
         val USUAL_MS = listOf(1260L, 1000L, 2500L)
     }

@@ -1063,6 +1063,8 @@ export function useApp() {
     shell: ShelfScreen,
     id: string,
     from?: ShelfScreen['from'],
+    /** The episode a show's page opens on, as `T2E5`. */
+    lookupCode?: string,
   ) {
     void open(
       async () => {
@@ -1072,6 +1074,7 @@ export function useApp() {
           from,
           film: filledFilm(
             {
+              lookupCode,
               id: page.id,
               title: page.title ?? '',
               year: page.year,
@@ -1169,6 +1172,31 @@ export function useApp() {
     openPlace(place)
   })
   useEffect(() => listenLinks((place) => openLink(place)), [])
+  // Ver mais detalhes in the player (#3466): it closes, and the title's page
+  // is behind it, a show's on the episode that played.
+  const openPlayed = useEffectEvent((film: string, code?: string) => {
+    if (!shelfShell || !code)
+      return openLink({ page: 'title', id: film, show: !!code })
+    if (screen.kind === 'shelf' && screen.film?.id === film)
+      return setScreen({
+        ...screen,
+        film: { ...screen.film, lookupCode: code },
+      })
+    openTitle(shelfShell, film, undefined, code)
+  })
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlayerDetails',
+      (data: string) => {
+        const { film, code } = JSON.parse(data) as {
+          film: string
+          code?: string
+        }
+        openPlayed(film, code)
+      },
+    )
+    return () => listener.remove()
+  }, [])
   // A link that came before her shelves opens once they are here.
   const ready = !!shelfShell
   const openWaiting = useEffectEvent(() => {

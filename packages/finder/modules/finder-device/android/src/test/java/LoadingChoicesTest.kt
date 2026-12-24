@@ -1,0 +1,280 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.content.Intent
+import android.os.Looper
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import androidx.core.view.allViews
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.ui.PlayerView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** The player's buttons while the title is on its way, and the way to the title's page (#3466). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class], qualifiers = "w960dp-h540dp-land-mdpi")
+class LoadingChoicesTest {
+    @get:Rule val screens = Screens()
+
+    class Viewing : ViewingActivity() {
+        override val requests by lazy { offline(store) }
+        val lookedUp = mutableListOf<String>()
+        internal val found = mutableMapOf<String, FoundSubtitles>()
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+            lookedUp += language
+            return found[language] ?: FoundSubtitles(emptyList())
+        }
+        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        val asked = mutableListOf<JSONObject>()
+        lateinit var answer: (JSONObject?) -> Unit
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            asked += JSONObject(body.toString())
+            answer = done
+        }
+        companion object {
+            val key: javax.crypto.SecretKey = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        }
+    }
+
+    private fun open(tv: Boolean, more: String = ""): Viewing {
+        if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
+        val intent = Intent().putExtra("viewing", """{"film":"tt9050701","title":"Vila Serena","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"en","subtitleLanguage":"pt-BR",
+            "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white"}$more}""")
+        return screens.open(Viewing::class.java, intent).get()
+    }
+
+    private val episode = """,
+        "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}"""
+
+    private fun source(n: Int) = JSONObject().put("url", "https://fixture.test/$n").put("next", n).put("sources", JSONArray("[1,2]"))
+        .put("fileId", "$n".repeat(64)).put("audio", JSONArray("[\"en\"]"))
+
+    private val Viewing.screen get() = findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+    private val Viewing.player get() = screen.allViews.filterIsInstance<PlayerView>().single().player!!
+    private val Viewing.game get() = screen.allViews.filterIsInstance<CutGame>().single()
+    private val Viewing.panel get() = screen.allViews.filterIsInstance<PlayerPanel>().single()
+    private fun Viewing.bar(label: String) = screen.allViews.filterIsInstance<Button>().single { it.contentDescription == label }
+    private fun Viewing.row(label: String) =
+        panel.allViews.filterIsInstance<Button>().single { it.isShown && it.text.lines().first().removePrefix("✓  ") == label }
+    private fun Viewing.texts() = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+    private fun settle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun Viewing.reply(answer: JSONObject) {
+        this.answer(answer)
+        settle()
+    }
+    private fun ready() = PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+    private fun View.press() {
+        performClick()
+        settle()
+    }
+    private fun Viewing.key(code: Int) {
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) dispatchKeyEvent(KeyEvent(action, code))
+        settle()
+    }
+
+    private fun tracks(type: Int, mime: String, vararg languages: String) = Tracks.Group(
+        TrackGroup(type.toString(), *languages.map { Format.Builder().setSampleMimeType(mime).setLanguage(it).build() }.toTypedArray()),
+        false, IntArray(languages.size) { C.FORMAT_HANDLED }, BooleanArray(languages.size))
+
+    @Test fun theButtonsOfThePlayerAreThereWhileItLoadsInThePlacesTheyKeep() {
+        val viewing = open(false)
+        fun places() = listOf("Detalhes", "Voz", "Legenda", "Opções").map { label ->
+            val button = viewing.bar(label)
+            assertTrue(label, button.isShown)
+            IntArray(2).also(button::getLocationInWindow).toList()
+        }
+        val loading = places()
+        assertFalse(viewing.bar("Reproduzir").isShown)
+        assertFalse(viewing.screen.allViews.filterIsInstance<android.widget.SeekBar>().single().isShown)
+        assertTrue("Cancelar" in viewing.texts())
+        viewing.reply(source(1))
+        ready()
+        settle()
+        assertEquals(loading, places())
+        assertTrue(viewing.screen.allViews.filterIsInstance<android.widget.SeekBar>().single().isShown)
+    }
+
+    @Test fun aFailureTakesThemAway() {
+        val viewing = open(false)
+        viewing.reply(JSONObject().put("error", "provider_denied"))
+        settle(500)
+        assertFalse(viewing.bar("Voz").isShown)
+        assertFalse(viewing.bar("Detalhes").isShown)
+    }
+
+    @Test fun anotherQualitySearchesAgainWithWhatFailedLeftOut() {
+        val viewing = open(false)
+        viewing.reply(JSONObject("""{"advance":{"next":2,"fileId":"${"1".repeat(64)}","reason":"no_source","remaining":4}}"""))
+        val before = viewing.asked.size
+        viewing.bar("Opções").press()
+        assertTrue(viewing.panel.allViews.none { it.tag == "menu:Fonte" })
+        viewing.panel.allViews.single { it.tag == "menu:Qualidade" }.press()
+        viewing.row("Até 720p").press()
+        assertEquals(before + 1, viewing.asked.size)
+        val asked = viewing.asked.last()
+        assertEquals(720, asked.getInt("maxResolution"))
+        assertEquals("1".repeat(64), asked.getJSONArray("failedFiles").getString(0))
+        assertFalse(viewing.panel.isOpen)
+        assertTrue("Procurando fonte" in viewing.texts())
+    }
+
+    @Test fun aSubtitleLanguageRestartsNothingAndTheTitleBeginsWithIt() {
+        val viewing = open(true)
+        viewing.bar("Legenda").press()
+        assertTrue(viewing.row("Português").isSelected)
+        viewing.row("Espanhol").press()
+        assertTrue(viewing.panel.isOpen)
+        assertTrue(viewing.row("Espanhol").isSelected)
+        assertEquals(1, viewing.asked.size)
+        viewing.reply(source(1))
+        assertEquals(listOf("pt-BR", "es"), viewing.lookedUp)
+        val text = tracks(C.TRACK_TYPE_TEXT, "text/vtt", "pt-BR", "es")
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(tracks(C.TRACK_TYPE_AUDIO, "audio/mp4a-latm", "en"), text)))
+        ready()
+        assertEquals(listOf(1), viewing.player.trackSelectionParameters.overrides[text.mediaTrackGroup]?.trackIndices)
+        assertEquals(1, viewing.asked.size)
+        // The panel she opened stays, over the title.
+        assertTrue(viewing.panel.isOpen)
+    }
+
+    @Test fun desligadaBeforeTheFirstFrameStartsWithoutSubtitles() {
+        val viewing = open(true)
+        viewing.bar("Legenda").press()
+        viewing.row("Desligada").press()
+        viewing.reply(source(1))
+        PlayerEvents.listener.onTracksChanged(Tracks(listOf(tracks(C.TRACK_TYPE_TEXT, "text/vtt", "pt-BR"))))
+        ready()
+        assertTrue(C.TRACK_TYPE_TEXT in viewing.player.trackSelectionParameters.disabledTrackTypes)
+    }
+
+    @Test fun aLanguageChosenOnceTheFileIsOpeningBringsItsSubtitles() {
+        val viewing = open(true)
+        viewing.found["es"] = FoundSubtitles(ExternalSubtitle.list(JSONArray(
+            """[{"url":"/api/legendas/es.vtt","language":"es","match":"imdb"}]""")))
+        viewing.reply(source(1))
+        assertEquals(listOf("pt-BR"), viewing.lookedUp)
+        viewing.bar("Legenda").press()
+        viewing.row("Espanhol").press()
+        assertEquals(listOf("pt-BR", "es"), viewing.lookedUp)
+        val beside = viewing.player.currentMediaItem!!.localConfiguration!!.subtitleConfigurations
+        assertEquals(listOf("es"), beside.map { it.language })
+        assertEquals("https://fixture.test/1", viewing.player.currentMediaItem!!.localConfiguration!!.uri.toString())
+        assertEquals(1, viewing.asked.size)
+    }
+
+    @Test fun anOpenPanelHoldsTheGameAndKeepsItsSequence() {
+        val viewing = open(true)
+        viewing.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        settle(750)
+        viewing.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        val scored = viewing.game.text.toString()
+        assertTrue(scored, "Sequência 1" in scored)
+        // The next cut would be right half a turn from now; a panel open for any time in between does not count.
+        settle(CutRules.period(1) / 4)
+        viewing.bar("Voz").press()
+        settle(7_340)
+        viewing.game.press()
+        assertEquals(scored, viewing.game.text.toString())
+        viewing.key(KeyEvent.KEYCODE_BACK)
+        assertFalse(viewing.panel.isOpen)
+        assertFalse(viewing.isFinishing)
+        settle(CutRules.period(1) / 4)
+        viewing.game.press()
+        assertTrue(viewing.game.text.toString(), "Sequência 2" in viewing.game.text)
+    }
+
+    @Test fun onTheTvArrowsReachEveryButtonAndOkStaysTheGamesUntilThen() {
+        val viewing = open(true)
+        assertTrue(viewing.game.hasFocus())
+        viewing.key(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(viewing.bar("Detalhes").hasFocus())
+        // The steps go on under it, and it keeps the remote.
+        settle(1000)
+        assertTrue(viewing.bar("Detalhes").hasFocus())
+        viewing.key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(viewing.game.hasFocus())
+        viewing.key(KeyEvent.KEYCODE_DPAD_DOWN)
+        val loading = viewing.screen.allViews.filterIsInstance<PlayerLoading>().single()
+        assertTrue(loading.action.hasFocus())
+        repeat(2) { if (!viewing.bar("Voz").hasFocus()) viewing.key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertTrue(viewing.bar("Voz").hasFocus())
+        viewing.key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(viewing.bar("Legenda").hasFocus())
+        viewing.key(KeyEvent.KEYCODE_DPAD_LEFT)
+        viewing.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(viewing.panel.isOpen)
+        // The steps under the panel leave the focus in it.
+        settle(1000)
+        assertTrue(viewing.panel.hasFocus())
+        viewing.key(KeyEvent.KEYCODE_BACK)
+        assertTrue(viewing.bar("Voz").hasFocus())
+        // The title starts and the button she is on keeps the focus.
+        viewing.reply(source(1))
+        ready()
+        settle()
+        assertTrue(viewing.bar("Voz").hasFocus())
+    }
+
+    private fun details(run: (MutableList<JSONObject>) -> Unit) {
+        val opened = mutableListOf<JSONObject>()
+        PlaybackSettingsLink.details = { opened += JSONObject(it) }
+        try {
+            run(opened)
+        } finally {
+            PlaybackSettingsLink.details = null
+        }
+    }
+
+    @Test fun verMaisDetalhesClosesTheSearchAndOpensTheEpisodesPage() = details { opened ->
+        val viewing = open(false, episode)
+        viewing.bar("Detalhes").press()
+        assertFalse("Em reprodução" in viewing.texts())
+        viewing.row("Ver mais detalhes").press()
+        assertEquals("tt9050701", opened.single().getString("film"))
+        assertEquals("T2E1", opened.single().getString("code"))
+        assertTrue(viewing.isFinishing)
+    }
+
+    @Test fun duringTheFilmVerMaisDetalhesComesBeforeFonteAndKeepsThePlace() = details { opened ->
+        val viewing = open(true)
+        viewing.reply(source(1))
+        ready()
+        viewing.player.seekTo(61_000)
+        viewing.bar("Detalhes").press()
+        val shown = viewing.texts()
+        assertTrue(shown.toString(), shown.indexOf("Ver mais detalhes") in 0 until shown.indexOf("Fonte"))
+        val way = viewing.row("Ver mais detalhes")
+        assertTrue(way.hasFocus())
+        way.press()
+        assertFalse(opened.single().has("code"))
+        assertTrue(viewing.isFinishing)
+        assertEquals(61_000, JSONObject(shadowOf(viewing).resultIntent.getStringExtra("playback")!!).getInt("position"))
+    }
+
+    @Test fun withoutTheAppBehindItThereIsNoPageToOpen() {
+        val viewing = open(false)
+        viewing.bar("Detalhes").press()
+        assertFalse("Ver mais detalhes" in viewing.texts())
+    }
+}
