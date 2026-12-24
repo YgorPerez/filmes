@@ -273,6 +273,28 @@ const USERS_MIGRATIONS: readonly string[] = [
   ALTER TABLE accounts ADD COLUMN failure_notice_closed_on TEXT;
   ALTER TABLE accounts ADD COLUMN failure_reports_off_on TEXT;
   `,
+  // The Casa's password, shown back to a Dono member, and the Link da Casa
+  // (#3205): sealed like the debrid key, and good only while `revision` is
+  // the salt of the login in the Casa's document. The link is found by its
+  // token's hash; the sealed token is for the Donos to see it again.
+  `
+  CREATE TABLE household_passwords (
+    household TEXT PRIMARY KEY,
+    revision TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    ciphertext TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE household_links (
+    household TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    revision TEXT NOT NULL,
+    expires_on TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    ciphertext TEXT NOT NULL
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

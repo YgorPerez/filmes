@@ -81,6 +81,16 @@ A Dono member sets or replaces both fields on the Casa page. The Casa document s
 
 On the web, a same-origin form posts to `/api/casa/entrar`. The server keeps the Casa slug and credential revision returned by `signInHousehold` behind an opaque HttpOnly cookie. Only the current server process knows the sessions, up to 4,096 for at most one day. A restart requires signing in again. The browser navigates between `/perfis` and `/perfis?pessoa=…`. Each read checks the credential revision and current membership. Replacing the credentials invalidates old sessions even when the identifier stays the same. Signing out deletes that browser session.
 
+### The password shown again, and the Link da Casa (#3205)
+
+Sign-in still uses only the scrypt verifier in the Casa document. Beside it, `users.sqlite` keeps the password sealed with AES-256-GCM under `FILMES_DEBRID_CHAVE` (`household_passwords`), because the Owner wants the people who can change it to read it. The cost is accepted: whoever holds both that key and the database reads the password, as with the debrid key. The database, a backup or an export alone does not give it.
+
+- The sealed row carries the login's salt as its `revision`, new on every save. A row of another revision is not the current login's and is never shown. Before showing it, the server derives the password again and compares it with the verifier.
+- `readHouseholdPassword`, `shareHousehold` and `cancelHouseholdLink` require a Dono member in person (`inPerson`): a logged-in Owner, and not a run bound to a device approval (`tvAdministration`). Keep the MCP without a tool for them. The HTTP edge also refuses any `Authorization` header, another origin and a browser signed in with the Casa's password.
+- The page's data says only that the password can be shown. The password itself answers a POST, with `no-store`.
+
+The link is `/entrar-na-casa#<token>`. The token is 256 random bits, unrelated to the password. It goes after the `#` because the Nginx error log and Cloudflare see queries and paths, while a browser never sends a fragment. The page posts it in a body. `household_links` finds it by its SHA-256 and also keeps it sealed, so every Dono sees the one link that works instead of making others nobody can list. It holds the login's `revision` too, so a new password ends it in the same write, whatever happens to the row. Entering gives the same `HouseholdAccess` as `signInHousehold`, never a Conta. A browser signed in to a Conta is refused.
+
 The shared screens in `@filmes/finder/screens` take platform renderers for the fields, submit control and profile choices. Native sign-in can reuse the engine verification and these screens. An installation needs a separately revocable grant (#1846). Keep the credential revision on the server and keep both kinds of shared access separate from personal authentication and the legacy TV key endpoint.
 
 ## Personal web playback (#1849, map #1843)

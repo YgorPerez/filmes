@@ -4780,12 +4780,12 @@ function sharedRedirect(location: string, token?: string, secure = false) {
     'cache-control': 'private, no-store',
   })
   if (token !== undefined)
-    headers.set(
-      'set-cookie',
-      `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`,
-    )
+    headers.set('set-cookie', browserCookie(token, secure))
   return new Response(null, { status: 303, headers })
 }
+
+const browserCookie = (token: string, secure: boolean) =>
+  `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`
 
 export async function serveHouseholdLogin(request: Request, action: string) {
   const { owner, origin } = await identity(request)
@@ -4848,6 +4848,18 @@ async function signInBrowser(
   }
   if (previous) sessions.delete(previous)
   return sharedRedirect('/perfis', startSession(result.output, now), secure)
+}
+
+/** Opens the Casa in this browser by its link (#3205), in place of the one
+ * it had: the cookie that says so. */
+export function openHouseholdBrowser(
+  request: Request,
+  access: HouseholdAccess,
+  secure: boolean,
+) {
+  const previous = readCookie(request, cookie)
+  if (previous) sessions.delete(previous)
+  return browserCookie(startSession(access, Date.now()), secure)
 }
 
 function startSession(access: HouseholdAccess, now: number) {

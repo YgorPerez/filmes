@@ -211,7 +211,11 @@ export const CONFIGURED_HOUSEHOLD: typeof HOUSEHOLD = {
   },
   access: {
     opened: true,
-    status: { identifier: 'sala-azul', configuredOn: '20 nov 2026' },
+    status: {
+      identifier: 'sala-azul',
+      configuredOn: '20 nov 2026',
+      password: true,
+    },
   },
   debrid: { service: 'torbox', configuredOn: '2026-11-12', torrentio: false },
   deepl: { configuredOn: '2026-11-14' },

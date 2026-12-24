@@ -110,6 +110,9 @@ type Check = (
 const approval = Context.Reference<Check | null>('finder/approval', {
   defaultValue: () => null,
 })
+/** Whether the request comes from a device a Dono approved by code: it
+ * changes the Casa for her, and never sees its password. */
+export const approvedByCode = Effect.map(approval, (check) => check !== null)
 const membership = (person: string) => 'membership_' + person
 
 export const visible = Effect.fnUntraced(function* (
@@ -567,6 +570,17 @@ export const sessionHousehold = (
     deleted: h === null,
   }))
 
+/** What users.sqlite keeps of a Casa outside its document, gone with it. */
+const HOUSEHOLD_TABLES = [
+  'household_debrid',
+  'household_deepl',
+  'household_opensubtitles',
+  'household_access',
+  'household_passwords',
+  'household_links',
+  'household_playback',
+] as const
+
 /** Deletes the Casa's document. Its Sessions stay, with a `casa` slug
  * that no longer finds one. */
 export const deleteHousehold = (input: {
@@ -587,21 +601,10 @@ export const deleteHousehold = (input: {
   ).pipe(
     Effect.tap((deleted) =>
       writeAccounts((db) => {
-        db.prepare('DELETE FROM household_debrid WHERE household = ?').run(
-          deleted.household,
-        )
-        db.prepare('DELETE FROM household_deepl WHERE household = ?').run(
-          deleted.household,
-        )
-        db.prepare(
-          'DELETE FROM household_opensubtitles WHERE household = ?',
-        ).run(deleted.household)
-        db.prepare('DELETE FROM household_access WHERE household = ?').run(
-          deleted.household,
-        )
-        db.prepare('DELETE FROM household_playback WHERE household = ?').run(
-          deleted.household,
-        )
+        for (const table of HOUSEHOLD_TABLES)
+          db.prepare(`DELETE FROM ${table} WHERE household = ?`).run(
+            deleted.household,
+          )
       }),
     ),
   )

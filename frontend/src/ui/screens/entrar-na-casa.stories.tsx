@@ -1,0 +1,44 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, fn, userEvent, within } from 'storybook/test'
+import { HouseholdInviteScreen } from '../household-invite'
+import { onScreen } from './screen.fixture'
+
+// `/entrar-na-casa`, the page a Link da Casa opens (#3205).
+
+export default {
+  title: 'Screens/Entrar na Casa',
+  component: HouseholdInviteScreen,
+  ...onScreen('/entrar-na-casa', 'none'),
+  args: {
+    invite: { name: 'Casa do Bruno', signedIn: false },
+    enter: fn(),
+    retry: fn(),
+  },
+} satisfies Meta<typeof HouseholdInviteScreen>
+
+type Story = StoryObj<typeof HouseholdInviteScreen>
+
+export const Web: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Casa do Bruno',
+    )
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Entrar na Casa' }),
+    )
+    await expect(args.enter).toHaveBeenCalledOnce()
+  },
+}
+
+/** The browser keeps its Conta, so there is nothing to enter. */
+export const SignedIn: Story = {
+  args: { invite: { name: 'Casa do Bruno', signedIn: true } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole('button')).toBeNull()
+  },
+}
+
+export const Closed: Story = { args: { invite: null, refused: 'closed' } }
+
+export const Failed: Story = { args: { invite: null, refused: 'failed' } }
