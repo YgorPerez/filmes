@@ -1,8 +1,14 @@
-import { chromium, type BrowserContext, type Page } from '@playwright/test'
+import {
+  chromium,
+  devices,
+  type BrowserContext,
+  type Page,
+} from '@playwright/test'
 import { writeExtension } from '@filmes/extension/build'
 import {
   audioGroup,
   expectClipColors,
+  expectDolbyFrame,
   expectMoving,
   expectPictureOf,
   expectTone,
@@ -37,9 +43,8 @@ async function install(context: BrowserContext, folder: string) {
 const test = base.extend<{ extension: boolean }>({
   extension: [true, { option: true }],
   // Only a browser with a profile on the disk takes extensions.
-  context: async ({ baseURL, extension }, provide, info) => {
-    const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } =
-      info.project.use
+  context: async ({ baseURL, extension, userAgent }, provide, info) => {
+    const { viewport, isMobile, hasTouch, deviceScaleFactor } = info.project.use
     const context = await chromium.launchPersistentContext(
       info.outputPath('profile'),
       {
@@ -156,27 +161,53 @@ test('a Real-Debrid link in HDR plays in the colours of an ordinary screen witho
   expect(seen.converter).toBe(0)
 })
 
-test('a Real-Debrid link in Dolby Vision with no base layer goes to the converter, never to a browser that decodes HEVC (#3160)', async ({
-  page,
-}) => {
-  const played: string[] = []
-  page.on('request', (request) => {
-    if (request.resourceType() === 'media') played.push(request.url())
+test.describe('a Real-Debrid link in Dolby Vision with no base layer', () => {
+  test.use({ userAgent: devices['Desktop Chrome'].userAgent })
+
+  test('plays in the right colours without the converter (#3161)', async ({
+    page,
+  }) => {
+    const seen = asked(page)
+    await withHevc(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, 'no-cors/dv5-tracks/film.mkv', {
+      language: 'de',
+      remux: true,
+      converted: ['de', 'en'],
+    })
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    await pauseAt(video, 1, true)
+    await expectDolbyFrame(video, 4.23)
+    expect(seen.converter).toBe(0)
   })
-  await withHevc(page)
-  await loginAsBruno(page)
-  const link = 'no-cors/dv5-tracks/film.mkv'
-  const options = { language: 'de', remux: true, converted: ['de', 'en'] }
-  const video = await playFile(page, link, options)
-  await expect(video).toHaveAttribute('src', /^blob:/)
-  await listen(video)
-  await expectTone(page, GERMAN)
-  await expectMoving(video)
-  // With the converter out too, another source plays.
-  await page.route('**/converted/**', (route) => route.abort())
-  const other = await playFile(page, link, { ...options, next: 'fixture.webm' })
-  await expect(other).toHaveAttribute('src', /fixture\.webm$/)
-  expect(played.filter((url) => url.includes('dv5'))).toEqual([])
+
+  test('goes to the converter when its metadata is broken, never to a browser that decodes HEVC (#3160)', async ({
+    page,
+  }) => {
+    const played: string[] = []
+    page.on('request', (request) => {
+      if (request.resourceType() === 'media') played.push(request.url())
+    })
+    await withHevc(page)
+    await loginAsBruno(page)
+    const link = 'no-cors/dv5-broken/film.mkv'
+    const options = { language: 'de', remux: true, converted: ['de', 'en'] }
+    const video = await playFile(page, link, options)
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    // With the converter out too, another source plays.
+    await page.route('**/converted/**', (route) => route.abort())
+    const other = await playFile(page, link, {
+      ...options,
+      next: 'fixture.webm',
+    })
+    await expect(other).toHaveAttribute('src', /fixture\.webm$/)
+    expect(played.filter((url) => url.includes('dv5'))).toEqual([])
+  })
 })
 
 test('an HDR film whose graphics card is lost goes on from the converter, at the same point (#3159)', async ({

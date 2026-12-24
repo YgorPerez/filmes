@@ -3,6 +3,7 @@
 // types that H.265 leaves to others.
 
 import type { DolbyVision } from '@filmes/finder/picture-conversion'
+import { dolbyMetadata, type DolbyMetadata } from './dolby-metadata'
 
 const METADATA = 62
 const ENHANCEMENT = 63
@@ -47,14 +48,30 @@ export const pictureUnits = (units: Uint8Array[]) =>
 
 /** What the packet says of Dolby Vision; undefined when it has none. The
  * metadata starts with a prefix, its type and format, and the profile it is
- * written in: 1 over a base layer (profiles 7 and 8), 0 without one (profile
- * 5). Any other, or metadata that does not start so, is not to be trusted
- * with colours. Syntax: `rpu_data_header` of dovi_tool, which ETSI GS CCM 001
- * leaves out. */
+ * written in: 1 over a base layer (profiles 7 and 8). Any other is read whole:
+ * the colours of a picture without one depend on it (profile 5). */
 export function dolbyVisionOf(units: Uint8Array[]): DolbyVision | undefined {
   const metadata = units.find((unit) => typeOf(unit) === METADATA)
   if (!metadata) return undefined
   const [, , prefix, type, , profile] = metadata
   const known = prefix === 0x19 && type! >> 2 === 2
-  return known && ((profile! >> 3) & 15) === 1 ? 'base' : 'metadata'
+  if (known && ((profile! >> 3) & 15) === 1) return 'base'
+  try {
+    dolbyMetadata(metadata)
+    return 'metadata'
+  } catch {
+    return 'unreadable'
+  }
+}
+
+/** Whether a unit starts a picture: a slice of one, and its first. */
+const startsPicture = (unit: Uint8Array) =>
+  typeOf(unit) < 32 && (unit[2]! & 128) !== 0
+
+/** The metadata of the packet's one picture; throws when that is not sure. */
+export function metadataOf(units: Uint8Array[]): DolbyMetadata {
+  const [metadata, ...more] = units.filter((unit) => typeOf(unit) === METADATA)
+  if (!metadata || more.length || units.filter(startsPicture).length !== 1)
+    throw new Error('Not one picture with its Dolby Vision metadata')
+  return dolbyMetadata(metadata)
 }

@@ -4,7 +4,8 @@
 // HDR is drawn straight on the player (#3159), both with a decoder in
 // WebAssembly that wants several threads. A phone would spend its battery on
 // it, and the app plays the file by itself. Dolby Vision plays from its base
-// layer, as the HDR or the ordinary picture it is (#3160).
+// layer, as the HDR or the ordinary picture it is (#3160), and is drawn with the
+// metadata of each frame when it has none (#3161).
 
 const PHONE = /Android|iPhone|iPad|iPod|Mobile/
 const THREADS = 4
@@ -13,17 +14,12 @@ let slow = false
 
 let hdr: boolean | undefined
 
-let dolbyVision = true
-
 /** Why the page gave up a picture. Until it is loaded again it asks for files
  * that need less: none it converts or draws once this computer fell behind the
- * film (`slow`), none in HDR once it lost the graphics card (`graphics`), none
- * that names only Dolby Vision once one had no base layer (`dolby-vision`):
- * most of those have none, and it cannot show them. */
+ * film (`slow`), none in HDR once it lost the graphics card (`graphics`). */
 export function pictureFailed(reason: string) {
   if (reason === 'slow') slow = true
   if (reason === 'graphics') hdr = false
-  if (reason === 'dolby-vision') dolbyVision = false
 }
 
 /** Whether this browser draws an HDR picture for an ordinary screen: it has
@@ -51,8 +47,8 @@ export type Picture = {
 
 /** What a picture in Dolby Vision is without its metadata: one of its own, the
  * `base` layer (profiles 7 and 8), or colours that only the `metadata` of each
- * frame makes right (profile 5). */
-export type DolbyVision = 'base' | 'metadata'
+ * frame makes right (profile 5), or `unreadable`, which nobody may show. */
+export type DolbyVision = 'base' | 'metadata' | 'unreadable'
 
 /** Profile 5 as a browser that decodes it by itself knows it. */
 export const DOLBY_VISION = 'dvh1.05.06'
@@ -62,7 +58,7 @@ export const DOLBY_VISION = 'dvh1.05.06'
 export type PictureWay =
   | { way: 'copied' }
   | { way: 'converted' }
-  | { way: 'drawn'; transfer: 'pq' | 'hlg' }
+  | { way: 'drawn'; transfer: 'pq' | 'hlg' | 'dolby-vision' }
 
 /** The most lines: 2160p is four times the work of 1080p. */
 const MAX_HEIGHT = 1088
@@ -72,7 +68,15 @@ const MAX_HEIGHT = 1088
  * green and purple. */
 export function pictureWay(picture: Picture): PictureWay | undefined {
   const { codec, dolbyVision, height, hdr, rotation, transfer } = picture
-  if (dolbyVision === 'metadata') return undefined
+  if (dolbyVision === 'unreadable') return undefined
+  if (dolbyVision === 'metadata')
+    return codec === 'hevc' &&
+      height <= MAX_HEIGHT &&
+      !rotation &&
+      able() &&
+      drawsHdr()
+      ? { way: 'drawn', transfer: 'dolby-vision' }
+      : undefined
   if (picture.decoded) return { way: 'copied' }
   if (codec !== 'hevc' || height > MAX_HEIGHT) return undefined
   // A base layer that does not say what it is could be in HDR.
@@ -90,16 +94,17 @@ function webgl() {
   return Boolean(gl)
 }
 
+/** Whether this computer has what decoding a picture by itself takes. */
+const able = () =>
+  !slow &&
+  typeof VideoEncoder !== 'undefined' &&
+  typeof WebAssembly !== 'undefined' &&
+  navigator.hardwareConcurrency >= THREADS &&
+  !PHONE.test(navigator.userAgent)
+
 /** The video codecs this browser converts, and `HDR` when it draws a picture
  * in HDR, with `DV` when a file may name only Dolby Vision. */
 export function convertedPictures(): string[] {
-  const able =
-    !slow &&
-    typeof VideoEncoder !== 'undefined' &&
-    typeof WebAssembly !== 'undefined' &&
-    navigator.hardwareConcurrency >= THREADS &&
-    !PHONE.test(navigator.userAgent)
-  if (!able) return []
-  if (!drawsHdr()) return ['HEVC']
-  return dolbyVision ? ['HEVC', 'HDR', 'DV'] : ['HEVC', 'HDR']
+  if (!able()) return []
+  return drawsHdr() ? ['HEVC', 'HDR', 'DV'] : ['HEVC']
 }

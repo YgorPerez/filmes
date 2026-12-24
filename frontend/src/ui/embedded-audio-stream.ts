@@ -14,7 +14,7 @@
 // HEVC picture the browser cannot decode: converted to H.264
 // (embedded-video-convert.ts, #2878) or, in HDR, drawn over the element, which
 // then plays the sound alone (drawn-picture/, #3159). Dolby Vision without a
-// base layer is refused before any of that (#3160).
+// base layer is drawn too, whatever the browser decodes (#3161).
 
 import {
   AppendOnlyStreamTarget,
@@ -39,7 +39,6 @@ import {
 import { audioRole } from '@filmes/finder/embedded-audio'
 import {
   DOLBY_VISION,
-  pictureFailed,
   pictureWay,
   type DolbyVision,
 } from '@filmes/finder/picture-conversion'
@@ -185,9 +184,9 @@ async function pictureOf(reader: Reader, video: InputVideoTrack) {
     playsPicture(video),
     dolbyVision(video),
   ])
-  if (dolby !== 'metadata') return { dolby, plays: decoded, wrong: false }
+  if (dolby === undefined || dolby === 'base')
+    return { dolby, plays: decoded, wrong: false }
   const plays = await decodesDolbyVision(reader)
-  if (!plays) pictureFailed('dolby-vision')
   return { dolby, plays, wrong: !plays }
 }
 

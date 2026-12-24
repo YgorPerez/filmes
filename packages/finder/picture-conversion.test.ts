@@ -98,16 +98,7 @@ void test('ordinary HEVC is converted, HDR10 and HLG are drawn, and nothing else
     assert.equal(pictureWay({ ...hdr, ...other }), undefined)
 })
 
-void test('a page that met a Dolby Vision picture it cannot show stops offering it until it loads again', async (t) => {
-  withWebgl(t)
-  const computer = await page(t, DESKTOP, 8)
-  computer.pictureFailed('dolby-vision')
-  assert.deepEqual(computer.convertedPictures(), ['HEVC', 'HDR'])
-  const reloaded = await page(t, DESKTOP, 8)
-  assert.deepEqual(reloaded.convertedPictures(), ['HEVC', 'HDR', 'DV'])
-})
-
-void test('Dolby Vision plays from its base layer, in the light the file names, and never without one', async (t) => {
+void test('Dolby Vision plays from its base layer, in the light the file names', async (t) => {
   withWebgl(t)
   const { pictureWay } = await page(t, DESKTOP, 8)
   const film = {
@@ -128,13 +119,48 @@ void test('Dolby Vision plays from its base layer, in the light the file names, 
   assert.deepEqual(pictureWay(ordinary), { way: 'converted' })
   // The base layer may be in any light when the file names none.
   assert.equal(pictureWay({ ...ordinary, transfer: null }), undefined)
-  // Profile 5: some files name PQ, and its colours are still its own.
-  const alone = { ...film, dolbyVision: 'metadata' as const }
-  assert.equal(pictureWay(alone), undefined)
-  assert.equal(pictureWay({ ...alone, hdr: false, transfer: null }), undefined)
 })
 
-void test('a picture the browser decodes is left to it, but for Dolby Vision without a base layer', async (t) => {
+void test('Dolby Vision without a base layer is drawn, by a computer that can and up to 1080p, and never left to a browser that decodes HEVC', async (t) => {
+  const film = {
+    codec: 'hevc',
+    decoded: false,
+    height: 1080,
+    rotation: 0,
+    hdr: false,
+    transfer: null,
+    dolbyVision: 'metadata' as const,
+  }
+  const drawn = { way: 'drawn', transfer: 'dolby-vision' }
+  const plain = await page(t, DESKTOP, 8)
+  assert.equal(plain.pictureWay(film), undefined)
+  withWebgl(t)
+  const computer = await page(t, DESKTOP, 8)
+  assert.deepEqual(computer.pictureWay(film), drawn)
+  assert.deepEqual(computer.pictureWay({ ...film, decoded: true }), drawn)
+  // Some files name PQ, and the colours are still their own.
+  const named = { ...film, hdr: true, transfer: 'pq' }
+  assert.deepEqual(computer.pictureWay(named), drawn)
+  for (const other of [
+    { height: 2160 },
+    { rotation: 90 },
+    { codec: null },
+    { dolbyVision: 'unreadable' as const },
+  ])
+    for (const decoded of [false, true])
+      assert.equal(
+        computer.pictureWay({ ...film, ...other, decoded }),
+        undefined,
+      )
+  computer.pictureFailed('graphics')
+  assert.equal(computer.pictureWay(film), undefined)
+  const small = await page(t, DESKTOP, 2)
+  assert.equal(small.pictureWay(film), undefined)
+  const phone = await page(t, 'Mozilla/5.0 (Linux; Android 16) Mobile', 8)
+  assert.equal(phone.pictureWay(film), undefined)
+})
+
+void test('a picture the browser decodes is left to it', async (t) => {
   const { pictureWay } = await page(t, DESKTOP, 8)
   const film = {
     codec: 'hevc',
@@ -148,5 +174,4 @@ void test('a picture the browser decodes is left to it, but for Dolby Vision wit
   assert.deepEqual(pictureWay({ ...film, dolbyVision: 'base' }), {
     way: 'copied',
   })
-  assert.equal(pictureWay({ ...film, dolbyVision: 'metadata' }), undefined)
 })

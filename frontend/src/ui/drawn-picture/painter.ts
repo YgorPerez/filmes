@@ -1,9 +1,10 @@
 // Paints a decoded HDR frame in the colours of an ordinary screen (#3138,
-// #3159): the signal to light, with a white page (203 cd/m², ITU-R BT.2408) as
+// #3159, #3161): the signal to light, with a white page (203 cd/m², ITU-R BT.2408) as
 // the screen's white and brighter light rolled off above three quarters of it,
 // then BT.2020 to BT.709. The canvas may be smaller than the frame: with no
 // graphics card, every pixel is the processor's work.
 
+import { DOLBY_LIGHT, DolbyLight } from './dolby-light'
 import type { Frame, PictureFormat, Transfer } from './messages'
 
 const VERTEX = `#version 300 es
@@ -14,23 +15,36 @@ void main() {
   gl_Position = vec4(corner * 2. - 1., 0, 1);
 }`
 
-/** The light of a signal of each kind, with the screen's white at 1. */
-const LIGHT: Record<Transfer, string> = {
-  // SMPTE ST 2084.
-  pq: `vec3 light(vec3 signal) {
+/** SMPTE ST 2084, with the screen's white at 1. */
+const PERCEPTUAL = `vec3 perceptual(vec3 signal) {
   vec3 p = pow(clamp(signal, 0., 1.), vec3(1. / 78.84375));
   return pow(max(p - .8359375, 0.) / (18.8515625 - 18.6875 * p),
     vec3(1. / .1593017578125)) * (10000. / 203.);
-}`,
+}`
+
+/** The light in BT.2020 of a signal in its luma and chroma, with the screen's
+ * white at 1. */
+const wide = (curve: string, fullRange: boolean) => `
+vec3 light(float y, vec2 c) {
+  ${signal(fullRange)}
+  return ${curve}(
+    vec3(y + 1.4746 * c.y, y - .16455 * c.x - .57135 * c.y, y + 1.8814 * c.x));
+}`
+
+/** `light` of the samples of each kind of picture. */
+const LIGHT: Record<Transfer, (fullRange: boolean) => string> = {
+  pq: (fullRange) => PERCEPTUAL + wide('perceptual', fullRange),
   // ITU-R BT.2100: the scene's light, then what a screen of 1000 cd/m² makes
   // of it.
-  hlg: `vec3 light(vec3 signal) {
+  hlg: (fullRange) =>
+    `vec3 gamma(vec3 signal) {
   vec3 s = clamp(signal, 0., 1.);
   vec3 scene = mix(s * s / 3.,
     (exp((s - .55991073) / .17883277) + .28466892) / 12., step(.5, s));
   float luminance = dot(scene, vec3(.2627, .678, .0593));
   return scene * pow(max(luminance, 1e-6), .2) * (1000. / 203.);
-}`,
+}` + wide('gamma', fullRange),
+  'dolby-vision': () => PERCEPTUAL + DOLBY_LIGHT,
 }
 
 /** Luma from 0 to 1 and chroma from -.5 to .5 out of 10 bits. */
@@ -47,14 +61,10 @@ uniform highp sampler2D luma, chroma;
 in vec2 at;
 out vec4 color;
 
-${LIGHT[transfer]}
+${LIGHT[transfer](fullRange)}
 
 void main() {
-  float y = texture(luma, at).r;
-  vec2 c = texture(chroma, at).rg;
-  ${signal(fullRange)}
-  vec3 wide = light(
-    vec3(y + 1.4746 * c.y, y - .16455 * c.x - .57135 * c.y, y + 1.8814 * c.x));
+  vec3 wide = light(texture(luma, at).r, texture(chroma, at).rg);
   float peak = max(wide.r, max(wide.g, wide.b));
   if (peak > .75) wide *= (.75 + .25 * (1. - exp((.75 - peak) / .25))) / peak;
   vec3 narrow = mat3(
@@ -104,12 +114,14 @@ export class Painter {
     for (const [unit, name] of ['luma', 'chroma'].entries())
       gl.uniform1i(gl.getUniformLocation(made, name), unit)
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2)
-    return new Painter(canvas, gl)
+    const own = format.transfer === 'dolby-vision'
+    return new Painter(canvas, gl, own ? new DolbyLight(gl, made) : undefined)
   }
 
   private constructor(
     private readonly canvas: OffscreenCanvas,
     private readonly gl: WebGL2RenderingContext,
+    private readonly dolby?: DolbyLight,
   ) {
     this.software = SOFTWARE.test(rendererOf(gl))
   }
@@ -134,6 +146,7 @@ export class Painter {
     }
     this.fill(gl.TEXTURE0, gl.RED, width, height, frame.luma)
     this.fill(gl.TEXTURE1, gl.RG, chromaWidth, chromaHeight, frame.chroma)
+    if (frame.dolby) this.dolby?.use(frame.dolby)
     this.draw()
   }
 

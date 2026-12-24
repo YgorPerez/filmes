@@ -270,14 +270,18 @@ export const withHevc = (page: Page, dolbyVision = false) =>
     MediaSource.isTypeSupported = (type) => said.test(type) || supported(type)
   }, dolbyVision)
 
+/** Where the box that says the time is, and how fast it goes. */
+const HDR_BOX = { y: 0.05, perSecond: BOX_PER_SECOND }
+const DOLBY_BOX = { y: 0.9, perSecond: 96 / 640 }
+
 /** Where the clip's white box says the film is, in seconds. */
-async function timeShown(video: Locator) {
+async function timeShown(video: Locator, { y, perSecond } = HDR_BOX) {
   const row = await pictureAt(
     video,
-    { x: 0, y: 0.05, width: 1, height: 0 },
+    { x: 0, y, width: 1, height: 0 },
     [1280, 1],
   )
-  return row.findIndex(([red]) => red! > 128) / 1280 / BOX_PER_SECOND
+  return row.findIndex(([red]) => red! > 128) / 1280 / perSecond
 }
 
 /** The picture is the one of the film's own time, to a frame or two: a
@@ -286,6 +290,47 @@ export async function expectPictureOf(video: Locator, time: number) {
   await expect
     .poll(async () => Math.abs((await timeShown(video)) - time))
     .toBeLessThan(0.1)
+}
+
+/** The colors of a clip in Dolby Vision profile 5, each with where it is in a
+ * grid of 32 by 18. They were compared with what libplacebo makes of the same
+ * frames: within 2 levels. */
+const DOLBY_COLORS = [
+  { at: [5, 3], color: [200, 40, 40] },
+  { at: [16, 3], color: [40, 160, 60] },
+  { at: [26, 3], color: [40, 70, 200] },
+  { at: [8, 9], color: [200, 80, 40] },
+  { at: [24, 9], color: [128, 128, 128] },
+  { at: [31, 14], color: [32, 32, 32] },
+] as const
+
+/** Every color of a profile 5 clip is right, whatever its frame. */
+export async function expectDolbyColors(video: Locator) {
+  const grid = await pictureAt(
+    video,
+    { x: 0, y: 0, width: 1, height: 1 },
+    [32, 18],
+  )
+  for (const { at, color } of DOLBY_COLORS) {
+    const shown = grid[at[1] * 32 + at[0]]!
+    const off = shown.map((level, i) => Math.abs(level - color[i]!))
+    expect(
+      Math.max(...off),
+      `${color.join()} shown: ${shown.join()}`,
+    ).toBeLessThan(6)
+  }
+}
+
+/** A paused clip in profile 5 shows the frame of `time`, in its colors. */
+export async function expectDolbyFrame(video: Locator, time: number) {
+  await video.evaluate((v: HTMLVideoElement, to) => {
+    v.currentTime = to
+  }, time)
+  const frame = Math.floor(time * 24) / 24
+  await expect
+    .poll(async () => Math.abs((await timeShown(video, DOLBY_BOX)) - frame))
+    .toBeLessThan(0.5 / 24)
+  await expectDolbyColors(video)
 }
 
 export async function expectClipColors(video: Locator) {
