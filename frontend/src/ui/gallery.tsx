@@ -1,4 +1,3 @@
-import { MAIN_GROUPS } from '@filmes/finder/filter-fields'
 import { stateWord } from '@filmes/finder/filter-cycle'
 import {
   KIND_WORDS,
@@ -13,30 +12,18 @@ import {
   chipWords,
   chosenOf,
   filtersOn,
-  moreOn,
   otherChips,
   shelfChoices,
-  topRatedChoice,
-  ageRatingChoices,
-  votesChoices,
-  watchlistChoice,
   ratingChoices,
   seenChip,
-  seenChoices,
   serviceChoices,
   listChoices,
   sortChoices,
   withAny,
-  unfiltered,
   type ExploreChoice,
 } from '@filmes/finder/explore-chrome'
 import {
-  GALLERY_OFFERS,
   galleryListState,
-  gallerySearch,
-  offerField,
-  offersOf,
-  type GalleryOffer,
   type GallerySearch,
   galleryHref,
   withListState,
@@ -49,10 +36,8 @@ import {
 } from '#/content/gallery-search'
 import { useSorts, useVisitorSignIn } from './visitor-sign-in'
 import { VisitorActions } from './open-page'
-import { TriChip } from './ds/chip'
 import {
   GALLERY,
-  nounOf,
   useNominations,
   type Nominations,
   type SendNominate,
@@ -66,9 +51,7 @@ import {
   Suspense,
   type MouseEvent,
   useRef,
-  type ComponentProps,
   type ReactNode,
-  useCallback,
   useEffect,
   useState,
 } from 'react'
@@ -76,7 +59,7 @@ import type { GalleryView, GalleryFilm } from '#/platform/people'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Menu, MenuLink } from './ds/popover'
-import { ListFilterControls, useLearned, TriToggle } from './list-filters'
+import { ListFilterControls, useLearned } from './list-filters'
 import { ServiceLogo } from './explore-tabs'
 import {
   DisplayButton,
@@ -88,8 +71,6 @@ import {
   ShelfChips,
   ChipLink,
 } from './explore-header'
-import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { readGalleryCount } from '#/content/gallery'
 import { buttonClass, CARD_ACTION, MENU_LABEL } from './ds/button-class'
 import { TextField } from './ds/field'
 import { useHydrated } from './post-form'
@@ -104,51 +85,6 @@ import { LoadMore, VirtualGrid } from './ds/virtual-grid'
 import { usePosterGrid, usePosterImage } from './poster-grid'
 import { SkeletonText } from './ds/skeleton'
 import type { MorePages } from './feed'
-
-// The offer types (#1177, map #1173): with a service on, "O que conta no serviço" says which offers count, assinatura
-// and grátis ou com anúncios as before (#559), aluguel and compra when she asks, over the sheet's draft (`set`); the
-// address drops an `oferta` with no service.
-
-/** Whether the query has a service on, included or excluded. */
-const serviceOn = (search: GallerySearch) =>
-  Object.keys(galleryListState(search).services ?? {}).length > 0
-
-/** The offers with `offer` turned on or off. */
-const toggled = (on: ReadonlyArray<GalleryOffer>, offer: GalleryOffer) =>
-  on.includes(offer) ? on.filter((o) => o !== offer) : [...on, offer]
-
-function Offers({
-  search,
-  set,
-}: {
-  search: GallerySearch
-  set: (next: GallerySearch) => void
-}) {
-  const on = offersOf(search)
-  return (
-    <fieldset className="m-0 min-w-0 border-0 p-0 font-ui text-fg">
-      <legend className="mb-1.5 p-0 text-control-s">{GALLERY.offers}</legend>
-      <div className="flex flex-wrap gap-x-4 gap-y-2">
-        {GALLERY_OFFERS.map((offer) => (
-          <TriChip
-            key={offer}
-            label={GALLERY.offerNames[offer]}
-            state={on.includes(offer) ? 'include' : 'none'}
-            onCycle={() =>
-              set(
-                gallerySearch({
-                  ...search,
-                  oferta: offerField(toggled(on, offer)),
-                }),
-              )
-            }
-          />
-        ))}
-      </div>
-      <p className="mt-1.5 text-caption text-fg-2">{GALLERY.offersHint}</p>
-    </fieldset>
-  )
-}
 
 // Explorar's five most used filters (#1478): Gênero, Ano, Nota mínima, Onde assistir, each a chip that opens a
 // small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, a chip that goes around in place (#3173: Já
@@ -363,7 +299,7 @@ function GalleryQuickFilters({
         name={GALLERY.genre}
         choices={listOf(options, search, 'genres')}
         single={false}
-        onPhone={() => openFacet('genres')}
+        onPhone={() => openFacet('genero')}
       />
       <QuickMenu
         {...place}
@@ -412,10 +348,11 @@ export function SeenLink({
   )
 }
 
-type OwnQuick = Pick<QuickFiltersProps, 'search' | 'go' | 'hrefOf'>
-
 /** Nota mínima and its menu. */
-const RatingMenu = ({ search, ...place }: OwnQuick) => (
+const RatingMenu = ({
+  search,
+  ...place
+}: Pick<QuickFiltersProps, 'search' | 'go' | 'hrefOf'>) => (
   <QuickMenu
     {...place}
     name={GALLERY.quickRating}
@@ -423,41 +360,6 @@ const RatingMenu = ({ search, ...place }: OwnQuick) => (
     single
   />
 )
-
-/** Filtros' Rápidos (#2969): the row's quick filters that have no facet open
- * right under them (#3131). */
-const DraftQuickFilters = ({
-  marks,
-  ...own
-}: OwnQuick & { marks: boolean }) => (
-  <>
-    <RatingMenu {...own} />
-    {marks && <SeenToggle {...own} />}
-  </>
-)
-
-/** Já vi in Filtros, written out: the toggle triplo (#1543). */
-function SeenToggle({ search, go, hrefOf = galleryHref }: OwnQuick) {
-  const choices = seenChoices(search)
-  return (
-    <TriToggle
-      label={GALLERY.seenYes}
-      options={choices.map((choice) => ({
-        key: choice.key,
-        label: choice.label,
-        href: hrefOf(choice.next),
-        current: choice.on,
-      }))}
-      go={
-        go &&
-        ((key) => {
-          const choice = choices.find((c) => c.key === key)
-          if (choice) go(choice.next)
-        })
-      }
-    />
-  )
-}
 
 /** Ordenar, beside Filtros (#2942). A visitor has no Nota prevista
  * (#2061). */
@@ -479,131 +381,10 @@ function GalleryDisplay({
   )
 }
 
-// The Galeria's filters (#989, map #985): the band over the grid, with "Filtros" and what is on, and the design
-// system's sheet, where every list filter takes several values, each included or excluded, the count of what they
-// leave on its button. The sheet holds the Galeria's other filters too (the order, the IMDb minimums, Já vi?, Na
-// minha lista, Os 250 de maior nota). Applying goes to the Galeria of the new query (`onSearch`), back on the first
-// page.
-
-type Marks = {
-  /** "Já vi?", "Na minha lista" and the streaming services: the rating
-   * mode has none of them. */
-  readonly marks: boolean
-  readonly topRated: number
-}
-
-/** A filter of one value (#3175) as chips under its title: each one goes
- * around the three taps by itself, and only one is on. */
-export function ScaleChips({
-  title,
-  hint,
-  choices,
-  set,
-}: {
-  title: string
-  hint?: string
-  choices: readonly ExploreChoice[]
-  /** Writes the sheet's draft. */
-  set: (next: GallerySearch) => void
-}) {
-  return (
-    <fieldset className="m-0 min-w-0 border-0 p-0 font-ui text-fg">
-      <legend className="mb-1.5 p-0 text-control-s">{title}</legend>
-      <div className="flex flex-wrap gap-2">
-        {choices.map((choice) => (
-          <ChoiceChip key={choice.key} choice={choice} set={set} />
-        ))}
-      </div>
-      {hint && <p className="mt-1.5 text-caption text-fg-2">{hint}</p>}
-    </fieldset>
-  )
-}
-
-/** A choice of the cycle as a chip over the sheet's draft. */
-export const ChoiceChip = ({
-  choice,
-  set,
-}: {
-  choice: ExploreChoice
-  set: (next: GallerySearch) => void
-}) => (
-  <TriChip
-    label={choice.label}
-    state={choice.state ?? 'none'}
-    onCycle={() => set(choice.next)}
-  />
-)
-
-/** The sheet's controls that are not a list, over the draft: the order,
- * the Nota mínima and Já vi are chips of the row (#1478). */
-function Extras({
-  search,
-  set,
-  marks,
-}: {
-  search: GallerySearch
-  set: (next: GallerySearch) => void
-  marks: Marks
-}) {
-  const rated = search.classificacao ?? search['sem-classificacao']
-  return (
-    <>
-      <ScaleChips
-        title={GALLERY.votes}
-        choices={votesChoices(search)}
-        set={set}
-      />
-      <ScaleChips
-        title={GALLERY.ageRating}
-        // Only a badge leaves films out (#1368): with none, no line to say.
-        hint={rated === undefined ? undefined : GALLERY.ageRatingHint}
-        choices={ageRatingChoices(search)}
-        set={set}
-      />
-      <div className="flex flex-wrap gap-2">
-        {marks.marks && (
-          <ChoiceChip choice={watchlistChoice(search)} set={set} />
-        )}
-        <ChoiceChip choice={topRatedChoice(search, marks.topRated)} set={set} />
-      </div>
-    </>
-  )
-}
-
-/** Explorar's sheet, centered. */
-const EXPLORE_SHEET = {
-  title: EXPLORE_WORDS.filters,
-  size: 'center',
-} as const
-
-const isMain = (group: string) => MAIN_GROUPS.some((main) => main === group)
-
-function useGalleryFilters(
-  options: GalleryView['options'],
-  search: GallerySearch,
-  person?: string,
-) {
-  const { learned, learn } = useLearned(galleryListState(search))
-  // A visitor (#2061): no Já vi, Na minha lista nor Onde assistir.
-  const visitor = useVisitorSignIn() !== null
-  const marks = !visitor
-  const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
-  const groupsOf = (state: ListState) =>
-    listGroups(options, state, learned, only, true).map((group) => ({
-      ...group,
-      main: isMain(group.id),
-      ...(group.id === 'services' && { hint: GALLERY.servicesHint }),
-    }))
-  const flags = { marks, topRated: options.topRated.size }
-  const count = useCallback(
-    (draft: GallerySearch) =>
-      readGalleryCount({
-        data: { search: draft, ...(person && { pessoa: person }) },
-      }),
-    [person],
-  )
-  return { flags, groupsOf, learn, count }
-}
+/** Filtros (#3176), read when she first opens it. */
+const GalleryPanel = lazy(async () => ({
+  default: (await import('./filter-panel')).GalleryPanel,
+}))
 
 // The Galeria's Indicação (#567): in a poster's ⋯ menu, one row per open Session where she is a Presente, which
 // nominates the film for it (#506); with no open Session, "Pedir algo parecido", the form with the Parecido filled
@@ -1283,6 +1064,15 @@ export function ResultsHeader({
   )
 }
 
+/** Goes to the Galeria of `next` without loading the page again: `replace`,
+ * in place of the address (the search box as she types); `whole`, as she
+ * chose it in Filtros, and not with what its kinds had on before (#3176). */
+type GoSearch = (
+  next: GallerySearch,
+  replace?: boolean,
+  whole?: boolean,
+) => void
+
 type CatalogFiltersProps = {
   children?: ReactNode
   rating?: {
@@ -1295,7 +1085,7 @@ type CatalogFiltersProps = {
   }
   gallery: GalleryView
   search: GallerySearch
-  onSearch: ((next: GallerySearch, replace?: boolean) => void) | undefined
+  onSearch: GoSearch | undefined
   arrivals: boolean
 }
 
@@ -1387,62 +1177,38 @@ export function GalleryFilters({
 }: {
   options?: GalleryView['options']
   search: GallerySearch
-  onSearch: (next: GallerySearch) => void
-  rating?: Pick<NonNullable<CatalogFiltersProps['rating']>, 'person' | 'hrefOf'>
-  opener: (open: (facet?: string) => void, band: ReactNode) => ReactNode
+  onSearch: GoSearch
+  rating?: Pick<NonNullable<CatalogFiltersProps['rating']>, 'person'>
+  opener: (open: (start?: string) => void, band: ReactNode) => ReactNode
 }) {
-  const { flags, groupsOf, learn, count } = useGalleryFilters(
-    options,
-    search,
-    rating?.person,
-  )
+  const { learned, learn } = useLearned(galleryListState(search))
+  const visitor = useVisitorSignIn() !== null
+  const named = (state: ListState) =>
+    listGroups(options, state, learned, LIST_GROUPS, true)
   return (
     <ListFilterControls
       applied={search}
-      groups={groupsOf}
-      inline
-      opener={(open, _on, band) => opener(open, band)}
-      sheet={EXPLORE_SHEET}
-      pages
+      groups={named}
+      opener={opener}
       listOf={galleryListState}
       withList={withListState}
-      count={count}
       onApply={onSearch}
-      onFound={learn}
-      noun={nounOf(search)}
-      on={filtersOn}
       others={(applied) => otherChips(applied, options.topRated.size, true)}
-      more={moreOn}
-      // Dar notas lists what she has not seen, whatever she clears.
-      clear={(draft) => ({
-        ...unfiltered(draft),
-        ...(rating && draft.visto && { visto: draft.visto }),
-      })}
-      quick={(draft, set) => (
-        <DraftQuickFilters
-          search={draft}
-          go={set}
-          hrefOf={rating?.hrefOf}
-          marks={flags.marks}
+      panel={(opening) => (
+        <GalleryPanel
+          {...opening}
+          search={search}
+          options={options}
+          visitor={visitor}
+          rating={rating?.person}
+          named={named}
+          onFound={learn}
+          onApply={(next) => onSearch(next, false, true)}
         />
-      )}
-      extra={(draft, set) => (
-        <SheetExtras search={draft} set={set} marks={flags} />
       )}
     />
   )
 }
-
-/** What the sheet has besides the facets: the switches and the offers. */
-const SheetExtras = (props: ComponentProps<typeof Extras>) => (
-  <>
-    <Extras {...props} />
-    {/* Dar notas has no streaming services. */}
-    {props.marks.marks && serviceOn(props.search) && (
-      <Offers search={props.search} set={props.set} />
-    )}
-  </>
-)
 
 /** The chip row's parts (`EXPLORE_ROW`): with the Sagas shelf open, no
  * filter, and each kind leads back to the grid. */
@@ -1511,9 +1277,7 @@ type GalleryScreenProps = {
    * last one's, for the header; the grid waits. */
   pending?: boolean
   search: GallerySearch
-  /** Goes to the Galeria of `next` without loading the page again;
-   * `replace`, in place of the address (the search box as she types). */
-  onSearch?: (next: GallerySearch, replace?: boolean) => void
+  onSearch?: GoSearch
   /** Explorar's Chegou tab: one of her Casas has Serviços (#1419). */
   arrivals?: boolean
   /** What the posters' sheets post (#2968); none for a visitor. */

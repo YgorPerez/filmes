@@ -86,7 +86,7 @@ import {
   discoverySearch,
   type GalleryAgeRating,
 } from '@filmes/finder/filter-query'
-import { discoveryGroups } from '@filmes/finder/filter-options'
+import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { groupKind, singleKind } from '@filmes/finder/kind-choices'

@@ -119,44 +119,25 @@ export const TakenOut: StoryObj<typeof GalleryScreen> = {
   },
 }
 
-/** Filtros opens on Rápidos, Nota mínima and Já vi over the draft, and on
- * the main facets as chips (#2969), each filter in one place (#3131). */
+/** Filtros (#3176) opens over what the row has on. Its own states are in
+ * `Screens/Filtros`. */
 export const Filters: StoryObj<typeof GalleryScreen> = {
   args: Filtered.args,
   play: async ({ canvasElement }) => {
     await userEvent.click(
       within(canvasElement).getByRole('button', { name: /^Filtros/ }),
     )
-    const dialog = await within(document.body).findByRole(
-      'dialog',
-      { name: 'Filtros' },
-      { timeout: 10_000 },
+    const dialog = within(
+      await within(document.body).findByRole(
+        'dialog',
+        { name: 'Filtros' },
+        { timeout: 10_000 },
+      ),
     )
-    const quick = within(
-      within(dialog).getByRole('region', { name: 'Rápidos' }),
-    )
-    await expect(quick.getAllByRole('button')).toHaveLength(1)
-    await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    )
-    // A menu opens over the sheet, once it is up, and leaves it open.
-    await Promise.all(dialog.getAnimations().map((move) => move.finished))
-    await userEvent.click(quick.getByRole('button', { name: 'Nota mínima' }))
-    await userEvent.click(
-      await within(document.body).findByRole('menuitem', { name: '7 ou mais' }),
-    )
-    await waitFor(() =>
-      expect(quick.getByRole('button', { name: 'Nota 7+' })).toBeVisible(),
-    )
-    await userEvent.click(
-      within(dialog).getByRole('button', { name: 'Comédia' }),
-    )
-    await waitFor(() =>
-      expect(
-        within(dialog).getByText('2 escolhidos · 1 excluído'),
-      ).toBeVisible(),
-    )
+    await expect(dialog.getByRole('radio', { name: 'Não vi' })).toBeChecked()
+    await expect(
+      dialog.getByRole('button', { name: /^Crime\s*, excluído$/ }),
+    ).toBeInTheDocument()
   },
 }
 

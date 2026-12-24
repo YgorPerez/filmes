@@ -69,7 +69,7 @@ const values = (field?: string) => (field ? field.split(',') : [])
 /** The groups a screen of these filters shows: a group drops what only one
  * person orders (Ordenar, Lista), and the offer shows only with a
  * service. */
-function shown(groups: readonly Group[], filters: Filters) {
+export function shownGroups(groups: readonly Group[], filters: Filters) {
   return groups.filter(
     ({ key }) =>
       !(filters.grupo && ['ordem', 'lista'].includes(key)) &&
@@ -100,7 +100,7 @@ export function facetRows(
   filters: Filters,
   found: readonly Option[] = [],
 ): FacetRow[] {
-  return shown(groups, filters).map((group) => {
+  return shownGroups(groups, filters).map((group) => {
     const { key, title } = group
     if (filters.grupo && key === 'visto')
       return {

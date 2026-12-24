@@ -61,6 +61,7 @@ import type {
 } from '@filmes/engine'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
 import { searchCatalog } from './film-search'
+import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 
 /** The names she learned since the page came: values a search found. */
 export type Learned = Readonly<Record<string, Readonly<Record<string, string>>>>
@@ -96,6 +97,13 @@ export const ITEM_SEARCHES: Readonly<
   sagas: { label: LIST_FILTERS.findSaga, find: findItems('sagas') },
   composers: { label: LIST_FILTERS.findComposer, find: findItems('composers') },
   studios: { label: LIST_FILTERS.findStudio, find: findItems('studios') },
+}
+
+/** What Filtros finds of a filter too large to list, by its field. */
+export async function findOptions(key: string, text: string) {
+  if (key === GALLERY_PARAMS.tags.include) return findTags(text)
+  const group = LIST_GROUPS.find((each) => GALLERY_PARAMS[each].include === key)
+  return (group && ITEM_SEARCHES[group]?.find(text)) ?? []
 }
 
 /** A value's name when the group does not list it: one she found, an
@@ -143,7 +151,6 @@ export function listGroups(
       options: [...missing, ...listed],
       ...(group === 'services' && {
         hint: LIST_FILTERS.servicesHint,
-        uncounted: true,
       }),
       ...(group === 'tags' && {
         search: { label: LIST_FILTERS.findTag, find: findTags },
@@ -485,14 +492,7 @@ export const GALLERY = {
   serviceRow: 'Onde assistir',
   serviceOn: (name: string) => `${name}, filtro ligado`,
   /** With a service on, the offers that count (#1177). */
-  offers: 'O que conta no serviço',
   offersHint: 'Sem escolher, contam assinatura e grátis.',
-  offerNames: {
-    assinatura: 'Assinatura',
-    gratis: 'Grátis ou com anúncios',
-    aluguel: 'Aluguel',
-    compra: 'Compra',
-  },
   /** Under a service, in place of the count: how far the pages looked, in
    * the order of the page. */
   looked: (n: number, sort: keyof typeof LOOKED_IN) =>
