@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, test } from 'vite-plus/test'
+import { expect, test } from 'vite-plus/test'
 import {
   billboardModel,
   browseCatalog,
@@ -51,101 +51,97 @@ function makeAnime(fixture: Fixture, id: string) {
   db.prepare("INSERT OR REPLACE INTO main_countries VALUES (?, 'Q17')").run(id)
 }
 
-describe('whether a Título is an anime', () => {
-  test('a page of the Catálogo, the tiles and the cards say it', async () => {
-    const fixture = useFixture()
+test('a page of the Catálogo, the tiles and the cards say it', async () => {
+  const fixture = useFixture()
 
-    const page = await fixture.ok(browseCatalog({ kind: 'anime' }))
-    const tiles = await fixture.ok(filmTileMeta(ALL))
-    const cards = await fixture.ok(filmCards(ALL))
+  const page = await fixture.ok(browseCatalog({ kind: 'anime' }))
+  const tiles = await fixture.ok(filmTileMeta(ALL))
+  const cards = await fixture.ok(filmCards(ALL))
 
-    expect(page.films.map((f) => [f.id, f.kind, f.anime])).toEqual([
-      [SHOW, 'show', true],
-      [FILM, 'film', true],
-    ])
-    expect(kindsOf(tiles)).toEqual(KINDS)
-    expect(kindsOf(cards)).toEqual(KINDS)
+  expect(page.films.map((f) => [f.id, f.kind, f.anime])).toEqual([
+    [SHOW, 'show', true],
+    [FILM, 'film', true],
+  ])
+  expect(kindsOf(tiles)).toEqual(KINDS)
+  expect(kindsOf(cards)).toEqual(KINDS)
+})
+
+test("the title's page and its card say it", async () => {
+  const fixture = useFixture()
+
+  const pages = []
+  const cards = []
+  for (const id of ALL) {
+    pages.push(await fixture.ok(filmPage({ id })))
+    cards.push(await fixture.ok(filmCard({ film: id })))
+  }
+
+  expect(kindsOf(pages)).toEqual(KINDS)
+  expect(kindsOf(cards)).toEqual(KINDS)
+})
+
+test('the searches say it', async () => {
+  const fixture = useFixture()
+
+  const film = await fixture.ok(searchCatalog({ query: 'Lanterna do Vale' }))
+  const show = await fixture.ok(searchCatalog({ query: 'Pequenos Espíritos' }))
+  const other = await fixture.ok(searchCatalog({ query: 'Caixa de Lápis' }))
+  const typed = await fixture.ok(
+    titleSuggestions(['bruno'], 'Pequenos Espíritos'),
+  )
+  const picked = await fixture.ok(
+    favoriteChoices({ person: 'bruno', query: 'Pequenos Espíritos' }),
+    {},
+    { owner: 'bruno' },
+  )
+
+  expect(film.films[0]).toMatchObject({ id: FILM, anime: true })
+  expect(show.shows[0]).toMatchObject({ id: SHOW, anime: true })
+  expect(other.films[0]).toMatchObject({ id: ANIMATION })
+  expect(other.films[0]).not.toHaveProperty('anime')
+  expect(typed[0]).toMatchObject({ id: SHOW, kind: 'show', anime: true })
+  expect(picked.titles[0]).toMatchObject({ film: SHOW, anime: true })
+})
+
+test('her Histórico and the Listas with a title say it', async () => {
+  const fixture = useFixture()
+  const as = { owner: 'bruno' }
+  await fixture.ok(watch('bruno', { film: FILM }), {}, as)
+
+  const seen = await fixture.ok(
+    history({ person: 'bruno', viewer: 'bruno' }),
+    {},
+    as,
+  )
+  const lists = await fixture.ok(
+    listsWithFilm({ film: SHOW, viewer: 'bruno' }),
+    {},
+    as,
+  )
+
+  expect(seen.items.find((item) => item.film === FILM)).toMatchObject({
+    kind: 'film',
+    anime: true,
   })
+  expect(lists).toMatchObject({ kind: 'show', anime: true })
+})
 
-  test("the title's page and its card say it", async () => {
-    const fixture = useFixture()
+test('a Recomendação and its Cartaz say it, with the seasons of a Série', async () => {
+  const fixture = useFixture()
+  const before = await fixture.ok(
+    recommendSession({ attendees: ['bruno'], kind: 'show' }),
+  )
+  const shows = before.films.map((film) => film.id)
+  expect(before.films[0]).not.toHaveProperty('anime')
+  makeAnime(fixture, shows[0]!)
 
-    const pages = []
-    const cards = []
-    for (const id of ALL) {
-      pages.push(await fixture.ok(filmPage({ id })))
-      cards.push(await fixture.ok(filmCard({ film: id })))
-    }
+  const { session, films } = await fixture.ok(
+    recommendSession({ attendees: ['bruno'], kind: 'show' }),
+  )
+  const cartaz = await fixture.ok(billboardModel({ session: session!.id }))
 
-    expect(kindsOf(pages)).toEqual(KINDS)
-    expect(kindsOf(cards)).toEqual(KINDS)
-  })
-
-  test('the searches say it', async () => {
-    const fixture = useFixture()
-
-    const film = await fixture.ok(searchCatalog({ query: 'Lanterna do Vale' }))
-    const show = await fixture.ok(
-      searchCatalog({ query: 'Pequenos Espíritos' }),
-    )
-    const other = await fixture.ok(searchCatalog({ query: 'Caixa de Lápis' }))
-    const typed = await fixture.ok(
-      titleSuggestions(['bruno'], 'Pequenos Espíritos'),
-    )
-    const picked = await fixture.ok(
-      favoriteChoices({ person: 'bruno', query: 'Pequenos Espíritos' }),
-      {},
-      { owner: 'bruno' },
-    )
-
-    expect(film.films[0]).toMatchObject({ id: FILM, anime: true })
-    expect(show.shows[0]).toMatchObject({ id: SHOW, anime: true })
-    expect(other.films[0]).toMatchObject({ id: ANIMATION })
-    expect(other.films[0]).not.toHaveProperty('anime')
-    expect(typed[0]).toMatchObject({ id: SHOW, kind: 'show', anime: true })
-    expect(picked.titles[0]).toMatchObject({ film: SHOW, anime: true })
-  })
-
-  test('her Histórico and the Listas with a title say it', async () => {
-    const fixture = useFixture()
-    const as = { owner: 'bruno' }
-    await fixture.ok(watch('bruno', { film: FILM }), {}, as)
-
-    const seen = await fixture.ok(
-      history({ person: 'bruno', viewer: 'bruno' }),
-      {},
-      as,
-    )
-    const lists = await fixture.ok(
-      listsWithFilm({ film: SHOW, viewer: 'bruno' }),
-      {},
-      as,
-    )
-
-    expect(seen.items.find((item) => item.film === FILM)).toMatchObject({
-      kind: 'film',
-      anime: true,
-    })
-    expect(lists).toMatchObject({ kind: 'show', anime: true })
-  })
-
-  test('a Recomendação and its Cartaz say it, with the seasons of a Série', async () => {
-    const fixture = useFixture()
-    const before = await fixture.ok(
-      recommendSession({ attendees: ['bruno'], kind: 'show' }),
-    )
-    const shows = before.films.map((film) => film.id)
-    expect(before.films[0]).not.toHaveProperty('anime')
-    makeAnime(fixture, shows[0]!)
-
-    const { session, films } = await fixture.ok(
-      recommendSession({ attendees: ['bruno'], kind: 'show' }),
-    )
-    const cartaz = await fixture.ok(billboardModel({ session: session!.id }))
-
-    expect(films.find((film) => film.id === shows[0])?.anime).toBe(true)
-    const card = cartaz.films.find((film) => film.id === shows[0])
-    expect(card?.anime).toBe(true)
-    expect(card?.show).toMatch(/^anime · \d+ temporadas?/)
-  })
+  expect(films.find((film) => film.id === shows[0])?.anime).toBe(true)
+  const card = cartaz.films.find((film) => film.id === shows[0])
+  expect(card?.anime).toBe(true)
+  expect(card?.show).toMatch(/^anime · \d+ temporadas?/)
 })
