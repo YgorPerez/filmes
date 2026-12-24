@@ -167,6 +167,19 @@ describe('paths', () => {
       expect(loginBack(other)).toBeUndefined()
   })
 
+  it('takes a Perfil back, never with the code of an invite (#3201)', () => {
+    expect(loginBack('/u/ana-2')).toBe('/u/ana-2')
+    for (const other of [
+      '/u/',
+      '/u/ana/x',
+      '/u/ana?convite=x',
+      '/u/ana#convite=x',
+      '//evil.example/u/ana',
+      '/u/..',
+    ])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
   it('takes Explorar back with its filters (#2061)', () => {
     const filtered = galleryHref({ genero: 'Horror', q: 'o iluminado' })
     expect(loginBack('/explorar')).toBe('/explorar')

@@ -112,6 +112,10 @@ _Evitar_: watchlist (é a lista de para ver de um serviço), lista curada (é a 
 Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público, e só com a própria Conta.
 _Evitar_: amizade, adicionar
 
+**Convite de amizade** [friend invite, `FriendInvite`]:
+O link, ou o QR dele, que uma Pessoa manda para que as duas passem a se Seguir. Abrir só mostra quem convida; Aceitar faz as duas seguirem. Vale por 7 dias, para quantas pessoas ela quiser, até ela cancelar. Só um Perfil aberto convida (#3201).
+_Evitar_: convite (sozinho é o Aviso da Sessão), pedido de amizade
+
 **Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:
 O que chega de quem a Pessoa segue: as vezes do Diário, no dia em que ela viu (#1746), as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, e as Escolhas da Sessão, no dia da Sessão, das mais novas para as mais velhas; embaixo, os outros vistos dela, sem dia (#1677). Do que acontece numa Sessão, só entra o filme de cada um.
 _Evitar_: timeline, mural

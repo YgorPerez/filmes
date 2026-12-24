@@ -4,6 +4,7 @@
 // draws them its own way, and the words several hosts say live in `personal.ts`.
 
 import type { DiaryDone, DiaryPost } from './diary.ts'
+import type { FriendInviteView } from './friend-invite.ts'
 import type { SeenCounts } from './seen-words.ts'
 import { starsLabel } from './stars.ts'
 
@@ -326,6 +327,10 @@ export type FlagReasonView = keyof typeof FLAG_REASON_LABELS
  * run, as her Conta. */
 export type SocialActions = {
   seguir: { handle: string; on: boolean }
+  /** Her Convite de amizade (#3201), made when she has none; `open` opens her
+   * Perfil first, which a paired TV may not. */
+  'convite-criar': { open: boolean }
+  'convite-cancelar': Record<string, never>
   curtir: { target: string; on: boolean }
   comentar: { target: string; text: string }
   'comentario-apagar': { id: string }
@@ -353,7 +358,12 @@ export type SocialAction = keyof SocialActions
 
 /** What an action answers: done (a new Lista's id when it made one), or the engine's refusal code. */
 export type SocialActionResult =
-  | { ok: true; id?: string; warning?: DiaryDone['warning'] }
+  | {
+      ok: true
+      id?: string
+      warning?: DiaryDone['warning']
+      invite?: FriendInviteView
+    }
   | { error: string }
 
 export function seriesLabel(item: HistorySeries) {

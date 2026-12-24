@@ -15,7 +15,13 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
-import { tvCasa, pairedDevice, protectedPair, tvOwner } from '../../test/finder'
+import {
+  linkKeys,
+  tvCasa,
+  pairedDevice,
+  protectedPair,
+  tvOwner,
+} from '../../test/finder'
 import type {
   HistoryView,
   ListView,
@@ -568,4 +574,38 @@ test('Adicionar suggests who shares her Casa until she follows them, and counts 
   )
   expect(closed.exitCode).toBe(0)
   expect(await people({ q: 'bru' })).toMatchObject({ results: [] })
+})
+
+test('the TV makes and cancels her invite, and never opens a closed Perfil (#3201)', async () => {
+  const { api, deviceToken, engine, friends, as } = await pairedFriends(
+    linkKeys(useFixture()),
+  )
+  const act = async (path: string, body: object = {}) =>
+    api('amigos', deviceToken, { person: 'bruno', op: 'agir', path, body })
+  const read = async () => (await friends('bruno', 'convite')).json()
+  expect(await read()).toEqual({ profile: 'open', live: null })
+  const made: unknown = await (
+    await act('convite-criar', { open: true })
+  ).json()
+  const url: unknown = expect.stringMatching(
+    /\/u\/bruno#convite=[\w-]{43}\.[\w-]{43}$/,
+  )
+  expect(made).toMatchObject({ invite: { live: { url } } })
+  expect(await read()).toMatchObject({ profile: 'open', live: { url } })
+  expect((await act('convite-cancelar')).status).toBe(200)
+  expect(await read()).toEqual({ profile: 'open', live: null })
+
+  const closed = await engine.run(
+    setProfilePublic({
+      person: 'bruno',
+      public: false,
+      author: { name: 'Bruno', email: 'bruno@example.org' },
+    }),
+    as,
+  )
+  expect(closed.exitCode).toBe(0)
+  expect(
+    await (await act('convite-criar', { open: true })).json(),
+  ).toMatchObject({ invite: { profile: 'closed', live: null } })
+  expect(await read()).toEqual({ profile: 'closed', live: null })
 })

@@ -13,6 +13,7 @@ import {
   suggests,
   typing,
 } from './find-people'
+import { FriendInvitePanel } from './friend-invite-panel'
 import {
   BackLink,
   ListRow,
@@ -74,6 +75,7 @@ export function FindPeopleScreen({
         }}
         onSubmitEditing={(event) => typed.now(event.nativeEvent.text)}
       />
+      {text === '' && <FriendInvitePanel nav={nav} />}
       {status === 'failed' && (
         <>
           <Failed>{FIND_PEOPLE.failed}</Failed>

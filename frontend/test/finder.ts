@@ -42,6 +42,16 @@ export const tvOwner = {
   admin: false,
 }
 
+/** The auth.sqlite whose key signs her links, in the fixture's folder. */
+export function linkKeys(fixture: Fixture) {
+  vi.stubEnv('AUTH_DATABASE_PATH', fixture.root + '/auth.sqlite')
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  return fixture
+}
+
 export function householdRequests(fixture: Fixture, ip: string) {
   const engine = makeEngine(fixture.vars)
   onTestFinished(engine.dispose)

@@ -1387,6 +1387,17 @@ export {
   type FlagReason,
   type FlagStatus,
 } from './social/visibility.ts'
+export type { FriendInvite } from './social/profile.ts'
+export {
+  type FriendInviteLink,
+  type FriendInviter,
+  type FriendInviteState,
+  acceptFriendInvite,
+  cancelFriendInvite,
+  createFriendInvite,
+  friendInvite,
+  readFriendInvite,
+} from './social/friend-invite.ts'
 export {
   type PublicProfileInput,
   type PublicProfile,

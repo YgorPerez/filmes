@@ -1677,6 +1677,11 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Seguir (#597).
   self_follow: 'indisponivel',
   no_account: 'indisponivel',
+  // Not met on create: a Convite de amizade (#3201).
+  child: 'indisponivel',
+  profile_closed: 'indisponivel',
+  profile_hidden: 'indisponivel',
+  invite_closed: 'indisponivel',
   // Not met on create: a Curtida or a Comentário público (#601).
   invalid_target: 'indisponivel',
   self_heart: 'indisponivel',

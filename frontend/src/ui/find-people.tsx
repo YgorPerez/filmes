@@ -5,12 +5,13 @@ import {
   typing,
 } from '@filmes/finder/find-people'
 import type { ProfileSearchView } from '@filmes/finder/social-views'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { followSubmit } from '#/content/follow'
 import { AppLink, Button } from './ds/button'
 import { LinkList } from './ds/link-list'
 import { Alert } from './ds/notice'
 import { SocialPage } from './feed'
+import { FriendInvitePanel } from './friend-invite'
 import { PostAnswers, ValidatedForm } from './post-form'
 import { SearchField } from './search-field'
 import { TAB_LANDINGS } from './tab-landings'
@@ -34,6 +35,8 @@ export type FindPeopleProps = {
   retry: () => void
   onLook: (query: string) => void
   onFollow: OnFollow
+  /** Her invite (#3201), while she is not searching. */
+  invite?: ReactNode
 }
 
 export function FindPeopleScreen({
@@ -44,6 +47,7 @@ export function FindPeopleScreen({
   failed,
   retry,
   onFollow,
+  invite,
 }: FindPeopleProps) {
   const [typed] = useState(() => typing(onLook))
   useEffect(() => typed.stop, [typed])
@@ -70,6 +74,7 @@ export function FindPeopleScreen({
           onChange={(event) => typed.type(event.currentTarget.value)}
         />
       </form>
+      {query === '' && (invite ?? <FriendInvitePanel />)}
       {failed && (
         <div className="flex flex-col items-start gap-3">
           <Alert>{FIND_PEOPLE.failed}</Alert>

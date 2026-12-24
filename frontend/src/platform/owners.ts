@@ -63,7 +63,7 @@ import {
   requestMemo,
   setRequestAccount,
 } from './server-env'
-import { signingKey } from './session-link'
+import { signingKey } from './signing-key'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
 import {
   OAuthError,

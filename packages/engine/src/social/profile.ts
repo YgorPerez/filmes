@@ -911,3 +911,91 @@ export const setShowHistory = (
     ),
     (result) => ({ ...result, show: input.show }),
   )
+
+// The document of a Convite de amizade (#3201, `friend-invite.ts`), `invites/<slug>.md`, beside the follows it makes.
+
+export const INVITES_FOLDER = 'invites'
+
+export const inviteFile = (slug: string) => `${INVITES_FOLDER}/${slug}.md`
+
+interface Accepted {
+  readonly person: string
+  readonly day: string
+}
+
+export interface KeptInvite extends FriendInvite {
+  readonly accepted: readonly Accepted[]
+}
+
+export interface FriendInvite {
+  /** The secret the link carries. */
+  readonly token: string
+  /** The first day it no longer works. */
+  readonly expiresOn: string
+}
+
+const decodeAccepted = (file: string, item: YamlValue) => {
+  const fields = isMapping(item) ? item : new Map<string, YamlValue>()
+  const person = fields.get('person')
+  const day = pyStrValue(fields.get('day') ?? null)
+  return typeof person === 'string' && isIsoDate(day)
+    ? Effect.succeed({ person, day })
+    : Effect.fail(engineError('invalid_data', `${file}: aceite inválido`))
+}
+
+export const readInvite = (
+  slug: string,
+): Effect.Effect<KeptInvite | null, EngineError, DataStore> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const path = inviteFile(slug)
+    const content = yield* store.read(path)
+    if (content === null) return null
+    const file = yield* store.locate(path)
+    const { frontmatter } = yield* parseMarkdown(file, content)
+    const fields = isMapping(frontmatter)
+      ? frontmatter
+      : new Map<string, YamlValue>()
+    const token = fields.get('token')
+    const expiresOn = pyStrValue(fields.get('expires_on') ?? null)
+    const accepted = fields.get('accepted') ?? []
+    if (
+      typeof token !== 'string' ||
+      !isIsoDate(expiresOn) ||
+      !isSequence(accepted)
+    )
+      return yield* engineError('invalid_data', `${file}: convite inválido`)
+    return {
+      token,
+      expiresOn,
+      accepted: yield* Effect.forEach(accepted, (item) =>
+        decodeAccepted(file, item),
+      ),
+    }
+  })
+
+export const writeInvite = (
+  slug: string,
+  { token, expiresOn, accepted }: KeptInvite,
+) =>
+  Effect.flatMap(DataStore, (store) =>
+    store.write(
+      inviteFile(slug),
+      formatMarkdown(
+        new Map<string, YamlValue>([
+          ['token', token],
+          ['expires_on', expiresOn],
+          [
+            'accepted',
+            accepted.map(
+              (a) =>
+                new Map([
+                  ['person', a.person],
+                  ['day', a.day],
+                ]),
+            ),
+          ],
+        ]),
+      ),
+    ),
+  )

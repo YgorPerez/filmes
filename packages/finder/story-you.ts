@@ -4,6 +4,7 @@
 import farol from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
 import { diaryEntries } from './story-diary'
+import { QR } from './story-qr'
 import type {
   finderClient,
   Profile,
@@ -16,6 +17,7 @@ import type {
   FavoritesSource,
   FavoriteTitle,
 } from './favorites'
+import type { FriendInviteView } from './friend-invite'
 import { personalClient, type PersonalClient } from './personal'
 import type {
   HouseholdStats,
@@ -530,12 +532,22 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
   }),
   resenhas: () => WRITEUPS,
   pessoas: (query) => people(query.q),
+  convite: () => ({ profile: 'open', live: null }),
   estatisticas: (query) =>
     query.retrospectiva
       ? { ...REVIEW, year: Number(query.ano) }
       : query.casa
         ? { ...HOUSEHOLD, year: query.ano ? Number(query.ano) : null }
         : { ...STATS, year: query.ano ? Number(query.ano) : null },
+}
+
+/** Her invite, once made (#3201). */
+const INVITED: FriendInviteView = {
+  profile: 'open',
+  live: {
+    url: `${ORIGIN}/u/ana#convite=${'a'.repeat(43)}.${'b'.repeat(43)}`,
+    lastDay: '2026-11-26',
+  },
 }
 
 /** Her Conta on the phone, signed in as Ana: what the native side would
@@ -556,12 +568,26 @@ async function conta(
       if (!read) throw new Error('No story read for ' + String(body.path))
       return read((body.query ?? {}) as Fields)
     }
+    case 'agir':
+      return body.path === 'convite-criar'
+        ? { ok: true, invite: INVITED }
+        : { ok: true }
     default:
       return { ok: true }
   }
 }
 
 export const ACCOUNT: PersonalClient = personalClient(conta, ORIGIN)
+
+/** The same with her Perfil closed, which makes no invite until it opens. */
+export const CLOSED_ACCOUNT: PersonalClient = {
+  ...ACCOUNT,
+  invite: async () => ({ profile: 'closed', live: null }),
+  act: async (action, body) =>
+    'open' in body && !body.open
+      ? { ok: true, invite: { profile: 'closed', live: null } }
+      : ACCOUNT.act(action, body),
+}
 
 type FinderClient = ReturnType<typeof finderClient>
 
@@ -681,16 +707,6 @@ export const TV_STATS = {
   householdStats: (_person: string, household: string, year: number | null) =>
     ACCOUNT.householdStats(household, year),
 }
-
-/** A drawn stand-in for a QR the TV makes natively: the story has no
- * encoder. */
-const cells = Array.from({ length: 81 }, (_, i) =>
-  (i * 7 + (i % 5)) % 3 === 0 || i % 9 === 0 || i < 9
-    ? `<rect x="${(i % 9) * 10}" y="${Math.floor(i / 9) * 10}" width="10" height="10"/>`
-    : '',
-).join('')
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 110 110"><rect x="-10" y="-10" width="110" height="110" fill="#fff"/>${cells}</svg>`
-export const QR = 'data:image/svg+xml;base64,' + btoa(svg)
 
 /** A QR the TV shows for a site page, read from memory. */
 export async function siteQr(path: SitePath) {

@@ -48,6 +48,12 @@ import {
   type SocialActions,
   type WriteupsView,
 } from '@filmes/finder/social-views'
+import {
+  cancelInvite,
+  inviteSite,
+  inviteView,
+  makeInvite,
+} from './friend-invite'
 import { ownerAuthor } from './people'
 import { favoriteAsk, favoriteTitles } from './favorites'
 import type { DiaryDone, DiaryPost } from '@filmes/finder/diary'
@@ -320,6 +326,10 @@ export const SOCIAL_READERS = {
   seguidores: followReader('followers'),
   seguindo: followReader('following'),
   pessoas: readPeople,
+  convite: async (_url, engine, caller) => {
+    const view = await inviteView(engine, caller.owner, inviteSite())
+    return view === null ? unavailable() : reply(view)
+  },
   reacoes: readReactions,
 } satisfies Record<
   string,
@@ -364,6 +374,8 @@ const BODIES: {
     isText(handle, 64) && HANDLE.test(handle) && typeof on === 'boolean'
       ? { handle, on }
       : null,
+  'convite-criar': ({ open }) => (typeof open === 'boolean' ? { open } : null),
+  'convite-cancelar': () => ({}),
   curtir: ({ target, on }) =>
     isText(target, 220) && TARGET.test(target) && typeof on === 'boolean'
       ? { target, on }
@@ -503,6 +515,12 @@ const back = '/'
 const RUNS: { [A in SocialAction]: Run<A> } = {
   seguir: async (engine, poster, { handle, on }) =>
     done(await runFollow(engine, poster, handle, on)),
+  'convite-criar': async (engine, poster, { open }) => {
+    const invite = await makeInvite(engine, poster, inviteSite(), open)
+    return invite === null ? unavailable() : reply({ ok: true, invite })
+  },
+  'convite-cancelar': async (engine, poster) =>
+    (await cancelInvite(engine, poster)) ? reply({ ok: true }) : unavailable(),
   curtir: async (engine, poster, { target, on }) =>
     done(
       await feedRun(

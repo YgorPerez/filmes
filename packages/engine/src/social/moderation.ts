@@ -10,6 +10,7 @@ import {
 } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError, Connection } from '../sqlite/Sqlite.ts'
 import { dropFollow } from './profile.ts'
+import { forgetAccepted } from './friend-invite.ts'
 import {
   socialTarget,
   commentPath,
@@ -448,6 +449,7 @@ export const profileHide = (
 //                             of others on her entries, Listas and watched
 //                             marks and import days (`seen:`, `imports:`)
 //   follows/<other>.md        the Seguir of others to her go
+//   invites/<other>.md        she leaves who accepted the others' invites
 //   blocks/<other>.md         the Bloqueios of others on her go
 //   moderation/flags/<id>.md  a Denúncia she made, or about something of
 //                             hers or a comment that went, goes; one she resolved as admin keeps
@@ -528,6 +530,7 @@ export const forgetSocial = (
       if (slugs.has(follower)) continue
       for (const slug of slugs) yield* dropFollow(db, follower, slug)
     }
+    yield* forgetAccepted(slugs)
     for (const path of yield* store.list(BLOCKS_FOLDER)) {
       const blocker = fileSlug(BLOCKS_FOLDER, path)
       if (slugs.has(blocker)) continue

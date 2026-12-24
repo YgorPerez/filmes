@@ -1474,7 +1474,7 @@ export interface DeletedAccount {
 
 /** A document under a slug: `people/<slug>.md`, `imports/<slug>/...`,
  * `diary/<slug>/...`, `lists/<slug>/...`, `follows/<slug>.md`,
- * `blocks/<slug>.md`. The Sessions are not: they go or stay by their
+ * `invites/<slug>.md`, `blocks/<slug>.md`. The Sessions are not: they go or stay by their
  * Presentes. Nor is Moderação's, filed by id and shared by every Pessoa
  * (`social/forget.ts` takes her out of it). */
 const ownedBy = (path: string, slugs: ReadonlySet<string>): boolean => {

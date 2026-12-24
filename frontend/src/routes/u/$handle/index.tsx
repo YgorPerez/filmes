@@ -1,5 +1,6 @@
 import { AppLink } from '#/ui/ds/button'
-import { createFileRoute, notFound } from '@tanstack/react-router'
+import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import {
   followNotice,
   readFollowState,
@@ -23,9 +24,10 @@ import {
   ProfileScreen,
   ProfileSkeleton,
 } from '#/ui/profile-screen'
+import { OpenedInvite } from '#/ui/friend-invite'
 import { OwnFavorites } from '#/ui/own-favorites'
 import { wholeDiaryPath } from '#/ui/profile-top'
-import { useListPages } from '#/ui/social-queries'
+import { useFollowed, useListPages } from '#/ui/social-queries'
 import { PostAnswers } from '#/ui/post-form'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { SocialPage } from '#/ui/feed'
@@ -113,6 +115,8 @@ function ProfileRoute() {
   const query = profileQuery(handle, asFollower)
   const list = useListPages(query)
   const page = profileView(list.pages)
+  const followed = useFollowed()
+  const router = useRouter()
   const back = useProfileBack(handle, viewer)
   if (page === null) return null
   if (page.asFollower !== undefined)
@@ -128,7 +132,21 @@ function ProfileRoute() {
   return (
     <PublicShell owner={owner} handle={handle}>
       <PostAnswers onAnswer={posted}>
-        <OpenProfile page={page} back={back} />
+        <OpenProfile
+          page={page}
+          back={back}
+          invite={
+            <OpenedInvite
+              handle={handle}
+              signedIn={owner !== null}
+              onAccepted={() => {
+                followed(handle, true)
+                void queryClient.invalidateQueries({ queryKey: query.queryKey })
+                void router.invalidate()
+              }}
+            />
+          }
+        />
       </PostAnswers>
     </PublicShell>
   )
@@ -138,8 +156,11 @@ function ProfileRoute() {
 function OpenProfile({
   page,
   back,
+  invite,
 }: {
   page: ProfileView
+  /** The Convite de amizade her address carries (#3201). */
+  invite: ReactNode
   back: ReturnType<typeof useProfileBack>
 }) {
   const { owner } = Route.useRouteContext()
@@ -171,11 +192,14 @@ function OpenProfile({
       lists={ownedLists(page, owner?.person)}
       follow={other && <ProfileFollow profile={profile} />}
       notice={
-        <ProfileNotices
-          search={search}
-          hidden={profile.hidden}
-          forAdmin={!own}
-        />
+        <>
+          {invite}
+          <ProfileNotices
+            search={search}
+            hidden={profile.hidden}
+            forAdmin={!own}
+          />
+        </>
       }
       menu={other && <ProfileMenu profile={profile} />}
     />

@@ -1,5 +1,6 @@
 import { PublicShell, type ShellOwner } from './shell'
 import { reactionsSubmit } from '#/content/reactions'
+import { FRIEND_INVITE } from '@filmes/finder/friend-invite'
 import { AccountAdministration } from '@filmes/finder/administration'
 import {
   profileSwitchSubmit,
@@ -1338,4 +1339,51 @@ export function ModerationStatus({
   if (refusal) return <Alert>{MODERATION.refusals[refusal]}</Alert>
   if (notice) return <PlainNotice>{MODERATION.notices[notice]}</PlainNotice>
   return null
+}
+
+/** The Convite de amizade someone opened (#3201): who invites, and Aceitar. */
+export function InviteSheet({
+  name,
+  open,
+  onClose,
+  onAccept,
+}: {
+  name: string
+  open: boolean
+  onClose: () => void
+  /** Why it was refused, when it was. */
+  onAccept: () => Promise<'ended' | 'failed' | undefined>
+}) {
+  const words = FRIEND_INVITE.accept
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<'ended' | 'failed'>()
+  async function accept() {
+    if (busy) return
+    setBusy(true)
+    setRefused(await onAccept().catch(() => 'failed' as const))
+    setBusy(false)
+  }
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={words.title(name)}
+      description={words.lead(name)}
+      size="auto"
+    >
+      <div className="flex flex-col gap-3">
+        {refused && <Alert>{words[refused]}</Alert>}
+        {refused !== 'ended' && (
+          <Button
+            type="button"
+            className="w-full"
+            aria-disabled={busy}
+            onClick={() => void accept()}
+          >
+            {words.button}
+          </Button>
+        )}
+      </div>
+    </Sheet>
+  )
 }

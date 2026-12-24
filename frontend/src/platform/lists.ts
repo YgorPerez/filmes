@@ -7,6 +7,15 @@ import {
 import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
 import {
+  acceptInvite,
+  cancelInvite,
+  inviterOf,
+  inviteSite,
+  inviteView,
+  makeInvite,
+  type InviteLink,
+} from './friend-invite'
+import {
   type Result,
   authorize,
   identity,
@@ -541,6 +550,44 @@ async function followAction(
 export const serveFollow = async (request: FollowCommand, handle: string) => {
   const { owner, origin } = await identity(request.http)
   return followAction(request, owner, appEngine(), origin, handle)
+}
+
+// The Convite de amizade (#3201): the site's own requests, as whoever is logged in.
+
+const fromSite = (request: Request) => {
+  if (!fromThisSite(request, serverEnv().APP_ORIGIN))
+    throw new Error('Forbidden')
+}
+
+export const appInviteView = (owner: Owner) =>
+  inviteView(appEngine(), owner, inviteSite())
+
+export const serveInvite = (request: Request, owner: Owner, open: boolean) => {
+  fromSite(request)
+  return makeInvite(appEngine(), owner, inviteSite(), open)
+}
+
+export const serveInviteCancel = (request: Request, owner: Owner) => {
+  fromSite(request)
+  return cancelInvite(appEngine(), owner)
+}
+
+export const serveInviter = (
+  request: Request,
+  link: InviteLink,
+  viewer: string | null,
+) => {
+  fromSite(request)
+  return inviterOf(appEngine(), link, viewer, inviteSite().database)
+}
+
+export const serveInviteAccept = (
+  request: Request,
+  owner: Owner,
+  link: InviteLink,
+) => {
+  fromSite(request)
+  return acceptInvite(appEngine(), owner, link, inviteSite().database)
 }
 
 export type FollowSide = 'followers' | 'following'

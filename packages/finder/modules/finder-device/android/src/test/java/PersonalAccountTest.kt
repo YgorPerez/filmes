@@ -259,6 +259,10 @@ class PersonalAccountTest {
         account.start()
         account.poll()
         account.poll()
+        for (act in listOf("convite-criar", "convite-cancelar")) {
+            site.routes["/api/pessoal/$act"] = mutableListOf(200 to """{"ok":true}""")
+            assertEquals(200, account.act(act, """{"open":true}""").first)
+        }
         site.routes["/api/pessoal/seguir"] = mutableListOf(200 to """{"ok":true}""")
         assertEquals(200 to """{"ok":true}""", account.act("seguir", """{"handle":"ana","on":true}"""))
         val (path, auth, body) = site.seen.last()
@@ -288,6 +292,8 @@ class PersonalAccountTest {
         account.poll()
         site.routes["/api/pessoal/reacoes"] = mutableListOf(200 to "{}")
         assertEquals(200, account.read("reacoes", mapOf("alvo" to "seen:ana.tt1")).first)
+        site.routes["/api/pessoal/convite"] = mutableListOf(200 to "{}")
+        assertEquals(200, account.read("convite").first)
         site.routes["/api/pessoal/pessoas"] = mutableListOf(200 to "{}")
         assertEquals(200, account.read("pessoas", mapOf("q" to "an")).first)
         site.routes["/api/pessoal/seguidores"] = mutableListOf(200 to "{}")

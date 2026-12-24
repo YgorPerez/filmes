@@ -1,9 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { followed } from '@filmes/finder/find-people'
+import type { FriendInviteView } from '@filmes/finder/friend-invite'
 import type { ProfileSearchView } from '@filmes/finder/social-views'
 import { useState } from 'react'
 import { FeedList, FriendsLanding, FriendsTabs } from '../feed'
 import { FeedSuggestions, FindPeopleScreen } from '../find-people'
+import { FriendInvitePanel } from '../friend-invite'
+import { InviteSheet } from '../profile'
 import { WRITEUPS } from '../social-labels'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 import {
@@ -44,12 +47,40 @@ export const WebFew: Story = {
   },
 }
 
-function Finding({ from }: { from: ProfileSearchView }) {
+const INVITED: FriendInviteView = {
+  profile: 'open',
+  live: {
+    url: `https://finder.example/u/bruno#convite=${'a'.repeat(43)}.${'b'.repeat(43)}`,
+    lastDay: '2026-11-26',
+  },
+}
+
+/** Her invite kept in the story (#3201): not made yet, or with her Perfil
+ * closed until she opens it. */
+const inviteFrom = (view: FriendInviteView) => (
+  <FriendInvitePanel
+    source={{
+      read: async () => view,
+      make: async (open) =>
+        view.profile === 'closed' && !open ? view : INVITED,
+      cancel: async () => undefined,
+    }}
+  />
+)
+
+function Finding({
+  from,
+  invite = { profile: 'open', live: null },
+}: {
+  from: ProfileSearchView
+  invite?: FriendInviteView
+}) {
   const [view, setView] = useState(from)
   return (
     <FindPeopleScreen
       query={view.query}
       view={view}
+      invite={inviteFrom(invite)}
       pending={false}
       failed={false}
       retry={() => undefined}
@@ -66,4 +97,37 @@ export const WebAdd: Story = {
 /** A name typed: one she follows already, one she does not. */
 export const WebAddFound: Story = {
   render: () => <Finding from={PEOPLE_FOUND} />,
+}
+
+/** Her invite, made: the day it works until, and Cancelar. */
+export const WebInvite: Story = {
+  render: () => <Finding from={PEOPLE_SUGGESTED} invite={INVITED} />,
+}
+
+/** A closed Perfil is asked to open, and the QR she asked for follows. */
+export const WebInviteClosed: Story = {
+  render: () => (
+    <Finding
+      from={PEOPLE_SUGGESTED}
+      invite={{ profile: 'closed', live: null }}
+    />
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Mostrar meu QR' }),
+    )
+    await canvas.findByRole('heading', { name: 'Seu Perfil está fechado' })
+  },
+}
+
+/** What a friend sees on opening the link: who invites, and Aceitar. */
+export const WebInviteOpened: Story = {
+  render: () => (
+    <InviteSheet
+      name="Iara"
+      open
+      onClose={() => undefined}
+      onAccept={async () => undefined}
+    />
+  ),
 }

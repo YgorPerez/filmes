@@ -186,6 +186,16 @@ const answer = viewRefusal
 let cursorKey: Uint8Array | undefined
 const denied = () => json({ error: 'forbidden' }, 403)
 
+/** What the TV does in Amigos as the profile it shows. */
+const TV_ACTIONS = [
+  'seguir',
+  'bloquear',
+  'convite-criar',
+  'convite-cancelar',
+] as const
+const isTvAction = (path: unknown): path is (typeof TV_ACTIONS)[number] =>
+  TV_ACTIONS.some((action) => action === path)
+
 async function friends(
   engine: Engine,
   token: string,
@@ -196,8 +206,14 @@ async function friends(
   const caller = await friendsCaller(engine, shown)
   if (caller instanceof Response) return caller
   const as = asHolder(engine, caller)
-  if (op === 'agir' && (path === 'seguir' || path === 'bloquear'))
-    return runSocialAction(path, body, as, caller.owner)
+  if (op === 'agir' && isTvAction(path))
+    // The Casa's TV is anyone's in the room: her Perfil opens from her Conta.
+    return runSocialAction(
+      path,
+      path === 'convite-criar' ? { open: false } : body,
+      as,
+      caller.owner,
+    )
   if (op !== 'ler' || !isSocialReader(path)) return invalid()
   const url = friendsUrl(query)
   if (!url) return invalid()

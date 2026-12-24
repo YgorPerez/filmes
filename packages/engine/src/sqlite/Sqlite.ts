@@ -765,6 +765,7 @@ export class Sqlite extends Context.Service<
         'lists',
         'favorites',
         'follows',
+        'invites',
         'reactions',
         'comments',
         'social',
