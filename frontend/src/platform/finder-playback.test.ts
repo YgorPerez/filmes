@@ -1890,6 +1890,8 @@ test('a device that checks torrents side by side learns each one it plays by its
 })
 
 test('a player that goes on file by file starts before the slowest addon and then gets the rest of the list; an older one gets it whole (#3239)', async () => {
+  forgetAddonAnswers()
+  onTestFinished(forgetAddonAnswers)
   const { post } = personalPlayback(useFixture())
   const listed = (hash: string, resolution: string) => ({
     name: 'Torrentio ' + resolution,

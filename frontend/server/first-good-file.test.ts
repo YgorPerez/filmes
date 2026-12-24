@@ -213,6 +213,21 @@ test('requests side by side give the late files the same numbers', async () => {
   expect(numbers(other!)).toEqual(numbers(one!))
 })
 
+test("a file she may not play keeps its number too, and no late one takes another's", async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  quick.answer(
+    stream('a'),
+    stream('b', { seeds: 5 }),
+    stream('c', { seeds: 1 }),
+  )
+  const options = { ...pt, blocked: new Set([fileOf('a')]) }
+  expect(numbers(await play(from, options))).toEqual({ b: 2, c: 3 })
+  slow.answer(stream('d', { seeds: 99 }))
+  const whole = await refreshAddon(film, 'key', options, from)
+  expect(numbers(whole)).toEqual({ b: 2, c: 3, d: 4 })
+})
+
 test('a new play ranks everything that came', async () => {
   const [quick, slow] = [held('quick'), held('slow')]
   const from = [quick.addon, slow.addon]

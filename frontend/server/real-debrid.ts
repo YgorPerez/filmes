@@ -523,11 +523,10 @@ async function numberedList(
   return {
     streams: numbers.files(found.streams),
     waiting: found.waiting,
-    choices(ranked: ReturnType<typeof rank>) {
-      const files = numbers.number(ranked)
-      numbers.keep(files, found.waiting > 0)
-      return files
-    },
+    choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
+    /** Keeps the numbers of the files sent, while something may still move
+     * them. */
+    keep: numbers.keep,
   }
 }
 
@@ -548,8 +547,10 @@ export async function torrentSources(
     const signal = AbortSignal.timeout(15000)
     const list = await numberedList(media, ranking, from, signal, whole)
     const streams = await withLiveSeeds(list.streams)
+    const choices = list.choices(rank(streams, ranking))
+    list.keep(choices, list.waiting > 0)
     return {
-      choices: list.choices(rank(streams, ranking)),
+      choices,
       more: list.waiting > 0 || undefined,
       toCome: toCome(list.waiting) || undefined,
     }
@@ -794,21 +795,49 @@ async function rankedCandidates(
     numberedList(media, { ...options, debrid: true }, from, deadline, whole),
     timed('debrid-list', () => held(key, signal)),
   ])
+  const ranking = { ...options, debrid: true, cached: new Set(cached.keys()) }
+  function arrange(streams: Stream[]) {
+    const files = list.choices(rank(streams, ranking))
+    const allowed = files.filter((c) => !options.blocked?.has(playbackFile(c)))
+    const compatible = allowed.filter((s) =>
+      compatibleTorrent(s, media, options),
+    )
+    preferLastFile(compatible, options)
+    const { waiting } = list
+    return { files, allowed, compatible, signal, cached, waiting }
+  }
   // Seeds only matter for what the device plays as a torrent, and never for
   // what Real-Debrid already holds (#2814).
-  const streams = await withLiveSeeds(
+  const counting = withLiveSeeds(
     list.streams,
     (s) => !cached.has(s.hash) && options.independent?.(s) === true,
   )
-  const choices = list.choices(
-    rank(streams, { ...options, debrid: true, cached: new Set(cached.keys()) }),
+  if (options.play !== undefined && !options.refresh && !whole) {
+    const now = arrange(list.streams)
+    if (leadsAnyway(now.compatible, cached, options)) {
+      list.keep(now.files, true)
+      return now
+    }
+  }
+  const counted = arrange(await counting)
+  list.keep(counted.files, list.waiting > 0)
+  return counted
+}
+
+/** Whether the first file is the one to open whatever the counts say (#3239):
+ * the only one, her last, or one Real-Debrid holds, which ranks ahead of a
+ * torrent with as many seeds as it may have. */
+function leadsAnyway(
+  [first, second]: Candidate[],
+  cached: Map<string, string>,
+  { preferredFile }: SourceOptions,
+) {
+  if (!first) return false
+  return (
+    !second ||
+    playbackFile(first) === preferredFile ||
+    (first.route !== 'torrent' && cached.has(first.hash))
   )
-  const allowed = options.blocked?.size
-    ? choices.filter((c) => !options.blocked?.has(playbackFile(c)))
-    : choices
-  const compatible = allowed.filter((s) => compatibleTorrent(s, media, options))
-  preferLastFile(compatible, options)
-  return { allowed, compatible, signal, cached, waiting: list.waiting }
 }
 
 export async function refreshAddon(
