@@ -11,6 +11,7 @@ import {
   aggregates,
   forgetPlaybackAggregates,
 } from '../../server/playback-aggregates'
+import { closeServerStages, serverStages } from '../../server/playback-stages'
 import {
   forgetSubtitles,
   keepSubtitle,
@@ -1273,6 +1274,78 @@ test('a paired device reports how a source played into the same anonymous counts
   const unknown = 'casa.' + 'x'.repeat(43)
   expect((await api('desfecho', unknown, {})).status).not.toBe(204)
   expect(aggregates.snapshot()[0].attempts).toBe(1)
+})
+
+test('a resolver call times each addon and Real-Debrid apart, and a player its own stages, with nothing of the play (#3236)', async () => {
+  const logged: string[] = []
+  const log = vi
+    .spyOn(console, 'log')
+    .mockImplementation((line: string) => void logged.push(line))
+  onTestFinished(() => log.mockRestore())
+  closeServerStages()
+  onTestFinished(closeServerStages)
+  const { post, engine } = personalPlayback(useFixture())
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', 'stages-fixture')
+  const { account } = stubRealDebrid('stages-fixture', 'Film.2021.1080p.mp4')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const target = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const asked = { ...target, browser: true, context: phoneOnData }
+  const answer = await post('resolver', asked)
+  expect(answer.status).toBe(200)
+  const site = { client: 'site', device: 'phone', route: 'debrid' }
+  const stages = () =>
+    serverStages()
+      .report()
+      .stages.map(({ client, device, route, stage, ended, count }) => ({
+        client,
+        device,
+        route,
+        stage,
+        ended,
+        count,
+      }))
+  const once = { ...site, ended: 'ok', count: 1 }
+  expect(stages()).toEqual(
+    expect.arrayContaining([
+      { ...once, stage: 'addon-torrentio' },
+      { ...once, stage: 'debrid-list' },
+      { ...once, stage: 'debrid-open' },
+      { ...once, stage: 'resolver' },
+    ]),
+  )
+  // An addon's kept answer costs nothing the next time, and a list opens no file.
+  await post('resolver', { ...asked, list: true })
+  const listed = stages().flatMap((s) => (s.route === 'list' ? s.stage : []))
+  expect(listed).toEqual(expect.arrayContaining(['debrid-list', 'resolver']))
+  expect(listed).not.toContain('addon-torrentio')
+  expect(listed).not.toContain('debrid-open')
+  const report = {
+    ...target,
+    client: 'site',
+    context: phoneOnData,
+    route: 'debrid',
+    stages: { list: 1200, firstFrame: 3000 },
+  }
+  expect((await post('desfecho', report)).status).toBe(204)
+  expect(serverStages().report().plays).toEqual([
+    { ...site, started: 1, failed: 0, left: 0 },
+  ])
+  const lines = logged.filter((line) => line.startsWith('resolver:'))
+  expect(lines).toHaveLength(2)
+  expect(lines[0]).toMatch(
+    /^resolver: site phone debrid: .*addon-torrentio \d+ms.*debrid-open \d+ms/,
+  )
+  const said = lines.join() + JSON.stringify(serverStages().report())
+  for (const secret of [
+    ...Object.values(target).flat(),
+    'stages-fixture',
+    'Film.',
+    'http',
+    'cdn.example',
+  ])
+    expect(said).not.toContain(secret)
 })
 
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {

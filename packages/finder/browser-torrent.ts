@@ -136,10 +136,12 @@ export type TorrentObservation = { peers: number; throughput: number }
  * peers now (as it was at the close, once closed); and `close`, which stops
  * its peers, what this browser shares of it and its store, and the client
  * with the last one. A torrent nobody reaches within `wait` fails with
- * TorrentUnavailable; `signal` stops it all. */
+ * TorrentUnavailable; `signal` stops it all. `reached` hears of its first peer
+ * and its first bytes (#3236). */
 export async function openBrowserTorrent(
   source: BrowserTorrent,
   signal: AbortSignal,
+  reached?: (what: 'firstPeer' | 'firstBytes') => void,
   wait = BROWSER_TORRENT_WAIT_MS,
 ) {
   signal.throwIfAborted()
@@ -176,12 +178,14 @@ export async function openBrowserTorrent(
         replaced.destroy({ destroyStore: true }, done),
       )
     torrent = client.add(magnet(source), { destroyStoreOnDestroy: true })
+    torrent.once('wire', () => reached?.('firstPeer'))
     await told(torrent, 'ready', signal, wait)
     const file = torrent.files[source.fileIdx ?? 0]
     if (!file) throw new TorrentUnavailable('no_file')
     for (const other of torrent.files) if (other !== file) other.deselect()
     if (!torrent.downloaded && !file.done)
       await told(torrent, 'download', signal, SILENT_MS)
+    reached?.('firstBytes')
     return { url: file.streamURL, seen, close }
   } catch (error) {
     close()

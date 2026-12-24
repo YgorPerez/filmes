@@ -4,6 +4,7 @@ import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { withPublicTrackers } from './live-seeds'
+import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
 import type { PlaybackRoute, Standing } from './playback-aggregates'
 import {
@@ -43,9 +44,11 @@ async function ask(
   if (!refresh && cached && cached.expires > now) return cached.streams
   // Only the public listing is shared. Ranking, authorization and the
   // provider URL still belong to each playback request.
-  const opening = pending.get(ref)
-  if (opening) return opening
-  return listStreams(addon, media, signal, ref, now)
+  // An answer already here costs nothing, and says nothing of the addon.
+  return timed(
+    'addon-' + addon.name,
+    () => pending.get(ref) ?? listStreams(addon, media, signal, ref, now),
+  )
 }
 
 async function listStreams(

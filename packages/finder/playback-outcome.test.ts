@@ -1,6 +1,10 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { outcomeAttempt, playbackContext } from './playback-outcome.ts'
+import {
+  outcomeAttempt,
+  playbackContext,
+  playTimer,
+} from './playback-outcome.ts'
 
 void test('the device says only a coarse class and network type', () => {
   const phone = { coarse: true, width: 412, height: 915 }
@@ -79,4 +83,64 @@ void test('a file with no known provider, or one she supplied, is not reported',
     outcomeAttempt({ fileId: 'a'.repeat(64), sourceDetails: details }),
     undefined,
   )
+})
+
+void test('a play is timed from the tap to its first frame, each stage the first time, and told once', () => {
+  let now = 500
+  const timer = playTimer(() => now)
+  timer.start()
+  now = 1400
+  timer.mark('list')
+  // Another language asked for before anything played.
+  timer.start()
+  now = 3000
+  timer.mark('list')
+  timer.mark('firstBytes')
+  timer.via('debrid')
+  now = 3500
+  assert.deepEqual(timer.end('firstFrame'), {
+    route: 'debrid',
+    stages: { list: 900, firstBytes: 2500, firstFrame: 3000 },
+  })
+  timer.mark('playerReady')
+  assert.equal(timer.end('failed'), undefined)
+})
+
+void test('a play that ends without a frame says so, one she left how long she waited, and one dropped nothing', () => {
+  let now = 0
+  const timer = playTimer(() => now)
+  timer.start()
+  now = 7000
+  assert.deepEqual(timer.end('failed'), {
+    route: 'none',
+    stages: { failed: 7000 },
+  })
+  timer.start()
+  now = 7800
+  timer.mark('list')
+  timer.via('torrent')
+  now = 27_000
+  assert.deepEqual(timer.end('left'), {
+    route: 'torrent',
+    stages: { list: 800, left: 20_000 },
+  })
+  timer.start()
+  timer.drop()
+  assert.equal(timer.end('left'), undefined)
+})
+
+void test('a play whose autoplay the browser refuses ends when the player is ready, not at her second tap', () => {
+  let now = 0
+  const timer = playTimer(() => now)
+  timer.start()
+  now = 2000
+  timer.mark('playerReady')
+  // The refusal is heard a little later.
+  now = 2300
+  assert.deepEqual(timer.end('awaitingTap'), {
+    route: 'none',
+    stages: { playerReady: 2000, awaitingTap: 2000 },
+  })
+  now = 60_000
+  assert.equal(timer.end('firstFrame'), undefined)
 })

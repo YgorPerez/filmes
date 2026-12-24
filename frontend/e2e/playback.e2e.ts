@@ -6207,18 +6207,25 @@ async function reportedPlays(page: Page) {
     (route) =>
       route.fulfill({ status: 200, contentType: 'video/webm', body: 'broken' }),
   )
+  /** How long the play took to start (#3236), told apart from each file's. */
+  const plays: Record<string, unknown>[] = []
   await page.route('**/api/tv/desfecho', async (route) => {
-    reports.push(route.request().postDataJSON() as Record<string, unknown>)
+    const body = route.request().postDataJSON() as Record<
+      string,
+      unknown
+    > | null
+    if (body?.stages) plays.push(body)
+    else reports.push(body ?? {})
     return route.fulfill({ status: 204 })
   })
-  return { asked, reports }
+  return { asked, reports, plays }
 }
 
 test('Play tells the resolver only a coarse device class and network, and reports each file once: played or not (#2576)', async ({
   page,
 }) => {
   await loginAsBruno(page)
-  const { asked, reports } = await reportedPlays(page)
+  const { asked, reports, plays } = await reportedPlays(page)
   await page.goto('/filme/tt9000303')
   const start = page.getByRole('button', {
     name: /Assistir filme|Continuar de/,
@@ -6257,6 +6264,59 @@ test('Play tells the resolver only a coarse device class and network, and report
   await page.evaluate(() => fetch('/api/tv/desfecho', { method: 'POST' }))
   // Only the probe above came after the two reports.
   expect(reports).toHaveLength(3)
+  // One play for both files, from the tap to the frame of the second (#3236).
+  expect(plays).toHaveLength(1)
+  const [{ client, context, route, stages }] = plays
+  expect({ client, context, route }).toEqual({
+    client: 'site',
+    context: { device: 'desktop', network: 'unknown' },
+    route: 'debrid',
+  })
+  const times = stages as Record<string, number>
+  expect(Object.keys(times).sort()).toEqual([
+    'firstBytes',
+    'firstFrame',
+    'list',
+    'playerReady',
+  ])
+  expect(times.list).toBeLessThanOrEqual(times.firstBytes)
+  expect(times.firstBytes).toBeLessThanOrEqual(times.playerReady)
+  expect(times.playerReady).toBeLessThanOrEqual(times.firstFrame)
+  expect(times.firstFrame).toBeGreaterThanOrEqual(played.firstFrame as number)
+})
+
+test('where the browser refuses to start by itself, the play ends with the player ready, and her tap adds nothing (#3236)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const { plays } = await reportedPlays(page)
+  await page.addInitScript(() => {
+    HTMLMediaElement.prototype.play = () =>
+      Promise.reject(new DOMException('No gesture', 'NotAllowedError'))
+  })
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect.poll(() => plays.length).toBe(1)
+  const times = plays[0].stages as Record<string, number>
+  expect(Object.keys(times).sort()).toEqual([
+    'awaitingTap',
+    'firstBytes',
+    'list',
+    'playerReady',
+  ])
+  expect(times.awaitingTap).toBe(times.playerReady)
+  // Her tap: the first frame, and then leaving, are of no play.
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.dispatchEvent(new Event('play'))
+    v.dispatchEvent(new Event('playing'))
+  })
+  await page.goto('/')
+  expect(plays).toHaveLength(1)
 })
 
 /** The resolver lists a pt-BR file the browser cannot play and an English
