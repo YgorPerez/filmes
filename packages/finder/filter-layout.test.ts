@@ -16,6 +16,7 @@ import {
   namedValues,
   openingOrder,
   pageOn,
+  withoutServices,
 } from './filter-layout.ts'
 
 // Filtros as the Owner chose it (#3176, D23 of #3166): the lines open on the
@@ -236,6 +237,13 @@ await test('a line keeps in view all that is on, however few fit', () => {
 await test('the line of the taps goes once something was excluded', () => {
   assert.equal(excludesAny({ genero: 'Drama', visto: 'nao' }), false)
   assert.equal(excludesAny({ 'sem-nota': '7' }), true)
+})
+
+await test('the count leaves the streaming services out', () => {
+  assert.deepEqual(
+    withoutServices({ genero: 'Drama', servico: '8', 'sem-servico': '119' }),
+    { genero: 'Drama' },
+  )
 })
 
 await test('Lançamentos has only its own filters, in the same order', () => {

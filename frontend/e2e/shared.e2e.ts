@@ -499,7 +499,14 @@ async function rateFromResults(
     scale.getByRole('button', { name: '4 de 5 estrelas', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
-  await choose('Voltar ao Explorar · Iara')
+  await expect(
+    page.getByRole('button', { name: 'Dar notas · Iara' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await snap(page, info, 'rate-grid')
+  await choose('Dar notas · Iara')
+  await expect(
+    page.getByRole('button', { name: 'Dar notas · Iara' }),
+  ).toHaveAttribute('aria-pressed', 'false')
   await expect(page).toHaveURL(address)
 }
 

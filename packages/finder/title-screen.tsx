@@ -53,6 +53,7 @@ export function titlePage(
     playback,
     playbackTerms,
     posterWidth,
+    rail,
     setScreen,
     setViewingRevision,
     viewingRevision,
@@ -242,7 +243,7 @@ export function titlePage(
           }
           const header = (play?: ReactNode) => (
             <>
-              {!phone && <Brand onHome={goHome} />}
+              {!phone && !rail && <Brand onHome={goHome} />}
               {!device.television && (
                 <View className="flex-row items-center justify-between">
                   {wayBack}

@@ -90,9 +90,6 @@ export const EXPLORE_WORDS = {
   /** The order on, for the apps that still draw it in the row (#1543). */
   sortBy: (order: string) => `Ordenar: ${order}`,
   sorts: SORT_LABELS,
-  /** Filtros' first section: the row's quick filters with no facet open
-   * under it (#2969, #3131). */
-  quick: 'Rápidos',
   /** Filtros' last section: the facets that are not open above it. */
   moreFilters: 'Mais filtros',
   kinds: 'Tipo de título',
@@ -114,9 +111,8 @@ export const EXPLORE_WORDS = {
   noArrivals:
     'Nada chegou ainda. O Finder confere os serviços da Casa uma vez por dia.',
   /** The header's first row (#2715): the page's name for a screen reader,
-   * the sheet's button and the mode's link each way. */
+   * the sheet's button and Dar notas. */
   title: 'Explorar',
   filters: 'Filtros',
   rate: 'Dar notas',
-  backToExplore: 'Voltar ao Explorar',
 } as const

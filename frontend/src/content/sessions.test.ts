@@ -13,15 +13,12 @@ import { commentParam, isReactionAnswer } from './reaction-search'
 import { historyWatchPath } from './history-paths'
 import { rateModeInput, programsInput } from '#/content/form-fields'
 import {
-  galleryHref,
   parseRatingMode,
   ratingModeHref,
   ratingModeSearch,
   exploreModeHref,
-  exploreSearch,
   ratingChange,
   ratingFilters,
-  rateModeHref,
   parseSeen,
   parseProgramAction,
   programSaveAsked,
@@ -32,6 +29,13 @@ import {
   guessColumn,
   refusedForm,
 } from './gallery-search'
+import {
+  exploreHref,
+  exploreList,
+  exploreRouteSearch,
+  listHref,
+  rateHref,
+} from './explore-search'
 import { requestInput } from '#/content/session-mutations'
 import { movedPart, myTastePath, myTasteTab, myTasteTabParam } from './paths'
 import {
@@ -146,69 +150,68 @@ describe('sessions', () => {
     })
   })
 
-  describe('the mode switch (#1803)', () => {
-    it('keeps previously rated titles in the same search when entering Dar notas', () => {
-      const filters = { tipo: 'serie', q: 'cais', ordem: 'nota' } as const
-      const url = new URL(rateModeHref(filters), 'https://example.org')
-      const search = ratingModeSearch(Object.fromEntries(url.searchParams))
-      expect(ratingFilters(search)).toEqual(filters)
-      expect(exploreModeHref(search)).toBe(galleryHref(filters))
+  describe('Dar notas is a state of the grid (#3174)', () => {
+    const at = (href: string) =>
+      exploreRouteSearch(
+        Object.fromEntries(new URL(href, 'https://example.org').searchParams),
+      )
+
+    it.each([
+      '/explorar',
+      '/explorar?tipo=serie&q=cais&genero=Drama&visto=sim&ordem=nota',
+      '/explorar?destaque=lancamentos&ordem=data&genero=Drama',
+      '/explorar?destaque=chegou',
+    ])('turning it on and off keeps the list of %s', (href) => {
+      const on = at(rateHref(href))
+      expect(on.avaliar).toBe(1)
+      // The same read of the list, and the same address once it is off.
+      expect(exploreList(on)).toEqual(exploreList(at(href)))
+      expect(listHref(on)).toBe(href)
+      expect(exploreHref(on)).toBe(rateHref(href))
     })
 
-    it('takes Explorar to Dar notas with Já vi and Onde assistir', () => {
-      expect(
-        rateModeHref({
-          q: 'cais',
-          genero: 'Drama',
-          'sem-decada': 1990,
-          ordem: 'nota',
-          curadoria: 'criterion',
-          visto: 'sim',
-          servico: '8',
-          'sem-servico': '337',
-          oferta: 'aluguel',
-        }),
-      ).toBe(
-        '/explorar?avaliar=1&q=cais&genero=Drama&sem-decada=1990&servico=8&sem-servico=337&curadoria=criterion&oferta=aluguel&visto=sim&ordem=nota',
+    it('says it first in the address', () => {
+      expect(rateHref('/explorar')).toBe('/explorar?avaliar=1')
+      expect(rateHref('/explorar?genero=Drama')).toBe(
+        '/explorar?avaliar=1&genero=Drama',
       )
     })
 
-    it('takes Dar notas back to Explorar with the same filters', () => {
-      const search = ratingModeSearch({
-        q: 'cais',
-        genero: 'Drama',
-        ordem: 'nota',
-        pessoa: 'teo',
-        feito: '3',
-        sagas: 'sim',
-      })
-      expect(exploreModeHref(search)).toBe(
-        '/explorar?q=cais&genero=Drama&ordem=nota',
+    it('adds no filter of its own: only a Pessoa rated for starts at Não vi', () => {
+      expect(exploreList(at('/explorar?avaliar=1'))).toEqual({})
+      expect(ratingFilters({ pessoa: 'teo' }).visto).toBe('nao')
+    })
+
+    it('says what Pronto wrote beside the list, which does not read it', () => {
+      const answered = at('/explorar?destaque=lancamentos&feito=2&vistos=1')
+      expect(answered).toMatchObject({ feito: 2, vistos: 1 })
+      expect(exploreList(answered)).toEqual({ destaque: 'lancamentos' })
+      expect(exploreHref(answered)).toBe(
+        '/explorar?destaque=lancamentos&feito=2&vistos=1',
+      )
+    })
+
+    it('keeps the whole query of a Pessoa rated for', () => {
+      const teo = at('/explorar?avaliar=1&pessoa=teo&todos=1')
+      expect(exploreList(teo)).toEqual(teo)
+      expect(exploreModeHref({ genero: 'Drama', pessoa: 'teo' })).toBe(
+        '/explorar?genero=Drama',
       )
     })
   })
 
-  describe('the default seen filter (#1977)', () => {
-    it('reads Já vi? Não as Dar notas’ default, never into Explorar (#1977)', () => {
-      const implied = exploreSearch({ avaliar: '1', genero: 'Drama' })
-      expect(implied).toEqual({ avaliar: 1, genero: 'Drama' })
-      expect(ratingFilters(implied).visto).toBe('nao')
-      expect(exploreModeHref(implied)).toBe('/explorar?genero=Drama')
-      // Another filter keeps the default out of the address.
+  describe('the default seen filter of a Pessoa rated for (#1977)', () => {
+    it('keeps Não vi out of the address until it is taken away', () => {
+      const implied = { pessoa: 'teo', genero: 'Drama' }
       expect(
         ratingChange({ genero: 'Drama', visto: 'nao', ordem: 'nota' }, implied),
-      ).toEqual({ genero: 'Drama', ordem: 'nota', pessoa: undefined })
-      // Taking it away is todos=1, and the films she saw count again.
+      ).toEqual({ genero: 'Drama', ordem: 'nota', pessoa: 'teo' })
       const cleared = ratingChange({ genero: 'Drama' }, implied)
-      expect(cleared).toEqual({ genero: 'Drama', todos: 1, pessoa: undefined })
+      expect(cleared).toEqual({ genero: 'Drama', todos: 1, pessoa: 'teo' })
       expect(ratingFilters(cleared).visto).toBeUndefined()
-      // A Já vi? she picked herself goes both ways.
-      const picked = exploreSearch({ avaliar: '1', visto: 'nao' })
-      expect(ratingFilters(picked).visto).toBe('nao')
-      expect(exploreModeHref(picked)).toBe('/explorar?visto=nao')
       expect(ratingChange({ visto: 'sim' }, implied)).toEqual({
         visto: 'sim',
-        pessoa: undefined,
+        pessoa: 'teo',
       })
     })
   })
