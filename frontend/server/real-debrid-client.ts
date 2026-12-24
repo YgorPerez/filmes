@@ -331,13 +331,22 @@ function throwDead({ status }: Record<string, unknown>) {
     throw noSource()
 }
 
+/** The links of a torrent the account has downloaded. */
+const readyLinks = ({ status, links }: Record<string, unknown>) =>
+  status === 'downloaded' && Array.isArray(links)
+    ? (links as unknown[])
+    : undefined
+
 /** The file of `source`, selected if nothing in the torrent is. */
 async function whenReady(
   key: string,
   id: string,
   source: DebridSource,
   signal: AbortSignal,
-  maySelect = () => true,
+  {
+    mayPrepare = () => true,
+    atOnce = false,
+  }: Parameters<DebridClient['ready']>[3] = {},
 ) {
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
@@ -347,14 +356,15 @@ async function whenReady(
     if (!files) continue
     const file = chooseFile(files, source)
     if (data.status === 'waiting_files_selection') {
-      if (!maySelect()) throw noSource()
+      if (!mayPrepare()) throw noSource()
       await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
         files: String(file.id),
       })
       continue
     }
-    if (data.status !== 'downloaded' || !Array.isArray(data.links)) continue
-    return readyFile(files, data.links, file)
+    if (atOnce && data.status === 'downloading') break
+    const links = readyLinks(data)
+    if (links) return readyFile(files, links, file)
   }
   throw new DebridFailure('file_not_ready')
 }
@@ -365,10 +375,10 @@ function heldFile(source: DebridSource, data: Record<string, unknown>) {
   if (typeof data.hash === 'string' && data.hash.toLowerCase() !== source.hash)
     throw noSource()
   const files = availableFiles(data)
-  if (!files || data.status !== 'downloaded' || !Array.isArray(data.links))
-    return undefined
+  const links = readyLinks(data)
+  if (!files || !links) return undefined
   const file = chooseFile(files, source)
-  return file.selected === 1 ? readyFile(files, data.links, file) : undefined
+  return file.selected === 1 ? readyFile(files, links, file) : undefined
 }
 
 const NEW = ['magnet_conversion', 'magnet_error', 'waiting_files_selection']
@@ -485,8 +495,8 @@ export const realDebrid = (key: string): DebridClient => ({
   find: (hash, signal) => torrentOf(key, hash, signal),
   add: (source, signal, sending) => addMagnet(key, source, signal, sending),
   state: (id, signal) => torrentState(key, id, signal),
-  ready: (id, source, signal, mayPrepare) =>
-    whenReady(key, id, source, signal, mayPrepare),
+  ready: (id, source, signal, options) =>
+    whenReady(key, id, source, signal, options),
   open: (file, signal) => unrestrict(key, file, signal),
   remove: (entry, signal) => remove(key, entry, signal),
   converted: (download, signal) => convertedFile(key, download, signal),

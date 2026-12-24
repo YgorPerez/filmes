@@ -149,6 +149,12 @@ const admin = requireAdmin(
   'só um admin libera a reprodução e a Chave do Finder',
 )
 
+/** Whether an admin lets the Casa use the Chaves do Finder. */
+export const mayUsePlatformKeys = (db: DatabaseSync, household: string) =>
+  db
+    .prepare('SELECT 1 FROM household_platform_key WHERE household = ?')
+    .get(household) !== undefined
+
 /** The day of each Casa's row in `table`, by its slug. */
 const daysOf = (db: DatabaseSync, table: string, day: string) =>
   new Map(

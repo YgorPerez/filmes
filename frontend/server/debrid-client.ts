@@ -69,6 +69,9 @@ export interface DebridClient {
   readonly takes: ReadonlySet<SourceKind>
   /** It tells which files the service has cached for anyone, many at once. */
   readonly checksCache: boolean
+  /** A Chave do Finder: the Casas that share the account open only what the
+   * service has ready, and it is never left fetching a file (ADR 0020). */
+  readonly cachedOnly?: true
   /** The entry behind each hash that opens at once. A client that asks its
    * service about given files waits for `files`; one that lists the account
    * does not, and may name others too. */
@@ -89,12 +92,13 @@ export interface DebridClient {
   ): Promise<string>
   state(id: string, signal: AbortSignal): Promise<EntryState>
   /** The file of `source` in an entry, once it is ready, which the client may
-   * have to ask for: only while `mayPrepare` says so. */
+   * have to ask for: only while `mayPrepare` says so. With `atOnce`, the wait
+   * ends as soon as the service starts to fetch it. */
   ready(
     id: string,
     source: DebridSource,
     signal: AbortSignal,
-    mayPrepare?: () => boolean,
+    options?: { mayPrepare?: () => boolean; atOnce?: boolean },
   ): Promise<ReadyFile>
   open(file: ReadyFile, signal: AbortSignal): Promise<OpenedFile>
   /** Removes an entry; one that is gone already is no error. */
@@ -170,6 +174,10 @@ export class DebridFailure extends Failure {
 /** Whether the service refused the file itself, as restricted. */
 export const refusedFile = (error: unknown): error is DebridFailure =>
   error instanceof DebridFailure && error.kind === 'file_refused'
+
+/** Whether the service does not have the file ready. */
+export const notReady = (error: unknown) =>
+  error instanceof DebridFailure && error.kind === 'file_not_ready'
 
 /** The name of a download in a request: letters and digits. */
 export const downloadId = (value: unknown): value is string =>

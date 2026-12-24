@@ -291,6 +291,8 @@ export type DebridService = (typeof DEBRID_SERVICES)[number]
  * plays once its service does. */
 const PLAYING: ReadonlySet<string> = new Set<DebridService>(['real-debrid'])
 
+export const playsService = (service: string) => PLAYING.has(service)
+
 const known = (service: string): service is DebridService =>
   (DEBRID_SERVICES as readonly string[]).includes(service)
 
@@ -317,7 +319,7 @@ const debridRows = (
     .map((row) => ({
       service: String(row['service']) as DebridService,
       configuredOn: String(row['configured_on']),
-      plays: PLAYING.has(String(row['service'])),
+      plays: playsService(String(row['service'])),
       ...sealedOf(row),
     }))
 
@@ -391,7 +393,7 @@ export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
   return {
     service,
     configuredOn,
-    plays: PLAYING.has(service),
+    plays: playsService(service),
   } satisfies HouseholdDebridStatus
 })
 

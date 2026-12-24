@@ -170,6 +170,7 @@ import {
   sharedProgress,
   tvSync,
   playbackCredential,
+  playsThroughDebrid,
   playCredential,
   acceptPlaybackTerms,
   setFailureReportChoice,
@@ -2232,6 +2233,10 @@ type PlaybackCredential = {
   service: string
   key: string
   plays?: boolean
+  /** A Chave do Finder (ADR 0020). */
+  platform?: true
+  /** What names the key to whoever got a file from it. */
+  reference?: string
 } | null
 const dynamicSources = () => process.env.FILMES_PLAYBACK_SOURCES === undefined
 /** Her Casas an admin let play (#2610): the others show no play action. */
@@ -2251,14 +2256,14 @@ export async function addonHousehold(
   preferred?: string,
 ) {
   if (!dynamicSources()) return
-  // Every Casa she reads gets sources: torrents, or Real-Debrid where it is on.
+  // Every Casa she reads gets sources: torrents, or a debrid where it has one.
   const read = await Promise.all(
     members.map(async ({ household }) => {
-      const status = await run(readHouseholdDebrid({ household }), {
+      const debrid = await run(playsThroughDebrid(household), {
         owner: viewer,
       })
-      return status.exitCode === 0
-        ? { household, debrid: status.output.some(({ plays }) => plays) }
+      return debrid.exitCode === 0
+        ? { household, debrid: debrid.output }
         : undefined
     }),
   )
@@ -2373,8 +2378,9 @@ function unavailableFile({
   )
 }
 
-/** The Casa's debrid, for one request. */
-type OpenDebrid = { client: DebridClient; key: string }
+/** The debrid the Casa plays through, its own or the Finder's, for one
+ * request. */
+type OpenDebrid = { client: DebridClient; key: string; reference?: string }
 
 type PlaybackRecovery = {
   failures: Map<string, string>
@@ -2391,7 +2397,7 @@ async function addonPlayback(
 ) {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
-  const { client, key } = openDebrid
+  const { client, key, reference } = openDebrid
   const check = addonAuthorization(authorize, key)
   if (listing(body)) {
     const found = await refreshAddon(request, client, {
@@ -2462,6 +2468,8 @@ async function addonPlayback(
     remaining: resolved.remaining,
     more: resolved.more,
     linkId: resolved.linkId,
+    // What later asks about this file, `conversao`, say of the key (#3450).
+    debridRef: reference,
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
     ...addonSource(resolved, body),
@@ -2694,9 +2702,12 @@ async function independentPlayback(
   {
     authorize,
     refused,
+    own,
   }: {
     authorize: () => Promise<Outcome<PlaybackCredential>>
     refused: ReadonlyMap<string, string>
+    /** The debrid is the Casa's: a page says that it failed. */
+    own: boolean
   },
 ) {
   if (!devicePlays(body).independent) return null
@@ -2711,7 +2722,12 @@ async function independentPlayback(
       why === 'preparing' ? [] : [file],
     ),
   ]
-  return torrentPlayback(engine, request, { ...body, blocked }, error)
+  return torrentPlayback(
+    engine,
+    request,
+    { ...body, blocked },
+    own ? error : undefined,
+  )
 }
 
 /** A Casa without Real-Debrid. A device with its own torrent engine (it says
@@ -3087,6 +3103,7 @@ async function debridPlayback(
     (await independentPlayback(engine, request, body, viaDebrid, {
       authorize,
       refused: recovery.failures,
+      own: !openDebrid.client.cachedOnly,
     })) ?? viaDebrid
   )
 }
@@ -3095,7 +3112,8 @@ async function debridPlayback(
 function openDebridOf(credential: PlaybackCredential): OpenDebrid | undefined {
   if (!credential?.plays) return undefined
   const client = debridClient(credential)
-  return client && { client, key: credential.key }
+  const { key, reference } = credential
+  return client && { client, key, reference }
 }
 
 /** A source from the Casa's addons, each part of the search timed (#3236). */
@@ -3269,8 +3287,8 @@ async function conversionPlayback(
   owner?: Owner,
 ) {
   const request = playbackRequest(body)
-  const { download } = body
-  if (!request || !downloadId(download)) return invalid()
+  const conversion = conversionAsked(body)
+  if (!request || !conversion) return invalid()
   const session = typeof body.session === 'string' ? body.session : undefined
   const access = await allowedPlayback(engine, request, () =>
     engine.run(
@@ -3279,13 +3297,24 @@ async function conversionPlayback(
     ),
   )
   if (access instanceof Response) return access
-  return convertedAnswer(access.output, download)
+  return convertedAnswer(access.output, conversion)
+}
+
+/** The download to convert, and the key that opened it as the answer with the
+ * file named it; a page from before #3450 names none. */
+function conversionAsked({ download, debridRef }: Record<string, unknown>) {
+  if (!downloadId(download)) return null
+  if (debridRef !== undefined && typeof debridRef !== 'string') return null
+  return { download, debridRef }
 }
 
 async function convertedAnswer(
   credential: PlaybackCredential,
-  download: string,
+  { download, debridRef }: NonNullable<ReturnType<typeof conversionAsked>>,
 ) {
+  // The Casa may not use that key, or no more.
+  if (debridRef !== undefined && debridRef !== credential?.reference)
+    return forbidden()
   const client = credential ? debridClient(credential) : undefined
   if (!client?.converted) return response({ error: 'no_source' }, 404)
   try {
@@ -3303,15 +3332,16 @@ async function convertedAnswer(
 
 async function sharedConversion(
   { access }: SharedSession,
-  { download }: Record<string, unknown>,
+  body: Record<string, unknown>,
   { session, people }: NonNullable<ReturnType<typeof sharedSelection>>,
 ) {
-  if (!downloadId(download)) return invalid()
+  const conversion = conversionAsked(body)
+  if (!conversion) return invalid()
   const grant = await appEngine().run(
     playbackCredential(access.household, [...people], access, session),
   )
   return grant.exitCode === 0
-    ? convertedAnswer(grant.output, download)
+    ? convertedAnswer(grant.output, conversion)
     : playbackDenied(grant.output.error)
 }
 

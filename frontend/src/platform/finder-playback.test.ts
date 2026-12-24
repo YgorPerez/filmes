@@ -1439,6 +1439,7 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   })
   expect(language.status).toBe(200)
   expect(await browser.json()).toEqual({
+    debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
     manualFallback: true,
     remux: true,
@@ -2342,6 +2343,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   expect(exhausted.status).toBe(404)
   await saveDebrid(engine, 'real-debrid', key)
   expect(await (await resolve()).json()).toEqual({
+    debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
     manualFallback: true,
     next: 1,

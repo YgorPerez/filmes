@@ -12,6 +12,7 @@ export type KeptSource = Pick<
   | 'url'
   | 'fileId'
   | 'linkId'
+  | 'debridRef'
   | 'next'
   | 'audio'
   | 'originalAudio'
@@ -68,6 +69,7 @@ function keptOf(source: Source): KeptSource {
     url,
     fileId,
     linkId,
+    debridRef: source.debridRef,
     next,
     audio,
     originalAudio,

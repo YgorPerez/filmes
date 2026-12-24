@@ -5,7 +5,6 @@
 // is deleted afterwards. An entry the account had is only read.
 import { addons as listed } from './addons/index'
 import {
-  deleteEntry,
   isCheckEntry,
   leaveEntry,
   leftEntries,
@@ -20,15 +19,13 @@ import { learnTracks } from './learn-tracks'
 import { afterPlays } from './play-first'
 import { definiteFile, playbackFile } from './playback-file'
 import {
-  patiently,
   reason,
   type AccountContents,
   type DebridClient,
-  type DebridFailure,
   type ReadyFile,
 } from './debrid-client'
 import { clientOf, type DebridAccess } from './debrid-clients'
-import { addToCheck, inspectHeld } from './debrid-files'
+import { addToCheck, inspectHeld, removeAdded } from './debrid-files'
 import { playCandidates, type SourceOptions } from './debrid-playback'
 import { maySuffice, wantsSelfSufficient } from './self-sufficient'
 
@@ -187,9 +184,10 @@ class Check {
       leaveEntry(entry)
       return undefined
     }
-    return this.client.ready(id, source, this.#signal, () =>
-      isCheckEntry(entry),
-    )
+    return this.client.ready(id, source, this.#signal, {
+      mayPrepare: () => isCheckEntry(entry),
+      atOnce: this.client.cachedOnly,
+    })
   }
 
   /** Keeps the entry, asked for at `sent`, for `#cleanUp`, if it is new to the
@@ -209,17 +207,11 @@ class Check {
     // Before any is marked as being deleted: a play would wait for that one.
     await afterPlays(this.client.account, AbortSignal.timeout(CLEANUP_MS))
     const signal = AbortSignal.timeout(CLEANUP_MS)
-    const remove = async (entry: Entry) => {
-      try {
-        await deleteEntry(entry, () =>
-          patiently(signal, () => this.client.remove(entry, signal)),
-        )
-      } catch (error) {
-        const { diagnostic, upstreamStatus } = error as DebridFailure
-        console.warn('track check: entry left', diagnostic, upstreamStatus)
-      }
-    }
-    await Promise.all(entries.map(remove))
+    await Promise.all(
+      entries.map((entry) =>
+        removeAdded(this.client, entry, signal, 'track check'),
+      ),
+    )
   }
 }
 

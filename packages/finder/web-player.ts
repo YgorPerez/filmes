@@ -782,6 +782,9 @@ export type Source = {
   url: string
   fileId?: string
   linkId?: string
+  /** The debrid key that opened the file, as the server names it to a page:
+   * it goes back with what the page asks about the file (#3450). */
+  debridRef?: string
   rejectedFiles?: string[]
   next: number
   sources: number[]
@@ -4111,7 +4114,7 @@ export const useOpeningCheck = (
 function conversion(
   props: FilmPlayerProps,
   download: string,
-  { next, audio, sourceDetails }: KeptSource,
+  { next, audio, sourceDetails, debridRef }: KeptSource,
   note: Note,
 ): Conversion {
   const resolution = sourceDetails?.find((s) => s.next === next)?.resolution
@@ -4129,7 +4132,13 @@ function conversion(
         duration: Math.round(performance.now() - began),
       })
     }
-    asked ??= post(props, 'conversao', { download }, undefined, signal)
+    asked ??= post(
+      props,
+      'conversao',
+      { download, debridRef },
+      undefined,
+      signal,
+    )
       .then(
         (answer) => answer.json() as Promise<Omit<ConvertedFile, 'download'>>,
       )

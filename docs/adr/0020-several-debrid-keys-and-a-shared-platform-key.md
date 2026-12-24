@@ -25,4 +25,8 @@ Sharing one account among Casas goes against the terms of all four services, rea
 
 Real-Debrid has no usable cache check, so its platform key adds a torrent to learn whether it is cached and removes it when it is not. That spends requests from a limit every authorized Casa shares. There is no cap per Casa: Operações counts opens per Casa and day, and an admin withdraws the authorization by hand.
 
+The server deletes only the entries it recorded as its own (`check-entries.ts`), so a torrent another play uses stays. Real-Debrid says whether a file is ready only after the file is selected, and selecting starts the fetch when it is not. The server deletes the entry as soon as Real-Debrid says it is downloading.
+
+The answer to a play names the key that opened the file with an HMAC of the Casa, the service and the key. A later request about that file sends it back, and the server refuses it once the Casa may not use that key.
+
 TorBox returns its link from a call that carries the key in the query. Before the TorBox client ships, a test with a real account must show that the final link does not contain the key. If it does, the link cannot go to a device.
