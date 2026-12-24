@@ -1208,6 +1208,12 @@ const computeBrowseOptions: Effect.Effect<
   return { ...counted, moods, services }
 })
 
+/** Whether the filters look at what a Pessoa saw or keeps. */
+const readsPerson = (request: BrowseRequest) =>
+  request.seen !== undefined ||
+  request.onWatchlist === true ||
+  request.notOnWatchlist === true
+
 // Resolve the filter once so the SQL and the cache follow the same Pessoa, including aliases and the default Dono
 // when there is no login.
 const browseRead = <A, R>(
@@ -1222,12 +1228,9 @@ const browseRead = <A, R>(
 ) =>
   Effect.gen(function* () {
     const page = yield* checked(request)
-    const person =
-      request.seen !== undefined ||
-      request.onWatchlist === true ||
-      request.notOnWatchlist === true
-        ? (yield* resolvePerson(request.person ?? 'dono')).slug
-        : null
+    const person = readsPerson(request)
+      ? (yield* resolvePerson(request.person ?? 'dono')).slug
+      : null
     const read = compute(page, person)
     // The prediction store has its own generation key (#1703).
     if (name === 'browseCatalog' && page.sort === 'predicted')

@@ -14,7 +14,7 @@ import { searchKey } from './search-key.ts'
 // `rowid`, which holds while the file does.
 
 /** The titles a tag backs, by source, its genome's and MovieLens's apart. */
-export interface TagFilms {
+interface TagFilms {
   readonly genome: ReadonlyMap<string, Uint32Array>
   readonly movielens: ReadonlyMap<string, Uint32Array>
   /** The Tags do modelo and the TMDB keywords. */
