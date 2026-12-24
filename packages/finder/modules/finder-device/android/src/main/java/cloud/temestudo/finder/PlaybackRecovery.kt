@@ -163,6 +163,47 @@ internal object PlaybackRecovery {
     }
 }
 
+/**
+ * How long the video stood still, looked at twice a second (#3245). Many short stops never last what
+ * [StallWatch] waits for, which starts again each time the video moves. The wait for a source to begin, or
+ * after a jump, is not one.
+ */
+internal class Stops {
+    private var last: Long? = null
+    private var position = 0L
+    private var jumped = true
+    private val recent = ArrayDeque<Pair<Long, Long>>()
+    /** Of the whole play from this source. */
+    var ms = 0L
+        private set
+
+    fun look(now: Long, at: Long, waiting: Boolean) {
+        val since = last ?: now
+        last = now
+        jumped = waiting && (jumped || at - position !in 0..JUMP_MS)
+        position = at
+        while (recent.isNotEmpty() && now - recent.first().first > WINDOW_MS) recent.removeFirst()
+        if (!waiting || jumped) return
+        val still = (now - since).coerceAtMost(LOOK_MS)
+        recent += now to still
+        ms += still
+    }
+
+    /** Of the last [WINDOW_MS]. */
+    fun lately() = recent.sumOf { it.second }
+
+    companion object {
+        const val WINDOW_MS = 30_000L
+        /** With another source ready, this much in [WINDOW_MS] is enough to go on with it. */
+        const val TOO_MUCH_MS = 8_000L
+        /** Moves a play makes for it: past them the network is slow, not the source. */
+        const val MOVES = 2
+        /** More than the video moves between two looks. */
+        private const val JUMP_MS = 2_000L
+        private const val LOOK_MS = 1_000L
+    }
+}
+
 /** The player samples this with its existing transport clock. */
 internal class StallWatch {
     private var since = 0L
