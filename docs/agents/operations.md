@@ -33,7 +33,7 @@ Cada início real no aparelho compartilhado com pelo menos cinco Presentes conta
 Para saber quanto cada etapa demora até o primeiro quadro, rode na VPS, no contêiner no ar, `node ops/data-store.mjs playback [<de> [<até>]]`, com dias UTC (`AAAA-MM-DD`), os dois incluídos. Fora da imagem, `pnpm data:playback` com `FILMES_PLAYBACK_STAGES`. A saída é um JSON:
 
 - `plays`: por cliente (`site` ou `app`), aparelho e via, quantas reproduções começaram (`started`), falharam (`failed`) e foram largadas antes do primeiro quadro (`left`).
-- `stages`: a mediana (`medianMs`, em passos de 100 ms) e a contagem de cada etapa, com `ended` separando as que começaram (`ok`), falharam (`failed`) e foram largadas (`left`). Leia a mediana de `firstFrame` junto com as largadas: a etapa `left` diz quanto elas esperaram. As do player contam a partir do toque: `list`, `firstPeer`, `firstBytes`, `playerReady` e o fim, um só por reprodução: `firstFrame`, `failed`, `left` ou `awaitingTap`, quando o navegador recusou começar sozinho e a medida acabou com o player pronto. As do servidor são a duração de cada parte: `addon-<nome>`, `seeds`, `debrid-list`, `debrid-open` e o pedido inteiro, `resolver` no começo de uma reprodução e `resolver-next` nos arquivos seguintes. Um add-on que respondeu do cache não conta.
+- `stages`: a mediana (`medianMs`, em passos de 100 ms) e a contagem de cada etapa, com `ended` separando as que começaram (`ok`), falharam (`failed`) e foram largadas (`left`). Leia a mediana de `firstFrame` junto com as largadas: a etapa `left` diz quanto elas esperaram. As do player contam a partir do toque: `list`, `firstPeer`, `firstBytes`, `playerReady` e o fim, um só por reprodução: `firstFrame`, `failed`, `left` ou `awaitingTap`, quando o navegador recusou começar sozinho e a medida acabou com o player pronto. As do servidor são a duração de cada parte: `addon-<nome>`, `seeds`, `debrid-list`, `debrid-open` e o pedido inteiro, `resolver` no começo de uma reprodução e `resolver-next` nos arquivos seguintes. Um add-on que respondeu do cache não conta. Do app vêm também duas do filme que já tocava (#3245): `stalled`, quanto ele ficou parado ao todo, uma por reprodução que parou, e `switched`, quanto tempo depois de começar ele trocou de fonte sozinho, uma por troca. Compare a contagem das duas com `started`.
 
 A via `list` é um pedido só da lista. Nas etapas do servidor, `debrid` e `torrent` dizem se a Casa tem Real-Debrid; nas do player, por onde o arquivo chegou, `kept` é o que o aparelho guardou da última vez, e `none`, quando nada foi achado. As contagens ficam 90 dias em `FILMES_PLAYBACK_STAGES` (na imagem, `/data/playback-stages.sqlite`), sem backup. Para comparar uma mudança, use o dia do deploy como corte. Cada pedido também sai no log do contêiner, numa linha `resolver:`.
 
@@ -67,6 +67,12 @@ a mesma imagem uma vez em outro runner. Confira o provedor e a região no
 resumo de `runner-report`. O rollback nunca é repetido automaticamente.
 O `publish` do `app-update.ts` sai com o mesmo 75, e o `app-update.yml` também
 tenta uma vez em outro runner (#2953).
+
+`--publish` termina com o site novo no ar e o contêiner antigo ainda rodando
+como `filmes-app-old`. Depois de publicar à mão, rode `node scripts/vps.ts
+--finish`, que o aposenta e cuida dos addons. Se um deploy morrer no meio da
+troca, publique de novo ou faça o rollback: os dois terminam ou desfazem a
+troca pela metade antes de começar (#3429). Não apague `/opt/filmes/switching`.
 
 ## Diagnóstico da reprodução (#2432)
 

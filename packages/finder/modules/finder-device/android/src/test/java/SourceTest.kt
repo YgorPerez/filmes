@@ -1876,7 +1876,9 @@ class SourceTest {
         assertEquals(listOf(true, false), reports.map { it.getBoolean("played") })
         assertEquals("brazuca", reports[1].getString("provider"))
         assertFalse(reports[1].has("firstFrame"))
-        assertEquals(1, phone.posts.count { it.second.has("stages") })
+        // The play is told once, and the change to file 4 on its own (#3245).
+        val told = phone.posts.mapNotNull { it.second.optJSONObject("stages") }
+        assertEquals(listOf(false, true), told.map { it.has("switched") })
         for (report in reports) assertFalse(Regex("1111|4444|fixture|link-|tt9000101|bruno|home").containsMatchIn(report.toString()))
     }
 

@@ -45,10 +45,12 @@ class EarlyUpgradeTest {
         companion object {
             lateinit var listener: Player.Listener
             var stuck = false
+            var ahead = 50_000L
         }
         @RealObject lateinit var real: ExoPlayer
         @Implementation fun addListener(value: Player.Listener) { listener = value }
         @Implementation fun getPlaybackState(): Int = if (stuck) Player.STATE_BUFFERING else directlyOn(real, IMPL, "getPlaybackState")
+        @Implementation fun getTotalBufferedDuration(): Long = ahead
         @Implementation fun getPlayWhenReady(): Boolean = stuck || directlyOn(real, IMPL, "getPlayWhenReady")
     }
 
@@ -105,8 +107,7 @@ class EarlyUpgradeTest {
     }
     @After fun reset() {
         Waiting.stuck = false
-        engine.length = null
-        engine.silent = ""
+        Waiting.ahead = 50_000L
     }
 
     /** The first of [listed] plays, as the resolver answers it. */
@@ -353,37 +354,8 @@ class EarlyUpgradeTest {
         assertEquals(1, viewing.asked.size)
     }
 
-    /** A torrent is asked for the bytes at the place of the video before it takes over. */
-    @Test fun aTorrentTakesOverOnlyWithThePlaceOfTheVideo() {
-        torrents = true
-        engine.length = 60_000_000
-        val viewing = playing(fullHd, fourK.copy(torrent = true))
-        viewing.watch(3)
-        idle()
-        viewing.gotReady(files[1])
-        assertEquals(engine.url("/" + "2".repeat(40) + "/2").toString(), viewing.player().url)
-        // A minute of video in 60 MB: 3 s in is at 3 MB.
-        val last = synchronized(engine.requests) { engine.requests.last { it.path!!.endsWith("/2") } }
-        assertTrue(last.getHeader("Range")!!.startsWith("bytes=3000000-"))
-        plays()
-        assertFalse(engine.paths().any { it.endsWith("2".repeat(40) + "/remove") })
-    }
-
-    @Test fun aTorrentWithoutThePlaceOfTheVideoLeavesItPlaying() {
-        torrents = true
-        val viewing = playing(fullHd, fourK.copy(torrent = true))
-        val relayed = viewing.player().url
-        viewing.watch(1)
-        idle()
-        engine.silent = "2"
-        viewing.gotReady(files[1])
-        viewing.watch(3)
-        assertEquals(relayed, viewing.player().url)
-        assertTrue(engine.paths().any { it.endsWith("2".repeat(40) + "/remove") })
-    }
-
-    /** It got ready before the video began: its place is read only when it would take over. */
-    @Test fun aTorrentReadyBesideTheWinnerAlsoNeedsThePlace() {
+    /** #3245: the bytes read before it plays do not say whether a torrent keeps up with a heavier film. */
+    @Test fun aHigherTorrentIsNotLookedForNorTakesOver() {
         torrents = true
         connected(NetworkCapabilities.TRANSPORT_CELLULAR)
         val viewing = playing(File(1, 1080), fourK.copy(torrent = true), File(3, 1080))
@@ -395,13 +367,78 @@ class EarlyUpgradeTest {
         plays()
         val playing = viewing.player().url
         viewing.gotReady(files[1])
-        engine.silent = "2"
+        viewing.beside.clear()
         connected(NetworkCapabilities.TRANSPORT_WIFI)
-        viewing.watch(3)
+        viewing.watch(10)
         assertEquals(playing, viewing.player().url)
-        engine.silent = ""
-        viewing.watch(3)
-        assertEquals(playing, viewing.player().url)
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    @Test fun nothingIsLookedForUntilTwentySecondsWaitAhead() {
+        Waiting.ahead = UPGRADE_AHEAD_MS - 1
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(5)
+        assertTrue(viewing.beside.isEmpty())
+        Waiting.ahead = UPGRADE_AHEAD_MS
+        viewing.watch(1)
+        viewing.gotReady(fourK)
+        assertEquals(fourK.url, viewing.player().url)
+    }
+
+    /** The video stands still for [ms], with the player waiting for bytes. */
+    private fun Viewing.stops(ms: Long) {
+        player().settle()
+        Waiting.stuck = true
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        Waiting.stuck = false
+    }
+
+    @Test fun aFilmThatStoppedOnceKeepsItsQuality() {
+        Waiting.ahead = 0
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(1)
+        viewing.stops(1_000)
+        Waiting.ahead = 50_000
+        viewing.watch(10)
+        assertTrue(viewing.beside.isEmpty())
+        assertEquals(fullHd.url, viewing.player().url)
+    }
+
+    @Test fun oneThatStopsInItsFirstMinuteGivesTheVideoBack() {
+        val viewing = playing(fullHd, fourK)
+        viewing.watch(4)
+        viewing.gotReady(fourK)
+        plays()
+        viewing.watch(5)
+        assertEquals(fourK.url, viewing.player().url)
+        viewing.stops(2_000)
+        viewing.watch(2)
+        assertEquals(fourK.url, viewing.player().url)
+        viewing.stops(2_000)
+        plays()
+        assertEquals(fullHd.url, viewing.player().url)
+        assertEquals(11_000, viewing.player().currentPosition)
+        viewing.beside.clear()
+        viewing.watch(5)
+        assertTrue(viewing.beside.isEmpty())
+    }
+
+    /** #3243: the others that raced wait beside the one that plays; it stops often, never for long. */
+    @Test fun aFilmThatKeepsStoppingGoesOnFromTheOneThatIsReady() {
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080))
+        fails()
+        viewing.gotReady(files[2])
+        plays()
+        viewing.gotReady(files[1])
+        viewing.watch(1)
+        assertEquals(files[2].url, viewing.player().url)
+        repeat(3) {
+            viewing.stops(3_000)
+            viewing.watch(1)
+        }
+        idle()
+        assertEquals(files[1].url, viewing.player().url)
     }
 
     @Test fun aCodecTheDeviceDoesNotDecodeIsNotBetter() {

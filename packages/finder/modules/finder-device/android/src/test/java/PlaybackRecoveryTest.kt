@@ -13,6 +13,37 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class PlaybackRecoveryTest {
+    /** #3245: 17 s of stops in short pieces, none as long as the 8 s that StallWatch waits for. */
+    @Test fun manyShortStopsAddUp() {
+        val watch = StallWatch()
+        val stops = Stops()
+        var at = 0L
+        var gaveUp = false
+        var enough: Long? = null
+        for (look in 0L..60) {
+            val now = look * 500
+            // Three seconds standing still, then one and a half of video.
+            val waiting = look > 0 && look % 9 < 6
+            if (!waiting) at += 500
+            gaveUp = gaveUp || watch.stalled(now, at, at, waiting, others = true)
+            stops.look(now, at, waiting)
+            if (enough == null && stops.lately() >= Stops.TOO_MUCH_MS) enough = now
+        }
+        assertFalse(gaveUp)
+        assertEquals(11_000L, enough)
+        // What is long gone no longer counts.
+        for (look in 61L..130) stops.look(look * 500, at + (look - 60) * 500, waiting = false)
+        assertEquals(0, stops.lately())
+    }
+
+    @Test fun theWaitToBeginAndAfterAJumpAreNoStops() {
+        val stops = Stops()
+        for (look in 0L..9) stops.look(look * 500, 0, waiting = true)
+        for (look in 10L..19) stops.look(look * 500, (look - 9) * 500, waiting = false)
+        for (look in 20L..39) stops.look(look * 500, 900_000, waiting = true)
+        assertEquals(0, stops.ms)
+    }
+
     @Test fun withOthersReadyAStallIsGivenUpSooner() {
         val watch = StallWatch()
         assertFalse(watch.stalled(0, 20, 25, waiting = true, others = true))
