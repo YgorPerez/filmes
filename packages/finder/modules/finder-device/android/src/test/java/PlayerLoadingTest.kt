@@ -170,41 +170,168 @@ class PlayerLoadingTest {
         assertFalse(screen.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
     }
 
-    @Test fun navigatingHandsOkBackToTheControlsUntilTheNextStartup() {
+    @Test fun aFailedSourceWhileLoadingKeepsTheGameAndItsStreak() {
         screen.search()
-        val ok = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
-        assertFalse(screen.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
-        screen.buffer(20)
-        assertFalse(screen.startupKey(ok))
-        assertFalse(shown().contains("Acertar o corte"))
-        screen.cancel()
-        assertEquals(View.GONE, screen.visibility)
-        assertFalse(screen.startupKey(ok))
-        screen.connect()
-        assertTrue(screen.startupKey(ok))
+        screen.connect("Tentativa 1")
+        ShadowSystemClock.advanceBy(Duration.ofMillis(750))
+        okTap()
+        assertTrue(shown(), shown().contains("Sequência 1"))
+        // The source stops and the same one is tried again, then another.
+        screen.connect("Sem progresso. Tentando a mesma fonte novamente.")
+        screen.offer("Escolher fonte", "Cancelar")
+        assertTrue(shown(), shown().contains("Escolher fonte"))
+        assertTrue(shown(), shown().contains("Sequência 1"))
+        screen.search("Tentativa 2")
+        screen.offer("Escolher fonte", "Cancelar")
+        screen.buffer(10)
+        assertTrue(shown(), shown().contains("Sequência 1"))
+        screen.done()
+        assertFalse(shown().contains("Sequência"))
     }
 
-    @Test fun theRemoteStandsOnTheGameUntilAnArrowGivesOkBack() {
-        // A remote, not a finger: Android gives a button no focus in touch mode.
+    /** The loading screen on a TV, with a remote and not a finger: Android gives a button no focus in touch mode. */
+    private fun television(): PlayerLoading {
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         org.robolectric.Shadows.shadowOf(activity.getSystemService(android.app.UiModeManager::class.java))
             .currentModeType = android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
-        val tv = PlayerLoading(activity, OkHttpClient())
-        activity.setContentView(tv)
-        tv.search()
-        tv.action.visibility = View.VISIBLE
-        tv.holdFocus()
-        assertFalse(tv.action.hasFocus())
-        assertTrue(tv.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
-        // A new step keeps the game.
-        tv.buffer(20)
-        tv.action.visibility = View.VISIBLE
-        tv.holdFocus()
-        assertFalse(tv.action.hasFocus())
-        assertTrue(tv.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
-        assertTrue(tv.action.hasFocus())
+        return PlayerLoading(activity, OkHttpClient()).also(activity::setContentView)
     }
+
+    private fun PlayerLoading.press(code: Int) = startupKey(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        .also { startupKey(KeyEvent(KeyEvent.ACTION_UP, code)) }
+    private val PlayerLoading.game get() = allViews.filterIsInstance<CutGame>().single()
+
+    @Test fun anArrowGivesOkToAButtonAndTheWayBackReturnsItToTheGame() {
+        val tv = television()
+        tv.search()
+        tv.offer("Escolher fonte", "Cancelar")
+        tv.holdFocus()
+        assertTrue(tv.game.hasFocus())
+        assertTrue(tv.press(KeyEvent.KEYCODE_DPAD_CENTER))
+        val played = tv.game.text.toString()
+        assertTrue(tv.press(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue(tv.action.hasFocus())
+        assertFalse(tv.press(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(tv.press(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue(tv.alternative.hasFocus())
+        assertFalse(tv.press(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertEquals(View.VISIBLE, tv.game.visibility)
+        assertEquals(played, tv.game.text.toString())
+        assertTrue(tv.press(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue(tv.action.hasFocus())
+        assertTrue(tv.press(KeyEvent.KEYCODE_DPAD_UP))
+        assertTrue(tv.game.hasFocus())
+        ShadowSystemClock.advanceBy(Duration.ofMillis(750))
+        assertTrue(tv.press(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(tv.game.text.toString(), tv.game.text.contains("Sequência 1"))
+    }
+
+    @Test fun theButtonAnArrowChoseKeepsOkThroughTheSteps() {
+        val tv = television()
+        tv.search()
+        tv.offer("Assistir em outro idioma", "Cancelar")
+        tv.holdFocus()
+        repeat(2) { tv.press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertTrue(tv.alternative.hasFocus())
+        // "Cancelar" moves to the main button, and OK goes with it.
+        tv.buffer(20)
+        tv.action.text = "Cancelar"
+        tv.action.visibility = View.VISIBLE
+        tv.holdFocus()
+        assertTrue(tv.action.hasFocus())
+        assertFalse(tv.press(KeyEvent.KEYCODE_DPAD_CENTER))
+        // Its words are gone: OK acts on no button she did not choose.
+        tv.connect()
+        tv.offer("Escolher fonte", "Voltar")
+        tv.holdFocus()
+        assertTrue(tv.game.hasFocus())
+        assertTrue(tv.press(KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+
+    @Test fun aFinalFailureGivesOkToItsButtonsAndTheNextStartupToTheGame() {
+        val tv = television()
+        tv.search()
+        tv.offer("Escolher fonte", "Cancelar")
+        tv.holdFocus()
+        tv.message("Não foi possível conectar")
+        tv.offer("Tentar novamente", "Cancelar")
+        tv.holdFocus()
+        assertEquals(View.GONE, tv.game.visibility)
+        assertTrue(tv.action.hasFocus())
+        assertFalse(tv.press(KeyEvent.KEYCODE_DPAD_CENTER))
+        tv.search()
+        tv.holdFocus()
+        assertTrue(tv.press(KeyEvent.KEYCODE_DPAD_CENTER))
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-mdpi")
+    fun aTapOnAButtonIsNotACut() {
+        // On a window: Android posts a button's click there.
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(screen)
+        screen.search()
+        screen.offer("Escolher fonte", "Cancelar")
+        val before = shown()
+        val pressed = mutableListOf<String>()
+        for (button in listOf(screen.action, screen.alternative)) {
+            button.setOnClickListener { pressed += button.text.toString() }
+            // The window lays it out again under its own bars.
+            place(640, 320)
+            val (x, y) = centre(button)
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP))
+                assertTrue(screen.dispatchTouchEvent(MotionEvent.obtain(0, 0, action, x, y, 0)))
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        assertEquals(listOf("Escolher fonte", "Cancelar"), pressed)
+        assertEquals(before, shown())
+    }
+
+    private fun place(width: Int, height: Int, view: PlayerLoading = screen) {
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, width, height)
+    }
+
+    private fun bounds(view: View, inside: PlayerLoading = screen): android.graphics.Rect {
+        val path = generateSequence(view) { it.parent as? View }.takeWhile { it !== inside }.toList()
+        val (left, top) = path.sumOf { it.left } to path.sumOf { it.top }
+        return android.graphics.Rect(left, top, left + view.width, top + view.height)
+    }
+    private fun centre(view: View) = bounds(view).let { it.exactCenterX() to it.exactCenterY() }
+
+    /** Every line and both buttons whole, inside the screen, one after the other. */
+    private fun fits(width: Int, height: Int, view: PlayerLoading = screen) {
+        // Two rows of title on a phone, lying down too.
+        view.describe("A incrível viagem de Vila Serena até a Maré Baixa · T2E1", null)
+        view.search()
+        view.buffer(42, "Procurando em 6 fontes em alemão ao mesmo tempo")
+        view.offer("Assistir em outro idioma", "Cancelar")
+        place(width, height, view)
+        var above = 0
+        for (line in view.allViews.filterIsInstance<TextView>().filter { it.visibility == View.VISIBLE }) {
+            val at = bounds(line, view)
+            val name = "${line.text} $at"
+            assertTrue(name, at.left >= 0 && at.right <= width && at.bottom <= height)
+            if (line === view.alternative && at.left > bounds(view.action, view).right) assertEquals(name, bounds(view.action, view).top, at.top)
+            else assertTrue(name, at.top >= above)
+            above = at.bottom
+            if (line === view.action || line === view.alternative) assertEquals(name, view.dp(48), at.height())
+            else assertTrue(name, at.height() >= line.layout.height + line.paddingTop + line.paddingBottom)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-mdpi")
+    fun theGameAndTheButtonsFitASmallPhone() = fits(320, 568)
+
+    @Test
+    @Config(qualifiers = "w568dp-h320dp-mdpi")
+    fun theGameAndTheButtonsFitASmallPhoneLyingDown() = fits(568, 320)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-mdpi")
+    fun theGameAndTheButtonsFitTheTv() = fits(960, 540, television())
 
     @Test fun disabledAnimationsLeaveOnlyStartupDetailsAndControls() {
         Settings.Global.putFloat(screen.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
@@ -253,7 +380,7 @@ class PlayerLoadingTest {
         screen.buffer(60)
         assertEquals(wrapped, places())
         screen.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
-        assertFalse(shown().contains("Sequência"))
+        assertTrue(shown().contains("Sequência"))
         assertEquals(wrapped, places())
     }
 }
