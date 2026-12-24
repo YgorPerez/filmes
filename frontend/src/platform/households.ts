@@ -4467,6 +4467,33 @@ async function deviceLogin(request: Request, engine: Engine) {
   )
 }
 
+/** The Casa's link in the app (#3206). Only the app asks: a page always
+ * says where it is from, and a browser enters by `/api/casa`. */
+async function deviceLink(request: Request, action: string, engine: Engine) {
+  const { answerDeviceLink, isHouseholdLinkAction } =
+    await import('./household-share')
+  if (
+    !isHouseholdLinkAction(action) ||
+    ['origin', 'cookie', 'authorization'].some((name) =>
+      request.headers.has(name),
+    )
+  )
+    return forbidden()
+  const { status, body } = await answerDeviceLink({
+    engine,
+    action,
+    body: await request.json().catch(() => null),
+    client: clientNetworkHash(request),
+    device: {
+      target: request.headers.get('x-finder-device') === 'android-tv',
+      installation: installationOf(request),
+    },
+    passwords: attempts,
+    entries,
+  })
+  return response(body, status)
+}
+
 export async function tvRequest(
   request: Request,
   action: string,
@@ -4483,6 +4510,7 @@ export async function tvRequest(
       ? exchange.admin.approve(request, engine, owner)
       : forbidden()
   if (action === 'entrar') return deviceLogin(request, engine)
+  if (action.startsWith('casa-')) return deviceLink(request, action, engine)
   if (action === 'codigo')
     return origin
       ? exchange.start(

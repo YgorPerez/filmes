@@ -1,6 +1,7 @@
 import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
+import { approvedLink, mayShowLink } from './household-link'
 import { randomBytes } from 'node:crypto'
 import {
   addToCollection,
@@ -548,6 +549,8 @@ async function run(
   if (!approved) return forbidden()
   if (entry.personal && entry.personal !== approved.owner.person)
     return keeperPin(entry, approved, entry.personal, body, includes)
+  if (body.action === 'compartilhar')
+    return tvLink(engine, entry, approved, body, access.output)
   if (
     ['files', 'exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
       String(body.action),
@@ -564,6 +567,37 @@ async function run(
         id.slice(-4).toUpperCase(),
     )
   return execute(state, engine, entry, approved, id, body)
+}
+
+/** The Link da Casa on the TV (#3206): the approval's grant holds before it
+ * is read and again right before it leaves. */
+async function tvLink(
+  engine: Engine,
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  device: Parameters<typeof mayShowLink>[3],
+) {
+  const { authorized, account, owner, active, verify } = approved
+  if (!mayShowLink(entry, owner.person, body.person, device)) return forbidden()
+  const proof = newProof()
+  entry.proof = proof
+  const as = { owner: owner.person }
+  const link = await approvedLink(
+    engine,
+    entry.household,
+    owner.person,
+    async () =>
+      (await signedIn(authorized, account, owner)) &&
+      (await authorized.run(verify, as)).exitCode === 0 &&
+      active() &&
+      entry.fresh?.() === true &&
+      entry.proof === proof,
+  )
+  if (link === null) return forbidden()
+  return link === 'refused'
+    ? response({ proof }, 409)
+    : response({ ...link, proof })
 }
 
 function nextFileProof(body: Body, previous: string) {

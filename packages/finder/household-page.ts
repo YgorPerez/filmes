@@ -236,6 +236,10 @@ export const householdTechnicalPath = (slug: string, view = 'tecnicos') =>
  * which no browser sends to a server. */
 export const HOUSEHOLD_LINK_PATH = '/entrar-na-casa'
 
+/** The Link da Casa as a device gets it: the address on its own site, and
+ * "27 nov 2026", the day it stops. */
+export type HouseholdLinkShown = { path: string; until: string }
+
 /** The words of Entrar na Casa (#3205). */
 export const ENTER_WORDS = {
   title: 'Entrar na Casa',
