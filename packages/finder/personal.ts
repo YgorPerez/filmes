@@ -393,7 +393,7 @@ export function personalClient(request: Request, origin = '') {
         (view) => Array.isArray(view.list?.people),
       )
     },
-    /** "Encontrar pessoas": the Perfis a text finds, and the suggested ones. */
+    /** Adicionar amigos: the Perfis a text finds or, without one, the suggested ones. */
     async people(this: void, text = '') {
       return shaped<ProfileSearchView>(
         await read('pessoas', { q: text.trim() }),

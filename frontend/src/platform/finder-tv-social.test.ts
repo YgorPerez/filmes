@@ -8,6 +8,7 @@ import {
   listCreate,
   personSeen,
   avatarSet,
+  setProfilePublic,
 } from '@filmes/engine'
 import {
   useFixture,
@@ -451,7 +452,7 @@ async function pairedFriends(fixture: Fixture) {
     kind: 'account',
     login: { person: 'iara' },
   })
-  return { api, deviceToken, engine, hidden, friends }
+  return { api, deviceToken, engine, hidden, friends, as }
 }
 
 test('her chosen Avatar comes with her own view of her Perfil, and with no one else’s (#2984)', async () => {
@@ -531,4 +532,40 @@ test('Amigos follows the unlocked Pessoa, including after switching profiles', a
     await (await friends('iara', 'pessoas', { q: 'Bruno' })).json(),
   ).toMatchObject({ results: [] })
   expect((await change('lista-excluir', { id: '0123456789' })).status).toBe(400)
+})
+
+test('Adicionar suggests who shares her Casa until she follows them, and counts her follows (#3200)', async () => {
+  const { api, deviceToken, engine, friends, as } =
+    await pairedFriends(useFixture())
+  const people = async (query: Record<string, string> = {}) =>
+    (await friends('iara', 'pessoas', query)).json()
+  const bruno = { handle: 'bruno', name: 'Bruno' }
+  expect(await people()).toMatchObject({
+    follows: 0,
+    results: [],
+    suggestions: [{ ...bruno, household: true }],
+  })
+  // A search answers only what it asked: the suggestions are read once.
+  expect(await people({ q: 'bru' })).toMatchObject({
+    results: [{ ...bruno, following: false }],
+    suggestions: [],
+  })
+  const followed = await api('amigos', deviceToken, {
+    person: 'iara',
+    op: 'agir',
+    path: 'seguir',
+    body: { handle: 'bruno', on: true },
+  })
+  expect(followed.status).toBe(200)
+  expect(await people()).toMatchObject({ follows: 1, suggestions: [] })
+  const closed = await engine.run(
+    setProfilePublic({
+      person: 'bruno',
+      public: false,
+      author: { name: 'Bruno', email: 'bruno@example.org' },
+    }),
+    as,
+  )
+  expect(closed.exitCode).toBe(0)
+  expect(await people({ q: 'bru' })).toMatchObject({ results: [] })
 })

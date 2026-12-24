@@ -1,6 +1,7 @@
 import type { ReactionsCommand } from '#/content/reactions'
 import {
   type HistorySeries,
+  type ProfileSearchView,
   FLAG_REASON_LABELS,
 } from '@filmes/finder/social-views'
 import { firstFilms } from '@filmes/finder/list-card'
@@ -30,9 +31,7 @@ import {
   type FilmListJson,
   followSuggestions,
   searchProfiles,
-  type FollowSuggestion,
   type Outcome,
-  type ProfileMatch,
   followers,
   following,
   unfollow,
@@ -786,46 +785,31 @@ export const appBlocked = () => blockedPage(appModeration())
 export const appProfile = (handle: string, viewer: string | null) =>
   moderatedProfilePage(appModeration(), handle, viewer)
 
-// The people search of Amigos (#929, map #919): the public Perfis whose name or handle has the text
-// (`searchProfiles`) and the ones of the Pessoas she shared a Sessão or a Casa with (`followSuggestions`). The engine
-// already passed both through the Visibilidade. Server only.
+// Adicionar amigos (#929, #3200): the public Perfis whose name or handle has the text (`searchProfiles`) or, without
+// one, the ones of the Pessoas she shared a Sessão or a Casa with (`followSuggestions`) and how many she follows. The
+// engine already passed them through the Visibilidade. Server only.
 
-type ProfileSearchPage = {
-  /** The text searched; '' for none. */
-  query: string
-  /** What it found; empty without a text. */
-  results: readonly ProfileMatch[]
-  suggestions: readonly FollowSuggestion[]
-}
-
-/** What a read gave; empty when there was none or it failed. */
-function listOf<T>(outcome: Outcome<readonly T[]> | null): readonly T[] {
-  if (outcome === null) return []
-  if (outcome.exitCode !== 0) {
-    logEngineError(outcome)
-    return []
-  }
-  return outcome.output
-}
-
-/** The search and the suggestions for `viewer`; a part the engine could
+/** The search or the suggestions for `viewer`; a part the engine could
  * not read comes out empty. */
 export async function profileSearch(
   engine: Engine,
   viewer: string,
   query: string,
-): Promise<ProfileSearchPage> {
+): Promise<ProfileSearchView> {
   const options = { owner: viewer }
-  const [found, suggested] = await Promise.all([
-    query === ''
-      ? null
-      : engine.run(searchProfiles({ viewer, query }), options),
+  if (query !== '') {
+    const found = await engine.run(searchProfiles({ viewer, query }), options)
+    return { query, results: outputOf(found) ?? [], suggestions: [] }
+  }
+  const [suggested, follows] = await Promise.all([
     engine.run(followSuggestions({ viewer }), options),
+    engine.run(following({ handle: viewer, viewer }), options),
   ])
   return {
     query,
-    results: listOf(found),
-    suggestions: listOf(suggested),
+    results: [],
+    suggestions: outputOf(suggested) ?? [],
+    follows: outputOf(follows)?.total ?? null,
   }
 }
 

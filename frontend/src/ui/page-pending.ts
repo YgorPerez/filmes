@@ -42,7 +42,7 @@ const numbered = (name: string, key: string) => (data: unknown) => {
 const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/': 'Início',
   '/explorar': 'Explorar',
-  '/_owner/amigos': 'Amigos',
+  '/_owner/amigos/': (data) => text(read(data, 'title')),
   '/_owner/voce': 'Você',
   '/_owner/voce_/ajustes': 'Ajustes',
   '/_owner/voce_/perfil': 'Meu perfil',

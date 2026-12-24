@@ -43,6 +43,8 @@ export type SocialRoute =
   | { kind: 'review' }
   /** Where her own Favoritos change (#3197). */
   | { kind: 'favorites' }
+  /** Adicionar amigos (#3200). */
+  | { kind: 'people' }
   | { kind: 'history' | 'lists' }
 
 /** What a screen needs to read, act and open another. */

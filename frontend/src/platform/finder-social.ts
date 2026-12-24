@@ -42,7 +42,6 @@ import {
   type HistoryView,
   type ListView,
   type ListsView,
-  type ProfileSearchView,
   type ProfileView,
   type ReactionsView,
   type SocialAction,
@@ -270,12 +269,7 @@ const followReader =
 async function readPeople(url: URL, engine: Engine, caller: SocialCaller) {
   const query = (url.searchParams.get('q') ?? '').trim()
   if (query.length > QUERY_MAX) return invalid()
-  const view: ProfileSearchView = await profileSearch(
-    engine,
-    caller.owner.person,
-    query,
-  )
-  return reply(view)
+  return reply(await profileSearch(engine, caller.owner.person, query))
 }
 
 async function readReactions(url: URL, engine: Engine, caller: SocialCaller) {

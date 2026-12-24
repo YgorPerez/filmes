@@ -45,7 +45,7 @@ import {
   LoadMoreFoot,
   PagedList,
   SocialPage,
-  ProfileSearch,
+  AddFriend,
 } from './feed'
 import { SkeletonText } from './ds/skeleton'
 import { useBack } from './came-from'
@@ -892,7 +892,7 @@ const PERSON_ROW = 62
 
 type FollowListScreenProps = {
   side: FollowListSide
-  /** Her own lists (#1039): said to her, and, empty, the people search. */
+  /** Her own lists (#1039): said to her, and, empty, with Adicionar. */
   own?: boolean
   handle: string
   name: string
@@ -924,11 +924,13 @@ export function FollowListScreen({
       back={back}
     >
       {list.people.length === 0 ? (
-        <NobodyYet
+        <EmptyState
+          icon="friends"
           title={copy.empty(name)}
-          hint={copy.emptyHint}
-          search={own && side === 'following'}
-        />
+          action={own && side === 'following' && <AddFriend />}
+        >
+          {copy.emptyHint}
+        </EmptyState>
       ) : (
         <PagedList
           items={list.people}
@@ -954,28 +956,6 @@ export function FollowListScreen({
         />
       )}
     </SocialPage>
-  )
-}
-
-/** The empty list: why, and, on her own "Seguindo", the people search. */
-function NobodyYet({
-  title,
-  hint,
-  search,
-}: {
-  title: string
-  hint: ReactNode
-  search: boolean
-}) {
-  return (
-    <>
-      <EmptyState icon="friends" title={title}>
-        {hint}
-      </EmptyState>
-      {search && (
-        <ProfileSearch query="" results={[]} suggestions={[]} suggest={false} />
-      )}
-    </>
   )
 }
 
