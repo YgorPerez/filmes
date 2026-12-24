@@ -561,16 +561,16 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   await addOwner(`Nina ${info.project.name}`, email)
   await loginAs(page, email)
   await page.getByRole('link', { name: 'Dar notas' }).click()
-  await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1&visto=nao$/)
 
   // Dar notas is that page (#1508): she rates from it filtered, by the
   // title search and a quick chip, and the Pronto bar stays.
   await page.goto('/meu-gosto/notas')
-  await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
-  const grid = page.getByRole('list', { name: 'Filmes' })
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1&visto=nao$/)
+  const grid = page.getByRole('list', { name: 'Títulos' })
   const strip = page.getByRole('dialog', { name: /^Nota de / })
   const rate = async (film: string, rating: string) => {
-    const cover = grid.getByRole('button', { name: film })
+    const cover = grid.getByRole('link', { name: film })
     await expect(async () => {
       await cover.click()
       await expect(strip).toBeVisible({ timeout: 1000 })
@@ -627,7 +627,7 @@ test.describe('upload validation', () => {
   })
 })
 
-test('Dar notas records a saga and Importar shows the same films as already seen', async ({
+test('Importar records a saga, and then shows its films as already seen', async ({
   page,
 }, info) => {
   const name = ownName('Nina')
@@ -635,24 +635,13 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   const email = `${slug}@example.org`
   await addOwner(name, email)
   await loginAs(page, email)
-  // Dar notas is the rating mode, whose Sagas shelf opens the picker
-  // (#1508).
-  await page.goto('/meu-gosto/notas')
-  await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
-  await page
-    .getByRole('navigation', { name: 'Destaques' })
-    .getByRole('link', { name: 'Sagas' })
-    .click()
-  await expect(page).toHaveURL(/[?&]sagas=sim/)
+  // Meu gosto leads to Importar, where the Sagas are (#3174).
+  await page.goto('/meu-gosto/importar')
   const picker = section(page, 'Viu uma saga? Marque de uma vez')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',
   })
   await reactHydrated(cover)
-  await expect(
-    page.getByText('Mais 20 notas e a gente começa a acertar'),
-  ).toBeVisible()
-  await snap(page, info, 'dar-notas-saga-capas')
   await cover.click()
   const sheet = page.getByRole('dialog', { name: 'Trilogia do Cais' })
   await sheet.getByRole('button', { name: 'Próximo' }).click()
@@ -663,11 +652,8 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   await expect(
     page.getByRole('status').filter({ hasText: 'de Trilogia do Cais' }),
   ).toHaveText('4 filmes de Trilogia do Cais marcados como vistos.')
-  await expect(
-    page.getByText('Mais 19 notas e a gente começa a acertar'),
-  ).toBeVisible()
 
-  await page.goto('/meu-gosto/importar')
+  await page.reload()
   await reactHydrated(cover)
   await snap(page, info, 'importar-saga-capas')
   await cover.click()

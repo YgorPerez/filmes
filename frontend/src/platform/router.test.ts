@@ -502,8 +502,8 @@ describe('people-routes', () => {
         }
         return null
       }
-      expect(target({})).toBe('/explorar?avaliar=1')
-      expect(target({ feito: 2 })).toBe('/explorar?avaliar=1&feito=2')
+      expect(target({})).toBe('/explorar?avaliar=1&visto=nao')
+      expect(target({ feito: 2 })).toBe('/explorar?avaliar=1&visto=nao&feito=2')
       expect(target({ filme: 'tt9000102' })).toBeNull()
       expect(target({ buscar: 'mare' })).toBeNull()
     })

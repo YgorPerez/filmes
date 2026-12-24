@@ -30,7 +30,8 @@ import {
   lazy,
 } from 'react'
 import { countDraft, lookupOptions } from '#/content/shared-household-actions'
-import { IconButton } from './ds/button'
+import { Button, IconButton } from './ds/button'
+import { Icon } from './ds/icons'
 import { TextField } from './ds/field'
 import { useTypedEarly } from './ds/typed-early'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
@@ -42,7 +43,7 @@ import {
   HighlightChips,
   KindChips,
   OwnOrder,
-  RateToggle,
+  STAR,
   ShelfChips,
 } from './explore-header'
 import { QuickMenu, SeenLink } from './gallery'
@@ -395,17 +396,25 @@ function CasaDisplay({
   )
 }
 
-/** Dar notas for the one who chooses, over this page's own grid. */
+/** Dar notas for the one who chooses, over this page's own grid: the chip
+ * of the site's Explorar, lit while it is on (#3174). */
 function CasaRate() {
   const { chooser, rating = false, setRating } = use(GridRating)
   return (
     chooser &&
     setRating && (
-      <RateToggle
-        name={chooser.name}
-        rating={rating}
-        onToggle={() => setRating(!rating)}
-      />
+      <Button
+        type="button"
+        size="seat"
+        selected={rating}
+        aria-label={`${EXPLORE_WORDS.rate} · ${chooser.name}`}
+        aria-pressed={rating}
+        onClick={() => setRating(!rating)}
+        className="whitespace-nowrap"
+      >
+        {rating ? <Icon name="check" size={16} /> : STAR}
+        {EXPLORE_WORDS.rate}
+      </Button>
     )
   )
 }

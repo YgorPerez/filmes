@@ -114,9 +114,8 @@ export const EXPLORE_WORDS = {
   noArrivals:
     'Nada chegou ainda. O Finder confere os serviços da Casa uma vez por dia.',
   /** The header's first row (#2715): the page's name for a screen reader,
-   * the sheet's button and the mode's link each way. */
+   * the sheet's button and Dar notas. */
   title: 'Explorar',
   filters: 'Filtros',
   rate: 'Dar notas',
-  backToExplore: 'Voltar ao Explorar',
 } as const

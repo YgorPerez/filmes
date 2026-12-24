@@ -225,8 +225,8 @@ const [voice, subtitles]: [PanelGroup, PanelGroup] = [
     label: 'Voz',
     value: 'pt',
     choices: [
-      { value: 'pt', label: 'Faixa 1 · Português · estéreo · AAC' },
-      { value: 'en', label: 'Faixa 2 · Inglês · 5.1 · AC-3' },
+      { value: 'pt', label: 'Português' },
+      { value: 'en', label: 'Inglês' },
     ],
     empty: '',
     choose,
@@ -281,6 +281,46 @@ const frame = [
 export const VoicePanel: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => <PlayerPanel title="Voz" groups={[voice]} onClose={choose} />,
+}
+
+/** Two tracks in one language say what differs (#3185). */
+export const VoiceOfOneLanguage: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Voz"
+      groups={[
+        {
+          ...voice,
+          value: 'de',
+          choices: [
+            { value: 'de', label: 'Alemão', note: '5.1' },
+            { value: 'de2', label: 'Alemão', note: 'comentário · estéreo' },
+            { value: 'en', label: 'Inglês' },
+          ],
+        },
+      ]}
+      onClose={choose}
+    />
+  ),
+}
+
+/** One language left: the row that plays, checked (#3185). */
+export const VoiceAlone: StoryObj<typeof meta> = {
+  decorators: frame,
+  render: () => (
+    <PlayerPanel
+      title="Voz"
+      groups={[
+        {
+          ...voice,
+          value: 'en',
+          choices: [{ value: 'en', label: 'Inglês' }],
+        },
+      ]}
+      onClose={choose}
+    />
+  ),
 }
 
 /** Legenda (#2949): the subtitles and their delay. */
@@ -463,12 +503,8 @@ export const PanelAudioBySource: StoryObj<typeof meta> = {
           label: 'Voz',
           value: 'current',
           choices: [
-            { value: 'current', label: 'Inglês 5.1' },
-            {
-              value: '2',
-              label: 'Outras fontes com áudio em Português',
-              note: '720p · H.264',
-            },
+            { value: 'current', label: 'Inglês' },
+            { value: '2', label: 'Português' },
           ],
           empty: '',
           choose,
