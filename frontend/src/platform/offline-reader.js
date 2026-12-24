@@ -1,11 +1,52 @@
 // Runs in the worker's cached fallback, without the app or its bundles.
 const key = 'finder.pages.v1'
 const main = document.querySelector('main')
-const retry = main.querySelector('button')
-retry.type = 'button'
-retry.onclick = () => location.reload()
-const back = main.querySelector('button[type=button]:last-child')
+const [update, back] = main.querySelectorAll('button')
+const reload = () => location.reload()
+update.onclick = reload
 back.onclick = () => history.back()
+
+/** The page opens when the connection returns (#3169). The browser does not
+ * always know that it is gone, so the site is asked too. */
+const waiting = new AbortController()
+/** The site may answer while this page still does not open: then it tries
+ * once a minute, not at every answer. */
+const TRIED = 'finder.reopened'
+function reopen() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(TRIED)) < 60000) return
+    sessionStorage.setItem(TRIED, String(Date.now()))
+  } catch {
+    // Without storage it cannot tell, and tries each time.
+  }
+  reload()
+}
+let returned = reopen
+function watchConnection() {
+  const { signal } = waiting
+  const ask = () => {
+    if (!navigator.onLine) return
+    fetch('/manifest.webmanifest', { method: 'HEAD', cache: 'no-store' })
+      .then(({ ok }) => {
+        if (ok && !signal.aborted) returned()
+      })
+      .catch(() => {})
+  }
+  const pulse = setInterval(ask, 5000)
+  signal.addEventListener('abort', () => clearInterval(pulse))
+  addEventListener(
+    'online',
+    () => {
+      try {
+        sessionStorage.removeItem(TRIED)
+      } catch {
+        // Nothing was kept there either.
+      }
+      ask()
+    },
+    { signal },
+  )
+}
 
 function authorized() {
   const path = location.pathname + location.search
@@ -90,13 +131,11 @@ function renderContent(page, person, card) {
 function monitor(source, person, page) {
   // Keep the reader's place when connectivity returns. Only an explicit
   // request replaces the saved order with today's results.
-  if (page && location.pathname === '/explorar') {
-    const offer = () => {
-      retry.textContent = 'Ver ordem atualizada'
+  if (page && location.pathname === '/explorar')
+    returned = () => {
+      waiting.abort()
+      update.hidden = false
     }
-    window.addEventListener('online', offer)
-    if (navigator.onLine) offer()
-  }
   window.addEventListener('storage', (event) => {
     if (event.key !== key) return
     const next = JSON.parse(event.newValue ?? 'null')
@@ -106,13 +145,15 @@ function monitor(source, person, page) {
     )
       return
     // Do not race an in-flight logout by fetching the private page again.
+    waiting.abort()
     document.title = 'Finder'
-    main.replaceChildren('Esta cópia não está mais disponível.', retry, back)
+    main.replaceChildren('Esta cópia não está mais disponível.', back)
   })
 }
 try {
   restore()
 } catch {
-  // Storage may be disabled or a previous version unreadable. The
-  // recovery buttons work independently of the saved copy.
+  // Storage may be disabled or a previous version unreadable. The page
+  // still opens when the connection returns.
 }
+watchConnection()

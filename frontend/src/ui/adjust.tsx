@@ -232,7 +232,6 @@ export function FilterGroups({
           filters={filters.state}
           onChange={filters.apply}
           onFound={filters.learn}
-          rank="sub"
         />
       ))}
     </div>

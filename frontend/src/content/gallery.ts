@@ -7,7 +7,7 @@ import {
   gallerySearch,
   isSagaId,
 } from './gallery-search'
-import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import { ownerMiddleware, requireOwner } from './owner'
 import type { TagAnswer } from '#/platform/people'
 import {
   GRID_PAGE,
@@ -85,17 +85,6 @@ export const readExploreLanding = createServerFn({ method: 'GET' })
       appNominationSessions(viewer).catch(() => []),
     ])
     return { gallery, arrivals, sessions }
-  })
-
-/** What film `id`'s poster says now for the logged-in Dono (#1695): her
- * Já visto and the list it is on, after an action in its sheet or page. */
-export const readPosterMark = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator(pathSlug)
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appPosterMark } = await import('#/platform/people')
-    return appPosterMark(context.owner.person, data)
   })
 
 /** How many films the Galeria's filters leave (#989), for the filter

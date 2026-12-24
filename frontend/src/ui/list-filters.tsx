@@ -6,7 +6,6 @@ import {
   type OtherChip,
 } from './ds/filter-sheet'
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -14,7 +13,7 @@ import {
   type ReactNode,
   type MouseEvent,
 } from 'react'
-import { activeCount, type FilterState } from './ds/filter-state'
+import type { FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
 import {
   LIST_FILTERS,
@@ -24,37 +23,9 @@ import {
 } from './gallery-query'
 import { AppLink } from './ds/button'
 import { cx } from './ds/cx'
-import {
-  back,
-  CLOSED_FILTERS,
-  openFilters,
-  type FilterNavigation,
-} from '@filmes/finder/filter-navigation'
-import { useBackLevels } from './ds/back-levels'
 
-// The list filters of the Galeria and of Nova Sessão on the design system's sheet (#989, map #985): the groups from
-// the engine's options, each value on or off in three states; a draft while the sheet is open, with the count of what
-// it leaves asked as she taps (`count`, a beat after the last tap); the band of what is on over the results, where a
-// tap takes a value out and the toast offers it back. The screen decides what applying does (an address, a form's
-// hidden fields).
-
-/** Where the filters are the two full screens, with `pages` (#2717). */
-const PHONE = '(width < 900px)'
-
-/** The phone's screens, read when she first opens them: Base UI's Dialog
- * stays out of the pages that never filter (#2717). */
-const FilterPages = lazy(async () => ({
-  default: (await import('./ds/filter-pages')).FilterPages,
-}))
-
-/** The sheet, read when she first opens it: Base UI's Dialog and the
- * segmented control stay out of the screens until then (#2747). */
-const FilterSheet = lazy(async () => ({
-  default: (await import('./ds/filter-sheet-panel')).FilterSheet,
-}))
-
-/** The history entries each level holds: Back pops one (#2717). */
-const LEVELS = { closed: 0, facets: 1, facet: 2 } as const
+// What a screen with filters has over its results (#989, #3176): its header, the chips of what is on, where a tap takes
+// a value out and the toast offers it back, and Filtros (`filter-panel.tsx`), read when she first opens it.
 
 /** How long "Tirei X. Desfazer" stays (#1043). */
 const TOAST_MS = 6000
@@ -99,117 +70,30 @@ export function useLearned(state: ListState) {
   return { learned, learn }
 }
 
-/** How long the count waits after the last tap. */
-const COUNT_DELAY = 300
-
-/** The count of what the draft leaves, asked a beat after the last
- * change, while the sheet is open; null while it is on its way. The draft
- * goes by its JSON, so a draft equal to the last asks nothing; `count`
- * must keep its identity (a module's function, or `useCallback`). */
-function useCount<T>(
-  draft: T,
-  open: boolean,
-  count: (draft: T) => Promise<number | null>,
-): number | null {
-  const [counted, setCounted] = useState<{
-    key: string
-    n: number | null
-  } | null>(null)
-  const key = JSON.stringify(draft)
-  useEffect(() => {
-    if (!open) return
-    const stale = new AbortController()
-    const timer = setTimeout(() => {
-      count(JSON.parse(key) as T).then(
-        (n) => {
-          if (!stale.signal.aborted) setCounted({ key, n })
-        },
-        () => {
-          if (!stale.signal.aborted) setCounted({ key, n: null })
-        },
-      )
-    }, COUNT_DELAY)
-    return () => {
-      stale.abort()
-      clearTimeout(timer)
-    }
-  }, [key, open, count])
-  return counted?.key === key ? counted.n : null
-}
-
-/** The sheet's draft of `applied` while it is open: opening copies the
- * applied filters, closing drops the draft. */
-function useFilterSheet<T>({
-  applied,
-  count,
-}: {
-  applied: T
-  count: (draft: T) => Promise<number | null>
-}) {
-  const [draft, setDraft] = useState<T | null>(null)
-  const open = draft !== null
-  const shown = draft ?? applied
-  const n = useCount(shown, open, count)
-  return {
-    open,
-    draft: shown,
-    count: n,
-    setDraft: (next: T) => setDraft(next),
-    openSheet: () => setDraft(applied),
-    close: () => setDraft(null),
-  }
-}
-
 type Removed<T> = { readonly label: string; readonly before: T }
 
 /** A chip of a filter that is no list's value, and the state without it. */
 type OtherFilterChip<T> = OtherChip & { readonly without: T }
 
+/** How the page opens Filtros: on a filter's page, or on all of them. */
+export type FilterPanelOpening = { start?: string }
+
 type ListFilterProps<T> = {
   applied: T
-  /** The groups of a state: the draft's while the sheet is open. */
+  /** The groups of a state, which name the band's chips. */
   groups: (state: ListState) => readonly FilterGroup[]
   listOf: (value: T) => ListState
   withList: (value: T, state: ListState) => T
-  count: (draft: T) => Promise<number | null>
+  /** Goes to the state without a chip she took out, or back to it. */
   onApply: (next: T) => void
-  onFound: (group: string, option: FilterOption) => void
-  noun?: { one: string; many: string; none?: string }
-  /** Rápidos, over the draft (#2969): the row's quick filters that have no
-   * facet open under them (#3131). */
-  quick?: (draft: T, set: (next: T) => void) => ReactNode
-  /** How many filters are on under Mais filtros. */
-  more?: (value: T) => number
-  /** Limpar: the state with every filter off; the lists' alone when
-   * absent. */
-  clear?: (draft: T) => T
-  /** The sheet's other controls, over the draft. */
-  extra?: (draft: T, set: (next: T) => void) => ReactNode
-  /** How many filters the band's button says; the list's own when absent. */
-  on?: (value: T) => number
   /** The filters on that are no list's value (#1102), each a chip in the
    * band, and the state without it. */
   others?: (value: T) => ReadonlyArray<OtherFilterChip<T>>
-  /** The screen's own way to open the sheet, over the band (Explorar's
-   * search row, #2715): the band then has no Filtros
-   * button. `open` opens the sheet, or on a phone with `pages` straight
-   * into a facet; `on`, how many filters are on. */
-  opener?: (
-    open: (facet?: string) => void,
-    on: number,
-    band?: ReactNode,
-  ) => ReactNode
-  /** On a phone, the two full screens of `FilterPages` (spec #2709 D7,
-   * #2717), in place of the sheet. */
-  pages?: boolean
-  /** The chips of what is on go to the opener, at the end of its row
-   * (Explorar's chip row, #2715), and not in a band of their own. */
-  inline?: boolean
-  /** The sheet's title and size: Explorar's sits in the middle. */
-  sheet?: {
-    title: string
-    size: 'full' | 'center'
-  }
+  /** The screen's header: `open` opens Filtros, or a filter's page of it;
+   * `band`, the chips of what is on, for the end of its row (#2715). */
+  opener: (open: (start?: string) => void, band: ReactNode) => ReactNode
+  /** Filtros over what is applied, read as she first opens it (#3176). */
+  panel: (opening: FilterPanelOpening) => ReactNode
 }
 
 /** What the toast says of the first value of `list` that `next` no longer
@@ -235,11 +119,9 @@ function removedFrom(
  * `onRemoved` hears what the toast says of it. */
 function Band<T>({
   controls,
-  onOpen,
   onRemoved,
 }: {
   controls: ListFilterProps<T>
-  onOpen: () => void
   onRemoved: (label: string) => void
 }) {
   const { applied, listOf, withList, onApply } = controls
@@ -250,150 +132,49 @@ function Band<T>({
     <FilterBand
       filters={list as FilterState}
       labelOf={label}
-      count={controls.on?.(applied) ?? activeCount(list)}
-      onOpen={onOpen}
-      button={controls.opener === undefined}
       onChange={(next) => {
         const gone = removedFrom(list, next, label)
         if (gone !== undefined) onRemoved(gone)
         onApply(withList(applied, next))
       }}
       others={otherChips}
-      inline={controls.inline}
       onRemoveOther={(key) => {
         const chip = otherChips.find((other) => other.key === key)
         if (chip === undefined) return
-        onRemoved(LIST_FILTERS.removed(chip.label))
+        onRemoved(
+          chip.state === 'exclude'
+            ? LIST_FILTERS.removedExcluded(chip.label)
+            : LIST_FILTERS.removed(chip.label),
+        )
         onApply(chip.without)
       }}
     />
   )
 }
 
-/** Which of the phone's levels shows (#2717), each a history entry Back
- * pops; none on a desktop or without `pages`. Applying waits for the
- * entries to go, so one Back from the new address comes back here. */
-function useFilterLevels<T>(
-  sheet: ReturnType<typeof useFilterSheet<T>>,
-  pages: boolean,
-  onApply: (next: T) => void,
-) {
-  const [navigation, setNavigation] = useState<FilterNavigation>(CLOSED_FILTERS)
-  const navigate = (next: FilterNavigation) => {
-    setNavigation(next)
-    if (next.level === 'closed') sheet.close()
-  }
-  const leave = useBackLevels(LEVELS[navigation.level], () =>
-    navigate(back(navigation)),
-  )
-  return {
-    navigation: sheet.open ? navigation : CLOSED_FILTERS,
-    paged: navigation.level !== 'closed',
-    navigate,
-    open: (facet?: string) => {
-      if (pages && window.matchMedia(PHONE).matches)
-        setNavigation(openFilters(facet))
-      sheet.openSheet()
-    },
-    apply: () => {
-      const next = sheet.draft
-      navigate(CLOSED_FILTERS)
-      leave(() => onApply(next))
-    },
-  }
-}
-
-/** Limpar over the draft, or none when it would take nothing off. */
-function clearOf<T>(
-  { listOf, withList, on, clear }: ListFilterProps<T>,
-  sheet: ReturnType<typeof useFilterSheet<T>>,
-) {
-  const { draft, setDraft } = sheet
-  const count = on ?? ((value: T) => activeCount(listOf(value)))
-  const cleared = clear ? clear(draft) : withList(draft, {})
-  if (count(cleared) === count(draft)) return undefined
-  return () => setDraft(cleared)
-}
-
-/** What the sheet and the phone's screens both take, over the draft. */
-function sharedProps<T>(
-  props: ListFilterProps<T>,
-  sheet: ReturnType<typeof useFilterSheet<T>>,
-  onApply: () => void,
-) {
-  return {
-    filters: props.listOf(sheet.draft) as FilterState,
-    onChange: (next: FilterState) =>
-      sheet.setDraft(props.withList(sheet.draft, next)),
-    resultCount: sheet.count,
-    noun: props.noun,
-    onApply,
-    onFound: props.onFound,
-    title: props.sheet?.title,
-    more: props.more?.(sheet.draft),
-    onClear: clearOf(props, sheet),
-    quick: props.quick?.(sheet.draft, sheet.setDraft),
-  }
-}
-
-/** The band over the results and the sheet, for the screen's own state
- * `T` (the Galeria's query, Nova Sessão's list state): `listOf` and
- * `withList` read and write its list filters, `extra` draws what else the
- * sheet edits. On a phone with `pages`, the two full screens in place of
- * the sheet. */
+/** The screen's header with the band of what is on, and Filtros over them,
+ * for the screen's own state `T` (the Galeria's query, Lançamentos'). */
 export function ListFilterControls<T>(props: ListFilterProps<T>) {
-  const { applied, groups, listOf, onApply, extra } = props
-  const sheet = useFilterSheet({ applied, count: props.count })
-  const levels = useFilterLevels(sheet, props.pages === true, onApply)
+  const { applied, onApply } = props
   const [removed, setRemoved] = useState<Removed<T> | null>(null)
-  // Once opened, the sheet stays in the page, closed, as every sheet does.
-  const [opened, setOpened] = useState(false)
-  if (sheet.open && !levels.paged && !opened) setOpened(true)
-  const draftList = listOf(sheet.draft)
-  const open = (facet?: string) => {
+  // Closed, it stays until the next opening, which starts from what is on.
+  const [opening, setOpening] = useState<FilterPanelOpening & { n: number }>()
+  const open = (start?: string) => {
     setRemoved(null)
-    levels.open(facet)
+    setOpening((last) => ({ start, n: (last?.n ?? 0) + 1 }))
   }
-  const band = (
-    <Band
-      controls={props}
-      onOpen={() => open()}
-      onRemoved={(label) => setRemoved({ label, before: applied })}
-    />
-  )
-  const shared = sharedProps(props, sheet, () => {
-    setRemoved(null)
-    levels.apply()
-  })
   return (
     <>
-      {props.opener?.(
+      {props.opener(
         open,
-        props.on?.(applied) ?? activeCount(listOf(applied)),
-        props.inline ? band : undefined,
+        <Band
+          controls={props}
+          onRemoved={(label) => setRemoved({ label, before: applied })}
+        />,
       )}
-      {!props.inline && band}
-      {levels.paged && (
-        <Suspense fallback={null}>
-          <FilterPages
-            {...shared}
-            navigation={levels.navigation}
-            onNavigate={levels.navigate}
-            groups={groups(draftList)}
-            extra={extra?.(sheet.draft, sheet.setDraft)}
-          />
-        </Suspense>
-      )}
-      {opened && (
-        <Suspense fallback={null}>
-          <FilterSheet
-            {...shared}
-            open={sheet.open && !levels.paged}
-            onClose={sheet.close}
-            groups={groups(draftList)}
-            extra={!levels.paged && extra?.(sheet.draft, sheet.setDraft)}
-            size={props.sheet?.size}
-          />
+      {opening && (
+        <Suspense key={opening.n} fallback={null}>
+          {props.panel({ start: opening.start })}
         </Suspense>
       )}
       <UndoToast

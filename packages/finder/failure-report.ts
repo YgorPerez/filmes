@@ -81,6 +81,11 @@ export type PageFailure = {
   error?: unknown
   /** The number the server gave the request it failed. */
   request?: string
+  /** Of a slow screen (`openings.ts`): its route, its title and how long it
+   * took, in milliseconds. */
+  route?: string | undefined
+  film?: string | undefined
+  took?: number
   /** The built files' lines, as `stackOf` gives them. */
   stack?: string[]
 }
@@ -118,7 +123,7 @@ export type WaitingFailure = {
   /** Who was logged in: it goes in her name or not at all. */
   who?: string | undefined
   watchers: readonly string[]
-  failure: Pick<PageFailure, 'code' | 'request' | 'stack'> &
+  failure: Pick<PageFailure, 'code' | 'request' | 'stack' | 'took'> &
     Omit<Partial<Failure>, 'operation'> & {
       operation: (Failure | PageFailure)['operation']
     }

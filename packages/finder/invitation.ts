@@ -1,3 +1,5 @@
+import { isOnline } from './connection.ts'
+import { readPage } from './page-read.ts'
 import type { SessionVote, SharedVote } from './session-view.ts'
 
 export type LinkFilm<Card = { poster: string | null; year: number | null }> = {
@@ -50,7 +52,8 @@ export type Invitation = {
 export type GuestAnswer = { film: string; vote: SharedVote }
 export type GuestResponse =
   | { view: Invitation }
-  | { error: string; expired?: boolean }
+  /** `unopened`: the page did not come at all, and nobody said why. */
+  | { error: string; expired?: boolean; unopened?: boolean }
 
 export const steps = [
   '',
@@ -139,18 +142,30 @@ export function guestSession(
   let active = true
   let pending = false
   let path: string | undefined
+  // The page a link opens is a read (#3170): it has a page's time, and is
+  // asked once more when it fails. What she does there is never sent twice.
+  const ask = (data: object) => {
+    const post = () => send({ path, ...data })
+    return path === undefined && Object.keys(data).join() === 'path'
+      ? readPage(post, isOnline)
+      : post()
+  }
   return {
     async post(data: object) {
       if (!active || pending) return
       pending = true
       try {
-        const response = await send({ path, ...data })
+        const response = await ask(data)
         if (!active) return
         if ('view' in response) path = response.view.path
         else if (response.expired) path = undefined
         render(response)
       } catch {
-        if (active) render({ error: 'Não deu para conectar. Tente de novo.' })
+        if (active)
+          render({
+            error: 'Não deu para conectar. Tente de novo.',
+            ...(path === undefined && { unopened: true }),
+          })
       } finally {
         pending = false
       }

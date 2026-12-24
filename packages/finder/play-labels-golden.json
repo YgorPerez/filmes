@@ -163,9 +163,9 @@
     {
       "change": {
         "kind": "audio",
-        "label": "Faixa 2 · Português · estéreo"
+        "label": "Alemão · comentário"
       },
-      "notice": "Áudio: Faixa 2 · Português · estéreo"
+      "notice": "Áudio: Alemão · comentário"
     },
     {
       "change": {
@@ -180,6 +180,218 @@
         "label": null
       },
       "notice": "Legendas desligadas"
+    }
+  ],
+  "voice": [
+    {
+      "tracks": [
+        {
+          "position": 1,
+          "language": "de",
+          "channels": 6,
+          "label": "DTS-HD MA 5.1",
+          "codec": "audio/vnd.dts.hd"
+        },
+        {
+          "position": 2,
+          "language": "en",
+          "channels": 2,
+          "codec": "audio/ac3"
+        }
+      ],
+      "rows": [
+        {
+          "label": "Alemão"
+        },
+        {
+          "label": "Inglês"
+        }
+      ]
+    },
+    {
+      "tracks": [
+        {
+          "position": 1,
+          "language": "de-DE",
+          "channels": 6
+        }
+      ],
+      "rows": [
+        {
+          "label": "Alemão"
+        }
+      ]
+    },
+    {
+      "tracks": [
+        {
+          "position": 1,
+          "language": "de",
+          "channels": 6
+        },
+        {
+          "position": 2,
+          "language": "deu",
+          "channels": 2
+        },
+        {
+          "position": 3,
+          "language": "en",
+          "channels": 2
+        }
+      ],
+      "rows": [
+        {
+          "label": "Alemão",
+          "note": "5.1"
+        },
+        {
+          "label": "Alemão",
+          "note": "estéreo"
+        },
+        {
+          "label": "Inglês"
+        }
+      ]
+    },
+    {
+      "tracks": [
+        {
+          "position": 1,
+          "language": "en",
+          "channels": 2
+        },
+        {
+          "position": 2,
+          "language": "en",
+          "channels": 2,
+          "label": "Director's commentary"
+        },
+        {
+          "position": 3,
+          "language": "en",
+          "channels": 2,
+          "label": "Audiodescrição"
+        }
+      ],
+      "rows": [
+        {
+          "label": "Inglês"
+        },
+        {
+          "label": "Inglês",
+          "note": "comentário"
+        },
+        {
+          "label": "Inglês",
+          "note": "audiodescrição"
+        }
+      ]
+    },
+    {
+      "tracks": [
+        {
+          "position": 1,
+          "language": "de",
+          "channels": 6
+        },
+        {
+          "position": 2,
+          "language": "de",
+          "channels": 2,
+          "label": "Kommentar"
+        }
+      ],
+      "rows": [
+        {
+          "label": "Alemão",
+          "note": "5.1"
+        },
+        {
+          "label": "Alemão",
+          "note": "comentário · estéreo"
+        }
+      ]
+    },
+    {
+      "tracks": [
+        {
+          "position": 1,
+          "language": "pt-BR",
+          "channels": 2
+        },
+        {
+          "position": 2,
+          "language": "pt-PT",
+          "channels": 2
+        }
+      ],
+      "rows": [
+        {
+          "label": "Português",
+          "note": "Brasil"
+        },
+        {
+          "label": "Português",
+          "note": "Portugal"
+        }
+      ]
+    },
+    {
+      "tracks": [
+        {
+          "position": 1,
+          "language": "de",
+          "channels": 6,
+          "codec": "audio/ac3"
+        },
+        {
+          "position": 2,
+          "language": "de",
+          "channels": 6,
+          "codec": "audio/vnd.dts"
+        },
+        {
+          "position": 3,
+          "language": "de",
+          "channels": 2
+        }
+      ],
+      "rows": [
+        {
+          "label": "Alemão",
+          "note": "5.1 · faixa 1"
+        },
+        {
+          "label": "Alemão",
+          "note": "5.1 · faixa 2"
+        },
+        {
+          "label": "Alemão",
+          "note": "estéreo"
+        }
+      ]
+    },
+    {
+      "tracks": [
+        {
+          "position": 1
+        },
+        {
+          "position": 2,
+          "language": "und"
+        }
+      ],
+      "rows": [
+        {
+          "label": "Idioma não informado",
+          "note": "faixa 1"
+        },
+        {
+          "label": "Idioma não informado",
+          "note": "faixa 2"
+        }
+      ]
     }
   ]
 }

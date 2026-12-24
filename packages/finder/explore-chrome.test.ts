@@ -2,12 +2,17 @@ import { preferredHighlight } from './title-search.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
+  ageRatingChoices,
   exploreChrome,
   EXPLORE_ROW,
   highlightChoices,
-  quickOver,
+  unfiltered,
   type ExploreOptions,
+  votesChoices,
+  watchlistChoice,
 } from './explore-chrome.ts'
+import { filtersOn, gallerySearch, type GallerySearch } from './filter-query.ts'
+import { groupKind, singleKind } from './kind-choices.ts'
 
 // Explorar's chrome (#2154): the sort, the quick chips, the service logos and
 // the removable chips the web, the phone and the TV draw from one query.
@@ -57,7 +62,7 @@ void test('the quick chips say what is on, and a choice toggles its value', () =
     chrome.quick.map((chip) => [chip.id, chip.text, chip.on]),
     [
       ['genres', 'Gênero: Drama', true],
-      ['decades', 'Década', false],
+      ['decades', 'Ano', false],
       ['rating', 'Nota 7+', true],
       ['services', 'Onde assistir', false],
       ['seen', 'Já vi', false],
@@ -65,7 +70,7 @@ void test('the quick chips say what is on, and a choice toggles its value', () =
   )
   assert.deepEqual(
     quick(chrome, 'rating')?.choices.find((choice) => choice.on)?.next,
-    { genero: 'Drama' },
+    { genero: 'Drama', 'sem-nota': 7 },
   )
   const genres = quick(chrome, 'genres')!
   assert.equal(genres.choices[0]?.label, 'Tanto faz')
@@ -84,28 +89,8 @@ void test('a quick chip says what it leaves out too', () => {
     chrome.quick.slice(0, 2).map((chip) => [chip.text, chip.on]),
     [
       ['Gênero: sem Terror', true],
-      ['Década · 2', true],
+      ['Ano · 2', true],
     ],
-  )
-})
-
-void test('Rápidos in Filtros keeps Nota mínima and Já vi, over the draft', () => {
-  const row = exploreChrome({ genero: 'Drama', visto: 'sim' }, options).quick
-  const draft = { decada: 1990, nota: 7.5, visto: 'nao' } as const
-  const quick = quickOver(row, draft)
-  assert.deepEqual(
-    quick.map((chip) => [chip.id, chip.text, chip.on]),
-    [
-      ['rating', 'Nota 7,5+', true],
-      ['seen', 'Não vi', true],
-    ],
-  )
-  // A choice there goes on from the draft, not from the row.
-  const any = quick[0]?.choices.find((c) => c.key === 'todas')
-  assert.deepEqual(any?.next, { decada: 1990, visto: 'nao' })
-  assert.deepEqual(
-    quickOver(quick, {}).map((chip) => chip.text),
-    ['Nota mínima', 'Já vi'],
   )
 })
 
@@ -183,37 +168,249 @@ void test('each filter on is a removable chip, the query without it', () => {
   assert.equal(exploreChrome({ clima: 'leve', votos: 1000 }, options).more, 1)
 })
 
-void test('Destaques toggle independently and preserve search, order and ordinary alternatives', () => {
+void test('each Destaque takes its own three taps, and keeps the search, the order and the other filters (#3173)', () => {
   const base = { q: 'Mar', genero: 'Drama,Horror', ordem: 'ano' } as const
-  const shelves = (search: Parameters<typeof exploreChrome>[0]) =>
+  const shelves = (search: GallerySearch) =>
     exploreChrome(search, options).shelves
-  const first = shelves(base)[0]!.next
-  const both = shelves(first)[2]!.next
+  const states = (search: GallerySearch) =>
+    shelves(search).map((item) => [item.label, item.on, item.state])
+  const palme = shelves(base)[0]!.next
+  assert.deepEqual(palme, { ...base, premio: 'Q179808' })
+  const both = shelves(palme)[2]!.next
   assert.deepEqual(both, { ...base, premio: 'Q179808,Q102427' })
-  assert.deepEqual(
-    shelves(both).map((item) => item.on),
-    [true, false, true, false],
-  )
-  assert.deepEqual(shelves(both)[0]!.next, { ...base, premio: 'Q102427' })
-  const all = shelves(shelves(both)[1]!.next)[3]!.next
-  assert.deepEqual(all, { ...both, curadoria: 'Q1204187', maior_nota: 'sim' })
-  assert.deepEqual(shelves(shelves(all)[1]!.next)[3]!.next, both)
+  const mixed = shelves(shelves(shelves(both)[2]!.next)[3]!.next)[3]!.next
+  assert.deepEqual(mixed, {
+    ...base,
+    premio: 'Q179808',
+    'sem-premio': 'Q102427',
+    'sem-maior_nota': 'sim',
+  })
+  assert.deepEqual(states(mixed), [
+    ['Palma de Ouro', true, 'include'],
+    ['Criterion', false, 'none'],
+    ['Oscar de melhor filme', false, 'exclude'],
+    ['Top 250', false, 'exclude'],
+  ])
+  assert.deepEqual(shelves(shelves(mixed)[3]!.next)[2]!.next, palme)
 })
 
-void test('Todos, Filmes, Séries and Anime switch the kind and keep the filters, Todos by default', () => {
-  const chrome = exploreChrome({ genero: 'Drama' }, options)
+void test('Já vi goes around in the row, and its chip says which (#3173)', () => {
+  const seen = (search: GallerySearch) => {
+    const chip = quick(exploreChrome(search, options), 'seen')!
+    return [chip.text, chip.on, chip.next]
+  }
+  const drama = { genero: 'Drama' }
+  assert.deepEqual(seen(drama), ['Já vi', false, { ...drama, visto: 'sim' }])
+  assert.deepEqual(seen({ visto: 'sim' }), ['Já vi', true, { visto: 'nao' }])
+  assert.deepEqual(seen({ visto: 'nao' }), ['Não vi', true, {}])
+  // The others open their list.
+  assert.ok(
+    exploreChrome({}, options).quick.every(
+      (chip) => chip.id === 'seen' || chip.next === undefined,
+    ),
+  )
+})
+
+void test('a second tap on a Nota means below it, one bound at a time (#3173)', () => {
+  const rating = (search: GallerySearch) =>
+    quick(exploreChrome(search, options), 'rating')!
+  const of = (search: GallerySearch, key: string) =>
+    rating(search).choices.find((c) => c.key === key)!
+  assert.deepEqual(of({}, '7').next, { nota: 7 })
+  assert.deepEqual(of({ nota: 7 }, '7').next, { 'sem-nota': 7 })
+  const below = { 'sem-nota': 7 }
   assert.deepEqual(
-    chrome.kinds.map((c) => [c.label, c.on, c.next]),
+    [of(below, '7').state, of(below, '7').on, of(below, '7').next],
+    ['exclude', false, {}],
+  )
+  assert.deepEqual(
+    [rating(below).text, rating(below).on],
+    ['Nota abaixo de 7', true],
+  )
+  // Another value takes the place of the one on, whichever side it was.
+  assert.deepEqual(of(below, '8').next, { nota: 8 })
+  assert.deepEqual(of({ nota: 7 }, '8').next, { nota: 8 })
+  assert.equal(of(below, 'todas').on, false)
+  assert.deepEqual(of(below, 'todas').next, {})
+})
+
+void test('Ano is one filter: this year, last year and the decades, each with its three taps (#3175)', () => {
+  const ano = (search: GallerySearch) =>
+    quick(exploreChrome(search, options), 'decades')!
+  assert.deepEqual(
+    ano({})
+      .choices.slice(0, 4)
+      .map((c) => c.label),
+    ['Tanto faz', 'Este ano', 'Ano passado', 'anos 2020'],
+  )
+  const tap = (search: GallerySearch, key: string) =>
+    ano(search).choices.find((c) => c.key === key)!.next
+  const nineties = { decada: 1990 }
+  const both = tap(nineties, 'este')
+  assert.deepEqual(both, { decada: '1990,este' })
+  const without = tap(both, 'este')
+  assert.deepEqual(without, { decada: 1990, 'sem-decada': 'este' })
+  assert.deepEqual(tap(without, 'este'), nineties)
+  // Away from its title, the chip of what is on says which year it is.
+  assert.deepEqual(
+    exploreChrome(
+      { decada: 'este', 'sem-decada': 'passado' },
+      options,
+    ).active.map((chip) => [chip.label, chip.state]),
     [
-      ['Todos', true, { genero: 'Drama' }],
-      ['Filmes', false, { tipo: 'filme', genero: 'Drama' }],
-      ['Séries', false, { tipo: 'serie', genero: 'Drama' }],
-      ['Anime', false, { tipo: 'anime', genero: 'Drama' }],
+      ['Lançados este ano', 'include'],
+      ['Lançados no ano passado', 'exclude'],
     ],
   )
-  const shows = exploreChrome({ tipo: 'serie', nota: 7 }, options)
-  assert.deepEqual(shows.kinds[0]?.next, { nota: 7 })
-  assert.equal(shows.kinds[2]?.on, true)
+})
+
+void test("an old link's year joins its decades (#3175)", () => {
+  assert.deepEqual(gallerySearch({ ano: 'este' }), { decada: 'este' })
+  assert.deepEqual(gallerySearch({ ano: 'passado', decada: '1990,2000' }), {
+    decada: '1990,2000,passado',
+  })
+  assert.deepEqual(gallerySearch({ ano: '2024' }), {})
+})
+
+void test('the votes, the Classificação and Na minha lista take three taps (#3175)', () => {
+  const walk = (
+    choice: (search: GallerySearch) => { state: string; next: GallerySearch },
+  ) => {
+    const once = choice({ q: 'Mar' }).next
+    const twice = choice(once).next
+    return [once, twice, choice(twice).next, choice(twice).state]
+  }
+  const of =
+    (key: string, choices: typeof votesChoices) => (search: GallerySearch) =>
+      choices(search).find((c) => c.key === key)!
+  const q = 'Mar'
+  assert.deepEqual(walk(of('10000', votesChoices)), [
+    { q, votos: 10000 },
+    { q, 'sem-votos': 10000 },
+    { q },
+    'exclude',
+  ])
+  assert.deepEqual(walk(of('12', ageRatingChoices)), [
+    { q, classificacao: 12 },
+    { q, 'sem-classificacao': 12 },
+    { q },
+    'exclude',
+  ])
+  assert.deepEqual(walk(watchlistChoice), [
+    { q, lista: 'sim' },
+    { q, 'sem-lista': 'sim' },
+    { q },
+    'exclude',
+  ])
+  // Another number takes the place of the one on, and an address's own
+  // number has a chip to go by.
+  assert.deepEqual(of('1000', votesChoices)({ 'sem-votos': 10000 }).next, {
+    votos: 1000,
+  })
+  assert.equal(of('2500', votesChoices)({ votos: 2500 }).on, true)
+  const labels = exploreChrome(
+    { 'sem-votos': 10000, 'sem-classificacao': 12, 'sem-lista': 'sim' },
+    options,
+  ).active.map((chip) => [chip.label, chip.state])
+  assert.deepEqual(labels, [
+    ['Menos de 10 mil votos', 'single'],
+    ['Acima de 12 anos', 'single'],
+    ['Na minha lista', 'exclude'],
+  ])
+})
+
+void test('an address with both bounds, or both sides of the Top 250, reads as the excluded one (#3173)', () => {
+  assert.deepEqual(gallerySearch({ nota: '8', 'sem-nota': '7,5' }), { nota: 8 })
+  assert.deepEqual(gallerySearch({ nota: '8', 'sem-nota': '7.5' }), {
+    'sem-nota': 7.5,
+  })
+  assert.deepEqual(
+    gallerySearch({ maior_nota: 'sim', 'sem-maior_nota': 'sim' }),
+    { 'sem-maior_nota': 'sim' },
+  )
+})
+
+void test('a Nota and a Top 250 taken out are filters on, each with its chip (#3173)', () => {
+  const search = { 'sem-nota': 7, 'sem-maior_nota': 'sim' } as const
+  const chrome = exploreChrome(search, options)
+  assert.deepEqual(
+    chrome.active.map((c) => [c.label, c.state, c.removed, c.without]),
+    [
+      [
+        'Nota abaixo de 7',
+        'single',
+        'Tirei Nota abaixo de 7.',
+        { 'sem-maior_nota': 'sim' },
+      ],
+      ['Top 250', 'exclude', 'Tirei sem Top 250.', { 'sem-nota': 7 }],
+    ],
+  )
+  assert.equal(filtersOn(search), 2)
+  assert.equal(chrome.more, 1)
+})
+
+void test('Filmes, Séries and Anime go around the cycle and combine, keeping the filters (#3172)', () => {
+  const kinds = (search: GallerySearch) =>
+    exploreChrome(search, options).kinds.map((c) => [c.label, c.state, c.next])
+  assert.deepEqual(kinds({ genero: 'Drama' }), [
+    ['Filmes', 'none', { tipo: 'filme', genero: 'Drama' }],
+    ['Séries', 'none', { tipo: 'serie', genero: 'Drama' }],
+    ['Anime', 'none', { tipo: 'anime', genero: 'Drama' }],
+  ])
+  assert.deepEqual(kinds({ tipo: 'serie' }), [
+    ['Filmes', 'none', { tipo: 'filme,serie' }],
+    ['Séries', 'include', { 'sem-tipo': 'serie' }],
+    ['Anime', 'none', { tipo: 'serie,anime' }],
+  ])
+  assert.deepEqual(kinds({ tipo: 'serie', 'sem-tipo': 'anime' }), [
+    ['Filmes', 'none', { tipo: 'filme,serie', 'sem-tipo': 'anime' }],
+    ['Séries', 'include', { 'sem-tipo': 'serie,anime' }],
+    ['Anime', 'exclude', { tipo: 'serie' }],
+  ])
+})
+
+void test('an address names kinds in any order, and one on both sides is excluded (#3172)', () => {
+  assert.deepEqual(gallerySearch({ tipo: 'serie' }), { tipo: 'serie' })
+  assert.deepEqual(
+    gallerySearch({ tipo: 'anime,filme,novela', 'sem-tipo': 'serie' }),
+    { tipo: 'filme,anime', 'sem-tipo': 'serie' },
+  )
+  assert.deepEqual(gallerySearch({ tipo: ['serie', 'anime'] }), {
+    tipo: 'serie,anime',
+  })
+  assert.deepEqual(gallerySearch({ tipo: 'anime', 'sem-tipo': 'anime' }), {
+    'sem-tipo': 'anime',
+  })
+})
+
+void test('a page of one kind of title says so, and a group is always of one (#3172)', () => {
+  const rows = [
+    [{}, undefined, 'filme'],
+    [{ tipo: 'anime' }, undefined, 'filme'],
+    [{ tipo: 'serie', 'sem-tipo': 'anime' }, 'serie', 'serie'],
+    [{ 'sem-tipo': 'filme' }, 'serie', 'serie'],
+    [{ tipo: 'anime', 'sem-tipo': 'serie' }, 'filme', 'filme'],
+    [{ tipo: 'serie,anime' }, undefined, 'serie'],
+    [{ tipo: 'filme,serie' }, undefined, 'filme'],
+  ] as const
+  for (const [search, single, group] of rows) {
+    assert.equal(singleKind(search), single)
+    assert.equal(groupKind(search), group)
+  }
+})
+
+void test('Limpar keeps the kinds, excluded ones too (#3172)', () => {
+  assert.deepEqual(
+    unfiltered({ tipo: 'serie', 'sem-tipo': 'anime', nota: 7, ordem: 'ano' }),
+    { tipo: 'serie', 'sem-tipo': 'anime', ordem: 'ano' },
+  )
+})
+
+void test('OK on a kind keeps the focus of the TV on it, on or off (#3172)', () => {
+  const off = exploreChrome({}, options)
+  assert.equal(preferredHighlight(off, 'serie', true), 'serie')
+  assert.equal(preferredHighlight(off, 'serie', false), undefined)
+  assert.equal(preferredHighlight(off, 'seen', true), 'seen')
 })
 
 void test('the Destaques show under every kind, none in a group', () => {
@@ -259,7 +456,6 @@ void test('the chip row reads kind, Destaques, quick filters and what is on, wit
     arrivals: true,
   })
   assert.deepEqual(chipRow(chrome), [
-    'kinds:todos',
     'kinds:filme',
     'kinds:serie',
     'kinds:anime',
@@ -301,7 +497,6 @@ void test('with Lançamentos on, the row has the kinds, the Destaques and nothin
     highlight: 'lancamentos',
   })
   assert.deepEqual(chipRow(chrome), [
-    'kinds:todos',
     'kinds:filme',
     'kinds:serie',
     'kinds:anime',
@@ -312,7 +507,7 @@ void test('with Lançamentos on, the row has the kinds, the Destaques and nothin
     'shelves:maior_nota',
   ])
   assert.ok(chrome.kinds.every((choice) => !choice.on))
-  assert.deepEqual(chrome.kinds[1]?.next, { tipo: 'filme' })
+  assert.deepEqual(chrome.kinds[0]?.next, { tipo: 'filme' })
   assert.deepEqual(
     chrome.highlights.map((c) => [c.on, c.next]),
     [[true, {}]],

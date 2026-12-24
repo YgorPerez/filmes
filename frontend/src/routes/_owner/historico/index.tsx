@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { HISTORY_PATH } from '#/content/person-action'
+import { HISTORY_PATH } from '#/content/history-paths'
 
 // The Histórico's address (#1743) until it became the Diário's again (#2983): an old link opens the page.
 export const Route = createFileRoute('/_owner/historico/')({

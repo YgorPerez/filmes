@@ -378,6 +378,17 @@ export const ACCOUNT_DELETION_PAGE = '/meu-gosto/excluir-conta'
  * deleting is her right without accepting the Termos (LGPD art. 18). */
 export const CONSENT_DELETION_PAGE = '/aceite/excluir-conta'
 
+/** Google again before deleting or handing over (#3203): the page says what waits on the server. The address never does. */
+export const CONFIRM_PATH = '/confirmar'
+
+/** Why the page came back with nothing changed: another Conta, no answer from Google, the wait over (or the thing already
+ * done), or a refusal of what was asked. */
+const CONFIRM_REFUSALS = ['conta', 'google', 'expirou', 'falha'] as const
+export type ConfirmRefusal = (typeof CONFIRM_REFUSALS)[number]
+export const isConfirmRefusal = within(CONFIRM_REFUSALS)
+export const confirmPath = (refusal: ConfirmRefusal) =>
+  `${CONFIRM_PATH}?recusa=${refusal}`
+
 /** The login page's query after a deletion: it says the Conta is gone. */
 export const ACCOUNT_DELETED = 'conta=excluida'
 
@@ -623,8 +634,8 @@ export const claimKeeperSearch = (search: Record<string, unknown>) => ({
 })
 
 /** Why the login did not claim: the engine's reasons, in the page's words. `notas`: her own Pessoa has Notas; `email`:
- * another Pessoa has the Google e-mail. */
-const CLAIM_REFUSALS = ['notas', 'email'] as const
+ * another Pessoa has the Google e-mail; `mudou`: another claim of hers went first. */
+const CLAIM_REFUSALS = ['notas', 'email', 'mudou'] as const
 export type ClaimRefusal = (typeof CLAIM_REFUSALS)[number]
 
 export const claimSearch = (search: Record<string, unknown>) => ({

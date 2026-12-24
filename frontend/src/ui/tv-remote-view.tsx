@@ -147,7 +147,7 @@ export function TvRemoteView(props: TvRemoteViewProps) {
   return (
     <div
       {...root}
-      // A new version of the site waits for it (`updates.tsx`).
+      // A new version of the site waits for it (`next-version.ts`).
       data-casting=""
       role="group"
       aria-labelledby={title}

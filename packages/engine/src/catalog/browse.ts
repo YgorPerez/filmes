@@ -11,7 +11,7 @@ import { searchEntities, titleClause } from './search.ts'
 import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
 import { visibleFilmList } from '../social/lists.ts'
 import { resolvePerson } from '../people/people.ts'
-import { readMoods } from '../recommendation/preferences.ts'
+import { popularTags, readMoods } from '../recommendation/preferences.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import type { DataStore } from '../data/DataStore.ts'
@@ -33,6 +33,8 @@ import {
   type Clause,
   type ListFilter,
   type ListFilters,
+  type FilterKind,
+  type ReleaseYear,
 } from './list-filters.ts'
 import {
   AGE_RATING_SQL,
@@ -144,28 +146,12 @@ export const BROWSE_LIMIT_MAX = 60
 export const BROWSE_KINDS = ['film', 'show', 'all', 'anime'] as const
 export type BrowseKind = (typeof BROWSE_KINDS)[number]
 
-/** Anime (#2713): an IMDb Animation in Japanese or whose País do filme is
- * Japan, by their Wikidata items. */
-const JAPANESE = 'Q5287'
-const JAPAN = 'Q17'
-const ANIME_SQL = `f.id IN (SELECT filme_id FROM generos_imdb WHERE genero = 'Animation')
-  AND (f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = '${JAPANESE}')
-    OR f.id IN (SELECT film_id FROM main_countries WHERE country_id = '${JAPAN}'))`
-
-/** The kind's test: films when the request names none, as the MCP has
- * always had it; every kind passes `all`'s, which keeps the WHERE of a
- * request with no other filter from being empty. */
-const kindClauses = (kind: BrowseKind = 'film'): Clause[] =>
-  kind === 'all'
-    ? [{ sql: 'TRUE', params: [] }]
-    : kind === 'anime'
-      ? [{ sql: ANIME_SQL, params: [] }]
-      : [{ sql: 'f.kind = ?', params: [kind] }]
-
 export interface BrowseRequest extends ShelfRequest {
   readonly requiredCuratedList?: string
-  /** Films (the default), Séries de TV (#531), every Título (`all`) or
-   * the Anime (#2713); each title on the page says its kind. */
+  /** Films, Séries de TV (#531), every Título (`all`) or the Anime
+   * (#2713); each title on the page says its kind. It joins the kinds of
+   * `include` (#3172). With no kind here, in `include` or in `exclude`, a
+   * page is of films, as the MCP has always had it. */
   readonly kind?: BrowseKind
   /** A title, as the Dono types it (#1477): only the titles one of whose
    * titles (Brazilian, original, akas) has it, folded as `searchCatalog`
@@ -185,20 +171,34 @@ export interface BrowseRequest extends ShelfRequest {
   /** An original language's Wikidata item. */
   readonly language?: string
   readonly minRating?: number
+  /** Only the titles with a Nota do IMDb under this one (#3173), never
+   * with `minRating`. */
+  readonly belowRating?: number
+  /** Without "Os 250 de maior nota" (#3173): every other title. */
+  readonly notTopRated?: boolean
   readonly minVotes?: number
+  /** Only the titles with fewer IMDb votes than this (#3175), never with
+   * `minVotes`. */
+  readonly belowVotes?: number
   /** "Classificação até" (#1102): only the films whose age rating, by the
    * stored part of the `child` chain, is at most this ClassInd badge:
    * ClassInd (Wikidata's, else TMDB's BR) beats every other system, else
    * the highest of the others holds. A film with no rating the table
    * takes, or an IMDb adult, is out; nothing is asked on demand. */
   readonly maxAgeRating?: ClassIndRating
-  /** Slug, name or alias of the Pessoa `seen` and `onWatchlist` are about;
-   * the logged-in Dono when absent. */
+  /** Only the films rated above this badge (#3175), by the same chain; one
+   * with no rating is out. */
+  readonly aboveAgeRating?: ClassIndRating
+  /** Slug, name or alias of the Pessoa `seen`, `onWatchlist` and
+   * `notOnWatchlist` are about; the logged-in Dono when absent. */
   readonly person?: string
   /** Only the films she has a Já visto of, or only the others. */
   readonly seen?: 'seen' | 'unseen'
   /** Only the films on her current Watchlist she has not seen. */
   readonly onWatchlist?: boolean
+  /** Only the films `onWatchlist` would leave out (#3175): the ones not on
+   * it, and the ones on it she has seen. */
+  readonly notOnWatchlist?: boolean
   /** A Lista visible to the viewer (#1693). */
   readonly filmList?: string
   /** Streaming services, by TMDB provider id: only the films one of them
@@ -209,8 +209,9 @@ export interface BrowseRequest extends ShelfRequest {
    * `free` (free or with ads), `rent` and `buy`. Absent or empty, the
    * first two, as before; with no service asked, it changes nothing. */
   readonly offerTypes?: ReadonlyArray<OfferType>
-  /** "Este ano" or "Ano passado" (#1177): only the films of `Today`'s
-   * year, or of the year before it; with `since` and `until`, all hold. */
+  /** "Este ano" or "Ano passado" (#1177): the films of `Today`'s year, or
+   * of the year before it. It joins `include.releaseYears`, one set with the
+   * decades (#3175); with `since` and `until`, all hold. */
   readonly releaseYear?: ReleaseYear
   /** The duration, in minutes (#1639), by the rule of the Restrições: the
    * maximum keeps a title with no duration out, as the Duração máxima
@@ -239,10 +240,6 @@ export interface BrowseRequest extends ShelfRequest {
   /** The `next` of the page before. */
   readonly cursor?: string
 }
-
-/** The year shortcuts (#1177), counted from `Today`. */
-export const RELEASE_YEARS = ['this', 'last'] as const
-export type ReleaseYear = (typeof RELEASE_YEARS)[number]
 
 export interface BrowseFilm {
   readonly id: string
@@ -391,15 +388,20 @@ const invalid = (message: string) => engineError('invalid_usage', message)
 const isCount = (n: number | undefined) =>
   n === undefined || (Number.isInteger(n) && n >= 0)
 
+/** The Watchlist signal's: a film she has seen is no longer on it. */
+const ON_WATCHLIST = `EXISTS (SELECT 1 FROM watchlist w WHERE w.pessoa = ? AND w.filme_id = f.id)
+  AND NOT EXISTS (SELECT 1 FROM ja_vistos j WHERE j.pessoa = ? AND j.filme_id = f.id)`
+
 /** The WHERE clause of the filters, with its parameters. */
 function filtersOf(
   request: BrowseRequest,
   person: string | null,
   clauses: ReadonlyArray<Clause>,
 ): { where: string[]; params: Array<string | number> } {
-  const all = [...kindClauses(request.kind), ...clauses]
-  const where = all.map((clause) => clause.sql)
-  const params: Array<string | number> = all.flatMap((clause) => clause.params)
+  const where = clauses.map((clause) => clause.sql)
+  const params: Array<string | number> = clauses.flatMap(
+    (clause) => clause.params,
+  )
   if (request.since !== undefined) {
     where.push('f.ano >= ?')
     params.push(request.since)
@@ -427,34 +429,45 @@ function filtersOf(
     )
     params.push(person)
   }
-  if (person !== null && request.onWatchlist === true) {
-    // The Watchlist signal's: a film she has seen is no longer on it.
-    where.push(
-      `EXISTS (SELECT 1 FROM watchlist w WHERE w.pessoa = ? AND w.filme_id = f.id)
-       AND NOT EXISTS (SELECT 1 FROM ja_vistos j WHERE j.pessoa = ? AND j.filme_id = f.id)`,
-    )
-    params.push(person, person)
-  }
-  return { where, params }
+  if (person !== null)
+    for (const [asked, not] of [
+      [request.onWatchlist, ''],
+      [request.notOnWatchlist, 'NOT '],
+    ] as const) {
+      if (asked !== true) continue
+      where.push(`${not}(${ON_WATCHLIST})`)
+      params.push(person, person)
+    }
+  // A request with no filter at all still has a WHERE.
+  return { where: where.length > 0 ? where : ['TRUE'], params }
 }
 
-/** The offer types and the year shortcut are of their lists (#1177). */
+/** The offer types are of their list (#1177). */
 const checkedOffers = (
-  request: Pick<BrowseRequest, 'offerTypes' | 'releaseYear'>,
+  request: Pick<BrowseRequest, 'offerTypes'>,
 ): Effect.Effect<void, EngineError> =>
-  Effect.gen(function* () {
-    if (request.offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
-      return yield* invalid(
-        `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`,
-      )
-    if (
-      request.releaseYear !== undefined &&
-      !RELEASE_YEARS.includes(request.releaseYear)
+  request.offerTypes?.some((type) => !OFFER_TYPES.includes(type))
+    ? invalid(`cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`)
+    : Effect.void
+
+/** The Nota and the votes each go from a value or under it, never both
+ * (#3173, #3175). */
+const checkedBounds = (
+  request: Pick<
+    BrowseRequest,
+    'minRating' | 'belowRating' | 'minVotes' | 'belowVotes'
+  >,
+): Effect.Effect<void, EngineError> => {
+  if (request.minRating !== undefined && request.belowRating !== undefined)
+    return invalid(
+      'a nota é a partir de um valor (minRating) ou abaixo dele (belowRating), nunca os dois',
     )
-      return yield* invalid(
-        `o ano de lançamento é um de: ${RELEASE_YEARS.join(', ')}`,
-      )
-  })
+  if (request.minVotes !== undefined && request.belowVotes !== undefined)
+    return invalid(
+      'os votos são a partir de um número (minVotes) ou menos que ele (belowVotes), nunca os dois',
+    )
+  return Effect.void
+}
 
 /** The durations are whole minutes, 1 or more (#1639). */
 const checkedDurations = (
@@ -491,6 +504,7 @@ const checked = (
       return yield* invalid(
         'os anos e os votos são inteiros, e a nota mínima vai de 0 a 10',
       )
+    yield* checkedBounds(request)
     if (
       request.maxAgeRating !== undefined &&
       !CLASSIND_BADGES.includes(request.maxAgeRating)
@@ -866,6 +880,22 @@ const servicesPage = (
     }
   })
 
+/** The kinds the request's `kind` includes: none for `all`, and films
+ * when it names no kind anywhere. */
+const kindsOf = ({
+  kind,
+  include,
+  exclude,
+}: BrowseRequest): ReadonlyArray<FilterKind> => {
+  if (kind !== undefined) return kind === 'all' ? [] : [kind]
+  return include?.kinds?.length || exclude?.kinds?.length ? [] : ['film']
+}
+
+/** Whether a page of the filters may hold a Série de TV. */
+const holdsShows = ({ include, exclude }: ListFilters) =>
+  !exclude?.kinds?.includes('show') &&
+  !(include?.kinds?.length && include.kinds.every((kind) => kind === 'film'))
+
 /** The request's list filters, the single-value fields joining their
  * field's list to include. */
 const listFiltersOf = (request: BrowseRequest): ListFilters => {
@@ -878,30 +908,27 @@ const listFiltersOf = (request: BrowseRequest): ListFilters => {
   return {
     include: {
       ...include,
+      kinds: join(include.kinds, kindsOf(request)),
       genres: join(include.genres, request.genres),
       moods: join(include.moods, request.moods),
       countries: join(include.countries, one(request.country)),
       languages: join(include.languages, one(request.language)),
+      releaseYears: join(include.releaseYears, one(request.releaseYear)),
       services: join(include.services, request.services),
       awards: join(include.awards, one(request.award)),
       curatedLists: join(include.curatedLists, one(request.curatedList)),
     },
     ...(request.exclude !== undefined && { exclude: request.exclude }),
+    ...(request.notTopRated === true && { notTopRated: true }),
+    ...(request.belowRating !== undefined && {
+      belowRating: request.belowRating,
+    }),
+    ...(request.belowVotes !== undefined && { belowVotes: request.belowVotes }),
+    ...(request.aboveAgeRating !== undefined && {
+      aboveAgeRating: request.aboveAgeRating,
+    }),
   }
 }
-
-/** "Este ano" and "Ano passado" (#1177): the films of `Today`'s year, or
- * of the one before, never the clock's. */
-const releaseYearClauses = (shortcut: ReleaseYear | undefined) =>
-  Effect.gen(function* () {
-    if (shortcut === undefined) return []
-    const year = Number((yield* Run).today.slice(0, 4))
-    const clause: Clause = {
-      sql: 'f.ano = ?',
-      params: [shortcut === 'this' ? year : year - 1],
-    }
-    return [clause]
-  })
 
 /** A title's duration in minutes (#512): the IMDb runtime, else, for a
  * Série de TV, the median of its episodes' (the mean of the two middle
@@ -949,13 +976,14 @@ const peopleOf = (q: string | undefined) =>
  * services part, which no WHERE can hold. */
 const whereOf = (request: BrowseRequest, person: string | null) =>
   Effect.gen(function* () {
+    const filters = listFiltersOf(request)
     const lists = yield* (yield* Sqlite).read((db) =>
       listFilterClauses(
         db,
-        listFiltersOf(request),
+        filters,
         request.awardStatus,
         // A page that may hold Séries de TV counts their creators as people.
-        (request.kind ?? 'film') === 'film' ? 'film' : 'show',
+        holdsShows(filters) ? 'show' : 'film',
       ),
     )
     const { where, params } = filtersOf(request, person, [
@@ -965,7 +993,6 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
         requiredAwards: request.requiredAwards,
         curatedList: request.requiredCuratedList,
       })),
-      ...(yield* releaseYearClauses(request.releaseYear)),
       ...titleClauses(request.q),
       ...durationClauses(request),
     ])
@@ -983,16 +1010,17 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
 
 /** The Nota do IMDb order leaves out the films with fewer votes than the
  * 250 de maior nota ask (`[stats] top_rated_min_votes`, #1700), unless the
- * request sets its own minimum: a film with 30 votes and a 9.8 does not
- * top the page. */
+ * request sets its own bound, a minimum or a ceiling (#3175): a film with 30
+ * votes and a 9.8 does not top the page. */
 const ratingFloor = (
   sort: BrowseSort,
-  request: Pick<BrowseRequest, 'minVotes'>,
+  request: Pick<BrowseRequest, 'minVotes' | 'belowVotes'>,
   where: string[],
   params: Array<string | number>,
 ) =>
   Effect.gen(function* () {
-    if (sort !== 'rating' || request.minVotes !== undefined) return
+    if (sort !== 'rating') return
+    if ((request.minVotes ?? request.belowVotes) !== undefined) return
     where.push('f.votos >= ?')
     params.push((yield* Environment).weights.stats.top_rated_min_votes)
   })
@@ -1173,7 +1201,9 @@ const browseRead = <A, R>(
   Effect.gen(function* () {
     const page = yield* checked(request)
     const person =
-      request.seen !== undefined || request.onWatchlist === true
+      request.seen !== undefined ||
+      request.onWatchlist === true ||
+      request.notOnWatchlist === true
         ? (yield* resolvePerson(request.person ?? 'dono')).slug
         : null
     const read = compute(page, person)
@@ -1216,12 +1246,16 @@ export const browseOptions = cachedRead(
   computeBrowseOptions,
 )
 
-/** What the filter sheet's live count reads first, read once as the app
- * starts (#1085): the options of the Galeria, kept by the file, and a
- * count over the whole Catálogo, which brings `filmes` into the page
- * cache. The first count a Dono asks for after a restart then reads warm
- * pages instead of the disk. */
+/** What the first Explorar and the filter sheet's live count read first,
+ * read once as the app starts (#1085): the options of the Galeria and the
+ * tags its first page offers (#3168), both kept by the file, and a count
+ * over the whole Catálogo, which brings `filmes` into the page cache. The
+ * first Dono after a restart then reads warm pages instead of the disk.
+ * The tags' count reads millions of rows and holds the event loop: left to
+ * the first Explorar, it took 6 to 19 s of the VPS's one vCPU, for every
+ * request at once. */
 export const warmGallery = Effect.gen(function* () {
   yield* browseOptions
+  yield* popularTags()
   yield* browseCount({})
 })

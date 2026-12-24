@@ -499,7 +499,14 @@ async function rateFromResults(
     scale.getByRole('button', { name: '4 de 5 estrelas', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
-  await choose('Voltar ao Explorar · Iara')
+  await expect(
+    page.getByRole('button', { name: 'Dar notas · Iara' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await snap(page, info, 'rate-grid')
+  await choose('Dar notas · Iara')
+  await expect(
+    page.getByRole('button', { name: 'Dar notas · Iara' }),
+  ).toHaveAttribute('aria-pressed', 'false')
   await expect(page).toHaveURL(address)
 }
 
@@ -520,12 +527,16 @@ async function pickChip(page: Page, name: string, choice: string) {
   await facet.getByRole('button', { name: /^Ver \d+/ }).click()
 }
 
-/** The Filtros sheet, a full screen on the phone. */
-async function openFilters(page: Page) {
+/** A row of Filtros' Mais filtros, open on its page. */
+async function openFilters(page: Page, row: string) {
   const button = page.getByRole('button', { name: /^Filtros/ })
   await reactHydrated(button)
   await button.click()
-  return page.getByRole('dialog', { name: 'Filtros' })
+  await page
+    .getByRole('dialog', { name: 'Filtros' })
+    .getByRole('button', { name: new RegExp(`^${row}`) })
+    .click()
+  return page.getByRole('dialog', { name: row })
 }
 
 async function exploreTitles(page: Page, info: TestInfo) {
@@ -537,9 +548,9 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await page.keyboard.press('ArrowRight')
   await expect(covers.nth(1)).toBeFocused()
   await pickChip(page, 'Gênero', 'Drama')
-  await pickChip(page, 'Década', 'anos 2010')
-  const filters = await openFilters(page)
-  await filters.getByLabel('Votos no IMDb').selectOption('1000')
+  await pickChip(page, 'Ano', 'anos 2010')
+  const filters = await openFilters(page, 'Votos e classificação')
+  await filters.getByRole('button', { name: '1 mil ou mais' }).click()
   const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })
   await expect(apply).toBeVisible()
   const total = (await apply.innerText()).match(/\d+/)![0]
@@ -658,8 +669,8 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('link', { name: 'Só o que ninguém viu' }),
   ).toBeVisible()
-  const filters = await openFilters(page)
-  await filters.getByLabel('Votos no IMDb').selectOption('1000')
+  const filters = await openFilters(page, 'Votos e classificação')
+  await filters.getByRole('button', { name: '1 mil ou mais' }).click()
   await filters.getByRole('button', { name: /^Ver (até )?\d/ }).click()
   await expect(
     page.getByRole('button', { name: 'Assistir com: Bruno' }),

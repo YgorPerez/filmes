@@ -7,6 +7,7 @@ import {
   Exit,
   Request,
   RequestResolver,
+  Schedule,
 } from 'effect'
 import {
   type SQLInputValue,
@@ -302,6 +303,38 @@ const fail = (cause: unknown): SqliteError =>
     message: cause instanceof Error ? cause.message : String(cause),
     cause,
   })
+
+/** `SQLITE_BUSY`: another process holds the lock. */
+const SQLITE_BUSY = 5
+
+/** How often, and how many times, a write asks for another process's lock:
+ * 45 s, past the half minute the next version's start-up reload holds it
+ * in a deploy. */
+const LOCK_PAUSE_MS = 50
+const LOCK_TRIES = 900
+
+/** `BEGIN IMMEDIATE`, waiting for another process's lock between turns of
+ * the event loop (#3168). SQLite's own wait holds the loop: while the next
+ * version reloaded, each write of the live one froze every request for 5 s,
+ * then failed. */
+const beginWrite = (connection: Connection) =>
+  Effect.andThen(
+    connection.exec('PRAGMA busy_timeout = 0'),
+    Effect.retry(connection.exec('BEGIN IMMEDIATE'), {
+      schedule: Schedule.spaced(LOCK_PAUSE_MS),
+      times: LOCK_TRIES,
+      while: ({ cause }) =>
+        cause instanceof Error &&
+        'errcode' in cause &&
+        cause.errcode === SQLITE_BUSY,
+    }),
+  ).pipe(
+    Effect.ensuring(
+      Effect.ignore(
+        connection.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`),
+      ),
+    ),
+  )
 
 const attempt = <A>(f: () => A): Effect.Effect<A, SqliteError> =>
   Effect.try({ try: f, catch: fail })
@@ -931,7 +964,7 @@ export class Sqlite extends Context.Service<
               }),
             ),
             ({ connection }) =>
-              connection.exec('BEGIN IMMEDIATE').pipe(
+              beginWrite(connection).pipe(
                 Effect.andThen(() => use(connection)),
                 Effect.tap(() => connection.exec('COMMIT')),
               ),

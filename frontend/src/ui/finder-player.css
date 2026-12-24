@@ -71,11 +71,6 @@
     right: 0;
     translate: none;
   }
-  /* The top bar's (the subtitle nudge, #2642): under the button. */
-  [data-controls-top] [data-hint]::after {
-    bottom: auto;
-    top: calc(100% + 0.5rem);
-  }
 }
 
 /* A side panel covers the picture's right: the controls move beside it, so
@@ -85,6 +80,26 @@
   [data-player]:has(> dialog[open]) [data-controls-content] {
     right: 20rem;
   }
+}
+
+/* On an upright phone in full screen (the turn was refused), the panel is
+ * under the picture, as the sheet is out of it (#3183): at its side it left
+ * the subtitle a strip. From the foot of a 16:9 picture down. */
+@media (orientation: portrait) and (max-width: 32rem) {
+  [data-player]:fullscreen > dialog[open] {
+    top: auto;
+    left: 0;
+    height: calc(50% - 28.125vw);
+    max-width: none;
+    border-left: 0;
+    border-top: 1px solid var(--color-line);
+  }
+}
+
+/* In the page, a small picture's bar sits on its foot and leaves the centre
+ * to play (#3183); over the whole screen it clears the edge. */
+[data-player]:is(:fullscreen, [data-expanded]) [data-controls-bottom] {
+  padding-bottom: 0.75rem;
 }
 
 /* The player's two gradients (DESIGN.md, The No Shadow Rule), here rather

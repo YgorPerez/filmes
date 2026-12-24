@@ -10,6 +10,7 @@ import {
   Text,
   View,
 } from 'react-native'
+import { listRead } from './app-openings'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import { Cartaz } from './cartaz-list'
@@ -19,6 +20,7 @@ import { Choice, label, link, primaryLabel } from './access'
 import { More } from './card-menu'
 import { alert, body, heading, Artwork, TitleCard } from './cinema'
 import { sessionFollow } from './client'
+import { NotOpened } from './not-opened'
 import { PageSkeleton } from './page-skeleton'
 import { readSessionScreen, type SessionAccess } from './session-access'
 import {
@@ -140,7 +142,9 @@ export function SessionScreen(props: SessionScreenProps) {
       )
       return before === generation.current ? next : null
     }, show)
-    readSessionScreen(read, id).then(
+    const asked = readSessionScreen(read, id)
+    const leave = listRead(asked)
+    asked.then(
       (first) => first && show(first),
       () => fail(true),
     )
@@ -148,6 +152,7 @@ export function SessionScreen(props: SessionScreenProps) {
       if (follow.following()) void follow.check()
     }, followEvery(tv))
     return () => {
+      leave()
       follow.stop()
       clearInterval(timer)
     }
@@ -201,6 +206,7 @@ export function SessionScreen(props: SessionScreenProps) {
       contentContainerClassName={choosing ? 'flex-1 p-1' : 'gap-4 px-5 py-1'}
     >
       {!choosing &&
+        !(failed && !view) &&
         (!view?.shared || billboard || !view.canVote || view.matches) && (
           // The Sessão's own next step takes the TV's focus once it shows.
           <BackLink
@@ -228,9 +234,15 @@ export function SessionScreen(props: SessionScreenProps) {
           view={view}
         />
       ) : failed ? (
-        <Text className={alert}>
-          Não deu para abrir a Sessão. Confira a conexão e tente de novo.
-        </Text>
+        <NotOpened
+          again={() => {
+            fail(false)
+            readSessionScreen(read, id).then(
+              (first) => first && show(first),
+              () => fail(true),
+            )
+          }}
+        />
       ) : (
         <PageSkeleton shape="list" poster={posterWidth} />
       )}

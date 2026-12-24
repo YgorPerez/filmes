@@ -144,12 +144,11 @@ import {
 import type { Owner } from './owners'
 import {
   appEdits,
-  attendeeChoices,
   listOptionsOf,
   moodChoices,
-  sessionPeople,
   type SessionEdits,
 } from './households'
+import { attendeeChoices, sessionPeople } from './session-people'
 import { appQuickReactionLink } from './imports'
 import type { ReplyRefusal } from '#/content/owner'
 import type { SetupSkipCommand } from '#/content/people-mutations'

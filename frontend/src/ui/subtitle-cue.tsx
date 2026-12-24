@@ -20,6 +20,8 @@ export type CueRoom = {
   bottom: number
   top: number
   right?: number
+  /** A panel at the foot, across the whole width. */
+  foot?: number
   covered?: boolean
 }
 
@@ -31,7 +33,9 @@ function placement(position: string, room: CueRoom): CSSProperties {
   const gap = 8
   if (position === 'top') return { top: `max(6%, ${room.top + gap}px)` }
   const base = subtitleHeight(position) + '%'
-  return { bottom: `max(${base}, ${room.bottom + gap}px)` }
+  return {
+    bottom: `max(${base}, ${Math.max(room.bottom, room.foot ?? 0) + gap}px)`,
+  }
 }
 
 /** The lines of a cue, in the Aparência da legenda, over a picture. */

@@ -114,21 +114,39 @@ test('Finder: in a group, Explorar sends no order and no Já vi chip (#2154)', a
   expect(chrome.quick.map((chip) => chip.id)).not.toContain('seen')
 })
 
-test('Finder: a group under Todos or Anime gets the film Recomendação and says so (#2713)', async () => {
+test('Finder: a group whose kinds ask for both gets a list of one, and is told which (#2713, #3172)', async () => {
   const { explore } = await pairedDevice(useFixture())
-  const note = 'Em grupo, Todos e Anime mostram a Recomendação de filmes.'
-  for (const tipo of [undefined, 'anime']) {
-    const page = (await (await explore({ grupo: 'iara', tipo })).json()) as {
+  const group = async (kinds: Record<string, string>) =>
+    (await (await explore({ grupo: 'iara', ...kinds })).json()) as {
       films: TitleCard[]
       warnings: string[]
     }
+  const note = 'Em grupo, a lista é de um tipo só: aqui, filmes.'
+  for (const tipo of ['', 'anime', 'filme,serie']) {
+    const page = await group({ tipo })
     expect(page.warnings).toContain(note)
     expect(page.films.every((film) => film.kind !== 'show')).toBe(true)
   }
-  const films = (await (
-    await explore({ grupo: 'iara', tipo: 'filme' })
-  ).json()) as { warnings: string[] }
-  expect(films.warnings).not.toContain(note)
+  expect((await group({ tipo: 'filme' })).warnings).not.toContain(note)
+  expect((await group({ tipo: 'serie,anime' })).warnings).toContain(
+    'Em grupo, a lista é de um tipo só: aqui, séries.',
+  )
+})
+
+test('Finder: the kinds narrow a group’s list too (#3172)', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const ids = async (kinds: Record<string, string>) => {
+    const page = (await (
+      await explore({ grupo: 'iara', visto: 'todos', ...kinds })
+    ).json()) as { films: TitleCard[] }
+    return page.films.map((film) => film.id).sort()
+  }
+  const shows = ['tt9050701', 'tt9050702', 'tt9050703']
+  expect(await ids({ tipo: 'serie', 'sem-tipo': 'anime' })).toEqual(shows)
+  expect(await ids({ 'sem-tipo': 'filme' })).toEqual(shows)
+  expect((await ids({ tipo: 'filme' })).length).toBeGreaterThan(0)
+  // No anime of the fixture has the votes of a Candidato.
+  expect(await ids({ tipo: 'anime' })).toEqual([])
 })
 
 test('Finder: Explorar passes the kind through, and each card says its own (#2714)', async () => {
@@ -139,7 +157,7 @@ test('Finder: Explorar passes the kind through, and each card says its own (#271
       chrome: ExploreChrome
     }
   const all = await page({ q: 'Pequenos' })
-  expect(all.chrome.kinds?.find((kind) => kind.on)?.label).toBe('Todos')
+  expect(all.chrome.kinds.some((kind) => kind.on)).toBe(false)
   expect(
     all.films
       .map((film) => [film.title, film.kind ?? 'film'])
@@ -158,6 +176,13 @@ test('Finder: Explorar passes the kind through, and each card says its own (#271
     ['tt9271301', 'film'],
     ['tt9271302', 'show'],
   ])
+  const without = await page({ tipo: 'serie', 'sem-tipo': 'anime' })
+  expect(without.chrome.kinds.map((kind) => kind.state)).toEqual([
+    'none',
+    'include',
+    'exclude',
+  ])
+  expect(without.films).toHaveLength(3)
   const films = await page({ tipo: 'filme' })
   expect(films.films.every((film) => film.kind === undefined)).toBe(true)
 })
@@ -210,15 +235,18 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
   const expected = [
     'genero clima decada servico pais idioma premio curadoria tag com',
     'saga compositor estudio ordem nota votos classificacao visto lista',
-    'maior_nota ano tipo oferta',
+    'maior_nota tipo oferta',
   ]
     .join(' ')
     .split(' ')
   expect(keys).toEqual(expect.arrayContaining(expected))
   const labels = (key: string) =>
     menu.groups.find((g) => g.key === key)?.options.map((o) => o.label)
-  expect(labels('nota')).toEqual(expect.arrayContaining(['9', '9,5']))
-  expect(labels('votos')).toContain('50.000')
+  expect(labels('nota')).toEqual(expect.arrayContaining(['9+', '9,5+']))
+  expect(labels('votos')).toContain('50 mil ou mais')
+  expect(labels('decada')).toEqual(
+    expect.arrayContaining(['Este ano', 'Ano passado', 'anos 2010']),
+  )
   expect(menu.groups.find((g) => g.key === 'genero')?.options).toContainEqual({
     label: 'Drama',
     value: 'Drama',
@@ -253,6 +281,12 @@ test('Finder: a child profile explores and plays only what her age allows (#1957
   expect(expected.length).toBeGreaterThan(0)
   expect(await ids({}, 'teo')).toEqual(expected)
   expect(await ids({ classificacao: '16' }, 'teo')).toEqual(expected)
+  // Above a badge never goes over her limit (#3175).
+  expect(await ids({ 'sem-classificacao': '12' }, 'teo')).toEqual([])
+  expect(expected).toEqual(
+    expect.arrayContaining(await ids({ 'sem-classificacao': 'L' }, 'teo')),
+  )
+  expect(await ids({ 'sem-classificacao': '12' }, 'bruno')).not.toEqual([])
   expect(await ids({}, 'bruno')).toContain('tt9000401')
   for (const [filters, person] of [
     [{ q: 'Fronteira' }, 'teo'],
@@ -362,6 +396,11 @@ test('Finder discovery ranks groups like a new Session', async () => {
     { minVotes: 50000 },
     { unseen: false },
     { filters: { include: { genres: ['Drama'] } } },
+    // A second tap (#3173).
+    { filters: { belowRating: 8 } },
+    { filters: { notTopRated: true } },
+    { filters: { belowVotes: 50000 } },
+    { filters: { aboveAgeRating: '12' as const } },
   ]) {
     const group = await engine.run(
       recommendSession({
@@ -375,7 +414,11 @@ test('Finder discovery ranks groups like a new Session', async () => {
     const page = await (
       await explore({
         grupo: 'iara',
-        genero: thresholds.filters?.include.genres.join(','),
+        genero: thresholds.filters?.include?.genres.join(','),
+        'sem-nota': thresholds.filters?.belowRating,
+        'sem-maior_nota': thresholds.filters?.notTopRated ? 'sim' : undefined,
+        'sem-votos': thresholds.filters?.belowVotes,
+        'sem-classificacao': thresholds.filters?.aboveAgeRating,
         visto: thresholds.unseen === false ? 'todos' : undefined,
         nota: thresholds.minRating,
         votos: thresholds.minVotes,

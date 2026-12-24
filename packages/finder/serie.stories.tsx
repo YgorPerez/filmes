@@ -305,11 +305,19 @@ async function menu(page: Page) {
   await find('[role=button]', `Vi até aqui, T2:E4, ${ANA.name}`)
 }
 
+/** The Elenco (#3178): a photo, and the initial of who has none. */
+async function cast(page: Page) {
+  await episodes(page)
+  await page.userEvent.click(await find('[role=tab]', 'Elenco'))
+  await page.canvas.findByText('Rosa Amaral')
+}
+
 const phonePage = { ...phone, render: () => <Serie television={false} /> }
 const tvPage = { ...tv, render: () => <Serie television /> }
 
 export const Phone = { ...phonePage, play: episodes }
 export const PhoneMenu = { ...phonePage, play: menu }
+export const PhoneCast = { ...phonePage, play: cast }
 /** Finder is open on a TV that remembers this phone (#3037). */
 const tvOpenPage = {
   ...phone,
@@ -327,3 +335,4 @@ export const PhoneTvOpenMenu = {
 }
 export const TV = { ...tvPage, play: episodes }
 export const TVMenu = { ...tvPage, play: menu }
+export const TVCast = { ...tvPage, play: cast }

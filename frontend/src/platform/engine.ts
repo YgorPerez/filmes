@@ -3,10 +3,12 @@ import {
   makeAdminJobs,
   makeEngine,
   reloadIfBehind,
+  warmGallery,
   warmHomes,
   warmHomesDaily,
-  warmGallery,
+  warmOtherHomes,
   warmSeedGrids,
+  warmTastes,
   type AdminJobs,
   type Engine,
   type Outcome,
@@ -194,40 +196,66 @@ export const engineReady = (): Promise<void> =>
     (line) => console.log(line),
   ))
 
-/** Reads what the Galeria's live count reads first (#1085), then measures
- * each Pessoa's seeds of the Grade de sementes (#1557), once after the
- * start-up reload, so the first Dono to open the filters or Pedir filme
- * after a restart does not wait; then the homes of the Pessoas most active
- * (#2795), in the worker thread. Never rejects: a failure goes to the log,
- * and the page computes as before. */
+/** Runs one step of the warm-up and logs how long it took, or why it
+ * failed. Never rejects. */
+async function warmStep<A>(
+  run: () => Promise<Outcome<A>>,
+  done: (value: A) => string,
+  log: (line: string) => void,
+) {
+  const started = performance.now()
+  const outcome = await run()
+  const ms = Math.round(performance.now() - started)
+  log(
+    outcome.exitCode === 0
+      ? `engine: warmed ${done(outcome.output)} in ${ms}ms`
+      : `engine: warm: ${outcome.output.error.code}: ${outcome.output.error.message}`,
+  )
+}
+
+/** Reads what Explorar and the Galeria's live count read first (#1085,
+ * #3168), then measures each Pessoa's seeds of the Grade de sementes
+ * (#1557) and her taste neighbours (#3168), once after the start-up reload,
+ * so the first Dono to open Explorar, a title or Pedir filme after a
+ * restart does not wait; then the homes of the Pessoas most active (#2795),
+ * in the worker thread. Never rejects: a failure goes to the log, and the
+ * page computes as before. */
 export async function warmOnStart(
   engine: Engine,
   log: (line: string) => void,
 ): Promise<void> {
-  const timed = async <A>(
-    run: () => Promise<Outcome<A>>,
-    done: (value: A, ms: number) => string,
-  ) => {
-    const started = performance.now()
-    const outcome = await run()
-    const ms = Math.round(performance.now() - started)
-    log(
-      outcome.exitCode === 0
-        ? done(outcome.output, ms)
-        : `engine: warm: ${outcome.output.error.code}: ${outcome.output.error.message}`,
-    )
-  }
-  await timed(
+  await warmStep(
     () => engine.run(warmGallery),
-    (_, ms) => `engine: warmed the Galeria in ${ms}ms`,
+    () => 'the Galeria',
+    log,
   )
-  await timed(
+  await warmStep(
     () => engine.run(warmSeedGrids),
-    (grids, ms) => `engine: warmed ${grids} seed grids in ${ms}ms`,
+    (grids) => `${grids} seed grids`,
+    log,
   )
-  await timed(
+  await warmStep(
+    () => engine.run(warmTastes),
+    (tastes) => `${tastes} tastes`,
+    log,
+  )
+  await warmStep(
     () => engine.run(warmHomes),
-    (homes, ms) => `engine: warmed ${homes} homes in ${ms}ms`,
+    (homes) => `${homes} homes`,
+    log,
+  )
+}
+
+/** What is made ahead while the app already serves: the homes left (#3168),
+ * then each day's, before anyone is up. It never ends. */
+async function warmWhileServing(log: (line: string) => void) {
+  await warmStep(
+    () => appEngine().run(warmOtherHomes),
+    (homes) => `${homes} other homes`,
+    log,
+  )
+  await appEngine().run(
+    warmHomesDaily((homes) => log(`engine: warmed ${homes} homes of the day`)),
   )
 }
 
@@ -236,18 +264,15 @@ let warmed = false
 
 /** The warm-up of the process's engine, started on the first call, once
  * `engineReady` is done. */
-export const warmEngine = (): Promise<void> =>
-  (warm ??= engineReady()
-    .then(() => warmOnStart(appEngine(), (line) => console.log(line)))
+export const warmEngine = (): Promise<void> => {
+  const log = (line: string) => console.log(line)
+  return (warm ??= engineReady()
+    .then(() => warmOnStart(appEngine(), log))
     .then(() => {
       warmed = true
-      // Each day's homes, before anyone is up. It never ends.
-      void appEngine().run(
-        warmHomesDaily((homes) =>
-          console.log(`engine: warmed ${homes} homes of the day`),
-        ),
-      )
+      void warmWhileServing(log)
     }))
+}
 
 /** Whether the warm-up is over. Until then `/saude` says `aquecendo`, so
  * the deploy's swap keeps the old container live while the new one warms

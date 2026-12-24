@@ -1,10 +1,10 @@
 import type { FilterNavigation } from './filter-navigation'
-import { Filtros } from './story-filters'
+import { Filtros, MANY } from './story-filters'
 import { framed, phone, tv } from './story-rooms'
 
-// One facet of the filters on the phone and the TV (#2770, #2723, path
-// `/explorar/filtros/$faceta`): Gênero, what is on or left out
-// marked, and the count at the foot. Voltar goes up to Screens/Filtros.
+// One page of Filtros on the phone and the TV (#2770, #3177, path
+// `/explorar/filtros/$faceta`): a filter with every value, or the filters of
+// a row, a heading each. Voltar goes up to Screens/Filtros.
 
 export default {
   title: 'Screens/Faceta',
@@ -17,7 +17,40 @@ const GENRES: FilterNavigation = { level: 'facet', facet: 'genero' }
 
 export const Phone = {
   ...phone,
-  render: () => <Filtros television={false} start={GENRES} />,
+  render: () => <Filtros television={false} start={GENRES} filters={MANY} />,
+}
+
+const AWARDS: FilterNavigation = { level: 'facet', facet: 'premio' }
+const PEOPLE: FilterNavigation = { level: 'facet', facet: 'com' }
+const SERVICES: FilterNavigation = { level: 'facet', facet: 'servico' }
+
+/** A row's filters, each under its heading. */
+export const PhoneAwards = {
+  ...phone,
+  render: () => <Filtros television={false} start={AWARDS} filters={MANY} />,
+}
+
+/** One search over people, sagas, composers and studios. */
+export const PhonePeople = {
+  ...phone,
+  render: () => <Filtros television={false} start={PEOPLE} filters={MANY} />,
+}
+
+/** With a service on, its offers under it. */
+export const PhoneServices = {
+  ...phone,
+  render: () => <Filtros television={false} start={SERVICES} filters={MANY} />,
+}
+
+export const TVAwards = {
+  ...tv,
+  render: () => <Filtros television start={AWARDS} filters={MANY} />,
+}
+
+/** Nothing listed: the remote starts on the field. */
+export const TVPeople = {
+  ...tv,
+  render: () => <Filtros television start={PEOPLE} />,
 }
 
 const ORDER: FilterNavigation = { level: 'facet', facet: 'ordem' }
@@ -48,5 +81,5 @@ export const TVOrder = {
 
 export const TV = {
   ...tv,
-  render: () => <Filtros television start={GENRES} />,
+  render: () => <Filtros television start={GENRES} filters={MANY} />,
 }

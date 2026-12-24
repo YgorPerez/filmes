@@ -20,22 +20,26 @@ import {
   type Ref,
 } from 'react'
 import {
-  isPersonCreateRefusal,
-  type PersonCreateRefusal,
   type TypedPerson,
-  type FieldProblem,
-  type PersonNotice,
-  type PersonRefusal,
   FAVORITES_MAX,
   CHOICE_PATH,
   choicePathOf,
   type ShowDone,
 } from '#/content/person-action'
+import {
+  isPersonCreateRefusal,
+  type PersonCreateRefusal,
+} from '#/content/new-person-search'
+import {
+  type FieldProblem,
+  type PersonNotice,
+  type PersonRefusal,
+} from '#/content/person-search'
 import { audioProfilePathOf, myProfilePathOf } from '@filmes/finder/settings'
 import type { PersonEntry, PersonPage } from '#/platform/people'
 import {
   type PeopleRefusal,
-  RATING_MODE_PATH,
+  rateFromHref,
   ratingModeFor,
   TRAKT_PATH,
   refusedForm,
@@ -1174,7 +1178,7 @@ function Likes({ slug, page }: Part) {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <AppLink
-          href={RATING_MODE_PATH}
+          href={rateFromHref()}
           className={buttonClass({
             variant: missing > 0 ? 'primary' : 'secondary',
           })}

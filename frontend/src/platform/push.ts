@@ -27,6 +27,7 @@ import {
   type Outcome,
   type RestoreReport,
 } from '@filmes/engine'
+import { forgetGoneHouseholds } from '../../server/subtitles/index'
 import {
   confirmation,
   currentOwner,
@@ -50,7 +51,7 @@ import {
   failureOf,
   type Mutation,
 } from './form-post'
-import { type RestoreRefusal } from '#/content/person-action'
+import { type RestoreRefusal } from '#/content/taste-search'
 import { checkedSagaFilms, sagaCards, sagaSheetChoice } from './people'
 import type { JoinCodeCommand } from '#/content/session-link'
 import {
@@ -595,7 +596,7 @@ export async function claimKeeperPage(
  * once; `revogar` revokes the live one. Only a Dono, only a form of this
  * site. */
 export async function claimKeeperAction(
-  request: ClaimKeeperActionCommand,
+  request: Pick<ClaimKeeperActionCommand, 'headers' | 'data'>,
   person: string,
   owner: Owner | null,
   engine: Engine,
@@ -645,13 +646,28 @@ export const serveClaimKeeperAction = async (
   person: string,
 ) => {
   const { owner, origin } = await identity(request.http)
-  const prompt = owner && confirmation(request.http, 'entregar', person)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const prompt = confirmation(request.http, {
+    action: 'entregar',
+    target: person,
+    input: request.data,
+  })
   if (prompt) return destination(prompt)
-  return claimKeeperAction(request, person, owner, appEngine(), {
+  return runClaimKeeperAction(request, person, poster, origin)
+}
+
+/** The keeper's form over the app's engine, its Google done. */
+export const runClaimKeeperAction = (
+  request: Pick<ClaimKeeperActionCommand, 'headers' | 'data'>,
+  person: string,
+  owner: Owner | null,
+  origin: string | undefined,
+) =>
+  claimKeeperAction(request, person, owner, appEngine(), {
     origin,
     database: serverEnv().AUTH_DATABASE_PATH,
   })
-}
 
 // "Excluir minha conta" (#606): the confirmation page's data and its POST. The engine deletes her data
 // (`deleteMyAccount`); then the app takes the rest out of auth.sqlite: her Trakt connection (the token revoked on
@@ -689,9 +705,32 @@ export async function serveAccountDeletion(request: Request, confirm: string) {
   const owner = await currentRightsHolder(request)
   const poster = authorize(request, owner, serverEnv().APP_ORIGIN)
   if (isResult(poster)) return poster
-  const prompt = confirmation(request, 'conta', poster.person)
+  // A slip of the handle is hers to fix before the trip to Google; the
+  // engine checks it again.
+  if (confirm !== poster.person) return (await deletionPage(request))('handle')
+  const prompt = confirmation(request, {
+    action: 'conta',
+    target: poster.person,
+    input: { confirm },
+  })
   if (prompt) return destination(prompt)
-  const back = await deletionPage(request)
+  const { answer, cookie } = await runAccountDeletion(request, poster, confirm)
+  if (cookie) setResponseHeader('Set-Cookie', cookie)
+  return answer
+}
+
+const logLeftover = (error: unknown) =>
+  console.error('account deletion: a step after it failed', error)
+
+/** Deletes the Conta of `poster`, its Google done: where the browser goes,
+ * and the cookie that logs it out. */
+export async function runAccountDeletion(
+  request: Request,
+  poster: Owner,
+  confirm: string,
+): Promise<{ answer: Result; cookie?: string }> {
+  const page = await deletionPage(request)
+  const back = (error: AccountDeletionError) => ({ answer: page(error) })
   // The login found her Conta (`auth.ts`); the engine runs as it.
   const account = requestAccount()
   if (account === undefined) return back('indisponivel')
@@ -700,21 +739,28 @@ export async function serveAccountDeletion(request: Request, confirm: string) {
     owner: poster.person,
   })
   if (outcome.exitCode !== 0) {
-    const { reason } = outcome.output.error
+    const { code, reason } = outcome.output.error
     if (reason === 'wrong_handle') return back('handle')
     if (reason === 'git_store') return back('indisponivel')
+    // The code only: the message can have a slug.
+    console.error('account deletion: the engine refused it', code)
     return back(failureOf(outcome))
   }
 
+  // The Conta is gone, so her logins go whatever else fails. `disconnect`
+  // takes the Trakt tokens out of auth.sqlite before its first wait, ahead of
+  // `eraseAccount`, which would drop them unrevoked.
   const trakt = traktOptions(serverEnv())
-  if (trakt) await new Trakt(trakt).disconnect(poster)
-  const clear = authFromEnvironment().eraseAccount({
+  const revoked = trakt && new Trakt(trakt).disconnect(poster)
+  const traktDone = Promise.resolve(revoked).catch(logLeftover)
+  const cookie = authFromEnvironment().eraseAccount({
     account,
     email: poster.email,
     people: outcome.output.people,
   })
-  setResponseHeader('Set-Cookie', clear)
-  return destination(`/entrar?${ACCOUNT_DELETED}`)
+  await traktDone
+  forgetGoneHouseholds(outcome.output.households)
+  return { answer: destination(`/entrar?${ACCOUNT_DELETED}`), cookie }
 }
 
 // "Restaurar de um pacote" (#642, map #461): the ZIP of "Baixar meus dados" sent back. The upload is a dry run

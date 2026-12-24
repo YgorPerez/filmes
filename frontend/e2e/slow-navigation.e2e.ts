@@ -1,10 +1,96 @@
-// Opt in with E2E_SLOW_SAMPLES=20. Each sample starts in a fresh Chrome
-// context. Keep HTTP caches and history intact for the second opening.
+// A page the router opens from a slow server (#3169): held reads, over the
+// browser's clock. The document's own load is `pwa.e2e.ts`'s.
+//
+// The timings on a slow network opt in with E2E_SLOW_SAMPLES=20. Each sample
+// starts in a fresh Chrome context. Keep HTTP caches and history intact for
+// the second opening.
 import { once } from 'node:events'
 import { createServer, get } from 'node:http'
 import { createGzip } from 'node:zlib'
 import type { Page } from '@playwright/test'
-import { test, expect } from './support'
+import { expect, loginAsBruno, reactHydrated, snap, tab, test } from './support'
+
+test.describe('a slow page', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  /** Bruno's Você, with every read of the next page held by the test. */
+  async function heldReads(page: Page) {
+    await loginAsBruno(page)
+    await page.goto('/voce')
+    await reactHydrated(tab(page, 'Explorar'))
+    await page.clock.install()
+    const release = Promise.withResolvers<void>()
+    const asked: string[] = []
+    let answer: 'hold' | 'fail' = 'hold'
+    await page.route('**/_serverFn/**', async (route) => {
+      asked.push(route.request().url())
+      if (answer === 'fail') return route.fulfill({ status: 502 })
+      await release.promise
+      await route.continue()
+    })
+    return { release, asked, fail: () => (answer = 'fail') }
+  }
+  const skeleton = (page: Page) => page.locator('main[aria-busy=true]')
+
+  test('a slow page shows only its skeleton, asks once and opens @layout', async ({
+    page,
+  }, info) => {
+    const { release, asked } = await heldReads(page)
+    try {
+      await tab(page, 'Explorar').click()
+      await expect(page).toHaveURL(/\/explorar$/)
+      await page.clock.fastForward(5000)
+      await expect(skeleton(page)).toBeVisible()
+      await expect(skeleton(page)).toHaveText('Abrindo a página')
+      await expect(page.getByRole('alert')).toHaveCount(0)
+      await snap(page, info, 'slow-page')
+    } finally {
+      release.resolve()
+    }
+    await expect(
+      page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
+    ).toBeVisible()
+    expect(new Set(asked).size).toBe(asked.length)
+  })
+
+  test('at 10 s the page did not open, with the way home alone @layout', async ({
+    page,
+  }, info) => {
+    const { release, asked } = await heldReads(page)
+    try {
+      await tab(page, 'Explorar').click()
+      await expect(skeleton(page)).toBeVisible()
+      await page.clock.fastForward(10_000)
+      const error = page.getByRole('alert')
+      await expect(
+        error.getByRole('heading', { name: 'Esta página não abriu' }),
+      ).toBeVisible()
+      await expect(error.getByRole('button')).toHaveCount(0)
+      await expect(page).toHaveURL(/\/explorar$/)
+      await snap(page, info, 'page-not-opened')
+      expect(new Set(asked).size).toBe(asked.length)
+      release.resolve()
+      await error.getByRole('link', { name: 'Ir para o início' }).click()
+      await expect(page).toHaveURL(/\/$/)
+      await expect(error).toHaveCount(0)
+    } finally {
+      release.resolve()
+    }
+  })
+
+  test('a read that fails is asked once more, then the page did not open', async ({
+    page,
+  }) => {
+    const { asked, fail } = await heldReads(page)
+    fail()
+    await tab(page, 'Amigos').click()
+    await expect(
+      page.getByRole('heading', { name: 'Esta página não abriu' }),
+    ).toBeVisible()
+    for (const url of new Set(asked))
+      expect(asked.filter((other) => other === url)).toHaveLength(2)
+  })
+})
 
 const samples = Number(process.env.E2E_SLOW_SAMPLES ?? 0)
 const targets = {
