@@ -993,15 +993,21 @@ export const TVTrailer = {
     inSheet('Ver trailer')!.click()
     await until('trailer again', () => !!trailer())
     if (!inSheet('Parar trailer')) throw new Error('It does not stop again')
-    // Another card ends it too.
-    inSheet('Parar trailer')!.dispatchEvent(
-      new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }),
-    )
-    await until('page', () => !inSheet('Ver detalhes'))
+  },
+}
+
+/** Going on to another card ends the trailer too. */
+export const TVTrailerLeft = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} />,
+  play: async ({ canvasElement }: Room) => {
+    const plays = () => !!canvasElement.querySelector('[data-testid="trailer"]')
+    startsOn(canvasElement)!.focus()
+    await until('trailer', plays)
     canvasElement
       .querySelector<HTMLElement>('[data-testid^="poster/1/"]')!
       .focus()
-    await until('hero without it', () => !trailer())
+    await until('hero without it', () => !plays())
   },
 }
 
