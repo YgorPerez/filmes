@@ -132,6 +132,8 @@ function siteVersion() {
 }
 
 export default defineConfig({
+  // A drawn picture's worker starts workers of its own (#3159).
+  worker: { format: 'es' },
   define: {
     'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
     'import.meta.env.FINDER_VERSION': JSON.stringify(siteVersion()),
