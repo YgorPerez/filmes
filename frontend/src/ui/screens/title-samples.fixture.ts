@@ -192,6 +192,41 @@ export const SHOW_PAGE: FilmPage = {
   },
 }
 
+/** A Série de TV of long Temporadas (#3474): the first in three Faixas de
+ * episódios, with her next Episódio halfway the second, and one of 100, the
+ * most without them. */
+export const LONG_SHOW: FilmPage = {
+  ...SHOW_PAGE,
+  id: 'tt9000702',
+  title: 'Mil Marés',
+  seasons: [250, 100].map((length, at) => ({
+    number: at + 1,
+    episodes: Array.from({ length }, (_, i) => ({
+      episode: `tt9${at + 1}${String(i + 1).padStart(5, '0')}`,
+      season: at + 1,
+      number: i + 1,
+      code: `T${at + 1}E${i + 1}`,
+      title: `Maré ${i + 1}`,
+      year: 2001,
+      runtime: 24,
+    })),
+  })),
+  viewer: {
+    ...SHOW_PAGE.viewer!,
+    progress: {
+      watched: ['tt9100149'],
+      last: 'T1E149',
+      next: {
+        episode: 'tt9100150',
+        season: 1,
+        number: 150,
+        code: 'T1E150',
+        title: 'Maré 150',
+      },
+    },
+  },
+}
+
 const PROFILE = {
   preferredAudioLanguage: 'pt-BR',
   fallbackAudioLanguage: 'en',

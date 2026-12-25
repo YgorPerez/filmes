@@ -7,6 +7,7 @@
 // Logged out (#1175), the page shows the Catálogo's part, `noindex`, with
 // the share link; an action leads to Entrar and back.
 // Its tabs (#2975): they stay at the top, and Back finds the tab and the place.
+// Its poster opens over the whole screen (#3495), and Back closes it.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { recommendSession } from '@filmes/engine'
@@ -691,3 +692,159 @@ for (const [kind, path, play] of [
       }
     },
   )
+
+/** Two fingers on the poster that part from its middle until they are twice
+ * as far from each other. */
+async function pinch(page: Page, poster: Locator) {
+  const box = (await poster.boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  const fingers = (side: number) => [
+    { x: x - side, y },
+    { x: x + side, y },
+  ]
+  const touch = await page.context().newCDPSession(page)
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: fingers(40),
+  })
+  for (const side of [50, 60, 70, 80])
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: fingers(side),
+    })
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  })
+  await touch.detach()
+}
+
+/** No test reaches TMDB: a drawing stands in for each picture. */
+const drawPosters = (page: Page) =>
+  page.route('https://image.tmdb.org/**', (route) =>
+    route.fulfill({ path: 'src/ui/fixture-posters/tt9000601.svg' }),
+  )
+
+const posterButton = (page: Page) =>
+  page.getByRole('button', { name: /^Ampliar o pôster de / })
+
+/** The film's poster over the whole screen, and the ways she opens and leaves
+ * it with a finger or a mouse. */
+function posterView(page: Page, isMobile: boolean) {
+  const press = (target: Locator) => (isMobile ? target.tap() : target.click())
+  const dialog = page.getByRole('dialog', { name: /^Pôster de / })
+  const open = async () => {
+    await press(posterButton(page))
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('img', { name: /^Pôster/ })).toBeFocused()
+  }
+  const { width, height } = page.viewportSize()!
+  const leave = [
+    () => page.keyboard.press('Escape'),
+    () => press(dialog.getByRole('button', { name: 'Fechar' })),
+    // Around the poster: under it on a phone, beside it on a desktop.
+    () =>
+      isMobile
+        ? page.touchscreen.tap(width / 2, height - 10)
+        : page.mouse.click(width - 10, height / 2),
+  ]
+  return { dialog, open, leave }
+}
+
+/** The picture comes closer by the pointer and by the keys, and goes back
+ * whole. */
+async function comesCloser(page: Page, picture: Locator, isMobile: boolean) {
+  const width = async () => (await picture.boundingBox())!.width
+  const whole = await width()
+  if (isMobile) await pinch(page, picture)
+  else {
+    await picture.hover()
+    await page.mouse.wheel(0, -200)
+  }
+  await expect.poll(width).toBeGreaterThan(whole * 1.7)
+  await page.keyboard.press('0')
+  await expect.poll(width).toBeCloseTo(whole, 0)
+  await page.keyboard.press('+')
+  await expect.poll(width).toBeCloseTo(whole * 1.5, 0)
+}
+
+test(
+  'the poster opens over the whole screen, comes closer, and Back returns to the same place',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    const asked: string[] = []
+    page.on('request', (request) => asked.push(request.url()))
+    await drawPosters(page)
+    await loginAsBruno(page)
+    await page.goto('/diario')
+    await page.goto('/filme/tt9000601')
+    const poster = posterButton(page)
+    await reactHydrated(poster)
+    const place = () => page.evaluate(() => window.scrollY)
+    await page.evaluate(() => window.scrollTo(0, 40))
+    const before = await place()
+    const view = () => asked.filter((url) => url.includes('/poster-view-'))
+    expect(view()).toEqual([])
+
+    const { dialog, open, leave } = posterView(page, Boolean(isMobile))
+    const picture = dialog.locator('img')
+
+    await open()
+    expect(view()).toHaveLength(1)
+    // The largest the site serves.
+    await expect
+      .poll(() => picture.evaluate((img: HTMLImageElement) => img.currentSrc))
+      .toContain('/w780/')
+    await snap(page, info, 'poster-tela-cheia', dialog)
+    await comesCloser(page, picture, Boolean(isMobile))
+    // A key with no use here does not move the page under it.
+    await page.keyboard.press('PageDown')
+    expect(await place()).toBe(before)
+
+    await page.goBack()
+    await expect(dialog).toHaveCount(0)
+    await expect(page).toHaveURL(/\/filme\/tt9000601$/)
+    await expect(poster).toBeFocused()
+    expect(await place()).toBe(before)
+
+    for (const close of leave) {
+      await open()
+      await close()
+      await expect(dialog).toHaveCount(0)
+      await expect(poster).toBeFocused()
+    }
+
+    // Closed, it leaves nothing behind: Back leaves the page.
+    await page.goBack()
+    await expect(page).toHaveURL(/\/diario$/)
+  },
+)
+
+test('the poster comes closer at once for who asked for less motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await drawPosters(page)
+  await page.goto('/filme/tt9000601')
+  const poster = posterButton(page)
+  await reactHydrated(poster)
+  await poster.press('Enter')
+  const stage = page.getByRole('img', { name: /^Pôster de / })
+  await expect(stage).toBeFocused()
+  // The size right after the key, in the same task.
+  const [before, after] = await stage.evaluate((el) => {
+    const size = () => el.querySelector('img')!.getBoundingClientRect().width
+    const whole = size()
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true }))
+    return [whole, size()]
+  })
+  expect(after / before).toBeCloseTo(1.5, 2)
+})
+
+test('a title with no poster offers nothing to open', async ({ page }) => {
+  await page.goto('/filme/tt9001801')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Porão Escuro',
+  )
+  await expect(page.getByRole('button', { name: /pôster/ })).toHaveCount(0)
+})
