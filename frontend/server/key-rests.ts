@@ -109,23 +109,6 @@ export function keyOrder<K extends { client: DebridClient }>(
   return [working, [fallback], resting].filter((keys) => keys.length > 0)
 }
 
-/** What `attempt` answers through the first of `keys` whose account does not
- * fail, one after the other; those that rest come last. */
-export async function throughEach<K extends { client: DebridClient }, A>(
-  keys: readonly K[],
-  attempt: (key: K) => Promise<{ answer: A; failure?: DebridFailureKind }>,
-) {
-  const resting = ({ client }: K) => (restOf(client) ? 1 : 0)
-  const failed: { answer: A; failure?: DebridFailureKind }[] = []
-  for (const key of [...keys].sort((a, b) => resting(a) - resting(b))) {
-    const tried = await attempt(key)
-    if (!tried.failure) return tried
-    failed.push(tried)
-  }
-  const failure = jointFailure(failed.map((one) => one.failure))
-  return { answer: failed[0]!.answer, failure }
-}
-
 /** What `attempt` answers through the first keys whose accounts do not all
  * fail. When none is left, the Casa's own answer stands, as with no other
  * key. */

@@ -38,6 +38,13 @@ export type EntryState = {
   file: (source: DebridSource) => ReadyFile | undefined
 }
 
+/** What the service answered an add with. */
+export type AddedEntry = {
+  id: string
+  /** It said that the account had the entry already. */
+  existed?: true
+}
+
 /** All the account has. */
 export type AccountContents = {
   ids: ReadonlySet<unknown>
@@ -87,7 +94,7 @@ export interface DebridClient {
   find(hash: string, signal: AbortSignal): Promise<string | undefined>
   /** Adds a source and answers its entry. A client that has `fetch` adds only
    * what the service has cached. */
-  add(source: DebridSource, signal: AbortSignal): Promise<string>
+  add(source: DebridSource, signal: AbortSignal): Promise<AddedEntry>
   /** Has the service fetch a source it does not have cached, unless the
    * account has it already, and answers its entry. A Chave do Finder has none
    * of this. */

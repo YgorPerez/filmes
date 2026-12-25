@@ -102,7 +102,7 @@ const addOnce = (
     () =>
       fetches && client.fetch
         ? client.fetch(source, signal)
-        : client.add(source, signal),
+        : client.add(source, signal).then(({ id }) => id),
     (id) => id,
   )
 
@@ -225,7 +225,7 @@ async function addedEntry(
   signal: AbortSignal,
 ) {
   const sent = moment()
-  const id = await addToCheck(client, source, signal)
+  const { id } = await addToCheck(client, source, signal)
   const entry: Entry = { kind: 'torrents', id }
   if (!recordEntry(client.account, entry, sent)) return { entry, ours: false }
   try {

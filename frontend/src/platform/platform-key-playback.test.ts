@@ -13,6 +13,7 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
 import { closeCheckEntries } from '../../server/check-entries'
+import { closeFileTracks } from '../../server/file-tracks'
 import { playbackFile } from '../../server/playback-file'
 import {
   casaBrowser,
@@ -65,6 +66,7 @@ beforeEach(() => {
   onTestFinished(() => {
     vi.restoreAllMocks()
     closeCheckEntries()
+    closeFileTracks()
     if (logged.some((line) => line.includes('fake-')))
       throw new Error('a key in the log')
   })
@@ -123,7 +125,18 @@ async function casa(fixture: Fixture, ...files: [string, Listed][]) {
   const rd = realDebrid(files)
   /** The hashes the account has, by letter. */
   const kept = () => [...rd.torrents.values()].map(({ hash }) => hash[0])
-  return { rd, engine, authorize, letPlay, read, device, site, kept, opens }
+  return {
+    rd,
+    engine,
+    admin,
+    authorize,
+    letPlay,
+    read,
+    device,
+    site,
+    kept,
+    opens,
+  }
 }
 
 test('an authorized Casa without a key plays on the website, the phone and the TV; one that is not plays as before', async () => {
@@ -393,6 +406,64 @@ test('the Conferência do arquivo looks through the Chave do Finder, and leaves 
   expect([...rd.keys]).toEqual([KEY])
 })
 
+const checked = {
+  audio: 'de',
+  capabilities: {
+    nativeContainers: ['mkv'],
+    extension: false,
+    video: ['H.264'],
+    audio: [],
+  },
+}
+
+test('each Conferência through the Chave do Finder counts apart from the opens, and one that looks at nothing does not (#3456)', async () => {
+  const { rd, authorize, site, opens } = await casa(useFixture(), [
+    'a',
+    { language: 'eng' },
+  ])
+  // Two pages of the title share one check.
+  await Promise.all([site(checked, 'conferir'), site(checked, 'conferir')])
+  expect(await opens()).toEqual(today(0, 1))
+  await rd.readsOver()
+  await rd.when(() => rd.torrents.size === 0 && rd.downloads.size === 0)
+  // What there is to know of its only file is known.
+  await site(checked, 'conferir')
+  expect(await opens()).toEqual(today(0, 1))
+  await site(stepped)
+  expect(await opens()).toEqual(today(1, 1))
+  await authorize(false)
+  await site(checked, 'conferir')
+  expect(await opens()).toEqual(today(1, 1))
+})
+
+test('a check through the Chave do Finder waits for the play of another Casa on it (#3456)', async () => {
+  const { rd, engine, authorize, letPlay, site, admin } = await casa(
+    useFixture(),
+    ['a', { language: 'ger' }],
+  )
+  const bruno = { owner: 'bruno' }
+  const other = await engine.run(createHousehold({ name: 'Abrigo' }), bruno)
+  if (other.exitCode !== 0) throw new Error('casa')
+  const { household } = other.output
+  await letPlay(true, household)
+  await admin(setHouseholdPlatformKey({ household, enabled: true }))
+  await authorize()
+  const open = rd.hold('unrestrict/link')
+  const playing = site({ ...stepped, household })
+  await rd.when(() => rd.log.includes('unrestrict/link'))
+  const before = rd.log.length
+  // The check asks what the account holds, and nothing more.
+  const checking = site(checked, 'conferir')
+  await rd.when(() => rd.log.length > before)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(rd.log.slice(before)).toEqual(['torrents'])
+  rd.log.push('the play has its link')
+  open()
+  expect(await playing).toMatchObject({ status: 200 })
+  expect(await checking).toMatchObject({ status: 200, fileId: idOf('a') })
+  expect(rd.log[before + 1]).toBe('the play has its link')
+})
+
 test('of the Casas she is in, the title opens in the one that plays through the Chave do Finder', async () => {
   const { engine, authorize, letPlay } = await casa(useFixture(), ['a', {}])
   const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
@@ -414,7 +485,9 @@ test('of the Casas she is in, the title opens in the one that plays through the 
   expect(await opensIn()).toBe(household)
 })
 
-const today = (opens: number) => [{ day: '2026-11-20', opens }]
+const today = (opens: number, checks = 0) => [
+  { day: '2026-11-20', opens, checks },
+]
 
 test('each play and each Download through the Chave do Finder counts once for the Casa that day', async () => {
   const { engine, read, device, site, opens } = await casa(

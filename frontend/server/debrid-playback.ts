@@ -4,6 +4,7 @@
 // sees its service.
 import { languageBase } from '@filmes/finder/source-details'
 import { withLiveSeeds } from './live-seeds'
+import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
 import { rankedRecovery } from './ranked-recovery'
 import {
@@ -40,13 +41,7 @@ import {
   unlessRefused,
 } from './debrid-files'
 import { asRanked, heldByKeys, type PlayKey } from './held-files'
-import {
-  rethrown,
-  throughPool,
-  throughWays,
-  type Way,
-  type Ways,
-} from './key-pool'
+import { throughPool, throughWays, type Way, type Ways } from './key-pool'
 import {
   debridWays,
   discoverUntil,
@@ -254,6 +249,8 @@ type Opening = {
   options: SourceOptions
   /** The keys open only what is cached: they are Chaves do Finder. */
   cachedOnly: boolean
+  /** Which accounts a check leaves alone meanwhile. */
+  turn: PlayTurn
 }
 
 function advanceFile(
@@ -301,11 +298,13 @@ async function openFile(
 async function openThrough(
   selected: Candidate,
   ways: Ways,
-  signal: AbortSignal,
+  { signal, turn }: Pick<Opening, 'signal' | 'turn'>,
   open: (way: Way) => ReturnType<typeof openReady>,
 ) {
   const { way, got } = await throughWays(ways, signal, (one) =>
-    unlessRefused(one.client, selected, () => open(one)),
+    turn.through(one.client.account, () =>
+      unlessRefused(one.client, selected, () => open(one)),
+    ),
   )
   return { ...got, selected, client: way.client }
 }
@@ -315,13 +314,14 @@ async function openThrough(
 async function openInspected(
   selected: Candidate,
   { way, got }: { way: Way; got: ReadyFile | undefined },
-  { waysOf, signal }: Opening,
+  opening: Opening,
   attempted: Set<string>,
 ) {
+  const { waysOf, signal } = opening
   const { now, later } = waysOf(selected)
   const others = now.filter(({ client }) => client !== way.client)
   const ways = { now: [way, ...others], later }
-  return openThrough(selected, ways, signal, async (one) => {
+  return openThrough(selected, ways, opening, async (one) => {
     const { client, id, patient } = one
     if (client !== way.client) return openFile(selected, one, signal, attempted)
     const held = await heldForPlay(got, id)
@@ -340,7 +340,7 @@ async function recoveryOpening(
   opening: Opening,
   all: Candidate[],
 ) {
-  const { waysOf, signal, options, cachedOnly } = opening
+  const { waysOf, signal, options, cachedOnly, turn } = opening
   const rejected = new Set<string>()
   const attempted = new Set(options.links)
   const failures = options.failures ?? new Map<string, string>()
@@ -350,7 +350,9 @@ async function recoveryOpening(
     async (source, work) => {
       try {
         return await throughWays(waysOf(source), work, ({ client, id }) =>
-          inspectHeld(client, source, id, work),
+          turn.through(client.account, () =>
+            inspectHeld(client, source, id, work),
+          ),
         )
       } catch (error) {
         work.throwIfAborted()
@@ -455,10 +457,8 @@ function afterFailure(
  * prepared too; an outage or a refused key ends the attempt at once. Out of
  * candidates, the failure is the first preparing, else `no_source` with how
  * many were tried. */
-async function firstOpening(
-  candidates: Candidate[],
-  { waysOf, signal, options }: Opening,
-) {
+async function firstOpening(candidates: Candidate[], opening: Opening) {
+  const { waysOf, signal, options } = opening
   const attempted = new Set<string>(options.links)
   const rejected = new Set<string>()
   let failure = 'no_source'
@@ -468,7 +468,7 @@ async function firstOpening(
       return { independent: selected, skipped, rejected }
     const ways = waysOf(selected)
     try {
-      const opened = await openThrough(selected, ways, signal, (way) =>
+      const opened = await openThrough(selected, ways, opening, (way) =>
         openFile(selected, way, signal, attempted),
       )
       return { ...opened, skipped, rejected }
@@ -543,7 +543,16 @@ async function rankedCandidates(
     if (mayLead(options.preferredFile, compatible, playsNow))
       preferLastFile(compatible, options)
     const { waiting } = list
-    return { files, allowed, compatible, signal, waysOf, playsNow, waiting }
+    return {
+      files,
+      allowed,
+      compatible,
+      keys,
+      signal,
+      waysOf,
+      playsNow,
+      waiting,
+    }
   }
   const holdings = await timed('debrid-list', () =>
     heldByKeys(
@@ -618,17 +627,14 @@ function leadsAnyway(
 }
 
 /** The files a play that opens one at a time would try, in its order, from
- * every addon: it is no play itself, and takes no part in one's numbers. */
-export const playCandidates = async (
+ * every addon, and what each of `clients` holds of them: it is no play itself,
+ * and takes no part in one's numbers. */
+export const playCandidates = (
   media: Media,
-  client: DebridClient,
+  clients: readonly DebridClient[],
   options: SourceOptions,
   from: readonly Addon[] = listed,
-) => {
-  const whole = { ...options, play: undefined }
-  const ranked = rankedCandidates(media, [client], whole, from)
-  return (await ranked.catch(rethrown)).compatible
-}
+) => rankedCandidates(media, clients, { ...options, play: undefined }, from)
 
 export async function refreshAddon(
   media: Media,
@@ -755,15 +761,18 @@ export async function resolveAddon(
   authorize: Authorize,
   from: readonly Addon[] = listed,
 ): Promise<Response | (Played & { error?: undefined }) | Unplayed> {
+  const turn = playTurn()
   const played = await throughPool(
     clientsOf(access),
     options.signal,
     (clients) => {
       // What a key that failed said of a file is not said by the others.
       options.failures?.clear()
-      return resolveThrough(media, clients, options, authorize, from)
+      // All of them are asked what they hold.
+      turn.hold(clients.map(({ account }) => account))
+      return resolveThrough(media, clients, { options, turn }, authorize, from)
     },
-  )
+  ).finally(() => turn.end())
   if ('answer' in played) return played.answer
   const { error, failure } = played
   return {
@@ -812,7 +821,7 @@ function playedFile(
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
-  options: SourceOptions,
+  { options, turn }: Pick<Opening, 'options' | 'turn'>,
   authorize: Authorize,
   from: readonly Addon[],
 ) {
@@ -823,7 +832,7 @@ async function resolveThrough(
   if (denied) return denied
   signal.throwIfAborted()
   const cachedOnly = clients.every((client) => client.cachedOnly)
-  const opening = { waysOf, signal, options, cachedOnly }
+  const opening = { waysOf, signal, options, cachedOnly, turn }
   const opened = await openRanked(media, opening, compatible)
   if ('advance' in opened)
     return { advance: advancing(opened.advance, waiting), choices: allowed }

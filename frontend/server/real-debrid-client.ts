@@ -272,7 +272,7 @@ async function addMagnet(
       diagnostic: 'add/malformed',
       upstreamStatus: status,
     })
-  return result.id
+  return { id: result.id }
 }
 
 function fileRow(v: unknown): v is FileRow {

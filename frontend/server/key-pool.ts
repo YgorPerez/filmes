@@ -22,11 +22,6 @@ export class KeyFailed extends Error {
   }
 }
 
-/** Throws what the only key of a play met. */
-export function rethrown(error: unknown): never {
-  throw error instanceof KeyFailed ? error.failure : error
-}
-
 /** What a client answers a play. A failure of a file is thrown as it is. */
 export async function throughClient<A>(
   client: DebridClient,
@@ -142,17 +137,25 @@ class KeyPool {
 }
 
 /** What `round` answers through the keys that work, again without each one
- * that fails as a whole. Else why it did not. */
+ * that fails as a whole. Else why it did not. A round that goes on without a
+ * key says so with `leave`. */
 export async function throughPool<A>(
   clients: readonly DebridClient[],
   cancelled: AbortSignal | undefined,
-  round: (usable: readonly DebridClient[]) => Promise<A>,
+  round: (
+    usable: readonly DebridClient[],
+    leave: (failed: KeyFailed) => void,
+  ) => Promise<A>,
 ): Promise<{ answer: A } | { error: unknown; failure?: DebridFailureKind }> {
   const pool = new KeyPool(clients, cancelled)
   for (;;) {
     const usable = pool.usable()
     try {
-      return { answer: await round(usable) }
+      return {
+        answer: await round(usable, (failed) => {
+          pool.leave(failed, usable.length === 1)
+        }),
+      }
     } catch (error) {
       if (!(error instanceof KeyFailed)) return { error }
       if (!pool.leave(error, usable.length === 1)) return pool.failure()
