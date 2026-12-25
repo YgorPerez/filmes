@@ -497,14 +497,13 @@ export function useApp() {
       lastHome.keep(next)
       if (!start) return next
       const image = faceOf(start.chooser)
-      lastLaunch.keep(image ? { image } : {})
+      const viewer = {
+        person: start.chooser.person,
+        asOwn: 'verified' in next && next.verified === start.chooser.person,
+      }
+      lastLaunch.keep({ ...(image && { image }), viewer })
       const load = () =>
-        openViewers(
-          next,
-          start.viewers,
-          start.chooser,
-          'verified' in next && next.verified === start.chooser.person,
-        )
+        openViewers(next, start.viewers, start.chooser, viewer.asOwn)
       const shell: ShelfScreen = {
         kind: 'shelf',
         household: next.household,
