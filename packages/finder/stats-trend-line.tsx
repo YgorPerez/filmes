@@ -11,12 +11,11 @@ import {
   type GestureResponderEvent,
 } from 'react-native'
 import { cn } from './cn'
-import { MONTHS } from './dates'
 import type { ViewNode } from './native-refs'
 import { Small } from './stats-behind'
 import { ChosenFirst, useChoosing, useEntrance } from './stats-charts'
 import { usePick, useStatsPlace } from './stats-place'
-import type { StatsTrend } from './stats-trend'
+import { mostOf, namedMonths, type StatsTrend } from './stats-trend'
 import {
   monthAfter,
   monthSlider,
@@ -166,9 +165,6 @@ const Stop = memo(function Stop({
   )
 })
 
-const mostOf = ({ lines }: StatsTrend) =>
-  Math.max(...lines.flatMap(({ values }) => values))
-
 /** How thick each line is, and its colour. */
 const PAINT = [
   { thick: 3, paint: 'bg-fg' },
@@ -313,34 +309,28 @@ function Mark({ trend, at, box }: DrawnProps & { at: number }) {
   )
 }
 
-/** How many months say their name under the line, at most. */
-const NAMED = 5
-
 /** Some of the months, each under its place and none past the ends. */
 function Under({ months }: Pick<StatsTrend, 'months'>) {
-  const every = Math.ceil(months.length / NAMED)
   return (
     <View {...UNREAD}>
       {/* The height of a name, which the ones in their places give not. */}
       <Small maxFontSizeMultiplier={1.2}> </Small>
-      {months.map(({ key }, i) =>
-        i % every === 0 ? (
-          <Small
-            key={key}
-            className="absolute"
-            style={{
-              left: `${(100 * (i + 0.5)) / months.length}%`,
-              transform: [
-                { translateX: `-${(100 * i) / (months.length - 1)}%` },
-              ],
-            }}
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.2}
-          >
-            {MONTHS[Number(key.slice(5)) - 1]} {key.slice(0, 4)}
-          </Small>
-        ) : null,
-      )}
+      {namedMonths(months).map(({ key, at, name }) => (
+        <Small
+          key={key}
+          className="absolute"
+          style={{
+            left: `${(100 * (at + 0.5)) / months.length}%`,
+            transform: [
+              { translateX: `-${(100 * at) / (months.length - 1)}%` },
+            ],
+          }}
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
+        >
+          {name}
+        </Small>
+      ))}
     </View>
   )
 }

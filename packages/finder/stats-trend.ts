@@ -1,4 +1,4 @@
-import { MONTH_NAMES } from './dates.ts'
+import { MONTH_NAMES, MONTHS } from './dates.ts'
 import type { StatsKind } from './stats-kind.ts'
 import { STATS_NOUNS } from './stats-lists.ts'
 import type { StatsScope, StatsValues } from './stats-page.ts'
@@ -76,6 +76,32 @@ export const undatedLead = (
   return out.length === 0
     ? null
     : `${listed(out)} sem data ${undated + undatedEpisodes === 1 ? 'fica' : 'ficam'} fora ${of}.`
+}
+
+/** What the top of the drawing is worth: the most of any month. */
+export const mostOf = ({ lines }: Pick<StatsTrend, 'lines'>) =>
+  Math.max(...lines.flatMap(({ values }) => values))
+
+/** How many months say their name under the line, at most. */
+const NAMED = 5
+
+/** Those months, evenly apart from the first, each with its place in the
+ * line. */
+export const namedMonths = (
+  months: ReadonlyArray<{ readonly key: string }>,
+) => {
+  const every = Math.ceil(months.length / NAMED)
+  return months.flatMap(({ key }, at) =>
+    at % every === 0
+      ? [
+          {
+            key,
+            at,
+            name: `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`,
+          },
+        ]
+      : [],
+  )
 }
 
 /** Null without two months to draw a line between. */
