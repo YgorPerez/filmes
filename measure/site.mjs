@@ -84,17 +84,28 @@ const SCENARIOS = {
     const first = await tap(); await wait(800); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('[role="dialog"]')); await wait(800)
     return { 'first tap to the poster': first, 'second tap to the poster': await tap() }
   },
-  /** The page with the line of each month: until the line is drawn. */
+  /** The line of each month: from coming on screen, with its file still to load, and then a finger over it. */
   async line(context, url) {
-    const { page } = await opened(context, url)
-    const drawn = await page.waitForFunction(() => {
+    const { page, cdp } = await opened(context, url); await quiet(page)
+    const { drawn, at } = await page.evaluate(() => new Promise((done) => {
+      window.__m.long.length = 0
       const box = [...document.querySelectorAll('section')].find((x) => x.querySelector('h2, h3')?.textContent?.trim() === 'Mês a mês')
-      if (!box) return 0
-      if (!window.__at) { window.__at = performance.now(); box.scrollIntoView() }
-      return box.querySelector('[data-chart] input[type="range"], [data-chart] [role="slider"]') ? performance.now() : 0
-    }, null, { timeout: 40000, polling: 50 }).then((h) => h.jsonValue(), () => 0)
-    await quiet(page)
-    return { 'line drawn': drawn, ...(await loadNumbers(page)) }
+      const t = performance.now(); box.scrollIntoView({ block: 'center' })
+      const look = () => { const line = [...box.querySelectorAll('[data-chart] svg path, [data-chart] svg polyline')].find((p) => (p.getAttribute('d') ?? p.getAttribute('points') ?? '').length > 400)
+        if (!line) return requestAnimationFrame(look)
+        const r = line.closest('svg').getBoundingClientRect(); requestAnimationFrame(() => done({ drawn: performance.now() - t, at: [r.left, r.top + r.height / 2, r.width] })) }
+      look()
+    }))
+    await wait(1500)
+    const first = await page.evaluate(() => { const l = window.__m.long.map((x) => x[1]); window.__m.long.length = 0
+      const f = window.__m.frames; let last = performance.now(); const tick = (t) => { f.push(t - last); last = t; window.__r = requestAnimationFrame(tick) }; requestAnimationFrame(tick)
+      return { 'long tasks as it is drawn': l.reduce((a, b) => a + b, 0) } })
+    const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at[1] }] })
+    await touch('touchStart', at[0] + 20)
+    for (let i = 1; i <= 60; i++) { await touch('touchMove', at[0] + 20 + ((at[2] - 40) * i) / 60); await wait(16) }
+    await touch('touchEnd')
+    const drag = await page.evaluate(() => { cancelAnimationFrame(window.__r); const f = window.__m.frames.slice(1).sort((a, b) => a - b), l = window.__m.long.map((x) => x[1]); return { 'finger: median frame': f[f.length >> 1], 'finger: p95 frame': f[Math.floor(f.length * .95)], 'finger: longest frame': f.at(-1), 'finger: long tasks': l.reduce((a, b) => a + b, 0) } })
+    return { 'on screen to drawn': drawn, ...first, ...drag }
   },
 }
 const middle = (v) => { const s = [...v].sort((a, b) => a - b); return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2 }

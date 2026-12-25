@@ -75,7 +75,10 @@ jobs:
           curl -s localhost:5182/saude | head -c 200; tail -5 /tmp/serve.log
       - name: The emulator starts with KVM
         timeout-minutes: 12
-        run: bash measure/emulator.sh phone
+        run: |
+          bash measure/emulator.sh phone
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sha256sum ~/measure-js/*.hbc
       - name: The numbers
         run: python3 measure/phone.py learn page
   # The site in Chrome, on `measure/*site*`, so that a new try of one does not stop the other.
