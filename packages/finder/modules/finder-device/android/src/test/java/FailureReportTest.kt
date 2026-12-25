@@ -275,12 +275,13 @@ class FailureReportTest {
     private val another = "cd".repeat(32)
 
     /** Two files said to be in Portuguese: the first one's tracks are about to be read. */
-    private fun twoSources() {
+    private fun twoSources(duration: String? = null, sources: String = "[1,2]") {
         fun detail(next: Int, file: String) = JSONObject().put("next", next).put("fileId", file)
             .put("audio", JSONArray().put("pt-BR"))
         screen.answer(JSONObject().put("url", "https://fixture.test/1").put("next", 1).put("fileId", file).put("remaining", 1)
-            .put("sources", JSONArray("[1,2]")).put("audio", JSONArray().put("pt-BR"))
-            .put("sourceDetails", JSONArray().put(detail(1, file)).put(detail(2, another))))
+            .put("sources", JSONArray(sources)).put("audio", JSONArray().put("pt-BR"))
+            .put("sourceDetails", JSONArray().put(detail(1, file)).put(detail(2, another)))
+            .put("details", JSONObject().put("duration", duration)))
     }
 
     @Test fun aFileWithoutTheLanguageItsListingSaidGivesWayBeforeThePicture() {
@@ -292,6 +293,47 @@ class FailureReportTest {
         assertEquals("pt", asked.getString("requestedAudio"))
         // It went on by itself: nothing failed for whoever watches.
         assertEquals(emptyList<String>(), codes())
+    }
+
+    /** The player says an hour of video. */
+    @Test fun aVideoMuchShorterThanTheFilmGivesWayBeforeThePicture() {
+        twoSources("2h35")
+        turnTo("pt")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("""["$file"]""", screen.bodies.last().getJSONArray("failedFiles").toString())
+        assertEquals(emptyList<String>(), codes())
+    }
+
+    @Test fun aVideoTwiceAsLongAsTheFilmIsAnotherOneToo() {
+        twoSources("25min")
+        turnTo("pt")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("""["$file"]""", screen.bodies.last().getJSONArray("failedFiles").toString())
+    }
+
+    @Test fun aSomewhatShorterVideoIsStillTheFilm() {
+        twoSources("1h30")
+        val asked = screen.bodies.size
+        turnTo("pt")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(asked, screen.bodies.size)
+    }
+
+    @Test fun theOnlyFilePlaysHoweverShort() {
+        twoSources("2h35", sources = "[1]")
+        val asked = screen.bodies.size
+        turnTo("pt")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(asked, screen.bodies.size)
+    }
+
+    @Test fun aLengthNobodyKnowsSaysNothing() {
+        assertTrue(notAsLongAs("2h35", 5_000))
+        assertTrue(notAsLongAs("45min", 60_000))
+        for (duration in listOf(null, "", "2 horas")) assertFalse(notAsLongAs(duration, 5_000))
+        assertFalse(notAsLongAs("2h35", androidx.media3.common.C.TIME_UNSET))
+        // Another cut of the film is the film.
+        for (minutes in listOf(100, 155, 300)) assertFalse(notAsLongAs("2h35", minutes * 60_000L))
     }
 
     @Test fun aFileThatDoesNotSayItsLanguageIsNotPassedOver() {
