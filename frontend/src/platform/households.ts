@@ -2543,11 +2543,7 @@ async function addonPlayback(
     // The page plays the link at once, and asks no converter (#3315).
     selfSufficient: resolved.selfSufficient,
     converts: resolved.converts,
-    // A debrid that converts nothing lets no page read its links.
-    proxy:
-      resolved.converts === false
-        ? videoPath(request, body, { url, source: client.service })
-        : undefined,
+    proxy: debridPath(request, body, client, url),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
     audio: resolved.audio,
@@ -3107,6 +3103,18 @@ type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>> & {
   /** The Conta or the Casa whose browser asks; none for a device. */
   viewer?: string
 }
+
+/** The same for a debrid's link: one that converts nothing lets no page read
+ * it. */
+const debridPath = (
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  client: DebridClient,
+  url: string,
+) =>
+  client.converted
+    ? undefined
+    : videoPath(request, body, { url, source: client.service })
 
 /** Whose browser asks: the Casa's Acesso compartilhado, or an Owner. */
 function viewerOf(token: string | BrowserAccess | null, owner?: Owner) {

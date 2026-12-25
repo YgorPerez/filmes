@@ -189,13 +189,17 @@ class Start {
     const track = file && startTrack(file.tracks, this.from().languages)
     if (!file || !track) return undefined
     this.file = file
-    if (file.reader === 'proxy')
-      this.from().note?.({ step: 'link', reason: 'read', format: 'proxy' })
+    this.tellReader(file)
     // A browser without the picture's decoder may play the sound alone.
     const needed =
       track !== file.tracks[0] || track.converts || file.pictureConverts
     if (!needed) this.plays(track.id)
     return { track: track.id, needed }
+  }
+
+  private tellReader({ reader }: EmbeddedFile) {
+    if (reader === 'proxy')
+      this.from().note?.({ step: 'link', reason: 'read', format: reader })
   }
 
   private async takeOver(track: number) {

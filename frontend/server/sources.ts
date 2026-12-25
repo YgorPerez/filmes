@@ -544,16 +544,17 @@ const ownDelivery = (
     ? 'direct'
     : undefined
 
+/** Whether the page reads through this server (#3619). With a Motor that
+ * remuxes, the Motor reads the link. */
+const readsByServer = ({ remux, capabilities }: Ranking) =>
+  capabilities?.proxy === true && !remux
+
 /** How a page plays a link of a debrid that converts nothing, or of an addon:
- * by itself, or reading it, from its host or through this server (#3619). With
- * a Motor that remuxes, the Motor reads it. */
-const pageDelivery = (
-  stream: Stream,
-  { remux, capabilities }: Ranking,
-): Delivery =>
-  ownDelivery(stream, capabilities) ??
-  (capabilities?.proxy && !remux
-    ? probedDelivery(stream, capabilities)
+ * by itself, or reading it, from its host or through this server. */
+const pageDelivery = (stream: Stream, ranking: Ranking): Delivery =>
+  ownDelivery(stream, ranking.capabilities) ??
+  (readsByServer(ranking)
+    ? probedDelivery(stream, ranking.capabilities ?? {})
     : undefined)
 
 /** Whether a browser plays the link of an addon by itself, from its host and
@@ -842,20 +843,19 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
 const leastHeight = ({ pickedQuality, cap = 2160 }: Ranking) =>
   pickedQuality ? cap : Math.min(1080, cap)
 
-/** Whether the device plays the link (#3602). A page sends no headers: this
- * server does, for one that reads through it (#3619). Only an app that says so
- * sends them. */
+/** Whether a page plays the link. It sends no headers: this server does, for
+ * one that reads through it (#3619). */
+const pageTakesLink = (stream: Stream, ranking: Ranking) =>
+  !stream.direct!.hls &&
+  (opensLink(stream, ranking.capabilities) ||
+    (readsByServer(ranking) && pageDelivery(stream, ranking) !== undefined))
+
+/** Whether the device plays the link (#3602). Only an app that says so sends
+ * its headers. */
 function takesLink(stream: Stream, ranking: Ranking) {
   const { headers, hls } = stream.direct!
-  const { browser, motor, remux, capabilities } = ranking
-  if (browser || motor)
-    return (
-      !hls &&
-      (opensLink(stream, capabilities) ||
-        (capabilities?.proxy === true &&
-          !remux &&
-          pageDelivery(stream, ranking) !== undefined))
-    )
+  const { browser, motor, capabilities } = ranking
+  if (browser || motor) return pageTakesLink(stream, ranking)
   return (
     ((!headers && !hls) || capabilities?.linkHeaders === true) &&
     nativeDelivery(stream, capabilities) !== undefined

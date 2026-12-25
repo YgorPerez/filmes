@@ -156,18 +156,21 @@ class Reader {
         getRetryDelay: (attempts, error) => {
           if (input === this.input && error instanceof TypeError)
             this.failing = true
-          if (!this.read && this.replaced && this.blocked) return null
           return this.read && error instanceof TypeError
             ? (RECONNECT_SECONDS[attempts - 1] ?? null)
-            : attempts < 2
-              ? 1
-              : null
+            : this.firstAgain(attempts)
         },
         handleUnhandledError: () => undefined,
       }),
       formats: [MATROSKA, WEBM, MP4],
     })
     return input
+  }
+
+  /** The wait before what never read asks again, once, unless another reader
+   * takes over. */
+  private firstAgain(attempts: number) {
+    return attempts > 1 || (this.replaced && this.blocked) ? null : 1
   }
 
   async tracks() {
