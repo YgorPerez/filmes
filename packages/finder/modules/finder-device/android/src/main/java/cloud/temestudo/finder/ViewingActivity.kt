@@ -1659,6 +1659,41 @@ open class ViewingActivity : Activity() {
         return going.lost(TorrentUnavailable("stopped"), played)
     }
 
+    /** The files left before their picture for not having the language they were said to have. */
+    private var passedOver = 0
+
+    /**
+     * [source] was to have the language this play looks for, and its [tracks] do not: another file said to have
+     * it takes over before the picture (#3245). One she chose stays, and so does the last one left.
+     */
+    private fun passOver(source: Source, tracks: Tracks): Boolean {
+        val wanted = language.requested ?: return false
+        val hers = source.manual || source.local || chosenSource || replay != null ||
+            store.lastFile(chooser, playedTitle(titleId))?.let { it.picked && it.file == source.data.optString("fileId") } == true
+        if (hers || controls.prepared != null || passedOver >= MOST_PASSED_OVER) return false
+        if (!source.speaks(wanted) || !tracks.lackAudio(wanted)) return false
+        val file = source.data.optString("fileId")
+        val others = raceCandidates(source.data, null, failedFiles + blockedFiles + preparingFiles + file,
+            store.quality().limit(qualityLimit), wanted)
+        if (file.isBlank() || others.isEmpty()) return false
+        passedOver++
+        lastMedia = "media_wrong_language" to null
+        trace.note("recovery", "wrong_language")
+        titleView?.player?.playWhenReady = false
+        val version = generation
+        main.post {
+            if (ended || version != generation || goOnWithOthers(source)) return@post
+            outcomes.failed(lastMedia)
+            rememberFailure(source.data)
+            stopSource()
+            deviceTried++
+            fellBack = true
+            operation = "replacement"
+            raceFiles(titleId, source.data, source.next, { resolve(titleId, source.next) })
+        }
+        return true
+    }
+
     /** The file in play once it played for [SETTLED_MS], and how far into it she is, as a share. */
     private var settledFile: String? = null
     @Volatile private var playedShare: Double? = null
@@ -3124,7 +3159,7 @@ open class ViewingActivity : Activity() {
                 }
             }, 1000)
         }
-        playTitle(requireNotNull(media), id, version, source, ::ready, ::failed) {
+        playTitle(requireNotNull(media), id, version, source, ::ready, ::failed, first = previous == null) {
             rollback = null
             improved(source)
         }
@@ -3448,7 +3483,7 @@ open class ViewingActivity : Activity() {
 
     private fun playTitle(
         playback: TitlePlayback, id: String, version: Int, source: Source, ready: (LivePlayer) -> Unit,
-        fallback: () -> Unit, rendered: () -> Unit
+        fallback: () -> Unit, first: Boolean, rendered: () -> Unit
     ) {
         stallWatch = StallWatch()
         stops = Stops()
@@ -3497,6 +3532,7 @@ open class ViewingActivity : Activity() {
                 }
                 if (tracks.groups.isNotEmpty()) {
                     stages.mark("firstBytes")
+                    if (first && passOver(source, tracks)) return
                     playback.selectTracks(media, tracks, source.audioHint)
                 }
                 // A pick in the panel applies only once Media3 reselects: its check follows here.
@@ -3615,6 +3651,8 @@ open class ViewingActivity : Activity() {
 private val ASKED_KEYS = listOf("askedIn", "askedSubtitles")
 /** How long a title plays before its thumbnails are read. */
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
+/** Files passed over for their language before one plays as it is. */
+private const val MOST_PASSED_OVER = 5
 /** How much of a source plays before most of the others the race got ready close. */
 private const val SETTLED_MS = 20_000L
 /** Half seconds a play from the device waits for the engine to bring a byte it lacks; then the others are tried. */
