@@ -33,7 +33,7 @@ class FileHost(val bytes: ByteArray) {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val (from, to) = Regex("bytes=(\\d+)-(\\d+)").find(request.getHeader("Range").orEmpty())
-                    ?.destructured?.let { (a, b) -> a.toInt() to b.toInt() } ?: return MockResponse().setResponseCode(200)
+                    ?.destructured?.let { (a, b) -> a.toInt() to minOf(b.toInt(), bytes.size - 1) } ?: return MockResponse().setResponseCode(200)
                 return MockResponse().setResponseCode(206)
                     .setHeader("Content-Range", "bytes $from-$to/${bytes.size}")
                     .setBody(okio.Buffer().write(bytes.copyOfRange(from, to + 1)))

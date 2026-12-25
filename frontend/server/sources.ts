@@ -216,8 +216,8 @@ export type Ranking = {
   /** The browser asks beside the Motor on its computer (#2763), which plays
    * any torrent for it as the file is, and any link through the remux. */
   motor?: boolean
-  /** The Casa resolves through Real-Debrid. */
-  debrid: boolean
+  /** What the debrid the Casa resolves through declares; false without one. */
+  debrid: false | { converts: boolean }
   /** The device plays a bare torrent itself (the Android app's engine). */
   torrents?: boolean
   /** On a Casa with Real-Debrid, whether the device could play the torrent
@@ -460,6 +460,19 @@ const motorDelivery = (
     ? remuxedDelivery(stream, capabilities)
     : probedDelivery(stream, capabilities)
 
+/** How a page plays a link it does not open: as the debrid converts it
+ * (#2879), when it does. */
+const linkDelivery = (
+  stream: Stream,
+  { debrid, capabilities = {} }: Ranking,
+): Delivery =>
+  debrid !== false &&
+  debrid.converts &&
+  capabilities.convertLinks &&
+  !showsWrong(stream, capabilities)
+    ? 'converted'
+    : undefined
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
 function delivery(
@@ -476,17 +489,13 @@ function delivery(
   if (capabilities)
     return (
       probedDelivery(stream, capabilities) ??
-      (capabilities.convertLinks &&
-      route === 'debrid' &&
-      !showsWrong(stream, capabilities)
-        ? 'converted'
-        : undefined)
+      (route === 'debrid' ? linkDelivery(stream, ranking) : undefined)
     )
   return browserPlays(stream) ? 'direct' : undefined
 }
 
 const held = (s: Stream, { debrid, cached }: Ranking) =>
-  debrid && Boolean(cached?.has(s.hash))
+  debrid !== false && Boolean(cached?.has(s.hash))
 
 /** 1 sorts after 0. */
 const last = (yes: boolean) => (yes ? 1 : 0)

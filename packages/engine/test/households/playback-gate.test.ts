@@ -12,7 +12,6 @@ import {
   playbackHouseholds,
   setHouseholdDebrid,
   setHouseholdPlayback,
-  tvDebrid,
   tvPosition,
   tvProfiles,
 } from '../../src/index.ts'
@@ -56,9 +55,6 @@ test('a new Casa does not play until an admin lets it, and plays no more once sh
     code: 'invalid_usage',
     reason: 'playback_off',
   })
-  expect(await errorOf(f.run(tvDebrid(deviceToken), ENV))).toMatchObject({
-    reason: 'playback_off',
-  })
   expect((await f.ok(tvProfiles(deviceToken))).playback).toBe(false)
 
   expect(
@@ -87,12 +83,21 @@ test('the admins list every Casa with the day it was let play; nobody else lists
   await f.ok(setHouseholdPlayback({ household: slug, enabled: true }), {}, as)
 
   expect(await f.ok(playbackHouseholds, {}, as)).toEqual([
-    { household: slug, name: 'Abrigo', members: 1, enabledOn: '2026-11-20' },
+    {
+      household: slug,
+      name: 'Abrigo',
+      members: 1,
+      enabledOn: '2026-11-20',
+      platformKeyOn: null,
+      platformOpens: [],
+    },
     {
       household: CASA,
       name: 'Casa do Bruno',
       members: 3,
       enabledOn: '2026-11-20',
+      platformKeyOn: null,
+      platformOpens: [],
     },
   ])
   const other = await signUp(f, 'other-sub', 'Outra Pessoa')
@@ -160,8 +165,9 @@ test('the migration lets play the Casas that played before it: a debrid key or a
 
 /** users.sqlite as it was before #2610: no `household_playback`, its
  * migration and the ones after it, the Termos de reprodução's (#2611), the
- * Relatórios de falha's (#2925) and the Casa's password and link (#3205), not
- * applied.
+ * Relatórios de falha's (#2925), the Casa's password and link (#3205), the
+ * Chaves do Finder (#3448), the several debrid keys (#3447) and the opens
+ * through the Chaves do Finder (#3452), not applied.
  * The next engine applies them again. */
 function unmigrate(path: string) {
   const db = new DatabaseSync(path)
@@ -169,6 +175,8 @@ function unmigrate(path: string) {
     const version = Number(
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
+    db.exec('DROP TABLE platform_keys; DROP TABLE household_platform_key')
+    db.exec('DROP TABLE platform_key_opens')
     db.exec('DROP TABLE household_playback')
     db.exec('DROP TABLE household_passwords; DROP TABLE household_links')
     db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_version')
@@ -177,9 +185,9 @@ function unmigrate(path: string) {
     db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_closed_on')
     db.exec('ALTER TABLE accounts DROP COLUMN failure_reports_off_on')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 3,
+      version - 6,
     )
-    db.exec(`PRAGMA user_version = ${version - 4}`)
+    db.exec(`PRAGMA user_version = ${version - 7}`)
   } finally {
     db.close()
   }

@@ -2,7 +2,7 @@
 // that its loader and its component share would keep the page in the entry
 // chunk.
 
-import type { QueryClient } from '@tanstack/react-query'
+import type { InfiniteData, QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { PAGE_LIMIT_MS } from '@filmes/finder/page-read'
 import type { readHomeShelves } from '#/content/gallery'
@@ -12,9 +12,10 @@ import { listOpening } from './page-openings'
 
 type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
 
-/** Where the shelves she last saw are kept: under the Dono's key, so that
- * whatever drops her (a mutation) drops them. */
-const shelvesKey = (person: string) => [
+/** Where the shelves she last saw are kept, and under it what their rows
+ * brought (`shelf-row-query.ts`): under the Dono's key, so that whatever
+ * drops her (a mutation) drops them. */
+export const shelvesKey = (person: string) => [
   ...ownerQuery.queryKey,
   person,
   'shelves',
@@ -84,32 +85,37 @@ export function homeSends(client: QueryClient, person: string): CardSends {
     restore: async (film) => (await sends()).restore(film),
     list: async (film, on) => (await sends()).list(film, on),
     newList: async (film, title) => (await sends()).newList?.(film, title),
-    keep: (film, facts) =>
-      client.setQueryData<HomeShelves>(shelvesKey(person), (kept) =>
-        kept ? withFacts(kept, film, facts) : kept,
-      ),
+    keep: (film, facts) => {
+      const marked = <L extends Listed>(list: L) => withFacts(list, film, facts)
+      client.setQueriesData<HomeShelves | InfiniteData<Listed>>(
+        { queryKey: shelvesKey(person) },
+        (kept) =>
+          kept &&
+          ('pages' in kept
+            ? { ...kept, pages: kept.pages.map(marked) }
+            : { ...kept, shelves: kept.shelves.map(marked) }),
+      )
+    },
   }
 }
 
-/** `kept` with `facts` on every card of `film`. */
-const withFacts = (
-  kept: HomeShelves,
+/** A shelf, or a page its row brought. */
+type Listed = Pick<HomeShelves['shelves'][number], 'films'>
+
+/** `list` with `facts` on the card of `film`. */
+const withFacts = <L extends Listed>(
+  list: L,
   film: string,
   { seen, watchlist }: CardFacts,
-): HomeShelves => ({
-  ...kept,
-  shelves: kept.shelves.map((shelf) => ({
-    ...shelf,
-    films: shelf.films.map((card) =>
-      card.id === film
-        ? {
-            ...card,
-            ...(seen !== undefined && { seen: seen ?? undefined }),
-            ...(watchlist !== undefined && {
-              watchlist: watchlist ?? undefined,
-            }),
-          }
-        : card,
-    ),
-  })),
+): L => ({
+  ...list,
+  films: list.films.map((card) =>
+    card.id === film
+      ? {
+          ...card,
+          ...(seen !== undefined && { seen: seen ?? undefined }),
+          ...(watchlist !== undefined && { watchlist: watchlist ?? undefined }),
+        }
+      : card,
+  ),
 })

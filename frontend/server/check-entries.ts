@@ -49,7 +49,8 @@ let opened: { path: string; db: DatabaseSync } | undefined
 function database() {
   const path = process.env.FILMES_CHECK_ENTRIES ?? ':memory:'
   if (opened?.path === path) return opened.db
-  closeCheckEntries()
+  // Another path is a restart, for tests; the first one forgets nothing.
+  if (opened) closeCheckEntries()
   const db = new DatabaseSync(path, { timeout: 500 })
   try {
     db.exec(`PRAGMA journal_mode = WAL;

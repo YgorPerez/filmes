@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   caughtUpLabel,
   chooseEpisode,
@@ -13,6 +14,19 @@ import { Button } from './ds/button'
 import { HEAD_COLUMN } from './ds/button-class'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
+
+/** Takes her to an episode's card, or to the top of the seasons when there is
+ * none. */
+function goToEpisodes(seasons: string, episode?: string) {
+  const section = document.querySelector<HTMLElement>(
+    `[data-seasons="${CSS.escape(seasons)}"]`,
+  )
+  if (!section) return
+  section.focus({ preventScroll: true })
+  const row = episode && section.querySelector(`[id="${CSS.escape(episode)}"]`)
+  const target = row || section
+  target.scrollIntoView({ block: 'start' })
+}
 
 /** The header and the episode rows share a single player selection. */
 export function useShowControls<
@@ -31,15 +45,7 @@ export function useShowControls<
   useOpeningCheck(play && player(play.item), Boolean(selection[0]))
   function reveal(episode?: string) {
     open?.()
-    const section = document.querySelector<HTMLElement>(
-      `[data-seasons="${CSS.escape(seasons)}"]`,
-    )
-    if (!section) return
-    section.focus({ preventScroll: true })
-    const row =
-      episode && section.querySelector(`[id="${CSS.escape(episode)}"]`)
-    const target = row || section
-    target.scrollIntoView({ block: 'start' })
+    goToEpisodes(seasons, episode)
   }
   return {
     seasons,
@@ -55,7 +61,8 @@ export function useShowControls<
             variant={selection[0] ? 'secondary' : 'primary'}
             className="min-h-control-lg grow"
             onClick={() => {
-              selection[1]({ id: play.item.episode })
+              // Drawn first: its card may be of another season or range.
+              flushSync(() => selection[1]({ id: play.item.episode }))
               reveal(play.item.episode)
             }}
           >

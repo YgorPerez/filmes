@@ -291,6 +291,19 @@ describe('content', () => {
     ['Sem ponto final', 'Sem ponto final'],
     ['Uma frase. Outra.', 'Uma frase.'],
     ['O Sr. Lemos chega. Depois sai.', 'O Sr. Lemos chega.'],
+    [
+      'A história do físico J. Robert Oppenheimer. Ele cria a bomba.',
+      'A história do físico J. Robert Oppenheimer.',
+    ],
+    [
+      'A vida de J.R.R. Tolkien. Depois, a guerra.',
+      'A vida de J.R.R. Tolkien.',
+    ],
+    [
+      'Um filme (A. Hitchcock dirige). Outra.',
+      'Um filme (A. Hitchcock dirige).',
+    ],
+    ['Nos EUA. Outra.', 'Nos EUA.'],
     ['Ele disse "chega!" e saiu.', 'Ele disse "chega!"'],
     ['Fim… e mais', 'Fim…'],
     ['Versão 2.0 saiu. Ok', 'Versão 2.0 saiu.'],

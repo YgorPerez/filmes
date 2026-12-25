@@ -12,7 +12,12 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react'
-import { ScrollView, View, type ViewStyle } from 'react-native'
+import {
+  ScrollView,
+  TVFocusGuideView,
+  View,
+  type ViewStyle,
+} from 'react-native'
 import type { EpisodesPart } from './season-part'
 import type { TitleListProps } from './title-list'
 import { TITLE_TABS, type TitleTab } from './title-page'
@@ -75,13 +80,17 @@ function TabsRow({
 }: Pick<PageProps, 'tabs' | 'tab' | 'choose'>) {
   return (
     <Tabs value={tab} onValueChange={(next) => choose(next as TitleTab)}>
-      <TabsList className="flex-nowrap gap-2">
-        {tabs.map((name) => (
-          <TabsTrigger key={name} value={name} line>
-            <Text>{TITLE_TABS[name]}</Text>
-          </TabsTrigger>
-        ))}
-      </TabsList>
+      {/* Right on the last tab stays there: the nearest thing that way is the
+          trailer's button, over them. */}
+      <TVFocusGuideView autoFocus trapFocusRight>
+        <TabsList className="flex-nowrap gap-2">
+          {tabs.map((name) => (
+            <TabsTrigger key={name} value={name} line>
+              <Text>{TITLE_TABS[name]}</Text>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </TVFocusGuideView>
     </Tabs>
   )
 }

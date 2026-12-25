@@ -1,9 +1,14 @@
+import { useQuery } from '@tanstack/react-query'
 import { Checkbox } from './shadcn/checkbox'
 import { EvidenceText } from './ds/film-header'
 import { Textarea } from './shadcn/textarea'
 import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
-import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
+import type {
+  OperationsRefusal,
+  OperationsNotice,
+  PlatformKeyRefusal,
+} from '#/content/operations'
 import { dateTime, shortDate, SETTINGS_BACK } from './dates'
 import { QUICK_REACTION } from './quick-reaction-labels'
 import type {
@@ -124,6 +129,9 @@ const WEIGHT_NAMES: Readonly<Record<string, string>> = {
 
 type Change = { section: string; key: string; from: number | null; to: number }
 
+/** The refusals said at the top; the others, by their own section. */
+type PageRefusal = Exclude<OperationsRefusal, PlatformKeyRefusal>
+
 const OPERATIONS = {
   title: 'Operações',
   refusals: {
@@ -135,7 +143,7 @@ const OPERATIONS = {
     indisponivel:
       'Não deu para rodar a ação agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para rodar a ação. O erro ficou registrado.',
-  } satisfies Record<OperationsRefusal, string>,
+  } satisfies Record<PageRefusal, string>,
   percent,
   copied: 'Copiado.',
   copyManual: 'Não deu para copiar: selecione o texto e copie à mão.',
@@ -1677,45 +1685,52 @@ function FolderAlert({ folder }: { folder: EvaluationPanel['folder'] }) {
   ) : null
 }
 
+/** A run in the admin worker, from what the page came with: asked again
+ * every `every` ms while it goes on, and not with the page hidden or left.
+ * `settled`: a run this page watched has ended. The page asks only while a
+ * run goes on, so an answer with no run going on is its end. */
+function useRun<T>(
+  key: string,
+  initialData: T,
+  queryFn: () => Promise<T>,
+  runs: (now: T) => boolean,
+  every: number,
+) {
+  const { data = initialData, isFetchedAfterMount } = useQuery({
+    queryKey: ['operacoes', key],
+    queryFn,
+    initialData,
+    refetchInterval: ({ state }) =>
+      state.data !== undefined && runs(state.data) && every,
+    // The page brings the state itself: nothing else asks, or stays.
+    staleTime: 'static',
+    gcTime: 0,
+  })
+  return { data, settled: isFetchedAfterMount && !runs(data) }
+}
+
 /** `evaluate` with its live progress: while a run goes on, the panel asks
- * `read` again every `pollMs`; it stops when the run ends. Without
+ * `read` again every `POLL_MS`; it stops when the run ends. Without
  * JavaScript, "Atualizar" reloads the page. `started`: the page came back
  * from Avaliar, and the progress takes the focus; when a run the page
  * watched ends, the verdict (or why it stopped) takes it. */
 function EvaluationSection({
   initial,
   read,
-  pollMs = POLL_MS,
   started = false,
 }: {
   initial: EvaluationPanel
   read: () => Promise<EvaluationPanel>
-  pollMs?: number
   started?: boolean
 }) {
-  // `settled`: a run this page watched has ended. The page asks only while
-  // a run goes on, so an answer with no run going on is its end.
-  const [{ panel, settled }, setState] = useState({
-    panel: initial,
-    settled: false,
-  })
+  const { data: panel, settled } = useRun(
+    `avaliar-${jobKey(initial.job)}`,
+    initial,
+    read,
+    ({ job }) => job.state === 'running',
+    POLL_MS,
+  )
   const running = panel.job.state === 'running'
-  // Each answer is a new job object, so the next ask follows it.
-  const { job } = panel
-  useEffect(() => {
-    if (job.state !== 'running') return undefined
-    let live = true
-    const timer = setTimeout(() => {
-      void read().then((next) => {
-        if (live)
-          setState({ panel: next, settled: next.job.state !== 'running' })
-      })
-    }, pollMs)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [job, read, pollMs])
 
   return (
     <Section
@@ -2010,32 +2025,26 @@ function Result({ replay }: { replay: ReplayAnswer }) {
   )
 }
 
+const replayKey = (job: ReplayJob) =>
+  `repetir-${job.state === 'idle' ? 'idle' : job.startedAt}`
+
 /** The replay of the Sessions (#553), which runs in the admin worker
  * (#1032): a button that starts it (it writes nothing), the run while it
  * goes (the page asks again on its own) and, after, the averages and each Session. */
 function ReplaySection({
   initial,
   read,
-  pollMs = OPERATIONS_REPLAY_POLL_MS,
 }: {
   initial: ReplayJob
   read: () => Promise<ReplayJob>
-  pollMs?: number
 }) {
-  const [job, setJob] = useState(initial)
-  useEffect(() => {
-    if (job.state !== 'running') return undefined
-    let live = true
-    const timer = setTimeout(() => {
-      void read().then((next) => {
-        if (live) setJob(next)
-      })
-    }, pollMs)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [job, read, pollMs])
+  const { data: job } = useRun(
+    replayKey(initial),
+    initial,
+    read,
+    ({ state }) => state === 'running',
+    OPERATIONS_REPLAY_POLL_MS,
+  )
 
   return (
     <Section
@@ -2083,12 +2092,16 @@ export function Operations({
   children?: ReactNode
 }) {
   const showRefusal =
-    refusal && (refusal !== 'sem-pasta' || page.evaluation.folder !== 'unset')
+    refusal &&
+    refusal in OPERATIONS.refusals &&
+    (refusal !== 'sem-pasta' || page.evaluation.folder !== 'unset')
   const failing = (page.push?.failures ?? 0) > 0
   const push = <PushSection status={page.push} retried={notice === 'enviado'} />
   return (
     <Screen title={OPERATIONS.title} back={SETTINGS_BACK} wide>
-      {showRefusal && <Alert>{OPERATIONS.refusals[refusal]}</Alert>}
+      {showRefusal && (
+        <Alert>{OPERATIONS.refusals[refusal as PageRefusal]}</Alert>
+      )}
       {failing && push}
       <div
         className={`grid grid-cols-1 gap-section ${failing ? '' : 'min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] min-[900px]:items-start'}`}
@@ -2111,7 +2124,7 @@ export function Operations({
         started={notice === 'avaliando'}
       />
       <ReplaySection
-        key={`replay-${page.replay.state === 'idle' ? 'idle' : page.replay.startedAt}`}
+        key={replayKey(page.replay)}
         initial={page.replay}
         read={readReplay}
       />

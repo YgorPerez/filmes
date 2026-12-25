@@ -1383,6 +1383,8 @@ export const serveShowAction = async (request: ShowActionCommand) => {
   return showAction(request, owner, appShelf(), origin)
 }
 
+/** What TMDB says of a season's episodes over the Catálogo's, and whether it
+ * failed at part of it; null when it was not read. */
 export async function appSeasonPreviews(
   request: Request,
   owner: Owner | null,
@@ -1393,7 +1395,7 @@ export async function appSeasonPreviews(
   }: { show: string; season: number; household?: SeasonSelection },
 ) {
   // The visitor can browse catalog episodes without contacting TMDB.
-  if (!household && !owner) return []
+  if (!household && !owner) return null
   let visible: Set<string> | undefined
   if (household) {
     const view = await householdView(
@@ -1404,14 +1406,20 @@ export async function appSeasonPreviews(
       show,
       'refresh',
     )
-    if (!view?.selected || !includesTitle(view.selected, show)) return []
+    if (!view?.selected || !includesTitle(view.selected, show)) return null
     const chosen = view.selected.seasons.find((s) => s.number === season)
-    if (!chosen) return []
+    if (!chosen) return null
     visible = new Set(chosen.episodes.map((e) => e.episode))
   }
   const result = await appEngine().run(seasonPreviews(show, season))
-  if (result.exitCode !== 0) return []
-  return result.output.episodes.filter(
-    (e) => !visible || visible.has(e.episode),
-  )
+  if (result.exitCode !== 0) {
+    console.error(`engine: season details: ${result.output.error.code}`)
+    return null
+  }
+  return {
+    episodes: result.output.episodes.filter(
+      (e) => !visible || visible.has(e.episode),
+    ),
+    sourceFailed: 'sourceFailed' in result.output,
+  }
 }

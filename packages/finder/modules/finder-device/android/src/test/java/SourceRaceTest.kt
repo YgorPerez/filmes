@@ -388,16 +388,18 @@ class SourceRaceTest {
     /** Torrents checked before they are prepared (#2699); a name in upper case needs no check. */
     private class Checked(
         names: String, val clock: Clock = Clock(), openAtOnce: Int = SourceRace.PREPARED_AT_ONCE, keepsOthers: Boolean = false,
+        spare: (Candidate) -> Boolean = { false },
     ) {
         val prepared = Preparing(names.map { Candidate(it.toString(), "de") })
         val checked = mutableListOf<String>()
         val closed = mutableListOf<String>()
         val failures = mutableListOf<String>()
+        val tried = mutableListOf<Int>()
         val play = Play(clock)
         private val answers = mutableMapOf<String, (Result<Unit>) -> Unit>()
         val race = SourceRace(prepared.candidates, prepared.prepare, { a, b -> a.language == b.language }, clock,
-            failed = { c, _ -> failures += c.name }, finished = play.finished,
-            check = SourceRace.Check({ it.name[0].isLowerCase() }) { c, cancel, done ->
+            fatal = { it is IllegalStateException }, failed = { c, _ -> failures += c.name }, finished = play.finished,
+            tried = { tried += it }, spare = spare, check = SourceRace.Check({ it.name[0].isLowerCase() }) { c, cancel, done ->
                 checked += c.name
                 cancel.onCancel { closed += c.name }
                 answers[c.name] = done
@@ -405,6 +407,28 @@ class SourceRaceTest {
         fun shared(name: String) = answers.getValue(name)(Result.success(Unit))
         val checkedNames get() = checked.joinToString("")
         val preparedNames get() = prepared.started.joinToString("")
+    }
+
+    @Test fun aTorrentsOtherWayStartsFirstOrFailsWithoutAWordOfTheFile() {
+        // "A" and "B" are "a" and "b" through the debrid (#3245).
+        val spare = { c: Candidate -> c.name[0].isUpperCase() }
+        val race = Checked("AaBb", spare = spare)
+        assertEquals(2, race.race.size)
+        assertEquals("ab", race.checkedNames)
+        assertEquals("AB", race.preparedNames)
+        // Not even a failure of the account ends the play: the torrents go on.
+        race.prepared.fail("A", IllegalStateException())
+        assertEquals(emptyList<String>(), race.failures)
+        assertEquals(emptyList<Int>(), race.tried)
+        assertNull(race.play.at)
+        race.prepared.ready("B")
+        assertEquals("url:B", race.play.winner)
+
+        val torrents = Checked("Aa", spare = spare)
+        torrents.prepared.fail("A")
+        torrents.shared("a")
+        torrents.prepared.ready("a")
+        assertEquals("url:a", torrents.play.winner)
     }
 
     @Test fun twelveTorrentsAreCheckedAtOnceAndTheBestThreeThatAnsweredArePrepared() {

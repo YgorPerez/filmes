@@ -379,3 +379,31 @@ it('with the Extension, the last file starts as it did', async () => {
   expect(next.player().source?.url).toBe('https://link.example/first')
   expect(next.player().source?.selfSufficient).toBeUndefined()
 })
+
+it('asks the conversion with the reference the file came with, from the kept link too (#3450)', async () => {
+  const conversions: Body[] = []
+  const served = fetch
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('conversao'))
+      conversions.push(JSON.parse(init.body as string) as Body)
+    return served(url, init)
+  })
+  const file = { download: 'DOWNLOAD1', debridRef: 'opaque' }
+  resolver = () =>
+    Response.json({ ...answer('https://link.example/first'), ...file })
+  const converts = async ({ player }: ReturnType<typeof open>) => {
+    conversions.length = 0
+    await act(async () => void (await player().source!.converted!.about()))
+    expect(conversions).toEqual([expect.objectContaining(file)])
+  }
+  const first = open()
+  await first.play()
+  await converts(first)
+  await first.show()
+  first.video.currentTime = 620
+  await first.leave()
+  resolver = never
+  const again = open()
+  await again.play()
+  await converts(again)
+})
