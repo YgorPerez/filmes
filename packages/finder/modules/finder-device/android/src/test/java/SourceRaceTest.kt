@@ -125,6 +125,24 @@ class SourceRaceTest {
         assertFalse(race.lost(Exception("stopped")))
     }
 
+    /** #3628: a link depends on nobody sharing the file. */
+    @Test fun afterATorrentThatStopsAReadyLinkGoesBeforeTheReadyTorrents() {
+        val sources = Preparing(listOf(de("A"), de("B"), en("other link"), de("link")))
+        val play = Play(Clock())
+        val race = SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, play.clock,
+            finished = play.finished, preparedAtOnce = 4, keepsOthers = true, wanted = { it.language == "de" },
+            served = { "link" in it.name })
+        race.start()
+        sources.ready("A")
+        assertEquals("url:A", play.winner)
+        for (name in listOf("B", "other link", "link")) sources.ready(name)
+        race.lost(Exception("stopped"))
+        assertEquals("url:link", play.winner)
+        // The link stopped too: the best ranked one that is left.
+        race.lost(Exception("stopped"))
+        assertEquals("url:B", play.winner)
+    }
+
     /** #3251: a better one ready beside the winner takes its place, and the winner waits in its turn. */
     @Test fun theWinnerGivesItsPlaceToAnotherAndStaysReadyBesideIt() {
         val sources = Preparing(listOf(de("A"), de("B"), de("C")))
