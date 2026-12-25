@@ -1,5 +1,12 @@
 // Explorar's grid of posters in the size this device keeps (#2942).
-import { use, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  use,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { View } from 'react-native'
 import { network } from './app-device'
 import type { ViewNode } from './native-refs'
@@ -29,12 +36,12 @@ export function useKeptPosterSize() {
       () => undefined,
     )
   }, [])
-  const choose = (next: PosterSize) => {
+  const choose = useCallback((next: PosterSize) => {
     setSize(next)
     void network('catalogo-local', { key: KEY, memory: { size: next } }).catch(
       () => undefined,
     )
-  }
+  }, [])
   return { size, choose }
 }
 

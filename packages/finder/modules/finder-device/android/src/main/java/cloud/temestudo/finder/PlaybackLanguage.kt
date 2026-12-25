@@ -101,16 +101,16 @@ internal class PlaybackLanguage(profile: JSONObject?, val picked: String? = null
     }
 }
 
-/** The engine's `AUDIO_LANGUAGES`, the languages Idioma do áudio offers (`LANGUAGES` in packages/finder/settings.ts). */
+/** The engine's `AUDIO_LANGUAGES`, the languages Voz offers (`LANGUAGES` in packages/finder/settings.ts). */
 internal val AUDIO_LANGUAGES = listOf("pt-BR", "en", "es", "fr", "de", "it", "ja", "ko", "zh", "ru", "hi", "ar")
 
 /**
- * Idioma do áudio (#2636): the languages a play can ask the resolver for, the one it asks for now
- * checked; a pick asks for it. What this file and the other sources have is above, in Voz (#3185).
+ * Voz before the title opens (#2636): the languages a play can ask the resolver for, the one it asks
+ * for now checked; a pick asks for it. Nothing is known of the file yet, so none is grey (#3572).
  */
 internal fun languageSection(wanted: String?, pick: (String) -> Unit): PanelSection {
     val chosen = wanted?.let(::language)
-    return PanelSection("language", "Idioma do áudio", AUDIO_LANGUAGES.map { code ->
+    return PanelSection("audio", "Voz", AUDIO_LANGUAGES.map { code ->
         PanelChoice(languageName(code), language(code) == chosen) { pick(code) }
     }, note = "Escolha o idioma e o Finder procura uma fonte com ele.")
 }

@@ -1,4 +1,4 @@
-import { MONTH_NAMES } from './dates.ts'
+import { MONTH_NAMES, MONTHS } from './dates.ts'
 import type { StatsKind } from './stats-kind.ts'
 import { STATS_NOUNS } from './stats-lists.ts'
 import type { StatsScope, StatsValues } from './stats-page.ts'
@@ -61,15 +61,52 @@ const DRAWN: Readonly<Record<StatsKind, ReadonlyArray<Counted>>> = {
 const nameOf = (month: string) =>
   `${capitalized(MONTH_NAMES[Number(month.slice(5)) - 1] ?? month)} de ${month.slice(0, 4)}`
 
-/** "3 títulos sem data ficam fora do calendário." */
-export const undatedLead = (undated: number, kind: StatsKind, of: string) =>
-  undated === 0
+type Undated = Pick<StatsValues, 'undated' | 'undatedEpisodes'>
+
+/** "3 séries e 5 episódios sem data ficam fora do calendário." */
+export const undatedLead = (
+  { undated, undatedEpisodes = 0 }: Undated,
+  kind: StatsKind,
+  of: string,
+) => {
+  const out = [
+    undated > 0 && plural(undated, ...STATS_NOUNS[kind]),
+    undatedEpisodes > 0 && plural(undatedEpisodes, 'episódio', 'episódios'),
+  ].filter((words) => words !== false)
+  return out.length === 0
     ? null
-    : `${plural(undated, ...STATS_NOUNS[kind])} sem data ${undated === 1 ? 'fica' : 'ficam'} fora ${of}.`
+    : `${listed(out)} sem data ${undated + undatedEpisodes === 1 ? 'fica' : 'ficam'} fora ${of}.`
+}
+
+/** What the top of the drawing is worth: the most of any month. */
+export const mostOf = ({ lines }: Pick<StatsTrend, 'lines'>) =>
+  Math.max(...lines.flatMap(({ values }) => values))
+
+/** How many months say their name under the line, at most. */
+const NAMED = 5
+
+/** Those months, evenly apart from the first, each with its place in the
+ * line. */
+export const namedMonths = (
+  months: ReadonlyArray<{ readonly key: string }>,
+) => {
+  const every = Math.ceil(months.length / NAMED)
+  return months.flatMap(({ key }, at) =>
+    at % every === 0
+      ? [
+          {
+            key,
+            at,
+            name: `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`,
+          },
+        ]
+      : [],
+  )
+}
 
 /** Null without two months to draw a line between. */
 export const trendOf = (
-  { trend = [], undated }: Pick<StatsValues, 'trend' | 'undated'>,
+  { trend = [], ...undated }: Pick<StatsValues, 'trend'> & Undated,
   { kind }: Pick<StatsScope, 'kind'>,
 ): StatsTrend | null => {
   const some = (key: Counted) => trend.some((one) => one[key] > 0)

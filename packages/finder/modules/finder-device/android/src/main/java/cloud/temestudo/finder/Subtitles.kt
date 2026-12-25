@@ -17,12 +17,13 @@ data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOr
  * A subtitle the server found for the file (#1942), side-loaded beside the video: who has it
  * ([provider]; `embedded` is the file's own track the server read), the [release] it was made
  * for, and the server's [note] ("traduzida", #1944). A [synced] one (#2048) is served aligned to
- * the file at [url], and with the timing it came with at [raw].
+ * the file at [url], and with the timing it came with at [raw]. [sameRelease]: found by the title, and
+ * made for the release that plays (#3549).
  */
 data class ExternalSubtitle(
     val id: String, val url: String, val language: String, val origin: SubtitleOrigin, val note: String? = null,
     val provider: String? = null, val release: String? = null, val hearingImpaired: Boolean = false,
-    val synced: Boolean = false, val raw: String? = null, val fps: Double? = null
+    val synced: Boolean = false, val raw: String? = null, val fps: Double? = null, val sameRelease: Boolean = false
 ) {
     /** What it is (#2047), the web's `externalLabel` (packages/finder/subtitles.ts): "do título · Subdl · Film.720p". */
     val label: String get() {
@@ -46,6 +47,7 @@ data class ExternalSubtitle(
     fun json(): JSONObject = JSONObject().put("url", url.removePrefix(ORIGIN)).put("language", language)
         .put("match", origin.name.lowercase()).put("note", note).put("provider", provider).put("release", release)
         .put("hearingImpaired", hearingImpaired).put("fps", fps).put("synced", synced).put("raw", raw?.removePrefix(ORIGIN))
+        .put("sameRelease", sameRelease)
 
     companion object {
         private const val ASKED = "-asked"
@@ -66,7 +68,7 @@ data class ExternalSubtitle(
             ExternalSubtitle("finder-${origin.name.lowercase()}-$i", ORIGIN + url, item.optString("language"), origin,
                 text("note"), text("provider"), text("release"), item.optBoolean("hearingImpaired"),
                 item.optBoolean("synced") && raw != null, raw?.let { ORIGIN + it },
-                item.optDouble("fps").takeIf { it.isFinite() && it > 0 })
+                item.optDouble("fps").takeIf { it.isFinite() && it > 0 }, item.optBoolean("sameRelease"))
         }
 
         /** Which track Media3 side-loaded from [ExternalSubtitle.id]; the file's own otherwise. */
