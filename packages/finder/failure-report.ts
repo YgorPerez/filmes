@@ -183,6 +183,18 @@ export function waitingOf(
   }
 }
 
+/** For the `catch` of a read that TanStack Query makes, which would keep the
+ * error to itself: reports its kind and lets it go on. Of what the server read
+ * and refused, its log has the reason. */
+export function readFailed(error: { code?: unknown }): never {
+  reportFailure(
+    error.code === 'timeout'
+      ? { operation: 'page', code: 'network_timeout' }
+      : { operation: 'page', error },
+  )
+  throw error
+}
+
 /** Where they wait; `/entrar`, where every sign-out ends, deletes it. */
 export const WAITING = 'finder.failures'
 
