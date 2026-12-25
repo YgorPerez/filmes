@@ -1478,6 +1478,7 @@ export function useApp() {
     profileSettings,
     report,
     scanQr,
+    settings,
     shortcut,
     switchProfile,
   } satisfies Record<(typeof ACTIONS)[number], unknown>
@@ -1495,6 +1496,8 @@ export function useApp() {
     homeResume,
     household,
     inShell: !!shelfShell,
+    lastShelf,
+    launchPhone,
     marks,
     notices: notices.notices,
     offline: !!offline,
@@ -1518,7 +1521,11 @@ export function useApp() {
     skip,
     skipped,
     snapshot,
+    /** What she has not finished, in Continuar assistindo. */
+    unfinished: shelfShell?.shelf.unfinished,
     verifiedPerson,
+    /** Who chooses in the shell behind the page. */
+    viewer: viewer?.person,
     viewingRevision,
     /** What waits for her on the TV, in Você. */
     waiting: notices.shown,

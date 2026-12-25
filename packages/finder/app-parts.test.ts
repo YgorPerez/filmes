@@ -21,7 +21,9 @@ const CHANGES = {
   selected: 'tt2',
   skipped: ['ana'],
   snapshot: { key: 'explorar:{}' },
+  unfinished: [{ id: 'tt1' }],
   verifiedPerson: 'ana',
+  viewer: 'bruno',
   viewingRevision: 1,
   waiting: { ratings: [] },
   width: 640,
@@ -40,6 +42,8 @@ const KEPT = [
   'askPlaybackTerms',
   'choosePosters',
   'homeResume',
+  'lastShelf',
+  'launchPhone',
   'notices',
   'open',
   'place',
@@ -93,6 +97,10 @@ const SHOWS: Record<Page, Change[]> = {
   accounts: [],
   administration: [],
   house: ['verifiedPerson'],
+  device: [],
+  saved: ['viewer'],
+  unlock: [],
+  library: ['household', 'unfinished', 'viewer'],
 }
 
 /** The app's drawings: its actions are made anew each time, as the hook makes

@@ -9,8 +9,8 @@ import { client, device } from './app-device'
 import { pageOf, layoutOf, type ShelfScreen, type Screen } from './app-screens'
 import { Brand } from './cinema'
 import { connectPage } from './connect-screen'
-import { devicePage } from './device-screen'
-import { downloadsPage, unlockPage, libraryPage } from './downloads-screen'
+import { DevicePage } from './device-screen'
+import { DownloadsPage, LibraryPage, UnlockPage } from './downloads-screen'
 import { errorPage } from './error-screen'
 import { ExplorePage } from './explore-screen'
 import { editsFilters, FilterPage } from './filter-route'
@@ -86,7 +86,7 @@ const views: Views = {
     <ImportPage {...app.pages.importing} screen={screen} />
   ),
   site: (app, screen) => <SitePage {...app.pages.site} screen={screen} />,
-  device: devicePage,
+  device: (app, screen) => <DevicePage {...app.pages.device} screen={screen} />,
   about: aboutPage,
   reports: reportsPage,
   accounts: (app, screen) => (
@@ -103,9 +103,13 @@ const views: Views = {
   ),
   ask: (app, screen) => <AskPage {...app.pages.ask} screen={screen} />,
   session: (app, screen) => sessionPage(app.pages.session, screen),
-  downloads: downloadsPage,
-  unlock: unlockPage,
-  library: libraryPage,
+  downloads: (app, screen) => (
+    <DownloadsPage {...app.pages.saved} screen={screen} />
+  ),
+  unlock: (app, screen) => <UnlockPage {...app.pages.unlock} screen={screen} />,
+  library: (app, screen) => (
+    <LibraryPage {...app.pages.library} screen={screen} />
+  ),
 }
 
 /** The shelf screen's pages: the filters, a title, Explorar or Início. */

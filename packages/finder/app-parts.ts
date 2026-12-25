@@ -122,6 +122,30 @@ const PARTS = {
   ],
   /** The Casa's page, and its Ajustes técnicos. */
   house: ['administer', 'back', 'setScreen', 'verifiedPerson'],
+  /** Este aparelho. */
+  device: ['back', 'lastShelf', 'open', 'setPlayback', 'settings'],
+  /** Downloads: whose they are. */
+  saved: [
+    'back',
+    'lastShelf',
+    'launchPhone',
+    'library',
+    'open',
+    'setPlayback',
+    'setScreen',
+    'viewer',
+  ],
+  /** The PIN of a profile's downloads. */
+  unlock: ['downloadsFrom', 'library'],
+  /** A profile's downloads. */
+  library: [
+    'afterDownload',
+    'downloadsFrom',
+    'household',
+    'library',
+    'unfinished',
+    'viewer',
+  ],
 } as const
 
 type Parts = typeof PARTS
@@ -160,6 +184,7 @@ export const ACTIONS = [
   'profileSettings',
   'report',
   'scanQr',
+  'settings',
   'shortcut',
   'switchProfile',
 ] as const
