@@ -2728,6 +2728,55 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   })
 })
 
+test('the question about today’s Session stays when the page reads again under it (#3381)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const { person: dono, email } = await ownOwner('Dirce')
+  const casa = ownName('Casa')
+  await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: [dono, 'iara'], count: 3 }), {
+      owner: dono,
+    }),
+  )
+  await loginAs(page, email)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await callPresente(page, 'Iara')
+  const ajuste = await toStep(page, 'ajuste')
+  // Recomendar on this page closes it, a step back in the history, and the
+  // router reads the options again. That answer waits for the question.
+  const reading = Promise.withResolvers<void>()
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() === 'GET') await reading.promise
+    await route.continue()
+  })
+  await ajuste.getByRole('button', { name: 'Recomendar', exact: true }).click()
+  const another = page.getByRole('button', { name: 'Abrir outra' })
+  await expect(another).toBeVisible()
+
+  // Meanwhile her last open Session of today becomes one with nobody of
+  // these Presentes, and a Casa of hers says when the answer is in.
+  await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: [dono], count: 3 }), {
+      owner: dono,
+    }),
+  )
+  await engineRun((engine) =>
+    engine.run(createHousehold({ name: casa, members: ['iara'] }), {
+      owner: dono,
+    }),
+  )
+  reading.resolve()
+  await expect(page.locator('form').getByText(casa)).toBeVisible()
+
+  await expect(
+    page.getByText(/^Você já abriu a Sessão de hoje com Iara/),
+  ).toBeVisible()
+  await another.click()
+  await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
+})
+
 test('a new Session with nobody of today’s open one opens another with plain Recomendar (#1117)', async ({
   page,
 }, info) => {
