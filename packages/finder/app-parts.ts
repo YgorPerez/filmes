@@ -111,6 +111,17 @@ const PARTS = {
   importing: ['setScreen'],
   /** The QR of a page of the site. */
   site: ['setScreen'],
+  /** Whose profile to change. */
+  accounts: ['administer', 'back'],
+  /** The settings of the Casa or of a profile. */
+  administration: [
+    'leaveAdministration',
+    'open',
+    'setPlayback',
+    'setSavedThemes',
+  ],
+  /** The Casa's page, and its Ajustes técnicos. */
+  house: ['administer', 'back', 'setScreen', 'verifiedPerson'],
 } as const
 
 type Parts = typeof PARTS
@@ -129,6 +140,7 @@ export const pageParts = <State extends Record<Name, unknown>>(state: State) =>
 /** Her ways from one page to another. */
 export const ACTIONS = [
   'accountChanged',
+  'administer',
   'askFilm',
   'askSimilar',
   'back',
@@ -138,6 +150,7 @@ export const ACTIONS = [
   'enterSession',
   'goHome',
   'goTo',
+  'leaveAdministration',
   'library',
   'liveSearch',
   'openHousehold',

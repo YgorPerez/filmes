@@ -45,6 +45,8 @@ const KEPT = [
   'place',
   'rememberColumn',
   'requestAndReread',
+  'setPlayback',
+  'setSavedThemes',
   'setScreen',
   'setSelected',
   'setStage',
@@ -88,6 +90,9 @@ const SHOWS: Record<Page, Change[]> = {
   social: ['inShell', 'verifiedPerson'],
   importing: [],
   site: [],
+  accounts: [],
+  administration: [],
+  house: ['verifiedPerson'],
 }
 
 /** The app's drawings: its actions are made anew each time, as the hook makes

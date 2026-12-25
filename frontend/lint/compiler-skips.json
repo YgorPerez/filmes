@@ -38,9 +38,6 @@
     "packages/finder/grid-rating.tsx": {
       "useRating": "The open scale of one title, which changes on a press"
     },
-    "packages/finder/manage.tsx": {
-      "Manage": "#3478: one of the pages that ticket goes through"
-    },
     "packages/finder/phone-inbox.tsx": {
       "PhoneInbox": "The downloads sent to the phone: nothing on screen without one"
     },

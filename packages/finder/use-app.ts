@@ -1449,6 +1449,7 @@ export function useApp() {
   }
   const actions = {
     accountChanged,
+    administer,
     askFilm,
     askSimilar,
     back,
@@ -1463,6 +1464,7 @@ export function useApp() {
       navigation(shell)
         .find((item) => item.id === id)
         ?.go(),
+    leaveAdministration,
     library,
     liveSearch,
     openHousehold,
@@ -1506,6 +1508,8 @@ export function useApp() {
     rememberColumn,
     requestAndReread: notices.notices.requestAndReread,
     selected,
+    setPlayback,
+    setSavedThemes,
     setScreen,
     setSelected,
     setStage,

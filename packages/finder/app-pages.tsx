@@ -17,9 +17,9 @@ import { editsFilters, FilterPage } from './filter-route'
 import { homePage } from './home-screen'
 import { loginPage, pairPage } from './login-screen'
 import {
-  accountsPage,
-  administrationPage,
-  householdPage,
+  AccountsPage,
+  AdministrationPage,
+  HouseholdPage,
 } from './manage-screens'
 import { type PageFrame } from './page-frame'
 import { HomeOpening } from './home-opening'
@@ -89,9 +89,15 @@ const views: Views = {
   device: devicePage,
   about: aboutPage,
   reports: reportsPage,
-  accounts: accountsPage,
-  administration: administrationPage,
-  household: householdPage,
+  accounts: (app, screen) => (
+    <AccountsPage {...app.pages.accounts} screen={screen} />
+  ),
+  administration: (app, screen) => (
+    <AdministrationPage {...app.pages.administration} screen={screen} />
+  ),
+  household: (app, screen) => (
+    <HouseholdPage {...app.pages.house} screen={screen} />
+  ),
   sessions: (app, screen) => (
     <SessionsPage {...app.pages.sessions} screen={screen} />
   ),
