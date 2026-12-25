@@ -19,6 +19,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 
 /**
  * One row of the side panel: a choice that is on or off, as the web's `PanelChoice`. [note] and
@@ -40,6 +41,12 @@ internal class PanelChoice(
 
 /** A value moved in steps, such as the subtitle delay. */
 internal class PanelStepper(val value: String, val less: String, val more: String, val down: () -> Unit, val up: () -> Unit)
+
+/** A value of [range] on a slider, by [step]. [under] are the rows below it, which [move] may change. */
+internal class PanelRuler(
+    val name: String, val tag: String, val range: IntRange, val step: Int, val value: Int,
+    val said: (Int) -> String, val move: (Int) -> Unit, val under: () -> List<PanelChoice> = { emptyList() }
+)
 
 /** Where a button of the panel leads, such as Ver mais detalhes (#3466). */
 internal class PanelWay(val label: String, val go: () -> Unit)
@@ -67,7 +74,8 @@ internal class PanelSection(
     /** A button that leaves the panel for somewhere else, over the rest. */
     val way: PanelWay? = null,
     /** Under the choices: who provided them, linked on the phone, with its address on TV. */
-    val credit: PanelLink? = null
+    val credit: PanelLink? = null,
+    val ruler: PanelRuler? = null
 )
 
 /**
@@ -330,28 +338,17 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 }
             }
             group.credit?.let { body.addView(credit(it)) }
-            group.height?.let { level ->
-                val label = heading("Altura da legenda · $level%", caps = false)
-                body.addView(label)
-                val slider = android.widget.SeekBar(context).apply {
-                    tag = "subtitle-height"
-                    contentDescription = "Altura da legenda"
-                    max = 75
-                    progress = level - 5
-                    setKeyProgressIncrement(1)
-                    setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                        override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
-                        override fun onStopTrackingTouch(bar: android.widget.SeekBar) = Unit
-                        override fun onProgressChanged(bar: android.widget.SeekBar, value: Int, user: Boolean) {
-                            if (user) {
-                                label.text = "Altura da legenda · ${value + 5}%"
-                                group.move?.invoke(value + 5)
-                            }
-                        }
-                    })
+            val ruler = group.ruler ?: group.height?.let { level ->
+                PanelRuler("Altura da legenda", "subtitle-height", 5..80, 1, level, { "$it%" }, { group.move?.invoke(it) })
+            }
+            ruler?.let {
+                val slider = rulerView(it, group.key)
+                it.under().forEachIndexed { index, choice ->
+                    val view = row(choice, group.key + ":" + index)
+                    body.addView(view)
+                    if (row == view.tag) target = view
                 }
-                body.addView(slider)
-                if (row == slider.tag) target = slider
+                if (row == slider.tag || (target == null && row == null && group.key == section)) target = slider
             }
             group.stepper?.let { stepper ->
                 val line = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -390,6 +387,40 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         first.requestFocus()
         // The checked row sits in view below the head.
         post { scroll.smoothScrollTo(0, (first.top - dp(60)).coerceAtLeast(0)) }
+    }
+
+    /** [ruler]'s heading and slider. What is under it is read again as it moves; the slider stays, held or not. */
+    private fun rulerView(ruler: PanelRuler, key: String): View {
+        fun title(value: Int) = ruler.name + " · " + ruler.said(value)
+        val label = heading(title(ruler.value), caps = false)
+        body.addView(label)
+        val slider = android.widget.SeekBar(context)
+        slider.tag = ruler.tag
+        slider.contentDescription = ruler.name
+        // Without it a screen reader says how far along the slider is, half of it at 100%.
+        ViewCompat.setStateDescription(slider, ruler.said(ruler.value))
+        slider.max = (ruler.range.last - ruler.range.first) / ruler.step
+        slider.progress = (ruler.value - ruler.range.first) / ruler.step
+        slider.keyProgressIncrement = 1
+        body.addView(slider)
+        var under = ruler.under().size
+        slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar) = Unit
+            override fun onProgressChanged(bar: android.widget.SeekBar, value: Int, user: Boolean) {
+                if (!user) return
+                val now = ruler.range.first + value * ruler.step
+                ruler.move(now)
+                label.text = title(now)
+                ViewCompat.setStateDescription(bar, ruler.said(now))
+                val at = body.indexOfChild(bar) + 1
+                body.removeViews(at, under)
+                val rows = ruler.under()
+                rows.forEachIndexed { index, choice -> body.addView(row(choice, "$key:$index"), at + index) }
+                under = rows.size
+            }
+        })
+        return slider
     }
 
     private fun opened(label: String) {
