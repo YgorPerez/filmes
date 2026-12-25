@@ -113,10 +113,15 @@ export async function attach(element: HTMLVideoElement, media: MediaSource) {
   }
 }
 
-/** Whether the element holds the picture at `time`. */
-export function covers({ buffered }: HTMLVideoElement, time: number) {
+/** Whether the element holds the picture at `time`, or from `early` seconds
+ * after it: a stream may begin a little past the place it was asked for. */
+export function covers(
+  { buffered }: HTMLVideoElement,
+  time: number,
+  early = 0.5,
+) {
   for (let index = 0; index < buffered.length; index++)
-    if (buffered.start(index) <= time + 0.5 && buffered.end(index) > time)
+    if (buffered.start(index) <= time + early && buffered.end(index) > time)
       return true
   return false
 }
