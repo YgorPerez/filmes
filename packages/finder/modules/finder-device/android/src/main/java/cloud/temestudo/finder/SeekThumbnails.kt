@@ -80,11 +80,9 @@ internal class RangeSource(
         val start = index * BLOCK
         val request = Request.Builder().url(address ?: return null).header("Range", "bytes=$start-${start + BLOCK - 1}").build()
         val bytes = runCatching {
-            http.newCall(request).execute().use {
-                check(it.code == 206)
-                length = it.header("Content-Range")!!.substringAfterLast('/').toLong()
-                it.body!!.bytes()
-            }
+            val (range, read) = http.newCall(request).readRange(BLOCK.toLong())
+            length = range!!.substringAfterLast('/').toLong()
+            read
         }.getOrNull()
         if (bytes == null) failed = true else blocks[index] = bytes
         return bytes
