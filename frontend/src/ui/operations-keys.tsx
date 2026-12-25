@@ -19,12 +19,12 @@ import {
 import { shortDate } from './dates'
 import { Button } from './ds/button'
 import { FoldRow } from './ds/fold-row'
-import { SkeletonText } from './ds/skeleton'
 import { PickField, SecretField } from './household-field'
 import { Alert, Submit } from './person-parts'
 import { ValidatedForm } from './post-form'
 import { Item, Items, Section } from './section-parts'
 import { ServiceSiteLink } from './service-site-link'
+import { ServiceStatusLine, ServiceStatusWaiting } from './service-status-line'
 
 // The Chaves do Finder on Operações (#3448): one per debrid service, in the
 // order the Casas use them, each with its account and its premium. A key is
@@ -61,16 +61,12 @@ const COPY = {
 
 function KeyStatus({ status }: { status: PlatformKeyStatus | undefined }) {
   if (!status) return <p className="text-caption text-fg-2">{COPY.unread}</p>
-  const broken = status.state === 'refused' || status.state === 'unreadable'
   return (
-    <p
-      data-service-status={status.state}
-      className={`text-caption ${broken ? 'text-error' : 'text-fg-2'}`}
-    >
+    <ServiceStatusLine state={status.state} quiet>
       {status.state === 'unreadable'
         ? COPY.unreadable
         : statusLine(status, DEBRID_STATUS)}
-    </p>
+    </ServiceStatusLine>
   )
 }
 
@@ -225,7 +221,7 @@ function KeyList({
         >
           <span className="font-semibold">{SERVICES[service]}</span>
           {isPending ? (
-            <SkeletonText width="24ch" />
+            <ServiceStatusWaiting />
           ) : (
             <KeyStatus status={statuses?.[service]} />
           )}

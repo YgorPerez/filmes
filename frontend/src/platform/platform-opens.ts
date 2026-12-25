@@ -1,5 +1,5 @@
 import { countPlatformOpen, type Engine } from '@filmes/engine'
-import { logEngineError } from './engine'
+import { logEngineError } from './engine-log'
 
 // Which plays already counted as an open of the Chave do Finder (#3452). A
 // player opens several files of one play, side by side or after a failure,

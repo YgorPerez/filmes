@@ -1246,14 +1246,18 @@ async function filmsOf(
   }
 }
 
+const coversFrom =
+  (engine: Engine) =>
+  async (films: readonly string[]): Promise<Covers> =>
+    films.length === 0
+      ? {}
+      : (succeeded(await engine.run(filmCovers({ films }))) ?? {})
+
 export function householdsFromEngine(
   engine: Engine,
   clock: ServiceClock = SYSTEM_CLOCK,
 ): Households {
-  const covers = async (films: readonly string[]): Promise<Covers> =>
-    films.length === 0
-      ? {}
-      : (succeeded(await engine.run(filmCovers({ films }))) ?? {})
+  const covers = coversFrom(engine)
   return {
     people: () => engine.run(readPeople).then(shown),
     pickable: (owner) =>

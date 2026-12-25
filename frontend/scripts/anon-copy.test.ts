@@ -104,6 +104,26 @@ async function signUp(
   return { account: result.account, owner: result.login.person }
 }
 
+/** A Chave do Finder, the Casa that may use it (#3448) and what it opened
+ * (#3452). */
+async function lendPlatformKey(
+  fixture: Fixture,
+  vera: Awaited<ReturnType<typeof signUp>>,
+) {
+  makeAdmin(fixture, 'vera')
+  await fixture.ok(
+    setPlatformKey({ service: 'torbox', key: 'fake-platform-key' }),
+    { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' },
+    vera,
+  )
+  await fixture.ok(
+    setHouseholdPlatformKey({ household: 'casa-do-bruno', enabled: true }),
+    {},
+    vera,
+  )
+  await fixture.ok(countPlatformOpen('casa-do-bruno'))
+}
+
 /** The fixture with what production has besides it. */
 async function production(fixture: Fixture) {
   const vera = await signUp(fixture, 'vera', 'Vera')
@@ -160,20 +180,7 @@ async function production(fixture: Fixture) {
     vera,
   )
   await fixture.ok(createClaimLink({ person: 'teo' }), {}, vera)
-  // A Chave do Finder, a Casa that may use it (#3448) and what it opened
-  // (#3452).
-  makeAdmin(fixture, 'vera')
-  await fixture.ok(
-    setPlatformKey({ service: 'torbox', key: 'fake-platform-key' }),
-    { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' },
-    vera,
-  )
-  await fixture.ok(
-    setHouseholdPlatformKey({ household: 'casa-do-bruno', enabled: true }),
-    {},
-    vera,
-  )
-  await fixture.ok(countPlatformOpen('casa-do-bruno'))
+  await lendPlatformKey(fixture, vera)
   // What the Stremio add-on left in production before it was retired (#1818).
   fixture.docs.write('stremio/vera.json', '{"hash":"x","opened":[]}\n')
 }

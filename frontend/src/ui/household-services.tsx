@@ -245,8 +245,43 @@ const DebridNotice = () => (
 // the page only says which services, since when and how each answers. A saved
 // key plays at once.
 
-function DebridKeyItem({
+/** Moves a key one place in the Casa's order. */
+function MoveKey({
   household: { household: slug, debrid },
+  service,
+  word,
+  way,
+}: {
+  household: HouseholdPage
+  service: DebridService
+  word: string
+  way: 'up' | 'down'
+}) {
+  const label = `${word} ${page.debridServices[service]}`
+  const services = debrid.map((one) => one.service)
+  return (
+    <HouseholdForm
+      slug={slug}
+      action="debrid-ordem"
+      label={label}
+      values={{ 'servico-debrid': movedDebrid(services, service, way) }}
+    >
+      {(busy) => (
+        <Button
+          type="submit"
+          variant="quiet"
+          disabled={busy}
+          aria-label={label}
+        >
+          {word}
+        </Button>
+      )}
+    </HouseholdForm>
+  )
+}
+
+function DebridKeyItem({
+  household,
   saved,
   index,
 }: {
@@ -254,30 +289,10 @@ function DebridKeyItem({
   saved: DebridKey
   index: number
 }) {
+  const { household: slug, debrid } = household
   const { service, plays } = saved
   const name = page.debridServices[service]
-  const services = debrid.map((one) => one.service)
-  const move = (word: string, way: 'up' | 'down') => (
-    <HouseholdForm
-      slug={slug}
-      action="debrid-ordem"
-      label={`${word} ${name}`}
-      values={{
-        'servico-debrid': movedDebrid(services, service, way),
-      }}
-    >
-      {(busy) => (
-        <Button
-          type="submit"
-          variant="quiet"
-          disabled={busy}
-          aria-label={`${word} ${name}`}
-        >
-          {word}
-        </Button>
-      )}
-    </HouseholdForm>
-  )
+  const key = { household, service }
   return (
     <li
       aria-label={name}
@@ -296,8 +311,10 @@ function DebridKeyItem({
       />
       <Saved>{debridSaved(saved)}</Saved>
       <div className="flex flex-wrap gap-2">
-        {index > 0 && move(page.debridUp, 'up')}
-        {index < debrid.length - 1 && move(page.debridDown, 'down')}
+        {index > 0 && <MoveKey {...key} word={page.debridUp} way="up" />}
+        {index < debrid.length - 1 && (
+          <MoveKey {...key} word={page.debridDown} way="down" />
+        )}
         <RemoveForm
           slug={slug}
           action="debrid-remover"

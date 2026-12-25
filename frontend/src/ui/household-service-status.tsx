@@ -9,14 +9,7 @@ import {
   type ServiceStatus,
   type ServiceStatuses,
 } from '@filmes/finder/administration'
-import { cx } from './ds/cx'
-import { SkeletonText } from './ds/skeleton'
-
-const STATUS_INK = {
-  active: 'text-fg',
-  refused: 'text-error',
-  unavailable: 'text-fg-2',
-}
+import { ServiceStatusLine, ServiceStatusWaiting } from './service-status-line'
 
 /** What the Casa's services answer now: one read for the whole page. */
 export const useServiceStatus = (household: string, enabled = true) =>
@@ -37,15 +30,12 @@ export function ServiceStatusBadge<Detail>({
   copy: { active: (detail: Detail) => string; refused: string }
 }) {
   const read = useServiceStatus(household)
-  if (read.isPending) return <SkeletonText width="24ch" />
+  if (read.isPending) return <ServiceStatusWaiting />
   const status = read.data && pick(read.data)
   if (!status) return null
   return (
-    <p
-      data-service-status={status.state}
-      className={cx('text-caption', STATUS_INK[status.state])}
-    >
+    <ServiceStatusLine state={status.state}>
       {statusLine(status, copy)}
-    </p>
+    </ServiceStatusLine>
   )
 }

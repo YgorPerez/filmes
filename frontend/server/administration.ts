@@ -271,17 +271,12 @@ const label = ({ person, name, owner }: HouseholdPerson) => ({
   owner,
 })
 
-async function adminPage(
-  port: typeof householdsFromEngine,
-  serviceOptions: typeof servicesOf,
-  members: typeof householdMembers,
-  engine: Engine,
-  entry: Administration,
+/** What the page of a Casa's Ajustes shows, each read by its name. */
+async function adminReads(
+  data: ReturnType<typeof householdsFromEngine>,
+  household: string,
   owner: Owner,
-  id: string,
 ) {
-  const data = port(engine)
-  const { household } = entry
   const [
     found,
     people,
@@ -305,6 +300,60 @@ async function adminPage(
     data.films(household, owner),
     data.platformKey(household, owner),
   ])
+  return {
+    found,
+    people,
+    services,
+    tvs,
+    keys: { debrid, deepl, openSubtitles, platformKey },
+    access,
+    films,
+  }
+}
+
+type AdminReads = Awaited<ReturnType<typeof adminReads>>
+
+/** The keys and logins the Casa saved, and whether a Chave do Finder is lent
+ * to it. */
+function savedKeys({
+  debrid,
+  deepl,
+  openSubtitles,
+  platformKey,
+}: AdminReads['keys']) {
+  const debridKeys = succeeded(debrid) ?? []
+  return {
+    service: debridKeys[0]?.service,
+    debridKeys,
+    platformKey: valueOrCode('platform key', platformKey) ?? false,
+    deepl: deepl !== null,
+    openSubtitles: Boolean(succeeded(openSubtitles)?.username),
+  }
+}
+
+/** The streaming services the Casa has and the ones it may add. */
+function streamingChoices(options: ReturnType<typeof servicesOf>) {
+  const { offered, unlisted } = serviceGroups(options)
+  return {
+    chosen: options.chosen.map((s) => s.id),
+    offered: [...unlisted, ...(offered ?? [])].map(({ id, name }) => ({
+      id,
+      name: name ?? 'Serviço ' + id,
+    })),
+  }
+}
+
+async function adminPage(
+  port: typeof householdsFromEngine,
+  serviceOptions: typeof servicesOf,
+  members: typeof householdMembers,
+  engine: Engine,
+  entry: Administration,
+  owner: Owner,
+  id: string,
+) {
+  const { found, people, services, tvs, keys, access, films } =
+    await adminReads(port(engine), entry.household, owner)
   if (
     found.exitCode !== 0 ||
     people.exitCode !== 0 ||
@@ -313,10 +362,7 @@ async function adminPage(
   )
     return null
   const h = found.output
-  const options = serviceOptions(h, services)
-  const { offered, unlisted } = serviceGroups(options)
   const current = new Set(h.members)
-  const keys = succeeded(debrid) ?? []
   return {
     name: h.name,
     members: members(h, people.output).map(label),
@@ -328,16 +374,8 @@ async function adminPage(
       target,
       usedOn,
     })),
-    chosen: options.chosen.map((s) => s.id),
-    offered: [...unlisted, ...(offered ?? [])].map(({ id, name }) => ({
-      id,
-      name: name ?? 'Serviço ' + id,
-    })),
-    service: keys[0]?.service,
-    debridKeys: keys,
-    platformKey: valueOrCode('platform key', platformKey) ?? false,
-    deepl: deepl !== null,
-    openSubtitles: Boolean(succeeded(openSubtitles)?.username),
+    ...streamingChoices(serviceOptions(h, services)),
+    ...savedKeys(keys),
     ...(access.opened && { access: deviceAccess(access.status) }),
     ...films,
   } satisfies Omit<AdminPage, 'saved'>

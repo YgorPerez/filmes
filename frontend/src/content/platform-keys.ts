@@ -54,20 +54,35 @@ const isService = (value: unknown): value is DebridService =>
 
 type Fields = Record<'acao' | 'servico' | 'chave' | 'casa', string>
 
-/** The action the fields ask for: `acao` and what it needs; null for what no
- * form of the page posts. */
-function actionOf(fields: Partial<Fields> | null): PlatformKeyAction | null {
-  const { acao, servico, chave, casa } = fields ?? {}
-  if (acao === 'autorizar' || acao === 'desautorizar')
-    return typeof casa === 'string' && casa
-      ? { kind: 'authorize', household: casa, enabled: acao === 'autorizar' }
-      : null
+/** A form field's text; empty for a file or a field not sent. */
+const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
+
+function authorizeAction(
+  casa: unknown,
+  enabled: boolean,
+): PlatformKeyAction | null {
+  const household = textOf(casa)
+  return household ? { kind: 'authorize', household, enabled } : null
+}
+
+function saveAction(
+  service: DebridService,
+  chave: unknown,
+): PlatformKeyAction | null {
+  const key = textOf(chave).trim()
+  return key ? { kind: 'save', service, key } : null
+}
+
+/** What `acao` does to a service's key. */
+function keyActionOf({
+  acao,
+  servico,
+  chave,
+}: Partial<Fields>): PlatformKeyAction | null {
   if (!isService(servico)) return null
   switch (acao) {
-    case 'salvar': {
-      const key = typeof chave === 'string' ? chave.trim() : ''
-      return key ? { kind: 'save', service: servico, key } : null
-    }
+    case 'salvar':
+      return saveAction(servico, chave)
     case 'subir':
       return { kind: 'move', service: servico, by: -1 }
     case 'descer':
@@ -77,6 +92,16 @@ function actionOf(fields: Partial<Fields> | null): PlatformKeyAction | null {
     default:
       return null
   }
+}
+
+/** The action the fields ask for: `acao` and what it needs; null for what no
+ * form of the page posts. */
+function actionOf(fields: Partial<Fields> | null): PlatformKeyAction | null {
+  if (!fields) return null
+  const { acao, casa } = fields
+  if (acao === 'autorizar') return authorizeAction(casa, true)
+  if (acao === 'desautorizar') return authorizeAction(casa, false)
+  return keyActionOf(fields)
 }
 
 const platformKeyMutation = createServerFn({ method: 'POST' })
