@@ -727,6 +727,7 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
   const { requestedAudio, language, pickedQuality, cap = 2160 } = ranking
   const least = pickedQuality ? cap : Math.min(1080, cap)
   return (
+    !s.camera &&
     (s.resolution ?? 0) >= Math.min(least, limit) &&
     wanted(s, requestedAudio ?? language, ranking) &&
     (s.selfSufficient === true || playsHere(s, ranking))
@@ -748,8 +749,8 @@ type Ranked = Stream & {
 
 /** The order source choice follows (#2575): plays on this device > not one a
  * debrid that tells its cache would have to fetch first (#3454) > audio in
- * the requested language, else the profile's > known to play by itself in it,
- * on the website alone (#3315), below a quality she picked only between equal
+ * the requested language, else the profile's > no camera recording
+ * (#3598) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
  * saw > held by Real-Debrid from 1080p up (#3240); for a browser, held at any
  * quality or already received (#2638) > quality, 1080p first on a phone
@@ -779,6 +780,7 @@ export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
       last(way === undefined),
       last(mustWait(s, ranking, route)),
       last(!wanted(s, language, ranking)),
+      last(s.camera === true),
       last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
       last(
