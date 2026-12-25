@@ -2872,6 +2872,7 @@ open class ViewingActivity : Activity() {
             wanted = { !pickedQuality && language.avoided == null && speaks(it) },
             openAtOnce = if (hasLittleMemory()) SourceRace.OPEN_AT_ONCE_SMALL else SourceRace.OPEN_AT_ONCE,
             spare = { it.optBoolean(READY_DEBRID) },
+            served = { !it.has("torrent") },
         )
         race = self
         self.start()
