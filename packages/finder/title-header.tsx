@@ -1,12 +1,14 @@
 // The first screen of a title's page on the phone and the TV (#2948): the
 // still, the poster beside the title, its facts and its two notes, then the play
 // and what she does with it (title-actions.tsx).
-import type { ReactNode } from 'react'
-import { Text, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { Image } from './image'
 import { TitleCard as Poster } from './cinema'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
+import { RING } from './focus-ring'
 import { useColors } from './palette'
+import { PosterView } from './poster-view'
 import { FilmIdentity, type Film } from './screens'
 import { Stars } from './star-scale'
 import { predictedCaption } from './stars'
@@ -16,6 +18,7 @@ import { TITLE_PAGE, type TitlePage, type TitleYou } from './title-page'
 import { TRAILER_PLAY, TRAILER_SOUND } from './trailer'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
+import { useStill } from './use-still'
 
 const small = 'text-caption text-fg-2'
 
@@ -102,6 +105,45 @@ function Still({
   )
 }
 
+/** The phone's poster, which a tap shows over the whole screen (#3497), as on
+ * the site. One with no picture opens nothing. The libraries that zoom it
+ * load with the first one she opens: `PosterView` is asked for only then. */
+function OpenPoster({ film }: { film: Film }) {
+  const [open, setOpen] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const still = useStill()
+  const { title, poster } = film
+  const card = (
+    <Poster
+      film={film}
+      caption={false}
+      onNoPicture={() => setFailed(poster ?? undefined)}
+    />
+  )
+  if (!poster || failed === poster) return card
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Ampliar o pôster de ${title}`}
+        onPress={() => setOpen(true)}
+        // The ring's room is outside the poster, which keeps its size.
+        className={`m-[-3px] rounded-md active:opacity-82 ${RING}`}
+      >
+        {card}
+      </Pressable>
+      {open && (
+        <PosterView
+          title={title}
+          poster={poster}
+          still={still}
+          close={() => setOpen(false)}
+        />
+      )}
+    </>
+  )
+}
+
 /** The top of the title page: the poster beside the title, its facts and
  * its two notes, the IMDb's and, in amber, the app's for whoever chooses, as
  * the web's `FilmHeader`. `play` is the screen's main action: on the TV in
@@ -183,7 +225,11 @@ export function TitleHeader({
       {still && !television && <View className="h-24" />}
       <View className="flex-row items-start gap-4">
         <View style={{ width: posterWidth }}>
-          <Poster film={card} caption={false} />
+          {television ? (
+            <Poster film={card} caption={false} />
+          ) : (
+            <OpenPoster film={card} />
+          )}
         </View>
         <FilmIdentity
           heading="h1"

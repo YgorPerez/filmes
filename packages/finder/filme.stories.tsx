@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native'
+import { AccessibilityInfo, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
 import { EPISODE_MENU } from './episode-marks'
@@ -6,6 +6,7 @@ import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
 import { PlayRow } from './play-row'
 import { phoneDestination } from './send-to-phone'
+import { fingerOn } from './story-finger'
 import { pinnedLogo } from './story-press'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
@@ -83,9 +84,11 @@ const rareFor =
 function Filme({
   television,
   tvOpen = false,
+  film = FILM,
 }: {
   television: boolean
   tvOpen?: boolean
+  film?: typeof FILM
 }) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
@@ -130,7 +133,7 @@ function Filme({
                 </View>
               )}
               <TitleHeader
-                film={FILM}
+                film={film}
                 page={page}
                 posterWidth={posterWidth}
                 television={television}
@@ -285,12 +288,179 @@ export const PhoneTvOpen = {
   },
 }
 
+const ENLARGE = `Ampliar o pôster de ${FILM.title}`
+
+/** Waits for `holds`, a frame at a time. */
+async function until(what: string, holds: () => boolean) {
+  for (let i = 0; i < 240; i++) {
+    if (holds()) return
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('Never: ' + what)
+}
+
+/** The poster over the whole screen, which is outside the canvas. */
+const stage = () =>
+  document.querySelector<HTMLElement>(`[aria-label="Pôster de ${FILM.title}"]`)
+
+/** A tap on the page's poster, then the large one: what hears her fingers,
+ * and how wide the poster is and where its middle is, from the screen's. */
+async function enlarged({ userEvent }: Play) {
+  await userEvent.click(button(ENLARGE))
+  await until('the poster is open', () => !!stage()?.firstElementChild)
+  const screen = stage()!
+  const middle = (node: Element) => {
+    const { left, top, width, height } = node.getBoundingClientRect()
+    return { x: left + width / 2, y: top + height / 2, width }
+  }
+  return {
+    screen,
+    place: () => {
+      const at = middle(screen.firstElementChild!)
+      const of = middle(screen)
+      return { x: at.x - of.x, y: at.y - of.y, near: at.width / of.width }
+    },
+  }
+}
+
+const same = (a: number, b: number) => Math.abs(a - b) < 0.02
+
+async function twoTaps(node: HTMLElement, at?: { x: number; y: number }) {
+  for (let i = 0; i < 2; i++) {
+    const finger = fingerOn(node, at)
+    finger.down()
+    finger.up()
+    await new Promise(requestAnimationFrame)
+  }
+}
+
+/** The poster over the whole screen (#3497): two taps bring it twice as
+ * close, a drag moves it, two more bring the whole of it back, and Fechar
+ * leaves the page where it was. */
+export const PhonePoster = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    const page = scrollerOf(play.canvas.getByRole('tablist'))
+    page.scrollTop = 60
+    const { screen, place } = await enlarged(play)
+    if (!same(place().near, 1)) throw new Error('Not from edge to edge')
+    await twoTaps(screen, { x: 50, y: 0 })
+    await until('twice as close', () => same(place().near, 2))
+    // What she tapped is still under her finger.
+    if (Math.abs(place().x + 50) > 1) throw new Error('It went elsewhere')
+    const finger = fingerOn(screen)
+    finger.down()
+    finger.move(20, 0)
+    await new Promise(requestAnimationFrame)
+    const before = place().x
+    finger.move(60, 0)
+    await until('it follows the finger', () => place().x - before > 35)
+    // Its left edge stops at the screen's.
+    finger.move(2000, 0)
+    await until('it stops at its edge', () => {
+      const { left } = screen.getBoundingClientRect()
+      const poster = screen.firstElementChild!.getBoundingClientRect()
+      return Math.abs(poster.left - left) < 1
+    })
+    finger.up()
+    await twoTaps(screen)
+    await until('whole again', () => same(place().near, 1))
+    await play.userEvent.click(button('Fechar'))
+    await until('the poster is closed', () => !stage())
+    if (page.scrollTop !== 60) throw new Error('The page moved')
+  },
+}
+
+/** Two fingers that open, up to four times as close, and Back, which is Esc
+ * in a browser. */
+export const PhonePosterPinched = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    const { screen, place } = await enlarged(play)
+    const one = fingerOn(screen, { x: -20, y: 0 })
+    const other = fingerOn(screen, { x: 20, y: 0 }, 8)
+    const open = async (by: number) => {
+      one.move(-by, 0)
+      other.move(by, 0)
+      await new Promise(requestAnimationFrame)
+    }
+    one.down()
+    other.down()
+    await open(20)
+    await open(40)
+    await until('closer', () => place().near > 1.1)
+    const { near, x } = place()
+    if (near >= 4) throw new Error('At its closest too soon')
+    if (Math.abs(x) > 5) throw new Error('It left the fingers')
+    for (const by of [80, 120, 180]) await open(by)
+    await until('at its closest', () => same(place().near, 4))
+    one.up()
+    other.up()
+    // A Modal hears it once it has come in.
+    await until('the poster is closed', () => {
+      document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }))
+      return !stage()
+    })
+    button(ENLARGE)
+  },
+}
+
+/** She asked the phone for less motion: two taps bring it at once. */
+export const PhonePosterLessMotion = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  beforeEach: () => {
+    const asked = { ...AccessibilityInfo }
+    AccessibilityInfo.isReduceMotionEnabled = async () => true
+    return () => {
+      Object.assign(AccessibilityInfo, asked)
+    }
+  },
+  play: async (play: Play) => {
+    await sections(play)
+    const { screen, place } = await enlarged(play)
+    await twoTaps(screen)
+    const seen: number[] = []
+    await until('twice as close', () => {
+      seen.push(place().near)
+      return same(place().near, 2)
+    })
+    if (seen.some((near) => !same(near, 1) && !same(near, 2)))
+      throw new Error('It came slowly: ' + seen.join())
+  },
+}
+
+/** Nothing to enlarge in a picture that did not come. */
+export const PhonePosterBroken = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      film={{ ...FILM, poster: 'data:image/png;base64,AAAA' }}
+    />
+  ),
+  play: async (play: Play) => {
+    await sections(play)
+    await until(
+      'the poster is only a cover',
+      () => !document.querySelector(`[aria-label="${ENLARGE}"]`),
+    )
+  },
+}
+
 export const TV = {
   ...tv,
   render: () => <Filme television />,
   play: async (play: Play) => {
     await sections(play)
     pinnedLogo()
+    // There is no pinch: the poster is only a picture (#3497).
+    if (document.querySelector(`[aria-label="${ENLARGE}"]`))
+      throw new Error('The remote stops on the poster')
   },
 }
 

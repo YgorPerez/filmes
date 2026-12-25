@@ -15,20 +15,25 @@ const capture = {
   hasPointerCapture: () => true,
 }
 
-/** A finger on the middle of `node`. */
-export function fingerOn(node: HTMLElement): Finger {
+/** A finger on `node`, `from.x` and `from.y` away from its middle. A second
+ * one is another `pointerId`. */
+export function fingerOn(
+  node: HTMLElement,
+  from = { x: 0, y: 0 },
+  pointerId = 7,
+): Finger {
   Object.assign(node, capture)
   const { left, top, width, height } = node.getBoundingClientRect()
-  let x = left + width / 2
-  let y = top + height / 2
+  let x = left + width / 2 + from.x
+  let y = top + height / 2 + from.y
   const start = { x, y }
   const tell = (type: string, buttons: number) =>
     node.dispatchEvent(
       new PointerEvent(type, {
         bubbles: true,
-        pointerId: 7,
+        pointerId,
         pointerType: 'touch',
-        isPrimary: true,
+        isPrimary: pointerId === 7,
         buttons,
         clientX: x,
         clientY: y,
