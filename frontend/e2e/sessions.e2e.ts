@@ -2031,6 +2031,40 @@ test(
   },
 )
 
+// Back on the list, Quem já viu? is read again and comes above Votar: on a
+// phone it pushed the button down between her press and her lift, and the tap
+// did nothing (#3374).
+test(
+  'Votar stays under her finger while Quem já viu? arrives (#3374)',
+  { tag: '@layout' },
+  async ({ page, browser }, info) => {
+    await asSharedGuest({ page, browser }, info, async (participant) => {
+      const vote = participant.getByRole('link', { name: 'Votar nos títulos' })
+      await vote.click()
+      await pastTutorial(participant)
+      const asked = Promise.withResolvers<void>()
+      const pressed = Promise.withResolvers<void>()
+      await participant.route('**/_serverFn/**', async (route) => {
+        if (route.request().method() === 'GET') {
+          asked.resolve()
+          await pressed.promise
+        }
+        await route.continue()
+      })
+      await participant
+        .getByRole('link', { name: 'Sair e ver a lista' })
+        .click()
+      await asked.promise
+      await vote.hover()
+      await participant.mouse.down()
+      pressed.resolve()
+      await expect(participant.getByText(/^Mostrar os \d+/u)).toBeVisible()
+      await participant.mouse.up()
+      await expect(participant).toHaveURL(/\/participar\/votar\?/u)
+    })
+  },
+)
+
 /** `who` says yes to `films` on the first version. */
 async function castYes(session: string, who: string, films: readonly string[]) {
   await engineRun((engine) =>
