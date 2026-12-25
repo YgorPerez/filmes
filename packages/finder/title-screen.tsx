@@ -206,12 +206,7 @@ export function titlePage(
         client={client}
         television={device.television}
         show={film.kind === 'show'}
-        // The TV's header has a film's, beside its poster.
-        synopsis={
-          device.television && film.kind !== 'show'
-            ? null
-            : (film.synopsis ?? undefined)
-        }
+        synopsis={film.synopsis}
         room={pageRoom('film')}
         // Back from it brings her here again.
         open={(card) =>
@@ -224,7 +219,7 @@ export function titlePage(
         }
         askSimilar={() => app.askSimilar(screen, film)}
       >
-        {({ page, actions, more, draw, openTab }) => {
+        {({ page, actions, more, draw, openTab, cutSynopsis }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.
           const wide = {
             ...filledFilm(film, page),
@@ -248,6 +243,7 @@ export function titlePage(
                 play={play}
                 more={more}
                 actions={actions}
+                cutSynopsis={cutSynopsis}
               />
               {!plays && <Text className={label}>{PLAYBACK_OFF}</Text>}
               {afterFilm(playback, chooser.person, film.id) && (
