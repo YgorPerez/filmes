@@ -7,7 +7,7 @@ import {
   type Run,
 } from '../src/index.ts'
 import type { Effect } from 'effect'
-import { useFixture } from './fixture.ts'
+import { type Fixture, useFixture } from './fixture.ts'
 import { RECORDINGS } from './sources/support.ts'
 import { VILA } from './households/support.ts'
 import { watch } from './social/watch.ts'
@@ -21,8 +21,8 @@ const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
 /** One engine for the whole test, as in the app: what it keeps is what is
  * under test. */
-const viewing = () => {
-  const engine = makeEngine({ ...useFixture().vars, ...TMDB })
+const viewing = ({ vars }: Fixture) => {
+  const engine = makeEngine({ ...vars, ...TMDB })
   onTestFinished(() => engine.dispose())
   const run = async <A, E>(
     action: Effect.Effect<A, E, EngineServices | Run>,
@@ -39,7 +39,7 @@ const viewing = () => {
 }
 
 test('an episode she marks shows the series as seen on the page of a name of it', async () => {
-  const { run, marksOf } = viewing()
+  const { run, marksOf } = viewing(useFixture())
   expect(await marksOf('Q9050902', VILA)).toMatchObject({ seen: false })
   await run(
     markEpisodes({ person: 'bruno', show: VILA, episodes: ['tt9050711'] }),
@@ -48,7 +48,7 @@ test('an episode she marks shows the series as seen on the page of a name of it'
 })
 
 test('a Nota she gives shows on the page of a name of the film', async () => {
-  const { run, marksOf } = viewing()
+  const { run, marksOf } = viewing(useFixture())
   expect(await marksOf(NAME, FILM)).toMatchObject({ rating: 7 })
   await run(watch('bruno', { film: FILM, rating: 9 }))
   expect(await marksOf(NAME, FILM)).toMatchObject({ rating: 9, seen: true })
