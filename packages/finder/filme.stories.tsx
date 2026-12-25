@@ -6,7 +6,7 @@ import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
 import { PlayRow } from './play-row'
 import { phoneDestination } from './send-to-phone'
-import { pinnedLogo } from './story-press'
+import { pinnedLogo, settles } from './story-press'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import {
@@ -162,7 +162,7 @@ type Play = {
   canvas: {
     findByText: (text: string) => Promise<HTMLElement>
     getByLabelText: (text: string) => HTMLElement
-    getByText: (text: string) => HTMLElement
+    queryByText: (text: string) => HTMLElement | null
     getByRole: (role: string, options?: { name: string }) => HTMLElement
   }
   userEvent: {
@@ -226,20 +226,22 @@ export const PhoneElenco = {
   render: () => <Filme television={false} />,
   play: async (play: Play) => {
     await sections(play)
-    const row = play.canvas.getByRole('tablist')
-    const scroller = scrollerOf(row)
+    // A screen reader finds one row of tabs, wherever the page is.
+    const row = () => play.canvas.getByRole('tablist')
+    const scroller = scrollerOf(row())
     scroller.scrollTop = 700
-    await new Promise(requestAnimationFrame)
-    const top = () =>
-      Math.round(
-        row.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+    const atTop = () => {
+      const top = Math.round(
+        row().getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top,
       )
-    if (top() !== 0) throw new Error(`The tabs are ${top()} from the top`)
+      if (top !== 0) throw new Error(`The tabs are ${top} from the top`)
+    }
+    await settles(atTop)
     await play.userEvent.click(play.canvas.getByRole('tab', { name: 'Elenco' }))
     await play.canvas.findByText('Marina Duarte')
-    await new Promise(requestAnimationFrame)
-    if (top() !== 0) throw new Error(`Elenco moved the tabs to ${top()}`)
-    if (play.canvas.getByText('Onde assistir').offsetParent)
+    await settles(atTop)
+    if (play.canvas.queryByText('Onde assistir')?.offsetParent)
       throw new Error('Sobre still shows under Elenco')
   },
 }

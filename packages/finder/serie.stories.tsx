@@ -67,6 +67,8 @@ import { ViewingChoices } from './viewing-choices'
 
 export default {
   title: 'Screens/Serie',
+  // The phone's long Temporada has a file of its own.
+  excludeStories: ['Serie', 'LONG', 'LOOKED_FOR'],
   decorators: [framed],
   parameters: { layout: 'fullscreen' },
 }
@@ -100,6 +102,8 @@ type Series = {
   reads: typeof client
   /** Where she stopped, from Continuar assistindo. */
   resume?: NonNullable<ShelfData['unfinished']>[number]
+  /** The code she looked for (T1E250). */
+  lookupCode?: string
 }
 
 const VILA: Series = {
@@ -113,11 +117,22 @@ const VILA: Series = {
 const TWICE: Series = { ...VILA, reads: twice }
 
 /** One Temporada of 291 Episódios (#3471), and she is on the 250th. */
-const LONG: Series = {
+export const LONG: Series = {
   show: LONG_SHOW,
   seasons: LONG_SEASONS,
   progress: LONG_PROGRESS,
   reads: titleClient(LONG_PAGE),
+}
+
+/** She never saw it, and looked for its 250th Episódio. */
+export const LOOKED_FOR: Series = {
+  ...LONG,
+  progress: { ...LONG_PROGRESS, watched: [], next: 'T1:E1' },
+  reads: titleClient({
+    ...LONG_PAGE,
+    viewerProgress: { watched: [], next: 'T1:E1' },
+  }),
+  lookupCode: 'T1:E250',
 }
 
 const sendToPhone = phoneDestination(
@@ -153,12 +168,15 @@ function Episodes({
   plays,
   series,
   viewer,
+  open,
   layout,
 }: {
   television: boolean
   tvOpen: boolean
   plays: boolean
   series: Series
+  /** Opens Episódios. */
+  open: () => void
   layout: (parts: {
     play: ReactNode
     under: ReactNode
@@ -166,10 +184,11 @@ function Episodes({
   }) => ReactNode
   viewer?: ShowProgressView
 }) {
-  const { show, seasons, resume } = series
+  const { show, seasons, resume, lookupCode } = series
   const interrupted = resume?.episode?.episode
   const [current, setCurrent] = useState<number>()
   const [undo, setUndo] = useState<string>()
+  const [turn, setTurn] = useState(lookupCode ? 1 : 0)
   const progress = marked(series, undo)
   const now = viewer && progress
   const { play: primary } = showAction(
@@ -183,6 +202,7 @@ function Episodes({
   })!
   const total = seasons.reduce((sum, row) => sum + row.episodes.length, 0)
   const { start, target } = seasonPlace(chosen.episodes, {
+    lookupCode,
     interrupted,
     viewer: now,
   })
@@ -190,11 +210,14 @@ function Episodes({
   const rows = seasonRows(chosen, {
     progress: true,
     earlier: kept.earlier,
-    // Every other one has a still.
+    // Every other one has a still, at an address of its own.
     details: new Map(
       chosen.episodes
         .filter((item) => item.number % 2 === 0)
-        .map((item) => [item.episode, { ...item, still: FILM.backdrop! }]),
+        .map((item) => [
+          item.episode,
+          { ...item, still: FILM.backdrop! + '#' + item.number },
+        ]),
     ),
     viewer: now,
     watched: new Set(progress.watched),
@@ -243,7 +266,12 @@ function Episodes({
           </Choice>
         )}
         {tvOpen && <TvAction play={press} />}
-        <Choice onPress={press}>
+        <Choice
+          onPress={() => {
+            open()
+            setTurn((now) => now + 1)
+          }}
+        >
           <Text className={label}>{chooseEpisode}</Text>
         </Choice>
       </View>
@@ -251,6 +279,10 @@ function Episodes({
     under: null,
     episodes: {
       rows,
+      going:
+        target && turn > 0
+          ? { row: target.episode, turn, opening: turn === 1 && !!lookupCode }
+          : undefined,
       draw: (row) => (
         <SeasonRowView
           {...shared}
@@ -290,7 +322,7 @@ function Episodes({
 
 /** `tvOpen`: Finder is open on a TV that remembers this phone (#3037).
  * `plays`: false in a Casa that does not play (#2610). */
-function Serie({
+export function Serie({
   television,
   tvOpen = false,
   plays = true,
@@ -326,8 +358,9 @@ function Serie({
         synopsis={show.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}
       >
-        {({ page, actions, more, draw }) => (
+        {({ page, actions, more, draw, openTab }) => (
           <Episodes
+            open={() => openTab('episodes')}
             television={television}
             tvOpen={tvOpen}
             plays={plays}
@@ -416,7 +449,7 @@ function opensOn(first: string, count: number) {
 }
 
 /** 291 Episódios (#3471): her next one first, and the 249 before it one press
- * away, there and back. */
+ * away, there and back. The TV draws them all until its own ticket (#3473). */
 async function long(page: Page) {
   await page.canvas.findByText('Assistir T1:E250')
   const click = pressing(page.userEvent)
@@ -424,23 +457,6 @@ async function long(page: Page) {
   await click('Ver os 249 episódios anteriores')
   opensOn('T1:E1', 291)
   await click('Recolher os anteriores')
-  opensOn('T1:E250', 42)
-}
-
-/** Vi até aqui far down leaves the first card where it was, and so does its
- * Desfazer. */
-async function markLong(page: Page) {
-  await page.canvas.findByText('Assistir T1:E250')
-  const click = pressing(page.userEvent)
-  await click('Mais sobre T1:E255')
-  await click(`Vi até aqui, T1:E255, ${ANA.name}`)
-  await click('Fechar')
-  await page.canvas.findByText('Assistir T1:E256')
-  opensOn('T1:E250', 42)
-  await click('Mais sobre T1:E255')
-  await click(`Desfazer Vi até aqui, T1:E255, ${ANA.name}`)
-  await click('Fechar')
-  await page.canvas.findByText('Assistir T1:E250')
   opensOn('T1:E250', 42)
 }
 
@@ -524,22 +540,10 @@ export const TVOtherRelease = {
   play: other,
 }
 /** One Temporada of 291 Episódios. */
-const phoneLong = {
-  ...phone,
-  render: () => <Serie television={false} series={LONG} />,
-}
 const tvLong = { ...tv, render: () => <Serie television series={LONG} /> }
-export const PhoneLong = { ...phoneLong, play: long }
-export const PhoneLongMarked = { ...phoneLong, play: markLong }
-export const PhoneLongTabs = { ...phoneLong, play: tabs }
 export const TVLong = { ...tvLong, play: long }
 export const TVLongTabs = { ...tvLong, play: tabs }
 /** A Casa that does not play: no episode has downloads. */
-export const PhoneSynopsis = {
-  ...phone,
-  render: () => <Serie television={false} series={LONG} plays={false} />,
-  play: synopsis,
-}
 export const TVSynopsis = {
   ...tv,
   render: () => <Serie television series={LONG} plays={false} />,

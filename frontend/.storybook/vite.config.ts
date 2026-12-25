@@ -123,9 +123,19 @@ function finderTheme(): Plugin {
       // React Native's flag, which uniwind reads for its warnings.
       define: { __DEV__: JSON.stringify(mode !== 'production') },
       optimizeDeps: {
-        // The app reaches react-native-web through the finder.
-        include: ['@filmes/finder > react-native-web'],
-        exclude: ['uniwind', 'react-native', ...RN_PRIMITIVES],
+        // The app reaches both through the finder. LegendList has a web
+        // build of its own, without `react-native` (#3472).
+        include: [
+          '@filmes/finder > react-native-web',
+          '@filmes/finder > @legendapp/list/react-native',
+        ],
+        // FlashList asks for `react-native`, which `reactNative` routes.
+        exclude: [
+          'uniwind',
+          'react-native',
+          '@shopify/flash-list',
+          ...RN_PRIMITIVES,
+        ],
         rolldownOptions: {
           plugins: [{ name: 'uniwind-rolldown-plugin', resolveId: styleSheet }],
         },
@@ -151,11 +161,14 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
     // react-native-web's order: a `.web` file before the shared one, as
-    // `platform.tsx` stands before `platform.native.tsx`.
+    // `platform.tsx` stands before `platform.native.tsx`, and FlashList's
+    // `measureLayout.web.js` before the one that asks Android. After `.mjs`,
+    // which rn-primitives' own web files have too.
     extensions: [
       '.web.tsx',
       '.web.ts',
       '.mjs',
+      '.web.js',
       '.js',
       '.mts',
       '.ts',

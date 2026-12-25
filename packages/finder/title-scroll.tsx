@@ -1,16 +1,27 @@
 // How a title's page scrolls (#2975, map #2937 D25): what is over the tabs, the
 // tabs, and the part one of them opens, all of them rows of data
-// (`title-rows.ts`, #3471). On the phone the tabs stay at the top.
-// On the TV they scroll with the page: the remote gets back to them row by
-// row, and Android brings the row it reaches to the page's own top, which a
-// bar would cover.
-import { use, useRef, useState, type ReactNode } from 'react'
+// (`title-rows.ts`, #3471). On the phone a list draws the rows near what she
+// sees (#3472), and the tabs stay at the top. On the TV every row is drawn and
+// the tabs scroll with the page: the remote gets back to them row by row, and
+// Android brings the row it reaches to the page's own top, which a bar would
+// cover.
+import {
+  use,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react'
 import { ScrollView, View, type ViewStyle } from 'react-native'
+import type { EpisodesPart } from './season-part'
+import type { TitleListProps } from './title-list'
 import { TITLE_TABS, type TitleTab } from './title-page'
-import { tabOf, titleRows, type SeasonRow, type TitleRow } from './title-rows'
+import { listParts, tabOf, titleRows, type TitleRow } from './title-rows'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { Text } from './ui/text'
 import { focusRoom, PageFrameContext } from './use-landing'
+import { leastHeight, useListPlace } from './use-list-place'
+import { useTitleList } from './use-title-list'
 
 /** The room under the stuck tabs, for what the page scrolls to. */
 export const TABS_ROOM = 56
@@ -27,6 +38,159 @@ function roomOver(row: TitleRow, first: boolean) {
     default:
       return 'pt-4'
   }
+}
+
+type PageProps = {
+  /** What the page keeps around it (`pageRoom`). */
+  room: ViewStyle & {
+    paddingHorizontal: number
+    paddingTop: number
+    paddingBottom: number
+  }
+  television: boolean
+  head: ReactNode
+  /** The parts the title has; one alone needs no tab. */
+  tabs: readonly TitleTab[]
+  tab: TitleTab
+  choose: (tab: TitleTab) => void
+  /** The rows of Episódios. */
+  episodes: EpisodesPart['rows']
+  /** The Episódio the page goes to. */
+  going?: EpisodesPart['going']
+  /** A row under the tabs. */
+  draw: (row: TitleRow) => ReactNode
+  /** What opens over the page, whichever rows are drawn. */
+  over?: ReactNode
+}
+
+export function TitleScroll(props: PageProps) {
+  const List = useTitleList(props.television)
+  return List ? <ListPage {...props} List={List} /> : <WholePage {...props} />
+}
+
+function TabsRow({
+  tabs,
+  tab,
+  choose,
+}: Pick<PageProps, 'tabs' | 'tab' | 'choose'>) {
+  return (
+    <Tabs value={tab} onValueChange={(next) => choose(next as TitleTab)}>
+      <TabsList className="flex-nowrap gap-2">
+        {tabs.map((name) => (
+          <TabsTrigger key={name} value={name} line>
+            <Text>{TITLE_TABS[name]}</Text>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  )
+}
+
+/** The page on a list, which owns the scroll and draws only the rows near what
+ * she sees. The library's own stuck header has open bugs on Android in both, so
+ * a second bar of tabs stands over the page once the first is past its top
+ * (D3). */
+function ListPage({
+  List,
+  room: { paddingHorizontal, paddingTop, paddingBottom },
+  head,
+  tabs,
+  tab,
+  choose,
+  episodes,
+  going,
+  draw,
+  over,
+}: PageProps & { List: ComponentType<TitleListProps> }) {
+  const frame = use(PageFrameContext)
+  const many = tabs.length > 1
+  const { held, listed } = listParts(titleRows(tabs, episodes), tab)
+  const { list, stuck, least, onTabs, onView, change } = useListPlace({
+    frame,
+    many,
+    tab,
+    choose,
+    listed,
+    going,
+  })
+  const row = <TabsRow tabs={tabs} tab={tab} choose={change} />
+  return (
+    <>
+      <View className="flex-1 bg-canvas">
+        <List
+          ref={list}
+          header={
+            <>
+              <View className="gap-4 pb-4">{head}</View>
+              {many && (
+                <View
+                  // The bar over the page says them then.
+                  aria-hidden={stuck || undefined}
+                  className="border-b border-line"
+                  style={{
+                    marginHorizontal: -paddingHorizontal,
+                    paddingHorizontal,
+                  }}
+                  onLayout={({ nativeEvent: { layout } }) =>
+                    onTabs(paddingTop + layout.y, layout.height)
+                  }
+                >
+                  {row}
+                </View>
+              )}
+              {held.map((row, index) => (
+                <View
+                  key={row.key}
+                  className={
+                    tabOf(row) !== tab
+                      ? 'hidden'
+                      : many
+                        ? roomOver(row, index === 0)
+                        : undefined
+                  }
+                >
+                  {draw(row)}
+                </View>
+              ))}
+            </>
+          }
+          rows={listed}
+          draw={(row) => (
+            <View
+              className={
+                many
+                  ? roomOver(
+                      row,
+                      row === listed[0] && !held.some((h) => tabOf(h) === tab),
+                    )
+                  : undefined
+              }
+            >
+              {draw(row)}
+            </View>
+          )}
+          content={{
+            paddingTop,
+            paddingBottom,
+            paddingLeft: paddingHorizontal,
+            paddingRight: paddingHorizontal,
+            minHeight: least,
+          }}
+          onScroll={frame?.scrolled}
+          onView={onView}
+        />
+        {many && stuck && (
+          <View
+            className="absolute inset-x-0 top-0 border-b border-line bg-canvas"
+            style={{ paddingHorizontal }}
+          >
+            {row}
+          </View>
+        )}
+      </View>
+      {over}
+    </>
+  )
 }
 
 /** How the tabs, once stuck, open a part right under them: the page goes back
@@ -48,13 +212,13 @@ function useStuckTabs() {
     },
     opened: () => {
       const stuck = !!frame?.upTo(start.current)
-      // The pixel is what a layout rounds.
-      hold(stuck ? Math.ceil(start.current + height.current) + 1 : 0)
+      hold(stuck ? leastHeight(start.current, height.current) : 0)
     },
   }
 }
 
-export function TitleScroll({
+/** The page with every row drawn. */
+function WholePage({
   room,
   television,
   head,
@@ -64,22 +228,7 @@ export function TitleScroll({
   episodes,
   draw,
   over,
-}: {
-  /** What the page keeps around it (`pageRoom`). */
-  room: ViewStyle & { paddingHorizontal: number; paddingBottom: number }
-  television: boolean
-  head: ReactNode
-  /** The parts the title has; one alone needs no tab. */
-  tabs: readonly TitleTab[]
-  tab: TitleTab
-  choose: (tab: TitleTab) => void
-  /** The rows of Episódios. */
-  episodes: readonly SeasonRow[]
-  /** A row under the tabs. */
-  draw: (row: TitleRow) => ReactNode
-  /** What opens over the page, whichever rows are drawn. */
-  over?: ReactNode
-}) {
+}: PageProps) {
   const frame = use(PageFrameContext)
   const stuck = useStuckTabs()
   const rows = titleRows(tabs, episodes)
@@ -120,21 +269,14 @@ export function TitleScroll({
                   paddingHorizontal: room.paddingHorizontal,
                 }}
               >
-                <Tabs
-                  value={tab}
-                  onValueChange={(next) => {
-                    choose(next as TitleTab)
+                <TabsRow
+                  tabs={tabs}
+                  tab={tab}
+                  choose={(next) => {
+                    choose(next)
                     if (!television) stuck.opened()
                   }}
-                >
-                  <TabsList className="flex-nowrap gap-2">
-                    {tabs.map((name) => (
-                      <TabsTrigger key={name} value={name} line>
-                        <Text>{TITLE_TABS[name]}</Text>
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
+                />
               </View>
             )
           // The rows of a tab stay while another is open, as she left them,

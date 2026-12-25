@@ -481,6 +481,9 @@ importers:
       '@filmes/engine':
         specifier: workspace:*
         version: link:../engine
+      '@legendapp/list':
+        specifier: 3.10.0
+        version: 3.10.0(react-dom@19.3.1(react@19.3.1))(react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0))(react@19.3.1)
       '@react-native-tvos/config-tv':
         specifier: ^0.1.7
         version: 0.1.7(expo@58.1.4)
@@ -517,6 +520,9 @@ importers:
       '@rn-primitives/toggle-group':
         specifier: ^1.5.2
         version: 1.5.2(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0))(react-native-web@0.21.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+      '@shopify/flash-list':
+        specifier: 2.3.3
+        version: 2.3.3(@babel/runtime@7.29.15)(react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0))(react@19.3.1)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -1831,6 +1837,18 @@ packages:
 
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
+
+  '@legendapp/list@3.10.0':
+    resolution: {integrity: sha512-bGeLzFu1JCxnTcn0JoqWxXL5E1KCzJJaP5RRO+p7iRaS3N7e/eW1HL+J/Nelj5LeQn8T7u9LQqFesEJJpbKdXw==}
+    peerDependencies:
+      react: '*'
+      react-dom: '*'
+      react-native: '*'
+    peerDependenciesMeta:
+      react-dom:
+        optional: true
+      react-native:
+        optional: true
 
   '@mediabunny/ac3@1.66.8':
     resolution: {integrity: sha512-CCQPIRmLTiWP0/uNpc4N69o65bsYPm6XKDSZD7gh9sUBCEg6QyEBPWQQatv8QELILvYujeV1uM8xawqSnc6CDQ==}
@@ -3673,6 +3691,13 @@ packages:
   '@shaderfrog/glsl-parser@7.0.1':
     resolution: {integrity: sha512-8mpfsoPeRhesY3pOrzNZBL8uG6N5GVX1EHLBYbd4gzKs+c7vaEIqpTNK5VrffU33qQN4cwpP2v3u4aPPBU32sw==}
     engines: {node: '>=16'}
+
+  '@shopify/flash-list@2.3.3':
+    resolution: {integrity: sha512-77MXV5YKMo3B3XZtgNXBaELZVQOE0bDcQxH4D/qf0i3o6YkZWBoHeR0CkFXZBdyoZqgvsUe3kkr0qhQE9lVqtg==}
+    peerDependencies:
+      '@babel/runtime': '*'
+      react: '*'
+      react-native: '*'
 
   '@silentbot1/nat-api@0.4.10':
     resolution: {integrity: sha512-NwvmaP9/8H4h7rdqyA6jYVWinQ3h3Pr/OEg5SsUTClIDxXOFJNVv6vZBN3+wbn/YNbW9yuYGUf9MobaukyZyVg==}
@@ -10211,6 +10236,14 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
+  '@legendapp/list@3.10.0(react-dom@19.3.1(react@19.3.1))(react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      use-sync-external-store: 1.7.0(react@19.3.1)
+    optionalDependencies:
+      react-dom: 19.3.1(react@19.3.1)
+      react-native: react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0)
+
   '@mediabunny/ac3@1.66.8(mediabunny@1.66.8)':
     dependencies:
       mediabunny: 1.66.8
@@ -11623,6 +11656,12 @@ snapshots:
       - supports-color
 
   '@shaderfrog/glsl-parser@7.0.1': {}
+
+  '@shopify/flash-list@2.3.3(@babel/runtime@7.29.15)(react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0))(react@19.3.1)':
+    dependencies:
+      '@babel/runtime': 7.29.15
+      react: 19.3.1
+      react-native: react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0)
 
   '@silentbot1/nat-api@0.4.10(supports-color@8.1.1)':
     dependencies:
