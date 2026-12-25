@@ -501,6 +501,18 @@ it.each([
   expect(codes()).toEqual(expected)
 })
 
+it('a track that states no language is not another language (Falha 2)', async () => {
+  using _ = reporting()
+  const { player } = open()
+  await act(() => player().play(0))
+  const { playTo } = await screen(player)
+  player().fileStart().plays('und')
+  await playTo(1)
+  await playTo(4)
+  await settled()
+  expect(codes()).toEqual([])
+})
+
 it('a track she turned to by hand is right; one that did not play is reported', async () => {
   using _ = reporting()
   const { player } = open()

@@ -5120,6 +5120,8 @@ export function usePlayer(
       controls.selectedLanguage ?? selection.current.audio ?? wantedAudio()
     if (
       spoken &&
+      // The track states no language, so nothing says it is the wrong one.
+      spoken !== 'und' &&
       audio &&
       !known?.hers &&
       speaks(playing.audio, audio) &&
