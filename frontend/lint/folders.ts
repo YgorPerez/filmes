@@ -27,6 +27,7 @@ const APP_LOOSE_FILES = [
   'router.tsx',
   'start.ts',
   'server.ts',
+  'client.tsx',
   'styles.css',
   'reset.d.ts',
   'routeTree.gen.ts',
