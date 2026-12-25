@@ -15,6 +15,7 @@ import {
   notice,
   reactHydrated,
   snap,
+  tab,
   test,
 } from './support'
 
@@ -365,4 +366,61 @@ test('a link to a far Episódio opens at it, in its range', async ({
     }),
   ).toBeVisible()
   await snap(page, info, 'serie-episodio-distante')
+})
+
+/** The Temporadas `page` asks the server for (#3486), by the names of what a
+ * read sends. */
+function seasonReads(page: Page) {
+  const reads: string[] = []
+  page.on('request', (request) => {
+    const url = decodeURIComponent(request.url())
+    if (url.includes('/_serverFn/') && url.includes('"season"')) reads.push(url)
+  })
+  return reads
+}
+
+test('the next Temporada is read as she reaches for the selector, and none twice', async ({
+  page,
+}, info) => {
+  const email = `temporada-lida-${info.project.name}@example.org`
+  await addOwner(`Temporada Lida ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.route('**/winter.jpg', (route) => route.abort())
+  const reads = seasonReads(page)
+  await page.goto('/serie/tt9050701')
+  const choose = page.getByRole('button', { name: /^Escolher temporada/ })
+  await reactHydrated(choose)
+  await expect.poll(() => reads.length).toBe(1)
+
+  // The keyboard is an intent as good as the mouse.
+  await choose.focus()
+  await expect.poll(() => reads.length).toBe(2)
+  await choose.click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  await expect(page.getByText('A vila enfrenta uma tempestade.')).toBeVisible()
+  expect(reads).toHaveLength(2)
+
+  // Another page of the site, and back.
+  await tab(page, 'Amigos').click()
+  await expect(page).toHaveURL(/\/amigos$/u)
+  await page.goBack()
+  await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
+  expect(reads).toHaveLength(2)
+})
+
+test('a visitor browses the Temporadas and no read of one leaves the page', async ({
+  page,
+}) => {
+  const reads = seasonReads(page)
+  await page.goto('/serie/tt9050701')
+  const choose = page.getByRole('button', { name: /^Escolher temporada/ })
+  await reactHydrated(choose)
+  await choose.hover()
+  await choose.click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  // The Catálogo's title, which TMDB has another for.
+  await expect(page.getByRole('heading', { name: /^T2E1 · / })).toContainText(
+    'Inverno',
+  )
+  expect(reads).toHaveLength(0)
 })

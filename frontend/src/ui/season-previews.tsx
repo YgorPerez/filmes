@@ -1,4 +1,9 @@
 import { Button } from './ds/button'
+import {
+  queryOptions,
+  useQueries,
+  type UseQueryResult,
+} from '@tanstack/react-query'
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   closeRanges,
@@ -9,6 +14,7 @@ import {
   rangeName,
   rangeText,
 } from '@filmes/finder/episode-ranges'
+import { reportFailure } from '@filmes/finder/failure-report'
 import {
   earlierEpisodes,
   hideEarlier,
@@ -20,6 +26,7 @@ import { readSeason, type SeasonSelection } from '#/content/season-previews'
 import { Icon } from './ds/icons'
 import { useNearEnd } from './ds/near-end'
 import { ManyCards } from './many-cards'
+import { usePageClient } from './my-taste-queries'
 
 export type Preview = {
   episode: string
@@ -30,48 +37,80 @@ export type Preview = {
   runtime?: number | null
 }
 
+const HOUR_MS = 3_600_000
+
+/** What TMDB says of a Temporada's episodes. It stays for her return as long as
+ * the server would say the same, which nothing she posts changes; with a part
+ * that did not come, only until she opens the Temporada again. */
+const seasonQuery = (
+  show: string,
+  season: number,
+  access: true | SeasonSelection,
+) =>
+  queryOptions({
+    queryKey: ['temporada', show, season, access],
+    queryFn: async () => {
+      const household = access === true ? undefined : access
+      const read = await readSeason({
+        data: { show, season, household },
+      }).catch(told)
+      // The server has the reason in its log.
+      if (!read) throw new Error('season not read')
+      return read
+    },
+    staleTime: ({ state }) => (state.data?.sourceFailed ? 0 : 'static'),
+    gcTime: HOUR_MS,
+  })
+
+/** Reports the kind of a read's failure; the page shows only the Catálogo's
+ * titles. */
+function told(error: { code?: unknown }): never {
+  reportFailure(
+    error.code === 'timeout'
+      ? { operation: 'page', code: 'network_timeout' }
+      : { operation: 'page', error },
+  )
+  throw error
+}
+
+/** All she read of the show: her next episode keeps its title while she browses
+ * another season. */
+const together = (
+  reads: UseQueryResult<{ episodes: readonly Preview[] }>[],
+) => ({
+  rows: new Map(
+    reads.flatMap(({ data }) =>
+      (data?.episodes ?? []).map((e) => [e.episode, e] as const),
+    ),
+  ),
+  waiting: reads.map(({ isPending }) => isPending),
+})
+
+/** Reads the season she `chose`, and the one after it as she reaches for the
+ * selector. A visitor's are never read. */
 function useSeasonDetails(
   show: string,
-  season: number | undefined,
+  seasons: readonly { number: number }[],
+  chose: { number: number } | undefined,
   access: boolean | SeasonSelection,
 ) {
-  const [read, setRead] = useState<{
-    season: number
-    rows: ReadonlyMap<string, Preview>
-  }>()
-  useEffect(() => {
-    if (season === undefined || !access) return
-    const household = access === true ? undefined : access
-    const controller = new AbortController()
-    void readSeason({ data: { show, season, household } }).then(
-      (rows) => {
-        if (!controller.signal.aborted)
-          // The ones read before stay: her next episode keeps its title while
-          // she browses another season.
-          setRead((before) => ({
-            season,
-            rows: new Map<string, Preview>([
-              ...(before?.rows ?? []),
-              ...rows.map((e) => [e.episode, e] as const),
-            ]),
-          }))
-      },
-      () => {
-        if (!controller.signal.aborted)
-          setRead((before) => ({
-            season,
-            rows: before?.rows ?? new Map<string, Preview>(),
-          }))
-      },
-    )
-    return () => {
-      controller.abort()
-    }
-  }, [show, season, access])
+  const client = usePageClient()
+  const at = seasons.findIndex((s) => s === chose)
+  const queries = access
+    ? seasons.map(({ number }) => seasonQuery(show, number, access))
+    : []
+  const { rows, waiting } = useQueries(
+    {
+      queries: queries.map((query, i) => ({ ...query, enabled: i === at })),
+      combine: together,
+    },
+    client,
+  )
+  const next = at < 0 ? undefined : queries[at + 1]
   return {
-    rows: read?.rows,
-    // A visitor's are never read.
-    settled: !access || read?.season === season,
+    rows,
+    settled: !waiting[at],
+    readAhead: () => next && void client.prefetchQuery(next),
   }
 }
 
@@ -173,7 +212,7 @@ export function useSeason<E extends Listed>(
     interrupted: playing || interrupted,
     next,
   })
-  const details = useSeasonDetails(show, chosen?.number, access)
+  const details = useSeasonDetails(show, seasons, chosen, access)
   const { ranges, open, parts } = openParts(
     seasons,
     chosen,
@@ -187,6 +226,7 @@ export function useSeason<E extends Listed>(
         ranges={ranges}
         open={open}
         choose={choose}
+        readAhead={details.readAhead}
       />
     ),
     seasons: parts,
@@ -201,8 +241,7 @@ export function useSeason<E extends Listed>(
         </SeasonList>
       </div>
     ),
-    preview: (episode: Preview) =>
-      details.rows?.get(episode.episode) ?? episode,
+    preview: (episode: Preview) => details.rows.get(episode.episode) ?? episode,
     /** Keeps this season, and its range, open when her place moves on. */
     stay: () => open && choose(open.number, open.range?.first),
     /** The stills and synopses of the season she reads came, or never will. */
@@ -312,11 +351,13 @@ function Selectors({
   ranges,
   open: { number, range },
   choose,
+  readAhead,
 }: {
   seasons: readonly { number: number }[]
   ranges: readonly EpisodeRange[]
   open: Part<unknown>
   choose: (number: number, range?: number) => void
+  readAhead: () => void
 }) {
   return (
     <>
@@ -329,6 +370,7 @@ function Selectors({
         label={seasonLabel(number)}
         closing="Fechar temporadas"
         select={choose}
+        reach={readAhead}
       />
       {range && (
         <Selector
@@ -412,7 +454,13 @@ function Selector({
   select,
   label,
   closing,
-}: SelectorProps & { label: string; closing: string }) {
+  reach,
+}: SelectorProps & {
+  label: string
+  closing: string
+  /** She points at it, touches it or gives it the focus. */
+  reach?: () => void
+}) {
   const [open, setOpen] = useState(false)
   const opener = useRef<HTMLButtonElement>(null)
   function close() {
@@ -423,6 +471,8 @@ function Selector({
     <div
       // Open, the choices take the row.
       className={open ? 'w-full' : undefined}
+      onPointerEnter={reach}
+      onFocus={reach}
       onKeyDown={(event) => {
         if (open && event.key === 'Escape') {
           event.stopPropagation()

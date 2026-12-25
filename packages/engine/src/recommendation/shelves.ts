@@ -337,7 +337,7 @@ const askJob = (
     const { shelves, sourceFailed, stalePredictions } = outcome.output
     if (shelves !== null)
       (yield* ShelfCache).set(shelves.shelves, shelves.basis)
-    if (sourceFailed) yield* (yield* Run).disableSource('home job', true)
+    if (sourceFailed) yield* (yield* Run).disableSource('home job', 'failed')
     if (stalePredictions) (yield* PredictionJobs)?.(request.person)
     return outcome.output
   })

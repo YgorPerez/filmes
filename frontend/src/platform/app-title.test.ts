@@ -152,10 +152,10 @@ test('visitors and an unverified Casa never request season details', async () =>
   const household = { person: 'bruno', session: '' }
   const engine = vi.spyOn(engines, 'appEngine')
   try {
-    expect(await appSeasonPreviews(request, null, season)).toEqual([])
+    expect(await appSeasonPreviews(request, null, season)).toBeNull()
     expect(
       await appSeasonPreviews(request, null, { ...season, household }),
-    ).toEqual([])
+    ).toBeNull()
     expect(
       await householdEpisodeChange(request, {
         ...household,
@@ -168,6 +168,28 @@ test('visitors and an unverified Casa never request season details', async () =>
     expect(engine).not.toHaveBeenCalled()
   } finally {
     engine.mockRestore()
+  }
+})
+
+test('a season nobody could read says so, and the log has the kind alone', async () => {
+  const failed = {
+    exitCode: 1,
+    output: { error: { code: 'internal', message: 'Vila Serena' } },
+  } as never
+  const run = vi.fn<() => Promise<never>>(async () => failed)
+  const engine = vi
+    .spyOn(engines, 'appEngine')
+    .mockReturnValue({ run, dispose: async () => {} } as never)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const season = { show: 'tt9050701', season: 2 }
+    const owner = { person: 'bruno' } as never
+    const request = new Request('https://example.org/')
+    expect(await appSeasonPreviews(request, owner, season)).toBeNull()
+    expect(log.mock.calls).toEqual([['engine: season details: internal']])
+  } finally {
+    engine.mockRestore()
+    log.mockRestore()
   }
 })
 
