@@ -1892,9 +1892,21 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
+  const run = yield* Run
   const details = yield* seasonDetails(show, season, episodes).pipe(
-    Effect.orElseSucceed(() => undefined),
+    Effect.catch((error) =>
+      Effect.as(
+        run.disableSource(
+          'season details',
+          'code' in error ? error.code : error._tag,
+        ),
+        undefined,
+      ),
+    ),
   )
+  const failure = yield* run.failure
+  // The kind alone: the season keeps the Catálogo's titles.
+  if (failure) yield* Effect.logWarning(`season details: ${failure}`)
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
       'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
@@ -1907,6 +1919,8 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   )
   return {
     ...catalog,
+    /** Something of it did not come, and may at another try. */
+    ...(failure && { sourceFailed: true }),
     episodes: episodes.map((item) => ({
       ...item,
       runtime: runtimes.get(item.episode) ?? null,
