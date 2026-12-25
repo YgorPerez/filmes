@@ -26,6 +26,7 @@ class OpeningBytesTest {
     private val app = RuntimeEnvironment.getApplication()
     private val film = ByteArray(5 * MB) { ((it * 7 + (it shr 9)) and 255).toByte() }
     private val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private val paths = java.util.Collections.synchronizedList(mutableListOf<String>())
     private var tag: String? = "\"film\""
     /** Asked for ahead of an answer: the next one only comes once these did. */
     private var together = CountDownLatch(0)
@@ -35,6 +36,7 @@ class OpeningBytesTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val range = request.getHeader("Range")
                 asked += request.method + " " + range
+                paths += request.path.orEmpty()
                 together.countDown()
                 if (!together.await(5, TimeUnit.SECONDS)) return MockResponse().setResponseCode(503)
                 val head = MockResponse().apply { tag?.let { setHeader("ETag", it) } }
@@ -110,6 +112,37 @@ class OpeningBytesTest {
         assertBytes(0, 1000, part(video, 0, 1000))
         assertEquals("none", video.did)
         assertEquals(film.size.toLong(), video.length())
+    }
+
+    /** #3612: as Real-Debrid answers, with no tag. */
+    @Test fun aFileTheServerNamesIsKeptAndPlaysAgainWithoutTheHost() {
+        tag = null
+        val first = VideoCache.phone(app, link, "viewer/film", 64L * MB, opening = OpeningBytes(OkHttpClient(), link), fileId = "file")
+        assertBytes(0, 3 * MB, part(first, 0, 3 * MB))
+        assertBytes(film.size - MB, MB, part(first, film.size - MB, MB))
+        assertEquals("answered", first.did)
+        assertFalse(asked.any { it.startsWith("HEAD") })
+        VideoCache.release()
+        asked.clear()
+
+        val again = VideoCache.phone(app, link, "", 64L * MB, keptUnder = first.key)
+        assertTrue(VideoCache.keeps(app, first.key!!))
+        assertBytes(0, 3 * MB, part(again, 0, 3 * MB))
+        assertBytes(film.size - MB, MB, part(again, film.size - MB, MB))
+        assertEquals(film.size.toLong(), again.length())
+        assertEquals(emptyList<String>(), asked)
+        // Only what it lacks is asked for, of the newest link.
+        again.link = host.url("/d/NEWER/film.mkv").toString()
+        assertBytes(3 * MB, 1000, part(again, 3 * MB, 1000))
+        assertEquals(listOf("GET bytes=${3 * MB}-${3 * MB + 999}"), asked)
+        assertEquals("/d/NEWER/film.mkv", paths.last())
+    }
+
+    @Test fun anotherFileBehindTheLinkIsNotTakenForTheKeptOne() {
+        val first = VideoCache.phone(app, link, "viewer/film", 64L * MB, opening = OpeningBytes(OkHttpClient(), link), fileId = "file")
+        part(first, 0, 1000)
+        val other = VideoCache.phone(app, link, "", 64L * MB, keptUnder = first.key!!.replaceBefore('/', "${film.size + 1}"))
+        assertThrows(java.io.IOException::class.java) { part(other, 3 * MB, 1000) }
     }
 
     @Test fun aReadThatIsGivenUpDoesNotWaitForTheHost() {

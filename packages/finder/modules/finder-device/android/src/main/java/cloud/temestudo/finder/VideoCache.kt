@@ -179,22 +179,59 @@ internal object VideoCache {
             .setUpstreamDataSourceFactory(if (file?.tag == null) origin else opening.over(origin))
     }
 
-    /** [key] is what a torrent's file is kept under. */
-    class Phone(private val factory: DataSource.Factory, val key: String? = null, val length: () -> Long?) : DataSource.Factory by factory {
+    /**
+     * A Real-Debrid file kept under what the server calls it, [fileId] (its torrent's file), and its size
+     * (#3612): the host names no version of it, and each answer has another link. With [keptUnder], from an earlier
+     * play, nothing is asked of the host for the bytes the device has. [link] is read at each opening.
+     */
+    private fun linked(app: Context, scope: String, bytes: Long, fileId: String?, keptUnder: String?,
+                       opening: OpeningBytes?, link: () -> String): Triple<String, Long, DataSource.Factory>? {
+        if (bytes <= 0) return null
+        val size = keptUnder?.substringBefore('/')?.toLongOrNull()
+            ?: opening?.file()?.takeIf { it.keeps }?.size ?: return null
+        val key = keptUnder ?: "$size/${digest(JSONArray(listOf("link", scope, fileId)).toString())}"
+        val http = DefaultHttpDataSource.Factory()
+        val origin = DataSource.Factory { SizedLink(http.createDataSource(), size, link) }
+        return Triple(key, size, checked(app, bytes, key).setUpstreamDataSourceFactory(opening?.over(origin) ?: origin))
+    }
+
+    /** Reads the file behind [link] as long as it has [size] bytes; the cache never learns where it redirected. */
+    private class SizedLink(private val http: DataSource, private val size: Long, private val link: () -> String) : DataSource by http {
+        private var asked: android.net.Uri? = null
+        override fun open(spec: DataSpec): Long {
+            asked = spec.uri
+            val length = http.open(spec.buildUpon().setUri(link()).build())
+            fun header(name: String) = http.responseHeaders.entries.firstOrNull { it.key.equals(name, true) }?.value?.firstOrNull()
+            val total = (header("Content-Range")?.substringAfterLast('/') ?: header("Content-Length"))?.toLongOrNull()
+            if (total != null && total != size) throw java.io.IOException("Another file behind the link")
+            return length
+        }
+        override fun getUri() = asked
+        override fun getResponseHeaders() = http.responseHeaders
+    }
+
+    /** [key] is what a file is kept under: a torrent's from the start, a link's once the player reads it. */
+    class Phone(private val factory: DataSource.Factory, @Volatile var key: String? = null, val length: () -> Long?) : DataSource.Factory by factory {
+        /** The link that brings what the device lacks: the server's newest one takes the place of an older. */
+        @Volatile var link: String? = null
         /** What the cache did for the player, as a Relatório de falha says it (#2930): `idle` until the player reads,
          * and null for a file that never goes through it. */
         @Volatile var did: String? = "idle"
     }
 
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
-               link: String = url, torrent: Boolean = false, keptUnder: String? = null, opening: OpeningBytes? = null): Phone {
+               link: String = url, torrent: Boolean = false, keptUnder: String? = null, opening: OpeningBytes? = null, fileId: String? = null): Phone {
         val app = context.applicationContext
         val file = if (torrent) identity(url) else null
         val kept = keptUnder ?: file?.let { digest(JSONArray(listOf("torrent", scope, it)).toString()) }
+        lateinit var phone: Phone
         // Only the main file may hit this cache. Subtitles, segments and unsupported
         // sources follow the original route, including the local relay when present.
         val cached by lazy {
             runCatching {
+                if (!torrent && (fileId != null || keptUnder != null))
+                    return@runCatching linked(app, scope, bytes, fileId, keptUnder, opening) { phone.link ?: link }
+                        ?.let { (key, size, source) -> phone.key = key; size to source }
                 if (!torrent) return@runCatching validated(app, link, scope, bytes, opening)
                 if (bytes <= 0) return@runCatching null
                 // The engine hands a piece over as it arrives and says when one was corrupt ([checked]).
@@ -206,7 +243,6 @@ internal object VideoCache {
         }
         val other = DefaultDataSource.Factory(app)
         val plain = opening?.over(other) ?: other
-        lateinit var phone: Phone
         val factory = DataSource.Factory {
             object : DataSource {
                 private val listeners = mutableListOf<TransferListener>()

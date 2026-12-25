@@ -55,6 +55,14 @@ class TorrentPlaybackTest {
                     .message("OK").body(okhttp3.ResponseBody.create(null, answered.toString())).build()
             }.build(), store)
         }
+        /** Reads the start of the file, as the subtitles' hash and the player do. */
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?): FoundSubtitles {
+            val source = video!!.createDataSource()
+            source.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse(url), 0, 5))
+            assertEquals("abcde", String(androidx.media3.datasource.DataSourceUtil.readToEnd(source)))
+            source.close()
+            return FoundSubtitles(emptyList())
+        }
         /** What the race asks for, by file: answered at once with its torrent, as the resolver does. */
         val alternatives = mutableListOf<String>()
         /** The files asked of the Casa's debrid beside their torrents, and those it has ready. */
@@ -72,7 +80,7 @@ class TorrentPlaybackTest {
         }
     }
 
-    private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
+    private var intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
     private val controller by lazy { Robolectric.buildActivity(TorrentPhone::class.java, intent).setup() }
     private val phone by lazy { controller.get() }
     private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
@@ -338,6 +346,51 @@ class TorrentPlaybackTest {
             assertSame(first, player())
             assertEquals(1, phone.asked.size)
         }
+    }
+
+    /** #3612: Real-Debrid is not asked for the bytes the last play left. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTitleThatPlayedFromALinkStartsFromTheBytesTheDeviceKept() {
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val host = okhttp3.mockwebserver.MockWebServer()
+        host.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+                asked += request.path.orEmpty()
+                return okhttp3.mockwebserver.MockResponse().setResponseCode(206)
+                    .setHeader("Content-Range", "bytes 0-7/8").setBody("abcdefgh")
+            }
+        }
+        host.start()
+        intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
+            "playbackProfile":{"preferredAudioLanguage":"original","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
+        fun from(path: String) = debrid().put("url", host.url(path).toString())
+        phone.answer(from("/first.mkv"))
+        idle()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        controller.pause().stop().destroy()
+        assertTrue(asked.isNotEmpty())
+        fun file() = LastPlays.folder(org.robolectric.RuntimeEnvironment.getApplication().cacheDir)
+            .listFiles()!!.single { it.name.endsWith(".json") }
+        val under = JSONObject(file().readText()).getString("keptUnder")
+        asked.clear()
+        fun server(action: String) = if (action == "resolver") from("/second.mkv")
+            else JSONObject().put("position", 0).put("revisions", JSONArray("[2,5]"))
+        again(::server) { phone, player ->
+            assertEquals(host.url("/first.mkv").toString(), player()!!.url)
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            // Windows does not rename over a file, as Android does.
+            assertTrue(file().delete())
+            // The subtitles are looked up again, from the same bytes.
+            phone.worker.runAll()
+            idle()
+            assertEquals(emptyList<String>(), asked)
+            val kept = JSONObject(file().readText())
+            assertEquals(under, kept.getString("keptUnder"))
+            assertEquals(host.url("/second.mkv").toString(), kept.getString("url"))
+        }
+        host.shutdown()
     }
 
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])
