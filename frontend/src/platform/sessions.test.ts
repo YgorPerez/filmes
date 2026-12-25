@@ -85,7 +85,8 @@ import { peopleFromEngine } from './people'
 import { createHash } from 'node:crypto'
 import { attemptLimit } from './attempt-limit'
 import { Auth, type Owner } from './owners'
-import { appEngine, peopleDirectory } from './engine'
+import { appEngine } from './engine'
+import { peopleDirectory } from './people-directory'
 import { Trakt, traktConnection } from './trakt'
 import {
   handleTraktRequest,

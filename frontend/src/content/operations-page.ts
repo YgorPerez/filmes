@@ -1,4 +1,4 @@
-import type { Failure, KeptReport } from '@filmes/engine'
+import type { Failure, KeptReport, PlatformOpens } from '@filmes/engine'
 import { fixedInWords, LACK_WORDS } from '@filmes/engine/failure-words'
 import { createServerFn } from '@tanstack/react-start'
 import { consultSql } from './operations'
@@ -48,6 +48,11 @@ export type PlaybackHousehold = {
   members: number
   /** The day an admin let it play; null while it plays nothing. */
   enabledOn: string | null
+  /** The day an admin let it use the Chaves do Finder (#3448); null while
+   * it may not. */
+  platformKeyOn: string | null
+  /** The files it opened through them, by day, the latest first (#3452). */
+  platformOpens: readonly PlatformOpens[]
 }
 
 /** Every Casa and whether it plays (#2610); null for anyone but an admin. */

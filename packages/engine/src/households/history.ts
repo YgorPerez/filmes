@@ -107,13 +107,8 @@ import {
   writeHousehold,
 } from './Household.ts'
 import { linked } from './household-link.ts'
-import {
-  change,
-  debridCredentialOf,
-  readHousehold,
-  requester,
-  visible,
-} from './households.ts'
+import { change, readHousehold, requester, visible } from './households.ts'
+import { playingCredentialOf } from './platform-keys.ts'
 import {
   playbackTermsOf,
   recordPlaybackTerms,
@@ -377,7 +372,6 @@ const paired = Effect.fnUntraced(function* (token: string) {
     id: grant[0],
     deviceName: grant[1].name,
     target: grant[1].target,
-    shared: grant[1].shared,
   }
 })
 
@@ -801,14 +795,6 @@ const predictionOf = (film: RecommendedFilm, person: string) => {
     : {}
 }
 
-/** The service and key of the TV's own Casa (#1812), never another's. */
-export const tvDebrid = Effect.fnUntraced(function* (token: string) {
-  const { h, shared, locked } = yield* paired(token)
-  if (shared || locked.size) return yield* denied()
-  yield* requirePlayback(h.slug)
-  return { debrid: yield* debridCredentialOf(h.slug) }
-})
-
 /** The credential of a play the access may make, once the gate is open for `players` (none: the Casa alone). */
 const playbackGrant = Effect.fnUntraced(function* (
   household: string,
@@ -823,7 +809,7 @@ const playbackGrant = Effect.fnUntraced(function* (
   const { h } = yield* playbackGroup(access, attendees, session, mismatch)
   if (h.slug !== household) return yield* denied()
   yield* requirePlayback(h.slug, players)
-  return yield* debridCredentialOf(h.slug, h.rest.get('torrentio') ?? null)
+  return yield* playingCredentialOf(h.slug)
 })
 
 /** Server only. Never serialize this result into the playback response. */
@@ -972,13 +958,8 @@ const episodeCredentials = Effect.fnUntraced(function* (
 ) {
   const credentials = new Map<string, Credential>()
   for (const p of positions)
-    if (p.episode && !credentials.has(p.household)) {
-      const h = yield* readHouseholdFile(p.household)
-      credentials.set(
-        p.household,
-        yield* debridCredentialOf(p.household, h?.rest.get('torrentio')),
-      )
-    }
+    if (p.episode && !credentials.has(p.household))
+      credentials.set(p.household, yield* playingCredentialOf(p.household))
   return credentials
 })
 

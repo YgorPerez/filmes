@@ -1,5 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Failure, KeptReport } from '@filmes/engine'
+import { expect } from 'storybook/test'
+import type { PlaybackHousehold } from '#/content/operations-page'
+import type { PlatformKeyStatuses } from '#/content/platform-keys'
 import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
 import {
   FailureReportScreen,
@@ -7,14 +10,15 @@ import {
   FailuresSection,
 } from '../failure-report-screen'
 import { FlagsQueue, Operations } from '../operations'
+import { PlatformKeysSection } from '../operations-keys'
 import { PlaybackSection } from '../operations-playback'
 import { ModerationStatus } from '../profile'
 import { onScreen } from './screen.fixture'
 
 // `/operacoes`, Operações, which only an admin opens: the push of
 // filmes-dados up to date, the console with the schema, the evaluation and
-// the replay idle, no Denúncia waiting, the Casas the player may serve and
-// three Falhas; one of them and one of its reports have stories of their own.
+// the replay idle, no Denúncia waiting, no Chave do Finder yet, the Casas the
+// player may serve and three Falhas; one of them and one of its reports have stories of their own.
 
 const EVALUATION: EvaluationPanel = {
   folder: 'ready',
@@ -125,6 +129,38 @@ const FAILED: KeptReport & { image: string | null } = {
   },
 }
 
+const CASAS: PlaybackHousehold[] = [
+  {
+    household: 'casa-do-bruno',
+    name: 'Casa do Bruno',
+    members: 3,
+    enabledOn: '2026-10-01',
+    platformKeyOn: null,
+    platformOpens: [],
+  },
+  {
+    household: 'casa-da-lia',
+    name: 'Casa da Lia',
+    members: 2,
+    enabledOn: null,
+    platformKeyOn: null,
+    platformOpens: [],
+  },
+]
+const STATUSES: PlatformKeyStatuses = {
+  'real-debrid': {
+    state: 'active',
+    detail: {
+      service: 'real-debrid',
+      account: 'finder',
+      premiumUntil: '2027-01-15',
+    },
+  },
+  torbox: { state: 'refused' },
+  alldebrid: { state: 'unavailable' },
+  premiumize: { state: 'unreadable' },
+}
+
 export default {
   title: 'Screens/Operacoes',
   component: Operations,
@@ -160,22 +196,12 @@ export default {
       <>
         <ModerationStatus />
         <FlagsQueue flags={[]} />
-        <PlaybackSection
-          households={[
-            {
-              household: 'casa-do-bruno',
-              name: 'Casa do Bruno',
-              members: 3,
-              enabledOn: '2026-10-01',
-            },
-            {
-              household: 'casa-da-lia',
-              name: 'Casa da Lia',
-              members: 2,
-              enabledOn: null,
-            },
-          ]}
+        <PlatformKeysSection
+          keys={[]}
+          loadedAt={0}
+          readStatuses={() => Promise.resolve({})}
         />
+        <PlaybackSection households={CASAS} />
         <FailuresSection failures={FAILURES} />
       </>
     ),
@@ -209,6 +235,95 @@ const SERVER: KeptReport = {
 }
 
 export const Web: StoryObj<typeof Operations> = {}
+
+/** The Chaves do Finder (#3448) in each state a service answers, and a Casa
+ * authorized to use them. */
+export const ChavesDoFinder: StoryObj<typeof Operations> = {
+  args: {
+    children: (
+      <>
+        <PlatformKeysSection
+          keys={(
+            ['real-debrid', 'torbox', 'alldebrid', 'premiumize'] as const
+          ).map((service) => ({ service, configuredOn: '2026-11-20' }))}
+          loadedAt={0}
+          readStatuses={() => Promise.resolve(STATUSES)}
+          notice="chave-salva"
+        />
+        <PlaybackSection
+          households={[
+            { ...CASAS[0]!, platformKeyOn: '2026-11-20' },
+            ...CASAS.slice(1),
+          ]}
+          notice="autorizada"
+        />
+      </>
+    ),
+  },
+}
+
+/** What each Casa opened through the Chave do Finder (#3452): one that uses it,
+ * its days open, one just authorized, and one that uses it no more. */
+export const AberturasPelaChave: StoryObj<typeof Operations> = {
+  args: {
+    children: (
+      <PlaybackSection
+        households={[
+          {
+            ...CASAS[0]!,
+            platformKeyOn: '2026-10-02',
+            platformOpens: [
+              { day: '2026-11-20', opens: 4 },
+              { day: '2026-11-19', opens: 1 },
+              { day: '2026-11-14', opens: 128 },
+            ],
+          },
+          {
+            ...CASAS[0]!,
+            household: 'abrigo',
+            name: 'Abrigo',
+            platformKeyOn: '2026-11-20',
+          },
+          {
+            ...CASAS[1]!,
+            platformOpens: [{ day: '2026-09-30', opens: 1 }],
+          },
+        ]}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByText('133 aberturas pela Chave do Finder em 90 dias'),
+    )
+    await expect(canvas.getByText('14 nov 2026')).toBeVisible()
+    await expect(canvas.getByText('128')).toBeVisible()
+    await expect(
+      canvas.getByText('Nenhuma abertura pela Chave do Finder em 90 dias'),
+    ).toBeVisible()
+    await expect(
+      canvas.getByText('1 abertura pela Chave do Finder em 90 dias'),
+    ).toBeVisible()
+  },
+}
+
+/** A key its service refused, and a Casa that stopped playing before it was
+ * authorized. */
+export const ChaveRecusada: StoryObj<typeof Operations> = {
+  args: {
+    children: (
+      <>
+        <PlatformKeysSection
+          keys={[{ service: 'real-debrid', configuredOn: '2026-11-20' }]}
+          loadedAt={0}
+          readStatuses={() => Promise.resolve(STATUSES)}
+          refusal="chave-recusada"
+        />
+        <PlaybackSection households={CASAS} refusal="sem-reproducao" />
+      </>
+    ),
+  },
+}
 
 const SLOW: KeptReport = {
   id: 14,

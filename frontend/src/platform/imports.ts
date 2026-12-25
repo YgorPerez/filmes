@@ -74,12 +74,8 @@ import {
   type Owner,
   authFromEnvironment,
 } from './owners'
-import {
-  appEngine,
-  logEngineError,
-  appLinkEngine,
-  peopleDirectory,
-} from './engine'
+import { appEngine, logEngineError, appLinkEngine } from './engine'
+import { peopleDirectory } from './people-directory'
 import type { RateCommand, MutationFields } from '#/content/form-fields'
 import type { QueueActionCommand } from '#/content/import-actions'
 import {
