@@ -57,9 +57,16 @@ class TorrentPlaybackTest {
         }
         /** What the race asks for, by file: answered at once with its torrent, as the resolver does. */
         val alternatives = mutableListOf<String>()
+        /** The files asked of the Casa's debrid beside their torrents, and those it has ready. */
+        val debrid = mutableListOf<String>()
+        var ready = emptyMap<String, JSONObject>()
         var torrents = emptyMap<String, JSONObject>()
         override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
             val file = body.getString("expectedFile")
+            if (body.optBoolean("readyDebrid")) {
+                debrid += file
+                return done(ready[file] ?: JSONObject().put("error", "no_source"))
+            }
             alternatives += file
             done(torrents.getValue(file))
         }
@@ -143,7 +150,7 @@ class TorrentPlaybackTest {
     }
 
     /** The first of six files is answered, each with its torrent, all of them on offer to the race. */
-    private fun answerSix() {
+    private fun answerSix(debrid: Boolean = false) {
         val letters = "abcdef"
         val details = JSONArray(letters.mapIndexed { i, c ->
             JSONObject().put("next", i + 1).put("fileId", "file$c").put("torrent", torrent(c, i + 1).getJSONObject("torrent"))
@@ -152,8 +159,27 @@ class TorrentPlaybackTest {
             "file$c" to torrent(c, i + 1).put("fileId", "file$c").put("remaining", 5)
                 .put("sources", JSONArray((1..6).toList())).put("sourceDetails", details)
         }.toMap()
-        phone.answer(phone.torrents.getValue("filea"))
+        phone.answer(phone.torrents.getValue("filea").apply { if (debrid) put("readyDebrid", true) })
         idle()
+    }
+
+    /** #3245: nobody shares any of them yet, and the Casa's Real-Debrid has the second one ready. */
+    @Test fun aFileRealDebridHasReadyStartsBesideTheTorrents() {
+        fake.dead = "abcdef"
+        phone.ready = mapOf("fileb" to JSONObject().put("url", "https://cdn.example/b.mkv").put("next", 2)
+            .put("fileId", "fileb").put("remaining", 4).put("sources", JSONArray((1..6).toList())))
+        answerSix(debrid = true)
+        assertEquals(listOf("filea", "fileb"), phone.debrid.take(2))
+        assertTrue(video.view!!.player!!.url!!.contains("cdn.example"))
+        assertEquals(1, phone.asked.size)
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun whatRealDebridDoesNotHaveReadyLeavesTheTorrentToPlay() {
+        answerSix(debrid = true)
+        playing('a')
+        assertEquals(1, phone.asked.size)
+        controller.pause().stop().destroy()
     }
 
     @Test fun aFirstTorrentNobodySharesDoesNotHoldBackTheOthersCheckedBesideIt() {
