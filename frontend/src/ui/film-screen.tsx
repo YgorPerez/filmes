@@ -3,7 +3,6 @@ import type { ShowDone } from '#/content/person-action'
 import type { FilmNotice, FilmRefusal } from '#/content/film-search'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { useTitleBack } from './title-back'
-import { BACK_TO_EXPLORE } from './dates'
 import { PostAnswers } from './post-form'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { FILM_PAGE } from './film-declared'
@@ -97,14 +96,12 @@ function useStampOnAnswer(id: string | undefined) {
       : false
 }
 
-/** The page while its film loads (#990). */
+/** The page while its film loads (#990), with the page's own way back (#3531). */
 export function FilmScreenSkeleton({ visitor = false }: { visitor?: boolean }) {
+  const back = useTitleBack(visitor)
   return (
     <main className={MAIN}>
-      <FilmViewSkeleton
-        paged
-        back={!visitor && <ScreenBackLink back={BACK_TO_EXPLORE} />}
-      />
+      <FilmViewSkeleton paged back={back && <ScreenBackLink back={back} />} />
     </main>
   )
 }

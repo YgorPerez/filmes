@@ -195,7 +195,14 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
           abrir nela.
         </p>
       ) : (
-        tvs === undefined && <p role="status">Procurando as TVs abertas…</p>
+        !tvs?.length && (
+          // The line stays: without it, the form would move under a click.
+          <p role="status">
+            {tvs
+              ? 'Nenhuma TV conhecida está aberta.'
+              : 'Procurando as TVs abertas…'}
+          </p>
+        )
       )}
       {tvs?.map(({ id, name }) => (
         <Button
