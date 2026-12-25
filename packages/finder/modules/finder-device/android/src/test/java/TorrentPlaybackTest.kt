@@ -362,7 +362,8 @@ class TorrentPlaybackTest {
         }
         host.start()
         intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
-            "playbackProfile":{"subtitleLanguage":"pt"}}""")
+            "playbackProfile":{"preferredAudioLanguage":"original","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}""")
         fun from(path: String) = debrid().put("url", host.url(path).toString())
         phone.answer(from("/first.mkv"))
         idle()
