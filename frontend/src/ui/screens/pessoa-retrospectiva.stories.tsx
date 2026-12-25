@@ -43,6 +43,7 @@ const YEAR = [
   'Séries terminadas',
   'Quando você assistiu',
   'Suas notas',
+  'Mês a mês',
   'Quem mais aparece',
   'O que mais aparece',
   'Contra o IMDb',

@@ -960,6 +960,10 @@ _Evitar_: chute, inferência
 As contagens e médias que o motor tira, na hora do pedido, das Notas, dos Filmes vistos, das Assistidas e das Sessões, sem guardar nada novo. Cada seção (totais, horas, Notas, gêneros, países, equipe, listas, Séries de filmes, Climas...) corre sobre uma Pessoa e um conjunto de filmes, que o período escolhe: sempre, um ano. Há as de uma Pessoa, as de um grupo (as Sessões em que estavam todas as Pessoas escolhidas) e as de uma Casa. A Nota entra na escala de 1 a 10 e só a da Escala da Pessoa; a média da comunidade é a nota do IMDb (mapa #586).
 _Evitar_: análise, métricas, relatório
 
+**Mês a mês** [trend, `StatsTrend`]:
+A linha das Estatísticas que diz quanto uma Pessoa viu em cada mês do período, Filmes e Séries de TV à parte, com zero no mês sem nada. O que foi visto sem data fica fora (#3494).
+_Evitar_: tendência, evolução, histórico
+
 **Retrospectiva** [year in review, `yearInReview`]:
 As Estatísticas de um ano de uma Pessoa, de um grupo ou de uma Casa, contadas pelas Assistidas e pelos Episódios vistos daquele ano, com as Reprises, numa página que se lê de cima a baixo. O que foi visto sem data fica fora (mapa #586). A de uma Pessoa conta Tudo, Filmes, Séries ou Anime (#3321) e abre com a história do ano: as maiores Notas, o primeiro, o último e os **Marcos do ano** [year highlights, `YearHighlights`], o 50º, o 100º filme e assim por diante. A do grupo e a da Casa contam Sessões e não têm tipos.
 _Evitar_: wrapped, resumo do ano, balanço

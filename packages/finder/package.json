@@ -111,6 +111,7 @@
     "./stats-words": "./stats-words.ts",
     "./stats-kind": "./stats-kind.ts",
     "./stats-page": "./stats-page.ts",
+    "./stats-trend": "./stats-trend.ts",
     "./stats-gallery": "./stats-gallery.ts",
     "./stats-lists": "./stats-lists.ts",
     "./stats-reads": "./stats-reads.ts",

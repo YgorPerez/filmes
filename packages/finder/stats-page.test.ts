@@ -4,9 +4,11 @@ import {
   nothingSeen,
   STATS_KINDS,
   statsPage,
+  statsSections,
   type StatsValues,
 } from './stats-page.ts'
 import { STATS_LISTS } from './stats-lists.ts'
+import type { StatsKind } from './stats-kind.ts'
 
 // What Estatísticas shows, on every client (#3193, spec #3166, D26).
 
@@ -132,6 +134,85 @@ await test('a chart opens on its tallest bar, the later of two', () => {
     [november?.label, november?.caption, november?.detail],
     ['N', 'Novembro: 21 títulos', '25 vezes e 40 episódios'],
   )
+})
+
+const TREND = [
+  { month: '2024-12', films: 4, shows: 2, episodes: 31 },
+  { month: '2025-01', films: 0, shows: 0, episodes: 0 },
+  { month: '2025-02', films: 1, shows: 1, episodes: 1 },
+]
+
+const trendOf = (kind: StatsKind, more: Partial<StatsValues> = {}, who = OWN) =>
+  statsPage({ ...VALUES, trend: TREND, ...more }, { ...who, kind, year: null })
+    .trend
+
+await test('each month has its films and its Séries apart, a month with nothing at zero', () => {
+  const trend = trendOf('all')
+
+  assert.equal(trend?.title, 'Mês a mês')
+  assert.equal(trend?.lead, '3 títulos sem data ficam fora da linha.')
+  assert.deepEqual(
+    trend?.lines.map(({ label, values }) => [label, values]),
+    [
+      ['Filmes', [4, 0, 1]],
+      ['Séries', [2, 0, 1]],
+    ],
+  )
+  assert.deepEqual(
+    trend?.months.map(({ said }) => said),
+    [
+      'Dezembro de 2024: 4 filmes, 2 séries e 31 episódios',
+      'Janeiro de 2025: 0 filmes e 0 séries',
+      'Fevereiro de 2025: 1 filme, 1 série e 1 episódio',
+    ],
+  )
+  assert.deepEqual(
+    [trend?.head, ...(trend?.rows ?? [])],
+    [
+      ['Mês', 'Filmes', 'Séries', 'Episódios'],
+      ['Dezembro de 2024', 4, 2, 31],
+      ['Janeiro de 2025', 0, 0, 0],
+      ['Fevereiro de 2025', 1, 1, 1],
+    ],
+  )
+})
+
+await test('a line counts what the bars of the kind do, and one with nothing is not there', () => {
+  const lines = (kind: StatsKind, trend = TREND) =>
+    trendOf(kind, { trend })?.lines.map(({ label, values }) => [label, values])
+  const films = TREND.map((one) => ({ ...one, shows: 0, episodes: 0 }))
+  const shows = TREND.map((one) => ({ ...one, films: 0 }))
+
+  // The bars of Séries are of episodes.
+  assert.deepEqual(lines('shows', shows), [['Episódios', [31, 0, 1]]])
+  assert.deepEqual(lines('films', films), [['Filmes', [4, 0, 1]]])
+  assert.deepEqual(lines('all', films), [['Filmes', [4, 0, 1]]])
+  assert.equal(
+    trendOf('shows', { trend: shows })?.months[0]?.said,
+    'Dezembro de 2024: 2 séries e 31 episódios',
+  )
+})
+
+await test('one month alone has no line, nor has an older server’s answer', () => {
+  assert.equal(trendOf('all', { trend: TREND.slice(0, 1) }), null)
+  assert.equal(trendOf('all', { trend: [] }), null)
+  assert.equal(trendOf('all', { trend: undefined }), null)
+  assert.equal(trendOf('all', { undated: 0 })?.lead, null)
+})
+
+await test('the line has its place after her Notas', () => {
+  const sections = (trend: StatsValues['trend']) =>
+    statsSections(
+      statsPage({ ...VALUES, trend }, { ...OWN, kind: 'all', year: null }),
+    ).map(({ id }) => id)
+
+  assert.deepEqual(sections(TREND).slice(0, 4), [
+    'calendario',
+    'notas',
+    'mes-a-mes',
+    'listas',
+  ])
+  assert.ok(!sections([]).includes('mes-a-mes'))
 })
 
 await test('her Notas open on the highest she gave', () => {
