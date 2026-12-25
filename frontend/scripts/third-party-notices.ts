@@ -12,7 +12,8 @@
 //   was ported from a project that is no package here (`PORTED`);
 // - checks the client chunks after the build: every third-party package a
 //   chunk loads on demand has an entry here, and the optional media stay out
-//   of the entry, the route chunks and every chunk those import.
+//   of the entry, the route chunks and every chunk those import;
+// - checks that no chunk, the browser's or the server's, has TanStack Devtools.
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { Plugin } from 'vite-plus'
@@ -536,6 +537,21 @@ export function auditChunks(
   return problems
 }
 
+const DEVTOOLS = /^@tanstack\/(?:[\w-]+-)?devtools(?:-[\w-]+)?$/
+
+/** TanStack Devtools (#3493) are for `pnpm dev` alone: what of them a chunk
+ * of the browser or of the server carries or imports, one line each. */
+export function auditDevelopment(chunks: readonly ChunkFacts[]): string[] {
+  return chunks.flatMap((chunk) =>
+    [...new Set([...packagesIn(chunk), ...chunk.imports])]
+      .filter((name) => DEVTOOLS.test(name))
+      .map(
+        (name) =>
+          `${name} is in ${chunk.fileName}: load it only under \`import.meta.env.DEV\`.`,
+      ),
+  )
+}
+
 const MODULE = 'virtual:third-party-notices'
 
 /** The notices page's data, and the check of the client chunks. */
@@ -550,10 +566,14 @@ export function thirdPartyNotices(): Plugin {
       return `export const NOTICES = ${JSON.stringify([...readNotices(from), ...PORTED])}`
     },
     generateBundle(_, bundle) {
-      if (this.environment.name !== 'client') return
-      const problems = auditChunks(
-        Object.values(bundle).filter((output) => output.type === 'chunk'),
+      const chunks = Object.values(bundle).filter(
+        (output) => output.type === 'chunk',
       )
+      const development = auditDevelopment(chunks)
+      if (development.length > 0)
+        this.error(`Development only:\n${development.join('\n')}`)
+      if (this.environment.name !== 'client') return
+      const problems = auditChunks(chunks)
       if (problems.length > 0)
         this.error(`Third-party notices:\n${problems.join('\n')}`)
     },

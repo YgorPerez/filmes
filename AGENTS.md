@@ -81,6 +81,7 @@ pnpm check        # formato e lint (Oxfmt, Oxlint com tipos), tipos, testes, fal
 pnpm --filter frontend e2e   # o app no Chrome da máquina
 pnpm test:stories # cada história do Storybook no Chrome, no celular e no desktop
 pnpm storybook    # o Storybook na porta 6006
+pnpm dev          # o app em desenvolvimento, com o TanStack Devtools (o que o Query e o Router guardam) na aba da borda direita; o build o recusa
 ```
 
 Uma primitiva nova em `frontend/src/ui/ds/` leva uma história no mesmo PR (`frontend/lint/stories.ts`). A história recebe os dados por props: de `@filmes/engine` e `#/platform/*` ela só importa tipos. O CI roda as histórias no job `stories`.
