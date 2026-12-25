@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react'
-import { createStore } from 'zustand/vanilla'
 import { openStorage } from './open-storage'
 import { draftKey } from './rating-draft-key'
 
@@ -70,33 +68,27 @@ export function parseDraft(text: string | null): Draft {
   }
 }
 
-/** The draft the browser keeps, null when there is none or no storage. */
-const keptDraft = (person: string) => {
-  const text = openStorage()?.getItem(draftKey(person))
-  return text == null ? null : parseDraft(text)
-}
+/** The stored draft's text, null when there is none or no storage. */
+export const storedDraft = (person: string): string | null =>
+  openStorage()?.getItem(draftKey(person)) ?? null
 
-/** The draft of `person`, one store for each page that shows it (on the
- * server, one per request): empty in the server's drawing and the browser's
- * first, then the one kept. A change starts from what the browser keeps now,
- * which another tab may have changed, and is kept at once. */
-function createDraft(person: string) {
-  const store = createStore(emptyDraft)
-  const read = () => store.setState(keptDraft(person) ?? emptyDraft(), true)
-  read()
-  const change = (next: (now: Draft) => Draft) => {
-    const draft = next(keptDraft(person) ?? store.getState())
-    openStorage()?.setItem(draftKey(person), JSON.stringify(draft))
-    store.setState(draft, true)
+export const loadDraft = (person: string): Draft =>
+  parseDraft(storedDraft(person))
+
+/** Whoever reads a draft hears of a change: in this tab by `saveDraft`,
+ * in another by the storage event. */
+const listeners = new Set<() => void>()
+
+export const subscribeDraft = (changed: () => void) => {
+  listeners.add(changed)
+  window.addEventListener('storage', changed)
+  return () => {
+    listeners.delete(changed)
+    window.removeEventListener('storage', changed)
   }
-  return { ...store, read, change }
 }
 
-export function useDraftStore(person: string) {
-  const [store] = useState(() => createDraft(person))
-  useEffect(() => {
-    window.addEventListener('storage', store.read)
-    return () => window.removeEventListener('storage', store.read)
-  }, [store])
-  return store
+export function saveDraft(person: string, draft: Draft): void {
+  openStorage()?.setItem(draftKey(person), JSON.stringify(draft))
+  for (const changed of listeners) changed()
 }

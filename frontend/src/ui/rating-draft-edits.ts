@@ -20,7 +20,8 @@ const last = (history: readonly string[], film: string) => [
   film,
 ]
 
-/** The draft with the film's Nota, given or changed. */
+/** The draft with the film's Nota, given or changed: not the one Pronto has
+ * on its way, whose answer leaves it. */
 export const withRating = (
   draft: Draft,
   film: { id: string; title: string; year: number | null },
@@ -31,6 +32,7 @@ export const withRating = (
     ...draft.ratings,
     [film.id]: { title: film.title, year: film.year, rating },
   },
+  sent: draft.sent.filter((id) => id !== film.id),
   history: last(draft.history, film.id),
 })
 

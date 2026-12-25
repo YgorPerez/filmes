@@ -23,7 +23,7 @@ import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { comboboxParts } from './ds/combobox-loader'
-import { createMarks, GridRate, useRateTap } from './grid-rate'
+import { GridRate, NO_MARKS, useRateTap } from './grid-rate'
 import { RateFoot, RatingScreen } from './ratings'
 
 afterEach(() => {
@@ -179,10 +179,12 @@ test('the server draws none of them, and the browser takes its page as it is', a
 
 /** One title of Explorar with Dar notas on, and its foot. */
 function Explorar({ person }: { person: string }) {
-  const [marks] = useState(createMarks)
+  const [marks, setMarks] = useState(NO_MARKS)
   const foot = <RateFoot owner={{ person, name: 'Iara' }} search={{}} />
   return (
-    <GridRate value={{ on: true, href: '/', toggle: () => {}, marks, foot }}>
+    <GridRate
+      value={{ on: true, href: '/', toggle: () => {}, marks, setMarks, foot }}
+    >
       <Poster />
       {foot}
     </GridRate>
