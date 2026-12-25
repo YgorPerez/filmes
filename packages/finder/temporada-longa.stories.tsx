@@ -164,6 +164,20 @@ async function scrollTo(number: number) {
   throw new Error(`Never got to ${number}`)
 }
 
+/** Scrolls `piece` to the middle of the page, as she does before she presses it.
+ * A press gives it a browser's focus, which scrolls to a piece out of sight, or
+ * cut by the edge: a jump that no phone makes, and not the list's. */
+const reaches = (piece: Element) => {
+  const { top, bottom } = piece.getBoundingClientRect()
+  const page = scroller().getBoundingClientRect()
+  scroller().scrollTop += (top + bottom - page.top - page.bottom) / 2
+  return settles(() => {
+    const now = piece.getBoundingClientRect()
+    if (now.top < page.top || now.bottom > page.bottom)
+      throw new Error('Out of sight')
+  })
+}
+
 const ready = (page: Page) => page.canvas.findByText('Assistir T1:E250')
 
 const EARLIER = 'Ver os 249 episódios anteriores'
@@ -182,6 +196,7 @@ async function opens(page: Page) {
     })
   await starts(250)
   const button = await find('[role=button]', EARLIER)
+  await reaches(button)
   const { top } = button.getBoundingClientRect()
   await click(EARLIER)
   await starts(1)

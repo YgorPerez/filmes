@@ -2,7 +2,7 @@
 // sends every finder import of it here, and this file's own import of it to
 // uniwind's web components over react-native-web. What follows is what the
 // web lacks: the TV's focus guide, Android's Back, the native node handle,
-// its toast and the APK's `asset:/` images, which
+// its toast, the name `global` and the APK's `asset:/` images, which
 // the build draws from the site's icons (`frontend/scripts/finder-assets.ts`).
 import {
   createContext,
@@ -30,6 +30,10 @@ import { Logo } from '../../frontend/src/ui/ds/logo'
 import { theme } from './theme'
 
 export * from 'react-native'
+
+/** What a library written for React Native calls the page's own object, as
+ * Metro gives it on a device: FlashList asks it for its frames (#3472). */
+Object.assign(globalThis, { global: globalThis })
 
 /** The phone's font size, which a browser does not have: a story gives one, and a `Text` grows by it up to its
  * `maxFontSizeMultiplier`, as on Android. */

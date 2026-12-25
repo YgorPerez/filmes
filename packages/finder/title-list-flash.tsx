@@ -33,6 +33,9 @@ export function FlashTitleList({
       renderItem={({ item }) => draw(item)}
       keyExtractor={rowKey}
       getItemType={rowType}
+      // In a jump it draws every card it expects to pass, and with no limit it
+      // would keep them all for as long as the page is open.
+      maxItemsInRecyclePool={10}
       ListHeaderComponent={header}
       contentContainerStyle={content}
       keyboardShouldPersistTaps="handled"

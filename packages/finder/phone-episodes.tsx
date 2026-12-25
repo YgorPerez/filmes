@@ -177,15 +177,17 @@ export function PhoneEpisode({
   const synopsis = item.synopsis && (
     <Synopsis
       text={item.synopsis}
-      whole={offer === 'synopsis'}
+      // With nothing to do on the card there is no sheet to read it in: whole
+      // from its first draw, or it would grow after a list measured it (#3472).
+      whole={!more && !history}
       // The ⋯ of an episode that plays has it whole, cut or not.
       laidOut={
-        more
-          ? undefined
-          : (lines) => {
+        history && !more
+          ? (lines) => {
               const now = cutShort(lines, item.synopsis!)
               if (now !== cut) cards.keep(key, { cut: now })
             }
+          : undefined
       }
     />
   )
