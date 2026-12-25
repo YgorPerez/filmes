@@ -72,7 +72,7 @@ export const Row = memo(({ saved }: { saved?: string }) => {
     const root = repository({
       'packages/finder/one.tsx': `${TAKEN}
 export function Off() {
-  'use no memo'
+  'use no memo' // source of a fake repository: the directive is what this test is about
   return <p />
 }
 `,
