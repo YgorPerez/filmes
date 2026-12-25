@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, within } from 'storybook/test'
 import { STATS_LISTS } from '@filmes/finder/stats-lists'
 import { STATS_PAGE } from '@filmes/finder/stats-page'
 import { smallTapTargets } from '#/platform/storybook/tap-targets'
@@ -131,6 +131,46 @@ export const Listas: StoryObj<typeof StatsScreen> = {
   },
 }
 
+const TREND = 'Mês a mês'
+
+/** The line of each month (#3494): its file loads once it is on screen, and
+ * the table has every number from the start. */
+export const MesAMes: StoryObj<typeof StatsScreen> = {
+  args: {
+    year: 2025,
+    page: { ...BRUNO_STATS, opening: MANY_TITLES('all', 2025) },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const table = canvas.getByRole('table', { name: TREND })
+    await expect(within(table).getAllByRole('row')).toHaveLength(13)
+    await expect(
+      within(table).getByRole('row', { name: 'Abril de 2025 12 1 7' }),
+    ).toBeInTheDocument()
+    await expect(
+      canvas.getByText('12 títulos sem data ficam fora da linha.'),
+    ).toBeInTheDocument()
+
+    await expect(canvas.queryByRole('slider')).toBeNull()
+    canvas.getByRole('heading', { name: TREND }).scrollIntoView()
+    const slider = await canvas.findByRole('slider', { name: TREND })
+    await expect(slider).toHaveAttribute(
+      'aria-valuetext',
+      'Dezembro de 2025: 12 filmes, 2 séries e 14 episódios',
+    )
+    await fireEvent.change(slider, { target: { value: '0' } })
+    await expect(
+      canvas.getByText('Janeiro de 2025: 6 filmes e 0 séries'),
+    ).toBeVisible()
+  },
+}
+
+/** Everything in one month: no line between two. */
 export const Pouco: StoryObj<typeof StatsScreen> = {
   args: { page: { ...BRUNO_STATS, opening: FEW_TITLES } },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('heading', { name: TREND }),
+    ).toBeNull()
+  },
 }
