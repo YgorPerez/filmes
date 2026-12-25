@@ -367,18 +367,41 @@ const forPeers = (
   { independent }: SourceOptions,
 ) => notReady(error) && independent?.(selected) === true
 
-/** What follows a file the debrid did not open: the device's own peers, the
- * next file in a stepped play, or the next candidate. */
+/** Whether the service began to fetch the file. Nothing after it plays now, and
+ * trying the next one would have that fetched as well (#3454). */
+const isFetching = (
+  error: unknown,
+  selected: Candidate,
+  client: DebridClient,
+  cached: ReadonlyMap<string, string>,
+) => notReady(error) && mustFetch(client, cached, selected)
+
+/** The answer after a file the debrid did not open: the device's own peers, or
+ * the next file in a stepped play. None goes on to the next candidate. */
 function afterFailure(
   error: unknown,
   failure: string,
   selected: Candidate,
   options: SourceOptions,
+  {
+    skipped,
+    rejected,
+    attempted,
+    remaining,
+  }: {
+    skipped: number
+    rejected: Set<string>
+    attempted: Set<string>
+    remaining: number
+  },
 ) {
-  if (forPeers(error, selected, options)) return 'independent'
+  if (forPeers(error, selected, options))
+    return { independent: selected, skipped, rejected }
   if (options.manual && failure === 'file_restricted')
     options.failures?.set(playbackFile(selected), failure)
-  return options.step ? 'advance' : undefined
+  return options.step
+    ? advanceFile(selected, failure, attempted, remaining)
+    : undefined
 }
 
 /** The first of `candidates` whose file the debrid opens (#2092): a dead
@@ -405,18 +428,14 @@ async function firstOpening(
       return { ...opened, selected, skipped, rejected }
     } catch (error) {
       failure = candidateFailure(error, selected, rejected, failure)
-      const after = afterFailure(error, failure, selected, options)
-      if (after === 'independent')
-        return { independent: selected, skipped, rejected }
-      // Nothing after it plays now, and it would be fetched as well.
-      const fetching = notReady(error) && mustFetch(client, cached, selected)
-      if (after === 'advance')
-        return advanceFile(
-          selected,
-          failure,
-          attempted,
-          fetching ? 0 : remainingFiles(candidates),
-        )
+      const fetching = isFetching(error, selected, client, cached)
+      const answer = afterFailure(error, failure, selected, options, {
+        skipped,
+        rejected,
+        attempted,
+        remaining: remainingFiles(fetching ? [] : candidates),
+      })
+      if (answer) return answer
       if (fetching) break
     }
   }
