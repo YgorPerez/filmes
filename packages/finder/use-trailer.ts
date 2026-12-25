@@ -6,6 +6,14 @@ import {
   trailerHeard,
 } from './trailer.ts'
 
+/** Tells `done` after `ms`, and returns the way to stop. */
+export type Wait = (done: () => void, ms: number) => () => void
+
+const wait: Wait = (done, ms) => {
+  const timer = setTimeout(done, ms)
+  return () => clearTimeout(timer)
+}
+
 type Phase = 'still' | 'loading' | 'settling' | 'playing' | 'failed'
 
 /** What each phase that ends by itself turns into, and when. */
@@ -21,10 +29,13 @@ const NEXT = {
  * mounted: the still stays, and nothing says so. */
 export function useTrailer({
   asked = false,
+  rested = wait,
   changed,
 }: {
   /** She asked for it: no still moment. */
   asked?: boolean
+  /** Waits for the still moment, where she can move in it. */
+  rested?: Wait
   changed: (phase: 'playing' | 'failed') => void
 }) {
   const [phase, go] = useState<Phase>(asked ? 'loading' : 'still')
@@ -33,11 +44,12 @@ export function useTrailer({
     if (next === 'playing' || next === 'failed') changed(next)
   }
   const waited = useEffectEvent(enter)
+  const rest = useEffectEvent(rested)
   useEffect(() => {
     if (phase === 'playing' || phase === 'failed') return
     const [next, after] = NEXT[phase]
-    const timer = setTimeout(() => waited(next), after)
-    return () => clearTimeout(timer)
+    const done = () => waited(next)
+    return phase === 'still' ? rest(done, after) : wait(done, after)
   }, [phase])
   return {
     /** The player is in the page. */

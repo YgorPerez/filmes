@@ -1194,12 +1194,58 @@ export const TVTrailer = {
   },
 }
 
+const trailerIn = (canvas: HTMLElement) =>
+  !!canvas.querySelector('[data-testid="trailer"]')
+
+/** No web view for `ms`, doing `step` meanwhile. */
+async function noTrailerFor(
+  ms: number,
+  canvas: HTMLElement,
+  step?: () => void,
+) {
+  const start = performance.now()
+  let last = start
+  await until('still moment', () => {
+    if (trailerIn(canvas)) throw new Error('The web view is there already')
+    const now = performance.now()
+    if (step && now - last > 100) {
+      last = now
+      step()
+    }
+    return now - start > ms
+  })
+}
+
+/** The first web view of the app holds the TV's screen as it is made (#3481):
+ * there is none as Início opens, nor while the remote moves, whatever the
+ * hero shows meanwhile. It comes once she rests on the title. */
+export const TVTrailerWaits = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} />,
+  play: async ({ canvasElement }: Room) => {
+    const card = startsOn(canvasElement)!
+    const other = canvasElement.querySelector<HTMLElement>(
+      '[data-testid^="poster/1/"]',
+    )!
+    // The focus is on no card yet.
+    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement)
+    // Faster than the hero follows, so it keeps the title with the trailer.
+    let there = false
+    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement, () => {
+      there = !there
+      ;(there ? card : other).focus()
+    })
+    card.focus()
+    await until('trailer', () => trailerIn(canvasElement))
+  },
+}
+
 /** Going on to another card ends the trailer too. */
 export const TVTrailerLeft = {
   ...tv,
   render: () => <Inicio television shelf={TRAILED} />,
   play: async ({ canvasElement }: Room) => {
-    const plays = () => !!canvasElement.querySelector('[data-testid="trailer"]')
+    const plays = () => trailerIn(canvasElement)
     startsOn(canvasElement)!.focus()
     await until('trailer', plays)
     canvasElement
@@ -1233,12 +1279,8 @@ export const TVLessMotion = {
     }
   },
   play: async ({ canvasElement }: Room) => {
-    const opened = performance.now()
-    await until('still moment', () => {
-      if (canvasElement.querySelector('[data-testid="trailer"]'))
-        throw new Error('The trailer plays')
-      return performance.now() - opened > 2 * TRAILER_STILL_MS
-    })
+    startsOn(canvasElement)!.focus()
+    await noTrailerFor(2 * TRAILER_STILL_MS, canvasElement)
   },
 }
 

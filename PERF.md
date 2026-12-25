@@ -21,6 +21,7 @@ Each attempt, kept or not, with the numbers that decided it.
 | 2026-12-24 | #3474, site: a Temporada of more than 100 Episódios by ranges, 20 cards at first and more as she scrolls, the ones off screen skipped by the browser (`content-visibility`) | The server's page of a Temporada of 1,180, for a visitor: HTML 1,550,003 → 182,345 bytes (gzip 48,688 → 27,798), 13,115 → 360 elements, 1,180 → 20 cards, answer 49 (40–71) → 12 (10–16) ms. A page of 2 Episódios: 32,267 → 32,259 bytes. In the browser (load, long tasks, scroll) on a throttled phone: Not measured                                                                                                                                                                                                                | Kept      | Every card was in the page, each with its picture, menu and player. What is left of the HTML is mostly the list of Episódios the page is built from, which the ranges and Vi até aqui read                                                                                      |
 | 2026-12-25 | #3495, site: react-zoom-pan-pinch 4.4.0 for the poster over the whole screen, loaded on the first tap                                                                       | JavaScript of the title page: 689,378 → 689,813 bytes gzip (the button). On the first tap: 0 → 25,081 gzip at most, 16,688 of them the library's file. Entry: 161,917 → 161,823 raw. CSS: 25,843 → 25,843 gzip. JS files: 100 → 100. Time from the tap to the poster: Not measured                                                                                                                                                                                                                                                     | Kept      | It is no faster page: it is the zoom itself, that we would write by hand. yet-another-react-lightbox 3.33.2 weighs the same (15,608 against 15,880 gzip, alone) and brings its own dialog and CSS; @panzoom/panzoom 4.6.2 is 3,664 and leaves the double tap and the keys to us |
 | 2026-12-25 | #3490, site: the state the pages of Notas and Explorar share, in Zustand 5.1.0 stores (one per page and Pessoa)                                                             | All JavaScript: 2,850,287 → 2,850,629 bytes gzip. Explorar's file, on every visit to it: 19,832 → 20,334 gzip; that of Notas: 21,515 → 21,392. Our code: 2687 → 2669 lines. In happy-dom, 44 posters: tapping one 4.3 (4.1–4.8) → 3.3 (3.1–3.8) ms, giving a Nota 2.2 (2.1–2.6) → 1.3 (1.2–1.7). In a browser: not measured                                                                                                                                                                                                            | Reverted  | No gain that counts by #3469's D21: 1 ms a tap that nobody sees, 18 lines, and more to load on Explorar. The three defects it brought up are fixed in our own code, 5 lines more                                                                                                |
+| 2026-12-25 | #3481, TV: Início makes the trailer's web view only once the remote rested 1.5 s on the title's card, from when it lands and over again at each step (`restsOn`)            | Opening of Início on the real TV, before and after: Not measured. This machine has no TV, no emulator and no Android SDK. In a simulated page (happy-dom), a web view with the focus on no card yet, or while the remote goes to and fro: before, 1.5 s after the hero is drawn; after, none                                                                                                                                                                                                                                           | Kept      | The 1.5 s counted from the drawing of the hero, wherever the remote was, so the web view could fall in the opening or in the first steps. It still takes its time on the screen's thread, once, now while she is still. JavaScript alone: the runtime version did not change    |
 
 How the first row was measured: medians (lowest–highest) of 3 cold runs of each
 build on the owner's TV (Smart TV Pro, Android 14), a release build of the
@@ -74,3 +75,20 @@ our tests do not. happy-dom lays nothing out and paints nothing, so only the
 difference counts. To measure in a browser: a phone throttled 4x, from the tap on
 a poster of Explorar with Dar notas on to the frame with its stars. The library's
 version is commit 3b1e0e80d, in the ticket's branch.
+
+How to measure #3481's row, on the owner's TV: the builds, the shelves and the
+Perfetto trace of the first row, at f2f9a50ae and at the ticket's branch, 3 cold runs
+of each, alternating. The first card of Para você has a trailer, nothing is in
+Continuar assistindo, the TV reaches YouTube and does not ask for less motion. The
+trace starts before the app:
+
+```sh
+adb shell perfetto -o /data/misc/perfetto-traces/inicio.pftrace -t 20s -b 64mb -a <package> gfx view webview sched
+```
+
+- Opening, with no key for 10 s: the longest `Choreographer#doFrame` before the one that
+  holds `WebViewChromium.init`, that one apart, and the time from the first frame with
+  cards to it. That frame stays; it has to come 1.5 s after the focus lands.
+- Moving: Right and Left in turns, each 200 ms for 6 s from the first frame with cards,
+  by one `monkey` script. Before, a `WebViewChromium.init` is expected between two keys;
+  after, none until 1.5 s from the last key, on the card with the trailer.
