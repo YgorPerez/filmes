@@ -1459,6 +1459,8 @@ export function useApp() {
     back,
     discoverFilms,
     downloads,
+    /** Tenho um código de Sessão. */
+    enterSession: invitation.enter,
     goHome,
     /** The page of a tab, as its button in the menu opens it. */
     goTo: (shell: ShelfScreen, id: Destination) =>
@@ -1468,6 +1470,7 @@ export function useApp() {
     library,
     liveSearch,
     openSearch,
+    report,
   } satisfies Record<(typeof ACTIONS)[number], unknown>
   const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
   useLayoutEffect(() => latest.keep(actions))
@@ -1477,6 +1480,7 @@ export function useApp() {
     ...latest.actions,
     afterDownload,
     askPlaybackTerms,
+    cardWidth,
     choosePosters: kept.choose,
     column,
     homeResume,
@@ -1495,6 +1499,7 @@ export function useApp() {
     selected,
     setScreen,
     setSelected,
+    setStage,
     setUnanswered,
     setViewingRevision,
     skip,

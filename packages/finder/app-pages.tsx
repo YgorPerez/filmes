@@ -29,7 +29,7 @@ import { optionRowLabel } from './player-options'
 import { profilesPage } from './profiles-screen'
 import { remotePage } from './remote-screen'
 import { reportsPage } from './reports-screen'
-import { askPage, sessionsPage, sessionPage } from './session-pages'
+import { AskPage, sessionPage, SessionsPage } from './session-pages'
 import { TitlePage } from './title-screen'
 import { socialPage, importPage, sitePage } from './tv-you-screens'
 import { type App } from './use-app'
@@ -86,9 +86,9 @@ const views: Views = {
   accounts: accountsPage,
   administration: administrationPage,
   household: householdPage,
-  sessions: sessionsPage,
-  ask: askPage,
-  session: sessionPage,
+  sessions: (app, screen) => <SessionsPage {...app.sessions} screen={screen} />,
+  ask: (app, screen) => <AskPage {...app.ask} screen={screen} />,
+  session: (app, screen) => sessionPage(app.session, screen),
   downloads: downloadsPage,
   unlock: unlockPage,
   library: libraryPage,

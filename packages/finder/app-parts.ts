@@ -70,6 +70,12 @@ const PARTS = {
     'setScreen',
     'width',
   ],
+  /** The open Sessões. */
+  sessions: ['back', 'enterSession', 'setScreen'],
+  /** O que assistir? */
+  ask: ['back', 'report', 'setScreen'],
+  /** One Sessão. */
+  session: ['back', 'cardWidth', 'report', 'setScreen', 'setStage'],
 } as const
 
 type Parts = typeof PARTS
@@ -92,11 +98,13 @@ export const ACTIONS = [
   'back',
   'discoverFilms',
   'downloads',
+  'enterSession',
   'goHome',
   'goTo',
   'library',
   'liveSearch',
   'openSearch',
+  'report',
 ] as const
 
 type Actions = Record<string, (...args: never[]) => unknown>

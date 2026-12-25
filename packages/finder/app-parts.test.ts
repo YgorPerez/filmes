@@ -7,6 +7,7 @@ type Page = keyof ReturnType<typeof pageParts>
 
 /** What changes while she uses the app, each to another value. */
 const CHANGES = {
+  cardWidth: 180,
   column: 3,
   household: 'outra',
   marks: { film: (film: object) => film },
@@ -42,6 +43,7 @@ const KEPT = [
   'requestAndReread',
   'setScreen',
   'setSelected',
+  'setStage',
   'setUnanswered',
   'setViewingRevision',
   'skip',
@@ -73,6 +75,9 @@ const SHOWS: Record<Page, Change[]> = {
     'width',
   ],
   filters: ['posterSize', 'width'],
+  sessions: [],
+  ask: [],
+  session: ['cardWidth'],
 }
 
 /** The app's drawings: its actions are made anew each time, as the hook makes
