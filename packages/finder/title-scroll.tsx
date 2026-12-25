@@ -5,7 +5,12 @@
 // row, and Android brings the row it reaches to the page's own top, which a
 // bar would cover.
 import { use, useRef, useState, type ReactNode } from 'react'
-import { ScrollView, View, type ViewStyle } from 'react-native'
+import {
+  ScrollView,
+  TVFocusGuideView,
+  View,
+  type ViewStyle,
+} from 'react-native'
 import { TITLE_TABS, type TitleTab } from './title-page'
 import { tabOf, titleRows, type SeasonRow, type TitleRow } from './title-rows'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
@@ -127,13 +132,17 @@ export function TitleScroll({
                     if (!television) stuck.opened()
                   }}
                 >
-                  <TabsList className="flex-nowrap gap-2">
-                    {tabs.map((name) => (
-                      <TabsTrigger key={name} value={name} line>
-                        <Text>{TITLE_TABS[name]}</Text>
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
+                  {/* Right on the last tab stays there: the nearest thing that way
+ is the trailer's button, over them. */}
+                  <TVFocusGuideView autoFocus trapFocusRight>
+                    <TabsList className="flex-nowrap gap-2">
+                      {tabs.map((name) => (
+                        <TabsTrigger key={name} value={name} line>
+                          <Text>{TITLE_TABS[name]}</Text>
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </TVFocusGuideView>
                 </Tabs>
               </View>
             )

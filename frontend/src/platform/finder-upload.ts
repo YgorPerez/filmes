@@ -1,4 +1,4 @@
-import { MAX_UPLOAD_BYTES } from '#/content/gallery-search'
+import { MAX_UPLOAD_BYTES } from '#/content/import-form'
 export async function importBody(request: Request): Promise<unknown> {
   if (!request.headers.get('content-type')?.startsWith('multipart/form-data'))
     return request.json().catch(() => null)

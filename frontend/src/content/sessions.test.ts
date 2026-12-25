@@ -22,13 +22,15 @@ import {
   parseSeen,
   parseProgramAction,
   programSaveAsked,
+  refusedForm,
+} from './gallery-search'
+import {
   csvColumnsOf,
   csvMappingOf,
   csvPreviewRequest,
   csvTextOf,
   guessColumn,
-  refusedForm,
-} from './gallery-search'
+} from './import-form'
 import {
   exploreHref,
   exploreList,

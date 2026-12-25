@@ -3,6 +3,7 @@ import {
   type PlaybackContext,
   playbackAggregates,
   playbackContextOf,
+  failureLine,
   playbackOutcomeOf,
 } from './playback-aggregates'
 
@@ -152,6 +153,33 @@ test('a report or a context out of the coarse categories is refused', () => {
   })
   expect(playbackContextOf({ device: 'tv' })).toBeUndefined()
   expect(playbackContextOf('phone')).toBeUndefined()
+})
+
+test('why a file failed reaches the log with nothing of the file', () => {
+  const report = {
+    provider: 'torrentio',
+    route: 'debrid',
+    context: { device: 'phone', network: 'wifi' },
+    played: false,
+    reason: 'media_io_bad_http_status',
+    status: 503,
+    failedAfter: 9000,
+  }
+  const line = (more: object) =>
+    failureLine(playbackOutcomeOf({ ...report, ...more })!)
+  expect(line({})).toBe(
+    'playback: phone wifi debrid torrentio failed after 9000ms: media_io_bad_http_status 503',
+  )
+  expect(line({ status: undefined })).toBe(
+    'playback: phone wifi debrid torrentio failed after 9000ms: media_io_bad_http_status',
+  )
+  // An app from before says no reason, and what is no reason is not written.
+  for (const wrong of [
+    { reason: undefined },
+    { reason: 'media_x\nhttps://host.test/film.mkv' },
+    { failedAfter: -1 },
+  ])
+    expect(line(wrong)).toBeUndefined()
 })
 
 test('the store stays bounded however many providers report', () => {
