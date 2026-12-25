@@ -4,12 +4,16 @@
 // Conferência do arquivo opens it, is decided outside: `debrid-playback.ts`,
 // `debrid-files.ts` and `track-check.ts`.
 import type { DebridService } from '@filmes/finder/administration'
-import { AddonFailure, type SourceKind, type Stream } from './addons/stremio'
+import { AddonFailure, type Stream } from './addons/stremio'
 import type { Entry } from './check-entries'
 import type { FileTracks } from './file-tracks'
+import type { SourceKind } from './source-kind'
 
 /** A file to open, as the addons list it. */
-export type DebridSource = Pick<Stream, 'kind' | 'hash' | 'index' | 'filename'>
+export type DebridSource = Pick<
+  Stream,
+  'kind' | 'hash' | 'nzb' | 'index' | 'filename'
+>
 
 /** A file of an entry the service has ready to open. */
 export type ReadyFile = {
@@ -72,8 +76,9 @@ export interface DebridClient {
   readonly service: DebridService
   /** An opaque name for the account, which does not give its key away. */
   readonly account: string
-  /** The kinds of source it opens. */
-  readonly takes: ReadonlySet<SourceKind>
+  /** The kinds of source it opens. The plan of a key may leave one out
+   * (`leavesOut`). */
+  readonly kinds: readonly SourceKind[]
   /** It tells which files the service has cached for anyone, many at once. */
   readonly checksCache: boolean
   /** A Chave do Finder: the Casas that share the account open only what the
@@ -95,7 +100,7 @@ export interface DebridClient {
   /** Adds a source and answers its entry. A client that has `fetch` adds only
    * what the service has cached. */
   add(source: DebridSource, signal: AbortSignal): Promise<AddedEntry>
-  /** Has the service fetch a source it does not have cached, unless the
+  /** Has the service fetch a torrent it does not have cached, unless the
    * account has it already, and answers its entry. A Chave do Finder has none
    * of this. */
   fetch?(source: DebridSource, signal: AbortSignal): Promise<string>

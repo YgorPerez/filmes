@@ -1,6 +1,8 @@
-// A Stremio addon, as source resolution reads it: it lists the torrents of a
-// film or an episode, and Real-Debrid turns the chosen one into a link. Each
-// addon is a file in this folder, listed in `index.ts`.
+// A Stremio addon, as source resolution reads it: it lists the torrents and
+// the NZBs of a film or an episode, and a debrid turns the chosen one into a
+// link. Each addon is a file in this folder, listed in `index.ts`.
+import { createHash } from 'node:crypto'
+import { isUsenet, type SourceKind } from '../source-kind'
 import { releaseInfo, type Release } from './release'
 
 export type Media = {
@@ -10,12 +12,15 @@ export type Media = {
   from: number
   quality?: number
 }
-/** What a source is of. */
-export type SourceKind = 'torrent' | 'usenet'
 export type Stream = {
   /** A torrent when it does not say. */
   kind?: SourceKind
+  /** The infoHash of a torrent; of an NZB, the MD5 of its link, which is the
+   * name TorBox keeps it by. */
   hash: string
+  /** The link of an NZB. It may carry the key of its indexer: only the debrid
+   * gets it. */
+  nzb?: string
   index?: number
   resolution?: number
   filename?: string
@@ -223,23 +228,18 @@ const text = (v: unknown) => (typeof v === 'string' ? v : '')
 const validIndex = (index: unknown) =>
   index === undefined ||
   (typeof index === 'number' && Number.isSafeInteger(index) && index >= 0)
-/** The infoHash and file index of a torrent stream; none for anything else. */
-function torrentOf(value: unknown) {
-  if (!record(value) || !validIndex(value.fileIdx)) return
-  const hash = value.infoHash
-  if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash)) return
-  return { value, hash, index: value.fileIdx as number | undefined }
-}
 /** At most 30 trackers a torrent; a device announces to each one. */
 export const MAX_TRACKERS = 30
+/** An indexer's link may carry a key and a whole release name. */
+const MAX_NZB_LINK = 2000
 /** A literal address a public tracker never has: IPv6, loopback, private,
  * link-local, carrier-grade NAT, unspecified or a `.localhost` name. */
 const local =
   /^\[|\.localhost$|^(?:0|10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
 /** A public address of `protocols` (a dotted host, no credential); anything
  * else, a stray `dht:` entry included, is not one. */
-function publicUrl(value: string, protocols: RegExp) {
-  const url = value.length <= 200 ? URL.parse(value) : null
+function publicUrl(value: string, protocols: RegExp, longest = 200) {
+  const url = value.length <= longest ? URL.parse(value) : null
   const fine =
     url !== null &&
     protocols.test(url.protocol) &&
@@ -249,6 +249,31 @@ function publicUrl(value: string, protocols: RegExp) {
     !local.test(url.hostname)
   return fine ? url.href : undefined
 }
+const torrentHash = ({ infoHash: hash }: Record<string, unknown>) =>
+  typeof hash === 'string' && /^[a-f0-9]{40}$/i.test(hash)
+    ? hash.toLowerCase()
+    : undefined
+/** The link of an NZB, as the addon wrote it: TorBox hashes it so. */
+const nzbLink = ({ nzbUrl: link }: Record<string, unknown>) =>
+  typeof link === 'string' && publicUrl(link, /^https?:$/, MAX_NZB_LINK)
+    ? link
+    : undefined
+/** What a stream is of, and what names it: a torrent or an NZB; none for
+ * anything else. */
+function sourceOf(value: Record<string, unknown>) {
+  const infoHash = torrentHash(value)
+  if (infoHash) return { hash: infoHash }
+  const nzb = nzbLink(value)
+  if (!nzb) return
+  const hash = createHash('md5').update(nzb).digest('hex')
+  return { kind: 'usenet' as const, hash, nzb }
+}
+/** What only a torrent has. */
+const swarmOf = (value: Record<string, unknown>, all: string) => ({
+  seeds: seedsOf(all),
+  ...addressesOf(value.sources),
+  private: privateTorrent(value) || undefined,
+})
 /** Of a Stremio stream's `sources`, the `<prefix><URL>` entries that are
  * public addresses of `protocols`, at most MAX_TRACKERS. */
 function sourceUrls(sources: unknown, prefix: string, protocols: RegExp) {
@@ -292,10 +317,12 @@ function privateTorrent(value: Record<string, unknown>) {
 const notTheFilm = (filename = '') =>
   /(?:^|\/)(?:read[ ._-]?me|sample|trailer)\.\w+$/i.test(filename)
 function parse(stream: unknown, addon: string): Stream[] {
-  const torrent = torrentOf(stream)
-  if (!torrent) return []
-  const { value, index } = torrent
-  const filename = fileName(value.behaviorHints)
+  if (!record(stream) || !validIndex(stream.fileIdx)) return []
+  const value = stream
+  const source = sourceOf(value)
+  if (!source) return []
+  // Some name the NZB, and not the video in it.
+  const filename = fileName(value.behaviorHints)?.replace(/\.nzb$/i, '')
   if (notTheFilm(filename)) return []
   const label = text(value.name)
   const about = text(value.title) || text(value.description)
@@ -306,14 +333,12 @@ function parse(stream: unknown, addon: string): Stream[] {
     {
       ...releaseInfo(label, about, filename),
       addons: [addon],
-      hash: torrent.hash.toLowerCase(),
-      index,
+      ...source,
+      index: value.fileIdx as number | undefined,
       filename,
       resolution: height(label) ?? height(all),
-      seeds: seedsOf(all),
       ...audioOf(all),
-      ...addressesOf(value.sources),
-      private: privateTorrent(value) || undefined,
+      ...(!isUsenet(source) && swarmOf(value, all)),
     },
   ]
 }

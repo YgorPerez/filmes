@@ -1,7 +1,7 @@
 // The services that play, one client each. A service missing here has its key
 // kept and checked (`debrid-account.ts`), and plays nothing yet.
 import type { DebridClient } from './debrid-client'
-import { keyWorks } from './key-rests'
+import { keyRenewed } from './key-rests'
 import { realDebrid } from './real-debrid-client'
 import { torBox } from './torbox-client'
 
@@ -27,10 +27,11 @@ export function debridClient({
     : client
 }
 
-/** A key saved again plays at once: it rests no more (#3451). */
+/** A key saved again plays at once: it rests no more (#3451), and its plan may
+ * be another one (#3603). */
 export function keySaved(saved: { service: string; key: string }) {
   const client = debridClient(saved)
-  if (client) keyWorks(client)
+  if (client) keyRenewed(client)
 }
 
 /** An account to play from. A key by itself is of Real-Debrid, the only

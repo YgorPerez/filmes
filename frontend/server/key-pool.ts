@@ -4,6 +4,7 @@
 import { AddonFailure } from './addons/stremio'
 import {
   DebridFailure,
+  noSource,
   reason,
   type DebridClient,
   type DebridFailureKind,
@@ -90,7 +91,8 @@ export async function throughWays<A>(
       failures.push({ way, error })
     }
   const fetching = failures.find(({ error }) => reason(error) === 'preparing')
-  throw (fetching ?? failures[0])?.error
+  // Without any way, the last key for it was just found not to take it.
+  throw (fetching ?? failures[0])?.error ?? noSource()
 }
 
 class KeyPool {

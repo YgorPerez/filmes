@@ -34,6 +34,7 @@ import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
 import { checkLimits, checkTracks } from '../../server/track-check'
 import type { Stream } from '../../server/addons/stremio'
+import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
   capabilitiesOf,
@@ -2751,14 +2752,14 @@ function devicePlays(body: Record<string, unknown>): DevicePlays {
 }
 
 /** The ranking's view of a device's torrents: which it plays itself beside
- * the Casa's debrid (#2578), any with its own engine, one its WebRTC peers
+ * the Casa's debrid (#2578), any torrent with its own engine, one its WebRTC peers
  * reach in a browser that plays torrents. */
 function torrentReach(plays: DevicePlays) {
   return {
     torrents: plays.engine,
     webTorrents: plays.peers,
     independent: plays.engine
-      ? () => true
+      ? (c: Stream) => !isUsenet(c)
       : plays.peers
         ? webReachable
         : undefined,

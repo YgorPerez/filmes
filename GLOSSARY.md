@@ -331,6 +331,9 @@ A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. D
 O serviço que abre para a Casa, pela conta dela, os arquivos que os aparelhos tocam e baixam. Uma Casa pode ter vários, cada um com a sua Chave da Casa. Um Dono membro guarda, ordena, troca ou tira cada chave nos Ajustes técnicos; ela fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
 _Evitar_: Serviço (é o de streaming), provedor
 
+**NZB** [`nzb`; como tipo de fonte, `usenet`]:
+O arquivo que diz onde estão, na Usenet, as partes de um filme ou episódio. Um add-on do Stremio o lista ao lado dos torrents, por um link. Só um Serviço de debrid que aceita Usenet o abre, hoje o TorBox no plano Pro; nenhum aparelho tem pares para ele (#3603).
+
 **Chave da Casa** [household key, `householdKey`]:
 A chave de um Serviço de debrid que um Dono membro guardou para a Casa dele. A Casa tem no máximo uma por serviço, na ordem que o Dono membro escolhe (#3434).
 

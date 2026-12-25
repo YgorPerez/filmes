@@ -1,135 +1,22 @@
-import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { setHouseholdPlatformKey, setPlatformKey } from '@filmes/engine'
-import {
-  useFixture,
-  type Fixture,
-} from '../../../packages/engine/test/fixture.ts'
-import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
-import { closeCheckEntries } from '../../server/check-entries'
+import { expect, test } from 'vite-plus/test'
+import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { recordTracks } from '../../server/file-tracks'
-import { forgetKeyFailures, restOf } from '../../server/key-rests'
+import { restOf } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
 import { torBox as torBoxClient } from '../../server/torbox-client'
-import {
-  debridPlaysBetter,
-  pairedDevice,
-  saveDebrid,
-  tvCasa,
-  tvOrigin,
-  tvOwner,
-} from '../../test/finder'
+import { debridPlaysBetter, saveDebrid } from '../../test/finder'
 import { hashOf } from '../../test/real-debrid'
-import { refusedBy, fakeTorBox, type TorBoxFile } from '../../test/torbox'
-import { tvPairing, tvRequest } from './households'
+import { fakeTorBox, refusedBy, type TorBoxFile } from '../../test/torbox'
+import { later, MINUTE, stepped, torBoxCasas } from '../../test/torbox-casa'
 
 // A Casa that plays through TorBox (#3453, ADR 0020): its own key, or a Chave
 // do Finder. What TorBox has cached plays, and the Casa's own key has it fetch
-// the rest (#3454).
+// the rest (#3454). Its Usenet is in `torbox-usenet-playback.test.ts`.
 
-const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
-/** What the players send: one file at a time. */
-const stepped = { step: true, failedFiles: [] as string[] }
-const MINUTE = 60_000
+const { state, casa } = torBoxCasas()
 const idOf = (letter: string) =>
   playbackFile({ hash: hashOf(letter), index: 0 })
-
-type Answer = {
-  status: number
-  url?: string
-  error?: string
-  debridRef?: string
-  download?: string
-  advance?: { fileId: string; reason: string }
-  sourceDetails?: { fileId: string }[]
-  torrent?: { infoHash: string }
-}
-
-let logged: string[]
-/** A key of its own for each test: the server remembers what it added. */
-let key: string
-let made = 0
-beforeEach(() => {
-  logged = []
-  key = `fake-key-${++made}`
-  forgetKeyFailures()
-  forgetOutsideFailures()
-  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 20, 12) })
-  for (const level of ['log', 'info', 'warn', 'error'] as const)
-    vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
-      logged.push(line.map(String).join(' '))
-    })
-  onTestFinished(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-    closeCheckEntries()
-    if (logged.some((line) => /fake-|SECRET|requestdl|Filme/.test(line)))
-      throw new Error('a key, a link request, a message or a title in the log')
-  })
-})
-const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
-
-/** Bruno's Casa with TorBox: its own key, or `lent` one of the Finder's. */
-async function casa(
-  fixture: Fixture,
-  files: [string, TorBoxFile][],
-  lent = false,
-) {
-  const { api, engine, deviceToken } = await pairedDevice(fixture)
-  if (lent) {
-    const as = await asAdmin(fixture)
-    const saved = await engine.run(
-      setPlatformKey({ service: 'torbox', key }),
-      as,
-    )
-    const allowed = await engine.run(
-      setHouseholdPlatformKey({ household: tvCasa, enabled: true }),
-      as,
-    )
-    if (saved.exitCode !== 0 || allowed.exitCode !== 0)
-      throw new Error('refused')
-  } else await saveDebrid(engine, 'torbox', key)
-  const box = fakeTorBox(files)
-  /** No answer has a key nor the link request, in its body or its headers. */
-  const read = async (answer: Response): Promise<Answer> => {
-    const body = await answer.text()
-    expect(body + JSON.stringify([...answer.headers])).not.toMatch(
-      /fake-|SECRET|requestdl|api\.torbox/,
-    )
-    return {
-      status: answer.status,
-      ...(body ? (JSON.parse(body) as object) : {}),
-    }
-  }
-  return {
-    box,
-    engine,
-    /** The phone or the TV. */
-    device: async (body: object = stepped) =>
-      read(await api('resolver', deviceToken, { ...film, ...body })),
-    /** Bruno's browser. */
-    site: async (body: object = stepped, action = 'resolver') =>
-      read(
-        await tvRequest(
-          new Request(`${tvOrigin}/api/tv/${action}`, {
-            method: 'POST',
-            headers: { origin: tvOrigin },
-            body: JSON.stringify({
-              ...film,
-              browser: true,
-              independent: true,
-              ...body,
-            }),
-          }),
-          action,
-          engine,
-          tvPairing(),
-          tvOrigin,
-          tvOwner,
-        ),
-      ),
-  }
-}
 
 test.each([
   ['its own key', false],
@@ -147,7 +34,7 @@ test.each([
     // A Download and an older app do not go file by file.
     expect(await device({})).toMatchObject(played)
     expect(await site()).toMatchObject(played)
-    expect([...box.keys]).toEqual([key])
+    expect([...box.keys]).toEqual([state.key])
     expect(new Set(box.log)).toEqual(
       new Set([
         'torrents/checkcached',
@@ -253,7 +140,7 @@ test('a torrent taken out of the account is added again, once, and opens on the 
     error: 'provider_unavailable',
   })
   expect(adds()).toBe(3)
-  expect(logged).toContainEqual(
+  expect(state.logged).toContainEqual(
     expect.stringContaining(
       'key left torbox household entry_gone info/rejected 404',
     ),
@@ -358,9 +245,12 @@ test('the page is offered no conversion of a TorBox file, and gets none if it as
 })
 
 test.each([
-  ['carries the key', () => `https://cdn.example/f.mkv?token=${key}`],
-  ['carries it encoded', () => `https://cdn.example/f?u=${encoded(key)}`],
-  ['carries it in capitals', () => `https://cdn.example/${key.toUpperCase()}`],
+  ['carries the key', () => `https://cdn.example/f.mkv?token=${state.key}`],
+  ['carries it encoded', () => `https://cdn.example/f?u=${encoded(state.key)}`],
+  [
+    'carries it in capitals',
+    () => `https://cdn.example/${state.key.toUpperCase()}`,
+  ],
   ['leads back to TorBox', () => 'https://api.torbox.app/v1/api/x'],
 ])('a link that %s is a failure, and goes nowhere', async (_, link) => {
   const { box, device, site } = await casa(useFixture(), [
@@ -377,7 +267,9 @@ test.each([
   )
   // Every link of the account would be the same: no other file is tried.
   expect(box.torrents.size).toBe(1)
-  expect(logged).toContain('outside: torbox household key account_down: unsafe')
+  expect(state.logged).toContain(
+    'outside: torbox household key account_down: unsafe',
+  )
 })
 const encoded = (text: string) =>
   encodeURIComponent(Buffer.from(text).toString('hex').replace(/../g, '%$&'))
@@ -423,15 +315,17 @@ test.each([
     ])
     for (const path of ['torrents/createtorrent', 'torrents/requestdl']) {
       forgetOutsideFailures()
-      logged = []
+      state.logged = []
       box.hooks.clear()
       box.hooks.set(path, refusedBy(status, code))
       expect(await device()).toMatchObject({ status: 502, error })
-      expect(logged.filter((line) => line.startsWith('outside: '))).toEqual(
+      expect(
+        state.logged.filter((line) => line.startsWith('outside: ')),
+      ).toEqual(
         kind ? [`outside: torbox household key ${kind}: status ${status}`] : [],
       )
       const left = 'key left torbox household inconclusive account_down '
-      expect(logged.some((line) => line.includes(left))).toBe(!kind)
+      expect(state.logged.some((line) => line.includes(left))).toBe(!kind)
     }
     // The same of the first call of a play; one that says nothing of the
     // account does not stop it.
@@ -455,7 +349,7 @@ test('TorBox out of reach, or answering what nobody can read, is an outage', asy
       status: 502,
       error: 'provider_unavailable',
     })
-    expect(logged).toContain(
+    expect(state.logged).toContain(
       `outside: torbox household key account_down: ${why}`,
     )
   }
@@ -477,7 +371,7 @@ test('a key asked for fewer requests waits, and rests for as long as TorBox says
   expect(await device()).toMatchObject({ status: 502 })
   expect(box.waits).toEqual([1000, 2000, 4000])
   const rest = () =>
-    restOf({ service: 'torbox', account: torBoxClient(key).account })
+    restOf({ service: 'torbox', account: torBoxClient(state.key).account })
   expect(rest()?.kind).toBe('account_limited')
   later(1.5 * MINUTE - 1)
   expect(rest()).toBeDefined()
@@ -519,7 +413,7 @@ test.each([false, true])(
     expect(await device({})).toMatchObject({
       url: 'https://cdn.example/b/film/0',
     })
-    expect(logged.join()).not.toContain('torbox household key')
+    expect(state.logged.join()).not.toContain('torbox household key')
   },
 )
 
@@ -541,7 +435,7 @@ test('without a cached file, TorBox fetches the best one, once, and it plays whe
   expect(await site({ ...stepped, remux: true })).toMatchObject(preparing('b'))
   expect(await device({})).toMatchObject({ status: 409, error: 'preparing' })
   expect(box.fetched).toEqual(['b'])
-  expect(logged.join()).not.toContain('torbox household key')
+  expect(state.logged.join()).not.toContain('torbox household key')
 
   files[1]![1].cached = true
   expect(await device()).toMatchObject({ status: 200, fileId: idOf('b') })
@@ -624,14 +518,14 @@ test.each([
   async (_, code, headers) => {
     const files: [string, TorBoxFile][] = [['a', {}]]
     const { box, engine, device } = await casa(useFixture(), files, true)
-    await saveDebrid(engine, 'torbox', `${key}-own`)
+    await saveDebrid(engine, 'torbox', `${state.key}-own`)
     box.hooks.set('torrents/createtorrent', refusedBy(429, code, headers))
     // Neither `invalid_key` nor `provider_denied`.
     expect(await device()).toMatchObject({
       status: 502,
       error: 'provider_unavailable',
     })
-    expect(logged).toContain(
+    expect(state.logged).toContain(
       'outside: torbox household key account_full: status 429',
     )
     expect(await device({ ...stepped, ...debridPlaysBetter() })).toMatchObject({
@@ -640,14 +534,14 @@ test.each([
     })
     // Asking again in a second would not free a slot.
     expect(box.waits).toEqual([])
-    const { account } = torBoxClient(`${key}-own`)
+    const { account } = torBoxClient(`${state.key}-own`)
     expect(restOf({ service: 'torbox', account })).toBeUndefined()
 
     box.hooks.clear()
     files[0]![1].cached = true
     expect(await device()).toMatchObject({ status: 200, fileId: idOf('a') })
     // The Chave do Finder was never brought in.
-    expect([...box.keys]).toEqual([`${key}-own`])
+    expect([...box.keys]).toEqual([`${state.key}-own`])
   },
 )
 
