@@ -64,6 +64,10 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
    * files keep their numbers. Any other client waits for all, as it always
    * did. */
   play?: string
+  /** The device gets this file by its own peers, and asks beside them whether
+   * the debrid has it ready (#3245): it opens at once or not at all, and
+   * nothing the debrid would have to fetch stays in the account. */
+  readyDebrid?: boolean
 }
 export function compatibleTorrent(
   source: Stream & { next: number },
@@ -250,6 +254,7 @@ async function openFile(
   client: DebridClient,
   signal: AbortSignal,
   attempted: Set<string>,
+  readyOnly?: true,
 ) {
   const held = await inspectHeld(client, selected, id, signal)
     .then((ready) => heldForPlay(ready, id))
@@ -263,7 +268,7 @@ async function openFile(
     } catch (error) {
       if (reason(error) !== 'no_source' || refusedFile(error)) throw error
     }
-  return addAndOpen(client, selected, signal, attempted)
+  return addAndOpen(client, selected, signal, attempted, readyOnly)
 }
 
 async function recoveryOpening(
@@ -562,6 +567,24 @@ function openRanked(
   )
 }
 
+/** The one file the device asked the debrid for beside its own peers
+ * (#3245). Its time counts apart from the plays that wait for the debrid. */
+function openBeside(
+  client: DebridClient,
+  options: SourceOptions,
+  signal: AbortSignal,
+  selected: Candidate,
+  cached: ReadonlyMap<string, string>,
+) {
+  const rejected = new Set<string>()
+  const attempted = new Set(options.links)
+  const id = cached.get(selected.hash)
+  return timed('debrid-beside', async () => {
+    const opened = await openFile(selected, id, client, signal, attempted, true)
+    return { ...opened, independent: undefined, selected, skipped: 0, rejected }
+  })
+}
+
 /** A stepped play after a failure, with a file the debrid holds among the
  * candidates: their downloads are inspected side by side. */
 const heldRecovery = (
@@ -629,10 +652,12 @@ export async function resolveAddon(
     const denied = await authorize()
     if (denied) return denied
     signal.throwIfAborted()
-    const opened = await openRanked(media, client, options, signal, {
-      compatible,
-      cached,
-    })
+    const opened = options.readyDebrid
+      ? await openBeside(client, options, signal, compatible[0]!, cached)
+      : await openRanked(media, client, options, signal, {
+          compatible,
+          cached,
+        })
     if ('advance' in opened)
       return { advance: advancing(opened.advance, waiting), choices: allowed }
     const { remaining, choices, rejectedFiles } = whatIsLeft(

@@ -312,12 +312,14 @@ function Vetoes({
   ))
 }
 
-/** Whether the rare actions are enough for a ⋯. */
-export const rareInMenu = (rare: RareActions, you?: TitleYou) =>
-  inMenu(
-    rare(true, () => undefined).filter(Boolean).length +
-      (you?.actions.filter((action) => !isWant(action)).length ?? 0),
-  )
+/** Whether the rare actions are enough for a ⋯; while the page is `reading`,
+ * any at all are. */
+export function rareInMenu(rare: RareActions, you?: TitleYou, reading = false) {
+  const hosts = rare(true, () => undefined).filter(Boolean).length
+  if (reading) return hosts > 0
+  const vetoes = you?.actions.filter((action) => !isWant(action)).length ?? 0
+  return inMenu(hosts + vetoes)
+}
 
 type RareProps = { rare: RareActions; you?: TitleYou; actions: TitleActions }
 

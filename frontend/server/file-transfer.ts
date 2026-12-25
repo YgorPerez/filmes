@@ -6,7 +6,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import type { Engine, Author } from '@filmes/engine'
 import { finderImport } from '#/platform/finder-import'
-import { MAX_UPLOAD_BYTES } from '#/content/gallery-search'
+import { MAX_UPLOAD_BYTES } from '#/content/import-form'
 import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
 

@@ -15,7 +15,7 @@ import { trailerStart } from './home'
 import { listeners } from './listeners'
 import type { Film } from './screens'
 import { trailerPage } from './trailer'
-import { useTrailer } from './use-trailer'
+import { useTrailer, type Wait } from './use-trailer'
 
 /** Android's `isLowRamDevice`. */
 const { lowMemory } = FinderDevice as { lowMemory?: boolean }
@@ -110,16 +110,20 @@ export function useTrailerOf(film: string, from?: TrailerSwitch) {
   return { stopped: hero.trailer.stopped, toggle: hero.trailer.stop }
 }
 
-/** The player, unseen until it plays. */
+/** The player, unseen until it plays. No web view before the still moment is
+ * over: making the first one holds the TV's screen for some 0.2 s (#3481). */
 export function TrailerPicture({
   film,
   loud,
+  rested,
   started,
   className,
   children,
 }: {
   film: Film
   loud: boolean
+  /** Waits for the still moment; none, it counts from the start. */
+  rested?: Wait
   started: () => void
   /** Where the picture under it goes. */
   className: string
@@ -127,6 +131,7 @@ export function TrailerPicture({
   children: ReactNode
 }) {
   const { mounted, visible, hear } = useTrailer({
+    rested,
     changed: (phase) => phase === 'playing' && started(),
   })
   const page = mounted && trailerPage(film.trailer)

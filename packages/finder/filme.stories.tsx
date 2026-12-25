@@ -28,6 +28,7 @@ import { TvAction } from './tv-action'
 import { TvBar } from './tv-bar'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
+import { TITLE_PAGE } from './title-page'
 import { ViewingChoices } from './viewing-choices'
 
 // The title page of a film on the phone and the TV (#2723, path
@@ -48,6 +49,8 @@ const press = () => undefined
 const done = async () => undefined
 
 const client = titleClient(FILM_PAGE)
+/** A page that does not come. */
+const never = { ...client, title: () => new Promise<never>(() => undefined) }
 
 /** Baixar no celular asks nothing before she presses it. */
 const sendToPhone = phoneDestination(
@@ -85,10 +88,12 @@ function Filme({
   television,
   tvOpen = false,
   film = FILM,
+  reads = client,
 }: {
   television: boolean
   tvOpen?: boolean
   film?: typeof FILM
+  reads?: typeof client
 }) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
@@ -116,7 +121,7 @@ function Filme({
         listen={listen}
         person={ANA.person}
         film={FILM.id}
-        client={client}
+        client={reads}
         television={television}
         open={press}
         askSimilar={press}
@@ -461,6 +466,19 @@ export const TV = {
     // There is no pinch: the poster is only a picture (#3497).
     if (document.querySelector(`[aria-label="${ENLARGE}"]`))
       throw new Error('The remote stops on the poster')
+  },
+}
+
+/** While the page is read, the ⋯ is already where it will be, and Baixar is
+ * not on the page to go from under the remote (#3419). */
+export const TVReading = {
+  ...tv,
+  render: () => <Filme television reads={never} />,
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText('Assistir nesta TV')
+    canvas.getByLabelText(TITLE_PAGE.more)
+    if (document.body.textContent.includes('Baixar nesta TV'))
+      throw new Error('Baixar stands on the page')
   },
 }
 

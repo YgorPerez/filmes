@@ -91,23 +91,25 @@ import {
 import {
   changesParam,
   isImportForm,
-  MAX_UPLOAD_BYTES,
-  parseImport,
-  parseQueue,
   type ChangedRating,
-  type ImportAction,
   type ImportNotice,
   type ImportRefusal,
-  type ImportRun,
-  type QueueAction,
   type QueueNotice,
   type QueueRefusal,
-  type CsvPreviewAnswer,
-  type CsvPreviewRequest,
   TRAKT_PATH as PAGE,
   TRAKT_CONNECT as CONNECT,
   TRAKT_DISCONNECT as DISCONNECT,
 } from '#/content/gallery-search'
+import {
+  MAX_UPLOAD_BYTES,
+  parseImport,
+  parseQueue,
+  type ImportAction,
+  type ImportRun,
+  type QueueAction,
+  type CsvPreviewAnswer,
+  type CsvPreviewRequest,
+} from '#/content/import-form'
 import { queueFrom } from '#/content/catalog-search'
 import {
   ownerAuthor,

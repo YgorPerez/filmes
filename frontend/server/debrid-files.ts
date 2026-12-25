@@ -253,20 +253,22 @@ async function openCached(
     // The answer does not wait for it; the next look at the torrent does.
     if (added) {
       const time = AbortSignal.timeout(30_000)
-      void removeAdded(client, added, time, 'platform key').finally(end)
+      void removeAdded(client, added, time, 'ready file').finally(end)
     } else end()
     throw notReady(error) ? notCached() : error
   }
 }
 
-/** Adds the source, or joins who did, and opens its file. */
+/** Adds the source, or joins who did, and opens its file; with `readyOnly`,
+ * only a file the service has ready. */
 export const addAndOpen = async (
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
   attempted: Set<string>,
+  readyOnly = client.cachedOnly,
 ) =>
-  client.cachedOnly
+  readyOnly
     ? openCached(client, source, signal, attempted)
     : openEntry(
         client,
