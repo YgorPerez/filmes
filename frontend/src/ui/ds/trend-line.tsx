@@ -1,6 +1,9 @@
 import type { CSSProperties, PointerEvent } from 'react'
-import { MONTHS } from '@filmes/finder/dates'
-import type { StatsTrend } from '@filmes/finder/stats-trend'
+import {
+  mostOf,
+  namedMonths,
+  type StatsTrend,
+} from '@filmes/finder/stats-trend'
 import { formatNumber } from './nota'
 
 // The line of each month in the Estatísticas (#3494, spec #3469, D18): a file of its own, loaded when the line comes on
@@ -10,8 +13,6 @@ import { formatNumber } from './nota'
 
 /** Half the slider's thumb: a month stands over where the thumb stops. */
 const INSET = 11
-/** How many months say their name under the line, at most. */
-const NAMED = 5
 /** The drawing is so tall, and as wide as its months; it stretches. */
 const TALL = 100
 
@@ -73,9 +74,6 @@ export default function TrendLine({
   )
 }
 
-const mostOf = (lines: StatsTrend['lines']) =>
-  Math.max(...lines.flatMap(({ values }) => values))
-
 /** The names of the lines, each beside a piece of its own, and what the top
  * of the drawing is worth. */
 function Names({ lines }: Pick<StatsTrend, 'lines'>) {
@@ -90,7 +88,7 @@ function Names({ lines }: Pick<StatsTrend, 'lines'>) {
         </span>
       ))}
       <span className="flex-1 text-right tabular-nums">
-        {formatNumber(mostOf(lines))}
+        {formatNumber(mostOf({ lines }))}
       </span>
     </div>
   )
@@ -99,7 +97,7 @@ function Names({ lines }: Pick<StatsTrend, 'lines'>) {
 /** The lines, from zero to the tallest month. */
 function Drawing({ trend: { lines, months }, at }: Drawn) {
   const last = months.length - 1
-  const most = mostOf(lines)
+  const most = mostOf({ lines })
   const heightOf = (value = 0) => TALL - (TALL * value) / most
   return (
     <svg
@@ -147,23 +145,21 @@ function Stroke(props: {
 
 /** Some of the months, each under its place and none past the ends. */
 function Under({ months }: Pick<StatsTrend, 'months'>) {
-  const every = Math.ceil(months.length / NAMED)
   return (
     <div
       aria-hidden="true"
       className="relative text-caption text-fg-2"
       style={{ height: '1.5em', marginInline: INSET }}
     >
-      {months.map(({ key }, i) => {
-        if (i % every !== 0) return null
-        const share = `${(100 * i) / (months.length - 1)}%`
+      {namedMonths(months).map(({ key, at, name }) => {
+        const share = `${(100 * at) / (months.length - 1)}%`
         return (
           <span
             key={key}
             className="absolute"
             style={{ left: share, translate: `-${share}` }}
           >
-            {MONTHS[Number(key.slice(5)) - 1]} {key.slice(0, 4)}
+            {name}
           </span>
         )
       })}

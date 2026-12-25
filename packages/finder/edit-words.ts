@@ -17,5 +17,15 @@ export const PENDING_EDITS = {
     discard: 'Descartar e sair',
     confirm: 'Descartar suas alterações pendentes e sair?',
     final: 'Não é possível desfazer.',
+    /** The Notas that wait for Pronto, on the site (#3490). */
+    ratings: (n: number) =>
+      n === 1
+        ? '1 nota sua ainda não foi salva.'
+        : `${n} notas suas ainda não foram salvas.`,
+    confirmRatings: 'Descartar o que não foi salvo e sair?',
+    /** The browser did not let its database be read (#3491). */
+    unread:
+      'Não foi possível ler tudo o que este navegador guarda. Pode haver uma alteração sua que continua aqui depois de sair: ninguém mais a vê, e ela é enviada quando você entrar de novo neste navegador. Recarregar a página pode resolver.',
+    anyway: 'Sair assim mesmo',
   },
 } as const

@@ -58,6 +58,7 @@ import { removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { VisitorActions } from './open-page'
 import { useVisitorSignIn } from './visitor-sign-in'
+import { useInSight } from './ds/near-end'
 import { Poster } from './ds/poster'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
@@ -268,21 +269,6 @@ export function Shelves({
   )
 }
 
-/** Calls `onSight` when the element the ref is on comes on screen: inside
- * the row, whose overflow clips it, so only once scrolled to. */
-function useOnSight(onSight?: () => void) {
-  const [node, setNode] = useState<Element | null>(null)
-  useEffect(() => {
-    if (!node || typeof IntersectionObserver === 'undefined') return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) onSight?.()
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [node, onSight])
-  return setNode
-}
-
 type RowProps = {
   shelf: ShelfView
   /** The page's first row: its first posters load first. */
@@ -330,7 +316,8 @@ function Row({
   first,
   brought: { films: later = [], more, busy, failed, done = true } = {},
 }: RowProps & { brought?: RowMore }) {
-  const nearEnd = useOnSight(more)
+  // The row's overflow clips it: in sight only once scrolled to.
+  const nearEnd = useInSight(more)
   const served = [...shelf.films, ...later].slice(0, ROW_MAX)
   const films = [...new Map(served.map((film) => [film.id, film])).values()]
   const trigger = Math.max(films.length - 3, 0)

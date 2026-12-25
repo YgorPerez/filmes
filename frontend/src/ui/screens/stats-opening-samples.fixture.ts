@@ -228,6 +228,7 @@ export const MANY_TITLES = (
       titles: 211,
       viewings: 240,
       undated: 12,
+      undatedEpisodes: kind === 'films' ? 0 : 5,
       fewestRated: 3,
       numbers: [
         ...(kind === 'shows'
@@ -328,6 +329,7 @@ export const FEW_TITLES = withTitles(
     titles: 2,
     viewings: 2,
     undated: 0,
+    undatedEpisodes: 0,
     fewestRated: 3,
     numbers: [
       { key: 'films', value: 2, titles: 2 },
@@ -396,6 +398,7 @@ export const NO_TITLES = withTitles(
     titles: 0,
     viewings: 0,
     undated: 0,
+    undatedEpisodes: 0,
     fewestRated: 3,
     numbers: [],
     months: [],

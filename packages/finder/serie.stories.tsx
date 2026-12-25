@@ -16,9 +16,11 @@ import {
   useKeptSeason,
   type EpisodesPart,
 } from './season-part'
+import { readable, titleOnScreen, uncut } from './story-fit'
+import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
 import { find, press as pressing, type Play } from './story-press'
-import { framed, phone, tv } from './story-rooms'
+import { framed, framedLargeText, phone, tv } from './story-rooms'
 import {
   account,
   ANA,
@@ -402,7 +404,12 @@ export function Serie({
 }
 
 type Page = Play & {
-  canvas: { findByText: (text: string) => Promise<HTMLElement> }
+  canvas: {
+    findByText: (
+      text: string,
+      options?: { exact: boolean },
+    ) => Promise<HTMLElement>
+  }
 }
 
 /** The episodes come with her progress, once the page is read. */
@@ -464,7 +471,62 @@ export const PhoneTvOpenMenu = {
     await find('[role=dialog] [role=button]', 'Assistir na TV')
   },
 }
-export const TV = { ...tvPage, play: episodes }
+type TvPage = Page & { canvasElement: HTMLElement }
+
+/** A series with both its notes. */
+const NOTED: Series = {
+  ...VILA,
+  show: { ...SHOW, imdbRating: 8.1 },
+  reads: titleClient({
+    ...SHOW_PAGE,
+    you: {
+      ...SHOW_PAGE.you!,
+      predicted: {
+        value: 8.4,
+        confidence: 0.72,
+        caption: 'Nota prevista para você: 8,4, com 72% de confiança.',
+      },
+    },
+  }),
+}
+const noted = () => <Serie television series={NOTED} />
+
+/** Her first screen on the TV (#3553), and the lines of Sobre. */
+export const TV = {
+  ...tv,
+  render: noted,
+  play: async (page: TvPage) => {
+    await episodes(page)
+    titleOnScreen(page.canvasElement, SHOW.synopsis!)
+    readable(page.canvasElement)
+  },
+}
+export const TVAbout = {
+  ...tv,
+  render: noted,
+  play: async (page: TvPage) => {
+    await episodes(page)
+    await page.userEvent.click(await find('[role=tab]', 'Sobre'))
+    await page.canvas.findByText('Rotten Tomatoes', { exact: false })
+    readable(page.canvasElement)
+  },
+}
+export const TVLargeText = {
+  ...tv,
+  decorators: [framedLargeText],
+  render: noted,
+  play: async (page: TvPage) => {
+    await episodes(page)
+    uncut(page.canvasElement.querySelector('[data-testid="title-header"]')!)
+  },
+}
+export const TVMenuOver = {
+  ...tvPage,
+  play: async (page: TvPage) => {
+    await episodes(page)
+    await menuOver('Início')(page)
+  },
+}
 export const TVMenu = { ...tvPage, play: menu }
 export const TVCast = { ...tvPage, play: cast }
 export const TVOtherRelease = {

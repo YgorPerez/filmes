@@ -518,6 +518,21 @@ const wanted = (
   { avoidAudio }: Ranking,
 ) => (avoidAudio ? !speaks(s, avoidAudio) : speaks(s, language))
 
+/** More seeds first, after a listing that states the language to play in, with
+ * someone sharing it: one that states none only passes for English (#3245). */
+function sharedOrder(
+  s: Stream,
+  language: string | readonly string[],
+  ranking: Ranking,
+) {
+  const { seeds = 0, assumedEnglish } = s
+  const assumed =
+    !ranking.avoidAudio &&
+    assumedEnglish === true &&
+    wanted(s, language, ranking)
+  return [last(assumed || seeds === 0), -seeds]
+}
+
 /** Outside a browser, a file Real-Debrid already holds leads a torrent of
  * higher quality from 1080p up (#3240). */
 const heldInFullHd = (
@@ -632,7 +647,8 @@ type Ranked = Stream & {
  * (#3240) > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
  * devices (#2576) > already cached in Real-Debrid, below 1080p a tie-break only (#2567) >
- * more seeds. No provider ranks ahead by itself. Ties keep the addons' order.
+ * a language the listing states, with someone sharing it, over one it leaves
+ * out (#3245) > more seeds. No provider ranks ahead by itself. Ties keep the addons' order.
  * A stream the device can also play itself on a Casa with Real-Debrid ranks
  * by the better of the two routes, and says when that is its own peers
  * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
@@ -662,7 +678,7 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
       last(route !== 'debrid' || !held(s, ranking)),
-      -(s.seeds ?? 0),
+      ...sharedOrder(s, language, ranking),
     ]
   }
   /** The better route of a stream both reach. History decides between them

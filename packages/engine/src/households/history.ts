@@ -1873,19 +1873,17 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
-  const run = yield* Run
-  const details = yield* seasonDetails(show, season, episodes).pipe(
+  const { details, broke } = yield* seasonDetails(show, season, episodes).pipe(
+    Effect.map((read) => ({ details: read, broke: undefined })),
     Effect.catch((error) =>
-      Effect.as(
-        run.disableSource(
-          'season details',
-          'code' in error ? error.code : error._tag,
-        ),
-        undefined,
-      ),
+      Effect.succeed({
+        details: undefined,
+        broke: 'code' in error ? error.code : error._tag,
+      }),
     ),
   )
-  const failure = yield* run.failure
+  // A source that did not answer breaks nothing here: the request says it.
+  const failure = (yield* (yield* Run).failure) ?? broke
   // The kind alone: the season keeps the Catálogo's titles.
   if (failure) yield* Effect.logWarning(`season details: ${failure}`)
   const rows = yield* (yield* Sqlite).read((db) =>

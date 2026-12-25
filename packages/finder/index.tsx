@@ -72,7 +72,6 @@ function OpenTvs({ openRemote }: { openRemote: () => void }) {
 }
 
 function Finder({ children }: { children: ReactNode }) {
-  const app = useApp()
   const {
     beside,
     cardWidth,
@@ -87,6 +86,7 @@ function Finder({ children }: { children: ReactNode }) {
     offline,
     openRemote,
     owner,
+    pages,
     phone,
     playbackTerms,
     preference,
@@ -100,7 +100,7 @@ function Finder({ children }: { children: ReactNode }) {
     system,
     tab,
     tvSearch,
-  } = app
+  } = useApp()
   // The phone's vote has the whole screen, with no chrome (#3313).
   const voting = phone && screen.kind === 'session' && stage === screen.id
   const follower = device.television ? undefined : shelfShell
@@ -116,7 +116,6 @@ function Finder({ children }: { children: ReactNode }) {
   const menu = device.television && tab && shelfShell && (
     <Navigation
       vertical={rail}
-      labels={beside}
       // While her first Início comes there is nothing on the page yet: the
       // remote waits for it, and does not open the menu.
       still={screen.kind === 'start' && !!screen.shell}
@@ -132,7 +131,7 @@ function Finder({ children }: { children: ReactNode }) {
     shownPath === undefined &&
     // The first frame waits for the device to say whether her shell is in it.
     launching !== undefined &&
-    framed(app, screen, transientFrame)
+    framed(pages, screen, transientFrame)
   const leaving =
     householdLink.step?.step === 'invite' && householdLink.step.leaves
       ? leavingAs(screen.kind, shelfShell?.chooser.person)
@@ -172,7 +171,7 @@ function Finder({ children }: { children: ReactNode }) {
     owner,
     screen,
     onItsWay: taken,
-    framed: (screen: Screen, frame) => framed(app, screen, frame),
+    framed: (screen: Screen, frame) => framed(pages, screen, frame),
     transient: transient || undefined,
     inShell,
     chrome: {
@@ -256,7 +255,7 @@ function Finder({ children }: { children: ReactNode }) {
                 path={shownPath}
                 screen={screen}
                 beside={beside}
-                draw={(screen, frame) => framed(app, screen, frame)}
+                draw={(screen, frame) => framed(pages, screen, frame)}
                 menu={rail && menu}
                 offline={note}
                 hint={hint || undefined}

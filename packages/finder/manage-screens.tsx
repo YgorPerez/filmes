@@ -1,4 +1,5 @@
 // The settings of the Casa and of a profile.
+import { memo } from 'react'
 import { Text, View } from 'react-native'
 import { device, client, account, network } from './app-device'
 import { type Screen } from './app-screens'
@@ -11,14 +12,14 @@ import { Manage } from './manage'
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { profileInUse } from './profile-in-use'
 import { PROFILE_TITLES } from './profile-sections'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 /** Whose profile to change. */
-export function accountsPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'accounts' }>,
-) {
-  const { administer, back } = app
+export const AccountsPage = memo(function AccountsPage({
+  administer,
+  back,
+  screen,
+}: Pages['accounts'] & { screen: Extract<Screen, { kind: 'accounts' }> }) {
   return (
     <>
       <BackLink
@@ -51,14 +52,18 @@ export function accountsPage(
       </View>
     </>
   )
-}
+})
 
 /** The settings of the Casa or of a profile. */
-export function administrationPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'administration' }>,
-) {
-  const { leaveAdministration, open, setPlayback, setSavedThemes } = app
+export const AdministrationPage = memo(function AdministrationPage({
+  leaveAdministration,
+  open,
+  screen,
+  setPlayback,
+  setSavedThemes,
+}: Pages['administration'] & {
+  screen: Extract<Screen, { kind: 'administration' }>
+}) {
   const house = screen.household?.from
   const chooser = house?.menu.back?.chooser
   const { id, code, approval, personal, share } = screen
@@ -104,14 +109,16 @@ export function administrationPage(
       }}
     />
   )
-}
+})
 
 /** The Casa's first page, or its Ajustes técnicos. */
-export function householdPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'household' }>,
-) {
-  const { administer, back, setScreen, verifiedPerson } = app
+export const HouseholdPage = memo(function HouseholdPage({
+  administer,
+  back,
+  screen,
+  setScreen,
+  verifiedPerson,
+}: Pages['house'] & { screen: Extract<Screen, { kind: 'household' }> }) {
   const { id, home, menu, technical, focus } = screen
   const chooser = menu.back?.chooser
   /** The Dono whose profile is open, never a child's. */
@@ -165,4 +172,4 @@ export function householdPage(
       }
     />
   )
-}
+})

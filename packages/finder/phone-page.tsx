@@ -33,9 +33,9 @@ export type FinderRoutes = {
 
 export const Routes = createContext<FinderRoutes | null>(null)
 
-/** A page as it was last drawn while `held` (#3416): every change of the app's
- * state gives its pages new props, and Explorar's or Início's cards took
- * longer to draw again than the page she had asked for. */
+/** A page as it was last drawn while `held` (#3416): what changed for a page
+ * waits until she is back on it, as Explorar's or Início's cards took longer to
+ * draw again than the page she had asked for. */
 const Held = memo(
   function Held({ children }: { held: boolean; children: ReactNode }) {
     return children
