@@ -194,6 +194,58 @@ export function retryAfter({ headers }: Response) {
   return Number.isNaN(ms) ? undefined : Math.max(ms, 0)
 }
 
+/** How a request without an answer to read ended. */
+function transportCategory(error: unknown, signal: AbortSignal) {
+  if (
+    signal.aborted ||
+    (error instanceof Error && error.name === 'TimeoutError')
+  )
+    return 'timeout'
+  if (error instanceof SyntaxError) return 'malformed'
+  if (error instanceof TypeError) return 'transport'
+  return 'local'
+}
+
+/** How long a request waits before its silence says that the service is down,
+ * and not that the rest of the play took all the time. */
+const SILENCE_MS = 5000
+/** Whether a request sent at `began` was given up before that. */
+export const cutShort = (began: number, signal: AbortSignal) =>
+  signal.aborted && Date.now() - began < SILENCE_MS
+
+/** The failure of a request of `operation` that got no answer to read. */
+export const unanswered = (
+  operation: string,
+  error: unknown,
+  sent: { signal: AbortSignal; began: number; status?: number },
+) =>
+  new DebridFailure('account_down', {
+    diagnostic: operation + '/' + transportCategory(error, sent.signal),
+    upstreamStatus: sent.status,
+    inconclusive: cutShort(sent.began, sent.signal),
+  })
+
+export const noSource = () => new DebridFailure('file_not_found')
+
+/** The file of `source` in an entry: the video with its name, else the one in
+ * its place, each file being at its own place in `files`. */
+export function chooseFile<File extends { path: string }>(
+  files: readonly File[],
+  source: DebridSource,
+) {
+  const videos = files.filter((f) =>
+    /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path),
+  )
+  const byName = videos.filter(
+    (f) => f.path.split('/').at(-1) === source.filename,
+  )
+  if (byName.length === 1) return byName[0]
+  const file = source.index === undefined ? undefined : files[source.index]
+  if (file && videos.includes(file)) return file
+  if (source.index === undefined && videos.length === 1) return videos[0]
+  throw noSource()
+}
+
 /** Whether the service refused the file itself, as restricted. */
 export const refusedFile = (error: unknown): error is DebridFailure =>
   error instanceof DebridFailure && error.kind === 'file_refused'

@@ -234,7 +234,7 @@ export const httpFailure = (status: number) =>
 /** One cause, one sentence and its next step (#2147). */
 const FIXED: Record<string, [string, RecoveryAction[]]> = {
   provider_unavailable: [
-    'O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.',
+    'O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.',
     ['retry'],
   ],
   addon_unavailable: [
@@ -246,15 +246,15 @@ const FIXED: Record<string, [string, RecoveryAction[]]> = {
     ['retry'],
   ],
   provider_denied: [
-    'O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa.',
+    'O serviço de debrid recusou o acesso da conta ou da rede. Confira a conta na Casa.',
     ['casa'],
   ],
   invalid_key: [
-    'A chave do Real-Debrid foi recusada. Atualize a chave na Casa.',
+    'A chave do serviço de debrid foi recusada. Atualize a chave na Casa.',
     ['casa'],
   ],
   file_restricted: [
-    'O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada.',
+    'O serviço de debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada.',
     [],
   ],
   age_rating: ['Este título passa da classificação do perfil infantil.', []],
@@ -345,7 +345,7 @@ export function resolverRecovery(
     return {
       kind,
       message:
-        'O Real-Debrid está preparando o arquivo. Tente novamente em instantes.',
+        'O serviço de debrid está preparando o arquivo. Tente novamente em instantes.',
       actions: pick,
     }
   if (kind !== 'none')

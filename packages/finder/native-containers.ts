@@ -61,16 +61,17 @@ function probedMkv() {
 
 /** What the page tells the resolver of the links it cannot read: the
  * containers the browser opens by itself, and whether the Extensão do Finder,
- * which reads any link, is here. The Extension leaves its mark before any
- * script of the page runs, and is looked for again at each request. Beside it,
- * or beside the Motor (`motor`), no container matters: they read any track. */
+ * which reads a Real-Debrid link and no other (#3453), is here. The Extension
+ * leaves its mark before any script of the page runs, and is looked for again
+ * at each request. Beside the Motor (`motor`) no container matters: it reads
+ * any track. */
 export async function linkCapabilities(motor = false) {
   const extension = extensionVersion() !== undefined
   const probe = document.createElement('video')
   const nativeContainers = ['mp4', 'webm'].filter(
     (container) => probe.canPlayType(`video/${container}`) !== '',
   )
-  if (!motor && !extension && isChromium() && (await probedMkv()))
+  if (!motor && isChromium() && (await probedMkv()))
     nativeContainers.unshift('mkv')
   return { nativeContainers, extension }
 }

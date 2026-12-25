@@ -1589,7 +1589,7 @@ function failedFile(
  * player opens them either. */
 const allBlocked = (blocked: number): Partial<Failure> => ({
   message:
-    'O Real-Debrid bloqueou todas as fontes deste título. Você pode buscar outras ou consultar “Onde assistir”.',
+    'O serviço de debrid bloqueou todas as fontes deste título. Você pode buscar outras ou consultar “Onde assistir”.',
   blocked: undefined,
   links: undefined,
   continueInApp: undefined,

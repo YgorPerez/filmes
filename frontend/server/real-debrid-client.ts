@@ -2,10 +2,14 @@
 // this file is all that talks to it while something plays.
 import { createHash } from 'node:crypto'
 import {
+  chooseFile,
+  cutShort,
   DebridFailure,
   downloadId,
+  noSource,
   patiently,
   retryAfter,
+  unanswered,
   type AccountContents,
   type ConvertedFile,
   type DebridClient,
@@ -27,18 +31,6 @@ const record = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 type FileRow = { id: number; path: string; selected: number }
 
-const noSource = () => new DebridFailure('file_not_found')
-
-function transportCategory(error: unknown, signal: AbortSignal) {
-  if (
-    signal.aborted ||
-    (error instanceof Error && error.name === 'TimeoutError')
-  )
-    return 'timeout'
-  if (error instanceof SyntaxError) return 'malformed'
-  if (error instanceof TypeError) return 'transport'
-  return 'local'
-}
 // Real-Debrid documents -1 and 1 through 37. Never propagate its message.
 async function rejectionCode(reply: Response) {
   const data: unknown = await reply.json().catch(() => null)
@@ -130,13 +122,6 @@ function rejection(
   })
 }
 
-/** How long a request waits before its silence says that the service is down,
- * and not that the rest of the play took all the time. */
-const SILENCE_MS = 5000
-/** Whether a request sent at `began` was given up before that. */
-const cutShort = (began: number, signal: AbortSignal) =>
-  signal.aborted && Date.now() - began < SILENCE_MS
-
 async function replyData(reply: Response) {
   if (reply.status === 204 || reply.status === 202) return {}
   const data: unknown = await reply.json()
@@ -167,11 +152,7 @@ export async function call(
     return { data: await replyData(reply), status }
   } catch (error) {
     if (error instanceof DebridFailure) throw error
-    throw new DebridFailure('account_down', {
-      diagnostic: operation + '/' + transportCategory(error, signal),
-      upstreamStatus: status,
-      inconclusive: cutShort(began, signal),
-    })
+    throw unanswered(operation, error, { signal, began, status })
   }
 }
 const text = (value: unknown) =>
@@ -273,20 +254,6 @@ async function listedTracks(
       default: null,
     })),
   }
-}
-
-function chooseFile(files: FileRow[], source: DebridSource) {
-  const videos = files.filter((f) =>
-    /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path),
-  )
-  const byName = videos.filter(
-    (f) => f.path.split('/').at(-1) === source.filename,
-  )
-  if (byName.length === 1) return byName[0]
-  const file = source.index === undefined ? undefined : files[source.index]
-  if (file && videos.includes(file)) return file
-  if (source.index === undefined && videos.length === 1) return videos[0]
-  throw noSource()
 }
 
 async function addMagnet(

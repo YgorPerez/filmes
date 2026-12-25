@@ -289,7 +289,10 @@ export type DebridService = (typeof DEBRID_SERVICES)[number]
 
 /** The services the Finder plays through. A key of another is kept, and
  * plays once its service does. */
-const PLAYING: ReadonlySet<string> = new Set<DebridService>(['real-debrid'])
+const PLAYING: ReadonlySet<string> = new Set<DebridService>([
+  'real-debrid',
+  'torbox',
+])
 
 export const playsService = (service: string) => PLAYING.has(service)
 

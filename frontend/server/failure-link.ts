@@ -5,6 +5,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto'
 import {
+  debridCredentialsOf,
   listHouseholds,
   playCredential,
   readHouseholdDebrid,
@@ -92,7 +93,10 @@ async function keyOf(engine: Engine, as: As, household: string): Promise<Key> {
   // `playback_off`, `playback_terms`.
   if (grant.exitCode !== 0)
     return { error: grant.output.error.reason ?? none.error }
-  return grant.output?.service === 'real-debrid' ? grant.output : none
+  // Whichever of her keys plays first.
+  const keys = await engine.run(debridCredentialsOf(household))
+  if (keys.exitCode !== 0) return none
+  return keys.output.find(({ service }) => service === 'real-debrid') ?? none
 }
 
 /** Her first Casa that has one; else why one with Real-Debrid may not. */
