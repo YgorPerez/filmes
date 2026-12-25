@@ -113,17 +113,17 @@ class FailureReportTest {
         .setSystemFeature("amazon.hardware.fire_tv", true)
 
     /** The only source of the title plays. */
-    private fun play(audio: String = "pt-BR", sources: String = "[1]") {
-        source(audio, sources)
+    private fun play(audio: String = "pt-BR", sources: String = "[1]", ambiguous: Boolean = false) {
+        source(audio, sources, ambiguous)
         become(Player.STATE_READY)
     }
 
-    private fun source(audio: String = "pt-BR", sources: String = "[1]") {
+    private fun source(audio: String = "pt-BR", sources: String = "[1]", ambiguous: Boolean = false) {
         screen.answer(JSONObject().put("url", "https://fixture.test/1").put("next", 1).put("fileId", file).put("linkId", "link-1")
             .put("sources", JSONArray(sources)).put("audio", JSONArray().put(audio))
             .put("sourceDetails", JSONArray().put(JSONObject().put("next", 1).put("fileId", file)
                 .put("release", "Farol.2020.1080p.mkv").put("size", 7_000_000_000).put("codec", "HEVC").put("resolution", 1080)
-                .put("audio", JSONArray().put(audio)).put("addons", JSONArray().put("torrentio")))))
+                .put("audio", JSONArray().put(audio)).put("ambiguousAudio", ambiguous).put("addons", JSONArray().put("torrentio")))))
     }
 
     private fun become(state: Int) {
@@ -323,6 +323,31 @@ class FailureReportTest {
         turnTo("en")
         goOn(4)
         assertEquals(emptyList<String>(), codes())
+    }
+
+    /** The server guesses English for a release that names no language (Falha #122). */
+    private fun aGuessedLanguage() {
+        viewing = viewing.replace(""""preferredAudioLanguage":"pt"""", """"preferredAudioLanguage":"en"""")
+        play(audio = "en", ambiguous = true)
+        openedPlayback!!.sounded = true
+        turnTo("ar")
+        goOn(4)
+        assertEquals(emptyList<String>(), codes())
+    }
+
+    @Test fun aLanguageTheServerOnlyGuessedIsNoPromiseOnThePhone() = aGuessedLanguage()
+
+    @Test fun aLanguageTheServerOnlyGuessedIsNoPromiseOnTheTv() {
+        television()
+        aGuessedLanguage()
+    }
+
+    @Test fun aLanguageADualAudioReleaseNamesIsStillPromised() {
+        play(ambiguous = true)
+        openedPlayback!!.sounded = true
+        turnTo("ar")
+        goOn(4)
+        assertEquals("wrong_audio", codes().single())
     }
 
     @Test fun aSubtitleThatDoesNotComeOnIsReported() {

@@ -1716,6 +1716,15 @@ function automaticLanguage(
 const speaks = (audio: readonly string[] | undefined, wanted: string) =>
   Boolean(audio?.some((tag) => language(tag) === language(wanted)))
 
+/** Whether the source's language is only the server's guess: English alone,
+ * marked ambiguous, for a release that names none. It promises nothing. */
+function guessedAudio({ next, audio = [], sourceDetails }: Source) {
+  const detail = sourceDetails?.find((item) => item.next === next)
+  return Boolean(
+    detail?.ambiguousAudio && audio.every((tag) => language(tag) === 'en'),
+  )
+}
+
 /** The files in `wanted`, each once, and how many of them were `tried`. */
 function languageProgress(
   { sourceDetails = [] }: Listing,
@@ -5090,6 +5099,7 @@ export function usePlayer(
       audio &&
       !known?.hers &&
       speaks(playing.audio, audio) &&
+      !guessedAudio(playing) &&
       !speaks([spoken], audio)
     ) {
       note({ step: 'track', reason: 'audio', language: spoken })

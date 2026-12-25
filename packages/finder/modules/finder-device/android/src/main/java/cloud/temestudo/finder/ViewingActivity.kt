@@ -85,6 +85,12 @@ open class ViewingActivity : Activity() {
             return audio
         }
         fun speaks(code: String) = speaksLanguage(saidAudio, code)
+        /** The server's guess for a release that names no language: English alone, marked ambiguous. */
+        private val guessedAudio: Boolean get() =
+            SourceDetail.list(data.optJSONArray("sourceDetails")).find { it.next == next }?.ambiguousAudio == true &&
+                saidAudio.let { audio -> (0 until audio.length()).all { language(audio.optString(it)) == language("en") } }
+        /** Whether the file itself, and not a guess, says it has [code]. */
+        fun promises(code: String) = speaks(code) && !guessedAudio
         /** Whether the file says which languages it has, and [code] is none of them. */
         fun lacks(code: String) = saidAudio.length() > 0 && !speaks(code)
         val audioHint: String? get() = audioTag?.let(::language)
@@ -3568,7 +3574,7 @@ open class ViewingActivity : Activity() {
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
                 { alignSpeech(device, it) }, { overlay.panel.refresh() })
         val journey = trace
-        val watching = PlayWatch(media, playback, { language.preferred }, { source.speaks(it) },
+        val watching = PlayWatch(media, playback, { language.preferred }, { source.promises(it) },
             { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen -> tellFailure(code, chosen = chosen) }
         watch = watching
         media.addListener(object : Player.Listener {
