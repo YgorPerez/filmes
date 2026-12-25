@@ -19,7 +19,7 @@ import { TAPS_LEARNED, excludesAny, withoutServices } from './filter-layout'
 import { FilterScreen, type FilterScreenProps } from './filter-screens'
 import type { ReadTags } from './tag-menu'
 import { titleFilters, type Search } from './title-search'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 import { posterGrid } from './viewport'
 
 /** A search whose filters she is editing. */
@@ -37,7 +37,7 @@ export const FilterPage = memo(function FilterPage({
   search,
   setScreen,
   width,
-}: App['filters'] & { screen: ShelfScreen; search: EditedSearch }) {
+}: Pages['filters'] & { screen: ShelfScreen; search: EditedSearch }) {
   const { profiles, viewers } = screen
   // Over a Destaque of its own (#2970) she starts with no filter, and what
   // she picks leads to the Galeria. Its Ordenar only shows its order, so

@@ -11,10 +11,10 @@ import { pageOpening } from './loading'
 import { type PageFrame } from './page-frame'
 import { PhoneInbox } from './phone-inbox'
 import { seeReports } from './reports-screen'
-import { type App } from './use-app'
+import { type App, type Pages } from './use-app'
 import { ViewingChoices } from './viewing-choices'
 
-type HomeProps = App['home'] & {
+type HomeProps = Pages['home'] & {
   screen: ShelfScreen
   frame: PageFrame
   /** No connection, or none for Início's own question (#2955). */
@@ -27,7 +27,7 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
   const { person } = screen.chooser
   return (
     <HomePage
-      {...app.home}
+      {...app.pages.home}
       screen={screen}
       frame={frame}
       offline={!!app.offline || app.unanswered}

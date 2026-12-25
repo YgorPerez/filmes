@@ -41,7 +41,7 @@ import {
 } from './title-search'
 import { TvSearch } from './tv-search'
 import { searchScope } from './tv-title-search'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 import { posterGrid } from './viewport'
 
 /** The results of Explorar, or of the TV's Buscar. */
@@ -51,7 +51,7 @@ function Explore({
   screen,
   search,
   ...app
-}: App['explore'] & { screen: ShelfScreen; search: Search }) {
+}: Pages['explore'] & { screen: ShelfScreen; search: Search }) {
   const {
     back,
     column,

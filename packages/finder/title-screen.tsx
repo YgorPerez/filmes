@@ -32,7 +32,7 @@ import { filledFilm } from './title-page'
 import { TABS_ROOM } from './title-scroll'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 import { ViewingChoices } from './viewing-choices'
 import { pageRoom } from './viewport'
 
@@ -45,7 +45,7 @@ function Title({
   film,
   frame,
   ...app
-}: App['title'] & { screen: ShelfScreen; film: Film; frame: PageFrame }) {
+}: Pages['title'] & { screen: ShelfScreen; film: Film; frame: PageFrame }) {
   const {
     afterDownload,
     askPlaybackTerms,
@@ -441,7 +441,7 @@ function EpisodesDownload({
   first,
   leave,
 }: {
-  app: Pick<App['title'], 'afterDownload' | 'household' | 'library'>
+  app: Pick<Pages['title'], 'afterDownload' | 'household' | 'library'>
   film: Film
   viewers: Profile[]
   episodes: readonly Episode[]

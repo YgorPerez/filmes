@@ -86,9 +86,11 @@ const views: Views = {
   accounts: accountsPage,
   administration: administrationPage,
   household: householdPage,
-  sessions: (app, screen) => <SessionsPage {...app.sessions} screen={screen} />,
-  ask: (app, screen) => <AskPage {...app.ask} screen={screen} />,
-  session: (app, screen) => sessionPage(app.session, screen),
+  sessions: (app, screen) => (
+    <SessionsPage {...app.pages.sessions} screen={screen} />
+  ),
+  ask: (app, screen) => <AskPage {...app.pages.ask} screen={screen} />,
+  session: (app, screen) => sessionPage(app.pages.session, screen),
   downloads: downloadsPage,
   unlock: unlockPage,
   library: libraryPage,
@@ -98,15 +100,22 @@ const views: Views = {
 function shelfPage(app: App, screen: ShelfScreen, frame: PageFrame) {
   const { film, search } = screen
   if (editsFilters(search))
-    return <FilterPage {...app.filters} screen={screen} search={search} />
+    return <FilterPage {...app.pages.filters} screen={screen} search={search} />
   if (film)
     return (
       <PageFrameContext value={frame}>
-        <TitlePage {...app.title} screen={screen} film={film} frame={frame} />
+        <TitlePage
+          {...app.pages.title}
+          screen={screen}
+          film={film}
+          frame={frame}
+        />
       </PageFrameContext>
     )
   if (search)
-    return <ExplorePage {...app.explore} screen={screen} search={search} />
+    return (
+      <ExplorePage {...app.pages.explore} screen={screen} search={search} />
+    )
   return homePage(app, screen, frame)
 }
 

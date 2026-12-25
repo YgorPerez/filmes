@@ -1509,7 +1509,10 @@ export function useApp() {
     watch,
     width: pageWidth(width, beside),
   }
-  return { ...form, ...pageParts(drawn) }
+  return { ...form, pages: pageParts(drawn) }
 }
 
 export type App = ReturnType<typeof useApp>
+
+/** What each page takes. */
+export type Pages = App['pages']

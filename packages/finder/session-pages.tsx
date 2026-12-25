@@ -5,7 +5,7 @@ import { type Screen } from './app-screens'
 import { AskScreen } from './ask-screen'
 import { SessionScreen } from './session-screen'
 import { SessionsScreen } from './sessions-screen'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 /** The open Sessões. */
 export const SessionsPage = memo(function SessionsPage({
@@ -13,7 +13,7 @@ export const SessionsPage = memo(function SessionsPage({
   enterSession,
   screen,
   setScreen,
-}: App['sessions'] & { screen: Extract<Screen, { kind: 'sessions' }> }) {
+}: Pages['sessions'] & { screen: Extract<Screen, { kind: 'sessions' }> }) {
   return (
     <SessionsScreen
       enter={enterSession}
@@ -48,7 +48,7 @@ export const AskPage = memo(function AskPage({
   report,
   screen,
   setScreen,
-}: App['ask'] & { screen: Extract<Screen, { kind: 'ask' }> }) {
+}: Pages['ask'] & { screen: Extract<Screen, { kind: 'ask' }> }) {
   return (
     <AskScreen
       report={() => report()}
@@ -69,7 +69,7 @@ export const AskPage = memo(function AskPage({
 
 /** A Sessão. */
 export const sessionPage = (
-  app: App['session'],
+  app: Pages['session'],
   screen: Extract<Screen, { kind: 'session' }>,
 ) => (
   // Read at each drawing of the app: her first vote teaches her.
@@ -84,7 +84,7 @@ const SessionPage = memo(function SessionPage({
   screen,
   setScreen,
   setStage,
-}: App['session'] & {
+}: Pages['session'] & {
   screen: Extract<Screen, { kind: 'session' }>
   practiced: boolean
 }) {
