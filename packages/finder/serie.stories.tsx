@@ -481,8 +481,10 @@ async function synopsis(page: Page) {
   // She saw it: nothing at all to do.
   const [seen, ...copies] = saying(longSynopsis(249))
   if (!seen || copies.length) throw new Error(`${copies.length} copies`)
-  if (seen.scrollHeight > seen.clientHeight)
-    throw new Error('The synopsis is cut, with nowhere to read it')
+  // Drawn whole once its lines were told, some frames after the press.
+  const cut = () => seen.scrollHeight > seen.clientHeight
+  for (let i = 0; i < 60 && cut(); i++) await new Promise(requestAnimationFrame)
+  if (cut()) throw new Error('The synopsis is cut, with nowhere to read it')
   await click('Mais sobre T1:E252')
   await find('[role=dialog] *', longSynopsis(252))
 }
