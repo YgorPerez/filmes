@@ -54,7 +54,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** How late the subtitles show, in ms; negative shows them earlier. Kept across sources. */
     @Volatile var subtitleDelayMs = 0L
-    /** The Aparência da legenda: the plan's, until the viewer picks another in Opções for this viewing. */
+    /** The Aparência da legenda: the plan's, until the viewer picks another in the player for this viewing. */
     internal var appearance = plan?.appearance ?: SubtitleAppearance()
         set(value) {
             field = value
@@ -64,7 +64,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     private var styled = plan != null
     /** What the controls leave to the cues while they show. */
     internal var captionRoom: CaptionRoom? = null
-    /** Opções › Aparência da legenda is open: a sample line stands in while no cue shows. */
+    /** Aparência da legenda is open: a sample line stands in while no cue shows. */
     internal var sample = false
     /** Where the text renderers' cues go, to place them again after a change. */
     internal var cues: PlacedCues? = null
