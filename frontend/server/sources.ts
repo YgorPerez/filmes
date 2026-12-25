@@ -16,14 +16,13 @@ import type {
 } from './playback-aggregates'
 import {
   AddonFailure,
-  isUsenet,
   MAX_TRACKERS,
   resource,
   type Addon,
   type Media,
-  type SourceKind,
   type Stream,
 } from './addons/stremio'
+import { isUsenet, type SourceKind } from './source-kind'
 import { object } from '#/platform/is-object'
 
 const kept = 30 * 60_000

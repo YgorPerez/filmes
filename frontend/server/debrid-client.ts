@@ -4,9 +4,10 @@
 // Conferência do arquivo opens it, is decided outside: `debrid-playback.ts`,
 // `debrid-files.ts` and `track-check.ts`.
 import type { DebridService } from '@filmes/finder/administration'
-import { AddonFailure, type SourceKind, type Stream } from './addons/stremio'
+import { AddonFailure, type Stream } from './addons/stremio'
 import type { Entry } from './check-entries'
 import type { FileTracks } from './file-tracks'
+import type { SourceKind } from './source-kind'
 
 /** A file to open, as the addons list it. */
 export type DebridSource = Pick<

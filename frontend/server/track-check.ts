@@ -13,13 +13,7 @@ import {
   recordEntry,
   type Entry,
 } from './check-entries'
-import {
-  isUsenet,
-  resource,
-  type Addon,
-  type Media,
-  type Stream,
-} from './addons/stremio'
+import { resource, type Addon, type Media, type Stream } from './addons/stremio'
 import { knownTracks } from './file-tracks'
 import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
@@ -38,6 +32,7 @@ import { playCandidates, type SourceOptions } from './debrid-playback'
 import { asRanked, type PlayKey } from './held-files'
 import { KeyFailed, throughPool } from './key-pool'
 import { maySuffice, wantsSelfSufficient } from './self-sufficient'
+import { isUsenet } from './source-kind'
 import type { Ranking } from './sources'
 
 /** Files whose tracks are looked for, and the time for all of it. */

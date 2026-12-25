@@ -2,6 +2,7 @@
 // the NZBs of a film or an episode, and a debrid turns the chosen one into a
 // link. Each addon is a file in this folder, listed in `index.ts`.
 import { createHash } from 'node:crypto'
+import { isUsenet, type SourceKind } from '../source-kind'
 import { releaseInfo, type Release } from './release'
 
 export type Media = {
@@ -11,8 +12,6 @@ export type Media = {
   from: number
   quality?: number
 }
-/** What a source is of. */
-export type SourceKind = 'torrent' | 'usenet'
 export type Stream = {
   /** A torrent when it does not say. */
   kind?: SourceKind
@@ -45,9 +44,6 @@ export type Stream = {
   /** The addons that list the torrent, by name. */
   addons: string[]
 } & Release
-/** Whether only a debrid that takes Usenet opens it: no device has peers for
- * it. */
-export const isUsenet = ({ kind }: Pick<Stream, 'kind'>) => kind === 'usenet'
 export type Addon = {
   name: string
   /** Its listings may be asked for before a play (#3605). */

@@ -16,7 +16,6 @@ import {
 } from './playback-file'
 import { addons as listed } from './addons/index'
 import {
-  isUsenet,
   MOST_STREAMS,
   type Addon,
   type Media,
@@ -51,6 +50,7 @@ import {
   rank,
   type Ranking,
 } from './sources'
+import { isUsenet } from './source-kind'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
 // Older clients cannot consume a continuation and expect a bounded batch.

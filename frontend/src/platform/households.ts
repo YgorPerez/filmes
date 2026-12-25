@@ -33,7 +33,8 @@ import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
 import { checkLimits, checkTracks } from '../../server/track-check'
-import { isUsenet, type Stream } from '../../server/addons/stremio'
+import type { Stream } from '../../server/addons/stremio'
+import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
   capabilitiesOf,

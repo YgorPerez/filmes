@@ -18,10 +18,10 @@ import {
   type EntryState,
   type ReadyFile,
 } from './debrid-client'
-import { isUsenet } from './addons/stremio'
 import type { Entry } from './check-entries'
 import { directLink } from './direct-link'
 import { leavesOut, planLeavesOut } from './key-rests'
+import { isUsenet } from './source-kind'
 import { outsideFailed } from './outside-failure'
 
 const API = 'https://api.torbox.app/v1/api/'

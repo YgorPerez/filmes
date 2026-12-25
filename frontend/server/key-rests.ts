@@ -2,13 +2,13 @@
 // does another key the Casa may use goes first, so no play waits for it again.
 // Which failures bring in the Chave do Finder is decided here too. Kept in
 // memory, by the client's opaque `account`: a restart only asks once more.
-import type { SourceKind } from './addons/stremio'
 import {
   DebridFailure,
   type DebridClient,
   type DebridFailureKind,
 } from './debrid-client'
 import { outsideFailed } from './outside-failure'
+import type { SourceKind } from './source-kind'
 
 const MINUTE = 60_000
 /** How long a key rests after each failure of its account. A service that

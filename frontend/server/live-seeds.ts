@@ -1,8 +1,9 @@
 // How many people share each torrent now, asked of its UDP trackers before
 // source resolution ranks (#2814). An addon's own count can be days old. The
 // counts only order the list: they never reach a client or a log (#2612).
-import { isUsenet, MAX_TRACKERS, type Stream } from './addons/stremio'
+import { MAX_TRACKERS, type Stream } from './addons/stremio'
 import { timed } from './playback-stages'
+import { isUsenet } from './source-kind'
 import { scrapeTrackers, udp, udpHost, type Transport } from './tracker-scrape'
 
 /** Well-known public trackers, which most public torrents are announced to. */
