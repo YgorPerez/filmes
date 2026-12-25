@@ -22,9 +22,6 @@
     "packages/finder/approval.tsx": {
       "ApprovalForm": "One small form, on the site, which changes on a press"
     },
-    "packages/finder/card-marks.ts": {
-      "useCardMarks": "#3478: part of the state `useApp` hands to every page; what it returns is kept by a `useMemo`"
-    },
     "packages/finder/device-screen.tsx": {
       "DeviceQuality": "One section of Este aparelho, which changes on a press",
       "StorageSettings": "One section of Este aparelho, which changes on a press"
@@ -40,9 +37,6 @@
     },
     "packages/finder/phone-inbox.tsx": {
       "PhoneInbox": "The downloads sent to the phone: nothing on screen without one"
-    },
-    "packages/finder/playback-terms-screen.tsx": {
-      "usePlaybackTerms": "#3478: part of the state `useApp` hands to every page; its callbacks are kept by `useCallback`"
     },
     "packages/finder/progress.ts": {
       "useEstimate": "Returns a string: there is nothing to keep between draws"
