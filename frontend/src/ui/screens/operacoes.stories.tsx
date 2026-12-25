@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Failure, KeptReport } from '@filmes/engine'
 import { expect } from 'storybook/test'
-import type { PlaybackHousehold } from '#/content/operations-page'
+import type { AddonStatus, PlaybackHousehold } from '#/content/operations-page'
 import type { PlatformKeyStatuses } from '#/content/platform-keys'
 import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
 import {
@@ -10,6 +10,7 @@ import {
   FailuresSection,
 } from '../failure-report-screen'
 import { FlagsQueue, Operations } from '../operations'
+import { AddonsSection } from '../operations-addons'
 import { PlatformKeysSection } from '../operations-keys'
 import { PlaybackSection } from '../operations-playback'
 import { ModerationStatus } from '../profile'
@@ -161,6 +162,12 @@ const STATUSES: PlatformKeyStatuses = {
   premiumize: { state: 'unreadable' },
 }
 
+const ADDONS: AddonStatus[] = [
+  { name: 'torrentio', state: 'healthy' },
+  { name: 'comet', state: 'healthy' },
+  { name: 'mico-leao-dublado', state: 'healthy' },
+]
+
 export default {
   title: 'Screens/Operacoes',
   component: Operations,
@@ -201,6 +208,7 @@ export default {
           loadedAt={0}
           readStatuses={() => Promise.resolve({})}
         />
+        <AddonsSection addons={ADDONS} />
         <PlaybackSection households={CASAS} />
         <FailuresSection failures={FAILURES} />
       </>
@@ -312,6 +320,31 @@ export const AberturasPelaChave: StoryObj<typeof Operations> = {
       canvas.getByText('1 abertura pela Chave do Finder em 90 dias'),
     ).toBeVisible()
   },
+}
+
+/** The Stremio addons (#3606), all healthy. */
+export const AddonsSaudaveis: StoryObj<typeof Operations> = {
+  args: { children: <AddonsSection addons={ADDONS} /> },
+}
+
+/** One addon throttled the server and rests. */
+export const AddonEmPausa: StoryObj<typeof Operations> = {
+  args: {
+    children: (
+      <AddonsSection
+        addons={[
+          ADDONS[0]!,
+          { name: 'comet', state: 'resting' },
+          ...ADDONS.slice(2),
+        ]}
+      />
+    ),
+  },
+}
+
+/** No addon is on. */
+export const SemAddons: StoryObj<typeof Operations> = {
+  args: { children: <AddonsSection addons={[]} /> },
 }
 
 /** A key its service refused, and a Casa that stopped playing before it was

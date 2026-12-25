@@ -3,6 +3,9 @@ import { fixedInWords, LACK_WORDS } from '@filmes/engine/failure-words'
 import { createServerFn } from '@tanstack/react-start'
 import { consultSql } from './operations'
 import { ownerMiddleware, requireAdmin } from './owner'
+import type { AddonStatus } from '../../server/sources'
+
+export type { AddonStatus }
 
 // What the pages of Operações read. Their routes load this file in the loader: it goes in the `operations-pages`
 // chunk (`vite.config.ts`), off the entry that every page loads. `operations.ts` is in the entry.
@@ -63,6 +66,15 @@ export const readPlaybackHouseholds = createServerFn({ method: 'GET' })
     requireAdmin(context.owner)
     const { appPlaybackHouseholds } = await import('#/platform/operations')
     return appPlaybackHouseholds()
+  })
+
+/** The Stremio addons and whether each one rests (#3606); `addonStatusPage`
+ * refuses anyone but an admin. */
+export const readAddonStatuses = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    const { addonStatusPage } = await import('#/platform/addon-status')
+    return addonStatusPage(context.owner)
   })
 
 /** The Falhas (#2927); null when they did not load. Only an admin: the
