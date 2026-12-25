@@ -23,8 +23,19 @@ export function ShelfFrame({
   )
 }
 
-export function Identity({ children }: { children: ReactNode }) {
-  return <View style={{ flexShrink: 1, gap: 7 }}>{children}</View>
+/** It takes the row's room, however short its words are. */
+export function Identity({
+  children,
+  testID,
+}: {
+  children: ReactNode
+  testID?: string
+}) {
+  return (
+    <View testID={testID} style={{ flex: 1, gap: 7 }}>
+      {children}
+    </View>
+  )
 }
 
 export function Title({ as, children }: { as: 'h1' | 'h2'; children: string }) {
