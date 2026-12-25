@@ -19,7 +19,7 @@ import {
   type ConverterAnswer,
   type SwitchFailure,
 } from './embedded-file'
-import { openTracks } from './open-file'
+import { openTracks, type OtherReaders } from './open-file'
 
 /** Where a play starts, the languages she wants to hear, and what hears that
  * the file has hers and only another plays here (#2904), then again with its
@@ -66,6 +66,13 @@ function startTrack(
   return tracks[0]
 }
 
+/** Who reads the file, as the steps of a play name it. */
+const READERS: Record<EmbeddedFile['reader'], string> = {
+  page: 'device',
+  proxy: 'proxy',
+  converter: 'server',
+}
+
 const starts = new WeakMap<HTMLVideoElement, Start>()
 
 /** The page's own start of the file on `video`, when it plays that way. */
@@ -91,8 +98,9 @@ class Start {
     private readonly video: HTMLVideoElement,
     readonly url: string,
     private readonly from: FileStart,
-    converted?: Conversion,
+    { converted, proxy }: OtherReaders,
   ) {
+    this.proxy = proxy
     this.converted = converted && {
       ...converted,
       ask: () => {
@@ -103,6 +111,7 @@ class Start {
   }
 
   private readonly converted?: Conversion
+  private readonly proxy?: string
 
   private waits(on: boolean) {
     this.from().converting?.(on)
@@ -169,10 +178,10 @@ class Start {
 
   /** The track to start on, and whether only the page can play it. */
   private async read() {
-    const file = await openTracks(
-      new URL(this.url, location.href).href,
-      this.converted,
-    ).catch(() => undefined)
+    const file = await openTracks(new URL(this.url, location.href).href, {
+      converted: this.converted,
+      proxy: this.proxy,
+    }).catch(() => undefined)
     if (this.stopped) {
       file?.dispose()
       return undefined
@@ -180,6 +189,8 @@ class Start {
     const track = file && startTrack(file.tracks, this.from().languages)
     if (!file || !track) return undefined
     this.file = file
+    if (file.reader === 'proxy')
+      this.from().note?.({ step: 'link', reason: 'read', format: 'proxy' })
     // A browser without the picture's decoder may play the sound alone.
     const needed =
       track !== file.tracks[0] || track.converts || file.pictureConverts
@@ -241,12 +252,11 @@ class Start {
     failure?: SwitchFailure,
     said?: ConverterAnswer,
   ) {
-    const converter = this.file?.reader === 'converter'
-    const format = converter ? 'server' : 'device'
+    const format = this.file && READERS[this.file.reader]
     this.from().note?.({
       step: 'conversion',
       reason,
-      format,
+      ...(format && { format }),
       ...(failure && { origin: said ? `${failure}/${said.answer}` : failure }),
       ...(said?.status && { status: said.status }),
     })
@@ -373,10 +383,10 @@ export function startFile(
   video: HTMLVideoElement,
   url: string,
   from: FileStart,
-  converted?: Conversion,
+  others: OtherReaders = {},
 ) {
   starts.get(video)?.stop()
-  const start = new Start(video, url, from, converted)
+  const start = new Start(video, url, from, others)
   starts.set(video, start)
   void start.open()
 }

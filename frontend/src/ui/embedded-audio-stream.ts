@@ -118,10 +118,30 @@ class Reader {
   read = false
   /** A read failed, and nothing came since. */
   failing = false
+  /** The host did not let this page read it: no CORS, or a refusal for want of
+   * the headers its addon asks for. */
+  blocked = false
   input: Input
 
-  constructor(private readonly url: string) {
+  constructor(
+    private readonly url: string,
+    readonly by: 'page' | 'proxy',
+    /** Another reader takes over at the first refusal. */
+    private readonly replaced = false,
+  ) {
     this.input = this.open()
+  }
+
+  /** A read as the browser makes it, and whether the host refuses the page. */
+  private async fetched(...asked: Parameters<typeof fetch>) {
+    try {
+      const response = await fetch(...asked)
+      this.blocked = response.status === 401 || response.status === 403
+      return response
+    } catch (error) {
+      this.blocked = error instanceof TypeError
+      throw error
+    }
   }
 
   private open(): Input {
@@ -129,13 +149,14 @@ class Reader {
       source: new UrlSource(this.url, {
         maxCacheSize: CACHE_BYTES,
         fetchFn: async (...args) => {
-          const response = await fetch(...args)
+          const response = await this.fetched(...args)
           if (input === this.input) this.failing = false
           return response
         },
         getRetryDelay: (attempts, error) => {
           if (input === this.input && error instanceof TypeError)
             this.failing = true
+          if (!this.read && this.replaced && this.blocked) return null
           return this.read && error instanceof TypeError
             ? (RECONNECT_SECONDS[attempts - 1] ?? null)
             : attempts < 2
@@ -236,9 +257,21 @@ const duration = async (input: Input) =>
   (await input.getDurationFromMetadata()) ?? input.computeDuration()
 
 /** Reads the file's tracks; undefined when it has no video or no audio, or
- * cannot be read from this page (CORS, no ranges, another format). */
-export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
-  const reader = new Reader(url)
+ * cannot be read from this page (CORS, no ranges, another format). What its
+ * host does not let the page read comes from `proxy`, when there is one
+ * (#3619). */
+export async function openFile(
+  url: string,
+  proxy?: string,
+): Promise<EmbeddedFile | undefined> {
+  const direct = new Reader(url, 'page', proxy !== undefined)
+  const file = await readTracks(direct)
+  return file || proxy === undefined || !direct.blocked
+    ? file
+    : readTracks(new Reader(proxy, 'proxy'))
+}
+
+async function readTracks(reader: Reader): Promise<EmbeddedFile | undefined> {
   try {
     const { video, audio } = await reader.tracks()
     reader.read = true
@@ -265,7 +298,7 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
       }
     }
     return {
-      reader: 'page',
+      reader: reader.by,
       pictureConverts: !picture.plays,
       wrongColours: picture.wrong,
       tracks: audio.map((track, index) => ({

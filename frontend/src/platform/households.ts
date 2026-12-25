@@ -31,6 +31,11 @@ import {
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
+import {
+  householdViewer,
+  issueVideo,
+  personViewer,
+} from '../../server/video-proxy'
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
@@ -2538,6 +2543,11 @@ async function addonPlayback(
     // The page plays the link at once, and asks no converter (#3315).
     selfSufficient: resolved.selfSufficient,
     converts: resolved.converts,
+    // A debrid that converts nothing lets no page read its links.
+    proxy:
+      resolved.converts === false
+        ? videoPath(request, body, { url, source: client.service })
+        : undefined,
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
     audio: resolved.audio,
@@ -2601,8 +2611,9 @@ async function torrentAnswer(
 }
 
 /** A link of an addon that answered the server (#3602), and who watches
- * checked again before the answer, with the headers the app sends with it. The
- * page plays it as it is: it converts nothing of a link it does not read. */
+ * checked again before the answer, with the headers the app sends with it. A
+ * page that cannot play it as it is reads it, through this server when its
+ * host does not let it (#3619), and is told no headers. */
 async function linkAnswer(
   engine: Engine,
   request: PlaybackRequest,
@@ -2611,6 +2622,7 @@ async function linkAnswer(
     link: { url, headers },
     choices,
     skipped,
+    native,
     ...step
   }: NonNullable<Awaited<ReturnType<typeof directOrPeerFile>>['linked']> & {
     choices: Choice[]
@@ -2626,12 +2638,14 @@ async function linkAnswer(
     check(),
   ])
   if (denied) return denied
+  const proxy = videoPath(request, body, { url, headers, source: 'direct' })
   return response({
     url,
-    headers,
+    headers: proxy ? undefined : headers,
+    proxy,
     ...step,
-    ...addonSource({ ...step, choices, skipped, native: true }, body),
-    selfSufficient: body.browser === true || undefined,
+    ...addonSource({ ...step, choices, skipped, native }, body),
+    selfSufficient: (body.browser === true && native) || undefined,
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, fileKey(url)),
   })
@@ -3089,7 +3103,28 @@ const sameService = (
   key: string,
 ) => credential?.service === 'premiumize' && credential.key === key
 
-type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>>
+type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>> & {
+  /** The Conta or the Casa whose browser asks; none for a device. */
+  viewer?: string
+}
+
+/** Whose browser asks: the Casa's Acesso compartilhado, or an Owner. */
+function viewerOf(token: string | BrowserAccess | null, owner?: Owner) {
+  if (typeof token === 'string') return undefined
+  if (token) return householdViewer(token.household)
+  return owner && personViewer(owner.person)
+}
+
+/** Where a page reads the file when its host lets no page do it (#3619);
+ * undefined for a device. */
+const videoPath = (
+  { viewer }: PlaybackRequest,
+  { browser, motor }: Record<string, unknown>,
+  target: Omit<Parameters<typeof issueVideo>[0], 'viewer'>,
+) =>
+  viewer !== undefined && (browser === true || motor === true)
+    ? issueVideo({ ...target, viewer })
+    : undefined
 
 async function playbackEpisodes(
   engine: Engine,
@@ -3330,9 +3365,9 @@ async function authorizedPlay(
       owner ? { owner: owner.person } : undefined,
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
-  return access instanceof Response
-    ? access
-    : { request, access, authorizePlayback }
+  if (access instanceof Response) return access
+  const asking: PlaybackRequest = { ...request, viewer: viewerOf(token, owner) }
+  return { request: asking, access, authorizePlayback }
 }
 
 /** A Conferência do arquivo (#3316): the website asks which file plays by
@@ -5361,6 +5396,10 @@ function currentSession(id?: string | null) {
   const entry = sessions.get(id ?? '')
   return entry && entry.expires > Date.now() ? entry : null
 }
+
+/** The Casa whose Acesso compartilhado is open in the browser that asks. */
+export const openHousehold = (request: Request) =>
+  sharedSession(request)?.access.household
 
 function selectedProfiles<T extends { person: string }>(
   attendees: string[],

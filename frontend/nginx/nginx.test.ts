@@ -95,6 +95,10 @@ describe('the access_log format', () => {
     expect(logPath('/?q=terror')).toBe('/')
     expect(logPath('/sessoes')).toBe('/sessoes')
   })
+
+  test("the log keeps no video's token (#3619)", () => {
+    expect(logPath('/api/video/dG9rZW4?x=1')).toBe('/api/video/-')
+  })
 })
 
 const HOST = APP.host
@@ -349,6 +353,25 @@ describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
         named(location?.children, 'add_header').map((d) => d.args),
       ).toContainEqual(['Cache-Control', 'no-store'])
     }
+  })
+
+  test('a video read for a page goes on as it comes, and nobody keeps it (#3619)', () => {
+    const { children } = at('/api/video/token')!
+    expect(named(children, 'include').map((d) => d.args[0])).toEqual([
+      '/etc/nginx/filmes/filmes-app.conf',
+    ])
+    for (const [name, value] of [
+      ['proxy_buffering', 'off'],
+      ['proxy_cache', 'off'],
+      ['proxy_max_temp_file_size', '0'],
+      ['proxy_hide_header', 'Cache-Control'],
+    ] as const)
+      expect(named(children, name).map((d) => d.args)).toEqual([[value]])
+    expect(named(children, 'add_header').map((d) => d.args)).toContainEqual([
+      'Cache-Control',
+      'no-store',
+      'always',
+    ])
   })
 
   test('answers HTTP/3 on 443 and says so in Alt-Svc, also where a location adds its own headers', () => {
