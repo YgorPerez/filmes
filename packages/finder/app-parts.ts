@@ -30,8 +30,38 @@ export const homePart = part([
   'watch',
 ])
 
+/** The page of a film or a series. */
+export const titlePart = part([
+  'afterDownload',
+  'askPlaybackTerms',
+  'askSimilar',
+  'back',
+  'goHome',
+  'household',
+  'library',
+  'marks',
+  'phone',
+  'playback',
+  'posterWidth',
+  'rail',
+  'requestAndReread',
+  'setScreen',
+  'setViewingRevision',
+  'viewingRevision',
+  'watch',
+  'width',
+])
+
 /** Her ways from one page to another. */
-export const ACTIONS = ['askFilm', 'downloads', 'goTo', 'library'] as const
+export const ACTIONS = [
+  'askFilm',
+  'askSimilar',
+  'back',
+  'downloads',
+  'goHome',
+  'goTo',
+  'library',
+] as const
 
 type Actions = Record<string, (...args: never[]) => unknown>
 
