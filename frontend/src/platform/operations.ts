@@ -27,6 +27,7 @@ import {
   keepFailureReport,
   sendFailureNews,
   type FailureNews,
+  pageSpeeds,
   playbackHouseholds,
   setHouseholdPlayback,
   notificationSchedule,
@@ -1305,7 +1306,8 @@ const deviceLimit = requestLimit({ max: 30, windowMs: HOUR, waitMs: HOUR })
  * does not take the button from her. */
 const buttonLimit = requestLimit({ max: 10, windowMs: HOUR, waitMs: HOUR })
 
-async function bodyOf(request: Request, max: number) {
+/** The JSON object a request brings; null for more than `max` bytes. */
+export async function bodyOf(request: Request, max: number) {
   if (Number(request.headers.get('content-length')) > max) return null
   const text = await request.text()
   if (Buffer.byteLength(text) > max) return null
@@ -1489,6 +1491,7 @@ async function readOrNull<A>(reading: Promise<Outcome<A>>) {
   return null
 }
 export const appFailures = () => readOrNull(appEngine().run(failures))
+export const appPageSpeeds = () => readOrNull(appEngine().run(pageSpeeds))
 export const appFailure = (id: number) =>
   readOrNull(appEngine().run(failure(id)))
 export const appFailureReport = (id: number) =>

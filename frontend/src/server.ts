@@ -17,6 +17,7 @@ import {
   tellAdmins,
 } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
+import { handlePageSpeed } from '#/platform/page-speed'
 import {
   requestTimings,
   withRequestScope,
@@ -90,6 +91,7 @@ async function ownRoute(request: Request): Promise<Response | null> {
     (r: Request) => handleMcpRequest(r, (news) => void tellAdmins(news)),
     consentGate,
     handleFailureReports,
+    handlePageSpeed,
   ]) {
     const response = await route(request)
     if (response) return response

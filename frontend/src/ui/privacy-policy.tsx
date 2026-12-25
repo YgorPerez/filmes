@@ -17,8 +17,8 @@ import {
 // `households.ts`), the push subscription (`push.ts`), the sign-up IP sweep (`owners.ts`, in auth.sqlite, which no
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
 // filmes), the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
-// #2971) and the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
-// covers whole). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
+// #2971), the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
+// covers whole) and the pages' speed (`page-speed.ts`, `platform/page-speed.ts`, `packages/engine/src/speed/`, #3484). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
 
 function Controller() {
   return (
@@ -98,7 +98,40 @@ function DataWeKeep() {
         endereço completo. Para limitar quantas contas novas um mesmo IP cria,
         guardamos por uma hora um resumo (hash) do IP de quem se cadastrou.
       </p>
+      <Speed />
       <FailureReports />
+    </>
+  )
+}
+
+/** How fast the pages are (#3484): the four facts that go, and nothing of
+ * who. */
+function Speed() {
+  return (
+    <>
+      <p>
+        <strong>Da velocidade das páginas.</strong> Quando você sai de uma
+        página que o navegador abriu, ou troca de aba, o site manda ao nosso
+        servidor só quatro coisas sobre ela:
+      </p>
+      <List>
+        <li>
+          o tipo da página, como Início ou Filme, sem dizer qual filme nem o
+          endereço;
+        </li>
+        <li>quanto tempo o conteúdo principal levou para aparecer;</li>
+        <li>
+          quanto tempo ela levou para responder aos primeiros toques ou cliques;
+        </li>
+        <li>se o aparelho é um celular (ou tablet) ou um computador.</li>
+      </List>
+      <p>
+        A medida não leva a sua conta, cookie nem nada que identifique você ou o
+        aparelho. O registro de acessos não anota esse envio, e o servidor só
+        soma a medida às outras do mesmo dia: não guarda cada visita. Para
+        limitar quantas medidas uma mesma rede manda, ele mantém por até uma
+        hora, só na memória, um resumo (hash) do IP.
+      </p>
     </>
   )
 }
@@ -216,10 +249,14 @@ function Purposes() {
         </li>
         <li>
           <strong>Por interesse legítimo</strong> (art. 7º, IX): os registros de
-          acesso e de erros, o limite de cadastros por IP e as cópias de
-          segurança, para manter o Finder seguro e recuperá-lo de uma falha; e
-          os relatórios de falha, para consertar o que quebra. Destes você pode
-          discordar: é só desligar.
+          acesso e de erros, os limites por IP de cadastros e de medidas de
+          velocidade e as cópias de segurança, para manter o Finder seguro e
+          recuperá-lo de uma falha; e os relatórios de falha, para consertar o
+          que quebra. Destes você pode discordar: é só desligar.
+        </li>
+        <li>
+          <strong>Sem dado de ninguém</strong> (art. 12): a velocidade das
+          páginas, para saber quais precisam ficar mais rápidas.
         </li>
       </List>
       <p>Não vendemos dados e não mostramos anúncios.</p>
@@ -361,6 +398,10 @@ function Retention() {
           vezes aconteceu), sem dado de ninguém.
         </li>
         <li>
+          <strong>A velocidade das páginas:</strong> 30 dias, só como contagens
+          por dia. Ela não entra nas cópias de segurança.
+        </li>
+        <li>
           <strong>O resumo do IP de um cadastro:</strong> 1 hora. O servidor o
           apaga em até 10 minutos depois disso, e ele não entra nas cópias de
           segurança.
@@ -393,7 +434,7 @@ function Cookies() {
         O navegador também guarda no aparelho as suas preferências e as páginas
         para abrir sem internet. Um relatório de falha feito sem conexão espera
         no aparelho e sai quando ela volta. Não usamos cookies de anúncio nem de
-        estatística.
+        estatística, e a medida de velocidade também não usa nenhum.
       </p>
     </>
   )
@@ -478,6 +519,11 @@ function Changes() {
       <p>
         <strong>Versão 6:</strong> a parte do registro de erros com o endereço
         IP e o endereço completo também passou a ficar guardada por 14 dias.
+      </p>
+      <p>
+        <strong>Versão 7:</strong> o site passou a medir quanto tempo cada tipo
+        de página leva para aparecer e para responder, sem dizer de quem é a
+        medida.
       </p>
     </>
   )

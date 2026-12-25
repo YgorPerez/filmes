@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { Failure, KeptReport } from '@filmes/engine'
+import { expect } from 'storybook/test'
+import type { Failure, KeptReport, PageSpeed } from '@filmes/engine'
 import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
 import {
   FailureReportScreen,
@@ -8,13 +9,14 @@ import {
 } from '../failure-report-screen'
 import { FlagsQueue, Operations } from '../operations'
 import { PlaybackSection } from '../operations-playback'
+import { SpeedSection } from '../operations-speed'
 import { ModerationStatus } from '../profile'
 import { onScreen } from './screen.fixture'
 
 // `/operacoes`, Operações, which only an admin opens: the push of
 // filmes-dados up to date, the console with the schema, the evaluation and
-// the replay idle, no Denúncia waiting, the Casas the player may serve and
-// three Falhas; one of them and one of its reports have stories of their own.
+// the replay idle, no Denúncia waiting, the Casas the player may serve,
+// the Falhas and how fast the pages are; one of them and one of its reports have stories of their own.
 
 const EVALUATION: EvaluationPanel = {
   folder: 'ready',
@@ -71,6 +73,40 @@ const FAILURES: Failure[] = [
     route: '/filme/$id/',
     count: 7,
     accounts: 2,
+  },
+]
+
+const SPEEDS: PageSpeed[] = [
+  {
+    page: 'home',
+    device: 'phone',
+    content: { count: 1240, median: 1800, slow: 4200 },
+    answer: { count: 610, median: 96, slow: 320 },
+    days: [
+      {
+        day: '2026-11-20',
+        content: { count: 640, median: 1700, slow: 3900 },
+        answer: { count: 300, median: 88, slow: 280 },
+      },
+      {
+        day: '2026-11-19',
+        content: { count: 600, median: 1900, slow: 4400 },
+        answer: { count: 310, median: 110, slow: 350 },
+      },
+    ],
+  },
+  {
+    page: 'series',
+    device: 'computer',
+    content: { count: 1, median: 740, slow: 740 },
+    answer: null,
+    days: [
+      {
+        day: '2026-11-20',
+        content: { count: 1, median: 740, slow: 740 },
+        answer: null,
+      },
+    ],
   },
 ]
 
@@ -177,6 +213,7 @@ export default {
           ]}
         />
         <FailuresSection failures={FAILURES} />
+        <SpeedSection speeds={SPEEDS} />
       </>
     ),
   },
@@ -248,4 +285,25 @@ export const Relatorio: StoryObj<typeof Operations> = {
 /** `/operacoes/relatorios/14`, one of the server itself. */
 export const Servidor: StoryObj<typeof Operations> = {
   render: () => <FailureReportScreen kept={{ ...SERVER, image: null }} />,
+}
+
+/** How fast the pages are (#3484): by kind of page, and by day in the fold. */
+export const Velocidade: StoryObj<typeof Operations> = {
+  render: () => <SpeedSection speeds={SPEEDS} />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText(/metade em até 1,8 s, 1 em 10 passa de 4,2 s/),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByText('Início no celular, por dia'))
+    await expect(
+      canvas.getByRole('row', {
+        name: '19 nov 2026 1,9 s / 4,4 s 110 ms / 350 ms',
+      }),
+    ).toBeVisible()
+  },
+}
+
+/** Before the first measure comes. */
+export const SemVelocidade: StoryObj<typeof Operations> = {
+  render: () => <SpeedSection speeds={[]} />,
 }
