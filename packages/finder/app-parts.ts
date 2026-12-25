@@ -146,6 +146,37 @@ const PARTS = {
     'unfinished',
     'viewer',
   ],
+  /** Quem vai assistir? */
+  profiles: [
+    'enterSession',
+    'forgetTarget',
+    'interrupt',
+    'lastShelf',
+    'open',
+    'openViewers',
+    'report',
+    'setHousehold',
+    'setPlayback',
+    'setScreen',
+    'setSelected',
+    'target',
+    'verifiedPerson',
+    'watch',
+    'width',
+  ],
+  /** The login of a Casa or of a person. */
+  login: [
+    'continueAccount',
+    'downloads',
+    'enterSession',
+    'launchPhone',
+    'open',
+    'report',
+    'setScreen',
+    'target',
+  ],
+  /** The code the Dono approves. */
+  pair: ['back', 'downloads', 'enterSession', 'setScreen'],
 } as const
 
 type Parts = typeof PARTS
@@ -168,6 +199,7 @@ export const ACTIONS = [
   'askFilm',
   'askSimilar',
   'back',
+  'continueAccount',
   'discoverFilms',
   'downloads',
   'downloadsFrom',

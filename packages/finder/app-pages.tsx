@@ -15,7 +15,7 @@ import { errorPage } from './error-screen'
 import { ExplorePage } from './explore-screen'
 import { editsFilters, FilterPage } from './filter-route'
 import { homePage } from './home-screen'
-import { loginPage, pairPage } from './login-screen'
+import { LoginPage, PairPage } from './login-screen'
 import {
   AccountsPage,
   AdministrationPage,
@@ -26,7 +26,7 @@ import { HomeOpening } from './home-opening'
 import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'
 import { optionRowLabel } from './player-options'
-import { profilesPage } from './profiles-screen'
+import { ProfilesPage } from './profiles-screen'
 import { remotePage } from './remote-screen'
 import { reportsPage } from './reports-screen'
 import { AskPage, sessionPage, SessionsPage } from './session-pages'
@@ -67,9 +67,11 @@ const views: Views = {
       />
     )
   },
-  login: loginPage,
-  pair: pairPage,
-  profiles: profilesPage,
+  login: (app, screen) => <LoginPage {...app.pages.login} screen={screen} />,
+  pair: (app, screen) => <PairPage {...app.pages.pair} screen={screen} />,
+  profiles: (app, screen, frame) => (
+    <ProfilesPage {...app.pages.profiles} screen={screen} frame={frame} />
+  ),
   error: errorPage,
   shelf: shelfPage,
   menu: (app, screen) => menuPage(app.pages, screen),
