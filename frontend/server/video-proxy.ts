@@ -2,10 +2,12 @@
 // when the file's own host lets no page read it (CORS), or asks for headers no
 // page sends. The page only ever has a random token: the address stays here,
 // with the headers its addon asked for, and goes to no log. Nothing is kept of
-// the bytes: they go on as the page takes them.
+// the bytes: they go on as the page takes them. A Real-Debrid link starts only
+// when `real-debrid-proxy.ts` lets it (#3620).
 import { randomBytes } from 'node:crypto'
 import { errorCode } from './error-code'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
+import { proxyRefusal, refusesServer, restProxy } from './real-debrid-proxy'
 
 type Target = {
   /** The Conta or the Casa whose browser opened it. */
@@ -15,12 +17,15 @@ type Target = {
   headers?: Record<string, string>
   /** What the log calls the host by. */
   source: string
+  /** The Real-Debrid account whose link it is. */
+  account?: string
 }
 
 export const personViewer = (person: string) => 'person:' + person
 export const householdViewer = (household: string) => 'household:' + household
 
-type Video = Target & { read: number; ends: number; told?: true }
+/** One that `started` gave bytes: it goes on whoever plays on its key later. */
+type Video = Target & { read: number; ends: number; started?: boolean }
 
 /** How long a video lasts with nobody reading it, and at all. */
 const IDLE_MS = 6 * 3_600_000
@@ -150,9 +155,38 @@ const nothing = (status: number, headers?: Headers) =>
     headers: headers ?? { 'cache-control': 'no-store' },
   })
 
-/** The video of `token`, from its host, by the range the page asks for. */
-export async function streamVideo(token: string, request: Request) {
+/** The answer to a page whose video may not start now. */
+function heldBack({ account, started, source }: Video, network: string) {
+  if (account === undefined || started) return undefined
+  const refusal = proxyRefusal(account, network)
+  if (!refusal) return undefined
+  failed(source, refusal)
+  return nothing(refusal === 'resting' ? 503 : 409)
+}
+
+/** The host answered with something else than the bytes asked for. */
+function refusedBy(video: Video, reply: Response) {
+  const { status, body } = reply
+  failed(video.source, 'status', status)
+  body?.cancel().catch(() => {})
+  if (video.account !== undefined && refusesServer(status)) {
+    restProxy()
+    video.started = false
+  }
+  // Past the end of the file: the page learns its size.
+  return status === 416 ? nothing(416, answerHeaders(reply)) : nothing(502)
+}
+
+/** The video of `token`, from its host, by the range the page asks for from
+ * `network`. */
+export async function streamVideo(
+  token: string,
+  request: Request,
+  network: string,
+) {
   const video = touch(token)
+  const held = heldBack(video, network)
+  if (held) return held
   const { source } = video
   const reply = await askHost(video, request)
   if (reply instanceof LinkFailure) {
@@ -160,14 +194,9 @@ export async function streamVideo(token: string, request: Request) {
     return nothing(reply.kind === 'timeout' ? 504 : 502)
   }
   const { status, body } = reply
-  if (status !== 200 && status !== 206) {
-    failed(source, 'status', status)
-    body?.cancel().catch(() => {})
-    // Past the end of the file: the page learns its size.
-    return status === 416 ? nothing(416, answerHeaders(reply)) : nothing(502)
-  }
-  if (!video.told) console.info(`Finder playback reader proxy ${source}`)
-  video.told = true
+  if (status !== 200 && status !== 206) return refusedBy(video, reply)
+  if (!video.started) console.info(`Finder playback reader proxy ${source}`)
+  video.started = true
   const bytes =
     body &&
     passedOn(body, (error) => {

@@ -19,7 +19,12 @@ import {
   type ConverterAnswer,
   type SwitchFailure,
 } from './embedded-file'
-import { openTracks, type OtherReaders } from './open-file'
+import {
+  listTracks,
+  openTracks,
+  type Left,
+  type OtherReaders,
+} from './open-file'
 
 /** Where a play starts, the languages she wants to hear, and what hears that
  * the file has hers and only another plays here (#2904), then again with its
@@ -169,11 +174,26 @@ class Start {
         read ? this.takeOver(read.track) : this.fail(),
       )
     })
-    const read = (await reading) ? await this.read() : undefined
+    const read =
+      (await reading) || (await this.unheardHere())
+        ? await this.read()
+        : undefined
     if (refused || this.stopped) return
     if (!read?.needed) return this.waits(false)
     this.native.abort()
     if (!(await this.play(read.track))) this.asItIs()
+  }
+
+  /** The converter rests, and says that the browser cannot play the file as it
+   * is: the Finder's own path is left (#3620). */
+  private async unheardHere() {
+    if (this.proxy === undefined || this.stopped) return false
+    const { converted } = this
+    const file = await listTracks(this.url, { converted }).catch(
+      () => undefined,
+    )
+    file?.dispose()
+    return Boolean(file?.pictureConverts || file?.tracks[0]?.converts)
   }
 
   /** The track to start on, and whether only the page can play it. */
@@ -181,6 +201,7 @@ class Start {
     const file = await openTracks(new URL(this.url, location.href).href, {
       converted: this.converted,
       proxy: this.proxy,
+      moved: (left) => this.moved(left),
     }).catch(() => undefined)
     if (this.stopped) {
       file?.dispose()
@@ -200,6 +221,14 @@ class Start {
   private tellReader({ reader }: EmbeddedFile) {
     if (reader === 'proxy')
       this.from().note?.({ step: 'link', reason: 'read', format: reader })
+  }
+
+  /** The Finder reads a link its converter gave nothing of (#3620): the steps
+   * say why. */
+  private moved({ reader, reason, said }: Left) {
+    if (this.file?.reader !== 'proxy') return
+    this.note('failed', reason, said, reader)
+    this.tellReader(this.file)
   }
 
   private async takeOver(track: number) {
@@ -255,8 +284,9 @@ class Start {
     reason: string,
     failure?: SwitchFailure,
     said?: ConverterAnswer,
+    reader = this.file?.reader,
   ) {
-    const format = this.file && READERS[this.file.reader]
+    const format = reader && READERS[reader]
     this.from().note?.({
       step: 'conversion',
       reason,
