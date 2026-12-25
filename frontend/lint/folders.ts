@@ -55,6 +55,7 @@ const ENGINE_AREAS = [
   'sessions',
   'social',
   'sources',
+  'speed',
   'sqlite',
   'stats',
   'verify',
