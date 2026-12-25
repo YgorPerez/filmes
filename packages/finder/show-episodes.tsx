@@ -11,23 +11,36 @@ import type { EpisodeExtras } from './episode-menu'
 import { type ViewNode } from './native-refs'
 import { savedOn, pageKey } from './page-cache'
 import { personalClient } from './personal'
-import { PhoneEpisode, SeasonCards, SeasonSelector } from './phone-episodes'
+import { SeasonSelector } from './phone-episodes'
 import { PlayLabel } from './play-action'
 import { ask } from './question'
-import { EpisodePicker } from './screens'
+import {
+  SeasonRowView,
+  SeasonSheet,
+  useKeptSeason,
+  type EpisodesPart,
+} from './season-part'
 import { useShowProgress } from './show-progress'
 import { theme } from './theme'
 import { cardInfo, type CardProgress } from './title-card'
 import {
   showAction,
   seasonFor,
-  seasonStart,
   chooseEpisode,
   caughtUpLabel,
   type ShowProgressView,
 } from './title-page'
+import { seasonPlace, seasonRows, type EpisodeRow } from './title-rows'
 import { episodesFocus, type EpisodesStep } from './tv-focus'
 import { Skeleton } from './ui/skeleton'
+
+const NO_ROWS: EpisodesPart = { rows: [], draw: () => null }
+
+/** `said` in the season's place. */
+const noticeRow = (said: ReactNode): EpisodesPart => ({
+  rows: [{ kind: 'notice', key: 'notice' }],
+  draw: () => said,
+})
 
 export function ShowEpisodes({
   lookupCode,
@@ -52,11 +65,11 @@ export function ShowEpisodes({
   chooser: Pick<Profile, 'person' | 'name'>
   viewerProgress?: ShowProgressView
   /** The page around it: its top, with the series' play action (`play`) and
-   * what stands under it, and Episódios. */
+   * what stands under it, and the rows of Episódios. */
   layout: (parts: {
     play?: ReactNode
     under?: ReactNode
-    episodes: ReactNode
+    episodes: EpisodesPart
   }) => ReactNode
   /** Opens Episódios. */
   open: () => void
@@ -152,6 +165,12 @@ export function ShowEpisodes({
     next: viewer?.next,
   })
   const seasonNumber = selectedSeason?.number
+  const { target, start } = seasonPlace(selectedSeason?.episodes ?? [], {
+    lookupCode,
+    interrupted,
+    viewer,
+  })
+  const kept = useKeptSeason(seasonNumber, start)
   const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
   useEffect(() => {
     if (seasonNumber === undefined) return
@@ -175,20 +194,20 @@ export function ShowEpisodes({
   if (seasons === undefined)
     return layout({
       play: <Skeleton className="h-11 min-w-48" />,
-      episodes: null,
+      episodes: NO_ROWS,
     })
   if (seasons === null)
     return layout({
-      episodes: (
+      episodes: noticeRow(
         <PartNotOpened again={() => setSeasons(undefined)}>
           Os episódios não abriram.
-        </PartNotOpened>
+        </PartNotOpened>,
       ),
     })
   if (!selectedSeason)
     return layout({
-      episodes: (
-        <Text className={label}>Sem episódios numerados no Catálogo.</Text>
+      episodes: noticeRow(
+        <Text className={label}>Sem episódios numerados no Catálogo.</Text>,
       ),
     })
   if (locked)
@@ -205,32 +224,52 @@ export function ShowEpisodes({
           }}
         />
       ),
-      episodes: null,
+      episodes: NO_ROWS,
     })
-  const counts = episodeCounts(seasons, new Set(progress?.watched))
   const chosen = selectedSeason
-  const target =
-    chosen.episodes.find((e) => e.code === lookupCode) ??
-    chosen.episodes.find((e) => e.episode === interrupted) ??
-    chosen.episodes.find((e) => e.code === viewer?.next) ??
-    chosen.episodes[0]
-  // A code she looked for is in sight, wherever she is in the show.
-  const found = chosen.episodes.findIndex((e) => e.code === lookupCode)
-  const start = viewer
-    ? Math.min(
-        seasonStart(chosen.episodes, { interrupted, next: viewer.next }),
-        found < 0 ? chosen.episodes.length : found,
-      )
-    : undefined
   const focus = episodesFocus(step, !!primary)
-  /** Vi até aqui on `item`, what takes it back, or how it goes. */
-  function historyOf(item: Episode) {
-    const state = history.markOf(item.episode)
+  const said = history.busy ? (
+    <Text accessibilityLiveRegion="polite" className={label}>
+      Salvando…
+    </Text>
+  ) : history.failed ? (
+    <Choice quiet onPress={history.retry}>
+      <Text className={label}>
+        {history.failed === 'refresh'
+          ? 'Falha ao atualizar o progresso. Atualizar novamente'
+          : 'Não foi possível confirmar a gravação. Tentar salvar de novo'}
+      </Text>
+    </Choice>
+  ) : (
+    progress && (
+      <Text accessibilityLiveRegion="polite" className={label}>
+        {progress.name} · {progress.watched.length} de{' '}
+        {seasons.reduce((sum, row) => sum + row.episodes.length, 0)} vistos
+        {progress.next ? ' · Próximo: ' + progress.next : ''}
+      </Text>
+    )
+  )
+  const rows = seasonRows(chosen, {
+    progress: !!said,
+    earlier: kept.earlier,
+    details,
+    viewer,
+    watched: new Set((progress ?? viewer)?.watched),
+    resume: resume && {
+      episode: interrupted,
+      position: resume.position,
+      percent: cardInfo(resume).percent,
+    },
+    target,
+    counts: episodeCounts(seasons, new Set(progress?.watched)),
+    markOf: history.markOf,
+  })
+  /** Vi até aqui on a row, what takes it back, or how it goes. */
+  function historyOf({ listed, mark: state, count }: EpisodeRow) {
     if (!state) return undefined
-    const count = counts.get(item.episode) ?? 0
     const change = () => {
-      setCurrent(item.season)
-      void history.change(item.episode)
+      setCurrent(listed.season)
+      void history.change(listed.episode)
     }
     const press = {
       mark: () => {
@@ -333,71 +372,35 @@ export function ShowEpisodes({
         )}
       </>
     ),
-    episodes: (
-      <View className="gap-4">
-        {history.busy ? (
-          <Text accessibilityLiveRegion="polite" className={label}>
-            Salvando…
-          </Text>
-        ) : history.failed ? (
-          <Choice quiet onPress={history.retry}>
-            <Text className={label}>
-              {history.failed === 'refresh'
-                ? 'Falha ao atualizar o progresso. Atualizar novamente'
-                : 'Não foi possível confirmar a gravação. Tentar salvar de novo'}
-            </Text>
-          </Choice>
-        ) : (
-          progress && (
-            <Text accessibilityLiveRegion="polite" className={label}>
-              {progress.name} · {progress.watched.length} de{' '}
-              {seasons.reduce((sum, row) => sum + row.episodes.length, 0)}{' '}
-              vistos
-              {progress.next ? ' · Próximo: ' + progress.next : ''}
-            </Text>
-          )
-        )}
-        <EpisodePicker
-          seasons={[chosen]}
-          resume={interrupted}
-          season={(_, rows) => (
-            <View className="gap-group">
-              <SeasonSelector
-                seasons={seasons}
-                chosen={chosen}
-                select={(number) => {
-                  setStep('season')
-                  setCurrent(number)
-                }}
-                download={download(chosen)}
-              />
-              <SeasonCards key={chosen.number} start={start}>
-                {rows}
-              </SeasonCards>
-            </View>
-          )}
-          row={(item, resumed) => {
-            const watched = (progress ?? viewer)?.watched.includes(item.episode)
-            const next = viewer ? viewer.next === item.code : resumed
-            return (
-              <PhoneEpisode
-                key={item.episode}
-                targetRef={item === target ? targetRef : undefined}
-                preferred={focus.episode && item === target}
-                item={details?.get(item.episode) ?? item}
-                seriesImage={seriesImage}
-                watched={watched}
-                percent={resumed && resume ? cardInfo(resume).percent : 0}
-                next={next}
-                history={historyOf(item)}
-                more={more && ((sheet) => more(item, sheet))}
-                position={resumed ? resume?.position : undefined}
-                play={() => play(item, attendees)}
-              />
-            )
-          }}
+    episodes: {
+      rows,
+      draw: (row) => (
+        <SeasonRowView
+          row={row}
+          kept={kept}
+          history={historyOf}
+          more={more}
+          progress={said}
+          controls={
+            <SeasonSelector
+              seasons={seasons}
+              chosen={chosen}
+              select={(number) => {
+                setStep('season')
+                setCurrent(number)
+              }}
+              download={download(chosen)}
+            />
+          }
+          play={(item) => play(item, attendees)}
+          seriesImage={seriesImage}
+          preferred={focus.episode}
+          targetRef={targetRef}
         />
-      </View>
-    ),
+      ),
+      over: (
+        <SeasonSheet rows={rows} kept={kept} history={historyOf} more={more} />
+      ),
+    },
   })
 }

@@ -264,20 +264,6 @@ export function trailerStart(
   return held ? 'asked' : 'itself'
 }
 
-/** The same movie can occur in Continuar, Para você and a mood row. */
-export function focusRow<F extends { id: string }>(
-  rows: readonly HomeRow<F>[],
-  selected?: string,
-  key?: string,
-) {
-  const contains = (row: HomeRow<F>) => row.films.some((f) => f.id === selected)
-  return (
-    rows.find((row) => row.key === key && row.films.length) ??
-    rows.find(contains) ??
-    rows[0]
-  )
-}
-
 /** A refreshed shelf can lose the title or shrink past the old column. */
 export function restoreCard<T extends { id: string }>(
   cards: readonly T[],
@@ -301,16 +287,40 @@ export function shownCard<F extends { id: string }>(
   return row && film && { film, row: row.key }
 }
 
-/** The title the TV's Início opens with (#3327): the one she left, or what the
- * shelves have in its place; the recommendation when she has been on none. */
+/** Where on the page the shelf of `at` is, or was when the rows have it no
+ * more. */
+const shelfAt = <F>(rows: readonly HomeRow<F>[], at: HomeCard) => {
+  const here = rows.findIndex(({ key }) => key === at.row)
+  return here < 0 ? Math.min(at.number, rows.length - 1) : here
+}
+
+/** The card the TV's Início opens on (#3327): the one she left, or what the
+ * shelves have in its place (#3422); the first of the page when she has been
+ * on none (#3421). */
 export function openingTitle<F extends { id: string }>(
   rows: readonly HomeRow<F>[],
   at?: HomeCard,
 ) {
-  const row = at ? focusRow(rows, at.id, at.row) : heroRow(rows)
-  const film =
-    row && restoreCard(row.films, at?.id, row.key === at?.row ? at.index : 0)
+  const row = rows[at ? shelfAt(rows, at) : 0]
+  // The same title is in other shelves too: it is her card in its own alone.
+  const id = row?.key === at?.row ? at?.id : undefined
+  const film = row && restoreCard(row.films, id, at?.index)
   return row && film && { film, row: row.key }
+}
+
+/** Whether new rows put the card she is on somewhere else, or took it out. */
+export function cardMoved<F extends { id: string }>(
+  before: readonly HomeRow<F>[],
+  after: readonly HomeRow<F>[],
+  { id, row }: HomeCard,
+) {
+  const spot = (rows: readonly HomeRow<F>[]) => {
+    const number = rows.findIndex(({ key }) => key === row)
+    const index = rows[number]?.films.findIndex((film) => film.id === id) ?? -1
+    return index < 0 ? undefined : number + '/' + index
+  }
+  const now = spot(after)
+  return !now || now !== spot(before)
 }
 
 /** Progress can appear on several shelves. Only Continue makes playback primary. */

@@ -1,6 +1,6 @@
 // Relatórios de falha (#2930): the switch of the profile in use, in Ajustes.
 import { PinPrompt } from './access'
-import { client, device, home, network, openWeb } from './app-device'
+import { client, device, home, openWeb } from './app-device'
 import { type Menu, type Screen, type ShelfScreen } from './app-screens'
 import { FailureReportsScreen } from './failure-notice'
 import { type App } from './use-app'
@@ -11,7 +11,7 @@ export function reportsOf(person: string, menu: Menu): Screen {
   return profile ? { kind: 'reports', profile, menu } : menu
 }
 
-/** From the strip on Início, with Ajustes behind it. */
+/** From the strip on the phone's Início, with Ajustes behind it. */
 export function seeReports(app: App, back: ShelfScreen) {
   void app.open(
     async () => {
@@ -50,7 +50,7 @@ export function reportsPage(
   ) : (
     <FailureReportsScreen
       person={profile.person}
-      request={network}
+      request={app.notices.requestAndReread}
       policy={device.television ? undefined : () => openWeb('/privacidade')}
       back={back}
     />
