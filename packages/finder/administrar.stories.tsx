@@ -1,11 +1,24 @@
-import type { AdminPage } from './administration'
-import { ENTER_WORDS, managersLine, serviceTitle } from './household-page'
+import { useState } from 'react'
+import {
+  HOUSEHOLDS,
+  SERVICE_SITES,
+  type AdminPage,
+  type DebridKey,
+  type DeviceStatuses,
+} from './administration'
+import {
+  debridSaved,
+  ENTER_WORDS,
+  managersLine,
+  serviceTitle,
+} from './household-page'
 import { Manage } from './manage'
 import { SIGN_IN_WORDS } from './screens'
 import { FAROL, HOUSEHOLD, MILAGRES } from './story-casa'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, ORIGIN } from './story-you'
+import { find, press as pressing } from './story-press'
 import { QR } from './story-qr'
 
 // Administrar a Casa on the phone and the TV (#2723): the QR a Dono reads
@@ -48,7 +61,10 @@ const CASA: AdminPage = {
     { ...MILAGRES, format: 'file' },
   ],
   wanted: [{ ...MILAGRES, addedByName: 'Iara', addedOn: '2026-11-18' }],
-  service: 'premiumize',
+  service: 'real-debrid',
+  debridKeys: [
+    { service: 'real-debrid', configuredOn: '2026-11-12', plays: true },
+  ],
   deepl: true,
   openSubtitles: false,
   access: { identifier: 'casa-moreira', configuredOn: '12/10/2026' },
@@ -58,13 +74,79 @@ const CASA: AdminPage = {
 const CODE = 'ADM-0123ABCDEF'
 const SUBTITLES = serviceTitle('opensubtitles')
 
+/** Several keys, in the order the Casa chose; AllDebrid's is refused. */
+const SEVERAL: readonly DebridKey[] = [
+  { service: 'torbox', configuredOn: '2026-11-18', plays: true },
+  { service: 'real-debrid', configuredOn: '2026-11-12', plays: true },
+  { service: 'alldebrid', configuredOn: '2026-11-19', plays: false },
+]
+
+type Lent = {
+  /** An admin lets the Casa use the Chave do Finder (#3451). */
+  platformKey?: boolean
+  /** The services that refuse the Casa's key. */
+  refused?: readonly string[]
+}
+
+/** The Casa as the server keeps it: what she changes comes back in the next
+ * page, and what each key answers comes after it. */
+function casa(
+  keys: readonly DebridKey[],
+  { platformKey, refused = ['alldebrid'] }: Lent = {},
+) {
+  let saved = keys
+  return {
+    send: async (command: Record<string, unknown>) => {
+      const { action, service, services } = command
+      if (action === 'debrid-remover')
+        saved = saved.filter((key) => key.service !== service)
+      if (action === 'debrid-ordem')
+        saved = (services as string[]).flatMap((one) =>
+          saved.filter((key) => key.service === one),
+        )
+      if (action === 'debrid')
+        saved = [
+          ...saved,
+          {
+            service: service as DebridKey['service'],
+            configuredOn: '2026-11-20',
+            plays: true,
+          },
+        ]
+      return {
+        ...CASA,
+        service: saved[0]?.service,
+        debridKeys: saved,
+        platformKey,
+      }
+    },
+    status: async (): Promise<DeviceStatuses> => ({
+      deepl: { state: 'active', detail: { used: 182_400, limit: 500_000 } },
+      debridKeys: saved.map(({ service }) => ({
+        service,
+        status: refused.includes(service)
+          ? { state: 'refused' }
+          : {
+              state: 'active',
+              detail: { service, premiumUntil: '2027-02-20' },
+            },
+      })),
+    }),
+  }
+}
+
 function Administrar({
   television,
   section,
+  keys = CASA.debridKeys!,
+  lent,
 }: {
   television: boolean
   section?: string
+  keys?: readonly DebridKey[]
+  lent?: Lent
 }) {
+  const [server] = useState(() => casa(keys, lent))
   return (
     <ScreenFrame television={television}>
       <Manage
@@ -81,10 +163,8 @@ function Administrar({
         search={async () => []}
         television={television}
         origin={ORIGIN}
-        send={async () => CASA}
-        serviceStatus={async () => ({
-          deepl: { state: 'active', detail: { used: 182_400, limit: 500_000 } },
-        })}
+        send={server.send}
+        serviceStatus={server.status}
         onTheme={press}
         exit={press}
         signedOut={press}
@@ -97,9 +177,12 @@ type Play = {
   canvasElement: HTMLElement
   canvas: {
     getByText: (text: string) => HTMLElement
-    findByText: (text: string) => Promise<HTMLElement>
+    findByText: (text: string | RegExp) => Promise<HTMLElement>
   }
-  userEvent: { click: (element: HTMLElement) => Promise<void> }
+  userEvent: {
+    click: (element: Element) => Promise<void>
+    keyboard: (keys: string) => Promise<void>
+  }
 }
 
 /** Já autorizei opens the Casa, as the site's code does. */
@@ -210,6 +293,173 @@ export const PhoneSubtitles = technical(SUBTITLES)
 export const TVSubtitles = technical(SUBTITLES, true)
 export const PhoneDevices = technical('Aparelhos')
 export const TVDevices = technical('Aparelhos', true)
+
+// The Casa's debrid keys (#3449): none, one and several, on the phone and by
+// the TV's remote.
+
+const page = HOUSEHOLDS.page
+
+const debrid = (
+  television: boolean,
+  keys: readonly DebridKey[],
+  play: (play: Play) => Promise<void>,
+  lent?: Lent,
+) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Administrar
+      television={television}
+      keys={keys}
+      lent={lent}
+      section={serviceTitle(
+        'debrid',
+        keys.map(({ service }) => service),
+      )}
+    />
+  ),
+  play: async (story: Play) => {
+    await authorize(story)
+    await play(story)
+  },
+})
+
+const buttons = () =>
+  [...document.querySelectorAll('[role=button]')].map(
+    (node) => node.getAttribute('aria-label') ?? node.textContent,
+  )
+const says = (texts: readonly string[], there = true) => {
+  for (const text of texts)
+    if (document.body.textContent.includes(text) !== there)
+      throw new Error(`${there ? 'Missing' : 'Unexpected'}: ${text}`)
+}
+/** The order the page shows, by its buttons to remove each key. */
+const shownOrder = () =>
+  buttons().flatMap((name) => name?.split(page.debridRemove + ' do ')[1] ?? [])
+async function ordered(...names: string[]) {
+  for (let i = 0; i < 60; i++) {
+    if (shownOrder().join() === names.join()) return
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error(`The order is ${shownOrder().join()}.`)
+}
+
+/** No key: the form alone. */
+async function none({ canvas }: Play) {
+  await canvas.findByText(page.debridSave)
+  says([page.debridKeys, page.debridOrder, page.debridRemove], false)
+  says([SERVICE_SITES.debrid('real-debrid').url])
+}
+
+/** One key: nothing to order, and the form offers the next service. */
+async function one({ canvas }: Play) {
+  await canvas.findByText(/^Real-Debrid ativo: conta da Casa, premium até/)
+  says([debridSaved(CASA.debridKeys![0]!), page.debridChange])
+  says([page.debridOrder, 'Subir', 'Descer', 'ainda não toca'], false)
+  says([SERVICE_SITES.debrid('torbox').url])
+}
+
+/** Several: each with its state, and the way to order and remove it. */
+async function several({ canvas }: Play) {
+  await canvas.findByText(/recusou a chave salva/)
+  says([page.debridOrder, page.debridWaiting(['AllDebrid'])])
+  says([page.debridWaiting(['TorBox'])], false)
+  await ordered('TorBox', 'Real-Debrid', 'AllDebrid')
+  const moves = buttons().filter((name) => /^(Subir|Descer) /.test(name ?? ''))
+  if (
+    moves.join() !==
+    'Descer TorBox,Subir Real-Debrid,Descer Real-Debrid,Subir AllDebrid'
+  )
+    throw new Error(`The moves are ${moves.join()}.`)
+  // The refused one is the key to paste again.
+  says([SERVICE_SITES.debrid('alldebrid').url])
+}
+
+/** Orders, removes and adds, each command by `press`. */
+const changes =
+  (press: (story: Play, name: string) => Promise<void>) =>
+  async (story: Play) => {
+    await several(story)
+    await press(story, 'Subir AllDebrid')
+    await ordered('TorBox', 'AllDebrid', 'Real-Debrid')
+    await press(story, 'Subir AllDebrid')
+    await ordered('AllDebrid', 'TorBox', 'Real-Debrid')
+    await press(story, 'Descer AllDebrid')
+    await ordered('TorBox', 'AllDebrid', 'Real-Debrid')
+    await press(story, page.debridRemove + ' do AllDebrid')
+    // Nothing goes before she confirms.
+    await ordered('TorBox', 'AllDebrid', 'Real-Debrid')
+    await press(story, 'Confirmar')
+    await ordered('TorBox', 'Real-Debrid')
+    await press(story, 'Premiumize')
+    says([SERVICE_SITES.debrid('premiumize').url])
+    const field = document.querySelector<HTMLElement>(
+      `[aria-label="${page.debridKey}"]`,
+    )
+    if (!field) throw new Error('No field for the key.')
+    await story.userEvent.click(field)
+    await story.userEvent.keyboard('chave-de-teste')
+    await press(story, page.debridSave)
+    await press(story, 'Confirmar')
+    await ordered('TorBox', 'Real-Debrid', 'Premiumize')
+    says(['chave-de-teste'], false)
+  }
+
+const touch = changes(({ userEvent }, name) => pressing(userEvent)(name))
+/** The remote's OK, on the button it stands on. */
+const remote = changes(async ({ userEvent }, name) => {
+  const button = (await find('[role=button]', name)) as HTMLElement
+  button.focus()
+  if (document.activeElement !== button)
+    throw new Error(`The remote cannot stand on ${name}.`)
+  await userEvent.keyboard('{Enter}')
+})
+
+export const PhoneNoDebridKey = debrid(false, [], none)
+export const TVNoDebridKey = debrid(true, [], none)
+export const PhoneOneDebridKey = debrid(false, CASA.debridKeys!, one)
+export const TVOneDebridKey = debrid(true, CASA.debridKeys!, one)
+export const PhoneSeveralDebridKeys = debrid(false, SEVERAL, several)
+export const TVSeveralDebridKeys = debrid(true, SEVERAL, several)
+export const PhoneChangingDebridKeys = debrid(false, SEVERAL, touch)
+export const TVChangingDebridKeys = debrid(true, SEVERAL, remote)
+
+/** An admin lets the Casa use the Chave do Finder (#3451): it has no key of
+ * its own, its own key works, or its own needs fixing. */
+async function lentAlone({ canvas }: Play) {
+  await canvas.findByText(page.platformKeyMay)
+  says([page.platformKeyCovers], false)
+}
+async function lentIdle({ canvas }: Play) {
+  await canvas.findByText(/^Real-Debrid ativo: conta da Casa, premium até/)
+  says([page.platformKeyMay])
+  says([page.platformKeyCovers], false)
+}
+async function covers({ canvas }: Play) {
+  await canvas.findByText(page.platformKeyCovers)
+  says([page.platformKeyMay])
+}
+const LENT: Lent = { platformKey: true }
+const COVERING: Lent = { platformKey: true, refused: ['real-debrid'] }
+export const PhonePlatformKey = debrid(false, [], lentAlone, LENT)
+export const TVPlatformKey = debrid(true, [], lentAlone, LENT)
+export const PhonePlatformKeyIdle = debrid(
+  false,
+  CASA.debridKeys!,
+  lentIdle,
+  LENT,
+)
+export const PhonePlatformKeyCovers = debrid(
+  false,
+  CASA.debridKeys!,
+  covers,
+  COVERING,
+)
+export const TVPlatformKeyCovers = debrid(
+  true,
+  CASA.debridKeys!,
+  covers,
+  COVERING,
+)
 
 /** Before anyone approves. */
 export const PhoneAsking = { ...Phone, play: undefined }

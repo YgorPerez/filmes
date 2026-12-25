@@ -14,7 +14,7 @@ export function HouseholdForm({
   className,
   children,
 }: {
-  values?: Record<string, string | undefined>
+  values?: Record<string, string | readonly string[] | undefined>
   slug: string
   action: string
   label: string

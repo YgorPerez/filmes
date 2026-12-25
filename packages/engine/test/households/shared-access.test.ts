@@ -78,18 +78,20 @@ function unmigrate(path: string) {
     // The migrations after it: edit_receipts, catalog_additions (#2459),
     // the minimal row of its films, the sign-up step (#2534) and its
     // Visibilidade (#2535), the Casas let play (#2610), the Termos de
-    // reprodução (#2611), the Relatórios de falha (#2925) and the Casa's
-    // password and link (#3205).
+    // reprodução (#2611), the Relatórios de falha (#2925), the Casa's
+    // password and link (#3205), the Chaves do Finder (#3448), its
+    // several debrid keys (#3447) and the opens through the Chaves do
+    // Finder (#3452).
     db.exec(
       'ALTER TABLE accounts DROP COLUMN adult_on; ALTER TABLE accounts DROP COLUMN terms_version; ALTER TABLE accounts DROP COLUMN terms_on; ALTER TABLE accounts DROP COLUMN visibility_on; ALTER TABLE accounts DROP COLUMN playback_terms_version; ALTER TABLE accounts DROP COLUMN playback_terms_on; ALTER TABLE accounts DROP COLUMN failure_notice_shown_on; ALTER TABLE accounts DROP COLUMN failure_notice_closed_on; ALTER TABLE accounts DROP COLUMN failure_reports_off_on',
     )
     db.exec(
-      'DROP TABLE catalog_additions; DROP TABLE edit_receipts; DROP TABLE household_access; DROP TABLE household_playback; DROP TABLE household_passwords; DROP TABLE household_links',
+      'DROP TABLE catalog_additions; DROP TABLE edit_receipts; DROP TABLE household_access; DROP TABLE platform_keys; DROP TABLE platform_key_opens; DROP TABLE household_platform_key; DROP TABLE household_playback; DROP TABLE household_passwords; DROP TABLE household_links',
     )
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 9,
+      version - 12,
     )
-    db.exec(`PRAGMA user_version = ${version - 10}`)
+    db.exec(`PRAGMA user_version = ${version - 13}`)
     const change = db
       .prepare(
         "SELECT at FROM changes WHERE message = 'casa set login casa-do-bruno' ORDER BY id DESC",

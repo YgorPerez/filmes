@@ -48,7 +48,8 @@ export const HOUSEHOLD: HouseholdHome = {
   technical: {
     access: true,
     devices: 2,
-    debrid: 'premiumize',
+    debrid: 'real-debrid',
+    debridKeys: [{ service: 'real-debrid', plays: true }],
     deepl: true,
     openSubtitles: false,
   },

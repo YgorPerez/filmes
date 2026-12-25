@@ -390,6 +390,39 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
   await expect(page.getByRole('radio', { name: 'Sem legendas' })).toBeChecked()
 })
 
+test('an episode of a giant Temporada plays on while she looks at another range', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  await page.goto('/serie/tt9347401')
+  const ranges = page.getByRole('button', { name: /^Escolher faixa/ })
+  await reactHydrated(ranges)
+  const open = async (name: string) => {
+    await ranges.click()
+    await page.getByRole('button', { name, exact: true }).click()
+  }
+  await open('Episódios 101 a 200')
+  await page.getByRole('button', { name: 'Reproduzir T1E101' }).click()
+  const video = page.locator('video')
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await expect.poll(time).toBeGreaterThan(0)
+  // Its menus go over the card's edge, which must not cut them.
+  await expect(page.locator('[id="tt93470101"]')).toHaveCSS(
+    'content-visibility',
+    'visible',
+  )
+
+  await open('Episódios 1 a 100')
+  await expect(video).toBeHidden()
+  const left = await time()
+  await expect.poll(time).toBeGreaterThan(left)
+
+  await open('Episódios 101 a 200')
+  await expect(video).toBeVisible()
+  expect(await time()).toBeGreaterThan(left)
+})
+
 test('the episode menu keeps touch targets and returns focus after browsing seasons @layout', async ({
   page,
 }, info) => {

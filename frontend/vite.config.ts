@@ -232,7 +232,7 @@ export default defineConfig({
                 // they read: an admin's pages cost nobody else a byte.
                 {
                   name: 'operations-pages',
-                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|speed))\.tsx$|\/content\/operations-page\.ts$|\/failures\/words\.ts$/,
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$|\/failures\/words\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -252,9 +252,10 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Keep the steps reached through a guest link together.
+                  // Keep the steps reached through a guest link together,
+                  // with the preview of Como foi, which only they read.
                   name: 'guest-pages',
-                  test: /\/routes\/(?:participar(?:\/(?:index|votar|(?:importar|indicar|perguntas)\/index))?|importar\/\$pessoa\/index|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
+                  test: /\/ui\/quick-reaction-preview\.ts$|\/routes\/(?:participar(?:\/(?:index|votar|(?:importar|indicar|perguntas)\/index))?|importar\/\$pessoa\/index|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -275,7 +276,7 @@ export default defineConfig({
                 {
                   // Keep TV controls and preset fields with the household routes that use them.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status|-services)?|service-(?:site-link|status-line)|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -314,10 +315,10 @@ export default defineConfig({
                 },
                 // The title page, one file per part (#2974), and the player it
                 // opens: each reads the other's pieces, so a screen that loads
-                // one always loads both.
+                // one always loads both. Only the Temporadas read several queries at once.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:episode-player|title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:episode-player|many-cards|title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-(?:marks|ranges)|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
                   priority: 7,
                 },
                 // What the title page and the player's own chunks both read while a film opens (#3237).
@@ -374,10 +375,10 @@ export default defineConfig({
                 // The open sheet and the open modal (#2870) are one popup on the
                 // same Dialog, loaded at the first press of a button. The question
                 // of the vote is a few lines on that modal, not a file of its own,
-                // and so is what a card's sheet holds.
+                // and so is what a card's sheet holds. shadcn's Sheet is under both.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|voting-prompt)\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|shadcn\/sheet|voting-prompt)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },

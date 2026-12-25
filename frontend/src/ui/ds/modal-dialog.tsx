@@ -11,9 +11,10 @@ export default function ModalDialog({
   label,
   labelledBy,
   describedBy,
+  initialFocus,
   children,
 }: ModalProps) {
-  const { place } = usePlacedModal(open)
+  const { place } = usePlacedModal(open, initialFocus)
   return (
     <ShadcnSheet open={open} onClose={onClose}>
       <ModalContent

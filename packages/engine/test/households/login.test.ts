@@ -13,7 +13,6 @@ import {
   signInHousehold,
   sharedProfiles,
   sharedShelves,
-  tvDebrid,
   tvProfiles,
   setProfilePin,
   unlockProfile,
@@ -245,7 +244,7 @@ test('two Casas cannot claim the same identifier or use each other’s login', a
   await refuses(f.run(sharedShelves(access, 'bruno')))
 })
 
-test('Casa installations are individually revocable, cannot read keys and expire on reset without unpairing QR devices', async () => {
+test('Casa installations are individually revocable and expire on reset without unpairing QR devices', async () => {
   const f = useFixture()
   const reset = setHouseholdLogin(CASA, ...credentials)
   await f.ok(reset, {}, AS_BRUNO)
@@ -253,7 +252,6 @@ test('Casa installations are individually revocable, cannot read keys and expire
   const first = await f.ok(signInDevice(...credentials))
   const second = await f.ok(signInDevice(...credentials))
   const qr = await f.ok(pairTv(CASA, true), {}, AS_BRUNO)
-  await refuses(f.run(tvDebrid(first.deviceToken)))
   expect((await f.ok(tvProfiles(first.deviceToken))).target).toBe(false)
   await f.ok(signOutDevice(first.deviceToken))
   await refuses(f.run(signOutDevice(first.deviceToken)))

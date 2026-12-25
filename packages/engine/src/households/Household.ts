@@ -130,6 +130,10 @@ export interface Household {
   readonly rest: YamlMapping
 }
 
+/** Keys no version reads any more, dropped at the next write: the mark of
+ * an activated Real-Debrid key (#3447). */
+const RETIRED: ReadonlySet<string> = new Set(['torrentio'])
+
 const KNOWN = new Set([
   'name',
   'members',
@@ -391,7 +395,11 @@ const decodeHousehold = (
       arrivals: new Map(
         [...arrivals].map(([film, day]) => [film, pyStrValue(day)]),
       ),
-      rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
+      rest: new Map(
+        [...frontmatter].filter(
+          ([key]) => !KNOWN.has(key) && !RETIRED.has(key),
+        ),
+      ),
     }
   })
 
@@ -596,8 +604,7 @@ export const removeHousehold = (slug: string) =>
 export const closeHousehold = (h: Household) =>
   Effect.gen(function* () {
     const rest = new Map(h.rest)
-    for (const key of ['household_login', 'tv_devices', 'torrentio'])
-      rest.delete(key)
+    for (const key of ['household_login', 'tv_devices']) rest.delete(key)
     yield* writeHousehold({ ...h, rest })
     yield* eraseWithin((db) => eraseHouseholds(db, [h.slug]))
   })
