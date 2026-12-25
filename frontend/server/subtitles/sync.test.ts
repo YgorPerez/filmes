@@ -343,6 +343,31 @@ test('without the hash, the subtitle of the same group and source ranks above th
   )
 })
 
+test('the answer says which title matches are of the release that plays, aligned or not', async () => {
+  releases([
+    other('pob', '720p.HDTV.x264-NEBLINA'),
+    other('pob', '1080p.WEB.h264-clarao'),
+  ])
+  const list = async () => ({
+    subtitles: await findSubtitles(episode, 'pt-BR', CASA),
+  })
+  for (const autosync of [true, false]) {
+    const answer = await subtitleAnswer(
+      episode,
+      undefined,
+      CASA,
+      list,
+      autosync,
+    )
+    expect(answer).toMatchObject({
+      subtitles: [{ sameRelease: true }, { match: 'imdb' }],
+    })
+    expect((answer as { subtitles: object[] }).subtitles[1]).not.toHaveProperty(
+      'sameRelease',
+    )
+  }
+})
+
 test('without the hash, the best release match is the reference the others align to (#2640)', async () => {
   releases([
     other('pob', '720p.HDTV.x264-NEBLINA'),

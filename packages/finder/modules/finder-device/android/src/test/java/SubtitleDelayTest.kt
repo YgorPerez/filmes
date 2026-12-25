@@ -29,7 +29,7 @@ class SubtitleDelayTest {
         }
         override val torrentEngine: TorrentEngine? = null
         override val torrentWorker = java.util.concurrent.Executor { it.run() }
-        override val delaySaver = java.util.concurrent.Executor { it.run() }
+        override var delaySaver = java.util.concurrent.Executor { it.run() }
         val saved = mutableListOf<JSONObject>()
         lateinit var answer: (JSONObject?) -> Unit
         override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
@@ -63,6 +63,12 @@ class SubtitleDelayTest {
         assertEquals(HASH, body.getString("hash"))
         assertEquals("tt9000102", body.getString("film"))
         assertEquals("pt-BR", body.getString("language"))
+        // Held, the steps that wait behind a save go as the last one.
+        val waiting = mutableListOf<Runnable>()
+        phone.delaySaver = java.util.concurrent.Executor { waiting += it }
+        repeat(5) { playback.shiftSubtitles(100) }
+        waiting.forEach { it.run() }
+        assertEquals(listOf(1100L, 1000L, 1500L), phone.saved.map { it.getLong("delay") })
         controller.pause().stop().destroy()
     }
 
