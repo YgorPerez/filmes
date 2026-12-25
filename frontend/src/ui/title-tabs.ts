@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type RefObject,
 } from 'react'
 import { flushSync } from 'react-dom'
 import { TAB_IDS, tabOfAnchor, tabsOf } from './film-sections'
@@ -62,6 +63,57 @@ function hold(bar: HTMLElement, tab: TitleTab) {
   if (panel) panel.style.minHeight = `${height - bar.offsetHeight}px`
 }
 
+/** Takes her to the section a link names, on the page it opened. The browser
+ * looked for the section before its tab was open, or before the episode's range
+ * was drawn (#3474). After that the router does it, and Back's place comes
+ * first. */
+function useLanding(hash: string, tabs: readonly TitleTab[], away: boolean) {
+  const [hydrating] = useState(useSyncExternalStore(nothing, isNo, isYes))
+  const landed = useRef(!hydrating)
+  const served = useRef(true)
+  const asked = tabOfAnchor(hash)
+  // Parecidos comes once it is read, and she lands on it then.
+  const awaited = asked && !tabs.includes(asked)
+  useEffect(() => {
+    if (landed.current) return
+    // The page is still as the server sent it, which knows no section.
+    if (!hash) {
+      served.current = document.getElementById(readHash()) !== null
+      return
+    }
+    if (awaited) return
+    landed.current = true
+    const [visit] = performance.getEntriesByType('navigation')
+    if (
+      (away || !served.current) &&
+      (visit as PerformanceNavigationTiming | undefined)?.type === 'navigate'
+    )
+      document.getElementById(hash)?.scrollIntoView()
+  })
+}
+
+/** Back gives her place, on a page as tall as she left it. */
+function useKeptPlace(
+  film: string,
+  bar: RefObject<HTMLElement | null>,
+  tab: TitleTab,
+  { away, sheet }: { away: boolean; sheet: boolean },
+) {
+  useLayoutEffect(() => {
+    if (away && bar.current) hold(bar.current, tab)
+  }, [bar, away, tab])
+  const opened = useRef(tab)
+  useEffect(() => {
+    if (!sheet) return
+    // The sheet opens after its page is drawn, and has no height before.
+    const frame = requestAnimationFrame(() => {
+      if (bar.current && restoredTab(film)) hold(bar.current, opened.current)
+      restorePlace(film, bar.current)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [bar, sheet, film])
+}
+
 export function useTitleTabs(
   page: FilmPage,
   {
@@ -77,7 +129,6 @@ export function useTitleTabs(
 ) {
   const tabs = tabsOf(page, similar)
   const bar = useRef<HTMLDivElement>(null)
-  const [hydrating] = useState(useSyncExternalStore(nothing, isNo, isYes))
   const address = useSyncExternalStore(subscribeHash, readHash, noHash)
   const hash = paged ? address : ''
   const [open, setOpen] = useState<{
@@ -98,43 +149,8 @@ export function useTitleTabs(
     })
   const tab = open.tab && tabs.includes(open.tab) ? open.tab : tabs[0]!
   const away = tab !== tabs[0]
-  // The browser looked for the section before its tab was open, or before the
-  // episode's range was drawn (#3474). After that the router does it, and
-  // Back's place comes first.
-  const landed = useRef(!hydrating)
-  const served = useRef(true)
-  useEffect(() => {
-    if (landed.current) return
-    // The page is still as the server sent it, which knows no section.
-    if (!hash) {
-      served.current = document.getElementById(readHash()) !== null
-      return
-    }
-    const asked = tabOfAnchor(hash)
-    // Parecidos comes once it is read, and she lands on it then.
-    if (asked && !tabs.includes(asked)) return
-    landed.current = true
-    const [visit] = performance.getEntriesByType('navigation')
-    if (
-      (away || !served.current) &&
-      (visit as PerformanceNavigationTiming | undefined)?.type === 'navigate'
-    )
-      document.getElementById(hash)?.scrollIntoView()
-  })
-  // Back gives her place on a page as tall as she left it.
-  useLayoutEffect(() => {
-    if (away && bar.current) hold(bar.current, tab)
-  }, [away, tab])
-  const opened = useRef(tab)
-  useEffect(() => {
-    if (paged || first) return
-    // The sheet opens after its page is drawn, and has no height before.
-    const frame = requestAnimationFrame(() => {
-      if (bar.current && restoredTab(page.id)) hold(bar.current, opened.current)
-      restorePlace(page.id, bar.current)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [paged, first, page.id])
+  useLanding(hash, tabs, away)
+  useKeptPlace(page.id, bar, tab, { away, sheet: !paged && !first })
   function choose(next: TitleTab) {
     const to = next === tabs[0] ? '' : TAB_IDS[next]
     // Before the change: a shorter part would move the page under them.

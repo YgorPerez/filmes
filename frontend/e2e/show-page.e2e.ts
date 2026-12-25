@@ -6,6 +6,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture.
 
 import { markEpisodes } from '@filmes/engine'
+import type { Locator, Page } from '@playwright/test'
 import {
   addOwner,
   engineRun,
@@ -268,18 +269,35 @@ test('Já vi on a show goes on and off, and takes no day', async ({
   await expect(seen).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('a giant Temporada comes in parts, by ranges, and a mark leaves her in hers', async ({
-  page,
-}, info) => {
-  const slug = 'mil-mares-' + info.project.name
+/** A Dono of this test alone, who stopped Mil Marés at T1E149. */
+async function loginInsideMilMares(page: Page, project: string) {
+  const slug = 'mil-mares-' + project
   const email = slug + '@example.org'
-  await addOwner('Mil Mares ' + info.project.name, email)
+  await addOwner('Mil Mares ' + project, email)
   await engineRun((engine) =>
     engine.run(
       markEpisodes({ person: slug, show: MIL_MARES, upTo: 'tt93470149' }),
     ),
   )
   await loginAs(page, email)
+}
+
+/** Marks up to T1E150 and takes it back: `first` stays the first card. */
+async function marksAndUndoes(page: Page, mark: Locator, first: Locator) {
+  await mark.click()
+  await expect(notice(page)).toContainText('Mil Marés: 1 episódio marcado.')
+  await expect(first).toContainText('T1E150')
+  await page
+    .getByRole('button', { name: 'Desfazer Vi até aqui, T1E150' })
+    .click()
+  await expect(notice(page)).toContainText('Mil Marés: desfeito.')
+  await expect(first).toContainText('T1E150')
+}
+
+test('a giant Temporada comes in parts, by ranges, and a mark leaves her in hers', async ({
+  page,
+}, info) => {
+  await loginInsideMilMares(page, info.project.name)
 
   // What the server sends has a part of the range of her next one.
   const served = await (await page.request.get('/serie/' + MIL_MARES)).text()
@@ -305,14 +323,7 @@ test('a giant Temporada comes in parts, by ranges, and a mark leaves her in hers
   }).toPass()
   await expect(cards.last()).toContainText('T1E200')
 
-  await mark.click()
-  await expect(notice(page)).toContainText('Mil Marés: 1 episódio marcado.')
-  await expect(cards.first()).toContainText('T1E150')
-  await page
-    .getByRole('button', { name: 'Desfazer Vi até aqui, T1E150' })
-    .click()
-  await expect(notice(page)).toContainText('Mil Marés: desfeito.')
-  await expect(cards.first()).toContainText('T1E150')
+  await marksAndUndoes(page, mark, cards.first())
   await page
     .getByRole('button', { name: 'Ver os 49 episódios anteriores' })
     .click()

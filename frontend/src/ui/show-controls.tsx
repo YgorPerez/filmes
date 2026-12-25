@@ -15,6 +15,19 @@ import { HEAD_COLUMN } from './ds/button-class'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
 
+/** Takes her to an episode's card, or to the top of the seasons when there is
+ * none. */
+function goToEpisodes(seasons: string, episode?: string) {
+  const section = document.querySelector<HTMLElement>(
+    `[data-seasons="${CSS.escape(seasons)}"]`,
+  )
+  if (!section) return
+  section.focus({ preventScroll: true })
+  const row = episode && section.querySelector(`[id="${CSS.escape(episode)}"]`)
+  const target = row || section
+  target.scrollIntoView({ block: 'start' })
+}
+
 /** The header and the episode rows share a single player selection. */
 export function useShowControls<
   T extends { episode: string; code: string | null },
@@ -32,15 +45,7 @@ export function useShowControls<
   useOpeningCheck(play && player(play.item), Boolean(selection[0]))
   function reveal(episode?: string) {
     open?.()
-    const section = document.querySelector<HTMLElement>(
-      `[data-seasons="${CSS.escape(seasons)}"]`,
-    )
-    if (!section) return
-    section.focus({ preventScroll: true })
-    const row =
-      episode && section.querySelector(`[id="${CSS.escape(episode)}"]`)
-    const target = row || section
-    target.scrollIntoView({ block: 'start' })
+    goToEpisodes(seasons, episode)
   }
   return {
     seasons,
