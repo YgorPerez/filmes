@@ -25,11 +25,11 @@ import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { useInSight } from './ds/near-end'
 import { Segmented } from './ds/segmented'
-import { Skeleton, SkeletonText } from './ds/skeleton'
 import { ChartTable } from './ds/stat-tile'
 import { TapChart } from './ds/tap-chart'
 import { TmdbImage } from './ds/tmdb-image'
 import { useKeptChoice } from './kept-choice'
+import { ShadcnSkeleton } from './shadcn/skeleton'
 import { AllTitles, Behind } from './stats-behind'
 import { Most, Progress, Rankings } from './stats-lists'
 import { useTitles, type StatsSource } from './stats-titles'
@@ -369,12 +369,14 @@ function TrendSkeleton() {
   return (
     <div className="flex min-w-0 flex-col">
       <div className="flex flex-col gap-1.5">
-        <SkeletonText width="70%" className="min-h-11 text-body-m" />
-        <SkeletonText width="40%" className="text-caption" />
-        <Skeleton shape="md" className="h-36" />
+        <div className="min-h-11">
+          <ShadcnSkeleton style={{ width: '70%', height: '1.2em' }} />
+        </div>
+        <ShadcnSkeleton style={{ width: '40%', height: '1.2em' }} />
+        <ShadcnSkeleton shape="md" className="h-36" />
       </div>
       <div className="min-h-control" />
-      <SkeletonText width="100%" className="text-caption" />
+      <ShadcnSkeleton style={{ height: '1.2em' }} />
     </div>
   )
 }

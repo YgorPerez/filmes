@@ -255,56 +255,69 @@ function EditChoices({
   )
 }
 
-function LeaveChoices({
-  rows,
-  busy,
-  logout: { ratings, unread, go },
-  resolve,
-  cancel,
-}: {
+type LeaveProps = {
   rows: Rows
   busy: boolean
   logout: Leaving
   resolve: (send: boolean) => Promise<void>
-  cancel: () => void
-}) {
+}
+
+/** What waits besides the edits, and what she does with all of it. */
+function LeaveChoices({
+  cancel,
+  ...props
+}: LeaveProps & { cancel: () => void }) {
+  const { busy, logout } = props
   const words = PENDING_EDITS.leave
-  // All there is to answer for is what could not be read.
-  const blind = unread && !ratings && rows !== undefined && !rows?.length
-  const confirm = ratings ? words.confirmRatings : words.confirm
   return (
     <div className="flex flex-wrap gap-2">
-      {ratings > 0 && <p role="status">{words.ratings(ratings)}</p>}
-      {unread && <p role="status">{words.unread}</p>}
-      {blind ? (
-        <Button variant="secondary" onClick={go}>
+      {logout.ratings > 0 && (
+        <p role="status">{words.ratings(logout.ratings)}</p>
+      )}
+      {logout.unread && <p role="status">{words.unread}</p>}
+      {!logout.waits && !logout.ratings ? (
+        // Only what could not be read: nothing to send nor discard.
+        <Button variant="secondary" onClick={logout.go}>
           {words.anyway}
         </Button>
       ) : (
-        <>
-          <p>{words.note}</p>
-          <Button
-            variant="secondary"
-            disabled={!rows || busy || rows.some((row) => row.conflict)}
-            onClick={() => void resolve(true)}
-          >
-            {words.send}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={(rows === null && !unread) || busy}
-            onClick={() => {
-              if (window.confirm(`${confirm} ${words.final}`))
-                void resolve(false)
-            }}
-          >
-            {words.discard}
-          </Button>
-        </>
+        <SendOrDiscard {...props} />
       )}
       <Button variant="secondary" disabled={busy} onClick={cancel}>
         Cancelar
       </Button>
     </div>
+  )
+}
+
+function SendOrDiscard({
+  rows,
+  busy,
+  logout: { ratings, waits },
+  resolve,
+}: LeaveProps) {
+  const words = PENDING_EDITS.leave
+  const confirm = ratings ? words.confirmRatings : words.confirm
+  return (
+    <>
+      <p>{words.note}</p>
+      <Button
+        variant="secondary"
+        disabled={!rows || busy || rows.some((row) => row.conflict)}
+        onClick={() => void resolve(true)}
+      >
+        {words.send}
+      </Button>
+      <Button
+        variant="secondary"
+        // Of hers, only once the page knows that it is she.
+        disabled={(rows === null && waits) || busy}
+        onClick={() => {
+          if (window.confirm(`${confirm} ${words.final}`)) void resolve(false)
+        }}
+      >
+        {words.discard}
+      </Button>
+    </>
   )
 }
