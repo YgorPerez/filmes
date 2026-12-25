@@ -280,6 +280,10 @@ Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finde
 Uma Fonte de reprodução que um add-on já entrega como endereço `https://`, sem torrent nem debrid. O servidor confere o link antes de entregá-lo ao aparelho (#3602).
 _Evitar_: link direto (na interface), HTTP stream
 
+**Proxy de vídeo** [video proxy, `issueVideo`, `streamVideo`; no player [`proxy`]]:
+O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, e só depois que a leitura direta é recusada (#3619).
+_Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
+
 **Qualidade escolhida** [picked quality, `pickedQuality`]:
 A Qualidade acima de 1080p que a Pessoa escolheu no player, naquela reprodução: a maior vem primeiro. A Qualidade do perfil é só um limite e não conta como escolhida (#3240).
 _Evitar_: qualidade preferida

@@ -854,6 +854,9 @@ export type Source = {
   container?: 'remux' | 'direct'
   /** Real-Debrid's converted version of the file (#2879). */
   converted?: Conversion
+  /** The Finder's own path to the file, for what the page reads of it when its
+   * host lets no page read it (#3619). */
+  proxy?: string
   /** The browser plays the link by itself, in her language and at once: the
    * start asks neither the converter nor the Motor (#3315). */
   selfSufficient?: boolean
@@ -4127,6 +4130,8 @@ function browserCapabilities() {
     audio,
     // What the page reads and converts by itself (#2764, file-start.ts).
     repackage: ['mkv'],
+    // From the file's host, or through the Finder's server (#3619).
+    proxy: true,
     // Real-Debrid converts what it links to (#2879), and with the extension
     // the page does it (#3116).
     convertLinks: extensionVersion() !== undefined || !converterRests(),
@@ -5342,12 +5347,13 @@ export function usePlayer(
   )
   /** The track of the file she turned to by hand, or why it did not play
    * and another one goes on. */
-  function audioChosen(language?: string, failed?: string) {
+  function audioChosen(language?: string, failed?: string, reader?: string) {
     note({
       step: 'track',
       reason: failed ? 'audio_failed' : 'audio',
       language,
       origin: failed,
+      ...(reader === 'proxy' && { format: reader }),
     })
     if (failed) tell('wrong_audio', { audio: language })
     else heard.current.set(fileId, { language, hers: true })

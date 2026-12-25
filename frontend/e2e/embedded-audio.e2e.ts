@@ -465,6 +465,52 @@ test('an MKV with German Dolby sound starts converted where she stopped, with se
   await expectMoving(video)
 })
 
+test('a file whose host lets no page read it starts converted through the Finder, and says nothing of it (#3619)', async ({
+  page,
+}) => {
+  await page.route(/^http:\/\/127\.0\.0\.1:1147[01]\//, (route) =>
+    route.abort('connectionrefused'),
+  )
+  const read: string[] = []
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url())
+    if (/dolby-tracks|api\/video/.test(pathname) && request.headers().range)
+      read.push(pathname)
+  })
+  await loginAsBruno(page)
+  const video = await playFile(page, 'no-cors/dolby-tracks.mkv', {
+    language: 'de',
+    position: 12_000,
+    remux: true,
+    proxied: true,
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  // Its host is asked first.
+  expect(read[0]).toBe('/no-cors/dolby-tracks.mkv')
+  expect(read).toContain('/api/video/e2e')
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 36))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+})
+
+test('the site gives a video only to who is signed in, and none by a token nobody was given (#3619)', async ({
+  page,
+}) => {
+  const path = '/api/video/' + 'A'.repeat(43)
+  for (const method of ['GET', 'HEAD'])
+    expect((await page.request.fetch(path, { method })).status()).toBe(401)
+  await loginAsBruno(page)
+  for (const method of ['GET', 'HEAD']) {
+    const reply = await page.request.fetch(path, { method })
+    expect(reply.status()).toBe(404)
+    expect(reply.headers()['cache-control']).toBe('no-store')
+  }
+})
+
 test('an MKV the browser plays by itself stays with it, and one it refuses is read by the page', async ({
   page,
 }) => {

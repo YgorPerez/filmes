@@ -59,8 +59,9 @@ export function failureOf(error: unknown, fallback: SwitchFailure) {
 }
 
 export type EmbeddedFile = {
-  /** Who reads it now: this page, or Real-Debrid's converter. */
-  readonly reader: 'page' | 'converter'
+  /** Who reads it now: this page, from the file's host or through the
+   * Finder's server (#3619), or Real-Debrid's converter. */
+  readonly reader: 'page' | 'proxy' | 'converter'
   readonly tracks: EmbeddedTrack[]
   /** The browser cannot decode the picture as it is: played from the file,
    * it may give the sound alone (#2878). */

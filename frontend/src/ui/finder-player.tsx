@@ -2009,6 +2009,7 @@ function Media({
       ? player.fileStart
       : undefined,
     source.converted,
+    source.proxy,
     player.note,
     Boolean(source.converted || source.selfSufficient),
   )
@@ -2082,6 +2083,7 @@ function useCommittedSource(
   torrent: boolean,
   fileStart: ((file?: string) => ReturnType<FileStart>) | undefined,
   converted: Source['converted'],
+  proxy: string | undefined,
   note: PlayerControls['note'],
   unreadable: boolean,
 ) {
@@ -2101,7 +2103,10 @@ function useCommittedSource(
       const stop = keepsStart(video, url)
         ? undefined
         : afterWorker(file, () =>
-            startFile(video, url, () => fileStart(fileId), converted),
+            startFile(video, url, () => fileStart(fileId), {
+              converted,
+              proxy,
+            }),
           )
       return () => {
         stop?.()
@@ -2117,6 +2122,7 @@ function useCommittedSource(
       torrent,
       fileStart,
       converted,
+      proxy,
       note,
       unreadable,
     ],

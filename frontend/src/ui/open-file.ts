@@ -1,7 +1,8 @@
 // Who reads a file for the page: the page itself, or, for a Real-Debrid link,
 // which no page may read (#2879), its converter. With the Finder's extension
 // the page reads the link too, and the converter is what is left when that
-// fails (#3116).
+// fails (#3116). A file of another host that lets no page read it comes through
+// the Finder's server (#3619).
 
 import type { Conversion } from '@filmes/finder/converted-file'
 import { leaveLink, neutralLink, readsLink } from '@filmes/finder/extension'
@@ -12,9 +13,17 @@ import type {
   SwitchFailure,
 } from './embedded-file'
 
-async function readFile(url: string) {
+/** What else gives the file when this page does not read it. */
+export type OtherReaders = {
+  /** A Real-Debrid link's converter. */
+  converted?: Conversion
+  /** The Finder's own path to a file of another host. */
+  proxy?: string
+}
+
+async function readFile(url: string, proxy?: string) {
   const stream = await import('./embedded-audio-stream')
-  return stream.openFile(url)
+  return stream.openFile(url, proxy && new URL(proxy, location.href).href)
 }
 
 /** The file as the converter gives it; undefined when it gives none. */
@@ -28,9 +37,9 @@ async function convertFile({ ask }: Conversion) {
 /** The file's tracks and how to play them; undefined when nobody reads it. */
 export async function openTracks(
   url: string,
-  converted?: Conversion,
+  { converted, proxy }: OtherReaders = {},
 ): Promise<EmbeddedFile | undefined> {
-  if (!converted) return readFile(url)
+  if (!converted) return readFile(url, proxy)
   if (!readsLink(url)) return (await convertFile(converted)) ?? readFile(url)
   const file = await readFile(neutralLink(url))
   if (file) return new LinkFile(url, byPosition(file), converted)
@@ -41,11 +50,14 @@ export async function openTracks(
 /** The file's tracks for the audio list; undefined when one audio track plays
  * as it is, or `openTracks` gives none. A converter that rests still lists
  * them (#2936): choosing one tries it again. */
-export async function listTracks(url: string, converted?: Conversion) {
-  const file = await openTracks(
-    url,
-    converted && { ...converted, ask: converted.about },
-  )
+export async function listTracks(
+  url: string,
+  { converted, proxy }: OtherReaders = {},
+) {
+  const file = await openTracks(url, {
+    converted: converted && { ...converted, ask: converted.about },
+    proxy,
+  })
   if (!file || file.tracks.length > 1 || file.tracks[0]?.converts) return file
   file.dispose()
   return undefined
