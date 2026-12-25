@@ -31,6 +31,8 @@ class OpeningBytesTest {
     /** Asked for ahead of an answer: the next one only comes once these did. */
     private var together = CountDownLatch(0)
     private var refuses: (String) -> Boolean = { false }
+    /** As Real-Debrid answers (#3626): from where the range starts to the end of the file, and the end of a range is not read. */
+    private var goesOn = false
     private val host = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -43,10 +45,12 @@ class OpeningBytesTest {
                 if (range == null) return head.setHeader("Content-Length", film.size)
                 if (refuses(range)) return MockResponse().setResponseCode(503)
                 val (a, b) = Regex("bytes=(\\d*)-(\\d*)").matchEntire(range)!!.destructured
-                val from = if (a.isEmpty()) film.size - b.toInt() else a.toInt()
-                val to = if (a.isEmpty() || b.isEmpty()) film.size - 1 else minOf(b.toInt(), film.size - 1)
+                val from = if (a.isEmpty()) (if (goesOn) 0 else film.size - b.toInt()) else a.toInt()
+                val to = if (goesOn || a.isEmpty() || b.isEmpty()) film.size - 1 else minOf(b.toInt(), film.size - 1)
                 return head.setResponseCode(206).setHeader("Content-Range", "bytes $from-$to/${film.size}")
                     .setBody(okio.Buffer().write(film, from, to - from + 1))
+                    // What nobody asked for comes late.
+                    .apply { if (goesOn) throttleBody(2L * MB, 3, TimeUnit.SECONDS) }
             }
         }
         start()
@@ -71,11 +75,9 @@ class OpeningBytesTest {
     private fun assertBytes(from: Int, size: Int, read: ByteArray) =
         assertArrayEquals(film.copyOfRange(from, from + size), read)
 
-    @Test fun bothEndsAreAskedForAtOnceAndTheHashAndThePlayerReadThemFromMemory() {
+    @Test fun bothEndsAreAskedForOnceAndTheHashAndThePlayerReadThemFromMemory() {
         for (video in listOf(::phone, ::tv)) {
             asked.clear()
-            // Neither end is answered before the other was asked for.
-            together = CountDownLatch(2)
             val opened = if (video == ::phone) phone() else tv()
 
             assertEquals(film.size.toLong(), fileHash(OkHttpClient(), link, opened).second)
@@ -84,10 +86,27 @@ class OpeningBytesTest {
             assertBytes(film.size - MB, MB, part(opened, film.size - MB, MB))
             assertBytes(0, 1000, part(opened, 0, 1000))
 
-            assertEquals(setOf("GET bytes=0-${2 * MB - 1}", "GET bytes=-65536",
+            assertEquals(setOf("GET bytes=0-${2 * MB - 1}", "GET bytes=${film.size - 65536}-${film.size - 1}",
                 "GET bytes=${4 * MB}-${film.size - 65536 - 1}"), asked.toSet())
             assertEquals(3, asked.size)
         }
+    }
+
+    @Test(timeout = 20_000) fun aHostThatGoesOnPastTheRangeGivesBothEndsAllTheSame() {
+        goesOn = true
+        tag = null
+        val video = VideoCache.phone(app, link, "viewer/film", 64L * MB, opening = OpeningBytes(OkHttpClient(), link), fileId = "file")
+        val (hash, size) = fileHash(OkHttpClient(), link, video)
+        assertEquals(film.size.toLong(), size)
+        assertBytes(0, MB, part(video, 0, MB))
+        assertBytes(film.size - MB, MB, part(video, film.size - MB, MB))
+        assertEquals(3, asked.size)
+        // Kept for the next play.
+        assertEquals("answered", video.did)
+        assertTrue(VideoCache.keeps(app, video.key!!))
+
+        // Read from the link alone, it is the same file.
+        assertEquals(hash to size, fileHash(OkHttpClient(), link))
     }
 
     @Test fun theMiddleComesFromTheLinkAndAReadGoesPastTheStartIntoIt() {
@@ -99,7 +118,7 @@ class OpeningBytesTest {
     }
 
     @Test fun anEndThatDoesNotComeIsReadAsBefore() {
-        refuses = { it == "bytes=-65536" || it == "bytes=0-${2 * MB - 1}" }
+        refuses = { it == "bytes=0-${2 * MB - 1}" }
         val video = phone()
         assertBytes(0, 1000, part(video, 0, 1000))
         assertBytes(film.size - 1000, 1000, part(video, film.size - 1000, 1000))
