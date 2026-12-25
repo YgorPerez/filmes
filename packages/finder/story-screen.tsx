@@ -1,6 +1,6 @@
 // A screen story's page (#2723, spec #2709 D15): the page in the frame the
 // app gives it (`framed` in `app-pages.tsx`), inside her shell when the page has
-// a tab: the phone's bar under it, the TV's menu beside it (`TvShell`). The tabs press
+// a tab: the phone's bar under it, the TV's closed menu beside it (`TvShell`). The tabs press
 // nothing; the story shows where she is.
 import { useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
@@ -40,7 +40,7 @@ export function ScreenFrame({
   stage?: boolean
   /** Over the phone's tabs: the bar of an open TV (#3037). */
   bar?: ReactNode
-  /** The TV's menu stands beside the page; Início runs under it. */
+  /** The page starts beside the TV's closed menu; Início runs under it. */
   beside?: boolean
   /** Something waits in Você, on the TV (#3425). */
   waits?: boolean
@@ -62,12 +62,7 @@ export function ScreenFrame({
       }),
     )
   const navigation = items && (
-    <Navigation
-      vertical={television}
-      labels={television && beside}
-      current={tab}
-      items={items}
-    />
+    <Navigation vertical={television} current={tab} items={items} />
   )
   const page = scrolls ? (
     <ScrollView

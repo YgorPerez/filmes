@@ -364,8 +364,8 @@ export function useApp() {
     ask: page === 'ask',
   })
   const onHome = page === 'shelf' && screen.kind === 'shelf'
-  // The TV's menu runs over Início's hero, and stands open beside a page or
-  // beside an Início with no title.
+  // The TV's closed menu lies over Início's hero. Any other page, an Início
+  // with no title too, starts beside it.
   const beside =
     rail &&
     !(

@@ -2,6 +2,7 @@ import { Text } from 'react-native'
 import { label } from './access'
 import { CardMenu } from './card-menu'
 import { withProgress } from './home'
+import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
 import { holdOk } from './story-press'
 import { framed, tv } from './story-rooms'
@@ -76,4 +77,10 @@ export const TVHeld = {
   render: () => <Buscar />,
   play: ({ canvasElement }: { canvasElement: HTMLElement }) =>
     holdOk(canvasElement.querySelector('[data-testid="search/first"]')!),
+}
+
+export const TVMenuOver = {
+  ...tv,
+  render: () => <Buscar />,
+  play: menuOver('Buscar'),
 }
