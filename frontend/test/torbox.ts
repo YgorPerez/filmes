@@ -132,10 +132,11 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   /** Its Usenet: the same answers, by other names. */
   const usenet: Record<
     string,
-    (asked: URLSearchParams, body: FormData) => Response
+    (asked: URLSearchParams, init: RequestInit) => Response
   > = {
     checkcached: (asked) => cache(asked.get('hash')!.split(','), 32),
-    createusenetdownload: (_, form) => {
+    createusenetdownload: (_, { body }) => {
+      const form = body as FormData
       const letter = listed.find(([one]) => nzbOf(one) === form.get('link'))![0]
       if (form.get('add_only_if_cached') !== 'true') box.fetched.push(letter)
       else if (!files[letter]?.cached)
@@ -154,9 +155,19 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
         [...nzbs].map(([id, letter]) => ({ id, hash: nzbHashOf(letter) })),
       ),
     requestdl: (asked) => {
+      if (asked.get('redirect') === 'true') throw new Error('a redirect')
       box.keys.add(asked.get('token')!)
       const letter = nzbs.get(Number(asked.get('usenet_id')))!
       return answered(`${box.link(letter)}/${asked.get('file_id')}`)
+    },
+    controlusenetdownload: (_, { body }) => {
+      const { usenet_id, operation } = JSON.parse(body as string) as {
+        usenet_id: number
+        operation: string
+      }
+      if (operation !== 'delete') throw new Error(`unexpected: ${operation}`)
+      nzbs.delete(usenet_id)
+      return answered(null)
     },
   }
   const answer = (path: string, url: URL, init: RequestInit) => {
@@ -197,7 +208,7 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     const hooked = await box.hooks.get(path)?.()
     if (hooked) return hooked
     return path.startsWith('usenet/') && nzb
-      ? nzb(url.searchParams, init.body as FormData)
+      ? nzb(url.searchParams, init)
       : answer(path, url, init)
   }
   /** The streams of each addon, by its host. */

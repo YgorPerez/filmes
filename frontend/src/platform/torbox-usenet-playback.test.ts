@@ -380,6 +380,24 @@ test.each([
   },
 )
 
+test('an NZB the Chave do Finder added and did not find ready leaves the account, and nothing else does', async () => {
+  const { box, device } = await casa(
+    useFixture(),
+    [['a', { usenet: true, cached: true }]],
+    true,
+  )
+  // What the account had, and a torrent with the number of the new entry.
+  box.nzbs.set(7, 'z')
+  box.torrents.set(8, 'z')
+  box.slow = 99
+  expect(await device()).toMatchObject({
+    advance: { fileId: nzb('a'), reason: 'no_source' },
+  })
+  await expect.poll(() => [...box.nzbs]).toEqual([[7, 'z']])
+  expect([...box.torrents]).toEqual([[8, 'z']])
+  expect(box.log).toContain('usenet/controlusenetdownload')
+})
+
 test("the Casa's key fetches a torrent, and not the better NZB beside it", async () => {
   const { box, device } = await casa(useFixture(), [
     ['a', { usenet: true }],
