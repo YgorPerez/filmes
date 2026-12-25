@@ -99,7 +99,7 @@ jobs:
             sites: react=520943d61 redact=2656ddaaf
             what: load:/ load:/explorar load:/filme/tt9000601 answer:/filme/tt9000601
           - of: charts
-            sites: charts=85e6ebbf6 ours=1cd348750
+            sites: charts=ticket/3494-tanstack-charts ours=2851698e6 trial=85e6ebbf6
             what: line:/pessoas/bruno/estatisticas
     name: site (${{ matrix.of }})
     steps:

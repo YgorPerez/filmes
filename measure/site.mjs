@@ -38,6 +38,11 @@ async function opened(context, url, { signed = true } = {}) {
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 75e4 / 8 })
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
   await page.addInitScript(WATCH)
+  const said = new Set(), once = (what) => { if (!said.has(what)) { said.add(what); console.log('PAGE', new URL(url).port, what) } }
+  page.on('pageerror', (e) => once(`error ${String(e.stack).slice(0, 400)}`))
+  page.on('console', (m) => { if (m.type() === 'error') once(`console ${m.text().slice(0, 300)}`) })
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) once(`went to ${f.url()}`) })
+  page.on('response', (r) => { if (r.status() >= 400) once(`${r.status()} ${r.url()}`) })
   await page.route(/^https:\/\/(image\.tmdb\.org|[^/]*ytimg|[^/]*youtube)/, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513"><rect width="342" height="513" fill="#456"/></svg>' }))
   await page.goto(url, { waitUntil: 'commit' })
   return { page, cdp, signed }
