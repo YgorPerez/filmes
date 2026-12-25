@@ -2043,7 +2043,8 @@ open class ViewingActivity : Activity() {
      * saved place while the server is asked. One that no longer does is searched for as before.
      */
     private fun startLink(id: String, key: String, last: LastPlays.Play): Boolean {
-        val source = runCatching { parseSource(last.source) }.getOrNull() ?: return false
+        val kept = runCatching { parseSource(last.source) }.getOrNull() ?: return false
+        val source = kept.copy(video = openingBytes(kept.url)?.let { VideoCache.opened(this, kept.url, kept.url, it) })
         val self = Replay(key, last, null, source.url)
         self.connect = ::keepEngine
         clearFor(last)
@@ -2522,6 +2523,8 @@ open class ViewingActivity : Activity() {
         val device = token
         val asked = media?.askedCaption?.takeIf { it != NO_CAPTIONS }
         val askingHers = asked?.let { askedSubtitles(body, response) }
+        // Both ends of the file come while the engine and the subtitles are asked.
+        val opening = if (response.has("torrent")) null else openingBytes(link)
         torrentWorker.execute {
             val opened = JSONObject(response.toString())
             val relay = if (engine != null && !response.has("torrent") && link.toHttpUrlOrNull() != null)
@@ -2531,8 +2534,8 @@ open class ViewingActivity : Activity() {
                 val scope = JSONArray().put(device).put(body.getString("household")).put(body.getJSONArray("attendees"))
                     .put(body.getString("film")).put(body.opt("episodeId")).put(playingResolution(opened, opened.optInt("next")))
                     .put(opened.optJSONObject("file")).toString()
-                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"))
-            } else null
+                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening)
+            } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
             if (device != null && language.isNotBlank()) {
                 val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
                 if (asking.optBoolean("autosync", true))
@@ -2553,6 +2556,11 @@ open class ViewingActivity : Activity() {
             if (Looper.myLooper() == Looper.getMainLooper()) handOver.run() else main.post(handOver)
         }
     }
+
+    /** What opens the file behind a Real-Debrid [link] starts to come (#3235); none for a stream in parts, or no link. */
+    private fun openingBytes(link: String) = link.toHttpUrlOrNull()
+        ?.takeUnless { it.encodedPath.endsWith(".m3u8", ignoreCase = true) }
+        ?.let { OpeningBytes(LiveSocket.http, link) }
 
     /**
      * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in

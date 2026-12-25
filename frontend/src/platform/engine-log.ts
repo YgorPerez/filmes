@@ -9,6 +9,15 @@ export function logEngineError(outcome: { output: ErrorOutput }): void {
   console.error(`engine: ${code}: ${message}`)
 }
 
+/** The outcome's value, or null when the engine failed, with only the error's
+ * code in the log: its message may name a Casa. `read` is a fixed word of the
+ * code. */
+export function valueOrCode<A>(read: string, outcome: Outcome<A>): A | null {
+  if (outcome.exitCode === 0) return outcome.output
+  console.error(`engine: ${read}: ${outcome.output.error.code}`)
+  return null
+}
+
 /** The outcome's value, or null (logged) when the engine failed. */
 export function valueOf<A>(outcome: Outcome<A>): A | null {
   if (outcome.exitCode === 0) return outcome.output

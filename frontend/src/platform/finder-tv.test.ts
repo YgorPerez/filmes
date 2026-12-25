@@ -1,5 +1,5 @@
-import { expect, test, onTestFinished } from 'vite-plus/test'
-import { makeEngine, setHouseholdLogin, tvProfiles } from '@filmes/engine'
+import { expect, test } from 'vite-plus/test'
+import { setHouseholdLogin, tvProfiles } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   tvOrigin,
@@ -16,12 +16,11 @@ import {
   saveDebrid,
   point,
 } from '../../test/finder'
-import { tvPairing, tvRequest } from './households'
+import { tvRequest } from './households'
 import { loginBack } from '#/content/paths'
 
 test('Finder TV: only a same-origin Dono member approves a code, only the polling secret collects it, once', async () => {
-  const fixture = useFixture()
-  const { engine, api, start, act } = tvPairingSetup(fixture)
+  const { api, start, act } = tvPairingSetup(useFixture())
   const { code, pollToken, url, qrSvg } = await start()
   expect(url).toBe(tvOrigin + '/tv?codigo=' + code)
   expect(loginBack(new URL(url).pathname + new URL(url).search)).toBe(
@@ -49,22 +48,6 @@ test('Finder TV: only a same-origin Dono member approves a code, only the pollin
   expect((await api('token', pollToken)).status).toBe(410)
   expect((await api('perfis')).status).toBe(401)
   expect((await api('perfis', pollToken)).status).toBe(401)
-  expect(await (await api('debrid', deviceToken)).json()).toEqual({
-    debrid: null,
-  })
-  const key = 'fake-debrid-key-for-tests'
-  await saveDebrid(engine, 'torbox', key)
-  expect(await (await api('debrid', deviceToken)).json()).toEqual({
-    debrid: { service: 'torbox', key },
-  })
-  const keyless = makeEngine(fixture.vars)
-  onTestFinished(keyless.dispose)
-  const request = new Request(tvOrigin + '/api/tv/debrid', {
-    headers: { Authorization: 'Bearer ' + deviceToken },
-  })
-  expect(
-    (await tvRequest(request, 'debrid', keyless, tvPairing(), tvOrigin)).status,
-  ).toBe(503)
   const profiles = await api('perfis', deviceToken)
   expect(profiles.headers.get('cache-control')).toContain('no-store')
   expect(await profiles.json()).toMatchObject({ household: tvCasa })
@@ -72,8 +55,26 @@ test('Finder TV: only a same-origin Dono member approves a code, only the pollin
     to: '/casas/' + tvCasa + '?ajustes=tecnicos&feito=desconectada',
   })
   expect((await api('perfis', deviceToken)).status).toBe(401)
-  expect((await api('debrid', deviceToken)).status).toBe(401)
 })
+
+test.each(['real-debrid', 'torbox', 'alldebrid', 'premiumize'] as const)(
+  'Finder TV: the retired debrid route answers 410 to everyone in a Casa with %s, and never the key',
+  async (service) => {
+    const { api, deviceToken, engine } = await pairedDevice(useFixture())
+    const key = 'fake-debrid-key-for-tests'
+    const gone = async (token?: string) => {
+      const answer = await api('debrid', token)
+      expect(answer.status).toBe(410)
+      expect(await answer.json()).toEqual({ error: 'retired' })
+      expect(JSON.stringify([...answer.headers])).not.toContain(key)
+    }
+    await gone(deviceToken)
+    await saveDebrid(engine, service, key)
+    await gone(deviceToken)
+    await gone()
+    await gone('invalid')
+  },
+)
 
 test('Finder TV: an expired code cannot be approved or exchanged', async () => {
   const { api, start, act, expire } = tvPairingSetup(useFixture())

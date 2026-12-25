@@ -232,7 +232,7 @@ export default defineConfig({
                 // they read: an admin's pages cost nobody else a byte.
                 {
                   name: 'operations-pages',
-                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|speed))\.tsx$|\/content\/operations-page\.ts$|\/failures\/words\.ts$/,
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$|\/failures\/words\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -276,7 +276,7 @@ export default defineConfig({
                 {
                   // Keep TV controls and preset fields with the household routes that use them.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status|-services)?|service-(?:site-link|status-line)|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
                   priority: 7,
                 },
                 {

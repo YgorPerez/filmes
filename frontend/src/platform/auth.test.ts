@@ -81,7 +81,7 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture'
 import { claimKeeperAction, claimKeeperPage } from './push'
-import { peopleDirectory } from './engine'
+import { peopleDirectory } from './people-directory'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import {

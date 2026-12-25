@@ -78,8 +78,27 @@ export const HOUSEHOLDS = {
     debridSaving: 'Salvando…',
     debridRemove: 'Remover chave',
     debridRemoving: 'Removendo…',
+    debridUp: 'Subir',
+    debridDown: 'Descer',
     debridConfigured: (service: string, date: string) =>
       `${service} configurado em ${date}`,
+    /** The Casa's keys, one per debrid service (#3447). */
+    debridKeys: 'Chaves da Casa',
+    debridCount: (count: number) => `${count} chaves, nesta ordem`,
+    debridOrder:
+      'O Finder usa as chaves nesta ordem. Uma chave nova entra no fim.',
+    debridChange: 'Adicionar serviço ou trocar chave',
+    debridChangeLead:
+      'Salvar uma chave do mesmo serviço troca a que está guardada.',
+    debridWaiting: (services: readonly string[]) =>
+      `${names(services)} ainda não ${services.length === 1 ? 'toca' : 'tocam'} no Finder.`,
+    debridRefusedBy: (services: readonly string[]) =>
+      `${names(services)} ${services.length === 1 ? 'recusou' : 'recusaram'} a chave salva.`,
+    /** The Chave do Finder an admin lets the Casa use (#3451). */
+    platformKeyMay:
+      'Esta Casa pode usar a Chave do Finder. Ela entra quando a Casa não tem chave ou quando a chave da Casa falha.',
+    platformKeyCovers:
+      'A chave da Casa precisa de conserto. Por enquanto, os filmes tocam pela Chave do Finder.',
     deepl: 'Tradução de legendas',
     deeplLead:
       'Sem legenda no idioma do perfil, o filmes traduz a melhor em inglês com o DeepL Free desta Casa. Só o texto vai ao DeepL; a tradução fica guardada para todos e aparece como “traduzida · DeepL”.',
@@ -107,6 +126,7 @@ export const HOUSEHOLDS = {
     tirada: 'Pessoa tirada da Casa.',
     servicos: 'Serviços salvos.',
     debrid: 'Serviço de debrid salvo.',
+    'debrid-ordem': 'Ordem salva.',
     'debrid-removido': 'Chave do serviço removida.',
     deepl: 'Chave do DeepL salva.',
     'deepl-removido': 'Chave do DeepL removida.',
@@ -225,16 +245,45 @@ export const DEEPL_STATUS = {
 }
 
 /** The status of each service the Casa configured; one it did not is
- * left out. */
+ * left out. The debrid ones are a key each, in the Casa's order (#3447). */
 export type ServiceStatuses = {
-  [Service in keyof ServiceDetails]?: ServiceStatus<ServiceDetails[Service]>
+  [Service in Exclude<keyof ServiceDetails, 'debrid'>]?: ServiceStatus<
+    ServiceDetails[Service]
+  >
+} & {
+  debrid?: readonly {
+    service: DebridService
+    status: ServiceStatus<DebridAccount>
+    /** A play had the key refused, or found no premium, a few minutes ago,
+     * whatever its account answers (#3451). */
+    playRefused?: true
+  }[]
 }
+
+/** A debrid key of the Casa, as its screens show it: never the key. */
+export type DebridKey = {
+  service: DebridService
+  /** `YYYY-MM-DD`. */
+  configuredOn: string
+  /** Whether the Finder plays through this service yet. */
+  plays: boolean
+}
+
+/** What a paired screen shows of a service. */
+type DeviceStatus<Service extends keyof ServiceDetails> = ServiceStatus<
+  Omit<ServiceDetails[Service], 'username' | 'account'>
+>
 
 /** A paired screen needs quotas and expiry, never the service login. */
 export type DeviceStatuses = {
-  [Service in keyof ServiceDetails]?: ServiceStatus<
-    Omit<ServiceDetails[Service], 'username' | 'account'>
-  >
+  /** Of the debrid, the first key, for an app of before `debridKeys`. */
+  [Service in keyof ServiceDetails]?: DeviceStatus<Service>
+} & {
+  debridKeys?: readonly {
+    service: DebridService
+    status: DeviceStatus<'debrid'>
+    playRefused?: true
+  }[]
 }
 
 /** The copy a status shares across services. */
@@ -285,7 +334,14 @@ export type AdminPage = {
    * open. */
   collection: OwnedFilm[] | null
   wanted: WantedFilm[] | null
+  /** The first of its debrid services, for an app of before `debridKeys`. */
   service?: string
+  /** Its debrid services, in its order (#3449); absent from an older
+   * server. */
+  debridKeys?: readonly DebridKey[]
+  /** The Casa may use a Chave do Finder (#3451); absent from an older
+   * server. */
+  platformKey?: boolean
   /** The Casa has a DeepL key (#1944); the key never comes back. */
   deepl?: boolean
   openSubtitles: boolean

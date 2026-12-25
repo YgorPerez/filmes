@@ -186,7 +186,7 @@ test.skipIf(!onSqlite)(
 
     const next = await f.ok(createHousehold({ name: 'Sala' }), {}, ana)
     expect(next.household).toBe(household)
-    expect(await f.ok(readHouseholdDebrid({ household }), ENV, ana)).toBeNull()
+    expect(await f.ok(readHouseholdDebrid({ household }), ENV, ana)).toEqual([])
   },
 )
 

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { device } from './app-device'
-import { PageSkeleton } from './page-skeleton'
+import { HomeOpening } from './home-opening'
 import { Palette } from './palette'
 // Asks the site for a signed update when the app comes back (#2757).
 import { pagesMayOpen } from './update-check'
@@ -17,7 +17,7 @@ function Opening() {
   )
   return (
     <Palette dark>
-      <PageSkeleton shape="home" poster={cardWidth} tv={device.television} />
+      <HomeOpening poster={cardWidth} />
     </Palette>
   )
 }

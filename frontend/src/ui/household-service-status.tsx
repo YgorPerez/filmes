@@ -6,17 +6,10 @@ import { useQuery } from '@tanstack/react-query'
 import { readHouseholdServiceStatus } from '#/content/household-collection'
 import {
   statusLine,
-  type ServiceDetails,
   type ServiceStatus,
+  type ServiceStatuses,
 } from '@filmes/finder/administration'
-import { cx } from './ds/cx'
-import { SkeletonText } from './ds/skeleton'
-
-const STATUS_INK = {
-  active: 'text-fg',
-  refused: 'text-error',
-  unavailable: 'text-fg-2',
-}
+import { ServiceStatusLine, ServiceStatusWaiting } from './service-status-line'
 
 /** What the Casa's services answer now: one read for the whole page. */
 export const useServiceStatus = (household: string, enabled = true) =>
@@ -26,30 +19,23 @@ export const useServiceStatus = (household: string, enabled = true) =>
     enabled,
   })
 
-export function ServiceStatusBadge<Service extends keyof ServiceDetails>({
+/** The badge of what `pick` finds in the answer. */
+export function ServiceStatusBadge<Detail>({
   household,
-  service,
+  pick,
   copy,
 }: {
   household: string
-  service: Service
-  copy: {
-    active: (detail: ServiceDetails[Service]) => string
-    refused: string
-  }
+  pick: (statuses: ServiceStatuses) => ServiceStatus<Detail> | undefined
+  copy: { active: (detail: Detail) => string; refused: string }
 }) {
   const read = useServiceStatus(household)
-  if (read.isPending) return <SkeletonText width="24ch" />
-  const status = read.data?.[service] as
-    | ServiceStatus<ServiceDetails[Service]>
-    | undefined
+  if (read.isPending) return <ServiceStatusWaiting />
+  const status = read.data && pick(read.data)
   if (!status) return null
   return (
-    <p
-      data-service-status={status.state}
-      className={cx('text-caption', STATUS_INK[status.state])}
-    >
+    <ServiceStatusLine state={status.state}>
       {statusLine(status, copy)}
-    </p>
+    </ServiceStatusLine>
   )
 }
