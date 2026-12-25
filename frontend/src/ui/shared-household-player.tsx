@@ -407,15 +407,17 @@ function CasaEpisodePicker({
   const interrupted = item.position ? item.episode?.episode : undefined
   const { film } = playback
   const history = useEpisodeHistory(viewer, film, seasons, viewerProgress, ask)
-  const browse = useSeason(
-    film,
+  const browse = useSeason({
+    show: film,
     seasons,
-    selection[0],
-    resume,
-    interrupted,
-    viewerProgress?.next,
-    ask,
-  )
+    access: ask,
+    place: {
+      selection: selection[0],
+      resume,
+      interrupted,
+      next: viewerProgress?.next,
+    },
+  })
   return (
     <>
       <div className="flex flex-wrap gap-x-4 gap-y-3">{browse.selector}</div>

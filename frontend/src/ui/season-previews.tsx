@@ -197,15 +197,29 @@ function useBrowse(
   return [current, choose] as const
 }
 
-export function useSeason<E extends Listed>(
-  show: string,
-  seasons: readonly { number: number; episodes: readonly E[] }[],
-  selection: { id: string } | undefined,
-  resume: string | undefined,
-  interrupted: string | undefined,
-  next: string | null | undefined,
-  access: boolean | SeasonSelection,
-) {
+/** Where she is in the show. */
+type ShowPlace = {
+  /** The episode she opened the player of. */
+  selection?: { id: string }
+  /** The one the address links to. */
+  resume?: string
+  interrupted?: string
+  /** The code of her next one. */
+  next?: string | null
+}
+
+export function useSeason<E extends Listed>({
+  show,
+  seasons,
+  access,
+  place: { selection, resume, interrupted, next },
+}: {
+  show: string
+  seasons: readonly { number: number; episodes: readonly E[] }[]
+  /** Whose reads the details are; false for a visitor. */
+  access: boolean | SeasonSelection
+  place: ShowPlace
+}) {
   const playing = selection?.id ?? resume
   const [current, choose] = useBrowse(selection, resume)
   const chosen = seasonFor(seasons, current?.number, {
