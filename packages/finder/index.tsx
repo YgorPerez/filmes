@@ -31,7 +31,7 @@ import { inShellPath } from './routes'
 import { TvBar } from './tv-bar'
 import { TvShell } from './tv-shell'
 import { useApp } from './use-app'
-import { HeldOk, useHoldHint } from './use-hold-hint'
+import { HoldHintContext, useHoldHint } from './use-hold-hint'
 import { useLaunchShell } from './use-launch-shell'
 import { viewerTheme, viewingScreen } from './viewer-theme'
 import { ViewportRoot } from './viewport-root'
@@ -251,7 +251,7 @@ function Finder({ children }: { children: ReactNode }) {
          * system bars: this box is already inside it (#3170). */}
         <View className="flex-1">
           {device.television && (
-            <HeldOk value={holding.held}>
+            <HoldHintContext value={holding}>
               <TvShell
                 path={shownPath}
                 screen={screen}
@@ -261,7 +261,7 @@ function Finder({ children }: { children: ReactNode }) {
                 offline={note}
                 hint={hint || undefined}
               />
-            </HeldOk>
+            </HoldHintContext>
           )}
           <Routes value={routes}>{children}</Routes>
           {transient && !inShell && <Transient>{transient}</Transient>}

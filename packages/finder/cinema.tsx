@@ -51,6 +51,7 @@ import {
 import { followRest, type HomeCard, type HomePlace } from './home-place'
 import { RING } from './focus-ring'
 import { startsFocus } from './tv-focus'
+import { HoldHintContext } from './use-hold-hint'
 import { useHomeFocus } from './use-home-focus'
 import { PageFrameContext, useLanding } from './use-landing'
 import { pageFrame, type PageFrame } from './page-frame'
@@ -650,6 +651,7 @@ function ShelfCard({
   // The TV's card is as tall as the shelves' part of the page: with room
   // around it, the page moved each time she came back.
   const [node, bring] = useLanding(wantsFocus, hold.ref, 0)
+  const { reachCard } = use(HoldHintContext)
   return (
     <Pressable
       testID={testID}
@@ -669,6 +671,7 @@ function ShelfCard({
         // card that took the focus may be out of sight (#2709).
         bring()
         focused()
+        reachCard()
         focus(event.currentTarget as ViewNode)
       }}
       onPress={press}
