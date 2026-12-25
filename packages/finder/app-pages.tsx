@@ -214,7 +214,8 @@ function scrolled(app: App, screen: Screen, frame: PageFrame) {
       <View key={page} style={stage ? { flex: 1 } : { gap: 16 }}>
         <AfterPage
           after={
-            // The TV's rail has it, and Você is a row of it (#2931); the
+            // Beside the TV's rail it is only in Você (#3424), a row of it on
+            // the phone too (#2931), and a failed page has none (#3170); the
             // vote keeps it behind its •••.
             !rail &&
             !stage &&

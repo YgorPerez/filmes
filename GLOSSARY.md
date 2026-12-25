@@ -194,6 +194,10 @@ _Evitar_: aviso (é o push), aceite
 **Últimos passos** [failure steps, `FailureStep`]:
 O que o player ou a página fez logo antes da Falha, do mais antigo ao mais novo, cada um com o tempo que faltava para ela.
 
+**Velocidade das páginas** [page speed, `PageSpeed`]:
+Quanto a página que o navegador abriu demorou para mostrar o conteúdo principal [`content`] e para responder aos primeiros toques [`answer`]. O site manda só isso, o tipo da página [page, `SpeedPage`] e se é um celular ou um computador [device, `SpeedDevice`]. O servidor guarda contagens por dia, por 30 dias, sem nada que diga de quem são, e um admin as lê em Operações: a metade [`median`] e a cauda lenta [`slow`], que 1 em cada 10 passa (#3484). Não é a Tela lenta, que é uma Falha e tem relatório.
+_Evitar_: performance, métrica, analytics
+
 **Termos de reprodução** [playback terms, `PLAYBACK_TERMS`]:
 O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa liberada: responde pelo que assiste e só reproduz o que tem direito de assistir. Cada perfil que assiste precisa do aceite, na Conta que responde por ele. A Conta guarda a versão aceita e o dia; uma versão nova pede outro aceite (#2611).
 

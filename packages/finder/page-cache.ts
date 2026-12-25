@@ -120,8 +120,14 @@ export function savedPages(
     { page: unknown; at: number; owner: string }
   >()
   const asking = new Set<string>()
-  // A title read begun before a viewing was saved can still arrive afterwards.
+  // A title read begun before a viewing was saved can still arrive afterwards,
+  // and so can shelves asked for before the live ones that came first (#3422).
   let viewingRevision = 0
+  let shelvesRevision = 0
+  const revisionOf = (key: string) => {
+    if (key.startsWith('titulo:')) return viewingRevision
+    return key.startsWith('prateleiras:') ? shelvesRevision : 0
+  }
   const listeners = new Set<(event: PageEvent) => void>()
   let offline = false
   const emit = (event: PageEvent) => {
@@ -129,7 +135,7 @@ export function savedPages(
   }
 
   async function keep(key: string, page: unknown, revision: number) {
-    if (key.startsWith('titulo:') && revision !== viewingRevision) return false
+    if (revision !== revisionOf(key)) return false
     if (
       key.startsWith('explorar:') &&
       page instanceof Object &&
@@ -198,12 +204,10 @@ export function savedPages(
   }
 
   return {
-    rememberProfile: (account: string, page: unknown) =>
-      keep(
-        pageKey('conta', { op: 'ler', path: 'perfil', account })!,
-        page,
-        viewingRevision,
-      ),
+    rememberProfile(account: string, page: unknown) {
+      const key = pageKey('conta', { op: 'ler', path: 'perfil', account })!
+      return keep(key, page, revisionOf(key))
+    },
     invalidate: () => {
       fetched.clear()
       offline = false
@@ -251,7 +255,7 @@ export function savedPages(
       if (shared) {
         try {
           const page = await request(action, body)
-          await keep(key, page, viewingRevision)
+          await keep(key, page, revisionOf(key))
           return page
         } catch (error) {
           if (['missing', 'refused'].includes(String(codeOf(error)))) {
@@ -271,9 +275,11 @@ export function savedPages(
         }
       }
       if (fresh) {
-        const revision = viewingRevision
+        const revision = revisionOf(key)
         const page = await request(action, body)
-        await keep(key, page, revision)
+        const shelves = key.startsWith('prateleiras:')
+        if (shelves) shelvesRevision++
+        await keep(key, page, shelves ? shelvesRevision : revision)
         return page
       }
       const recent = fetched.get(key)
@@ -281,7 +287,7 @@ export function savedPages(
         const elapsed = now().getTime() - recent.at
         if (elapsed >= 0 && elapsed < FRESH_MS) return recent.page
       }
-      const revision = viewingRevision
+      const revision = revisionOf(key)
       const saved = await store.read(key).catch((error: unknown) => {
         if (error instanceof Error && error.message === 'Profile changed')
           throw error

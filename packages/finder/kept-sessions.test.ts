@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { HomeSessions } from './home-sessions.ts'
-import { keptSessions } from './kept-sessions.ts'
+import { keptSessions, sessionsReady } from './kept-sessions.ts'
 import { HERS, type PageStore, type SavedPage } from './page-cache.ts'
 
 const tonight = (id: string, date = '2026-11-20'): HomeSessions => ({
@@ -143,4 +143,32 @@ void test('files that cannot be read leave Início as it was', async () => {
   await sessions('ana', false).recall()
   assert.equal(sessions('ana', false).last(), undefined)
   assert.equal((await sessions('ana', false).read()).tonight?.id, 'hoje')
+})
+
+for (const own of [true, false])
+  void test(`Início opens with ${own ? 'her own Sessões' : "the Casa's"}, and waits for the server only with none kept of today (#3419)`, async () => {
+    const opened = async (store: PageStore, at: string, asOwn?: boolean) => {
+      let asked = 0
+      const { sessions } = launch(store, at, async () => {
+        asked++
+        return tonight('servidor', at.slice(0, 10))
+      })
+      await sessionsReady(sessions, 'ana', asOwn)
+      return { asked, id: sessions('ana', own).last()?.tonight?.id }
+    }
+    const NEXT_DAY = '2026-11-21T12:00:00Z'
+    const server = { asked: 1, id: 'servidor' }
+    assert.deepEqual(await opened(files(), EVENING, own), server)
+    assert.deepEqual(await opened(await seen(own), NEXT_DAY, own), server)
+    const kept = { asked: 0, id: 'hoje' }
+    assert.deepEqual(await opened(await seen(own), EVENING, own), kept)
+    // Without saying whose, it only takes the kept ones.
+    assert.deepEqual(await opened(await seen(own), EVENING), kept)
+    assert.equal((await opened(files(), EVENING)).asked, 0)
+  })
+
+void test('Início never waits long for a server that does not answer', async () => {
+  const { sessions } = launch(files(), EVENING)
+  await sessionsReady(sessions, 'ana', true, 1)
+  assert.equal(sessions('ana', true).last(), undefined)
 })

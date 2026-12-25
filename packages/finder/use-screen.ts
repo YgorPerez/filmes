@@ -3,6 +3,7 @@ import { type SetStateAction, useCallback, useRef, useState } from 'react'
 import { type Screen, type ScreenLoader, type OpenOptions } from './app-screens'
 import { type LoginPage, screenNavigation } from './client'
 import { device } from './app-device'
+import { newerHome } from './app-shelves'
 import { connectionLost, leaveOpening, screenOpening } from './app-openings'
 import { isOnline } from './connection'
 import { deadline, PAGE_LIMIT_MS } from './page-read'
@@ -26,7 +27,12 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
     screen: opening({ kind: 'start' }, { shape: 'home' }),
   })
   const setScreen = useCallback((next: SetStateAction<Screen>) => {
-    setState((shown) => shownAfter(shown, next))
+    setState((shown) =>
+      shownAfter(shown, (screen) => {
+        const asked = typeof next === 'function' ? next(screen) : next
+        return device.television ? newerHome.enter(screen, asked) : asked
+      }),
+    )
   }, [])
   const [navigation] = useState(screenNavigation)
   const shown = useRef<{ load: ScreenLoader; isCurrent: () => boolean }>(

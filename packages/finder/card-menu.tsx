@@ -1,13 +1,15 @@
 // A card and its menu on the phone and the TV (#2940, #2968), as the site's
 // (`frontend/src/ui/ds/card-menu.tsx`): the ⋯ beside the title and a long
-// press on the card (OK held, on the TV) open one sheet, named by the film. It
-// plays, marks Já vi, rates and lists without leaving the page, then opens the
-// details.
-import { useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+// press on the card open one sheet, named by the film. On the TV it is OK held
+// alone, with no ⋯ (#3423). The sheet plays, marks Já vi, rates and lists
+// without leaving the page, then opens the details.
+import { createContext, use, useState, type ReactNode } from 'react'
+import { Pressable, ScrollView, View, type PressableProps } from 'react-native'
 import type { CardMarks } from './card-marks'
 import { CARD_MENU, importedFrom } from './card-menu-words'
 import { RING } from './focus-ring'
+import { useTrailerOf, type TrailerSwitch } from './hero-trailer'
+import { HOLD_OK } from './hold-hint'
 import { cardActions } from './home'
 import type { ViewNode } from './native-refs'
 import { useColors } from './palette'
@@ -19,26 +21,36 @@ import type { Film } from './screens'
 import { StarScale } from './star-scale'
 import { theme } from './theme'
 import { TITLE_PAGE } from './title-page'
+import { TRAILER_PLAY } from './trailer'
 import { landFocus } from './tv-focus'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
+import { HeldOk } from './use-hold-hint'
 import { PageFrameContext } from './use-landing'
 
-/** What the card takes to open its menu, and to have the focus back. */
+/** What the card takes to open its menu, and to have the focus back. On the
+ * TV, what tells a screen reader of it too: there the card is the one way. */
 export type Hold = {
   ref: (node: ViewNode | null) => void
   onLongPress: () => void
-}
+} & Pick<
+  PressableProps,
+  'accessibilityHint' | 'accessibilityActions' | 'onAccessibilityAction'
+>
+
+/** Whether the ⋯ stands beside the title of the card in it. */
+export const DotsBeside = createContext(false)
+
+/** A screen reader's own long press, which reaches no key and no touch. */
+const LONG_PRESS = [{ name: 'longpress' }]
 
 type CardMenuProps = {
   film: Film
   row: string
   tv: boolean
-  /** The ⋯ stands beside a result, not over a card. */
-  inline?: boolean
   /** Four posters a line have no caption for the ⋯ (#2942): the long press,
-   * which a screen reader offers too, is the way in. */
+   * which a screen reader offers too, is the way in. The TV never has it. */
   dots?: boolean
   select: () => void
   resume: () => void
@@ -46,6 +58,8 @@ type CardMenuProps = {
   remove?: () => void
   /** None for a profile that cannot mark. */
   marks?: CardMarks
+  /** The trailer in the TV's hero, which has no button (#3421). */
+  trailers?: TrailerSwitch
   /** The card. */
   children: (hold: Hold) => ReactNode
 }
@@ -72,18 +86,19 @@ function openers() {
   }
 }
 
-export function CardMenu({
-  inline,
-  dots = true,
-  children,
-  ...menu
-}: CardMenuProps) {
+export function CardMenu({ dots = true, children, ...menu }: CardMenuProps) {
   const { film, tv } = menu
+  const beside = dots && !tv
+  const heldOk = use(HeldOk)
   const [opener] = useState(openers)
   const [open, setOpen] = useState(false)
   const openFrom = (piece: 'card' | 'dots') => () => {
     opener.by(piece)
     setOpen(true)
+  }
+  const hold = () => {
+    heldOk()
+    openFrom('card')()
   }
   /** Back on what opened it, as the remote left it. */
   function close() {
@@ -93,39 +108,34 @@ export function CardMenu({
   const more = (
     <Pressable
       ref={(node: ViewNode | null) => opener.dots(node)}
-      // On the TV a held OK on the card opens it: the ⋯ under every card
-      // took a second Down from each shelf to the next (#3327). React
-      // Native's Pressable reads the one, the web's only the other.
-      focusable={!tv || !!inline}
-      tabIndex={tv && !inline ? -1 : 0}
       accessibilityRole="button"
       accessibilityLabel={CARD_MENU.options(film.title)}
       accessibilityState={{ expanded: open }}
       onPress={openFrom('dots')}
+      // The dots stand on the title's line and end where the poster does.
       className={
         RING +
-        ' items-center ' +
-        (inline
-          ? 'min-h-12 min-w-12 justify-center rounded-md'
-          : // The dots stand on the title's line and end where the
-            // poster does; on the TV the ring keeps off the words.
-            'min-h-11 flex-1 self-end rounded-sm pt-[3px] ' +
-            (tv ? 'mr-0.5 w-8' : 'w-11 pl-3'))
+        ' min-h-11 w-11 flex-1 items-center self-end rounded-sm pt-[3px] pl-3'
       }
     >
       <More bare />
     </Pressable>
   )
-  const held = children({ ref: opener.card, onLongPress: openFrom('card') })
+  const held = children({
+    ref: opener.card,
+    onLongPress: hold,
+    ...(tv && {
+      accessibilityHint: HOLD_OK,
+      accessibilityActions: LONG_PRESS,
+      onAccessibilityAction: hold,
+    }),
+  })
   return (
-    <View className={inline ? 'flex-row items-center' : 'pb-1'}>
-      {inline ? <View className="flex-1">{held}</View> : held}
-      {inline && more}
-      {!inline && dots && (
+    <View className={tv ? undefined : 'pb-1'}>
+      <DotsBeside value={beside}>{held}</DotsBeside>
+      {beside && (
         // Over the card, a button of its own: the room of the poster, then
-        // the ⋯ as tall as the caption and clear of the picture. It ends
-        // below the card (the box's padding), which is how the D-pad finds it
-        // going down.
+        // the ⋯ as tall as the caption and clear of the picture.
         <View
           className="absolute inset-0 pt-1.5"
           style={{ pointerEvents: 'box-none' }}
@@ -172,7 +182,7 @@ export function More({ bare = false }: { bare?: boolean }) {
   )
 }
 
-type OptionsProps = Omit<CardMenuProps, 'inline' | 'children'> & {
+type OptionsProps = Omit<CardMenuProps, 'dots' | 'children'> & {
   close: () => void
 }
 
@@ -184,9 +194,11 @@ function Options({
   resume,
   remove,
   marks,
+  trailers,
   close,
 }: OptionsProps) {
   const actions = cardActions(film, row)
+  const trailer = useTrailerOf(film.id, trailers)
   const undo = marks?.undo(film)
   const { busy, notice, say } = useSay()
   const [listing, setListing] = useState(false)
@@ -278,6 +290,12 @@ function Options({
       {remove && (
         <Button focusable onPress={leave(remove)}>
           <Text>{REMOVE_CONTINUE.remove}</Text>
+        </Button>
+      )}
+      {/* The last: it may come with the sheet open, and moves nothing. */}
+      {trailer && (
+        <Button focusable onPress={trailer.toggle}>
+          <Text>{trailer.stopped ? TRAILER_PLAY.on : TRAILER_PLAY.off}</Text>
         </Button>
       )}
       {/* The TV has Back. */}

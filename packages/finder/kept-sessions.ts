@@ -62,3 +62,25 @@ export function keptSessions(
     },
   }
 }
+
+/** How long Início waits for the Sessões when it has none of today. */
+const SESSIONS_WAIT_MS = 1500
+
+/** Her Sessões, there for Início's first drawing: one that came later would
+ * push the page down on the phone, and the TV takes in none (`Catalog`). With
+ * none kept of today, the ones Início shows, `asOwn` or the Casa's, wait a
+ * little for the server; without `asOwn` it only takes the kept ones. */
+export async function sessionsReady(
+  sessions: ReturnType<ReturnType<typeof keptSessions>['reading']>,
+  person: string,
+  asOwn?: boolean,
+  limitMs = SESSIONS_WAIT_MS,
+) {
+  await Promise.all(
+    [true, false].map((own) =>
+      own === asOwn
+        ? sessions(person, own).ready(limitMs)
+        : sessions(person, own).recall(),
+    ),
+  )
+}
