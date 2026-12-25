@@ -33,6 +33,14 @@ const choose = async (page: Page, name: string) => {
   await button.click()
 }
 
+/** What the line of each month says of the last of them (#3494), once it
+ * is on screen. */
+const lastMonth = async (page: Page) => {
+  await section(page, 'Mês a mês').scrollIntoViewIfNeeded()
+  const line = page.getByRole('slider', { name: 'Mês a mês' })
+  return { line, said: await line.getAttribute('aria-valuetext') }
+}
+
 const behind = (page: Page, name: string) =>
   page.getByRole('list', { name, exact: true }).getByRole('link')
 
@@ -114,6 +122,13 @@ test(
     )
     await choose(page, '3 filmes')
     await expect(behind(page, '3 filmes')).toHaveCount(3)
+    const hers = await lastMonth(page)
+    expect(hers.said).toBe('Junho de 2025: 2 filmes')
+    await hers.line.press('Home')
+    await expect(page.getByText('Março de 2025: 1 filme')).toBeVisible()
+    await hers.line.press('ArrowRight')
+    await expect(page.getByText('Abril de 2025: 0 filmes')).toBeVisible()
+    await snap(page, info, 'line', section(page, 'Mês a mês'))
 
     await page.getByRole('link', { name: '2025', exact: true }).click()
     await section(page, 'Quando você assistiu')
@@ -133,6 +148,7 @@ test(
       await expect(behind(anonymous, 'Junho: 1 título')).toHaveCount(1)
       await choose(anonymous, '2 filmes')
       await expect(behind(anonymous, '2 filmes')).toHaveCount(2)
+      expect((await lastMonth(anonymous)).said).toBe('Junho de 2025: 1 filme')
       await expect(anonymous.getByText('Maré Baixa')).toHaveCount(0)
       await snap(anonymous, info, 'public')
     } finally {

@@ -55,6 +55,28 @@ class SourceDetailsTest {
         assertEquals("Inglês" to true, alone.label to alone.selected)
     }
 
+    @Test fun vozIsOneListWithTheLanguagesNothingIsSureOfInGrey() {
+        val data = JSONObject("""{"audio":["de"],"sourceDetails":[
+            {"next":1,"audio":["de"]},{"next":2,"audio":["en"],"ambiguousAudio":true},{"next":3,"audio":["pt-BR"]},{"next":4,"audio":["sv"]}
+        ]}""")
+        var asked = ""
+        var switched = 0
+        val section = sourceAudioSection(data, listOf(1, 2, 3, 4), 1, emptyList(), noTracks, ask = { asked = it }) { switched = it }
+        val (unsure, sure) = section.choices.partition { it.unsure }
+        assertEquals(listOf("Alemão", "Português", "Sueco"), sure.map { it.label })
+        assertEquals(listOf("Inglês", "Espanhol", "Francês", "Italiano", "Japonês", "Coreano", "Chinês", "Russo", "Híndi", "Árabe"),
+            unsure.map { it.label })
+        assertEquals(sure + unsure, section.choices)
+        assertEquals("Em cinza, o Finder ainda precisa procurar uma fonte.", section.note)
+        // A pick asks for the language, known or not; one the app can't ask for plays its source.
+        for ((label, code) in listOf("Português" to "pt-BR", "Inglês" to "en", "Japonês" to "ja")) {
+            section.choices.single { it.label == label }.pick()
+            assertEquals(code to 0, asked to switched)
+        }
+        section.choices.single { it.label == "Sueco" }.pick()
+        assertEquals(4, switched)
+    }
+
     @Test fun sourcesGroupByResolutionTheHighestFirstAndTheUnknownLast() {
         val groups = sourceGroups(details, playing = 2)
         assertEquals(listOf("4K", "1080p", "Outras"), groups.map { it.label })

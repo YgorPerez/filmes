@@ -19,6 +19,7 @@ import {
 } from '../runtime/EngineError.ts'
 import {
   DataStore,
+  writeAccounts,
   ENGINE_AUTHOR,
   identity,
   releaseUsers,
@@ -32,6 +33,7 @@ import {
   repoOf,
   type PushStatus,
 } from './git.ts'
+import { forgetOldOpens } from '../households/platform-opens.ts'
 import type { DatabasePool } from '../sqlite/pool.ts'
 import {
   CATALOG_ADDITIONS_PATH,
@@ -524,6 +526,7 @@ export const nightlyBackup = Effect.gen(function* () {
   yield* sqliteStoreOnly('o backup da noite')
   const env = yield* Environment
   const date = yield* (yield* Today).date
+  yield* writeAccounts((db) => forgetOldOpens(db, date))
   const usersPath = yield* env.path('users')
   const copies = yield* backUp(
     env.usersPool,

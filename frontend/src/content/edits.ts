@@ -50,7 +50,7 @@ function storage() {
 }
 
 const told = new Set<string>()
-/** Says why IndexedDB did not take the edits, once a page: only the kind of
+/** Says why IndexedDB did not take or give the edits, once a page: only the kind of
  * the error, and nothing of the title she is on. */
 function refused(error: unknown) {
   const code = 'edits_' + errorCode((error as Error | null)?.name)
@@ -83,7 +83,8 @@ let opening: Promise<Database | undefined> | undefined
 const database = () => (opening ??= openInTime())
 
 /** Every edit that waits, in either place. The old one is read first: an edit
- * on its way is then in one of them or in both, never in none. */
+ * on its way is then in one of them or in both, never in none. `unread`: the
+ * new one did not open, and may have more. */
 async function held() {
   const older = olderEdits()
   const locked = olderLocked()
@@ -91,13 +92,23 @@ async function held() {
   if (!db) {
     // With neither place, what waits is not known.
     storage()
-    return { rows: [...older.values()], locked }
+    return { rows: [...older.values()], locked, unread: true }
   }
   const kept = await db.read()
   for (const id of kept.moved) older.delete(id)
   for (const row of kept.rows) older.set(row.id, row)
-  return { rows: [...older.values()], locked: locked ?? kept.locked }
+  return {
+    rows: [...older.values()],
+    locked: locked ?? kept.locked,
+    unread: false,
+  }
 }
+/** Undefined when it cannot tell, once it said why. */
+const heldOrTold = () =>
+  held().catch((error: unknown) => {
+    refused(error)
+    return undefined
+  })
 
 /** Moves what is in the old place. It leaves there only once the new one has
  * it, and the new one takes each edit a single time. */
@@ -155,11 +166,18 @@ const waits = (rows: Edit[] | undefined, person?: string) =>
   !rows || rows.some((row) => !person || row.person === person)
 
 /** Whether an edit waits, read now; true when it cannot tell. */
-export const editsWait = (person?: string) =>
-  held().then(
-    ({ rows }) => waits(rows, person),
-    () => true,
-  )
+export const editsWait = async (person?: string) =>
+  waits((await heldOrTold())?.rows, person)
+
+/** What Sair would leave here: whether an edit of hers waits, and whether one
+ * may wait where it was not read. */
+export async function editsLeft(person: string) {
+  const now = await heldOrTold()
+  return {
+    waits: now !== undefined && waits(now.rows, person),
+    unread: now?.unread ?? true,
+  }
+}
 
 // The page also asks where it cannot wait for an answer, so what waits is kept here too, read again at each change.
 let seen: Edit[] | undefined
@@ -168,10 +186,7 @@ const listeners = new Set<() => void>()
 async function look() {
   const turn = ++looks
   // Not knowing holds what an edit would hold.
-  const rows = await held().then(
-    (now) => now.rows,
-    () => undefined,
-  )
+  const rows = (await heldOrTold())?.rows
   if (turn !== looks) return
   seen = rows
   for (const refresh of listeners) refresh()

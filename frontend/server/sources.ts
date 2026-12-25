@@ -216,8 +216,8 @@ export type Ranking = {
   /** The browser asks beside the Motor on its computer (#2763), which plays
    * any torrent for it as the file is, and any link through the remux. */
   motor?: boolean
-  /** The Casa resolves through Real-Debrid. */
-  debrid: boolean
+  /** What the debrid the Casa resolves through declares; false without one. */
+  debrid: false | { converts: boolean }
   /** The device plays a bare torrent itself (the Android app's engine). */
   torrents?: boolean
   /** On a Casa with Real-Debrid, whether the device could play the torrent
@@ -460,6 +460,19 @@ const motorDelivery = (
     ? remuxedDelivery(stream, capabilities)
     : probedDelivery(stream, capabilities)
 
+/** How a page plays a link it does not open: as the debrid converts it
+ * (#2879), when it does. */
+const linkDelivery = (
+  stream: Stream,
+  { debrid, capabilities = {} }: Ranking,
+): Delivery =>
+  debrid !== false &&
+  debrid.converts &&
+  capabilities.convertLinks &&
+  !showsWrong(stream, capabilities)
+    ? 'converted'
+    : undefined
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
 function delivery(
@@ -476,17 +489,13 @@ function delivery(
   if (capabilities)
     return (
       probedDelivery(stream, capabilities) ??
-      (capabilities.convertLinks &&
-      route === 'debrid' &&
-      !showsWrong(stream, capabilities)
-        ? 'converted'
-        : undefined)
+      (route === 'debrid' ? linkDelivery(stream, ranking) : undefined)
     )
   return browserPlays(stream) ? 'direct' : undefined
 }
 
 const held = (s: Stream, { debrid, cached }: Ranking) =>
-  debrid && Boolean(cached?.has(s.hash))
+  debrid !== false && Boolean(cached?.has(s.hash))
 
 /** 1 sorts after 0. */
 const last = (yes: boolean) => (yes ? 1 : 0)
@@ -508,6 +517,21 @@ const wanted = (
   language: string | readonly string[],
   { avoidAudio }: Ranking,
 ) => (avoidAudio ? !speaks(s, avoidAudio) : speaks(s, language))
+
+/** More seeds first, after a listing that states the language to play in, with
+ * someone sharing it: one that states none only passes for English (#3245). */
+function sharedOrder(
+  s: Stream,
+  language: string | readonly string[],
+  ranking: Ranking,
+) {
+  const { seeds = 0, assumedEnglish } = s
+  const assumed =
+    !ranking.avoidAudio &&
+    assumedEnglish === true &&
+    wanted(s, language, ranking)
+  return [last(assumed || seeds === 0), -seeds]
+}
 
 /** Outside a browser, a file Real-Debrid already holds leads a torrent of
  * higher quality from 1080p up (#3240). */
@@ -623,7 +647,8 @@ type Ranked = Stream & {
  * (#3240) > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
  * devices (#2576) > already cached in Real-Debrid, below 1080p a tie-break only (#2567) >
- * more seeds. No provider ranks ahead by itself. Ties keep the addons' order.
+ * a language the listing states, with someone sharing it, over one it leaves
+ * out (#3245) > more seeds. No provider ranks ahead by itself. Ties keep the addons' order.
  * A stream the device can also play itself on a Casa with Real-Debrid ranks
  * by the better of the two routes, and says when that is its own peers
  * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
@@ -653,7 +678,7 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
       last(route !== 'debrid' || !held(s, ranking)),
-      -(s.seeds ?? 0),
+      ...sharedOrder(s, language, ranking),
     ]
   }
   /** The better route of a stream both reach. History decides between them

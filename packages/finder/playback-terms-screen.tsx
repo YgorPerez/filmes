@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type RefObject } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { alert, body, heading } from './cinema'
@@ -21,6 +21,26 @@ type Asking = {
   after: () => void
 }
 
+/** Asks each of `people` still pending in `terms`, one at a time, then
+ * `then`. */
+function askEach(
+  terms: RefObject<PlaybackTerms | undefined>,
+  show: (asking: Asking) => void,
+  household: string,
+  people: readonly string[],
+  then: () => void,
+) {
+  const { current } = terms
+  const person = people.find((p) => current?.pending.includes(p))
+  if (!current || !person) return then()
+  show({
+    person,
+    household,
+    terms: current,
+    after: () => askEach(terms, show, household, people, then),
+  })
+}
+
 /** The terms the Casa's profiles still have to accept (`known`, from the
  * profiles' answer); `watch`, which opens the player or else asks them
  * first: each profile that watches and has not accepted, one at a time, as
@@ -39,22 +59,11 @@ export function usePlaybackTerms(
   const known = useCallback((next?: PlaybackTerms) => {
     terms.current = next
   }, [])
-  /** Asks each of `people` still pending, one at a time, then `then`. */
-  const ask = useCallback(function ask(
-    household: string,
-    people: readonly string[],
-    then: () => void,
-  ) {
-    const current = terms.current
-    const person = people.find((p) => current?.pending.includes(p))
-    if (!current || !person) return then()
-    setAsking({
-      person,
-      household,
-      terms: current,
-      after: () => ask(household, people, then),
-    })
-  }, [])
+  const ask = useCallback(
+    (household: string, people: readonly string[], then: () => void) =>
+      askEach(terms, setAsking, household, people, then),
+    [],
+  )
   const watch = useCallback(
     (body: string) => {
       const { attendees, chooser, household } = JSON.parse(body) as {

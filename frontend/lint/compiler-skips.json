@@ -10,9 +10,6 @@
     "frontend/src/ui/finder-settings.tsx": {
       "BrowserCache": "One section of the settings, which changes on a press"
     },
-    "frontend/src/ui/household-services.tsx": {
-      "RealDebrid": "One section of the Casa's services, which changes on a press"
-    },
     "frontend/src/ui/new-session.tsx": {
       "PanelSliders": "The Painel's few sliders, which change on a press"
     },
@@ -24,9 +21,6 @@
     },
     "packages/finder/approval.tsx": {
       "ApprovalForm": "One small form, on the site, which changes on a press"
-    },
-    "packages/finder/card-marks.ts": {
-      "useCardMarks": "#3478: part of the state `useApp` hands to every page; what it returns is kept by a `useMemo`"
     },
     "packages/finder/device-screen.tsx": {
       "DeviceQuality": "One section of Este aparelho, which changes on a press",
@@ -41,14 +35,8 @@
     "packages/finder/grid-rating.tsx": {
       "useRating": "The open scale of one title, which changes on a press"
     },
-    "packages/finder/manage.tsx": {
-      "Manage": "#3478: one of the pages that ticket goes through"
-    },
     "packages/finder/phone-inbox.tsx": {
       "PhoneInbox": "The downloads sent to the phone: nothing on screen without one"
-    },
-    "packages/finder/playback-terms-screen.tsx": {
-      "usePlaybackTerms": "#3478: part of the state `useApp` hands to every page; its callbacks are kept by `useCallback`"
     },
     "packages/finder/progress.ts": {
       "useEstimate": "Returns a string: there is nothing to keep between draws"
@@ -58,9 +46,6 @@
     },
     "packages/finder/speech-sync.ts": {
       "useSpeechSync": "One effect on the site's video, whose dependencies are written by hand"
-    },
-    "packages/finder/use-app.ts": {
-      "useApp": "#3477: the hook that holds the app's state is split there"
     },
     "packages/finder/web-player.ts": {
       "useAudioMarkers": "Returns what the source or the state holds: there is nothing to keep between draws",

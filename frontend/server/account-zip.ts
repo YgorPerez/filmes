@@ -7,7 +7,7 @@ import {
 } from '@filmes/engine'
 import { reply } from '#/platform/app-reply'
 import { PendingRestores } from '#/platform/push'
-import { MAX_UPLOAD_BYTES } from '#/content/gallery-search'
+import { MAX_UPLOAD_BYTES } from '#/content/import-form'
 
 const pending = new PendingRestores()
 const denied = () => reply({}, 403)

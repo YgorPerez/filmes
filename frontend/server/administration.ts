@@ -34,13 +34,16 @@ import type {
   servicesOf,
   HouseholdPerson,
 } from '#/platform/households'
+import { valueOrCode } from '#/platform/engine-log'
 import type { Owner } from '#/platform/owners'
 import { shortDate } from '#/ui/dates'
 import type {
   AccessStatus,
   AccountPage,
   AdminPage,
+  DebridAccount,
   DeviceStatuses,
+  ServiceStatus,
   ServiceStatuses,
 } from '@filmes/finder/administration'
 import { householdTechnicalPath } from '@filmes/finder/household-page'
@@ -196,6 +199,13 @@ const succeeded = <A>(outcome: Outcome<A>): A | undefined =>
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
+/** The debrid services a change names: the whole order, or the one it is
+ * about. */
+function debridServices(action: string, service: unknown, order: unknown) {
+  if (action === 'debrid-ordem') return strings(order) ? order : []
+  return typeof service === 'string' ? [service] : []
+}
+
 function householdChange(
   data: ReturnType<typeof householdsFromEngine>,
   household: string,
@@ -214,7 +224,7 @@ function householdChange(
     name: text(name),
     person: text(person),
     services: strings(services) ? services : [],
-    debridService: typeof service === 'string' ? [service] : [],
+    debridService: debridServices(action, service, services),
     key: text(key),
     username: text(username),
     password: text(password),
@@ -261,17 +271,12 @@ const label = ({ person, name, owner }: HouseholdPerson) => ({
   owner,
 })
 
-async function adminPage(
-  port: typeof householdsFromEngine,
-  serviceOptions: typeof servicesOf,
-  members: typeof householdMembers,
-  engine: Engine,
-  entry: Administration,
+/** What the page of a Casa's Ajustes shows, each read by its name. */
+async function adminReads(
+  data: ReturnType<typeof householdsFromEngine>,
+  household: string,
   owner: Owner,
-  id: string,
 ) {
-  const data = port(engine)
-  const { household } = entry
   const [
     found,
     people,
@@ -282,6 +287,7 @@ async function adminPage(
     openSubtitles,
     access,
     films,
+    platformKey,
   ] = await Promise.all([
     data.read(household, owner),
     data.pickable(owner),
@@ -292,7 +298,62 @@ async function adminPage(
     data.openSubtitles(household, owner),
     data.access(household, owner).then(sharedAccess),
     data.films(household, owner),
+    data.platformKey(household, owner),
   ])
+  return {
+    found,
+    people,
+    services,
+    tvs,
+    keys: { debrid, deepl, openSubtitles, platformKey },
+    access,
+    films,
+  }
+}
+
+type AdminReads = Awaited<ReturnType<typeof adminReads>>
+
+/** The keys and logins the Casa saved, and whether a Chave do Finder is lent
+ * to it. */
+function savedKeys({
+  debrid,
+  deepl,
+  openSubtitles,
+  platformKey,
+}: AdminReads['keys']) {
+  const debridKeys = succeeded(debrid) ?? []
+  return {
+    service: debridKeys[0]?.service,
+    debridKeys,
+    platformKey: valueOrCode('platform key', platformKey) ?? false,
+    deepl: deepl !== null,
+    openSubtitles: Boolean(succeeded(openSubtitles)?.username),
+  }
+}
+
+/** The streaming services the Casa has and the ones it may add. */
+function streamingChoices(options: ReturnType<typeof servicesOf>) {
+  const { offered, unlisted } = serviceGroups(options)
+  return {
+    chosen: options.chosen.map((s) => s.id),
+    offered: [...unlisted, ...(offered ?? [])].map(({ id, name }) => ({
+      id,
+      name: name ?? 'Serviço ' + id,
+    })),
+  }
+}
+
+async function adminPage(
+  port: typeof householdsFromEngine,
+  serviceOptions: typeof servicesOf,
+  members: typeof householdMembers,
+  engine: Engine,
+  entry: Administration,
+  owner: Owner,
+  id: string,
+) {
+  const { found, people, services, tvs, keys, access, films } =
+    await adminReads(port(engine), entry.household, owner)
   if (
     found.exitCode !== 0 ||
     people.exitCode !== 0 ||
@@ -301,8 +362,6 @@ async function adminPage(
   )
     return null
   const h = found.output
-  const options = serviceOptions(h, services)
-  const { offered, unlisted } = serviceGroups(options)
   const current = new Set(h.members)
   return {
     name: h.name,
@@ -315,14 +374,8 @@ async function adminPage(
       target,
       usedOn,
     })),
-    chosen: options.chosen.map((s) => s.id),
-    offered: [...unlisted, ...(offered ?? [])].map(({ id, name }) => ({
-      id,
-      name: name ?? 'Serviço ' + id,
-    })),
-    service: succeeded(debrid)?.service,
-    deepl: deepl !== null,
-    openSubtitles: Boolean(succeeded(openSubtitles)?.username),
+    ...streamingChoices(serviceOptions(h, services)),
+    ...savedKeys(keys),
     ...(access.opened && { access: deviceAccess(access.status) }),
     ...films,
   } satisfies Omit<AdminPage, 'saved'>
@@ -761,11 +814,29 @@ async function execute(
 
 type Approved = NonNullable<Administration['approved']>
 
+/** A debrid key's status without whose account it is. */
+const withoutAccount = (
+  status: ServiceStatus<DebridAccount>,
+): NonNullable<DeviceStatuses['debrid']> =>
+  status.state === 'active'
+    ? {
+        state: 'active',
+        detail: {
+          service: status.detail.service,
+          premiumUntil: status.detail.premiumUntil,
+        },
+      }
+    : status
+
 function deviceStatuses({
   opensubtitles,
-  debrid,
+  debrid: keys,
   deepl,
 }: ServiceStatuses): DeviceStatuses {
+  const debridKeys = keys?.map(({ status, ...key }) => ({
+    ...key,
+    status: withoutAccount(status),
+  }))
   return {
     deepl,
     opensubtitles:
@@ -779,16 +850,9 @@ function deviceStatuses({
             },
           }
         : opensubtitles,
-    debrid:
-      debrid?.state === 'active'
-        ? {
-            state: 'active',
-            detail: {
-              service: debrid.detail.service,
-              premiumUntil: debrid.detail.premiumUntil,
-            },
-          }
-        : debrid,
+    // An app of before several keys shows the first (#3447).
+    debrid: debridKeys?.[0]?.status,
+    debridKeys,
   }
 }
 

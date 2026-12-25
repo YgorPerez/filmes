@@ -64,10 +64,10 @@ import type {
 import {
   appLinkEngine,
   logEngineError,
-  type PersonIdentity,
   normalizeEmail,
   appEngine,
 } from './engine'
+import type { PersonIdentity } from './people-directory'
 import {
   fromThisSite,
   serverEnv,

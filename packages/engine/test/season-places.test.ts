@@ -4,7 +4,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { filmDetails, seasonPreviews } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
 import { addReleases, ORIGINAL, RELEASE } from './releases.ts'
@@ -345,4 +345,48 @@ test('an episode without a season is in no place', async () => {
     [FAROL, DESPEDIDA],
   ])
   expect(await shown(fixture, vars, 2)).toEqual(both('inverno', 'farol'))
+})
+
+/** What the engine writes to the server's log until the test ends. */
+const logged = () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  onTestFinished(() => log.mockRestore())
+  return () => log.mock.calls.flat().join('\n')
+}
+
+test.each([
+  ['HTTP 503', 'HTTP 503'],
+  ['timed out', 'timed out'],
+  ['connect ECONNREFUSED 10.1.2.3:443', 'ECONNREFUSED'],
+  ['no answer for Vila Serena', 'failed'],
+])(
+  'when TMDB fails (%s), the season keeps its titles and the log has only the kind',
+  async (motivo, kind) => {
+    const fixture = useFixture()
+    const dir = recordingsCopy(fixture)
+    recordFailure(dir, 'tmdb', 'temporada-9501-2-pt-BR', { motivo })
+    const log = logged()
+    const read = await fixture.ok(seasonPreviews(ORIGINAL, 2), {
+      ...RECORDED,
+      FILMES_GRAVACOES: dir,
+    })
+    expect(read).toMatchObject({
+      sourceFailed: true,
+      episodes: [{ title: 'Inverno' }, { title: 'O Farol' }],
+    })
+    expect(read.episodes[0]).not.toHaveProperty('still')
+    expect(log()).toContain(`season details: ${kind}`)
+    for (const told of ['Vila Serena', '10.1.2.3', ORIGINAL])
+      expect(log()).not.toContain(told)
+  },
+)
+
+test('a season TMDB answered, or was never asked about, did not fail', async () => {
+  const fixture = useFixture()
+  const log = logged()
+  for (const vars of [RECORDED, { FILMES_TMDB_CHAVE: undefined }])
+    expect(
+      await fixture.ok(seasonPreviews(ORIGINAL, 2), vars),
+    ).not.toHaveProperty('sourceFailed')
+  expect(log()).toBe('')
 })

@@ -1,4 +1,5 @@
 import { forgetLinks } from '@filmes/finder/kept-links'
+import { useQueryClient } from '@tanstack/react-query'
 import { browserStorage, MY_PROFILE_PATH } from '@filmes/finder/settings'
 import {
   SETTINGS_ROWS,
@@ -201,11 +202,15 @@ export function SettingsLanding({
 }
 
 function Logout() {
+  const client = useQueryClient()
   return (
     <form
       method="post"
       action="/auth/logout"
-      onSubmit={() => forgetLinks(browserStorage())}
+      onSubmit={() => {
+        forgetLinks(browserStorage())
+        client.clear()
+      }}
     >
       <Button type="submit" variant="secondary" className="w-full">
         {you.logout}

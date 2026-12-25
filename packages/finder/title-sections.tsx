@@ -17,7 +17,7 @@ import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
-import { ReadingRow, SectionTitle } from './page-parts'
+import { READING, ReadingRow, SectionTitle } from './page-parts'
 import { Stars } from './star-scale'
 import type { EpisodesPart } from './season-part'
 import {
@@ -193,7 +193,10 @@ export function TitleSections({
   })
   const you = page?.you
   const hidden = { rare, you, actions: act }
-  const menu = rareInMenu(rare, you)
+  // Until the page is read, what she seldom does waits in the ⋯, where most
+  // titles have it: buttons there would go from under the remote.
+  const reading = !page && failedAttempt !== attempt
+  const menu = rareInMenu(rare, you, reading)
   const actions = (
     <View className="gap-3">
       {you && (
@@ -205,6 +208,7 @@ export function TitleSections({
           group={group}
           registration={registration}
           notice={shown?.notice}
+          television={television}
         />
       )}
       {!menu && <RareRow {...hidden} />}
@@ -319,11 +323,17 @@ function AboutPart({
   return (
     <View className="gap-section">
       {synopsis && (
-        <ReadingRow television={television} className="mx-[-3px]">
+        <ReadingRow
+          television={television}
+          className={cn('mx-[-3px]', READING)}
+        >
           <Text
-            numberOfLines={unfolded.has('synopsis') ? undefined : 6}
+            // The remote has no tap for the rest.
+            numberOfLines={
+              unfolded.has('synopsis') || television ? undefined : 6
+            }
             onPress={television ? undefined : () => unfolded.open('synopsis')}
-            className="max-w-[640px] text-body-l text-fg"
+            className="text-body-l text-fg"
           >
             {synopsis}
           </Text>
@@ -446,7 +456,7 @@ function Lines({ title, lines }: { title: string; lines?: readonly string[] }) {
   return (
     <Section title={title}>
       {lines.map((line) => (
-        <Text key={line} className={quiet}>
+        <Text key={line} className={cn(quiet, READING)}>
           {line}
         </Text>
       ))}
@@ -521,7 +531,7 @@ function Why({
       {unfolded.has('why') &&
         you.breakdown &&
         breakdownLines(you.breakdown).map((line) => (
-          <Text key={line} className={quiet}>
+          <Text key={line} className={cn(quiet, READING)}>
             {line}
           </Text>
         ))}
@@ -529,7 +539,7 @@ function Why({
         <ReadingRow
           key={line.text}
           television={television}
-          className="mx-[-8px] flex-row gap-2 px-[5px]"
+          className={cn('mx-[-8px] flex-row gap-2 px-[5px]', READING)}
         >
           <Text className={line.against ? 'text-body-m text-brand-ink' : text}>
             {line.against ? '−' : '+'}
@@ -559,7 +569,7 @@ function Friends({
         <ReadingRow
           key={entry.id}
           television={television}
-          className="mx-[-3px] gap-0.5"
+          className={cn('mx-[-3px] gap-0.5', READING)}
         >
           <Text className={text}>
             {TITLE_PAGE.friendSaw(person.name, entry.rewatched)}
@@ -650,7 +660,7 @@ function Social({ page }: { page: TitlePage }) {
       )}
       {favorites.total > 0 && (
         <Section title={TITLE_PAGE.favorites(favorites.total)}>
-          <Text className={quiet}>
+          <Text className={cn(quiet, READING)}>
             {favorites.everyone.map((person) => person.name).join(', ')}
           </Text>
         </Section>
@@ -713,7 +723,7 @@ function FichaLine({
     <View className="border-b border-line">
       <ReadingRow television={television} className="mx-[-3px] flex-row gap-4">
         <Text className={small + ' w-28 pt-2'}>{role}</Text>
-        <Text className={text + ' flex-1 py-1.5'}>
+        <Text className={cn(text, 'flex-1 py-1.5', READING)}>
           {folded ? shown.join(', ') : value}
         </Text>
       </ReadingRow>

@@ -31,6 +31,11 @@ type Options = {
 /** The path as the log writes it: without the query and the fragment. */
 export const loggedPath = (url: string) => new URL(url).pathname
 
+/** How fast a page was (#3484): the Política says that the log of requests has
+ * no line of it. A refusal is no measure, and keeps its line. */
+const unlogged = ({ method, url }: Request, { ok }: Response) =>
+  ok && method === 'POST' && loggedPath(url) === '/api/velocidade'
+
 /** Wraps the server's `fetch`. `rest` are the options Start passes after the
  * request, which go on as they came. */
 export function withRequestLog<Rest extends unknown[]>(
@@ -48,7 +53,7 @@ export function withRequestLog<Rest extends unknown[]>(
       write(line(500))
       throw error
     }
-    write(line(response.status))
+    if (!unlogged(request, response)) write(line(response.status))
     return response
   }
 }
@@ -150,8 +155,8 @@ export function fromThisSite(
   return origin !== undefined && request.headers.get('origin') === origin
 }
 
-// The app server's environment variables, each one named here and nowhere else. Read on each call, so a variable set
-// while the server runs counts. On the VPS they come from `/opt/filmes/app.env` (ADR 0006).
+// The environment variables most of the app server reads. Read on each call, so a variable set while the server runs
+// counts. Every one the server reads is described, and checked as it starts, in `server/variables.server.ts`.
 
 const optional = (value: string | undefined) => value?.trim() || undefined
 

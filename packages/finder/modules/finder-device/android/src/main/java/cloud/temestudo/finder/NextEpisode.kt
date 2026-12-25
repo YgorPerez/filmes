@@ -19,10 +19,12 @@ internal class NextEpisode(private val activity: Activity, private val main: Han
     private var cancel: (() -> Unit)? = null
     private var tick: Runnable? = null
     val offered get() = advance != null
+    /** The offer is on screen and has the remote's keys: Cancelar on a missing episode's hides it and keeps it. */
+    val shown get() = panel?.visibility == View.VISIBLE
     val counting get() = tick != null
 
     private var gap = false
-    val gapVisible get() = gap && panel?.visibility == View.VISIBLE
+    val gapVisible get() = gap && shown
 
     fun show(code: String, autoplay: Boolean, missing: String? = null, online: Boolean = false, find: (() -> Unit)? = null, play: () -> Unit) {
         clear()

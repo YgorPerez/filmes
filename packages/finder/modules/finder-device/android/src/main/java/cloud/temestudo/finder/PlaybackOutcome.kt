@@ -91,19 +91,22 @@ internal class PlaybackOutcomes(
     /** The first frame of the file in play. */
     fun rendered() = report(true)
 
-    /** The file in play failed: what plays next is looked for from now. */
-    fun failed() {
-        report(false)
+    /** The file in play failed with Media3's [reason] and the HTTP status that came with it, if any, told even when
+     * another one plays (#3245). What plays next is looked for from now. */
+    fun failed(reason: Pair<String, Int?>) {
+        report(false, reason)
         search()
     }
 
-    private fun report(played: Boolean) {
+    private fun report(played: Boolean, reason: Pair<String, Int?>? = null) {
         val (shown, since) = attempt ?: return
         attempt = null
         reported += shown.fileId
         val outcome = JSONObject().put("provider", shown.provider).put("route", shown.route)
             .put("context", context()).put("played", played)
-        if (played) outcome.put("firstFrame", (clock() - since).coerceAtLeast(0))
+        val took = (clock() - since).coerceAtLeast(0)
+        if (played) outcome.put("firstFrame", took)
+        else outcome.put("failedAfter", took).put("reason", reason?.first).put("status", reason?.second)
         send(outcome)
     }
 }

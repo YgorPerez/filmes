@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { ModalLook } from '../shadcn/sheet'
 import { onDemand, useOnceOpen } from './on-demand'
 
@@ -19,6 +19,8 @@ export type ModalProps = {
   label?: string
   labelledBy?: string
   describedBy?: string
+  /** Takes the focus as it opens; the modal itself without it. */
+  initialFocus?: RefObject<HTMLElement | null>
   children: ReactNode
 }
 

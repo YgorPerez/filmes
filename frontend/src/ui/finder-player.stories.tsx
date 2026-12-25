@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { CUT_HINT_MS, cutIdle } from '@filmes/finder/cut-game'
 import FinderPlayer from './finder-player'
 import farolBackdrop from './fixture-posters/tt9000101-backdrop.svg?url'
@@ -49,6 +49,60 @@ export const Episode: StoryObj<typeof meta> = {}
 
 export const Film: StoryObj<typeof meta> = {
   args: { episode: undefined, details: { title: 'Sal e Ferrugem' } },
+}
+
+/** ? lists the player's keys, over the picture, and ? or Esc closes it with the
+ * focus back where it was. The keys still act, and a field keeps what is typed
+ * in it (#3488). The real film is in `playback.e2e.ts`. */
+export const Keys: StoryObj<typeof meta> = {
+  play: async ({ canvasElement }) => {
+    const list = () =>
+      within(document.body).queryByRole('dialog', {
+        name: 'Atalhos do teclado',
+      })
+    const { video, button } = await waitFor(() => ({
+      video: canvasElement.querySelector('video')!,
+      button: within(canvasElement).getByRole('button', { name: 'Opções' }),
+    }))
+    button.focus()
+    await userEvent.keyboard('?')
+    const open = await waitFor(() => {
+      const dialog = list()
+      if (!dialog) throw new Error('No list')
+      return dialog
+    })
+    for (const [does, keys] of [
+      ['Reproduzir ou pausar', 'espaço ou k'],
+      ['Retroceder 10 segundos', '← ou j'],
+      ['Ir para 0% a 90% do vídeo', '0 a 9'],
+      ['Tela cheia', 'f'],
+      ['Abrir ou fechar esta lista', '?'],
+    ] as const)
+      await expect(
+        within(open).getByText(does).nextElementSibling,
+      ).toHaveTextContent(keys)
+    // No subtitle shows: its delay has nothing to move.
+    await expect(within(open).queryByText(/^Legenda 0,5 s/)).toBeNull()
+
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(list()).toBeNull())
+    await expect(button).toHaveFocus()
+
+    await userEvent.keyboard('m')
+    await expect(video).toHaveProperty('muted', true)
+    await userEvent.keyboard('{Control>}m{/Control}')
+    await expect(video).toHaveProperty('muted', true)
+    await userEvent.keyboard('m')
+    await expect(video).toHaveProperty('muted', false)
+
+    const field = document.createElement('input')
+    button.closest('[data-player]')!.append(field)
+    await userEvent.type(field, 'm?k')
+    await expect(field).toHaveValue('m?k')
+    await expect(video).toHaveProperty('muted', false)
+    await expect(list()).toBeNull()
+    field.remove()
+  },
 }
 
 /** Before a source: the server is still looking for one. */

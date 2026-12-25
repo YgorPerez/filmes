@@ -1,4 +1,5 @@
 import { forgetLinks } from '@filmes/finder/kept-links'
+import { useQueryClient } from '@tanstack/react-query'
 import { browserStorage } from '@filmes/finder/settings'
 import { Checkbox } from './shadcn/checkbox'
 import type { ConsentStep as Step } from '@filmes/engine'
@@ -196,6 +197,7 @@ function ConsentForm({ step, back }: { step: ConsentStepPage; back?: string }) {
 
 /** Her data without accepting anything (LGPD art. 18), and the way out. */
 function DataRights() {
+  const client = useQueryClient()
   return (
     <div className="flex flex-col gap-3 border-t border-line pt-4">
       <p className="text-body-m text-fg-2 text-pretty">
@@ -221,7 +223,10 @@ function DataRights() {
       <form
         method="post"
         action="/auth/logout"
-        onSubmit={() => forgetLinks(browserStorage())}
+        onSubmit={() => {
+          forgetLinks(browserStorage())
+          client.clear()
+        }}
       >
         <Button type="submit" variant="quiet">
           Sair

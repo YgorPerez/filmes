@@ -8,8 +8,10 @@ const STEPS = [
   'click',
 ] as const
 
-/** A sheet over it (Relatar problema) takes its own taps and Esc. */
-const covered = () =>
+/** A sheet over it (Relatar problema), or the list of the player's keys, which
+ * leaves it `inert`, takes its own taps and Esc. */
+export const covered = (inside?: HTMLElement | null) =>
+  inside?.hasAttribute('inert') ||
   document.querySelector('[data-slot="sheet-content"][open]') !== null
 
 /** Esc, or a tap or click outside `inside`, closes it and does nothing else
@@ -31,7 +33,7 @@ export function usePanelDismiss(
         outside =
           event.button === 0 &&
           element !== null &&
-          !covered() &&
+          !covered(element) &&
           !event.composedPath().includes(element)
       // A click with no press behind it (`detail` 0) comes from the keyboard.
       if (!outside || (event.type === 'click' && !event.detail)) return
@@ -40,7 +42,7 @@ export function usePanelDismiss(
       if (event.type === 'click') close()
     }
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || covered()) return
+      if (event.key !== 'Escape' || covered(inside.current)) return
       event.preventDefault()
       event.stopImmediatePropagation()
       close()

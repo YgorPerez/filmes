@@ -27,7 +27,13 @@ type PlaybackOutcome = {
   played: boolean
   /** Milliseconds from the attempt to the first frame. */
   firstFrame?: number
+  /** Why no first frame came, for the log alone. */
+  failure?: Failure
 }
+
+/** The player's own code of a failure, the HTTP status that came with it and
+ * how long the file was tried, in milliseconds. */
+type Failure = { reason: string; status?: number; after: number }
 
 /** Plays further back than this no longer count. */
 const RECENT_DAYS = 14
@@ -60,6 +66,32 @@ export function playbackContextOf(value: unknown): PlaybackContext | undefined {
   return { device, network } as PlaybackContext
 }
 
+const within = (value: unknown, least: number, most: number) =>
+  typeof value === 'number' && value >= least && value <= most
+    ? Math.round(value)
+    : undefined
+
+/** Why an attempt failed, as an app that says it does (#3245); none when any
+ * of it is out of bounds. */
+function failureOf(value: Record<string, unknown>): Failure | undefined {
+  const reason = /^media_[a-z0-9_]{1,60}$/.exec(String(value.reason))?.[0]
+  const after = within(value.failedAfter, 0, DAY)
+  if (!reason || after === undefined) return undefined
+  return { reason, after, status: within(value.status, 100, 599) }
+}
+
+/** The log's line of a file that failed, which the play may have recovered
+ * from: never the file, the link or who watches. */
+export const failureLine = ({
+  context: { device, network },
+  provider,
+  route,
+  failure,
+}: PlaybackOutcome) =>
+  failure &&
+  `playback: ${device} ${network} ${route} ${provider} failed after ${failure.after}ms: ` +
+    [failure.reason, failure.status].filter(Boolean).join(' ')
+
 /** A client's report of one attempt, or none when anything in it is out of
  * bounds. */
 export function playbackOutcomeOf(value: unknown): PlaybackOutcome | undefined {
@@ -82,6 +114,7 @@ export function playbackOutcomeOf(value: unknown): PlaybackOutcome | undefined {
       context,
       played,
       firstFrame: undefined,
+      failure: failureOf(value),
     }
   if (
     typeof firstFrame !== 'number' ||
