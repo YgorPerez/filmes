@@ -4,7 +4,18 @@ const main = document.querySelector('main')
 const [update, back] = main.querySelectorAll('button')
 const reload = () => location.reload()
 update.onclick = reload
-back.onclick = () => history.back()
+/** When she last began to leave. A connection that returns before the next
+ * page is here must not reload this one: that would cancel her way out. */
+let left = 0
+const leave = () => {
+  left = Date.now()
+}
+addEventListener('beforeunload', leave)
+back.onclick = () => {
+  // The browser goes back a moment later, and not all say `beforeunload`.
+  leave()
+  history.back()
+}
 
 /** The page opens when the connection returns (#3169). The browser does not
  * always know that it is gone, so the site is asked too. */
@@ -28,7 +39,8 @@ function watchConnection() {
     if (!navigator.onLine) return
     fetch('/manifest.webmanifest', { method: 'HEAD', cache: 'no-store' })
       .then(({ ok }) => {
-        if (ok && !signal.aborted) returned()
+        // A way out that led nowhere ends, and the next answer opens the page.
+        if (ok && !signal.aborted && Date.now() - left > 10000) returned()
       })
       .catch(() => {})
   }
