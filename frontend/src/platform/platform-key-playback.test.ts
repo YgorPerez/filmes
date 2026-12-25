@@ -13,13 +13,10 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
 import { closeCheckEntries } from '../../server/check-entries'
-import {
-  aggregates,
-  forgetPlaybackAggregates,
-} from '../../server/playback-aggregates'
 import { playbackFile } from '../../server/playback-file'
 import {
   casaBrowser,
+  debridPlaysBetter,
   pairedDevice,
   saveDebrid,
   tvCasa,
@@ -211,35 +208,12 @@ test('a Download goes past every file that is not ready', async () => {
   expect(kept()).toEqual(['d'])
 })
 
-/** A phone where the debrid played better than the phone's own peers so far:
- * it is asked first. */
-function debridPlaysBetter() {
-  forgetPlaybackAggregates()
-  onTestFinished(forgetPlaybackAggregates)
-  const context = { device: 'phone', network: 'cellular' } as const
-  for (const [route, played] of [
-    ['debrid', 19],
-    ['torrent', 8],
-  ] as const)
-    // Nothing is compared with fewer than two providers.
-    for (const provider of ['torrentio', 'brazuca'])
-      for (let i = 0; i < 20; i++)
-        aggregates.record({
-          provider,
-          route,
-          context,
-          played: i < played,
-          firstFrame: i < played ? 1800 : undefined,
-        })
-  return { ...stepped, torrents: true, context }
-}
-
 test("the device's own peers play a file the service does not have ready", async () => {
   const { rd, device, kept } = await casa(useFixture(), [
     'a',
     { neverReady: true },
   ])
-  expect(await device(debridPlaysBetter())).toMatchObject({
+  expect(await device({ ...stepped, ...debridPlaysBetter() })).toMatchObject({
     status: 200,
     torrent: { infoHash: hashOf('a') },
   })

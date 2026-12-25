@@ -63,15 +63,19 @@ async function forPlay<A>(
   return made
 }
 
-/** Adds a source for a play. */
+/** Adds a source for a play, for the service to fetch if `fetches`. */
 export const add = (
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
+  fetches = false,
 ) =>
   forPlay(
     'torrents',
-    () => client.add(source, signal),
+    () =>
+      fetches && client.fetch
+        ? client.fetch(source, signal)
+        : client.add(source, signal),
     (id) => id,
   )
 
@@ -98,16 +102,18 @@ async function job(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
+  fetches: boolean,
 ) {
   const torrent = torrentOf(client, source)
-  const ref = torrent + ':' + String(source.index)
+  // What is fetched is the whole torrent, whichever of its files is asked for.
+  const ref = fetches ? torrent : torrent + ':' + String(source.index)
   const now = Date.now()
   throwRefused(torrent)
   for (const [id, j] of jobs) if (j.expires <= now) jobs.delete(id)
   const active = jobs.get(ref)
   if (active) return active.id
   if (jobs.size >= 1024) fail('provider_unavailable')
-  const id = add(client, source, signal)
+  const id = add(client, source, signal, fetches)
   jobs.set(ref, { id, expires: now + 3600000 })
   try {
     return await id
@@ -146,8 +152,9 @@ export async function openEntry(
   source: DebridSource,
   signal: AbortSignal,
   attempted = new Set<string>(),
+  atOnce = false,
 ) {
-  const ready = await client.ready(id, source, signal)
+  const ready = await client.ready(id, source, signal, { atOnce })
   return openReady(client, signal, ready, attempted)
 }
 
@@ -259,21 +266,24 @@ async function openCached(
   }
 }
 
-/** Adds the source, or joins who did, and opens its file. */
+/** Adds the source, or joins who did, and opens its file. With `fetches`, the
+ * service does not have it cached and is asked to fetch it. */
 export const addAndOpen = async (
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
   attempted: Set<string>,
+  fetches = false,
 ) =>
   client.cachedOnly
     ? openCached(client, source, signal, attempted)
     : openEntry(
         client,
-        await job(client, source, signal),
+        await job(client, source, signal, fetches),
         source,
         signal,
         attempted,
+        fetches,
       )
 
 /** The account listing is just a hint. Inspect existing downloads without

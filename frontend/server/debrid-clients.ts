@@ -22,7 +22,9 @@ export function debridClient({
   platform?: true
 }): DebridClient | undefined {
   const client = CLIENTS[service]?.(key)
-  return client && platform ? { ...client, cachedOnly: true } : client
+  return client && platform
+    ? { ...client, cachedOnly: true, fetch: undefined }
+    : client
 }
 
 /** A key saved again plays at once: it rests no more (#3451). */

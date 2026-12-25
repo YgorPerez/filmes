@@ -65,9 +65,10 @@ export function keyFailed(
   const { kind, inconclusive } = error
   if (inconclusive) return undefined
   const rest = RESTS[kind]
-  if (rest === undefined) return undefined
   const whose = client.cachedOnly ? 'platform key' : 'household key'
-  outsideFailed(client.service, `${whose} ${kind}`, error)
+  if (rest !== undefined || kind === 'account_full')
+    outsideFailed(client.service, `${whose} ${kind}`, error)
+  if (rest === undefined) return undefined
   const now = Date.now()
   for (const [name, { until }] of failures)
     if (until + REMEMBERED_MS <= now) failures.delete(name)

@@ -12,6 +12,7 @@ import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
 import { torBox as torBoxClient } from '../../server/torbox-client'
 import {
+  debridPlaysBetter,
   pairedDevice,
   saveDebrid,
   tvCasa,
@@ -23,7 +24,8 @@ import { refusedBy, fakeTorBox, type TorBoxFile } from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
 
 // A Casa that plays through TorBox (#3453, ADR 0020): its own key, or a Chave
-// do Finder. Only what TorBox has cached plays.
+// do Finder. What TorBox has cached plays, and the Casa's own key has it fetch
+// the rest (#3454).
 
 const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
 /** What the players send: one file at a time. */
@@ -40,6 +42,7 @@ type Answer = {
   download?: string
   advance?: { fileId: string; reason: string }
   sourceDetails?: { fileId: string }[]
+  torrent?: { infoHash: string }
 }
 
 let logged: string[]
@@ -466,3 +469,186 @@ test.each([false, true])(
     expect(logged.join()).not.toContain('torbox household key')
   },
 )
+
+const preparing = (letter: string) => ({
+  status: 202,
+  advance: { fileId: idOf(letter), reason: 'preparing', remaining: 0 },
+})
+
+test('without a cached file, TorBox fetches the best one, once, and it plays when it is there', async () => {
+  const files: [string, TorBoxFile][] = [
+    ['a', { name: 'Filme 720p', filename: 'a.720p.mkv' }],
+    ['b', {}],
+    ['c', { name: 'Filme 480p', filename: 'c.480p.mkv' }],
+  ]
+  const { box, device, site } = await casa(useFixture(), files)
+  // Nothing after it is tried: TorBox would fetch that one too.
+  expect(await device()).toMatchObject(preparing('b'))
+  // The website asks for the same file, and so do a Download and an older app.
+  expect(await site({ ...stepped, remux: true })).toMatchObject(preparing('b'))
+  expect(await device({})).toMatchObject({ status: 409, error: 'preparing' })
+  expect(box.fetched).toEqual(['b'])
+  expect(logged.join()).not.toContain('torbox household key')
+
+  files[1]![1].cached = true
+  expect(await device()).toMatchObject({ status: 200, fileId: idOf('b') })
+  expect(box.fetched).toEqual(['b'])
+})
+
+test('a device that reaches the peers plays the same file at once, whether or not TorBox was asked to fetch it', async () => {
+  const { box, device } = await casa(useFixture(), [['a', {}]])
+  const fromPeers = { status: 200, torrent: { infoHash: hashOf('a') } }
+  // Its own peers need nothing fetched first, as with Real-Debrid (#2578).
+  expect(await device({ ...stepped, torrents: true })).toMatchObject(fromPeers)
+  expect(box.fetched).toEqual([])
+  for (let i = 0; i < 2; i++)
+    expect(await device({ ...stepped, ...debridPlaysBetter() })).toMatchObject(
+      fromPeers,
+    )
+  expect(box.fetched).toEqual(['a'])
+})
+
+test.each([
+  ['is downloading it already', () => {}],
+  ['answers that it is there', refusedBy(409, 'DUPLICATE_ITEM')],
+])(
+  'a file is not added twice when the account %s, as after a restart',
+  async (_, answer) => {
+    const { box, device } = await casa(useFixture(), [['a', {}]])
+    // This server has no memory of the torrent.
+    let lists = 0
+    if (answer() !== undefined) {
+      box.hooks.set('torrents/createtorrent', answer as () => Response)
+      box.hooks.set('torrents/mylist', () =>
+        lists++ ? undefined : Response.json({ success: true, data: [] }),
+      )
+    }
+    box.torrents.set(7, 'a')
+    expect(await device()).toMatchObject(preparing('a'))
+    expect(await device()).toMatchObject(preparing('a'))
+    expect(box.fetched).toEqual([])
+    expect(box.torrents.size).toBe(1)
+  },
+)
+
+test('a torrent that waits in the queue of TorBox is being prepared too', async () => {
+  const { box, device } = await casa(useFixture(), [['a', {}]])
+  box.hooks.set('torrents/createtorrent', () =>
+    Response.json({ success: true, data: { queued_id: 3, hash: hashOf('a') } }),
+  )
+  expect(await device()).toMatchObject(preparing('a'))
+  // TorBox answers this for one that is in the queue already.
+  box.hooks.set('torrents/createtorrent', refusedBy(400, 'DIFF_ISSUE'))
+  expect(await device()).toMatchObject(preparing('a'))
+})
+
+test('a file TorBox gave up on, or that is too large for the plan, gives way to the next', async () => {
+  const { box, device } = await casa(useFixture(), [
+    ['a', {}],
+    ['b', { name: 'Filme 720p', filename: 'b.720p.mkv' }],
+  ])
+  const next = {
+    status: 202,
+    advance: { fileId: idOf('a'), reason: 'no_source', remaining: 1 },
+  }
+  box.hooks.set('torrents/createtorrent', refusedBy(400, 'DOWNLOAD_TOO_LARGE'))
+  expect(await device()).toMatchObject(next)
+  box.hooks.clear()
+  box.going = 'failed (Aborted)'
+  expect(await device()).toMatchObject(next)
+  box.going = 'stalled (no seeds)'
+  expect(await device({ step: true, failedFiles: [idOf('a')] })).toMatchObject(
+    preparing('b'),
+  )
+})
+
+test.each([
+  ['no free slot', 'ACTIVE_LIMIT', {}],
+  ['the hourly limit', 'RATE_LIMIT_EXCEEDED', { 'retry-after': '1800' }],
+  ['the monthly limit', 'MONTHLY_LIMIT', {}],
+])(
+  '%s is not a refused key: what is cached goes on playing, and the peers play the rest',
+  async (_, code, headers) => {
+    const files: [string, TorBoxFile][] = [['a', {}]]
+    const { box, engine, device } = await casa(useFixture(), files, true)
+    await saveDebrid(engine, 'torbox', `${key}-own`)
+    box.hooks.set('torrents/createtorrent', refusedBy(429, code, headers))
+    // Neither `invalid_key` nor `provider_denied`.
+    expect(await device()).toMatchObject({
+      status: 502,
+      error: 'provider_unavailable',
+    })
+    expect(logged).toContain(
+      'outside: torbox household key account_full: status 429',
+    )
+    expect(await device({ ...stepped, ...debridPlaysBetter() })).toMatchObject({
+      status: 200,
+      torrent: { infoHash: hashOf('a') },
+    })
+    // Asking again in a second would not free a slot.
+    expect(box.waits).toEqual([])
+    const { account } = torBoxClient(`${key}-own`)
+    expect(restOf({ service: 'torbox', account })).toBeUndefined()
+
+    box.hooks.clear()
+    files[0]![1].cached = true
+    expect(await device()).toMatchObject({ status: 200, fileId: idOf('a') })
+    // The Chave do Finder was never brought in.
+    expect([...box.keys]).toEqual([`${key}-own`])
+  },
+)
+
+test('through the Chave do Finder nothing is fetched: the next cached file plays, or the peers do', async () => {
+  const { box, device } = await casa(
+    useFixture(),
+    [
+      ['a', { name: 'Filme 2160p', filename: 'a.2160p.mkv' }],
+      ['b', { name: 'Filme 720p', filename: 'b.720p.mkv', cached: true }],
+    ],
+    true,
+  )
+  expect(await device()).toMatchObject({ status: 200, fileId: idOf('b') })
+  const without = { step: true, failedFiles: [idOf('b')] }
+  expect(await device(without)).toMatchObject({
+    advance: { fileId: idOf('a'), reason: 'no_source' },
+  })
+  expect(await device({ ...debridPlaysBetter(), ...without })).toMatchObject({
+    torrent: { infoHash: hashOf('a') },
+  })
+  expect(await device({ failedFiles: [idOf('b')] })).toMatchObject({
+    status: 404,
+    error: 'no_source',
+  })
+  expect(box.fetched).toEqual([])
+  expect([...box.torrents.values()]).toEqual(['b'])
+})
+
+test('before it fetches, every addon is waited for: a late one may list a cached file', async () => {
+  const { box, device } = await casa(useFixture(), [
+    ['a', { name: 'Filme 1080p English' }],
+    ['b', { late: true, cached: true, name: '720p', filename: 'b.720p.mkv' }],
+  ])
+  const { promise, resolve } = Promise.withResolvers<void>()
+  box.late = promise
+  box.hooks.set('torrents/checkcached', () => resolve() as undefined)
+  // The first one is good enough to stop waiting, if it could play.
+  expect(
+    await device({ ...stepped, audio: 'en', play: 'late-addon-play' }),
+  ).toMatchObject({ status: 200, fileId: idOf('b') })
+  expect(box.fetched).toEqual([])
+})
+
+test('her last file is not fetched while a cached one plays, and is when none does', async () => {
+  const files: [string, TorBoxFile][] = [
+    ['a', {}],
+    ['b', { cached: true }],
+    ['c', { name: 'Filme 720p', filename: 'c.720p.mkv' }],
+  ]
+  const { box, device } = await casa(useFixture(), files)
+  const last = { ...stepped, preferredFile: idOf('c') }
+  expect(await device(last)).toMatchObject({ status: 200, fileId: idOf('b') })
+  expect(box.fetched).toEqual([])
+  files[1]![1].cached = false
+  expect(await device(last)).toMatchObject(preparing('c'))
+  expect(box.fetched).toEqual(['c'])
+})

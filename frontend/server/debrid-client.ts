@@ -84,12 +84,17 @@ export interface DebridClient {
   /** The entry the account has for the hash, ready or not. */
   find(hash: string, signal: AbortSignal): Promise<string | undefined>
   /** Adds a source and answers its entry. A request in flight ends by
-   * `sending`, the waits between them by `signal`. */
+   * `sending`, the waits between them by `signal`. A client that has `fetch`
+   * adds only what the service has cached. */
   add(
     source: DebridSource,
     signal: AbortSignal,
     sending?: () => AbortSignal,
   ): Promise<string>
+  /** Has the service fetch a source it does not have cached, unless the
+   * account has it already, and answers its entry. A Chave do Finder has none
+   * of this. */
+  fetch?(source: DebridSource, signal: AbortSignal): Promise<string>
   state(id: string, signal: AbortSignal): Promise<EntryState>
   /** The file of `source` in an entry, once it is ready, which the client may
    * have to ask for: only while `mayPrepare` says so. With `atOnce`, the wait
@@ -138,6 +143,9 @@ const REASONS = {
   account_refused: 'invalid_key',
   account_no_premium: 'provider_denied',
   account_limited: 'provider_unavailable',
+  // No free slot, or no more downloads for now: the key works, and still opens
+  // what the service has cached.
+  account_full: 'provider_unavailable',
   account_down: 'provider_unavailable',
   // An entry the account no longer has: neither the file's failure, which may
   // still open, nor the account's.
