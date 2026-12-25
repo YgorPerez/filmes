@@ -74,7 +74,10 @@ describe('Filtros', () => {
   it('applies the draft, and only then', async () => {
     open({ ordem: 'nota' })
     await tap('Comédia')
-    await userEvent.click(dialog().getByRole('radio', { name: 'Não vi' }))
+    // The radios load with the first control drawn (#2747).
+    await userEvent.click(
+      await dialog().findByRole('radio', { name: 'Não vi' }),
+    )
     expect(apply).not.toHaveBeenCalled()
     await userEvent.click(
       await dialog().findByRole('button', { name: 'Ver 12 filmes' }),

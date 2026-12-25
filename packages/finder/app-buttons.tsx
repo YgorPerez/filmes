@@ -3,7 +3,7 @@ import { Text } from 'react-native'
 import { Choice, label } from './access'
 import { device, network, request, home } from './app-device'
 import { Disconnect } from './disconnect'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 export function button(text: string, action: () => void) {
   return (
@@ -15,7 +15,11 @@ export function button(text: string, action: () => void) {
 
 /** Leaves this device's account. */
 export function signOut(
-  { open, lastShelf, setPlayback }: App,
+  {
+    open,
+    lastShelf,
+    setPlayback,
+  }: Pick<Pages['device'], 'open' | 'lastShelf' | 'setPlayback'>,
   person?: string,
   row = false,
 ) {

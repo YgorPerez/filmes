@@ -34,7 +34,8 @@ class RailFocusTest {
     @Test fun rightAfterWalkingTheRailReturnsToTheSameFilmInTheSameRow() {
         val home = item("menu/today")
         val search = item("menu/search")
-        val guide = item(null)
+        // A focus guide passes the focus on, and nobody presses it.
+        val guide = item(null).apply { isClickable = false }
         item("poster/0/film")
         val poster = item("poster/2/film")
         assertTrue(poster.requestFocus())
@@ -67,6 +68,39 @@ class RailFocusTest {
         assertTrue(home.requestFocus())
         assertTrue(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
         assertSame(first, root.findFocus())
+    }
+
+    @Test fun rightReturnsToWhatSheLeftOnAnyPage() {
+        val home = item("menu/today")
+        item("search/result")
+        val poster = item("poster/0/film")
+        val chip = item(null)
+        val result = item("search/result")
+        val right = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(poster.requestFocus())
+        for (left in listOf(chip, result)) {
+            assertTrue(left.requestFocus())
+            assertTrue(home.requestFocus())
+            assertTrue(rail.dispatchKeyEvent(right))
+            assertSame(left, root.findFocus())
+        }
+    }
+
+    @Test fun rightReachesWhatStandsUnderTheOpenMenuOnAPageSheHasNotBeenOn() {
+        val home = item("menu/today")
+        val search = item("menu/search")
+        val back = item(null)
+        val far = item(null)
+        val dp = activity.resources.displayMetrics.density
+        fun View.at(left: Int, top: Int, right: Int, bottom: Int) =
+            layout((left * dp).toInt(), (top * dp).toInt(), (right * dp).toInt(), (bottom * dp).toInt())
+        home.at(8, 140, 232, 192)
+        search.at(8, 300, 232, 352)
+        back.at(116, 150, 200, 190)
+        far.at(400, 300, 500, 340)
+        assertTrue(home.requestFocus())
+        assertTrue(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertSame(back, root.findFocus())
     }
 
     @Test fun rightFromKeyboardEdgeFindsIncomingResultsAndLeftReturnsToThatKey() {

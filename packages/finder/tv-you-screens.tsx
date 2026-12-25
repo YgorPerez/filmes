@@ -1,4 +1,5 @@
 // The pages Você opens on the TV.
+import { memo } from 'react'
 import { device, network, client, liveClient, siteQr } from './app-device'
 import { type Screen } from './app-screens'
 import { ImportScreen } from './import-screen'
@@ -7,14 +8,20 @@ import { SiteQrScreen } from './site-links'
 import { TasteScreen } from './taste-screen'
 import { TASTE_WORDS } from './taste-words'
 import { OwnProfile, PairedFriends, TvSocial } from './tv-social'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 /** Her Perfil, Listas, Meu gosto, friends and Estatísticas. */
-export function socialPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'social' }>,
-) {
-  const { openPlace, setScreen, titleFrom, verifiedPerson } = app
+export const SocialPage = memo(function SocialPage({
+  inShell,
+  openPlace,
+  openTitleFrom,
+  screen,
+  setScreen,
+  verifiedPerson,
+}: Pages['social'] & { screen: Extract<Screen, { kind: 'social' }> }) {
+  const openTitle = inShell
+    ? (id: string) => openTitleFrom(screen, id)
+    : undefined
   if (screen.section === 'taste')
     return (
       <TasteScreen
@@ -42,7 +49,7 @@ export function socialPage(
         person={screen.person}
         client={client}
         back={() => setScreen(screen.back ?? screen.menu)}
-        openTitle={titleFrom(screen)}
+        openTitle={openTitle}
       />
     )
   if (screen.section === 'stats')
@@ -57,7 +64,7 @@ export function socialPage(
           householdStats: liveClient.socialHouseholdStats,
         }}
         place={screen}
-        openTitle={titleFrom(screen)}
+        openTitle={openTitle}
         explore={(filters) => openPlace({ page: 'explore', filters })}
         back={() => setScreen(screen.menu)}
       />
@@ -72,7 +79,7 @@ export function socialPage(
         person={screen.person}
         from={screen.back ? 'Perfil' : 'Você'}
         back={() => setScreen(screen.back ?? screen.menu)}
-        openTitle={titleFrom(screen)}
+        openTitle={openTitle}
       />
     )
   return (
@@ -90,17 +97,16 @@ export function socialPage(
           : undefined
       }
       back={() => setScreen(screen.menu)}
-      openTitle={titleFrom(screen)}
+      openTitle={openTitle}
     />
   )
-}
+})
 
 /** Trazer as notas de outro site. */
-export function importPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'import' }>,
-) {
-  const { setScreen } = app
+export const ImportPage = memo(function ImportPage({
+  screen,
+  setScreen,
+}: Pages['importing'] & { screen: Extract<Screen, { kind: 'import' }> }) {
   return (
     <ImportScreen
       key={screen.profile.person}
@@ -121,11 +127,13 @@ export function importPage(
       web={() => setScreen({ kind: 'site', menu: screen.menu })}
     />
   )
-}
+})
 
 /** The QR of a page of the site. */
-export function sitePage(app: App, screen: Extract<Screen, { kind: 'site' }>) {
-  const { setScreen } = app
+export const SitePage = memo(function SitePage({
+  screen,
+  setScreen,
+}: Pages['site'] & { screen: Extract<Screen, { kind: 'site' }> }) {
   return (
     <SiteQrScreen
       target={screen.target}
@@ -133,4 +141,4 @@ export function sitePage(app: App, screen: Extract<Screen, { kind: 'site' }>) {
       back={() => setScreen(screen.menu)}
     />
   )
-}
+})

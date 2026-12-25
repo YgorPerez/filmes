@@ -350,15 +350,18 @@ function usePageSeason(
   resume: ReturnType<typeof useEpisodeHash>,
 ) {
   useMainEpisode(page, show, resume)
-  return useSeason(
-    page.id,
-    page.seasons,
-    show.selection[0],
-    resume,
-    page.viewer?.episodePlayback?.interrupted,
-    page.viewer?.progress?.next?.code,
-    !!page.viewer,
-  )
+  return useSeason({
+    show: page.id,
+    seasons: page.seasons,
+    access: !!page.viewer,
+    place: {
+      selection: show.selection[0],
+      resume,
+      interrupted: page.viewer?.episodePlayback?.interrupted,
+      next: page.viewer?.progress?.next?.code,
+      recalls: show.recalls,
+    },
+  })
 }
 
 /** Looks for the sources of the episode the page's main button plays

@@ -13,8 +13,8 @@ export const DEFAULT_POSTER_SIZE: PosterSize = 'medium'
 export const posterSizeOf = (kept: unknown): PosterSize =>
   POSTER_SIZES.find((size) => size === kept) ?? DEFAULT_POSTER_SIZE
 
-/** The room the grid has: a phone, a tablet or the TV beside its rail, a
- * small desktop or the whole TV, and the site's two wider desktops (#2962). */
+/** The room the grid has: a phone, a tablet, a small
+ * desktop or the TV, and the site's two wider desktops (#2962). */
 export type PosterRoom = 'phone' | 'middle' | 'wide' | 'wider' | 'widest'
 
 /** The posters of a line in each room. */

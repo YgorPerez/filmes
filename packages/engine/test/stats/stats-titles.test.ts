@@ -26,6 +26,7 @@ const MARE = 'tt9000102'
 const VIDRO = 'tt9000103'
 const LANTERNA = 'tt9271301'
 const VILA = 'tt9050701'
+const NORTE = 'tt9050703'
 
 const withOlga = async (fixture: Fixture) => {
   const { ok } = fixture
@@ -166,6 +167,26 @@ describe('the values', () => {
       episodes: 2,
     })
     expect(undated).toBe(1)
+  })
+
+  test('the episodes without a day of a Série that has some are counted, for no month has them', async () => {
+    const { ok } = await withOlga(useFixture())
+    const mark = (show: string, episodes: string[]) =>
+      ok(markEpisodes({ person: 'olga', show, episodes }))
+    await mark(VILA, ['tt9050713'])
+    for (const kind of ['all', 'shows'] as const) {
+      const { undatedEpisodes, undated } = await ok(statsValues(olga(kind)))
+      expect([undatedEpisodes, undated]).toEqual([1, kind === 'all' ? 1 : 0])
+    }
+
+    // Of a Série with no day at all, the title already says it.
+    await mark(NORTE, ['tt9050731'])
+    const all = await ok(statsValues(olga()))
+    expect([all.undatedEpisodes, all.undated]).toEqual([1, 2])
+    const films = await ok(statsValues(olga('films')))
+    expect(films.undatedEpisodes).toBe(0)
+    const year = await ok(statsValues(olga('all', { year: 2025 })))
+    expect([year.undatedEpisodes, year.undated]).toEqual([0, 0])
   })
 
   test('a year has its twelve months, and the bars of each say the same', async () => {

@@ -71,11 +71,13 @@ export function useCardMarks(
     if (!profile || profile.locked) return undefined
     const { person } = profile
     const key = (id: string) => person + '/' + id
-    const mark = (id: string, next: (mark?: Mark) => Mark) =>
+    const mark = (id: string, next: (mark?: Mark) => Mark) => {
+      const at = key(id)
       setAll((marks) => ({
         ...marks,
-        [key(id)]: { ...marks[key(id)], ...next(marks[key(id)]) },
+        [at]: { ...marks[at], ...next(marks[at]) },
       }))
+    }
     /** Asks the site, and has the card say what her page says after it. */
     const ask = async (
       film: Film,
