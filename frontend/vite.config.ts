@@ -252,9 +252,10 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Keep the steps reached through a guest link together.
+                  // Keep the steps reached through a guest link together,
+                  // with the preview of Como foi, which only they read.
                   name: 'guest-pages',
-                  test: /\/routes\/(?:participar(?:\/(?:index|votar|(?:importar|indicar|perguntas)\/index))?|importar\/\$pessoa\/index|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
+                  test: /\/ui\/quick-reaction-preview\.ts$|\/routes\/(?:participar(?:\/(?:index|votar|(?:importar|indicar|perguntas)\/index))?|importar\/\$pessoa\/index|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -374,10 +375,10 @@ export default defineConfig({
                 // The open sheet and the open modal (#2870) are one popup on the
                 // same Dialog, loaded at the first press of a button. The question
                 // of the vote is a few lines on that modal, not a file of its own,
-                // and so is what a card's sheet holds.
+                // and so is what a card's sheet holds. shadcn's Sheet is under both.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|voting-prompt)\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|shadcn\/sheet|voting-prompt)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },

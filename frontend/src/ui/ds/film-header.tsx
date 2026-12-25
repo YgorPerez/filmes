@@ -130,6 +130,8 @@ type FilmHeaderProps = {
   as?: 'h1' | 'h2'
   /** Run the backdrop past the parent's 16px gutter: a sheet's. */
   bleed?: boolean
+  /** Around the poster's picture: the button that opens it (#3495). */
+  poster?: (picture: ReactNode) => ReactNode
   /** Around the words: the page's column, when the header is as wide as
    * the window. */
   column?: string
@@ -160,6 +162,7 @@ export function FilmHeader({
   badge,
   as: Heading = 'h1',
   bleed = false,
+  poster,
   column,
 }: FilmHeaderProps) {
   const backdrop = film.backdropUrl ?? null
@@ -181,6 +184,7 @@ export function FilmHeader({
             title={film.title}
             sizes="(min-width: 928px) 224px, (min-width: 600px) 180px, 120px"
             priority
+            frame={poster}
             className="border border-line @min-[58rem]/head:row-span-2"
           />
           <FilmIdentity film={film} heading={Heading} badge={badge}>
