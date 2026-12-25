@@ -323,12 +323,17 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    /** The online title while it is on screen, whole. */
+    private fun marked() = controls.prepared?.takeIf { controls.player != null && !replacing && !floating }
+
+    private fun markers() = EpisodeMarkers.of(prepared?.data?.optJSONObject("markers")?.takeIf { marked() != null })
+
     /** The skip on offer where the online title is, and the next episode's countdown once its credits start. */
     private fun followMarkers() {
-        val online = controls.prepared?.takeIf { controls.player != null && !replacing && !floating }
+        val online = marked()
         val source = prepared
         val view = titleView
-        val markers = EpisodeMarkers.of(source?.data?.optJSONObject("markers")?.takeIf { online != null })
+        val markers = markers()
         val position = online?.currentPosition?.toLong() ?: 0L
         skip.update(markers, position)
         if (online == null || source == null || view == null || markers?.inCredits(position) != true) return
@@ -338,7 +343,7 @@ open class ViewingActivity : Activity() {
     /** The next episode's countdown, or its button when autoplay is off or the viewing is paused. */
     private fun offerNext(id: String, source: Source, view: PlayerView) {
         val next = source.data.optJSONObject("nextEpisode") ?: return
-        val autoplay = !paused && (session.optJSONObject("playbackProfile")?.optBoolean("autoplay", true) ?: true)
+        val autoplay = !paused && broughtToEnd !== view && (session.optJSONObject("playbackProfile")?.optBoolean("autoplay", true) ?: true)
         val missing = next.optJSONObject("missing")
         nextEpisode.show(next.getString("code"), autoplay, missing?.getString("code"), find = {
             if (!ended && titleView === view && missing != null) play(id, missing)
@@ -484,7 +489,7 @@ open class ViewingActivity : Activity() {
             if (current.season == next.season) "T${current.season}E${current.number + 1}" else ""
         }
         val missing = expected.takeUnless { it == code }
-        nextEpisode.show(code, !paused && store.autoplay(person), missing, online = true, find = {
+        nextEpisode.show(code, !paused && broughtToEnd !== titleView && store.autoplay(person), missing, online = true, find = {
             if (store.libraryIfUnlocked(person) == null) return@show finish()
             val lookup = JSONObject().put("findShow", current.show).put("person", person)
                 .put("code", expected).put("title", current.title.substringBefore(" · "))
@@ -592,6 +597,8 @@ open class ViewingActivity : Activity() {
     private fun picture() = Picture(this, download?.show ?: download?.id ?: titleId)
 
     private fun attach(view: PlayerView) {
+        // The tracks on a second page of Legenda were the last file's; Aparência da legenda is about any.
+        if (overlay.panel.page != APPEARANCE) overlay.panel.first()
         picture().applyTo(view)
         titleView = view
         placeCues(view)
@@ -641,7 +648,10 @@ open class ViewingActivity : Activity() {
         layout.addView(stage, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         layout.addView(loading, FrameLayout.LayoutParams(-1, -1))
         overlay = PlayerControls(this, television)
-        overlay.onSeek = { value -> seekTo(value) }
+        overlay.onSeek = { value ->
+            broughtToEnd = titleView.takeIf { television && nearEnd(value) }
+            seekTo(value)
+        }
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
@@ -670,6 +680,7 @@ open class ViewingActivity : Activity() {
                 val local = titleView?.player ?: return@setOnClickListener
                 if (local.playbackState == Player.STATE_ENDED) {
                     nextEpisode.clear()
+                    broughtToEnd = null
                     local.seekTo(0)
                     local.playWhenReady = true
                 } else local.playWhenReady = !local.playWhenReady
@@ -678,6 +689,7 @@ open class ViewingActivity : Activity() {
             }
         } else controls.playPauseButton(this, {
             completedFilm = false
+            broughtToEnd = null
             nextEpisode.clear()
         }) { !replacing }
         val back = Button(this).apply { setOnClickListener { seek(-10000) } }
@@ -746,8 +758,7 @@ open class ViewingActivity : Activity() {
         }
         overlay.action(subtitles, R.drawable.player_tracks) {
             if (ended || replacing) return@action
-            if (phone == null) overlay.openPanel(subtitles, ::subtitleSections, "subtitles")
-            else overlay.openMenu(subtitles, rows = ::subtitleMenu)
+            overlay.openPanel(subtitles, ::subtitleSections, "subtitles")
         }
         overlay.action(options, R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
@@ -807,19 +818,16 @@ open class ViewingActivity : Activity() {
     /** Voz (#2949): the file's audio and the other sources', then the language this play asks for. */
     private fun voiceSections() = panelSections().filter { it.key in VOICE_SECTIONS }
 
-    /** Legenda on the TV (#2949): the subtitles, their sync and their delay; Aparência is in Opções. */
-    private fun subtitleSections() = panelSections().filterNot { it.key in VOICE_SECTIONS }
-
-    /** Legenda on the phone: a menu with every subtitle control and what each is now. */
-    private fun subtitleMenu(): List<MenuRow> = buildList {
-        for (section in subtitleSections()) when (section.key) {
-            "subtitles" -> {
-                add(MenuRow(section.title, R.drawable.player_tracks, section.chosen() ?: section.note, list = section))
-                appearanceMenu()?.let { add(it) }
-            }
-            "delay" -> add(MenuRow(section.title, R.drawable.player_speed, section.stepper?.value, list = section))
-            "sync" -> add(MenuRow(section.title, R.drawable.player_replay, section.note?.substringBefore('\n'), list = section))
-        }
+    /**
+     * Legenda (#3549): the time of the subtitle that is on, then the tracks. On the phone, whose Opções has no
+     * Aparência da legenda (#2949), its line is between them.
+     */
+    private fun subtitleSections() = panelSections().filterNot { it.key in VOICE_SECTIONS }.flatMap { section ->
+        val look = if (phone != null && section.key == "subtitles") appearanceMenu() else null
+        listOfNotNull(look?.let {
+            PanelSection("appearance", section.title, listOf(PanelChoice(it.label, false, it.value,
+                page = PanelPage(it.label, "${it.label}, ${it.value}") { appearanceMenu()?.lists.orEmpty() }) {}))
+        }, section)
     }
 
     /** What plays now: the online title's Media3, or the download's. */
@@ -1078,8 +1086,18 @@ open class ViewingActivity : Activity() {
         titleView?.player?.takeIf { download != null }?.seekTo(value.toLong())
     }
 
+    /** The title she took to its end with the TV's arrows (#3554): the next episode is offered there and starts only on OK. */
+    private var broughtToEnd: PlayerView? = null
+
+    /** In the credits, or so close to the end that it comes before she could tell. */
+    private fun nearEnd(value: Int): Boolean {
+        val length = controls.prepared?.duration?.toLong() ?: titleView?.player?.duration ?: return false
+        return value >= length - PlayerControls.STEP_MS || markers()?.inCredits(value.toLong()) == true
+    }
+
     private fun seek(delta: Int) {
         if (replacing) return
+        broughtToEnd = null
         val online = controls.prepared ?: return
         // Past the end there is nothing to skip to, and ending twice would count twice.
         if (controls.player == null && delta > 0) return
@@ -1101,16 +1119,29 @@ open class ViewingActivity : Activity() {
             event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))
             return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            // With the controls away, OK takes the skip on screen, as on a streaming service's TV app.
-            if (skip.shown && !overlay.shown &&
-                event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) {
+            val ok = event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)
+            // The arrows may just have left the intro, or come to it.
+            if (ok && overlay.onBar) {
+                overlay.settle()
+                skip.update(markers(), marked()?.currentPosition?.toLong() ?: 0L)
+            }
+            // With the controls away or the arrows moving, OK takes the skip on screen, as on a streaming service's TV app.
+            if (ok && skip.shown && (!overlay.shown || overlay.onBar)) {
                 skip.button.performClick()
                 return true
             }
-            if (languageOffer.takes && !overlay.shown && !nextEpisode.offered &&
-                event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) {
+            if (ok && languageOffer.takes && !overlay.shown && !nextEpisode.offered) {
                 languageOffer.action.performClick()
                 return true
+            }
+            // On TV, left and right move the title at once, unless a choice is on screen (#3554).
+            if (event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT) &&
+                !overlay.shown && !nextEpisode.offered && !languageOffer.takes && !loading.isShown) {
+                refreshControls()
+                if (overlay.movable) {
+                    overlay.move(event)
+                    return true
+                }
             }
             if (!nextEpisode.offered && event.keyCode in listOf(
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_LEFT,
@@ -2564,13 +2595,17 @@ open class ViewingActivity : Activity() {
 
     /**
      * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in
-     * order (#1943). A source whose hash was not read keeps the delay in play, unsaved.
+     * order (#1943); the steps of a held button that wait behind a save go as the last one (#3549). A source whose hash was not read keeps the delay in play, unsaved.
      */
     private fun keepSubtitleDelay(playback: TitlePlayback, file: SubtitleFile?) {
         val device = token
         if (file != null) playback.subtitleDelayMs = file.delayMs
+        val steps = java.util.concurrent.atomic.AtomicInteger()
         playback.delayChanged = if (file == null || device == null) null else { delay ->
-            delaySaver.execute { runCatching { saveSubtitleDelay(device, file.saving(delay)) } }
+            val step = steps.incrementAndGet()
+            delaySaver.execute {
+                if (step == steps.get()) runCatching { saveSubtitleDelay(device, file.saving(delay)) }
+            }
         }
     }
 
