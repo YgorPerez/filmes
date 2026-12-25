@@ -22,14 +22,14 @@ export type EpisodesPart = {
   readonly draw: (row: SeasonRow) => ReactNode
   readonly over?: ReactNode
   /** The Episódio a list is to bring under the tabs: each `turn` once, as soon
-   * as its row is there. `opening` the page, the first one is in sight. The
-   * TV's remote still `lands` on it. */
+   * as its row is there. `opening` the page, the first one is in sight. */
   readonly going?: {
     readonly row: string
     readonly turn: number
     readonly opening: boolean
-    readonly lands?: boolean
   }
+  /** The Episódio the TV's remote is still to land on. */
+  readonly landing?: string
 }
 
 /** What the page keeps while a list takes one card's views for another: where
@@ -84,7 +84,7 @@ export function SeasonRowView({
   more,
   play,
   seriesImage,
-  preferred = false,
+  landing,
   landed,
   targetRef,
   television,
@@ -96,8 +96,8 @@ export function SeasonRowView({
   controls: ReactNode
   play: (item: Episode) => void
   seriesImage?: string | null
-  /** The remote lands on the target, and then it `landed`. */
-  preferred?: boolean
+  /** The Episódio the remote is to land on, and then it `landed`. */
+  landing?: string
   landed?: () => void
   targetRef?: RefObject<ViewNode | null>
 }) {
@@ -121,7 +121,7 @@ export function SeasonRowView({
           row={row}
           cards={kept.cards}
           targetRef={row.target ? targetRef : undefined}
-          preferred={preferred && row.target}
+          preferred={row.key === landing}
           landed={landed}
           seriesImage={seriesImage}
           history={history(row)}

@@ -284,9 +284,9 @@ function Episodes({
               row: target.episode,
               turn,
               opening: turn === 1 && !!lookupCode,
-              lands: true,
             }
           : undefined,
+      landing: turn > 0 ? target?.episode : undefined,
       draw: (row) => (
         <SeasonRowView
           {...shared}

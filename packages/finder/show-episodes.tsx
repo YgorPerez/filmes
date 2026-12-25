@@ -236,8 +236,9 @@ export function ShowEpisodes({
   const focus = episodesFocus(step, !!primary)
   const going =
     target && turn > 0 && !(opening && target.code !== lookupCode)
-      ? { row: target.episode, turn, opening, lands: focus.episode }
+      ? { row: target.episode, turn, opening }
       : undefined
+  const landing = focus.episode ? target?.episode : undefined
   const said = history.busy ? (
     <Text accessibilityLiveRegion="polite" className={label}>
       Salvando…
@@ -387,6 +388,7 @@ export function ShowEpisodes({
     episodes: {
       rows,
       going,
+      landing,
       draw: (row) => (
         <SeasonRowView
           row={row}
@@ -407,7 +409,7 @@ export function ShowEpisodes({
           }
           play={(item) => play(item, attendees)}
           seriesImage={seriesImage}
-          preferred={focus.episode}
+          landing={landing}
           landed={() => setStep('landed')}
           targetRef={targetRef}
         />

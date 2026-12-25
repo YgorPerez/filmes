@@ -56,8 +56,9 @@ type PageProps = {
   choose: (tab: TitleTab) => void
   /** The rows of Episódios. */
   episodes: EpisodesPart['rows']
-  /** The Episódio the page goes to. */
+  /** The Episódio the page goes to, and the one its remote lands on. */
   going?: EpisodesPart['going']
+  landing?: EpisodesPart['landing']
   /** A row under the tabs. */
   draw: (row: TitleRow) => ReactNode
   /** What opens over the page, whichever rows are drawn. */
@@ -101,6 +102,7 @@ function ListPage({
   choose,
   episodes,
   going,
+  landing,
   draw,
   over,
 }: PageProps & { List: ComponentType<TitleListProps> }) {
@@ -182,14 +184,7 @@ function ListPage({
           }}
           onScroll={frame?.scrolled}
           onView={onView}
-          remote={
-            television
-              ? {
-                  landing: going?.lands ? going.row : undefined,
-                  ahead: height,
-                }
-              : undefined
-          }
+          remote={television ? { landing, ahead: height } : undefined}
         />
         {many && stuck && (
           <View
