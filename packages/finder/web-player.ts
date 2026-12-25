@@ -62,7 +62,13 @@ import {
   type TitleCheck,
 } from './background-check'
 import { useAskFirst, type LanguageChoice } from './ask-first'
-import { extensionVersion, neutralLink, offersExtension } from './extension'
+import {
+  extensionVersion,
+  neutralLink,
+  offersExtension,
+  readsEveryLink,
+  rememberUnreadLinks,
+} from './extension'
 import { linkCapabilities } from './native-containers'
 import { convertedPictures, DOLBY_VISION } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
@@ -4112,8 +4118,8 @@ type Note = (step: Omit<FailureStep, 'ago'>) => void
 type Reached = ReturnType<typeof playTimer>['mark']
 
 /** The Conferência do arquivo of what `props` would play (#3318), asked as the
- * play itself asks: nothing beside the Motor or the Extension, which read any
- * track of a file. */
+ * play itself asks: nothing beside the Motor or an Extension that reads the
+ * Casa's links, which read any track of a file. */
 function checkOf(
   props: FilmPlayerProps,
   requestedAudio?: string,
@@ -4124,12 +4130,13 @@ function checkOf(
   const storage = browserStorage()
   const device = readMaxQuality(storage)
   const maxResolution = Math.min(device, quality || device)
+  const everyLink = readsEveryLink(storage, props.household)
   return {
     title: JSON.stringify(playScope(props)),
-    about: JSON.stringify([audio, requestedAudio, maxResolution]),
+    about: JSON.stringify([audio, requestedAudio, maxResolution, everyLink]),
     async ask(signal) {
       if (
-        extensionVersion() !== undefined ||
+        everyLink ||
         rememberedRemux(storage) ||
         (await knownLocalService(storage))
       )
@@ -4419,13 +4426,21 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       }
     }
   }
-  /** The answer's Real-Debrid link, with its converted version. */
+  /** The answer's debrid link, with its converted version. */
   function linked({
     download,
+    converts,
     ...link
-  }: Source & { remux?: boolean; download?: string }): Source & {
+  }: Source & {
+    remux?: boolean
+    download?: string
+    /** False from a debrid that converts nothing, which no Extension reads. */
+    converts?: false
+  }): Source & {
     remux?: boolean
   } {
+    if (converts === false)
+      rememberUnreadLinks(browserStorage(), props.household)
     return {
       ...link,
       converted: download ? conversion(props, download, link, note) : undefined,
@@ -4752,7 +4767,9 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     /** Nothing beside the page reads a link for it: neither the Motor nor
      * the Extension (#3317). */
     alone: () =>
-      !remux && !torrentOnly.current && extensionVersion() === undefined,
+      !remux &&
+      !torrentOnly.current &&
+      !readsEveryLink(browserStorage(), props.household),
     linked,
     resolve,
     refresh,

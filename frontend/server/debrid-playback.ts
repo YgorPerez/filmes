@@ -807,6 +807,8 @@ function playedFile(
     tracksId,
     linkId: step ? linkId : undefined,
     download,
+    /** A page reads only the links of a debrid that converts. */
+    converts: client.converted ? undefined : (false as const),
     fileId: failedFiles && playbackFile(selected),
     next: selected.next,
     /** Sources before it that did not open (#2092). */

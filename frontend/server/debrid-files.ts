@@ -13,6 +13,7 @@ import {
 } from './check-entries'
 import {
   DebridFailure,
+  entryGone,
   fail,
   notReady,
   patiently,
@@ -23,7 +24,8 @@ import {
 } from './debrid-client'
 import { playbackFile } from './playback-file'
 
-const jobs = new Map<string, { expires: number; id: Promise<string> }>()
+type Job = { expires: number; id: Promise<string> }
+const jobs = new Map<string, Job>()
 const REFUSAL_MS = 6 * 3600000
 /** What a service refused as restricted: a torrent it does not add, by account
  * and hash, or one file, by its index too. Asking again gets the same answer
@@ -134,25 +136,31 @@ export async function addToCheck(
   }
 }
 
-/** The entry of a source added for a play, added once for all that ask. */
+/** The entry of a source added for a play, added once for all that ask. One
+ * that an earlier request added comes with what to do when it is gone. */
 async function job(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
   fetches: boolean,
-) {
+): Promise<{ id: string; forget?: () => void }> {
   const torrent = torrentOf(client, source)
   // What is fetched is the whole torrent, whichever of its files is asked for.
   const ref = fetches ? torrent : fileOf(client, source)
   const now = Date.now()
   for (const [id, j] of jobs) if (j.expires <= now) jobs.delete(id)
   const active = jobs.get(ref)
-  if (active) return active.id
+  if (active)
+    return {
+      id: await active.id,
+      // Another play may have added it again already.
+      forget: () => void (jobs.get(ref) === active && jobs.delete(ref)),
+    }
   if (jobs.size >= 1024) fail('provider_unavailable')
   const id = addOnce(client, source, signal, fetches)
   jobs.set(ref, { id, expires: now + 3600000 })
   try {
-    return await id
+    return { id: await id }
   } catch (error) {
     jobs.delete(ref)
     rememberRefusal(torrent, error)
@@ -225,8 +233,10 @@ async function addedEntry(
   signal: AbortSignal,
 ) {
   const sent = moment()
-  const { id } = await addToCheck(client, source, signal)
+  const { id, existed } = await addToCheck(client, source, signal)
   const entry: Entry = { kind: 'torrents', id }
+  // Its state may look new: one that TorBox still downloads does.
+  if (existed) return { entry, ours: false }
   if (!recordEntry(client.account, entry, sent)) return { entry, ours: false }
   try {
     // Not cancelled, as the add is not: nobody else knows of the entry.
@@ -315,8 +325,18 @@ export async function addAndOpen(
 ) {
   if (client.cachedOnly) return openCached(client, source, signal, attempted)
   const adding = () => job(client, source, signal, fetches)
-  const id = await (patient ? patiently(signal, adding) : adding())
-  return openEntry(client, id, source, signal, attempted, fetches)
+  const added = () => (patient ? patiently(signal, adding) : adding())
+  const opening = ({ id }: { id: string }) =>
+    openEntry(client, id, source, signal, attempted, fetches)
+  const first = await added()
+  try {
+    return await opening(first)
+  } catch (error) {
+    // The Casa took it out of the account since: it is added again, once.
+    if (!first.forget || !entryGone(error)) throw error
+    first.forget()
+    return opening(await added())
+  }
 }
 
 /** The account listing is just a hint. Inspect existing downloads without

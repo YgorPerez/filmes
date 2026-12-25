@@ -214,24 +214,29 @@ test('a file the key does not have ready, and an entry it no longer has, never b
   const { rd, plays } = await casa(useFixture(), {
     files: [['a', { neverReady: true }]],
   })
-  expect(await plays()).toMatchObject({
-    answer: { advance: { reason: 'preparing' } },
-    keys: [OWN],
-  })
-  const [entry] = rd.torrents.keys()
+  const preparing = async () =>
+    expect(await plays()).toMatchObject({
+      answer: { advance: { reason: 'preparing' } },
+      keys: [OWN],
+    })
+  await preparing()
+  // The file is added again.
   rd.torrents.clear()
-  const gone = async () =>
+  await preparing()
+  expect([...rd.torrents.keys()]).toEqual(['T2'])
+  // The new entry is gone at once too, without the service's code or with it.
+  for (const [id, answer] of [
+    ['T3', () => new Response(null, { status: 404 })],
+    ['T4', () => refusal(404, 7)()],
+  ] as const) {
+    rd.torrents.clear()
+    rd.hooks.set(`torrents/info/${id}`, answer)
     expect(await plays()).toMatchObject({
       answer: { status: 502, error: 'provider_unavailable' },
       keys: [OWN],
     })
-  await gone()
-  // Without the service's code too.
-  rd.hooks.set(
-    `torrents/info/${entry}`,
-    () => new Response(null, { status: 404 }),
-  )
-  await gone()
+    expect([...rd.torrents.keys()]).toEqual([id])
+  }
   // The key is as good as before.
   rd.hooks.clear()
   expect((await plays()).keys).toEqual([OWN])

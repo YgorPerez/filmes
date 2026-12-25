@@ -633,6 +633,44 @@ test('the check learns a file from its TorBox link, asks only for cached ones, a
   })
 })
 
+test('with the Extensão, only the files TorBox opens are checked, and lead when they play by themselves', async () => {
+  const both = await casa(useFixture(), BOTH, [
+    ['a', { ...german, held: true }],
+    ['b', { ...english, name: 'Filme 1080p German', cached: true }],
+    ['c', { ...german, cached: true }],
+  ])
+  const extension = {
+    ...website,
+    capabilities: {
+      ...website.capabilities,
+      extension: true,
+      repackage: ['mkv'],
+      convertLinks: true,
+    },
+  }
+  expect(await both.site(extension, 'conferir')).toEqual({
+    status: 200,
+    fileId: idOf('c'),
+  })
+  expect(both.rd.log).not.toContain('unrestrict/link')
+  await cleaned(both, 1)
+  expect(await both.site({ ...stepped, ...extension })).toMatchObject({
+    url: viaTorBox('c'),
+    selfSufficient: true,
+  })
+  // Without the Extensão, the check learns the file of Real-Debrid.
+  const failedFiles = [idOf('c'), idOf('b')]
+  expect(await both.site({ ...website, failedFiles }, 'conferir')).toEqual({
+    status: 200,
+    fileId: idOf('a'),
+  })
+  await cleaned(both, 2)
+  // With it, the page reads that one itself: nothing is said of it.
+  const read = await both.site({ step: true, ...extension, failedFiles })
+  expect(read).toMatchObject({ url: viaRealDebrid('a') })
+  expect(read).not.toHaveProperty('selfSufficient')
+})
+
 test('one check looks at no more than 5 files through all the keys', async () => {
   const both = await casa(useFixture(), BOTH, [
     ...['a', 'b', 'c', 'd'].map((l): [string, File] => [
@@ -796,6 +834,7 @@ test('a list of TorBox that is not all there adds nothing', async () => {
   )
   expect(await checks(one)).toEqual({ status: 200 })
   expect(one.box.log).not.toContain('torrents/createtorrent')
+  expect(logged).toContain('track check: account not listed in full: torbox')
 })
 
 test.each([

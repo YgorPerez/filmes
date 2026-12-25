@@ -219,6 +219,47 @@ test('a torrent the account already has opens from its entry', async () => {
   expect(await device()).toMatchObject({ status: 200, fileId: idOf('a') })
 })
 
+test('a torrent TorBox was already downloading stays when the Chave do Finder finds it not ready', async () => {
+  const { box, device } = await casa(useFixture(), [['a', {}]], true)
+  // Another Casa of the same account asked for it.
+  box.torrents.set(7, 'a')
+  box.hooks.set('torrents/createtorrent', refusedBy(409, 'DUPLICATE_ITEM'))
+  for (let i = 0; i < 2; i++)
+    expect(await device()).toMatchObject({
+      advance: { fileId: idOf('a'), reason: 'no_source' },
+    })
+  expect([...box.torrents]).toEqual([[7, 'a']])
+  expect(box.log).not.toContain('torrents/controltorrent')
+})
+
+test('a torrent taken out of the account is added again, once, and opens on the next play', async () => {
+  const { box, device } = await casa(useFixture(), [['a', { cached: true }]])
+  const played = { status: 200, fileId: idOf('a') }
+  const adds = () =>
+    box.log.filter((path) => path === 'torrents/createtorrent').length
+  expect(await device()).toMatchObject(played)
+  expect(await device()).toMatchObject(played)
+  expect(adds()).toBe(1)
+  box.torrents.clear()
+  expect(await device()).toMatchObject(played)
+  expect(adds()).toBe(2)
+  // The new one is the one remembered.
+  expect(await device()).toMatchObject(played)
+  expect(adds()).toBe(2)
+  // An account that loses each one is not asked for ever.
+  box.hooks.set('torrents/myitem', refusedBy(404, 'ITEM_NOT_FOUND'))
+  expect(await device()).toMatchObject({
+    status: 502,
+    error: 'provider_unavailable',
+  })
+  expect(adds()).toBe(3)
+  expect(logged).toContainEqual(
+    expect.stringContaining(
+      'key left torbox household entry_gone info/rejected 404',
+    ),
+  )
+})
+
 /** What a page on a computer without the Motor nor the Extension says. */
 const page = {
   capabilities: {
@@ -285,6 +326,16 @@ test('a file known to play by itself leads only while TorBox has it cached', asy
   expect(await site(asked)).toMatchObject({
     fileId: idOf('a'),
     selfSufficient: true,
+  })
+  // The Extensão reads no link of TorBox.
+  const extension = {
+    ...asked,
+    capabilities: { ...opensMkv.capabilities, extension: true },
+  }
+  expect(await site(extension)).toMatchObject({
+    fileId: idOf('a'),
+    selfSufficient: true,
+    converts: false,
   })
   fakeTorBox(files(false))
   expect(await site(asked)).toMatchObject({ fileId: idOf('b') })
@@ -379,6 +430,8 @@ test.each([
       expect(logged.filter((line) => line.startsWith('outside: '))).toEqual(
         kind ? [`outside: torbox household key ${kind}: status ${status}`] : [],
       )
+      const left = 'key left torbox household inconclusive account_down '
+      expect(logged.some((line) => line.includes(left))).toBe(!kind)
     }
     // The same of the first call of a play; one that says nothing of the
     // account does not stop it.

@@ -53,9 +53,10 @@ export const needsFixing = (key: Key) => {
   return kind === 'account_refused' || kind === 'account_no_premium'
 }
 
-/** Records a failure of the key's whole account, and lets the key rest; the
- * failure's kind, or none for what says nothing of the account: a file, a play
- * that was cancelled or one that ran out of time elsewhere. */
+/** Records why a key left a play, and lets it rest when its whole account
+ * failed; the failure's kind, or none for what says nothing of the account: an
+ * entry that is gone, a play that was cancelled or one that ran out of time
+ * elsewhere. */
 export function keyFailed(
   client: DebridClient,
   error: unknown,
@@ -63,11 +64,22 @@ export function keyFailed(
 ) {
   if (!(error instanceof DebridFailure) || cancelled?.aborted) return undefined
   const { kind, inconclusive } = error
-  if (inconclusive) return undefined
-  const rest = RESTS[kind]
   const whose = client.cachedOnly ? 'platform key' : 'household key'
-  if (rest !== undefined || kind === 'account_full')
+  const rest = inconclusive ? undefined : RESTS[kind]
+  if (rest !== undefined || (kind === 'account_full' && !inconclusive))
     outsideFailed(client.service, `${whose} ${kind}`, error)
+  // It says nothing against the key, but another may open the file, and then
+  // nothing else tells of this one.
+  else
+    console.warn(
+      'Finder resolver key left',
+      client.service,
+      client.cachedOnly ? 'platform' : 'household',
+      inconclusive ? `inconclusive ${kind}` : kind,
+      error.diagnostic,
+      error.upstreamStatus,
+      error.upstreamCode,
+    )
   if (rest === undefined) return undefined
   const now = Date.now()
   for (const [name, { until }] of failures)

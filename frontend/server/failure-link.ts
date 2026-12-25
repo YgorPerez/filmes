@@ -16,6 +16,7 @@ import { downloadId, reason, type DebridClient } from './debrid-client'
 import { add, openEntry } from './debrid-files'
 import { realDebrid } from './real-debrid-client'
 import { takeEntry, type Entry } from './check-entries'
+import { valueOrCode } from '#/platform/engine-log'
 
 // A temporary Real-Debrid link to the file of a Relatório de falha (#2932), for an admin to repeat the failure on her
 // own PC. It is her own Casa's account, never the one of whoever reported. The key stays here, and the link leaves
@@ -94,9 +95,11 @@ async function keyOf(engine: Engine, as: As, household: string): Promise<Key> {
   if (grant.exitCode !== 0)
     return { error: grant.output.error.reason ?? none.error }
   // Whichever of her keys plays first.
-  const keys = await engine.run(debridCredentialsOf(household))
-  if (keys.exitCode !== 0) return none
-  return keys.output.find(({ service }) => service === 'real-debrid') ?? none
+  const keys = valueOrCode(
+    'failure link keys',
+    await engine.run(debridCredentialsOf(household)),
+  )
+  return keys?.find(({ service }) => service === 'real-debrid') ?? none
 }
 
 /** Her first Casa that has one; else why one with Real-Debrid may not. */

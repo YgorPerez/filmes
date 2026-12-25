@@ -6,6 +6,7 @@ import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
 import { withPublicTrackers } from './live-seeds'
+import { readsLinks } from './self-sufficient'
 import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
 import type {
@@ -520,11 +521,15 @@ const mustWait = (s: Stream, ranking: Ranking, route: PlaybackRoute) =>
   !(ranking.independent?.(s) && delivery(s, ranking, 'torrent'))
 
 /** Only as a debrid's link does the browser open a self-sufficient file by
- * itself. */
+ * itself, and one the Extensão reads has no need to be one. */
 const opensAlone = (stream: Ranked, ranking: Ranking, route: PlaybackRoute) =>
   route === 'debrid' &&
   stream.selfSufficient === true &&
-  mayOpen(stream, ranking)
+  mayOpen(stream, ranking) &&
+  !readByPage(ranking)
+
+const readByPage = ({ debrid, capabilities = {} }: Ranking) =>
+  debrid !== false && readsLinks(capabilities, debrid)
 
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
@@ -796,8 +801,9 @@ export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
     .filter((s) => asked.cap === undefined || (s.resolution ?? 0) <= asked.cap)
     .map((listed) => {
       const heard = known?.get(listed)
-      const stream: Ranked = heard ? asKnown(listed, heard) : listed
-      const ranking = throughKey(stream, asked)
+      const alone: Ranked = heard ? asKnown(listed, heard) : listed
+      const ranking = throughKey(alone, asked)
+      const stream = readByPage(ranking) ? listed : alone
       const route = routeOf(stream, ranking)
       return { stream, route, key: key(stream, route, ranking) }
     })

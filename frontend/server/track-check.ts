@@ -29,9 +29,10 @@ import {
 import { clientsOf, type DebridAccesses } from './debrid-clients'
 import { addToCheck, inspectHeld, removeAdded } from './debrid-files'
 import { playCandidates, type SourceOptions } from './debrid-playback'
-import type { PlayKey } from './held-files'
+import { asRanked, type PlayKey } from './held-files'
 import { KeyFailed, throughPool } from './key-pool'
 import { maySuffice, wantsSelfSufficient } from './self-sufficient'
+import type { Ranking } from './sources'
 
 /** Files whose tracks are looked for, and the time for all of it. */
 const MAX_FILES = 5
@@ -48,6 +49,8 @@ export const checkLimits = (): CheckLimits => ({
 })
 
 export type CheckOptions = SourceOptions & {
+  /** The keys the page needs a check for. */
+  keys?: Ranking['keys']
   limits?: CheckLimits
   /** Told once when a check this request started looks at its first file
    * through `client`. */
@@ -234,6 +237,9 @@ class KeyCheck {
     await this.#turn()
     if (this.#signal.aborted) return true
     this.#before = await client.contents(this.#signal)
+    // A store that failed was logged by `leftEntries`.
+    if (!this.#before)
+      console.warn('track check: account not listed in full:', client.service)
     return this.#before !== undefined
   }
 
@@ -501,29 +507,31 @@ async function checkThrough(
 export async function checkTracks(
   media: Media,
   accesses: DebridAccesses,
-  options: CheckOptions,
+  asked: CheckOptions,
   authorize: Authorize,
   from: readonly Addon[] = listed,
 ): Promise<
   Response | (Found & { error?: string; failure?: DebridFailureKind })
 > {
-  if (!wantsSelfSufficient(options)) return {}
+  // With the Extensão, only the keys whose links it does not read.
+  const clients = clientsOf(accesses).filter((client) =>
+    wantsSelfSufficient({ ...asked, keys: [asRanked(client)] }),
+  )
+  if (!clients.length) return {}
+  const options = { ...asked, keys: clients.map(asRanked) }
   const { limits = checkLimits() } = options
   const signal = options.signal
     ? AbortSignal.any([limits.time, options.signal])
     : limits.time
-  const checked = await throughPool(
-    clientsOf(accesses),
-    options.signal,
-    (usable, leave) =>
-      checkThrough(
-        media,
-        usable,
-        { ...options, limits, signal },
-        authorize,
-        from,
-        leave,
-      ),
+  const checked = await throughPool(clients, options.signal, (usable, leave) =>
+    checkThrough(
+      media,
+      usable,
+      { ...options, limits, signal },
+      authorize,
+      from,
+      leave,
+    ),
   )
   return 'answer' in checked
     ? checked.answer

@@ -266,6 +266,10 @@ export const refusedFile = (error: unknown): error is DebridFailure =>
 export const notReady = (error: unknown) =>
   error instanceof DebridFailure && error.kind === 'file_not_ready'
 
+/** Whether the account no longer has the entry asked about. */
+export const entryGone = (error: unknown) =>
+  error instanceof DebridFailure && error.kind === 'entry_gone'
+
 /** The name of a download in a request: letters and digits. */
 export const downloadId = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Z0-9]{8,32}$/i.test(value)
