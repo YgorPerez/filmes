@@ -24,7 +24,7 @@ const answered = (data: unknown) =>
 
 /** TorBox, which keeps the account's torrents, with the files `listed` by the
  * letter of their hash, as an addon lists them. Any other service is down. */
-export function torBox(listed: [string, TorBoxFile][]) {
+export function fakeTorBox(listed: [string, TorBoxFile][]) {
   const files = Object.fromEntries(listed)
   /** The letter of each torrent of the account. */
   const torrents = new Map<number, string>()
@@ -109,6 +109,33 @@ export function torBox(listed: [string, TorBoxFile][]) {
         throw new Error(`unexpected call: ${path}`)
     }
   }
+  const called = (url: URL, init: RequestInit) => {
+    const path = url.pathname.replace('/v1/api/', '')
+    if (url.searchParams.has('token') && path !== 'torrents/requestdl')
+      throw new Error('the key in an address')
+    if (path !== 'user/me') box.log.push(path)
+    const bearer = new Headers(init.headers).get('authorization')
+    if (bearer) box.keys.add(bearer.replace('Bearer ', ''))
+    return box.hooks.get(path)?.() ?? answer(path, url, init)
+  }
+  /** The streams of each addon, by its host. */
+  const addons: Record<string, () => object[]> = {
+    'torrentio.test': () =>
+      listed.map(([letter, { name }]) => ({
+        name: 'Torrentio',
+        title: name ?? 'Filme 1080p',
+        infoHash: hashOf(letter),
+        fileIdx: 0,
+        behaviorHints: { filename: nameOf(letter) },
+      })),
+    'brazuca.test': () =>
+      box.others.map((infoHash) => ({
+        name: 'Brazuca 480p',
+        title: 'Filme 480p',
+        infoHash,
+        fileIdx: 0,
+      })),
+  }
   forgetAddonAnswers()
   // The pause between two looks at a torrent passes at once, and so do the
   // waits after a request too many.
@@ -120,34 +147,11 @@ export function torBox(listed: [string, TorBoxFile][]) {
   })
   vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
     const url = new URL(input)
-    if (url.host === 'torrentio.test')
-      return Response.json({
-        streams: listed.map(([letter, { name }]) => ({
-          name: 'Torrentio',
-          title: name ?? 'Filme 1080p',
-          infoHash: hashOf(letter),
-          fileIdx: 0,
-          behaviorHints: { filename: nameOf(letter) },
-        })),
-      })
-    if (url.host === 'brazuca.test')
-      return Response.json({
-        streams: box.others.map((infoHash) => ({
-          name: 'Brazuca 480p',
-          title: 'Filme 480p',
-          infoHash,
-          fileIdx: 0,
-        })),
-      })
+    const streams = addons[url.host]?.()
+    if (streams) return Response.json({ streams })
     if (url.host !== 'api.torbox.app')
       return new Response(null, { status: 503 })
-    const path = url.pathname.replace('/v1/api/', '')
-    if (url.searchParams.has('token') && path !== 'torrents/requestdl')
-      throw new Error('the key in an address')
-    if (path !== 'user/me') box.log.push(path)
-    const bearer = new Headers(init.headers).get('authorization')
-    if (bearer) box.keys.add(bearer.replace('Bearer ', ''))
-    return box.hooks.get(path)?.() ?? answer(path, url, init)
+    return called(url, init)
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()

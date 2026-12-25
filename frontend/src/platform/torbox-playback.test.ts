@@ -19,7 +19,7 @@ import {
   tvOwner,
 } from '../../test/finder'
 import { hashOf } from '../../test/real-debrid'
-import { refusedBy, torBox, type TorBoxFile } from '../../test/torbox'
+import { refusedBy, fakeTorBox, type TorBoxFile } from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
 
 // A Casa that plays through TorBox (#3453, ADR 0020): its own key, or a Chave
@@ -86,7 +86,7 @@ async function casa(
     if (saved.exitCode !== 0 || allowed.exitCode !== 0)
       throw new Error('refused')
   } else await saveDebrid(engine, 'torbox', key)
-  const box = torBox(files)
+  const box = fakeTorBox(files)
   /** No answer has a key nor the link request, in its body or its headers. */
   const read = async (answer: Response): Promise<Answer> => {
     const body = await answer.text()
@@ -283,7 +283,7 @@ test('a file known to play by itself leads only while TorBox has it cached', asy
     fileId: idOf('a'),
     selfSufficient: true,
   })
-  torBox(files(false))
+  fakeTorBox(files(false))
   expect(await site(asked)).toMatchObject({ fileId: idOf('b') })
 })
 

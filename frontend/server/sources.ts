@@ -494,6 +494,13 @@ const linkDelivery = (
 const mayOpen = ({ hash }: Stream, { debrid, cached }: Ranking) =>
   debrid !== false && !(debrid.onlyCached && cached?.has(hash) === false)
 
+/** Only as a debrid's link does the browser open a self-sufficient file by
+ * itself. */
+const opensAlone = (stream: Ranked, ranking: Ranking, route: PlaybackRoute) =>
+  route === 'debrid' &&
+  stream.selfSufficient === true &&
+  mayOpen(stream, ranking)
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
 function delivery(
@@ -669,9 +676,7 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
   const standing = standingOf(ranking)
   const known = ranking.debrid ? knownSufficient(streams, ranking) : undefined
   const key = (s: Ranked, route: PlaybackRoute, compared = true) => {
-    // Only as Real-Debrid's link does the browser open it by itself.
-    const alone =
-      route === 'debrid' && s.selfSufficient === true && mayOpen(s, ranking)
+    const alone = opensAlone(s, ranking, route)
     const way = alone ? 'direct' : delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     return [

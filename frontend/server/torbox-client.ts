@@ -43,6 +43,14 @@ const FAILURES = new Map<unknown, DebridFailureKind>([
   // The server with this one file, not TorBox.
   ['DOWNLOAD_SERVER_OFFLINE', 'file_not_found'],
   ['LINK_OFFLINE', 'file_not_found'],
+  ['ITEM_NOT_FOUND', 'entry_gone'],
+  ['NOT_OWNER', 'entry_gone'],
+])
+const STATUS_FAILURES = new Map<number, DebridFailureKind>([
+  [401, 'account_refused'],
+  [403, 'account_refused'],
+  [404, 'entry_gone'],
+  [429, 'account_limited'],
 ])
 
 type Operation = 'cache' | 'add' | 'info' | 'link' | 'remove'
@@ -55,11 +63,7 @@ function failureKind(
   const said = FAILURES.get(code)
   // A cache check asks about no single file.
   if (said && !(said.startsWith('file_') && operation === 'cache')) return said
-  if (status === 429) return 'account_limited'
-  if (status === 401 || status === 403) return 'account_refused'
-  if (status === 404 || code === 'ITEM_NOT_FOUND' || code === 'NOT_OWNER')
-    return 'entry_gone'
-  return 'account_down'
+  return STATUS_FAILURES.get(status) ?? 'account_down'
 }
 
 /** TorBox's own words go no further than here. */
@@ -79,6 +83,36 @@ function rejection(reply: Response, code: unknown, operation: Operation) {
 const malformed = (operation: Operation) =>
   new DebridFailure('account_down', { diagnostic: operation + '/malformed' })
 
+type Asked = {
+  query?: Record<string, string>
+  body?: FormData | string
+  /** The code that is an answer, and not a failure. */
+  unless?: string
+}
+
+const send = (
+  key: string,
+  signal: AbortSignal,
+  path: string,
+  { query, body }: Asked,
+) =>
+  fetch(API + path + (query ? '?' + new URLSearchParams(query) : ''), {
+    signal,
+    redirect: 'error',
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      Authorization: 'Bearer ' + key,
+      ...(typeof body === 'string' && { 'Content-Type': 'application/json' }),
+    },
+    body,
+  })
+
+/** The code of a refusal; without a body to read, its status says the rest. */
+async function refusalCode(reply: Response) {
+  const data: unknown = await reply.json().catch(() => undefined)
+  return record(data) ? data.error : undefined
+}
+
 /** The `data` of the answer; undefined when TorBox refuses with the
  * code `unless`. */
 async function call(
@@ -86,41 +120,22 @@ async function call(
   signal: AbortSignal,
   operation: Operation,
   path: string,
-  {
-    query,
-    body,
-    unless,
-  }: {
-    query?: Record<string, string>
-    body?: FormData | string
-    unless?: string
-  } = {},
+  asked: Asked = {},
 ) {
   let status: number | undefined
   const began = Date.now()
+  const refused = (reply: Response, code: unknown) => {
+    if (code && code === asked.unless) return undefined
+    throw rejection(reply, code, operation)
+  }
   try {
-    const search = query ? '?' + new URLSearchParams(query).toString() : ''
-    const reply = await fetch(API + path + search, {
-      signal,
-      redirect: 'error',
-      method: body === undefined ? 'GET' : 'POST',
-      headers: {
-        Authorization: 'Bearer ' + key,
-        ...(typeof body === 'string' && { 'Content-Type': 'application/json' }),
-      },
-      body,
-    })
+    const reply = await send(key, signal, path, asked)
     status = reply.status
-    const data: unknown = await reply.json().catch((error: unknown) => {
-      // The status says how a refusal without a body to read ended.
-      if (reply.ok) throw error
-    })
-    const { success, error, data: given } = record(data) ? data : {}
-    if (error && error === unless) return undefined
+    if (!reply.ok) return refused(reply, await refusalCode(reply))
+    const answer: unknown = await reply.json()
+    const { success, error, data } = record(answer) ? answer : {}
     // It answers `success: true` for an item it does not have too.
-    if (!reply.ok || success !== true || error)
-      throw rejection(reply, error, operation)
-    return given
+    return success === true && !error ? data : refused(reply, error)
   } catch (error) {
     if (error instanceof DebridFailure) throw error
     throw unanswered(operation, error, { signal, began, status })
