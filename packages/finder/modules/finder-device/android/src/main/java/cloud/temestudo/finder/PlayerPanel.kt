@@ -81,8 +81,6 @@ internal class PanelSection(
     val choices: List<PanelChoice> = emptyList(),
     val stepper: PanelStepper? = null,
     val note: String? = null,
-    val height: Int? = null,
-    val move: ((Int) -> Unit)? = null,
     /** Lines that only tell, such as Detalhes'. */
     val facts: List<PanelFact> = emptyList(),
     /** A button that leaves the panel for somewhere else, over the rest. */
@@ -233,12 +231,12 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         build(null, row)
     }
 
-    /** Rebuilds after the state changed, keeping the focus on the same row. */
+    /** Rebuilds after the state changed, keeping the focus on the same row, or as the panel opens when no row has it. */
     fun refresh() {
         if (!isOpen) return
         val focused = body.findFocus()?.tag as? String
         if (menu != null && submenu == null && pages.isEmpty()) buildMenu(focused?.removePrefix("menu:"))
-        else build(null, focused)
+        else build(home.takeIf { focused == null }, focused)
     }
 
     /** As [renew], for a row whose list may be the one open. */
@@ -377,10 +375,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 }
             }
             group.credit?.let { body.addView(credit(it)) }
-            val ruler = group.ruler ?: group.height?.let { level ->
-                PanelRuler("Altura da legenda", "subtitle-height", 5..80, 1, level, { "$it%" }, { group.move?.invoke(it) })
-            }
-            ruler?.let {
+            group.ruler?.let {
                 val slider = rulerView(it, group.key)
                 it.under().forEachIndexed { index, choice ->
                     val view = row(choice, group.key + ":" + index)
