@@ -1,5 +1,5 @@
 import { plainClick } from './plain-click'
-import { openStorage } from './billboard-marks'
+import { openStorage } from './open-storage'
 import { watchSpeed } from './page-speed'
 import type { useRouter } from '@tanstack/react-router'
 

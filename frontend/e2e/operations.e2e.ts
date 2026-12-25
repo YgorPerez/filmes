@@ -364,6 +364,16 @@ test('a page says how fast it was in four facts, with no cookie and no address, 
   await page.waitForFunction(() =>
     localStorage.getItem('finder.pages.v1')?.includes('/filme/tt9000301'),
   )
+  // The browser says how long the touch waited only once it has drawn again.
+  await page.evaluate(
+    () =>
+      new Promise<void>((said) =>
+        new PerformanceObserver(() => said()).observe({
+          type: 'first-input',
+          buffered: true,
+        }),
+      ),
+  )
   const before = all.length
   const asked = page.waitForRequest('**/api/velocidade')
   await page.evaluate(() => {

@@ -98,6 +98,9 @@ export const VARIABLES = {
   FILMES_COMET_URL: addon,
   FILMES_MEDIAFUSION_URL: addon,
   FILMES_MEDIAFUSION_PUBLIC_URL: addon,
+  /** The admin's own, a list in JSON (#3601): a wrong entry, or a wrong list,
+   * is left out with a warning, and the other addons still play. */
+  FILMES_ADDONS: text,
   FILMES_OPENSUBTITLES_CHAVE: text,
   FILMES_SUBDL_CHAVE: text,
   FILMES_SUBSOURCE_CHAVE: text,

@@ -7,7 +7,7 @@ import {
 import { readSearchCovers } from '#/content/film-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { loginBack, tabPath } from '#/content/paths'
-import { SearchCoversProvider } from '#/ui/film-search'
+import { SearchCoversProvider } from '#/ui/search-covers'
 import { NotFound } from '#/ui/not-found'
 import { AppShell } from '#/ui/shell'
 

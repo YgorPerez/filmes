@@ -48,7 +48,10 @@ function motion(still: boolean) {
     keyboard: { disabled: false, panStep: 80, zoomStep: 0.5, ...time },
     zoomAnimation: { disabled: still },
     velocityAnimation: { disabled: still },
-    autoAlignment: time,
+    // The poster never goes past its edges, so nothing is to align. Without
+    // this, a tenth of a second after the wheel the library aligns to the
+    // limits of that size, and stops short the way back that 0 has begun.
+    autoAlignment: { sizeX: 0, sizeY: 0, ...time },
   } satisfies Partial<ReactZoomPanPinchProps>
 }
 

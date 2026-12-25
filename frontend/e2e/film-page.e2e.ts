@@ -829,7 +829,13 @@ test(
       await expect(poster).toBeFocused()
     }
 
-    // Closed, it leaves nothing behind: Back leaves the page.
+    // Closed, it leaves nothing behind: Back leaves the page. Its own entry goes
+    // a moment after it, and a Back asked for in between would only take that.
+    await expect
+      .poll(() =>
+        page.evaluate(() => 'filmesPopover' in (history.state as object)),
+      )
+      .toBe(false)
     await page.goBack()
     await expect(page).toHaveURL(/\/diario$/)
   },
