@@ -1653,7 +1653,10 @@ open class ViewingActivity : Activity() {
         tellFailure("media_stalled")
         if (replay != null) return leaveReplay(titleId, dead = true)
         if (goOnWithOthers(source)) return
-        if (source.manual || (remaining <= 0 && deviceTried > 0 && language.requested == null)) {
+        // One she chose gives way as well, to any other file of the list (#3607).
+        val last = if (source.manual) othersThan(source, null).isEmpty()
+            else remaining <= 0 && deviceTried > 0 && language.requested == null
+        if (last) {
             savePosition()
             rememberFailure(source.data)
             stopSource()
@@ -1677,7 +1680,9 @@ open class ViewingActivity : Activity() {
             deviceTried++
             rememberFailure(source.data)
             operation = "replacement"
-            raceFiles(titleId, source.data, source.next, { resolve(titleId, source.next) })
+            // Those above the one she chose in the list count too: the search starts from the top.
+            val from = if (source.manual) 0 else source.next
+            raceFiles(titleId, source.data, source.next, { resolve(titleId, from) })
             recoveryActions()
         } else {
             stages.failed()
@@ -1720,26 +1725,35 @@ open class ViewingActivity : Activity() {
         return going.lost(TorrentUnavailable("stopped"), played)
     }
 
-    /** The files left before their picture for not having the language they were said to have. */
+    /** The files left before their picture, for another language than they were said to have or for not being the film. */
     private var passedOver = 0
 
+    /** The files of [source]'s list, [wanted] in a language or in any, that may still take its place. */
+    private fun othersThan(source: Source, wanted: String?) = raceCandidates(source.data, null,
+        failedFiles + blockedFiles + preparingFiles + source.data.optString("fileId"), store.quality().limit(qualityLimit), wanted)
+
+    /** The film's duration, from the answer that gave [source] or from what the play already knew. */
+    private fun filmDuration(source: Source) = if (episode != null) null
+        else FilmFacts.of("", source.data.optJSONObject("details"), null).duration ?: currentFilm().first.duration
+
     /**
-     * [source] was to have the language this play looks for, and its [tracks] do not: another file said to have
-     * it takes over before the picture (#3245). One she chose stays, and so does the last one left.
+     * [source] gives way before the picture: its video is not as long as the film (#3607), or it was to have the
+     * language this play looks for and its [tracks] do not, and another file is said to have it (#3245). One she
+     * chose stays, and so does the last one left.
      */
-    private fun passOver(source: Source, tracks: Tracks): Boolean {
-        val wanted = language.requested ?: return false
+    private fun passOver(source: Source, tracks: Tracks, length: Long): Boolean {
+        val another = notAsLongAs(filmDuration(source), length)
+        val wanted = language.requested
         val hers = source.manual || source.local || chosenSource || replay != null ||
             store.lastFile(chooser, playedTitle(titleId))?.let { it.picked && it.file == source.data.optString("fileId") } == true
         if (hers || controls.prepared != null || passedOver >= MOST_PASSED_OVER) return false
-        if (!source.speaks(wanted) || !tracks.lackAudio(wanted)) return false
+        if (!another && (wanted == null || !source.speaks(wanted) || !tracks.lackAudio(wanted))) return false
         val file = source.data.optString("fileId")
-        val others = raceCandidates(source.data, null, failedFiles + blockedFiles + preparingFiles + file,
-            store.quality().limit(qualityLimit), wanted)
-        if (file.isBlank() || others.isEmpty()) return false
+        if (file.isBlank() || othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
         passedOver++
-        lastMedia = "media_wrong_language" to null
-        trace.note("recovery", "wrong_language")
+        val reason = if (another) "wrong_length" else "wrong_language"
+        lastMedia = "media_$reason" to null
+        trace.note("recovery", reason)
         titleView?.player?.playWhenReady = false
         val version = generation
         main.post {
@@ -3600,7 +3614,7 @@ open class ViewingActivity : Activity() {
                 }
                 if (tracks.groups.isNotEmpty()) {
                     stages.mark("firstBytes")
-                    if (first && passOver(source, tracks)) return
+                    if (first && passOver(source, tracks, media.duration)) return
                     playback.selectTracks(media, tracks, source.audioHint)
                 }
                 // A pick in the panel applies only once Media3 reselects: its check follows here.

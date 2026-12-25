@@ -1808,6 +1808,37 @@ class SourceTest {
         assertEquals(2, phone.resolutions)
     }
 
+    /** Fonte 2, chosen by hand after the first one failed, comes with [files] in its list and stops for good. */
+    private fun chosenSourceStalls(files: Int) {
+        fun answer(n: Int, files: Int) = source(n).put("fileId", "file-$n").put("sources", org.json.JSONArray((1..files).toList()))
+            .put("sourceDetails", org.json.JSONArray((1..files).map { JSONObject().put("next", it).put("fileId", "file-$it") }))
+        phone.answer(answer(1, 2))
+        ready()
+        error()
+        phone.answer(JSONObject("""{"error":"no_source"}"""))
+        shownButton("Trocar fonte").performClick()
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.lines().first() == "Fonte 2" }.performClick()
+        assertTrue(phone.request.getBoolean("manual"))
+        phone.answer(answer(2, files))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class, Stalled::class])
+    @Test fun aChosenSourceThatStopsGivesWayToTheOthers() {
+        chosenSourceStalls(files = 3)
+        assertFalse(phone.request.has("manual"))
+        assertEquals(0, phone.request.getInt("from"))
+        assertTrue(phone.request.getJSONArray("failedFiles").toString().contains("file-2"))
+        assertFalse(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("tentativas automáticas") })
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class, Stalled::class])
+    @Test fun aChosenSourceThatStopsWithNoneLeftSaysSo() {
+        chosenSourceStalls(files = 2)
+        assertTrue(phone.request.getBoolean("manual"))
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("parou de avançar") })
+    }
+
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun replacementGatewayAfterMediaFailureIsDistinctFromStart() {
         intent.putExtra("post", true).putExtra("source", source(1).toString())
