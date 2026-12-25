@@ -1418,7 +1418,7 @@ function useCheckpoint(props: FilmPlayerProps) {
       if (write.current) return
       await restore(left)
       const video = live()
-      const now = video?.currentTime ?? at
+      const now = video && isOpen(video) ? video.currentTime : at
       const moved =
         Math.abs(position.current - at) >= 1 && Math.abs(now - at) < NEAR
       if (!moved) position.current = now
@@ -4991,7 +4991,7 @@ export function usePlayer(
     key,
     () => {
       const video = current.current
-      return video && isOpen(video) ? video : undefined
+      return video && !video.error && video.readyState ? video : undefined
     },
     () => current.current?.error?.code,
     () => {
