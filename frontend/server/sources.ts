@@ -518,16 +518,20 @@ const wanted = (
   { avoidAudio }: Ranking,
 ) => (avoidAudio ? !speaks(s, avoidAudio) : speaks(s, language))
 
-/** Whether it is in the language to play in only because the listing states
- * none, which passes for English. */
-const onlyAssumed = (
+/** More seeds first, after a listing that states the language to play in, with
+ * someone sharing it: one that states none only passes for English (#3245). */
+function sharedOrder(
   s: Stream,
   language: string | readonly string[],
   ranking: Ranking,
-) =>
-  !ranking.avoidAudio &&
-  s.assumedEnglish === true &&
-  wanted(s, language, ranking)
+) {
+  const { seeds = 0, assumedEnglish } = s
+  const assumed =
+    !ranking.avoidAudio &&
+    assumedEnglish === true &&
+    wanted(s, language, ranking)
+  return [last(assumed || seeds === 0), -seeds]
+}
 
 /** Outside a browser, a file Real-Debrid already holds leads a torrent of
  * higher quality from 1080p up (#3240). */
@@ -674,8 +678,7 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
       // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
       last(route !== 'debrid' || !held(s, ranking)),
-      last(onlyAssumed(s, language, ranking) || !s.seeds),
-      -(s.seeds ?? 0),
+      ...sharedOrder(s, language, ranking),
     ]
   }
   /** The better route of a stream both reach. History decides between them
