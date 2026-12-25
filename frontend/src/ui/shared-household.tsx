@@ -9,6 +9,7 @@ import {
   useRememberViewers,
 } from '@filmes/finder/web-discovery'
 import { viewerTheme } from '@filmes/finder/viewer-theme'
+import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import type {
   SharedHouseholdAsk,
@@ -253,6 +254,7 @@ function Settings({
   className: string
 }) {
   const { selected } = data
+  const client = useQueryClient()
   const chooser = activeViewer(selected)
   if (!ajustes) return null
   return (
@@ -270,6 +272,7 @@ function Settings({
           signOut={() => {
             forgetLastViewers()
             forgetLinks(browserStorage())
+            client.clear()
           }}
         />
       )}

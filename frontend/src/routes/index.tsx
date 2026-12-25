@@ -4,8 +4,7 @@ import { readHomeLanding } from '#/content/sessions'
 import { readShowDone } from '#/content/person-action'
 import { showSearch, type ShowSearch } from '#/content/show-search'
 import { nameSearch, readProblemParam } from '#/content/person-search'
-import { ROW_PAGE } from '#/content/paths'
-import { readHomeShelves, readShelfPage } from '#/content/gallery'
+import { readHomeShelves } from '#/content/gallery'
 import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { SITE } from '#/ui/link-preview'
@@ -18,6 +17,7 @@ import {
 } from '#/ui/last-shelves'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
+import { shelfRowQuery } from '#/ui/shelf-row-query'
 
 const GuideName = import.meta.env.SSR
   ? (await import('#/ui/people')).GuideName
@@ -125,7 +125,7 @@ function HomePage() {
       shelves={shelves}
       lastShelves={lastShelves}
       sends={homeSends(queryClient, owner.person)}
-      loadShelf={loadShelf}
+      rowOf={(shelf) => shelfRowQuery(owner.person, shelf)}
       shows={shows}
       unfinished={unfinished}
       fractions={fractions}
@@ -133,7 +133,3 @@ function HomePage() {
     />
   )
 }
-
-/** A page of a shelf's row as it nears its end (#1479). */
-const loadShelf = (slug: string, cursor: number) =>
-  readShelfPage({ data: { slug, cursor, size: ROW_PAGE } })
