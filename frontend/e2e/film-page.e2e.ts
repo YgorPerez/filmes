@@ -43,6 +43,7 @@ const WRITEUP = 'Vi duas vezes e ainda penso no final.'
 
 test('opened from a Cartaz, the way back is the Sessão, and his Nota shows once', async ({
   page,
+  context,
 }, info) => {
   // Only read: a Sessão of Bruno alone, another test's too (#547), serves.
   const { session } = await engineRun((engine) =>
@@ -57,13 +58,27 @@ test('opened from a Cartaz, the way back is the Sessão, and his Nota shows once
   // (#1533), and its "Abrir página" the film's page.
   const film = await openFilmRow(page.getByRole('article').first())
   await film.getByRole('button', { name: 'Ver detalhes' }).click()
-  await page
+  const open = page
     .getByRole('dialog', { name: 'Filme' })
     .getByRole('link', { name: 'Abrir página' })
-    .click()
+  await expect(open).toBeVisible()
+  // The page's reads wait, so its skeleton shows: the way back is the same
+  // there (#3531).
+  const held = Promise.withResolvers<void>()
+  await context.route('**/_serverFn/**', async (route) => {
+    await held.promise
+    await route.continue()
+  })
+  await open.click()
   await expect(page).toHaveURL(/\/filme\/tt/)
 
-  const back = page.locator('a[data-back]')
+  // React keeps the Sessão in the document, hidden, under the skeleton.
+  const back = page.locator('a[data-back]').filter({ visible: true })
+  const skeleton = page.getByRole('status').getByText('Carregando a página…')
+  await expect(skeleton).toBeVisible()
+  await expect(back).toHaveText(/^Sessão de /)
+  held.resolve()
+  await expect(skeleton).toHaveCount(0)
   await expect(back).toHaveText(/^Sessão de /)
   await expect(back).toHaveAttribute('href', `/sessoes/${session.id}`)
   await snap(page, info, 'filme-do-cartaz')
