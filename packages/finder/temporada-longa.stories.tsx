@@ -4,23 +4,30 @@ import { LONG, LOOKED_FOR, Serie } from './serie.stories'
 import { find, press as pressing, settles, type Play } from './story-press'
 import { StoryFrame } from './story-frame'
 import { FontScale } from './story-react-native'
-import { phone } from './story-rooms'
+import { phone, tv } from './story-rooms'
 import { ANA, longSynopsis } from './story-titles'
 import { FlashTitleList } from './title-list-flash'
 import { LegendTitleList } from './title-list-legend'
-import { TitleListContext } from './use-title-list'
+import { OwnTitleList } from './title-list-own'
+import { TITLE_LISTS, TitleListContext } from './use-title-list'
 
-// The phone's page of a Série de TV with one Temporada of 291 Episódios, on a
-// list (#3472): each story once for each library behind it. What they ask
-// never names one. A list draws few cards, takes the views of one for another
-// and gives them in any order, so a play looks at where a card stands.
+// The page of a Série de TV with one Temporada of 291 Episódios, on a list: the
+// phone's (#3472), each story once for each library behind it, and the TV's
+// (#3473), once on our own list and once on the one the phone has. What they
+// ask never names one. A list draws few cards, takes the views of one for
+// another and gives them in any order, so a play looks at where a card stands.
 
 export default {
   title: 'Screens/Temporada longa',
   parameters: { layout: 'fullscreen' },
 }
 
-const LISTS = { flash: FlashTitleList, legend: LegendTitleList }
+const LISTS = {
+  flash: FlashTitleList,
+  legend: LegendTitleList,
+  own: OwnTitleList,
+  phones: TITLE_LISTS.phone,
+}
 
 /** The phone, and a button that turns it on its side. */
 function Turns({ children }: { children: ReactNode }) {
@@ -47,20 +54,27 @@ const on = (
     series = LONG,
     plays = true,
     fontScale = 1,
-  }: { series?: typeof LONG; plays?: boolean; fontScale?: number } = {},
-) => ({
-  ...phone,
-  render: () => (
-    <TitleListContext value={LISTS[list]}>
-      <FontScale value={fontScale}>
-        <Turns>
-          <Serie television={false} series={series} plays={plays} />
-        </Turns>
-      </FontScale>
-    </TitleListContext>
-  ),
-  play,
-})
+    television = false,
+  }: {
+    series?: typeof LONG
+    plays?: boolean
+    fontScale?: number
+    television?: boolean
+  } = {},
+) => {
+  const page = <Serie television={television} series={series} plays={plays} />
+  return {
+    ...(television ? tv : phone),
+    render: () => (
+      <TitleListContext value={{ phone: LISTS[list], tv: LISTS[list] }}>
+        <FontScale value={fontScale}>
+          {television ? <StoryFrame>{page}</StoryFrame> : <Turns>{page}</Turns>}
+        </FontScale>
+      </TitleListContext>
+    ),
+    play,
+  }
+}
 
 type Page = Play & {
   canvas: { findByText: (text: string) => Promise<HTMLElement> }
@@ -109,11 +123,12 @@ const cards = () =>
     }))
     .sort((a, b) => a.box.top - b.box.top)
 
-/** The ones whose picture is in sight, under the tabs. The 12 is the ring's
- * room, which the picture gives back. */
+/** The ones whose picture is in sight, under the tabs, which on the TV scroll
+ * with the page. The 12 is the ring's room, which the picture gives back. */
 function inSight() {
-  const top = tabsRow().getBoundingClientRect().bottom
-  const { bottom } = scroller().getBoundingClientRect()
+  const page = scroller().getBoundingClientRect()
+  const top = Math.max(page.top, tabsRow().getBoundingClientRect().bottom)
+  const { bottom } = page
   return cards().filter(
     ({ box }) => box.bottom > top + 12 && box.top < bottom - 12,
   )
@@ -148,15 +163,24 @@ const under = async (number: number) => {
 /** Scrolls as a finger does, some screens at a time, until `number` stands
  * under the tabs. */
 async function scrollTo(number: number) {
+  let on = 0
   for (let i = 0; i < 200; i++) {
+    if (!inSight().length) await new Promise(requestAnimationFrame)
     const sight = inSight()
     const card = sight.find((item) => item.number === number)
     if (card) {
       scroller().scrollTop +=
-        card.box.top - tabsRow().getBoundingClientRect().bottom - 24
+        card.box.top -
+        Math.max(
+          scroller().getBoundingClientRect().top,
+          tabsRow().getBoundingClientRect().bottom,
+        ) -
+        16
       return first(number)
     }
-    const away = number - (sight[0]?.number ?? 0)
+    // None: what is over the cards is all she sees.
+    on = sight[0]?.number ?? on
+    const away = number - on
     scroller().scrollTop +=
       Math.sign(away) * Math.min(2400, Math.max(200, Math.abs(away) * 200))
     await new Promise(requestAnimationFrame)
@@ -233,6 +257,17 @@ async function looksFor(page: Page) {
   await under(250)
 }
 
+/** Back, which closes the sheet on the TV and the phone: a browser's Modal
+ * hears Escape, once it is the one in front. */
+async function closes() {
+  for (let i = 0; i < 120; i++) {
+    if (!document.querySelector('[role=dialog]')) return
+    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }))
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('The sheet did not close')
+}
+
 /** Vi até aqui far down leaves her there, and so does its Desfazer. */
 async function marks(page: Page) {
   await ready(page)
@@ -246,12 +281,12 @@ async function marks(page: Page) {
   }
   await click('Mais sobre T1:E270')
   await click(`Vi até aqui, T1:E270, ${ANA.name}`)
-  await click('Fechar')
+  await closes()
   await page.canvas.findByText('Assistir T1:E271')
   await stays()
   await click('Mais sobre T1:E270')
   await click(`Desfazer Vi até aqui, T1:E270, ${ANA.name}`)
-  await click('Fechar')
+  await closes()
   await ready(page)
   await stays()
 }
@@ -417,3 +452,101 @@ export const FlashTurns = on('flash', turns)
 export const FlashLargeText = on('flash', largeText, large)
 export const FlashKeepsItsOwn = on('flash', keepsItsOwn, noPlay)
 export const FlashSynopsis = on('flash', synopsis, noPlay)
+
+/** Escolher episódio, with its row far from what is drawn: it comes, whole. */
+async function tvChooses(page: Page) {
+  await ready(page)
+  const click = pressing(page.userEvent)
+  await click(EARLIER)
+  const comes = () =>
+    settles(() => {
+      few()
+      const card = cards().find(({ number }) => number === 250)
+      const { top, bottom } = scroller().getBoundingClientRect()
+      if (!card || card.box.top < top || card.box.bottom > bottom)
+        throw new Error('T1:E250 is not in sight')
+    })
+  await click('Escolher episódio')
+  await comes()
+  scroller().scrollTop = 0
+  await tab(page, 'Sobre')
+  await click('Escolher episódio')
+  await comes()
+}
+
+/** The remote held Down and then Up, from card to card. A browser does not
+ * choose the next one as Android does: the play takes the nearest one drawn,
+ * so what it proves is that there is one, a frame after each step, and that
+ * the card with the focus is never taken from under it. */
+async function walks(page: Page) {
+  await ready(page)
+  await pressing(page.userEvent)(EARLIER)
+  await find('[role=button]', LATER)
+  await settles(few)
+  let on = 1
+  const reach = async (number: number) => {
+    const card = cards().find((item) => item.number === number)
+    if (!card) throw new Error(`${number} is not there from ${on}`)
+    card.play.focus()
+    on = number
+    await new Promise(requestAnimationFrame)
+    const has = cards().find(({ play }) => play === document.activeElement)
+    if (has?.number !== number)
+      throw new Error(`The focus is on ${has?.number}, not on ${number}`)
+    few()
+  }
+  for (let number = 1; number <= 60; number++) await reach(number)
+  for (let number = 59; number > 0; number--) await reach(number)
+  // The page may go without the remote: it stays on its card, out of sight.
+  scroller().scrollTop = scroller().scrollHeight
+  await settles(() => {
+    if (cards().at(-1)?.number !== 291) throw new Error('Not at the end')
+    const has = cards().find(({ play }) => play === document.activeElement)
+    if (has?.number !== 1) throw new Error('The focus left with its card')
+    few()
+  })
+}
+
+/** The ⋯ of a card far down takes the remote back after Vi até aqui and after
+ * its Desfazer, with the page where it was. */
+async function tvMarks(page: Page) {
+  await marks(page)
+  await settles(() => {
+    const has = document.activeElement?.getAttribute('aria-label')
+    if (has !== 'Mais sobre T1:E270') throw new Error('The focus is on ' + has)
+  })
+}
+
+/** What she opened in a tab is as she left it. */
+async function tvTabs(page: Page) {
+  await ready(page)
+  const click = pressing(page.userEvent)
+  await click(EARLIER)
+  await tab(page, 'Sobre')
+  await click('Roteiro: mais 2')
+  await tab(page, 'Episódios')
+  await settles(() => {
+    if (cards()[0]?.number !== 1) throw new Error('Not from the first')
+    few()
+  })
+  await tab(page, 'Sobre')
+  await page.canvas.findByText(
+    'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
+  )
+}
+
+const onTv = { television: true }
+const tvNoPlay = { television: true, plays: false }
+
+export const TvOwnOpens = on('own', opens, onTv)
+export const TvOwnChooses = on('own', tvChooses, onTv)
+export const TvOwnWalks = on('own', walks, onTv)
+export const TvOwnMarks = on('own', tvMarks, onTv)
+export const TvOwnChangesTabs = on('own', tvTabs, onTv)
+export const TvOwnKeepsItsOwn = on('own', keepsItsOwn, tvNoPlay)
+export const TvOwnSynopsis = on('own', synopsis, tvNoPlay)
+
+export const TvPhonesOpens = on('phones', opens, onTv)
+export const TvPhonesChooses = on('phones', tvChooses, onTv)
+export const TvPhonesWalks = on('phones', walks, onTv)
+export const TvPhonesMarks = on('phones', tvMarks, onTv)

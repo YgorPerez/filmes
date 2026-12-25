@@ -6,6 +6,7 @@ import { flashScroller } from './flash-scroller'
 import type { ScrollNode } from './native-refs'
 import { rowKey, rowType, type TitleListProps } from './title-list'
 import type { TitleRow } from './title-rows'
+import { focusRoom } from './use-landing'
 
 export function FlashTitleList({
   ref,
@@ -15,6 +16,7 @@ export function FlashTitleList({
   content,
   onScroll,
   onView,
+  remote,
 }: TitleListProps) {
   const list = useRef<FlashListRef<TitleRow>>(null)
   useImperativeHandle(
@@ -41,6 +43,9 @@ export function FlashTitleList({
       keyboardShouldPersistTaps="handled"
       onScroll={onScroll}
       scrollEventThrottle={16}
+      fadingEdgeLength={focusRoom}
+      // 250 on the phone, its own.
+      drawDistance={remote?.ahead}
       onLayout={(event) => onView(event.nativeEvent.layout.height)}
     />
   )

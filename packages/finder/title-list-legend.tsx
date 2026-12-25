@@ -10,6 +10,7 @@ import { legendScroller } from './legend-scroller'
 import type { ScrollNode } from './native-refs'
 import { rowKey, rowType, type TitleListProps } from './title-list'
 import type { TitleRow } from './title-rows'
+import { focusRoom } from './use-landing'
 
 /** A new one is not seen by the rows already drawn, so it comes by `extraData`. */
 const drawn = ({ item, extraData }: LegendListRenderItemProps<TitleRow>) =>
@@ -17,10 +18,13 @@ const drawn = ({ item, extraData }: LegendListRenderItemProps<TitleRow>) =>
 
 // Its web build, which only the stories run, puts what it does not know on a
 // plain element, and React complains of it.
-const KEYBOARD =
+const NATIVE =
   Platform.OS === 'web'
     ? undefined
-    : ({ keyboardShouldPersistTaps: 'handled' } as const)
+    : ({
+        keyboardShouldPersistTaps: 'handled',
+        fadingEdgeLength: focusRoom,
+      } as const)
 
 export function LegendTitleList({
   ref,
@@ -30,6 +34,7 @@ export function LegendTitleList({
   content,
   onScroll,
   onView,
+  remote,
 }: TitleListProps) {
   const list = useRef<LegendListRef>(null)
   useImperativeHandle(
@@ -60,7 +65,10 @@ export function LegendTitleList({
       contentContainerStyle={content}
       onScroll={onScroll}
       onLayout={(event) => onView(event.nativeEvent.layout.height)}
-      {...KEYBOARD}
+      // 250 on the phone, its own. A row the remote is to land on stays drawn.
+      drawDistance={remote?.ahead}
+      alwaysRender={remote?.landing ? { keys: [remote.landing] } : undefined}
+      {...NATIVE}
     />
   )
 }

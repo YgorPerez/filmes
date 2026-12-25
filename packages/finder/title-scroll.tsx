@@ -1,10 +1,10 @@
 // How a title's page scrolls (#2975, map #2937 D25): what is over the tabs, the
 // tabs, and the part one of them opens, all of them rows of data
-// (`title-rows.ts`, #3471). On the phone a list draws the rows near what she
-// sees (#3472), and the tabs stay at the top. On the TV every row is drawn and
-// the tabs scroll with the page: the remote gets back to them row by row, and
-// Android brings the row it reaches to the page's own top, which a bar would
-// cover.
+// (`title-rows.ts`, #3471). A list draws the rows near what she sees, on the
+// phone (#3472) and the TV (#3473). On the phone the tabs stay at the top. On
+// the TV they scroll with the page: the remote gets back to them row by row,
+// and Android brings the row it reaches to the page's own top, which a bar
+// would cover.
 import {
   use,
   useRef,
@@ -22,6 +22,7 @@ import { Text } from './ui/text'
 import { focusRoom, PageFrameContext } from './use-landing'
 import { leastHeight, useListPlace } from './use-list-place'
 import { useTitleList } from './use-title-list'
+import { useViewport } from './viewport-root'
 
 /** The room under the stuck tabs, for what the page scrolls to. */
 export const TABS_ROOM = 56
@@ -88,11 +89,12 @@ function TabsRow({
 
 /** The page on a list, which owns the scroll and draws only the rows near what
  * she sees. The library's own stuck header has open bugs on Android in both, so
- * a second bar of tabs stands over the page once the first is past its top
- * (D3). */
+ * on the phone a second bar of tabs stands over the page once the first is past
+ * its top (D3). */
 function ListPage({
   List,
   room: { paddingHorizontal, paddingTop, paddingBottom },
+  television,
   head,
   tabs,
   tab,
@@ -103,10 +105,12 @@ function ListPage({
   over,
 }: PageProps & { List: ComponentType<TitleListProps> }) {
   const frame = use(PageFrameContext)
+  const { height } = useViewport()
   const many = tabs.length > 1
   const { held, listed } = listParts(titleRows(tabs, episodes), tab)
   const { list, stuck, least, onTabs, onView, change } = useListPlace({
     frame,
+    television,
     many,
     tab,
     choose,
@@ -178,6 +182,14 @@ function ListPage({
           }}
           onScroll={frame?.scrolled}
           onView={onView}
+          remote={
+            television
+              ? {
+                  landing: going?.lands ? going.row : undefined,
+                  ahead: height,
+                }
+              : undefined
+          }
         />
         {many && stuck && (
           <View

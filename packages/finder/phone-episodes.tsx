@@ -146,6 +146,7 @@ export function PhoneEpisode({
   cards,
   targetRef,
   preferred,
+  landed,
   seriesImage,
   play,
   history,
@@ -157,7 +158,9 @@ export function PhoneEpisode({
   /** What the page keeps of each card. */
   cards: KeptCards
   targetRef?: React.RefObject<ViewNode | null>
+  /** The remote is to land on it, and then it `landed`. */
   preferred: boolean
+  landed?: () => void
   seriesImage?: string | null
   play: () => void
   /** Vi até aqui, or its undo. */
@@ -231,6 +234,7 @@ export function PhoneEpisode({
               next,
             })}
             onPress={play}
+            onFocus={preferred ? landed : undefined}
           >
             {beside ? (
               <View className="flex-row items-start gap-gutter self-stretch">

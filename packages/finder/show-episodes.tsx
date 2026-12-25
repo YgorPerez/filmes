@@ -233,11 +233,11 @@ export function ShowEpisodes({
     })
   const chosen = selectedSeason
   const opening = turn === 1 && !!lookupCode
+  const focus = episodesFocus(step, !!primary)
   const going =
     target && turn > 0 && !(opening && target.code !== lookupCode)
-      ? { row: target.episode, turn, opening }
+      ? { row: target.episode, turn, opening, lands: focus.episode }
       : undefined
-  const focus = episodesFocus(step, !!primary)
   const said = history.busy ? (
     <Text accessibilityLiveRegion="polite" className={label}>
       Salvando…
@@ -408,6 +408,7 @@ export function ShowEpisodes({
           play={(item) => play(item, attendees)}
           seriesImage={seriesImage}
           preferred={focus.episode}
+          landed={() => setStep('landed')}
           targetRef={targetRef}
         />
       ),

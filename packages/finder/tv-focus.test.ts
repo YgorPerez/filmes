@@ -19,7 +19,7 @@ void test('closing a menu puts the remote back on what opened it, and moves noth
   landFocus(true, null)
 })
 
-void test('choosing a season does not call the focus back to the top of the page', () => {
+void test('choosing a season does not call the focus back to the top of the page, nor does a card that had it (#3473)', () => {
   assert.deepEqual(episodesFocus('opened', true), {
     play: true,
     choose: false,
@@ -27,10 +27,11 @@ void test('choosing a season does not call the focus back to the top of the page
   })
   assert.equal(episodesFocus('opened', false).choose, true)
   assert.equal(episodesFocus('episode', true).episode, true)
-  for (const play of [true, false])
-    assert.deepEqual(episodesFocus('season', play), {
-      play: false,
-      choose: false,
-      episode: false,
-    })
+  for (const step of ['season', 'landed'] as const)
+    for (const play of [true, false])
+      assert.deepEqual(episodesFocus(step, play), {
+        play: false,
+        choose: false,
+        episode: false,
+      })
 })

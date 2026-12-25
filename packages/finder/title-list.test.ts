@@ -2,9 +2,10 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { flashScroller } from './flash-scroller.ts'
 import { legendScroller } from './legend-scroller.ts'
+import { ownScroller } from './own-scroller.ts'
 import type { Scroller } from './title-list.ts'
 
-// The same questions to each library. What answers for it here has its
+// The same questions to each list. What answers for a library here has its
 // arithmetic, read in its source, and draws nothing: the stories prove the
 // page itself.
 
@@ -84,10 +85,23 @@ function legend(page: Page): Scroller {
   )
 }
 
+/** Our own (#3473), as `block-list.tsx` says where its rows stand. */
+const own = (page: Page): Scroller =>
+  ownScroller(
+    () => ({
+      top: HEADER,
+      offset: page.offset,
+      heights: TALL.slice(0, page.rows),
+    }),
+    (offset) => {
+      page.offset = offset
+    },
+  )
+
 /** The tabs that cover the page's top. */
 const BAR = 50
 
-for (const [name, open] of Object.entries({ flash, legend })) {
+for (const [name, open] of Object.entries({ flash, legend, own })) {
   const on = (offset: number, rows = KEYS.length) => {
     const page = { offset, rows }
     return { page, list: open(page) }

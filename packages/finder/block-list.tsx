@@ -5,13 +5,16 @@ import {
   use,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from 'react'
 import { View } from 'react-native'
 import { blocksInView, type Block } from './blocks'
 import type { ViewNode } from './native-refs'
+import type { OwnRows } from './own-scroller'
 import { PageFrameContext } from './use-landing'
 import { useViewport } from './viewport-root'
 
@@ -22,6 +25,7 @@ const Drawn = memo(function Drawn<T>({
   room,
   draw,
   measured,
+  focused,
 }: {
   block: Block<T>
   shown: boolean
@@ -29,6 +33,7 @@ const Drawn = memo(function Drawn<T>({
   room: number
   draw: (block: Block<T>) => ReactNode
   measured: (key: string, height: number) => void
+  focused: (key: string) => void
 }) {
   const [height, setHeight] = useState<number>()
   if (!shown) return <View style={{ height: height ?? room }} />
@@ -38,6 +43,7 @@ const Drawn = memo(function Drawn<T>({
         setHeight(nativeEvent.layout.height)
         measured(block.key, nativeEvent.layout.height)
       }}
+      onFocus={() => focused(block.key)}
     >
       {draw(block)}
     </View>
@@ -48,39 +54,57 @@ const Drawn = memo(function Drawn<T>({
   room: number
   draw: (block: Block<T>) => ReactNode
   measured: (key: string, height: number) => void
+  focused: (key: string) => void
 }) => ReactNode
 
-/** Which blocks are drawn: the ones on the screen and a screen and a half around it. Off a page that says where it is
- * (a sheet), all of them. */
+/** Which blocks are drawn: the ones on the screen and a screen and a half around it, and the one that had the focus last,
+ * wherever it is, since Android sends the remote to the screen's corner when the piece it is on leaves (#3473). Off a
+ * page that says where it is (a sheet), all of them. */
 function useDrawn<T>(
   blocks: readonly Block<T>[],
   roomOf: (block: Block<T>) => number,
+  start?: number,
 ) {
   const frame = use(PageFrameContext)
   const { height } = useViewport()
   const box = useRef<ViewNode>(null)
   const [heights] = useState(() => new Map<string, number>())
   const place = useRef({ top: 0, offset: 0 })
-  const [drawn, setDrawn] = useState<readonly [number, number]>([0, 1])
+  const held = useRef<string>(undefined)
+  const [drawn, setDrawn] = useState<readonly [number, number, number]>([
+    0, 1, -1,
+  ])
+  const tall = useCallback(
+    () => blocks.map((block) => heights.get(block.key) ?? roomOf(block)),
+    [blocks, heights, roomOf],
+  )
   const settle = useCallback(() => {
     const from = place.current.offset - place.current.top
-    const next = blocksInView(
-      blocks.map((block) => heights.get(block.key) ?? roomOf(block)),
+    const [first, last] = blocksInView(
+      tall(),
       from - height * 1.5,
       from + height * 2.5,
     )
-    setDrawn((now) => (now[0] === next[0] && now[1] === next[1] ? now : next))
-  }, [blocks, heights, height, roomOf])
+    const has = blocks.findIndex(({ key }) => key === held.current)
+    const next = [first, last, has >= first && has <= last ? -1 : has] as const
+    setDrawn((now) => (now.every((at, i) => at === next[i]) ? now : next))
+  }, [blocks, height, tall])
   useEffect(() => {
+    if (start !== undefined) place.current.top = start
     settle()
     return frame?.watch((offset) => {
       place.current.offset = offset
       settle()
     })
-  }, [frame, settle])
+  }, [frame, settle, start])
   return {
     box,
-    drawn: frame ? drawn : ([0, blocks.length - 1] as const),
+    drawn: frame ? drawn : ([0, blocks.length - 1, -1] as const),
+    /** Where the blocks stand, drawn or not. */
+    rows: (): OwnRows => ({ ...place.current, heights: tall() }),
+    focused: useCallback((key: string) => {
+      held.current = key
+    }, []),
     /** Whether the end of what she read is close. */
     ends: !!frame && drawn[1] >= blocks.length - 1,
     placed: () => {
@@ -108,6 +132,8 @@ export function BlockList<T>({
   draw,
   reachEnd,
   landing = -1,
+  start,
+  ref,
 }: {
   blocks: readonly Block<T>[]
   /** A guess at a block's height, before it is drawn. */
@@ -117,23 +143,38 @@ export function BlockList<T>({
   reachEnd?: () => void
   /** The block the remote comes back to, drawn wherever the page is. */
   landing?: number
+  /** Where the blocks start, on a page they are right in: then no view is around them, so Android can hold the page by
+   * the one she looks at while others change (`maintainVisibleContentPosition`). */
+  start?: number
+  /** Says where they stand. */
+  ref?: Ref<() => OwnRows>
 }) {
-  const { box, drawn, ends, placed, measured } = useDrawn(blocks, roomOf)
+  const { box, drawn, ends, placed, measured, focused, rows } = useDrawn(
+    blocks,
+    roomOf,
+    start,
+  )
+  useImperativeHandle(ref, () => rows)
   useEffect(() => {
     if (ends) reachEnd?.()
   }, [ends, reachEnd])
+  const all = blocks.map((block, at) => (
+    <Drawn
+      key={block.key}
+      block={block}
+      shown={
+        (at >= drawn[0] && at <= drawn[1]) || at === drawn[2] || at === landing
+      }
+      room={roomOf(block)}
+      draw={draw}
+      measured={measured}
+      focused={focused}
+    />
+  ))
+  if (start !== undefined) return all
   return (
     <View ref={box} onLayout={placed}>
-      {blocks.map((block, at) => (
-        <Drawn
-          key={block.key}
-          block={block}
-          shown={(at >= drawn[0] && at <= drawn[1]) || at === landing}
-          room={roomOf(block)}
-          draw={draw}
-          measured={measured}
-        />
-      ))}
+      {all}
     </View>
   )
 }

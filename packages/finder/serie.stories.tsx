@@ -29,7 +29,6 @@ import {
   LONG_PROGRESS,
   LONG_SEASONS,
   LONG_SHOW,
-  longSynopsis,
   noChoices,
   SEASONS,
   SHOW,
@@ -67,7 +66,7 @@ import { ViewingChoices } from './viewing-choices'
 
 export default {
   title: 'Screens/Serie',
-  // The phone's long Temporada has a file of its own.
+  // The long Temporada has a file of its own.
   excludeStories: ['Serie', 'LONG', 'LOOKED_FOR'],
   decorators: [framed],
   parameters: { layout: 'fullscreen' },
@@ -281,7 +280,12 @@ function Episodes({
       rows,
       going:
         target && turn > 0
-          ? { row: target.episode, turn, opening: turn === 1 && !!lookupCode }
+          ? {
+              row: target.episode,
+              turn,
+              opening: turn === 1 && !!lookupCode,
+              lands: true,
+            }
           : undefined,
       draw: (row) => (
         <SeasonRowView
@@ -434,77 +438,6 @@ async function other(page: Page) {
   link.scrollIntoView({ block: 'center' })
 }
 
-/** The Episódios on the page, in order, by what their cards say. */
-const shown = () =>
-  [...document.querySelectorAll('[aria-label]')]
-    .map((node) => /^Reproduzir (\S+)/.exec(node.getAttribute('aria-label')!))
-    .flatMap((found) => found?.[1] ?? [])
-
-function opensOn(first: string, count: number) {
-  const codes = shown()
-  if (codes[0] !== first || codes.length !== count)
-    throw new Error(
-      `${codes.length} from ${codes[0]}, not ${count} from ${first}`,
-    )
-}
-
-/** 291 Episódios (#3471): her next one first, and the 249 before it one press
- * away, there and back. The TV draws them all until its own ticket (#3473). */
-async function long(page: Page) {
-  await page.canvas.findByText('Assistir T1:E250')
-  const click = pressing(page.userEvent)
-  opensOn('T1:E250', 42)
-  await click('Ver os 249 episódios anteriores')
-  opensOn('T1:E1', 291)
-  await click('Recolher os anteriores')
-  opensOn('T1:E250', 42)
-}
-
-/** What she opened in a tab is as she left it: the Episódios before hers, and
- * a role's names in Sobre. */
-async function tabs(page: Page) {
-  await page.canvas.findByText('Assistir T1:E250')
-  const click = pressing(page.userEvent)
-  const tab = async (name: string) =>
-    page.userEvent.click(await find('[role=tab]', name))
-  await click('Ver os 249 episódios anteriores')
-  await tab('Sobre')
-  await click('Roteiro: mais 2')
-  await tab('Episódios')
-  opensOn('T1:E1', 291)
-  await tab('Sobre')
-  await page.canvas.findByText(
-    'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
-  )
-}
-
-/** What of the page says `words`, one node for each time it is drawn. */
-const saying = (words: string) =>
-  [...document.querySelectorAll<HTMLElement>('div, span, h1, h2, h3')].filter(
-    (node) => !node.childElementCount && node.textContent === words,
-  )
-
-/** A synopsis is on its card once, and one that two lines cut is read whole
- * (#3471): in the sheet, or, for an Episódio with nothing to do, in the card. */
-async function synopsis(page: Page) {
-  await page.canvas.findByText('Assistir T1:E250')
-  const click = pressing(page.userEvent)
-  await click('Ver os 249 episódios anteriores')
-  // Nothing to do on it but Vi até aqui, and its synopsis is whole.
-  await find('[role=button]', `Vi até aqui, T1:E250, ${ANA.name}`)
-  // This one is cut, so it has a sheet too.
-  await find('[role=button]', 'Mais sobre T1:E252')
-  // She saw it: nothing at all to do.
-  const [seen, ...copies] = saying(longSynopsis(249))
-  if (!seen || copies.length) throw new Error(`${copies.length} copies`)
-  // Drawn whole once its lines were told, some frames after the press.
-  const cut = () => seen.scrollHeight > seen.clientHeight
-  for (let i = 0; i < 60 && cut(); i++) await new Promise(requestAnimationFrame)
-  if (cut()) throw new Error('The synopsis is cut, with nowhere to read it')
-  await click('Mais sobre T1:E252')
-  await find('[role=dialog] *', longSynopsis(252))
-}
-
 const phonePage = { ...phone, render: () => <Serie television={false} /> }
 const tvPage = { ...tv, render: () => <Serie television /> }
 
@@ -538,14 +471,4 @@ export const TVOtherRelease = {
   ...tv,
   render: () => <Serie television series={TWICE} />,
   play: other,
-}
-/** One Temporada of 291 Episódios. */
-const tvLong = { ...tv, render: () => <Serie television series={LONG} /> }
-export const TVLong = { ...tvLong, play: long }
-export const TVLongTabs = { ...tvLong, play: tabs }
-/** A Casa that does not play: no episode has downloads. */
-export const TVSynopsis = {
-  ...tv,
-  render: () => <Serie television series={LONG} plays={false} />,
-  play: synopsis,
 }

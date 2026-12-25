@@ -1,16 +1,23 @@
-// The list that draws a title's page on the phone (#3472, spec #3469 D1), and
-// what the page asks of it, whichever library is behind it. Each library has
-// its component (`title-list-*.tsx`) and how it finds and reaches a row
-// (`*-scroller.ts`).
+// The list that draws a title's page on the phone (#3472, spec #3469 D1) and
+// the TV (#3473, D4), and what the page asks of it, whichever is behind it.
+// Each has its component (`title-list-*.tsx`) and how it finds and reaches a
+// row (`*-scroller.ts`).
 import type { ReactElement, Ref } from 'react'
 import type { ScrollNode } from './native-refs'
 import type { PageFrame } from './page-frame'
 import type { TitleRow } from './title-rows'
 
-/** The one place that chooses. `page` is the page before any list, which
+/** The one place that chooses the phone's. `page` is the page before any list, which
  * draws every row. Provisional: the faster on a release build stays, and the
  * others leave the phone. */
 export const TITLE_LIST: 'legend' | 'flash' | 'page' = 'legend'
+
+/** The one place that chooses the TV's: the `phone`'s, or our `own` list, which
+ * draws what is near the screen and gives no card's views to another. Until the
+ * remote is tried on the TV it is ours, the safer one for the focus: a library
+ * may take the views that have it for another Episódio, and draws less ahead of
+ * the remote. The phone's stays if the focus holds on it. */
+export const TV_TITLE_LIST: 'phone' | 'own' = 'own'
 
 /** A row under the stuck tabs: the first in sight there, and how much of it,
  * 0 to 1, is above them. */
@@ -49,6 +56,14 @@ export type TitleListProps = {
   onScroll: PageFrame['scrolled'] | undefined
   /** The height she sees of it. */
   onView: (height: number) => void
+  /** The TV's: what its remote needs of the list. */
+  remote?: {
+    /** The row it is to land on, drawn wherever the page is. */
+    landing?: string
+    /** How far past each edge of what she sees the rows are drawn: the remote
+     * goes only to a card that is there. */
+    ahead: number
+  }
 }
 
 export const rowKey = (row: TitleRow) => row.key

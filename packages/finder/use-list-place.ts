@@ -1,7 +1,9 @@
 // Where she is on a title's page drawn by a list (#3472): whether the tabs are
 // stuck, the place she left in each tab, and the row the page is to go to. A
 // list has only the rows near what she sees, so a place is a row, never a
-// number of pixels past rows nobody measured.
+// number of pixels past rows nobody measured. On the TV the tabs scroll with
+// the page (#3473): she changes them with the remote on them, so they are in
+// sight, and the page has only to go to a row.
 import {
   useEffect,
   useEffectEvent,
@@ -27,6 +29,7 @@ type Kept = { key: string; part: number } | { down: number }
 
 export function useListPlace({
   frame,
+  television,
   many,
   tab,
   choose,
@@ -34,6 +37,7 @@ export function useListPlace({
   going,
 }: {
   frame: PageFrame | null
+  television: boolean
   /** Whether there are tabs. */
   many: boolean
   tab: TitleTab
@@ -50,7 +54,7 @@ export function useListPlace({
   const [laidOut, layOut] = useState(false)
   const [stuck, stick] = useState(false)
   const [least, setLeast] = useState(0)
-  const isStuck = () => at.current.offset >= at.current.tabs - 1
+  const isStuck = () => !television && at.current.offset >= at.current.tabs - 1
   const hold = () =>
     setLeast(isStuck() ? leastHeight(at.current.tabs, at.current.view) : 0)
 
@@ -131,8 +135,10 @@ export function useListPlace({
     const row = listed.find((row) => row.key === going.row)
     if (!row) return
     gone.current = going.turn
-    // The page opens with the first one in sight already.
-    if (going.opening && row.kind === 'episode' && row.first) return
+    // The page opens with the first one in sight already, and the TV's with the
+    // remote on its button to play, which is over the tabs.
+    if (going.opening && (television || (row.kind === 'episode' && row.first)))
+      return
     goTo({ key: row.key, part: 0 })
   })
 
@@ -144,7 +150,7 @@ export function useListPlace({
     least,
     onTabs: (top: number, height: number) => {
       at.current.tabs = top
-      at.current.bar = height
+      at.current.bar = television ? 0 : height
       layOut(true)
       stick(isStuck())
     },
