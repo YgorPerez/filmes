@@ -218,8 +218,11 @@ export type Ranking = {
   motor?: boolean
   /** What the debrid the Casa resolves through declares; false without one.
    * `converts`: a browser may play its converted version of a file.
-   * `onlyCached`: it opens nothing but what is `cached`. */
-  debrid: false | { converts: boolean; onlyCached?: boolean }
+   * `onlyCached`: it opens nothing but what is `cached`. `cachedFirst`: it
+   * fetches the rest, once nothing that plays now is left (#3454). */
+  debrid:
+    | false
+    | { converts: boolean; onlyCached?: boolean; cachedFirst?: boolean }
   /** The device plays a bare torrent itself (the Android app's engine). */
   torrents?: boolean
   /** On a Casa with Real-Debrid, whether the device could play the torrent
@@ -494,6 +497,15 @@ const linkDelivery = (
 const mayOpen = ({ hash }: Stream, { debrid, cached }: Ranking) =>
   debrid !== false && !(debrid.onlyCached && cached?.has(hash) === false)
 
+/** Whether the debrid would have to fetch the file first, and the device's own
+ * peers do not play it meanwhile (#3454). */
+const mustWait = (s: Stream, ranking: Ranking, route: PlaybackRoute) =>
+  route === 'debrid' &&
+  ranking.debrid !== false &&
+  ranking.debrid.cachedFirst === true &&
+  ranking.cached?.has(s.hash) === false &&
+  !(ranking.independent?.(s) && delivery(s, ranking, 'torrent'))
+
 /** Only as a debrid's link does the browser open a self-sufficient file by
  * itself. */
 const opensAlone = (stream: Ranked, ranking: Ranking, route: PlaybackRoute) =>
@@ -657,7 +669,8 @@ type Ranked = Stream & {
   selfSufficient?: true
 }
 
-/** The order source choice follows (#2575): plays on this device > audio in
+/** The order source choice follows (#2575): plays on this device > not one a
+ * debrid that tells its cache would have to fetch first (#3454) > audio in
  * the requested language, else the profile's > known to play by itself in it,
  * on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
@@ -681,6 +694,7 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
     const seen = ranking.observed?.get(playbackFile(s))
     return [
       last(way === undefined),
+      last(mustWait(s, ranking, route)),
       last(!wanted(s, language, ranking)),
       last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),

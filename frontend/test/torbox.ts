@@ -8,6 +8,8 @@ export type TorBoxFile = {
   /** The release as the addon lists it. */
   name?: string
   filename?: string
+  /** Only the other addon lists it, once `late` lets it answer. */
+  late?: boolean
   /** What the torrent holds, by TorBox's ids; its only file without it. */
   files?: Record<number, string>
 }
@@ -37,6 +39,12 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     hooks: new Map<string, () => Response | undefined>(),
     /** How many looks at a new torrent find it still being prepared. */
     slow: 0,
+    /** The letters it was asked to fetch, once for each time. */
+    fetched: [] as string[],
+    /** How it says that a torrent it does not have cached is going. */
+    going: 'downloading',
+    /** What the other addon waits for. */
+    late: Promise.resolve(),
     /** The hashes another addon lists, which nobody has cached. */
     others: [] as string[],
     /** The waits after each request too many. */
@@ -56,9 +64,9 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   }
   const add = (form: FormData) => {
     const letter = letterOf((form.get('magnet') as string).slice(-40))
-    if (form.get('add_only_if_cached') !== 'true')
-      throw new Error('it would fetch a file')
-    if (!files[letter]?.cached) return refusedBy(404, 'DOWNLOAD_NOT_CACHED')()
+    if (form.get('add_only_if_cached') !== 'true') box.fetched.push(letter)
+    else if (!files[letter]?.cached)
+      return refusedBy(404, 'DOWNLOAD_NOT_CACHED')()
     const id = torrents.size + 1
     torrents.set(id, letter)
     return answered({ torrent_id: id, hash: hashOf(letter), auth_id: 'SECRET' })
@@ -66,11 +74,12 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   const item = (id: number) => {
     const letter = torrents.get(id)
     if (!letter) return refusedBy(404, 'ITEM_NOT_FOUND')()
-    const ready = box.slow-- <= 0
+    const cached = files[letter]?.cached === true
+    const ready = cached && box.slow-- <= 0
     return answered({
       id,
       hash: hashOf(letter),
-      download_state: 'cached',
+      download_state: cached ? 'cached' : box.going,
       download_present: ready,
       download_finished: ready,
       files: ready
@@ -119,22 +128,28 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     return box.hooks.get(path)?.() ?? answer(path, url, init)
   }
   /** The streams of each addon, by its host. */
-  const addons: Record<string, () => object[]> = {
-    'torrentio.test': () =>
-      listed.map(([letter, { name }]) => ({
-        name: 'Torrentio',
+  const streams = (late: boolean) =>
+    listed
+      .filter(([, file]) => (file.late ?? false) === late)
+      .map(([letter, { name }]) => ({
+        name: late ? 'Brazuca' : 'Torrentio',
         title: name ?? 'Filme 1080p',
         infoHash: hashOf(letter),
         fileIdx: 0,
         behaviorHints: { filename: nameOf(letter) },
-      })),
-    'brazuca.test': () =>
-      box.others.map((infoHash) => ({
+      }))
+  const addons: Record<string, () => Promise<object[]>> = {
+    'torrentio.test': async () => streams(false),
+    'brazuca.test': async () => {
+      await box.late
+      const others = box.others.map((infoHash) => ({
         name: 'Brazuca 480p',
         title: 'Filme 480p',
         infoHash,
         fileIdx: 0,
-      })),
+      }))
+      return [...streams(true), ...others]
+    },
   }
   forgetAddonAnswers()
   // The pause between two looks at a torrent passes at once, and so do the
@@ -147,8 +162,8 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   })
   vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
     const url = new URL(input)
-    const streams = addons[url.host]?.()
-    if (streams) return Response.json({ streams })
+    const listing = addons[url.host]
+    if (listing) return Response.json({ streams: await listing() })
     if (url.host !== 'api.torbox.app')
       return new Response(null, { status: 503 })
     return called(url, init)

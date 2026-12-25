@@ -1,7 +1,8 @@
 // TorBox as a `DebridClient` (#3453), by https://api-docs.torbox.app. Only
 // TorBox receives the key, and this file is all that talks to it while
-// something plays. It adds only what TorBox has cached for anyone, so nothing
-// is ever fetched, and hands out no link that carries the key.
+// something plays. It adds what TorBox has cached for anyone; only `fetch`, for
+// a Casa's own key, has TorBox download the rest (#3454). It hands out no link
+// that carries the key.
 import { createHash } from 'node:crypto'
 import {
   chooseFile,
@@ -35,6 +36,11 @@ const FAILURES = new Map<unknown, DebridFailureKind>([
   ['AUTH_ERROR', 'account_refused'],
   ['PLAN_RESTRICTED_FEATURE', 'account_no_premium'],
   ['UPGRADE_REQUIRED', 'account_no_premium'],
+  // Limits on what it downloads, not on what is asked of it.
+  ['ACTIVE_LIMIT', 'account_full'],
+  ['MONTHLY_LIMIT', 'account_full'],
+  ['COOLDOWN_LIMIT', 'account_full'],
+  ['DOWNLOAD_LIMIT_REACHED', 'account_full'],
   ['DOWNLOAD_NOT_CACHED', 'file_not_ready'],
   ['ITEM_NOT_ALLOWED', 'file_refused'],
   ['DOWNLOAD_TOO_LARGE', 'file_not_found'],
@@ -53,7 +59,7 @@ const STATUS_FAILURES = new Map<number, DebridFailureKind>([
   [429, 'account_limited'],
 ])
 
-type Operation = 'cache' | 'add' | 'info' | 'link' | 'remove'
+type Operation = 'cache' | 'add' | 'fetch' | 'info' | 'link' | 'remove'
 
 function failureKind(
   status: number,
@@ -63,6 +69,8 @@ function failureKind(
   const said = FAILURES.get(code)
   // A cache check asks about no single file.
   if (said && !(said.startsWith('file_') && operation === 'cache')) return said
+  // It lets 60 an hour be fetched, and says so as any other limit.
+  if (operation === 'fetch' && status === 429) return 'account_full'
   return STATUS_FAILURES.get(status) ?? 'account_down'
 }
 
@@ -72,7 +80,8 @@ function rejection(reply: Response, code: unknown, operation: Operation) {
   return new DebridFailure(kind, {
     // Nothing is being prepared: the file was not added.
     reason: kind === 'file_not_ready' ? 'no_source' : undefined,
-    diagnostic: operation + '/rejected',
+    // A name the clients know: to them, fetching is adding.
+    diagnostic: (operation === 'fetch' ? 'add' : operation) + '/rejected',
     upstreamStatus: reply.status,
     retryAfterMs: retryAfter(reply),
     // Only a 5xx says that TorBox is down.
@@ -86,8 +95,8 @@ const malformed = (operation: Operation) =>
 type Asked = {
   query?: Record<string, string>
   body?: FormData | string
-  /** The code that is an answer, and not a failure. */
-  unless?: string
+  /** The codes that are an answer, and not a failure. */
+  unless?: readonly string[]
 }
 
 const send = (
@@ -114,7 +123,7 @@ async function refusalCode(reply: Response) {
 }
 
 /** The `data` of the answer; undefined when TorBox refuses with the
- * code `unless`. */
+ * codes `unless`. */
 async function call(
   key: string,
   signal: AbortSignal,
@@ -125,7 +134,7 @@ async function call(
   let status: number | undefined
   const began = Date.now()
   const refused = (reply: Response, code: unknown) => {
-    if (code && code === asked.unless) return undefined
+    if (asked.unless?.some((one) => one === code)) return undefined
     throw rejection(reply, code, operation)
   }
   try {
@@ -183,28 +192,63 @@ const idOf = (value: unknown) =>
     ? String(value)
     : undefined
 
-async function addCached(
+function createTorrent(
   key: string,
   { hash }: DebridSource,
   signal: AbortSignal,
+  operation: 'add' | 'fetch',
+  unless: readonly string[],
+) {
+  const body = new FormData()
+  body.set('magnet', 'magnet:?xt=urn:btih:' + hash)
+  if (operation === 'add') body.set('add_only_if_cached', 'true')
+  body.set('allow_zip', 'false')
+  return call(key, signal, operation, 'torrents/createtorrent', {
+    body,
+    unless,
+  })
+}
+
+/** The id in the answer to an add. */
+const addedId = (added: unknown) => idOf(record(added) && added.torrent_id)
+
+async function addCached(
+  key: string,
+  source: DebridSource,
+  signal: AbortSignal,
   sending = () => signal,
 ) {
-  const added = await patiently(signal, () => {
-    const body = new FormData()
-    body.set('magnet', 'magnet:?xt=urn:btih:' + hash)
-    body.set('add_only_if_cached', 'true')
-    body.set('allow_zip', 'false')
-    return call(key, sending(), 'add', 'torrents/createtorrent', {
-      body,
-      unless: 'DUPLICATE_ITEM',
-    })
-  })
+  const added = await patiently(signal, () =>
+    createTorrent(key, source, sending(), 'add', ['DUPLICATE_ITEM']),
+  )
   const id =
     added === undefined
-      ? await torrentOf(key, hash, signal)
-      : idOf(record(added) && added.torrent_id)
+      ? await torrentOf(key, source.hash, signal)
+      : addedId(added)
   if (id === undefined) throw malformed('add')
   return id
+}
+
+/** Has TorBox download the torrent, unless the account has it: this server may
+ * have asked before it restarted, or the Casa itself. One that waits in
+ * TorBox's queue has no entry yet. */
+async function fetchTorrent(
+  key: string,
+  source: DebridSource,
+  signal: AbortSignal,
+) {
+  const inAccount = () =>
+    patiently(signal, () => torrentOf(key, source.hash, signal))
+  const had = await inAccount()
+  if (had !== undefined) return had
+  // The second is what it says of one that is in its queue already.
+  const there = ['DUPLICATE_ITEM', 'DIFF_ISSUE']
+  const added = await createTorrent(key, source, signal, 'fetch', there)
+  const id = added === undefined ? await inAccount() : addedId(added)
+  if (id !== undefined) return id
+  if (added === undefined || (record(added) && idOf(added.queued_id)))
+    throw new DebridFailure('file_not_ready')
+  throw malformed('add')
 }
 
 async function torrentOf(key: string, hash: string, signal: AbortSignal) {
@@ -235,11 +279,15 @@ function placed(files: unknown[]) {
  * the address the link is asked at. */
 const REF = /^https:\/\/torbox\.app\/(\d+)\/(\d+)$/
 
+/** How TorBox names a torrent it is downloading, and one it gave up on. */
+const GOING = /^(?:downloading|metadl|stalled|queued|paused)/i
+const GIVEN_UP = /^(?:failed|error|missingfiles)/i
+
 async function torrentState(
   key: string,
   id: string,
   signal: AbortSignal,
-): Promise<EntryState> {
+): Promise<EntryState & { going: boolean }> {
   const data = await call(key, signal, 'info', 'torrents/myitem', {
     query: { id, bypass_cache: 'true' },
   })
@@ -249,8 +297,12 @@ async function torrentState(
     data.download_present === true &&
     data.download_finished === true &&
     Array.isArray(files)
+  const said =
+    typeof data.download_state === 'string' ? data.download_state : ''
+  if (!ready && GIVEN_UP.test(said)) throw noSource()
   return {
     isNew: !ready,
+    going: !ready && GOING.test(said),
     file(source) {
       if (!ready) return undefined
       const { id: position } = chooseFile(placed(files), source)
@@ -259,17 +311,21 @@ async function torrentState(
   }
 }
 
-/** The file of `source`: one TorBox has cached is ready at once, or nearly. */
+/** The file of `source`: one TorBox has cached is ready at once, or nearly.
+ * With `atOnce`, one it is downloading is not waited for. */
 async function whenReady(
   key: string,
   id: string,
   source: DebridSource,
   signal: AbortSignal,
+  { atOnce = false }: Parameters<DebridClient['ready']>[3] = {},
 ) {
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
-    const file = (await torrentState(key, id, signal)).file(source)
+    const state = await torrentState(key, id, signal)
+    const file = state.file(source)
     if (file) return file
+    if (atOnce && state.going) break
   }
   throw new DebridFailure('file_not_ready')
 }
@@ -317,8 +373,10 @@ export const torBox = (key: string): DebridClient => ({
   contents: async () => undefined,
   find: (hash, signal) => torrentOf(key, hash, signal),
   add: (source, signal, sending) => addCached(key, source, signal, sending),
+  fetch: (source, signal) => fetchTorrent(key, source, signal),
   state: (id, signal) => torrentState(key, id, signal),
-  ready: (id, source, signal) => whenReady(key, id, source, signal),
+  ready: (id, source, signal, options) =>
+    whenReady(key, id, source, signal, options),
   open: (file, signal) => requestLink(key, file, signal),
   remove: (entry, signal) => remove(key, entry, signal),
 })
