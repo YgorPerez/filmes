@@ -25,6 +25,7 @@ import {
   failureReportTakesWords,
   failures,
   keepFailureReport,
+  keepPageSpeed,
   sendFailureNews,
   type FailureNews,
   pageSpeeds,
@@ -1306,8 +1307,7 @@ const deviceLimit = requestLimit({ max: 30, windowMs: HOUR, waitMs: HOUR })
  * does not take the button from her. */
 const buttonLimit = requestLimit({ max: 10, windowMs: HOUR, waitMs: HOUR })
 
-/** The JSON object a request brings; null for more than `max` bytes. */
-export async function bodyOf(request: Request, max: number) {
+async function bodyOf(request: Request, max: number) {
   if (Number(request.headers.get('content-length')) > max) return null
   const text = await request.text()
   if (Buffer.byteLength(text) > max) return null
@@ -1491,11 +1491,57 @@ async function readOrNull<A>(reading: Promise<Outcome<A>>) {
   return null
 }
 export const appFailures = () => readOrNull(appEngine().run(failures))
-export const appPageSpeeds = () => readOrNull(appEngine().run(pageSpeeds))
 export const appFailure = (id: number) =>
   readOrNull(appEngine().run(failure(id)))
 export const appFailureReport = (id: number) =>
   readOrNull(appEngine().run(failureReport(id)))
+
+// --- Velocidade das páginas ----------------------------------------------------
+
+// `/api/velocidade` (#3484), where the site says how fast the page a browser loaded was (`ui/page-speed.ts`). It never
+// looks at who is logged in, and the engine keeps only counts (`packages/engine/src/speed/`). What it refuses is in the
+// server's log by its status; Nginx writes no line of it, which would have the address (`nginx/filmes.conf`).
+
+/** The four facts take some 70 bytes. */
+const MAX_SPEED_BYTES = 200
+
+/** A page a minute, for a whole hour. */
+const MAX_SPEEDS = 60
+
+/** What each source sent this hour, by the hash of its network, in memory
+ * only: an hour after the first of them, all are forgotten at once, also when
+ * nobody else sends. */
+const speedSources = new Map<string, number>()
+
+function overSpeedLimit(source: string) {
+  if (speedSources.size === 0)
+    setTimeout(() => speedSources.clear(), HOUR).unref?.()
+  const sent = (speedSources.get(source) ?? 0) + 1
+  speedSources.set(source, sent)
+  return sent > MAX_SPEEDS
+}
+
+async function servePageSpeed(request: Request) {
+  if (!fromThisSite(request, serverEnv().APP_ORIGIN)) return reply({}, 403)
+  if (overSpeedLimit(clientNetworkHash(request)))
+    return reply({ error: 'busy' }, 429)
+  const kept = await appEngine().run(
+    keepPageSpeed(await bodyOf(request, MAX_SPEED_BYTES)),
+  )
+  if (kept.exitCode === 0) return new Response(null, { status: 204 })
+  if (kept.output.error.code === 'invalid_usage') return invalid()
+  logEngineError(kept)
+  return unavailable()
+}
+
+/** The same as one of the server's own routes: null for any other address. */
+export const handlePageSpeed = (request: Request) =>
+  new URL(request.url).pathname === '/api/velocidade' &&
+  request.method === 'POST'
+    ? servePageSpeed(request)
+    : null
+
+export const appPageSpeeds = () => readOrNull(appEngine().run(pageSpeeds))
 
 // --- `/saude` -----------------------------------------------------------------
 

@@ -14,7 +14,7 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { tvOrigin } from '../../test/finder'
 import * as engines from './engine'
-import { handlePageSpeed } from './page-speed'
+import { handlePageSpeed } from './operations'
 
 // `/api/velocidade` (#3484): where the site says how fast a page was, by four facts and nothing else.
 

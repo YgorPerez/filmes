@@ -18,7 +18,7 @@ import {
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
 // filmes), the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
 // #2971), the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
-// covers whole) and the pages' speed (`page-speed.ts`, `platform/page-speed.ts`, `packages/engine/src/speed/`, #3484). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
+// covers whole) and the pages' speed (`page-speed.ts`, `packages/engine/src/speed/`, #3484). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
 
 function Controller() {
   return (
@@ -254,11 +254,11 @@ function Purposes() {
           recuperá-lo de uma falha; e os relatórios de falha, para consertar o
           que quebra. Destes você pode discordar: é só desligar.
         </li>
-        <li>
-          <strong>Sem dado de ninguém</strong> (art. 12): a velocidade das
-          páginas, para saber quais precisam ficar mais rápidas.
-        </li>
       </List>
+      <p>
+        A velocidade das páginas não é dado de ninguém (art. 12) e serve só para
+        saber quais precisam ficar mais rápidas.
+      </p>
       <p>Não vendemos dados e não mostramos anúncios.</p>
     </>
   )

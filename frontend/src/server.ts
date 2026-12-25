@@ -11,13 +11,13 @@ import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
 import {
   handleFailureReports,
+  handlePageSpeed,
   keepServerFailure,
   readSourceMaps,
   startNotificationSender,
   tellAdmins,
 } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
-import { handlePageSpeed } from '#/platform/page-speed'
 import {
   requestTimings,
   withRequestScope,

@@ -25,6 +25,45 @@ const KINDS = new Map<string | undefined, SpeedPage>([
 /** The first interactions: the ones this soon after the first of them. */
 const FIRST_MS = 10_000
 
+type Seen = (entry: PerformanceEntry) => void
+
+/** Hears what the browser tells of each type in `see`, also what it already
+ * saw; returns how to stop, once it has told the rest. */
+function hear(see: Partial<Record<string, Seen>>) {
+  const stops = PerformanceObserver.supportedEntryTypes.map((type) => {
+    const saw = see[type]
+    if (!saw) return undefined
+    const observer = new PerformanceObserver((list) =>
+      list.getEntries().forEach(saw),
+    )
+    // Below 104 ms the browser keeps only the first touch for later; from here
+    // on, any over 40.
+    observer.observe({
+      type,
+      buffered: true,
+      durationThreshold: 40,
+    } as PerformanceObserverInit)
+    return () => {
+      observer.takeRecords().forEach(saw)
+      observer.disconnect()
+    }
+  })
+  return () => stops.forEach((stop) => stop?.())
+}
+
+/** A refusal is in the server's log; with no answer, only this page knows. */
+const send = (report: PageSpeedReport) =>
+  void fetch('/api/velocidade', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(report),
+    // Neither the login's cookie nor the page's address goes along.
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    // She may be closing it.
+    keepalive: true,
+  }).catch(pageFailed)
+
 let watching = false
 
 /** Watches the page the browser loaded, whatever `router` opens after it. One
@@ -39,38 +78,22 @@ export function watchSpeed(router: AnyRouter) {
   let first = Infinity
   /** When she went on to another page; from the start if she already had. */
   let left = router.latestLocation.pathname === pathname ? Infinity : 0
-  const answered = ({ startTime, duration }: PerformanceEntry) => {
+  const answered: Seen = ({ startTime, duration }) => {
     first = Math.min(first, startTime)
     if (startTime < first + FIRST_MS)
       answer = Math.max(answer ?? 0, Math.round(duration))
   }
-  const see: Record<string, (entry: PerformanceEntry) => void> = {
+  const stop = hear({
     // The last one is the largest.
-    'largest-contentful-paint': ({ startTime }) =>
-      (content = Math.round(startTime)),
+    'largest-contentful-paint': ({ startTime }) => {
+      content = Math.round(startTime)
+    },
     // It may be the touch that opened the next page.
     'first-input': answered,
     event: (entry) => {
-      if (
-        (entry as PerformanceEventTiming).interactionId &&
-        entry.startTime < left
-      )
-        answered(entry)
+      const { interactionId } = entry as PerformanceEventTiming
+      if (interactionId && entry.startTime < left) answered(entry)
     },
-  }
-  const observers = Object.entries(see).flatMap(([type, saw]) => {
-    if (!PerformanceObserver.supportedEntryTypes.includes(type)) return []
-    const observer = new PerformanceObserver((list) =>
-      list.getEntries().forEach(saw),
-    )
-    // Below 104 ms the browser keeps only the first touch for later; from here
-    // on, any over 40.
-    observer.observe({
-      type,
-      buffered: true,
-      durationThreshold: 40,
-    } as PerformanceObserverInit)
-    return { observer, saw }
   })
   const moved = router.subscribe('onBeforeNavigate', ({ pathChanged }) => {
     if (pathChanged) left = Math.min(left, performance.now())
@@ -79,28 +102,14 @@ export function watchSpeed(router: AnyRouter) {
     if (!document.hidden) return
     document.removeEventListener('visibilitychange', leave)
     moved()
-    for (const { observer, saw } of observers) {
-      observer.takeRecords().forEach(saw)
-      observer.disconnect()
-    }
+    stop()
     // With no connection the page came from the device, and nothing can go.
-    if (!navigator.onLine || (content ?? answer) === undefined) return
-    const report: PageSpeedReport = {
-      page: KINDS.get(pathname.split('/')[1]) ?? 'other',
-      device: matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer',
-      content,
-      answer,
-    }
-    // A refusal is in the server's log; with no answer, only this page knows.
-    void fetch('/api/velocidade', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(report),
-      // Neither the login's cookie nor the page's address goes along.
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      // She may be closing it.
-      keepalive: true,
-    }).catch(pageFailed)
+    if (navigator.onLine && (content ?? answer) !== undefined)
+      send({
+        page: KINDS.get(pathname.split('/')[1]) ?? 'other',
+        device: matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer',
+        content,
+        answer,
+      })
   })
 }
