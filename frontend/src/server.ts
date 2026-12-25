@@ -11,6 +11,7 @@ import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
 import {
   handleFailureReports,
+  handlePageSpeed,
   keepServerFailure,
   readSourceMaps,
   startNotificationSender,
@@ -90,6 +91,7 @@ async function ownRoute(request: Request): Promise<Response | null> {
     (r: Request) => handleMcpRequest(r, (news) => void tellAdmins(news)),
     consentGate,
     handleFailureReports,
+    handlePageSpeed,
   ]) {
     const response = await route(request)
     if (response) return response

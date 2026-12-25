@@ -2,6 +2,8 @@ import { openStorage } from '#/ui/billboard-marks'
 import type { QueryClient } from '@tanstack/react-query'
 import { ownerQuery } from './owner'
 import { editQueue, type Edit, type Answer } from '@filmes/finder/edits'
+import { errorCode, reportFailure } from '@filmes/finder/failure-report'
+import { openEdits } from './edits-database'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 const post = createServerFn({ method: 'POST' })
@@ -14,53 +16,195 @@ const post = createServerFn({ method: 'POST' })
     const { applyEdit } = await import('#/platform/personal-edits')
     return applyEdit(data, caller)
   })
+const key = 'finder.edits.v1'
+const lockedKey = 'finder.edits.locked'
+const slot = (id: string) => key + '.' + id
+
+// The edits wait in IndexedDB (`edits-database.ts`). The old place, localStorage, still counts: a browser of before
+// #3491 has edits there, a tab still on that version puts more, and it is where they go when IndexedDB is refused.
+
+/** The edits in the old place, by id. */
+function olderEdits() {
+  const store = openStorage()
+  const rows = new Map<string, Edit>()
+  if (!store) return rows
+  // The first version kept them all in one key.
+  const legacy = JSON.parse(store.getItem(key) ?? '[]') as Edit[]
+  for (const row of legacy) store.setItem(slot(row.id), JSON.stringify(row))
+  if (legacy.length) store.removeItem(key)
+  for (const name of Object.keys(store)) {
+    const text = name.startsWith(key + '.') && store.getItem(name)
+    if (text) rows.set(name.slice(key.length + 1), JSON.parse(text) as Edit)
+  }
+  return rows
+}
+const olderLocked = () => openStorage()?.getItem(lockedKey) ?? undefined
+function forgetOlder(ids: Iterable<string>) {
+  const store = openStorage()
+  for (const id of ids) store?.removeItem(slot(id))
+}
 function storage() {
   const store = openStorage()
   if (!store) throw Error('Storage unavailable')
   return store
 }
-const key = 'finder.edits.v1'
-const locked = 'finder.edits.locked'
-// Separate keys keep independent tabs from replacing one another's edits.
-const slot = (row: Edit) => key + '.' + row.id
-const read = () => {
-  const store = storage()
-  const legacy = JSON.parse(store.getItem(key) ?? '[]') as Edit[]
-  for (const row of legacy) store.setItem(slot(row), JSON.stringify(row))
-  if (legacy.length) store.removeItem(key)
-  return Object.keys(store)
-    .filter((k) => k.startsWith(key + '.'))
-    .map((k) => JSON.parse(store.getItem(k)!) as Edit)
+
+const told = new Set<string>()
+/** Says why IndexedDB did not take the edits, once a page: only the kind of
+ * the error, and nothing of the title she is on. */
+function refused(error: unknown) {
+  const code = 'edits_' + errorCode((error as Error | null)?.name)
+  if (told.has(code)) return
+  told.add(code)
+  reportFailure({ operation: 'page', code, film: undefined })
 }
-const queue = editQueue(
-  async () => read(),
-  async (rows, previous) => {
-    const store = storage()
-    const saved = new Set(previous)
-    for (const row of rows)
-      if (!saved.has(row)) store.setItem(slot(row), JSON.stringify(row))
-    for (const row of previous)
-      if (!rows.some((e) => e.id === row.id)) store.removeItem(slot(row))
-  },
-)
-export function hasPendingEdits(person?: string) {
+
+/** A browser may leave the opening with no answer; she does not wait. */
+const OPEN_MS = 5000
+async function openInTime() {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new DOMException('', 'TimeoutError')),
+      OPEN_MS,
+    )
+  })
   try {
-    return read().some((row) => !person || row.person === person)
-  } catch {
-    return true
+    return await Promise.race([openEdits(() => (opening = undefined)), late])
+  } catch (error) {
+    refused(error)
+  } finally {
+    clearTimeout(timer)
   }
 }
-const editEvent = 'finder-edits'
-const notify = () => window.dispatchEvent(new Event(editEvent))
+type Database = Awaited<ReturnType<typeof openEdits>>
+let opening: Promise<Database | undefined> | undefined
+/** Undefined where it is refused, for as long as the page is open. */
+const database = () => (opening ??= openInTime())
+
+/** Every edit that waits, in either place. The old one is read first: an edit
+ * on its way is then in one of them or in both, never in none. */
+async function held() {
+  const older = olderEdits()
+  const locked = olderLocked()
+  const db = await database()
+  if (!db) {
+    // With neither place, what waits is not known.
+    storage()
+    return { rows: [...older.values()], locked }
+  }
+  const kept = await db.read()
+  for (const id of kept.moved) older.delete(id)
+  for (const row of kept.rows) older.set(row.id, row)
+  return { rows: [...older.values()], locked: locked ?? kept.locked }
+}
+
+/** Moves what is in the old place. It leaves there only once the new one has
+ * it, and the new one takes each edit a single time. */
+async function adopt() {
+  const older = olderEdits()
+  const locked = olderLocked()
+  if (!older.size && !locked) return
+  const db = await database()
+  if (!db) return
+  await db.adopt(older, locked)
+  forgetOlder(older.keys())
+  if (locked) openStorage()?.removeItem(lockedKey)
+}
+
+/** One tab at a time, one on the version before included. */
+const alone = <T>(run: () => Promise<T>): Promise<T> =>
+  navigator.locks ? navigator.locks.request(key, run) : run()
+
+async function write(rows: Edit[], previous: Edit[]) {
+  const saved = new Set(previous)
+  const put = rows.filter((row) => !saved.has(row))
+  const left = new Set(rows.map((row) => row.id))
+  const drop = previous.map((row) => row.id).filter((id) => !left.has(id))
+  const older = olderEdits()
+  const moved = [...drop, ...put.map((row) => row.id)].filter((id) =>
+    older.has(id),
+  )
+  try {
+    const db = await database()
+    if (db) {
+      await db.change(put, drop, moved)
+      forgetOlder(moved)
+      return
+    }
+  } catch (error) {
+    refused(error)
+    // One that stays there would be sent after she discarded it.
+    if (drop.some((id) => !older.has(id))) throw error
+  }
+  const store = storage()
+  for (const row of put) store.setItem(slot(row.id), JSON.stringify(row))
+  forgetOlder(drop)
+}
+const queue = editQueue(async () => (await held()).rows, write)
+
+/** Whose edits wait for her to sign in again; undefined to let them go. */
+async function lockEdits(person?: string) {
+  const db = await database()
+  if (db) await db.lock(person)
+  else if (person) storage().setItem(lockedKey, person)
+  if (db || !person) openStorage()?.removeItem(lockedKey)
+}
+
+const waits = (rows: Edit[] | undefined, person?: string) =>
+  !rows || rows.some((row) => !person || row.person === person)
+
+/** Whether an edit waits, read now; true when it cannot tell. */
+export const editsWait = (person?: string) =>
+  held().then(
+    ({ rows }) => waits(rows, person),
+    () => true,
+  )
+
+// The page also asks where it cannot wait for an answer, so what waits is kept here too, read again at each change.
+let seen: Edit[] | undefined
+let looks = 0
+const listeners = new Set<() => void>()
+async function look() {
+  const turn = ++looks
+  // Not knowing holds what an edit would hold.
+  const rows = await held().then(
+    (now) => now.rows,
+    () => undefined,
+  )
+  if (turn !== looks) return
+  seen = rows
+  for (const refresh of listeners) refresh()
+}
+/** As `editsWait`, by the last reading; `subscribeEdits` keeps it up. */
+export const hasPendingEdits = (person?: string) => waits(seen, person)
+
+let others: BroadcastChannel | undefined
+/** The other tabs, which hear of each change here. */
+function otherTabs() {
+  if (!others && 'BroadcastChannel' in window) {
+    others = new BroadcastChannel('finder-edits')
+    others.onmessage = () => void look()
+  }
+  return others
+}
+async function notify() {
+  await look()
+  otherTabs()?.postMessage(null)
+}
 
 export function subscribeEdits(refresh: () => void) {
-  window.addEventListener(editEvent, refresh)
+  listeners.add(refresh)
+  otherTabs()
   const changed = (event: StorageEvent) => {
-    if (!event.key || event.key.startsWith(key + '.')) refresh()
+    if (!event.key || event.key.startsWith(key)) void look()
   }
   window.addEventListener('storage', changed)
+  void look()
+  // Not moved now, they still count, and the next change moves them.
+  void alone(adopt).catch(() => {})
   return () => {
-    window.removeEventListener(editEvent, refresh)
+    listeners.delete(refresh)
     window.removeEventListener('storage', changed)
   }
 }
@@ -72,25 +216,24 @@ async function authorized(person: string) {
   )
 }
 export async function pendingEdits(person: string) {
-  if (!hasPendingEdits(person)) return []
+  if (!(await editsWait(person))) return []
   if (!navigator.onLine) {
     // Only the server can confirm who may see or resolve a conflict.
-    const rows = localEdits(person)?.filter((row) => !row.conflict)
+    const rows = (await localEdits(person))?.filter((row) => !row.conflict)
     return rows?.length ? rows : null
   }
   if (!(await authorized(person))) return null
   // A confirmed author can discard a locked queue at logout without reading it.
-  return localEdits(person) ?? undefined
+  return (await localEdits(person)) ?? undefined
 }
-function localEdits(person: string) {
-  return storage().getItem(locked) === person
-    ? null
-    : read().filter((row) => row.person === person)
+async function localEdits(person: string) {
+  const { rows, locked } = await held()
+  return locked === person ? null : rows.filter((row) => row.person === person)
 }
 const send = async (edit: Edit): Promise<Answer> => {
   if (!navigator.onLine) return { pending: true }
   const result = await post({ data: edit, signal: AbortSignal.timeout(10000) })
-  if (result.locked) storage().setItem(locked, edit.person)
+  if (result.locked) await lockEdits(edit.person)
   return result
 }
 let syncing = 0
@@ -98,16 +241,19 @@ export const syncingEdits = () => syncing > 0
 async function changeEdits<T>(run: () => Promise<T>) {
   try {
     syncing++
-    return await (navigator.locks ? navigator.locks.request(key, run) : run())
+    return await alone(async () => {
+      await adopt().catch(refused)
+      return run()
+    })
   } finally {
     syncing--
-    notify()
+    await notify()
   }
 }
 // The live session decides the sender independently of the page being shown.
 // A different account never gets this author's payload or delivery result.
 export async function syncEdits(displayed: string, client: QueryClient) {
-  if (!navigator.onLine || !hasPendingEdits()) return
+  if (!navigator.onLine || !(await editsWait())) return
   // The connection can still be coming up when the browser fires online.
   // Retry the live identity check without consulting a cached page owner.
   const person = (
@@ -119,14 +265,13 @@ export async function syncEdits(displayed: string, client: QueryClient) {
       retry: 2,
     })
   )?.person
-  if (person !== displayed && hasPendingEdits(displayed)) {
-    storage().setItem(locked, displayed)
-    notify()
+  if (person !== displayed && (await editsWait(displayed))) {
+    await lockEdits(displayed)
+    await notify()
   }
   if (!person) return
   const sent = await changeEdits(async () => {
-    const store = storage()
-    if (store.getItem(locked) === person) store.removeItem(locked)
+    if ((await held()).locked === person) await lockEdits()
     return queue.sync(person, send)
   })
   if (sent) return person
@@ -146,7 +291,7 @@ async function authorizeDiscard(person: string, id?: string) {
     ? await ownerQuery.queryFn().catch(() => undefined)
     : undefined
   if (owner?.person === person) return
-  const rows = owner === undefined ? localEdits(person) : null
+  const rows = owner === undefined ? await localEdits(person) : null
   if (!rows || rows.some((row) => (!id || row.id === id) && row.conflict))
     throw Error('Author required')
 }
@@ -154,18 +299,14 @@ async function authorizeDiscard(person: string, id?: string) {
 export const discardEdit = (person: string, id?: string, conflict?: string) =>
   changeEdits(async () => {
     await authorizeDiscard(person, id)
-    if (
-      id &&
-      read().find((row) => row.person === person && row.id === id)?.conflict !==
-        conflict
-    )
-      return
+    const mine = await queue.pending(person)
+    if (id && mine.find((row) => row.id === id)?.conflict !== conflict) return
     await queue.discard(person, id)
-    if (!hasPendingEdits(person) && storage().getItem(locked) === person)
-      storage().removeItem(locked)
+    const { rows, locked } = await held()
+    if (locked === person && !waits(rows, person)) await lockEdits()
   })
 export const saveEdit = (edit: Edit) =>
   changeEdits<Answer>(async () => {
-    if (!localEdits(edit.person)) return { locked: true }
+    if (!(await localEdits(edit.person))) return { locked: true }
     return queue.submit(edit, send)
   })

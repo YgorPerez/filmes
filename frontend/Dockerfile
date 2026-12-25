@@ -30,6 +30,7 @@ ENV NODE_ENV=production \
     FILMES_CONFIG=/app/config \
     FILMES_CACHE=/data/cache.sqlite \
     FILMES_REPORTS_DB=/data/reports.sqlite \
+    FILMES_SPEED_DB=/data/speed.sqlite \
     FILMES_PLAYBACK_STAGES=/data/playback-stages.sqlite \
     FILMES_FILE_TRACKS=/data/file-tracks.sqlite \
     FILMES_CHECK_ENTRIES=/data/check-entries.sqlite \

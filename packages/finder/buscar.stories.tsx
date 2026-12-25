@@ -3,6 +3,7 @@ import { label } from './access'
 import { CardMenu } from './card-menu'
 import { withProgress } from './home'
 import { ScreenFrame } from './story-screen'
+import { holdOk } from './story-press'
 import { framed, tv } from './story-rooms'
 import { FILM, SHELF, SHOW } from './story-titles'
 import { FILMS } from './story-films'
@@ -45,7 +46,6 @@ function Buscar() {
                 film={film}
                 row="explore"
                 tv
-                inline
                 select={press}
                 resume={press}
               >
@@ -61,4 +61,19 @@ function Buscar() {
   )
 }
 
-export const TV = { ...tv, render: () => <Buscar /> }
+/** No result has a ⋯ (#3423): OK held on it opens the same sheet. */
+export const TV = {
+  ...tv,
+  render: () => <Buscar />,
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    if (canvasElement.querySelector('[aria-label^="Opções: "]'))
+      throw new Error('A result has a ⋯')
+  },
+}
+
+export const TVHeld = {
+  ...tv,
+  render: () => <Buscar />,
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) =>
+    holdOk(canvasElement.querySelector('[data-testid="search/first"]')!),
+}

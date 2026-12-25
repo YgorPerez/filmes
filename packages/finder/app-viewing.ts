@@ -1,6 +1,7 @@
 // What a play sends to the player, for the pages that start one.
 import { device, request } from './app-device'
 import { type ShelfScreen } from './app-screens'
+import { newerHome } from './app-shelves'
 import { discoveryViewers, type Episode } from './client'
 import {
   playbackChooser,
@@ -33,12 +34,13 @@ export function showViewing(
  * one who chooses. `leave` closes that page once the title is out. */
 export function removeContinue(
   { setScreen }: App,
-  { chooser }: ShelfScreen,
+  shell: ShelfScreen,
   film: string,
   leave = false,
 ) {
+  const { chooser } = shell
   request('remover', { person: chooser.person, film }).then(
-    () =>
+    () => {
       setScreen((current) =>
         current.kind === 'shelf' && current.chooser.person === chooser.person
           ? {
@@ -47,7 +49,10 @@ export function removeContinue(
               shelf: withoutContinue(current.shelf, film),
             }
           : current,
-      ),
+      )
+      // The TV's shelves for her next visit still had it (#3422).
+      if (device.television) void newerHome.renew(shell, true)
+    },
     () => toast(REMOVE_CONTINUE.failed),
   )
 }

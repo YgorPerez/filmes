@@ -704,6 +704,15 @@ export {
   type FailureNotice,
   type FailureReportChoice,
 } from './failures/choice.ts'
+export {
+  keepPageSpeed,
+  pageSpeeds,
+  type PageSpeed,
+  type PageSpeedReport,
+  type SpeedDevice,
+  type SpeedPage,
+  type SpeedTimes,
+} from './speed/speed.ts'
 export * from './households/history.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'

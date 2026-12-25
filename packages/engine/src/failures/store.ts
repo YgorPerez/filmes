@@ -1,18 +1,9 @@
-import { existsSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
-import { Effect, Layer } from 'effect'
-import { sleepWithoutHolding } from '../data/transfer.ts'
-import { Environment, Today } from '../runtime/EngineError.ts'
-import { migrate } from '../sqlite/migrate.ts'
-import { SqliteError } from '../sqlite/Sqlite.ts'
+import { expiringFile } from '../sqlite/expiring.ts'
 
 // The failure reports' own database (`FILMES_REPORTS_DB`; ADR 0010, "Failure reports"). It is not in users.sqlite
 // because that file is copied every night and exported to filmes-dados, and 30 days here means 30 days. Each use
 // deletes what expired before it reads or writes, and so does the process once an hour, so nothing outlives its
-// time on a quiet server. `secure_delete` zeroes the bytes.
-
-/** How many days a report is kept, the day it failed included. */
-const KEPT_DAYS = 30
+// time on a quiet server (`sqlite/expiring.ts`). `secure_delete` zeroes the bytes.
 
 /** Append a migration; never edit an applied one. During a deploy the image
  * of before still writes here, so a migration only adds, and a new column
@@ -76,81 +67,13 @@ const MIGRATIONS: readonly string[] = [
   `,
 ]
 
-const open = (path: string) => {
-  const db = new DatabaseSync(path, { timeout: 5000 })
-  try {
-    db.exec('PRAGMA secure_delete = ON; PRAGMA synchronous = NORMAL')
-    migrate(db, 'reports.sqlite', MIGRATIONS)
-  } catch (error) {
-    db.close()
-    throw error
-  }
-  return db
-}
-
-/** A report's `day` is the one it failed on, also for one that waited on the
- * device. */
-const expire = (db: DatabaseSync, today: string) => {
-  for (const table of ['reports', 'requests'])
-    db.prepare(`DELETE FROM ${table} WHERE day <= date(?, ?)`).run(
-      today,
-      `-${KEPT_DAYS} days`,
-    )
-}
-
-/** `run` on the reports kept today and the Falhas, in one write transaction,
- * and `after` once it is committed. All synchronous. */
-export const withReports = <A>(
-  today: string,
-  run: (db: DatabaseSync) => A,
-  after?: (db: DatabaseSync) => void,
-) =>
-  Effect.gen(function* () {
-    const { usersPool, path } = yield* Environment
-    const file = yield* path('reports')
-    return yield* Effect.try({
-      try: () => {
-        const db = usersPool.take(file, open)
-        try {
-          db.exec('BEGIN IMMEDIATE')
-          expire(db, today)
-          const done = run(db)
-          db.exec('COMMIT')
-          after?.(db)
-          return done
-        } catch (error) {
-          if (db.isTransaction) db.exec('ROLLBACK')
-          throw error
-        } finally {
-          usersPool.release(db)
-        }
-      },
-      catch: (cause) =>
-        new SqliteError({
-          message: cause instanceof Error ? cause.message : String(cause),
-          cause,
-        }),
-    })
+/** `use` is `run` on the reports kept today and the Falhas, in one write
+ * transaction. A report's `day` is the one it failed on, also for one that
+ * waited on the device. */
+export const { use: withReports, expiryLayer: reportExpiryLayer } =
+  expiringFile({
+    path: 'reports',
+    what: 'failure reports',
+    migrations: MIGRATIONS,
+    tables: ['reports', 'requests'],
   })
-
-const HOUR_MS = 3_600_000
-
-/** Deletes what expired as the process starts and every hour after. Creates
- * no file where there is none. */
-export const reportExpiryLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const { paths } = yield* Environment
-    const today = yield* Today
-    const sweep = Effect.gen(function* () {
-      if (paths.reports === undefined || !existsSync(paths.reports)) return
-      yield* withReports(yield* today.date, () => undefined)
-    }).pipe(
-      Effect.catchCause((cause) =>
-        Effect.logError('failure reports: could not delete expired', cause),
-      ),
-    )
-    yield* Effect.forkScoped(
-      Effect.forever(Effect.andThen(sweep, sleepWithoutHolding(HOUR_MS))),
-    )
-  }),
-)
