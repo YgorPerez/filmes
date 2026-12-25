@@ -109,6 +109,7 @@ import { useWaitingNotices } from './use-waiting-notices'
 import { connectionBack } from './connection'
 import { losesNothing } from './update-restart'
 import { useScreen } from './use-screen'
+import { useVisitState, visit } from './use-visit'
 import { type ThemePreference } from './viewer-theme'
 import {
   catalogLayout,
@@ -186,6 +187,7 @@ export function useApp() {
     interrupt,
     reread,
     afterDownload,
+    returned,
   } = useScreen(device.television ? client.entrance : undefined)
   const pathname = usePathname()
   const nextPath = screenPath(nextScreen, device.television)
@@ -197,10 +199,12 @@ export function useApp() {
     device.television,
   )
   // The Casa was refused while she saw kept pages: start over, as a launch.
-  const [lastShelf] = useState(lastShelfMemory)
+  const [lastShelf] = useVisitState('lastShelf', lastShelfMemory)
   /** The phone's tabs she has been to (#3416). */
-  const [lastExplore] = useState(exploreMemory<ShelfScreen>)
-  const [lastHome] = useState(() => homeMemory<ProfilesHome>(FRESH_MS))
+  const [lastExplore] = useVisitState('lastExplore', exploreMemory<ShelfScreen>)
+  const [lastHome] = useVisitState('lastHome', () =>
+    homeMemory<ProfilesHome>(FRESH_MS),
+  )
   const visits = useRef(0)
   const restart = useCallback(() => {
     lastShelf.keep(undefined)
@@ -240,7 +244,10 @@ export function useApp() {
     [knownTerms, askPlaybackTerms],
   )
   const [viewingRevision, setViewingRevision] = useState(0)
-  const [playback, setPlayback] = useState<PhonePlayback>()
+  const [playback, setPlayback] = useVisitState<PhonePlayback | undefined>(
+    'playback',
+    () => undefined,
+  )
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
       'FinderDownload',
@@ -258,24 +265,30 @@ export function useApp() {
     )
     return () => listener.remove()
   }, [setScreen])
-  const [verifiedPerson, setVerifiedPerson] = useState<string>()
-  const [household, setHousehold] = useState('')
+  const [verifiedPerson, setVerifiedPerson] = useVisitState<string | undefined>(
+    'verifiedPerson',
+    () => undefined,
+  )
+  const [household, setHousehold] = useVisitState('household', () => '')
   const [target, setTarget] = useState<ReturnType<typeof readHandoff>>(null)
   /** The link is spent or cancelled: a restart no longer brings it back. */
   const forgetTarget = useCallback(() => {
     setTarget(null)
     void pendingLink.spend()
   }, [])
-  const [selected, setSelected] = useState<string>()
+  const [selected, setSelected] = useVisitState<string | undefined>(
+    'selected',
+    () => undefined,
+  )
   /** Where she is on Início, which it opens on again (#3327). */
-  const [place] = useState(homePlace)
+  const [place] = useVisitState('place', homePlace)
   // A film resumed from a Home card plays at once, and Back from the player
   // goes back to that card, as on Netflix (#2103): only a film that started
   // elsewhere (a phone, the next film) opens its page to be rated.
-  const [homeResume] = useState(homeResumeState)
+  const [homeResume] = useVisitState('homeResume', homeResumeState)
   useEffect(() => {
     if (!device.television) return
-    const listener = DeviceEventEmitter.addListener(
+    return visit.listen(
       'FinderPlaying',
       ({ id, title }: { id: string; title: string | null }) => {
         const fromHome = homeResume.consume(id)
@@ -288,8 +301,7 @@ export function useApp() {
         setSelected(id)
       },
     )
-    return () => listener.remove()
-  }, [setScreen, homeResume])
+  }, [setScreen, homeResume, setSelected])
   const [column, rememberColumn] = useState<number>()
   const [snapshot, setSnapshot] = useState<{
     key: string
@@ -425,48 +437,42 @@ export function useApp() {
         )
       return { ...shell, shelf: await shelfFor(viewers, chooser, asOwn) }
     },
-    [knownTerms, setScreen],
+    [knownTerms, setScreen, setHousehold, setSelected],
   )
   useEffect(() => {
-    const listener = DeviceEventEmitter.addListener(
-      'FinderPlayback',
-      (data: string) => {
-        const result = JSON.parse(data) as
-          | PhonePlayback
-          | { findShow: string; person: string; title: string; code: string }
-        if (!('findShow' in result)) return setPlayback(result)
-        void open(
-          async () => {
-            const fresh = await client.onlinePhone()
-            if (fresh.kind !== 'profiles') return fresh
-            const profile = fresh.profiles.find(
-              (p) => p.person === result.person,
-            )
-            if (!profile || profile.locked) return fresh
-            const page = await client.title(profile.person, result.findShow)
-            if (page.kind !== 'show') return fresh
-            const shelf = await openViewers(fresh, [profile], profile)
-            return {
-              ...shelf,
-              film: filledFilm(
-                {
-                  lookupCode: result.code,
-                  id: page.id,
-                  title: result.title,
-                  year: page.year,
-                  kind: page.kind,
-                  anime: page.anime,
-                },
-                page,
-              ),
-            }
-          },
-          { shelves: true },
-        )
-      },
-    )
-    return () => listener.remove()
-  }, [open, openViewers])
+    return visit.listen('FinderPlayback', (data: string) => {
+      const result = JSON.parse(data) as
+        | PhonePlayback
+        | { findShow: string; person: string; title: string; code: string }
+      if (!('findShow' in result)) return setPlayback(result)
+      void open(
+        async () => {
+          const fresh = await client.onlinePhone()
+          if (fresh.kind !== 'profiles') return fresh
+          const profile = fresh.profiles.find((p) => p.person === result.person)
+          if (!profile || profile.locked) return fresh
+          const page = await client.title(profile.person, result.findShow)
+          if (page.kind !== 'show') return fresh
+          const shelf = await openViewers(fresh, [profile], profile)
+          return {
+            ...shelf,
+            film: filledFilm(
+              {
+                lookupCode: result.code,
+                id: page.id,
+                title: result.title,
+                year: page.year,
+                kind: page.kind,
+                anime: page.anime,
+              },
+              page,
+            ),
+          }
+        },
+        { shelves: true },
+      )
+    })
+  }, [open, openViewers, setPlayback])
   /** The phone opens straight on her confirmed profile (#2246), her shell up
    * while her shelves come (#2170). */
   const launchPhone = useCallback(
@@ -521,7 +527,7 @@ export function useApp() {
         )
       return load()
     },
-    [openViewers, setScreen, forgetTarget, watch, lastHome],
+    [openViewers, setScreen, forgetTarget, watch, lastHome, setVerifiedPerson],
   )
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
@@ -543,12 +549,20 @@ export function useApp() {
   }, [canRestart])
   useEffect(() => {
     if (device.television) {
-      void open(() => client.startPhone(), LAUNCH)
+      if (!returned) void open(() => client.startPhone(), LAUNCH)
       return
     }
     return listenHandoff(
-      Linking,
+      // The link that opened the app was already followed.
+      returned
+        ? {
+            getInitialURL: async () => null,
+            addEventListener: (event, handler) =>
+              Linking.addEventListener(event, handler),
+          }
+        : Linking,
       (next) => {
+        if (returned && !next) return
         setTarget(next)
         let pending = next
         void open(
@@ -562,53 +576,61 @@ export function useApp() {
       },
       pendingLink,
     )
-  }, [open, launchPhone])
+  }, [open, launchPhone, returned])
+  const cameBack = useEffectEvent(() => {
+    if (screen.kind === 'profiles' && !device.television) void open(home)
+    // The player has just moved where a download goes on from (#2918).
+    if (screen.kind === 'library')
+      void client
+        .library(screen.person)
+        .then((films) =>
+          setScreen((current) =>
+            current.kind === 'library' && current.person === screen.person
+              ? { ...current, films }
+              : current,
+          ),
+        )
+        .catch(() => undefined)
+    if (device.television) void newerHome.played(screen, shelfShell, setScreen)
+    if (screen.kind !== 'shelf' || screen.pending) return
+    if (device.television) {
+      // The player has just changed what she saw of a title: on the TV the
+      // kept answers would bring the finished episode back (#2884).
+      if (screen.film)
+        void pages
+          .forgetTitle(screen.chooser.person, screen.film.id)
+          .then(() => setViewingRevision((revision) => revision + 1))
+    } else {
+      void liveClient
+        .refreshShelf(screen.shelf, screen.viewers, screen.chooser)
+        .then((shelf) => {
+          lastShelves.remember(
+            screen.viewers.map((v) => v.person),
+            screen.chooser.person,
+            shelf,
+          )
+          setScreen((current) =>
+            current.kind === 'shelf' && current.viewers === screen.viewers
+              ? { ...current, shelf }
+              : current,
+          )
+        })
+        .catch(() => undefined)
+    }
+  })
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') return
-      if (screen.kind === 'profiles' && !device.television) void open(home)
-      // The player has just moved where a download goes on from (#2918).
-      if (screen.kind === 'library')
-        void client
-          .library(screen.person)
-          .then((films) =>
-            setScreen((current) =>
-              current.kind === 'library' && current.person === screen.person
-                ? { ...current, films }
-                : current,
-            ),
-          )
-          .catch(() => undefined)
-      if (device.television)
-        void newerHome.played(screen, shelfShell, setScreen)
-      if (screen.kind !== 'shelf' || screen.pending) return
-      if (device.television) {
-        // The player has just changed what she saw of a title: on the TV the
-        // kept answers would bring the finished episode back (#2884).
-        if (screen.film)
-          void pages
-            .forgetTitle(screen.chooser.person, screen.film.id)
-            .then(() => setViewingRevision((revision) => revision + 1))
-      } else {
-        void liveClient
-          .refreshShelf(screen.shelf, screen.viewers, screen.chooser)
-          .then((shelf) => {
-            lastShelves.remember(
-              screen.viewers.map((v) => v.person),
-              screen.chooser.person,
-              shelf,
-            )
-            setScreen((current) =>
-              current.kind === 'shelf' && current.viewers === screen.viewers
-                ? { ...current, shelf }
-                : current,
-            )
-          })
-          .catch(() => undefined)
-      }
+      if (state === 'active') cameBack()
     })
     return () => subscription.remove()
-  }, [screen, shelfShell, open, setScreen])
+  }, [])
+  // The activity that comes back is already in front. What the player said
+  // meanwhile is drawn first: the title that played may be another one.
+  const [landed, land] = useState(!returned)
+  useEffect(() => {
+    if (landed && returned) return cameBack()
+    void Promise.resolve().then(() => land(true))
+  }, [landed, returned])
   // The pairing screen asks every few seconds whether the Dono approved it,
   // and again when the phone comes back from the browser (#2099).
   useEffect(() => {
@@ -704,7 +726,7 @@ export function useApp() {
   // Opções › Você › Reprodução in the player (#2053): leaving it, the app
   // opens her settings, where the Perfil de reprodução is.
   useEffect(() => {
-    const listener = DeviceEventEmitter.addListener(
+    return visit.listen(
       'FinderPlaybackSettings',
       (person: string) =>
         void open(async () => {
@@ -725,7 +747,6 @@ export function useApp() {
           }
         }),
     )
-    return () => listener.remove()
   }, [open, lastShelf])
   // The next step of a failed play (#2171), as the web's link: "Abrir a
   // Casa" opens its Ajustes técnicos here (#2988), "Entrar de novo" reads the start again,
@@ -733,25 +754,22 @@ export function useApp() {
   // termos" (#2611) asks the Termos de reprodução of the profiles that
   // played, here, over the title she was on.
   useEffect(() => {
-    const listener = DeviceEventEmitter.addListener(
-      'FinderPlaybackRecovery',
-      (action: string) =>
-        action.startsWith(TERMS_RECOVERY)
-          ? void askTerms(action.slice(TERMS_RECOVERY.length))
-          : void open(async () => {
-              const next = await home()
-              if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
-                return next
-              return {
-                kind: 'household',
-                id: next.id,
-                home: await client.household(),
-                menu: { kind: 'menu', home: next, focus: 'household' },
-                technical: true,
-              }
-            }),
+    return visit.listen('FinderPlaybackRecovery', (action: string) =>
+      action.startsWith(TERMS_RECOVERY)
+        ? void askTerms(action.slice(TERMS_RECOVERY.length))
+        : void open(async () => {
+            const next = await home()
+            if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
+              return next
+            return {
+              kind: 'household',
+              id: next.id,
+              home: await client.household(),
+              menu: { kind: 'menu', home: next, focus: 'household' },
+              technical: true,
+            }
+          }),
     )
-    return () => listener.remove()
   }, [open, askTerms])
   /** The Casa's page (#2988), or its Ajustes técnicos, read again. */
   function openHousehold(menu: Menu, at?: HouseholdScreen) {
@@ -956,10 +974,7 @@ export function useApp() {
     else goHome()
   })
   useEffect(() => {
-    const listener = DeviceEventEmitter.addListener('FinderRemoteHome', () =>
-      remoteHome(),
-    )
-    return () => listener.remove()
+    return visit.listen('FinderRemoteHome', () => remoteHome())
   }, [])
   // The router holds the path of the page she sees (#2755): her pages here
   // write it, a link's too (incoming-link.ts).
@@ -1043,9 +1058,9 @@ export function useApp() {
     liveClient,
     shelfShell?.viewers.find((v) => v.person === shelfShell.chooser.person),
   )
-  const [savedThemes, setSavedThemes] = useState<
+  const [savedThemes, setSavedThemes] = useVisitState<
     Record<string, ThemePreference>
-  >({})
+  >('savedThemes', () => ({}))
   /** The Casa took this device out (#3373), as the site answered the native
    * side: her pages close at once, and the film with them (`monitor` in
    * FinderStore.kt). A guest's Sessão is no page of the Casa. */
@@ -1062,10 +1077,7 @@ export function useApp() {
     void open(home, { switching: true })
   })
   useEffect(() => {
-    const listener = DeviceEventEmitter.addListener('FinderLeftCasa', () =>
-      leftCasa(),
-    )
-    return () => listener.remove()
+    return visit.listen('FinderLeftCasa', () => leftCasa())
   }, [])
   const system = useColorScheme()
   const viewer = shelfShell?.chooser
@@ -1078,7 +1090,7 @@ export function useApp() {
         )
           setVerifiedPerson(undefined)
       }),
-    [],
+    [setVerifiedPerson],
   )
   const preference =
     viewer && (savedThemes[viewer.person] ?? viewer.playbackProfile?.theme)
@@ -1293,17 +1305,13 @@ export function useApp() {
     openTitle(shelfShell, film, undefined, code)
   })
   useEffect(() => {
-    const listener = DeviceEventEmitter.addListener(
-      'FinderPlayerDetails',
-      (data: string) => {
-        const { film, code } = JSON.parse(data) as {
-          film: string
-          code?: string
-        }
-        openPlayed(film, code)
-      },
-    )
-    return () => listener.remove()
+    return visit.listen('FinderPlayerDetails', (data: string) => {
+      const { film, code } = JSON.parse(data) as {
+        film: string
+        code?: string
+      }
+      openPlayed(film, code)
+    })
   }, [])
   // A link that came before her shelves opens once they are here.
   const ready = !!shelfShell

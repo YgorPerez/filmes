@@ -39,3 +39,17 @@ void test('the Link da Casa goes to its own screen, never to the router or a pag
   assert.ok(!JSON.stringify(pages).includes(KEY))
   for (const end of stop) end()
 })
+
+void test('the link that first opened the app is not followed again when Android makes the activity again (#3633)', () => {
+  const pages: unknown[] = []
+  const stop = listenLinks((place) => pages.push(place))
+  const path = `${SITE}/filme/tt0063350`
+  assert.equal(
+    redirectSystemPath({ path, initial: true, returning: true }),
+    '/',
+  )
+  assert.deepEqual(pages, [])
+  redirectSystemPath({ path, initial: false, returning: true })
+  assert.equal(pages.length, 1)
+  stop()
+})

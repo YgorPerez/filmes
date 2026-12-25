@@ -35,9 +35,10 @@ import {
   VoteDeck,
   type VotedCard,
 } from './vote-stage'
+import { useVisitState, visit } from './use-visit'
 
 export function useInvitation(origin: string) {
-  const [start, set] = useState<string | null>(null)
+  const [start, set] = useVisitState<string | null>('invitation', () => null)
   useEffect(() => {
     let active = true
     const launch = ({ url }: { url: string }) => {
@@ -45,14 +46,16 @@ export function useInvitation(origin: string) {
       if (active && path) set(path)
     }
     const subscription = Linking.addEventListener('url', launch)
-    void Linking.getInitialURL().then((url) => {
-      if (url) launch({ url })
-    })
+    // Of a visit that goes on, it was already followed.
+    if (!visit.begun())
+      void Linking.getInitialURL().then((url) => {
+        if (url) launch({ url })
+      })
     return () => {
       active = false
       subscription.remove()
     }
-  }, [origin])
+  }, [origin, set])
   return {
     start,
     enter: () => set(''),
