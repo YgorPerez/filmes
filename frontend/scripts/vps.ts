@@ -687,6 +687,17 @@ export function mediafusionFrom(env: Record<string, string | undefined>): {
   return { stores }
 }
 
+/** A JSON setting in one line, as `app.env` takes it; empty, which is no
+ * right setting, when it is not JSON. */
+function inOneLine(json: string) {
+  try {
+    return JSON.stringify(JSON.parse(json))
+  } catch {
+    // Its parser's message quotes the value: the caller warns by name.
+    return ''
+  }
+}
+
 /** The addon settings from the environment (`ADDON_SETTINGS`): each one
  * set and right goes to the VPS. One that is wrong is a warning, never a
  * stop, and the VPS keeps its own; the warning names the variable, never
@@ -699,8 +710,9 @@ export function addonSettingsFrom(env: Record<string, string | undefined>): {
   const warnings: string[] = []
   for (const name of Object.keys(ADDON_SETTINGS) as (keyof AddonSettings)[]) {
     // An unset GitHub secret arrives empty, not missing.
-    const value = env[name]?.replaceAll('\r\n', '\n').trim()
-    if (!value) continue
+    const given = env[name]?.replaceAll('\r\n', '\n').trim()
+    if (!given) continue
+    const value = ADDON_SETTINGS[name] === 'json' ? inOneLine(given) : given
     const problem = addonSettingProblem(name, value)
     if (problem)
       warnings.push(`${problem.replace(/\.$/, '')}: the VPS keeps its own.`)
