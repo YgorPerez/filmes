@@ -912,6 +912,8 @@ class SourceTest {
     private fun startWith(tracks: Tracks, television: Boolean) {
         shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
             .setSystemFeature("amazon.hardware.fire_tv", television)
+        // A TV has a remote: its buttons take the focus.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(!television)
         SimulatedTracks.tracks = tracks
         start()
     }
@@ -954,8 +956,7 @@ class SourceTest {
         assertTrue("$lines", places.first() >= 0)
         assertEquals(places.sorted(), places)
         fun line(value: String) = screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value, abre outra página" }
-        // A remote, not a touch, and a panel laid out: a button takes the focus only then.
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        // The panel opened after the last layout, and a line with no size takes no focus.
         screen.measure(exactly(960), exactly(540))
         screen.layout(0, 0, 960, 540)
         assertTrue(line("Padrão").requestFocus())
