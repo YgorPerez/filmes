@@ -5,7 +5,7 @@ import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { Today } from '../runtime/EngineError.ts'
 import {
   checkDebridKey,
-  debridCredentialOf,
+  playingDebridsOf,
   playsService,
   readHouseholdDebrid,
   type DebridService,
@@ -147,17 +147,18 @@ const lentCredential = Effect.fnUntraced(function* (household: string) {
   return null
 })
 
-/** The clear key the Casa plays with now: its own of a service that plays,
+/** The clear key the Casa plays with now: its first of a service that plays,
  * else a Chave do Finder it may use (`platform`), else its own, which plays
- * nothing yet. Beside its own that plays goes the Chave do Finder it may use
- * when that one fails (`fallback`, #3451): the engine knows no key's state,
+ * nothing yet. Beside its own that plays go the `others` that do, in the
+ * Casa's order (#3455), and the Chave do Finder it may use when all of them
+ * fail (`fallback`, #3451): the engine knows no key's state,
  * so the caller decides. `reference` names a key to whoever got a file from
  * it, and says nothing of the key; another Casa's for the same key is another
  * one. Server only, for a caller that already proved its right to the Casa. */
 export const playingCredentialOf = Effect.fnUntraced(function* (
   household: string,
 ) {
-  const own = yield* debridCredentialOf(household)
+  const [own = null, ...others] = yield* playingDebridsOf(household)
   const lent = yield* lentCredential(household)
   const found = own?.plays ? own : (lent ?? own)
   if (found === null) return null
@@ -170,6 +171,8 @@ export const playingCredentialOf = Effect.fnUntraced(function* (
   })
   return {
     ...named(found),
+    ...(found === own &&
+      others.length > 0 && { others: others.map((one) => named(one)) }),
     ...(found === own && own.plays && lent && { fallback: named(lent) }),
   }
 })

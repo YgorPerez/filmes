@@ -1,0 +1,128 @@
+// What each of the Casa's keys holds of the files listed (#3455), asked of all
+// of them side by side. One slow to say does not hold back a play whose file
+// another one already has.
+import {
+  type DebridClient,
+  type DebridFailureKind,
+  type DebridSource,
+} from './debrid-client'
+import { refusedLately } from './debrid-files'
+import { KeyFailed, throughClient } from './key-pool'
+import { keyFailed } from './key-rests'
+import type { RankedKey } from './sources'
+
+/** One key of a play, with the entry behind each hash it holds, once its
+ * service said. */
+export type PlayKey = RankedKey & {
+  client: DebridClient
+  held?: ReadonlyMap<string, string>
+}
+
+export const asRanked = (client: DebridClient): PlayKey => ({
+  client,
+  debrid: {
+    converts: client.converted !== undefined,
+    onlyCached: client.checksCache && !client.fetch,
+    cachedFirst: client.fetch !== undefined,
+  },
+  refuses: (file) => refusedLately(client, file),
+})
+
+/** How long a play with a file ready to open waits for a key that did not say
+ * yet what it holds: that one may hold a better file, or come first in the
+ * Casa's order. */
+const GRACE_MS = 1500
+
+/** The file that leads and the key it opens through, when that one holds
+ * it. */
+export type Lead = { file: string; client: DebridClient }
+
+/** A key that failed after the play went on without it rests all the same. */
+function restLate(
+  error: unknown,
+  cancelled?: AbortSignal,
+): DebridFailureKind | undefined {
+  return error instanceof KeyFailed
+    ? keyFailed(error.client, error.failure, cancelled)
+    : undefined
+}
+
+/** Resolves once the lead is known not to change, or `GRACE_MS` after there
+ * is one. `watch` takes what to run after each answer. */
+function settledLead(
+  keys: readonly PlayKey[],
+  files: readonly DebridSource[],
+  leadOf: (keys: readonly PlayKey[]) => Lead | undefined,
+  watch: (look: () => void) => void,
+) {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  let grace: ReturnType<typeof setTimeout> | undefined
+  const all = new Set(files.map(({ hash }) => hash))
+  function look() {
+    const lead = leadOf(keys)
+    if (!lead) return
+    // The best that the silent ones could still say.
+    const best = leadOf(
+      keys.map((key) => (key.held ? key : { ...key, cached: all })),
+    )
+    if (best?.file === lead.file && best.client === lead.client) resolve()
+    else grace ??= setTimeout(resolve, GRACE_MS)
+  }
+  watch(look)
+  look()
+  return { promise, end: () => clearTimeout(grace) }
+}
+
+/** The list, once it is there, and what the keys hold of it. */
+export async function heldByKeys<L extends { streams: DebridSource[] }>(
+  clients: readonly DebridClient[],
+  {
+    signal,
+    cancelled,
+    listing,
+  }: { signal: AbortSignal; cancelled?: AbortSignal; listing: Promise<L> },
+  leadOf: (list: L, keys: readonly PlayKey[]) => Lead | undefined,
+) {
+  const keys = clients.map(asRanked)
+  const alone = clients.length === 1
+  let answered = () => {}
+  const asked = clients.map(async (client, i) => {
+    const held = await throughClient(client, signal, () =>
+      client.held(signal, async () => (await listing).streams, alone),
+    )
+    keys[i] = { ...keys[i]!, held, cached: new Set(held.keys()) }
+    answered()
+  })
+  const all = Promise.all(asked)
+  // A key that fails ends the wait for the list.
+  const list = await Promise.race([listing, all.then(() => listing)])
+  if (alone) await all
+  else {
+    const lead = settledLead(
+      keys,
+      list.streams,
+      (known) => leadOf(list, known),
+      (look) => (answered = look),
+    )
+    try {
+      await Promise.race([all, lead.promise])
+    } finally {
+      lead.end()
+    }
+    for (const one of asked)
+      void one.catch((error: unknown) => restLate(error, cancelled))
+  }
+  return {
+    list,
+    /** Filled in as the ones left behind answer. */
+    keys: keys as readonly PlayKey[],
+    /** Whether a key said more, or did in a moment, once all else failed. */
+    others: async () => {
+      if (keys.every(({ held }) => held)) return
+      const { promise, resolve } = Promise.withResolvers<void>()
+      const grace = setTimeout(resolve, GRACE_MS)
+      await Promise.race([Promise.allSettled(asked), promise])
+      clearTimeout(grace)
+    },
+  }
+}

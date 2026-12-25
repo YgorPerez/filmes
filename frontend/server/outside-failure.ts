@@ -23,7 +23,7 @@ const status = (code: number) => `status ${code}`
 /** The debrid service's own code says more than its status. */
 function debridKind(error: DebridFailure) {
   const how = error.diagnostic?.split('/').at(-1)
-  if (how === 'timeout' || how === 'malformed') return how
+  if (how === 'timeout' || how === 'malformed' || how === 'unsafe') return how
   if (how === 'transport') return 'unreachable'
   if (error.upstreamStatus === undefined) return 'failed'
   const code = error.upstreamCode

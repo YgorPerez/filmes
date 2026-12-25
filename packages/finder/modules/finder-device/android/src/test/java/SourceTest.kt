@@ -563,7 +563,7 @@ class SourceTest {
             putExtra("status", 451).putExtra("source", """{"error":"file_restricted"}""")
         }
         assertEquals(1, phone.posts.size)
-        assertTrue("O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." in texts)
+        assertTrue("O serviço de debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." in texts)
         assertNoCode(texts)
         assertFalse("Tentar novamente" in texts)
         assertFalse("Trocar fonte" in texts)
@@ -578,7 +578,7 @@ class SourceTest {
             putExtra("status", 502).putExtra("source", """{"error":"provider_unavailable"}""")
         }
         assertEquals(1, phone.posts.size)
-        assertTrue("O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos." in texts)
+        assertTrue("O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos." in texts)
         assertNoCode(texts)
         shownButton("Tentar novamente").performClick()
         phone.worker.runAll()
@@ -609,7 +609,7 @@ class SourceTest {
         settle()
         assertEquals(2, phone.posts.count { it.first == "resolver" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
-            it.isShown && it.text == "O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos."
+            it.isShown && it.text == "O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos."
         })
         val retry = shownButton("Tentar novamente")
         if (television) assertTrue(retry.hasFocus())
@@ -627,7 +627,7 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun preparingWaitsForTheViewer() {
         val texts = failedResolution { putExtra("status", 409).putExtra("source", """{"error":"preparing"}""") }
-        assertTrue("O Real-Debrid está preparando o arquivo. Tente novamente em instantes." in texts)
+        assertTrue("O serviço de debrid está preparando o arquivo. Tente novamente em instantes." in texts)
         assertNoCode(texts)
         assertTrue("Tentar novamente" in texts)
         assertEquals(1, phone.posts.size)
@@ -645,7 +645,7 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun accountDenialDoesNotAdvance() {
         val texts = failedResolution { putExtra("status", 502).putExtra("source", """{"error":"provider_denied"}""") }
-        assertTrue("O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." in texts)
+        assertTrue("O serviço de debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." in texts)
         assertNoCode(texts)
         assertTrue("Tentar novamente" in texts)
         assertEquals(1, phone.posts.size)
@@ -1913,7 +1913,7 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, phone.resolutions)
         phone.answer(JSONObject("""{"error":"invalid_key","status":403}"""))
-        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("chave do Real-Debrid") })
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("chave do serviço de debrid") })
         // The other candidate's late answer changes nothing.
         phone.alternatives[1].second(source(3).put("fileId", file(3)))
         shadowOf(Looper.getMainLooper()).idle()

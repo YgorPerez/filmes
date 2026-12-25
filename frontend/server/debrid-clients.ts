@@ -3,9 +3,11 @@
 import type { DebridClient } from './debrid-client'
 import { keyWorks } from './key-rests'
 import { realDebrid } from './real-debrid-client'
+import { torBox } from './torbox-client'
 
 const CLIENTS: Partial<Record<string, (key: string) => DebridClient>> = {
   'real-debrid': realDebrid,
+  torbox: torBox,
 }
 
 /** The client of the key a Casa plays with, its own or a Chave do Finder
@@ -20,7 +22,9 @@ export function debridClient({
   platform?: true
 }): DebridClient | undefined {
   const client = CLIENTS[service]?.(key)
-  return client && platform ? { ...client, cachedOnly: true } : client
+  return client && platform
+    ? { ...client, cachedOnly: true, fetch: undefined }
+    : client
 }
 
 /** A key saved again plays at once: it rests no more (#3451). */
@@ -35,3 +39,9 @@ export type DebridAccess = DebridClient | string
 
 export const clientOf = (access: DebridAccess) =>
   typeof access === 'string' ? realDebrid(access) : access
+
+/** One account, or all the Casa plays from, in its order (#3455). */
+export type DebridAccesses = DebridAccess | readonly DebridAccess[]
+
+export const clientsOf = (accesses: DebridAccesses) =>
+  [accesses].flat().map((access) => clientOf(access))

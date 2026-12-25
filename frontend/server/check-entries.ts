@@ -1,5 +1,7 @@
-// What a Conferência do arquivo (#3316) adds to a Casa's Real-Debrid account,
-// by the id Real-Debrid gave each entry. Only these are ever deleted. A play
+// What a Conferência do arquivo (#3316) adds to a debrid account, a Casa's or
+// the Finder's, by the id the service gave each entry: letters and digits in
+// Real-Debrid, a number in TorBox, and never the same in two accounts. Only
+// these are ever deleted. A play
 // that comes to use one takes it (`takeEntry`), and it is the Casa's from then
 // on. They are kept in a SQLite of their own (`FILMES_CHECK_ENTRIES`, in the
 // volume; in memory without it), so what a crash or a deploy leaves behind is

@@ -7,12 +7,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Locator, type Page, type TestInfo } from '@playwright/test'
+import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
 import {
   engineRoot,
   expect,
   loginAsBruno,
   makeBrunoAdmin,
   newCasa,
+  openUsersDb,
   openVia,
   reactHydrated,
   section,
@@ -253,6 +255,19 @@ test('the admin stops a Casa from playing and lets it play again', async ({
   await expect(casa).toContainText('Liberada em')
 })
 
+/** What a Casa did today through the Chave do Finder, as the server counts it:
+ * no e2e plays through a debrid service. */
+function countThroughKey(household: string, opens: number, checks: number) {
+  const db = openUsersDb()
+  try {
+    db.prepare(
+      'INSERT INTO platform_key_opens (household, day, opens, checks) VALUES (?, ?, ?, ?)',
+    ).run(household, FIXTURE_TODAY, opens, checks)
+  } finally {
+    db.close()
+  }
+}
+
 test('the admin saves Chaves do Finder and authorizes a Casa', async ({
   page,
 }, info) => {
@@ -260,7 +275,7 @@ test('the admin saves Chaves do Finder and authorizes a Casa', async ({
   const secret = 'fake-platform-key-e2e'
   // A Casa of its own: another test stops Casa do Bruno from playing.
   const name = `Casa Autorizada ${info.retry}`
-  await newCasa(page, name)
+  const household = await newCasa(page, name)
   await page.goto('/operacoes#chaves-do-finder')
   const keys = section(page, 'Chaves do Finder')
   const clear = async () => {
@@ -298,6 +313,9 @@ test('the admin saves Chaves do Finder and authorizes a Casa', async ({
   const authorize = casa.getByRole('button', {
     name: `Autorizar ${name} a usar a Chave do Finder`,
   })
+  const authorizedOff = casa.getByRole('button', {
+    name: `Tirar a Chave do Finder de ${name}`,
+  })
   // Only a Casa that plays may be authorized.
   await expect(casa).toContainText('Sem reprodução')
   await expect(authorize).toHaveCount(0)
@@ -311,10 +329,15 @@ test('the admin saves Chaves do Finder and authorizes a Casa', async ({
   await expect(casa).toContainText(
     'Nenhuma abertura pela Chave do Finder em 90 dias',
   )
-  await snap(page, info, 'operacoes-casa-autorizada', casas)
+  countThroughKey(household, 2, 5)
+  await page.reload()
+  await reactHydrated(authorizedOff)
   await casa
-    .getByRole('button', { name: `Tirar a Chave do Finder de ${name}` })
+    .getByText('2 aberturas e 5 conferências pela Chave do Finder em 90 dias')
     .click()
+  await expect(casa).toContainText('2 aberturas · 5 conferências')
+  await snap(page, info, 'operacoes-casa-autorizada', casas)
+  await authorizedOff.click()
   await expect(casa).toContainText('Sem Chave do Finder')
   await clear()
 })

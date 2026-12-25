@@ -84,6 +84,8 @@ test('what holds or guards a secret, and what the routine itself relies on, is t
     'packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/HouseholdLink.kt',
     'packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/SecretScreen.kt',
     'frontend/server/household-link.ts',
+    'frontend/server/torbox-client.ts',
+    'frontend/server/direct-link.ts',
     'frontend/src/platform/finder-household-share.ts',
     'frontend/server/source-maps.ts',
     'frontend/server/viewing-grants.ts',
