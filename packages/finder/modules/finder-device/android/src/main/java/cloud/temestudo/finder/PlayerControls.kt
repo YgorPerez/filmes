@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.Outline
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -37,6 +38,8 @@ import java.util.Locale
  * the last input, the pause screen shows (#2050, #2057): what is on, as the web's, over a gradient
  * from the left that keeps the frame in sight. The ⓘ opens Detalhes ([onDetails]). On TV the bands
  * keep inside the overscan safe area.
+ *
+ * On TV the left and right arrows move the title on the bar ([move]), also with the controls away (#3554).
  */
 internal class PlayerControls(context: Context, private val television: Boolean) : FrameLayout(context) {
     var onSeek: (Int) -> Unit = {}
@@ -269,6 +272,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
                 thumbTintList = ColorStateList.valueOf(if (focused) fg else accent)
                 if (focused) show()
             }
+            if (television) setOnKeyListener { _, code, event -> barKey(code, event) }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar) {
                     show()
@@ -401,20 +405,91 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         val appeared = active && !prepared
         this.playing = playing && active
         prepared = active
+        if (!active) stay()
         finished = active && !playing && duration > 0 && at >= duration - END_MS
         displayAction(this.playing)
         bar.isEnabled = duration > 0 && active
         if (bar.max != duration) {
             bar.max = duration
-            bar.keyProgressIncrement = 10000
+            bar.keyProgressIncrement = STEP_MS
         }
-        if (!bar.isPressed) bar.progress = at
+        // The arrows' point stays on the bar until the title goes there.
+        if (aim == null) {
+            if (!bar.isPressed) bar.progress = at
+            clock(at)
+        }
         bar.secondaryProgress = buffered
-        elapsed.text = time(at)
-        remaining.text = if (duration > 0) "−" + time((duration - at).coerceAtLeast(0)) else ""
         bands()
         if (appeared && shown) settleFocus()
         if (this.playing != was && shown) scheduleHide()
+    }
+
+    private fun clock(at: Int) {
+        elapsed.text = time(at)
+        remaining.text = if (bar.max > 0) "−" + time((bar.max - at).coerceAtLeast(0)) else ""
+    }
+
+    /** Where the arrows are taking the title, until they stop and [onSeek] goes there, once. */
+    private var aim: Int? = null
+    private val settleLater = Runnable(::settle)
+
+    /** Whether the arrows can move the title: it is on a TV's screen, with a known length and no panel over it. */
+    val movable get() = television && prepared && bar.isEnabled && !panel.isOpen && !floating
+    /** The focus is on the bar, where the arrows move and OK plays or pauses. */
+    val onBar get() = shown && bar.hasFocus()
+
+    /**
+     * An arrow of the remote, pressed, held or let go: 10 s for each press, and more the longer she holds it. The
+     * bar, the time and the frame follow at once, and the title goes there when the presses stop.
+     */
+    fun move(event: KeyEvent) {
+        show(onBar = true)
+        removeCallbacks(settleLater)
+        if (event.action == KeyEvent.ACTION_UP) {
+            if (aim != null) postDelayed(settleLater, SETTLE_MS)
+            return
+        }
+        val held = if (event.repeatCount == 0) 0 else event.eventTime - event.downTime
+        val step = when {
+            held < 1000 -> STEP_MS
+            held < 2500 -> 2 * STEP_MS
+            // A long title in seconds, and a short one not in a blink.
+            else -> maxOf(3 * STEP_MS, bar.max / 100)
+        }
+        val at = ((aim ?: bar.progress) + if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -step else step).coerceIn(0, bar.max)
+        // Over, there is nothing further on, and ending twice would count twice.
+        if (finished && at >= bar.max - END_MS) return stay()
+        aim = at
+        bar.progress = at
+        clock(at)
+        preview(at)
+        // Letting go settles it. A key that never comes up does too.
+        postDelayed(settleLater, LOST_KEY_MS)
+    }
+
+    /** Takes the title now to where the arrows left the bar. */
+    fun settle() {
+        val at = aim ?: return
+        stay()
+        onSeek(at)
+    }
+
+    /** Forgets the arrows' point: the title stays where it is. */
+    private fun stay() {
+        removeCallbacks(settleLater)
+        aim = null
+    }
+
+    private fun barKey(code: Int, event: KeyEvent): Boolean = when (code) {
+        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> movable.also { if (it) move(event) }
+        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                settle()
+                toggle.performClick()
+            }
+            true
+        }
+        else -> false
     }
 
     /** At the title's end the controls stay, for play watches it again: it is over, not paused. */
@@ -487,7 +562,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         return super.dispatchTouchEvent(event)
     }
 
-    fun show() {
+    /** Shows the controls, on TV with the focus on play or, for the arrows that move the title, on the bar. */
+    fun show(onBar: Boolean = false) {
         if (floating) return
         val was = shown
         rested = false
@@ -496,7 +572,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bands()
         scheduleHide()
         if (!was) {
-            restFocus()
+            if (!onBar || !bar.requestFocus()) restFocus()
             onShown(true)
         }
     }
@@ -611,12 +687,19 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         removeCallbacks(hideLater)
         removeCallbacks(hidePreview)
         removeCallbacks(rest)
+        stay()
         super.onDetachedFromWindow()
     }
 
-    private companion object {
+    companion object {
+        /** One press of an arrow. */
+        const val STEP_MS = 10_000
         /** How near the end counts as the end: the last frame may stop a moment short. */
-        const val END_MS = 500
+        private const val END_MS = 500
+        /** How long after the last arrow the title goes to its point: presses closer than this are one jump. */
+        private const val SETTLE_MS = 500L
+        /** Longer than the wait before a held key repeats. */
+        private const val LOST_KEY_MS = 1000L
     }
 
     private fun time(ms: Int): String {
