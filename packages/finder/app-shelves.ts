@@ -10,6 +10,7 @@ import {
 } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type Profile, type ShelfData } from './client'
+import { sessionsReady } from './kept-sessions'
 import { shelfMemory } from './loading'
 import { newerShelves } from './newer-shelves'
 import {
@@ -48,25 +49,22 @@ export const lastShelves = shelfMemory<ShelfData>()
 /** The TV's newer shelves, until the next time she comes to Início (#3422). */
 export const newerHome = newerShelves({ kept: client, live: liveClient })
 
-/** How long the TV's Início waits for the Sessões when it has none of today. */
-const SESSIONS_WAIT_MS = 1500
-
-/** Her Sessões, there for Início's first drawing. The TV takes in none that
- * comes later (`Catalog`), so with none kept of today it waits a little for
- * the server; a group's Sessão comes with its shelves. */
-const sessionsFor = (viewers: Profile[], { person }: Profile) =>
-  device.television && viewers.length === 1
-    ? homeSessions(person, false).ready(SESSIONS_WAIT_MS)
-    : Promise.all(
-        [true, false].map((own) => homeSessions(person, own).recall()),
-      )
-
-/** Her shelves, or the group's, remembered for the next time she picks them. */
-export async function shelfFor(viewers: Profile[], chooser: Profile) {
+/** Her shelves, or the group's, remembered for the next time she picks them.
+ * `asOwn` says that Início opens now, and whether as her own Conta. */
+export async function shelfFor(
+  viewers: Profile[],
+  chooser: Profile,
+  asOwn?: boolean,
+) {
   newerHome.pick()
   const [shelf] = await Promise.all([
     newerHome.read(viewers, chooser),
-    sessionsFor(viewers, chooser),
+    sessionsReady(
+      homeSessions,
+      chooser.person,
+      // A group's Sessão comes with its shelves.
+      viewers.length > 1 ? undefined : device.television ? false : asOwn,
+    ),
   ])
   if (!device.television)
     lastShelves.remember(

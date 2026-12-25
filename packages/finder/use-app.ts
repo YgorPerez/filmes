@@ -388,6 +388,7 @@ export function useApp() {
       home: ProfilesHome,
       viewers: Profile[],
       chooser: Profile,
+      asOwn?: boolean,
     ): Promise<ShelfScreen> {
       void client
         .remember(
@@ -422,7 +423,7 @@ export function useApp() {
               }
             : current,
         )
-      return { ...shell, shelf: await shelfFor(viewers, chooser) }
+      return { ...shell, shelf: await shelfFor(viewers, chooser, asOwn) }
     },
     [knownTerms, setScreen],
   )
@@ -497,7 +498,13 @@ export function useApp() {
       if (!start) return next
       const image = faceOf(start.chooser)
       lastLaunch.keep(image ? { image } : {})
-      const load = () => openViewers(next, start.viewers, start.chooser)
+      const load = () =>
+        openViewers(
+          next,
+          start.viewers,
+          start.chooser,
+          'verified' in next && next.verified === start.chooser.person,
+        )
       const shell: ShelfScreen = {
         kind: 'shelf',
         household: next.household,
