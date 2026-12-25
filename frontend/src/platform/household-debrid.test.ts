@@ -159,14 +159,19 @@ test.each(SERVICES)(
     expect(asked).toEqual([{ url, key: KEY }])
     expect(await port.debrid(casa, bruno)).toMatchObject({
       exitCode: 0,
-      output: { service },
+      output: [{ service }],
     })
 
     expect(await port.serviceStatus(casa, bruno)).toEqual({
-      debrid: {
-        state: 'active',
-        detail: { service, account, premiumUntil },
-      },
+      debrid: [
+        {
+          service,
+          status: {
+            state: 'active',
+            detail: { service, account, premiumUntil },
+          },
+        },
+      ],
     })
     expect(await port.serviceStatus(casa, vera)).toBeNull()
   },
@@ -187,7 +192,7 @@ test.each(SERVICES)(
     })
     expect(await port.debrid(casa, bruno)).toEqual({
       exitCode: 0,
-      output: null,
+      output: [],
     })
   },
 )
@@ -202,14 +207,14 @@ test.each(SERVICES)(
 
     reply = refused
     expect(await port.serviceStatus(casa, bruno)).toEqual({
-      debrid: { state: 'refused' },
+      debrid: [{ service, status: { state: 'refused' } }],
     })
     forgetServiceStatuses()
     reply = () => {
       throw new TypeError('fetch failed')
     }
     expect(await port.serviceStatus(casa, bruno)).toEqual({
-      debrid: { state: 'unavailable' },
+      debrid: [{ service, status: { state: 'unavailable' } }],
     })
   },
 )
@@ -219,14 +224,19 @@ test('an account without premium reads as active with no expiry', async () => {
   debrid(() => json({ id: 1, username: 'casa-rd', type: 'free', premium: 0 }))
   expect((await save(port, 'real-debrid')).exitCode).toBe(0)
   expect(await port.serviceStatus(casa, bruno)).toEqual({
-    debrid: {
-      state: 'active',
-      detail: {
+    debrid: [
+      {
         service: 'real-debrid',
-        account: 'casa-rd',
-        premiumUntil: null,
+        status: {
+          state: 'active',
+          detail: {
+            service: 'real-debrid',
+            account: 'casa-rd',
+            premiumUntil: null,
+          },
+        },
       },
-    },
+    ],
   })
 })
 
@@ -239,7 +249,7 @@ test('a debrid service that does not answer in 5 s refuses the save, and nothing
     output: { error: { reason: 'debrid_unavailable' } },
   })
   expect(clock.deadlines).toEqual([5000])
-  expect(await port.debrid(casa, bruno)).toEqual({ exitCode: 0, output: null })
+  expect(await port.debrid(casa, bruno)).toEqual({ exitCode: 0, output: [] })
 })
 
 test('the debrid status is kept 5 minutes, and saving or removing the key forgets it', async () => {
@@ -260,4 +270,64 @@ test('the debrid status is kept 5 minutes, and saving or removing the key forget
     (await port.act(casa, { kind: 'debrid-remove' }, bruno)).exitCode,
   ).toBe(0)
   expect(await port.serviceStatus(casa, bruno)).toEqual({})
+})
+
+/** The services saved, in the Casa's order. */
+const saved = async (port: ReturnType<typeof useHouseholds>) => {
+  const read = await port.debrid(casa, bruno)
+  if (read.exitCode !== 0) throw new Error('the Casa does not open')
+  return read.output.map(({ service }) => service)
+}
+
+/** Each service answers for a good key, except the ones in `down`. */
+function working() {
+  const down = new Map<string, () => Response>()
+  debrid((url) => {
+    const one = SERVICES.find((service) => service.url === url)!
+    return (down.get(one.service) ?? one.active)()
+  })
+  return down
+}
+
+test('a second service joins the first, and one it refuses or that is down changes neither (#3447)', async () => {
+  const port = useHouseholds()
+  const down = working()
+  expect((await save(port, 'real-debrid')).exitCode).toBe(0)
+  expect((await save(port, 'torbox')).exitCode).toBe(0)
+  expect(await port.serviceStatus(casa, bruno)).toMatchObject({
+    debrid: [
+      { service: 'real-debrid', status: { detail: { account: 'casa-rd' } } },
+      {
+        service: 'torbox',
+        status: { detail: { account: 'casa@example.com' } },
+      },
+    ],
+  })
+
+  for (const { service, refused } of SERVICES) {
+    down.set(service, refused)
+    expect((await save(port, service, 'other-key')).exitCode).not.toBe(0)
+    down.set(service, () => new Response(null, { status: 503 }))
+    expect((await save(port, service, 'other-key')).exitCode).not.toBe(0)
+  }
+  expect(await saved(port)).toEqual(['real-debrid', 'torbox'])
+})
+
+test('a Dono orders the keys and removes one of them; a client that names none removes the first (#3447)', async () => {
+  const port = useHouseholds()
+  working()
+  for (const service of ['real-debrid', 'torbox', 'alldebrid'] as const)
+    await save(port, service)
+  const services = ['torbox', 'alldebrid', 'real-debrid'] as const
+  const reorder = (as: typeof bruno) =>
+    port.act(casa, { kind: 'debrid-order', services: [...services] }, as)
+  expect((await reorder(vera)).exitCode).not.toBe(0)
+  expect(await saved(port)).toEqual(['real-debrid', 'torbox', 'alldebrid'])
+  expect((await reorder(bruno)).exitCode).toBe(0)
+  expect(await saved(port)).toEqual(services)
+
+  await port.act(casa, { kind: 'debrid-remove', service: 'alldebrid' }, bruno)
+  expect(await saved(port)).toEqual(['torbox', 'real-debrid'])
+  await port.act(casa, { kind: 'debrid-remove' }, bruno)
+  expect(await saved(port)).toEqual(['real-debrid'])
 })

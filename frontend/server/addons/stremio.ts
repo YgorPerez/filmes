@@ -10,7 +10,11 @@ export type Media = {
   from: number
   quality?: number
 }
+/** What a source is of. */
+export type SourceKind = 'torrent' | 'usenet'
 export type Stream = {
+  /** A torrent when it does not say. */
+  kind?: SourceKind
   hash: string
   index?: number
   resolution?: number

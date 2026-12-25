@@ -40,6 +40,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), folders.ts, que confere esta árvore no `pnpm check`, stories.ts: primitiva de src/ui/ds/ sem história falha, e compiler-skips.ts: função do site ou do app que o React Compiler passa a pular falha, e a que ele volta a compilar sai do compiler-skips.json (#3476)
   nginx/                   vhost, TLS, os IPs do Cloudflare (cloudflare-ips.conf), formato de log sem query e rotação que o deploy instala na VPS
   server/addons/           os add-ons do Stremio que a resolução de fontes do Finder pergunta, um arquivo cada (stremio.ts dá o protocolo), listados em index.ts; server/sources.ts junta as respostas por infoHash, guarda por título e as ordena
+  server/debrid-client.ts  o que todo Serviço de debrid faz e como falha (`DebridClient`, ADR 0020); um cliente por serviço (real-debrid-client.ts), listados em debrid-clients.ts, e só ele fala com o serviço; debrid-playback.ts ordena e abre, sem saber qual é
   Dockerfile               a imagem: só o .output do build
   .storybook/              o Storybook: histórias das primitivas de src/ui/ds/ (ADR 0008)
   src/ui/ds/               o sistema de design ("Sala de cinema", DESIGN.md, ADR 0013), sobre as primitivas de src/ui/shadcn/
@@ -81,6 +82,7 @@ pnpm check        # formato e lint (Oxfmt, Oxlint com tipos), tipos, testes, fal
 pnpm --filter frontend e2e   # o app no Chrome da máquina
 pnpm test:stories # cada história do Storybook no Chrome, no celular e no desktop
 pnpm storybook    # o Storybook na porta 6006
+pnpm dev          # o app em desenvolvimento, com o TanStack Devtools (o que o Query e o Router guardam) na aba da borda direita; o build o recusa
 ```
 
 Uma primitiva nova em `frontend/src/ui/ds/` leva uma história no mesmo PR (`frontend/lint/stories.ts`). A história recebe os dados por props: de `@filmes/engine` e `#/platform/*` ela só importa tipos. O CI roda as histórias no job `stories`.

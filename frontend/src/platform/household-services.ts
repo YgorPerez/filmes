@@ -1,5 +1,5 @@
 import {
-  debridCredentialOf,
+  debridCredentialsOf,
   householdDeeplKey,
   openSubtitlesLoginOf,
   readHousehold,
@@ -7,11 +7,14 @@ import {
   type Outcome,
 } from '@filmes/engine'
 import type {
+  DebridAccount,
   ServiceDetails,
   ServiceStatus,
   ServiceStatuses,
 } from '@filmes/finder/administration'
 import { debridStatus } from '../../server/debrid-account'
+import { debridClient } from '../../server/debrid-clients'
+import { needsFixing } from '../../server/key-rests'
 import { outsideFailed } from '../../server/outside-failure'
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
@@ -23,7 +26,8 @@ import type { Owner } from './owners'
 // unavailable. A checker that takes longer than TIMEOUT or throws is
 // unavailable; an answer is kept AGE per Casa and service, so reloading the
 // page spends no quota, and saving or removing the login forgets it. The
-// save check of each service calls the same checker.
+// save check of each service calls the same checker. The Casa's debrid keys
+// (#3447) are asked one by one.
 
 export type Service = keyof ServiceDetails
 
@@ -52,10 +56,13 @@ const UNAVAILABLE = { state: 'unavailable' } as const
 const found = <A>(read: Outcome<A | null>) =>
   read.exitCode === 0 ? read.output : null
 
-/** Each service's checker for the Casa, with its login or key read from
- * the engine; null when the Casa configured none. */
+/** The services a Casa has one login or key of. */
+type SingleService = Exclude<Service, 'debrid'>
+
+/** Each one's checker for the Casa, with its login or key read from the
+ * engine; null when the Casa configured none. */
 const CHECKERS: {
-  [S in Service]: (
+  [S in SingleService]: (
     engine: Engine,
     household: string,
   ) => Promise<ServiceCheck<ServiceDetails[S]> | null>
@@ -63,14 +70,6 @@ const CHECKERS: {
   opensubtitles: async (engine, household) => {
     const login = found(await engine.run(openSubtitlesLoginOf(household)))
     return login && ((signal) => openSubtitlesStatus(login, signal))
-  },
-  // #2134: the key of the chosen service; one that no longer opens is none.
-  debrid: async (engine, household) => {
-    const credential = found(await engine.run(debridCredentialOf(household)))
-    return (
-      credential &&
-      ((signal) => debridStatus(credential.service, credential.key, signal))
-    )
   },
   deepl: async (engine, household) => {
     const key = found(await engine.run(householdDeeplKey(household)))
@@ -102,26 +101,32 @@ const kept = new Map<
   string,
   { until: number; status: Promise<ServiceStatus<unknown>> }
 >()
-const keyOf = (household: string, service: Service) =>
-  household + '\0' + service
+/** `account` tells the Casa's debrid keys apart. */
+const keyOf = (household: string, service: Service, account = '') =>
+  [household, service, account].join('\0')
 
-/** Forgets the Casa's status of `service`, after its login or key changed. */
+/** Forgets the Casa's status of `service`, after its login or a key of it
+ * changed. */
 export function forgetServiceStatus(household: string, service: Service) {
-  kept.delete(keyOf(household, service))
+  for (const key of kept.keys())
+    if (key.startsWith(keyOf(household, service))) kept.delete(key)
 }
 
 /** Forgets every status: for tests. */
 export const forgetServiceStatuses = () => kept.clear()
 
-function cached<Detail>(
+/** The check's answer, or the one of the last AGE: per Casa and service, or
+ * per Chave do Finder (`platform-keys.ts`). */
+export function cachedStatus<Detail>(
   household: string,
   service: Service,
   check: ServiceCheck<Detail>,
   clock: ServiceClock,
+  account?: string,
 ): Promise<ServiceStatus<Detail>> {
   const now = clock.now()
   for (const [key, entry] of kept) if (entry.until <= now) kept.delete(key)
-  const key = keyOf(household, service)
+  const key = keyOf(household, service, account)
   const hit = kept.get(key)
   if (hit) return hit.status as Promise<ServiceStatus<Detail>>
   const status = checkService(service, check, clock)
@@ -129,7 +134,7 @@ function cached<Detail>(
   return status
 }
 
-async function statusOf<S extends Service>(
+async function statusOf<S extends SingleService>(
   engine: Engine,
   household: string,
   service: S,
@@ -137,8 +142,38 @@ async function statusOf<S extends Service>(
 ): Promise<ServiceStatuses> {
   const check = await CHECKERS[service](engine, household)
   return check
-    ? { [service]: await cached(household, service, check, clock) }
+    ? { [service]: await cachedStatus(household, service, check, clock) }
     : {}
+}
+
+/** Whether a play lately had the key refused (#3451): never cached. */
+function playRefused(service: string, key: string) {
+  const client = debridClient({ service, key })
+  return client !== undefined && needsFixing(client)
+}
+
+/** The status of each debrid key of the Casa, in its order (#2134, #3447);
+ * keys that no longer open are none. */
+async function debridStatuses(
+  engine: Engine,
+  household: string,
+  clock: ServiceClock,
+): Promise<ServiceStatuses> {
+  const credentials =
+    found(await engine.run(debridCredentialsOf(household))) ?? []
+  if (credentials.length === 0) return {}
+  const asked = credentials.map(async ({ service, key }) => ({
+    service,
+    ...(playRefused(service, key) && { playRefused: true as const }),
+    status: await cachedStatus<DebridAccount>(
+      household,
+      'debrid',
+      (signal) => debridStatus(service, key, signal),
+      clock,
+      service,
+    ),
+  }))
+  return { debrid: await Promise.all(asked) }
 }
 
 /** The status of each service the Casa configured, for a Dono member; null
@@ -153,9 +188,10 @@ export async function serviceStatuses(
     owner: owner.person,
   })
   if (found.exitCode !== 0) return null
-  const services = Object.keys(CHECKERS) as Service[]
-  const each = await Promise.all(
-    services.map((service) => statusOf(engine, household, service, clock)),
-  )
+  const services = Object.keys(CHECKERS) as SingleService[]
+  const each = await Promise.all([
+    debridStatuses(engine, household, clock),
+    ...services.map((service) => statusOf(engine, household, service, clock)),
+  ])
   return Object.assign({}, ...each) as ServiceStatuses
 }

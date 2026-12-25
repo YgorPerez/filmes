@@ -12,6 +12,7 @@ import {
   ENTER_WORDS,
   HOUSEHOLD_PAGE,
   householdLines,
+  isDebridTitle,
   managersLine,
   technicalLine,
   technicalRows,
@@ -140,8 +141,10 @@ export function HouseholdTechnicalPage({
 }) {
   const rows = technicalRows(home.technical)
   const known = [ENTER_WORDS.share, ...rows.map(({ title }) => title)]
-  // A service's row is named by the debrid in use, which may have changed.
-  const landing = focus && known.includes(focus) ? focus : rows[0]!.title
+  // The debrid's row is named by the services in use, which may have changed.
+  const debrid = rows.find(({ id }) => id === 'debrid')!.title
+  const asked = focus && isDebridTitle(focus) ? debrid : focus
+  const landing = asked && known.includes(asked) ? asked : rows[0]!.title
   const row = ({ id, title, detail }: (typeof rows)[number]) => (
     <ListRow
       key={id}

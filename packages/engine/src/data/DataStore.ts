@@ -301,6 +301,54 @@ const USERS_MIGRATIONS: readonly string[] = [
     ciphertext TEXT NOT NULL
   ) STRICT;
   `,
+  // The Chaves do Finder (#3448, ADR 0020), sealed like the debrid key, and
+  // the Casas an admin authorized to use them. The authorization hangs on
+  // Reprodução liberada: it goes when that is turned off.
+  `
+  CREATE TABLE platform_keys (
+    service TEXT PRIMARY KEY CHECK (service IN ('real-debrid', 'torbox', 'alldebrid', 'premiumize')),
+    position INTEGER NOT NULL,
+    configured_on TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    ciphertext TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE household_platform_key (
+    household TEXT PRIMARY KEY REFERENCES household_playback (household) ON DELETE CASCADE,
+    authorized_on TEXT NOT NULL
+  ) STRICT;
+  `,
+  // One key per debrid service of a Casa, in the order a Dono member
+  // chooses (#3447, ADR 0020). The key a Casa had, activated or not, is its
+  // first.
+  `
+  CREATE TABLE household_debrid_keys (
+    household TEXT NOT NULL,
+    service TEXT NOT NULL CHECK (service IN ('real-debrid', 'torbox', 'alldebrid', 'premiumize')),
+    position INTEGER NOT NULL,
+    configured_on TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    ciphertext TEXT NOT NULL,
+    PRIMARY KEY (household, service)
+  ) STRICT;
+  INSERT INTO household_debrid_keys
+    (household, service, position, configured_on, nonce, tag, ciphertext)
+  SELECT household, service, 0, configured_on, nonce, tag, ciphertext
+  FROM household_debrid;
+  DROP TABLE household_debrid;
+  ALTER TABLE household_debrid_keys RENAME TO household_debrid;
+  `,
+  // How many files each Casa opened through a Chave do Finder, by day
+  // (#3452): kept for 90 days, with nothing of what or who.
+  `
+  CREATE TABLE platform_key_opens (
+    household TEXT NOT NULL,
+    day TEXT NOT NULL,
+    opens INTEGER NOT NULL,
+    PRIMARY KEY (household, day)
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
@@ -999,6 +1047,8 @@ const HOUSEHOLD_TABLES = [
   'household_access',
   'household_passwords',
   'household_links',
+  'household_platform_key',
+  'platform_key_opens',
   'household_playback',
 ]
 

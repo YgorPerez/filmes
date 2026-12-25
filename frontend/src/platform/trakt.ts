@@ -5,7 +5,7 @@ import {
   TRAKT_PATH as PAGE,
   TRAKT_DISCONNECT as DISCONNECT,
 } from '#/content/gallery-search'
-import type { PeopleDirectory } from './engine'
+import type { PeopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
 
 interface TraktTokens {

@@ -22,6 +22,7 @@ import { TITLE_PAGE } from './title-page'
 import { Button } from './ui/button'
 import { Skeleton } from './ui/skeleton'
 import { Text } from './ui/text'
+import type { Wait } from './use-trailer'
 import { heroBox } from './viewport'
 import { useViewport } from './viewport-root'
 
@@ -217,6 +218,7 @@ export function Hero({
   tv = false,
   actions,
   trailers,
+  rested,
 }: {
   /** The row it leads, over the title: the app's opinion. */
   title?: string
@@ -230,6 +232,8 @@ export function Hero({
   actions?: Actions
   /** Where the TV's hero says what its trailer does. */
   trailers?: TrailerSwitch
+  /** Waits until she has rested on `film`, for its trailer. */
+  rested?: Wait
 }) {
   const viewport = useViewport()
   const { wide, height } = heroBox(viewport, tv)
@@ -285,6 +289,7 @@ export function Hero({
           key={heroPicture(film)}
           film={trailer.film}
           loud={false}
+          rested={rested}
           started={trailer.started}
           className={TRAILER}
         >

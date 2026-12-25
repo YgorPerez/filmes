@@ -1579,7 +1579,7 @@ open class ViewingActivity : Activity() {
         }
         remember()
         cameFrom?.let { from ->
-            outcomes.failed()
+            outcomes.failed("media_stalled" to null)
             rememberFailure(source.data)
             return giveBack(source, from)
         }
@@ -1609,7 +1609,7 @@ open class ViewingActivity : Activity() {
             player.prepare()
             return
         }
-        outcomes.failed()
+        outcomes.failed(lastMedia)
         stopSource()
         if (remaining > 0 || language.requested != null) {
             fellBack = true
@@ -1642,7 +1642,7 @@ open class ViewingActivity : Activity() {
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
     private fun goOnWithOthers(source: Source): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
-        outcomes.failed()
+        outcomes.failed(lastMedia)
         // One that played goes to the end of the line; it is not given up.
         val played = source.data.optString("fileId") == settledFile
         if (!played) rememberFailure(source.data)
@@ -2043,7 +2043,8 @@ open class ViewingActivity : Activity() {
      * saved place while the server is asked. One that no longer does is searched for as before.
      */
     private fun startLink(id: String, key: String, last: LastPlays.Play): Boolean {
-        val source = runCatching { parseSource(last.source) }.getOrNull() ?: return false
+        val kept = runCatching { parseSource(last.source) }.getOrNull() ?: return false
+        val source = kept.copy(video = openingBytes(kept.url)?.let { VideoCache.opened(this, kept.url, kept.url, it) })
         val self = Replay(key, last, null, source.url)
         self.connect = ::keepEngine
         clearFor(last)
@@ -2522,6 +2523,8 @@ open class ViewingActivity : Activity() {
         val device = token
         val asked = media?.askedCaption?.takeIf { it != NO_CAPTIONS }
         val askingHers = asked?.let { askedSubtitles(body, response) }
+        // Both ends of the file come while the engine and the subtitles are asked.
+        val opening = if (response.has("torrent")) null else openingBytes(link)
         torrentWorker.execute {
             val opened = JSONObject(response.toString())
             val relay = if (engine != null && !response.has("torrent") && link.toHttpUrlOrNull() != null)
@@ -2531,8 +2534,8 @@ open class ViewingActivity : Activity() {
                 val scope = JSONArray().put(device).put(body.getString("household")).put(body.getJSONArray("attendees"))
                     .put(body.getString("film")).put(body.opt("episodeId")).put(playingResolution(opened, opened.optInt("next")))
                     .put(opened.optJSONObject("file")).toString()
-                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"))
-            } else null
+                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening)
+            } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
             if (device != null && language.isNotBlank()) {
                 val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
                 if (asking.optBoolean("autosync", true))
@@ -2553,6 +2556,11 @@ open class ViewingActivity : Activity() {
             if (Looper.myLooper() == Looper.getMainLooper()) handOver.run() else main.post(handOver)
         }
     }
+
+    /** What opens the file behind a Real-Debrid [link] starts to come (#3235); none for a stream in parts, or no link. */
+    private fun openingBytes(link: String) = link.toHttpUrlOrNull()
+        ?.takeUnless { it.encodedPath.endsWith(".m3u8", ignoreCase = true) }
+        ?.let { OpeningBytes(LiveSocket.http, link) }
 
     /**
      * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in
@@ -2666,7 +2674,8 @@ open class ViewingActivity : Activity() {
     ) {
         val excluded = failedFiles + blockedFiles + preparingFiles
         val early = raceCandidates(data, failed, excluded, store.quality().limit(qualityLimit), language.requested, first)
-        val candidates = early + lateFiles.beyond { file -> early.any { it.getString("fileId") == file } }
+        val files = early + lateFiles.beyond { file -> early.any { it.getString("fileId") == file } }
+        val candidates = if (data.optBoolean(READY_DEBRID)) withDebrid(files, DEBRID_ASKED) else files
         // A source still on screen keeps playing while the resolver's step looks for the next.
         if (candidates.size < (if (lateFiles.coming(id)) 1 else 2) || ended || controls.prepared != null) return alone()
         race?.cancel()
@@ -2679,7 +2688,7 @@ open class ViewingActivity : Activity() {
         fun note(tried: Int, files: Int) =
             if (wanted == null) attemptNote()
             else PlaybackRecovery.languageNote(wanted, before + tried, before + files)
-        loading.search(note(0, candidates.size))
+        loading.search(note(0, files.size))
         if (recovering) recoveryActions() else cancelAction()
         val ranked = language.requested ?: language.preferred
         fun speaks(d: JSONObject) = ranked != null && speaksLanguage(d.optJSONArray("audio"), ranked)
@@ -2724,6 +2733,7 @@ open class ViewingActivity : Activity() {
             // picked is waited for (#3240).
             wanted = { !pickedQuality && language.avoided == null && speaks(it) },
             openAtOnce = if (hasLittleMemory()) SourceRace.OPEN_AT_ONCE_SMALL else SourceRace.OPEN_AT_ONCE,
+            spare = { it.optBoolean(READY_DEBRID) },
         )
         race = self
         self.start()
@@ -2858,11 +2868,13 @@ open class ViewingActivity : Activity() {
     ) {
         val file = detail.getString("fileId")
         val body = resolverBody(id, detail.getInt("next") - 1, null, true, excluded).put("expectedFile", file)
+        val debrid = detail.optBoolean(READY_DEBRID)
+        if (debrid) body.put(READY_DEBRID, true)
         if (episode != null) body.put("successor", true)
         val ready = { opened: JSONObject, video: VideoCache.Phone? -> done(Result.success(opened to video)) }
         requestAlternative(body) { response ->
             if (!wanted()) return@requestAlternative
-            val found = response.has("url") || response.has("torrent")
+            val found = response.has("url") || !debrid && response.has("torrent")
             val error = response.optString("error").takeIf { it.isNotEmpty() }
                 ?: response.optJSONObject("advance")?.optString("reason")?.ifEmpty { null }
                 ?: "no_source".takeIf { !found || response.optString("fileId") != file }
@@ -3001,7 +3013,7 @@ open class ViewingActivity : Activity() {
             if (race?.playing != true) releaseTorrents(keep = restore?.torrent)
             report()
             // A relay that failed is the same file again, read directly.
-            if (source.direct == null) outcomes.failed()
+            if (source.direct == null) outcomes.failed(lastMedia)
             main.post {
                 if (version != generation || ended) return@post
                 if (replay != null) return@post leaveReplay(id, dead = false)

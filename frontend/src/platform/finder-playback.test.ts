@@ -1,8 +1,16 @@
 import { outsideLog } from '../../test/outside-log'
+import { forgetOutsideFailures } from '../../server/outside-failure'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
-import { childBirthYearSet, progress, tvPosition, pairTv } from '@filmes/engine'
+import {
+  childBirthYearSet,
+  orderHouseholdDebrid,
+  pairTv,
+  progress,
+  removeHouseholdDebrid,
+  tvPosition,
+} from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { readFileSync } from 'node:fs'
 import { PUBLIC_TRACKERS } from '../../server/live-seeds'
@@ -176,15 +184,6 @@ test('paired downloads reconcile a lost reply and isolate the receiving library'
   await act('', tvOwner, tvOrigin, id)
   expect((await inbox()).ok).toBe(false)
   expect((await send()).ok).toBe(false)
-})
-
-test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
-  const { api, deviceToken, engine } = await pairedDevice(useFixture())
-  await saveDebrid(engine, 'torbox', 'fixture-service-key')
-  sources()
-  const legacy = await api('debrid', deviceToken)
-  expect(legacy.status).toBe(410)
-  expect(await legacy.text()).not.toContain('fixture-service-key')
 })
 
 test('Finder playback: a phone can switch between authorized resolutions of this film', async () => {
@@ -789,15 +788,6 @@ function addonReply(url: URL, filename?: string, extra: object[] = []) {
     : new Response(null, { status: 503 })
 }
 
-/** The account: Premium once valid, and no torrent held yet. */
-function accountReply(url: URL, valid: boolean) {
-  if (url.pathname.endsWith('/torrents')) return Response.json([])
-  if (url.pathname.endsWith('/user'))
-    return valid
-      ? Response.json({ type: 'premium' })
-      : new Response(null, { status: 401 })
-}
-
 function torrentInfoReply(ready: boolean) {
   return Response.json({
     status: ready ? 'downloaded' : 'waiting_files_selection',
@@ -811,10 +801,7 @@ function torrentInfoReply(ready: boolean) {
 
 function stubRealDebrid(key: string, filename?: string, extra?: object[]) {
   const calls: string[] = []
-  const account = {
-    valid: false,
-    reject: undefined as (() => Response) | undefined,
-  }
+  const account = { reject: undefined as (() => Response) | undefined }
   let ready = false
   let selected = ''
   let addonHeaders: HeadersInit | undefined
@@ -827,8 +814,8 @@ function stubRealDebrid(key: string, filename?: string, extra?: object[]) {
       return addonReply(url, filename, extra)
     }
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
-    const about = accountReply(url, account.valid)
-    if (about) return about
+    // The account holds no torrent yet.
+    if (url.pathname.endsWith('/torrents')) return Response.json([])
     if (account.reject) return account.reject()
     if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
     if (url.pathname.endsWith('/info/ABC')) return torrentInfoReply(ready)
@@ -860,8 +847,6 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
   const { account } = stubRealDebrid(key)
-  account.valid = true
-  await post('verificar', { household, enabled: true })
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   onTestFinished(() => warn.mockRestore())
   account.reject = () =>
@@ -875,6 +860,7 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   expect(await result.json()).toEqual({ error: 'provider_unavailable' })
   expect(result.headers.get('X-Finder-Error')).toBe('provider_unavailable')
   expect(warn.mock.calls).toEqual([
+    ['outside: real-debrid household key account_down: status 400 code 25'],
     ['Finder resolver 502', 'provider_unavailable', 'add/rejected', 400, 25],
   ])
 })
@@ -894,8 +880,6 @@ test.each([
     const { household } = playback
     await saveDebrid(engine, 'real-debrid', key)
     const { account } = stubRealDebrid(key)
-    account.valid = true
-    await post('verificar', { household, enabled: true })
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     account.reject = reject
     const request = { household, film: 'tt9000102', attendees: ['bruno'] }
@@ -914,6 +898,7 @@ test.each([
       },
       next: 1,
       audio: ['en'],
+      readyDebrid: true,
     })
     // A browser that understands independent sources gets them to hand off,
     // told the Casa's service is why.
@@ -981,8 +966,6 @@ test('a file the player blocked never returns through an independent source, wit
   const plain = await post('resolver', { ...request, blocked: [fileId] })
   expect(plain.status).toBe(404)
   // With Real-Debrid refusing the account, the same block holds.
-  account.valid = true
-  await post('verificar', { household, enabled: true })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   account.reject = () => new Response(null, { status: 403 })
   const denied = await post('resolver', { ...request, blocked: [fileId] })
@@ -1014,8 +997,6 @@ test('an independent source keeps the requested language over quality and never 
       behaviorHints: { filename: 'Film.2021.720p.🇩🇪.mkv' },
     },
   ])
-  account.valid = true
-  await post('verificar', { household, enabled: true })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   account.reject = () => new Response(null, { status: 403 })
   const request = {
@@ -1056,7 +1037,7 @@ test('a browser says what it converts and what it saw, and the resolver ranks by
   const key = 'sustainable-quality'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { account } = stubRealDebrid(key, 'Film.2021.1080p.DD5.1.🇩🇪.mkv', [
+  stubRealDebrid(key, 'Film.2021.1080p.DD5.1.🇩🇪.mkv', [
     {
       name: 'Torrentio 720p',
       infoHash: 'b'.repeat(40),
@@ -1064,8 +1045,6 @@ test('a browser says what it converts and what it saw, and the resolver ranks by
       behaviorHints: { filename: 'Film.2021.720p.AAC.🇩🇪.mp4' },
     },
   ])
-  account.valid = true
-  await post('verificar', { household, enabled: true })
   const request = {
     household,
     film: 'tt9000102',
@@ -1102,10 +1081,9 @@ test('a browser says what it converts and what it saw, and the resolver ranks by
 })
 
 test('a source reaches the player without the site it was found on or its seeds (#2612)', async () => {
-  const { post, engine } = personalPlayback(useFixture())
+  const { post } = personalPlayback(useFixture())
   const key = 'no-site-no-seeds'
   const { household } = playback
-  await saveDebrid(engine, 'real-debrid', key)
   stubRealDebrid(key, undefined, [
     {
       name: 'Torrentio\n720p',
@@ -1161,7 +1139,9 @@ function equivalentAddons(key: string, quality = '1080p') {
     if (url.host !== 'api.real-debrid.com')
       return new Response(null, { status: 503 })
     expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
-    return accountReply(url, true) ?? new Response(null, { status: 404 })
+    return url.pathname.endsWith('/torrents')
+      ? Response.json([])
+      : new Response(null, { status: 404 })
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()
@@ -1183,7 +1163,6 @@ async function aggregatePlayback(
   equivalentAddons(key, quality)
   forgetPlaybackAggregates()
   onTestFinished(forgetPlaybackAggregates)
-  await post('verificar', { household, enabled: true })
   const target = { household, film: 'tt9000102', attendees: ['bruno'] }
   const providers = async (extra: object = {}) => {
     const answer = await post('resolver', {
@@ -1326,9 +1305,7 @@ test('a resolver call times each addon and Real-Debrid apart, and a player its o
   const { post, engine } = personalPlayback(useFixture())
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', 'stages-fixture')
-  const { account } = stubRealDebrid('stages-fixture', 'Film.2021.1080p.mp4')
-  account.valid = true
-  await post('verificar', { household, enabled: true })
+  stubRealDebrid('stages-fixture', 'Film.2021.1080p.mp4')
   const target = { household, film: 'tt9000102', attendees: ['bruno'] }
   const asked = { ...target, browser: true, context: phoneOnData }
   const answer = await post('resolver', asked)
@@ -1381,9 +1358,7 @@ test('The player learns what each source is, to show it in Opções › Fonte (#
   const key = 'details-real-debrid-fixture'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { account } = stubRealDebrid(key, 'Film.2021.1080p.x265.DDP5.1.mkv')
-  account.valid = true
-  await post('verificar', { household, enabled: true })
+  stubRealDebrid(key, 'Film.2021.1080p.x265.DDP5.1.mkv')
   const request = { household, film: 'tt9000102', attendees: ['bruno'] }
   const asked = await post('resolver', { ...request, sources: true })
   expect(await asked.json()).toMatchObject({
@@ -1454,9 +1429,7 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   const key = 'remux-real-debrid-fixture'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { account } = stubRealDebrid(key, 'Film.2021.1080p.🇩🇪.DTS.mkv')
-  account.valid = true
-  await post('verificar', { household, enabled: true })
+  stubRealDebrid(key, 'Film.2021.1080p.🇩🇪.DTS.mkv')
   const request = { household, film: 'tt9000102', attendees: ['bruno'] }
   const browser = await post('resolver', { ...request, browser: true })
   const language = await post('resolver', {
@@ -1469,6 +1442,7 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   })
   expect(language.status).toBe(200)
   expect(await browser.json()).toEqual({
+    debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
     manualFallback: true,
     remux: true,
@@ -1485,9 +1459,7 @@ test("A browser gets the converted version of a Real-Debrid link, for whoever ma
   const key = 'converted-real-debrid-fixture'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { account } = stubRealDebrid(key)
-  account.valid = true
-  await post('verificar', { household, enabled: true })
+  stubRealDebrid(key)
   const url =
     'https://1.stream.real-debrid.com/t/X/{audio}/{subtitles}/{audioCodec}/{quality}.{format}'
   let media: object = {}
@@ -1556,8 +1528,7 @@ async function playedFile(
   const { post, engine } = personalPlayback(fixture)
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { account } = stubRealDebrid(key)
-  account.valid = true
+  stubRealDebrid(key)
   const provider = fetch as unknown as (
     input: string,
     init: RequestInit,
@@ -1582,7 +1553,6 @@ async function playedFile(
       ],
     })
   })
-  await post('verificar', { household, enabled: true })
   const play = (more: object = { browser: true }) =>
     post('resolver', {
       household,
@@ -1696,9 +1666,7 @@ test('with Real-Debrid on, a device that plays the torrent itself gets it when i
   const key = 'independent-beside-debrid'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { account } = stubRealDebrid(key, 'Film.2021.1080p.mp4')
-  account.valid = true
-  await post('verificar', { household, enabled: true })
+  stubRealDebrid(key, 'Film.2021.1080p.mp4')
   peersPlayBetter()
   const request = {
     household,
@@ -1754,9 +1722,8 @@ test('with Real-Debrid on, a device that plays the torrent itself gets it when i
 })
 
 test('a browser that checks files gets the next torrents to try beside the chosen one, seven at most (#2738)', async () => {
-  const { post, engine } = personalPlayback(useFixture())
+  const { post } = personalPlayback(useFixture())
   const key = 'beside-torrents'
-  await saveDebrid(engine, 'real-debrid', key)
   const tracker = 'tracker:wss://tracker.webtorrent.dev/'
   const torrent = (digit: string, sources = [tracker]) => ({
     name: 'Torrentio 720p',
@@ -1809,10 +1776,9 @@ test('a browser that checks files gets the next torrents to try beside the chose
 })
 
 test('a browser that plays torrents gets only one its WebRTC peers can reach, and the hand-off once none is left (#2573)', async () => {
-  const { post, engine } = personalPlayback(useFixture())
+  const { post } = personalPlayback(useFixture())
   const key = 'web-torrents'
   const { household } = playback
-  await saveDebrid(engine, 'real-debrid', key)
   const webTracker = 'wss://tracker.webtorrent.dev/'
   const webSeed = 'https://seed.example.org/files/'
   stubRealDebrid(key, undefined, [
@@ -2230,10 +2196,9 @@ test("a profile that asks for the original audio gets a file in the title's own 
 })
 
 test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
-  const { post, engine } = personalPlayback(useFixture())
+  const { post } = personalPlayback(useFixture())
   const key = 'finder-tracker'
   const { household } = playback
-  await saveDebrid(engine, 'real-debrid', key)
   const hash = 'c'.repeat(40)
   // A listing with no secure WebSocket tracker: no public peer of a page.
   stubRealDebrid(key, undefined, [
@@ -2319,17 +2284,16 @@ function trackerSocket(grant: string) {
   return socket
 }
 
-test('Finder validates the Casa key before enabling Torrentio and keeps the bearer off the addon and the player', async () => {
+test('a saved Real-Debrid key plays at once, after a service that does not play yet, and stays off the addon and the player', async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'private-real-debrid-fixture'
   const { household } = playback
   const film = 'tt9000102'
-  await saveDebrid(engine, 'real-debrid', key)
+  await saveDebrid(engine, 'torbox', 'private-torbox-fixture')
   const request = { household, film, attendees: ['bruno'] }
-  const verify = () => post('verificar', { household, enabled: true })
   const resolve = () => post('resolver', request)
-  const { calls, account, selected, addonHeaders } = stubRealDebrid(key)
-  // Before Real-Debrid is on, the Casa gets the torrents to hand off.
+  const { calls, selected, addonHeaders } = stubRealDebrid(key)
+  // With only TorBox, which does not play yet, the Casa gets the torrents.
   const torrents = await resolve()
   expect(torrents.status).toBe(422)
   expect(await torrents.json()).toEqual({
@@ -2380,10 +2344,9 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
     from: 1,
   })
   expect(exhausted.status).toBe(404)
-  expect(await (await verify()).json()).toEqual({ status: 'invalid_key' })
-  account.valid = true
-  expect(await (await verify()).json()).toEqual({ status: 'valid' })
+  await saveDebrid(engine, 'real-debrid', key)
   expect(await (await resolve()).json()).toEqual({
+    debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
     manualFallback: true,
     next: 1,
@@ -2415,16 +2378,20 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   const deviceRequest = (action: string) =>
     tvRequest(
       new Request(tvOrigin + '/api/tv/' + action, {
-        method: action === 'resolver' ? 'POST' : 'GET',
+        method: 'POST',
         headers: { authorization: 'Bearer ' + bearer },
-        body: action === 'resolver' ? JSON.stringify(request) : undefined,
+        body: JSON.stringify(request),
       }),
       action,
       engine,
       tvPairing(),
       tvOrigin,
     )
-  expect((await deviceRequest('debrid')).status).toBe(403)
+  expect((await deviceRequest('resolver')).status).toBe(200)
+  await engine.run(
+    orderHouseholdDebrid({ household, services: ['real-debrid', 'torbox'] }),
+    { owner: 'bruno' },
+  )
   expect((await deviceRequest('resolver')).status).toBe(200)
   const episode = { ...request, film: 'tt9050701', season: 1, episode: 2 }
   expect((await post('resolver', { ...episode, episode: 999 })).status).toBe(
@@ -2434,10 +2401,12 @@ test('Finder validates the Casa key before enabling Torrentio and keeps the bear
   expect(calls).toContainEqual(
     expect.stringMatching(/\/stream\/series\/tt9050701:1:2\.json$/),
   )
-  expect((await post('verificar', { household, enabled: false })).ok).toBe(true)
+  const removed = await engine.run(
+    removeHouseholdDebrid({ household, service: 'real-debrid' }),
+    { owner: 'bruno' },
+  )
+  expect(removed.exitCode).toBe(0)
   expect((await deviceRequest('resolver')).status).toBe(422)
-  expect((await verify()).ok).toBe(true)
-  await saveDebrid(engine, 'real-debrid', 'another-fixture')
   expect((await resolve()).status).toBe(422)
 })
 
@@ -2853,11 +2822,10 @@ test.each([
     const key = 'private-' + category
     await saveDebrid(engine, 'real-debrid', key)
     const { account } = stubRealDebrid(key)
-    account.valid = true
-    await post('verificar', { household: playback.household, enabled: true })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     onTestFinished(() => warn.mockRestore())
     account.reject = reject
+    forgetOutsideFailures()
     // A rate limit waits before each new try (#2697): the waits pass at once.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     onTestFinished(() => {
@@ -2875,7 +2843,12 @@ test.each([
     expect(await reply.json()).toEqual({ error: 'provider_unavailable' })
     expect(reply.headers.get('Finder-Resolver')).toBe('add/' + category)
     expect(reply.headers.get('X-Finder-Error')).toBe('provider_unavailable')
-    expect(warn.mock.calls).toEqual([
+    // Its key's own line (#3451): never what the provider said.
+    const [recorded, ...lines] = warn.mock.calls
+    expect(String(recorded)).toMatch(
+      /^outside: real-debrid household key account_(?:down|limited): [a-z]+( \d+)?$/,
+    )
+    expect(lines).toEqual([
       [
         'Finder resolver 502',
         'provider_unavailable',
@@ -2892,8 +2865,6 @@ test('a 451 addMagnet refusal with code 35 after a successful list never hands o
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
   const { account, calls } = stubRealDebrid(key)
-  account.valid = true
-  await post('verificar', { household, enabled: true })
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   onTestFinished(() => warn.mockRestore())
   account.reject = () =>
@@ -3190,9 +3161,7 @@ test('refreshing a cached browser listing asks the addons again without opening 
   const key = 'refresh-real-debrid-fixture'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  const { account, calls } = stubRealDebrid(key)
-  account.valid = true
-  await post('verificar', { household, enabled: true })
+  const { calls } = stubRealDebrid(key)
   const request = {
     household,
     film: 'tt9000102',

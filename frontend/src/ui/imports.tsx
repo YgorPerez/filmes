@@ -1,9 +1,9 @@
 import { Input } from './shadcn/input'
 import { Checkbox } from './shadcn/checkbox'
+import { type ImportRefusal, TRAKT_PATH } from '#/content/gallery-search'
 import {
   type CsvKindField,
   type CsvColumn,
-  type ImportRefusal,
   CSV_COLUMNS,
   CSV_KINDS,
   csvColumnsOf,
@@ -11,8 +11,7 @@ import {
   guessColumn,
   type CsvPreviewAnswer,
   type CsvPreviewer,
-  TRAKT_PATH,
-} from '#/content/gallery-search'
+} from '#/content/import-form'
 import type { PreviewRow } from '@filmes/engine'
 import { guestImportSubmit, importActionSubmit } from '#/content/import-actions'
 import { useId, useState, type ReactNode } from 'react'

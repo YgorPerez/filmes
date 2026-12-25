@@ -1,10 +1,10 @@
 // How the server learns the Faixas do arquivo (#3314): from the first bytes of
-// a file Real-Debrid opened, else from Real-Debrid's own list. Of a
+// a file the debrid opened, else from the service's own list. Of a
 // failure only its kind is logged: its message may carry the link.
 import { knownTracks, recordTracks, type FileTracks } from './file-tracks'
-import { matroskaTracks, statedLanguage } from './matroska-tracks'
+import { matroskaTracks } from './matroska-tracks'
 import { AnswerError, outsideFailed } from './outside-failure'
-import { call, convertedTracks } from './real-debrid'
+import { clientOf, type DebridAccess } from './debrid-clients'
 
 /** How much of the start of a file is read, whatever its host sends. */
 const READ_BYTES = 256 * 1024
@@ -48,81 +48,26 @@ async function headerTracks(
   return tracks && { source: 'header', ...tracks }
 }
 
-const record = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
-/** A codec by its name, and nothing else a provider may write there. */
-const codecName = (value: unknown) =>
-  typeof value === 'string' && /^[a-z0-9_]{1,20}$/.test(value) ? value : null
-const pixels = (value: unknown) =>
-  typeof value === 'number' && Number.isInteger(value) && value > 0
-    ? value
-    : null
-/** Real-Debrid writes 5.1 where a file says 6. */
-const channelCount = (channels: number | undefined) =>
-  channels === undefined
-    ? null
-    : Math.floor(channels) + Math.round((channels % 1) * 10)
-
-/** The tracks as Real-Debrid lists them, even for a file it does not convert
- * (`convertedFile` wants one it does). */
-async function providerTracks(
-  key: string,
-  download: string,
-  signal: AbortSignal,
-): Promise<FileTracks | undefined> {
-  const { data } = await call(
-    key,
-    signal,
-    'link',
-    'streaming/mediaInfos/' + download,
-  )
-  const { details } = data
-  if (!record(details) || !record(details.audio)) return undefined
-  const audio = convertedTracks(details.audio)
-  // One track left out could be the first.
-  if (!audio.length || audio.length !== Object.keys(details.audio).length)
-    return undefined
-  const video = record(details.video)
-    ? Object.values(details.video).find(record)
-    : undefined
-  return {
-    source: 'provider',
-    video: video
-      ? {
-          codec: codecName(video.codec),
-          width: pixels(video.width),
-          height: pixels(video.height),
-        }
-      : null,
-    audio: audio.map(({ language, codec, channels }) => ({
-      language: statedLanguage(language),
-      codec: codecName(codec),
-      channels: channelCount(channels),
-      role: null,
-      default: null,
-    })),
-  }
-}
-
 /** Learns the tracks of the file a play opened, beside its answer. */
 export function learnBeside(
   { tracksId, download }: { tracksId?: string; download?: string },
   url: string,
-  key: string,
+  access: DebridAccess,
 ) {
-  if (tracksId) void learnTracks({ fileId: tracksId, url, download }, key)
+  if (tracksId) void learnTracks({ fileId: tracksId, url, download }, access)
 }
 
-/** Learns and keeps the tracks of a file Real-Debrid opened: from its start,
- * else from Real-Debrid's list. `fileId` is a `definiteFile`, `url` the
- * unrestricted link, already checked, and `download` Real-Debrid's id for it.
+/** Learns and keeps the tracks of a file the debrid opened: from its start,
+ * else from the service's list, when it has one. `fileId` is a
+ * `definiteFile`, and `url` and `download` are the `OpenedFile`'s.
  * Answers what is known in the end; a header read before is not read again.
  * It never throws. */
 export async function learnTracks(
   { fileId, url, download }: { fileId: string; url: string; download?: string },
-  key: string,
+  access: DebridAccess,
   signal?: AbortSignal,
 ): Promise<FileTracks | undefined> {
+  const client = clientOf(access)
   const known = knownTracks([fileId]).get(fileId)
   if (known?.source === 'header') return known
   const reading = async (
@@ -134,7 +79,7 @@ export async function learnTracks(
       return await read(signal ? AbortSignal.any([limit, signal]) : limit)
     } catch (error) {
       // Whoever asked gave up: nothing failed.
-      if (!signal?.aborted) outsideFailed('real-debrid', operation, error)
+      if (!signal?.aborted) outsideFailed(client.service, operation, error)
       return undefined
     }
   }
@@ -142,8 +87,9 @@ export async function learnTracks(
     (await reading('file start', (limit) => headerTracks(url, limit))) ??
     known ??
     (download
-      ? await reading('file tracks', (limit) =>
-          providerTracks(key, download, limit),
+      ? await reading(
+          'file tracks',
+          async (limit) => await client.tracks?.(download, limit),
         )
       : undefined)
   if (!learned) return undefined

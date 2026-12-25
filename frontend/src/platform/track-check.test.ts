@@ -18,237 +18,19 @@ import {
   tvOrigin,
   tvOwner,
 } from '../../test/finder'
-import { audioTrack, matroska, videoTrack } from '../../test/matroska'
+import {
+  hashOf,
+  realDebrid,
+  rejected,
+  type Listed,
+} from '../../test/real-debrid'
 import { tvPairing, tvRequest } from './households'
 
 // The Conferência do arquivo (#3316), seen from the website that asks and from
 // the Real-Debrid account, which is played here by one that keeps its state.
 
-type Torrent = {
-  hash: string
-  status: string
-  /** The ids of the files selected in it. */
-  selected: number[]
-}
-type Listed = {
-  /** The first track's language; none stated without it. */
-  language?: string
-  name?: string
-  /** How Real-Debrid takes it. */
-  refused?: boolean
-  neverReady?: boolean
-}
-
-const hashOf = (letter: string) => letter.repeat(40)
 const idOf = (letter: string) =>
   playbackFile({ hash: hashOf(letter), index: 0 })
-
-/** The start of a file; `over` is called once it was read. */
-function header(language: string | undefined, over: () => void) {
-  const bytes = matroska([
-    videoTrack('V_MPEG4/ISO/AVC', 1920, 800),
-    audioTrack({ codec: 'A_AAC', language, channels: 2 }),
-  ])
-  let sent = false
-  const body = new ReadableStream<Uint8Array>(
-    {
-      pull(stream) {
-        if (sent) {
-          stream.close()
-          over()
-        } else stream.enqueue(new Uint8Array(bytes))
-        sent = true
-      },
-      cancel: over,
-    },
-    { highWaterMark: 0 },
-  )
-  return new Response(body)
-}
-
-const rejected = (status: number, error_code: number) =>
-  Response.json({ error_code }, { status })
-
-/** Real-Debrid, with the files `listed` by the letter of their hash, best first. */
-function realDebrid(listed: [string, Listed][]) {
-  const files = Object.fromEntries(listed)
-  const torrents = new Map<string, Torrent>()
-  const downloads = new Set<string>()
-  const log: string[] = []
-  const reads: string[] = []
-  /** What a request waits for or gets instead, by its path. */
-  const hooks = new Map<
-    string,
-    () => Promise<Response | void> | Response | void
-  >()
-  let made = 0
-  let opened = 0
-  const looks = new Set<() => void>()
-  const changed = () => {
-    for (const look of looks) look()
-  }
-  /** Resolves once it holds, looked at with every request and change. */
-  const when = (holds: () => boolean) => {
-    const { promise, resolve } = Promise.withResolvers<void>()
-    const look = () => {
-      if (!holds()) return
-      looks.delete(look)
-      resolve()
-    }
-    looks.add(look)
-    look()
-    return promise
-  }
-  const held = new Set<() => void>()
-  /** What a hook waits for; the end of the test releases it too. */
-  const gate = () => {
-    const { promise, resolve } = Promise.withResolvers<void>()
-    held.add(resolve)
-    return { promise, release: resolve }
-  }
-  const rd = {
-    when,
-    gate,
-    /** Holds the answers to `path` until released. */
-    hold(path: string) {
-      const { promise, release } = gate()
-      hooks.set(path, () => promise)
-      return release
-    },
-    releaseAll() {
-      for (const release of held) release()
-    },
-    /** Once no start of a file is being read. */
-    readsOver: () => when(() => opened === 0),
-    /** The files the addon lists. */
-    listed,
-    torrents,
-    downloads,
-    log,
-    /** The files whose start was read. */
-    reads,
-    hooks,
-    /** Adding a torrent it has answers the entry it has. */
-    reuses: false,
-    /** A torrent or a link has the same id each time, deleted or not. */
-    repeats: false,
-  }
-  const letterOf = (hash: string) => hash[0]!
-  const add = (hash: string) => {
-    if (files[letterOf(hash)]?.refused) return rejected(451, 35)
-    const had = [...torrents].find(([, t]) => t.hash === hash)
-    if (rd.reuses && had) return Response.json({ id: had[0] })
-    const id = rd.repeats ? `T${letterOf(hash)}` : `T${++made}`
-    torrents.set(id, { hash, status: 'waiting_files_selection', selected: [] })
-    return Response.json({ id })
-  }
-  const info = (id: string) => {
-    const torrent = torrents.get(id)
-    if (!torrent) return rejected(404, 7)
-    const { hash, status, selected } = torrent
-    return Response.json({
-      hash,
-      status,
-      files: [1, 2].map((file) => ({
-        id: file,
-        path: `/${letterOf(hash)}${file}.mkv`,
-        selected: selected.includes(file) ? 1 : 0,
-      })),
-      links: selected.map(
-        (file) => `https://real-debrid.com/d/${letterOf(hash)}${file}`,
-      ),
-    })
-  }
-  const select = (id: string, file: string) => {
-    const torrent = torrents.get(id)!
-    const { neverReady } = files[letterOf(torrent.hash)]!
-    torrent.selected = [Number(file)]
-    torrent.status = neverReady ? 'downloading' : 'downloaded'
-    return new Response(null, { status: 204 })
-  }
-  const unrestrict = (link: string) => {
-    const name = link.split('/').at(-1)!
-    const id = `DOWNLOAD${rd.repeats ? name : ++made}`
-    downloads.add(id)
-    return Response.json({ id, download: `https://cdn.example/${name}.mkv` })
-  }
-  const remove = (from: { delete: (id: string) => boolean }, id: string) =>
-    from.delete(id) ? new Response(null, { status: 204 }) : rejected(404, 7)
-  const lists: Record<string, () => Response> = {
-    user: () => Response.json({ type: 'premium' }),
-    torrents: () =>
-      Response.json(
-        [...torrents].map(([id, { hash, status }]) => ({ id, hash, status })),
-      ),
-    downloads: () =>
-      downloads.size
-        ? Response.json([...downloads].map((id) => ({ id })))
-        : new Response(null, { status: 204 }),
-  }
-  type Action = (id: string, body: URLSearchParams) => Response
-  const actions: Record<string, Action> = {
-    'torrents/addMagnet': (_, body) => add(body.get('magnet')!.slice(-40)),
-    'torrents/info': info,
-    'torrents/selectFiles': (id, body) => select(id, body.get('files')!),
-    'unrestrict/link': (_, body) => unrestrict(body.get('link')!),
-    'torrents/delete': (id) => remove(torrents, id),
-    'downloads/delete': (id) => remove(downloads, id),
-  }
-  const answer = (path: string, body: URLSearchParams) => {
-    const [kind, action, id = ''] = path.split('/')
-    return lists[path]?.() ?? actions[`${kind}/${action}`]!(id, body)
-  }
-  const cdn = async (letter: string) => {
-    reads.push(letter)
-    opened++
-    changed()
-    const instead = await hooks.get('read')?.()
-    if (instead) {
-      opened--
-      changed()
-      return instead
-    }
-    return header(files[letter]?.language, () => {
-      opened--
-      changed()
-    })
-  }
-  const listing = () =>
-    Response.json({
-      streams: rd.listed.map(([letter, { name }]) => ({
-        name: 'Torrentio 1080p',
-        title: name ?? 'Filme 1080p',
-        infoHash: hashOf(letter),
-        fileIdx: 0,
-        behaviorHints: { filename: `${letter}1.mkv` },
-      })),
-    })
-  forgetAddonAnswers()
-  // The pause between two looks at a torrent passes at once.
-  const wait = setTimeout
-  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) =>
-    wait(then, ms === 500 ? 0 : ms),
-  )
-  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
-    const url = new URL(input)
-    if (url.host === 'torrentio.test') return listing()
-    if (url.host === 'cdn.example') return cdn(url.pathname[1]!)
-    if (url.host !== 'api.real-debrid.com')
-      return new Response(null, { status: 503 })
-    const path = url.pathname.replace('/rest/1.0/', '')
-    if (path !== 'user') log.push(path)
-    changed()
-    const instead = await hooks.get(path)?.()
-    const reply =
-      instead ?? answer(path, new URLSearchParams(init.body as string))
-    changed()
-    return reply
-  })
-  onTestFinished(() => {
-    vi.unstubAllGlobals()
-  })
-  return rd
-}
 
 const browser = {
   browser: true,
@@ -288,7 +70,6 @@ async function website(fixture: Fixture, ...files: [string, Listed][]) {
     asked.push(answer)
     return answer
   }
-  const enable = () => post('verificar', { household: tvCasa, enabled: true })
   const check = (more: object = {}) =>
     post('conferir', { ...film, ...browser, ...more })
   /** Once the check that answered is over and has cleaned the account: the
@@ -319,8 +100,7 @@ async function website(fixture: Fixture, ...files: [string, Listed][]) {
     await rd.readsOver()
     await over()
   })
-  await enable()
-  return { rd, check, post, engine, enable, over, accountIs }
+  return { rd, check, post, engine, over, accountIs }
 }
 
 const found = async (answer: Response) => {
@@ -345,7 +125,7 @@ function checkClock() {
 }
 
 test('the check stops at the first file that plays by itself, and leaves the account as it was', async () => {
-  const { rd, accountIs, check, engine, enable } = await website(
+  const { rd, accountIs, check, engine } = await website(
     useFixture(),
     ['a', { language: 'eng' }],
     ['b', {}],
@@ -369,7 +149,6 @@ test('the check stops at the first file that plays by itself, and leaves the acc
 
   // Another Casa's account opens nothing: the store is everyone's.
   await saveDebrid(engine, 'real-debrid', `track-check-${++keys}`)
-  await enable()
   const before = added(rd)
   expect(await found(await check())).toBe(fileId)
   expect(added(rd)).toBe(before)

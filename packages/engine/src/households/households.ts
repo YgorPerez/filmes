@@ -54,7 +54,7 @@ import {
 } from './Household.ts'
 import { presenteName } from '../sessions/history.ts'
 import { text } from '../sqlite/row.ts'
-import { seal, sealedOf, sealingKey, unseal } from './sealed.ts'
+import { seal, sealedOf, sealingKey, unseal, type Sealed } from './sealed.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import { WANTED } from '../recommendation/signals/index.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
@@ -287,149 +287,191 @@ export const DEBRID_SERVICES = [
 ] as const
 export type DebridService = (typeof DEBRID_SERVICES)[number]
 
+/** The services the Finder plays through. A key of another is kept, and
+ * plays once its service does. */
+const PLAYING: ReadonlySet<string> = new Set<DebridService>(['real-debrid'])
+
+export const playsService = (service: string) => PLAYING.has(service)
+
+const known = (service: string): service is DebridService =>
+  (DEBRID_SERVICES as readonly string[]).includes(service)
+
 export interface HouseholdDebridStatus {
-  readonly torrentio?: boolean
   readonly service: DebridService
   readonly configuredOn: string
+  /** Whether the Finder plays through this service yet. */
+  readonly plays: boolean
 }
 
-interface HouseholdDebridRow extends HouseholdDebridStatus {
-  readonly nonce: string
-  readonly tag: string
-  readonly ciphertext: string
-}
+interface HouseholdDebridRow extends HouseholdDebridStatus, Sealed {}
 
-const debridRow = (
+/** The Casa's keys, at most one per service, in its order (#3447). */
+const debridRows = (
   db: DatabaseSync,
   household: string,
-): HouseholdDebridRow | null => {
-  const row = db
+): readonly HouseholdDebridRow[] =>
+  db
     .prepare(
-      'SELECT service, configured_on, nonce, tag, ciphertext FROM household_debrid WHERE household = ?',
+      `SELECT service, configured_on, nonce, tag, ciphertext FROM household_debrid
+       WHERE household = ? ORDER BY position`,
     )
-    .get(household)
-  return row === undefined
-    ? null
-    : {
-        service: String(row['service']) as DebridService,
-        configuredOn: String(row['configured_on']),
-        ...sealedOf(row),
-      }
-}
+    .all(household)
+    .map((row) => ({
+      service: String(row['service']) as DebridService,
+      configuredOn: String(row['configured_on']),
+      plays: playsService(String(row['service'])),
+      ...sealedOf(row),
+    }))
 
 const encryptionKey = sealingKey('usar o serviço de debrid')
 
-/** The Casa's service and configuration date; the key is never read back. */
+/** The Casa's services in its order, each with its configuration date; a
+ * key is never read back. */
 export const readHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
 }) {
   const dono = yield* requester
-  const h = yield* visible(input.household, dono)
-  return yield* readAccounts((db) => {
-    const row = debridRow(db, input.household)
-    return row === null
-      ? null
-      : {
-          service: row.service,
-          configuredOn: row.configuredOn,
-          ...(row.service === 'real-debrid' &&
-            h.rest.get('torrentio') === row.nonce && { torrentio: true }),
-        }
-  })
+  yield* visible(input.household, dono)
+  return yield* readAccounts((db) =>
+    debridRows(db, input.household).map(
+      ({ service, configuredOn, plays }): HouseholdDebridStatus => ({
+        service,
+        configuredOn,
+        plays,
+      }),
+    ),
+  )
 })
 
-export const enableTorrentio = (
-  household: string,
-  expected: string,
-  enabled: boolean,
-) =>
-  change(household, 'configure Torrentio', (h) =>
-    Effect.gen(function* () {
-      const rest = new Map(h.rest)
-      if (enabled) rest.set('torrentio', expected)
-      else rest.delete('torrentio')
-      yield* writeHousehold({ ...h, rest })
-      return { enabled }
-    }),
-  )
+/** Refuses a service the Finder does not know and a key no service gives. */
+export const checkDebridKey = Effect.fnUntraced(function* (input: {
+  readonly service: DebridService
+  readonly key: string
+}) {
+  if (!known(input.service))
+    return yield* engineError('invalid_usage', 'serviço de debrid inválido')
+  if (input.key.length === 0 || input.key.length > 8192)
+    return yield* engineError('invalid_usage', 'a chave do serviço é inválida')
+})
 
+/** Keeps the Casa's key of the service: a new service goes to the end of
+ * the order, and one it had keeps its place. */
 export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
   readonly service: DebridService
   readonly key: string
 }) {
+  const { household, service } = input
   const dono = yield* requester
-  yield* visible(input.household, dono)
-  if (!(DEBRID_SERVICES as readonly string[]).includes(input.service))
-    return yield* engineError('invalid_usage', 'serviço de debrid inválido')
-  if (input.key.length === 0 || input.key.length > 8192)
-    return yield* engineError('invalid_usage', 'a chave do serviço é inválida')
+  yield* visible(household, dono)
+  yield* checkDebridKey(input)
   const sealed = seal(yield* encryptionKey, input.key)
   const today = yield* Today
   const configuredOn = yield* today.date
   yield* writeAccounts(
     (db) => {
       db.prepare(
-        `INSERT INTO household_debrid (household, service, configured_on, nonce, tag, ciphertext)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (household) DO UPDATE SET
-           service = excluded.service,
+        `INSERT INTO household_debrid (household, service, position, configured_on, nonce, tag, ciphertext)
+         VALUES (?, ?, (SELECT coalesce(max(position) + 1, 0) FROM household_debrid WHERE household = ?), ?, ?, ?, ?)
+         ON CONFLICT (household, service) DO UPDATE SET
            configured_on = excluded.configured_on,
            nonce = excluded.nonce,
            tag = excluded.tag,
            ciphertext = excluded.ciphertext`,
       ).run(
-        input.household,
-        input.service,
+        household,
+        service,
+        household,
         configuredOn,
         sealed.nonce,
         sealed.tag,
         sealed.ciphertext,
       )
     },
-    visible(input.household, dono),
+    visible(household, dono),
   )
-  return { service: input.service, configuredOn }
+  return {
+    service,
+    configuredOn,
+    plays: playsService(service),
+  } satisfies HouseholdDebridStatus
 })
 
-/** The clear key, for a caller that already proved its right to the Casa:
- * only `tvDebrid`, after the device token of a TV paired with it. */
-export const debridCredentialOf = Effect.fnUntraced(function* (
-  household: string,
-  installation?: unknown,
-) {
-  const row = yield* readAccounts((db) => debridRow(db, household))
-  if (row === null) return null
-  const key = yield* encryptionKey
-  const clear = yield* Effect.try({
-    try: () => unseal(key, row),
+/** Puts the Casa's keys in the order of `services`. One saved since that
+ * order was read goes after them, and one removed since is passed over. */
+export const orderHouseholdDebrid = Effect.fnUntraced(function* (input: {
+  readonly household: string
+  readonly services: readonly DebridService[]
+}) {
+  const { household, services } = input
+  const dono = yield* requester
+  yield* visible(household, dono)
+  if (!services.every(known))
+    return yield* engineError('invalid_usage', 'serviço de debrid inválido')
+  yield* writeAccounts(
+    (db) => {
+      const place = db.prepare(
+        'UPDATE household_debrid SET position = ? WHERE household = ? AND service = ?',
+      )
+      const saved = debridRows(db, household).map((row) => row.service)
+      ;[...new Set([...services, ...saved])].forEach((service, position) =>
+        place.run(position, household, service),
+      )
+    },
+    visible(household, dono),
+  )
+})
+
+/** The row with its key in the clear. */
+const opened = Effect.fnUntraced(function* (row: HouseholdDebridRow) {
+  const secret = yield* encryptionKey
+  const key = yield* Effect.try({
+    try: () => unseal(secret, row),
     catch: () =>
       engineError(
         'invalid_usage',
         'não foi possível abrir a chave do serviço de debrid',
       ),
   })
-  return {
-    service: row.service,
-    key: clear,
-    ...(row.service === 'real-debrid' &&
-      installation !== undefined && { version: row.nonce }),
-    ...(row.service === 'real-debrid' &&
-      installation === row.nonce && { torrentio: true }),
-  }
+  return { service: row.service, key, plays: row.plays }
 })
 
+/** The clear keys in the Casa's order, for a caller that already proved its
+ * right to the Casa. Server only. */
+export const debridCredentialsOf = Effect.fnUntraced(function* (
+  household: string,
+) {
+  const rows = yield* readAccounts((db) => debridRows(db, household))
+  return yield* Effect.forEach(rows, opened)
+})
+
+/** The clear key the Casa plays with: the first of a service that plays,
+ * else its first. Server only, as `debridCredentialsOf`. */
+export const debridCredentialOf = Effect.fnUntraced(function* (
+  household: string,
+) {
+  const rows = yield* readAccounts((db) => debridRows(db, household))
+  const row = rows.find(({ plays }) => plays) ?? rows[0]
+  return row === undefined ? null : yield* opened(row)
+})
+
+/** Takes out the Casa's key of the service; with none named, the first one,
+ * the only one an app of before several keys shows. */
 export const removeHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
+  readonly service?: DebridService | undefined
 }) {
+  const { household } = input
   const dono = yield* requester
   yield* writeAccounts(
     (db) => {
-      db.prepare('DELETE FROM household_debrid WHERE household = ?').run(
-        input.household,
-      )
+      const service = input.service ?? debridRows(db, household)[0]?.service
+      if (service !== undefined)
+        db.prepare(
+          'DELETE FROM household_debrid WHERE household = ? AND service = ?',
+        ).run(household, service)
     },
-    visible(input.household, dono),
+    visible(household, dono),
   )
 })
 

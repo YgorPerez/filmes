@@ -1,0 +1,731 @@
+// What plays from a Casa's debrid: the addons' files, ranked once, and the
+// first that opens. Only the public addon sees the catalog id, and only the
+// account's client (`DebridClient`) sees its service.
+import { languageBase } from '@filmes/finder/source-details'
+import { withLiveSeeds } from './live-seeds'
+import { timed } from './playback-stages'
+import { rankedRecovery } from './ranked-recovery'
+import {
+  definiteFile,
+  preferLastFile,
+  playbackFile,
+  remainingFiles,
+  untried,
+} from './playback-file'
+import { addons as listed } from './addons/index'
+import {
+  MOST_STREAMS,
+  type Addon,
+  type Media,
+  type Stream,
+} from './addons/stremio'
+import {
+  DebridFailure,
+  Failure,
+  fail,
+  notReady,
+  reason,
+  refusedFile,
+  type DebridClient,
+} from './debrid-client'
+import { clientOf, type DebridAccess } from './debrid-clients'
+import { addAndOpen, heldForPlay, inspectHeld, openReady } from './debrid-files'
+import {
+  discoverUntil,
+  goodEnough,
+  playsAsItIs,
+  rank,
+  type Ranking,
+} from './sources'
+import { sourceNumbers } from './source-numbers'
+import { keyFailed, keyWorks } from './key-rests'
+// Older clients cannot consume a continuation and expect a bounded batch.
+const LEGACY_BATCH = 2
+/** The same through a Chave do Finder: a file it does not have ready is no
+ * failure, and takes about a second. */
+const CACHED_BATCH = 5
+
+export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
+  signal?: AbortSignal
+  failures?: Map<string, string>
+  refresh?: boolean
+  preparingOnly?: boolean
+  step?: boolean
+  links?: string[]
+  blocked?: ReadonlySet<string>
+  manual?: boolean
+  requestedAudio?: string
+  expectedFile?: string
+  preferredFile?: string
+  failedFiles?: ReadonlySet<string>
+  resolution?: unknown
+  /** The play this request is part of, from a client that asks for the late
+   * files afterwards: it may be answered before every addon (#3239), and its
+   * files keep their numbers. Any other client waits for all, as it always
+   * did. */
+  play?: string
+  /** The device gets this file by its own peers, and asks beside them whether
+   * the debrid has it ready (#3245): it opens at once or not at all, and
+   * nothing the debrid would have to fetch stays in the account. */
+  readyDebrid?: boolean
+}
+export function compatibleTorrent(
+  source: Stream & { next: number },
+  media: Media,
+  {
+    resolution,
+    failedFiles,
+    manual,
+    requestedAudio,
+    expectedFile,
+  }: SourceOptions,
+) {
+  // A file named by its id is that file wherever this request ranks it: what
+  // the device saw since the list it chose from moves the positions (#2696).
+  const chosen = expectedFile
+    ? playbackFile(source) === expectedFile &&
+      !failedFiles?.has(playbackFile(source))
+    : (!manual || source.next === media.from + 1) &&
+      untried(source.next, media.from, failedFiles, playbackFile(source))
+  return (
+    chosen &&
+    (!requestedAudio ||
+      source.audio.some(
+        (tag) => languageBase(tag) === languageBase(requestedAudio),
+      )) &&
+    (!resolution || source.resolution === resolution) &&
+    (!media.quality || media.quality === source.resolution)
+  )
+}
+
+/** Whether the request begins a play, whose files have no numbers yet. */
+const begins = (media: Media, options: SourceOptions) =>
+  media.from === 0 &&
+  !options.manual &&
+  !options.refresh &&
+  !options.failedFiles?.size
+
+/** Whether the first good file may end the wait: not for a list, `whole`, nor
+ * for a client that would never ask for the rest (#3239). */
+const mayStartEarly = ({ play, refresh }: SourceOptions, whole: boolean) =>
+  play !== undefined && !refresh && !whole
+
+/** The numbered list, `more` of it to come while addons still answer. With
+ * `whole`, or for a client that does not go on file by file, every addon is
+ * waited for. */
+async function numberedList(
+  media: Media,
+  options: Omit<Ranking, 'cached'> & SourceOptions,
+  from: readonly Addon[],
+  signal: AbortSignal,
+  whole: boolean,
+) {
+  const numbers = sourceNumbers(options.play, !whole && begins(media, options))
+  const { blocked, preferredFile, expectedFile, manual } = options
+  const limit = Number(options.resolution ?? media.quality ?? Infinity)
+  function enough(streams: Stream[]) {
+    const files = numbers
+      .number(rank(numbers.files(streams), options))
+      .filter((c) => !blocked?.has(playbackFile(c)))
+    // Her last file is worth the wait: the play goes back to it (#2705).
+    if (
+      !manual &&
+      preferredFile &&
+      !files.some((c) => playbackFile(c) === preferredFile)
+    )
+      return false
+    return files.some(
+      (c) =>
+        compatibleTorrent(c, media, options) &&
+        (expectedFile !== undefined ||
+          (manual ? numbers.sent(c.hash) : goodEnough(c, options, limit))),
+    )
+  }
+  const found = await discoverUntil(
+    media,
+    signal,
+    from,
+    options.refresh,
+    mayStartEarly(options, whole) ? enough : undefined,
+  )
+  return {
+    streams: numbers.files(found.streams),
+    waiting: found.waiting,
+    choices: (ranked: ReturnType<typeof rank>) => numbers.number(ranked),
+    /** Keeps the numbers of the files sent, while something may still move
+     * them. */
+    keep: numbers.keep,
+  }
+}
+
+/** The files an unfinished list may still bring: the client goes on asking
+ * for as long as some remain. */
+const toCome = (waiting: number) => waiting * MOST_STREAMS
+
+/** The torrents of a Casa without a debrid, best first, for a device that
+ * plays torrents or to hand off to one. `whole` waits for every addon. */
+export async function torrentSources(
+  media: Media,
+  options: SourceOptions,
+  from: readonly Addon[] = listed,
+  whole = false,
+) {
+  try {
+    const ranking = { ...options, debrid: false as const }
+    const signal = AbortSignal.timeout(15000)
+    const list = await numberedList(media, ranking, from, signal, whole)
+    const streams = await withLiveSeeds(list.streams)
+    const choices = list.choices(rank(streams, ranking))
+    list.keep(choices, list.waiting > 0)
+    return {
+      choices,
+      more: list.waiting > 0 || undefined,
+      toCome: toCome(list.waiting) || undefined,
+    }
+  } catch (error) {
+    return { error: reason(error) }
+  }
+}
+/** No candidate opened: how many were tried. */
+class Tried extends Failure {
+  constructor(
+    readonly tried: number,
+    restricted: boolean,
+  ) {
+    super(restricted ? 'file_restricted' : 'no_source')
+  }
+}
+function rejectedFile(error: unknown) {
+  if (
+    !(error instanceof DebridFailure) ||
+    (error.upstreamCode === undefined && error.upstreamStatus !== 451)
+  )
+    return false
+  console.warn(
+    'Finder resolver no_source',
+    error.diagnostic,
+    error.upstreamStatus,
+    error.upstreamCode,
+  )
+  return true
+}
+
+function candidateFailure(
+  error: unknown,
+  selected: Stream,
+  rejected: Set<string>,
+  previous: string,
+) {
+  const why = reason(error)
+  if (why === 'preparing') return why
+  if (why !== 'no_source') throw error
+  if (rejectedFile(error)) {
+    rejected.add(playbackFile(selected))
+    if (previous !== 'preparing' && refusedFile(error)) return 'file_restricted'
+  }
+  return previous
+}
+
+type Candidate = ReturnType<typeof rank>[number] & { next: number }
+
+function advanceFile(
+  selected: Candidate,
+  reason: string,
+  attempted: Set<string>,
+  remaining: number,
+) {
+  return {
+    advance: {
+      fileId: playbackFile(selected),
+      next: selected.next,
+      reason,
+      links: [...attempted],
+      remaining,
+    },
+  }
+}
+
+/** Opens a file from the entry the account has, and adds its torrent only
+ * without one that opens (#3390): the entry may lack the file, be gone since
+ * the list was read, or have links that no longer work. */
+async function openFile(
+  selected: Candidate,
+  id: string | undefined,
+  client: DebridClient,
+  signal: AbortSignal,
+  attempted: Set<string>,
+  readyOnly?: true,
+) {
+  const held = await inspectHeld(client, selected, id, signal)
+    .then((ready) => heldForPlay(ready, id))
+    .catch((error: unknown) => {
+      // The time is over, and this may be what took it.
+      if (signal.aborted) throw error
+    })
+  if (held)
+    try {
+      return await openReady(client, signal, held, attempted)
+    } catch (error) {
+      if (reason(error) !== 'no_source' || refusedFile(error)) throw error
+    }
+  return addAndOpen(client, selected, signal, attempted, readyOnly)
+}
+
+async function recoveryOpening(
+  candidates: Candidate[],
+  client: DebridClient,
+  signal: AbortSignal,
+  options: SourceOptions,
+  cached: ReadonlyMap<string, string>,
+  all: Candidate[],
+) {
+  const rejected = new Set<string>()
+  const attempted = new Set(options.links)
+  const failures = options.failures ?? new Map<string, string>()
+  const { candidate, result } = await rankedRecovery(
+    candidates,
+    signal,
+    async (source, work) => {
+      try {
+        const id = cached.get(source.hash)
+        return { file: await inspectHeld(client, source, id, work) }
+      } catch (error) {
+        work.throwIfAborted()
+        const reason = candidateFailure(error, source, rejected, 'no_source')
+        failures.set(playbackFile(source), reason)
+        rejected.add(playbackFile(source))
+        return null
+      }
+    },
+    'metadata',
+  )
+  const selected = candidate ?? candidates[0]!
+  if (result) {
+    try {
+      signal.throwIfAborted()
+      const held = await heldForPlay(result.file, cached.get(selected.hash))
+      const opened = held
+        ? await openReady(client, signal, held, attempted)
+        : await addAndOpen(client, selected, signal, attempted)
+      return { ...opened, selected, skipped: rejected.size, rejected }
+    } catch (error) {
+      if (client.cachedOnly && forPeers(error, selected, options))
+        return {
+          independent: selected,
+          skipped: rejected.size,
+          rejected,
+        }
+      const reason = candidateFailure(error, selected, rejected, 'no_source')
+      failures.set(playbackFile(selected), reason)
+      rejected.add(playbackFile(selected))
+    }
+  }
+  return advanceRecovery(candidates, selected, failures, attempted, all)
+}
+
+function advanceRecovery(
+  candidates: Candidate[],
+  selected: Candidate,
+  failures: Map<string, string>,
+  attempted: Set<string>,
+  all: Candidate[],
+) {
+  // Hosts take their terminal diagnosis from advance. Keep the reason
+  // attached to the file that received it, regardless of response order.
+  const primary =
+    candidates.find((c) => failures.get(playbackFile(c)) === 'preparing') ??
+    candidates.find(
+      (c) => failures.get(playbackFile(c)) === 'file_restricted',
+    ) ??
+    selected
+  const fileId = playbackFile(primary)
+  const failure = failures.get(fileId) ?? 'no_source'
+  failures.delete(fileId)
+  return advanceFile(
+    primary,
+    failure,
+    attempted,
+    remainingFiles(all) - failures.size,
+  )
+}
+
+/** Whether the device's own peers play the file the debrid does not have
+ * ready (#2578); one it refused stays out. */
+const forPeers = (
+  error: unknown,
+  selected: Candidate,
+  { independent }: SourceOptions,
+) => notReady(error) && independent?.(selected) === true
+
+/** What follows a file the debrid did not open: the device's own peers, the
+ * next file in a stepped play, or the next candidate. */
+function afterFailure(
+  error: unknown,
+  failure: string,
+  selected: Candidate,
+  options: SourceOptions,
+) {
+  if (forPeers(error, selected, options)) return 'independent'
+  if (options.manual && failure === 'file_restricted')
+    options.failures?.set(playbackFile(selected), failure)
+  return options.step ? 'advance' : undefined
+}
+
+/** The first of `candidates` whose file the debrid opens (#2092): a dead
+ * torrent or one without the file gives way to the next, a file still being
+ * prepared too; an outage or a refused key ends the attempt at once. Out of
+ * candidates, the failure is the first preparing, else `no_source` with how
+ * many were tried. */
+async function firstOpening(
+  candidates: Candidate[],
+  client: DebridClient,
+  signal: AbortSignal,
+  options: SourceOptions,
+  cached: ReadonlyMap<string, string>,
+) {
+  const attempted = new Set<string>(options.links)
+  const rejected = new Set<string>()
+  let failure = 'no_source'
+  for (const [skipped, selected] of candidates.entries()) {
+    // The device's own peers rank ahead of the debrid for it (#2578).
+    if (selected.route === 'torrent')
+      return { independent: selected, skipped, rejected }
+    try {
+      const id = cached.get(selected.hash)
+      const opened = await openFile(selected, id, client, signal, attempted)
+      return { ...opened, selected, skipped, rejected }
+    } catch (error) {
+      failure = candidateFailure(error, selected, rejected, failure)
+      const after = afterFailure(error, failure, selected, options)
+      if (after === 'independent')
+        return { independent: selected, skipped, rejected }
+      if (after === 'advance')
+        return advanceFile(
+          selected,
+          failure,
+          attempted,
+          remainingFiles(candidates),
+        )
+    }
+  }
+  if (failure === 'preparing') fail('preparing')
+  throw new Tried(candidates.length, failure === 'file_restricted')
+}
+async function rankedCandidates(
+  media: Media,
+  client: DebridClient,
+  options: SourceOptions,
+  from: readonly Addon[],
+  whole = false,
+) {
+  const deadline = AbortSignal.timeout(15000)
+  const signal = options.signal
+    ? AbortSignal.any([deadline, options.signal])
+    : deadline
+  const debrid = { converts: client.converted !== undefined }
+  // The public listing can have other waiters. Only cancel this play’s private work.
+  const listing = numberedList(
+    media,
+    { ...options, debrid },
+    from,
+    deadline,
+    whole,
+  )
+  const [list, cached] = await Promise.all([
+    listing,
+    timed('debrid-list', () =>
+      client.held(signal, async () => (await listing).streams),
+    ),
+  ])
+  const ranking = { ...options, debrid, cached: new Set(cached.keys()) }
+  function arrange(streams: Stream[]) {
+    const taken = streams.filter(({ kind = 'torrent' }) =>
+      client.takes.has(kind),
+    )
+    const files = list.choices(rank(taken, ranking))
+    const allowed = files.filter((c) => !options.blocked?.has(playbackFile(c)))
+    const compatible = allowed.filter((s) =>
+      compatibleTorrent(s, media, options),
+    )
+    preferLastFile(compatible, options)
+    const { waiting } = list
+    return { files, allowed, compatible, signal, cached, waiting }
+  }
+  // Seeds only matter for what the device plays as a torrent, and never for
+  // what the debrid already holds (#2814).
+  const counting = withLiveSeeds(
+    list.streams,
+    (s) => !cached.has(s.hash) && options.independent?.(s) === true,
+  )
+  if (mayStartEarly(options, whole)) {
+    const now = arrange(list.streams)
+    if (leadsAnyway(now.compatible, cached, options)) {
+      list.keep(now.files, true)
+      return now
+    }
+  }
+  const counted = arrange(await counting)
+  list.keep(counted.files, list.waiting > 0)
+  return counted
+}
+
+/** Whether the first file is the one to open whatever the counts say (#3239):
+ * the only one, her last, or one the debrid holds, which ranks ahead of a
+ * torrent with as many seeds as it may have. */
+function leadsAnyway(
+  [first, second]: Candidate[],
+  cached: ReadonlyMap<string, string>,
+  { preferredFile }: SourceOptions,
+) {
+  if (!first) return false
+  return (
+    !second ||
+    playbackFile(first) === preferredFile ||
+    (first.route !== 'torrent' && cached.has(first.hash))
+  )
+}
+
+/** The files a play that opens one at a time would try, in its order, from
+ * every addon: it is no play itself, and takes no part in one's numbers. */
+export const playCandidates = async (
+  media: Media,
+  client: DebridClient,
+  options: SourceOptions,
+  from: readonly Addon[] = listed,
+) => {
+  const whole = { ...options, play: undefined }
+  return (await rankedCandidates(media, client, whole, from)).compatible
+}
+
+export async function refreshAddon(
+  media: Media,
+  access: DebridAccess,
+  options: SourceOptions,
+  from: readonly Addon[] = listed,
+) {
+  const client = clientOf(access)
+  try {
+    const { allowed } = await rankedCandidates(
+      media,
+      client,
+      options,
+      from,
+      true,
+    )
+    return { choices: allowed }
+  } catch (error) {
+    return {
+      error: reason(error),
+      failure: keyFailed(client, error, options.signal),
+    }
+  }
+}
+
+/** The debrid opens what ranks ahead of the first file the device's own
+ * peers play better (#2578); that file goes to the device. */
+function openRanked(
+  media: Media,
+  client: DebridClient,
+  options: SourceOptions,
+  signal: AbortSignal,
+  {
+    compatible,
+    cached,
+  }: { compatible: Candidate[]; cached: ReadonlyMap<string, string> },
+) {
+  const lead = compatible.findIndex((c) => c.route === 'torrent')
+  const viaDebrid = lead < 0 ? compatible : compatible.slice(0, lead)
+  if (!viaDebrid.length)
+    return {
+      independent: compatible[0]!,
+      skipped: 0,
+      rejected: new Set<string>(),
+    }
+  const recovery = heldRecovery(options, viaDebrid, cached)
+  return timed<
+    Awaited<ReturnType<typeof recoveryOpening | typeof firstOpening>>
+  >(
+    'debrid-open',
+    () =>
+      recovery
+        ? recoveryOpening(
+            viaDebrid,
+            client,
+            signal,
+            options,
+            cached,
+            compatible,
+          )
+        : firstOpening(
+            firstBatch(media, client, options, compatible),
+            client,
+            signal,
+            options,
+            cached,
+          ),
+    (opened) => 'url' in opened,
+  )
+}
+
+/** The one file the device asked the debrid for beside its own peers
+ * (#3245). Its time counts apart from the plays that wait for the debrid. */
+function openBeside(
+  client: DebridClient,
+  options: SourceOptions,
+  signal: AbortSignal,
+  selected: Candidate,
+  cached: ReadonlyMap<string, string>,
+) {
+  const rejected = new Set<string>()
+  const attempted = new Set(options.links)
+  const id = cached.get(selected.hash)
+  return timed('debrid-beside', async () => {
+    const opened = await openFile(selected, id, client, signal, attempted, true)
+    return { ...opened, independent: undefined, selected, skipped: 0, rejected }
+  })
+}
+
+/** A stepped play after a failure, with a file the debrid holds among the
+ * candidates: their downloads are inspected side by side. */
+const heldRecovery = (
+  options: SourceOptions,
+  candidates: Candidate[],
+  cached: ReadonlyMap<string, string>,
+) =>
+  Boolean(
+    options.step &&
+    !options.preparingOnly &&
+    options.failedFiles?.size &&
+    candidates.some((c) => cached.get(c.hash)),
+  )
+
+/** A stepped play tries every candidate; an older client, a few. */
+function firstBatch(
+  media: Media,
+  client: DebridClient,
+  options: SourceOptions,
+  compatible: Candidate[],
+) {
+  if (options.step) return compatible
+  if (client.cachedOnly) return compatible.slice(0, CACHED_BATCH)
+  return compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH)
+}
+
+const advancing = <A extends { remaining: number }>(
+  advance: A,
+  waiting: number,
+) => ({ ...advance, remaining: advance.remaining + toCome(waiting) })
+
+/** What the answer says of the files besides the one it opens. */
+function whatIsLeft(
+  rejected: Set<string>,
+  options: SourceOptions,
+  compatible: Candidate[],
+  allowed: Candidate[],
+  waiting: number,
+) {
+  return {
+    remaining:
+      options.step || waiting > 0
+        ? remainingFiles(options.step ? compatible : allowed, toCome(waiting)) -
+          rejected.size
+        : undefined,
+    choices: rejected.size
+      ? allowed.filter((c) => !rejected.has(playbackFile(c)))
+      : allowed,
+    rejectedFiles: rejected.size ? [...rejected] : undefined,
+  }
+}
+
+export async function resolveAddon(
+  media: Media,
+  access: DebridAccess,
+  options: SourceOptions,
+  authorize: () => Promise<Response | null>,
+  from: readonly Addon[] = listed,
+) {
+  const client = clientOf(access)
+  try {
+    const { allowed, compatible, signal, cached, waiting } =
+      await rankedCandidates(media, client, options, from)
+    if (!compatible.length) return fail('no_source')
+    const denied = await authorize()
+    if (denied) return denied
+    signal.throwIfAborted()
+    const opened = options.readyDebrid
+      ? await openBeside(client, options, signal, compatible[0]!, cached)
+      : await openRanked(media, client, options, signal, {
+          compatible,
+          cached,
+        })
+    if ('advance' in opened)
+      return { advance: advancing(opened.advance, waiting), choices: allowed }
+    const { remaining, choices, rejectedFiles } = whatIsLeft(
+      opened.rejected,
+      options,
+      compatible,
+      allowed,
+      waiting,
+    )
+    const more = waiting > 0 || undefined
+    if ('independent' in opened && opened.independent) {
+      const { independent, skipped } = opened
+      const next = independent.next
+      return {
+        independent,
+        next,
+        skipped,
+        remaining,
+        choices,
+        rejectedFiles,
+        more,
+      }
+    }
+    const { selected, url, skipped } = opened
+    keyWorks(client)
+    const tracksId = definiteFile(selected, opened.position)
+    // What is known is of that file, and not of another one opened for it.
+    const alone = tracksId !== undefined && selected.selfSufficient === true
+    return {
+      url,
+      /** It plays by itself for whoever asks: no converter, no Motor (#3315). */
+      selfSufficient: alone || undefined,
+      /** The torrent file behind the link, which names it for the
+       * Impressão do áudio (#1947): the link itself changes. */
+      file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
+      /** The id its Faixas do arquivo are kept by (#3314), when it has one. */
+      tracksId,
+      linkId: options.step ? opened.linkId : undefined,
+      download: opened.download,
+      fileId: options.failedFiles && playbackFile(selected),
+      next: selected.next,
+      /** Sources before it that did not open (#2092). */
+      skipped,
+      resolution: selected.resolution,
+      audio: selected.audio,
+      /** A browser opens it as it is; otherwise it goes through the remux. */
+      native: alone || playsAsItIs(selected, options.capabilities),
+      remaining,
+      choices,
+      rejectedFiles,
+      /** Addons still answer: the list grows (#3239). */
+      more,
+    }
+  } catch (error) {
+    return {
+      error: reason(error),
+      /** The key's account failed as a whole: another key may play. */
+      failure: keyFailed(client, error, options.signal),
+      ...resolutionDiagnostic(error),
+    }
+  }
+}
+function resolutionDiagnostic(error: unknown) {
+  const failure = error instanceof DebridFailure ? error : undefined
+  return {
+    diagnostic: failure?.diagnostic,
+    upstreamCode: failure?.upstreamCode,
+    upstreamStatus: failure?.upstreamStatus,
+    tried: error instanceof Tried ? error.tried : undefined,
+  }
+}
