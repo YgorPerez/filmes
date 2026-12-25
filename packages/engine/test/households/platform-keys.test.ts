@@ -16,6 +16,7 @@ import {
   platformKeyCredentials,
   platformKeys,
   removePlatformKey,
+  orderHouseholdDebrid,
   setHouseholdDebrid,
   setHouseholdPlatformKey,
   setHouseholdPlayback,
@@ -286,6 +287,37 @@ test('an authorized Casa without a key that plays gets the Chave do Finder, and 
   expect(mine!.reference).toMatch(/^[\w-]{43}$/)
   expect(lent!.reference).toMatch(/^[\w-]{43}$/)
   expect(mine!.reference).not.toBe(lent!.reference)
+})
+
+test('a Casa plays with every key of a service that plays, in its order, and the Chave do Finder after them', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  await save(f, as, 'real-debrid')
+  await f.ok(authorize(CASA), {}, as)
+  for (const service of ['alldebrid', 'torbox', 'real-debrid'] as const)
+    await f.ok(
+      setHouseholdDebrid({ household: CASA, service, key: `own-${service}` }),
+      ENV,
+      AS_BRUNO,
+    )
+  const mine = await plays(f)
+  expect(mine).toMatchObject({
+    key: 'own-torbox',
+    others: [{ service: 'real-debrid', key: 'own-real-debrid', plays: true }],
+    fallback: { platform: true },
+  })
+  // Each one is named on its own.
+  const names = [mine, ...mine!.others!, mine!.fallback].map(
+    (k) => k!.reference,
+  )
+  expect(new Set(names).size).toBe(3)
+
+  const services = ['real-debrid', 'alldebrid', 'torbox'] as const
+  await f.ok(orderHouseholdDebrid({ household: CASA, services }), ENV, AS_BRUNO)
+  expect(await plays(f)).toMatchObject({
+    key: 'own-real-debrid',
+    others: [{ key: 'own-torbox' }],
+  })
 })
 
 test('without the authorization, Reprodução liberada or the secret, no Casa plays through the Chave do Finder', async () => {

@@ -25,8 +25,9 @@ import { playbackFile } from './playback-file'
 
 const jobs = new Map<string, { expires: number; id: Promise<string> }>()
 const REFUSAL_MS = 6 * 3600000
-/** The torrents a service refused to add as restricted, by account and hash:
- * asking again gets the same answer and spends the rate limit (#2697). */
+/** What a service refused as restricted: a torrent it does not add, by account
+ * and hash, or one file, by its index too. Asking again gets the same answer
+ * and spends the rate limit (#2697). */
 const refusals = new Map<string, { expires: number; error: DebridFailure }>()
 
 function rememberRefusal(ref: string, error: unknown) {
@@ -36,12 +37,37 @@ function rememberRefusal(ref: string, error: unknown) {
   if (refusals.size < 4096)
     refusals.set(ref, { expires: now + REFUSAL_MS, error })
 }
-function throwRefused(torrent: string) {
-  const refusal = refusals.get(torrent)
-  if (refusal && refusal.expires > Date.now()) throw refusal.error
-}
 const torrentOf = ({ account }: DebridClient, { hash }: DebridSource) =>
   account + ':' + hash
+const fileOf = (client: DebridClient, source: DebridSource) =>
+  torrentOf(client, source) + ':' + String(source.index)
+
+/** The refusal of the file, or of its torrent, that the account remembers. */
+function refusalOf(client: DebridClient, source: DebridSource) {
+  const now = Date.now()
+  return [torrentOf(client, source), fileOf(client, source)]
+    .map((ref) => refusals.get(ref))
+    .find((refusal) => refusal && refusal.expires > now)
+}
+export const refusedLately = (client: DebridClient, source: DebridSource) =>
+  refusalOf(client, source) !== undefined
+
+/** What `open` got of the file for a play, unless the account refused it
+ * lately. */
+export async function unlessRefused<A>(
+  client: DebridClient,
+  source: DebridSource,
+  open: () => Promise<A>,
+) {
+  const refusal = refusalOf(client, source)
+  if (refusal) throw refusal.error
+  try {
+    return await open()
+  } catch (error) {
+    rememberRefusal(fileOf(client, source), error)
+    throw error
+  }
+}
 
 /** What `make` got from the service, for a play. When it is an entry a check
  * was deleting (#3316), it is made again once that one is gone. */
@@ -63,8 +89,9 @@ async function forPlay<A>(
   return made
 }
 
-/** Adds a source for a play, for the service to fetch if `fetches`. */
-export const add = (
+/** Adds a source for a play, for the service to fetch if `fetches`. It does not
+ * wait when the service asks for fewer requests. */
+const addOnce = (
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
@@ -79,6 +106,13 @@ export const add = (
     (id) => id,
   )
 
+/** Adds a source for a play. */
+export const add = (
+  client: DebridClient,
+  source: DebridSource,
+  signal: AbortSignal,
+) => patiently(signal, () => addOnce(client, source, signal))
+
 /** Adds a source only to look at a file of it (#3316). Once sent, the request
  * is not cancelled: the service could add an entry nobody has the id of. */
 export async function addToCheck(
@@ -87,10 +121,13 @@ export async function addToCheck(
   signal: AbortSignal,
 ) {
   const torrent = torrentOf(client, source)
-  throwRefused(torrent)
+  const refusal = refusalOf(client, source)
+  if (refusal) throw refusal.error
   signal.throwIfAborted()
   try {
-    return await client.add(source, signal, () => AbortSignal.timeout(10_000))
+    return await patiently(signal, () =>
+      client.add(source, AbortSignal.timeout(10_000)),
+    )
   } catch (error) {
     rememberRefusal(torrent, error)
     throw error
@@ -106,14 +143,13 @@ async function job(
 ) {
   const torrent = torrentOf(client, source)
   // What is fetched is the whole torrent, whichever of its files is asked for.
-  const ref = fetches ? torrent : torrent + ':' + String(source.index)
+  const ref = fetches ? torrent : fileOf(client, source)
   const now = Date.now()
-  throwRefused(torrent)
   for (const [id, j] of jobs) if (j.expires <= now) jobs.delete(id)
   const active = jobs.get(ref)
   if (active) return active.id
   if (jobs.size >= 1024) fail('provider_unavailable')
-  const id = add(client, source, signal, fetches)
+  const id = addOnce(client, source, signal, fetches)
   jobs.set(ref, { id, expires: now + 3600000 })
   try {
     return await id
@@ -267,24 +303,21 @@ async function openCached(
 }
 
 /** Adds the source, or joins who did, and opens its file. With `fetches`, the
- * service does not have it cached and is asked to fetch it. */
-export const addAndOpen = async (
+ * service does not have it cached and is asked to fetch it. Only a `patient`
+ * play waits when the service asks for fewer requests: another key may open
+ * the file meanwhile (#3455). */
+export async function addAndOpen(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
   attempted: Set<string>,
-  fetches = false,
-) =>
-  client.cachedOnly
-    ? openCached(client, source, signal, attempted)
-    : openEntry(
-        client,
-        await job(client, source, signal, fetches),
-        source,
-        signal,
-        attempted,
-        fetches,
-      )
+  { patient = true, fetches = false } = {},
+) {
+  if (client.cachedOnly) return openCached(client, source, signal, attempted)
+  const adding = () => job(client, source, signal, fetches)
+  const id = await (patient ? patiently(signal, adding) : adding())
+  return openEntry(client, id, source, signal, attempted, fetches)
+}
 
 /** The account listing is just a hint. Inspect existing downloads without
  * touching their selection. Only the chosen file can request a new link. */

@@ -8,7 +8,6 @@ import {
   chooseFile,
   DebridFailure,
   noSource,
-  patiently,
   retryAfter,
   unanswered,
   type DebridClient,
@@ -216,11 +215,10 @@ async function addCached(
   key: string,
   source: DebridSource,
   signal: AbortSignal,
-  sending = () => signal,
 ) {
-  const added = await patiently(signal, () =>
-    createTorrent(key, source, sending(), 'add', ['DUPLICATE_ITEM']),
-  )
+  const added = await createTorrent(key, source, signal, 'add', [
+    'DUPLICATE_ITEM',
+  ])
   const id =
     added === undefined
       ? await torrentOf(key, source.hash, signal)
@@ -237,8 +235,7 @@ async function fetchTorrent(
   source: DebridSource,
   signal: AbortSignal,
 ) {
-  const inAccount = () =>
-    patiently(signal, () => torrentOf(key, source.hash, signal))
+  const inAccount = () => torrentOf(key, source.hash, signal)
   const had = await inAccount()
   if (had !== undefined) return had
   // The second is what it says of one that is in its queue already.
@@ -372,7 +369,7 @@ export const torBox = (key: string): DebridClient => ({
   // The Conferência do arquivo looks at nothing through TorBox yet (#3456).
   contents: async () => undefined,
   find: (hash, signal) => torrentOf(key, hash, signal),
-  add: (source, signal, sending) => addCached(key, source, signal, sending),
+  add: (source, signal) => addCached(key, source, signal),
   fetch: (source, signal) => fetchTorrent(key, source, signal),
   state: (id, signal) => torrentState(key, id, signal),
   ready: (id, source, signal, options) =>

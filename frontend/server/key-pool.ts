@@ -1,0 +1,161 @@
+// The keys of a Casa in one play (#3455, ADR 0020): a play uses all that work
+// at once, and one whose account fails gives way to the others. What each
+// failure says of the key is in `key-rests.ts`.
+import { AddonFailure } from './addons/stremio'
+import {
+  DebridFailure,
+  reason,
+  type DebridClient,
+  type DebridFailureKind,
+} from './debrid-client'
+import { jointFailure, keyFailed, restOf } from './key-rests'
+
+/** A key that failed, and not a file of it. */
+export class KeyFailed extends Error {
+  constructor(
+    readonly client: DebridClient,
+    readonly failure: unknown,
+    /** The time of the play was over: another key would have none. */
+    readonly late: boolean,
+  ) {
+    super('key failed')
+  }
+}
+
+/** Throws what the only key of a play met. */
+export function rethrown(error: unknown): never {
+  throw error instanceof KeyFailed ? error.failure : error
+}
+
+/** What a client answers a play. A failure of a file is thrown as it is. */
+export async function throughClient<A>(
+  client: DebridClient,
+  signal: AbortSignal,
+  work: () => Promise<A>,
+) {
+  try {
+    return await work()
+  } catch (error) {
+    // Nor is a failure of the addons, whose list a client may wait for.
+    if (
+      ['no_source', 'preparing'].includes(reason(error)) ||
+      error instanceof AddonFailure
+    )
+      throw error
+    throw new KeyFailed(client, error, signal.aborted)
+  }
+}
+
+/** One key that opens a file: `id` is its entry, when the account has one,
+ * only a `patient` one waits when its service asks for fewer requests, and one
+ * that `fetches` has its service download the file. */
+export type Way = {
+  client: DebridClient
+  id?: string
+  patient: boolean
+  fetches: boolean
+}
+
+function log({ client }: Way, error: unknown) {
+  if (error instanceof DebridFailure)
+    console.warn(
+      'Finder resolver other key',
+      client.service,
+      error.diagnostic,
+      error.upstreamStatus,
+      error.upstreamCode,
+    )
+}
+
+/** The keys to open a file through: the ones known now, then the ones that
+ * said later that they hold it. */
+export type Ways = { now: readonly Way[]; later: () => Promise<readonly Way[]> }
+
+async function* each({ now, later }: Ways) {
+  yield* now
+  const tried = new Set(now.map(({ client }) => client))
+  for (const way of await later()) if (!tried.has(way.client)) yield way
+}
+
+/** What `open` gets of a file through the first of `ways` that has it. When
+ * none does, one that is still fetching it says so, else the first. */
+export async function throughWays<A>(
+  ways: Ways,
+  signal: AbortSignal,
+  open: (way: Way) => Promise<A>,
+): Promise<{ way: Way; got: A }> {
+  const failures: { way: Way; error: unknown }[] = []
+  for await (const way of each(ways))
+    try {
+      const got = await throughClient(way.client, signal, () => open(way))
+      for (const failed of failures) log(failed.way, failed.error)
+      return { way, got }
+    } catch (error) {
+      if (error instanceof KeyFailed) throw error
+      failures.push({ way, error })
+    }
+  const fetching = failures.find(({ error }) => reason(error) === 'preparing')
+  throw (fetching ?? failures[0])?.error
+}
+
+class KeyPool {
+  readonly #failed = new Map<
+    DebridClient,
+    { error: unknown; kind?: DebridFailureKind }
+  >()
+  /** The ones asked for fewer requests: they are only waited for once no other
+   * key is left. */
+  readonly #limited = new Set<DebridClient>()
+
+  constructor(
+    private readonly clients: readonly DebridClient[],
+    private readonly cancelled?: AbortSignal,
+  ) {}
+
+  /** The keys to play through now; while all that are left rest, one of
+   * them. */
+  usable() {
+    const left = this.clients.filter((c) => !this.#failed.has(c))
+    const awake = left.filter((c) => !this.#limited.has(c) && !restOf(c))
+    return awake.length ? awake : left.slice(0, 1)
+  }
+
+  /** Takes a key out of the play. Whether another one goes on with it. */
+  leave({ client, failure: error, late }: KeyFailed, alone: boolean) {
+    const kind = keyFailed(client, error, this.cancelled)
+    if (kind === 'account_limited' && !alone && !this.#limited.has(client))
+      this.#limited.add(client)
+    else this.#failed.set(client, { error, kind })
+    if (this.cancelled?.aborted || (late && kind === undefined)) return false
+    return this.usable().length > 0
+  }
+
+  /** Why no key played: what the first one in the Casa's order met. */
+  failure() {
+    const failed = this.clients.map((client) => this.#failed.get(client))
+    return {
+      error: failed.find((one) => one)?.error,
+      /** The accounts failed as a whole: another key may play. */
+      failure: jointFailure(failed.map((one) => one?.kind)),
+    }
+  }
+}
+
+/** What `round` answers through the keys that work, again without each one
+ * that fails as a whole. Else why it did not. */
+export async function throughPool<A>(
+  clients: readonly DebridClient[],
+  cancelled: AbortSignal | undefined,
+  round: (usable: readonly DebridClient[]) => Promise<A>,
+): Promise<{ answer: A } | { error: unknown; failure?: DebridFailureKind }> {
+  const pool = new KeyPool(clients, cancelled)
+  for (;;) {
+    const usable = pool.usable()
+    try {
+      return { answer: await round(usable) }
+    } catch (error) {
+      if (!(error instanceof KeyFailed)) return { error }
+      if (!pool.leave(error, usable.length === 1)) return pool.failure()
+    }
+  }
+}

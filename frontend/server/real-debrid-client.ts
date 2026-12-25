@@ -7,7 +7,6 @@ import {
   DebridFailure,
   downloadId,
   noSource,
-  patiently,
   retryAfter,
   unanswered,
   type AccountContents,
@@ -260,12 +259,13 @@ async function addMagnet(
   key: string,
   { hash }: DebridSource,
   signal: AbortSignal,
-  sending = () => signal,
 ) {
-  const { data: result, status } = await patiently(signal, () =>
-    call(key, sending(), 'add', 'torrents/addMagnet', {
-      magnet: 'magnet:?xt=urn:btih:' + hash,
-    }),
+  const { data: result, status } = await call(
+    key,
+    signal,
+    'add',
+    'torrents/addMagnet',
+    { magnet: 'magnet:?xt=urn:btih:' + hash },
   )
   if (typeof result.id !== 'string' || !/^\w+$/.test(result.id))
     throw new DebridFailure('account_down', {
@@ -400,6 +400,9 @@ async function torrentState(
   }
 }
 
+/** The list did not come because nobody reached the service. */
+const UNREACHED = 'account/transport'
+
 /** The torrents the account already downloaded: Real-Debrid answers them at
  * once, and a play opens its file from them (#3390), so all of them count.
  * Nothing is known when the list does not come: the play goes on without it. */
@@ -416,18 +419,22 @@ async function downloadedTorrents(key: string, signal: AbortSignal) {
     return downloadedIds(await successful(reply).json())
   } catch (error) {
     if (error instanceof DebridFailure) throw error
-    // It took all the time there was: nothing else is asked of it.
-    if (signal.aborted && !cutShort(began, signal))
-      throw new DebridFailure('account_down', {
-        diagnostic: 'account/timeout',
-      })
-    // Not a play that was left or had no time for it, which says nothing of the
-    // service; nor a service out of reach, which the add that comes next meets
-    // too, and `keyFailed` logs.
-    if (!signal.aborted && !(error instanceof TypeError))
-      outsideFailed('real-debrid', 'torrent list', error)
+    if (signal.aborted) listCutShort(began, signal)
+    else listUnread(error)
     return new Map<string, string>()
   }
+}
+/** A play that was left or had no time for the list says nothing of the
+ * service. */
+function listCutShort(began: number, signal: AbortSignal) {
+  // It took all the time there was: nothing else is asked of it.
+  if (!cutShort(began, signal))
+    throw new DebridFailure('account_down', { diagnostic: 'account/timeout' })
+}
+function listUnread(error: unknown) {
+  if (error instanceof TypeError)
+    throw new DebridFailure('account_down', { diagnostic: UNREACHED })
+  outsideFailed('real-debrid', 'torrent list', error)
 }
 function downloadedIds(rows: unknown) {
   const downloaded = new Map<string, string>()
@@ -505,10 +512,20 @@ export const realDebrid = (key: string): DebridClient => ({
   takes: new Set(['torrent'] as const),
   // The check it documents is not usable any more (ADR 0020).
   checksCache: false,
-  held: (signal) => downloadedTorrents(key, signal),
+  held: async (signal, _, alone) => {
+    try {
+      return await downloadedTorrents(key, signal)
+    } catch (error) {
+      // The add that comes next meets a service out of reach too.
+      const unreached =
+        error instanceof DebridFailure && error.diagnostic === UNREACHED
+      if (alone && unreached) return new Map()
+      throw error
+    }
+  },
   contents: (signal) => accountContents(key, signal),
   find: (hash, signal) => torrentOf(key, hash, signal),
-  add: (source, signal, sending) => addMagnet(key, source, signal, sending),
+  add: (source, signal) => addMagnet(key, source, signal),
   state: (id, signal) => torrentState(key, id, signal),
   ready: (id, source, signal, options) =>
     whenReady(key, id, source, signal, options),

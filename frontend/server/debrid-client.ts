@@ -74,23 +74,20 @@ export interface DebridClient {
   readonly cachedOnly?: true
   /** The entry behind each hash that opens at once. A client that asks its
    * service about given files waits for `files`; one that lists the account
-   * does not, and may name others too. */
+   * does not, and may name others too. One that is `alone`, with no other key
+   * to play through, may go on without a list it could not get. */
   held(
     signal: AbortSignal,
     files: () => Promise<readonly DebridSource[]>,
+    alone: boolean,
   ): Promise<ReadonlyMap<string, string>>
   /** Undefined when it cannot be told in full. */
   contents(signal: AbortSignal): Promise<AccountContents | undefined>
   /** The entry the account has for the hash, ready or not. */
   find(hash: string, signal: AbortSignal): Promise<string | undefined>
-  /** Adds a source and answers its entry. A request in flight ends by
-   * `sending`, the waits between them by `signal`. A client that has `fetch`
-   * adds only what the service has cached. */
-  add(
-    source: DebridSource,
-    signal: AbortSignal,
-    sending?: () => AbortSignal,
-  ): Promise<string>
+  /** Adds a source and answers its entry. A client that has `fetch` adds only
+   * what the service has cached. */
+  add(source: DebridSource, signal: AbortSignal): Promise<string>
   /** Has the service fetch a source it does not have cached, unless the
    * account has it already, and answers its entry. A Chave do Finder has none
    * of this. */
