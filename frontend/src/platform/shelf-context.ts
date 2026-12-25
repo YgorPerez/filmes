@@ -1,5 +1,6 @@
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
+import { warmShelves } from './warm-titles'
 import { setupGuide, type Engine } from '@filmes/engine'
 
 /** The same labels for the first page, its continuation and either Finder
@@ -49,6 +50,7 @@ export async function homeRows<Row extends ShelfRow, Film>(
     titleCards(engine, person, [...films.values()]),
   ])
   const byId = new Map(cards.map((card) => [card.id, card]))
+  warmShelves(engine, person, rows, byId)
   return {
     invite: context.invite,
     shelves: rows.map(({ films, ...row }) => ({
