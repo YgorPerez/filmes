@@ -302,6 +302,8 @@ export const VOCE = 'Você'
 
 export const SEEN_CHECK = {
   title: 'Quem já viu?',
+  /** While her films are on the way, for the screen reader. */
+  loading: 'Carregando os títulos',
   /** Who marks: one Presente is "você" (`VOCE`, her own grid or the Dono
    * alone) or her name, never "cada um" (#1354); several are "cada um". */
   lead: (names: readonly string[], kind: TitleKind = 'film') => {
