@@ -42,7 +42,6 @@ import {
   Controls,
   createPlayer,
   Gesture,
-  Hotkey,
   MuteButton,
   PiPButton,
   PlayButton,
@@ -52,7 +51,6 @@ import {
   Time,
   TimeSlider,
   useAudioTrackOptions,
-  useHotkey,
   useDoubleTapGesture,
   useContainer,
   useCaptionsOptions,
@@ -138,11 +136,23 @@ import { DrawnCanvas } from './drawn-picture/drawn-canvas'
 import { followDrawn } from './drawn-picture/drawn-cues'
 import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
+import { useHotkeys } from '@tanstack/react-hotkeys'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
+import { KeyList } from './finder-player-keys'
+import {
+  ariaKeys,
+  hotkeysOf,
+  keyName,
+  PLAYER_KEYS,
+  playerKeys,
+  type PlayerKey,
+  type PlayerKeyName,
+} from './player-keys'
+import { covered } from './panel-dismiss'
 import { appearanceRow } from './finder-player-appearance'
 import { SubtitleCues, type CueRoom } from './subtitle-cue'
 import {
@@ -1467,18 +1477,26 @@ function Center() {
       data-controls-middle
       className="pointer-events-auto absolute inset-0 m-auto flex size-fit items-center gap-6 pointer-fine:@lg:hidden"
     >
-      <SeekButton seconds={-10} className={seek}>
+      <SeekButton
+        seconds={-10}
+        className={seek}
+        aria-keyshortcuts={ariaKeys('back')}
+      >
         <SeekIcon className="-scale-x-100" />
       </SeekButton>
       <PlayButton
         className={tap + ' size-12 bg-scrim/50 [&_svg]:size-8 @lg:size-14'}
         render={(attrs, state) => (
-          <button {...attrs}>
+          <button {...attrs} aria-keyshortcuts={ariaKeys('pause')}>
             {state.paused ? <PlayIcon /> : <PauseIcon />}
           </button>
         )}
       />
-      <SeekButton seconds={10} className={seek}>
+      <SeekButton
+        seconds={10}
+        className={seek}
+        aria-keyshortcuts={ariaKeys('forward')}
+      >
         <SeekIcon />
       </SeekButton>
     </div>
@@ -1536,7 +1554,11 @@ function Volume() {
       <MuteButton
         className={control}
         render={(attrs, state) => (
-          <button {...attrs} data-hint={hint(attrs, 'm')}>
+          <button
+            {...attrs}
+            data-hint={hint(attrs, 'mute')}
+            aria-keyshortcuts={ariaKeys('mute')}
+          >
             {state.muted ? <VolumeOffIcon /> : <VolumeHighIcon />}
           </button>
         )}
@@ -1560,8 +1582,9 @@ const nextIcon = (
 
 /** A mouse's tooltip (`data-hint`, finder-player.css): the button's name
  * and its key. */
-const hint = (attrs: { 'aria-label'?: string }, key: string) =>
-  attrs['aria-label'] && `${attrs['aria-label']} (${key})`
+const hint = (attrs: { 'aria-label'?: string }, key: PlayerKeyName) =>
+  attrs['aria-label'] &&
+  `${attrs['aria-label']} (${keyName(PLAYER_KEYS[key].keys[0])})`
 
 /** Play or pause and the two 10-second jumps, at the bar's left. */
 function Transport() {
@@ -1570,7 +1593,11 @@ function Transport() {
       <PlayButton
         className={control}
         render={(attrs, state) => (
-          <button {...attrs} data-hint={hint(attrs, 'espaço')}>
+          <button
+            {...attrs}
+            data-hint={hint(attrs, 'pause')}
+            aria-keyshortcuts={ariaKeys('pause')}
+          >
             {state.paused ? <PlayIcon /> : <PauseIcon />}
           </button>
         )}
@@ -1578,14 +1605,26 @@ function Transport() {
       <SeekButton
         seconds={-10}
         className={control}
-        render={(attrs) => <button {...attrs} data-hint={hint(attrs, '←')} />}
+        render={(attrs) => (
+          <button
+            {...attrs}
+            data-hint={hint(attrs, 'back')}
+            aria-keyshortcuts={ariaKeys('back')}
+          />
+        )}
       >
         <SeekIcon className="-scale-x-100" />
       </SeekButton>
       <SeekButton
         seconds={10}
         className={control}
-        render={(attrs) => <button {...attrs} data-hint={hint(attrs, '→')} />}
+        render={(attrs) => (
+          <button
+            {...attrs}
+            data-hint={hint(attrs, 'forward')}
+            aria-keyshortcuts={ariaKeys('forward')}
+          />
+        )}
       >
         <SeekIcon />
       </SeekButton>
@@ -1714,14 +1753,14 @@ function Fullscreen() {
     if (document.fullscreenElement) holdSideways()
     else if (!store.isFullscreen) expand(frame)
   }
-  useHotkey({ keys: 'f', onActivate: toggle })
+  usePlayerKey('fullscreen', toggle)
   useDoubleTapGesture(toggle, { pointer: 'mouse' })
   return (
     <button
       type="button"
       className={control}
       aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-      data-hint="Tela cheia (f)"
+      data-hint={hint({ 'aria-label': 'Tela cheia' }, 'fullscreen')}
       onClick={() => void toggle()}
     >
       {fullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
@@ -1925,27 +1964,73 @@ function DelayHotkeys({ delay, tell }: Parameters<typeof DelayKeys>[0]) {
     const next = steppedDelay(delay.value, by, NUDGE_STEP)
     tell('Atraso da legenda: ' + delayLabel(next))
   }
-  useHotkey({ keys: 'g', onActivate: () => move(-1) })
-  useHotkey({ keys: 'h', onActivate: () => move(1) })
+  usePlayerKey('earlier', () => move(-1))
+  usePlayerKey('later', () => move(1))
   return null
+}
+
+/** Registers a key of `PLAYER_KEYS` on the player, for while the focus is in
+ * it. A key a control of the player already took (`dpad`) is left alone. */
+function usePlayerKey(
+  name: PlayerKeyName,
+  act: (event: KeyboardEvent) => unknown,
+  enabled = true,
+) {
+  const target = useContainer()
+  const { keys, held }: PlayerKey = PLAYER_KEYS[name]
+  useHotkeys(
+    keys.flatMap(hotkeysOf).map((hotkey) => ({
+      hotkey,
+      callback: (event: KeyboardEvent) => void act(event),
+    })),
+    {
+      target,
+      enabled,
+      requireReset: !held,
+      ignoreDefaultPrevented: true,
+      stopPropagation: false,
+    },
+  )
 }
 
 /** The keys a streaming service answers to, on the focused player. */
 function Shortcuts({ floats }: { floats: boolean }) {
+  const store = useMediaStore()
+  const seek = (time: number) => store.seek(time)
+  const louder = (by: number) => store.setVolume(store.volume + by)
+  // A refused play or window leaves the player as it is.
+  const quietly = (result: Promise<unknown>) => result.catch(() => undefined)
+  usePlayerKey('pause', () =>
+    quietly(
+      Promise.resolve(
+        store.paused && !store.autoplaying ? store.play() : store.pause(),
+      ),
+    ),
+  )
+  usePlayerKey('back', () => seek(store.currentTime - 10))
+  usePlayerKey('forward', () => seek(store.currentTime + 10))
+  usePlayerKey('jump', ({ key, code }) => {
+    const digit = Number(/\d$/.exec(key + code)?.[0])
+    if (store.duration > 0) void seek((digit / 10) * store.duration)
+  })
+  usePlayerKey('louder', () => louder(0.05))
+  usePlayerKey('quieter', () => louder(-0.05))
+  usePlayerKey('mute', () =>
+    store.setMuted(!(store.muted || store.volume === 0)),
+  )
+  usePlayerKey('subtitles', () => store.toggleSubtitles())
+  usePlayerKey(
+    'float',
+    () =>
+      quietly(
+        store.isPictureInPicture
+          ? store.exitPictureInPicture()
+          : store.requestPictureInPicture(),
+      ),
+    floats,
+  )
   return (
     <>
-      <Hotkey keys="Space" action="togglePaused" />
-      <Hotkey keys="k" action="togglePaused" />
-      <Hotkey keys="m" action="toggleMuted" />
-      <Hotkey keys="c" action="toggleSubtitles" />
-      {floats && <Hotkey keys="i" action="togglePictureInPicture" />}
-      <Hotkey keys="ArrowLeft" action="seekStep" value={-10} />
-      <Hotkey keys="j" action="seekStep" value={-10} />
-      <Hotkey keys="ArrowRight" action="seekStep" value={10} />
-      <Hotkey keys="l" action="seekStep" value={10} />
-      <Hotkey keys="ArrowUp" action="volumeStep" />
-      <Hotkey keys="ArrowDown" action="volumeStep" />
-      <Hotkey keys="0-9" action="seekToPercent" />
       <Gesture
         type="tap"
         action="togglePaused"
@@ -2358,6 +2443,21 @@ function useEpisodeActions(source: Source, advance: Props['advance']) {
   return { episodes, gapRequest, requestNext }
 }
 
+/** The list under ?: what had the focus as it opened, while it is open. */
+function useKeyList() {
+  const store = useMediaStore()
+  const [from, setFrom] = useState<HTMLElement>()
+  usePlayerKey('list', ({ target }) => {
+    if (!covered()) setFrom(from ? undefined : (target as HTMLElement))
+  })
+  // The controls stay while it is open, as with a panel.
+  useEffect(
+    () => (from ? store.requestControlsLock() : undefined),
+    [store, from],
+  )
+  return { from, closeKeys: () => setFrom(undefined) }
+}
+
 /** The panel over the film: one the loading screen opened is drawn there
  * until the first frame. */
 function useFilmPanel(wait: Wait, opening: boolean) {
@@ -2388,11 +2488,14 @@ function PlaybackControls({
   )
   const { panel, open, close } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
+  const { from, closeKeys } = useKeyList()
+  const showing = useMediaStore((s) => s.subtitlesShowing)
+  const drawn = Boolean(useDrawing(video))
   return (
     <>
       <Chrome
         frame={frame}
-        panel={Boolean(wait.panel)}
+        panel={Boolean(wait.panel ?? from)}
         opening={opening}
         // A remuxed file's frames come from the file, not the playlist.
         src={source.file ?? source.url}
@@ -2420,6 +2523,17 @@ function PlaybackControls({
           {...props}
           onClose={close}
           report={setReport}
+        />
+      )}
+      {from && (
+        <KeyList
+          keys={playerKeys([
+            !showing && 'earlier',
+            !showing && 'later',
+            drawn && 'float',
+          ])}
+          from={from}
+          onClose={closeKeys}
         />
       )}
       {report}
