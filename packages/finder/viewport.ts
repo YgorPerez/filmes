@@ -53,20 +53,24 @@ export function sameSize(a: Size | null, b: Size) {
   return !!a && a.width === b.width && a.height === b.height
 }
 
-/** The TV's rail, beside every page of her shell but Início. */
-export const RAIL_WIDTH = 240
+/** The TV's menu, closed: a page of her shell stands beside it, and it opens
+ * over the page (#3552). Início with titles runs under it. */
+export const RAIL_WIDTH = 68
 
-/** The width a page has: the window's, less the rail beside it. */
+/** The room of a whole TV page, 960 wide, with the closed menu beside it. */
+const TV_WIDE = 960 - RAIL_WIDTH
+
+/** The width a page has: the window's, less the closed menu beside it. */
 export function pageWidth(window: number, rail: boolean) {
   return rail ? window - RAIL_WIDTH : window
 }
 
 // The catalog grid and the film page poster, by the width the page has
-// (`pageWidth`): on the TV, five cards across the screen, four beside the rail.
+// (`pageWidth`): on the TV, five cards across, four on a narrower one.
 export function catalogLayout(width: number, television: boolean) {
   const { gutterWide, group } = theme.spacing
   const gutter = television ? gutterWide : theme.spacing.gutter
-  const columns = television ? (width < 900 ? 4 : 5) : width > 600 ? 4 : 2
+  const columns = television ? (width < TV_WIDE ? 4 : 5) : width > 600 ? 4 : 2
   return {
     gutter,
     columns,
@@ -88,7 +92,7 @@ export function posterGrid(
   const { gutter } = catalogLayout(width, television)
   const { group } = theme.spacing
   const room: PosterRoom = television
-    ? width < 900
+    ? width < TV_WIDE
       ? 'middle'
       : 'wide'
     : width > 600

@@ -91,7 +91,8 @@ internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: Strin
 
 /** Swaps the icon of an [iconStyle] button, centred. */
 internal fun Button.setIcon(icon: Int, number: String? = null) {
-    val side = (layoutParams?.width ?: dp(56)) * 11 / 20
+    // By its height: a crowded bar narrows its buttons, not their icons.
+    val side = (layoutParams?.height ?: dp(56)) * 11 / 20
     val base = requireNotNull(context.getDrawable(icon)).mutate()
     val drawable = if (number == null) base else Numbered(base, number, cinemaFont("archivo-strong"))
     drawable.setBounds(0, 0, side, side)

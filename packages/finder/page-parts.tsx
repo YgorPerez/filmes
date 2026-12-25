@@ -14,6 +14,11 @@ import { starsLabel } from './stars'
 import { useLanding } from './use-landing'
 import { NATIVE_RING } from './focus-ring'
 
+/** How wide running text goes, about 65 letters of `body-l`, however wide its
+ * page is (DESIGN.md, Layout). On the text's own box: react-native-web gives
+ * a text of a set number of lines another limit. */
+export const READING = 'max-w-[640px]'
+
 /** The way back, first on the page, above its title: "‹ Você". `label` names
  * the page it goes to; without one it says Voltar. */
 export function BackLink({
