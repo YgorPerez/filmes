@@ -6,6 +6,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture.
 
 import { markEpisodes } from '@filmes/engine'
+import type { Locator, Page } from '@playwright/test'
 import {
   addOwner,
   engineRun,
@@ -18,6 +19,8 @@ import {
 } from './support'
 
 const ESTACAO = 'tt9050703'
+/** A Temporada of 1,180 Episódios, `tt93470001` on, and one of 100 (#3474). */
+const MIL_MARES = 'tt9347401'
 
 test('a Dono opens a show she is watching and marks up to an episode', async ({
   page,
@@ -264,4 +267,102 @@ test('Já vi on a show goes on and off, and takes no day', async ({
   await expect(seen).toHaveAttribute('aria-pressed', 'false')
   await page.getByRole('button', { name: 'Desfazer' }).click()
   await expect(seen).toHaveAttribute('aria-pressed', 'true')
+})
+
+/** A Dono of this test alone, who stopped Mil Marés at T1E149. */
+async function loginInsideMilMares(page: Page, project: string) {
+  const slug = 'mil-mares-' + project
+  const email = slug + '@example.org'
+  await addOwner('Mil Mares ' + project, email)
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({ person: slug, show: MIL_MARES, upTo: 'tt93470149' }),
+    ),
+  )
+  await loginAs(page, email)
+}
+
+/** Marks up to T1E150 and takes it back: `first` stays the first card. */
+async function marksAndUndoes(page: Page, mark: Locator, first: Locator) {
+  await mark.click()
+  await expect(notice(page)).toContainText('Mil Marés: 1 episódio marcado.')
+  await expect(first).toContainText('T1E150')
+  await page
+    .getByRole('button', { name: 'Desfazer Vi até aqui, T1E150' })
+    .click()
+  await expect(notice(page)).toContainText('Mil Marés: desfeito.')
+  await expect(first).toContainText('T1E150')
+}
+
+test('a giant Temporada comes in parts, by ranges, and a mark leaves her in hers', async ({
+  page,
+}, info) => {
+  await loginInsideMilMares(page, info.project.name)
+
+  // What the server sends has a part of the range of her next one.
+  const served = await (await page.request.get('/serie/' + MIL_MARES)).text()
+  expect(served).toContain('id="tt93470150"')
+  expect(served.match(/<li id="tt9347/g)!.length).toBeLessThan(50)
+
+  await page.goto('/serie/' + MIL_MARES)
+  const hers = page.getByRole('list', {
+    name: 'Temporada 1, episódios 101 a 200',
+  })
+  const cards = hers.getByRole('listitem')
+  await expect(cards.first()).toContainText('T1E150')
+  const mark = page.getByRole('button', {
+    name: 'Marcar até T1E150 de Mil Marés',
+  })
+  await reactHydrated(mark)
+  await snap(page, info, 'serie-faixas')
+
+  // More of them as she scrolls, to the end of the range.
+  await expect(async () => {
+    await cards.last().scrollIntoViewIfNeeded()
+    await expect(cards).toHaveCount(51, { timeout: 500 })
+  }).toPass()
+  await expect(cards.last()).toContainText('T1E200')
+
+  await marksAndUndoes(page, mark, cards.first())
+  await page
+    .getByRole('button', { name: 'Ver os 49 episódios anteriores' })
+    .click()
+  await expect(cards.first()).toContainText('T1E101')
+
+  const choose = page.getByRole('button', { name: /^Escolher faixa/ })
+  await choose.click()
+  await snap(page, info, 'serie-faixas-abertas')
+  await page
+    .getByRole('button', { name: 'Episódios 1101 a 1180', exact: true })
+    .click()
+  await expect(choose).toBeFocused()
+  await expect(
+    page
+      .getByRole('list', { name: 'Temporada 1, episódios 1101 a 1180' })
+      .getByRole('listitem')
+      .first(),
+  ).toContainText('T1E1101')
+
+  // One of 100 has every card and no ranges.
+  await page.getByRole('button', { name: /^Escolher temporada/ }).click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  await expect(choose).toHaveCount(0)
+  await expect(
+    page.getByRole('list', { name: 'Temporada 2' }).getByRole('listitem'),
+  ).toHaveCount(100)
+})
+
+test('a link to a far Episódio opens at it, in its range', async ({
+  page,
+}, info) => {
+  // A visitor's: the server never sees the section of an address.
+  await page.goto('/serie/' + MIL_MARES + '#tt93470950')
+  const card = page.locator('[id="tt93470950"]')
+  await expect(card.getByRole('heading')).toBeInViewport()
+  await expect(
+    page.getByRole('button', {
+      name: 'Escolher faixa de episódios. Episódios 901 a 1000',
+    }),
+  ).toBeVisible()
+  await snap(page, info, 'serie-episodio-distante')
 })
