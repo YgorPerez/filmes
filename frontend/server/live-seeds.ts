@@ -2,7 +2,9 @@
 // source resolution ranks (#2814). An addon's own count can be days old. The
 // counts only order the list: they never reach a client or a log (#2612).
 import { MAX_TRACKERS, type Stream } from './addons/stremio'
+import { isDirect } from './direct-http'
 import { timed } from './playback-stages'
+import { isUsenet } from './source-kind'
 import { scrapeTrackers, udp, udpHost, type Transport } from './tracker-scrape'
 
 /** Well-known public trackers, which most public torrents are announced to. */
@@ -19,7 +21,7 @@ export const PUBLIC_TRACKERS = [
 /** A torrent's own trackers with the public ones, which always fit. A private
  * torrent keeps only its own: nobody else may hear of it. */
 export function withPublicTrackers(stream: Stream): Stream {
-  if (stream.private) return stream
+  if (stream.private || isUsenet(stream)) return stream
   const own = stream.trackers ?? []
   const first = own.slice(0, MAX_TRACKERS - PUBLIC_TRACKERS.length)
   const trackers = new Set([...first, ...PUBLIC_TRACKERS, ...own])
@@ -121,7 +123,7 @@ export async function withLiveSeeds(
 ) {
   if (!transport) return streams
   const now = Date.now()
-  const asked = streams.filter(wanted)
+  const asked = streams.filter((s) => !isUsenet(s) && !isDirect(s) && wanted(s))
   const unknown = asked.filter(
     ({ hash }) => !asking.has(hash) && (known.get(hash)?.expires ?? 0) <= now,
   )

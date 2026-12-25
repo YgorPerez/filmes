@@ -251,7 +251,7 @@ test.describe('blocked files (#2762)', () => {
       page.getByText(/O app do Finder continua de 37:00/),
     ).toBeVisible()
     await expect(
-      page.getByText('O Real-Debrid bloqueou 3 fontes deste título.'),
+      page.getByText('O serviço de debrid bloqueou 3 fontes deste título.'),
     ).toBeVisible()
     const file = page.getByRole('button', { name: /^Fonte \d$/ })
     await expect(file).toHaveText(['Fonte 1'])
@@ -273,7 +273,7 @@ test.describe('blocked files (#2762)', () => {
       page.getByRole('link', { name: 'Continuar no app' }),
     ).toBeVisible()
     await expect(
-      page.getByText('O Real-Debrid bloqueou 1 fonte deste título.'),
+      page.getByText('O serviço de debrid bloqueou 1 fonte deste título.'),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: /^Fonte \d$/ })).toHaveText([
       'Fonte 1',
@@ -287,7 +287,7 @@ test.describe('blocked files (#2762)', () => {
     await blockedFiles(page, { all: true })
     await playAt37(page)
     const told = page.getByText(
-      /^O Real-Debrid bloqueou todas as fontes deste título\./,
+      /^O serviço de debrid bloqueou todas as fontes deste título\./,
     )
     await expect(told).toBeVisible()
     await expect(
@@ -1555,7 +1555,7 @@ test('a provider outage pauses replacement of a silent file until the viewer ret
   })
   await reactHydrated(start)
   await start.click()
-  const said = page.getByText(/O Real-Debrid não respondeu/)
+  const said = page.getByText(/O serviço de debrid não respondeu/)
   await expect(said).toBeVisible()
   await expect(page.getByText(/HTTP \d/)).toHaveCount(0)
   await snap(page, info, 'outage', said.locator('..'))

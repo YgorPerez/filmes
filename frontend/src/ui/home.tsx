@@ -1,5 +1,4 @@
 import type { HomeSessions } from '@filmes/finder/home-sessions'
-import { useInfiniteQuery } from '@tanstack/react-query'
 import { AppLink } from './ds/button'
 
 import {
@@ -8,7 +7,6 @@ import {
   useEffect,
   useState,
   type ReactNode,
-  useCallback,
   Suspense,
   lazy,
   use,
@@ -41,7 +39,7 @@ import {
   FinderCardSkeleton,
   ShelfRowSkeleton,
 } from './ds/finder-card'
-import type { shelfRowQuery } from './shelf-row-query'
+import { useShelfRow, type shelfRowQuery } from './shelf-row-query'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import type { HomeFilm } from './ds/finder-home'
@@ -260,7 +258,7 @@ export function Shelves({
         }
         const key = `${shelf.key}-${shelf.title}`
         return rowOf ? (
-          <GrowingRow key={key} {...row} query={rowOf(shelf)} />
+          <GrowingRow key={key} {...row} rowOf={rowOf} />
         ) : (
           <Row key={key} {...row} />
         )
@@ -286,25 +284,20 @@ type RowMore = {
 }
 
 /** One shelf's row, with more films near its end. */
-function GrowingRow({
-  query,
-  ...row
-}: RowProps & { query: ReturnType<RowOf> }) {
-  const { data, hasNextPage, isFetching, isError, fetchNextPage } =
-    useInfiniteQuery(query)
-  const more = useCallback(() => {
-    if (!isFetching) void fetchNextPage()
-  }, [isFetching, fetchNextPage])
+function GrowingRow({ rowOf, ...row }: RowProps & { rowOf: RowOf }) {
+  const { brought, more, busy, failed } = useShelfRow(rowOf(row.shelf))
   const { films, total } = row.shelf
   return (
     <Row
       {...row}
       brought={{
-        films: data?.pages.flatMap((page) => page.films) ?? [],
+        films: brought?.films,
         more,
-        busy: isFetching,
-        failed: isError && !isFetching,
-        done: data ? !hasNextPage : films.length >= Math.min(total, ROW_MAX),
+        busy,
+        failed,
+        done: brought
+          ? brought.next === null
+          : films.length >= Math.min(total, ROW_MAX),
       }}
     />
   )

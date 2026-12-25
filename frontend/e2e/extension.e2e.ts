@@ -222,7 +222,7 @@ test.describe('a Real-Debrid link whose picture the page draws, on a computer', 
     const seen = asked(page)
     await withoutHevc(page)
     await loginAsBruno(page)
-    const video = await playFile(page, HDR, {
+    const video = await playFile(page, HDR.replace('tracks', 'long'), {
       language: 'de',
       position: 10_000,
       remux: true,
@@ -232,6 +232,8 @@ test.describe('a Real-Debrid link whose picture the page draws, on a computer', 
     await expectClipColors(video)
     expect(seen.converter).toBe(0)
     const drawn = await video.getAttribute('src')
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    const [lost, since] = [await time(), performance.now()]
     const cdp = await context.browser()!.newBrowserCDPSession()
     await cdp.send('Browser.crashGpuProcess')
     await expect(video).not.toHaveAttribute('src', drawn!)
@@ -239,9 +241,10 @@ test.describe('a Real-Debrid link whose picture the page draws, on a computer', 
     await expectTone(page, GERMAN)
     await expectMoving(video)
     expect(seen.converter).toBeGreaterThan(0)
-    const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
-    expect(time).toBeGreaterThan(10)
-    expect(time).toBeLessThan(20)
+    // No further than it could play since, however slow the computer is.
+    const now = await time()
+    expect(now).toBeGreaterThan(lost)
+    expect(now).toBeLessThan(lost + (performance.now() - since) / 1000 + 1)
   })
 
   test('an HDR film the computer cannot keep up with goes on from the converter, at the same point (#3157)', async ({
@@ -290,6 +293,29 @@ test('a link the page cannot read goes to the converter, and then to the browser
   await page.route('**/converted/**', (route) => route.abort())
   await playFile(page, link, options)
   await expect(video).toHaveAttribute('src', /film\.mkv$/)
+})
+
+test('a place just before the piece that plays is asked of the converter (#3343)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.route('**/no-cors/*/f', (route) => route.abort())
+  const seen = asked(page)
+  // The piece starts at a whole second, 15.
+  const video = await playFile(page, 'no-cors/audio-tracks/film.mkv', {
+    language: 'de',
+    position: 15_200,
+    remux: true,
+    converted: ['en', 'de'],
+  })
+  await expectMoving(video)
+  const before = seen.converter
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 14.8))
+  await expectMoving(video)
+  expect(seen.converter).toBeGreaterThan(before)
+  expect(
+    await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+  ).toBeLessThan(20)
 })
 
 test('a read that fails halfway goes on from the converter, at the same point', async ({

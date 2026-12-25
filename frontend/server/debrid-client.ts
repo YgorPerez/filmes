@@ -4,12 +4,16 @@
 // Conferência do arquivo opens it, is decided outside: `debrid-playback.ts`,
 // `debrid-files.ts` and `track-check.ts`.
 import type { DebridService } from '@filmes/finder/administration'
-import { AddonFailure, type SourceKind, type Stream } from './addons/stremio'
+import { AddonFailure, type Stream } from './addons/stremio'
 import type { Entry } from './check-entries'
 import type { FileTracks } from './file-tracks'
+import type { SourceKind } from './source-kind'
 
 /** A file to open, as the addons list it. */
-export type DebridSource = Pick<Stream, 'kind' | 'hash' | 'index' | 'filename'>
+export type DebridSource = Pick<
+  Stream,
+  'kind' | 'hash' | 'nzb' | 'index' | 'filename'
+>
 
 /** A file of an entry the service has ready to open. */
 export type ReadyFile = {
@@ -17,6 +21,8 @@ export type ReadyFile = {
   position: number
   /** What `open` asks the service for; none when it has nothing to open. */
   link?: string
+  /** The entry has no other video. */
+  onlyVideo?: boolean
 }
 
 export type OpenedFile = {
@@ -24,6 +30,7 @@ export type OpenedFile = {
    * that carries the account's key. */
   url: string | null
   position: number
+  onlyVideo?: boolean
   /** The service's name for the download, as `converted` and `tracks` take
    * it. */
   download?: string
@@ -38,11 +45,18 @@ export type EntryState = {
   file: (source: DebridSource) => ReadyFile | undefined
 }
 
-/** All the account has. */
+/** What the service answered an add with. */
+export type AddedEntry = {
+  id: string
+  /** It said that the account had the entry already. */
+  existed?: true
+}
+
+/** All the account has, of the kinds asked about. */
 export type AccountContents = {
   ids: ReadonlySet<unknown>
   /** The entry of each hash, one that is ready if any is. */
-  torrents: ReadonlyMap<string, string>
+  entries: ReadonlyMap<string, string>
 }
 
 /** A file as the service converts it for a browser. */
@@ -65,8 +79,9 @@ export interface DebridClient {
   readonly service: DebridService
   /** An opaque name for the account, which does not give its key away. */
   readonly account: string
-  /** The kinds of source it opens. */
-  readonly takes: ReadonlySet<SourceKind>
+  /** The kinds of source it opens. The plan of a key may leave one out
+   * (`leavesOut`). */
+  readonly kinds: readonly SourceKind[]
   /** It tells which files the service has cached for anyone, many at once. */
   readonly checksCache: boolean
   /** A Chave do Finder: the Casas that share the account open only what the
@@ -74,22 +89,27 @@ export interface DebridClient {
   readonly cachedOnly?: true
   /** The entry behind each hash that opens at once. A client that asks its
    * service about given files waits for `files`; one that lists the account
-   * does not, and may name others too. */
+   * does not, and may name others too. One that is `alone`, with no other key
+   * to play through, may go on without a list it could not get. */
   held(
     signal: AbortSignal,
     files: () => Promise<readonly DebridSource[]>,
+    alone: boolean,
   ): Promise<ReadonlyMap<string, string>>
   /** Undefined when it cannot be told in full. */
-  contents(signal: AbortSignal): Promise<AccountContents | undefined>
+  contents(
+    signal: AbortSignal,
+    kinds: ReadonlySet<SourceKind>,
+  ): Promise<AccountContents | undefined>
   /** The entry the account has for the hash, ready or not. */
   find(hash: string, signal: AbortSignal): Promise<string | undefined>
-  /** Adds a source and answers its entry. A request in flight ends by
-   * `sending`, the waits between them by `signal`. */
-  add(
-    source: DebridSource,
-    signal: AbortSignal,
-    sending?: () => AbortSignal,
-  ): Promise<string>
+  /** Adds a source and answers its entry. A client that has `fetch` adds only
+   * what the service has cached. */
+  add(source: DebridSource, signal: AbortSignal): Promise<AddedEntry>
+  /** Has the service fetch a source it does not have cached, unless the
+   * account has it already, and answers its entry. A Chave do Finder has none
+   * of this. */
+  fetch?(source: DebridSource, signal: AbortSignal): Promise<string>
   state(id: string, signal: AbortSignal): Promise<EntryState>
   /** The file of `source` in an entry, once it is ready, which the client may
    * have to ask for: only while `mayPrepare` says so. With `atOnce`, the wait
@@ -138,6 +158,9 @@ const REASONS = {
   account_refused: 'invalid_key',
   account_no_premium: 'provider_denied',
   account_limited: 'provider_unavailable',
+  // No free slot, or no more downloads for now: the key works, and still opens
+  // what the service has cached.
+  account_full: 'provider_unavailable',
   account_down: 'provider_unavailable',
   // An entry the account no longer has: neither the file's failure, which may
   // still open, nor the account's.
@@ -194,6 +217,61 @@ export function retryAfter({ headers }: Response) {
   return Number.isNaN(ms) ? undefined : Math.max(ms, 0)
 }
 
+/** How a request without an answer to read ended. */
+function transportCategory(error: unknown, signal: AbortSignal) {
+  if (
+    signal.aborted ||
+    (error instanceof Error && error.name === 'TimeoutError')
+  )
+    return 'timeout'
+  if (error instanceof SyntaxError) return 'malformed'
+  if (error instanceof TypeError) return 'transport'
+  return 'local'
+}
+
+/** How long a request waits before its silence says that the service is down,
+ * and not that the rest of the play took all the time. */
+const SILENCE_MS = 5000
+/** Whether a request sent at `began` was given up before that. */
+export const cutShort = (began: number, signal: AbortSignal) =>
+  signal.aborted && Date.now() - began < SILENCE_MS
+
+/** The failure of a request of `operation` that got no answer to read. */
+export const unanswered = (
+  operation: string,
+  error: unknown,
+  sent: { signal: AbortSignal; began: number; status?: number },
+) =>
+  new DebridFailure('account_down', {
+    diagnostic: operation + '/' + transportCategory(error, sent.signal),
+    upstreamStatus: sent.status,
+    inconclusive: cutShort(sent.began, sent.signal),
+  })
+
+export const noSource = () => new DebridFailure('file_not_found')
+
+/** The videos among the files of an entry. */
+export const videosIn = <File extends { path: string }>(
+  files: readonly File[],
+) => files.filter((f) => /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path))
+
+/** The file of `source` in an entry: the video with its name, else the one in
+ * its place, each file being at its own place in `files`. */
+export function chooseFile<File extends { path: string }>(
+  files: readonly File[],
+  source: DebridSource,
+) {
+  const videos = videosIn(files)
+  const byName = videos.filter(
+    (f) => f.path.split('/').at(-1) === source.filename,
+  )
+  if (byName.length === 1) return byName[0]
+  const file = source.index === undefined ? undefined : files[source.index]
+  if (file && videos.includes(file)) return file
+  if (source.index === undefined && videos.length === 1) return videos[0]
+  throw noSource()
+}
+
 /** Whether the service refused the file itself, as restricted. */
 export const refusedFile = (error: unknown): error is DebridFailure =>
   error instanceof DebridFailure && error.kind === 'file_refused'
@@ -201,6 +279,10 @@ export const refusedFile = (error: unknown): error is DebridFailure =>
 /** Whether the service does not have the file ready. */
 export const notReady = (error: unknown) =>
   error instanceof DebridFailure && error.kind === 'file_not_ready'
+
+/** Whether the account no longer has the entry asked about. */
+export const entryGone = (error: unknown) =>
+  error instanceof DebridFailure && error.kind === 'entry_gone'
 
 /** The name of a download in a request: letters and digits. */
 export const downloadId = (value: unknown): value is string =>

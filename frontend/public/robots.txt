@@ -1,0 +1,5 @@
+# Everyone may read the public pages. Exa's crawler may not: it read the whole
+# Catálogo page by page and slowed the site down for the people using it.
+User-agent: ExaSearchBot
+User-agent: ExaBot
+Disallow: /

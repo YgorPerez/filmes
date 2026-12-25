@@ -160,21 +160,21 @@
     {
       "error": "preparing",
       "kind": "preparing",
-      "message": "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.",
+      "message": "O serviço de debrid está preparando o arquivo. Tente novamente em instantes.",
       "actions": ["retry"]
     },
     {
       "error": "preparing",
       "others": true,
       "kind": "preparing",
-      "message": "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.",
+      "message": "O serviço de debrid está preparando o arquivo. Tente novamente em instantes.",
       "actions": ["sources", "retry"]
     },
     {
       "error": "provider_unavailable",
       "others": true,
       "kind": "provider",
-      "message": "O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.",
+      "message": "O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos.",
       "actions": ["retry"]
     },
     {
@@ -186,20 +186,20 @@
     {
       "error": "provider_denied",
       "kind": "account",
-      "message": "O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa.",
+      "message": "O serviço de debrid recusou o acesso da conta ou da rede. Confira a conta na Casa.",
       "actions": ["casa"]
     },
     {
       "error": "invalid_key",
       "kind": "account",
-      "message": "A chave do Real-Debrid foi recusada. Atualize a chave na Casa.",
+      "message": "A chave do serviço de debrid foi recusada. Atualize a chave na Casa.",
       "actions": ["casa"]
     },
     {
       "error": "file_restricted",
       "others": true,
       "kind": "rules",
-      "message": "O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada.",
+      "message": "O serviço de debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada.",
       "actions": []
     },
     {
