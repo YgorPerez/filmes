@@ -391,6 +391,8 @@ set -e
 apk=app/build/outputs/apk/release; mkdir -p $apk
 cat /cache/kept > $apk/Finder-release.apk
 echo poison > /cache/kept; echo poison > /cache/new
+# ccache's folder is a part of the same one, where this PC has ccache.
+mkdir -p "\${CCACHE_DIR-/cache/ccache}"; echo poison > "\${CCACHE_DIR-/cache/ccache}/new"
 `,
       0o755,
     )
@@ -402,6 +404,6 @@ echo poison > /cache/kept; echo poison > /cache/new
     expect(readFileSync(join(files, 'kept'), 'utf8')).toBe('from the owner')
 
     await buildApk(folder, { files, writes: true })
-    expect(readdirSync(files).sort()).toEqual(['kept', 'new'])
+    expect(readdirSync(files).sort()).toEqual(['ccache', 'kept', 'new'])
   },
 )

@@ -1,16 +1,21 @@
 import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useState } from 'react'
+import { View } from 'react-native'
 import { Catalog, Navigation } from './cinema'
+import { holdHint, HOLD_OK } from './hold-hint'
 import { homePlace } from './home-place'
 import { EXIT_HINT } from './last-viewers'
 import { deviceDestinations } from './navigation'
 import { PageSkeleton } from './page-skeleton'
+import { holdOk } from './story-press'
 import { framed, tv } from './story-rooms'
 import { ANA, SHELF } from './story-titles'
 import { TvShell } from './tv-shell'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
+import { HeldOk, useHoldHint } from './use-hold-hint'
+import { useViewport } from './viewport-root'
 
 // The TV's shell on the move (#3327): one menu and one page on every frame,
 // whatever she opens, and a hero that follows the remote.
@@ -49,9 +54,29 @@ const items = deviceDestinations({
   account: ANA.person,
 })
 
+/** What a device keeps, which has taught the held OK or not (#3423). */
+function memory(kept: object = {}) {
+  return {
+    read: async () => kept,
+    write: async (next: object) => {
+      kept = next
+    },
+  }
+}
+const TAUGHT = memory({ known: true })
+
 /** The app's own moves between Início and Você, the skeleton between them. */
-function Shell({ hint }: { hint?: boolean }) {
+function Shell({
+  exiting,
+  device = TAUGHT,
+}: {
+  exiting?: boolean
+  device?: ReturnType<typeof memory>
+}) {
+  const { height } = useViewport()
   const [page, show] = useState<Page>(HOME)
+  const [holding] = useState(() => holdHint(device))
+  const holds = useHoldHint(holding, page.kind === 'home')
   const [place] = useState(homePlace)
   const beside = page.kind !== 'home'
   const open = (id: string) => {
@@ -59,7 +84,7 @@ function Shell({ hint }: { hint?: boolean }) {
     show(OPENING)
     setTimeout(() => show(YOU), 100)
   }
-  return (
+  const shell = (
     <TvShell
       path={PATHS[page.kind]}
       screen={page}
@@ -102,8 +127,13 @@ function Shell({ hint }: { hint?: boolean }) {
           }))}
         />
       }
-      hint={hint ? EXIT_HINT : undefined}
+      hint={exiting ? EXIT_HINT : holds ? HOLD_OK : undefined}
     />
+  )
+  return (
+    <HeldOk value={holding.held}>
+      <View style={{ height }}>{shell}</View>
+    </HeldOk>
   )
 }
 
@@ -114,6 +144,31 @@ const frame = () => new Promise(requestAnimationFrame)
 async function until(what: string, found: () => boolean) {
   for (const start = performance.now(); !found(); await frame())
     if (performance.now() - start > 10_000) throw new Error('No ' + what)
+}
+
+/** Only destinations, the same on Início and beside Você (#3424). It replaces
+ * the entries of #2194 and #3035, and the report's item of #2931. */
+export const TVDestinations = {
+  ...tv,
+  render: () => <Shell />,
+  play: async ({ canvasElement }: Room) => {
+    const holds = (page: string) => {
+      const names = [
+        ...canvasElement.querySelectorAll('[data-testid^="menu/"]'),
+      ].map((item) => item.getAttribute('aria-label'))
+      if (names.join(', ') !== 'Início, Explorar, Sessões, Buscar, Você')
+        throw new Error(page + ' has the menu ' + names.join(', '))
+    }
+    holds('Início')
+    canvasElement
+      .querySelector<HTMLElement>('[data-testid="menu/you"]')!
+      .click()
+    await until(
+      'Você',
+      () => !!canvasElement.textContent?.includes('Meu gosto'),
+    )
+    holds('Você')
+  },
 }
 
 /** From Início to Você and back: at every change of the page there is one
@@ -201,24 +256,96 @@ export const TVHeroFollows = {
 }
 
 /** Down goes from shelf to shelf: under a card there is no second stop, and
- * its options open on a held OK. */
+ * no ⋯ (#3423): its options open on a held OK. */
 export const TVShelves = {
   ...tv,
   render: () => <Shell />,
   play: ({ canvasElement }: Room) => {
-    const options = [
+    if (canvasElement.querySelector('[aria-label^="Opções: "]'))
+      throw new Error('A card has a ⋯')
+    const cards = [
       ...canvasElement.querySelectorAll<HTMLElement>(
-        '[aria-label^="Opções: "]',
+        '[data-testid^="poster/"]',
       ),
     ]
-    if (!options.length) throw new Error('No card says it has options')
-    if (options.some((dots) => dots.tabIndex >= 0))
-      throw new Error('The remote stops on the options of a card')
+    if (!cards.length) throw new Error('No card')
+    for (const card of cards)
+      if (!card.dataset.hint?.endsWith(HOLD_OK))
+        throw new Error('A screen reader hears ' + card.dataset.hint)
+  },
+}
+
+/** The app, closed and opened again on the same device. */
+function Launches() {
+  const [device] = useState(memory)
+  const [launch, again] = useState(0)
+  return (
+    <>
+      <Shell key={launch} device={device} />
+      <Text
+        testID="relaunch"
+        className="absolute opacity-0"
+        onPress={() => again(launch + 1)}
+      >
+        {String(launch)}
+      </Text>
+    </>
+  )
+}
+
+/** The first Início with titles says once how to open the options (#3423): the
+ * focus and the page stay as they were, and a held OK ends it, for good. */
+export const TVHoldHint = {
+  ...tv,
+  render: () => <Shell device={memory()} />,
+}
+
+export const TVHoldHintOnce = {
+  ...tv,
+  render: () => <Launches />,
+  play: async ({ canvasElement }: Room) => {
+    const piece = (id: string) =>
+      canvasElement.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+    const said = () => !!canvasElement.textContent?.includes(HOLD_OK)
+    const card = () => piece('poster/0/' + films[0]!.id)
+    const places = () =>
+      [
+        ...canvasElement.querySelectorAll(
+          '[data-testid="hero"], [data-testid^="poster/"]',
+        ),
+      ]
+        .map((at) => Math.round(at.getBoundingClientRect().top))
+        .join()
+    card()!.focus()
+    const before = places()
+    await until('hint', said)
+    if (document.activeElement !== card())
+      throw new Error('The hint moved the focus')
+    if (places() !== before) throw new Error('The hint moved the page')
+    // The focus scrolled the page, and a scroll ends react-native-web's press.
+    for (let settling = 0; settling < 5; settling++) await frame()
+    await holdOk(card()!)
+    await until('page without the hint', () => !said())
+    const staysAway = async (when: string) => {
+      for (let tries = 0; tries < 20; tries++) {
+        if (said()) throw new Error('The hint is back ' + when)
+        await frame()
+      }
+    }
+    piece('menu/you')!.click()
+    await until('Você', () => !piece('hero'))
+    piece('menu/today')!.click()
+    await until('Início', () => !!piece('hero'))
+    await staysAway('with the page')
+    piece('relaunch')!.click()
+    await until('launch', () => piece('relaunch')?.textContent === '1')
+    await until('Início', () => !!card())
+    await staysAway('after a restart')
   },
 }
 
 /** Back at Início says how to leave, over the page and under nothing. */
 export const TVExitHint = {
   ...tv,
-  render: () => <Shell hint />,
+  render: () => <Shell exiting />,
 }

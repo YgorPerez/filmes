@@ -172,18 +172,13 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       item,
     )
   }
-  const resultMenu = (
-    item: Film,
-    card: (hold: Hold) => ReactNode,
-    inline = false,
-  ) => (
+  const resultMenu = (item: Film, card: (hold: Hold) => ReactNode) => (
     <CardMenu
       key={item.id}
       film={withProgress(item, shelf.unfinished ?? [])}
       row="explore"
       marks={marks}
       tv={device.television}
-      inline={inline}
       dots={!posters.posters}
       select={() => openResult(item)}
       resume={() => playResult(item)}
@@ -207,7 +202,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
               withProgress(item, shelf.unfinished ?? []),
             )}
             open={openResult}
-            menu={(item, result) => resultMenu(item, result, true)}
+            menu={resultMenu}
           >
             {kept && (
               <Text className={label}>Salvo em {savedOn(kept.savedAt)}</Text>
@@ -437,7 +432,6 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
                 onPress={() => openResult(item)}
               >
                 <TitleCard
-                  menu={!posters.posters}
                   caption={!posters.posters}
                   lettering
                   film={withProgress(item, shelf.unfinished ?? [])}

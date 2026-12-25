@@ -11,9 +11,9 @@ import { Input } from './ui/input'
  * this phone needs its QR read. */
 function help({ tvs, lost }: Pick<RemoteLinkState, 'tvs' | 'lost'>) {
   if (lost || tvs?.length)
-    return 'Para outra TV, abra Conectar celular no menu dela e leia o QR.'
+    return 'Para outra TV, abra Você › Conectar celular nela e leia o QR.'
   return tvs
-    ? 'Abra o Finder na TV. Se ela ainda não conhece este celular, abra Conectar celular no menu dela e leia o QR.'
+    ? 'Abra o Finder na TV. Se ela ainda não conhece este celular, abra Você › Conectar celular nela e leia o QR.'
     : 'Procurando as TVs abertas…'
 }
 

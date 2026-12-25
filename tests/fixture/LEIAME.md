@@ -440,6 +440,7 @@ Arestas das Séries de TV (#509): O Vale Calado tem Ana Ruiz no roteiro e Rita L
 | Vila Serena (tt9050701) | 2019–2022 | 52.000, 8,4 | 3 temporadas (5 episódios), um especial na temporada 0 (`tt9050711`–`16`) e um piloto não exibido como T1E0 (`tt9050717`, #1239), que fica fora da ordem de ver |
 | O Vale Calado (tt9050702) | 2023 | 18.000, 8,1 | minissérie, 3 episódios (`21`–`23`) |
 | Estação Norte (tt9050703) | 2015– | 9.000, 7,6 | 2 temporadas, ainda passando (`31`–`33`) |
+| Mil Léguas de Serra (tt9347101) | 1989–1996 | 600, sem nota | uma temporada de 291 Episódios (`tt93491001`–`tt93491291`, #3471), para a página de uma temporada longa. Com 600 votos, nunca é Candidata |
 
 `netflix/NetflixViewingHistory.csv` é o "Atividade de visualização" da Netflix (#644), como uma conta brasileira o baixa: `Title,Date`, título em português, data dia/mês/ano. O Farol de Areia duas vezes e "Mare baixa" (Maré Baixa, sem acento) resolvem pelo título; Reprise tem dois filmes e vai para a fila; os dois episódios de Ruas Vazias são série e ficam de fora. Os testes importam para a Vera.
 

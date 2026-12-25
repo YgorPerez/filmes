@@ -38,6 +38,8 @@ export type Menu = {
   focus?: MenuRow
   kind: 'menu'
   settings?: true
+  /** Her PIN is asked over Você, for what waits there (#3425). */
+  unlock?: true
   home: ProfilesHome
   back?: ShelfScreen
 }
@@ -71,8 +73,8 @@ export type Screen =
     }
   /** `visit`: as the Sessões'. */
   | { kind: 'friends'; back: ShelfScreen; visit?: number }
-  /** Conectar celular on the TV (#3035), from its menu. */
-  | { kind: 'connect'; back: ShelfScreen }
+  /** Conectar celular on the TV (#3035), back to its row of Você (#3424). */
+  | { kind: 'connect'; back: Menu }
   /** The TV's remote on the phone (#3036), over the page she was on. */
   | { kind: 'remote'; back: Screen }
   /** The open Sessões (#2172), back to the home. */

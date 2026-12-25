@@ -203,7 +203,7 @@ test('Finder: Explorar passes the kind through, and each card says its own (#271
     'include',
     'exclude',
   ])
-  expect(without.films).toHaveLength(3)
+  expect(without.films).toHaveLength(4)
   const films = await page({ tipo: 'filme' })
   expect(films.films.every((film) => film.kind === undefined)).toBe(true)
 })

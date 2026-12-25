@@ -25,6 +25,7 @@ import {
   Text,
   View,
   TVFocusGuideView,
+  type PressableProps,
 } from 'react-native'
 import type { ViewNode } from './native-refs'
 import { HouseholdSignIn, ViewerRating } from './screens'
@@ -81,6 +82,9 @@ export function Choice({
   onFocus,
   children,
   accessibilityLabel,
+  accessibilityHint,
+  accessibilityActions,
+  onAccessibilityAction,
   expanded,
   excluded,
   selected,
@@ -119,13 +123,19 @@ export function Choice({
   disabled?: boolean
   preferred?: boolean
   width?: number
-}) {
+} & Pick<
+  PressableProps,
+  'accessibilityHint' | 'accessibilityActions' | 'onAccessibilityAction'
+>) {
   const fills = useContext(FillsCell)
   return (
     <Button
       ref={ref}
       focusable
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       accessibilityRole={checked === undefined ? 'button' : 'switch'}
       accessibilityState={
         checked === undefined
