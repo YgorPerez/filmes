@@ -5956,6 +5956,114 @@ for (const surface of ['sheet', 'title']) {
   })
 }
 
+test('the player’s keys act on the film in and out of full screen, ? lists them over an open panel, and a field and the browser keep theirs (#3488)', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const video = await startFilm(page, start)
+  const frame = page.locator('[data-player]')
+  const media = (key: 'paused' | 'currentTime' | 'muted') =>
+    video.evaluate((v: HTMLVideoElement, name) => v[name], key)
+  const at = async (key: string, seconds: number) => {
+    await page.keyboard.press(key)
+    await expect.poll(() => media('currentTime')).toBeCloseTo(seconds, 0)
+  }
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
+  await frame.focus()
+  await page.keyboard.press('k')
+  await expect.poll(() => media('paused')).toBe(true)
+
+  // The file has 60 s.
+  const walk = async () => {
+    await at('5', 30)
+    await at('ArrowRight', 40)
+    await at('l', 50)
+    await at('ArrowLeft', 40)
+    await at('j', 30)
+    await at('0', 0)
+    await page.keyboard.press('m')
+    await expect.poll(() => media('muted')).toBe(true)
+    await page.keyboard.press('m')
+    await expect.poll(() => media('muted')).toBe(false)
+    const volume = () => video.evaluate((v: HTMLVideoElement) => v.volume)
+    await page.keyboard.press('ArrowDown')
+    await expect.poll(volume).toBeCloseTo(0.95, 2)
+    await page.keyboard.press('ArrowUp')
+    await expect.poll(volume).toBeCloseTo(1, 2)
+    const subtitles = () =>
+      video.evaluate((v: HTMLVideoElement) =>
+        Array.from(v.textTracks).some((track) => track.mode === 'showing'),
+      )
+    const before = await subtitles()
+    await page.keyboard.press('c')
+    await expect.poll(subtitles).toBe(!before)
+    await page.keyboard.press('c')
+    await expect.poll(subtitles).toBe(before)
+  }
+  await walk()
+
+  const list = page.getByRole('dialog', { name: 'Atalhos do teclado' })
+  const listed = async () => {
+    await page.keyboard.press('?')
+    await expect(list).toBeVisible()
+    await expect(list.getByText('Avançar 10 segundos')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(list).toHaveCount(0)
+  }
+  const whole = () => page.evaluate(() => Boolean(document.fullscreenElement))
+  await page.keyboard.press('f')
+  await expect.poll(whole).toBe(true)
+  await walk()
+  await listed()
+  await expect(frame).toBeFocused()
+  await page.keyboard.press('f')
+  await expect.poll(whole).toBe(false)
+
+  // Over an open panel, which stays under it with the choice she was on.
+  await frame.getByRole('button', { name: 'Velocidade', exact: true }).click()
+  const speed = page.getByRole('dialog', { name: 'Velocidade' })
+  const choice = speed.getByRole('radio', { name: '1,5×' })
+  await choice.focus()
+  await page.keyboard.press('?')
+  await expect(list).toBeVisible()
+  await snap(page, info, 'keys', frame)
+  await page.keyboard.press('l')
+  await expect.poll(() => media('currentTime')).toBeCloseTo(10, 0)
+  await page.keyboard.press('?')
+  await expect(list).toHaveCount(0)
+  await expect(choice).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(speed).toHaveCount(0)
+
+  // The browser's: a digit with Alt changes its tab, with Control its zoom.
+  await frame.focus()
+  for (const key of ['Alt+5', 'Control+5', 'Control+k', 'Alt+ArrowUp'])
+    await page.keyboard.press(key)
+  expect(await media('paused')).toBe(true)
+  await at('ArrowRight', 20)
+
+  await frame.getByRole('button', { name: 'Opções', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Opções' })
+    .getByRole('button', { name: 'Relatar problema' })
+    .click()
+  const field = page
+    .getByRole('dialog', { name: 'Relatar problema' })
+    .getByRole('textbox', { name: 'O que aconteceu?' })
+  await field.pressSequentially('k?5m')
+  await expect(field).toHaveValue('k?5m')
+  await expect(list).toHaveCount(0)
+  expect(await media('muted')).toBe(false)
+  expect(await media('currentTime')).toBeCloseTo(20, 0)
+})
+
 test('keyboard and mouse expand the player when native fullscreen is denied', async ({
   page,
 }) => {
