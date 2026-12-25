@@ -126,15 +126,21 @@ internal object VideoCache {
             .setCacheKeyFactory { key }
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
-    /** Probe once per resolved phone source, on the playback worker. A URL alone
-     * cannot authorize a replay. A weak validator cannot identify byte ranges. */
-    private fun validated(context: Context, url: String, scope: String, bytes: Long): Pair<Long, DataSource.Factory>? {
+    /** Probe once per resolved phone source, on the playback worker, unless the [opening] bytes
+     * came with the answer (#3235). A URL alone cannot authorize a replay. A weak validator
+     * cannot identify byte ranges. */
+    private fun validated(context: Context, url: String, scope: String, bytes: Long, opening: OpeningBytes?): Pair<Long, DataSource.Factory>? {
         if (bytes <= 0) return null
         val request = Request.Builder().url(url).head().header("Accept-Encoding", "identity").build()
         if (request.url.encodedPath.endsWith(".m3u8", ignoreCase = true)) return null
+        val file = opening?.file()
+        if (file?.keeps == false) return null
         val tag: String
         val size: Long
-        probe.newCall(request).execute().use { response ->
+        if (file?.tag != null) {
+            tag = file.tag
+            size = file.size
+        } else probe.newCall(request).execute().use { response ->
             if (response.code != 200 || response.cacheControl.noStore) return null
             tag = response.header("ETag")?.takeIf { it.matches(Regex("\"[^\"]+\"")) } ?: return null
             size = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
@@ -147,21 +153,22 @@ internal object VideoCache {
         }.build()
         val key = digest(JSONArray(listOf(scope, resource.toString(), tag, size)).toString())
         val upstream = DefaultHttpDataSource.Factory().setDefaultRequestProperties(mapOf("If-Match" to tag))
-        return size to checked(context, bytes, key)
-            .setUpstreamDataSourceFactory {
-                val http = upstream.createDataSource()
-                object : DataSource by http {
-                    override fun open(spec: DataSpec): Long {
-                        val length = http.open(spec)
-                        val actual = http.responseHeaders.entries.firstOrNull { it.key.equals("ETag", true) }
-                            ?.value?.firstOrNull()
-                        // A redirect may carry fresh credentials. Never store it in cache metadata.
-                        if (http.uri != spec.uri || actual != null && actual != tag)
-                            throw java.io.IOException("Media changed after validation")
-                        return length
-                    }
+        val origin = DataSource.Factory {
+            val http = upstream.createDataSource()
+            object : DataSource by http {
+                override fun open(spec: DataSpec): Long {
+                    val length = http.open(spec)
+                    val actual = http.responseHeaders.entries.firstOrNull { it.key.equals("ETag", true) }
+                        ?.value?.firstOrNull()
+                    // A redirect may carry fresh credentials. Never store it in cache metadata.
+                    if (http.uri != spec.uri || actual != null && actual != tag)
+                        throw java.io.IOException("Media changed after validation")
+                    return length
                 }
             }
+        }
+        return size to checked(context, bytes, key)
+            .setUpstreamDataSourceFactory(if (file?.tag == null) origin else opening.over(origin))
     }
 
     /** [key] is what a torrent's file is kept under. */
@@ -171,7 +178,7 @@ internal object VideoCache {
     }
 
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
-               link: String = url, torrent: Boolean = false, keptUnder: String? = null): Phone {
+               link: String = url, torrent: Boolean = false, keptUnder: String? = null, opening: OpeningBytes? = null): Phone {
         val app = context.applicationContext
         val file = if (torrent) identity(url) else null
         val kept = keptUnder ?: file?.let { digest(JSONArray(listOf("torrent", scope, it)).toString()) }
@@ -179,7 +186,7 @@ internal object VideoCache {
         // sources follow the original route, including the local relay when present.
         val cached by lazy {
             runCatching {
-                if (!torrent) return@runCatching validated(app, link, scope, bytes)
+                if (!torrent) return@runCatching validated(app, link, scope, bytes, opening)
                 if (bytes <= 0) return@runCatching null
                 // The engine hands a piece over as it arrives and says when one was corrupt ([checked]).
                 // Only the port changes on restart. Check the persisted bytes again on every hit.
@@ -189,6 +196,7 @@ internal object VideoCache {
             }.getOrNull()
         }
         val other = DefaultDataSource.Factory(app)
+        val plain = opening?.over(other) ?: other
         lateinit var phone: Phone
         val factory = DataSource.Factory {
             object : DataSource {
@@ -199,8 +207,9 @@ internal object VideoCache {
                     active?.addTransferListener(listener)
                 }
                 override fun open(spec: DataSpec): Long {
-                    val video = if (spec.uri.toString() == url || spec.uri.toString() == link) cached?.second.also { phone.did = if (it == null) "none" else "answered" } else null
-                    val source = (video ?: other).createDataSource()
+                    val main = spec.uri.toString() == url || spec.uri.toString() == link
+                    val video = if (main) cached?.second.also { phone.did = if (it == null) "none" else "answered" } else null
+                    val source = (video ?: if (main) plain else other).createDataSource()
                     active = source
                     listeners.forEach(source::addTransferListener)
                     return source.open(if (video == null) spec else spec.buildUpon()
@@ -221,10 +230,14 @@ internal object VideoCache {
                 if (size > 0) size else probe.newCall(Request.Builder().url(url).head().build()).execute().use {
                     if (it.isSuccessful) it.header("Content-Length")?.toLongOrNull()?.takeIf { n -> n > 0 } else null
                 }
-            }
+            } ?: opening?.file()?.size
         }
         return phone
     }
+
+    /** The file behind [link], read at [url] and not kept: as before, but with its [opening] bytes (#3235). */
+    fun opened(context: Context, url: String, link: String, opening: OpeningBytes): Phone =
+        phone(context, url, "", 0, link, opening = opening)
 
     fun factory(context: Context, url: String): DefaultMediaSourceFactory? {
         val key = identity(url) ?: return null
