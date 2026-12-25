@@ -172,6 +172,52 @@ async function startAdministration(id: string, personal?: string) {
   }
 }
 
+/** The shelf screen of `viewers`. A phone remembers only the chooser. Its group
+ * lives in the open shell. */
+async function shelfOf(
+  show: {
+    knownTerms: ReturnType<typeof usePlaybackTerms>['known']
+    setHousehold: (household: string) => void
+    setSelected: (id: undefined) => void
+    setScreen: ReturnType<typeof useScreen>['setScreen']
+  },
+  home: ProfilesHome,
+  viewers: Profile[],
+  chooser: Profile,
+  asOwn?: boolean,
+): Promise<ShelfScreen> {
+  void client
+    .remember(home.household, device.television ? viewers : [chooser], chooser)
+    .catch(() => undefined)
+  show.setHousehold(home.household)
+  show.knownTerms(home.playbackTerms)
+  show.setSelected(undefined)
+  const shell = {
+    kind: 'shelf' as const,
+    household: home.household,
+    ...(home.playback === false && { playback: home.playback }),
+    viewers,
+    chooser,
+    profiles: home.profiles,
+  }
+  // The TV's menu is there from her profile on (#3327).
+  if (device.television)
+    show.setScreen((current) =>
+      current.kind === 'start' && current.shelves
+        ? {
+            ...current,
+            tab: 'today',
+            shell: {
+              ...shell,
+              shelf: { title: '', films: [] },
+              pending: () => shelfOf(show, home, viewers, chooser),
+            },
+          }
+        : current,
+    )
+  return { ...shell, shelf: await shelfFor(viewers, chooser, asOwn) }
+}
+
 /** Her screen, what she has chosen and every way from one page to another.
  * The pages take it whole, as `app`. */
 export function useApp() {
@@ -379,49 +425,21 @@ export function useApp() {
     ...kept,
     ...posterGrid(pageWidth(width, beside), device.television, kept.size),
   }
-  /** A phone remembers only the chooser. Its group lives in the open shell. */
+  // By hand: the launch runs again when it changes.
   const openViewers = useCallback(
-    async function openViewers(
+    (
       home: ProfilesHome,
       viewers: Profile[],
       chooser: Profile,
       asOwn?: boolean,
-    ): Promise<ShelfScreen> {
-      void client
-        .remember(
-          home.household,
-          device.television ? viewers : [chooser],
-          chooser,
-        )
-        .catch(() => undefined)
-      setHousehold(home.household)
-      knownTerms(home.playbackTerms)
-      setSelected(undefined)
-      const shell = {
-        kind: 'shelf' as const,
-        household: home.household,
-        ...(home.playback === false && { playback: home.playback }),
+    ) =>
+      shelfOf(
+        { knownTerms, setHousehold, setSelected, setScreen },
+        home,
         viewers,
         chooser,
-        profiles: home.profiles,
-      }
-      // The TV's menu is there from her profile on (#3327).
-      if (device.television)
-        setScreen((current) =>
-          current.kind === 'start' && current.shelves
-            ? {
-                ...current,
-                tab: 'today',
-                shell: {
-                  ...shell,
-                  shelf: { title: '', films: [] },
-                  pending: () => openViewers(home, viewers, chooser),
-                },
-              }
-            : current,
-        )
-      return { ...shell, shelf: await shelfFor(viewers, chooser, asOwn) }
-    },
+        asOwn,
+      ),
     [knownTerms, setScreen],
   )
   useEffect(() => {
