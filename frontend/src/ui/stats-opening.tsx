@@ -2,14 +2,7 @@ import { Button } from './ds/button'
 import { CHIP_STRIP } from './ds/button-class'
 import type { StatsKind } from '@filmes/finder/stats-kind'
 import { useRouterState } from '@tanstack/react-router'
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useId,
-  useState,
-  type ReactNode,
-} from 'react'
+import { lazy, Suspense, useId, useState, type ReactNode } from 'react'
 import {
   behindBar,
   nameOfBar,
@@ -30,6 +23,7 @@ import type { StatsOpening } from '#/platform/stats'
 import { Avatar } from './ds/avatar'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
+import { useInSight } from './ds/near-end'
 import { Segmented } from './ds/segmented'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { ChartTable } from './ds/stat-tile'
@@ -368,21 +362,6 @@ function Said({
 
 const TrendLine = lazy(() => import('./ds/trend-line'))
 
-/** Whether the element the ref is on has been on screen. */
-function useSeen() {
-  const [node, setNode] = useState<Element | null>(null)
-  const [seen, setSeen] = useState(false)
-  useEffect(() => {
-    if (!node || seen) return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) setSeen(true)
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [node, seen])
-  return [setNode, seen] as const
-}
-
 /** The month's words, the names of the lines, the drawing, the slider and the
  * months under it, each as tall as in `trend-line.tsx`. A screen reader has the
  * table meanwhile. */
@@ -404,7 +383,8 @@ function TrendSkeleton() {
  * screen; its table is there from the start. */
 function Trend({ id, trend }: { id: string; trend: StatsTrend }) {
   const titleId = useId()
-  const [box, seen] = useSeen()
+  const [seen, setSeen] = useState(false)
+  const box = useInSight(seen ? undefined : () => setSeen(true))
   const [at, choose] = useKeptChoice(id, trend.months.length - 1)
   return (
     <section
