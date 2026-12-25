@@ -839,11 +839,11 @@ open class ViewingActivity : Activity() {
     private fun voiceSections() = panelSections().filter { it.key in VOICE_SECTIONS }
 
     /**
-     * Legenda (#3549): the time of the subtitle that is on, then the tracks. On the phone, whose Opções has no
-     * Aparência da legenda (#2949), its line is between them.
+     * Legenda (#3549): the time of the subtitle that is on, Aparência da legenda (#3550), then the tracks. A source
+     * with no subtitles has no look to change.
      */
     private fun subtitleSections() = panelSections().filterNot { it.key in VOICE_SECTIONS }.flatMap { section ->
-        val look = if (phone != null && section.key == "subtitles") appearanceMenu() else null
+        val look = if (section.key == "subtitles" && section.choices.isNotEmpty()) appearanceMenu() else null
         listOfNotNull(look?.let {
             PanelSection("appearance", section.title, listOf(PanelChoice(it.label, false, it.value,
                 page = PanelPage(it.label, "${it.label}, ${it.value}") { appearanceMenu()?.lists.orEmpty() }) {}))
