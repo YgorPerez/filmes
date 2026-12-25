@@ -170,12 +170,12 @@ export function ShowEpisodes({
     next: viewer?.next,
   })
   const seasonNumber = selectedSeason?.number
-  const { target, start } = seasonPlace(selectedSeason?.episodes ?? [], {
+  const { target, ...places } = seasonPlace(selectedSeason?.episodes ?? [], {
     lookupCode,
     interrupted,
     viewer,
   })
-  const kept = useKeptSeason(seasonNumber, start)
+  const kept = useKeptSeason(selectedSeason, places)
   const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
   useEffect(() => {
     if (seasonNumber === undefined) return
@@ -238,7 +238,6 @@ export function ShowEpisodes({
     target && turn > 0 && !(opening && target.code !== lookupCode)
       ? { row: target.episode, turn, opening }
       : undefined
-  const landing = focus.episode ? target?.episode : undefined
   const said = history.busy ? (
     <Text accessibilityLiveRegion="polite" className={label}>
       Salvando…
@@ -260,7 +259,7 @@ export function ShowEpisodes({
       </Text>
     )
   )
-  const rows = seasonRows(chosen, {
+  const rows = seasonRows(kept, {
     progress: !!said,
     earlier: kept.earlier,
     details,
@@ -275,6 +274,11 @@ export function ShowEpisodes({
     counts: episodeCounts(seasons, new Set(progress?.watched)),
     markOf: history.markOf,
   })
+  const landing = focus.episode
+    ? target?.episode
+    : focus.first
+      ? rows.find((row) => row.kind === 'episode')?.key
+      : undefined
   /** Vi até aqui on a row, what takes it back, or how it goes. */
   function historyOf({ listed, mark: state, count }: EpisodeRow) {
     if (!state) return undefined
@@ -320,6 +324,8 @@ export function ShowEpisodes({
             preferred={focus.choose}
             onPress={() => {
               open()
+              // It may be in another range than the one open.
+              kept.reach(target?.episode)
               setStep('episode')
               setTurn((now) => now + 1)
               // Once Episódios, which may have been closed, has a layout.
@@ -403,6 +409,12 @@ export function ShowEpisodes({
               select={(number) => {
                 setStep('season')
                 setCurrent(number)
+              }}
+              ranges={kept.ranges}
+              range={kept.range}
+              selectRange={(first) => {
+                setStep('range')
+                kept.chooseRange(first)
               }}
               download={download(chosen)}
             />

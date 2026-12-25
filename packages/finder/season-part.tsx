@@ -3,13 +3,14 @@
 // app's `show-episodes.tsx` and the stories give the same pieces their data.
 import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Platform } from 'react-native'
-import type { Episode } from './client'
+import type { Episode, Season } from './client'
 import { EpisodeSheet, type EpisodeHistory } from './episode-menu'
 import { keptCards } from './kept-cards'
 import type { ViewNode } from './native-refs'
 import { EarlierButton, PhoneEpisode } from './phone-episodes'
 import {
-  settledStart,
+  inRange,
+  settledPart,
   type Earlier,
   type EpisodeRow,
   type SeasonRow,
@@ -32,17 +33,17 @@ export type EpisodesPart = {
   readonly landing?: string
 }
 
-/** What the page keeps while a list takes one card's views for another: where
- * the season starts and whether the ones before are open, each card's own
- * (`kept-cards.ts`), and the sheet that is open. */
+/** What the page keeps while a list takes one card's views for another: the
+ * part of the season that is open, where it starts and whether the ones before
+ * are open, each card's own (`kept-cards.ts`), and the sheet that is open. */
 export function useKeptSeason(
-  season: number | undefined,
-  start: number | undefined,
+  season: Season | undefined,
+  places: { start?: number; place?: number },
   television = Platform.isTV,
 ) {
   const [cards] = useState(keptCards)
   const [kept, keep] = useState<Earlier>()
-  const earlier = settledStart(kept, season, start)
+  const { earlier, ...part } = settledPart(kept, season, places)
   if (earlier !== kept) keep(earlier)
   const [sheet, setSheet] = useState<{ episode: string; open: boolean }>()
   // The ⋯ that opened the sheet takes the remote back.
@@ -50,6 +51,17 @@ export function useKeptSeason(
   return {
     cards,
     earlier,
+    /** Its ranges, the one open, and the Episódios in it. */
+    ...part,
+    chooseRange: (first: number) => keep(inRange(earlier, first)),
+    /** Opens the range that has it, when it is not the one open. */
+    reach: (episode: string | undefined) => {
+      const at = season?.episodes.findIndex((e) => e.episode === episode) ?? -1
+      const range = part.ranges.find(
+        ({ start, end }) => at >= start && at < end,
+      )
+      if (range && range !== part.range) keep(inRange(earlier, range.first))
+    },
     toggleEarlier: () => keep({ ...earlier, open: !earlier.open }),
     sheet,
     show: (episode: string, from: ViewNode | null) => {

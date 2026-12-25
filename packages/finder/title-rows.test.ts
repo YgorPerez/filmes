@@ -2,10 +2,11 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Episode } from './client.ts'
 import {
+  inRange,
   listParts,
   seasonPlace,
   seasonRows,
-  settledStart,
+  settledPart,
   tabOf,
   titleRows,
   type EpisodeRow,
@@ -120,19 +121,77 @@ await test('each Episódio carries what its card says, by the Episódio and not 
 })
 
 await test('where a season starts is settled once: after Vi até aqui the card with its Desfazer stays, and another season starts anew', () => {
-  const none = settledStart(undefined, 1, undefined)
-  assert.deepEqual(none, { season: 1, from: undefined, open: false })
+  const nine = season(9)
+  const at = (start?: number) => ({ start, place: start })
+  const none = settledPart(undefined, nine, at()).earlier
+  assert.equal(none.from, undefined)
   // Nothing changed, so nothing is drawn again.
-  assert.equal(settledStart(none, 1, undefined), none)
-  const settled = settledStart(none, 1, 3)
+  assert.equal(settledPart(none, nine, at()).earlier, none)
+  const settled = settledPart(none, nine, at(3)).earlier
   assert.equal(settled.from, 3)
   const open = { ...settled, open: true }
-  assert.equal(settledStart(open, 1, 7), open)
-  assert.deepEqual(settledStart(open, 2, 0), {
-    season: 2,
-    from: 0,
-    open: false,
+  assert.equal(settledPart(open, nine, at(7)).earlier, open)
+  const { earlier, ranges, episodes } = settledPart(
+    open,
+    { ...nine, number: 2 },
+    at(0),
+  )
+  assert.deepEqual([earlier.season, earlier.from, earlier.open], [2, 0, false])
+  // It has 100 Episódios or fewer: all of them, and no ranges.
+  assert.deepEqual([ranges.length, episodes.length], [0, 9])
+})
+
+await test('a long season shows the range of her next Episódio, or of the code she looked for, from there on (#3475)', () => {
+  const long = season(291)
+  const open = (places: Parameters<typeof settledPart>[2]) => {
+    const { range, earlier, episodes } = settledPart(undefined, long, places)
+    return [
+      range?.first,
+      earlier.from,
+      episodes[0]?.number,
+      episodes.at(-1)?.number,
+    ]
+  }
+  const places = (more: Parameters<typeof seasonPlace>[1]) =>
+    seasonPlace(long.episodes, more)
+  const next = { viewer: { watched: [], next: 'T1E250' } }
+  assert.deepEqual(open(places(next)), [201, 49, 201, 291])
+  assert.deepEqual(open(places({ ...next, interrupted: 'e7' })), [1, 6, 1, 100])
+  // The code is the first in sight where none of hers is before it.
+  const code = { ...next, lookupCode: 'T1E130' }
+  assert.deepEqual(open(places(code)), [101, 29, 101, 200])
+  const never = { viewer: { watched: [], next: 'T1E1' }, lookupCode: 'T1E250' }
+  assert.deepEqual(open(places(never)), [201, 49, 201, 291])
+  const before = { ...next, lookupCode: 'T1E210' }
+  assert.deepEqual(open(places(before)), [201, 9, 201, 291])
+  // Before her place is known.
+  assert.deepEqual(open(places({})), [1, undefined, 1, 100])
+})
+
+await test('the range she chose starts at its first card, hers where she is, and stays after Vi até aqui (#3475)', () => {
+  const long = season(291)
+  const hers = seasonPlace(long.episodes, {
+    viewer: { watched: [], next: 'T1E100' },
   })
+  const kept = settledPart(undefined, long, hers).earlier
+  const chose = settledPart(inRange(kept, 201), long, hers)
+  assert.deepEqual(
+    [chose.range?.first, chose.earlier.from, chose.episodes[0]?.number],
+    [201, 0, 201],
+  )
+  const back = settledPart(inRange(chose.earlier, 1), long, hers)
+  assert.deepEqual([back.range?.first, back.earlier.from], [1, 99])
+  // Her next one is in the range after it now.
+  const marked = seasonPlace(long.episodes, {
+    viewer: { watched: [], next: 'T1E101' },
+  })
+  const stays = settledPart(back.earlier, long, marked)
+  assert.equal(stays.earlier, back.earlier)
+  assert.equal(stays.range?.first, 1)
+  // One she chose before her place is known holds when it comes.
+  const early = settledPart(undefined, long, {}).earlier
+  const known = settledPart(inRange(early, 101), long, hers)
+  assert.deepEqual([known.range?.first, known.earlier.from], [101, 0])
 })
 
 await test('a title is one list of rows: its header, its tabs, then what each tab holds', () => {

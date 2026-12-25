@@ -1,4 +1,11 @@
 import { Image } from './image'
+import {
+  closeRanges,
+  type EpisodeRange,
+  rangeLabel,
+  rangeName,
+  rangeText,
+} from './episode-ranges'
 import { earlierEpisodes, hideEarlier, seasonLabel } from './title-page'
 import {
   useEffect,
@@ -28,87 +35,184 @@ import { PlayGlyph } from './play-action'
 import { landFocus } from './tv-focus'
 import { usePageBack } from './use-page-back'
 
+type Option = {
+  value: number
+  text: string
+  /** For a screen reader, when the text alone does not say it. */
+  name?: string
+}
+
+/** The season's button and, beside it, the one of its Faixas de episódios
+ * (#3475), when it has them. The options of the one she pressed open under
+ * them. */
 export function SeasonSelector({
   seasons,
   chosen,
   select,
+  ranges,
+  range,
+  selectRange,
   download,
 }: {
   seasons: readonly Season[]
   chosen: Season
   select: (number: number) => void
+  ranges: readonly EpisodeRange[]
+  range?: EpisodeRange
+  /** By its first number. On the TV the remote then goes to the range's first
+   * card, not back to the button. */
+  selectRange: (first: number) => void
   download: ReactNode
 }) {
-  const { fontScale } = useViewport()
-  const [choosing, open] = useState<boolean>()
-  const scroll = useRef<ScrollNode>(null)
-  usePageBack(!!choosing, () => open(false))
-  // Its button takes the remote back once the seasons are gone.
+  const [choosing, open] = useState<'season' | 'range'>()
+  // The button that opened the options takes the remote back once they are gone.
+  const [left, leave] = useState<ViewNode | null>(null)
   const trigger = useRef<ViewNode>(null)
-  useEffect(() => {
-    if (choosing === false) landFocus(Platform.isTV, trigger.current)
-  }, [choosing])
+  const close = () => {
+    open(undefined)
+    leave(trigger.current)
+  }
+  usePageBack(!!choosing, close)
+  useEffect(() => landFocus(Platform.isTV, left), [left])
+  const turn = (which: typeof choosing) => (button: ViewNode | null) => {
+    if (choosing === which) return close()
+    trigger.current = button
+    leave(null)
+    open(which)
+  }
   return (
     <>
       <View className="flex-row flex-wrap items-center gap-2">
-        <View
-          className="grow max-w-full"
-          style={{ flexBasis: 150 * fontScale }}
-        >
-          <Choice
-            accessibilityLabel={seasonLabel(chosen.number)}
-            expanded={!!choosing}
-            ref={trigger}
-            onPress={() => open(!choosing)}
-          >
-            <View className="flex-row items-center justify-between gap-2 self-stretch">
-              <Text className="shrink text-title-s text-fg">
-                Temporada {chosen.number}
-              </Text>
-              <View className="size-[9px] rotate-45 border-r-2 border-b-2 border-fg-2" />
-            </View>
-          </Choice>
-        </View>
+        <SelectorButton
+          label={seasonLabel(chosen.number)}
+          text={'Temporada ' + chosen.number}
+          open={choosing === 'season'}
+          press={turn('season')}
+        />
+        {range && (
+          <SelectorButton
+            label={rangeLabel(range)}
+            text={rangeText(range)}
+            open={choosing === 'range'}
+            press={turn('range')}
+          />
+        )}
         {download}
       </View>
-      {choosing && (
-        <View className="gap-2">
-          <ScrollView
-            horizontal
-            ref={scroll}
-            className="m-[-3px]"
-            contentContainerClassName="gap-2 p-[3px]"
-          >
-            {seasons.map((row) => (
-              <View
-                key={row.number}
-                onLayout={(event) => {
-                  if (row.number === chosen.number)
-                    scroll.current?.scrollTo({
-                      x: event.nativeEvent.layout.x,
-                      animated: false,
-                    })
-                }}
-              >
-                <Choice
-                  preferred={chosen.number === row.number}
-                  selected={chosen.number === row.number}
-                  onPress={() => {
-                    select(row.number)
-                    open(false)
-                  }}
-                >
-                  <Text className={label}>Temporada {row.number}</Text>
-                </Choice>
-              </View>
-            ))}
-          </ScrollView>
-          <Choice quiet onPress={() => open(false)}>
-            <Text className={link + ' text-center'}>Fechar temporadas</Text>
-          </Choice>
-        </View>
+      {choosing === 'season' && (
+        <Options
+          options={seasons.map(({ number }) => ({
+            value: number,
+            text: 'Temporada ' + number,
+          }))}
+          current={chosen.number}
+          select={(number) => {
+            select(number)
+            close()
+          }}
+          closing="Fechar temporadas"
+          close={close}
+        />
+      )}
+      {choosing === 'range' && range && (
+        <Options
+          options={ranges.map((each) => ({
+            value: each.first,
+            text: rangeText(each),
+            name: rangeName(each),
+          }))}
+          current={range.first}
+          select={(first) => {
+            selectRange(first)
+            open(undefined)
+          }}
+          closing={closeRanges}
+          close={close}
+        />
       )}
     </>
+  )
+}
+
+function SelectorButton({
+  label: name,
+  text,
+  open,
+  press,
+}: {
+  label: string
+  text: string
+  open: boolean
+  press: (button: ViewNode | null) => void
+}) {
+  const { fontScale } = useViewport()
+  const button = useRef<ViewNode>(null)
+  return (
+    <View className="grow max-w-full" style={{ flexBasis: 150 * fontScale }}>
+      <Choice
+        accessibilityLabel={name}
+        expanded={open}
+        ref={button}
+        onPress={() => press(button.current)}
+      >
+        <View className="flex-row items-center justify-between gap-2 self-stretch">
+          <Text className="shrink text-title-s text-fg">{text}</Text>
+          <View className="size-[9px] rotate-45 border-r-2 border-b-2 border-fg-2" />
+        </View>
+      </Choice>
+    </View>
+  )
+}
+
+/** What a button opens: its options in a line, at the one chosen. */
+function Options({
+  options,
+  current,
+  select,
+  closing,
+  close,
+}: {
+  options: readonly Option[]
+  current: number
+  select: (value: number) => void
+  closing: string
+  close: () => void
+}) {
+  const scroll = useRef<ScrollNode>(null)
+  return (
+    <View className="gap-2">
+      <ScrollView
+        horizontal
+        ref={scroll}
+        className="m-[-3px]"
+        contentContainerClassName="gap-2 p-[3px]"
+      >
+        {options.map(({ value, text, name }) => (
+          <View
+            key={value}
+            onLayout={(event) => {
+              if (value === current)
+                scroll.current?.scrollTo({
+                  x: event.nativeEvent.layout.x,
+                  animated: false,
+                })
+            }}
+          >
+            <Choice
+              preferred={value === current}
+              selected={value === current}
+              accessibilityLabel={name}
+              onPress={() => select(value)}
+            >
+              <Text className={label}>{text}</Text>
+            </Choice>
+          </View>
+        ))}
+      </ScrollView>
+      <Choice quiet onPress={close}>
+        <Text className={link + ' text-center'}>{closing}</Text>
+      </Choice>
+    </View>
   )
 }
 

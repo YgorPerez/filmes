@@ -3,6 +3,7 @@
 // she looks at it is the page's (`kept-cards.ts`), since a list takes one
 // row's views for another.
 import type { Episode, Season } from './client'
+import { episodeRanges, rangeAt } from './episode-ranges.ts'
 import type { EpisodeMark } from './episode-marks.ts'
 import type { ShowProgressView, TitleTab } from './title-page.ts'
 import { seasonStart } from './title-page.ts'
@@ -12,6 +13,8 @@ type Viewer = Pick<ShowProgressView, 'watched' | 'next'>
 /** The way to the Episódios before the one she is on. */
 export type Earlier = {
   readonly season?: number
+  /** The Faixa de episódios open (#3475), by its first number. */
+  readonly range?: number
   /** How many wait there; none until her place is known. */
   readonly from?: number
   readonly open: boolean
@@ -100,19 +103,41 @@ export function listParts(rows: readonly TitleRow[], tab: TitleTab) {
   }
 }
 
-/** Where a season starts, settled once her place in it is known: after Vi até
- * aqui, the card with its Desfazer stays. Another season starts anew. The same
- * object back when nothing changed. */
-export function settledStart(
+/** Another range of the season, from its start. */
+export const inRange = ({ season }: Earlier, range: number): Earlier => ({
+  season,
+  range,
+  open: false,
+})
+
+/** What is on the page of a season: all of it, or the range that she chose or
+ * has her `place` (#3475), and where in it the first card in view is. Settled
+ * once her place is known: after Vi até aqui, the card with its Desfazer stays.
+ * Another season starts anew. `earlier` is the same object when nothing
+ * changed. */
+export function settledPart(
   kept: Earlier | undefined,
-  season: number | undefined,
-  start: number | undefined,
-): Earlier {
-  if (!kept || kept.season !== season)
-    return { season, from: start, open: false }
-  return kept.from === undefined && start !== undefined
-    ? { ...kept, from: start }
-    : kept
+  season: Season | undefined,
+  { start, place }: { start?: number; place?: number },
+) {
+  const all = season?.episodes ?? []
+  const ranges = episodeRanges(all)
+  const was: Earlier =
+    kept && kept.season === season?.number
+      ? kept
+      : { season: season?.number, open: false }
+  const range = rangeAt(ranges, place ?? -1, was.range)
+  const episodes = range ? all.slice(range.start, range.end) : all
+  const settles = was.from === undefined && start !== undefined
+  const first = range?.start ?? 0
+  const from =
+    [start, place].find(
+      (at) => at !== undefined && episodes[at - first] !== undefined,
+    ) ?? first
+  const earlier = settles
+    ? { ...was, range: range?.first, from: from - first }
+    : was
+  return { earlier, ranges, range, episodes }
 }
 
 /** Where a season opens: the Episódio that Escolher episódio goes to, and the
@@ -127,21 +152,24 @@ export function seasonPlace(
   }: { lookupCode?: string; interrupted?: string; viewer?: Viewer },
 ) {
   const found = episodes.findIndex((item) => item.code === lookupCode)
-  const start =
+  const hers =
     viewer && seasonStart(episodes, { interrupted, next: viewer.next })
+  const start = hers === undefined || found < 0 ? hers : Math.min(hers, found)
   return {
     target:
       episodes[found] ??
       episodes.find((item) => item.episode === interrupted) ??
       episodes.find((item) => item.code === viewer?.next) ??
       episodes[0],
-    start: start === undefined || found < 0 ? start : Math.min(start, found),
+    start,
+    /** What says which range is open. */
+    place: found < 0 ? start : found,
   }
 }
 
-/** The rows of Episódios with the season `chosen` open. */
+/** The rows of Episódios with the season `chosen` open, or a range of it. */
 export function seasonRows(
-  chosen: Season,
+  chosen: Pick<Season, 'episodes'>,
   {
     progress,
     earlier,

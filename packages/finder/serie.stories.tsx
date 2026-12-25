@@ -200,13 +200,13 @@ function Episodes({
     next: now?.next,
   })!
   const total = seasons.reduce((sum, row) => sum + row.episodes.length, 0)
-  const { start, target } = seasonPlace(chosen.episodes, {
+  const { target, ...places } = seasonPlace(chosen.episodes, {
     lookupCode,
     interrupted,
     viewer: now,
   })
-  const kept = useKeptSeason(chosen.number, start, television)
-  const rows = seasonRows(chosen, {
+  const kept = useKeptSeason(chosen, places, television)
+  const rows = seasonRows(kept, {
     progress: true,
     earlier: kept.earlier,
     // Every other one has a still, at an address of its own.
@@ -268,6 +268,7 @@ function Episodes({
         <Choice
           onPress={() => {
             open()
+            kept.reach(target?.episode)
             setTurn((now) => now + 1)
           }}
         >
@@ -302,6 +303,9 @@ function Episodes({
               seasons={seasons}
               chosen={chosen}
               select={setCurrent}
+              ranges={kept.ranges}
+              range={kept.range}
+              selectRange={kept.chooseRange}
               download={
                 plays && (
                   <DownloadAction
@@ -405,9 +409,12 @@ type Page = Play & {
   canvas: { findByText: (text: string) => Promise<HTMLElement> }
 }
 
-/** The episodes come with her progress, once the page is read. */
+/** The episodes come with her progress, once the page is read. With 100 or
+ * fewer in the season, nothing offers its ranges (#3475). */
 const episodes = async ({ canvas }: Page) => {
   await canvas.findByText('Continuar T2:E4')
+  if (document.querySelector('[aria-label^="Escolher faixa"]'))
+    throw new Error('A short season has ranges')
 }
 
 /** The ⋯ of the episode she is on: marked, Vi até aqui is its own undo,

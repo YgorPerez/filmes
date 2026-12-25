@@ -24,14 +24,17 @@ void test('choosing a season does not call the focus back to the top of the page
     play: true,
     choose: false,
     episode: false,
+    first: false,
   })
   assert.equal(episodesFocus('opened', false).choose, true)
   assert.equal(episodesFocus('episode', true).episode, true)
+  assert.equal(episodesFocus('range', true).first, true)
   for (const step of ['season', 'landed'] as const)
     for (const play of [true, false])
       assert.deepEqual(episodesFocus(step, play), {
         play: false,
         choose: false,
         episode: false,
+        first: false,
       })
 })
