@@ -37,10 +37,17 @@ const EMULATOR = `if (hasProperty('finderEmulator')) {
 }`
 
 // The shelves' posters on the TV are expo-image's (#3480), and its Glide module
-// keeps up to 250 MB of them on disk. Glide takes one such module in the app:
-// PosterGlide.kt's, under the app's own limit. expo-image leaves its own out
-// only when it is built from its source (`buildFromSource` in package.json).
-const GLIDE = 'ext.excludeAppGlideModule = true'
+// keeps up to 250 MB of them on disk. Glide takes one such module in the app,
+// by a class its processor writes: PosterGlide.kt's, under the app's own
+// limit. So the processor stays out of expo-image, which is built from its
+// source for it (`buildFromSource` in package.json). Its own switch,
+// `excludeAppGlideModule`, does nothing: it filters the Java source set, whose
+// folders alone reach Kotlin and KSP.
+const GLIDE = `project(':expo-image') {
+    configurations.configureEach {
+        if (name.startsWith('ksp')) exclude group: 'com.github.bumptech.glide', module: 'ksp'
+    }
+}`
 
 function withManifest(config) {
   return withAndroidManifest(config, (config) => {

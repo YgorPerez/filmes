@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -223,9 +224,11 @@ await test('the APK and the update of one commit have one runtime version, befor
   const kept = /android:configChanges="([^"]*)"/.exec(manifest)?.[1].split('|')
   for (const change of ['fontScale', 'density', 'uiMode', 'orientation'])
     assert.ok(kept?.includes(change), change)
-  // Without it expo-image's own Glide module sets a disk cache of 250 MB,
-  // whatever the app's limit is (#3480). Before Expo reads it.
-  const own = gradle.indexOf('ext.excludeAppGlideModule = true')
+  // With it, expo-image and the app each have a `GeneratedAppGlideModuleImpl`,
+  // and the APK does not build (#3480). Before Expo has the projects evaluated.
+  const own = gradle.search(
+    /project\(':expo-image'\) \{\s+configurations\.configureEach \{\s+if \(name\.startsWith\('ksp'\)\) exclude group: 'com\.github\.bumptech\.glide', module: 'ksp'/,
+  )
   assert.ok(
     own > 0 && own < gradle.indexOf('apply plugin: "expo-root-project"'),
   )
@@ -391,7 +394,7 @@ await test("expo-image is built from its source, without its own disk cache, and
     ['resolve', '-p', 'android', '--json'],
     { cwd: process.cwd(), maxBuffer: 2 ** 24 },
   )
-  // Its AAR has the module that `excludeAppGlideModule` leaves out.
+  // Its AAR has what Glide's processor writes for expo-image's own module.
   assert.deepEqual(
     (JSON.parse(stdout) as { configuration?: { buildFromSource?: string[] } })
       .configuration?.buildFromSource,
@@ -401,7 +404,6 @@ await test("expo-image is built from its source, without its own disk cache, and
     'node_modules/expo-image/android/build.gradle',
     'utf8',
   )
-  assert.match(theirs, /safeExtGet\("excludeAppGlideModule", false\)/)
   const glide = /GLIDE_VERSION = "([^"]+)"/.exec(theirs)?.[1]
   assert.ok(glide)
   assert.ok(
@@ -409,6 +411,27 @@ await test("expo-image is built from its source, without its own disk cache, and
       `ksp 'com.github.bumptech.glide:ksp:${glide}'`,
     ),
   )
+  // The processor lists them no more: PosterGlide.kt names each one.
+  const source = 'node_modules/expo-image/android/src/main/java'
+  const library = readdirSync(source, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.kt'))
+    .flatMap((file) => {
+      const code = readFileSync(join(source, file), 'utf8')
+      const name =
+        /@GlideModule\s+class (\w+)\s*:\s*LibraryGlideModule\(\)/.exec(
+          code,
+        )?.[1]
+      return name ? [`${/^package (\S+)/m.exec(code)![1]}.${name}`] : []
+    })
+  const ours = readFileSync(
+    `${MODULE}/src/main/java/cloud/temestudo/finder/PosterGlide.kt`,
+    'utf8',
+  )
+  assert.equal(library.length, 6)
+  for (const name of library) {
+    assert.ok(ours.includes(`import ${name}\n`), name)
+    assert.ok(ours.includes(`${name.split('.').at(-1)}(),`), name)
+  }
 })
 
 await test('a TV without a camera installs the app: no camera feature is required (#3038)', () => {
