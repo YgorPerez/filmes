@@ -10,7 +10,7 @@
 import { createPrivateKey } from 'node:crypto'
 import { createEnv } from '@t3-oss/env-core'
 import { Schema } from 'effect'
-import { addonAddress } from './addons/stremio'
+import { addonAddress } from './addons/address'
 
 /** A variable that, when it is there, is `shape`. The words are ours: Effect's own would say the value. */
 const variable = (shape: string, fits: (value: string) => boolean) =>
