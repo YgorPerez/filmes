@@ -261,7 +261,7 @@ async function chooses(page: Page) {
 async function looksFor(page: Page) {
   await page.canvas.findByText('Assistir T1:E1')
   await find('[role=button]', IN_HERS)
-  await first(250)
+  await under(250)
 }
 
 /** Back, which closes the sheet on the TV and the phone: a browser's Modal

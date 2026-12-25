@@ -23,7 +23,7 @@ export type EpisodesPart = {
   readonly draw: (row: SeasonRow) => ReactNode
   readonly over?: ReactNode
   /** The Episódio a list is to bring under the tabs: each `turn` once, as soon
-   * as its row is there. `opening` the page, the first one is in sight. */
+   * as its row is there. The TV stays where it is while `opening` the page. */
   readonly going?: {
     readonly row: string
     readonly turn: number

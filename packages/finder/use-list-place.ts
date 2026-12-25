@@ -135,10 +135,10 @@ export function useListPlace({
     const row = listed.find((row) => row.key === going.row)
     if (!row) return
     gone.current = going.turn
-    // The page opens with the first one in sight already, and the TV's with the
-    // remote on its button to play, which is over the tabs.
-    if (going.opening && (television || (row.kind === 'episode' && row.first)))
-      return
+    // The TV's page opens with the remote on its button to play, over the tabs.
+    // The phone's opens on the code, even when it is the first card drawn: what
+    // is over the tabs fills the screen, and a range starts at the code (#3475).
+    if (going.opening && television) return
     goTo({ key: row.key, part: 0 })
   })
 
