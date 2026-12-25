@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.RendererConfiguration
 import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
 import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
@@ -68,6 +69,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     internal var sample = false
     /** Where the text renderers' cues go, to place them again after a change. */
     internal var cues: PlacedCues? = null
+
+    /** The level of the title's own sound (#3556), kept across sources. */
+    internal var volume = TitleVolume()
 
     /** Velocidade (#2053), kept across sources; 1 is Normal. */
     var speed = 1f
@@ -299,7 +303,12 @@ internal class TitleRenderers(context: Context, private val playback: TitlePlayb
 
     // The audio on its way out also feeds the episode's fingerprint (#1947).
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? =
-        super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+        // Media3's own, with Volume's boost over its 16-bit samples (#3556).
+        (if (playback == null) super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+        else DefaultAudioSink.Builder(context).setEnableFloatOutput(false)
+            .setEnableAudioTrackPlaybackParams(enableAudioOutputPlaybackParams)
+            .setAudioProcessors(arrayOf(LoudSound { playback.volume.boost })).build())
+            ?.let { sink -> RoutedSink(sink) { playback?.volume } }
             ?.let { sink -> HeardAudioSink(sink) { playback?.heard } }
             // And the speech the server aligns subtitles to (#1945).
             ?.let { sink -> HeardAudioSink(sink) { playback?.speech } }
@@ -394,6 +403,7 @@ fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = 
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media
+    playback?.volume?.attach(media)
     media.addListener(object : Player.Listener {
         override fun onEvents(source: Player, events: Player.Events) {
             if (player !== source) return
