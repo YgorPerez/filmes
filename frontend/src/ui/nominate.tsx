@@ -1073,8 +1073,10 @@ function OwnSeenCheck({
           kind="film"
         />
       ) : (
-        <div className="flex min-h-control items-center border-t border-line">
-          <PendingLine label={SEEN_CHECK.loading} width="10rem" />
+        <div className="border-t border-line">
+          <div className="flex min-h-control items-center">
+            <PendingLine label={SEEN_CHECK.loading} width="10rem" />
+          </div>
         </div>
       )}
     </section>
