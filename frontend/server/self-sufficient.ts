@@ -5,7 +5,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import type { Release } from './addons/release'
 import type { FileTracks } from './file-tracks'
-import type { Capabilities } from './sources'
+import type { Capabilities, RankedKey } from './sources'
 
 /** What the listing says of a file. */
 export type StatedRelease = Pick<
@@ -62,8 +62,16 @@ const showsColours = (
     /\b(?:10[ .-]?bits?|hi10p?)\b/i.test(`${release ?? ''} ${filename ?? ''}`)
   )
 
+/** Whether the page reads the debrid's links with the Extension: those of
+ * Real-Debrid alone, the one that converts too. */
+export const readsLinks = (
+  { extension }: Capabilities,
+  { converts }: RankedKey['debrid'],
+) => extension === true && converts
+
 /** Whether the request comes from a page whose best file is a self-sufficient
- * one: the website, without the Motor or the Extension, which read any track.
+ * one: the website, without the Motor, which reads any track, and without the
+ * Extension unless one of the `keys` gives links that it does not read.
  * The page has to say it opens files itself and has no Extension: an older one
  * says neither, and keeps the answers it had. Once she stopped waiting for a
  * language (`avoidAudio`), no language is left to prove. */
@@ -73,18 +81,22 @@ export const wantsSelfSufficient = ({
   remux,
   avoidAudio,
   capabilities,
+  keys = [],
 }: {
   browser?: boolean
   motor?: boolean
   remux?: boolean
   avoidAudio?: string
   capabilities?: Capabilities
+  keys?: readonly Pick<RankedKey, 'debrid'>[]
 }) =>
   browser === true &&
   !motor &&
   !remux &&
   !avoidAudio &&
-  capabilities?.extension === false &&
+  capabilities?.extension !== undefined &&
+  (!capabilities.extension ||
+    keys.some(({ debrid }) => !readsLinks(capabilities, debrid))) &&
   Boolean(capabilities.nativeContainers?.length)
 
 /** Whether what the listing states leaves room for the file to be one: false

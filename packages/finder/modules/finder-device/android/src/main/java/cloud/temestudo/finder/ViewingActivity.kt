@@ -85,6 +85,12 @@ open class ViewingActivity : Activity() {
             return audio
         }
         fun speaks(code: String) = speaksLanguage(saidAudio, code)
+        /** The server's guess for a release that names no language: English alone, marked ambiguous. */
+        private val guessedAudio: Boolean get() =
+            SourceDetail.list(data.optJSONArray("sourceDetails")).find { it.next == next }?.ambiguousAudio == true &&
+                saidAudio.let { audio -> (0 until audio.length()).all { language(audio.optString(it)) == language("en") } }
+        /** Whether the file itself, and not a guess, says it has [code]. */
+        fun promises(code: String) = speaks(code) && !guessedAudio
         /** Whether the file says which languages it has, and [code] is none of them. */
         fun lacks(code: String) = saidAudio.length() > 0 && !speaks(code)
         val audioHint: String? get() = audioTag?.let(::language)
@@ -1647,7 +1653,10 @@ open class ViewingActivity : Activity() {
         tellFailure("media_stalled")
         if (replay != null) return leaveReplay(titleId, dead = true)
         if (goOnWithOthers(source)) return
-        if (source.manual || (remaining <= 0 && deviceTried > 0 && language.requested == null)) {
+        // One she chose gives way as well, to any other file of the list (#3607).
+        val last = if (source.manual) othersThan(source, null).isEmpty()
+            else remaining <= 0 && deviceTried > 0 && language.requested == null
+        if (last) {
             savePosition()
             rememberFailure(source.data)
             stopSource()
@@ -1671,7 +1680,9 @@ open class ViewingActivity : Activity() {
             deviceTried++
             rememberFailure(source.data)
             operation = "replacement"
-            raceFiles(titleId, source.data, source.next, { resolve(titleId, source.next) })
+            // Those above the one she chose in the list count too: the search starts from the top.
+            val from = if (source.manual) 0 else source.next
+            raceFiles(titleId, source.data, source.next, { resolve(titleId, from) })
             recoveryActions()
         } else {
             stages.failed()
@@ -1714,26 +1725,35 @@ open class ViewingActivity : Activity() {
         return going.lost(TorrentUnavailable("stopped"), played)
     }
 
-    /** The files left before their picture for not having the language they were said to have. */
+    /** The files left before their picture, for another language than they were said to have or for not being the film. */
     private var passedOver = 0
 
+    /** The files of [source]'s list, [wanted] in a language or in any, that may still take its place. */
+    private fun othersThan(source: Source, wanted: String?) = raceCandidates(source.data, null,
+        failedFiles + blockedFiles + preparingFiles + source.data.optString("fileId"), store.quality().limit(qualityLimit), wanted)
+
+    /** The film's duration, from the answer that gave [source] or from what the play already knew. */
+    private fun filmDuration(source: Source) = if (episode != null) null
+        else FilmFacts.of("", source.data.optJSONObject("details"), null).duration ?: currentFilm().first.duration
+
     /**
-     * [source] was to have the language this play looks for, and its [tracks] do not: another file said to have
-     * it takes over before the picture (#3245). One she chose stays, and so does the last one left.
+     * [source] gives way before the picture: its video is not as long as the film (#3607), or it was to have the
+     * language this play looks for and its [tracks] do not, and another file is said to have it (#3245). One she
+     * chose stays, and so does the last one left.
      */
-    private fun passOver(source: Source, tracks: Tracks): Boolean {
-        val wanted = language.requested ?: return false
+    private fun passOver(source: Source, tracks: Tracks, length: Long): Boolean {
+        val another = notAsLongAs(filmDuration(source), length)
+        val wanted = language.requested
         val hers = source.manual || source.local || chosenSource || replay != null ||
             store.lastFile(chooser, playedTitle(titleId))?.let { it.picked && it.file == source.data.optString("fileId") } == true
         if (hers || controls.prepared != null || passedOver >= MOST_PASSED_OVER) return false
-        if (!source.speaks(wanted) || !tracks.lackAudio(wanted)) return false
+        if (!another && (wanted == null || !source.speaks(wanted) || !tracks.lackAudio(wanted))) return false
         val file = source.data.optString("fileId")
-        val others = raceCandidates(source.data, null, failedFiles + blockedFiles + preparingFiles + file,
-            store.quality().limit(qualityLimit), wanted)
-        if (file.isBlank() || others.isEmpty()) return false
+        if (file.isBlank() || othersThan(source, wanted.takeUnless { another }).isEmpty()) return false
         passedOver++
-        lastMedia = "media_wrong_language" to null
-        trace.note("recovery", "wrong_language")
+        val reason = if (another) "wrong_length" else "wrong_language"
+        lastMedia = "media_$reason" to null
+        trace.note("recovery", reason)
         titleView?.player?.playWhenReady = false
         val version = generation
         main.post {
@@ -1979,7 +1999,7 @@ open class ViewingActivity : Activity() {
         if (error == "no_source" && choices.isNotEmpty()) return fileActions(recovery.message)
         loading.message(when (error) {
             // The torrent engine is this app's: the web has its own torrent hand-off.
-            "torrent_only" -> "Sem Real-Debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
+            "torrent_only" -> "Sem debrid na Casa, este título toca por torrent, e esta versão do app não reproduz torrents."
             "engine_unavailable" -> "Não foi possível iniciar o torrent neste aparelho."
             else -> recovery.message
         })
@@ -2132,11 +2152,19 @@ open class ViewingActivity : Activity() {
 
     /**
      * The same from a Real-Debrid link (#2889): it answers for days, so the player opens it at the
-     * saved place while the server is asked. One that no longer does is searched for as before.
+     * saved place while the server is asked. One that no longer does is searched for as before. What the
+     * device kept of the file (#3612) plays without waiting for it.
      */
     private fun startLink(id: String, key: String, last: LastPlays.Play): Boolean {
         val kept = runCatching { parseSource(last.source) }.getOrNull() ?: return false
-        val source = kept.copy(video = openingBytes(kept.url)?.let { VideoCache.opened(this, kept.url, kept.url, it) })
+        val headers = linkHeaders(last.source)
+        val under = last.source.optString("keptUnder").takeIf { it.isNotBlank() && VideoCache.keeps(this, it) }
+        val video = if (headers != null) VideoCache.linked(this, headers)
+            else if (under != null) VideoCache.phone(this, kept.url, "", keptUnder = under)
+            else openingBytes(kept.url)?.let {
+                VideoCache.phone(this, kept.url, key, opening = it, fileId = last.source.getString("fileId"))
+            }
+        val source = kept.copy(video = video)
         val self = Replay(key, last, null, source.url)
         self.connect = ::keepEngine
         clearFor(last)
@@ -2183,6 +2211,8 @@ open class ViewingActivity : Activity() {
             self.confirmed = true
             if (same) {
                 val fresh = JSONObject(response.toString())
+                // What the device still lacks comes from the new link, and so does the next play.
+                if (response.has("url")) playing.video?.link = response.getString("url")
                 for (name in OF_THE_FILE) fresh.put(name, playing.data.opt(name))
                 // Not asked again once the player knows them; the next play starts without them.
                 for (name in OF_THE_TITLE) if (!fresh.has(name)) fresh.put(name, playing.data.opt(name))
@@ -2230,7 +2260,8 @@ open class ViewingActivity : Activity() {
         if (source.local || source.data.optString("fileId").isBlank()) return
         if (source.data.optJSONObject("torrent") == null) {
             // The link itself: the engine's relay of it ends with this play.
-            val link = JSONObject(source.data.toString()).put("url", source.direct ?: source.url)
+            val link = JSONObject(source.data.toString()).put("url", source.video?.link ?: source.direct ?: source.url)
+                .put("keptUnder", source.video?.key)
             ASKED_KEYS.forEach(link::remove)
             link.remove("direct")
             link.remove("relay")
@@ -2616,17 +2647,22 @@ open class ViewingActivity : Activity() {
         val asked = media?.askedCaption?.takeIf { it != NO_CAPTIONS }
         val askingHers = asked?.let { askedSubtitles(body, response) }
         // Both ends of the file come while the engine and the subtitles are asked.
-        val opening = if (response.has("torrent")) null else openingBytes(link)
+        // A link with headers of its own is read with them alone, by the player (#3602).
+        val headers = linkHeaders(response)
+        val opening = if (response.has("torrent") || headers != null) null else openingBytes(link)
+        // The engine relays one file: the pieces of a list are at other addresses.
+        val relays = headers == null && !response.has("torrent") && link.toHttpUrlOrNull()?.let(::isPieces) == false
         torrentWorker.execute {
             val opened = JSONObject(response.toString())
-            val relay = if (engine != null && !response.has("torrent") && link.toHttpUrlOrNull() != null)
+            val relay = if (engine != null && relays)
                 runCatching { engine.relay(link) }.getOrNull() else null
             if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
-            val video = if (phone != null) {
+            val named = opened.optString("fileId").takeIf { opening != null && it.isNotBlank() }
+            val video = if (headers != null) VideoCache.linked(this, headers) else if (phone != null || named != null) {
                 val scope = JSONArray().put(device).put(body.getString("household")).put(body.getJSONArray("attendees"))
                     .put(body.getString("film")).put(body.opt("episodeId")).put(playingResolution(opened, opened.optInt("next")))
                     .put(opened.optJSONObject("file")).toString()
-                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening)
+                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening, fileId = named)
             } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
             if (device != null && language.isNotBlank()) {
                 val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
@@ -2651,8 +2687,11 @@ open class ViewingActivity : Activity() {
 
     /** What opens the file behind a Real-Debrid [link] starts to come (#3235); none for a stream in parts, or no link. */
     private fun openingBytes(link: String) = link.toHttpUrlOrNull()
-        ?.takeUnless { it.encodedPath.endsWith(".m3u8", ignoreCase = true) }
+        ?.takeUnless(::isPieces)
         ?.let { OpeningBytes(LiveSocket.http, link) }
+
+    /** A stream in parts (HLS). */
+    private fun isPieces(link: okhttp3.HttpUrl) = link.encodedPath.endsWith(".m3u8", ignoreCase = true)
 
     /**
      * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in
@@ -3090,7 +3129,7 @@ open class ViewingActivity : Activity() {
         val next = source.next
         choices = source.choices
         external = source.url.toHttpUrlOrNull()?.takeIf {
-            !source.local && source.torrent == null && it.isHttps && it.username.isEmpty() && it.password.isEmpty()
+            !source.local && source.torrent == null && !source.data.has("headers") && it.isHttps && it.username.isEmpty() && it.password.isEmpty()
         }?.let {
             Intent(Intent.ACTION_VIEW).setPackage("org.videolan.vlc")
                 .setDataAndType(android.net.Uri.parse(source.url), "video/*")
@@ -3568,7 +3607,7 @@ open class ViewingActivity : Activity() {
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
                 { alignSpeech(device, it) }, { overlay.panel.refresh() })
         val journey = trace
-        val watching = PlayWatch(media, playback, { language.preferred }, { source.speaks(it) },
+        val watching = PlayWatch(media, playback, { language.preferred }, { source.promises(it) },
             { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen -> tellFailure(code, chosen = chosen) }
         watch = watching
         media.addListener(object : Player.Listener {
@@ -3594,7 +3633,7 @@ open class ViewingActivity : Activity() {
                 }
                 if (tracks.groups.isNotEmpty()) {
                     stages.mark("firstBytes")
-                    if (first && passOver(source, tracks)) return
+                    if (first && passOver(source, tracks, media.duration)) return
                     playback.selectTracks(media, tracks, source.audioHint)
                 }
                 // A pick in the panel applies only once Media3 reselects: its check follows here.

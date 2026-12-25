@@ -94,6 +94,7 @@
     "./source-details": "./source-details.ts",
     "./playback-recovery": "./playback-recovery.ts",
     "./play-labels": "./play-labels.ts",
+    "./play-watch": "./play-watch.ts",
     "./voice-labels": "./voice-labels.ts",
     "./converted-file": "./converted-file.ts",
     "./extension": "./extension.ts",

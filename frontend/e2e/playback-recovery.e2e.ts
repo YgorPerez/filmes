@@ -355,6 +355,55 @@ test('retry after a silent file and a failed replacement resumes across reordere
   expect(requests).toEqual([[], ['denied', 'silent'], ['denied', 'silent']])
 })
 
+// The browser has the file's metadata a moment before the player hears it:
+// the element is at 0 and paused by then, and neither is hers.
+test('a source replaced just as it opens leaves the place and the play to the next', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await page.addInitScript(() => {
+    window.addEventListener(
+      'loadedmetadata',
+      (event) => {
+        const video = event.target
+        if (!(video instanceof HTMLVideoElement) || !/file=a/.test(video.src))
+          return
+        event.stopImmediatePropagation()
+        video.dispatchEvent(new Event('error'))
+      },
+      { capture: true },
+    )
+  })
+  await page.route('**/api/tv/posicao', (route) =>
+    route.fulfill({ json: { revisions: [1], position: 23000 } }),
+  )
+  await page.route('**/api/tv/resolver', (route) => {
+    const { failedFiles } = route.request().postDataJSON() as {
+      failedFiles: string[]
+    }
+    const fileId = failedFiles.includes('a') ? 'b' : 'a'
+    return route.fulfill({
+      json: {
+        fileId,
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?file=${fileId}`,
+        next: fileId === 'a' ? 1 : 2,
+        sources: [1, 2],
+      },
+    })
+  })
+  await page.goto('/filme/tt9000303')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect(video).toHaveAttribute('src', /file=b/)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(23)
+})
+
 test('a paused rewatch takes priority over a caught-up show', async ({
   page,
   context,
@@ -486,7 +535,7 @@ test('a legally restricted file offers neither retry nor external playback', asy
   })
   await reactHydrated(start)
   await start.click()
-  const said = page.getByText(/O Real-Debrid bloqueou o arquivo/)
+  const said = page.getByText(/O serviço de debrid bloqueou o arquivo/)
   await expect(said).toBeVisible()
   await expect(page.getByText(/HTTP \d/)).toHaveCount(0)
   await snap(page, info, 'restricted', said.locator('..'))

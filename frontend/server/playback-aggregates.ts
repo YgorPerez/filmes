@@ -51,6 +51,9 @@ const MAX_PROVIDERS = 16
 const MAX_FIRST_FRAME = 120_000
 const DAY = 86_400_000
 
+/** An addon's name, as the logs and the counts take it. */
+export const PROVIDER = /^[a-z0-9][a-z0-9-]{0,63}$/
+
 const DEVICES: readonly string[] = DEVICE_CLASSES
 const NETWORKS: readonly string[] = NETWORK_TYPES
 const ROUTES: readonly string[] = PLAYBACK_ROUTES
@@ -101,7 +104,7 @@ export function playbackOutcomeOf(value: unknown): PlaybackOutcome | undefined {
   if (
     !context ||
     typeof provider !== 'string' ||
-    !/^[a-z][a-z0-9-]{0,23}$/.test(provider) ||
+    !PROVIDER.test(provider) ||
     typeof route !== 'string' ||
     !ROUTES.includes(route) ||
     typeof played !== 'boolean'

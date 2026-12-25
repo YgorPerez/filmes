@@ -38,6 +38,8 @@ export const Customize: StoryObj<typeof PlaybackSettings> = {
     const dialog = await within(document.body).findByRole('dialog', {
       name: 'Personalizar legenda',
     })
+    // It slides up as it opens: what follows measures it in its place.
+    await Promise.all(dialog.getAnimations().map((slide) => slide.finished))
     const sheet = within(dialog)
     const picture = preview(dialog)
     await waitFor(() => expect(picture).toBeVisible())

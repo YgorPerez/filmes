@@ -94,12 +94,12 @@ internal object PlaybackRecovery {
 
     /** One cause, one sentence and its next step (#2147). */
     private val fixed: Map<String, Pair<String, List<String>>> = mapOf(
-        "provider_unavailable" to ("O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos." to listOf("retry")),
+        "provider_unavailable" to ("O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos." to listOf("retry")),
         "addon_unavailable" to ("As fontes de torrent não responderam. Não tentamos de novo sozinhos: tente daqui a alguns minutos." to listOf("retry")),
         "addon_throttled" to ("As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto." to listOf("retry")),
-        "provider_denied" to ("O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." to listOf("casa")),
-        "invalid_key" to ("A chave do Real-Debrid foi recusada. Atualize a chave na Casa." to listOf("casa")),
-        "file_restricted" to ("O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." to emptyList()),
+        "provider_denied" to ("O serviço de debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." to listOf("casa")),
+        "invalid_key" to ("A chave do serviço de debrid foi recusada. Atualize a chave na Casa." to listOf("casa")),
+        "file_restricted" to ("O serviço de debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." to emptyList()),
         "age_rating" to ("Este título passa da classificação do perfil infantil." to emptyList()),
         "unauthorized" to ("Este aparelho saiu da sua conta. Entre de novo para assistir." to listOf("signin")),
         "locked" to ("Este perfil está bloqueado. Desbloqueie o perfil e tente novamente." to listOf("retry")),
@@ -137,7 +137,7 @@ internal object PlaybackRecovery {
         fixed[error]?.let { (message, actions) -> return Recovery(kind, message, actions) }
         return when {
             kind == "preparing" ->
-                Recovery(kind, "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.", pick)
+                Recovery(kind, "O serviço de debrid está preparando o arquivo. Tente novamente em instantes.", pick)
             kind != "none" -> Recovery(kind, "Não foi possível buscar a fonte deste ${noun(episode)}.", listOf("retry"))
             tried > 0 -> Recovery("file", "Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu.", pick)
             else -> Recovery(

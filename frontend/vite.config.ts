@@ -232,7 +232,7 @@ export default defineConfig({
                 // they read: an admin's pages cost nobody else a byte.
                 {
                   name: 'operations-pages',
-                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$|\/failures\/words\.ts$/,
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed|addons))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$|\/failures\/words\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

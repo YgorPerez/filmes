@@ -2,7 +2,7 @@ import type { FoundTitle } from '#/platform/people'
 import { Input } from './shadcn/input'
 import { Checkbox } from './shadcn/checkbox'
 import { SessionButton } from './session-button'
-import { AppLink, BusyLabel } from './ds/button'
+import { AppLink, BusyLabel, PendingLine } from './ds/button'
 import {
   nominateSubmit,
   readNominateSearch,
@@ -1036,17 +1036,22 @@ function PersonForm({
  * a saga is marked whole, its Nota optional (#1491); "Pronto" posts the marks with
  * the link (`fields`) to `/participar/vistos`, which records them and
  * redoes the Session keeping the Mantidos. Nothing when she has no films
- * to mark. The Cartaz has no grid (#1509). */
+ * to mark. The Cartaz has no grid (#1509). While her films are on the way
+ * (`waiting`) the card keeps its height, so Votar, under it, does not move
+ * from under her finger as they arrive (#3374). */
 function OwnSeenCheck({
   person,
   fields,
   failed,
+  waiting,
 }: {
   person: SeenCheckPerson | null
   fields: Readonly<Record<string, string>>
   failed: boolean
+  waiting: boolean
 }) {
-  if (!person || person.films.length === 0) return null
+  const films = person && person.films.length > 0 ? person : null
+  if (!films && !waiting) return null
   return (
     <section
       aria-labelledby="quem-ja-viu"
@@ -1059,13 +1064,21 @@ function OwnSeenCheck({
         {SEEN_CHECK.lead([VOCE], 'film')}
       </p>
       {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
-      <PersonGrid
-        person={person}
-        action="/participar/vistos"
-        fields={fields}
-        open={failed}
-        kind="film"
-      />
+      {films ? (
+        <PersonGrid
+          person={films}
+          action="/participar/vistos"
+          fields={fields}
+          open={failed}
+          kind="film"
+        />
+      ) : (
+        <div className="border-t border-line">
+          <div className="flex min-h-control items-center">
+            <PendingLine label={SEEN_CHECK.loading} width="10rem" />
+          </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -1079,6 +1092,7 @@ export function LinkSeenCheck({
   answered,
   left,
   row = false,
+  waiting = false,
 }: {
   person: SeenCheckPerson | null
   link: { sessao: string; chave: string }
@@ -1088,6 +1102,8 @@ export function LinkSeenCheck({
   /** Once her Votos are in: a row of "Se quiser", not a card over the
    * films (#1413). */
   row?: boolean
+  /** Her films are on the way: the card holds its place. */
+  waiting?: boolean
 }) {
   if (answered === 'feito')
     return <Notice tone="ok">{SEEN_CHECK.done(left)}</Notice>
@@ -1104,7 +1120,12 @@ export function LinkSeenCheck({
       />
     ) : null
   return (
-    <OwnSeenCheck person={person} fields={link} failed={answered === 'erro'} />
+    <OwnSeenCheck
+      person={person}
+      fields={link}
+      failed={answered === 'erro'}
+      waiting={waiting}
+    />
   )
 }
 

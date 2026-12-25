@@ -19,6 +19,7 @@ import { evidenceInStars } from '@filmes/engine/star-wording'
 import { sessionSourceText } from '#/ui/account-labels'
 import { catalogDetails } from './title-page'
 import { titleCards } from './title-cards'
+import { warmSession } from './warm-titles'
 
 // The Sessão's view model (#2156, map #2146, ADR 0017): the one place the
 // server says what a Sessão shows. The web's Cartaz and the app's
@@ -235,6 +236,7 @@ export async function sessionView(
   viewer: SessionViewer,
 ): Promise<SessionView> {
   const { billboard, waiting, date } = source
+  warmSession(engine, billboard)
   const waitingSet = new Set(waiting)
   const cards = withVotes(
     await cardsOf(

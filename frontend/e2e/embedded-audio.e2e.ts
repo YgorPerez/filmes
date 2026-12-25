@@ -311,6 +311,34 @@ test('an MKV with German DTS sound starts converted, and its TrueHD commentary p
   await expectMoving(video)
 })
 
+test('a film she plays at the moment its voice changes goes on (#3502)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  const video = await playFile(page, 'dolby-tracks.mkv')
+  await listen(video)
+  await pauseAt(video, 4, true)
+  // She plays it in the task that gives the element its new stream, the one
+  // after the trial's: the browser drops the old stream's `play` event.
+  await video.evaluate((v: HTMLVideoElement) => {
+    const create = URL.createObjectURL.bind(URL)
+    let streams = 0
+    URL.createObjectURL = (media) => {
+      if (media instanceof MediaSource && ++streams === 2)
+        void v.play().catch(() => undefined)
+      return create(media)
+    }
+  })
+  await (
+    await audioGroup(page)
+  )
+    .getByRole('radio', { name: /^Alemão\s*mono$/ })
+    .click()
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+})
+
 /** Chooses the German AC-3 track and expects `message`, with the file still
  * on the element, paused where it was. */
 async function expectKept(page: Page, video: Locator, message: string) {
