@@ -883,6 +883,40 @@ class PersonalAccountTest {
         assertFalse(account.signedIn())
     }
 
+    /** The site takes a refresh token once: a second try with it would sign her out (#3479). */
+    @Test fun readsThatRunAtOnceRenewTheAccessOnce() {
+        PersonalAccount(site().client, records).run {
+            start()
+            poll()
+            poll()
+        }
+        val old = java.util.concurrent.CountDownLatch(2)
+        val renewals = java.util.concurrent.atomic.AtomicInteger()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val (code, text) = when {
+                request.url.encodedPath == "/oauth/token" ->
+                    if (renewals.incrementAndGet() == 1) 200 to tokens(2) else 400 to """{"error":"invalid_grant"}"""
+                request.header("Authorization") == "Bearer access-2" -> 200 to "{}"
+                else -> {
+                    // Both are refused before either renews.
+                    old.countDown()
+                    check(old.await(30, java.util.concurrent.TimeUnit.SECONDS))
+                    401 to ""
+                }
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
+                .body(text.toResponseBody()).build()
+        }.build()
+        val phone = PersonalAccount(client, records)
+        val readers = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val reads = listOf("historico", "listas").map { readers.submit(java.util.concurrent.Callable { phone.read(it).first }) }
+        assertEquals(listOf(200, 200), reads.map { it.get(60, java.util.concurrent.TimeUnit.SECONDS) })
+        readers.shutdown()
+        assertEquals(1, renewals.get())
+        assertTrue(phone.signedIn())
+    }
+
     @Test fun readsHerListasAndOneListaWithItsQuery() {
         val site = site()
         val account = PersonalAccount(site.client, records)
