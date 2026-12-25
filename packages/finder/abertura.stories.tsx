@@ -10,7 +10,6 @@ import { framed, phone } from './story-rooms'
 import { ANA, SHELF } from './story-titles'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { catalogLayout } from './viewport'
 import { useViewport } from './viewport-root'
 
 // A cold launch on the phone (#3416): Início's skeleton inside the header and
@@ -27,7 +26,7 @@ const press = () => undefined
 function Launch({ last }: { last: LaunchShell | null }) {
   const [came, come] = useState(false)
   const [place] = useState(homePlace)
-  const { width, height } = useViewport()
+  const { height } = useViewport()
   const chrome = phoneShell({
     screen: { kind: came ? 'shelf' : 'start' },
     shell: came,
@@ -53,10 +52,7 @@ function Launch({ last }: { last: LaunchShell | null }) {
             tv={false}
           />
         ) : (
-          <PageSkeleton
-            shape="home"
-            poster={catalogLayout(width, false).cardWidth}
-          />
+          <PageSkeleton shape="home" />
         )}
       </View>
       {chrome && (

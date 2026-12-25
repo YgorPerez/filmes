@@ -47,9 +47,9 @@ import {
   type ImportForm as FormName,
   type ImportNotice,
   type ImportRefusal,
-  type CsvPreviewer,
   type ImportSource,
 } from '#/content/gallery-search'
+import { type CsvPreviewer } from '#/content/import-form'
 import {
   personPath,
   myTastePath,

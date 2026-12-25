@@ -193,7 +193,10 @@ export function TitleSections({
   })
   const you = page?.you
   const hidden = { rare, you, actions: act }
-  const menu = rareInMenu(rare, you)
+  // Until the page is read, what she seldom does waits in the ⋯, where most
+  // titles have it: buttons there would go from under the remote.
+  const reading = !page && failedAttempt !== attempt
+  const menu = rareInMenu(rare, you, reading)
   const actions = (
     <View className="gap-3">
       {you && (

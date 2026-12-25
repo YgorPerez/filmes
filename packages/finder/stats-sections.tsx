@@ -30,6 +30,7 @@ import {
 } from './stats-page'
 import { useList, usePick, useStatsPlace, useWayBack } from './stats-place'
 import { Chips } from './stats-rows'
+import { TrendLine } from './stats-trend-line'
 import { theme } from './theme'
 import { Text } from './ui/text'
 import { useLanding } from './use-landing'
@@ -80,8 +81,12 @@ export function Section({
         </Chart>
       )
     case 'trend':
-      // The phone and the TV draw it in #3496.
-      return null
+      return (
+        <View className="gap-3">
+          <SectionHead head={section.trend} />
+          <TrendLine id={section.id} trend={section.trend} />
+        </View>
+      )
     case 'rankings':
       return <Rankings page={page} />
     case 'most':
@@ -317,6 +322,15 @@ function Said({
   )
 }
 
+function SectionHead({ head }: { head: Pick<StatsChart, 'title' | 'lead'> }) {
+  return (
+    <View className="gap-1">
+      <SectionTitle>{head.title}</SectionTitle>
+      {head.lead !== null && <Small>{head.lead}</Small>}
+    </View>
+  )
+}
+
 /** A chart, its ways to look at it, and what is behind the chosen part. */
 export function Chart({
   part,
@@ -335,10 +349,7 @@ export function Chart({
   const bar = view.bars.find(({ key }) => key === chosen)
   return (
     <View className="gap-3">
-      <View className="gap-1">
-        <SectionTitle>{chart.title}</SectionTitle>
-        {chart.lead !== null && <Small>{chart.lead}</Small>}
-      </View>
+      <SectionHead head={chart} />
       <Chips
         label={STATS_PAGE.views}
         options={chart.views}

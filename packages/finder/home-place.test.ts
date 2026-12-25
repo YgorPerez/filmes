@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test, type TestContext } from 'node:test'
-import { followRest, homePlace } from './home-place.ts'
+import { followRest, homePlace, restsOn } from './home-place.ts'
 
 const card = (id: string, index = 0) => ({
   id,
@@ -66,4 +66,78 @@ void test('another person starts at the top', () => {
   assert.equal(place.last(), undefined)
   assert.equal(place.down(), 0)
   assert.equal(place.along('para-voce'), 0)
+})
+
+/** The still moment before the trailer of `ela`, on a clock the test moves. */
+function still(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const place = homePlace()
+  let rested = 0
+  const stop = restsOn(place, 'ela', 1500, () => rested++)
+  return {
+    place,
+    rested: () => rested,
+    stop,
+    wait: (ms: number) => t.mock.timers.tick(ms),
+  }
+}
+
+void test('nothing of a trailer before the remote is on its card (#3481)', (t) => {
+  const { place, rested, wait } = still(t)
+  wait(10_000)
+  assert.equal(rested(), 0)
+  // The menu is no title.
+  place.toMenu(true)
+  wait(10_000)
+  assert.equal(rested(), 0)
+  place.onCard(card('ela'))
+  wait(1499)
+  assert.equal(rested(), 0)
+  wait(1)
+  assert.equal(rested(), 1)
+  wait(10_000)
+  assert.equal(rested(), 1)
+})
+
+void test('each step of the remote starts the still moment over', (t) => {
+  const { place, rested, wait } = still(t)
+  // To the side and back, faster than the hero follows.
+  for (let step = 0; step < 20; step++) {
+    place.onCard(card(step % 2 ? 'oppenheimer' : 'ela'))
+    wait(200)
+  }
+  assert.equal(rested(), 0)
+  place.onCard(card('ela'))
+  wait(1000)
+  // Into the menu, which is not another card.
+  place.toMenu(true)
+  wait(1000)
+  assert.equal(rested(), 0)
+  wait(500)
+  assert.equal(rested(), 1)
+})
+
+void test('resting on another title starts no trailer of the one before', (t) => {
+  const { place, rested, wait } = still(t)
+  place.onCard(card('ela'))
+  wait(1000)
+  place.onCard(card('oppenheimer'))
+  wait(10_000)
+  assert.equal(rested(), 0)
+})
+
+void test('back on Início, the still moment waits for the remote to land again', (t) => {
+  const { place, rested, stop, wait } = still(t)
+  place.onCard(card('ela'))
+  stop()
+  place.left()
+  // The page she comes back to, on the card she left.
+  let again = 0
+  restsOn(place, 'ela', 1500, () => again++)
+  wait(10_000)
+  assert.deepEqual([rested(), again], [0, 0])
+  assert.equal(place.last()?.id, 'ela')
+  place.onCard(card('ela'))
+  wait(1500)
+  assert.deepEqual([rested(), again], [0, 1])
 })

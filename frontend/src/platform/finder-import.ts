@@ -11,7 +11,7 @@ import {
   csvTextOf,
   csvMappingOf,
   MAX_UPLOAD_BYTES,
-} from '#/content/gallery-search'
+} from '#/content/import-form'
 import { reply, unavailable } from './app-reply'
 import { finderFile } from './imports'
 
