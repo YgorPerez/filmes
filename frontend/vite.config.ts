@@ -89,7 +89,7 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
     // The plugin above takes these too.
     sourcemap: hasSourceMaps(),
     features: { websocket: true },
-    plugins: ['./server/process-exit.ts'],
+    plugins: ['./server/check-variables.ts', './server/process-exit.ts'],
     handlers: [
       { route: '/meu-gosto/audio', handler: './server/old-audio.ts' },
       { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
