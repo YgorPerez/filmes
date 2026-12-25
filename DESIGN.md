@@ -315,7 +315,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - **The One Gap Rule.** A distância entre seções vem do `gap-section` do contêiner; a seção não traz margem nem respiro embaixo. O que só dá lugar ao anel de foco ou a um alvo de 44px é compensado com margem negativa e não entra na conta.
 - **The One Clearance Rule.** O fim da página é da casca: `AppShell`, `OutsideShell` e a página sem rede no site (`tab-room` com as abas, `section` sem elas), `pageRoom` e o Início no app. A página não põe `pb-*` própria. No site, o "Relatar problema" da casca fecha a página, e a folga vem depois dele.
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
-- A TV tem um menu só, o mesmo em toda página da casca (`tv-shell.tsx`, #3327): fechado sobre o Início, aberto ao lado das outras. As páginas trocam ao lado dele, uma por vez.
+- A TV tem um menu só, o mesmo em toda página da casca (`tv-shell.tsx`, #3327): fechado em todas, só com os ícones (68px), e aberto por cima da página, com os nomes (240px), enquanto o foco está nele (#3552). A página começa ao lado do menu fechado e não se mexe quando ele abre; o Início com títulos passa por baixo dele. As páginas trocam uma por vez.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
 As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, Amigos no site, a Casa, Meu gosto, a página do filme e da série e toda tela do `Screen`.

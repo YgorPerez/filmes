@@ -3,6 +3,7 @@ import { Text, View } from 'react-native'
 import { UpdateNotice } from './about-parts'
 import { Choice, label, ProfileAvatar } from './access'
 import { SettingsPage, YouMenuPage } from './settings-screens'
+import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { press as pressOn, type Play } from './story-press'
@@ -258,4 +259,10 @@ export const TVSettings = {
     if (!rows.some((row) => row.startsWith('Site no celular')))
       throw new Error('No Site no celular: ' + rows.join(', '))
   },
+}
+
+export const TVMenuOver = {
+  ...tv,
+  render: () => <Voce television />,
+  play: menuOver('Você'),
 }

@@ -116,7 +116,6 @@ function Finder({ children }: { children: ReactNode }) {
   const menu = device.television && tab && shelfShell && (
     <Navigation
       vertical={rail}
-      labels={beside}
       // While her first Início comes there is nothing on the page yet: the
       // remote waits for it, and does not open the menu.
       still={screen.kind === 'start' && !!screen.shell}

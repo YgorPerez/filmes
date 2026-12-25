@@ -7,6 +7,7 @@ import { PlayLabel } from './play-action'
 import { PlayRow } from './play-row'
 import { phoneDestination } from './send-to-phone'
 import { pinnedLogo } from './story-press'
+import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import {
@@ -336,5 +337,14 @@ export const TVParecidos = {
     play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
     await play.userEvent.keyboard('{Enter}')
     similar()
+  },
+}
+
+export const TVMenuOver = {
+  ...tv,
+  render: () => <Filme television />,
+  play: async (play: Play & { canvasElement: HTMLElement }) => {
+    await sections(play)
+    await menuOver('Início')(play)
   },
 }
