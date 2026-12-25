@@ -1,5 +1,5 @@
 /** What a source is of. */
-export type SourceKind = 'torrent' | 'usenet'
+export type SourceKind = 'torrent' | 'usenet' | 'direct'
 
 /** Whether only a debrid that takes Usenet opens the source: no device has
  * peers for it. */

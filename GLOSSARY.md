@@ -276,6 +276,10 @@ Uma cópia local de um título para uma Pessoa assistir sem internet em um apare
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
+**Direct HTTP** [Direct HTTP, `DirectHttp`, `direct`]:
+Uma Fonte de reprodução que um add-on já entrega como endereço `https://`, sem torrent nem debrid. O servidor confere o link antes de entregá-lo ao aparelho (#3602).
+_Evitar_: link direto (na interface), HTTP stream
+
 **Qualidade escolhida** [picked quality, `pickedQuality`]:
 A Qualidade acima de 1080p que a Pessoa escolheu no player, naquela reprodução: a maior vem primeiro. A Qualidade do perfil é só um limite e não conta como escolhida (#3240).
 _Evitar_: qualidade preferida

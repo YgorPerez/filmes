@@ -67,3 +67,13 @@ test.each([
 ])('an NZB nobody else can get is left out: %s', async (nzbUrl) => {
   expect(await listed({ name: '1080p', nzbUrl })).toEqual([])
 })
+
+test('an NZB is never a Direct HTTP link, and a link beside it is one', async () => {
+  const nzbUrl = 'https://indexer.example/1.nzb'
+  const url = 'https://vod.example/film.mp4'
+  const found = await listed({ nzbUrl, url }, { url: nzbUrl }, { url })
+  expect(found.map(({ kind }) => kind)).toEqual(['usenet', 'direct'])
+  expect(found[0]).not.toHaveProperty('direct')
+  expect(found[1]).toMatchObject({ direct: { url }, filename: 'film.mp4' })
+  expect(found[1]).not.toHaveProperty('nzb')
+})

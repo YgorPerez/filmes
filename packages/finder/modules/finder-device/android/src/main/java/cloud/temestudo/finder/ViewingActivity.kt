@@ -2142,7 +2142,10 @@ open class ViewingActivity : Activity() {
      */
     private fun startLink(id: String, key: String, last: LastPlays.Play): Boolean {
         val kept = runCatching { parseSource(last.source) }.getOrNull() ?: return false
-        val source = kept.copy(video = openingBytes(kept.url)?.let { VideoCache.opened(this, kept.url, kept.url, it) })
+        val headers = linkHeaders(last.source)
+        val video = if (headers != null) VideoCache.linked(this, headers)
+            else openingBytes(kept.url)?.let { VideoCache.opened(this, kept.url, kept.url, it) }
+        val source = kept.copy(video = video)
         val self = Replay(key, last, null, source.url)
         self.connect = ::keepEngine
         clearFor(last)
@@ -2622,13 +2625,17 @@ open class ViewingActivity : Activity() {
         val asked = media?.askedCaption?.takeIf { it != NO_CAPTIONS }
         val askingHers = asked?.let { askedSubtitles(body, response) }
         // Both ends of the file come while the engine and the subtitles are asked.
-        val opening = if (response.has("torrent")) null else openingBytes(link)
+        // A link with headers of its own is read with them alone, by the player (#3602).
+        val headers = linkHeaders(response)
+        val opening = if (response.has("torrent") || headers != null) null else openingBytes(link)
+        // The engine relays one file: the pieces of a list are at other addresses.
+        val relays = headers == null && !response.has("torrent") && link.toHttpUrlOrNull()?.let(::isPieces) == false
         torrentWorker.execute {
             val opened = JSONObject(response.toString())
-            val relay = if (engine != null && !response.has("torrent") && link.toHttpUrlOrNull() != null)
+            val relay = if (engine != null && relays)
                 runCatching { engine.relay(link) }.getOrNull() else null
             if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
-            val video = if (phone != null) {
+            val video = if (headers != null) VideoCache.linked(this, headers) else if (phone != null) {
                 val scope = JSONArray().put(device).put(body.getString("household")).put(body.getJSONArray("attendees"))
                     .put(body.getString("film")).put(body.opt("episodeId")).put(playingResolution(opened, opened.optInt("next")))
                     .put(opened.optJSONObject("file")).toString()
@@ -2657,8 +2664,11 @@ open class ViewingActivity : Activity() {
 
     /** What opens the file behind a Real-Debrid [link] starts to come (#3235); none for a stream in parts, or no link. */
     private fun openingBytes(link: String) = link.toHttpUrlOrNull()
-        ?.takeUnless { it.encodedPath.endsWith(".m3u8", ignoreCase = true) }
+        ?.takeUnless(::isPieces)
         ?.let { OpeningBytes(LiveSocket.http, link) }
+
+    /** A stream in parts (HLS). */
+    private fun isPieces(link: okhttp3.HttpUrl) = link.encodedPath.endsWith(".m3u8", ignoreCase = true)
 
     /**
      * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in
@@ -3096,7 +3106,7 @@ open class ViewingActivity : Activity() {
         val next = source.next
         choices = source.choices
         external = source.url.toHttpUrlOrNull()?.takeIf {
-            !source.local && source.torrent == null && it.isHttps && it.username.isEmpty() && it.password.isEmpty()
+            !source.local && source.torrent == null && !source.data.has("headers") && it.isHttps && it.username.isEmpty() && it.password.isEmpty()
         }?.let {
             Intent(Intent.ACTION_VIEW).setPackage("org.videolan.vlc")
                 .setDataAndType(android.net.Uri.parse(source.url), "video/*")

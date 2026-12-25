@@ -7,6 +7,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
@@ -21,6 +22,13 @@ import java.io.File
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val LINK_HEADERS = listOf("Referer", "Origin", "User-Agent")
+
+/** What the resolver's [source] asks to be sent with its link; null when it asks for nothing. A key or a cookie never goes. */
+internal fun linkHeaders(source: JSONObject): Map<String, String>? = source.optJSONObject("headers")?.let { asked ->
+    LINK_HEADERS.mapNotNull { name -> asked.optString(name).takeIf { it.isNotBlank() }?.let { name to it } }.toMap()
+}
 
 /** One disk budget for torrent files and validated progressive media. */
 internal object VideoCache {
@@ -239,6 +247,17 @@ internal object VideoCache {
     /** The file behind [link], read at [url] and not kept: as before, but with its [opening] bytes (#3235). */
     fun opened(context: Context, url: String, link: String, opening: OpeningBytes): Phone =
         phone(context, url, "", 0, link, opening = opening).also { it.did = null }
+
+    /** A link that asks for [headers] (#3602): every request to its site carries them, a list's pieces included,
+     * and the ones to the Finder (subtitles) none. Read as it comes: nothing of it is kept. */
+    fun linked(context: Context, headers: Map<String, String>): Phone {
+        val finder = android.net.Uri.parse(ORIGIN).host
+        val files = DefaultDataSource.Factory(context.applicationContext, DefaultHttpDataSource.Factory())
+        val sending = ResolvingDataSource.Factory(files) { spec ->
+            if (spec.uri.host in listOf(finder, "127.0.0.1")) spec else spec.withAdditionalHeaders(headers)
+        }
+        return Phone(BufferedReads(sending)) { null }.also { it.did = null }
+    }
 
     fun factory(context: Context, url: String): DefaultMediaSourceFactory? {
         val key = identity(url) ?: return null

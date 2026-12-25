@@ -3,6 +3,8 @@
 // addon sees the catalog id, and only an account's client (`DebridClient`)
 // sees its service.
 import { languageBase } from '@filmes/finder/source-details'
+import { isDirect } from './direct-http'
+import { firstAnswering, type OpenLink } from './direct-probe'
 import { withLiveSeeds } from './live-seeds'
 import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
@@ -467,7 +469,11 @@ function afterFailure(
  * prepared too; an outage or a refused key ends the attempt at once. Out of
  * candidates, the failure is the first preparing, else `no_source` with how
  * many were tried. */
-async function firstOpening(candidates: Candidate[], opening: Opening) {
+async function firstOpening(
+  candidates: Candidate[],
+  opening: Opening,
+  all: Candidate[],
+) {
   const { waysOf, signal, options } = opening
   const attempted = new Set<string>(options.links)
   const rejected = new Set<string>()
@@ -489,7 +495,7 @@ async function firstOpening(candidates: Candidate[], opening: Opening) {
         skipped,
         rejected,
         attempted,
-        remaining: remainingFiles(fetching ? [] : candidates),
+        remaining: remainingFiles(fetching ? [] : all),
       })
       if (answer) return answer
       if (fetching) break
@@ -549,7 +555,9 @@ async function rankedCandidates(
       },
     })
     const playsNow = (file: Candidate) =>
-      !mustFetch(waysOf(file)) || options.independent?.(file) === true
+      isDirect(file) ||
+      !mustFetch(waysOf(file)) ||
+      options.independent?.(file) === true
     if (mayLead(options.preferredFile, compatible, playsNow))
       preferLastFile(compatible, options)
     const { waiting } = list
@@ -570,7 +578,7 @@ async function rankedCandidates(
       { signal, cancelled: options.signal, listing },
       (list, known) => {
         const [first] = arrange(list.streams, known, list).compatible
-        if (!first || first.route === 'torrent') return undefined
+        if (!first || !viaDebrid(first)) return undefined
         const [way] = debridWays(first, { ...options, debrid }, known)
         return way?.cached?.has(first.hash)
           ? { file: playbackFile(first), client: way.client }
@@ -585,7 +593,7 @@ async function rankedCandidates(
   // what the debrid already holds (#2814).
   const counting = withLiveSeeds(
     list.streams,
-    (s) => !holds(s) && options.independent?.(s) === true,
+    (s) => !isDirect(s) && !holds(s) && options.independent?.(s) === true,
   )
   if (mayStartEarly(options, whole)) {
     const now = arrange(list.streams, keys, list)
@@ -632,7 +640,7 @@ function leadsAnyway(
   return (
     !second ||
     playbackFile(first) === preferredFile ||
-    (first.route !== 'torrent' && holds(first))
+    (viaDebrid(first) && holds(first))
   )
 }
 
@@ -663,19 +671,83 @@ export async function refreshAddon(
     : { error: reason(found.error), failure: found.failure }
 }
 
-/** The debrid opens what ranks ahead of the first file the device's own
+/** Whether a debrid opens the file: neither the device's own peers nor a link
+ * that needs nobody to. */
+const viaDebrid = (file: Candidate) =>
+  file.route !== 'torrent' && !isDirect(file)
+
+/** What the debrid did not open, and says nothing of its account. */
+const fileFailed = (error: unknown) =>
+  ['no_source', 'preparing', 'file_restricted'].includes(reason(error))
+
+type OpenedRanked = {
+  rejected: Set<string>
+  skipped: number
+} & (
+  | Awaited<ReturnType<typeof openThrough>>
+  | { independent: Candidate }
+  | { link: OpenLink; direct: Candidate }
+)
+type Advanced = ReturnType<typeof advanceFile>
+
+/** Opens the first of `compatible` that plays: the debrid opens what ranks
+ * ahead of the first link (#3602) and of the first file the device's own
  * peers play better (#2578); that file goes to the device. */
-function openRanked(media: Media, opening: Opening, compatible: Candidate[]) {
+async function openRanked(
+  media: Media,
+  opening: Opening,
+  compatible: Candidate[],
+): Promise<OpenedRanked | Advanced> {
+  const first = compatible[0]!
+  if (isDirect(first)) return openAfterLinks(media, opening, compatible)
+  if (!viaDebrid(first))
+    return { independent: first, skipped: 0, rejected: new Set<string>() }
+  const link = compatible.findIndex(isDirect)
+  if (link < 0) return openWithDebrid(media, opening, compatible, compatible)
+  const files = compatible.slice(0, link)
+  try {
+    return await openWithDebrid(media, opening, files, compatible)
+  } catch (error) {
+    if (!fileFailed(error)) throw error
+    return openRanked(media, opening, compatible.slice(link))
+  }
+}
+
+/** The first link that answers, or what comes after the ones that do not. */
+async function openAfterLinks(
+  media: Media,
+  opening: Opening,
+  compatible: Candidate[],
+): Promise<OpenedRanked | Advanced> {
+  const { file, link, failed } = await firstAnswering(
+    compatible,
+    opening.options,
+  )
+  if (!file) throw new Tried(failed.length, false)
+  const rejected = new Set(failed.map(playbackFile))
+  const skipped = failed.length
+  if (link) return { link, direct: file, skipped, rejected }
+  const rest = compatible.slice(compatible.indexOf(file))
+  const opened = await openRanked(media, opening, rest)
+  if ('advance' in opened) return opened
+  return {
+    ...opened,
+    skipped: opened.skipped + skipped,
+    rejected: new Set([...rejected, ...opened.rejected]),
+  }
+}
+
+/** Opens one of `files`, which no link is among, of `all` that are left. */
+function openWithDebrid(
+  media: Media,
+  opening: Opening,
+  files: Candidate[],
+  all: Candidate[],
+) {
   const { options, waysOf } = opening
-  const lead = compatible.findIndex((c) => c.route === 'torrent')
-  const viaDebrid = lead < 0 ? compatible : compatible.slice(0, lead)
-  if (!viaDebrid.length)
-    return {
-      independent: compatible[0]!,
-      skipped: 0,
-      rejected: new Set<string>(),
-    }
-  const recovery = heldRecovery(options, viaDebrid, waysOf)
+  const lead = files.findIndex((c) => !viaDebrid(c))
+  const before = lead < 0 ? files : files.slice(0, lead)
+  const recovery = heldRecovery(options, before, waysOf)
   return timed<
     Awaited<ReturnType<typeof recoveryOpening | typeof firstOpening>>
   >(
@@ -684,11 +756,11 @@ function openRanked(media: Media, opening: Opening, compatible: Candidate[]) {
       recovery
         ? // It fetches nothing: that is for when none of these opens.
           recoveryOpening(
-            viaDebrid.filter((c) => !mustFetch(waysOf(c))),
+            before.filter((c) => !mustFetch(waysOf(c))),
             opening,
-            compatible,
+            all,
           )
-        : firstOpening(firstBatch(media, opening, compatible), opening),
+        : firstOpening(firstBatch(media, opening, files), opening, all),
     (opened) => 'url' in opened,
   )
 }
@@ -848,6 +920,55 @@ function playedFile(
   }
 }
 
+/** What the answer says of a link that answered (#3602). */
+const linkedFile = (
+  {
+    link,
+    direct,
+    skipped,
+  }: { link: OpenLink; direct: Candidate; skipped: number },
+  { failedFiles }: SourceOptions,
+) => ({
+  link,
+  fileId: failedFiles && playbackFile(direct),
+  next: direct.next,
+  skipped,
+  resolution: direct.resolution,
+  audio: direct.audio,
+})
+
+/** The first of `files` a Casa without a debrid plays: a link that answers, or
+ * a torrent for the device; and the links before it that do not. */
+export async function independentFile(
+  files: readonly Candidate[],
+  options: SourceOptions,
+) {
+  const { file, link, failed } = await firstAnswering(files, options)
+  const dead = new Set(failed)
+  return {
+    selected: link ? undefined : file,
+    linked:
+      file &&
+      link &&
+      linkedFile({ link, direct: file, skipped: failed.length }, options),
+    rejectedFiles: failed.length ? failed.map(playbackFile) : undefined,
+    left: files.filter((c) => !dead.has(c)),
+  }
+}
+
+/** What the answer says of what opened, whoever brings it. */
+function openedFile(
+  opened: OpenedRanked | Awaited<ReturnType<typeof openBeside>>,
+  options: SourceOptions,
+) {
+  if ('link' in opened) return linkedFile(opened, options)
+  if ('independent' in opened) {
+    const { independent, skipped } = opened
+    return { independent, next: independent.next, skipped }
+  }
+  return playedFile(opened, options)
+}
+
 async function resolveThrough(
   media: Media,
   clients: readonly DebridClient[],
@@ -857,46 +978,30 @@ async function resolveThrough(
 ) {
   const { allowed, compatible, signal, waysOf, waiting } =
     await rankedCandidates(media, clients, options, from)
-  if (!compatible.length) return fail('no_source')
+  const [first] = compatible
+  // Only a file the debrid opens is asked of it beside the device's peers.
+  if (!first || (options.readyDebrid && isDirect(first)))
+    return fail('no_source')
   const denied = await authorize()
   if (denied) return denied
   signal.throwIfAborted()
   const cachedOnly = clients.every((client) => client.cachedOnly)
   const opening = { waysOf, signal, options, cachedOnly, turn }
   const opened = options.readyDebrid
-    ? await openBeside(opening, compatible[0]!)
+    ? await openBeside(opening, first)
     : await openRanked(media, opening, compatible)
   if ('advance' in opened)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
-  const { remaining, choices, rejectedFiles } = whatIsLeft(
+  const left = whatIsLeft(
     opened.rejected,
     options,
     compatible,
     allowed,
     waiting,
   )
-  const more = waiting > 0 || undefined
-  if (!('url' in opened)) {
-    const { independent, skipped } = opened
-    const next = independent.next
-    return {
-      independent,
-      next,
-      skipped,
-      remaining,
-      choices,
-      rejectedFiles,
-      more,
-    }
-  }
-  return {
-    ...playedFile(opened, options),
-    remaining,
-    choices,
-    rejectedFiles,
-    /** Addons still answer: the list grows (#3239). */
-    more,
-  }
+  /** Addons still answer: the list grows (#3239). */
+  const about = { ...left, more: waiting > 0 || undefined }
+  return { ...openedFile(opened, options), ...about }
 }
 function resolutionDiagnostic(error: unknown) {
   const failure = error instanceof DebridFailure ? error : undefined

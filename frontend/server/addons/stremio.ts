@@ -1,8 +1,10 @@
 // A Stremio addon, as source resolution reads it: it lists the torrents and
-// the NZBs of a film or an episode, and a debrid turns the chosen one into a
-// link. Each addon is a file in this folder, listed in `index.ts`.
+// the NZBs of a film or an episode, which a debrid turns into a link, and the
+// ones that are links already (Direct HTTP, #3602). Each addon is a file in
+// this folder, listed in `index.ts`.
 import { createHash } from 'node:crypto'
-import { isUsenet, type SourceKind } from '../source-kind'
+import { directOf, type DirectHttp } from '../direct-http'
+import type { SourceKind } from '../source-kind'
 import { releaseInfo, type Release } from './release'
 
 export type Media = {
@@ -16,11 +18,13 @@ export type Stream = {
   /** A torrent when it does not say. */
   kind?: SourceKind
   /** The infoHash of a torrent; of an NZB, the MD5 of its link, which is the
-   * name TorBox keeps it by. */
+   * name TorBox keeps it by; of a Direct HTTP link, the hash of its address. */
   hash: string
   /** The link of an NZB. It may carry the key of its indexer: only the debrid
    * gets it. */
   nzb?: string
+  /** The link of a Direct HTTP stream, and of no other. */
+  direct?: DirectHttp
   index?: number
   resolution?: number
   filename?: string
@@ -316,14 +320,25 @@ function privateTorrent(value: Record<string, unknown>) {
  * film still in cinemas carry a `readme/readme.mkv` (#3598). */
 const notTheFilm = (filename = '') =>
   /(?:^|\/)(?:read[ ._-]?me|sample|trailer)\.\w+$/i.test(filename)
-function parse(stream: unknown, addon: string): Stream[] {
-  if (!record(stream) || !validIndex(stream.fileIdx)) return []
-  const value = stream
-  const source = sourceOf(value)
-  if (!source) return []
-  // Some name the NZB, and not the video in it.
-  const filename = fileName(value.behaviorHints)?.replace(/\.nzb$/i, '')
-  if (notTheFilm(filename)) return []
+/** The torrent, the NZB or else the link of a stream, with the name of its
+ * file. */
+function fileOf(value: Record<string, unknown>, base: string) {
+  const named = fileName(value.behaviorHints)
+  const source = validIndex(value.fileIdx) ? sourceOf(value) : undefined
+  if (source)
+    return {
+      source: { ...source, index: value.fileIdx as number | undefined },
+      // Some name the NZB, and not the video in it.
+      filename: named?.replace(/\.nzb$/i, ''),
+    }
+  const link = directOf(value, base)
+  return link && { source: link.source, filename: named ?? link.named }
+}
+function parse(value: unknown, addon: string, base: string): Stream[] {
+  if (!record(value)) return []
+  const found = fileOf(value, base)
+  if (!found || notTheFilm(found.filename)) return []
+  const { source, filename } = found
   const label = text(value.name)
   const about = text(value.title) || text(value.description)
   const all = [label, text(value.title), text(value.description), filename]
@@ -334,11 +349,10 @@ function parse(stream: unknown, addon: string): Stream[] {
       ...releaseInfo(label, about, filename),
       addons: [addon],
       ...source,
-      index: value.fileIdx as number | undefined,
       filename,
       resolution: height(label) ?? height(all),
       ...audioOf(all),
-      ...(!isUsenet(source) && swarmOf(value, all)),
+      ...(!('kind' in source) && swarmOf(value, all)),
     },
   ]
 }
@@ -422,7 +436,9 @@ export function stremioAddon(
     const data: unknown = await reply.json()
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
-    return data.streams.slice(0, MOST_STREAMS).flatMap((s) => parse(s, name))
+    return data.streams
+      .slice(0, MOST_STREAMS)
+      .flatMap((s) => parse(s, name, base))
   }
   return {
     name,
