@@ -36,6 +36,7 @@ class ArrowsViewing : ViewingActivity() {
 
     private val screen get() = findViewById<ViewGroup>(android.R.id.content)
     val media get() = screen.allViews.filterIsInstance<PlayerView>().single().player!!
+    val lines get() = screen.allViews.filterIsInstance<PlayerView>().single().subtitleView!!
     val bar get() = screen.allViews.filterIsInstance<SeekBar>().first()
     fun button(label: String) = screen.allViews.filterIsInstance<Button>().single { it.contentDescription == label }
     fun texts() = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
@@ -92,6 +93,20 @@ class ViewingArrowsTest {
         assertTrue("0:10" in viewing.texts())
         later(1_000)
         assertEquals(10_000L, viewing.media.currentPosition)
+    }
+
+    @Test fun theSubtitleIsAwayWhileTheFrameAndItsTimeShow() {
+        val viewing = screens.arrowsTv().get()
+        viewing.playFrom(20_000)
+        assertTrue(viewing.lines.isShown)
+        viewing.right()
+        assertFalse(viewing.lines.isShown)
+        later(1_000)
+        viewing.right()
+        later(1_000)
+        assertFalse(viewing.lines.isShown)
+        later(300)
+        assertTrue(viewing.lines.isShown)
     }
 
     @Test fun okPlaysWhereSheIsGoingAndDownReachesTheButtons() {
