@@ -150,8 +150,8 @@ export function fromThisSite(
   return origin !== undefined && request.headers.get('origin') === origin
 }
 
-// The app server's environment variables, each one named here and nowhere else. Read on each call, so a variable set
-// while the server runs counts. On the VPS they come from `/opt/filmes/app.env` (ADR 0006).
+// The environment variables most of the app server reads. Read on each call, so a variable set while the server runs
+// counts. Every one the server reads is described, and checked as it starts, in `server/variables.server.ts`.
 
 const optional = (value: string | undefined) => value?.trim() || undefined
 

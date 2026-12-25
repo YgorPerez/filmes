@@ -2,7 +2,7 @@
 // A return to Início (#2877): the shelves she last saw stay until new ones
 // arrive, whenever she left. The route is the app's, under a bare root; the
 // server's side is faked at the reads, the shelves' answered by the test.
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRouteWithContext,
@@ -11,20 +11,31 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { Route as Inicio } from '#/routes/index'
-import type { readHomeShelves } from '#/content/gallery'
+import type { readHomeShelves, readShelfPage } from '#/content/gallery'
+import { homeSends } from './last-shelves'
 import { ValidatedForm } from './post-form'
 
 type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
+type ShelfPage = Awaited<ReturnType<typeof readShelfPage>>
 
 const reads = vi.hoisted(() => ({
   shelves: vi.fn<() => Promise<HomeShelves>>(),
+  page: vi.fn<(asked: { data: { cursor: number } }) => Promise<ShelfPage>>(),
 }))
 vi.mock('#/content/gallery', async (original) => ({
   ...(await original<object>()),
   readHomeShelves: reads.shelves,
+  readShelfPage: reads.page,
 }))
 vi.mock('#/content/sessions', async (original) => ({
   ...(await original<object>()),
@@ -100,7 +111,10 @@ async function open() {
   } as never)
   const context = {
     owner: { person: 'bruno', name: 'Bruno', admin: false },
-    queryClient: new QueryClient(),
+    // As the app's (`router.tsx`): a read is not asked again on its own.
+    queryClient: new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    }),
   }
   const router = createRouter({
     routeTree: root.addChildren([index as never, other]),
@@ -112,7 +126,11 @@ async function open() {
     if (document.querySelector(SKELETON)) busy++
   })
   await act(async () => {
-    render(<RouterProvider router={router as never} />)
+    render(
+      <QueryClientProvider client={context.queryClient}>
+        <RouterProvider router={router as never} />
+      </QueryClientProvider>,
+    )
   })
   await waitFor(() => expect(asked).toHaveLength(1))
   const go = (to: string) =>
@@ -121,6 +139,7 @@ async function open() {
     })
   return {
     router,
+    client: context.queryClient,
     leave: () => go('/outra'),
     /** Back on Início, and how many times it drew a skeleton. */
     back: async () => {
@@ -221,4 +240,142 @@ it('shows the skeletons after a mutation or for another person', async () => {
   await page.as('iara')
   expect(await page.back()).toBeGreaterThan(0)
   expect(row('Depois')).toBeNull()
+})
+
+// A row that grew (#1479, #3487): what she brought stays for her return.
+
+const film = (n: number) => ({ id: `tt90001${n}`, title: `Filme ${n}` })
+const films = (from: number, count = 12) =>
+  Array.from({ length: count }, (_, i) => film(from + i))
+const LONG = {
+  shelves: [
+    {
+      key: 'mood',
+      slug: 'leve',
+      title: 'Leve',
+      total: 60,
+      films: films(100),
+    } as unknown as HomeShelves['shelves'][number],
+  ],
+}
+const pageFrom = (cursor: number, next: number | null = cursor + 12) =>
+  ({ total: 60, films: films(100 + cursor), next }) as unknown as ShelfPage
+
+/** The marks on the page that wait to come on screen. */
+const watched = new Set<() => void>()
+beforeEach(() => {
+  watched.clear()
+  reads.page.mockReset()
+  reads.page.mockImplementation(async ({ data }) => pageFrom(data.cursor))
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      readonly seen: () => void
+      constructor(tell: (entries: { isIntersecting: boolean }[]) => void) {
+        this.seen = () => tell([{ isIntersecting: true }])
+      }
+      observe() {
+        watched.add(this.seen)
+      }
+      disconnect() {
+        watched.delete(this.seen)
+      }
+    },
+  )
+})
+afterEach(() => vi.unstubAllGlobals())
+
+const scrollToEnd = () => act(async () => watched.forEach((seen) => seen()))
+const cards = () => row('Leve')!.querySelectorAll('a[href^="/filme/"]').length
+const link = (n: number) =>
+  row('Leve')!.querySelector(`a[href="/filme/${film(n).id}"]`)
+const cursors = () => reads.page.mock.calls.map(([{ data }]) => data.cursor)
+const retry = () => screen.queryByRole('button', { name: /Tentar novamente/u })
+
+it('brings more titles near the end of a row, up to 48, and then Ver todos', async () => {
+  await open()
+  await answer(0, LONG)
+  expect(cards()).toBe(12)
+  for (const count of [24, 36, 48]) {
+    await scrollToEnd()
+    await waitFor(() => expect(cards()).toBe(count))
+  }
+  expect(cursors()).toEqual([12, 24, 36])
+  await scrollToEnd()
+  expect(cursors()).toHaveLength(3)
+  expect(screen.getByText('60 títulos')).toBeTruthy()
+})
+
+it('finds the row as she left it, without reading it again', async () => {
+  const page = await open()
+  await answer(0, LONG)
+  await scrollToEnd()
+  await waitFor(() => expect(cards()).toBe(24))
+  await page.leave()
+  await page.back()
+  expect(cards()).toBe(24)
+  await waitFor(() => expect(asked).toHaveLength(2))
+  await answer(1, structuredClone(LONG))
+  expect(cards()).toBe(24)
+  expect(cursors()).toEqual([12])
+})
+
+it('starts the row over when the shelf changed, or after a mutation', async () => {
+  const page = await open()
+  await answer(0, LONG)
+  await scrollToEnd()
+  await waitFor(() => expect(cards()).toBe(24))
+  await page.leave()
+  await page.back()
+  await waitFor(() => expect(asked).toHaveLength(2))
+  const [shelf] = LONG.shelves
+  const changed = { shelves: [{ ...shelf!, films: films(101) }] } as HomeShelves
+  await answer(1, changed)
+  await waitFor(() => expect(cards()).toBe(12))
+  expect(link(112)).not.toBeNull()
+  expect(link(100)).toBeNull()
+  await scrollToEnd()
+  await waitFor(() => expect(cards()).toBeGreaterThan(12))
+
+  await page.leave()
+  await act(async () => screen.getByRole('button', { name: 'Mudar' }).click())
+  await page.back()
+  await waitFor(() => expect(asked).toHaveLength(3))
+  await answer(2, changed)
+  await waitFor(() => expect(cards()).toBe(12))
+})
+
+it.each([
+  ['did not answer', () => Promise.reject(new Error('down'))],
+  ['refused', () => Promise.resolve(null)],
+])('offers the titles of a row again when the server %s', async (_, fail) => {
+  await open()
+  await answer(0, LONG)
+  reads.page.mockImplementationOnce(fail)
+  await scrollToEnd()
+  await waitFor(() => expect(retry()).not.toBeNull())
+  expect(within(row('Leve')!).getByRole('status').textContent).toBe(
+    'Não deu para trazer mais títulos.',
+  )
+  expect(cards()).toBe(12)
+  // It asks again only when she says so.
+  await scrollToEnd()
+  expect(cursors()).toEqual([12])
+
+  await act(async () => retry()!.click())
+  await waitFor(() => expect(cards()).toBe(24))
+  expect(cursors()).toEqual([12, 12])
+  expect(retry()).toBeNull()
+})
+
+it('keeps what she marked on a title the row brought', async () => {
+  const page = await open()
+  await answer(0, LONG)
+  await scrollToEnd()
+  await waitFor(() => expect(cards()).toBe(24))
+  expect(link(115)?.getAttribute('aria-label')).not.toContain('Já vi')
+  homeSends(page.client, 'bruno').keep?.(film(115).id, { seen: 'seen' })
+  await page.leave()
+  await page.back()
+  expect(link(115)?.getAttribute('aria-label')).toContain('Já vi')
 })
