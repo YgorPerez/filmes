@@ -79,6 +79,9 @@ export function Section({
           />
         </Chart>
       )
+    case 'trend':
+      // The phone and the TV draw it in #3496.
+      return null
     case 'rankings':
       return <Rankings page={page} />
     case 'most':
