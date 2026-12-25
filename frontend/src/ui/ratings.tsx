@@ -476,10 +476,10 @@ function useDraft(person: string, settled?: 'written' | 'refused') {
   const store = useDraftStore(person)
   const kept = useStore(store)
   useEffect(() => {
-    if (settled) store.setState((now) => settle(now, settled === 'written'))
+    if (settled) store.change((now) => settle(now, settled === 'written'))
   }, [store, settled])
   const draft = settled ? settle(kept, settled === 'written') : kept
-  return [draft, store.setState] as const
+  return [draft, store.change] as const
 }
 
 /** The cards the screen asked for, by film; each asked once. */
@@ -520,7 +520,7 @@ function taps({
   name,
 }: {
   draft: Draft
-  change: (next: Draft | ((now: Draft) => Draft)) => void
+  change: (next: (now: Draft) => Draft) => void
   queue: RatingQueue
   current: CardFilm | undefined
   say: (text: string | null, focus?: boolean) => void

@@ -52,10 +52,10 @@ export function useGalleryRatingDraft(
     const next = { ...local }
     if (shared && typeof value === 'number') {
       const drafted = { ...film, year: film.year ?? null }
-      drafts.setState((now) => withRating(now, drafted, value))
+      drafts.change((now) => withRating(now, drafted, value))
       delete next[film.id]
     } else {
-      if (shared) drafts.setState((now) => withoutRating(now, film.id))
+      if (shared) drafts.change((now) => withoutRating(now, film.id))
       if (value === null) delete next[film.id]
       else next[film.id] = value
     }
@@ -67,14 +67,14 @@ export function useGalleryRatingDraft(
   }
   const send = () => {
     sent.current = true
-    if (shared) drafts.setState(sending)
+    if (shared) drafts.change(sending)
     onUnsaved(false)
   }
   /** Pronto's answer: `gone`, once written, leaves the draft, and a mark
    * made since stays; refused, all of it stays. */
   const answered = (gone: PendingDraft, written: boolean) => {
     sent.current = false
-    if (shared) drafts.setState((now) => settle(now, written))
+    if (shared) drafts.change((now) => settle(now, written))
     if (written)
       marks.setState((now) => ({
         local: without(now.local, gone),

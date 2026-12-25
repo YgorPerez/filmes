@@ -18,12 +18,13 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { comboboxParts } from './ds/combobox-loader'
-import { RatingScreen } from './ratings'
+import { createMarks, GridRate, useRateTap } from './grid-rate'
+import { RateFoot, RatingScreen } from './ratings'
 
 afterEach(() => {
   cleanup()
@@ -174,6 +175,55 @@ test('the server draws none of them, and the browser takes its page as it is', a
   await waitFor(() => expect(waiting()?.textContent).toContain('Porão Escuro'))
   expect(wrong).not.toHaveBeenCalled()
   await act(async () => shown.unmount())
+})
+
+/** One title of Explorar with Dar notas on, and its foot. */
+function Explorar({ person }: { person: string }) {
+  const [marks] = useState(createMarks)
+  const foot = <RateFoot owner={{ person, name: 'Iara' }} search={{}} />
+  return (
+    <GridRate value={{ on: true, href: '/', toggle: () => {}, marks, foot }}>
+      <Poster />
+      {foot}
+    </GridRate>
+  )
+}
+function Poster() {
+  const { mark, link } = useRateTap(film)
+  return (
+    <a href="/filme/tt9000301" {...link}>
+      Cais 3, nota {mark ?? 'nenhuma'}
+    </a>
+  )
+}
+
+test('a Nota given in Explorar shows on the title and waits on the page of the film too', async () => {
+  const router = createRouter({
+    routeTree: createRootRoute({
+      component: () => <Explorar person="iara" />,
+    }),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  await router.load()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  await userEvent.click(screen.getByRole('link'))
+  await rateFilm('4 de 5 estrelas')
+  expect(screen.getByRole('link').textContent).toBe('Cais 3, nota 8')
+  expect(screen.getByRole('button', { name: 'Pronto (1)' })).toBeTruthy()
+  // Another tab takes it back.
+  localStorage.removeItem('filmes-notas:iara')
+  act(() => void window.dispatchEvent(new StorageEvent('storage')))
+  expect(screen.getByRole('link').textContent).toBe('Cais 3, nota nenhuma')
+  await userEvent.click(screen.getByRole('link'))
+  await rateFilm('2 de 5 estrelas')
+  cleanup()
+
+  render((await page('iara')).app)
+  expect(within(waiting()!).getByText('Cais 3')).toBeTruthy()
 })
 
 // Last: happy-dom keeps the spied setItem past restoreAllMocks.

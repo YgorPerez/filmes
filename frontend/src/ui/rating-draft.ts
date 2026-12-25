@@ -70,26 +70,33 @@ export function parseDraft(text: string | null): Draft {
   }
 }
 
-const loadDraft = (person: string): Draft =>
-  parseDraft(openStorage()?.getItem(draftKey(person)) ?? null)
+/** The draft the browser keeps, null when there is none or no storage. */
+const keptDraft = (person: string) => {
+  const text = openStorage()?.getItem(draftKey(person))
+  return text == null ? null : parseDraft(text)
+}
 
 /** The draft of `person`, one store for each page that shows it (on the
  * server, one per request): empty in the server's drawing and the browser's
- * first, then the one kept. Each change is kept at once, and one of another
- * tab comes in. */
+ * first, then the one kept. A change starts from what the browser keeps now,
+ * which another tab may have changed, and is kept at once. */
+function createDraft(person: string) {
+  const store = createStore(emptyDraft)
+  const read = () => store.setState(keptDraft(person) ?? emptyDraft(), true)
+  read()
+  const change = (next: (now: Draft) => Draft) => {
+    const draft = next(keptDraft(person) ?? store.getState())
+    openStorage()?.setItem(draftKey(person), JSON.stringify(draft))
+    store.setState(draft, true)
+  }
+  return { ...store, read, change }
+}
+
 export function useDraftStore(person: string) {
-  const [store] = useState(() => {
-    const draft = createStore(emptyDraft)
-    draft.setState(loadDraft(person), true)
-    draft.subscribe((next) =>
-      openStorage()?.setItem(draftKey(person), JSON.stringify(next)),
-    )
-    return draft
-  })
+  const [store] = useState(() => createDraft(person))
   useEffect(() => {
-    const read = () => store.setState(loadDraft(person), true)
-    window.addEventListener('storage', read)
-    return () => window.removeEventListener('storage', read)
-  }, [store, person])
+    window.addEventListener('storage', store.read)
+    return () => window.removeEventListener('storage', store.read)
+  }, [store])
   return store
 }
