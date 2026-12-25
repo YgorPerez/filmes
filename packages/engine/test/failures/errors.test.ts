@@ -135,6 +135,18 @@ test('the Falha of an error has nothing a client can write: its code is of a lis
   expect(JSON.stringify([only, reports])).not.toContain('bruno')
 })
 
+test('the offline edits that a browser’s database refused say why, by a kind of the list (#3491)', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const { stack: _, reason: __, ...page } = PAGE
+  const codes = []
+  for (const code of ['edits_security_error', 'edits_error', 'edits_duna']) {
+    const { id } = await keep(f, { ...page, code })
+    codes.push((await f.ok(failureReport(id), {}, admin))?.report.code)
+  }
+  expect(codes).toEqual(['edits_security_error', 'edits_error', 'error'])
+})
+
 test('a query that fails is of who asked for it, not of what runs every query', async () => {
   const f = useFixture()
   const plumbing = [
