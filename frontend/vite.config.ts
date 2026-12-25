@@ -350,10 +350,11 @@ export default defineConfig({
                 // Widely used by editors and detail screens, but not by Home. How she
                 // watches is here too: Você and Reprodução read it without the player.
                 // It reads `shared`, so nothing Explore loads goes here: `shared` reads Explore,
-                // and that loop breaks initialization.
+                // and that loop breaks initialization. `watch-form`, the words that `watch-labels` spreads,
+                // comes along: among the profiles, a film opened first read them before they existed.
                 {
                   name: 'film-labels',
-                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff|watch-form))\.ts$/,
                   priority: 7,
                 },
                 // The credits page and the frame it shares with the libraries' notices,
