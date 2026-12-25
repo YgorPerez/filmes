@@ -211,8 +211,8 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
         {lost || tvs?.length
           ? 'Para outra TV, abra'
           : 'Abra o Finder na TV. Se ela ainda não conhece este navegador, abra'}{' '}
-        Conectar celular no menu do Finder, escolha “Não consigo ler o QR” e
-        digite aqui o código que aparece. A TV passa a lembrar deste navegador.
+        Você › Conectar celular na TV, escolha “Não consigo ler o QR” e digite
+        aqui o código que aparece. A TV passa a lembrar deste navegador.
       </p>
       <form
         className="flex flex-wrap items-end gap-2"

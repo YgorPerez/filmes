@@ -1,0 +1,310 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import type { Screen, ShelfScreen } from './app-screens.ts'
+import { finderClient, type Profile } from './client.ts'
+import { newerShelves, withContinuing } from './newer-shelves.ts'
+import {
+  authorizedPages,
+  FRESH_MS,
+  type PageEvent,
+  type SavedPage,
+} from './page-cache.ts'
+
+const PREFERENCES: Profile['playbackProfile'] = {
+  preferredAudioLanguage: 'pt-BR',
+  fallbackAudioLanguage: 'en',
+  subtitleLanguage: 'pt-BR',
+  subtitleFallbacks: [],
+  autoplay: true,
+  autoSkip: false,
+  maxResolution: 0,
+  subtitlesOnlyWhenAudioDiffers: true,
+  subtitleSize: 'small',
+  subtitleStyle: 'yellow',
+  subtitleAutosync: true,
+  subtitleEdge: 'outline',
+  subtitleBackground: 0,
+  subtitleFont: 'sans',
+  subtitlePosition: 'bottom',
+}
+const profile = (person: string): Profile => ({
+  person,
+  name: person,
+  locked: false,
+  playbackProfile: PREFERENCES,
+})
+const [ana, bruno] = [profile('ana'), profile('bruno')]
+
+const film = (id: string) => ({ id, title: id })
+const going = (...ids: string[]) =>
+  ids.map((id) => ({ ...film(id), position: 900, lengthMs: 9000 }))
+
+const settle = async () => {
+  for (let turn = 0; turn < 5; turn++)
+    await new Promise((resolve) => setImmediate(resolve))
+}
+
+/** A TV whose server answers what `server` says at the moment it is asked. */
+async function tv() {
+  let now = Date.parse('2026-12-24T20:00:00Z')
+  const server = { film: 'old', group: 'old', going: ['a'], down: false }
+  const asked: string[] = []
+  const waits: (() => void)[] = []
+  let slow = false
+  const files = new Map<string, SavedPage>()
+  const pages = authorizedPages(
+    async (action) => {
+      if (action === 'perfis') return { profiles: [ana, bruno] }
+      asked.push(action)
+      if (server.down)
+        throw Object.assign(new Error('No network'), { code: 'offline' })
+      const page =
+        action === 'sessao'
+          ? { films: [film(server.group)], session: 'sessao-' + server.group }
+          : {
+              shelves: [
+                {
+                  slug: 'para-voce',
+                  title: 'Para você',
+                  films: [film(server.film)],
+                },
+              ],
+              unfinished: going(...server.going),
+            }
+      if (slow) await new Promise<void>((done) => waits.push(done))
+      return page
+    },
+    {
+      read: async (key) => files.get(key) ?? null,
+      write: async (key, page) => void files.set(key, page),
+      clear: async (prefix) => {
+        for (const key of files.keys())
+          if (key.startsWith(prefix)) files.delete(key)
+      },
+      forgetPerson: async () => files.clear(),
+    },
+    () => new Date(now),
+  )
+  await pages.request('perfis')
+  const kept = finderClient((action, body) => pages.request(action, body))
+  const newer = newerShelves({
+    kept,
+    live: finderClient((action, body) => pages.request(action, body, true)),
+  })
+  const events: PageEvent[] = []
+  let home: ShelfScreen | undefined
+  pages.listen((event) => {
+    events.push(event)
+    if (home) newer.heard(event, home)
+  })
+  return {
+    server,
+    asked,
+    events,
+    newer,
+    /** Quem está assistindo?: the shelves of `viewers`. */
+    pick: async (...viewers: Profile[]) => {
+      const chooser = viewers[0]
+      newer.pick()
+      home = {
+        kind: 'shelf',
+        household: 'casa',
+        viewers,
+        chooser,
+        profiles: [ana, bruno],
+        shelf: await newer.read(viewers, chooser),
+      }
+      await settle()
+      return home
+    },
+    later: () => void (now += FRESH_MS),
+    hold: () => void (slow = true),
+    /** The last asked is answered first. */
+    release: async () => {
+      slow = false
+      for (const answer of waits.splice(0).reverse()) {
+        answer()
+        await settle()
+      }
+    },
+  }
+}
+
+const title = (home: ShelfScreen): Screen => ({ ...home, film: film('x') })
+const shows = (screen: Screen) =>
+  screen.kind === 'shelf' && [
+    screen.shelf.home?.group?.[0]?.id,
+    screen.shelf.home?.shelves[0]?.films[0]?.id,
+    screen.shelf.unfinished?.map(({ id }) => id).join(),
+  ]
+
+void test('a newer answer waits for the next time she comes to Início (#3422)', async () => {
+  const { server, later, newer, pick } = await tv()
+  const home = await pick(ana)
+  server.film = 'new'
+  later()
+  await newer.renew(home)
+  await settle()
+  // On Início, nothing she does there brings it.
+  assert.equal(newer.enter(home, home), home)
+  const more = { ...home, shelf: { ...home.shelf } }
+  assert.equal(newer.enter(home, more), more)
+  // Nor does a page over it.
+  assert.equal(newer.enter(home, title(home)).kind, 'shelf')
+  assert.deepEqual(shows(newer.enter(home, title(home))), [
+    undefined,
+    'old',
+    'a',
+  ])
+  assert.deepEqual(shows(newer.enter(title(home), home)), [
+    undefined,
+    'new',
+    'a',
+  ])
+})
+
+void test('the server is asked once a minute at most, however often she comes', async () => {
+  const { asked, later, newer, pick } = await tv()
+  const home = await pick(ana)
+  assert.equal(asked.length, 1)
+  await newer.renew(home)
+  await newer.renew(home)
+  assert.equal(asked.length, 1)
+  later()
+  await newer.renew(home)
+  await newer.renew(home)
+  await settle()
+  assert.equal(asked.length, 2)
+})
+
+void test("a group's rows renew, and only picking the group opens a Sessão", async () => {
+  const { asked, server, later, newer, pick } = await tv()
+  const home = await pick(ana, bruno)
+  const opened = () => asked.filter((action) => action === 'sessao').length
+  assert.equal(opened(), 1)
+  Object.assign(server, { film: 'new', group: 'other' })
+  later()
+  await newer.renew(home)
+  await settle()
+  assert.deepEqual(shows(newer.enter(title(home), home)), ['old', 'new', 'a'])
+  assert.equal(opened(), 1)
+})
+
+void test("the group's newer answer of a launch comes too, unless she is in the Sessão she had", async () => {
+  for (const went of [false, true]) {
+    const { server, later, newer, pick } = await tv()
+    await pick(ana, bruno)
+    server.group = 'new'
+    later()
+    const home = await pick(ana, bruno)
+    assert.equal(home.shelf.session, 'sessao-old')
+    if (went) newer.opened('sessao-old')
+    const next = newer.enter(title(home), home)
+    assert.equal(
+      next.kind === 'shelf' && next.shelf.session,
+      went ? 'sessao-old' : 'sessao-new',
+    )
+    assert.deepEqual(shows(next), [went ? 'old' : 'new', 'old', 'a'])
+  }
+})
+
+void test('an answer never shows for another profile, group or Casa', async () => {
+  const { server, later, newer, pick, hold, release } = await tv()
+  const home = await pick(ana)
+  server.film = 'new'
+  later()
+  await newer.renew(home)
+  await settle()
+  for (const other of [
+    { ...home, viewers: [bruno], chooser: bruno },
+    { ...home, viewers: [ana, bruno] },
+    { ...home, household: 'outra' },
+  ])
+    assert.equal(newer.enter(title(other), other), other)
+  // One still on its way as she picks somebody else.
+  later()
+  hold()
+  void newer.renew(home, true)
+  await settle()
+  newer.pick()
+  await release()
+  assert.equal(newer.enter(title(home), home), home)
+})
+
+void test('back from the player, Continuar assistindo is right at once, for a group too', async () => {
+  for (const viewers of [[ana], [ana, bruno]]) {
+    const { server, newer, pick } = await tv()
+    const home = await pick(...viewers)
+    Object.assign(server, { film: 'new', going: ['b'] })
+    const own = await newer.renew(home, true)
+    const { shelf } = home
+    const now = { ...home, shelf: withContinuing(shelf, own!) }
+    const group = viewers.length > 1 ? 'old' : undefined
+    assert.deepEqual(shows(now), [group, 'old', 'b'])
+    // The rest waits.
+    assert.deepEqual(shows(newer.enter(title(now), now)), [group, 'new', 'b'])
+    assert.equal(withContinuing(now.shelf, own!), now.shelf)
+  }
+})
+
+void test('a play a phone started from another page leaves Início right when she comes to it', async () => {
+  for (const early of [false, true]) {
+    const { server, newer, pick, hold, release } = await tv()
+    const home = await pick(ana)
+    let screen: Screen = { kind: 'you' }
+    const go = (update: (now: Screen) => Screen) =>
+      void (screen = newer.enter(screen, update(screen)))
+    server.going = ['b']
+    if (early) hold()
+    const played = newer.played(screen, home, go)
+    // She may come to Início before the server answers.
+    if (early) {
+      await settle()
+      go(() => home)
+      await release()
+    }
+    await played
+    if (!early) go(() => home)
+    assert.deepEqual(shows(screen), [undefined, 'old', 'b'], String(early))
+  }
+})
+
+void test('an answer asked for before the player does not bring the episode back', async () => {
+  const { server, later, newer, pick, hold, release } = await tv()
+  const home = await pick(ana)
+  later()
+  hold()
+  await newer.renew(home)
+  await settle()
+  server.going = ['b']
+  const live = newer.renew(home, true)
+  await settle()
+  // She comes to Início twice before the server answers.
+  await newer.renew(home)
+  await release()
+  await live
+  await settle()
+  await newer.renew(home)
+  assert.deepEqual(shows(newer.enter(title(home), home)), [
+    undefined,
+    'old',
+    'b',
+  ])
+})
+
+void test('with no connection the kept shelves stay, and the page says so', async () => {
+  for (const now of [false, true]) {
+    const { server, later, events, newer, pick } = await tv()
+    const home = await pick(ana)
+    server.down = true
+    later()
+    await newer.renew(home, now)
+    await settle()
+    assert.deepEqual(shows(newer.enter(title(home), home)), [
+      undefined,
+      'old',
+      'a',
+    ])
+    assert.equal(events.at(-1)?.kind, 'offline')
+  }
+})

@@ -11,7 +11,8 @@ export const DESTINATIONS = [
 export type Destination = (typeof DESTINATIONS)[number]['id']
 
 /** The paired Casa grants Sessões. Only its own account has a feed.
- * TV search is a shortcut into Explorar. */
+ * TV search is a shortcut into Explorar, before Você, which ends the menu
+ * (#3424). */
 export function deviceDestinations({
   television,
   person,
@@ -24,7 +25,8 @@ export function deviceDestinations({
   const entries = DESTINATIONS.filter(
     ({ id }) => id !== 'friends' || (!television && account === person),
   )
+  const search = { id: 'search', label: 'Buscar', icon: 'search' } as const
   return television
-    ? [...entries, { id: 'search', label: 'Buscar', icon: 'search' } as const]
+    ? [...entries.slice(0, -1), search, ...entries.slice(-1)]
     : entries
 }

@@ -1,9 +1,9 @@
-// What the APK's builds on this PC keep for the next one (#3429, ADR 0019): Gradle's build cache, in `build-cache/`
-// beside the releases. The commit's own code runs with it in the sandbox, so what a bad build leaves there can reach
+// What the APK's builds on this PC keep for the next one (#3429, ADR 0019): Gradle's build cache and
+// ccache's, which has React Native's C++, in `build-cache/` beside the releases. The commit's own code runs with it in the sandbox, so what a bad build leaves there can reach
 // the APKs after it. The owner took that risk on 2026-12-24 within these limits:
 //
 // - Only a release the owner, or a session of the owner's, started writes it. The Falhas routine's builds read it, and
-//   what they write goes away with the sandbox (`Sandbox`'s overlay, not a setting of Gradle's, which the commit's
+//   what they write goes away with the sandbox (`Sandbox`'s overlay, not a setting of the two, which the commit's
 //   code could change).
 // - It is emptied before the first build a week after it began, and before the first one that has a revert the last did
 //   not, whoever starts that build. `pnpm finder:release empty-cache` empties it by hand.
@@ -21,7 +21,7 @@ const KEPT_FOR = 7 * DAY
 const REVERT = String.raw`\brevert(s|ed|ing)?\b`
 
 export type BuildCache = {
-  /** Gradle's folder, all of it the sandbox sees. */
+  /** The folder of the two, all of it the sandbox sees. */
   files: string
   /** Whether what the build writes stays. */
   writes: boolean
@@ -38,7 +38,7 @@ type Place = {
   now: () => Date
 }
 
-const filesIn = (folder: string) => join(folder, 'build-cache', 'gradle')
+const filesIn = (folder: string) => join(folder, 'build-cache', 'files')
 const noteIn = (folder: string) => join(folder, 'build-cache', 'note.json')
 
 /** Its files go first: a run that dies between the two empties it again. */

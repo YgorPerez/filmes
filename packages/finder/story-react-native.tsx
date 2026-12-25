@@ -7,11 +7,17 @@
 import {
   createContext,
   use,
+  useEffect,
+  useEffectEvent,
+  useRef,
   type ComponentProps,
+  type ComponentRef,
   type ReactElement,
+  type Ref,
 } from 'react'
 import {
   Image as WebImage,
+  Pressable as WebPressable,
   StyleSheet,
   Text as WebText,
   useWindowDimensions as useWebDimensions,
@@ -33,22 +39,99 @@ export function useWindowDimensions() {
   return { ...useWebDimensions(), fontScale }
 }
 
-export function Text(props: ComponentProps<typeof WebText>) {
+export function Text({
+  onTextLayout,
+  ...props
+}: ComponentProps<typeof WebText>) {
   const { maxFontSizeMultiplier } = props
+  const text = useTextLayout(onTextLayout)
   const zoom = Math.min(use(FontScale), maxFontSizeMultiplier || Infinity)
-  if (zoom === 1) return <WebText {...props} />
+  if (zoom === 1) return <WebText {...props} {...text} />
   return (
     // One inside another grew with it.
     <FontScale value={1}>
-      <WebText {...props} style={[props.style, { zoom } as object]} />
+      <WebText {...props} {...text} style={[props.style, { zoom } as object]} />
     </FontScale>
   )
 }
 
+/** `onTextLayout` as Android tells it, which react-native-web does not (#3471):
+ * the lines of the text as it is drawn, so one held to some lines tells no
+ * more than those, the last ending in the ellipsis. Only how many lines there
+ * are and whether the text is whole are true here; the words are not split.
+ *
+ * Told in the next frame, as Android tells it after the layout and not during
+ * it: a synopsis found to be cut may be drawn whole at once, and a text that
+ * grows inside the observer's callback is the browser's "ResizeObserver loop"
+ * error. */
+function useTextLayout(tell: ComponentProps<typeof WebText>['onTextLayout']): {
+  ref?: Ref<ComponentRef<typeof WebText>>
+} {
+  const node = useRef<ComponentRef<typeof WebText>>(null)
+  const told = useEffectEvent(() => {
+    const box = node.current as unknown as HTMLElement | null
+    // The text left the page before its frame came.
+    if (!box) return
+    const words = box.textContent
+    const whole = box.scrollHeight <= box.clientHeight
+    const count = Math.round(
+      box.clientHeight / parseFloat(getComputedStyle(box).lineHeight),
+    )
+    const lines = Array.from({ length: Math.max(1, count) }, (_, at) => ({
+      text: at ? '' : whole ? words : words.slice(0, -1) + '…',
+    }))
+    type Told = Parameters<NonNullable<typeof tell>>[0]
+    tell?.({ nativeEvent: { lines } } as unknown as Told)
+  })
+  const hears = !!tell
+  const frame = useRef(0)
+  useEffect(() => {
+    if (!hears) return
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame.current)
+      frame.current = requestAnimationFrame(() => told())
+    })
+    observer.observe(node.current as unknown as HTMLElement)
+    return () => {
+      cancelAnimationFrame(frame.current)
+      observer.disconnect()
+    }
+  }, [hears])
+  return hears ? { ref: node } : {}
+}
+
 /** The TV's focus guide: on the web, focus moves by itself. It takes no
- * `className` on a device, so none here either (#2918). */
-export function TVFocusGuideView(props: ComponentProps<typeof View>) {
-  return <View {...props} className={undefined} />
+ * `className` on a device, so none here either (#2918). Where Up stops is in
+ * the page, for a story to read (#3421). */
+export function TVFocusGuideView({
+  trapFocusUp,
+  ...props
+}: ComponentProps<typeof View> & { trapFocusUp?: boolean }) {
+  const says = { dataSet: { trapUp: trapFocusUp } }
+  return <View {...props} {...says} className={undefined} />
+}
+
+/** What react-native-tvos gives every View to take the remote's focus. */
+Object.assign(HTMLElement.prototype, {
+  requestTVFocus(this: HTMLElement) {
+    this.focus()
+  },
+})
+
+/** A browser starts the focus nowhere: the piece the TV's remote starts on
+ * says so, for a story to read (#3421), and so does what a screen reader is
+ * told of a piece, which react-native-web drops (#3423). */
+export function Pressable({
+  hasTVPreferredFocus,
+  ...props
+}: ComponentProps<typeof WebPressable>) {
+  const says = {
+    dataSet: {
+      tvFocus: hasTVPreferredFocus || undefined,
+      hint: props.accessibilityHint,
+    },
+  }
+  return <WebPressable {...props} {...says} />
 }
 
 /** No native node on the web: React Native Reusables' primitives (#2748)

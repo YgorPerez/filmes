@@ -1,7 +1,7 @@
 // A fake VPS for `vps.test.ts`, modeled on pesquisa-relacionamentos
 // (`fake-docker.ts` there): the plan's scripts run in a real bash, in a
 // temporary folder that plays `/`, and the `docker`, `curl`, `nginx`,
-// `systemctl`, `pgrep`, `chown`, `sleep` and `uname` on the `PATH` are fake.
+// `systemctl`, `pgrep`, `chown` and `uname` on the `PATH` are fake, and so is `sleep`.
 // The `docker` remembers, in files, the images, the networks and the
 // containers (the image, the port, the volume, whether they stopped, their
 // `--env-file`, their `-e` and their networks). It pulls from a fake registry, a folder per pushed image
@@ -36,7 +36,7 @@ const DIES = String.raw`if [ -f "$STATE/dies-at" ] && [[ "$(basename "$0") $*" =
   kill -9 "$PPID"; exit 1
 fi`
 
-const DOCKER = String.raw`#!/usr/bin/env bash
+const DOCKER = String.raw`#!/bin/bash
 E="$STATE"; C="$E/c"
 echo "docker $*" >> "$E/calls"
 LAST="${'$'}{!#}"
@@ -147,11 +147,11 @@ esac
  * the body, then the ` %{http_code}` the swap asks for. `/saude` says
  * `banco-desatualizado` with 503 when the test broke the schema, and
  * `aquecendo` with 503 three times when the app warms up. */
-const CURL = String.raw`#!/usr/bin/env bash
+const CURL = String.raw`#!/bin/bash
 echo "curl $*" >> "$STATE/calls"
+[ ! -f "$STATE/app-does-not-answer" ] || exit 7
 URL="${'$'}{!#}"
 PORT=$(echo "$URL" | sed -E 's|.*:([0-9]+)/.*|\1|')
-[ ! -f "$STATE/app-does-not-answer" ] || exit 7
 for P in "$STATE"/c/*.port; do
   if [ -f "$P" ] && [ "$(cat "$P")" = "$PORT" ]; then
     CBASE=${'$'}{P%.port}
@@ -189,7 +189,7 @@ exit 7
  * documents; \`nightly\` adds a file to the clone when the test asked for a
  * diff; \`export\` writes what the test put in \`$STATE/exported\`;
  * \`social\` answers counts, or a refusal when the test asked for one. */
-const NODE = String.raw`#!/usr/bin/env bash
+const NODE = String.raw`#!/bin/bash
 if [ "$1" = -e ] && [[ "$3" = /data/db/* ]]; then
   exec "${process.execPath}" -e "$2" "$VOLUME${'$'}{3#/data}"
 fi
@@ -260,7 +260,7 @@ case "$2" in
 esac
 `
 
-const NGINX = String.raw`#!/usr/bin/env bash
+const NGINX = String.raw`#!/bin/bash
 echo "nginx $*" >> "$STATE/calls"
 ${DIES}
 if [ -f "$STATE/nginx-refuses" ]; then
@@ -270,7 +270,7 @@ fi
 
 /** `df -PB1 <folder>`: a header and one line whose fourth column is the
  * free bytes, 100 GB unless the test set fewer. */
-const DF = String.raw`#!/usr/bin/env bash
+const DF = String.raw`#!/bin/bash
 echo "df $*" >> "$STATE/calls"
 FREE=$(cat "$STATE/free-bytes" 2>/dev/null || echo 107374182400)
 echo "Filesystem 1-blocks Used Available Capacity Mounted"
@@ -278,20 +278,24 @@ echo "/dev/sda1 0 0 $FREE 0% /"
 `
 
 /** Only records the call and exits fine. */
-const RECORD = String.raw`#!/usr/bin/env bash
+const RECORD = String.raw`#!/bin/bash
 echo "$(basename "$0") $*" >> "$STATE/calls"
 `
 
 /** The reload passes to the port of the include, in `serving`. */
-const SYSTEMCTL = String.raw`#!/usr/bin/env bash
+const SYSTEMCTL = String.raw`#!/bin/bash
 echo "systemctl $*" >> "$STATE/calls"
 ${DIES}
 sed -n 's/^# 127.0.0.1://p' "$INCLUDE" 2>/dev/null > "$STATE/serving" || true
 `
 
+/** Nothing waits. A function, not a program: a deploy whose app does not
+ * answer sleeps 180 times, and each program is a process. */
+const SLEEP = 'sleep() { :; }\n'
+
 /** `install -o root -g root` for a non-root user: drops the owner and
  * installs. */
-const INSTALL = String.raw`#!/usr/bin/env bash
+const INSTALL = String.raw`#!/bin/bash
 ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -388,15 +392,14 @@ export function fakeVps() {
     nginx: NGINX,
     systemctl: SYSTEMCTL,
     chown: RECORD,
-    pgrep: '#!/usr/bin/env bash\nexit 1\n',
-    sleep: '#!/usr/bin/env bash\n',
+    pgrep: '#!/bin/bash\nexit 1\n',
     install: INSTALL,
     df: DF,
     rsync: RECORD,
     node: NODE,
     // Comet's Python in the throwaway container that adds Prowlarr's indexers.
     python: RECORD,
-    uname: String.raw`#!/usr/bin/env bash
+    uname: String.raw`#!/bin/bash
 cat "$STATE/arch" 2>/dev/null || echo x86_64
 `,
   }
@@ -409,7 +412,7 @@ cat "$STATE/arch" 2>/dev/null || echo x86_64
     run(script) {
       const r = spawnSync('bash', ['-s'], {
         cwd: root,
-        input: `${prologue(paths)}${script}`,
+        input: `${SLEEP}${prologue(paths)}${script}`,
         encoding: 'utf8',
         env: {
           ...process.env,

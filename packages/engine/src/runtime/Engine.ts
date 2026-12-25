@@ -13,6 +13,7 @@ import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/yaml.ts'
 import { nightlyLayer } from '../data/transfer.ts'
 import { reportExpiryLayer } from '../failures/store.ts'
+import { speedExpiryLayer } from '../speed/speed.ts'
 import { restoreAddedFilms } from '../catalog/additions.ts'
 import {
   HomeJobs,
@@ -121,15 +122,17 @@ const restoreLayer = Layer.effectDiscard(
 /** The process-wide services, from the environment variables. The store
  * shares the one `Sqlite` (and so its write lock). With the sqlite store
  * and a backup folder, the nightly backup runs for as long as the engine
- * (`nightly.ts`), and so does the deletion of expired failure reports,
- * unless `nightly` is false (the admin worker's engine, which lives beside
+ * (`nightly.ts`), and so does the deletion of expired failure reports and
+ * page speeds, unless `nightly` is false (the admin worker's engine, which lives beside
  * the app's). */
 export const engineLayer = (
   vars: Vars,
   { nightly = true }: { readonly nightly?: boolean } = {},
 ): Layer.Layer<EngineServices, EngineError> =>
   Layer.mergeAll(
-    nightly ? Layer.merge(nightlyLayer, reportExpiryLayer) : Layer.empty,
+    nightly
+      ? Layer.mergeAll(nightlyLayer, reportExpiryLayer, speedExpiryLayer)
+      : Layer.empty,
     restoreLayer,
   ).pipe(
     Layer.provideMerge(

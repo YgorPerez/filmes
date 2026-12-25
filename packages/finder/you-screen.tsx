@@ -1,7 +1,7 @@
 // Você, her pages and her friends' on the phone.
 import { Linking, View } from 'react-native'
 import { YouMenu } from './about-screen'
-import { ProfileAvatar } from './access'
+import { PinPrompt, ProfileAvatar } from './access'
 import { button } from './app-buttons'
 import { device, pages, client, account } from './app-device'
 import { type Menu, type Shortcut, type Screen } from './app-screens'
@@ -11,8 +11,30 @@ import { SettingsPage, type MenuRow } from './settings-screens'
 import { toast } from './toast'
 import { type App } from './use-app'
 
-/** Você, or Ajustes under it (#2972). */
+/** Você, or Ajustes under it (#2972); over Você, the PIN that opens what
+ * waits there (#3425). */
 export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
+  const chooser = screen.back?.chooser
+  if (screen.unlock && chooser)
+    return (
+      <PinPrompt
+        profile={chooser}
+        television={device.television}
+        unlock={client.unlock}
+        cancel={app.back}
+        done={() => {
+          const { unlock: _, home, ...you } = screen
+          const profiles = home.profiles.map((p) =>
+            p.person === chooser.person ? { ...p, locked: false } : p,
+          )
+          app.setScreen({
+            ...you,
+            focus: undefined,
+            home: { ...home, profiles },
+          })
+        }}
+      />
+    )
   return screen.settings ? settingsPage(app, screen) : landing(app, screen)
 }
 
@@ -21,6 +43,7 @@ function landing(app: App, screen: Menu) {
   const {
     back,
     downloadsFrom,
+    notices,
     openHousehold,
     report,
     scanQr,
@@ -45,6 +68,26 @@ function landing(app: App, screen: Menu) {
       }
       focus={screen.focus}
       back={shelf && !device.television ? undefined : back}
+      waiting={
+        shelf && device.television
+          ? {
+              shown: notices.shown,
+              notices,
+              see: () =>
+                setScreen(
+                  reportsOf(shelf.chooser.person, {
+                    ...from('reports'),
+                    settings: true,
+                  }),
+                ),
+              unlock: home.profiles.find(
+                (p) => p.person === shelf.chooser.person,
+              )?.locked
+                ? () => setScreen({ ...screen, unlock: true })
+                : undefined,
+            }
+          : undefined
+      }
       rows={{
         ...(shelf && {
           preview: to('preview'),
@@ -61,9 +104,14 @@ function landing(app: App, screen: Menu) {
           !device.television && {
             scan: () => scanQr(shelf.chooser.person),
           }),
-        ...(!device.television && {
-          remote: () => setScreen({ kind: 'remote', back: from('remote') }),
-        }),
+        ...(device.television
+          ? {
+              connect: () =>
+                setScreen({ kind: 'connect', back: from('connect') }),
+            }
+          : {
+              remote: () => setScreen({ kind: 'remote', back: from('remote') }),
+            }),
         downloads: () => downloadsFrom(from('downloads')),
         settings: () =>
           setScreen({ ...screen, settings: true, focus: undefined }),

@@ -1,12 +1,23 @@
 import type { AppPlace } from './app-errors.ts'
+import { isOnline } from './connection.ts'
 import { errorFacts } from './error-facts.ts'
-import type { Failure, FailureReceiver, PageFailure } from './failure-report.ts'
+import {
+  reportFailure,
+  type Failure,
+  type FailureReceiver,
+  type PageFailure,
+} from './failure-report.ts'
+import { routePlace } from './routes.ts'
 
 // The app's screens and their Relatórios de falha (#2930), the site's web-failure-report.ts. The native `falha`
 // (FailureReports.kt) has the login and says what the device is; it always answers, so a report never signs her out.
 
 type Call = (action: string, body: string) => Promise<string>
 type Watchers = readonly string[]
+type Request = (
+  action: string,
+  body: Record<string, unknown>,
+) => Promise<unknown>
 
 /** What leaves of `failure`: an error says its kind and place, never its
  * message (#2929). */
@@ -40,11 +51,24 @@ export function appFailures(call: Call, guest: () => boolean) {
   } satisfies FailureReceiver
 }
 
+/** Reports what failed where no page says it. `step` is what was being done;
+ * the device rejects with a code of its own, such as `timeout`, which goes
+ * with it. */
+export function actionFailed(step: string, error: unknown, watchers: Watchers) {
+  const { code } = (error ?? {}) as { code?: unknown }
+  const reason = typeof code === 'string' ? code : undefined
+  reportFailure(
+    { operation: 'action', error, steps: [{ step, ago: 0, reason }] },
+    watchers,
+  )
+}
+
 /** "Relatar problema" (#2931) of the page she is on. The sheet is the
  * device's own (ReportSheet.kt), the same the player opens, so it can take a
  * picture of the page under it. `child`: one only the page knows, on a Link
  * da Sessão. `secret`: the page shows the Casa's password or its link
- * (#3206), so the sheet takes no picture of it. */
+ * (#3206), or is not the one she reports, so the sheet takes no picture of
+ * it. */
 export function reportPage(
   call: Call,
   { route, film, watchers, guest }: AppPlace,
@@ -57,6 +81,35 @@ export function reportPage(
   ).catch(() => undefined)
 }
 
+/** Você and every page under it, the Downloads she opens there included. */
+const UNDER_YOU = /^\/(?:voce|downloads)(?:\/|$)/
+
+/** On the TV "Relatar problema" is a row of Você (#3424), so what she reports
+ * from there is the page she was on before: the report says that one, and
+ * takes no picture of Você. `owner` is the profile in use, whose pages these
+ * are; none outside one, where a report is about the page she is on. */
+export function pageBeforeYou() {
+  let before: { owner: string; path: string; title?: string } | undefined
+  return {
+    /** The page on the screen; no `path` while one is on its way. */
+    see(owner: string | undefined, path?: string, title?: string) {
+      if (owner !== before?.owner) before = undefined
+      if (owner && path && !UNDER_YOU.test(path))
+        before = { owner, path, title }
+    },
+    /** What a report sent from `place` says. */
+    reported(owner: string | undefined, place: AppPlace, title?: string) {
+      if (!owner || !UNDER_YOU.test(place.route ?? '')) return { place, title }
+      const left = before?.owner === owner ? before : undefined
+      return {
+        place: left ? { ...place, ...routePlace(left.path) } : place,
+        title: left?.title,
+        secret: true,
+      }
+    },
+  }
+}
+
 /** How the reports of a Conta stand (#2925): sent on their own or not, and
  * the strip about the policy she still has to see or to close. */
 export type FailureReports = { automatic: boolean; notice?: 'new' | 'shown' }
@@ -64,7 +117,7 @@ export type FailureReports = { automatic: boolean; notice?: 'new' | 'shown' }
 /** Reads them for the profile in use, or changes them first; null for a
  * profile without a Conta, which has no switch. */
 export async function failureReports(
-  request: (action: string, body: Record<string, unknown>) => Promise<unknown>,
+  request: Request,
   person: string,
   change: { automatic?: boolean; notice?: 'shown' | 'closed' } = {},
 ) {
@@ -78,3 +131,21 @@ export async function failureReports(
     notice: notice === 'new' || notice === 'shown' ? notice : undefined,
   } satisfies FailureReports
 }
+
+/** The Faixa da Política was on her screen: only then may her reports leave.
+ * Says whether the site kept it. */
+export const failureNoticeShown = (request: Request, person: string) =>
+  failureReports(request, person, { notice: 'shown' }).then(
+    () => true,
+    // Why is not told: until the site keeps this, no report of hers may
+    // leave. The strip is still new, and says so again the next time.
+    () => false,
+  )
+
+/** "Entendi", or on her way to the switch. Not closed on the site, the strip
+ * is back on the next reading. */
+export const closeFailureNotice = (request: Request, person: string) =>
+  void failureReports(request, person, { notice: 'closed' }).catch((error) => {
+    // With no connection there is nothing wrong to report.
+    if (isOnline()) actionFailed('close_failure_notice', error, [person])
+  })
