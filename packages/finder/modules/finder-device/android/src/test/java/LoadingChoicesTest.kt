@@ -99,7 +99,7 @@ class LoadingChoicesTest {
 
     @Test fun theButtonsOfThePlayerAreThereWhileItLoadsInThePlacesTheyKeep() {
         val viewing = open(false)
-        fun places() = listOf("Detalhes", "Voz", "Legenda", "Opções").map { label ->
+        fun places() = listOf("Detalhes", "Voz", "Legenda", "Volume", "Opções").map { label ->
             val button = viewing.bar(label)
             assertTrue(label, button.isShown)
             IntArray(2).also(button::getLocationInWindow).toList()
@@ -123,7 +123,7 @@ class LoadingChoicesTest {
         val loading = viewing.screen.allViews.filterIsInstance<PlayerLoading>().single()
         assertEquals("Assistir em outro idioma", loading.action.text)
         val under = listOf(loading.action, loading.alternative, viewing.game)
-        for (label in listOf("Voltar", "Detalhes", "Voz", "Legenda", "Opções")) for (view in under)
+        for (label in listOf("Voltar", "Detalhes", "Voz", "Legenda", "Volume", "Opções")) for (view in under)
             assertFalse("$label ${at(viewing.bar(label))} ${at(view)}", android.graphics.Rect.intersects(at(viewing.bar(label)), at(view)))
     }
 
@@ -132,6 +132,31 @@ class LoadingChoicesTest {
 
     @Config(qualifiers = "w360dp-h640dp-port-mdpi")
     @Test fun theyFitUnderTheGameOnAPhoneStanding() = apart()
+
+    @Test fun volumeIsTheSeriesAndLeavesTheDevicesAlone() {
+        val device = RuntimeEnvironment.getApplication().getSystemService(android.media.AudioManager::class.java)
+        val before = device.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        val viewing = open(true, episode)
+        // While the title is on its way, too.
+        viewing.bar("Volume").press()
+        repeat(6) { viewing.key(KeyEvent.KEYCODE_DPAD_LEFT) }
+        viewing.reply(source(1))
+        ready()
+        settle()
+        assertEquals(.4f, viewing.player.volume)
+        viewing.row("Mudo").press()
+        assertEquals(0f, viewing.player.volume)
+        assertTrue(viewing.bar("Volume, mudo").isShown)
+        for (key in listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE))
+            assertFalse(viewing.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key)))
+        assertEquals(before, device.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+        screens.close(viewing)
+        // The next episode, on another day: her level, and never muted.
+        val next = open(true, episode.replace("tt9050713", "tt9050714"))
+        assertTrue(next.bar("Volume").isShown)
+        next.reply(source(1))
+        assertEquals(.4f, next.player.volume)
+    }
 
     @Test fun aFailureTakesThemAway() {
         val viewing = open(false)

@@ -16,7 +16,8 @@ import type { OpenPanel, Wait } from './player-loading'
 
 export const control = tap + ' size-11 [&_svg]:size-6'
 
-const [next, episodes, voice, subtitles, options] = PLAYER_BAR_ACTIONS
+// Volume, between them, is only in the app.
+const [next, episodes, voice, subtitles, , options] = PLAYER_BAR_ACTIONS
 export const nextLabel = next
 export const voiceLabel = voice
 export const subtitlesLabel = subtitles

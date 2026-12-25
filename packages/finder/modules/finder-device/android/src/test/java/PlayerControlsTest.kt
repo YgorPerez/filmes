@@ -249,6 +249,7 @@ class PlayerControlsTest {
     private fun PlayerControls.panels() {
         action("Voz", R.drawable.player_speech) {}
         action("Legenda", R.drawable.player_tracks) {}
+        action("Volume", R.drawable.player_volume) {}
         action("Opções", R.drawable.player_options) {}
     }
 
@@ -258,7 +259,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), "T1E2 · A Ponte")
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Voz", "Legenda", "Opções"),
+        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Voz", "Legenda", "Volume", "Opções"),
             bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa · T1E2 · A Ponte", (bar[3] as TextView).text.toString())
         // Detalhes is the ⓘ beside Voltar, at the top.
@@ -274,7 +275,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), null)
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf(null, "Voz", "Legenda", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
+        assertEquals(listOf(null, "Voz", "Legenda", "Volume", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa", (bar[0] as TextView).text.toString())
         assertNotSame(controls.actions, controls.toggle.parent)
         assertTrue(controls.described("Detalhes").isShown)

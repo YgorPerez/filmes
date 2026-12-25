@@ -26,6 +26,7 @@ class FinderStore internal constructor(
     private val guard = AccountGuard(preferences)
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
+    private val forgetVolumes = { TitleVolume.forget(context) }
     private var activeViewer: String? = null
     /** Who the screens are in, once it opened: reading the profiles again locks them all, and she is still in hers.
      * It ends with the [proof] of the PIN that opened it or, opened with none, with the profile having no PIN. The proof
@@ -335,6 +336,7 @@ class FinderStore internal constructor(
         personal?.let { preferences.write(DeviceRecord.PERSONAL, it) }
         forgetWholeTvs()
         stopRevoked()
+        forgetVolumes()
         downloads.clear()
     }
 

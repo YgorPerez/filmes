@@ -167,10 +167,10 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     /**
      * The bottom row, as the web's (#2043): on TV −10 s, play and +10 s at the left; the title in
-     * the middle; then Próximo episódio, Episódios, Voz, Legenda and Opções at the right ([PlayerOptions.bar]). On the
+     * the middle; then Próximo episódio, Episódios, Voz, Legenda, Volume and Opções at the right ([PlayerOptions.bar]). On the
      * phone, as on a touch screen on the web, the transport stays in the middle of the picture.
      */
-    val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER_VERTICAL }
+    val actions: LinearLayout = Row(context, fits = true).apply { gravity = Gravity.CENTER_VERTICAL }
     lateinit var toggle: Button
         private set
     /** −10 s, play and +10 s, which on TV stand in [actions]. */
@@ -712,8 +712,24 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 /**
  * A row of the controls where left and right stay inside it: on TV, left from the first button
  * of the bottom row would otherwise reach the back arrow, and one more select would leave.
+ * One that [fits] narrows its buttons together where a narrow phone has no room for all of them.
  */
-private class Row(context: Context) : LinearLayout(context) {
+private class Row(context: Context, private val fits: Boolean = false) : LinearLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (fits) fit(MeasureSpec.getSize(widthMeasureSpec))
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun fit(width: Int) {
+        val buttons = (0 until childCount).map(::getChildAt).filterIsInstance<Button>().filter { it.visibility != GONE }
+        for (button in buttons) {
+            val side = minOf(button.layoutParams.height, width / buttons.size)
+            if (button.layoutParams.width == side) continue
+            button.layoutParams.width = side
+            button.setPadding((side - (button.compoundDrawables[0]?.bounds?.width() ?: side)) / 2, 0, 0, 0)
+        }
+    }
+
     override fun focusSearch(focused: View?, direction: Int): View? {
         val next = super.focusSearch(focused, direction)
         val sideways = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
