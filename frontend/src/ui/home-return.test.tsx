@@ -287,6 +287,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 const scrollToEnd = () => act(async () => watched.forEach((seen) => seen()))
 const cards = () => row('Leve')!.querySelectorAll('a[href^="/filme/"]').length
+const link = (n: number) =>
+  row('Leve')!.querySelector(`a[href="/filme/${film(n).id}"]`)
 const cursors = () => reads.page.mock.calls.map(([{ data }]) => data.cursor)
 const retry = () => screen.queryByRole('button', { name: /Tentar novamente/u })
 
@@ -330,6 +332,8 @@ it('starts the row over when the shelf changed, or after a mutation', async () =
   const changed = { shelves: [{ ...shelf!, films: films(101) }] } as HomeShelves
   await answer(1, changed)
   await waitFor(() => expect(cards()).toBe(12))
+  expect(link(112)).not.toBeNull()
+  expect(link(100)).toBeNull()
   await scrollToEnd()
   await waitFor(() => expect(cards()).toBeGreaterThan(12))
 
@@ -369,11 +373,9 @@ it('keeps what she marked on a title the row brought', async () => {
   await answer(0, LONG)
   await scrollToEnd()
   await waitFor(() => expect(cards()).toBe(24))
-  const card = () =>
-    row('Leve')!.querySelector(`a[href="/filme/${film(115).id}"]`)
-  expect(card()?.getAttribute('aria-label')).not.toContain('Já vi')
+  expect(link(115)?.getAttribute('aria-label')).not.toContain('Já vi')
   homeSends(page.client, 'bruno').keep?.(film(115).id, { seen: 'seen' })
   await page.leave()
   await page.back()
-  expect(card()?.getAttribute('aria-label')).toContain('Já vi')
+  expect(link(115)?.getAttribute('aria-label')).toContain('Já vi')
 })

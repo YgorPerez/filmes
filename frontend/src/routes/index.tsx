@@ -4,7 +4,8 @@ import { readHomeLanding } from '#/content/sessions'
 import { readShowDone } from '#/content/person-action'
 import { showSearch, type ShowSearch } from '#/content/show-search'
 import { nameSearch, readProblemParam } from '#/content/person-search'
-import { readHomeShelves } from '#/content/gallery'
+import { ROW_PAGE } from '#/content/paths'
+import { readHomeShelves, readShelfPage } from '#/content/gallery'
 import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { SITE } from '#/ui/link-preview'
@@ -125,7 +126,7 @@ function HomePage() {
       shelves={shelves}
       lastShelves={lastShelves}
       sends={homeSends(queryClient, owner.person)}
-      rowOf={(shelf) => shelfRowQuery(owner.person, shelf)}
+      rowOf={(shelf) => shelfRowQuery(owner.person, shelf, readRow)}
       shows={shows}
       unfinished={unfinished}
       fractions={fractions}
@@ -133,3 +134,7 @@ function HomePage() {
     />
   )
 }
+
+/** A page of a shelf's row as it nears its end (#1479). */
+const readRow = (slug: string, cursor: number) =>
+  readShelfPage({ data: { slug, cursor, size: ROW_PAGE } })

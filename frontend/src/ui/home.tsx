@@ -270,12 +270,12 @@ export function Shelves({
 
 /** Calls `onSight` when the element the ref is on comes on screen: inside
  * the row, whose overflow clips it, so only once scrolled to. */
-function useOnSight(onSight: () => void) {
+function useOnSight(onSight?: () => void) {
   const [node, setNode] = useState<Element | null>(null)
   useEffect(() => {
     if (!node || typeof IntersectionObserver === 'undefined') return
     const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) onSight()
+      if (entries.some((entry) => entry.isIntersecting)) onSight?.()
     })
     observer.observe(node)
     return () => observer.disconnect()
@@ -289,14 +289,14 @@ type RowProps = {
   first: boolean
 }
 
-/** What a row brings as it scrolls. */
+/** What a row brings as it scrolls; a visitor's, nothing. */
 type RowMore = {
-  readonly films: ReadonlyArray<ShelfFilm>
-  readonly more: () => void
-  readonly busy: boolean
-  readonly failed: boolean
+  films?: ReadonlyArray<ShelfFilm>
+  more?: () => void
+  busy?: boolean
+  failed?: boolean
   /** No more come by themselves. */
-  readonly done: boolean
+  done?: boolean
 }
 
 /** One shelf's row, with more films near its end. */
@@ -324,23 +324,14 @@ function GrowingRow({
   )
 }
 
-/** A visitor's row holds what it came with. */
-const NO_MORE: RowMore = {
-  films: [],
-  more: () => {},
-  busy: false,
-  failed: false,
-  done: true,
-}
-
 /** A row: its films, the ones it brought, and "Ver todos". */
 function Row({
   shelf,
   first,
-  brought: { more, busy, failed, done, ...brought } = NO_MORE,
+  brought: { films: later = [], more, busy, failed, done = true } = {},
 }: RowProps & { brought?: RowMore }) {
   const nearEnd = useOnSight(more)
-  const served = [...shelf.films, ...brought.films].slice(0, ROW_MAX)
+  const served = [...shelf.films, ...later].slice(0, ROW_MAX)
   const films = [...new Map(served.map((film) => [film.id, film])).values()]
   const trigger = Math.max(films.length - 3, 0)
   return (
