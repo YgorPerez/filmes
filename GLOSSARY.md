@@ -281,7 +281,7 @@ Uma Fonte de reprodução que um add-on já entrega como endereço `https://`, s
 _Evitar_: link direto (na interface), HTTP stream
 
 **Proxy de vídeo** [video proxy, `issueVideo`, `streamVideo`; no player [`proxy`]]:
-O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, e só depois que a leitura direta é recusada (#3619).
+O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, só depois que a leitura direta é recusada (#3619), e para o Real-Debrid, só depois que o conversor dele também falha (#3620).
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
 **Qualidade escolhida** [picked quality, `pickedQuality`]:

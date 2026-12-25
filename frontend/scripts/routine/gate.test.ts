@@ -91,6 +91,7 @@ test('what holds or guards a secret, and what the routine itself relies on, is t
     'frontend/server/public-address.ts',
     'frontend/server/public-fetch.ts',
     'frontend/server/video-proxy.ts',
+    'frontend/server/real-debrid-proxy.ts',
     'frontend/src/platform/video-proxy.ts',
     'frontend/src/routes/api/video/$token.ts',
     'frontend/server/addons/configured.ts',

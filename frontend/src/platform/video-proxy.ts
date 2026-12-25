@@ -7,7 +7,7 @@ import {
   videoOf,
 } from '../../server/video-proxy'
 import { openHousehold } from './households'
-import { currentOwner } from './owners'
+import { clientNetworkHash, currentOwner } from './owners'
 
 const refused = (status: number) =>
   new Response(null, { status, headers: { 'cache-control': 'no-store' } })
@@ -25,5 +25,5 @@ export async function serveVideo(request: Request, token: string) {
   const video = videoOf(token)
   if (!video) return refused(404)
   if (video.viewer !== viewer) return refused(403)
-  return streamVideo(video.token, request)
+  return streamVideo(video.token, request, clientNetworkHash(request))
 }
