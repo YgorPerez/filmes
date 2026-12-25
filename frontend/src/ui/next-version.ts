@@ -1,5 +1,5 @@
 import type { BlockerFn, useRouter } from '@tanstack/react-router'
-import { syncingEdits, hasPendingEdits } from '#/content/edits'
+import { syncingEdits, hasPendingEdits, subscribeEdits } from '#/content/edits'
 import { ARRIVAL_KEY, follow, type Location } from './came-from'
 import { holdsUnsaved, submitting } from './mutation-submit'
 
@@ -104,6 +104,12 @@ export function takeNextVersion(
     if (worker && !waits && !working()) worker.postMessage('finder-update')
   }
   watchWorkers(reg, () => void look(), signal)
+  // An edit that waits holds the version, and what waits is only known once
+  // it is read (`hasPendingEdits`).
+  signal.addEventListener(
+    'abort',
+    subscribeEdits(() => void look()),
+  )
   // The browser only looks for a new worker as a document loads, and the
   // router's pages are none: a tab left open would keep the old version. A
   // worker that was too busy to say its build is asked again too.

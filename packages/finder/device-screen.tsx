@@ -1,5 +1,5 @@
 // Este aparelho: its name, the quality and the storage.
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { Text } from 'react-native'
 import { Choice, Credential, label, link } from './access'
 import { signOut } from './app-buttons'
@@ -9,14 +9,17 @@ import { heading, body } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
 import { SETTINGS } from './settings'
 import { QualitySettings } from './settings-screens'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 /** The settings of this device. */
-export function devicePage(
-  app: App,
-  screen: Extract<Screen, { kind: 'device' }>,
-) {
-  const { back, settings } = app
+export const DevicePage = memo(function DevicePage({
+  back,
+  lastShelf,
+  open,
+  screen,
+  setPlayback,
+  settings,
+}: Pages['device'] & { screen: Extract<Screen, { kind: 'device' }> }) {
   const { id, deviceName } = screen.home
   return (
     <>
@@ -33,10 +36,13 @@ export function devicePage(
       )}
       <DeviceQuality />
       <StorageSettings television={device.television} />
-      {signOut(app, screen.menu.back?.chooser.person)}
+      {signOut(
+        { open, lastShelf, setPlayback },
+        screen.menu.back?.chooser.person,
+      )}
     </>
   )
-}
+})
 
 function DeviceName({
   name,

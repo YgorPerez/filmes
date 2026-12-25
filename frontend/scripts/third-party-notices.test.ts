@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import {
   OPTIONAL_MEDIA,
   auditChunks,
+  auditDevelopment,
   bundledBy,
   readNotices,
   type ChunkFacts,
@@ -106,6 +107,39 @@ describe('auditChunks', () => {
     }
     expect(auditChunks([entry, route, player, mixed])).toEqual([
       expect.stringMatching(/^mediabunny .*mixed with @videojs\/core/),
+    ])
+  })
+})
+
+describe('auditDevelopment', () => {
+  it('passes a build with no TanStack Devtools', () => {
+    expect(auditDevelopment([entry, route, player, audio])).toEqual([])
+  })
+
+  it('names each devtools package in a chunk, or left for the server to load', () => {
+    const panel = {
+      ...lazy,
+      fileName: 'assets/devtools.js',
+      moduleIds: [
+        nm('@tanstack/react-devtools/dist/esm/index.js'),
+        nm('@tanstack/router-devtools-core/dist/index.js'),
+      ],
+    }
+    const server = {
+      ...entry,
+      fileName: 'index.mjs',
+      imports: ['@tanstack/react-query-devtools', 'react'],
+    }
+    expect(auditDevelopment([entry, panel, server])).toEqual([
+      expect.stringMatching(
+        /^@tanstack\/react-devtools is in assets\/devtools\.js/,
+      ),
+      expect.stringMatching(
+        /^@tanstack\/router-devtools-core is in assets\/devtools\.js/,
+      ),
+      expect.stringMatching(
+        /^@tanstack\/react-query-devtools is in index\.mjs/,
+      ),
     ])
   })
 })

@@ -19,6 +19,7 @@ import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
 import { READING, ReadingRow, SectionTitle } from './page-parts'
 import { Stars } from './star-scale'
+import type { EpisodesPart } from './season-part'
 import {
   RareMenu,
   RareRow,
@@ -28,13 +29,14 @@ import {
   type ActionClient,
   type RareActions,
 } from './title-actions'
-import { TitlePart, TitleScroll } from './title-scroll'
+import { TitleScroll } from './title-scroll'
 import {
   SimilarTitles,
   useSimilarTitles,
   type SimilarClient,
 } from './title-similar'
 import type { TitleCard } from './title-card.ts'
+import type { TitleRow } from './title-rows'
 import {
   TITLE_PAGE,
   titleTabs,
@@ -107,7 +109,7 @@ export function TitleSections({
     page: TitlePage | undefined
     actions: ReactNode
     more: ReactNode
-    draw: (head: ReactNode, episodes?: ReactNode) => ReactNode
+    draw: (head: ReactNode, episodes?: EpisodesPart) => ReactNode
     /** Opens a tab. */
     openTab: (tab: TitleTab) => void
     /** The header says whether it cuts the synopsis. */
@@ -172,6 +174,7 @@ export function TitleSections({
     }
   }, [client, person, film, attempt, listen])
   const [chosen, choose] = useState<TitleTab>()
+  const unfolded = useUnfolded()
   const page = shown?.page
   const similar = useSimilarTitles({
     client,
@@ -223,7 +226,42 @@ export function TitleSections({
     cast: page?.about.cast?.length ?? 0,
     similar: similar.length,
   })
-  const draw = (head: ReactNode, episodes?: ReactNode) => (
+  const drawRow = (row: TitleRow, episodes?: EpisodesPart) => {
+    switch (row.kind) {
+      case 'head':
+      case 'tabs':
+        return null
+      case 'about':
+        return (
+          <AboutPart
+            synopsis={
+              !television || show || cut
+                ? (synopsis ?? page?.header?.synopsis)
+                : undefined
+            }
+            page={page}
+            television={television}
+            open={open}
+            unfolded={unfolded}
+          />
+        )
+      case 'cast':
+        return <Faces cast={page?.about.cast ?? []} television={television} />
+      case 'similar':
+        return (
+          <SimilarTitles
+            titles={similar}
+            kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
+            television={television}
+            ask={askSimilar}
+            open={open}
+          />
+        )
+      default:
+        return episodes?.draw(row)
+    }
+  }
+  const draw = (head: ReactNode, episodes?: EpisodesPart) => (
     <TitleScroll
       room={room}
       television={television}
@@ -248,37 +286,10 @@ export function TitleSections({
           )}
         </>
       }
-    >
-      {show && <TitlePart name="episodes">{episodes}</TitlePart>}
-      <TitlePart name="about">
-        <AboutPart
-          synopsis={
-            !television || show || cut
-              ? (synopsis ?? page?.header?.synopsis)
-              : undefined
-          }
-          page={page}
-          television={television}
-          open={open}
-        />
-      </TitlePart>
-      {page?.about.cast && (
-        <TitlePart name="cast">
-          <Faces cast={page.about.cast} television={television} />
-        </TitlePart>
-      )}
-      {similar.length > 0 && (
-        <TitlePart name="similar">
-          <SimilarTitles
-            titles={similar}
-            kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
-            television={television}
-            ask={askSimilar}
-            open={open}
-          />
-        </TitlePart>
-      )}
-    </TitleScroll>
+      episodes={episodes?.rows ?? []}
+      draw={(row) => drawRow(row, episodes)}
+      over={episodes?.over}
+    />
   )
   return children({
     page,
@@ -290,6 +301,23 @@ export function TitleSections({
   })
 }
 
+/** What she unfolded in a tab, by name. The page keeps it, not the piece:
+ * the rows of a tab may go while another is open (#3471). */
+function useUnfolded() {
+  const [names, set] = useState<readonly string[]>([])
+  const open = (name: string) => set((now) => [...now, name])
+  return {
+    has: (name: string) => names.includes(name),
+    open,
+    turn: (name: string) =>
+      names.includes(name)
+        ? set((now) => now.filter((other) => other !== name))
+        : open(name),
+  }
+}
+
+type Unfolded = ReturnType<typeof useUnfolded>
+
 /** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
  * friends, the prizes, what it goes with, the Ficha, and it elsewhere. */
 function AboutPart({
@@ -297,15 +325,16 @@ function AboutPart({
   page,
   television,
   open,
+  unfolded,
 }: {
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
+  unfolded: Unfolded
 }) {
-  const [whole, showWhole] = useState(false)
   return (
-    <>
+    <View className="gap-section">
       {synopsis && (
         <ReadingRow
           television={television}
@@ -313,15 +342,19 @@ function AboutPart({
         >
           <Text
             // The remote has no tap for the rest.
-            numberOfLines={whole || television ? undefined : 6}
-            onPress={television ? undefined : () => showWhole(true)}
+            numberOfLines={
+              unfolded.has('synopsis') || television ? undefined : 6
+            }
+            onPress={television ? undefined : () => unfolded.open('synopsis')}
             className="text-body-l text-fg"
           >
             {synopsis}
           </Text>
         </ReadingRow>
       )}
-      {page?.you && <Why you={page.you} television={television} />}
+      {page?.you && (
+        <Why you={page.you} television={television} unfolded={unfolded} />
+      )}
       {page &&
         (page.watch ? (
           <Watch page={page} television={television} />
@@ -342,12 +375,12 @@ function AboutPart({
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
           <Related page={page} television={television} open={open} />
           <Social page={page} />
-          <Ficha page={page} television={television} />
+          <Ficha page={page} television={television} unfolded={unfolded} />
           {!television && <Links page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
       )}
-    </>
+    </View>
   )
 }
 
@@ -489,19 +522,26 @@ function Watch({ page, television }: SectionProps) {
 }
 
 /** "Por que": her Nota prevista with how it came about, and her lines. */
-function Why({ you, television }: { you: TitleYou; television: boolean }) {
-  const [open, setOpen] = useState(false)
+function Why({
+  you,
+  television,
+  unfolded,
+}: {
+  you: TitleYou
+  television: boolean
+  unfolded: Unfolded
+}) {
   return (
     <Section title={you.whyTitle}>
       {!you.predicted && !you.why.length && (
         <Text className={quiet}>{TITLE_PAGE.noReasons}</Text>
       )}
       {you.breakdown && (
-        <Choice quiet onPress={() => setOpen(!open)}>
+        <Choice quiet onPress={() => unfolded.turn('why')}>
           <Text className={label}>{BREAKDOWN.title}</Text>
         </Choice>
       )}
-      {open &&
+      {unfolded.has('why') &&
         you.breakdown &&
         breakdownLines(you.breakdown).map((line) => (
           <Text key={line} className={cn(quiet, READING)}>
@@ -654,14 +694,24 @@ function About({ page }: { page: Pick<TitlePage, 'about'> }) {
 
 /** The Ficha técnica: a role of many people shows three, and the rest on a
  * tap. */
-function Ficha({ page, television }: SectionProps) {
+function Ficha({
+  page,
+  television,
+  unfolded,
+}: SectionProps & { unfolded: Unfolded }) {
   const rows = page.about.ficha
   if (!rows) return null
   return (
     <Section title={TITLE_PAGE.ficha}>
       <View>
         {rows.map((row) => (
-          <FichaLine key={row.label} row={row} television={television} />
+          <FichaLine
+            key={row.label}
+            row={row}
+            television={television}
+            all={unfolded.has('ficha ' + row.label)}
+            show={() => unfolded.open('ficha ' + row.label)}
+          />
         ))}
       </View>
     </Section>
@@ -671,11 +721,15 @@ function Ficha({ page, television }: SectionProps) {
 function FichaLine({
   row: { label: role, value, names = [] },
   television,
+  all,
+  show,
 }: {
   row: FichaRow
   television: boolean
+  /** Every name, not the first three. */
+  all: boolean
+  show: () => void
 }) {
-  const [all, show] = useState(false)
   const { shown, more } = firstNames(names)
   const folded = more > 0 && !all
   return (
@@ -691,7 +745,7 @@ function FichaLine({
           <Choice
             quiet
             accessibilityLabel={role + ': ' + moreNames(more)}
-            onPress={() => show(true)}
+            onPress={show}
           >
             <Text className={link}>{moreNames(more)}</Text>
           </Choice>
@@ -709,6 +763,7 @@ export function GroupDetails({
   page: Pick<TitlePage, 'id' | 'about' | 'watch'>
   television: boolean
 }) {
+  const unfolded = useUnfolded()
   return (
     <>
       <About page={page} />
@@ -718,7 +773,7 @@ export function GroupDetails({
           <Faces cast={page.about.cast} television={television} />
         </Section>
       )}
-      <Ficha page={page} television={television} />
+      <Ficha page={page} television={television} unfolded={unfolded} />
       {!television && <Links page={page} />}
     </>
   )

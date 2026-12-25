@@ -51,6 +51,8 @@ internal class SourceRace<C, T>(
     private val openAtOnce: Int = preparedAtOnce,
     /** Another way to a file that takes part by itself too: it may win, and its failure says nothing of the file or the play (#3245). */
     private val spare: (C) -> Boolean = { false },
+    /** Comes from a server, whoever shares the file: ready, it goes before the others once a torrent stopped (#3628). */
+    private val served: (C) -> Boolean = { false },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -79,6 +81,8 @@ internal class SourceRace<C, T>(
     private var secondRound = false
     private var lastError: Throwable? = null
     private var graceOver = false
+    /** The last winner came from people sharing it, and stopped. */
+    private var torrentStopped = false
     private var timer: Any? = null
     /** Torrents preparing for [QUIET_MS] or longer, the oldest first, and those of them that had [YIELD_MS]. */
     private val quiet = linkedSetOf<Int>()
@@ -181,6 +185,7 @@ internal class SourceRace<C, T>(
         stopOf(states[i])?.cancel()
         // It waited for a better one once already.
         graceOver = true
+        torrentStopped = !served(candidates[i])
         lose(i, error, silent = played && !secondRound)
         if (!paused) launch()
         return true
@@ -334,8 +339,9 @@ internal class SourceRace<C, T>(
 
     private fun decide() {
         if (done || playing) return
-        val spoken = states.indices.firstOrNull { states[it] is State.Ready && wanted(candidates[it]) }
-        if (spoken != null) return finish(spoken, null)
+        val spoken = states.indices.filter { states[it] is State.Ready && wanted(candidates[it]) }
+        val next = spoken.firstOrNull { torrentStopped && served(candidates[it]) } ?: spoken.firstOrNull()
+        if (next != null) return finish(next, null)
         val ready = states.indexOfFirst { it is State.Ready }
         if (ready < 0) {
             if (states.any { it == State.Idle || stopOf(it) != null }) return

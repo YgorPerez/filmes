@@ -5,7 +5,8 @@
 // somebody's key.
 import { object } from '#/platform/is-object'
 import { PROVIDER } from '../playback-aggregates'
-import { addonAddress, stremioAddon, type Addon } from './stremio'
+import { addonAddress } from './address'
+import { stremioAddon, type Addon } from './stremio'
 
 /** No play waits longer than this for an addon, in milliseconds. */
 const LONGEST_TIMEOUT = 60_000

@@ -197,6 +197,10 @@ _Evitar_: aviso (é o push), aceite
 **Últimos passos** [failure steps, `FailureStep`]:
 O que o player ou a página fez logo antes da Falha, do mais antigo ao mais novo, cada um com o tempo que faltava para ela.
 
+**Velocidade das páginas** [page speed, `PageSpeed`]:
+Quanto a página que o navegador abriu demorou para mostrar o conteúdo principal [`content`] e para responder aos primeiros toques [`answer`]. O site manda só isso, o tipo da página [page, `SpeedPage`] e se é um celular ou um computador [device, `SpeedDevice`]. O servidor guarda contagens por dia, por 30 dias, sem nada que diga de quem são, e um admin as lê em Operações: a metade [`median`] e a cauda lenta [`slow`], que 1 em cada 10 passa (#3484). Não é a Tela lenta, que é uma Falha e tem relatório.
+_Evitar_: performance, métrica, analytics
+
 **Termos de reprodução** [playback terms, `PLAYBACK_TERMS`]:
 O aviso curto que quem assiste aceita antes da primeira reprodução numa Casa liberada: responde pelo que assiste e só reproduz o que tem direito de assistir. Cada perfil que assiste precisa do aceite, na Conta que responde por ele. A Conta guarda a versão aceita e o dia; uma versão nova pede outro aceite (#2611).
 
@@ -545,6 +549,10 @@ _Evitar_: animação japonesa (no código)
 
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
+
+**Faixa de episódios** [episode range, `EpisodeRange`, `episodeRange`]:
+Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo número deles: 1–100, 101–200… É como se anda numa Temporada longa, que abre na faixa do próximo Episódio; a de 100 ou menos não tem faixas. A regra é uma só, `packages/finder/episode-ranges.ts`, para o site, o celular e a TV (#3474).
+_Evitar_: página, bloco; Faixa sozinha (é a do arquivo de vídeo)
 
 **Episódio visto** [watched episode, `WatchedEpisode`; tabela `episodios_vistos`]:
 Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
@@ -982,6 +990,10 @@ _Evitar_: chute, inferência
 **Estatísticas** [stats, `stats`]:
 As contagens e médias que o motor tira, na hora do pedido, das Notas, dos Filmes vistos, das Assistidas e das Sessões, sem guardar nada novo. Cada seção (totais, horas, Notas, gêneros, países, equipe, listas, Séries de filmes, Climas...) corre sobre uma Pessoa e um conjunto de filmes, que o período escolhe: sempre, um ano. Há as de uma Pessoa, as de um grupo (as Sessões em que estavam todas as Pessoas escolhidas) e as de uma Casa. A Nota entra na escala de 1 a 10 e só a da Escala da Pessoa; a média da comunidade é a nota do IMDb (mapa #586).
 _Evitar_: análise, métricas, relatório
+
+**Mês a mês** [trend, `StatsTrend`]:
+A linha das Estatísticas que diz quanto uma Pessoa viu em cada mês do período, Filmes e Séries de TV à parte, com zero no mês sem nada. O que foi visto sem data fica fora (#3494).
+_Evitar_: tendência, evolução, histórico
 
 **Retrospectiva** [year in review, `yearInReview`]:
 As Estatísticas de um ano de uma Pessoa, de um grupo ou de uma Casa, contadas pelas Assistidas e pelos Episódios vistos daquele ano, com as Reprises, numa página que se lê de cima a baixo. O que foi visto sem data fica fora (mapa #586). A de uma Pessoa conta Tudo, Filmes, Séries ou Anime (#3321) e abre com a história do ano: as maiores Notas, o primeiro, o último e os **Marcos do ano** [year highlights, `YearHighlights`], o 50º, o 100º filme e assim por diante. A do grupo e a da Casa contam Sessões e não têm tipos.

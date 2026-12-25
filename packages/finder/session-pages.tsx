@@ -1,20 +1,22 @@
 // The Sessões, and one of them.
+import { memo } from 'react'
 import { device, finishPractice, hasPracticed } from './app-device'
 import { type Screen } from './app-screens'
 import { AskScreen } from './ask-screen'
 import { SessionScreen } from './session-screen'
 import { SessionsScreen } from './sessions-screen'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 /** The open Sessões. */
-export function sessionsPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'sessions' }>,
-) {
-  const { back, invitation, setScreen } = app
+export const SessionsPage = memo(function SessionsPage({
+  back,
+  enterSession,
+  screen,
+  setScreen,
+}: Pages['sessions'] & { screen: Extract<Screen, { kind: 'sessions' }> }) {
   return (
     <SessionsScreen
-      enter={invitation.enter}
+      enter={enterSession}
       tv={device.television}
       access={screen.access}
       visit={screen.visit}
@@ -38,11 +40,15 @@ export function sessionsPage(
       }
     />
   )
-}
+})
 
 /** O que assistir? (#2956); the Sessão it opens goes back past it. */
-export function askPage(app: App, screen: Extract<Screen, { kind: 'ask' }>) {
-  const { back, report, setScreen } = app
+export const AskPage = memo(function AskPage({
+  back,
+  report,
+  screen,
+  setScreen,
+}: Pages['ask'] & { screen: Extract<Screen, { kind: 'ask' }> }) {
   return (
     <AskScreen
       report={() => report()}
@@ -59,17 +65,32 @@ export function askPage(app: App, screen: Extract<Screen, { kind: 'ask' }>) {
       open={(id) => setScreen({ ...screen, kind: 'session', id })}
     />
   )
-}
+})
 
 /** A Sessão. */
-export function sessionPage(
-  app: App,
+export const sessionPage = (
+  app: Pages['session'],
   screen: Extract<Screen, { kind: 'session' }>,
-) {
-  const { back, cardWidth, report, setScreen, setStage } = app
+) => (
+  // Read at each drawing of the app: her first vote teaches her.
+  <SessionPage {...app} screen={screen} practiced={hasPracticed()} />
+)
+
+const SessionPage = memo(function SessionPage({
+  back,
+  cardWidth,
+  practiced,
+  report,
+  screen,
+  setScreen,
+  setStage,
+}: Pages['session'] & {
+  screen: Extract<Screen, { kind: 'session' }>
+  practiced: boolean
+}) {
   return (
     <SessionScreen
-      practiced={hasPracticed()}
+      practiced={practiced}
       finishPractice={finishPractice}
       id={screen.id}
       tv={device.television}
@@ -91,4 +112,4 @@ export function sessionPage(
       }
     />
   )
-}
+})

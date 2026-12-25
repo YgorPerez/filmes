@@ -293,6 +293,11 @@ const postJson = (
   body: string,
 ) => requestJson(url, { ...headers, 'Content-Type': 'application/json' }, body)
 
+/** What the log may say of a failure: its status, the network's code or that
+ * the time ran out. The rest of a reason can quote an address. */
+const failureKind = ({ reason }: SourceFailure) =>
+  /^(?:HTTP \d{3}|timed out)$|\bE[A-Z_]{4,}\b/.exec(reason)?.[0] ?? 'failed'
+
 /** Asks a source for `key`: the cache, then (with the key, unless the
  * source is off in this request) the transport. `live` gets the API key.
  * A cached answer `current` rejects counts as missing. `undefined` when
@@ -322,10 +327,10 @@ export const makeObtain: Effect.Effect<
         return cached
       // Films ask at once (`ON_DEMAND_CONCURRENCY`): the first to fail
       // warns, and the others that were already waiting say nothing.
-      const disable = (warning: string, failed = false) =>
+      const disable = (warning: string, failure?: string) =>
         Effect.gen(function* () {
           if (yield* run.isSourceDisabled(profile.id)) return
-          yield* run.disableSource(profile.id, failed)
+          yield* run.disableSource(profile.id, failure)
           yield* run.warn(warning)
         })
 
@@ -342,7 +347,7 @@ export const makeObtain: Effect.Effect<
       if (Result.isFailure(answer)) {
         yield* disable(
           `${profile.name} não respondeu (${answer.failure.reason}); ${profile.withoutIt}`,
-          true,
+          failureKind(answer.failure),
         )
         return undefined
       }

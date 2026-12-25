@@ -1,6 +1,6 @@
 // Where the TV's focus lands on Início (#3327): as the page opens, and again
 // when what she has just watched changes the rows under her (#3422).
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { DeviceEventEmitter } from 'react-native'
 import { cardMoved, type HomeRow } from './home'
 import type { HomePlace } from './home-place'
@@ -38,5 +38,7 @@ export function useHomeFocus(
     )
     return () => heard.remove()
   }, [tv, place])
+  // As she leaves, before the remote can land on the Início that comes next.
+  useLayoutEffect(() => () => place.left(), [place])
   return focus
 }

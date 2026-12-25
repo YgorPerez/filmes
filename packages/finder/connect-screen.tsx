@@ -1,14 +1,13 @@
 // Conectar celular's page (#3035): it asks the TV's connection for a code and
 // follows its phones.
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { DeviceEventEmitter } from 'react-native'
 import { device } from './app-device'
-import { type Screen } from './app-screens'
 import { connectInvite, type ConnectFrame, type Invite } from './connect-invite'
 import { ConnectPhoneView } from './connect-phone'
 import type { RememberedRemote } from './live'
 import { toast } from './toast'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 const send = (message: object) =>
   device.control('send', JSON.stringify(message))
@@ -52,7 +51,9 @@ function useConnectPhone() {
   return { invite, remotes }
 }
 
-function ConnectPhone({ back }: { back: () => void }) {
+export const ConnectPage = memo(function ConnectPage({
+  back,
+}: Pages['connect']) {
   const { invite, remotes } = useConnectPhone()
   return (
     <ConnectPhoneView
@@ -62,11 +63,4 @@ function ConnectPhone({ back }: { back: () => void }) {
       back={back}
     />
   )
-}
-
-export function connectPage(
-  app: App,
-  _screen: Extract<Screen, { kind: 'connect' }>,
-) {
-  return <ConnectPhone back={app.back} />
-}
+})

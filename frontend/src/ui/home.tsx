@@ -7,7 +7,6 @@ import {
   useEffect,
   useState,
   type ReactNode,
-  useCallback,
   Suspense,
   lazy,
   use,
@@ -18,12 +17,11 @@ import type {
   HomeData,
   HomeShelves,
   ShelfFilm,
-  ShelfPageView,
   ShelfView,
 } from '#/platform/sessions'
 import { buttonClass, CARD_ACTION, PAGE_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
-import { HOME, SHELVES, isFirstVisit } from './session-actions'
+import { HOME, SHELF_PAGE, SHELVES, isFirstVisit } from './session-actions'
 
 import { Icon as DsIcon } from './ds/icons'
 
@@ -41,6 +39,7 @@ import {
   FinderCardSkeleton,
   ShelfRowSkeleton,
 } from './ds/finder-card'
+import { useShelfRow, type shelfRowQuery } from './shelf-row-query'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
 import type { HomeFilm } from './ds/finder-home'
@@ -57,6 +56,7 @@ import { removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { VisitorActions } from './open-page'
 import { useVisitorSignIn } from './visitor-sign-in'
+import { useInSight } from './ds/near-end'
 import { Poster } from './ds/poster'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
@@ -193,9 +193,9 @@ function TonightSession({
 // preserving each shelf's order. Every viewer gets the same loading, empty and retry states.
 //
 // Each shelf keeps up to 100 films (#1479): a row whose shelf has more than its first page has "Ver todos" beside its
-// arrows, to the shelf's own page. Near its end the row brings 12 more by itself (`load`), up to `ROW_MAX`, and then
-// ends in a "Ver todos" card; the same on a phone and a desktop. Without the script, or a page that did not come, the
-// row ends in the card where it stops. The films a later page brings that the row already shows are left out.
+// arrows, to the shelf's own page. Near its end the row brings 12 more by itself (`rowOf`), up to `ROW_MAX`, and then
+// ends in a "Ver todos" card; the same on a phone and a desktop. A page that did not come leaves a card that asks for
+// it again (#3487). The films a later page brings that the row already shows are left out.
 
 /** Each row with the films a row above it already showed moved to its
  * end, in their order: no two rows open on the same films, and every row
@@ -212,23 +212,21 @@ function staggerOpenings(
   })
 }
 
-/** Reads a page of the shelf `slug` from `cursor`: 'unknown' or null
- * when it did not come. */
-type ShelfLoader = (
-  slug: string,
-  cursor: number,
-) => Promise<ShelfPageView | 'unknown' | null>
+/** The query of what a shelf's row brings as it scrolls. */
+type RowOf = (shelf: ShelfView) => ReturnType<typeof shelfRowQuery>
+
+const RETRY = 'Tentar novamente'
 
 /** Her shelves, one row each, with a retry when none came. A
  * visitor's Hoje (#2063) draws its Catálogo rows with them too. */
 export function Shelves({
   shelves,
-  load,
+  rowOf,
 }: {
   shelves: HomeShelves
   /** Brings more films to a row near its end; without it, each row
    * holds its first page. */
-  load?: ShelfLoader
+  rowOf?: RowOf
 }) {
   const populated = shelves.shelves.filter((row) => row.films.length > 0)
   if (!populated.length)
@@ -242,7 +240,7 @@ export function Shelves({
           href={SHELVES_NOW_PATH}
           className={buttonClass({ variant: 'secondary' })}
         >
-          Tentar novamente
+          {RETRY}
         </AppLink>
       </div>
     )
@@ -252,103 +250,76 @@ export function Shelves({
   const rows = visitor ? staggerOpenings(populated) : orderedShelves(populated)
   return (
     <div className="flex flex-col gap-section font-ui text-fg">
-      {rows.map((shelf, n) => (
-        <GrowingRow
-          key={`${shelf.key}-${shelf.title}`}
-          shelf={shelf}
-          load={load}
+      {rows.map((shelf, n) => {
+        const row = {
+          shelf,
           // A visitor's rows start under the first screen (#2989).
-          first={n === 0 && !visitor}
-        />
-      ))}
+          first: n === 0 && !visitor,
+        }
+        const key = `${shelf.key}-${shelf.title}`
+        return rowOf ? (
+          <GrowingRow key={key} {...row} rowOf={rowOf} />
+        ) : (
+          <Row key={key} {...row} />
+        )
+      })}
     </div>
   )
 }
 
-/** Calls `onSight` when the element the ref is on comes on screen: inside
- * the row, whose overflow clips it, so only once scrolled to. */
-function useOnSight(onSight: () => void) {
-  const [node, setNode] = useState<Element | null>(null)
-  useEffect(() => {
-    if (!node || typeof IntersectionObserver === 'undefined') return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) onSight()
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [node, onSight])
-  return setNode
-}
-
-/** Where a row stands: its films, how many the engine served, and whether
- * it brings no more by itself. */
-type RowState = {
-  readonly films: ReadonlyArray<ShelfFilm>
-  readonly served: number
-  readonly busy: boolean
-  readonly done: boolean
-}
-
-/** The row's films, and the page that comes when its end is near. */
-function useGrowingFilms(shelf: ShelfView, load: ShelfLoader | undefined) {
-  const served = shelf.films.length
-  const [row, setRow] = useState<RowState>({
-    films: shelf.films,
-    served,
-    busy: false,
-    done: load === undefined || served >= Math.min(shelf.total, ROW_MAX),
-  })
-  const more = useCallback(() => {
-    if (row.busy || row.done || load === undefined) return
-    setRow((current) => ({ ...current, busy: true }))
-    void load(shelf.slug, row.served).then(
-      (page) => setRow((current) => grown(current, page)),
-      () => setRow((current) => ({ ...current, busy: false, done: true })),
-    )
-  }, [row, load, shelf.slug])
-  return { row, more }
-}
-
-/** The row after a page: its new films at the end; done on the last page,
- * at `ROW_MAX`, or when the page did not come. */
-function grown(
-  row: RowState,
-  page: ShelfPageView | 'unknown' | null,
-): RowState {
-  if (page === null || page === 'unknown')
-    return { ...row, busy: false, done: true }
-  const shown = new Set(row.films.map((f) => f.id))
-  const films = page.films.slice(0, Math.max(ROW_MAX - row.served, 0))
-  const served = row.served + films.length
-  return {
-    films: [...row.films, ...films.filter((f) => !shown.has(f.id))],
-    served,
-    busy: false,
-    done: page.next === null || served >= ROW_MAX,
-  }
-}
-
-/** One shelf's row: its films, more near its end, and "Ver todos". */
-function GrowingRow({
-  shelf,
-  load,
-  first,
-}: {
+type RowProps = {
   shelf: ShelfView
-  load: ShelfLoader | undefined
   /** The page's first row: its first posters load first. */
   first: boolean
-}) {
-  const { row, more } = useGrowingFilms(shelf, load)
-  const nearEnd = useOnSight(more)
-  const hasMore = shelf.total > shelf.films.length
-  const trigger = Math.max(row.films.length - 3, 0)
+}
+
+/** What a row brings as it scrolls; a visitor's, nothing. */
+type RowMore = {
+  films?: ReadonlyArray<ShelfFilm>
+  more?: () => void
+  busy?: boolean
+  failed?: boolean
+  /** No more come by themselves. */
+  done?: boolean
+}
+
+/** One shelf's row, with more films near its end. */
+function GrowingRow({ rowOf, ...row }: RowProps & { rowOf: RowOf }) {
+  const { brought, more, busy, failed } = useShelfRow(rowOf(row.shelf))
+  const { films, total } = row.shelf
+  return (
+    <Row
+      {...row}
+      brought={{
+        films: brought?.films,
+        more,
+        busy,
+        failed,
+        done: brought
+          ? brought.next === null
+          : films.length >= Math.min(total, ROW_MAX),
+      }}
+    />
+  )
+}
+
+/** A row: its films, the ones it brought, and "Ver todos". */
+function Row({
+  shelf,
+  first,
+  brought: { films: later = [], more, busy, failed, done = true } = {},
+}: RowProps & { brought?: RowMore }) {
+  // The row's overflow clips it: in sight only once scrolled to.
+  const nearEnd = useInSight(more)
+  const served = [...shelf.films, ...later].slice(0, ROW_MAX)
+  const films = [...new Map(served.map((film) => [film.id, film])).values()]
+  const trigger = Math.max(films.length - 3, 0)
   return (
     <ShelfRow
       deferDrag
       title={shelf.title}
       aside={
-        hasMore && (
+        shelf.total > shelf.films.length && (
           <AppLink
             href={shelf.href ?? shelfPath(shelf.slug)}
             aria-label={SHELVES.seeAllLabel(shelf.title)}
@@ -359,9 +330,9 @@ function GrowingRow({
         )
       }
     >
-      {row.films.map((film, i) => (
+      {films.map((film, i) => (
         <ShelfItem key={film.id}>
-          {i === trigger && !row.done && (
+          {i === trigger && !done && !failed && (
             <span
               ref={nearEnd}
               aria-hidden="true"
@@ -371,7 +342,7 @@ function GrowingRow({
           <FilmCard film={film} priority={first && i < 3} heading="h3" />
         </ShelfItem>
       ))}
-      {row.busy && (
+      {busy && (
         <ShelfItem>
           <FinderCardSkeleton />
           <span role="status" className="sr-only">
@@ -379,7 +350,17 @@ function GrowingRow({
           </span>
         </ShelfItem>
       )}
-      {row.done && shelf.total > row.served && (
+      {failed && (
+        <ShelfItem>
+          <button type="button" onClick={more} className={END_CARD}>
+            <EndWords title={RETRY}>{SHELF_PAGE.pages.failed}</EndWords>
+          </button>
+          <span role="status" className="sr-only">
+            {SHELF_PAGE.pages.failed}
+          </span>
+        </ShelfItem>
+      )}
+      {done && !failed && shelf.total > served.length && (
         <ShelfItem>
           <SeeAllCard shelf={shelf} />
         </ShelfItem>
@@ -461,20 +442,30 @@ export function FilmCard({
   )
 }
 
-/** The card a row ends in: the way to every film of the shelf. */
+const END_CARD =
+  'group flex aspect-[2/3] w-full flex-col items-center justify-center gap-1 rounded-md border border-line bg-raised p-3 text-center font-ui text-fg no-underline hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink'
+
+/** What the card a row ends in says. */
+function EndWords({ title, children }: { title: string; children: string }) {
+  return (
+    <>
+      <span className="text-title-s underline underline-offset-4">{title}</span>
+      <span className="text-caption text-fg-2 tabular-nums">{children}</span>
+    </>
+  )
+}
+
+/** The way to every film of the shelf. */
 function SeeAllCard({ shelf }: { shelf: ShelfView }) {
   return (
     <AppLink
       href={shelf.href ?? shelfPath(shelf.slug)}
       aria-label={SHELVES.seeAllLabel(shelf.title)}
-      className="group flex aspect-[2/3] flex-col items-center justify-center gap-1 rounded-md border border-line bg-raised p-3 text-center font-ui text-fg no-underline hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+      className={END_CARD}
     >
-      <span className="text-title-s underline underline-offset-4">
-        {SHELVES.seeAll}
-      </span>
-      <span className="text-caption text-fg-2 tabular-nums">
+      <EndWords title={SHELVES.seeAll}>
         {SHELVES.seeAllCount(shelf.total)}
-      </span>
+      </EndWords>
     </AppLink>
   )
 }
@@ -499,13 +490,13 @@ function ShelvesLoading() {
 
 type ShelvesProps = {
   shelves: Promise<HomeShelves> | HomeShelves
-  load?: ShelfLoader
+  rowOf?: RowOf
   /** The hero over them, whose film goes to the end of the row it opened. */
   hero?: (shelves: HomeShelves) => { title: string } | null
 }
 
 /** The shelves once the engine has ranked them. */
-function LoadedShelves({ shelves, load, hero }: ShelvesProps) {
+function LoadedShelves({ shelves, rowOf, hero }: ShelvesProps) {
   const came = shelves instanceof Promise ? use(shelves) : shelves
   const lead = hero?.(came)?.title
   const under = {
@@ -516,7 +507,7 @@ function LoadedShelves({ shelves, load, hero }: ShelvesProps) {
         : shelf,
     ),
   }
-  return <Shelves shelves={under} load={load} />
+  return <Shelves shelves={under} rowOf={rowOf} />
 }
 
 /** Her shelves: streamed in while the engine ranks them, or drawn at once
@@ -582,7 +573,7 @@ type HomeProps = {
   /** The ones she last saw, drawn first while `shelves` are on their way. */
   lastShelves?: HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
-  loadShelf?: ShelfLoader
+  rowOf?: RowOf
   /** What the cards and the hero post (#2943, #2968). */
   sends?: CardSends
   /** Her shows; null when the engine cannot say. */
@@ -718,7 +709,7 @@ function useRecommends({ shelves, unfinished }: HomeProps) {
 function HomeCatalog({
   fractions = {},
   shelves,
-  loadShelf,
+  rowOf,
   shows = null,
   unfinished,
   showDone,
@@ -732,7 +723,7 @@ function HomeCatalog({
         <PlaybackFractions value={fractions}>
           <HomeShelvesRows
             shelves={shelves}
-            load={loadShelf}
+            rowOf={rowOf}
             hero={hero ? (came) => featureOf(came, unfinished) : undefined}
           />
         </PlaybackFractions>

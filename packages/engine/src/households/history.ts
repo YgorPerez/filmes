@@ -1208,7 +1208,8 @@ const homeKey = (
  * (#2795). One computation per Pessoa, limit and day while her taste is
  * the same (#2632): the loads that ask meanwhile wait for it, and a reload
  * reads it back. Of the Sessions, only those she is or was in count: a
- * Voto in one of strangers leaves her rows alone. The shows go first: their
+ * Voto in one of strangers leaves her rows alone. Nor does a change to a
+ * Casa touch them: each cost her some 11 s on the VPS (Falha 10). The shows go first: their
  * job brings the shelves. */
 const homeTitles = Effect.fnUntraced(function* (
   viewer: Person,
@@ -1219,7 +1220,8 @@ const homeTitles = Effect.fnUntraced(function* (
     catalog: true,
     sessions: yield* attendedSessions(person),
     outsideDocument: [person],
-  }
+    households: false,
+  } as const
   const maxRating = limit?.maxRating ?? null
   const input = [person, digestWithoutPlayback(viewer), maxRating]
   return yield* sharedRead(
@@ -1873,9 +1875,19 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
-  const details = yield* seasonDetails(show, season, episodes).pipe(
-    Effect.orElseSucceed(() => undefined),
+  const { details, broke } = yield* seasonDetails(show, season, episodes).pipe(
+    Effect.map((read) => ({ details: read, broke: undefined })),
+    Effect.catch((error) =>
+      Effect.succeed({
+        details: undefined,
+        broke: 'code' in error ? error.code : error._tag,
+      }),
+    ),
   )
+  // A source that did not answer breaks nothing here: the request says it.
+  const failure = (yield* (yield* Run).failure) ?? broke
+  // The kind alone: the season keeps the Catálogo's titles.
+  if (failure) yield* Effect.logWarning(`season details: ${failure}`)
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
       'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
@@ -1888,6 +1900,8 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   )
   return {
     ...catalog,
+    /** Something of it did not come, and may at another try. */
+    ...(failure && { sourceFailed: true }),
     episodes: episodes.map((item) => ({
       ...item,
       runtime: runtimes.get(item.episode) ?? null,

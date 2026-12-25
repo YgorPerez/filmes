@@ -48,6 +48,7 @@ import {
   useRef,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useState,
 } from 'react'
 import type { GalleryView, GalleryFilm } from '#/platform/people'
@@ -76,7 +77,7 @@ import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { CardMenu } from './ds/card-menu'
 import { sameRead, useCardMarks, type CardSends } from './card-marks'
 import { takeSheet } from './kept-sheet'
-import { CATALOG_SEARCH } from './film-search'
+import { LINK_WORDS } from './link-words'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
 import { usePosterGrid, usePosterImage } from './poster-grid'
@@ -626,18 +627,23 @@ export function useTitleSearch(
   go: (next: GallerySearch) => void,
 ) {
   const [text, setText] = useBoxText(search.q ?? '')
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const [waiting, setWaiting] = useState<string>()
   const send = (value: string) => {
-    clearTimeout(timer.current)
+    setWaiting(undefined)
     const { q: _q, ...rest } = search
     const q = value.trim()
     go(q === '' ? rest : { ...rest, q })
   }
+  // With the filters on when the wait ends, not when she typed.
+  const sendLate = useEffectEvent(send)
+  useEffect(() => {
+    if (waiting === undefined) return
+    const timer = setTimeout(() => sendLate(waiting), TYPE_DELAY)
+    return () => clearTimeout(timer)
+  }, [waiting])
   const type = (value: string) => {
     setText(value)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => send(value), TYPE_DELAY)
+    setWaiting(value)
   }
   const clear = () => {
     setText('')
@@ -870,9 +876,7 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 text-control-s text-fg no-underline hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
               <span className="font-bold">{person.name}</span>
-              <span className="text-fg-2">
-                {CATALOG_SEARCH.links[person.role]}
-              </span>
+              <span className="text-fg-2">{LINK_WORDS[person.role]}</span>
             </AppLink>
           </li>
         ))}

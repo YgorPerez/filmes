@@ -58,7 +58,7 @@ import type {
   FilterItemField,
 } from '@filmes/engine'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
-import { searchCatalog } from './film-search'
+import { searchFor } from '#/content/catalog-search'
 import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 
 /** The names she learned since the page came: values a search found. */
@@ -82,7 +82,7 @@ const findTags = async (text: string): Promise<FilterOption[]> => {
 }
 
 const findPeople = async (text: string): Promise<FilterOption[]> => {
-  const answer = await searchCatalog(text, 'people')
+  const answer = await searchFor(text, 'people')
   return answer && 'found' in answer
     ? answer.found.people.map((p) => ({ value: p.id, label: p.label }))
     : nothing(answer)

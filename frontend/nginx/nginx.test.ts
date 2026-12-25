@@ -130,8 +130,20 @@ describe('the finder.temestudo.cloud vhost', () => {
         ['/var/log/nginx/filmes/error.log'],
       )
     }
-    for (const d of all(top).filter((d) => d.name === 'access_log'))
-      expect(d.args[1]).toBe('filmes_without_query')
+    const written = all(top).filter(
+      (d) => d.name === 'access_log' && d.args[0] !== 'off',
+    )
+    for (const d of written) expect(d.args[1]).toBe('filmes_without_query')
+  })
+
+  test('how fast a page was is the only thing it writes no line of (#3484)', () => {
+    const silent = all(top).filter((d) =>
+      named(d.children, 'access_log').some(({ args }) => args[0] === 'off'),
+    )
+    expect(silent.map((d) => d.args)).toEqual([['=', '/api/velocidade']])
+    expect(named(silent[0]?.children, 'include').map((d) => d.args[0])).toEqual(
+      ['/etc/nginx/filmes/filmes-app.conf'],
+    )
   })
 })
 

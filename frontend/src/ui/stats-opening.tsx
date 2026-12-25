@@ -2,7 +2,7 @@ import { Button } from './ds/button'
 import { CHIP_STRIP } from './ds/button-class'
 import type { StatsKind } from '@filmes/finder/stats-kind'
 import { useRouterState } from '@tanstack/react-router'
-import { useId, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useId, useState, type ReactNode } from 'react'
 import {
   behindBar,
   nameOfBar,
@@ -18,14 +18,18 @@ import {
   type StatsSection,
   type StatsView,
 } from '@filmes/finder/stats-page'
+import type { StatsTrend } from '@filmes/finder/stats-trend'
 import type { StatsOpening } from '#/platform/stats'
 import { Avatar } from './ds/avatar'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
+import { useInSight } from './ds/near-end'
 import { Segmented } from './ds/segmented'
+import { ChartTable } from './ds/stat-tile'
 import { TapChart } from './ds/tap-chart'
 import { TmdbImage } from './ds/tmdb-image'
 import { useKeptChoice } from './kept-choice'
+import { ShadcnSkeleton } from './shadcn/skeleton'
 import { AllTitles, Behind } from './stats-behind'
 import { Most, Progress, Rankings } from './stats-lists'
 import { useTitles, type StatsSource } from './stats-titles'
@@ -252,7 +256,13 @@ function useChart(id: string, chart: StatsChart) {
   }
 }
 
-function ChartHead({ id, chart }: { id: string; chart: StatsChart }) {
+function ChartHead({
+  id,
+  chart,
+}: {
+  id: string
+  chart: Pick<StatsChart, 'title' | 'lead'>
+}) {
   return (
     <div className="flex flex-col gap-1">
       <h2 id={id} className="text-title-m text-fg">
@@ -350,6 +360,64 @@ function Said({
   )
 }
 
+const TrendLine = lazy(() => import('./ds/trend-line'))
+
+/** The month's words, the names of the lines, the drawing, the slider and the
+ * months under it, each as tall as in `trend-line.tsx`. A screen reader has the
+ * table meanwhile. */
+function TrendSkeleton() {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <div className="flex flex-col gap-1.5">
+        <div className="min-h-11">
+          <ShadcnSkeleton style={{ width: '70%', height: '1.2em' }} />
+        </div>
+        <ShadcnSkeleton style={{ width: '40%', height: '1.2em' }} />
+        <ShadcnSkeleton shape="md" className="h-36" />
+      </div>
+      <div className="min-h-control" />
+      <ShadcnSkeleton style={{ height: '1.2em' }} />
+    </div>
+  )
+}
+
+/** The line of each month (#3494), drawn by a file that loads once it is on
+ * screen; its table is there from the start. */
+function Trend({ id, trend }: { id: string; trend: StatsTrend }) {
+  const titleId = useId()
+  const [seen, setSeen] = useState(false)
+  const box = useInSight(seen ? undefined : () => setSeen(true))
+  const [at, choose] = useKeptChoice(id, trend.months.length - 1)
+  return (
+    <section
+      id={id}
+      aria-labelledby={titleId}
+      className="flex min-w-0 scroll-mt-4 flex-col gap-group"
+    >
+      <ChartHead id={titleId} chart={trend} />
+      <figure
+        ref={box}
+        data-chart
+        className="m-0 flex min-w-0 flex-col gap-1.5"
+      >
+        {seen ? (
+          <Suspense fallback={<TrendSkeleton />}>
+            <TrendLine
+              trend={trend}
+              name={trend.title}
+              at={at}
+              onChoose={choose}
+            />
+          </Suspense>
+        ) : (
+          <TrendSkeleton />
+        )}
+        <ChartTable caption={trend.title} head={trend.head} rows={trend.rows} />
+      </figure>
+    </section>
+  )
+}
+
 /** Every section of the page, in its order. */
 export function StatsSections({
   opening,
@@ -441,6 +509,7 @@ function OneSection({
     return <Rankings page={page} source={source} />
   if (one.section === 'most') return <Most most={page.most} source={source} />
   if (one.section === 'progress') return <Progress source={source} />
+  if (one.section === 'trend') return <Trend id={one.id} trend={one.trend} />
   return (
     <Chart id={one.id} chart={one.chart} source={source}>
       <Counts wide label={one.label} counts={one.counts} source={source} />

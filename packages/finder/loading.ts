@@ -80,6 +80,26 @@ export function shellAfter<S extends Screen>(
   return shell
 }
 
+/** The screen she is on, with the shell behind it. */
+export type AppScreen<S> = { screen: S; shell?: S }
+
+/** What the app shows after `next`, a screen or what makes one of hers. With
+ * nothing new it is the same object, or React would draw the whole app again
+ * at each percent of a download (#3470). */
+export function shownAfter<S extends Screen & { back?: unknown }>(
+  shown: AppScreen<S>,
+  next: S | ((screen: S) => S),
+): AppScreen<S> {
+  const screen = typeof next === 'function' ? next(shown.screen) : next
+  const shell =
+    screen.kind === 'you' && !screen.back
+      ? undefined
+      : shellAfter(shown.shell, screen)
+  return screen === shown.screen && shell === shown.shell
+    ? shown
+    : { screen, shell }
+}
+
 /** Where her shell shows its tabs (#2170): the phone's bar on every page
  * that lights a tab, and the TV's one menu (`rail`) on every one, Início
  * included (#3327), but O que assistir? (`ask`), whose pane stands there. */

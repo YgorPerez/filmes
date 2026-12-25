@@ -1840,6 +1840,22 @@ describe('attempt-limit', () => {
       expect(lines).toEqual(['POST /_serverFn/abc 201 12ms'])
     })
 
+    test('of how fast a page was, only a refusal has a line', async () => {
+      const send = async (status: number, method = 'POST') => {
+        const { fetch, lines } = setup(() => new Response(null, { status }))
+        await fetch(
+          new Request('https://cinema.temestudo.cloud/api/velocidade', {
+            method,
+          }),
+        )
+        return lines
+      }
+
+      expect(await send(204)).toEqual([])
+      expect(await send(429)).toEqual(['POST /api/velocidade 429 12ms'])
+      expect(await send(200, 'GET')).toEqual(['GET /api/velocidade 200 12ms'])
+    })
+
     test('the response goes on as it came', async () => {
       const { fetch } = setup(
         () => new Response('ok', { headers: { 'content-type': 'text/html' } }),

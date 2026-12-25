@@ -350,7 +350,7 @@ function CasaEpisodes({
           ask={ask}
           viewer={viewer}
           viewerProgress={viewerProgress}
-          selection={show.selection}
+          show={show}
           resume={resume}
           seasons={seasons}
           playback={playback}
@@ -396,29 +396,32 @@ function CasaEpisodePicker({
   ask,
   viewer,
   viewerProgress,
-  selection,
+  show: { selection, recalls },
   resume,
   seasons,
   playback,
 }: Omit<ComponentProps<typeof CasaEpisodes>, 'details'> & {
-  selection: ReturnType<typeof useShowControls>['selection']
+  show: Pick<ReturnType<typeof useShowControls>, 'selection' | 'recalls'>
 }) {
   const item = playback.details
   const interrupted = item.position ? item.episode?.episode : undefined
   const { film } = playback
   const history = useEpisodeHistory(viewer, film, seasons, viewerProgress, ask)
-  const browse = useSeason(
-    film,
+  const browse = useSeason({
+    show: film,
     seasons,
-    selection[0],
-    resume,
-    interrupted,
-    viewerProgress?.next,
-    ask,
-  )
+    access: ask,
+    place: {
+      selection: selection[0],
+      resume,
+      interrupted,
+      next: viewerProgress?.next,
+      recalls,
+    },
+  })
   return (
     <>
-      {browse.selector}
+      <div className="flex flex-wrap gap-x-4 gap-y-3">{browse.selector}</div>
       {history.notice}
       <EpisodePicker
         selection={selection}

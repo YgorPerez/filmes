@@ -1432,7 +1432,7 @@ open class ViewingActivity : Activity() {
 
     // The one move to a better picture (#3251), at the start of a play.
     private var watched = WatchedVideo()
-    /** It moved once, or she chose the source: the picture stays. */
+    /** It moved once, she chose the source, or the play started from the device: the picture stays. */
     private var pictureStays = false
     /** What is looked for or checked for it now; its cancel closes what it opened. */
     private var improving: RaceCancel? = null
@@ -1974,7 +1974,8 @@ open class ViewingActivity : Activity() {
         if (!startReplay(id, wanted)) {
             keepEngine()
             resolve(id, 0, wanted.takeIf { it > 0 })
-        }
+        // The bytes it kept are the video ahead: they do not say that the network carries a heavier file.
+        } else pictureStays = true
         if (phone != null) playerDownload = downloads?.let { queue ->
             PlayerDownload(overlay, queue, worker, requireNotNull(token), session, id, item)
         }
@@ -2240,6 +2241,7 @@ open class ViewingActivity : Activity() {
         }
         trace.note("recovery", "new_search")
         remember()
+        pictureStays = stops.ms > 0
         endReplay()
         stopSource()
         outcomes.search()
@@ -2870,6 +2872,7 @@ open class ViewingActivity : Activity() {
             wanted = { !pickedQuality && language.avoided == null && speaks(it) },
             openAtOnce = if (hasLittleMemory()) SourceRace.OPEN_AT_ONCE_SMALL else SourceRace.OPEN_AT_ONCE,
             spare = { it.optBoolean(READY_DEBRID) },
+            served = { !it.has("torrent") },
         )
         race = self
         self.start()

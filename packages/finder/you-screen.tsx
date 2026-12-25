@@ -1,56 +1,86 @@
 // Você, her pages and her friends' on the phone.
+import { memo } from 'react'
 import { Linking, View } from 'react-native'
 import { YouMenu } from './about-screen'
 import { PinPrompt, ProfileAvatar } from './access'
 import { button } from './app-buttons'
 import { device, pages, client, account } from './app-device'
-import { type Menu, type Shortcut, type Screen } from './app-screens'
+import {
+  type Menu,
+  type Screen,
+  type ShelfScreen,
+  type Shortcut,
+} from './app-screens'
 import { PersonalArea } from './personal-screens'
 import { reportsOf } from './reports-screen'
 import { SettingsPage, type MenuRow } from './settings-screens'
 import { toast } from './toast'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
+
+type MenuProps = { screen: Menu }
 
 /** Você, or Ajustes under it (#2972); over Você, the PIN that opens what
  * waits there (#3425). */
-export function youPage(app: App, screen: Extract<Screen, { kind: 'menu' }>) {
+export function menuPage({ settings, you }: Pages, screen: Menu) {
   const chooser = screen.back?.chooser
   if (screen.unlock && chooser)
     return (
-      <PinPrompt
-        profile={chooser}
-        television={device.television}
-        unlock={client.unlock}
-        cancel={app.back}
-        done={() => {
-          const { unlock: _, home, ...you } = screen
-          const profiles = home.profiles.map((p) =>
-            p.person === chooser.person ? { ...p, locked: false } : p,
-          )
-          app.setScreen({
-            ...you,
-            focus: undefined,
-            home: { ...home, profiles },
-          })
-        }}
+      <PinPage
+        back={you.back}
+        chooser={chooser}
+        screen={screen}
+        setScreen={you.setScreen}
       />
     )
-  return screen.settings ? settingsPage(app, screen) : landing(app, screen)
+  return screen.settings ? (
+    <YouSettingsPage {...settings} screen={screen} />
+  ) : (
+    <YouPage {...you} screen={screen} />
+  )
 }
 
+const PinPage = memo(function PinPage({
+  back,
+  chooser,
+  screen,
+  setScreen,
+}: Pick<Pages['you'], 'back' | 'setScreen'> &
+  MenuProps & { chooser: ShelfScreen['chooser'] }) {
+  return (
+    <PinPrompt
+      profile={chooser}
+      television={device.television}
+      unlock={client.unlock}
+      cancel={back}
+      done={() => {
+        const { unlock: _, home, ...you } = screen
+        const profiles = home.profiles.map((p) =>
+          p.person === chooser.person ? { ...p, locked: false } : p,
+        )
+        setScreen({
+          ...you,
+          focus: undefined,
+          home: { ...home, profiles },
+        })
+      }}
+    />
+  )
+})
+
 /** Her Perfil, her pages and Ajustes. */
-function landing(app: App, screen: Menu) {
-  const {
-    back,
-    downloadsFrom,
-    notices,
-    openHousehold,
-    report,
-    scanQr,
-    setScreen,
-    shortcut,
-    switchProfile,
-  } = app
+const YouPage = memo(function YouPage({
+  back,
+  downloadsFrom,
+  notices,
+  openHousehold,
+  report,
+  scanQr,
+  screen,
+  setScreen,
+  shortcut,
+  switchProfile,
+  waiting,
+}: Pages['you'] & MenuProps) {
   const { back: shelf, home } = screen
   const from = (focus: MenuRow) => ({ ...screen, focus })
   const to = (kind: Shortcut) => () => shortcut(screen, kind)
@@ -71,7 +101,7 @@ function landing(app: App, screen: Menu) {
       waiting={
         shelf && device.television
           ? {
-              shown: notices.shown,
+              shown: waiting,
               notices,
               see: () =>
                 setScreen(
@@ -133,7 +163,7 @@ function landing(app: App, screen: Menu) {
       )}
     </YouMenu>
   )
-}
+})
 
 /** A way out of the profile: two of them share the line. */
 const way = (text: string, action: () => void) => (
@@ -141,8 +171,13 @@ const way = (text: string, action: () => void) => (
 )
 
 /** Ajustes: how she watches, this device and her Conta. */
-function settingsPage(app: App, screen: Menu) {
-  const { back, profileSettings, setScreen, verifiedPerson } = app
+const YouSettingsPage = memo(function YouSettingsPage({
+  back,
+  profileSettings,
+  screen,
+  setScreen,
+  verifiedPerson,
+}: Pages['settings'] & MenuProps) {
   const { back: shelf, home } = screen
   const from = (focus: MenuRow) => ({ ...screen, focus })
   const ownAccount =
@@ -181,14 +216,20 @@ function settingsPage(app: App, screen: Menu) {
       }}
     />
   )
-}
+})
 
 /** Her Conta, or her friends, on the phone. */
-export function personalPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'you' | 'friends' }>,
-) {
-  const { accountChanged, back, open, openPlace, titleFrom } = app
+export const PersonalPage = memo(function PersonalPage({
+  accountChanged,
+  back,
+  inShell,
+  open,
+  openPlace,
+  openTitleFrom,
+  screen,
+}: Pages['personal'] & {
+  screen: Extract<Screen, { kind: 'you' | 'friends' }>
+}) {
   return (
     <PersonalArea
       initial={screen.kind === 'you' ? screen.initial : undefined}
@@ -226,7 +267,7 @@ export function personalPage(
       listen={device.television ? undefined : pages.listen}
       back={back}
       accountChanged={accountChanged}
-      openTitle={titleFrom(screen)}
+      openTitle={inShell ? (id) => openTitleFrom(screen, id) : undefined}
       explore={(filters) => openPlace({ page: 'explore', filters })}
       openUrl={(url) =>
         void Linking.openURL(url).catch(() =>
@@ -235,4 +276,4 @@ export function personalPage(
       }
     />
   )
-}
+})

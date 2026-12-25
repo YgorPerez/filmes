@@ -48,11 +48,11 @@ import type {
 import {
   CATALOG_SEARCH,
   filmOptions,
-  useSearchCovers,
   filmItem,
   foundTitle,
   searchTitles,
 } from './film-search'
+import { useSearchCovers } from './search-covers'
 import { SagaPicker } from './film-lookup'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
 import {
@@ -457,6 +457,7 @@ export function RatingScreen({
         <Alert>{RATINGS.unavailable}</Alert>
       ) : (
         <Rating
+          key={queue.person}
           queue={queue}
           search={search}
           film={film}
@@ -475,8 +476,9 @@ export function RatingScreen({
 }
 
 /** The draft as the page holds it. What the server's page had: none. In
- * the browser, the stored one, settled by Pronto's answer, until the Dono
- * changes it; each change is stored at once. */
+ * the browser, the stored one, which another tab may change too, settled by
+ * Pronto's answer until the Dono changes it; each change is stored at once.
+ * A browser that stores nothing has only what she `edited` here. */
 function useDraft(person: string, settled?: 'written' | 'refused') {
   const stored = useSyncExternalStore(
     subscribeDraft,
@@ -484,8 +486,8 @@ function useDraft(person: string, settled?: 'written' | 'refused') {
     () => null,
   )
   const [edited, setEdited] = useState<Draft | null>(null)
-  const kept = parseDraft(stored)
-  const draft = edited ?? (settled ? settle(kept, settled === 'written') : kept)
+  const kept = (stored === null && edited) || parseDraft(stored)
+  const draft = settled && !edited ? settle(kept, settled === 'written') : kept
   useEffect(() => {
     if (settled)
       saveDraft(person, settle(loadDraft(person), settled === 'written'))
