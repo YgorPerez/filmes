@@ -1913,7 +1913,7 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, phone.resolutions)
         phone.answer(JSONObject("""{"error":"invalid_key","status":403}"""))
-        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("chave do Real-Debrid") })
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("chave do serviço de debrid") })
         // The other candidate's late answer changes nothing.
         phone.alternatives[1].second(source(3).put("fileId", file(3)))
         shadowOf(Looper.getMainLooper()).idle()
