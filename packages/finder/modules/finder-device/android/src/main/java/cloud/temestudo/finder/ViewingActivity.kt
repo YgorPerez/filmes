@@ -592,6 +592,8 @@ open class ViewingActivity : Activity() {
     private fun picture() = Picture(this, download?.show ?: download?.id ?: titleId)
 
     private fun attach(view: PlayerView) {
+        // The tracks on a second page of Legenda were the last file's; Aparência da legenda is about any.
+        if (overlay.panel.page != APPEARANCE) overlay.panel.first()
         picture().applyTo(view)
         titleView = view
         placeCues(view)
@@ -746,8 +748,7 @@ open class ViewingActivity : Activity() {
         }
         overlay.action(subtitles, R.drawable.player_tracks) {
             if (ended || replacing) return@action
-            if (phone == null) overlay.openPanel(subtitles, ::subtitleSections, "subtitles")
-            else overlay.openMenu(subtitles, rows = ::subtitleMenu)
+            overlay.openPanel(subtitles, ::subtitleSections, "subtitles")
         }
         overlay.action(options, R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
@@ -807,19 +808,16 @@ open class ViewingActivity : Activity() {
     /** Voz (#2949): the file's audio and the other sources', then the language this play asks for. */
     private fun voiceSections() = panelSections().filter { it.key in VOICE_SECTIONS }
 
-    /** Legenda on the TV (#2949): the subtitles, their sync and their delay; Aparência is in Opções. */
-    private fun subtitleSections() = panelSections().filterNot { it.key in VOICE_SECTIONS }
-
-    /** Legenda on the phone: a menu with every subtitle control and what each is now. */
-    private fun subtitleMenu(): List<MenuRow> = buildList {
-        for (section in subtitleSections()) when (section.key) {
-            "subtitles" -> {
-                add(MenuRow(section.title, R.drawable.player_tracks, section.chosen() ?: section.note, list = section))
-                appearanceMenu()?.let { add(it) }
-            }
-            "delay" -> add(MenuRow(section.title, R.drawable.player_speed, section.stepper?.value, list = section))
-            "sync" -> add(MenuRow(section.title, R.drawable.player_replay, section.note?.substringBefore('\n'), list = section))
-        }
+    /**
+     * Legenda (#3549): the time of the subtitle that is on, then the tracks. On the phone, whose Opções has no
+     * Aparência da legenda (#2949), its line is between them.
+     */
+    private fun subtitleSections() = panelSections().filterNot { it.key in VOICE_SECTIONS }.flatMap { section ->
+        val look = if (phone != null && section.key == "subtitles") appearanceMenu() else null
+        listOfNotNull(look?.let {
+            PanelSection("appearance", section.title, listOf(PanelChoice(it.label, false, it.value,
+                page = PanelPage(it.label, "${it.label}, ${it.value}") { appearanceMenu()?.lists.orEmpty() }) {}))
+        }, section)
     }
 
     /** What plays now: the online title's Media3, or the download's. */
@@ -2564,13 +2562,17 @@ open class ViewingActivity : Activity() {
 
     /**
      * The file's saved subtitle delay replaces the one in play, and each step is saved for it, in
-     * order (#1943). A source whose hash was not read keeps the delay in play, unsaved.
+     * order (#1943); the steps of a held button that wait behind a save go as the last one (#3549). A source whose hash was not read keeps the delay in play, unsaved.
      */
     private fun keepSubtitleDelay(playback: TitlePlayback, file: SubtitleFile?) {
         val device = token
         if (file != null) playback.subtitleDelayMs = file.delayMs
+        val steps = java.util.concurrent.atomic.AtomicInteger()
         playback.delayChanged = if (file == null || device == null) null else { delay ->
-            delaySaver.execute { runCatching { saveSubtitleDelay(device, file.saving(delay)) } }
+            val step = steps.incrementAndGet()
+            delaySaver.execute {
+                if (step == steps.get()) runCatching { saveSubtitleDelay(device, file.saving(delay)) }
+            }
         }
     }
 

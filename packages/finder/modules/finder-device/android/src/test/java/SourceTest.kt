@@ -179,11 +179,15 @@ class SourceTest {
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
         closePanel()
         bar("Legenda").performClick()
-        entry("Atraso da legenda, 0,0 s").performClick()
         shownButton("+0,1 s").performClick()
-        entry("Voltar ao menu").performClick()
-        entry("Atraso da legenda, +0,1 s")
-        entry("Legenda, Inglês 1").performClick()
+        assertEquals(100L, openedPlayback!!.subtitleDelayMs)
+        // As on the TV, the time comes first; between it and the tracks, the phone's Aparência da legenda.
+        val lines = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        val places = listOf("Atraso da legenda", "Aparência da legenda", "Sem legendas").map { name -> lines.indexOfFirst { it.startsWith(name) } }
+        assertTrue("$lines", places.first() >= 0)
+        assertEquals(places.sorted(), places)
+        entry("Aparência da legenda, Padrão, abre outra página").performClick()
+        entry("Voltar a Legenda").performClick()
         entry("Português 1, embutida").performClick()
         assertEquals(2, player.trackSelectionParameters.overrides.size)
         shownButton("Sem legendas").performClick()
@@ -508,9 +512,6 @@ class SourceTest {
         update("por", full)
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
         bar("Legenda").performClick()
-        if (!television) screen.allViews.single {
-            it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true
-        }.performClick()
         fun pick(name: String) {
             val choice = screen.allViews.filterIsInstance<Button>().single {
                 it.isShown && it.contentDescription?.toString()?.substringBefore(",") == name
@@ -868,7 +869,7 @@ class SourceTest {
         assertFalse("Aparência da legenda" in shown())
         closePanel()
         bar("Legenda").performClick()
-        assertTrue(shown().containsAll(listOf("Fechar", "Legenda", "Nenhuma legenda disponível nesta fonte.", "Aparência da legenda")))
+        assertTrue(shown().containsAll(listOf("Fechar", "Legenda", "Nenhuma legenda disponível nesta fonte.", "Aparência da legenda\nPadrão")))
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
     }
@@ -883,7 +884,7 @@ class SourceTest {
         fun appearance(value: String) = run {
             closePanel()
             bar("Legenda").performClick()
-            screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value" }
+            screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value, abre outra página" }
         }
         appearance("Com fundo").performClick()
         shownButton("Amarelo clássico").performClick()
