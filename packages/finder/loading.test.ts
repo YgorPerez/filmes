@@ -6,6 +6,7 @@ import {
   predictionOrder,
   opening,
   shellAfter,
+  shownAfter,
   shellChrome,
   screenTab,
   shelfMemory,
@@ -14,7 +15,10 @@ import {
   keptAnswer,
 } from './loading.ts'
 
-const shelf: { kind: string; id?: string } = { kind: 'shelf', id: 'ana' }
+const shelf: { kind: string; id?: string; back?: unknown } = {
+  kind: 'shelf',
+  id: 'ana',
+}
 
 void test('the shell stays while she moves between her pages', () => {
   const kept = shellAfter(undefined, shelf)
@@ -27,6 +31,32 @@ void test('the shell stays while she moves between her pages', () => {
 void test('the shell goes away at the picker, the login and the pairing', () => {
   for (const kind of ['profiles', 'login', 'pair'])
     assert.equal(shellAfter(shelf, { kind }), undefined)
+})
+
+void test('a step that leaves her where she is changes nothing in the app (#3470)', () => {
+  // On her pages, before any shell, and at a cold launch that carries one.
+  for (const shown of [
+    { screen: shelf, shell: shelf },
+    { screen: { kind: 'library' }, shell: shelf },
+    { screen: { kind: 'you' }, shell: undefined },
+    { screen: { kind: 'login' } },
+    { screen: { kind: 'start', shell: shelf }, shell: shelf },
+  ])
+    assert.equal(
+      shownAfter(shown, (screen) => screen),
+      shown,
+    )
+})
+
+void test('a new screen shows, over the shell she was in (#3470)', () => {
+  const shown = { screen: shelf, shell: shelf }
+  const library = { kind: 'library' }
+  assert.deepEqual(shownAfter(shown, library), {
+    screen: library,
+    shell: shelf,
+  })
+  assert.equal(shownAfter(shown, { kind: 'you' }).shell, undefined)
+  assert.equal(shownAfter(shown, { kind: 'you', back: shelf }).shell, shelf)
 })
 
 void test('the phone limits the feed to its active account, while the TV has a search shortcut', () => {
