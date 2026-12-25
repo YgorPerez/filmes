@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowPausedLooper
 import org.robolectric.shadows.ShadowToast
 import kotlin.time.Duration.Companion.seconds
@@ -178,11 +179,15 @@ class SourceTest {
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
         closePanel()
         bar("Legenda").performClick()
-        entry("Atraso da legenda, 0,0 s").performClick()
         shownButton("+0,1 s").performClick()
-        entry("Voltar ao menu").performClick()
-        entry("Atraso da legenda, +0,1 s")
-        entry("Legenda, Inglês 1").performClick()
+        assertEquals(100L, openedPlayback!!.subtitleDelayMs)
+        // As on the TV, the time comes first; between it and the tracks, the phone's Aparência da legenda.
+        val lines = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        val places = listOf("Atraso da legenda", "Aparência da legenda", "Sem legendas").map { name -> lines.indexOfFirst { it.startsWith(name) } }
+        assertTrue("$lines", places.first() >= 0)
+        assertEquals(places.sorted(), places)
+        entry("Aparência da legenda, Padrão, abre outra página").performClick()
+        entry("Voltar a Legenda").performClick()
         entry("Português 1, embutida").performClick()
         assertEquals(2, player.trackSelectionParameters.overrides.size)
         shownButton("Sem legendas").performClick()
@@ -507,9 +512,6 @@ class SourceTest {
         update("por", full)
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
         bar("Legenda").performClick()
-        if (!television) screen.allViews.single {
-            it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true
-        }.performClick()
         fun pick(name: String) {
             val choice = screen.allViews.filterIsInstance<Button>().single {
                 it.isShown && it.contentDescription?.toString()?.substringBefore(",") == name
@@ -796,6 +798,10 @@ class SourceTest {
         assertEquals(1.5f, player.playbackParameters.speed)
         // Velocidade stays open on its list, the pick checked, as on the web.
         assertTrue(shownButton("1,5×").text.startsWith("✓"))
+        // Volume goes with it, muted or not (#3556).
+        closePanel()
+        bar("Volume").performClick()
+        shownButton("Mudo").performClick()
         switch()
         phone.answer(source(2))
         ready()
@@ -804,6 +810,8 @@ class SourceTest {
         assertEquals("Tocando: Fonte 2", ShadowToast.getTextOfLatestToast())
         assertEquals(1.5f, player.playbackParameters.speed)
         assertEquals("1,5×", optionValue("Velocidade"))
+        assertEquals(0f, player.volume)
+        assertTrue(bar("Volume, mudo").isShown)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -867,22 +875,22 @@ class SourceTest {
         assertFalse("Aparência da legenda" in shown())
         closePanel()
         bar("Legenda").performClick()
-        assertTrue(shown().containsAll(listOf("Fechar", "Legenda", "Nenhuma legenda disponível nesta fonte.", "Aparência da legenda")))
+        assertTrue(shown().containsAll(listOf("Fechar", "Legenda", "Nenhuma legenda disponível nesta fonte.")))
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
     }
 
-    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
     @Test fun legendasShowsTheChoosersAparenciaDaLegendaAndAPickChangesItForThisViewing() {
         intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"],
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium","subtitleStyle":"white","subtitleEdge":"none",
             "subtitleBackground":75,"subtitleFont":"sans","subtitlePosition":"bottom"}}""")
-        start()
+        startWith(subtitled(on = true), television = false)
         fun appearance(value: String) = run {
             closePanel()
             bar("Legenda").performClick()
-            screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value" }
+            screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value, abre outra página" }
         }
         appearance("Com fundo").performClick()
         shownButton("Amarelo clássico").performClick()
@@ -892,6 +900,106 @@ class SourceTest {
         appearance("Personalizada")
         phone.worker.runAll()
         assertEquals("x-large", phone.store.appearance("bruno")?.size)
+    }
+
+    /** A source with one subtitle in the file, on or not. */
+    private fun subtitled(on: Boolean): Tracks {
+        val format = Format.Builder().setSampleMimeType("text/vtt").setLanguage("pt").build()
+        return Tracks(listOf(Tracks.Group(TrackGroup(format), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(on))))
+    }
+
+    private fun startWith(tracks: Tracks, television: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", television)
+        // A TV has a remote: its buttons take the focus.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(!television)
+        SimulatedTracks.tracks = tracks
+        start()
+    }
+
+    private fun legendaLines(): List<String> {
+        closePanel()
+        bar("Legenda").performClick()
+        return screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString().substringBefore('\n') }.toList()
+    }
+
+    // Native graphics, to draw the line's own colour.
+    @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun onTheTvAparenciaDaLegendaOpensFromLegendaAndFromOpcoesAndBackReturnsToEach() {
+        startWith(subtitled(on = true), television = true)
+        val panel = screen.allViews.filterIsInstance<PlayerPanel>().single()
+        fun key(code: Int) = panel.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+        val captions = views.single().subtitleView!!
+        fun exactly(size: Int) = android.view.View.MeasureSpec.makeMeasureSpec(size, android.view.View.MeasureSpec.EXACTLY)
+        /** The yellow of the line as the film shows it. */
+        fun yellow(): Int {
+            captions.setCues(listOf(androidx.media3.common.text.Cue.Builder().setText("Inverno").build()))
+            captions.measure(exactly(600), exactly(600))
+            captions.layout(0, 0, 600, 600)
+            val drawn = android.graphics.Bitmap.createBitmap(captions.width, captions.height, android.graphics.Bitmap.Config.ARGB_8888)
+            captions.draw(android.graphics.Canvas(drawn))
+            val pixels = IntArray(drawn.width * drawn.height)
+            drawn.getPixels(pixels, 0, drawn.width, 0, 0, drawn.width, drawn.height)
+            return pixels.count { it == 0xFFFFEB3B.toInt() }
+        }
+        /** The page is the same from either way in: every field, and each choice on the film at once. */
+        fun choose(preset: String, yellow: Boolean) {
+            shownButton(preset).performClick()
+            assertEquals(yellow, yellow() > 0)
+            assertTrue(shownButton(preset).text.startsWith("✓"))
+        }
+
+        val lines = legendaLines()
+        val places = listOf("Atraso da legenda", "Aparência da legenda", "Sem legendas").map(lines::indexOf)
+        assertTrue("$lines", places.first() >= 0)
+        assertEquals(places.sorted(), places)
+        fun line(value: String) = screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value, abre outra página" }
+        // The panel opened after the last layout, and a line with no size takes no focus.
+        screen.measure(exactly(960), exactly(540))
+        screen.layout(0, 0, 960, 540)
+        assertTrue(line("Padrão").requestFocus())
+        key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("Aparência da legenda", panel.page)
+        choose("Amarelo clássico", yellow = true)
+        shownButton("Personalizar").performClick()
+        val shown = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        assertTrue("$shown", shown.containsAll(APPEARANCE_CHOICES.map { it.second }))
+        assertTrue(screen.allViews.any { it.isShown && it.contentDescription == "Altura da legenda" })
+        assertTrue(overlay().back())
+        assertSame(line("Amarelo clássico"), panel.findFocus())
+        phone.worker.runAll()
+        assertEquals("yellow", phone.store.appearance("bruno")?.color)
+
+        closePanel()
+        bar("Opções").performClick()
+        fun row() = screen.allViews.single { it.isShown && it.tag == "menu:Aparência da legenda" }
+        assertEquals("Aparência da legenda, Amarelo clássico", row().contentDescription)
+        row().performClick()
+        choose("Padrão", yellow = false)
+        assertTrue(overlay().back())
+        assertSame(row(), panel.findFocus())
+        phone.worker.runAll()
+        assertEquals("white", phone.store.appearance("bruno")?.color)
+    }
+
+    private fun overlay() = screen.allViews.filterIsInstance<PlayerControls>().single()
+
+    @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
+    @Test fun onTheTvLegendaHasTheAppearanceOnlyWhenTheSourceHasSubtitles() = appearanceNeedsSubtitles(true)
+
+    @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
+    @Test fun onThePhoneLegendaHasTheAppearanceOnlyWhenTheSourceHasSubtitles() = appearanceNeedsSubtitles(false)
+
+    private fun appearanceNeedsSubtitles(television: Boolean) {
+        startWith(subtitled(on = false), television)
+        val lines = legendaLines()
+        assertTrue("$lines", "Aparência da legenda" in lines)
+        assertFalse("Atraso da legenda" in lines)
+        SimulatedTracks.tracks = Tracks.EMPTY
+        val none = legendaLines()
+        assertTrue("$none", "Nenhuma legenda disponível nesta fonte." in none)
+        assertFalse("Aparência da legenda" in none)
     }
 
     // Never playing: the simulated audio could take the title to its end, which has no pause screen.

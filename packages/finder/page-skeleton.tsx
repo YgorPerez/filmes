@@ -58,7 +58,7 @@ const repeat = (count: number, piece: () => ReactNode) =>
 
 function Poster({ width }: { width: number }) {
   return (
-    <View className="gap-1.5" style={{ width }}>
+    <View testID="poster" className="gap-1.5" style={{ width }}>
       <Cover ratio={2 / 3} />
       <Line width="85%" height={12} />
     </View>
@@ -108,13 +108,14 @@ const list = () => (
 
 const SHAPES: Record<
   Exclude<PageShape, 'home'>,
-  (poster: number) => ReactNode
+  (poster: number, tv: boolean) => ReactNode
 > = {
-  grid: (poster) => (
+  grid: (poster, tv) => (
     <>
       <Title width="40%" />
       <Block width="100%" height={44} />
-      <Posters count={9} width={poster} />
+      {/* Whole lines to the foot of the screen, in any size. */}
+      <Posters count={tv ? 12 : 9} width={poster} />
     </>
   ),
   film: (poster) => (
@@ -234,7 +235,7 @@ export function PageSkeleton({
           ))}
         </>
       ) : (
-        SHAPES[page.shape](page.poster)
+        SHAPES[page.shape](page.poster, tv)
       )}
     </View>
   )

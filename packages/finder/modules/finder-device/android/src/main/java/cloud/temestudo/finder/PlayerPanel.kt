@@ -19,13 +19,14 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 
 /**
  * One row of the side panel: a choice that is on or off, as the web's `PanelChoice`. [note] and
  * [flags] are lines under the label (a source's release; `recomendada`, drawn in the mark ink when
- * it is [lit]). A [section] heads the run of choices that share it (a language, a resolution); a
- * [folded] choice waits under "Mostrar mais" until opened or chosen. An [unsure] one is grey, but
- * can be picked: a language no source is known to have (#3572).
+ * it is [lit]). A [section] heads the run of choices that share it (a resolution). A choice with a
+ * [page] opens it over this one. An [unsure] one is grey, but can be picked: a language no source is
+ * known to have (#3572).
  */
 internal class PanelChoice(
     val label: String,
@@ -34,14 +35,34 @@ internal class PanelChoice(
     val flags: List<String> = emptyList(),
     val lit: String? = null,
     val section: String? = null,
-    val folded: Boolean = false,
     val enabled: Boolean = true,
+    val page: PanelPage? = null,
     val unsure: Boolean = false,
     val pick: () -> Unit
 )
 
-/** A value moved in steps, such as the subtitle delay. */
-internal class PanelStepper(val value: String, val less: String, val more: String, val down: () -> Unit, val up: () -> Unit)
+/**
+ * A second page of the panel, such as "Mais em Português" (#3549): its [title], what the screen reader says of the
+ * line that opens it, and its [content], read again after each pick. It closes when it has none left.
+ */
+internal class PanelPage(val title: String, val spoken: String, val content: () -> List<PanelSection>)
+
+/**
+ * A value moved in steps, such as the subtitle delay. With [read], holding a button repeats the step (#3549): only
+ * the value changes on the screen, and the button under the finger stays.
+ */
+internal class PanelStepper(
+    val value: String, val less: String, val more: String, val down: () -> Unit, val up: () -> Unit, val read: (() -> String)? = null
+)
+
+/** How often a held step repeats: a second of subtitle delay in each second. */
+private const val HOLD_STEP_MS = 100L
+
+/** A value of [range] on a slider, by [step]. [under] are the rows below it, which [move] may change. */
+internal class PanelRuler(
+    val name: String, val tag: String, val range: IntRange, val step: Int, val value: Int,
+    val said: (Int) -> String, val move: (Int) -> Unit, val under: () -> List<PanelChoice> = { emptyList() }
+)
 
 /** Where a button of the panel leads, such as Ver mais detalhes (#3466). */
 internal class PanelWay(val label: String, val go: () -> Unit)
@@ -66,13 +87,12 @@ internal class PanelSection(
     val stepper: PanelStepper? = null,
     val note: String? = null,
     /** Lines that only tell, such as Detalhes'. */
-    val height: Int? = null,
-    val move: ((Int) -> Unit)? = null,
     val facts: List<PanelFact> = emptyList(),
     /** A button that leaves the panel for somewhere else, over the rest. */
     val way: PanelWay? = null,
     /** Under the choices: who provided them, linked on the phone, with its address on TV. */
-    val credit: PanelLink? = null
+    val credit: PanelLink? = null,
+    val ruler: PanelRuler? = null
 )
 
 /**
@@ -118,10 +138,16 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
     private var menu: (() -> List<MenuRow>)? = null
     private var submenu: String? = null
     private var heading = ""
-    /** The sections whose "Mostrar mais" the viewer opened. */
-    private val unfolded = mutableSetOf<String>()
+    /** The section the panel opened on. */
+    private var home: String? = null
+    /** The pages open over the first one, each with the row that opened it. */
+    private val pages = ArrayDeque<Pair<PanelPage, String>>()
+    /** The rows on screen that open a page, by their tag. */
+    private val openers = mutableMapOf<String, PanelPage>()
     val isOpen get() = visibility == VISIBLE
-    /** Told the submenu on screen, or null when none is. */
+    /** The second page on screen, by its title. */
+    val page get() = pages.lastOrNull()?.first?.title
+    /** Told the submenu or the page on screen, or null when none is. */
     var onPage: (String?) -> Unit = {}
 
     init {
@@ -155,8 +181,9 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         sections = content
         menu = null
         submenu = null
+        pages.clear()
+        home = focus
         onPage(null)
-        unfolded.clear()
         heading = title
         visibility = VISIBLE
         build(focus, null)
@@ -169,7 +196,8 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
     fun openMenu(title: String, row: String? = null, rows: () -> List<MenuRow>) {
         menu = rows
         heading = title
-        unfolded.clear()
+        pages.clear()
+        home = null
         visibility = VISIBLE
         submenu = row?.takeIf { label -> rows().any { it.label == label && it.opens } }
         onPage(submenu)
@@ -181,13 +209,18 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         visibility = GONE
         menu = null
         submenu = null
+        pages.clear()
         onPage(null)
         body.removeAllViews()
         closed()
     }
 
-    /** Back: from a submenu to its row in the menu, else closes the panel. */
+    /** Back: from a page to the row that opened it, from a submenu to its row in the menu, else closes the panel. */
     fun back() {
+        pages.removeLastOrNull()?.let { (_, row) ->
+            onPage(pages.lastOrNull()?.first?.title ?: submenu)
+            return build(null, row)
+        }
         val row = submenu
         if (row == null || menu == null) return close()
         submenu = null
@@ -195,12 +228,20 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         buildMenu(row)
     }
 
-    /** Rebuilds after the state changed, keeping the focus on the same row. */
+    /** Another title or source plays: the pages, which are about the one before, give way to the first. */
+    fun first() {
+        val row = pages.firstOrNull()?.second ?: return
+        pages.clear()
+        onPage(submenu)
+        build(null, row)
+    }
+
+    /** Rebuilds after the state changed, keeping the focus on the same row, or as the panel opens when no row has it. */
     fun refresh() {
         if (!isOpen) return
         val focused = body.findFocus()?.tag as? String
-        if (menu != null && submenu == null) buildMenu(focused?.removePrefix("menu:"))
-        else build(null, focused)
+        if (menu != null && submenu == null && pages.isEmpty()) buildMenu(focused?.removePrefix("menu:"))
+        else build(home.takeIf { focused == null }, focused)
     }
 
     /** As [renew], for a row whose list may be the one open. */
@@ -228,7 +269,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         body.removeView(shown)
     }
 
-    /** → opens the focused row of the menu and ← leaves a submenu, as on the web, unless the row itself takes the arrows. */
+    /** → opens the focused row of the menu or a page and ← leaves a submenu or a page, as on the web, unless the row itself takes the arrows. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (isOpen && event.action == KeyEvent.ACTION_DOWN) {
             val focused = findFocus()
@@ -251,7 +292,11 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 findFocus()?.performClick()
                 return true
             }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && submenu != null) {
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused?.tag in openers) {
+                focused?.performClick()
+                return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && (submenu != null || pages.isNotEmpty())) {
                 back()
                 return true
             }
@@ -268,6 +313,8 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
 
     private fun head(text: String, back: Boolean) {
         title.text = text
+        toMenu.contentDescription = if (pages.isEmpty()) "Voltar ao menu"
+            else "Voltar a " + (pages.getOrNull(pages.size - 2)?.first?.title ?: submenu ?: heading)
         toMenu.visibility = if (back) VISIBLE else GONE
         title.setPadding(if (back) dp(6) else dp(8), 0, dp(8), 0)
     }
@@ -288,9 +335,16 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
 
     private fun build(section: String?, row: String?) {
         body.removeAllViews()
+        openers.clear()
         val open = submenu
-        val groups = if (open != null) menu?.invoke()?.firstOrNull { it.label == open }?.lists.orEmpty() else sections()
-        head(open ?: heading, open != null)
+        val over = pages.lastOrNull()?.first
+        val groups = when {
+            over != null -> over.content().ifEmpty { return back() }
+            open != null -> menu?.invoke()?.firstOrNull { it.label == open }?.lists.orEmpty()
+            else -> sections()
+        }
+        val inner = over != null || open != null
+        head(over?.title ?: open ?: heading, inner)
         var target: View? = null
         var onChosen = false
         for (group in groups) {
@@ -308,22 +362,13 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 if (row == button.tag) target = button
             }
             group.facts.forEach { body.addView(fact(it)) }
-            val focusHere = group.key == section || open != null
-            // The other languages stay folded until opened, unless one of them is on (#2047).
-            val folded = group.key !in unfolded && group.choices.none { it.folded && it.selected }
+            val focusHere = group.key == section || inner
             var shownSection: String? = null
-            var foldShown = false
             group.choices.forEachIndexed { index, choice ->
-                if (choice.folded && !foldShown) {
-                    foldShown = true
-                    val fold = foldRow(group.key, folded)
-                    body.addView(fold)
-                    if (row == fold.tag) target = fold
-                }
-                if (choice.folded && folded) return@forEachIndexed
                 if (choice.section != null && choice.section != shownSection) body.addView(heading(choice.section, caps = false))
                 shownSection = choice.section
-                val id = group.key + ":" + index
+                // A row that opens a page keeps its tag when a pick moves it.
+                val id = group.key + ":" + (choice.page?.title ?: index)
                 val view = row(choice, id)
                 body.addView(view)
                 if (target == null && (id == row || (row == null && focusHere && (choice.selected || index == 0))))
@@ -335,45 +380,18 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 }
             }
             group.credit?.let { body.addView(credit(it)) }
-            group.height?.let { level ->
-                val label = heading("Altura da legenda · $level%", caps = false)
-                body.addView(label)
-                val slider = android.widget.SeekBar(context).apply {
-                    tag = "subtitle-height"
-                    contentDescription = "Altura da legenda"
-                    max = 75
-                    progress = level - 5
-                    setKeyProgressIncrement(1)
-                    setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                        override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
-                        override fun onStopTrackingTouch(bar: android.widget.SeekBar) = Unit
-                        override fun onProgressChanged(bar: android.widget.SeekBar, value: Int, user: Boolean) {
-                            if (user) {
-                                label.text = "Altura da legenda · ${value + 5}%"
-                                group.move?.invoke(value + 5)
-                            }
-                        }
-                    })
+            group.ruler?.let {
+                val slider = rulerView(it, group.key)
+                it.under().forEachIndexed { index, choice ->
+                    val view = row(choice, group.key + ":" + index)
+                    body.addView(view)
+                    if (row == view.tag) target = view
                 }
-                body.addView(slider)
-                if (row == slider.tag) target = slider
+                if (row == slider.tag || (target == null && row == null && group.key == section)) target = slider
             }
             group.stepper?.let { stepper ->
                 val line = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-                fun step(label: String, id: String, action: () -> Unit) = Button(context).apply {
-                    cinemaStyle()
-                    text = label
-                    tag = id
-                    setOnClickListener {
-                        action()
-                        refresh()
-                    }
-                    layoutParams = LinearLayout.LayoutParams(-2, dp(48))
-                }
-                val down = step(stepper.less, group.key + ":less", stepper.down)
-                val up = step(stepper.more, group.key + ":more", stepper.up)
-                line.addView(down)
-                line.addView(TextView(context).apply {
+                val shown = TextView(context).apply {
                     text = stepper.value
                     gravity = Gravity.CENTER
                     typeface = cinemaFont("archivo-strong")
@@ -382,7 +400,35 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                     fontFeatureSettings = "tnum"
                     minWidth = dp(84)
                     setPadding(dp(12), 0, dp(12), 0)
-                })
+                    accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+                }
+                fun step(label: String, id: String, action: () -> Unit) = Button(context).apply {
+                    cinemaStyle()
+                    text = label
+                    tag = id
+                    val read = stepper.read
+                    setOnClickListener {
+                        action()
+                        if (read == null) refresh() else shown.text = read()
+                    }
+                    if (read != null) setOnLongClickListener {
+                        val again = object : Runnable {
+                            override fun run() {
+                                if (!isPressed || !isAttachedToWindow) return
+                                action()
+                                shown.text = read()
+                                postDelayed(this, HOLD_STEP_MS)
+                            }
+                        }
+                        again.run()
+                        true
+                    }
+                    layoutParams = LinearLayout.LayoutParams(-2, dp(48))
+                }
+                val down = step(stepper.less, group.key + ":less", stepper.down)
+                val up = step(stepper.more, group.key + ":more", stepper.up)
+                line.addView(down)
+                line.addView(shown)
                 line.addView(up)
                 body.addView(line)
                 if (row == group.key + ":less") target = down
@@ -390,11 +436,53 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 if (target == null && row == null && group.key == section) target = down
             }
         }
+        // The row is gone, such as a "Mais em" whose last track she chose: the one that is on takes the focus.
+        if (target == null && row != null) return build(home, null)
         val first = target ?: (0 until body.childCount).map { body.getChildAt(it) }.firstOrNull { it.isFocusable }
             ?: findViewWithTag("close")
         first.requestFocus()
-        // The checked row sits in view below the head.
-        post { scroll.smoothScrollTo(0, (first.top - dp(60)).coerceAtLeast(0)) }
+        // The checked row sits in view below the head, with what comes before it when both fit.
+        post { scroll.smoothScrollTo(0, if (first.bottom + dp(28) <= scroll.height) 0 else (first.top - dp(60)).coerceAtLeast(0)) }
+    }
+
+    private fun opened(page: PanelPage, row: String) {
+        pages += page to row
+        onPage(page.title)
+        build(null, null)
+    }
+
+    /** [ruler]'s heading and slider. What is under it is read again as it moves; the slider stays, held or not. */
+    private fun rulerView(ruler: PanelRuler, key: String): View {
+        fun title(value: Int) = ruler.name + " · " + ruler.said(value)
+        val label = heading(title(ruler.value), caps = false)
+        body.addView(label)
+        val slider = android.widget.SeekBar(context)
+        slider.tag = ruler.tag
+        slider.contentDescription = ruler.name
+        // Without it a screen reader says how far along the slider is, half of it at 100%.
+        ViewCompat.setStateDescription(slider, ruler.said(ruler.value))
+        slider.max = (ruler.range.last - ruler.range.first) / ruler.step
+        slider.progress = (ruler.value - ruler.range.first) / ruler.step
+        slider.keyProgressIncrement = 1
+        body.addView(slider)
+        var under = ruler.under().size
+        slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar) = Unit
+            override fun onProgressChanged(bar: android.widget.SeekBar, value: Int, user: Boolean) {
+                if (!user) return
+                val now = ruler.range.first + value * ruler.step
+                ruler.move(now)
+                label.text = title(now)
+                ViewCompat.setStateDescription(bar, ruler.said(now))
+                val at = body.indexOfChild(bar) + 1
+                body.removeViews(at, under)
+                val rows = ruler.under()
+                rows.forEachIndexed { index, choice -> body.addView(row(choice, "$key:$index"), at + index) }
+                under = rows.size
+            }
+        })
+        return slider
     }
 
     private fun opened(label: String) {
@@ -550,15 +638,6 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
     }
 
-    /** "Mostrar mais", the web's `<details>`: opens or folds the languages that are not hers. */
-    private fun foldRow(key: String, folded: Boolean) = row(PanelChoice((if (folded) "▸  " else "▾  ") + "Mostrar mais", false) {
-        if (!unfolded.remove(key)) unfolded += key
-    }, "$key:folded").apply {
-        contentDescription = "Mostrar mais, " + if (folded) "fechado" else "aberto"
-        // Its arrow sits where the check would.
-        setPadding(dp(16), dp(8), dp(16), dp(8))
-    }
-
     /** The label, then the [PanelChoice.note] and the flags in a smaller size, each line under the label. */
     private fun rowText(choice: PanelChoice, check: String, indent: Int): CharSequence {
         if (choice.note == null && choice.flags.isEmpty()) return check + choice.label
@@ -608,8 +687,16 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         setTextColor(ColorStateList(arrayOf(press, focus, on, intArrayOf()), intArrayOf(
             token(R.color.finder_on_brand), token(R.color.finder_canvas), token(R.color.finder_fg),
             token(R.color.finder_fg).let { if (choice.unsure) it and 0xFFFFFF or (UNSURE_ALPHA shl 24) else it })))
+        choice.page?.let { page ->
+            openers[id] = page
+            contentDescription = page.spoken + ", abre outra página"
+            val chevron = context.getDrawable(R.drawable.player_chevron)!!.mutate().apply { setBounds(0, 0, dp(22), dp(22)) }
+            setCompoundDrawablesRelative(null, null, chevron, null)
+            compoundDrawableTintList = textColors
+        }
         setOnClickListener {
             if (!choice.enabled) return@setOnClickListener
+            choice.page?.let { return@setOnClickListener opened(it, id) }
             choice.pick()
             refresh()
         }
