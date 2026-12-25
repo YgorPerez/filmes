@@ -3,6 +3,11 @@
 
 import type { FailureStep } from './failure-report'
 
+/** The element says it just before it gets another stream of its file. A
+ * `play()` of that same moment still counts: the browser drops its `play`
+ * event with the old stream (#3502). */
+export const STREAM_CHANGES = 'streamchange'
+
 /** Seconds between where a seek was to land and where it did. */
 const FAR = 5
 
