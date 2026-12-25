@@ -89,7 +89,7 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
     // The plugin above takes these too.
     sourcemap: hasSourceMaps(),
     features: { websocket: true },
-    plugins: ['./server/process-exit.ts'],
+    plugins: ['./server/check-variables.ts', './server/process-exit.ts'],
     handlers: [
       { route: '/meu-gosto/audio', handler: './server/old-audio.ts' },
       { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
@@ -214,9 +214,10 @@ export default defineConfig({
                 },
                 {
                   // Film, series and credit pages share the same title UI
-                  // and route shell. Compress their thin wrappers together.
+                  // and route shell. Compress their thin wrappers together,
+                  // with the one line of a preview only they read.
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?|\/ui\/name-preview\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -231,7 +232,7 @@ export default defineConfig({
                 // they read: an admin's pages cost nobody else a byte.
                 {
                   name: 'operations-pages',
-                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-playback|operations-keys|operations-addons)\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$|\/failures\/words\.ts$/,
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed|addons))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$|\/failures\/words\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -251,9 +252,10 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Keep the steps reached through a guest link together.
+                  // Keep the steps reached through a guest link together,
+                  // with the preview of Como foi, which only they read.
                   name: 'guest-pages',
-                  test: /\/routes\/(?:participar(?:\/(?:index|votar|(?:importar|indicar|perguntas)\/index))?|importar\/\$pessoa\/index|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
+                  test: /\/ui\/quick-reaction-preview\.ts$|\/routes\/(?:participar(?:\/(?:index|votar|(?:importar|indicar|perguntas)\/index))?|importar\/\$pessoa\/index|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -313,10 +315,10 @@ export default defineConfig({
                 },
                 // The title page, one file per part (#2974), and the player it
                 // opens: each reads the other's pieces, so a screen that loads
-                // one always loads both.
+                // one always loads both. Only the Temporadas read several queries at once.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:episode-player|title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:episode-player|many-cards|title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-(?:marks|ranges)|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
                   priority: 7,
                 },
                 // What the title page and the player's own chunks both read while a film opens (#3237).
@@ -335,9 +337,9 @@ export default defineConfig({
                   priority: 7,
                 },
                 // The APK's link is in the invite (`app-invite.tsx`), in Sobre o Finder
-                // and in the player. With the `useQuery` it takes along, it stays out
-                // of the other screens' chunks: from there, it brought 1.2 MB of
-                // their code to the first page (#2864).
+                // and in the player. It stays out of the other screens' chunks: from
+                // there, it brought 1.2 MB of their code to the first page (#2864).
+                // It takes along the `useQuery` it reads: in Início's (#3487), every screen would load it.
                 {
                   name: 'finder-apk',
                   test: /\/ui\/finder-apk\.tsx$/,
@@ -348,10 +350,11 @@ export default defineConfig({
                 // Widely used by editors and detail screens, but not by Home. How she
                 // watches is here too: Você and Reprodução read it without the player.
                 // It reads `shared`, so nothing Explore loads goes here: `shared` reads Explore,
-                // and that loop breaks initialization.
+                // and that loop breaks initialization. `watch-form`, the words that `watch-labels` spreads,
+                // comes along: among the profiles, a film opened first read them before they existed.
                 {
                   name: 'film-labels',
-                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff|watch-form))\.ts$/,
                   priority: 7,
                 },
                 // The credits page and the frame it shares with the libraries' notices,
@@ -373,10 +376,10 @@ export default defineConfig({
                 // The open sheet and the open modal (#2870) are one popup on the
                 // same Dialog, loaded at the first press of a button. The question
                 // of the vote is a few lines on that modal, not a file of its own,
-                // and so is what a card's sheet holds.
+                // and so is what a card's sheet holds. shadcn's Sheet is under both.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|voting-prompt)\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|shadcn\/sheet|voting-prompt)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },

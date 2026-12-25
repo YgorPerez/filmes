@@ -13,7 +13,13 @@ import {
 import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query'
 import { cursorListQuery } from './social-queries'
 import { parseDraft } from './rating-draft'
-import { undoLast, withRating, withoutRating } from './rating-draft-edits'
+import {
+  sending,
+  settle,
+  undoLast,
+  withRating,
+  withoutRating,
+} from './rating-draft-edits'
 import {
   mergeRequestDraft,
   parseRequestDraft,
@@ -270,6 +276,13 @@ describe('rating-draft', () => {
       const none = undoLast(back)
       expect(none.skipped).toEqual([])
       expect(undoLast(none)).toBe(none)
+    })
+
+    it('keeps a Nota changed while Pronto was on its way', () => {
+      const sent = sending(withRating(EMPTY, CAIS, 9))
+      expect(settle(sent, true).ratings).toEqual({})
+      const changed = settle(withRating(sent, CAIS, 4), true)
+      expect(changed.ratings[CAIS.id]?.rating).toBe(4)
     })
 
     it('takes one film’s Nota out', () => {

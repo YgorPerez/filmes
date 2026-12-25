@@ -13,6 +13,7 @@ import { FlagsQueue, Operations } from '#/ui/operations'
 import { AddonsSection } from '#/ui/operations-addons'
 import { PlatformKeysSection } from '#/ui/operations-keys'
 import { PlaybackSection } from '#/ui/operations-playback'
+import { SpeedSection } from '#/ui/operations-speed'
 import { ModerationStatus } from '#/ui/profile'
 
 // Only an admin Dono: for anyone else the page does not exist. The server
@@ -37,6 +38,7 @@ export const Route = createFileRoute('/_owner/operacoes')({
         readAddonStatuses,
         readFailures,
         readOperationsPage,
+        readPageSpeeds,
         readPlaybackHouseholds,
       },
       { readPlatformKeys },
@@ -44,24 +46,24 @@ export const Route = createFileRoute('/_owner/operacoes')({
       import('#/content/operations-page'),
       import('#/content/platform-keys'),
     ])
-    const [page, flags, households, failures, keys, addons] = await Promise.all(
-      [
+    const [page, flags, households, failures, keys, speeds, addons] =
+      await Promise.all([
         readOperationsPage({ data: deps }),
         readFlagsQueue(),
         readPlaybackHouseholds(),
         readFailures(),
         readPlatformKeys(),
+        readPageSpeeds(),
         readAddonStatuses(),
-      ],
-    )
-    return { page, flags, households, failures, keys, addons }
+      ])
+    return { page, flags, households, failures, keys, speeds, addons }
   },
   component: OperationsPage,
 })
 
 function OperationsPage() {
   const search = Route.useSearch()
-  const { page, flags, households, failures, keys, addons } =
+  const { page, flags, households, failures, keys, speeds, addons } =
     Route.useLoaderData()
   const loadedAt = Route.useMatch({ select: (match) => match.updatedAt })
   return (
@@ -77,6 +79,7 @@ function OperationsPage() {
         refusal={search['moderacao-erro']}
       />
       <FailuresSection failures={failures} />
+      <SpeedSection speeds={speeds} />
       <FlagsQueue flags={flags} />
       <PlatformKeysSection
         keys={keys}

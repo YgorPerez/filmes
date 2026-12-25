@@ -13,8 +13,8 @@ import {
   CATALOG_SEARCH,
   MIN_LENGTH,
   useLiveSearch,
-  useSearchCovers,
 } from './film-search'
+import { useSearchCovers } from './search-covers'
 import type { SearchAnswer } from '#/platform/people'
 import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './ds/button-class'
 import { InlineIcon } from './ds/icons'

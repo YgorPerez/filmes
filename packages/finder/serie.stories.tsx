@@ -1,13 +1,21 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
 import { EPISODE_MENU, episodeMark } from './episode-marks'
 import { BackLink } from './page-parts'
-import { PhoneEpisode, SeasonCards, SeasonSelector } from './phone-episodes'
+import type { Season, ShelfData } from './client'
+import type { ShowProgress } from './personal'
+import { SeasonSelector } from './phone-episodes'
 import { PlayLabel } from './play-action'
 import { phoneDestination } from './send-to-phone'
-import { EpisodePicker } from './screens'
+import type { Film } from './screens'
+import {
+  SeasonRowView,
+  SeasonSheet,
+  useKeptSeason,
+  type EpisodesPart,
+} from './season-part'
 import { readable, titleOnScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
@@ -19,6 +27,11 @@ import {
   downloads,
   FILM,
   listen,
+  LONG_PAGE,
+  LONG_PROGRESS,
+  LONG_SEASONS,
+  LONG_SHOW,
+  longSynopsis,
   noChoices,
   SEASONS,
   SHOW,
@@ -32,12 +45,12 @@ import { cardInfo } from './title-card'
 import {
   chooseEpisode,
   seasonFor,
-  seasonStart,
   showAction,
   type ShowProgressView,
 } from './title-page'
 import { TitleHeader } from './title-header'
 import { TITLE_PAGE } from './title-page'
+import { seasonPlace, seasonRows } from './title-rows'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
@@ -50,7 +63,7 @@ import { ViewingChoices } from './viewing-choices'
 // episodes in the tab it opens on. The episodes are
 // `ShowEpisodes` (`show-episodes.tsx`), which reads her
 // history from the server: `Episodes` below draws the same pieces from the
-// story's seasons and history. Continuar T2:E4 and Escolher episódio, on
+// story's seasons and history, with the same rows (`title-rows.ts`). Continuar T2:E4 and Escolher episódio, on
 // the TV who is watching, her progress, and the season she is on, each
 // episode with its ⋯ (`episode-menu.tsx`, #2977).
 
@@ -81,11 +94,32 @@ const twice = titleClient({
   },
 })
 
-/** Where she stopped, from Continuar assistindo. */
-const resume = SHELF.unfinished?.find((item) => item.id === SHOW.id)
-const INTERRUPTED = {
-  episode: resume?.episode?.episode,
-  position: resume?.position,
+/** What a story of a series shows. */
+type Series = {
+  show: Film
+  seasons: readonly Season[]
+  progress: ShowProgress
+  reads: typeof client
+  /** Where she stopped, from Continuar assistindo. */
+  resume?: NonNullable<ShelfData['unfinished']>[number]
+}
+
+const VILA: Series = {
+  show: SHOW,
+  seasons: SEASONS,
+  progress: SHOW_PROGRESS,
+  reads: client,
+  resume: SHELF.unfinished?.find((item) => item.id === SHOW.id),
+}
+
+const TWICE: Series = { ...VILA, reads: twice }
+
+/** One Temporada of 291 Episódios (#3471), and she is on the 250th. */
+const LONG: Series = {
+  show: LONG_SHOW,
+  seasons: LONG_SEASONS,
+  progress: LONG_PROGRESS,
+  reads: titleClient(LONG_PAGE),
 }
 
 const sendToPhone = phoneDestination(
@@ -99,35 +133,109 @@ const sendToPhone = phoneDestination(
   async () => ({ name: ANA.name, phones: [], items: [] }),
 )
 
+/** Her history once Vi até aqui marked up to `through`. */
+function marked(
+  { seasons, progress }: Series,
+  through: string | undefined,
+): ShowProgress {
+  const all = seasons.flatMap((season) => season.episodes)
+  const at = all.findIndex((item) => item.episode === through)
+  if (at < 0) return progress
+  return {
+    ...progress,
+    watched: all.slice(0, at + 1).map((item) => item.episode),
+    next: all[at + 1]?.code ?? null,
+  }
+}
+
 /** `ShowEpisodes` of `show-episodes.tsx`, from the story's seasons and her history. */
 function Episodes({
   television,
   tvOpen,
+  plays,
+  series,
   viewer,
   layout,
 }: {
   television: boolean
   tvOpen: boolean
+  plays: boolean
+  series: Series
   layout: (parts: {
     play: ReactNode
     under: ReactNode
-    episodes: ReactNode
+    episodes: EpisodesPart
   }) => ReactNode
   viewer?: ShowProgressView
 }) {
+  const { show, seasons, resume } = series
+  const interrupted = resume?.episode?.episode
   const [current, setCurrent] = useState<number>()
   const [undo, setUndo] = useState<string>()
-  const progress = SHOW_PROGRESS
+  const progress = marked(series, undo)
+  const now = viewer && progress
   const { play: primary } = showAction(
-    SEASONS.flatMap((s) => s.episodes.filter((e) => e.playable)),
-    viewer,
-    INTERRUPTED.episode,
+    seasons.flatMap((s) => s.episodes.filter((e) => e.playable)),
+    now,
+    interrupted,
   )
-  const chosen = seasonFor(SEASONS, current, {
-    interrupted: INTERRUPTED.episode,
-    next: viewer?.next,
+  const chosen = seasonFor(seasons, current, {
+    interrupted,
+    next: now?.next,
   })!
-  const total = SEASONS.reduce((sum, row) => sum + row.episodes.length, 0)
+  const total = seasons.reduce((sum, row) => sum + row.episodes.length, 0)
+  const { start, target } = seasonPlace(chosen.episodes, {
+    interrupted,
+    viewer: now,
+  })
+  const kept = useKeptSeason(chosen.number, start, television)
+  const rows = seasonRows(chosen, {
+    progress: true,
+    earlier: kept.earlier,
+    // Every other one has a still.
+    details: new Map(
+      chosen.episodes
+        .filter((item) => item.number % 2 === 0)
+        .map((item) => [item.episode, { ...item, still: FILM.backdrop! }]),
+    ),
+    viewer: now,
+    watched: new Set(progress.watched),
+    resume: resume && {
+      episode: interrupted,
+      position: resume.position,
+      percent: cardInfo(resume).percent,
+    },
+    target,
+    markOf: (episode) => episodeMark(episode, { ...progress, undo }),
+  })
+  const shared: Omit<ComponentProps<typeof SeasonSheet>, 'rows'> = {
+    kept,
+    television,
+    history: ({ key, mark }) =>
+      mark && {
+        state: mark,
+        name: progress.name,
+        press: () => setUndo(mark === 'undo' ? undefined : key),
+      },
+    more: plays
+      ? (item) => (
+          <>
+            {tvOpen && <TvAction play={press} />}
+            <DownloadAction
+              client={downloads}
+              mode="single"
+              title={television ? EPISODE_MENU.toTv : EPISODE_MENU.toPhone}
+              save={done}
+            />
+            {television ? (
+              sendToPhone(show.id, item.season, item.episode)
+            ) : (
+              <SuppliedChoice inSheet />
+            )}
+          </>
+        )
+      : undefined,
+  }
   return layout({
     play: (
       <View className="flex-row flex-wrap items-center gap-2">
@@ -143,22 +251,25 @@ function Episodes({
       </View>
     ),
     under: null,
-    episodes: (
-      <View className="gap-4">
-        <Text accessibilityLiveRegion="polite" className={label}>
-          {progress.name} · {progress.watched.length} de {total} vistos
-          {' · Próximo: ' + progress.next}
-        </Text>
-        <EpisodePicker
-          seasons={[chosen]}
-          resume={INTERRUPTED.episode}
-          season={(number, rows) => (
-            <View key={number} className="gap-group">
-              <SeasonSelector
-                seasons={SEASONS}
-                chosen={chosen}
-                select={setCurrent}
-                download={
+    episodes: {
+      rows,
+      draw: (row) => (
+        <SeasonRowView
+          {...shared}
+          row={row}
+          progress={
+            <Text accessibilityLiveRegion="polite" className={label}>
+              {progress.name} · {progress.watched.length} de {total} vistos
+              {' · Próximo: ' + progress.next}
+            </Text>
+          }
+          controls={
+            <SeasonSelector
+              seasons={seasons}
+              chosen={chosen}
+              select={setCurrent}
+              download={
+                plays && (
                   <DownloadAction
                     client={downloads}
                     mode="season"
@@ -166,88 +277,33 @@ function Episodes({
                     short="Baixar temporada"
                     save={done}
                   />
-                }
-              />
-              <SeasonCards
-                key={number}
-                start={
-                  viewer &&
-                  seasonStart(chosen.episodes, {
-                    interrupted: INTERRUPTED.episode,
-                    next: viewer.next,
-                  })
-                }
-              >
-                {rows}
-              </SeasonCards>
-            </View>
-          )}
-          row={(item, resumed) => {
-            const { episode } = item
-            const next = viewer ? viewer.next === item.code : resumed
-            const watched = progress.watched.includes(episode)
-            const state = episodeMark(episode, { ...progress, undo })
-            return (
-              <PhoneEpisode
-                key={item.episode}
-                preferred={false}
-                item={
-                  item.number % 2 ? item : { ...item, still: FILM.backdrop! }
-                }
-                seriesImage={SHOW.backdrop}
-                watched={watched}
-                percent={resumed && resume ? cardInfo(resume).percent : 0}
-                next={next}
-                television={television}
-                history={
-                  state && {
-                    state,
-                    name: progress.name,
-                    press: () =>
-                      setUndo(state === 'undo' ? undefined : episode),
-                  }
-                }
-                more={() => (
-                  <>
-                    {tvOpen && <TvAction play={press} />}
-                    <DownloadAction
-                      client={downloads}
-                      mode="single"
-                      title={
-                        television ? EPISODE_MENU.toTv : EPISODE_MENU.toPhone
-                      }
-                      save={done}
-                    />
-                    {television ? (
-                      sendToPhone(SHOW.id, item.season, episode)
-                    ) : (
-                      <SuppliedChoice inSheet />
-                    )}
-                  </>
-                )}
-                position={resumed ? INTERRUPTED.position : undefined}
-                play={press}
-              />
-            )
-          }}
+                )
+              }
+            />
+          }
+          play={press}
+          seriesImage={show.backdrop}
         />
-      </View>
-    ),
+      ),
+      over: <SeasonSheet {...shared} rows={rows} />,
+    },
   })
 }
 
-/** `tvOpen`: Finder is open on a TV that remembers this phone (#3037). */
+/** `tvOpen`: Finder is open on a TV that remembers this phone (#3037).
+ * `plays`: false in a Casa that does not play (#2610). */
 function Serie({
   television,
   tvOpen = false,
-  reads = client,
-  film = SHOW,
+  plays = true,
+  series = VILA,
 }: {
   television: boolean
   tvOpen?: boolean
-  reads?: typeof client
-  film?: typeof SHOW
+  plays?: boolean
+  series?: Series
 }) {
+  const { show, reads } = series
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
@@ -256,26 +312,28 @@ function Serie({
   return (
     <ScreenFrame television={television} tab="today" scrolls={false}>
       <TitleSections
-        title={SHOW.title}
+        title={show.title}
         group={false}
         rare={() => []}
         account={account}
         name={ANA.name}
         listen={listen}
         person={ANA.person}
-        film={SHOW.id}
+        film={show.id}
         client={reads}
         television={television}
         open={press}
         askSimilar={press}
         show
-        synopsis={SHOW.synopsis}
+        synopsis={show.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}
       >
         {({ page, actions, more, draw }) => (
           <Episodes
             television={television}
             tvOpen={tvOpen}
+            plays={plays}
+            series={series}
             viewer={page?.viewerProgress}
             layout={({ play, under, episodes }) =>
               draw(
@@ -287,7 +345,7 @@ function Serie({
                     </View>
                   )}
                   <TitleHeader
-                    film={film}
+                    film={show}
                     page={page}
                     posterWidth={posterWidth}
                     television={television}
@@ -350,6 +408,94 @@ async function other(page: Page) {
   link.scrollIntoView({ block: 'center' })
 }
 
+/** The Episódios on the page, in order, by what their cards say. */
+const shown = () =>
+  [...document.querySelectorAll('[aria-label]')]
+    .map((node) => /^Reproduzir (\S+)/.exec(node.getAttribute('aria-label')!))
+    .flatMap((found) => found?.[1] ?? [])
+
+function opensOn(first: string, count: number) {
+  const codes = shown()
+  if (codes[0] !== first || codes.length !== count)
+    throw new Error(
+      `${codes.length} from ${codes[0]}, not ${count} from ${first}`,
+    )
+}
+
+/** 291 Episódios (#3471): her next one first, and the 249 before it one press
+ * away, there and back. */
+async function long(page: Page) {
+  await page.canvas.findByText('Assistir T1:E250')
+  const click = pressing(page.userEvent)
+  opensOn('T1:E250', 42)
+  await click('Ver os 249 episódios anteriores')
+  opensOn('T1:E1', 291)
+  await click('Recolher os anteriores')
+  opensOn('T1:E250', 42)
+}
+
+/** Vi até aqui far down leaves the first card where it was, and so does its
+ * Desfazer. */
+async function markLong(page: Page) {
+  await page.canvas.findByText('Assistir T1:E250')
+  const click = pressing(page.userEvent)
+  await click('Mais sobre T1:E255')
+  await click(`Vi até aqui, T1:E255, ${ANA.name}`)
+  await click('Fechar')
+  await page.canvas.findByText('Assistir T1:E256')
+  opensOn('T1:E250', 42)
+  await click('Mais sobre T1:E255')
+  await click(`Desfazer Vi até aqui, T1:E255, ${ANA.name}`)
+  await click('Fechar')
+  await page.canvas.findByText('Assistir T1:E250')
+  opensOn('T1:E250', 42)
+}
+
+/** What she opened in a tab is as she left it: the Episódios before hers, and
+ * a role's names in Sobre. */
+async function tabs(page: Page) {
+  await page.canvas.findByText('Assistir T1:E250')
+  const click = pressing(page.userEvent)
+  const tab = async (name: string) =>
+    page.userEvent.click(await find('[role=tab]', name))
+  await click('Ver os 249 episódios anteriores')
+  await tab('Sobre')
+  await click('Roteiro: mais 2')
+  await tab('Episódios')
+  opensOn('T1:E1', 291)
+  await tab('Sobre')
+  await page.canvas.findByText(
+    'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
+  )
+}
+
+/** What of the page says `words`, one node for each time it is drawn. */
+const saying = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>('div, span, h1, h2, h3')].filter(
+    (node) => !node.childElementCount && node.textContent === words,
+  )
+
+/** A synopsis is on its card once, and one that two lines cut is read whole
+ * (#3471): in the sheet, or, for an Episódio with nothing to do, in the card. */
+async function synopsis(page: Page) {
+  await page.canvas.findByText('Assistir T1:E250')
+  const click = pressing(page.userEvent)
+  await click('Ver os 249 episódios anteriores')
+  // Nothing to do on it but Vi até aqui, and its synopsis is whole.
+  await find('[role=button]', `Vi até aqui, T1:E250, ${ANA.name}`)
+  // This one is cut, so it has a sheet too.
+  await find('[role=button]', 'Mais sobre T1:E252')
+  // She saw it: nothing at all to do.
+  const [seen, ...copies] = saying(longSynopsis(249))
+  if (!seen || copies.length) throw new Error(`${copies.length} copies`)
+  // Drawn whole once its lines were told, some frames after the press.
+  const cut = () => seen.scrollHeight > seen.clientHeight
+  for (let i = 0; i < 60 && cut(); i++) await new Promise(requestAnimationFrame)
+  if (cut()) throw new Error('The synopsis is cut, with nowhere to read it')
+  await click('Mais sobre T1:E252')
+  await find('[role=dialog] *', longSynopsis(252))
+}
+
 const phonePage = { ...phone, render: () => <Serie television={false} /> }
 const tvPage = { ...tv, render: () => <Serie television /> }
 
@@ -358,7 +504,7 @@ export const PhoneMenu = { ...phonePage, play: menu }
 export const PhoneCast = { ...phonePage, play: cast }
 export const PhoneOtherRelease = {
   ...phone,
-  render: () => <Serie television={false} reads={twice} />,
+  render: () => <Serie television={false} series={TWICE} />,
   play: other,
 }
 /** Finder is open on a TV that remembers this phone (#3037). */
@@ -379,20 +525,22 @@ export const PhoneTvOpenMenu = {
 type TvPage = Page & { canvasElement: HTMLElement }
 
 /** A series with both its notes. */
-const NOTED = titleClient({
-  ...SHOW_PAGE,
-  you: {
-    ...SHOW_PAGE.you!,
-    predicted: {
-      value: 8.4,
-      confidence: 0.72,
-      caption: 'Nota prevista para você: 8,4, com 72% de confiança.',
+const NOTED: Series = {
+  ...VILA,
+  show: { ...SHOW, imdbRating: 8.1 },
+  reads: titleClient({
+    ...SHOW_PAGE,
+    you: {
+      ...SHOW_PAGE.you!,
+      predicted: {
+        value: 8.4,
+        confidence: 0.72,
+        caption: 'Nota prevista para você: 8,4, com 72% de confiança.',
+      },
     },
-  },
-})
-const noted = () => (
-  <Serie television reads={NOTED} film={{ ...SHOW, imdbRating: 8.1 }} />
-)
+  }),
+}
+const noted = () => <Serie television series={NOTED} />
 
 /** Her first screen on the TV (#3553), and the lines of Sobre. */
 export const TV = {
@@ -434,6 +582,28 @@ export const TVMenu = { ...tvPage, play: menu }
 export const TVCast = { ...tvPage, play: cast }
 export const TVOtherRelease = {
   ...tv,
-  render: () => <Serie television reads={twice} />,
+  render: () => <Serie television series={TWICE} />,
   play: other,
+}
+/** One Temporada of 291 Episódios. */
+const phoneLong = {
+  ...phone,
+  render: () => <Serie television={false} series={LONG} />,
+}
+const tvLong = { ...tv, render: () => <Serie television series={LONG} /> }
+export const PhoneLong = { ...phoneLong, play: long }
+export const PhoneLongMarked = { ...phoneLong, play: markLong }
+export const PhoneLongTabs = { ...phoneLong, play: tabs }
+export const TVLong = { ...tvLong, play: long }
+export const TVLongTabs = { ...tvLong, play: tabs }
+/** A Casa that does not play: no episode has downloads. */
+export const PhoneSynopsis = {
+  ...phone,
+  render: () => <Serie television={false} series={LONG} plays={false} />,
+  play: synopsis,
+}
+export const TVSynopsis = {
+  ...tv,
+  render: () => <Serie television series={LONG} plays={false} />,
+  play: synopsis,
 }

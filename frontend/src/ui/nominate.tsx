@@ -34,13 +34,13 @@ import { buttonVariants } from './session-actions'
 import {
   useLiveSearch,
   CATALOG_SEARCH,
-  useSearchCovers,
   filmItem,
   foundTitle,
   type SearchAnswer as NominateResultsSearchAnswer,
   searchTitles,
   type SearchAnswer as SessionNominateSearchAnswer,
 } from './film-search'
+import { useSearchCovers } from './search-covers'
 import { Alert, Notice } from './ds/notice'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { PAGE_TITLE } from './ds/page-title'

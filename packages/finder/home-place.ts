@@ -2,6 +2,7 @@
 // last, and how far each part had scrolled. The app keeps it while she is on
 // another page. It is no React state: a step of the remote draws nothing but
 // the hero.
+import { listeners as heard } from './listeners.ts'
 
 export type HomeCard = {
   id: string
@@ -17,15 +18,19 @@ export const HERO_REST_MS = 250
 export function homePlace() {
   let card: HomeCard | undefined
   let away = false
+  /** She has been on a card since the page opened. */
+  let landed = false
+  const steps = heard()
   let y = 0
   const across = new Map<string, number>()
   const tall = new Map<string, number>()
   const listeners = new Set<(card: HomeCard) => void>()
   return {
     last: () => card,
-    /** The remote went to the menu, or came out of it. */
+    /** The remote went anywhere: to the menu, or out of it. */
     toMenu(there: boolean) {
       away = there
+      steps.tell()
     },
     inMenu: () => away,
     /** She reached a card. */
@@ -33,7 +38,17 @@ export function homePlace() {
       const same = card?.id === next.id && card.row === next.row
       card = next
       away = false
+      landed = true
+      steps.tell()
       if (!same) for (const listener of listeners) listener(next)
+    },
+    /** The remote is on that title, or went from it to the menu or a sheet. */
+    isOn: (id: string) => landed && card?.id === id,
+    /** Each step of the remote. */
+    onStep: steps.listen,
+    /** She went to another page: its card is no longer in focus here. */
+    left() {
+      landed = false
     },
     down: () => y,
     along: (row: string) => across.get(row) ?? 0,
@@ -60,6 +75,7 @@ export function homePlace() {
     clear() {
       card = undefined
       away = false
+      landed = false
       y = 0
       across.clear()
       tall.clear()
@@ -80,6 +96,27 @@ export function followRest(
     clearTimeout(timer)
     timer = setTimeout(() => show(card), HERO_REST_MS)
   })
+  return () => {
+    clearTimeout(timer)
+    stop()
+  }
+}
+
+/** Tells `still` once she has rested on that title for `ms`: from when the
+ * remote lands on its card (#3481). Returns the way to stop. */
+export function restsOn(
+  place: Pick<HomePlace, 'isOn' | 'onStep'>,
+  id: string,
+  ms: number,
+  still: () => void,
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const wait = () => {
+    clearTimeout(timer)
+    if (place.isOn(id)) timer = setTimeout(still, ms)
+  }
+  wait()
+  const stop = place.onStep(wait)
   return () => {
     clearTimeout(timer)
     stop()

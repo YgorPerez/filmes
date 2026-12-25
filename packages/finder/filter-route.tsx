@@ -1,10 +1,9 @@
 // Filtros on its routes (#2770, #3177): what the app knows of its draft, the
 // count of what it leaves, and the PIN of a locked profile a group adds.
-import { useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { PinPrompt } from './access'
 import { client, device, network } from './app-device'
 import { type ShelfScreen } from './app-screens'
-import { shelfPlay } from './app-viewing'
 import { type Profile } from './client'
 import {
   type Discovery,
@@ -20,7 +19,8 @@ import { TAPS_LEARNED, excludesAny, withoutServices } from './filter-layout'
 import { FilterScreen, type FilterScreenProps } from './filter-screens'
 import type { ReadTags } from './tag-menu'
 import { titleFilters, type Search } from './title-search'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
+import { posterGrid } from './viewport'
 
 /** A search whose filters she is editing. */
 type EditedSearch = Search & { filters: Filters; results: Discovery }
@@ -28,14 +28,17 @@ export const editsFilters = (search?: Search): search is EditedSearch =>
   !!(search?.editing && search.filters && search.results)
 
 /** Filtros or one of its pages, each on a route of its own. */
-export function filterPage(
-  app: App,
-  screen: ShelfScreen,
-  search: EditedSearch,
-) {
-  const { back, discoverFilms, posters, setScreen } = app
-  const { profiles } = screen
-  const { primary } = shelfPlay(app, screen)
+export const FilterPage = memo(function FilterPage({
+  back,
+  choosePosters,
+  discoverFilms,
+  posterSize,
+  screen,
+  search,
+  setScreen,
+  width,
+}: Pages['filters'] & { screen: ShelfScreen; search: EditedSearch }) {
+  const { profiles, viewers } = screen
   // Over a Destaque of its own (#2970) she starts with no filter, and what
   // she picks leads to the Galeria. Its Ordenar only shows its order, so
   // there the count stays the Destaque's.
@@ -47,7 +50,7 @@ export function filterPage(
   return (
     <FilterRoute
       profiles={profiles}
-      person={primary.person}
+      person={viewers[0].person}
       page={search.results}
       applied={search.facet === SORT_FACET ? applied : shown}
       opened={applied}
@@ -68,9 +71,9 @@ export function filterPage(
       open={(facet, last) => withDraft({ facet, draft: { ...draft, last } })}
       back={back}
       posters={{
-        room: posters.room,
-        size: posters.size,
-        choose: posters.choose,
+        room: posterGrid(width, device.television, posterSize).room,
+        size: posterSize,
+        choose: choosePosters,
       }}
       // Only the size of the posters changed: back to them, where she was.
       apply={() =>
@@ -84,7 +87,7 @@ export function filterPage(
       }
     />
   )
-}
+})
 
 /** How many titles the draft leaves, counted a moment after she stops
  * choosing: undefined until then, null when it cannot be said. A streaming

@@ -6,7 +6,15 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
-import { expect, test, loginAsBruno, tab, snap, reactHydrated } from './support'
+import {
+  expect,
+  test,
+  loginAsBruno,
+  offlineEdits,
+  tab,
+  snap,
+  reactHydrated,
+} from './support'
 
 // Installing the worker and writing a page are independent. Disconnect
 // only after the browser has persisted the page under test.
@@ -446,15 +454,9 @@ test.describe('Android installation', () => {
       name: 'Baixar o Finder para Android',
     })
     await expect(link).toBeVisible()
-    await page.evaluate(() => {
-      localStorage.setItem('finder.edits.v1.test', '{"person":"other"}')
-      window.dispatchEvent(new Event('finder-edits'))
-    })
+    await offlineEdits(page, [{ id: 'test', person: 'other' }])
     await expect(link).toHaveCount(0)
-    await page.evaluate(() => {
-      localStorage.removeItem('finder.edits.v1.test')
-      window.dispatchEvent(new Event('finder-edits'))
-    })
+    await offlineEdits(page, [])
     await expect(link).toBeVisible()
   })
 
@@ -718,15 +720,28 @@ updateTest(
     const apply = notice.getByRole('button', { name: 'Atualizar' })
     const sessions = page.getByRole('heading', { name: 'Sessões', level: 1 })
     const blocked = page.getByText(/Conclua as alterações/)
+    const pending = page.getByRole('complementary', {
+      name: 'Alterações pendentes',
+    })
     await expect(apply).toBeVisible()
     // Neither the tap nor the next page takes it.
     for (const kind of ['textarea', 'video', 'cast', 'toast', 'edit']) {
+      if (kind === 'edit') {
+        // A conflict, which only she can send.
+        await offlineEdits(page, [
+          {
+            id: 'test',
+            person: 'bruno',
+            version: '',
+            conflict: 'other',
+            film: 'tt9000601',
+            input: { title: 'Pequenos Milagres', action: 'registrar' },
+          },
+        ])
+        await expect(pending).toBeVisible()
+      }
       await page.evaluate((what) => {
-        if (what === 'edit')
-          return localStorage.setItem(
-            'finder.edits.v1.test',
-            '{"person":"other"}',
-          )
+        if (what === 'edit') return
         const node = document.createElement(
           what === 'textarea' || what === 'video' ? what : 'div',
         )
@@ -747,10 +762,9 @@ updateTest(
       await page.goBack()
       await expect(apply).toBeVisible()
       expect(await marked(page)).toBe(true)
-      await page.evaluate(() => {
-        document.querySelector('#busy-test')?.remove()
-        localStorage.removeItem('finder.edits.v1.test')
-      })
+      await page.evaluate(() => document.querySelector('#busy-test')?.remove())
+      await offlineEdits(page, [])
+      await expect(pending).toHaveCount(0)
     }
 
     // Free, the next page takes it, and Back returns to where she was.
@@ -896,19 +910,18 @@ test('locked edits require a logout decision without showing their content', asy
   await loginAsBruno(page)
   await page.goto('/voce')
   await reactHydrated(page.getByRole('button', { name: 'Sair', exact: true }))
-  await page.evaluate(() => {
-    localStorage.setItem(
-      'finder.edits.v1.private',
-      JSON.stringify({
+  await offlineEdits(
+    page,
+    [
+      {
         person: 'bruno',
         id: 'private',
         film: 'tt9000601',
         input: { title: 'Segredo', action: 'registrar' },
-      }),
-    )
-    localStorage.setItem('finder.edits.locked', 'bruno')
-    window.dispatchEvent(new Event('finder-edits'))
-  })
+      },
+    ],
+    'bruno',
+  )
   const leave = page.getByRole('button', { name: 'Sair', exact: true })
   await leave.click()
   await expect(page.getByText('Cancelar', { exact: true })).toBeVisible()
@@ -919,7 +932,5 @@ test('locked edits require a logout decision without showing their content', asy
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByText('Descartar e sair').click()
   await expect(page).not.toHaveURL(/\/voce$/)
-  expect(
-    await page.evaluate(() => localStorage.getItem('finder.edits.v1.private')),
-  ).toBeNull()
+  expect(await offlineEdits(page)).toEqual([])
 })

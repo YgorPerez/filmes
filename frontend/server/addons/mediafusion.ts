@@ -13,12 +13,8 @@
 // request open until MediaFusion answers: a cold title takes a minute or
 // more, and from then on it answers in milliseconds. Ours is asked before a
 // play too (`../prewarm.ts`); the public one, which others share, is not.
-import {
-  addonAddress,
-  configuredAddon,
-  stremioAddon,
-  type AddonOptions,
-} from './stremio'
+import { configuredAddon, stremioAddon, type AddonOptions } from './stremio'
+import { addonAddress } from './address'
 
 /** Our MediaFusion's configuration: `lss` is live search, `mxs` the most
  * streams. */

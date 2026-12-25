@@ -24,6 +24,7 @@ type Page = {
     options: { name: string | RegExp },
   ) => Promise<HTMLElement>
   findByText: (text: string) => Promise<HTMLElement>
+  findByTestId: (id: string) => Promise<HTMLElement>
 }
 type Play = {
   canvas: Page
@@ -94,6 +95,44 @@ export const PhoneLists = {
     await userEvent.click(await button(page, 'Voltar para Diretores'))
     await userEvent.click(await button(page, 'Voltar para Estatísticas'))
     await behind(page, 'Agnès Varda: 7 títulos, média 4,1 de 5 estrelas')
+  },
+}
+
+/** The line of each month (#3496): Sempre opens on its last, and a month is chosen by a touch or by the finger along the
+ * line. */
+export const PhoneTrend = {
+  ...phone,
+  render: onPhone,
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await page.findByRole('slider', { name: 'Mês a mês' })
+    await page.findByText('Novembro de 2026: 21 filmes e 0 séries')
+    await userEvent.click(await button(page, '2025'))
+    await page.findByText(
+      'Dezembro de 2025: 12 filmes, 2 séries e 14 episódios',
+    )
+    const line = await page.findByRole('slider', { name: 'Mês a mês' })
+    // The line is measured before it takes a finger.
+    const mark = await page.findByTestId('trend-mark')
+    const { left, width } = line.getBoundingClientRect()
+    /** The finger over the middle of one of the twelve months. */
+    const finger = (type: string, month: number) =>
+      mark.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          buttons: type === 'mouseup' ? 0 : 1,
+          clientX: left + (width * (month - 0.5)) / 12,
+          clientY: mark.getBoundingClientRect().top,
+        }),
+      )
+    finger('mousedown', 4)
+    finger('mouseup', 4)
+    await page.findByText('Abril de 2025: 12 filmes, 1 série e 7 episódios')
+    finger('mousedown', 4)
+    finger('mousemove', 5)
+    finger('mousemove', 6)
+    await page.findByText('Junho de 2025: 6 filmes, 2 séries e 14 episódios')
+    finger('mouseup', 6)
+    await page.findByText('Junho de 2025: 6 filmes, 2 séries e 14 episódios')
   },
 }
 
@@ -177,6 +216,51 @@ export const TV = {
     ring.focus()
     await behind(page, 'Oscar de melhor filme: faltam 89')
     ;(await button(page, 'Voltar para Você')).focus()
+  },
+}
+
+/** Where Android takes the remote from the piece it is on (`FocusFinder`): of the pieces on that side and in the same
+ * band, the nearest. */
+function remote(way: 'left' | 'right') {
+  const here = document.activeElement!
+  const from = here.getBoundingClientRect()
+  const [next] = [...document.querySelectorAll<HTMLElement>('[tabindex="0"]')]
+    .map((piece) => ({ piece, box: piece.getBoundingClientRect() }))
+    .filter(
+      ({ piece, box }) =>
+        piece !== here &&
+        box.width > 0 &&
+        box.top < from.bottom &&
+        box.bottom > from.top,
+    )
+    .map(({ piece, box }) => ({
+      piece,
+      far: way === 'left' ? from.left - box.right : box.left - from.right,
+    }))
+    // Side by side, but for a fraction of a pixel.
+    .filter(({ far }) => far > -1)
+    .sort((a, b) => a.far - b.far)
+  if (!next) throw new Error('Nothing to the ' + way)
+  next.piece.focus()
+}
+
+/** The line of each month (#3496): Left and Right go one month at a time, each with its numbers over the line. */
+export const TVTrend = {
+  ...tv,
+  render: onTv,
+  play: async ({ canvas: page }: Play) => {
+    const last = 'Novembro de 2026: 21 filmes e 0 séries'
+    ;(await button(page, last)).focus()
+    await page.findByText(last)
+    for (const [way, said] of [
+      ['left', 'Outubro de 2026: 18 filmes e 0 séries'],
+      ['left', 'Setembro de 2026: 6 filmes, 1 série e 7 episódios'],
+      ['left', 'Agosto de 2026: 12 filmes e 0 séries'],
+      ['right', 'Setembro de 2026: 6 filmes, 1 série e 7 episódios'],
+    ] as const) {
+      remote(way)
+      await page.findByText(said)
+    }
   },
 }
 

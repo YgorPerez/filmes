@@ -115,6 +115,15 @@ export function receiveFailures(receiver: FailureReceiver) {
 export const TOLD =
   /^Minified React error #(\d{1,4})|^server_failure:([\da-f-]{36})$|(dynamically imported module|Importing a module script failed)|^(?:Failed to fetch(?! dyn)|Load failed|NetworkError|network error)/
 
+/** `NotAllowedError` is `not_allowed_error`; the server knows which there
+ * are, and a name that is none of an error's is `error`. */
+export const errorCode = (name: unknown) =>
+  /^[A-Z][A-Za-z]{2,40}Error$/.test(String(name))
+    ? String(name)
+        .replace(/([a-z])(?=[A-Z])/g, '$1_')
+        .toLowerCase()
+    : 'error'
+
 /** A failure as it waits on the device (#2929): what a page can say of it
  * with nothing else loaded. */
 export type WaitingFailure = {
@@ -172,6 +181,18 @@ export function waitingOf(
     watchers,
     failure: { route, ...said },
   }
+}
+
+/** For the `catch` of a read that TanStack Query makes, which would keep the
+ * error to itself: reports its kind and lets it go on. Of what the server read
+ * and refused, its log has the reason. */
+export function readFailed(error: { code?: unknown }): never {
+  reportFailure(
+    error.code === 'timeout'
+      ? { operation: 'page', code: 'network_timeout' }
+      : { operation: 'page', error },
+  )
+  throw error
 }
 
 /** Where they wait; `/entrar`, where every sign-out ends, deletes it. */

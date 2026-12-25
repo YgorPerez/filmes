@@ -740,7 +740,7 @@ export interface CacheScope {
   readonly sessions?: true | ReadonlyArray<string>
   /** Social data (follows, diary, lists, reactions, watched marks). */
   readonly social?: boolean
-  /** False when nothing of a Casa's document nor of the notifications' runs
+  /** False when nothing of a Casa's documents nor of the notifications' runs
    * is read; any other scope is invalidated by a write to them. */
   readonly households?: false
   /** Fall back to every write. */
@@ -749,7 +749,14 @@ export interface CacheScope {
 
 /** Her episode history marks a show seen, as her document marks a film. */
 const PERSON_HEADS = new Set(['people', 'imports', 'episodes'])
-const HOUSEHOLD_HEADS = new Set(['households', 'notifications'])
+/** A Casa's own document, its Coleção and the offers it last saw, which a new
+ * Casa clears. */
+const HOUSEHOLD_HEADS = new Set([
+  'households',
+  'household-collections',
+  'household-offers',
+  'notifications',
+])
 const SOCIAL_HEADS = new Set([
   'diary',
   'lists',

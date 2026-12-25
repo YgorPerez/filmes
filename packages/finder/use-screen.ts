@@ -13,15 +13,19 @@ import { newerHome } from './app-shelves'
 import { connectionLost, leaveOpening, screenOpening } from './app-openings'
 import { isOnline } from './connection'
 import { deadline, PAGE_LIMIT_MS } from './page-read'
-import { opening, screenTab, shellAfter, freshScreen } from './loading'
+import {
+  opening,
+  screenTab,
+  shownAfter,
+  freshScreen,
+  type AppScreen,
+} from './loading'
 import { openingPath, screenPath } from './routes'
 import { visit } from './use-visit'
 import { comesBack } from './visit'
 
 const codeOf = (error: unknown) =>
   error instanceof Object && 'code' in error ? error.code : undefined
-
-type Shown = { screen: Screen; shell?: Screen }
 
 /** The screen and the shelf screen whose header and tabs stay on her other
  * pages (#2148). `entrance`: where a device without a Casa starts, when it
@@ -30,29 +34,25 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
   // She comes back to the page she left when Android destroyed the activity
   // on its own (#3633).
   const [left] = useState(() => {
-    const last = visit.last<Shown | undefined>('screen', () => undefined)
+    const last = visit.last<AppScreen<Screen> | undefined>(
+      'screen',
+      () => undefined,
+    )
     return last && comesBack(last.screen) ? last : undefined
   })
-  const [shown, setState] = useState<Shown>(
+  const [shown, setState] = useState<AppScreen<Screen>>(
     left ?? { screen: opening({ kind: 'start' }, { shape: 'home' }) },
   )
   const { screen, shell } = shown
   useEffect(() => visit.begin(), [])
   useEffect(() => visit.keep('screen', shown), [shown])
   const setScreen = useCallback((next: SetStateAction<Screen>) => {
-    setState((state) => {
-      const asked = typeof next === 'function' ? next(state.screen) : next
-      const screen = device.television
-        ? newerHome.enter(state.screen, asked)
-        : asked
-      return {
-        screen,
-        shell:
-          screen.kind === 'you' && !screen.back
-            ? undefined
-            : shellAfter(state.shell, screen),
-      }
-    })
+    setState((before) =>
+      shownAfter(before, (screen) => {
+        const asked = typeof next === 'function' ? next(screen) : next
+        return device.television ? newerHome.enter(screen, asked) : asked
+      }),
+    )
   }, [])
   const [navigation] = useState(screenNavigation)
   const reading = useRef<{ load: ScreenLoader; isCurrent: () => boolean }>(

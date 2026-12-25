@@ -4,34 +4,54 @@ import { useQueryClient } from '@tanstack/react-query'
 import { editLabel, type Edit } from '@filmes/finder/edits'
 import {
   discardEdit,
-  hasPendingEdits,
+  editsLeft,
   subscribeEdits,
   pendingEdits,
   retryEdit,
   syncEdits,
 } from '#/content/edits'
 import { ShadcnButton as Button } from './shadcn/button'
+import { forgetRatings, saveRatings, unsavedRatings } from './unsaved-ratings'
 
 type Rows = Edit[] | null | undefined
+
+/** What of hers a sign-out would leave in this browser. */
+async function leftBehind(person: string) {
+  return { ...(await editsLeft(person)), ratings: unsavedRatings(person) }
+}
+/** A sign-out that waits for her answer; `go` asks nothing more. */
+type Leaving = Awaited<ReturnType<typeof leftBehind>> & { go: () => void }
 
 function guardLogout(
   person: string,
   signal: AbortSignal,
   refresh: () => void,
-  setLogout: (form: HTMLFormElement) => void,
+  setLogout: (leaving: Leaving) => void,
 ) {
+  const free = new WeakSet<HTMLFormElement>()
   const leaving = (event: SubmitEvent) => {
     const form = event.target
     if (
-      form instanceof HTMLFormElement &&
-      new URL(form.action).pathname === '/auth/logout' &&
-      hasPendingEdits(person)
-    ) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      refresh()
-      setLogout(form)
+      !(form instanceof HTMLFormElement) ||
+      new URL(form.action).pathname !== '/auth/logout' ||
+      // Answered, or nothing of hers waits: this is `go` below.
+      free.delete(form)
+    )
+      return
+    // What waits is read as she leaves, whatever this tab last heard.
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const go = () => {
+      // With no Nota, what is left of the draft is only what she passed over.
+      forgetRatings(person)
+      free.add(form)
+      form.requestSubmit()
     }
+    void leftBehind(person).then((left) => {
+      if (!left.waits && !left.unread && !left.ratings) return go()
+      refresh()
+      setLogout({ ...left, go })
+    })
   }
   window.addEventListener('submit', leaving, { capture: true, signal })
 }
@@ -41,7 +61,7 @@ function watchEdits(
   client: ReturnType<typeof useQueryClient>,
   setRows: (rows: Rows) => void,
   setSynced: (value: boolean) => void,
-  setLogout: (form: HTMLFormElement) => void,
+  setLogout: (leaving: Leaving) => void,
 ) {
   let revision = 0
   const hide = () => {
@@ -101,7 +121,7 @@ async function resend(edit: Edit) {
 function AuthorEdits({ person }: { person: string }) {
   const client = useQueryClient()
   const [rows, setRows] = useState<Rows>([])
-  const [logout, setLogout] = useState<HTMLFormElement>()
+  const [logout, setLogout] = useState<Leaving>()
   const [busy, setBusy] = useState(false)
   const [synced, setSynced] = useState(false)
   const [error, setError] = useState(false)
@@ -116,23 +136,34 @@ function AuthorEdits({ person }: { person: string }) {
       .finally(() => setBusy(false))
   }
   async function apply(send: boolean, one?: Edit) {
-    if (!send) await discardEdit(person, one?.id, one?.conflict)
-    else if (one) {
-      await resend(one)
-    } else {
+    if (!one) return logout && leave(send, logout)
+    if (send) await resend(one)
+    else await discardEdit(person, one.id, one.conflict)
+  }
+  async function leave(send: boolean, { go, unread }: Leaving) {
+    if (send) {
       await syncEdits(person, client).catch(() => undefined)
-      if (hasPendingEdits(person))
-        window.alert(
-          'Não foi possível enviar. Suas alterações continuam neste aparelho.',
-        )
+      await saveRatings(person)
+    } else {
+      await discardEdit(person).catch((failed: unknown) => {
+        // She was told that what cannot be read stays.
+        if (!unread) throw failed
+      })
+      forgetRatings(person)
     }
-    if (!one && !hasPendingEdits(person)) logout?.requestSubmit()
+    const left = await leftBehind(person)
+    if (!left.waits && !left.ratings && (unread || !left.unread)) return go()
+    setLogout({ ...left, go })
+    if (send && (left.waits || left.ratings))
+      window.alert(
+        'Não foi possível enviar. Suas alterações continuam neste aparelho.',
+      )
   }
   if (error)
     return (
       <p role="alert">Não foi possível acessar as alterações neste aparelho.</p>
     )
-  if (rows && !rows.length)
+  if (rows && !rows.length && !logout?.ratings && !logout?.unread)
     return synced ? (
       <p role="status" className="px-4 py-2">
         {PENDING_EDITS.synced}
@@ -188,7 +219,7 @@ function EditChoices({
 }: {
   rows: Rows
   busy: boolean
-  logout?: HTMLFormElement
+  logout?: Leaving
   resolve: (send: boolean, one?: Edit) => Promise<void>
   cancel: () => void
 }) {
@@ -202,42 +233,91 @@ function EditChoices({
           Conecte-se e confirme sua Conta para acessar as alterações.
         </a>
       ) : (
-        <p role="status">
-          {PENDING_EDITS.kept}. Envio automático quando houver conexão.
-        </p>
+        rows.length > 0 && (
+          <p role="status">
+            {PENDING_EDITS.kept}. Envio automático quando houver conexão.
+          </p>
+        )
       )}
       {rows?.map((row) => (
         <EditRow key={row.id} row={row} busy={busy} resolve={resolve} />
       ))}
       {logout && (
-        <div className="flex flex-wrap gap-2">
-          <p>{PENDING_EDITS.leave.note}</p>
-          <Button
-            variant="secondary"
-            disabled={!rows || busy || rows.some((row) => row.conflict)}
-            onClick={() => void resolve(true)}
-          >
-            {PENDING_EDITS.leave.send}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={rows === null || busy}
-            onClick={() => {
-              if (
-                window.confirm(
-                  `${PENDING_EDITS.leave.confirm} ${PENDING_EDITS.leave.final}`,
-                )
-              )
-                void resolve(false)
-            }}
-          >
-            {PENDING_EDITS.leave.discard}
-          </Button>
-          <Button variant="secondary" disabled={busy} onClick={cancel}>
-            Cancelar
-          </Button>
-        </div>
+        <LeaveChoices
+          rows={rows}
+          busy={busy}
+          logout={logout}
+          resolve={resolve}
+          cancel={cancel}
+        />
       )}
     </aside>
+  )
+}
+
+type LeaveProps = {
+  rows: Rows
+  busy: boolean
+  logout: Leaving
+  resolve: (send: boolean) => Promise<void>
+}
+
+/** What waits besides the edits, and what she does with all of it. */
+function LeaveChoices({
+  cancel,
+  ...props
+}: LeaveProps & { cancel: () => void }) {
+  const { busy, logout } = props
+  const words = PENDING_EDITS.leave
+  return (
+    <div className="flex flex-wrap gap-2">
+      {logout.ratings > 0 && (
+        <p role="status">{words.ratings(logout.ratings)}</p>
+      )}
+      {logout.unread && <p role="status">{words.unread}</p>}
+      {!logout.waits && !logout.ratings ? (
+        // Only what could not be read: nothing to send nor discard.
+        <Button variant="secondary" onClick={logout.go}>
+          {words.anyway}
+        </Button>
+      ) : (
+        <SendOrDiscard {...props} />
+      )}
+      <Button variant="secondary" disabled={busy} onClick={cancel}>
+        Cancelar
+      </Button>
+    </div>
+  )
+}
+
+function SendOrDiscard({
+  rows,
+  busy,
+  logout: { ratings, waits },
+  resolve,
+}: LeaveProps) {
+  const words = PENDING_EDITS.leave
+  const confirm = ratings ? words.confirmRatings : words.confirm
+  return (
+    <>
+      <p>{words.note}</p>
+      <Button
+        variant="secondary"
+        disabled={!rows || busy || rows.some((row) => row.conflict)}
+        onClick={() => void resolve(true)}
+      >
+        {words.send}
+      </Button>
+      <Button
+        variant="secondary"
+        // Of hers, only once the page knows that it is she.
+        disabled={(rows === null && waits) || busy}
+        onClick={() => {
+          if (window.confirm(`${confirm} ${words.final}`)) void resolve(false)
+        }}
+      >
+        {words.discard}
+      </Button>
+    </>
   )
 }
