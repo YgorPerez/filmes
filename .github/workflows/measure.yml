@@ -1,0 +1,56 @@
+# Measurements of spec #3469 on GitHub's own machines, asked for by the Owner. It publishes nothing: no secret, no
+# artifact, read-only. It runs only on a push to a `measure/` branch and is never merged. The numbers go to the log.
+name: Measure
+'on':
+  push:
+    branches: ['measure/**']
+permissions:
+  contents: read
+concurrency:
+  group: measure-${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      RELEASE_KEY: ${{ github.workspace }}/../throwaway.keystore
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The emulator starts with KVM
+        run: bash measure/emulator.sh phone
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: What the native app is made of
+        id: native
+        run: |
+          bash measure/patch-app.sh packages/finder
+          cd packages/finder
+          RUNTIME=$(pnpm exec expo-updates runtimeversion:resolve --platform android | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion ?? "")')
+          echo "runtime=$RUNTIME" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: apk
+        with:
+          path: ~/measure-apk
+          key: measure-apk-${{ steps.native.outputs.runtime }}-${{ hashFiles('measure/patch-app.sh', 'measure/build-apk.sh') }}
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          cache-read-only: true
+      - name: The app, a release build over the fixture
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: bash measure/build-apk.sh
+      - name: It installs
+        run: |
+          adb install -r ~/measure-apk/base.apk
+          adb shell dumpsys package cloud.temestudo.finder.fixture | grep -E 'versionName|primaryCpuAbi'
