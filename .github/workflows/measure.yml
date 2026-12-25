@@ -92,14 +92,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - of: spec
-            sites: master=5f1527c82 spec=80413a728
-            what: scroll:/serie/tt9347401 load:/ poster:/filme/tt9000601:spec
-          - of: redact
-            sites: react=520943d61 redact=2656ddaaf
-            what: load:/ load:/explorar load:/filme/tt9000601 answer:/filme/tt9000601
           - of: charts
-            sites: charts=ticket/3494-tanstack-charts ours=2851698e6 trial=85e6ebbf6
+            sites: charts=ticket/3494-tanstack-charts ours=d750644a9 trial=85e6ebbf6
             what: line:/pessoas/bruno/estatisticas
     name: site (${{ matrix.of }})
     steps:
