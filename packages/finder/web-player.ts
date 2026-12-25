@@ -11,7 +11,7 @@ import {
   type FailureStep,
 } from './failure-report'
 import { testLink } from './link-test'
-import { watchPlay } from './play-watch'
+import { STREAM_CHANGES, watchPlay } from './play-watch'
 import {
   useEffect,
   useEffectEvent,
@@ -5199,6 +5199,10 @@ export function usePlayer(
       const retry = () => save(video)
       const opened = () => reached('firstBytes')
       const ready = () => reached('playerReady')
+      const changes = () => {
+        if (!video.paused) resume.current = true
+      }
+      video.addEventListener(STREAM_CHANGES, changes)
       video.addEventListener('loadedmetadata', opened)
       video.addEventListener('canplay', ready)
       // One prepared beside another got there before it took its place.
@@ -5208,6 +5212,7 @@ export function usePlayer(
       window.addEventListener('pagehide', exit)
       window.addEventListener('online', retry)
       return () => {
+        video.removeEventListener(STREAM_CHANGES, changes)
         video.removeEventListener('loadedmetadata', opened)
         video.removeEventListener('canplay', ready)
         window.removeEventListener('beforeunload', exit)
