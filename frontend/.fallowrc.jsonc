@@ -7,6 +7,7 @@
     // Nitro loads these handlers by path in vite.config.ts.
     "server/live.ts",
     "server/old-audio.ts",
+    "server/check-variables.ts",
     "server/process-exit.ts",
     "server/signal.ts",
     // React Doctor finds `doctor.config.ts` by name, at the root of the

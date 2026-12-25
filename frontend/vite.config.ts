@@ -89,7 +89,7 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
     // The plugin above takes these too.
     sourcemap: hasSourceMaps(),
     features: { websocket: true },
-    plugins: ['./server/process-exit.ts'],
+    plugins: ['./server/check-variables.ts', './server/process-exit.ts'],
     handlers: [
       { route: '/meu-gosto/audio', handler: './server/old-audio.ts' },
       { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
@@ -214,9 +214,10 @@ export default defineConfig({
                 },
                 {
                   // Film, series and credit pages share the same title UI
-                  // and route shell. Compress their thin wrappers together.
+                  // and route shell. Compress their thin wrappers together,
+                  // with the one line of a preview only they read.
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?/,
+                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?|\/ui\/name-preview\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -335,9 +336,9 @@ export default defineConfig({
                   priority: 7,
                 },
                 // The APK's link is in the invite (`app-invite.tsx`), in Sobre o Finder
-                // and in the player. With the `useQuery` it takes along, it stays out
-                // of the other screens' chunks: from there, it brought 1.2 MB of
-                // their code to the first page (#2864).
+                // and in the player. It stays out of the other screens' chunks: from
+                // there, it brought 1.2 MB of their code to the first page (#2864).
+                // The `useQuery` it reads is in Início's (#3487), which every screen loads.
                 {
                   name: 'finder-apk',
                   test: /\/ui\/finder-apk\.tsx$/,

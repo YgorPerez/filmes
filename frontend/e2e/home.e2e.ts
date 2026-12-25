@@ -388,6 +388,38 @@ test.describe('without the service worker', () => {
   })
 })
 
+test(
+  'back on Início, a row has what it brought, where she left it',
+  { tag: '@layout' },
+  async ({ page, isMobile }) => {
+    // #3487: a row's later titles stay for her return, and are not read again.
+    await homeWithShelves(page)
+    const forYou = page.getByRole('region', { name: 'Para você', exact: true })
+    const cards = forYou.getByRole('heading', { level: 3 })
+    await reactHydrated(forYou.locator('a[href^="/filme/"]').first())
+    await cards.last().scrollIntoViewIfNeeded()
+    await expect.poll(() => cards.count()).toBeGreaterThan(12)
+    const count = await cards.count()
+    const place = () =>
+      forYou.getByRole('list').evaluate((list) => list.scrollLeft)
+    const left = await place()
+    if (isMobile) expect(left).toBeGreaterThan(0)
+
+    await tab(page, 'Explorar').click()
+    await expect(page).toHaveURL(/\/explorar$/u)
+    let read = 0
+    page.on('request', (request) => {
+      if (request.url().includes('para-voce')) read++
+    })
+    await page.goBack()
+    await expect(cards.first()).toBeVisible()
+    expect(await cards.count()).toBe(count)
+    // With a finger, the row is the browser's own scroll.
+    if (isMobile) await expect.poll(place).toBe(left)
+    expect(read).toBe(0)
+  },
+)
+
 test('with a mouse, the next arrow moves Para você', async ({ page }, info) => {
   // On a desktop, the shelf is shadcn's Carousel (#1337): the arrow beside
   // the title brings in a card that was out of view.

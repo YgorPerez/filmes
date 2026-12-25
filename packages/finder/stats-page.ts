@@ -14,6 +14,12 @@ import {
   STATS_NOUNS,
   type StatsTab,
 } from './stats-lists.ts'
+import {
+  trendOf,
+  undatedLead,
+  type StatsTrend,
+  type StatsTrendValue,
+} from './stats-trend.ts'
 import { seenStamp } from './title-card.ts'
 import { capitalized, plural } from './words.ts'
 
@@ -78,6 +84,8 @@ export interface StatsValues {
   readonly years: ReadonlyArray<StatsValueBar>
   readonly weekdays: ReadonlyArray<StatsValueBar>
   readonly days: ReadonlyArray<StatsValueBar>
+  /** Each month of the period; absent from an older server. */
+  readonly trend?: ReadonlyArray<StatsTrendValue> | undefined
   readonly streak: {
     readonly weeks: number
     readonly start: string
@@ -215,6 +223,8 @@ export interface StatsPage {
   /** The numbers the calendar gives, after it. */
   readonly facts: ReadonlyArray<StatsCount>
   readonly ratings: StatsChart | null
+  /** Null in a period of one month, or with nothing on a day. */
+  readonly trend: StatsTrend | null
   /** Who appears most: the first is the one it opens on. */
   readonly who: ReadonlyArray<StatsTab>
   /** The genres and the rest; `decades` is one of the charts below. */
@@ -474,10 +484,7 @@ export const calendarOf = (
       : []
   return {
     title: `Quando ${own ? 'você' : name} assistiu`,
-    lead:
-      values.undated === 0
-        ? null
-        : `${plural(values.undated, ...STATS_NOUNS[kind])} sem data ${values.undated === 1 ? 'fica' : 'ficam'} fora do calendário.`,
+    lead: undatedLead(values.undated, kind, 'do calendário'),
     views: [
       viewOf({ id: 'months', label: 'Meses' }, 'Mês', values.months, kind),
       ...middle,
@@ -661,6 +668,7 @@ export const statsPage = (
       FACTS.filter((key) => !counts.includes(key)),
     ),
     ratings: ratingsOf(values, scope),
+    trend: trendOf(values, scope),
     ...listsOf(values.lists, values.decades.length > 0),
     decades: decadesOf(values, scope),
     crowd: crowdOf(values, scope),
@@ -679,6 +687,12 @@ export type StatsSection =
       readonly label: string
       readonly counts: ReadonlyArray<StatsCount>
     }
+  /** The line of each month. */
+  | {
+      readonly section: 'trend'
+      readonly id: string
+      readonly trend: StatsTrend
+    }
   /** Who and what appears most, under one switch. */
   | { readonly section: 'rankings'; readonly id: string }
   | { readonly section: 'most'; readonly id: string }
@@ -691,6 +705,7 @@ export const statsSections = ({
   calendar,
   facts,
   ratings,
+  trend,
   who,
   what,
   crowd,
@@ -707,6 +722,7 @@ export const statsSections = ({
   return [
     ...chart('calendario', calendar, STATS_PAGE.facts, facts),
     ...chart('notas', ratings),
+    ...(trend ? [{ section: 'trend', id: 'mes-a-mes', trend } as const] : []),
     ...(who.length + what.length > 0
       ? [{ section: 'rankings', id: 'listas' } as const]
       : []),

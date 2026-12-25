@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import farolBackdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import type { HomeSession, HomeSessions } from '@filmes/finder/home-sessions'
 import { Home, type GuideSetup } from '../home'
 import { STORY_SENDS } from '../card-marks.fixture'
+import { shelfRowQuery } from '../shelf-row-query'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 import { FILM_PAGE, SAMPLE_CARDS } from './title-samples.fixture'
 // `home.tsx` loads this piece on its own; here it comes with the story, so no
@@ -313,6 +314,57 @@ export const NoShelves: Story = {
     await waitFor(() =>
       expect(velvets(canvasElement)).toEqual(['O que assistir?']),
     )
+  },
+}
+
+/** What the row brings next, once the server refused it. */
+const nextPage = {
+  films: SAMPLE_CARDS.map((film, i) => ({ ...film, id: `tt90990${10 + i}` })),
+  next: null,
+}
+let refused = false
+
+/** The titles that did not come (#3487): the row ends in a card that asks for them again. */
+export const RowFailed: Story = {
+  beforeEach: () => {
+    refused = false
+  },
+  args: {
+    unfinished: [],
+    rowOf: (shelf) =>
+      shelfRowQuery(STORY_OWNER.person, shelf, async () => {
+        if (refused) return nextPage
+        refused = true
+        return null
+      }),
+    shelves: {
+      shelves: [
+        {
+          key: 'mood',
+          title: 'Leve',
+          slug: 'leve',
+          total: 2 * SAMPLE_CARDS.length,
+          films: rows(2),
+        },
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    const row = within(await canvas.findByRole('region', { name: 'Leve' }))
+    const cards = () => row.getAllByRole('heading', { level: 3 })
+    const [first] = cards()
+    cards().at(-1)!.scrollIntoView({ block: 'center' })
+    const again = await row.findByRole('button', { name: /Tentar novamente/ })
+    again.scrollIntoView({ block: 'center' })
+    // As wide as the cards beside it.
+    const poster = first!.closest('li')!.getBoundingClientRect()
+    await expect(again.getBoundingClientRect().width).toBe(poster.width)
+    const before = cards().length
+    await userEvent.click(again)
+    await waitFor(() => expect(cards().length).toBeGreaterThan(before))
+    await expect(
+      row.queryByRole('button', { name: /Tentar novamente/ }),
+    ).toBeNull()
   },
 }
 

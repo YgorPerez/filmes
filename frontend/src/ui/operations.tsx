@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { Checkbox } from './shadcn/checkbox'
 import { EvidenceText } from './ds/film-header'
 import { Textarea } from './shadcn/textarea'
@@ -1677,45 +1678,52 @@ function FolderAlert({ folder }: { folder: EvaluationPanel['folder'] }) {
   ) : null
 }
 
+/** A run in the admin worker, from what the page came with: asked again
+ * every `every` ms while it goes on, and not with the page hidden or left.
+ * `settled`: a run this page watched has ended. The page asks only while a
+ * run goes on, so an answer with no run going on is its end. */
+function useRun<T>(
+  key: string,
+  initialData: T,
+  queryFn: () => Promise<T>,
+  runs: (now: T) => boolean,
+  every: number,
+) {
+  const { data = initialData, isFetchedAfterMount } = useQuery({
+    queryKey: ['operacoes', key],
+    queryFn,
+    initialData,
+    refetchInterval: ({ state }) =>
+      state.data !== undefined && runs(state.data) && every,
+    // The page brings the state itself: nothing else asks, or stays.
+    staleTime: 'static',
+    gcTime: 0,
+  })
+  return { data, settled: isFetchedAfterMount && !runs(data) }
+}
+
 /** `evaluate` with its live progress: while a run goes on, the panel asks
- * `read` again every `pollMs`; it stops when the run ends. Without
+ * `read` again every `POLL_MS`; it stops when the run ends. Without
  * JavaScript, "Atualizar" reloads the page. `started`: the page came back
  * from Avaliar, and the progress takes the focus; when a run the page
  * watched ends, the verdict (or why it stopped) takes it. */
 function EvaluationSection({
   initial,
   read,
-  pollMs = POLL_MS,
   started = false,
 }: {
   initial: EvaluationPanel
   read: () => Promise<EvaluationPanel>
-  pollMs?: number
   started?: boolean
 }) {
-  // `settled`: a run this page watched has ended. The page asks only while
-  // a run goes on, so an answer with no run going on is its end.
-  const [{ panel, settled }, setState] = useState({
-    panel: initial,
-    settled: false,
-  })
+  const { data: panel, settled } = useRun(
+    `avaliar-${jobKey(initial.job)}`,
+    initial,
+    read,
+    ({ job }) => job.state === 'running',
+    POLL_MS,
+  )
   const running = panel.job.state === 'running'
-  // Each answer is a new job object, so the next ask follows it.
-  const { job } = panel
-  useEffect(() => {
-    if (job.state !== 'running') return undefined
-    let live = true
-    const timer = setTimeout(() => {
-      void read().then((next) => {
-        if (live)
-          setState({ panel: next, settled: next.job.state !== 'running' })
-      })
-    }, pollMs)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [job, read, pollMs])
 
   return (
     <Section
@@ -2010,32 +2018,26 @@ function Result({ replay }: { replay: ReplayAnswer }) {
   )
 }
 
+const replayKey = (job: ReplayJob) =>
+  `repetir-${job.state === 'idle' ? 'idle' : job.startedAt}`
+
 /** The replay of the Sessions (#553), which runs in the admin worker
  * (#1032): a button that starts it (it writes nothing), the run while it
  * goes (the page asks again on its own) and, after, the averages and each Session. */
 function ReplaySection({
   initial,
   read,
-  pollMs = OPERATIONS_REPLAY_POLL_MS,
 }: {
   initial: ReplayJob
   read: () => Promise<ReplayJob>
-  pollMs?: number
 }) {
-  const [job, setJob] = useState(initial)
-  useEffect(() => {
-    if (job.state !== 'running') return undefined
-    let live = true
-    const timer = setTimeout(() => {
-      void read().then((next) => {
-        if (live) setJob(next)
-      })
-    }, pollMs)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [job, read, pollMs])
+  const { data: job } = useRun(
+    replayKey(initial),
+    initial,
+    read,
+    ({ state }) => state === 'running',
+    OPERATIONS_REPLAY_POLL_MS,
+  )
 
   return (
     <Section
@@ -2111,7 +2113,7 @@ export function Operations({
         started={notice === 'avaliando'}
       />
       <ReplaySection
-        key={`replay-${page.replay.state === 'idle' ? 'idle' : page.replay.startedAt}`}
+        key={replayKey(page.replay)}
         initial={page.replay}
         read={readReplay}
       />
