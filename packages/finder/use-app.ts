@@ -35,7 +35,7 @@ import {
   home,
   openWeb,
 } from './app-device'
-import { ACTIONS, homePart, latestActions, titlePart } from './app-parts'
+import { ACTIONS, latestActions, pageParts } from './app-parts'
 import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
   pageOf,
@@ -220,8 +220,8 @@ async function shelfOf(
 }
 
 /** Her screen, what she has chosen and every way from one page to another.
- * Início and the page of a title take their part of it (`app-parts.ts`), and
- * the other pages take it whole, as `app`. */
+ * Most pages take their part of it (`app-parts.ts`), and the others take it
+ * whole, as `app`. */
 export function useApp() {
   useEditSync(account, device.television)
   const invitation = useInvitation(device.origin)
@@ -1457,6 +1457,7 @@ export function useApp() {
     askFilm,
     askSimilar,
     back,
+    discoverFilms,
     downloads,
     goHome,
     /** The page of a tab, as its button in the menu opens it. */
@@ -1465,6 +1466,8 @@ export function useApp() {
         .find((item) => item.id === id)
         ?.go(),
     library,
+    liveSearch,
+    openSearch,
   } satisfies Record<(typeof ACTIONS)[number], unknown>
   const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
   useLayoutEffect(() => latest.keep(actions))
@@ -1474,27 +1477,34 @@ export function useApp() {
     ...latest.actions,
     afterDownload,
     askPlaybackTerms,
+    choosePosters: kept.choose,
+    column,
     homeResume,
     household,
     marks,
+    offline: !!offline,
     open,
     phone,
     place,
     playback,
+    posterSize: kept.size,
     posterWidth,
     rail,
+    rememberColumn,
     requestAndReread: notices.requestAndReread,
+    selected,
     setScreen,
     setSelected,
     setUnanswered,
     setViewingRevision,
     skip,
     skipped,
+    snapshot,
     viewingRevision,
     watch,
     width: pageWidth(width, beside),
   }
-  return { ...form, home: homePart(drawn), title: titlePart(drawn) }
+  return { ...form, ...pageParts(drawn) }
 }
 
 export type App = ReturnType<typeof useApp>

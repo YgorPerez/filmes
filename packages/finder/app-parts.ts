@@ -1,66 +1,102 @@
-// What each page reads of the app's state (#3477). `useApp` holds all of it,
-// and handed whole to a page it drew that page at every change. A page with a
-// part here is drawn again only by a change of what is in it.
+// What each page reads of the app's state (#3477, #3478). `useApp` holds all of
+// it, and handed whole to a page it drew that page at every change. Each page
+// takes its part here, and is drawn again only by a change of what is in it.
 
-function part<Name extends string>(names: readonly Name[]) {
-  return <State extends Record<Name, unknown>>(state: State) =>
-    Object.fromEntries(names.map((name) => [name, state[name]])) as Pick<
-      State,
-      Name
-    >
-}
+const PARTS = {
+  home: [
+    'askFilm',
+    'downloads',
+    'goTo',
+    'homeResume',
+    'household',
+    'library',
+    'marks',
+    'open',
+    'place',
+    'playback',
+    'setScreen',
+    'setSelected',
+    'setUnanswered',
+    'skip',
+    'skipped',
+    'watch',
+  ],
+  /** A film or a series. */
+  title: [
+    'afterDownload',
+    'askPlaybackTerms',
+    'askSimilar',
+    'back',
+    'goHome',
+    'household',
+    'library',
+    'marks',
+    'phone',
+    'playback',
+    'posterWidth',
+    'rail',
+    'requestAndReread',
+    'setScreen',
+    'setViewingRevision',
+    'viewingRevision',
+    'watch',
+    'width',
+  ],
+  /** Explorar, and the TV's Buscar. */
+  explore: [
+    'back',
+    'column',
+    'discoverFilms',
+    'household',
+    'liveSearch',
+    'marks',
+    'offline',
+    'openSearch',
+    'playback',
+    'posterSize',
+    'rememberColumn',
+    'selected',
+    'setScreen',
+    'setSelected',
+    'snapshot',
+    'watch',
+    'width',
+  ],
+  filters: [
+    'back',
+    'choosePosters',
+    'discoverFilms',
+    'posterSize',
+    'setScreen',
+    'width',
+  ],
+} as const
 
-/** Início's. */
-export const homePart = part([
-  'askFilm',
-  'downloads',
-  'goTo',
-  'homeResume',
-  'household',
-  'library',
-  'marks',
-  'open',
-  'place',
-  'playback',
-  'setScreen',
-  'setSelected',
-  'setUnanswered',
-  'skip',
-  'skipped',
-  'watch',
-])
+type Parts = typeof PARTS
+type Name = Parts[keyof Parts][number]
 
-/** The page of a film or a series. */
-export const titlePart = part([
-  'afterDownload',
-  'askPlaybackTerms',
-  'askSimilar',
-  'back',
-  'goHome',
-  'household',
-  'library',
-  'marks',
-  'phone',
-  'playback',
-  'posterWidth',
-  'rail',
-  'requestAndReread',
-  'setScreen',
-  'setViewingRevision',
-  'viewingRevision',
-  'watch',
-  'width',
-])
+/** Each page's part of `state`, where a value is the same one until it
+ * changes. */
+export const pageParts = <State extends Record<Name, unknown>>(state: State) =>
+  Object.fromEntries(
+    Object.entries(PARTS).map(([page, names]) => [
+      page,
+      Object.fromEntries(names.map((name) => [name, state[name]])),
+    ]),
+  ) as { [Page in keyof Parts]: Pick<State, Parts[Page][number]> }
 
 /** Her ways from one page to another. */
 export const ACTIONS = [
   'askFilm',
   'askSimilar',
   'back',
+  'discoverFilms',
   'downloads',
   'goHome',
   'goTo',
   'library',
+  'liveSearch',
+  'openSearch',
 ] as const
 
 type Actions = Record<string, (...args: never[]) => unknown>

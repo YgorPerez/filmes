@@ -1,5 +1,5 @@
 // Explorar and Buscar: the search, the chips and the results.
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { button } from './app-buttons'
@@ -42,9 +42,16 @@ import {
 import { TvSearch } from './tv-search'
 import { searchScope } from './tv-title-search'
 import { type App } from './use-app'
+import { posterGrid } from './viewport'
 
 /** The results of Explorar, or of the TV's Buscar. */
-export function explorePage(app: App, screen: ShelfScreen, search: Search) {
+export const ExplorePage = memo(Explore)
+
+function Explore({
+  screen,
+  search,
+  ...app
+}: App['explore'] & { screen: ShelfScreen; search: Search }) {
   const {
     back,
     column,
@@ -53,13 +60,15 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
     marks,
     offline,
     openSearch,
-    posters,
+    posterSize,
     rememberColumn,
     selected,
     setScreen,
     setSelected,
     snapshot,
+    width,
   } = app
+  const posters = posterGrid(width, device.television, posterSize)
   const { shelf } = screen
   const { viewers, attendees, chooser, films, unfinished, view } = shelfPlay(
     app,

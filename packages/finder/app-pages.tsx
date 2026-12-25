@@ -12,8 +12,8 @@ import { connectPage } from './connect-screen'
 import { devicePage } from './device-screen'
 import { downloadsPage, unlockPage, libraryPage } from './downloads-screen'
 import { errorPage } from './error-screen'
-import { explorePage } from './explore-screen'
-import { editsFilters, filterPage } from './filter-route'
+import { ExplorePage } from './explore-screen'
+import { editsFilters, FilterPage } from './filter-route'
 import { homePage } from './home-screen'
 import { loginPage, pairPage } from './login-screen'
 import {
@@ -48,8 +48,8 @@ type Views = {
 /** Her pages (#2755), one for each kind of screen: the route she is on draws
  * the one it keeps. They are functions, not components, so what they read
  * outside React (the last shelf, her kept Sessões) is read on every draw.
- * Início and a title are components under them, each drawn again only by a
- * change of its part of the state (`app-parts.ts`). */
+ * Under them most are components, each drawn again only by a change of its
+ * part of the state (`app-parts.ts`). */
 const views: Views = {
   start: (app, screen) => {
     const shell = app.shelfShell
@@ -97,14 +97,16 @@ const views: Views = {
 /** The shelf screen's pages: the filters, a title, Explorar or Início. */
 function shelfPage(app: App, screen: ShelfScreen, frame: PageFrame) {
   const { film, search } = screen
-  if (editsFilters(search)) return filterPage(app, screen, search)
+  if (editsFilters(search))
+    return <FilterPage {...app.filters} screen={screen} search={search} />
   if (film)
     return (
       <PageFrameContext value={frame}>
         <TitlePage {...app.title} screen={screen} film={film} frame={frame} />
       </PageFrameContext>
     )
-  if (search) return explorePage(app, screen, search)
+  if (search)
+    return <ExplorePage {...app.explore} screen={screen} search={search} />
   return homePage(app, screen, frame)
 }
 
