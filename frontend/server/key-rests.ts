@@ -2,6 +2,7 @@
 // does another key the Casa may use goes first, so no play waits for it again.
 // Which failures bring in the Chave do Finder is decided here too. Kept in
 // memory, by the client's opaque `account`: a restart only asks once more.
+import type { SourceKind } from './addons/stremio'
 import {
   DebridFailure,
   type DebridClient,
@@ -91,11 +92,38 @@ export function keyFailed(
   return kind
 }
 
-/** The key works, or was saved again: it rests no more. */
+/** The key works: it rests no more. */
 export const keyWorks = (key: Key) => void failures.delete(nameOf(key))
 
+/** How long a kind of source is not asked for again after the service said
+ * that the plan of the key leaves it out: the Casa may change plans. */
+const LEFT_OUT_MS = 60 * MINUTE
+const leftOut = new Map<string, number>()
+const kindOf = (key: Key, kind: SourceKind) => `${nameOf(key)} ${kind}`
+
+/** Whether the plan of the key leaves out sources of that kind (#3603). It is no
+ * failure of the key, which goes on with the others and does not rest. */
+export const leavesOut = (key: Key, kind: SourceKind) =>
+  (leftOut.get(kindOf(key, kind)) ?? 0) > Date.now()
+
+export function planLeavesOut(key: Key, kind: SourceKind, error: unknown) {
+  outsideFailed(key.service, `plan without ${kind}`, error)
+  const now = Date.now()
+  for (const [name, until] of leftOut) if (until <= now) leftOut.delete(name)
+  leftOut.set(kindOf(key, kind), now + LEFT_OUT_MS)
+}
+
+/** The key was saved again: whatever was known of it is asked again. */
+export function keyRenewed(key: Key) {
+  keyWorks(key)
+  leftOut.delete(kindOf(key, 'usenet'))
+}
+
 /** Forgets every failure: for tests. */
-export const forgetKeyFailures = () => failures.clear()
+export function forgetKeyFailures() {
+  failures.clear()
+  leftOut.clear()
+}
 
 /** The failure of several keys that all failed: one that only waits its turn
  * says that not all of them are failing. */

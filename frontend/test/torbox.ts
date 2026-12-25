@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { onTestFinished, vi } from 'vite-plus/test'
 import { forgetAddonAnswers } from '../server/sources'
 import { hashOf } from './real-debrid'
@@ -10,9 +11,18 @@ export type TorBoxFile = {
   filename?: string
   /** Only the other addon lists it, once `late` lets it answer. */
   late?: boolean
+  /** It is an NZB, and not a torrent. */
+  usenet?: true
   /** What the torrent holds, by TorBox's ids; its only file without it. */
   files?: Record<number, string>
 }
+
+/** The address of an NZB, which may carry the key of its indexer. */
+const nzbOf = (letter: string) =>
+  `https://indexer.example/getnzb/${letter}?apikey=SECRET-indexer`
+/** TorBox names an NZB by the MD5 of the link it was given. */
+export const nzbHashOf = (letter: string) =>
+  createHash('md5').update(nzbOf(letter)).digest('hex')
 
 /** How TorBox refuses, with a message that goes nowhere. */
 export const refusedBy =
@@ -30,8 +40,11 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   const files = Object.fromEntries(listed)
   /** The letter of each torrent of the account. */
   const torrents = new Map<number, string>()
+  /** And of each NZB: TorBox numbers them apart. */
+  const nzbs = new Map<number, string>()
   const box = {
     torrents,
+    nzbs,
     /** The calls it got, by path; the key's place is checked here. */
     log: [] as string[],
     keys: new Set<string>(),
@@ -47,17 +60,25 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     late: Promise.resolve(),
     /** The hashes another addon lists, which nobody has cached. */
     others: [] as string[],
+    /** The NZBs another addon lists, which nobody has cached. */
+    otherNzbs: [] as string[],
     /** The waits after each request too many. */
     waits: [] as number[],
     link: (letter: string) => `https://cdn.example/${letter}/film`,
   }
   /** TorBox never gives an id again. */
   let made = 0
-  const letterOf = (hash: string) => hash[0]!.toLowerCase()
+  const nzbLetters = new Map(
+    listed.map(([letter]) => [nzbHashOf(letter), letter]),
+  )
+  const letterOf = (hash: string) =>
+    nzbLetters.get(hash) ?? (hash.length === 40 ? hash[0]!.toLowerCase() : '')
   const nameOf = (letter: string) =>
     files[letter]?.filename ?? `${letter}.1080p.mkv`
-  const cache = (hashes: string[]) => {
+  const cache = (hashes: string[], length: number) => {
     if (hashes.length > 100) throw new Error('too many hashes at once')
+    if (hashes.some((hash) => hash.length !== length))
+      throw new Error('the hash of another kind')
     return answered(
       hashes
         .filter((hash) => files[letterOf(hash)]?.cached)
@@ -74,14 +95,30 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     torrents.set(id, letter)
     return answered({ torrent_id: id, hash: hashOf(letter), auth_id: 'SECRET' })
   }
-  const item = (id: number) => {
-    const letter = torrents.get(id)
+  const addNzb = (form: FormData) => {
+    const link = form.get('link')
+    const letter = listed.find(([one]) => nzbOf(one) === link)?.[0]
+    if (!letter) throw new Error('not a listed NZB')
+    if (form.get('add_only_if_cached') !== 'true') box.fetched.push(letter)
+    else if (!files[letter]?.cached)
+      return refusedBy(404, 'DOWNLOAD_NOT_CACHED')()
+    const id = Math.max(0, ...nzbs.keys()) + 1
+    nzbs.set(id, letter)
+    return answered({
+      usenetdownload_id: id,
+      hash: nzbHashOf(letter),
+      auth_id: 'SECRET',
+    })
+  }
+  const item = (id: number, of = torrents) => {
+    const letter = of.get(id)
     if (!letter) return refusedBy(404, 'ITEM_NOT_FOUND')()
     const cached = files[letter]?.cached === true
     const ready = cached && box.slow-- <= 0
     return answered({
       id,
-      hash: hashOf(letter),
+      hash: of === nzbs ? nzbHashOf(letter) : hashOf(letter),
+      original_url: of === nzbs ? nzbOf(letter) : undefined,
       download_state: cached ? 'cached' : box.going,
       download_present: ready,
       download_finished: ready,
@@ -97,12 +134,17 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     })
   }
   const control = (body: string) => {
-    const { torrent_id, operation } = JSON.parse(body) as {
-      torrent_id: number
+    const { torrent_id, usenet_id, operation } = JSON.parse(body) as {
+      torrent_id?: number
+      usenet_id?: number
       operation: string
     }
     if (operation !== 'delete') throw new Error(`unexpected: ${operation}`)
-    return torrents.delete(torrent_id)
+    return (
+      torrent_id === undefined
+        ? nzbs.delete(usenet_id!)
+        : torrents.delete(torrent_id)
+    )
       ? answered(null)
       : refusedBy(404, 'ITEM_NOT_FOUND')()
   }
@@ -110,11 +152,21 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     const asked = (name: string) => url.searchParams.get(name)
     switch (path) {
       case 'torrents/checkcached':
-        return cache(asked('hash')!.split(','))
+        return cache(asked('hash')!.split(','), 40)
+      case 'usenet/checkcached':
+        return cache(asked('hash')!.split(','), 32)
       case 'torrents/createtorrent':
         return add(init.body as FormData)
+      case 'usenet/createusenetdownload':
+        return addNzb(init.body as FormData)
       case 'torrents/myitem':
         return item(Number(asked('id')))
+      case 'usenet/myitem':
+        return item(Number(asked('id')), nzbs)
+      case 'usenet/mylist':
+        return answered(
+          [...nzbs].map(([id, letter]) => ({ id, hash: nzbHashOf(letter) })),
+        )
       case 'torrents/mylist':
         return answered(
           [...torrents].map(([id, letter]) => ({ id, hash: hashOf(letter) })),
@@ -125,6 +177,13 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
         const letter = torrents.get(Number(asked('torrent_id')))!
         return answered(`${box.link(letter)}/${asked('file_id')}`)
       }
+      case 'usenet/requestdl': {
+        if (asked('redirect') === 'true') throw new Error('a redirect')
+        box.keys.add(asked('token')!)
+        const letter = nzbs.get(Number(asked('usenet_id')))!
+        return answered(`${box.link(letter)}/${asked('file_id')}`)
+      }
+      case 'usenet/controlusenetdownload':
       case 'torrents/controltorrent':
         return control(init.body as string)
       case 'user/me':
@@ -135,7 +194,7 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   }
   const called = async (url: URL, init: RequestInit) => {
     const path = url.pathname.replace('/v1/api/', '')
-    if (url.searchParams.has('token') && path !== 'torrents/requestdl')
+    if (url.searchParams.has('token') && !path.endsWith('/requestdl'))
       throw new Error('the key in an address')
     if (path !== 'user/me') box.log.push(path)
     const bearer = new Headers(init.headers).get('authorization')
@@ -146,10 +205,10 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   const streams = (late: boolean) =>
     listed
       .filter(([, file]) => (file.late ?? false) === late)
-      .map(([letter, { name }]) => ({
+      .map(([letter, { name, usenet }]) => ({
         name: late ? 'Brazuca' : 'Torrentio',
         title: name ?? 'Filme 1080p',
-        infoHash: hashOf(letter),
+        ...(usenet ? { nzbUrl: nzbOf(letter) } : { infoHash: hashOf(letter) }),
         fileIdx: 0,
         behaviorHints: { filename: nameOf(letter) },
       }))
@@ -163,7 +222,12 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
         infoHash,
         fileIdx: 0,
       }))
-      return [...streams(true), ...others]
+      const nzbs = box.otherNzbs.map((name) => ({
+        name: 'Brazuca 480p',
+        title: 'Filme 480p',
+        nzbUrl: nzbOf(name),
+      }))
+      return [...streams(true), ...others, ...nzbs]
     },
   }
   forgetAddonAnswers()

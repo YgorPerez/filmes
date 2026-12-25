@@ -16,6 +16,7 @@ import {
 } from './playback-file'
 import { addons as listed } from './addons/index'
 import {
+  isUsenet,
   MOST_STREAMS,
   type Addon,
   type Media,
@@ -521,11 +522,8 @@ async function rankedCandidates(
   )
   let others = async () => {}
   function arrange(streams: Stream[], keys: readonly PlayKey[], list: List) {
-    const taken = streams.filter(({ kind = 'torrent' }) =>
-      clients.some(({ takes }) => takes.has(kind)),
-    )
     const ranking = { ...options, debrid, keys }
-    const files = list.choices(rank(taken, ranking))
+    const files = list.choices(rank(streams, ranking))
     const allowed = files.filter((c) => !options.blocked?.has(playbackFile(c)))
     const compatible = allowed.filter((s) =>
       compatibleTorrent(s, media, options),
@@ -536,8 +534,11 @@ async function rankedCandidates(
         id: held?.get(file.hash),
         patient: clients.length === 1,
         // Before the service says what it has cached, it is asked for no more
-        // than that.
-        fetches: client.fetch !== undefined && held?.has(file.hash) === false,
+        // than that. No NZB is fetched.
+        fetches:
+          client.fetch !== undefined &&
+          !isUsenet(file) &&
+          held?.has(file.hash) === false,
       }))
     const waysOf = (file: Candidate): Ways => ({
       now: known(file),
@@ -570,8 +571,8 @@ async function rankedCandidates(
       (list, known) => {
         const [first] = arrange(list.streams, known, list).compatible
         if (!first || first.route === 'torrent') return undefined
-        const way = debridWays(first, { ...options, debrid }, known)[0]!
-        return way.cached?.has(first.hash)
+        const [way] = debridWays(first, { ...options, debrid }, known)
+        return way?.cached?.has(first.hash)
           ? { file: playbackFile(first), client: way.client }
           : undefined
       },

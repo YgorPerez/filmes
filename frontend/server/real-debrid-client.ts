@@ -509,7 +509,7 @@ async function remove(
 export const realDebrid = (key: string): DebridClient => ({
   service: 'real-debrid',
   account: createHash('sha256').update(key).digest('hex'),
-  takes: new Set(['torrent'] as const),
+  kinds: ['torrent'],
   // The check it documents is not usable any more (ADR 0020).
   checksCache: false,
   held: async (signal, _, alone) => {

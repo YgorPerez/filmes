@@ -1,8 +1,8 @@
 // TorBox as a `DebridClient` (#3453), by https://api-docs.torbox.app. Only
 // TorBox receives the key, and this file is all that talks to it while
 // something plays. It adds what TorBox has cached for anyone; only `fetch`, for
-// a Casa's own key, has TorBox download the rest (#3454). It hands out no link
-// that carries the key.
+// a Casa's own key, has TorBox download the rest (#3454), and no NZB (#3603). It
+// hands out no link that carries the key.
 import { createHash } from 'node:crypto'
 import {
   chooseFile,
@@ -18,8 +18,10 @@ import {
   type EntryState,
   type ReadyFile,
 } from './debrid-client'
+import { isUsenet } from './addons/stremio'
 import type { Entry } from './check-entries'
 import { directLink } from './direct-link'
+import { leavesOut, planLeavesOut } from './key-rests'
 import { outsideFailed } from './outside-failure'
 
 const API = 'https://api.torbox.app/v1/api/'
@@ -27,6 +29,70 @@ const API = 'https://api.torbox.app/v1/api/'
 const CACHE_BATCH = 100
 /** The most torrents it lists at once: a longer list is not all there. */
 const FULL_LIST = 1000
+
+/** TorBox keeps torrents and Usenet apart: each has its own calls, by the same
+ * rules, and numbers its entries by itself. */
+type Shelf = {
+  calls: Record<'cache' | 'add' | 'list' | 'item' | 'link' | 'remove', string>
+  /** What the number of an entry is called, and in the answer to an add. */
+  id: string
+  added: string
+  /** What goes before the number in the id of an entry, which would stand for
+   * two without it. */
+  prefix: string
+  /** What an add sends; undefined for a source without it. */
+  form: (source: DebridSource) => Record<string, string> | undefined
+  /** How it names an entry it is downloading, and one it gave up on. */
+  going: RegExp
+  givenUp: RegExp
+}
+const TORRENTS: Shelf = {
+  calls: {
+    cache: 'torrents/checkcached',
+    add: 'torrents/createtorrent',
+    list: 'torrents/mylist',
+    item: 'torrents/myitem',
+    link: 'torrents/requestdl',
+    remove: 'torrents/controltorrent',
+  },
+  id: 'torrent_id',
+  added: 'torrent_id',
+  prefix: '',
+  form: ({ hash }) => ({
+    magnet: 'magnet:?xt=urn:btih:' + hash,
+    allow_zip: 'false',
+  }),
+  going: /^(?:downloading|metadl|stalled|queued|paused)/i,
+  givenUp: /^(?:failed|error|missingfiles)/i,
+}
+const USENET: Shelf = {
+  calls: {
+    cache: 'usenet/checkcached',
+    add: 'usenet/createusenetdownload',
+    list: 'usenet/mylist',
+    item: 'usenet/myitem',
+    link: 'usenet/requestdl',
+    remove: 'usenet/controlusenetdownload',
+  },
+  id: 'usenet_id',
+  added: 'usenetdownload_id',
+  prefix: 'usenet-',
+  form: ({ nzb }) => (nzb === undefined ? undefined : { link: nzb }),
+  going:
+    /^(?:downloading|queued|paused|fetching|extracting|verifying|repairing|processing)/i,
+  givenUp: /^(?:failed|error|missing|expired|reported missing)/i,
+}
+const shelfOf = (source: DebridSource) => (isUsenet(source) ? USENET : TORRENTS)
+/** Where the entry is, and its number there. */
+function placeOf(id: string) {
+  const shelf = id.startsWith(USENET.prefix) ? USENET : TORRENTS
+  return { shelf, number: id.slice(shelf.prefix.length) }
+}
+
+const accountOf = (key: string) => ({
+  service: 'torbox' as const,
+  account: createHash('sha256').update(key).digest('hex'),
+})
 
 type Body = Record<string, unknown>
 const record = (v: unknown): v is Body =>
@@ -48,6 +114,7 @@ const FAILURES = new Map<unknown, DebridFailureKind>([
   ['ITEM_NOT_ALLOWED', 'file_refused'],
   ['DOWNLOAD_TOO_LARGE', 'file_not_found'],
   ['BOZO_TORRENT', 'file_not_found'],
+  ['BOZO_NZB', 'file_not_found'],
   ['INVALID_HASH', 'file_not_found'],
   // The server with this one file, not TorBox.
   ['DOWNLOAD_SERVER_OFFLINE', 'file_not_found'],
@@ -90,6 +157,18 @@ function rejection(reply: Response, code: unknown, operation: Operation) {
     // Only a 5xx says that TorBox is down.
     inconclusive: kind === 'account_down' && reply.status < 500,
   })
+}
+
+/** Only a Pro plan has Usenet (#3603). That is no failure of the key, whose
+ * torrents play on: the file gives way to the next one, and no other is asked
+ * of the key for a while. */
+function withoutUsenet(key: string, status: number, operation: Operation) {
+  const failure = new DebridFailure('file_not_found', {
+    diagnostic: operation + '/rejected',
+    upstreamStatus: status,
+  })
+  planLeavesOut(accountOf(key), 'usenet', failure)
+  return failure
 }
 
 const malformed = (operation: Operation) =>
@@ -138,6 +217,8 @@ async function call(
   const began = Date.now()
   const refused = (reply: Response, code: unknown) => {
     if (asked.unless?.some((one) => one === code)) return undefined
+    if (code === 'PLAN_RESTRICTED_FEATURE' && path.startsWith('usenet/'))
+      throw withoutUsenet(key, reply.status, operation)
     throw rejection(reply, code, operation)
   }
   try {
@@ -159,9 +240,10 @@ const hashIn = (row: unknown) =>
     ? row.hash.toLowerCase()
     : undefined
 
-/** Which of the files TorBox has cached for anyone. No entry has them yet:
- * adding one makes it. */
-async function cachedHashes(
+/** Which of the files, all of one `shelf`, TorBox has cached for anyone. No
+ * entry has them yet: adding one makes it. */
+async function cachedOn(
+  shelf: Shelf,
   key: string,
   signal: AbortSignal,
   files: readonly DebridSource[],
@@ -174,7 +256,7 @@ async function cachedHashes(
   try {
     const answers = await Promise.all(
       batches.map((batch) =>
-        call(key, signal, 'cache', 'torrents/checkcached', {
+        call(key, signal, 'cache', shelf.calls.cache, {
           query: { hash: batch.join(), format: 'list' },
         }),
       ),
@@ -182,6 +264,9 @@ async function cachedHashes(
     const cached = answers.flatMap((rows) => (Array.isArray(rows) ? rows : []))
     return new Map(cached.flatMap((row) => hashIn(row) ?? []).map(noEntry))
   } catch (error) {
+    // The plan was found to have no Usenet, and this is where it is asked.
+    if (shelf === USENET && leavesOut(accountOf(key), 'usenet'))
+      return new Map<string, string>()
     if (!(error instanceof DebridFailure) || !error.inconclusive) throw error
     // It says nothing of the account: the play goes on without it.
     if (!signal.aborted) outsideFailed('torbox', 'cache check', error)
@@ -190,43 +275,62 @@ async function cachedHashes(
 }
 const noEntry = (hash: string) => [hash, ''] as const
 
+async function cachedHashes(
+  key: string,
+  signal: AbortSignal,
+  files: readonly DebridSource[],
+) {
+  const nzbs = leavesOut(accountOf(key), 'usenet') ? [] : files.filter(isUsenet)
+  const torrents = files.filter((file) => !isUsenet(file))
+  const cached = await Promise.all([
+    cachedOn(TORRENTS, key, signal, torrents),
+    cachedOn(USENET, key, signal, nzbs),
+  ])
+  return new Map(cached.flatMap((hashes) => [...hashes]))
+}
+
 const idOf = (value: unknown) =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
     ? String(value)
     : undefined
 
-function createTorrent(
+function create(
   key: string,
-  { hash }: DebridSource,
+  source: DebridSource,
   signal: AbortSignal,
   operation: 'add' | 'fetch',
   unless: readonly string[],
 ) {
+  const { form, calls } = shelfOf(source)
+  const fields = form(source)
+  if (!fields) throw noSource()
   const body = new FormData()
-  body.set('magnet', 'magnet:?xt=urn:btih:' + hash)
+  for (const [name, value] of Object.entries(fields)) body.set(name, value)
   if (operation === 'add') body.set('add_only_if_cached', 'true')
-  body.set('allow_zip', 'false')
-  return call(key, signal, operation, 'torrents/createtorrent', {
-    body,
-    unless,
-  })
+  return call(key, signal, operation, calls.add, { body, unless })
 }
 
-/** The id in the answer to an add. */
-const addedId = (added: unknown) => idOf(record(added) && added.torrent_id)
+/** The entry with the number a row or an answer has under `name`. */
+function entryIn(row: unknown, shelf: Shelf, name: string) {
+  const id = idOf(record(row) && row[name])
+  return id === undefined ? undefined : shelf.prefix + id
+}
+
+/** The entry in the answer to an add. */
+const addedId = (added: unknown, shelf: Shelf) =>
+  entryIn(added, shelf, shelf.added)
 
 async function addCached(
   key: string,
   source: DebridSource,
   signal: AbortSignal,
 ): Promise<AddedEntry> {
-  const added = await createTorrent(key, source, signal, 'add', [
-    'DUPLICATE_ITEM',
-  ])
+  const shelf = shelfOf(source)
+  const added = await create(key, source, signal, 'add', ['DUPLICATE_ITEM'])
   const existed = added === undefined
   const id = existed
-    ? await torrentOf(key, source.hash, signal)
-    : addedId(added)
+    ? await entryOf(key, source.hash, signal, shelf)
+    : addedId(added, shelf)
   if (id === undefined) throw malformed('add')
   return existed ? { id, existed } : { id }
 }
@@ -239,24 +343,25 @@ async function fetchTorrent(
   source: DebridSource,
   signal: AbortSignal,
 ) {
-  const inAccount = () => torrentOf(key, source.hash, signal)
+  const inAccount = () => entryOf(key, source.hash, signal)
   const had = await inAccount()
   if (had !== undefined) return had
   // The second is what it says of one that is in its queue already.
   const there = ['DUPLICATE_ITEM', 'DIFF_ISSUE']
-  const added = await createTorrent(key, source, signal, 'fetch', there)
-  const id = added === undefined ? await inAccount() : addedId(added)
+  const added = await create(key, source, signal, 'fetch', there)
+  const id = added === undefined ? await inAccount() : addedId(added, TORRENTS)
   if (id !== undefined) return id
   if (added === undefined || (record(added) && idOf(added.queued_id)))
     throw new DebridFailure('file_not_ready')
   throw malformed('add')
 }
 
-const listed = (key: string, signal: AbortSignal) =>
-  call(key, signal, 'info', 'torrents/mylist', {
+const listed = (key: string, signal: AbortSignal, { calls } = TORRENTS) =>
+  call(key, signal, 'info', calls.list, {
     query: { bypass_cache: 'true', files: 'false' },
   })
 
+/** The torrents alone: a check adds nothing else. */
 async function accountContents(
   key: string,
   signal: AbortSignal,
@@ -275,12 +380,17 @@ async function accountContents(
   }
 }
 
-async function torrentOf(key: string, hash: string, signal: AbortSignal) {
-  const rows = await listed(key, signal)
+async function entryOf(
+  key: string,
+  hash: string,
+  signal: AbortSignal,
+  shelf = TORRENTS,
+) {
+  const rows = await listed(key, signal, shelf)
   const row = Array.isArray(rows)
     ? rows.find((one) => hashIn(one) === hash.toLowerCase())
     : undefined
-  return record(row) ? idOf(row.id) : undefined
+  return entryIn(row, shelf, 'id')
 }
 
 type FileRow = { id: number; path: string }
@@ -299,19 +409,16 @@ function placed(files: unknown[]) {
 
 /** Names a file of the account to `open`, and gives nothing away: it is not
  * the address the link is asked at. */
-const REF = /^https:\/\/torbox\.app\/(\d+)\/(\d+)$/
+const REF = /^https:\/\/torbox\.app\/((?:usenet-)?\d+)\/(\d+)$/
 
-/** How TorBox names a torrent it is downloading, and one it gave up on. */
-const GOING = /^(?:downloading|metadl|stalled|queued|paused)/i
-const GIVEN_UP = /^(?:failed|error|missingfiles)/i
-
-async function torrentState(
+async function entryState(
   key: string,
   id: string,
   signal: AbortSignal,
 ): Promise<EntryState & { going: boolean }> {
-  const data = await call(key, signal, 'info', 'torrents/myitem', {
-    query: { id, bypass_cache: 'true' },
+  const { shelf, number } = placeOf(id)
+  const data = await call(key, signal, 'info', shelf.calls.item, {
+    query: { id: number, bypass_cache: 'true' },
   })
   if (!record(data)) throw malformed('info')
   const { files } = data
@@ -321,10 +428,10 @@ async function torrentState(
     Array.isArray(files)
   const said =
     typeof data.download_state === 'string' ? data.download_state : ''
-  if (!ready && GIVEN_UP.test(said)) throw noSource()
+  if (!ready && shelf.givenUp.test(said)) throw noSource()
   return {
     isNew: !ready,
-    going: !ready && GOING.test(said),
+    going: !ready && shelf.going.test(said),
     file(source) {
       if (!ready) return undefined
       const { id: position } = chooseFile(placed(files), source)
@@ -344,7 +451,7 @@ async function whenReady(
 ) {
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
-    const state = await torrentState(key, id, signal)
+    const state = await entryState(key, id, signal)
     const file = state.file(source)
     if (file) return file
     if (atOnce && state.going) break
@@ -361,10 +468,11 @@ async function requestLink(
   { link = '', position }: ReadyFile,
   signal: AbortSignal,
 ) {
-  const [, torrent, file] = REF.exec(link) ?? []
-  if (!torrent || !file) throw noSource()
-  const data = await call(key, signal, 'link', 'torrents/requestdl', {
-    query: { token: key, torrent_id: torrent, file_id: file },
+  const [, entry, file] = REF.exec(link) ?? []
+  if (!entry || !file) throw noSource()
+  const { shelf, number } = placeOf(entry)
+  const data = await call(key, signal, 'link', shelf.calls.link, {
+    query: { token: key, [shelf.id]: number, file_id: file },
   })
   if (typeof data !== 'string') throw malformed('link')
   const url = directLink(data, key)
@@ -374,9 +482,10 @@ async function requestLink(
 }
 
 async function remove(key: string, { id }: Entry, signal: AbortSignal) {
+  const { shelf, number } = placeOf(id)
   try {
-    await call(key, signal, 'remove', 'torrents/controltorrent', {
-      body: JSON.stringify({ torrent_id: Number(id), operation: 'delete' }),
+    await call(key, signal, 'remove', shelf.calls.remove, {
+      body: JSON.stringify({ [shelf.id]: Number(number), operation: 'delete' }),
     })
   } catch (error) {
     // Gone already.
@@ -386,16 +495,15 @@ async function remove(key: string, { id }: Entry, signal: AbortSignal) {
 }
 
 export const torBox = (key: string): DebridClient => ({
-  service: 'torbox',
-  account: createHash('sha256').update(key).digest('hex'),
-  takes: new Set(['torrent'] as const),
+  ...accountOf(key),
+  kinds: ['torrent', 'usenet'],
   checksCache: true,
   held: async (signal, files) => cachedHashes(key, signal, await files()),
   contents: (signal) => accountContents(key, signal),
-  find: (hash, signal) => torrentOf(key, hash, signal),
+  find: (hash, signal) => entryOf(key, hash, signal),
   add: (source, signal) => addCached(key, source, signal),
   fetch: (source, signal) => fetchTorrent(key, source, signal),
-  state: (id, signal) => torrentState(key, id, signal),
+  state: (id, signal) => entryState(key, id, signal),
   ready: (id, source, signal, options) =>
     whenReady(key, id, source, signal, options),
   open: (file, signal) => requestLink(key, file, signal),

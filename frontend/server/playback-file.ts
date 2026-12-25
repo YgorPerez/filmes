@@ -33,6 +33,8 @@ function remember(
   id: string,
   { hash, index = 0 }: Pick<Stream, 'hash' | 'index'>,
 ) {
+  // The MD5 of an NZB names no torrent.
+  if (hash.length === 32) return
   torrents.delete(id)
   torrents.set(id, { infoHash: hash.toLowerCase(), fileIndex: index })
   const oldest = torrents.keys().next().value

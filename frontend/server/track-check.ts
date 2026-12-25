@@ -13,7 +13,13 @@ import {
   recordEntry,
   type Entry,
 } from './check-entries'
-import { resource, type Addon, type Media, type Stream } from './addons/stremio'
+import {
+  isUsenet,
+  resource,
+  type Addon,
+  type Media,
+  type Stream,
+} from './addons/stremio'
 import { knownTracks } from './file-tracks'
 import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
@@ -476,7 +482,8 @@ async function checkThrough(
     from,
   )
   const files = compatible
-    .filter(({ index }) => index !== undefined)
+    // No NZB is added to be looked at.
+    .filter((source) => source.index !== undefined && !isUsenet(source))
     .map((source) => ({ source, fileId: playbackFile(source) }))
   const denied = await Promise.all(usable.map((client) => authorize(client)))
   const clients = usable.filter((_, i) => !denied[i])

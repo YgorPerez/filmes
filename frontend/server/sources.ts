@@ -1,5 +1,5 @@
-// The torrents of a film or an episode, from every addon at once, merged by
-// infoHash and ranked for the device and the profile that asked.
+// The torrents and NZBs of a film or an episode, from every addon at once,
+// merged by hash and ranked for the device and the profile that asked.
 import { setImmediate as turn } from 'node:timers/promises'
 import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
@@ -16,10 +16,12 @@ import type {
 } from './playback-aggregates'
 import {
   AddonFailure,
+  isUsenet,
   MAX_TRACKERS,
   resource,
   type Addon,
   type Media,
+  type SourceKind,
   type Stream,
 } from './addons/stremio'
 import { object } from '#/platform/is-object'
@@ -253,6 +255,9 @@ export type RankedKey = {
   debrid: Exclude<Ranking['debrid'], false>
   /** The torrents it holds; undefined until its service says. */
   cached?: ReadonlySet<string>
+  /** Whether it opens sources of the kind; only torrents when it does not
+   * say. */
+  takes?: (kind: SourceKind) => boolean
   /** Whether it refused the file lately: it is not asked again. */
   refuses?: (stream: Stream) => boolean
 }
@@ -506,10 +511,22 @@ const linkDelivery = (
     ? 'converted'
     : undefined
 
+/** Whether a debrid opens it only from its cache: no NZB is fetched. */
+const onlyCached = (s: Stream, { onlyCached: all }: RankedKey['debrid']) =>
+  all === true || isUsenet(s)
+
 /** Whether the debrid has it to open: before its cache answered, any may be
  * there. */
-const mayOpen = ({ hash }: Stream, { debrid, cached }: Ranking) =>
-  debrid !== false && !(debrid.onlyCached && cached?.has(hash) === false)
+const mayOpen = (s: Stream, { debrid, cached }: Ranking) =>
+  debrid !== false && !(onlyCached(s, debrid) && cached?.has(s.hash) === false)
+
+const takes = ({ takes: says }: RankedKey, { kind = 'torrent' }: Stream) =>
+  says ? says(kind) : kind === 'torrent'
+
+/** Whether the Casa has a way to the stream: an NZB needs a key that takes
+ * it, and nothing else opens one. */
+const reachable = (s: Stream, { keys }: Ranking) =>
+  keys?.length ? keys.some((key) => takes(key, s)) : !isUsenet(s)
 
 /** Whether the debrid would have to fetch the file first, and the device's own
  * peers do not play it meanwhile (#3454). */
@@ -567,17 +584,18 @@ const viaKey = (ranking: Ranking, { debrid, cached }: RankedKey) => ({
 /** The keys to open the file through, in the order to try them: the ones that
  * hold it, in the Casa's order, else the first that fetches it. One whose link
  * the device plays goes ahead of any whose link it does not: a page plays
- * more of a debrid that converts. */
+ * more of a debrid that converts. None when no key takes the kind. */
 export function debridWays<K extends RankedKey>(
   s: Ranked,
   ranking: Ranking,
   keys: readonly K[],
 ): K[] {
-  const asked = keys.filter((key) => !key.refuses?.(s))
+  const taking = keys.filter((key) => takes(key, s))
+  const asked = taking.filter((key) => !key.refuses?.(s))
   const holding = new Set(asked.filter(({ cached }) => cached?.has(s.hash)))
-  const fetching = asked.filter(({ debrid }) => !debrid.onlyCached)
+  const fetching = asked.filter(({ debrid }) => !onlyCached(s, debrid))
   const unsaid = asked.filter(
-    ({ debrid, cached }) => debrid.onlyCached && !cached,
+    ({ debrid, cached }) => onlyCached(s, debrid) && !cached,
   )
   const ways = [...new Set([...holding, ...fetching, ...unsaid])]
   const playing = ways.filter((key) => {
@@ -589,7 +607,11 @@ export function debridWays<K extends RankedKey>(
   })
   const [first, ...rest] = playing.length ? playing : ways
   // None opens it: one that refused it says so, else the first.
-  if (!first) return [keys.find((key) => key.refuses?.(s)) ?? keys[0]!]
+  if (!first)
+    return taking
+      .filter((key) => key.refuses?.(s))
+      .concat(taking)
+      .slice(0, 1)
   return [first, ...rest.filter((key) => holding.has(key))]
 }
 
@@ -597,7 +619,8 @@ export function debridWays<K extends RankedKey>(
 function throughKey(s: Ranked, ranking: Ranking): Ranking {
   const { keys } = ranking
   if (!keys?.length) return ranking
-  return viaKey(ranking, debridWays(s, ranking, keys)[0]!)
+  const [way] = debridWays(s, ranking, keys)
+  return way ? viaKey(ranking, way) : ranking
 }
 
 const held = (s: Stream, { debrid, cached }: Ranking) =>
@@ -816,7 +839,11 @@ export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
       : 'debrid'
   }
   const keyed = streams
-    .filter((s) => asked.cap === undefined || (s.resolution ?? 0) <= asked.cap)
+    .filter(
+      (s) =>
+        reachable(s, asked) &&
+        (asked.cap === undefined || (s.resolution ?? 0) <= asked.cap),
+    )
     .map((listed) => {
       const heard = known?.get(listed)
       const alone: Ranked = heard ? asKnown(listed, heard) : listed
