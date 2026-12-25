@@ -3,7 +3,6 @@ import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
-import { useDebouncer } from '@tanstack/react-pacer/debouncer'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import {
   chipWords,
@@ -49,6 +48,7 @@ import {
   useRef,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useState,
 } from 'react'
 import type { GalleryView, GalleryFilm } from '#/platform/people'
@@ -627,19 +627,23 @@ export function useTitleSearch(
   go: (next: GallerySearch) => void,
 ) {
   const [text, setText] = useBoxText(search.q ?? '')
-  const find = (value: string) => {
+  const [waiting, setWaiting] = useState<string>()
+  const send = (value: string) => {
+    setWaiting(undefined)
     const { q: _q, ...rest } = search
     const q = value.trim()
     go(q === '' ? rest : { ...rest, q })
   }
-  const waiting = useDebouncer(find, { wait: TYPE_DELAY })
-  const send = (value: string) => {
-    waiting.cancel()
-    find(value)
-  }
+  // With the filters on when the wait ends, not when she typed.
+  const sendLate = useEffectEvent(send)
+  useEffect(() => {
+    if (waiting === undefined) return
+    const timer = setTimeout(() => sendLate(waiting), TYPE_DELAY)
+    return () => clearTimeout(timer)
+  }, [waiting])
   const type = (value: string) => {
     setText(value)
-    waiting.maybeExecute(value)
+    setWaiting(value)
   }
   const clear = () => {
     setText('')

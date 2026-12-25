@@ -1,5 +1,4 @@
-import { useDebouncedValue } from '@tanstack/react-pacer/debouncer'
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   favoritesEditor,
   offered,
@@ -208,9 +207,13 @@ function Question({
 /** What is typed, once the typing stops; none under the shortest search. */
 function useTyped() {
   const [text, setText] = useState('')
+  const [query, setQuery] = useState('')
   const name = text.trim()
   const next = name.length < MIN_LENGTH ? '' : name
-  const [query] = useDebouncedValue(next, { wait: next ? TYPING_MS : 0 })
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(next), next ? TYPING_MS : 0)
+    return () => clearTimeout(timer)
+  }, [next])
   return { text, setText, query, typing: next !== query }
 }
 
