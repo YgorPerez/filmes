@@ -519,6 +519,10 @@ _Evitar_: animação japonesa (no código)
 **Episódio** [episode, `Episode`]:
 Um `tvEpisode` do IMDb, de uma Série de TV do Catálogo, com a temporada e o número do `title.episode`; a temporada 0 é a dos especiais. Entra sem mínimo de votos (#507).
 
+**Faixa de episódios** [episode range, `EpisodeRange`, `episodeRange`]:
+Até 100 Episódios seguidos de uma Temporada com mais de 100, contados pelo número deles: 1–100, 101–200… É como se anda numa Temporada longa, que abre na faixa do próximo Episódio; a de 100 ou menos não tem faixas. A regra é uma só, `packages/finder/episode-ranges.ts`, para o site, o celular e a TV (#3474).
+_Evitar_: página, bloco; Faixa sozinha (é a do arquivo de vídeo)
+
 **Episódio visto** [watched episode, `WatchedEpisode`; tabela `episodios_vistos`]:
 Um Episódio que uma Pessoa viu, com a data (ou sem data), a Fonte e, se ela deu, a nota do episódio, de 1 a 10. Fica no arquivo `episodes/<slug>.md` do repo de dados, pelo DataStore. Um episódio é um Fato só, por mais vezes que seja marcado. A nota do episódio não é Nota: sem Nota da própria Série de TV, 3 ou mais episódios com nota dão à série uma Nota derivada, a mediana delas (#513).
 

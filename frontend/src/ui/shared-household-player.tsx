@@ -418,7 +418,7 @@ function CasaEpisodePicker({
   )
   return (
     <>
-      {browse.selector}
+      <div className="flex flex-wrap gap-x-4 gap-y-3">{browse.selector}</div>
       {history.notice}
       <EpisodePicker
         selection={selection}
