@@ -74,6 +74,10 @@ export const Dark: Story = {
 
     // The months stand as far apart as their names say: the first and the last.
     const drawing = canvasElement.querySelector('svg[role="img"]')!
+    // A finger along it chooses a month, and never goes back a page.
+    await expect(
+      getComputedStyle(drawing.closest('.touch-pan-y')!).touchAction,
+    ).toBe('pan-y')
     const { left, right, top, height } = drawing.getBoundingClientRect()
     const over = (clientX: number) => ({ clientX, clientY: top + height / 2 })
     await fireEvent.pointerMove(drawing, over(right - 2))

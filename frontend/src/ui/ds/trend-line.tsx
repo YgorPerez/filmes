@@ -108,7 +108,10 @@ export default function TrendLine({
         {/* Room for two lines: a month with more to say moves nothing. */}
         <p className="min-h-11 text-body-m font-bold text-fg">{said}</p>
         <Names lines={trend.lines} />
+        {/* A finger along the line chooses; the library leaves the browser free
+            to take it for going back a page. */}
         <Chart
+          className="touch-pan-y"
           definition={definition}
           height={TALL}
           ariaLabel={name}
