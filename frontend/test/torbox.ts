@@ -13,6 +13,8 @@ export type TorBoxFile = {
   late?: boolean
   /** It is an NZB, and not a torrent. */
   usenet?: true
+  /** The addon does not say which file of it: few do of an NZB. */
+  unplaced?: true
   /** What the torrent holds, by TorBox's ids; its only file without it. */
   files?: Record<number, string>
 }
@@ -68,6 +70,7 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   }
   /** TorBox never gives an id again. */
   let made = 0
+  let madeNzbs = 0
   const nzbLetters = new Map(
     listed.map(([letter]) => [nzbHashOf(letter), letter]),
   )
@@ -141,7 +144,8 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
       if (form.get('add_only_if_cached') !== 'true') box.fetched.push(letter)
       else if (!files[letter]?.cached)
         return refusedBy(404, 'DOWNLOAD_NOT_CACHED')()
-      const id = Math.max(0, ...nzbs.keys()) + 1
+      madeNzbs = Math.max(madeNzbs, ...nzbs.keys()) + 1
+      const id = madeNzbs
       nzbs.set(id, letter)
       return answered({ usenetdownload_id: id, auth_id: 'SECRET' })
     },
@@ -166,8 +170,9 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
         operation: string
       }
       if (operation !== 'delete') throw new Error(`unexpected: ${operation}`)
-      nzbs.delete(usenet_id)
-      return answered(null)
+      return nzbs.delete(usenet_id)
+        ? answered(null)
+        : refusedBy(404, 'ITEM_NOT_FOUND')()
     },
   }
   const answer = (path: string, url: URL, init: RequestInit) => {
@@ -215,11 +220,11 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
   const streams = (late: boolean) =>
     listed
       .filter(([, file]) => (file.late ?? false) === late)
-      .map(([letter, { name, usenet }]) => ({
+      .map(([letter, { name, usenet, unplaced }]) => ({
         name: late ? 'Brazuca' : 'Torrentio',
         title: name ?? 'Filme 1080p',
         ...(usenet ? { nzbUrl: nzbOf(letter) } : { infoHash: hashOf(letter) }),
-        fileIdx: 0,
+        ...(!unplaced && { fileIdx: 0 }),
         behaviorHints: { filename: nameOf(letter) },
       }))
   const addons: Record<string, () => Promise<object[]>> = {

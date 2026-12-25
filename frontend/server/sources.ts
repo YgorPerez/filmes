@@ -558,17 +558,15 @@ const linkDelivery = (
     ? 'converted'
     : undefined
 
-/** Whether a debrid opens it only from its cache: no NZB is fetched. */
-const onlyCached = (s: Stream, { onlyCached: all }: RankedKey['debrid']) =>
-  all === true || isUsenet(s)
-
 /** Whether the debrid has it to open: before its cache answered, any may be
  * there. */
 const mayOpen = (s: Stream, { debrid, cached }: Ranking) =>
-  debrid !== false && !(onlyCached(s, debrid) && cached?.has(s.hash) === false)
+  debrid !== false && !(debrid.onlyCached && cached?.has(s.hash) === false)
 
-const takes = ({ takes: says }: RankedKey, { kind = 'torrent' }: Stream) =>
-  says ? says(kind) : kind === 'torrent'
+export const takes = (
+  { takes: says }: RankedKey,
+  { kind = 'torrent' }: Pick<Stream, 'kind'>,
+) => (says ? says(kind) : kind === 'torrent')
 
 /** Whether the Casa has a way to the stream: an NZB needs a key that takes
  * it, and nothing else opens one. */
@@ -640,9 +638,9 @@ export function debridWays<K extends RankedKey>(
   const taking = keys.filter((key) => takes(key, s))
   const asked = taking.filter((key) => !key.refuses?.(s))
   const holding = new Set(asked.filter(({ cached }) => cached?.has(s.hash)))
-  const fetching = asked.filter(({ debrid }) => !onlyCached(s, debrid))
+  const fetching = asked.filter(({ debrid }) => !debrid.onlyCached)
   const unsaid = asked.filter(
-    ({ debrid, cached }) => onlyCached(s, debrid) && !cached,
+    ({ debrid, cached }) => debrid.onlyCached && !cached,
   )
   const ways = [...new Set([...holding, ...fetching, ...unsaid])]
   const playing = ways.filter((key) => {

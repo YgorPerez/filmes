@@ -50,7 +50,6 @@ import {
   rank,
   type Ranking,
 } from './sources'
-import { isUsenet } from './source-kind'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
 // Older clients cannot consume a continuation and expect a bounded batch.
@@ -534,11 +533,8 @@ async function rankedCandidates(
         id: held?.get(file.hash),
         patient: clients.length === 1,
         // Before the service says what it has cached, it is asked for no more
-        // than that. No NZB is fetched.
-        fetches:
-          client.fetch !== undefined &&
-          !isUsenet(file) &&
-          held?.has(file.hash) === false,
+        // than that.
+        fetches: client.fetch !== undefined && held?.has(file.hash) === false,
       }))
     const waysOf = (file: Candidate): Ways => ({
       now: known(file),
@@ -815,11 +811,11 @@ type Opened = Awaited<ReturnType<typeof openThrough>> & { skipped: number }
 /** What the answer says of the file that opened, and of the key it opened
  * through. */
 function playedFile(
-  { selected, url, linkId, download, position, skipped, client }: Opened,
+  { selected, url, linkId, download, skipped, client, ...opened }: Opened,
   { step, failedFiles, capabilities }: SourceOptions,
 ) {
   keyWorks(client)
-  const tracksId = definiteFile(selected, position)
+  const tracksId = definiteFile(selected, opened)
   // What is known is of that file, and not of another one opened for it.
   const alone = tracksId !== undefined && selected.selfSufficient === true
   return {

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { languageBase } from '@filmes/finder/source-details'
 import type { Stream } from './addons/stremio'
+import { isUsenet, type SourceKind } from './source-kind'
 
 /** The torrents whose ids left lately, newest last: what a Relatório de falha
  * names by the opaque id is told by its torrent (#2924). */
@@ -60,17 +61,28 @@ export function playbackFile(
   return id
 }
 
-/** The id under which the tracks of a torrent's file are kept, given the
- * place in the torrent (`position`) of the file that was opened. None when the
- * listing does not say which file it is, or says another one: one id would
- * then stand for two files. */
-export const definiteFile = (
-  source: { hash: string; index?: number },
-  position: number | undefined,
-) =>
-  source.index !== undefined && source.index === position
-    ? playbackFile(source)
-    : undefined
+type Listed = { kind?: SourceKind; hash: string; index?: number }
+
+/** Whether the id of the file may stand for it alone. A torrent has to be
+ * listed with the place of its file. Few addons give one for an NZB, which is
+ * mostly of one video: whoever opens it sees (`definiteFile`). */
+export const mayBeDefinite = (source: Listed) =>
+  source.index !== undefined || isUsenet(source)
+
+/** The id under which the tracks of a file are kept, given its place among
+ * those of the torrent or NZB that was opened (`position`), and whether that
+ * one has no other video. None when the listing does not say which file it is,
+ * or says another one: one id would then stand for two files. */
+export function definiteFile(
+  source: Listed,
+  { position, onlyVideo }: { position: number; onlyVideo?: boolean },
+) {
+  const itself =
+    source.index === undefined
+      ? isUsenet(source) && onlyVideo === true
+      : source.index === position
+  return itself ? playbackFile(source) : undefined
+}
 
 /** How many files are left besides the one answered, with those `toCome`. */
 export function remainingFiles(
