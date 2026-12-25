@@ -359,6 +359,7 @@ function usePageSeason(
       resume,
       interrupted: page.viewer?.episodePlayback?.interrupted,
       next: page.viewer?.progress?.next?.code,
+      recalls: show.recalls,
     },
   })
 }

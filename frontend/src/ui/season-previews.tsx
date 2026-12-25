@@ -177,23 +177,22 @@ function openParts<E extends Listed>(
 }
 
 /** The season she chose to look at, and the range of it by its first number,
- * until another episode is played or linked. */
-function useBrowse(
-  selection: { id: string } | undefined,
-  resume: string | undefined,
-) {
-  const [browse, setBrowse] = useState<{
-    number: number
-    range?: number
-    selection: typeof selection
-    resume?: string
-  }>()
+ * until another episode is played or linked, or she asks for hers. */
+function useBrowse({ selection, resume, recalls }: ShowPlace) {
+  const [browse, setBrowse] = useState<
+    { number: number; range?: number } & Pick<
+      ShowPlace,
+      'selection' | 'resume' | 'recalls'
+    >
+  >()
   const current =
-    browse?.selection === selection && browse?.resume === resume
+    browse?.selection === selection &&
+    browse?.resume === resume &&
+    browse?.recalls === recalls
       ? browse
       : undefined
   const choose = (number: number, range?: number) =>
-    setBrowse({ number, range, selection, resume })
+    setBrowse({ number, range, selection, resume, recalls })
   return [current, choose] as const
 }
 
@@ -206,13 +205,23 @@ type ShowPlace = {
   interrupted?: string
   /** The code of her next one. */
   next?: string | null
+  /** How many times she asked to be taken to it (Escolher episódio). */
+  recalls: number
 }
+
+/** The episode she is at, of the ones of the part open. */
+const hersIn = (
+  part: Part<Listed> | undefined,
+  { stopped, next }: { stopped?: string; next?: string | null },
+) =>
+  part?.episodes.find((e) => e.episode === stopped) ??
+  part?.episodes.find((e) => e.code === next)
 
 export function useSeason<E extends Listed>({
   show,
   seasons,
   access,
-  place: { selection, resume, interrupted, next },
+  place,
 }: {
   show: string
   seasons: readonly { number: number; episodes: readonly E[] }[]
@@ -220,10 +229,12 @@ export function useSeason<E extends Listed>({
   access: boolean | SeasonSelection
   place: ShowPlace
 }) {
-  const playing = selection?.id ?? resume
-  const [current, choose] = useBrowse(selection, resume)
+  const { interrupted, next } = place
+  const playing = place.selection?.id ?? place.resume
+  const stopped = playing || interrupted
+  const [current, choose] = useBrowse(place)
   const chosen = seasonFor(seasons, current?.number, {
-    interrupted: playing || interrupted,
+    interrupted: stopped,
     next,
   })
   const details = useSeasonDetails(show, seasons, chosen, access)
@@ -245,9 +256,17 @@ export function useSeason<E extends Listed>({
     ),
     seasons: parts,
     list: (_: number, children: ReactNode, part: Part<E>) => (
-      <div key={partId(part)} hidden={part !== open}>
+      <div
+        key={partId(part)}
+        hidden={part !== open}
+        // Escolher episódio reads it (`show-controls.tsx`).
+        data-hers={
+          part === open ? hersIn(open, { stopped, next })?.episode : undefined
+        }
+      >
         <SeasonList
           part={part}
+          recalls={place.recalls}
           start={seasonStart(part.episodes, { interrupted, next })}
           playing={placeOf(part, playing)}
         >
@@ -295,14 +314,17 @@ function useGrowing(
 
 /** The cards of a season from `start` on, so the one to play is the first in
  * view (#2976), and the ones before it behind a button. Where it starts holds
- * while the season is open: a card must not leave from over the one playing. */
+ * while the season is open, until she asks for hers: a card must not leave from
+ * over the one playing. */
 function SeasonList({
   part,
+  recalls,
   start,
   playing,
   children,
 }: {
   part: Part<Listed>
+  recalls: number
   start: number
   /** The place of the episode playing, -1 with none here. */
   playing: number
@@ -310,8 +332,15 @@ function SeasonList({
 }) {
   const { number, range, episodes } = part
   // A range starts at the one playing, or linked, however far it is.
-  const [from, setFrom] = useState(range && playing >= 0 ? playing : start)
+  const hers = range && playing >= 0 ? playing : start
+  const [from, setFrom] = useState(hers)
   const [open, setOpen] = useState(false)
+  const [recalled, setRecalled] = useState(recalls)
+  if (recalled !== recalls) {
+    setRecalled(recalls)
+    setFrom(hers)
+    setOpen(false)
+  }
   if (playing >= 0 && playing < from) setFrom(playing)
   const first = open ? 0 : from
   const { end, after } = useGrowing(episodes, first, playing)

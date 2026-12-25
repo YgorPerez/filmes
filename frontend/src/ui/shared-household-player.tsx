@@ -350,7 +350,7 @@ function CasaEpisodes({
           ask={ask}
           viewer={viewer}
           viewerProgress={viewerProgress}
-          selection={show.selection}
+          show={show}
           resume={resume}
           seasons={seasons}
           playback={playback}
@@ -396,12 +396,12 @@ function CasaEpisodePicker({
   ask,
   viewer,
   viewerProgress,
-  selection,
+  show: { selection, recalls },
   resume,
   seasons,
   playback,
 }: Omit<ComponentProps<typeof CasaEpisodes>, 'details'> & {
-  selection: ReturnType<typeof useShowControls>['selection']
+  show: Pick<ReturnType<typeof useShowControls>, 'selection' | 'recalls'>
 }) {
   const item = playback.details
   const interrupted = item.position ? item.episode?.episode : undefined
@@ -416,6 +416,7 @@ function CasaEpisodePicker({
       resume,
       interrupted,
       next: viewerProgress?.next,
+      recalls,
     },
   })
   return (
