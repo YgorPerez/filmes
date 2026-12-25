@@ -132,6 +132,39 @@ test(
   },
 )
 
+for (const [way, role, name, path] of [
+  ['Voltar', 'button', 'Voltar', '/entrar'],
+  ['a tab', 'link', 'Amigos', '/amigos'],
+] as const)
+  test(`the connection returning as ${way} leaves the offline page does not hold her there`, async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/entrar')
+    await page.evaluate(async () => navigator.serviceWorker.ready)
+    await context.setOffline(true)
+    await page.goto('/sessoes')
+    // The site answers again in the instant between the tap and the next page.
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'onLine', { get: () => true })
+      window.fetch = () => Promise.resolve(new Response())
+      addEventListener(
+        'beforeunload',
+        () => dispatchEvent(new Event('online')),
+        { once: true },
+      )
+    })
+    const asked: string[] = []
+    page.on('request', (request) => {
+      if (request.isNavigationRequest())
+        asked.push(new URL(request.url()).pathname)
+    })
+    await page.getByRole(role, { name, exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`${path}$`, 'u'))
+    // Asking for the old page again undoes her tap whenever it wins the race.
+    expect(asked).toEqual([path])
+  })
+
 test(
   'offline Explore keeps saved films and opens known facts for an unseen title',
   { tag: '@layout' },
