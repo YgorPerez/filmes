@@ -35,6 +35,7 @@ import {
   home,
   openWeb,
 } from './app-device'
+import { ACTIONS, homePart, latestActions, titlePart } from './app-parts'
 import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
   pageOf,
@@ -83,7 +84,7 @@ import {
   pageOpening,
   homeReturn,
 } from './loading'
-import { deviceDestinations } from './navigation'
+import { deviceDestinations, type Destination } from './navigation'
 import { backShown, landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
@@ -172,8 +173,55 @@ async function startAdministration(id: string, personal?: string) {
   }
 }
 
+/** The shelf screen of `viewers`. A phone remembers only the chooser. Its group
+ * lives in the open shell. */
+async function shelfOf(
+  show: {
+    knownTerms: ReturnType<typeof usePlaybackTerms>['known']
+    setHousehold: (household: string) => void
+    setSelected: (id: undefined) => void
+    setScreen: ReturnType<typeof useScreen>['setScreen']
+  },
+  home: ProfilesHome,
+  viewers: Profile[],
+  chooser: Profile,
+  asOwn?: boolean,
+): Promise<ShelfScreen> {
+  void client
+    .remember(home.household, device.television ? viewers : [chooser], chooser)
+    .catch(() => undefined)
+  show.setHousehold(home.household)
+  show.knownTerms(home.playbackTerms)
+  show.setSelected(undefined)
+  const shell = {
+    kind: 'shelf' as const,
+    household: home.household,
+    ...(home.playback === false && { playback: home.playback }),
+    viewers,
+    chooser,
+    profiles: home.profiles,
+  }
+  // The TV's menu is there from her profile on (#3327).
+  if (device.television)
+    show.setScreen((current) =>
+      current.kind === 'start' && current.shelves
+        ? {
+            ...current,
+            tab: 'today',
+            shell: {
+              ...shell,
+              shelf: { title: '', films: [] },
+              pending: () => shelfOf(show, home, viewers, chooser),
+            },
+          }
+        : current,
+    )
+  return { ...shell, shelf: await shelfFor(viewers, chooser, asOwn) }
+}
+
 /** Her screen, what she has chosen and every way from one page to another.
- * The pages take it whole, as `app`. */
+ * Início and the page of a title take their part of it (`app-parts.ts`), and
+ * the other pages take it whole, as `app`. */
 export function useApp() {
   useEditSync(account, device.television)
   const invitation = useInvitation(device.origin)
@@ -379,49 +427,21 @@ export function useApp() {
     ...kept,
     ...posterGrid(pageWidth(width, beside), device.television, kept.size),
   }
-  /** A phone remembers only the chooser. Its group lives in the open shell. */
+  // By hand: the launch runs again when it changes.
   const openViewers = useCallback(
-    async function openViewers(
+    (
       home: ProfilesHome,
       viewers: Profile[],
       chooser: Profile,
       asOwn?: boolean,
-    ): Promise<ShelfScreen> {
-      void client
-        .remember(
-          home.household,
-          device.television ? viewers : [chooser],
-          chooser,
-        )
-        .catch(() => undefined)
-      setHousehold(home.household)
-      knownTerms(home.playbackTerms)
-      setSelected(undefined)
-      const shell = {
-        kind: 'shelf' as const,
-        household: home.household,
-        ...(home.playback === false && { playback: home.playback }),
+    ) =>
+      shelfOf(
+        { knownTerms, setHousehold, setSelected, setScreen },
+        home,
         viewers,
         chooser,
-        profiles: home.profiles,
-      }
-      // The TV's menu is there from her profile on (#3327).
-      if (device.television)
-        setScreen((current) =>
-          current.kind === 'start' && current.shelves
-            ? {
-                ...current,
-                tab: 'today',
-                shell: {
-                  ...shell,
-                  shelf: { title: '', films: [] },
-                  pending: () => openViewers(home, viewers, chooser),
-                },
-              }
-            : current,
-        )
-      return { ...shell, shelf: await shelfFor(viewers, chooser, asOwn) }
-    },
+        asOwn,
+      ),
     [knownTerms, setScreen],
   )
   useEffect(() => {
@@ -1339,13 +1359,14 @@ export function useApp() {
       waits: id === 'you' && notices.mark,
     }))
   }
+  const askFilm = (shell: ShelfScreen) => tabActions(shell).ask()
   const tvSearch =
     device.television &&
     screen.kind === 'shelf' &&
     !!screen.search &&
     !screen.search.filters &&
     (page === 'search' || !!screen.film)
-  return {
+  const form = {
     accountChanged,
     administer,
     afterDownload,
@@ -1381,7 +1402,7 @@ export function useApp() {
     navigation,
     notices,
     askSimilar,
-    askFilm: (shell: ShelfScreen) => tabActions(shell).ask(),
+    askFilm,
     offline,
     open,
     openRemote,
@@ -1432,6 +1453,48 @@ export function useApp() {
     viewingRevision,
     watch,
   }
+  const actions = {
+    askFilm,
+    askSimilar,
+    back,
+    downloads,
+    goHome,
+    /** The page of a tab, as its button in the menu opens it. */
+    goTo: (shell: ShelfScreen, id: Destination) =>
+      navigation(shell)
+        .find((item) => item.id === id)
+        ?.go(),
+    library,
+  } satisfies Record<(typeof ACTIONS)[number], unknown>
+  const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
+  useLayoutEffect(() => latest.keep(actions))
+  // What the pages with a part take. Nothing here is made at each drawing: one
+  // such value would draw them at every change.
+  const drawn = {
+    ...latest.actions,
+    afterDownload,
+    askPlaybackTerms,
+    homeResume,
+    household,
+    marks,
+    open,
+    phone,
+    place,
+    playback,
+    posterWidth,
+    rail,
+    requestAndReread: notices.requestAndReread,
+    setScreen,
+    setSelected,
+    setUnanswered,
+    setViewingRevision,
+    skip,
+    skipped,
+    viewingRevision,
+    watch,
+    width: pageWidth(width, beside),
+  }
+  return { ...form, home: homePart(drawn), title: titlePart(drawn) }
 }
 
 export type App = ReturnType<typeof useApp>

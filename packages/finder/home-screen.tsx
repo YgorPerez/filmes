@@ -1,4 +1,5 @@
 // Início: the shelves.
+import { memo } from 'react'
 import { client, device, network, receiver, homeSessions } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
@@ -13,17 +14,48 @@ import { seeReports } from './reports-screen'
 import { type App } from './use-app'
 import { ViewingChoices } from './viewing-choices'
 
+type HomeProps = App['home'] & {
+  screen: ShelfScreen
+  frame: PageFrame
+  /** No connection, or none for Início's own question (#2955). */
+  offline: boolean
+  sessions: ReturnType<typeof homeSessions> | undefined
+}
+
 /** Início, with her shelves or the group's. */
 export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
+  const { person } = screen.chooser
+  return (
+    <HomePage
+      {...app.home}
+      screen={screen}
+      frame={frame}
+      offline={!!app.offline || app.unanswered}
+      // Read at each drawing of the app: the kept ones may be forgotten.
+      sessions={
+        screen.viewers.length === 1
+          ? homeSessions(person, app.verifiedPerson === person)
+          : undefined
+      }
+    />
+  )
+}
+
+const HomePage = memo(function HomePage({
+  screen,
+  frame,
+  offline,
+  sessions,
+  ...app
+}: HomeProps) {
   const {
     downloads,
+    goTo,
     homeResume,
     household,
     askFilm,
     library,
     marks,
-    navigation,
-    offline,
     open,
     place,
     setScreen,
@@ -31,13 +63,8 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
     setUnanswered,
     skip,
     skipped,
-    unanswered,
-    verifiedPerson,
   } = app
   const { shelf } = screen
-  const menu = navigation(screen)
-  const go = (id: string) =>
-    menu.find((item) => 'id' in item && item.id === id)?.go
   const { primary, attendees, view } = shelfPlay(app, screen)
   const openSession = (id: string) => {
     void open(
@@ -77,7 +104,7 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
               />
               <HomeDownloads
                 person={screen.chooser.person}
-                offline={!!offline || unanswered}
+                offline={offline}
                 library={client.library}
                 open={downloads}
               />
@@ -91,14 +118,7 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
             </>
           )
         }
-        sessions={
-          screen.viewers.length === 1
-            ? homeSessions(
-                screen.chooser.person,
-                verifiedPerson === screen.chooser.person,
-              )
-            : undefined
-        }
+        sessions={sessions}
         chooser={screen.chooser.name}
         attendees={screen.viewers.map((v) => v.name)}
         openSession={openSession}
@@ -129,9 +149,9 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
           setSelected(item.id)
           setScreen({ ...screen, film: item })
         }}
-        explore={() => go('explore')?.()}
-        toTell={go('sessions')}
+        explore={() => goTo(screen, 'explore')}
+        toTell={() => goTo(screen, 'sessions')}
       />
     </>
   )
-}
+})

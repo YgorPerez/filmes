@@ -30,7 +30,7 @@ import { profilesPage } from './profiles-screen'
 import { remotePage } from './remote-screen'
 import { reportsPage } from './reports-screen'
 import { askPage, sessionsPage, sessionPage } from './session-pages'
-import { titlePage } from './title-screen'
+import { TitlePage } from './title-screen'
 import { socialPage, importPage, sitePage } from './tv-you-screens'
 import { type App } from './use-app'
 import { focusRoom, PageFrameContext } from './use-landing'
@@ -47,7 +47,9 @@ type Views = {
 
 /** Her pages (#2755), one for each kind of screen: the route she is on draws
  * the one it keeps. They are functions, not components, so what they read
- * outside React (the last shelf, her kept Sessões) is read on every draw. */
+ * outside React (the last shelf, her kept Sessões) is read on every draw.
+ * Início and a title are components under them, each drawn again only by a
+ * change of its part of the state (`app-parts.ts`). */
 const views: Views = {
   start: (app, screen) => {
     const shell = app.shelfShell
@@ -99,7 +101,7 @@ function shelfPage(app: App, screen: ShelfScreen, frame: PageFrame) {
   if (film)
     return (
       <PageFrameContext value={frame}>
-        {titlePage(app, screen, film, frame)}
+        <TitlePage {...app.title} screen={screen} film={film} frame={frame} />
       </PageFrameContext>
     )
   if (search) return explorePage(app, screen, search)
