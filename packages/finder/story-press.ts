@@ -53,3 +53,22 @@ export function pinnedLogo() {
 
 export const press = (userEvent: Play['userEvent']) => async (words: string) =>
   userEvent.click(await find('[role=button]', words))
+
+/** A button of the open sheet. */
+export const inSheet = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="dialog"] *')].find(
+    (piece) => piece.role === 'button' && piece.textContent === words,
+  )
+
+/** OK held on `card`, until its sheet is open: react-native-web takes a long
+ * press from the pointer alone. */
+export async function holdOk(card: HTMLElement) {
+  const hand = (type: string) =>
+    card.dispatchEvent(new MouseEvent(type, { bubbles: true, buttons: 1 }))
+  hand('mousedown')
+  for (const start = performance.now(); !inSheet('Ver detalhes');) {
+    if (performance.now() - start > 15_000) throw new Error('No sheet')
+    await new Promise(requestAnimationFrame)
+  }
+  hand('mouseup')
+}

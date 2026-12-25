@@ -1,5 +1,6 @@
 import { plainClick } from './plain-click'
 import { openStorage } from './billboard-marks'
+import { watchSpeed } from './page-speed'
 import type { useRouter } from '@tanstack/react-router'
 
 // Store text and internal destinations only. Never replay markup, form
@@ -172,9 +173,10 @@ function nextVersion(router: Router) {
   return () => stop.abort()
 }
 
-/** What a page behind the service worker keeps up: the pages saved for the
- * offline reader, and the next version. */
+/** What a page behind the service worker keeps up: how fast it was, the
+ * pages saved for the offline reader, and the next version. */
 export function keepUp(router: Router, person: string | null) {
+  watchSpeed(router)
   const stops = [listen(router, person), nextVersion(router)]
   return () => stops.forEach((stop) => stop?.())
 }

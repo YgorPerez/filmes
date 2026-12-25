@@ -217,7 +217,7 @@ function tidy(world: ReleaseWorld, folder: string) {
  * the compilers, named here. In the module's own `build.gradle` this would
  * change the runtime version, and the installed APKs would get no updates. */
 const CACHE = `beforeSettings { settings ->
-  settings.buildCache { local { directory = new File('/cache') } }
+  settings.buildCache { local { directory = new File('/cache/gradle') } }
 }
 allprojects {
   tasks.matching { it.name == 'torrentEngine' }.configureEach {
@@ -227,6 +227,15 @@ allprojects {
   }
 }
 `
+
+/** The C++ of React Native and of the modules, which Gradle does not keep:
+ * ccache does, when this PC has it. A header it did not see change and a
+ * `__TIME__` do not make a file new (the precompiled headers need the two). */
+const CCACHE = [
+  'export CCACHE_DIR=/cache/ccache CCACHE_MAXSIZE=2G',
+  'CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache',
+  'CCACHE_PCH_EXTSUM=true CCACHE_SLOPPINESS=pch_defines,time_macros',
+].join(' ')
 
 /** The build as the sandbox runs it. Gradle asks for a key: it gets one made
  * there, which `release.sh sign` replaces. No pnpm: it may be installed under
@@ -239,6 +248,7 @@ keytool -genkeypair -alias throwaway -keyalg RSA -dname CN=throwaway -storetype 
 node --run prebuild
 cat > "$HOME/cache.gradle" <<'GRADLE'
 ${CACHE}GRADLE
+if command -v ccache > /dev/null; then ${CCACHE}; fi
 (cd android && ./gradlew --offline --no-daemon --build-cache --init-script "$HOME/cache.gradle" --max-workers=6 assembleRelease)
 cp android/app/build/outputs/apk/release/Finder-release.apk /out/Finder.apk
 node_modules/.bin/expo-updates runtimeversion:resolve --platform android |
