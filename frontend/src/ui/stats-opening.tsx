@@ -2,14 +2,7 @@ import { Button } from './ds/button'
 import { CHIP_STRIP } from './ds/button-class'
 import type { StatsKind } from '@filmes/finder/stats-kind'
 import { useRouterState } from '@tanstack/react-router'
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useId,
-  useState,
-  type ReactNode,
-} from 'react'
+import { lazy, Suspense, useId, useState, type ReactNode } from 'react'
 import {
   behindBar,
   nameOfBar,
@@ -30,11 +23,13 @@ import type { StatsOpening } from '#/platform/stats'
 import { Avatar } from './ds/avatar'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
+import { useInSight } from './ds/near-end'
 import { Segmented } from './ds/segmented'
 import { ChartTable } from './ds/stat-tile'
 import { TapChart } from './ds/tap-chart'
 import { TmdbImage } from './ds/tmdb-image'
 import { useKeptChoice } from './kept-choice'
+import { ShadcnSkeleton } from './shadcn/skeleton'
 import { AllTitles, Behind } from './stats-behind'
 import { Most, Progress, Rankings } from './stats-lists'
 import { useTitles, type StatsSource } from './stats-titles'
@@ -367,29 +362,31 @@ function Said({
 
 const TrendLine = lazy(() => import('./ds/trend-line'))
 
-/** Whether the element the ref is on has been on screen. */
-function useSeen() {
-  const [node, setNode] = useState<Element | null>(null)
-  const [seen, setSeen] = useState(false)
-  useEffect(() => {
-    if (!node || seen) return
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) setSeen(true)
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [node, seen])
-  return [setNode, seen] as const
+/** The month's words, the names of the lines, the drawing, the slider and the
+ * months under it, each as tall as in `trend-line.tsx`. A screen reader has the
+ * table meanwhile. */
+function TrendSkeleton() {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <div className="flex flex-col gap-1.5">
+        <div className="min-h-11">
+          <ShadcnSkeleton style={{ width: '70%', height: '1.2em' }} />
+        </div>
+        <ShadcnSkeleton style={{ width: '40%', height: '1.2em' }} />
+        <ShadcnSkeleton shape="md" className="h-36" />
+      </div>
+      <div className="min-h-control" />
+      <ShadcnSkeleton style={{ height: '1.2em' }} />
+    </div>
+  )
 }
-
-/** What the drawing takes, kept free until it comes. */
-const TREND_TALL = 300
 
 /** The line of each month (#3494), drawn by a file that loads once it is on
  * screen; its table is there from the start. */
 function Trend({ id, trend }: { id: string; trend: StatsTrend }) {
   const titleId = useId()
-  const [box, seen] = useSeen()
+  const [seen, setSeen] = useState(false)
+  const box = useInSight(seen ? undefined : () => setSeen(true))
   const [at, choose] = useKeptChoice(id, trend.months.length - 1)
   return (
     <section
@@ -402,10 +399,9 @@ function Trend({ id, trend }: { id: string; trend: StatsTrend }) {
         ref={box}
         data-chart
         className="m-0 flex min-w-0 flex-col gap-1.5"
-        style={{ minHeight: TREND_TALL }}
       >
-        {seen && (
-          <Suspense>
+        {seen ? (
+          <Suspense fallback={<TrendSkeleton />}>
             <TrendLine
               trend={trend}
               name={trend.title}
@@ -413,6 +409,8 @@ function Trend({ id, trend }: { id: string; trend: StatsTrend }) {
               onChoose={choose}
             />
           </Suspense>
+        ) : (
+          <TrendSkeleton />
         )}
         <ChartTable caption={trend.title} head={trend.head} rows={trend.rows} />
       </figure>

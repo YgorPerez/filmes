@@ -146,8 +146,11 @@ function Mark({
   busy,
   disabled,
   press,
+  beside,
   children,
 }: {
+  /** One over the other, beside her stars. */
+  beside: boolean
   icon: MarkIcon
   on: boolean
   busy: boolean
@@ -163,7 +166,7 @@ function Mark({
       disabled={disabled}
       accessibilityState={{ selected: on, busy, disabled }}
       onPress={press}
-      className={fontScale >= 1.4 ? 'w-full' : SHARE}
+      className={beside || fontScale >= 1.4 ? 'w-full' : SHARE}
     >
       <View className="flex-row items-center justify-center gap-2">
         <MarkGlyph icon={on ? 'check' : icon} />
@@ -188,7 +191,9 @@ export function TitleMarks({
   group,
   registration,
   notice,
+  television,
 }: {
+  television: boolean
   you: TitleYou
   /** A series: its episodes are what a Casa logs. */
   show: boolean
@@ -204,32 +209,54 @@ export function TitleMarks({
   const list = you.actions.find(isWant)
   const together = group && !show
   const seen = !!you.watched
+  const { fontScale } = useViewport()
+  // On the TV the two marks, one over the other, stand beside her stars, which
+  // are as tall: the tabs fit on the first screen (#3553).
+  const beside = television && !together && fontScale < 1.4
+  const stars = !together && (
+    <StarScale
+      title={
+        you.derived
+          ? 'Nota calculada pelos episódios'
+          : group
+            ? 'Nota de ' + name
+            : 'Sua nota'
+      }
+      rating={you.rating}
+      choose={actions.rate}
+    />
+  )
   return (
     <View className="gap-3">
-      <View className="flex-row flex-wrap gap-2">
-        <Mark
-          icon="plus"
-          on={list?.kind !== 'want'}
-          busy={busy}
-          // An import put it there: it does not leave from here.
-          disabled={!list}
-          press={() => list && actions.run(list)}
-        >
-          {CARD_MENU.list}
-        </Mark>
-        {together ? (
-          registration
-        ) : (
+      <View className={beside ? 'flex-row items-center gap-5' : 'gap-3'}>
+        <View className={beside ? 'flex-1 gap-2' : 'flex-row flex-wrap gap-2'}>
           <Mark
-            icon="eye"
-            on={seen}
+            beside={beside}
+            icon="plus"
+            on={list?.kind !== 'want'}
             busy={busy}
-            disabled={seen && !!you.seenElsewhere}
-            press={actions.see}
+            // An import put it there: it does not leave from here.
+            disabled={!list}
+            press={() => list && actions.run(list)}
           >
-            {CARD_MENU.seen}
+            {CARD_MENU.list}
           </Mark>
-        )}
+          {together ? (
+            registration
+          ) : (
+            <Mark
+              beside={beside}
+              icon="eye"
+              on={seen}
+              busy={busy}
+              disabled={seen && !!you.seenElsewhere}
+              press={actions.see}
+            >
+              {CARD_MENU.seen}
+            </Mark>
+          )}
+        </View>
+        {beside && <View className="w-82">{stars}</View>}
       </View>
       {(!!notice || !!undoMs) && (
         <View className="flex-row flex-wrap items-center gap-3">
@@ -241,19 +268,7 @@ export function TitleMarks({
           {!!undoMs && <Undo ms={undoMs} press={actions.undo} />}
         </View>
       )}
-      {!together && (
-        <StarScale
-          title={
-            you.derived
-              ? 'Nota calculada pelos episódios'
-              : group
-                ? 'Nota de ' + name
-                : 'Sua nota'
-          }
-          rating={you.rating}
-          choose={actions.rate}
-        />
-      )}
+      {!beside && stars}
       {together && you.rating != null && (
         <Stars rating={you.rating} lead={'Nota de ' + name + ' ·'} />
       )}
@@ -312,12 +327,14 @@ function Vetoes({
   ))
 }
 
-/** Whether the rare actions are enough for a ⋯. */
-export const rareInMenu = (rare: RareActions, you?: TitleYou) =>
-  inMenu(
-    rare(true, () => undefined).filter(Boolean).length +
-      (you?.actions.filter((action) => !isWant(action)).length ?? 0),
-  )
+/** Whether the rare actions are enough for a ⋯; while the page is `reading`,
+ * any at all are. */
+export function rareInMenu(rare: RareActions, you?: TitleYou, reading = false) {
+  const hosts = rare(true, () => undefined).filter(Boolean).length
+  if (reading) return hosts > 0
+  const vetoes = you?.actions.filter((action) => !isWant(action)).length ?? 0
+  return inMenu(hosts + vetoes)
+}
 
 type RareProps = { rare: RareActions; you?: TitleYou; actions: TitleActions }
 

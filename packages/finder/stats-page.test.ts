@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  calendarOf,
   nothingSeen,
   STATS_KINDS,
   statsPage,
@@ -8,6 +9,7 @@ import {
   type StatsValues,
 } from './stats-page.ts'
 import { STATS_LISTS } from './stats-lists.ts'
+import { mostOf, namedMonths } from './stats-trend.ts'
 import type { StatsKind } from './stats-kind.ts'
 
 // What Estatísticas shows, on every client (#3193, spec #3166, D26).
@@ -190,6 +192,49 @@ await test('a line counts what the bars of the kind do, and one with nothing is 
   assert.equal(
     trendOf('shows', { trend: shows })?.months[0]?.said,
     'Dezembro de 2024: 2 séries e 31 episódios',
+  )
+})
+
+await test('the episodes without a day are told too, on the line and on the bars', () => {
+  const leads = (kind: StatsKind, undated: number, undatedEpisodes?: number) =>
+    [
+      trendOf(kind, { undated, undatedEpisodes }),
+      calendarOf(
+        { ...VALUES, undated, undatedEpisodes },
+        { ...OWN, kind, year: null },
+      ),
+    ].map((one) => one?.lead)
+
+  assert.deepEqual(leads('shows', 0, 5), [
+    '5 episódios sem data ficam fora da linha.',
+    '5 episódios sem data ficam fora do calendário.',
+  ])
+  assert.deepEqual(leads('shows', 2, 1), [
+    '2 séries e 1 episódio sem data ficam fora da linha.',
+    '2 séries e 1 episódio sem data ficam fora do calendário.',
+  ])
+  assert.equal(leads('all', 0, 1)[0], '1 episódio sem data fica fora da linha.')
+  // An older server says nothing of them.
+  assert.equal(leads('all', 1)[0], '1 título sem data fica fora da linha.')
+})
+
+await test('the top of the drawing is its tallest month, and at most five say their name under it', () => {
+  const trend = trendOf('all')
+  assert.equal(trend && mostOf(trend), 4)
+  const under = (count: number) =>
+    namedMonths(
+      Array.from({ length: count }, (_, i) => ({
+        key: `2025-${String(i + 1).padStart(2, '0')}`,
+      })),
+    ).map(({ at, name }) => [at, name])
+  assert.deepEqual(under(3), [
+    [0, 'jan 2025'],
+    [1, 'fev 2025'],
+    [2, 'mar 2025'],
+  ])
+  assert.deepEqual(
+    under(12).map(([at]) => at),
+    [0, 3, 6, 9],
   )
 })
 

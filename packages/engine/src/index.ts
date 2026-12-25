@@ -639,10 +639,10 @@ export {
   type DebridService,
   type HouseholdDebridStatus,
   readHouseholdDebrid,
-  enableTorrentio,
   setHouseholdDebrid,
   removeHouseholdDebrid,
-  debridCredentialOf,
+  orderHouseholdDebrid,
+  debridCredentialsOf,
   tvAdministration,
   type CollectionFilmJson,
   type CollectionJson,
@@ -656,7 +656,22 @@ export {
   playbackGate,
   playbackHouseholds,
   setHouseholdPlayback,
+  setHouseholdPlatformKey,
 } from './households/playback-gate.ts'
+export {
+  type PlatformOpens,
+  countPlatformOpen,
+} from './households/platform-opens.ts'
+export {
+  type PlatformKey,
+  platformKeys,
+  platformKeyCredentials,
+  playsThroughDebrid,
+  householdPlatformKey,
+  setPlatformKey,
+  movePlatformKey,
+  removePlatformKey,
+} from './households/platform-keys.ts'
 export {
   type HouseholdDeeplStatus,
   readHouseholdDeepl,

@@ -10,8 +10,18 @@ const OPERATIONS_NOTICES = [
   // A Casa let play, or stopped (#2610).
   'liberada',
   'bloqueada',
+  // The Chaves do Finder and the Casas that may use them (#3448).
+  'chave-salva',
+  'chave-movida',
+  'chave-removida',
+  'autorizada',
+  'desautorizada',
 ] as const
 export type OperationsNotice = (typeof OPERATIONS_NOTICES)[number]
+export type PlatformKeyNotice = Extract<
+  OperationsNotice,
+  `chave-${string}` | 'autorizada' | 'desautorizada'
+>
 export const isOperationsNotice = within(OPERATIONS_NOTICES)
 
 /** Why a form did nothing. */
@@ -22,8 +32,18 @@ const OPERATIONS_REFUSALS = [
   'indisponivel',
   // The engine failed in a way waiting does not fix (#258).
   'falha',
+  // A Chave do Finder its service did not take, or a Casa that plays nothing
+  // authorized to use it (#3448).
+  'chave-recusada',
+  'servico-fora',
+  'sem-reproducao',
 ] as const
 export type OperationsRefusal = (typeof OPERATIONS_REFUSALS)[number]
+/** What the sections of the keys and of the Casas say themselves. */
+export type PlatformKeyRefusal = Extract<
+  OperationsRefusal,
+  'chave-recusada' | 'servico-fora' | 'sem-reproducao'
+>
 export const isOperationsRefusal = within(OPERATIONS_REFUSALS)
 
 /** The SQL a query asks the console for: the text, or undefined when there

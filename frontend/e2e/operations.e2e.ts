@@ -12,6 +12,7 @@ import {
   expect,
   loginAsBruno,
   makeBrunoAdmin,
+  newCasa,
   openVia,
   reactHydrated,
   section,
@@ -250,6 +251,72 @@ test('the admin stops a Casa from playing and lets it play again', async ({
   await page.goto('/operacoes#reproducao')
   await casa.getByRole('button', { name: 'Liberar Casa do Bruno' }).click()
   await expect(casa).toContainText('Liberada em')
+})
+
+test('the admin saves Chaves do Finder and authorizes a Casa', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'one set of keys per server')
+  const secret = 'fake-platform-key-e2e'
+  // A Casa of its own: another test stops Casa do Bruno from playing.
+  const name = `Casa Autorizada ${info.retry}`
+  await newCasa(page, name)
+  await page.goto('/operacoes#chaves-do-finder')
+  const keys = section(page, 'Chaves do Finder')
+  const clear = async () => {
+    for (const service of ['TorBox', 'Real-Debrid']) {
+      const remove = keys.getByRole('button', {
+        name: `Remover a chave do ${service}`,
+      })
+      if ((await remove.count()) > 0) await remove.click()
+      await expect(remove).toHaveCount(0)
+    }
+    await expect(keys).toContainText('Nenhuma chave ainda.')
+  }
+  await clear()
+
+  const save = async (service: string) => {
+    await keys.getByLabel('Serviço', { exact: true }).selectOption(service)
+    await keys.getByLabel('Chave do serviço').fill(secret)
+    await keys.getByRole('button', { name: 'Salvar serviço e chave' }).click()
+    await expect(
+      keys.getByRole('listitem').filter({ hasText: service }),
+    ).toContainText('conta casa-e2e, premium até 20 fev 2027')
+  }
+  await save('Real-Debrid')
+  await expect(keys.getByRole('status')).toHaveText('Chave salva.')
+  await keys.getByText('Adicionar ou trocar chave').click()
+  await save('TorBox')
+  await keys.getByRole('button', { name: 'Subir TorBox' }).click()
+  await expect(keys.getByRole('status')).toHaveText('Ordem salva.')
+  await expect(keys.getByRole('listitem').first()).toContainText('TorBox')
+  expect(await page.content()).not.toContain(secret)
+  await snap(page, info, 'operacoes-chaves-do-finder', keys)
+
+  const casas = section(page, 'Reprodução nas Casas')
+  const casa = casas.getByRole('listitem').filter({ hasText: name })
+  const authorize = casa.getByRole('button', {
+    name: `Autorizar ${name} a usar a Chave do Finder`,
+  })
+  // Only a Casa that plays may be authorized.
+  await expect(casa).toContainText('Sem reprodução')
+  await expect(authorize).toHaveCount(0)
+  await casa.getByRole('button', { name: `Liberar ${name}` }).click()
+  await expect(casa).toContainText('Sem Chave do Finder')
+  await authorize.click()
+  await expect(casas.getByRole('status')).toHaveText(
+    'Casa autorizada a usar a Chave do Finder.',
+  )
+  await expect(casa).toContainText('Usa a Chave do Finder desde')
+  await expect(casa).toContainText(
+    'Nenhuma abertura pela Chave do Finder em 90 dias',
+  )
+  await snap(page, info, 'operacoes-casa-autorizada', casas)
+  await casa
+    .getByRole('button', { name: `Tirar a Chave do Finder de ${name}` })
+    .click()
+  await expect(casa).toContainText('Sem Chave do Finder')
+  await clear()
 })
 
 test('a page says how fast it was in four facts, with no cookie and no address, after the policy says so, and Operações shows it @layout', async ({

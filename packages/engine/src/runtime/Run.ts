@@ -82,16 +82,19 @@ export class Run extends Context.Service<
     /** The warnings so far, in order. */
     readonly warnings: Effect.Effect<ReadonlyArray<string>>
     /** Switches a source (`omdb`, `ddd`, `tmdb`...) off until the request
-     * ends; `failed` when it did not answer (not when it has no key). */
+     * ends; `failure` is the kind when it did not answer (not when it has
+     * no key), never an error's own words. */
     readonly disableSource: (
       source: string,
-      failed?: boolean,
+      failure?: string,
     ) => Effect.Effect<void>
     readonly isSourceDisabled: (source: string) => Effect.Effect<boolean>
     /** How many sources are off so far. */
     readonly disabledSources: Effect.Effect<number>
     /** How many sources are off so far because they did not answer. */
     readonly failedSources: Effect.Effect<number>
+    /** How the first of them failed. */
+    readonly failure: Effect.Effect<string | undefined>
     /** Counts one more failure of a recorded answer (`source`, `key`) and
      * gives how many there were before it. */
     readonly countRecordedFailure: (
@@ -106,7 +109,7 @@ export class Run extends Context.Service<
       const today = yield* (yield* Today).date
       const warnings = yield* Ref.make<ReadonlyArray<string>>([])
       const disabled = yield* Ref.make<ReadonlySet<string>>(new Set())
-      const failed = yield* Ref.make<ReadonlySet<string>>(new Set())
+      const failed = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
       const recordedFailures = yield* Ref.make<ReadonlyMap<string, number>>(
         new Map(),
       )
@@ -114,17 +117,21 @@ export class Run extends Context.Service<
         today,
         warn: (text) => Ref.update(warnings, (list) => [...list, text]),
         warnings: Ref.get(warnings),
-        disableSource: (source, didFail = false) =>
+        disableSource: (source, failure) =>
           Effect.andThen(
             Ref.update(disabled, (set) => new Set([...set, source])),
-            didFail
-              ? Ref.update(failed, (set) => new Set([...set, source]))
-              : Effect.void,
+            failure === undefined
+              ? Effect.void
+              : Ref.update(
+                  failed,
+                  (map) => new Map([...map, [source, failure]]),
+                ),
           ),
         isSourceDisabled: (source) =>
           Effect.map(Ref.get(disabled), (set) => set.has(source)),
         disabledSources: Effect.map(Ref.get(disabled), (set) => set.size),
-        failedSources: Effect.map(Ref.get(failed), (set) => set.size),
+        failedSources: Effect.map(Ref.get(failed), (map) => map.size),
+        failure: Effect.map(Ref.get(failed), (map) => [...map.values()][0]),
         countRecordedFailure: (source, key) =>
           Ref.modify(recordedFailures, (counts) => {
             const id = `${source}\0${key}`

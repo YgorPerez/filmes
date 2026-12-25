@@ -1,12 +1,12 @@
 // Before her profile: the login and the pairing.
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
 import { Choice, label, Login } from './access'
 import { device, client } from './app-device'
 import { type Screen } from './app-screens'
 import { PairScreen } from './pair-screen'
 import { toast } from './toast'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 /** Whether this device has downloads of anyone's. */
 function useHasDownloads() {
@@ -27,17 +27,17 @@ function useHasDownloads() {
 /** What opens without a Casa, under the TV's QR: a Sessão by its code, and
  * what is saved here, if anything is. */
 function WithoutCasa({
-  app: { downloads, invitation },
+  downloads,
+  enterSession,
   returned,
-}: {
-  app: App
+}: Pick<Pages['pair'], 'downloads' | 'enterSession'> & {
   /** She came back from the downloads: the TV's focus is on them. */
   returned: boolean
 }) {
   const some = useHasDownloads()
   return (
     <View className="flex-row gap-4">
-      <Choice onPress={invitation.enter}>
+      <Choice onPress={enterSession}>
         <Text className={label}>Tenho um código de Sessão</Text>
       </Choice>
       {(some || returned) && (
@@ -50,21 +50,17 @@ function WithoutCasa({
 }
 
 /** The login of a Casa or of a person. */
-export function loginPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'login' }>,
-) {
-  return <LoginScreen app={app} screen={screen} />
-}
-
-function LoginScreen({
-  app,
+export const LoginPage = memo(function LoginPage({
+  continueAccount,
+  downloads,
+  enterSession,
+  launchPhone,
+  open,
+  report,
   screen,
-}: {
-  app: App
-  screen: Extract<Screen, { kind: 'login' }>
-}) {
-  const { downloads, invitation, launchPhone, open, target } = app
+  setScreen,
+  target,
+}: Pages['login'] & { screen: Extract<Screen, { kind: 'login' }> }) {
   const some = useHasDownloads()
   return (
     <Login
@@ -83,19 +79,24 @@ function LoginScreen({
       noQr={screen.noQr}
       // The TV's login opens on the QR, or says here why not.
       pair={() => void open(async () => ({ kind: 'login' }))}
-      continueAccount={() => void app.continueAccount(screen)}
-      enterSession={invitation.enter}
+      continueAccount={() => void continueAccount(screen)}
+      enterSession={enterSession}
       downloads={some ? downloads : undefined}
-      about={() => app.setScreen({ kind: 'about', back: screen })}
-      report={() => app.report()}
+      about={() => setScreen({ kind: 'about', back: screen })}
+      report={() => report()}
       returned={screen.from}
     />
   )
-}
+})
 
 /** The code the Dono approves; the TV starts here (#3039). */
-export function pairPage(app: App, screen: Extract<Screen, { kind: 'pair' }>) {
-  const { back, setScreen } = app
+export const PairPage = memo(function PairPage({
+  back,
+  downloads,
+  enterSession,
+  screen,
+  setScreen,
+}: Pages['pair'] & { screen: Extract<Screen, { kind: 'pair' }> }) {
   return (
     <>
       <PairScreen
@@ -110,8 +111,12 @@ export function pairPage(app: App, screen: Extract<Screen, { kind: 'pair' }>) {
         password={() => setScreen({ kind: 'login', back: screen })}
       />
       {device.television && (
-        <WithoutCasa app={app} returned={screen.from === 'downloads'} />
+        <WithoutCasa
+          downloads={downloads}
+          enterSession={enterSession}
+          returned={screen.from === 'downloads'}
+        />
       )}
     </>
   )
-}
+})

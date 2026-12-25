@@ -1,6 +1,10 @@
 import { HouseholdFirstPage, HouseholdTechnicalPage } from './household-screen'
 import type { EnterSource } from './household-enter-source'
-import { ENTER_WORDS, type HouseholdHome } from './household-page'
+import {
+  ENTER_WORDS,
+  type HouseholdHome,
+  type TechnicalState,
+} from './household-page'
 import { HOUSEHOLD, LINK } from './story-casa'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
@@ -38,21 +42,35 @@ function Casa({
   )
 }
 
+const withKeys = (
+  debridKeys: NonNullable<TechnicalState['debridKeys']>,
+): HouseholdHome => ({
+  ...HOUSEHOLD,
+  technical: {
+    ...HOUSEHOLD.technical,
+    debrid: debridKeys[0]?.service ?? null,
+    debridKeys,
+  },
+})
+
 function Technical({
   television,
   viewer = 'teo',
+  keys,
   share,
   enter,
 }: {
   television: boolean
   viewer?: string
+  /** Its debrid keys, in its order; Casa Moreira's one without any given. */
+  keys?: TechnicalState['debridKeys']
   share?: () => void
   enter?: EnterSource
 }) {
   return (
     <ScreenFrame television={television} tab="you">
       <HouseholdTechnicalPage
-        home={HOUSEHOLD}
+        home={keys ? withKeys(keys) : HOUSEHOLD}
         viewer={viewer}
         back={press}
         edit={press}
@@ -103,6 +121,36 @@ export const TVTechnicalDono = {
   ...tv,
   render: () => <Technical television viewer="ana" share={press} />,
 }
+
+/** The debrid's row (#3449): what it is for with no key, the services by name
+ * with several, and that none of them plays yet when it is so. */
+const debridRow = (
+  television: boolean,
+  keys: NonNullable<TechnicalState['debridKeys']>,
+  name: RegExp,
+) => ({
+  ...(television ? tv : phone),
+  render: () => <Technical television={television} keys={keys} />,
+  play: async ({ canvas }: Play) => {
+    await canvas.findByRole('button', { name })
+  },
+})
+const SEVERAL = [
+  { service: 'torbox', plays: true },
+  { service: 'real-debrid', plays: true },
+] as const
+const NO_KEY = /^Real-Debrid, Filmes, séries e animes pela sua conta/
+const IN_ORDER = /^TorBox e Real-Debrid, 2 chaves, nesta ordem$/
+const WAITING = /^Premiumize, Premiumize ainda não toca no Finder\.$/
+export const PhoneNoDebridKey = debridRow(false, [], NO_KEY)
+export const TVNoDebridKey = debridRow(true, [], NO_KEY)
+export const PhoneSeveralDebridKeys = debridRow(false, SEVERAL, IN_ORDER)
+export const TVSeveralDebridKeys = debridRow(true, SEVERAL, IN_ORDER)
+export const PhoneDebridWaiting = debridRow(
+  false,
+  [{ service: 'premiumize', plays: false }],
+  WAITING,
+)
 
 const PASSWORD = 'pipoca na sala'
 const ANA: EnterSource = {

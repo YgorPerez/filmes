@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { SessionRow } from './session-list'
 import { SessionsScreen } from './sessions-screen'
 import { FILMS } from './story-films'
+import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { storySessions } from './story-sessions'
@@ -174,3 +175,9 @@ export const PhoneFailed = {
 }
 
 export const TV = { ...tv, render: () => <Sessoes television /> }
+
+export const TVMenuOver = {
+  ...tv,
+  render: () => <Sessoes television />,
+  play: menuOver('Sessões'),
+}

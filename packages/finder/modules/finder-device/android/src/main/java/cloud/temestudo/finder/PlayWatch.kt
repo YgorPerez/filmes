@@ -120,6 +120,10 @@ internal class PlayWatch(
         // A track she turned to by hand is right whatever it is, and what the file never promised is no failure.
         val has = wanted != null && (promised(wanted) || tracks.available(C.TRACK_TYPE_AUDIO).any { language(it.language) == language(wanted) })
         if (heard != null && heard != "und" && has && !playback.audioPicked && !speaksLanguage(JSONArray().put(heard), wanted!!)) {
+            tracks.available(C.TRACK_TYPE_AUDIO).take(MOST_TRACKS).forEach {
+                val first = it.format.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0
+                note("track", if (first) "in_file_default" else "in_file", "language" to it.language.ifBlank { "und" })
+            }
             note("track", "audio", "language" to heard)
             failed("wrong_audio", "audio" to wanted)
         }
@@ -148,5 +152,7 @@ internal class PlayWatch(
         /** Between where a seek was to land and where it did. */
         const val FAR_MS = 5_000L
         const val ENOUGH_MS = 2_000L
+        /** Audio tracks of the file that a report of the wrong one names. */
+        const val MOST_TRACKS = 8
     }
 }

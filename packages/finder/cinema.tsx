@@ -48,9 +48,16 @@ import {
   START_TASTE,
   type HomeRow,
 } from './home'
-import { followRest, type HomeCard, type HomePlace } from './home-place'
+import {
+  followRest,
+  restsOn,
+  type HomeCard,
+  type HomePlace,
+} from './home-place'
 import { RING } from './focus-ring'
 import { startsFocus } from './tv-focus'
+import { HoldHintContext } from './use-hold-hint'
+import { SessionCard } from './session-card'
 import { useHomeFocus } from './use-home-focus'
 import { PageFrameContext, useLanding } from './use-landing'
 import { pageFrame, type PageFrame } from './page-frame'
@@ -157,15 +164,12 @@ export function Navigation({
   items,
   current,
   vertical = false,
-  labels = false,
   still = false,
 }: {
   items: Destination[]
   current: string
-  /** The TV's rail (`Rail`): it names each destination while it holds the
-   * focus, and always with `labels`. */
+  /** The TV's menu: it names each destination while it holds the focus. */
   vertical?: boolean
-  labels?: boolean
   /** The remote does not stop on it. */
   still?: boolean
 }) {
@@ -194,7 +198,7 @@ export function Navigation({
   // On the TV, Left into the rail lands on the tab she is on, as on Netflix
   // (#2103), not on whichever item sits beside the focused card.
   const Frame = vertical ? TVFocusGuideView : View
-  const named = !vertical || labels || !current || active !== ''
+  const named = !vertical || active !== ''
   const here =
     handles[
       Math.max(
@@ -290,8 +294,9 @@ export function Navigation({
     return (
       <View
         testID="menu"
-        // Over the page and what covers it. Closed, it lets Início's hero run
-        // under it, to the screen's edge.
+        // Over the page and what covers it, which stay where they are as it
+        // opens (#3552). Closed, it lets Início's hero run under it, to the
+        // screen's edge.
         className={
           'absolute inset-y-0 left-0 z-20 justify-center ' +
           (named ? 'w-60 bg-canvas' : 'w-[68px]')
@@ -588,6 +593,7 @@ function TvHero({
         next={waits ? wanted.film : undefined}
         arrived={() => wanted && take(wanted)}
         trailers={trailers}
+        rested={(done, ms) => restsOn(place, film.id, ms, done)}
       />
     </View>
   )
@@ -650,6 +656,7 @@ function ShelfCard({
   // The TV's card is as tall as the shelves' part of the page: with room
   // around it, the page moved each time she came back.
   const [node, bring] = useLanding(wantsFocus, hold.ref, 0)
+  const { reachCard } = use(HoldHintContext)
   return (
     <Pressable
       testID={testID}
@@ -669,6 +676,7 @@ function ShelfCard({
         // card that took the focus may be out of sight (#2709).
         bring()
         focused()
+        reachCard()
         focus(event.currentTarget as ViewNode)
       }}
       onPress={press}
@@ -1051,7 +1059,7 @@ export function Catalog({
       className={cn(
         'flex-1 bg-canvas',
         tv && 'pt-[22px] pr-7',
-        // Clear of the closed menu, or with nothing under the open one.
+        // Clear of the closed menu, which with no titles is beside the page.
         tv && (rows.length ? 'pl-[78px]' : 'pl-3.5'),
       )}
     >
@@ -1102,27 +1110,12 @@ export function Catalog({
           }
         >
           {active && session && (
-            <View
-              className={
-                (tv ? 'mx-1.5' : 'mx-gutter') +
-                ' gap-2 rounded-md bg-raised p-4'
-              }
-            >
-              <Text accessibilityRole="header" className={heading}>
-                {active.title}
-              </Text>
-              <Text className={body}>{active.attendees}</Text>
-              <View className={tv ? 'items-start' : undefined}>
-                <Button
-                  variant="primary"
-                  focusable
-                  hasTVPreferredFocus={tv && !lastCard}
-                  onPress={() => openSession(session)}
-                >
-                  <Words>{active.action}</Words>
-                </Button>
-              </View>
-            </View>
+            <SessionCard
+              {...active}
+              tv={tv}
+              focus={!lastCard}
+              open={() => openSession(session)}
+            />
           )}
           {(!tv || !rows.length) && invitation}
           {!tv && feature && hero && lead && (

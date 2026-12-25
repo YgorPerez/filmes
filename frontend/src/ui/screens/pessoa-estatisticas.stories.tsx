@@ -148,12 +148,17 @@ export const MesAMes: StoryObj<typeof StatsScreen> = {
       within(table).getByRole('row', { name: 'Abril de 2025 12 1 7' }),
     ).toBeInTheDocument()
     await expect(
-      canvas.getByText('12 títulos sem data ficam fora da linha.'),
+      canvas.getByText(
+        '12 títulos e 5 episódios sem data ficam fora da linha.',
+      ),
     ).toBeInTheDocument()
 
     await expect(canvas.queryByRole('slider')).toBeNull()
+    const figure = table.closest('figure')!
+    await expect(figure.querySelector('[data-slot=skeleton]')).not.toBeNull()
     canvas.getByRole('heading', { name: TREND }).scrollIntoView()
     const slider = await canvas.findByRole('slider', { name: TREND })
+    await expect(figure.querySelector('[data-slot=skeleton]')).toBeNull()
     await expect(slider).toHaveAttribute(
       'aria-valuetext',
       'Dezembro de 2025: 12 filmes, 2 séries e 14 episódios',

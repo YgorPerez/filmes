@@ -26,7 +26,10 @@ As preferências de uma Pessoa no Finder para o áudio original ou um idioma pre
 O lugar de um filme ou Episódio que o navegador deixa para o player do Finder no Android: o áudio escolhido, a posição, a pausa e a legenda, desligada inclusive. O servidor o guarda por 30 minutos, preso à Casa e ao perfil, e o app o toma uma vez só, depois de conferir de novo o acesso. O link que abre o app leva só o código dele, nunca o link do vídeo nem uma credencial (#2571).
 
 **Aparência da legenda** [subtitle appearance, `SubtitleAppearance`]:
-Como a legenda aparece para uma Pessoa, parte do Perfil de reprodução: tamanho em cinco passos, cor do texto, borda (contorno, sombra, relevo ou nenhuma), fundo de 0 a 100%, fonte e posição. Os prontos são Padrão (branca, média, contorno escuro com sombra suave e sem fundo), Grande e legível, Amarelo clássico e Com fundo; o resto é Personalizada. Vale na web, no celular e na TV, e se muda em Opções do player ou em Reprodução (#2045).
+Como a legenda aparece para uma Pessoa, parte do Perfil de reprodução: tamanho em cinco passos, cor do texto, borda (contorno, sombra, relevo ou nenhuma), fundo de 0 a 100%, fonte e posição. Os prontos são Padrão (branca, média, contorno escuro com sombra suave e sem fundo), Grande e legível, Amarelo clássico e Com fundo; o resto é Personalizada. Vale na web, no celular e na TV, e se muda no player, em Legenda ou em Opções, ou em Reprodução (#2045, #3550).
+
+**Volume do filme** [title volume, `TitleVolume`]:
+O nível do som do próprio título no player do celular e da TV, de 0% a 200%, guardado no aparelho para o perfil e o título; uma Série de TV tem um só. Não é o volume do aparelho, que o controle e os botões do lado mudam (#3556).
 
 **Dono** [owner, `owner`]:
 A Pessoa que opera o sistema: pede recomendações, descreve as outras Pessoas e registra o Feedback das Sessões dela. Toda Conta é Dono da própria Pessoa, e por isso pode haver muitos (#131, mapa #458); cada Sessão tem um Dono, e online é quem está logado (mapa #72).
@@ -329,8 +332,25 @@ A extensão do Chrome, do Edge e do Brave no computador que deixa a página do F
 A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. Duas fontes do mesmo filme podem oferecer qualidades diferentes. O limite de Qualidade [`maxResolution`] é a maior altura que o player pode escolher. Auto (0) mantém o limite do aparelho.
 
 **Serviço de debrid** [debrid service, `DebridService`: Real-Debrid `real-debrid`, TorBox `torbox`, AllDebrid `alldebrid`, Premiumize `premiumize`]:
-O serviço de debrid que uma Casa usa na TV pareada com ela, com a chave da conta. Um Dono membro o escolhe e troca ou tira a chave nos Ajustes técnicos da Casa; a chave fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
+O serviço que abre para a Casa, pela conta dela, os arquivos que os aparelhos tocam e baixam. Uma Casa pode ter vários, cada um com a sua Chave da Casa. Um Dono membro guarda, ordena, troca ou tira cada chave nos Ajustes técnicos; ela fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
 _Evitar_: Serviço (é o de streaming), provedor
+
+**Chave da Casa** [household key, `householdKey`]:
+A chave de um Serviço de debrid que um Dono membro guardou para a Casa dele. A Casa tem no máximo uma por serviço, na ordem que o Dono membro escolhe (#3434).
+
+**Chave do Finder** [platform key, `platformKey`; a autorização de uma Casa, `household_platform_key`]:
+A chave de um Serviço de debrid que um admin guarda em Operações e várias Casas usam. Só a usa a Casa que um admin autorizou, e só quando ela não tem Chave da Casa ou quando todas as dela foram recusadas, estão sem premium ou fora do ar (#3434). A autorização começa desligada, só vale numa Casa com Reprodução liberada e sai quando a reprodução é bloqueada (#3448).
+_Evitar_: pool, debrid compartilhado, chave do admin
+
+**Abertura** [open, `platformOpens`; no motor, `platform_key_opens`]:
+Um link que a Chave do Finder deu a uma Casa para assistir ou para um Download. Uma reprodução conta uma vez, mesmo quando tenta vários arquivos. Operações mostra quantas cada Casa teve por dia, por 90 dias, sem título, arquivo, Pessoa nem hora (#3452). A Conferência do arquivo não é uma Abertura.
+_Evitar_: uso, play, acesso
+
+**Descanso da chave** [key rest, `KeyFailure`]:
+O tempo em que o servidor deixa por último uma chave de Serviço de debrid que falhou por inteiro: 15 minutos se foi recusada ou está sem premium, 1 minuto se o serviço está fora do ar, e o que o serviço pedir, ou 1 minuto, se ele pediu menos pedidos (#3451).
+
+**Referência da chave** [debrid reference, `debridRef`; no motor, `reference`]:
+O que a resposta de uma reprodução diz da chave que abriu o arquivo: um código que não mostra a chave nem de quem ela é. A página o devolve quando pede a versão convertida do arquivo, e o servidor o recusa se a Casa não pode mais usar aquela chave (#3450).
 
 **Coleção** [collection, `household-collections/<slug>.json`; formato [format: disco `disc`, arquivo `file`]]:
 Os filmes que uma Casa tem em disco (DVD, Blu-ray) ou em arquivo, cada um com o formato. Qualquer Dono membro a edita. O Só o que temos deixa passar o filme da Coleção mesmo sem oferta no Brasil, com a linha "na coleção da Casa"; não é Fato e não soma utilidade (#656).

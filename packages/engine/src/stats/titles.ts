@@ -108,6 +108,8 @@ export interface StatsValues {
   readonly viewings: number
   /** Titles seen without a day only, in no bar of the calendar. */
   readonly undated: number
+  /** Episodes without a day of the other Séries, in no bar either. */
+  readonly undatedEpisodes: number
   /** Only the ones above 0. */
   readonly numbers: ReadonlyArray<StatsNumber>
   /** January to December, of the year or of every year together; none
@@ -703,6 +705,10 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
       titles: size(groups, 'total'),
       viewings: total.viewings,
       undated: Object.values(total.days).filter((day) => day === null).length,
+      undatedEpisodes: seen.watches.filter(
+        ({ title, day, episode }) =>
+          episode && day === null && (total.days[title] ?? null) !== null,
+      ).length,
       numbers: numbersOf(groups, {
         ...linked,
         episodes: total.episodes,

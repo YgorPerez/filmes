@@ -243,11 +243,12 @@ test('a browser on Real-Debrid plays a German release the account holds before u
 
 test('Without a cap, 4K comes first; a release that names no language is English', async () => {
   const ranked = await order({ language: 'en' })
+  // Those that state English lead, then the ones that state nothing (#3245).
   expect(ranked.slice(0, 4).map((c) => [c.resolution, c.seeds])).toEqual([
+    [2160, 24],
+    [2160, 20],
     [2160, 253],
     [2160, 174],
-    [2160, 100],
-    [2160, 24],
   ])
   const portuguese = await order(pt)
   expect(portuguese[0]).toMatchObject({ resolution: 2160, seeds: 24 })
@@ -583,6 +584,7 @@ test('A provider outage is not asked again with the next source', async () => {
     diagnostic: 'add/rejected',
     upstreamStatus: 503,
     tried: undefined,
+    failure: 'account_down',
   })
   expect(magnets(asked)).toHaveLength(0)
 })
@@ -665,16 +667,17 @@ test.each([24, 28, 29, 30, 35])(
 )
 
 test.each([
-  [400, 25, 'provider_unavailable', 25],
-  [400, -1, 'provider_unavailable', -1],
-  [400, '24', 'provider_unavailable', undefined],
-  [400, 24.1, 'provider_unavailable', undefined],
-  [400, 38, 'provider_unavailable', undefined],
-  [401, 24, 'invalid_key', 24],
-  [403, 35, 'provider_denied', 35],
+  [400, 25, 'provider_unavailable', 25, 'account_down'],
+  [400, -1, 'provider_unavailable', -1, 'account_down'],
+  [400, '24', 'provider_unavailable', undefined, 'account_down'],
+  [400, 24.1, 'provider_unavailable', undefined, 'account_down'],
+  [400, 38, 'provider_unavailable', undefined, 'account_down'],
+  [401, 24, 'invalid_key', 24, 'account_refused'],
+  // Of the file, by its code: the key may work.
+  [403, 35, 'provider_denied', 35, undefined],
 ] as const)(
   'HTTP %i with provider code %s stops at the first candidate',
-  async (status, error_code, error, upstreamCode) => {
+  async (status, error_code, error, upstreamCode, failure) => {
     stub()
     const base = globalThis.fetch
     let calls = 0
@@ -688,6 +691,7 @@ test.each([
       diagnostic: 'add/rejected',
       upstreamStatus: status,
       upstreamCode,
+      failure,
     })
     expect(calls).toBe(1)
   },
@@ -948,6 +952,26 @@ test('German 720p comes before English 1080p when German is selected', async () 
     { ...pt, requestedAudio: 'de', browser: true },
   )
   expect(order).toEqual(['de-720.mp4', 'en-1080.mp4'])
+})
+
+test('a release marked in a language of its own never passes for English, and one that states English leads one that states nothing (#3245)', async () => {
+  const order = await ranking(
+    [
+      { name: '1080p', title: 'Film 🇸🇦 👤 500', file: 'arabic.mkv' },
+      { name: '1080p', title: 'Film Subs 👤 59', file: 'unsaid.mkv' },
+      { name: '1080p', title: 'Film 🇬🇧 👤 0', file: 'unshared.mkv' },
+      { name: '1080p', title: 'Film 🇬🇧 / 🇷🇺 👤 37', file: 'english.mkv' },
+      { name: '1080p', title: 'Film 🇬🇧 🇸🇦 Sub (Ara) 👤 9', file: 'subs.mkv' },
+    ],
+    { ...pt, requestedAudio: 'en' },
+  )
+  expect(order).toEqual([
+    'english.mkv',
+    'subs.mkv',
+    'unsaid.mkv',
+    'unshared.mkv',
+    'arabic.mkv',
+  ])
 })
 
 const dolby = [

@@ -136,13 +136,9 @@ class SpeechTransitionsTest {
         assertFalse(player.playWhenReady)
         fun openTracks(title: String) {
             views.allViews.filterIsInstance<Button>().single { it.contentDescription == title }.performClick()
-            if (!tv && title == "Legenda") views.allViews.single {
-                it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true
-            }.performClick()
         }
         openTracks("Legenda")
         fun pick(label: String) {
-            // Voz comes before Idioma do áudio, which has the same names (#3185).
             val button = views.allViews.filterIsInstance<Button>().first {
                 it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
             }

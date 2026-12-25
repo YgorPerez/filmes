@@ -180,6 +180,8 @@ class DownloadTest {
         shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
         val episode = film.copy(id = "tt9050713", title = "Vila Serena · T2E1 · Inverno", show = "tt9050701", season = 2, number = 1)
         DownloadStore(app).save(episode, "clip".byteInputStream(), 4) {}
+        // The level she left the série at, online.
+        TitleVolume(app, "bruno", "tt9050701").move(60)
         val intent = android.content.Intent(app, OfflinePhone::class.java)
             .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050713"}""")
         val activity = org.robolectric.Robolectric.buildActivity(OfflinePhone::class.java, intent).setup().get()
@@ -188,6 +190,7 @@ class DownloadTest {
         val player = content.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
         assertEquals(DownloadStore(app).file("bruno", episode.id)!!.absolutePath, player.url)
         assertTrue(player.playWhenReady)
+        assertEquals(.6f, player.volume)
     }
 
     @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])

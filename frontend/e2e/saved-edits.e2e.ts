@@ -1,6 +1,6 @@
 // The queue of offline edits in the browser's own database (#3491): what she edited is there after the browser is
 // killed, what an earlier version left in localStorage moves without going twice, and a browser that refuses the
-// database keeps the edits in localStorage. The queue on a page is `film-page.e2e.ts`'s and `gallery.e2e.ts`'s; signing
+// database keeps the edits in localStorage. Sair with Notas not saved (#3490) is here too. The queue on a page is `film-page.e2e.ts`'s and `gallery.e2e.ts`'s; signing
 // out, `pwa.e2e.ts`'s.
 
 import { chromium, type BrowserContext, type Page } from '@playwright/test'
@@ -11,6 +11,7 @@ import {
   reactHydrated,
   offlineEdits,
   test,
+  youTab,
 } from './support'
 
 const FILM = '/filme/tt9000403'
@@ -164,4 +165,42 @@ test('a browser that refuses the database keeps the edit in the old place, and t
     code: 'edits_security_error',
   })
   expect(JSON.stringify(report)).not.toContain('refused on')
+
+  // What the database may still have is unknown, and Sair says so.
+  const you = await youTab(page)
+  await you.getByRole('button', { name: 'Sair', exact: true }).click()
+  await expect(pending(page)).toContainText('Pode haver uma alteração sua')
+  await pending(page).getByRole('button', { name: 'Sair assim mesmo' }).click()
+  await expect(page).toHaveURL(/\/entrar$/)
+})
+
+test('Sair asks about the Notas not saved, and leaves none behind', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Vilma', 'vilma-edits@example.org')
+  await loginAs(page, 'vilma-edits@example.org')
+  const drafts = () =>
+    page.evaluate(() =>
+      Object.keys(localStorage).filter((key) => key.startsWith('filmes-notas')),
+    )
+  await page.evaluate(() =>
+    localStorage.setItem(
+      'filmes-notas:vilma',
+      JSON.stringify({
+        ratings: { tt9000403: { title: 'Um filme', year: 2001, rating: 8 } },
+      }),
+    ),
+  )
+  const you = await youTab(page)
+  const leave = you.getByRole('button', { name: 'Sair', exact: true })
+  await leave.click()
+  await expect(pending(page)).toContainText('1 nota sua ainda não foi salva.')
+  await pending(page).getByRole('button', { name: 'Cancelar' }).click()
+  expect(await drafts()).toHaveLength(1)
+  await leave.click()
+  page.once('dialog', (dialog) => dialog.accept())
+  await pending(page).getByRole('button', { name: 'Descartar e sair' }).click()
+  await expect(page).toHaveURL(/\/entrar$/)
+  expect(await drafts()).toEqual([])
 })

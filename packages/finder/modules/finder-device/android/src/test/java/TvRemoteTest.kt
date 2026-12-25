@@ -19,6 +19,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -36,6 +37,8 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class TvRemoteTest {
+    @get:Rule val screens = Screens()
+
     /** Records the keys the window gets, and leaves them to Android. */
     class Page : Activity() {
         val keys = mutableListOf<KeyEvent>()
@@ -113,6 +116,28 @@ class TvRemoteTest {
         assertEquals(KeyEvent.ACTION_UP, page.keys.last().action)
         later(2_000)
         assertEquals(all, page.keys.size)
+    }
+
+    @Test @Config(shadows = [PausedTitle::class], qualifiers = "w960dp-h540dp-land-mdpi")
+    fun thePhonesArrowsMoveTheTitleAsTheRemotesDo() {
+        val tv = screens.arrowsTv()
+        controller.windowFocusChanged(false)
+        val viewing = tv.get()
+        FinderHost.shown = WeakReference(viewing)
+        tv.windowFocusChanged(true)
+        later()
+        viewing.playFrom(20_000)
+        tap("right")
+        assertTrue(viewing.bar.isFocused)
+        assertTrue("0:30" in viewing.texts())
+        tap("right")
+        later(1_000)
+        assertEquals(40_000L, viewing.media.currentPosition)
+        key("left", "down")
+        later(1_000)
+        key("left", "up")
+        later(1_000)
+        assertTrue("${viewing.media.currentPosition}", viewing.media.currentPosition < 20_000)
     }
 
     @Test fun aPhoneThatWentSilentOrLeftHoldsNothing() {

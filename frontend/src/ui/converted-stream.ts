@@ -250,7 +250,9 @@ class Pieces {
         const time = element.currentTime
         const { asked } = this
         const soon = time >= asked && time < this.reached(asked) + SOON
-        if (!soon && !covers(element, time)) this.seek(time)
+        // The browser waits for good at a place just before its buffer, and
+        // no piece in flight goes back for it (#3343).
+        if (!soon && !covers(element, time, 0)) this.seek(time)
       },
       { signal: this.stopped.signal },
     )

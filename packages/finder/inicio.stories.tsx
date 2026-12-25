@@ -1116,41 +1116,94 @@ export const TVPosterOnly = {
 }
 
 /** The skeleton over the page it stands for. */
-const Opening = ({ television }: { television: boolean }) => (
+const Opening = ({
+  television,
+  session = false,
+}: {
+  television: boolean
+  session?: boolean
+}) => (
   <>
     <View className="absolute inset-0">
-      <PageSkeleton shape="home" poster={116} tv={television} />
+      <PageSkeleton shape="home" tv={television} session={session} />
     </View>
     <View className="opacity-0">
-      <Inicio television={television} />
+      <Inicio television={television} shelf={session ? SESSION : undefined} />
     </View>
   </>
 )
 
-/** The hero comes in the box its skeleton had. */
-function sameBox({ canvasElement }: Room) {
-  const box = (node: Element | null | undefined) => {
-    if (!node) throw new Error('No hero or no skeleton')
-    const { top, left, width, height } = node.getBoundingClientRect()
-    return [top, left, width, height].map(Math.round).join(' ')
+/** The hero, or Sessão de hoje, comes in the box its skeleton had. */
+const sameBox =
+  (piece: string) =>
+  ({ canvasElement }: Room) => {
+    const box = (node: Element | null | undefined) => {
+      if (!node) throw new Error('No ' + piece + ' or no skeleton')
+      const { top, left, width, height } = node.getBoundingClientRect()
+      return [top, left, width, height].map(Math.round).join(' ')
+    }
+    const part = (id: string) =>
+      canvasElement.querySelector(`[data-testid="${id}"]`)
+    const hero = part(piece)
+    const waiting = part(piece.replace('-card', '') + '-skeleton')
+    if (box(hero) !== box(waiting))
+      throw new Error(
+        'The ' + piece + ' moves: ' + box(waiting) + ' to ' + box(hero),
+      )
+    const shelves = canvasElement.querySelectorAll(
+      '[data-testid="shelf-skeleton"]',
+    )
+    for (const [number, shelf] of shelves.entries()) {
+      const film = canvasElement.querySelector(
+        `[data-testid^="poster/${number}/"]`,
+      )!
+      const moved = Math.round(
+        film.getBoundingClientRect().top - shelf.getBoundingClientRect().top,
+      )
+      if (Math.abs(moved) > 6)
+        throw new Error('Shelf ' + number + ' moves by ' + moved)
+      const step = (cards: ArrayLike<Element>) =>
+        Math.round(
+          cards[1]!.getBoundingClientRect().left -
+            cards[0]!.getBoundingClientRect().left,
+        )
+      const films = canvasElement.querySelectorAll(
+        `[data-testid^="poster/${number}/"]`,
+      )
+      if (films[1] && step(shelf.children) !== step(films))
+        throw new Error(
+          `Shelf ${number}: cards every ${step(shelf.children)} wait for ones every ${step(films)}`,
+        )
+      // Cards from edge to edge, as the shelf will have.
+      if (
+        shelf.lastElementChild!.getBoundingClientRect().right <
+        shelf.getBoundingClientRect().right
+      )
+        throw new Error('Shelf ' + number + ' ends short of the screen')
+    }
   }
-  const part = (id: string) =>
-    canvasElement.querySelector(`[data-testid="${id}"]`)
-  const hero = part('hero')
-  const waiting = part('hero-skeleton')
-  if (box(hero) !== box(waiting))
-    throw new Error('The hero moves: ' + box(waiting) + ' to ' + box(hero))
-}
 
 export const PhoneOpening = {
   ...phone,
   render: () => <Opening television={false} />,
-  play: sameBox,
+  play: sameBox('hero'),
 }
 export const TVOpening = {
   ...tv,
   render: () => <Opening television />,
-  play: sameBox,
+  play: sameBox('hero'),
+}
+
+/** With a Sessão today, its card is what waits (#3419). */
+export const PhoneSessionOpening = {
+  ...phone,
+  render: () => <Opening television={false} session />,
+  play: sameBox('session-card'),
+}
+export const TVSessionOpening = {
+  ...tv,
+  render: () => <Opening television session />,
+  play: sameBox('session-card'),
 }
 
 const TRAILED = heroOf({ trailer: 'https://www.youtube.com/watch?v=abcDEF123' })
@@ -1194,12 +1247,58 @@ export const TVTrailer = {
   },
 }
 
+const trailerIn = (canvas: HTMLElement) =>
+  !!canvas.querySelector('[data-testid="trailer"]')
+
+/** No web view for `ms`, doing `step` meanwhile. */
+async function noTrailerFor(
+  ms: number,
+  canvas: HTMLElement,
+  step?: () => void,
+) {
+  const start = performance.now()
+  let last = start
+  await until('still moment', () => {
+    if (trailerIn(canvas)) throw new Error('The web view is there already')
+    const now = performance.now()
+    if (step && now - last > 100) {
+      last = now
+      step()
+    }
+    return now - start > ms
+  })
+}
+
+/** The first web view of the app holds the TV's screen as it is made (#3481):
+ * there is none as Início opens, nor while the remote moves, whatever the
+ * hero shows meanwhile. It comes once she rests on the title. */
+export const TVTrailerWaits = {
+  ...tv,
+  render: () => <Inicio television shelf={TRAILED} />,
+  play: async ({ canvasElement }: Room) => {
+    const card = startsOn(canvasElement)!
+    const other = canvasElement.querySelector<HTMLElement>(
+      '[data-testid^="poster/1/"]',
+    )!
+    // The focus is on no card yet.
+    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement)
+    // Faster than the hero follows, so it keeps the title with the trailer.
+    let there = false
+    await noTrailerFor(1.5 * TRAILER_STILL_MS, canvasElement, () => {
+      there = !there
+      ;(there ? card : other).focus()
+    })
+    card.focus()
+    await until('trailer', () => trailerIn(canvasElement))
+  },
+}
+
 /** Going on to another card ends the trailer too. */
 export const TVTrailerLeft = {
   ...tv,
   render: () => <Inicio television shelf={TRAILED} />,
   play: async ({ canvasElement }: Room) => {
-    const plays = () => !!canvasElement.querySelector('[data-testid="trailer"]')
+    const plays = () => trailerIn(canvasElement)
     startsOn(canvasElement)!.focus()
     await until('trailer', plays)
     canvasElement
@@ -1233,12 +1332,8 @@ export const TVLessMotion = {
     }
   },
   play: async ({ canvasElement }: Room) => {
-    const opened = performance.now()
-    await until('still moment', () => {
-      if (canvasElement.querySelector('[data-testid="trailer"]'))
-        throw new Error('The trailer plays')
-      return performance.now() - opened > 2 * TRAILER_STILL_MS
-    })
+    startsOn(canvasElement)!.focus()
+    await noTrailerFor(2 * TRAILER_STILL_MS, canvasElement)
   },
 }
 

@@ -18,7 +18,6 @@ import {
   seasonPreviews,
   revokeTv,
   nameDevice,
-  tvDebrid,
   householdTvs,
   tvProfiles,
   avatarSet,
@@ -86,8 +85,6 @@ test('Finder TV: only a Dono member can pair, list or revoke, and a new Casa wit
   const second = await asBruno(f, pairTv(CASA))
   await asBruno(f, revokeTv(CASA, id))
   await refuses(f.run(tvProfiles(deviceToken)))
-  await refuses(f.run(tvDebrid(deviceToken)))
-  expect(await f.ok(tvDebrid(second.deviceToken))).toEqual({ debrid: null })
   expect(await f.ok(tvProfiles(second.deviceToken))).toHaveProperty('profiles')
   await asBruno(f, deleteHousehold(casa))
   await asBruno(f, createHousehold({ name: 'Casa do Bruno', members: [] }))

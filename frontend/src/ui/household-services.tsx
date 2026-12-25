@@ -6,11 +6,16 @@ import {
   HOUSEHOLDS,
   OPEN_SUBTITLES,
   SERVICE_SITES,
+  type DebridKey,
   type DebridService,
   type ServiceStatuses,
 } from '@filmes/finder/administration'
+import { debridToFill, movedDebrid } from '@filmes/finder/debrid-order'
 import {
+  debridSaved,
+  debridWaiting,
   householdTechnicalPath,
+  platformKeyLines,
   SERVICE_WORDS,
   TECHNICAL_SERVICES,
   type TechnicalService,
@@ -21,7 +26,7 @@ import { buttonClass } from './ds/button-class'
 import { FoldRow } from './ds/fold-row'
 import { InlineIcon } from './ds/icons'
 import { LinkRow } from './ds/link-list'
-import { Alert } from './ds/notice'
+import { Alert, Notice } from './ds/notice'
 import { HouseholdForm } from './household-forms'
 import { PickField, RequiredField, SecretField } from './household-field'
 import {
@@ -29,8 +34,9 @@ import {
   useServiceStatus,
 } from './household-service-status'
 import {
-  isUnverified,
   liveLine,
+  refusedDebrid,
+  refusedLine,
   savedLine,
   serviceTitle,
   type HouseholdPage,
@@ -44,6 +50,7 @@ import { ServiceSiteLink } from './service-site-link'
 // to change and remove it. A refused save stays in its form, with why.
 
 const page = HOUSEHOLDS.page
+const DEBRID_SERVICES = Object.keys(page.debridServices) as DebridService[]
 
 type ServiceProps = {
   household: HouseholdPage
@@ -100,7 +107,9 @@ function ServiceRow({
         <span className="min-w-0 flex-1">
           <span className="block text-title-s">{label}</span>
           <span className="mt-0.5 block text-caption text-fg-2">
-            {SERVICE_WORDS[service].purpose}
+            {(service === 'debrid' &&
+              platformKeyLines(household.platformKey, []).may) ||
+              SERVICE_WORDS[service].purpose}
           </span>
         </span>
         <AppLink
@@ -113,11 +122,10 @@ function ServiceRow({
         </AppLink>
       </div>
     )
-  const refused = statuses[service]?.state === 'refused'
-  const hint =
-    isUnverified(household, service) && !refused
-      ? 'Falta verificar a chave'
-      : (liveLine(statuses, service) ?? saved)
+  const refused = refusedLine(statuses, service)
+  const waiting =
+    service === 'debrid' ? debridWaiting(household.debrid) : undefined
+  const hint = refused ?? waiting ?? liveLine(statuses, service) ?? saved
   const aside = refused && <span className="text-error">Recusado</span>
   return <LinkRow item={{ href, label, hint, aside }} />
 }
@@ -170,7 +178,7 @@ function ServiceForm({
     </>
   )
   if (!on) return form
-  const refused = statuses?.[service]?.state === 'refused'
+  const refused = !!statuses && !!refusedLine(statuses, service)
   return (
     <FoldRow summary={change} open={refusal !== undefined || refused}>
       {form}
@@ -224,148 +232,156 @@ function HouseholdDebridFields({
   )
 }
 
-async function verifyDebrid(household: string, enabled: boolean) {
-  const response = await fetch('/api/tv/verificar', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ household, enabled: enabled }),
-  })
-  if (!response.ok) throw new Error('Verification failed')
-  const { status } = (await response.json()) as { status: string }
-  const messages: Record<string, string> = {
-    valid:
-      'Chave válida. Conta Premium confirmada. Real-Debrid ativo nas fontes.',
-    invalid_key: 'O Real-Debrid recusou a chave. Salve uma chave válida.',
-    not_premium: 'A chave é válida, mas a conta não tem Premium ativo.',
-    provider_denied: 'O Real-Debrid bloqueou o acesso desta rede ou conta.',
-    disabled: enabled
-      ? 'O servidor está usando um catálogo fixo.'
-      : 'Real-Debrid desativado. A Casa recebe as fontes por torrent.',
-  }
-  return { status, messages }
-}
-/** What a verified key lets the Casa's devices do. */
+/** What a key lets the Casa's devices do. */
 const DebridNotice = () => (
   <p className="text-caption text-fg-2">
-    Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar arquivos à
-    sua conta e consumir sua cota. Use apenas conteúdo autorizado. A chave não é
-    enviada aos add-ons de torrent.
+    Ao assistir ou baixar, os aparelhos desta Casa poderão adicionar arquivos às
+    suas contas e consumir sua cota. Use apenas conteúdo autorizado. Nenhuma
+    chave é enviada aos add-ons de torrent.
   </p>
 )
 
-// The Casa's debrid service and key (#1812): the key is write-only, so the
-// page only says which service and since when.
-function RealDebrid({
-  household,
-  enabled,
+// The Casa's debrid keys (#1812, #3447): one per service, each write-only, so
+// the page only says which services, since when and how each answers. A saved
+// key plays at once.
+
+/** Moves a key one place in the Casa's order. */
+function MoveKey({
+  household: { household: slug, debrid },
+  service,
+  word,
+  way,
 }: {
-  household: string
-  enabled: boolean
+  household: HouseholdPage
+  service: DebridService
+  word: string
+  way: 'up' | 'down'
 }) {
-  const [activation, setActive] = useState<boolean>()
-  const active = activation ?? enabled
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
-  function verify(turnOn: boolean) {
-    setBusy(true)
-    return checkKey(turnOn).finally(() => setBusy(false))
-  }
-  async function checkKey(turnOn: boolean) {
-    try {
-      const { status, messages } = await verifyDebrid(household, turnOn)
-      if (status === 'valid' || status === 'disabled')
-        setActive(status === 'valid')
-      setMessage(
-        messages[status] ?? 'Não foi possível consultar o Real-Debrid agora.',
-      )
-    } catch {
-      setMessage(
-        'Não foi possível verificar a chave. Atualize a página e tente novamente.',
-      )
-    }
-  }
+  const label = `${word} ${page.debridServices[service]}`
+  const services = debrid.map((one) => one.service)
   return (
-    <div className="flex flex-col items-start gap-2">
-      <p role="status">
-        {busy
-          ? 'Consultando o Real-Debrid…'
-          : message ||
-            (active
-              ? 'Real-Debrid ativo para esta chave.'
-              : 'Chave salva. Falta verificar e ativar a reprodução.')}
-      </p>
-      <Button
-        variant="secondary"
-        disabled={busy}
-        onClick={() => void verify(true)}
-      >
-        {active ? 'Verificar chave' : 'Verificar chave e ativar o Real-Debrid'}
-      </Button>
-      {active && (
+    <HouseholdForm
+      slug={slug}
+      action="debrid-ordem"
+      label={label}
+      values={{ 'servico-debrid': movedDebrid(services, service, way) }}
+    >
+      {(busy) => (
         <Button
+          type="submit"
           variant="quiet"
           disabled={busy}
-          onClick={() => void verify(false)}
+          aria-label={label}
         >
-          Desativar o Real-Debrid
+          {word}
         </Button>
       )}
-    </div>
+    </HouseholdForm>
+  )
+}
+
+function DebridKeyItem({
+  household,
+  saved,
+  index,
+}: {
+  household: HouseholdPage
+  saved: DebridKey
+  index: number
+}) {
+  const { household: slug, debrid } = household
+  const { service, plays } = saved
+  const name = page.debridServices[service]
+  const key = { household, service }
+  return (
+    <li
+      aria-label={name}
+      className="flex flex-col gap-1 px-4 py-3 not-first:border-t not-first:border-line"
+    >
+      <h3 className="text-title-s">{name}</h3>
+      {!plays && (
+        <p className="text-caption text-fg">{page.debridWaiting([name])}</p>
+      )}
+      <ServiceStatusBadge
+        household={slug}
+        pick={({ debrid: read }) =>
+          read?.find((one) => one.service === service)?.status
+        }
+        copy={DEBRID_STATUS}
+      />
+      <Saved>{debridSaved(saved)}</Saved>
+      <div className="flex flex-wrap gap-2">
+        {index > 0 && <MoveKey {...key} word={page.debridUp} way="up" />}
+        {index < debrid.length - 1 && (
+          <MoveKey {...key} word={page.debridDown} way="down" />
+        )}
+        <RemoveForm
+          slug={slug}
+          action="debrid-remover"
+          label={page.debridRemove}
+          of={name}
+          pending={page.debridRemoving}
+          values={{ 'servico-debrid': service }}
+        />
+      </div>
+    </li>
   )
 }
 
 function DebridServiceBody({ household, refusal }: ServiceProps) {
-  const { household: slug, debrid } = household
+  const { household: slug, debrid, platformKey } = household
+  const { data: statuses } = useServiceStatus(slug, debrid.length > 0)
+  const lent = platformKeyLines(platformKey, debrid, statuses?.debrid)
+  // The key to paste again, or a service the Casa does not have yet.
+  const initial = debridToFill(
+    DEBRID_SERVICES,
+    debrid.map((saved) => saved.service),
+    refusedDebrid(statuses ?? {}),
+  )
   return (
     <>
-      {debrid !== null && (
-        <div className="flex flex-col gap-1">
-          <ServiceStatusBadge
-            household={slug}
-            service="debrid"
-            copy={DEBRID_STATUS}
-          />
-          <Saved>{savedLine(household, 'debrid')}</Saved>
-        </div>
-      )}
-      {debrid?.service === 'real-debrid' && (
-        <RealDebrid
-          key={slug + debrid.configuredOn + String(debrid.torrentio)}
-          household={slug}
-          enabled={!!debrid.torrentio}
-        />
+      {lent.covers && <Notice tone="alert">{lent.covers}</Notice>}
+      {lent.may && <Notice>{lent.may}</Notice>}
+      {debrid.length > 0 && (
+        <section
+          aria-labelledby="chaves-titulo"
+          className="flex flex-col gap-2"
+        >
+          <h2 id="chaves-titulo" className="text-title-m">
+            {page.debridKeys}
+          </h2>
+          {debrid.length > 1 && <Saved>{page.debridOrder}</Saved>}
+          <ol className="overflow-hidden rounded-md border border-line bg-raised">
+            {debrid.map((one, index) => (
+              <DebridKeyItem
+                key={one.service}
+                household={household}
+                saved={one}
+                index={index}
+              />
+            ))}
+          </ol>
+        </section>
       )}
       <DebridNotice />
       <ServiceForm
         household={household}
         service="debrid"
         refusal={refusal}
-        change="Trocar serviço ou chave"
+        change={page.debridChange}
       >
         <HouseholdForm
+          key={initial}
           slug={slug}
           action="debrid"
           label={page.debrid}
           className="flex flex-col gap-2.5"
-          values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
         >
-          {(busy) => (
-            <HouseholdDebridFields
-              busy={busy}
-              initial={debrid?.service ?? 'real-debrid'}
-            />
-          )}
+          {(busy) => <HouseholdDebridFields busy={busy} initial={initial} />}
         </HouseholdForm>
+        {debrid.length > 0 && <Saved>{page.debridChangeLead}</Saved>}
       </ServiceForm>
       <More>{page.debridLead}</More>
-      {debrid !== null && (
-        <RemoveForm
-          slug={slug}
-          action="debrid-remover"
-          label={page.debridRemove}
-          pending={page.debridRemoving}
-        />
-      )}
     </>
   )
 }
@@ -374,17 +390,28 @@ function RemoveForm({
   slug,
   action,
   label,
+  of,
   pending,
+  values,
 }: {
   slug: string
   action: string
   label: string
+  /** Which one, for a screen reader, when the page has several. */
+  of?: string
   pending: string
+  values?: Record<string, string>
 }) {
+  const name = of ? `${label} do ${of}` : label
   return (
-    <HouseholdForm slug={slug} action={action} label={label}>
+    <HouseholdForm slug={slug} action={action} label={name} values={values}>
       {(busy) => (
-        <Button type="submit" variant="danger" disabled={busy}>
+        <Button
+          type="submit"
+          variant="danger"
+          disabled={busy}
+          aria-label={of && name}
+        >
           {busy ? pending : label}
         </Button>
       )}
@@ -405,7 +432,7 @@ function DeeplService({ household, refusal }: ServiceProps) {
         <div className="flex flex-col gap-1">
           <ServiceStatusBadge
             household={slug}
-            service="deepl"
+            pick={(statuses) => statuses.deepl}
             copy={DEEPL_STATUS}
           />
           <Saved>{savedLine(household, 'deepl')}</Saved>
@@ -492,7 +519,7 @@ function OpenSubtitlesService({ household, refusal }: ServiceProps) {
         <div className="flex flex-col gap-1">
           <ServiceStatusBadge
             household={slug}
-            service="opensubtitles"
+            pick={(statuses) => statuses.opensubtitles}
             copy={copy}
           />
           <Saved>{savedLine(household, 'opensubtitles')}</Saved>

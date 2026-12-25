@@ -1,10 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
+import { readFailed } from '@filmes/finder/failure-report'
 import { Checkbox } from './shadcn/checkbox'
 import { EvidenceText } from './ds/film-header'
 import { Textarea } from './shadcn/textarea'
 import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
-import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
+import type {
+  OperationsRefusal,
+  OperationsNotice,
+  PlatformKeyRefusal,
+} from '#/content/operations'
 import { dateTime, shortDate, SETTINGS_BACK } from './dates'
 import { QUICK_REACTION } from './quick-reaction-labels'
 import type {
@@ -125,6 +130,9 @@ const WEIGHT_NAMES: Readonly<Record<string, string>> = {
 
 type Change = { section: string; key: string; from: number | null; to: number }
 
+/** The refusals said at the top; the others, by their own section. */
+type PageRefusal = Exclude<OperationsRefusal, PlatformKeyRefusal>
+
 const OPERATIONS = {
   title: 'Operações',
   refusals: {
@@ -136,7 +144,7 @@ const OPERATIONS = {
     indisponivel:
       'Não deu para rodar a ação agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para rodar a ação. O erro ficou registrado.',
-  } satisfies Record<OperationsRefusal, string>,
+  } satisfies Record<PageRefusal, string>,
   percent,
   copied: 'Copiado.',
   copyManual: 'Não deu para copiar: selecione o texto e copie à mão.',
@@ -1691,7 +1699,7 @@ function useRun<T>(
 ) {
   const { data = initialData, isFetchedAfterMount } = useQuery({
     queryKey: ['operacoes', key],
-    queryFn,
+    queryFn: () => queryFn().catch(readFailed),
     initialData,
     refetchInterval: ({ state }) =>
       state.data !== undefined && runs(state.data) && every,
@@ -2085,12 +2093,16 @@ export function Operations({
   children?: ReactNode
 }) {
   const showRefusal =
-    refusal && (refusal !== 'sem-pasta' || page.evaluation.folder !== 'unset')
+    refusal &&
+    refusal in OPERATIONS.refusals &&
+    (refusal !== 'sem-pasta' || page.evaluation.folder !== 'unset')
   const failing = (page.push?.failures ?? 0) > 0
   const push = <PushSection status={page.push} retried={notice === 'enviado'} />
   return (
     <Screen title={OPERATIONS.title} back={SETTINGS_BACK} wide>
-      {showRefusal && <Alert>{OPERATIONS.refusals[refusal]}</Alert>}
+      {showRefusal && (
+        <Alert>{OPERATIONS.refusals[refusal as PageRefusal]}</Alert>
+      )}
       {failing && push}
       <div
         className={`grid grid-cols-1 gap-section ${failing ? '' : 'min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] min-[900px]:items-start'}`}

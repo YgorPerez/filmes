@@ -1,23 +1,16 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { device } from './app-device'
-import { PageSkeleton } from './page-skeleton'
+import { HomeOpening } from './home-opening'
 import { Palette } from './palette'
 // Asks the site for a signed update when the app comes back (#2757).
 import { pagesMayOpen } from './update-check'
-import { catalogLayout, pageWidth } from './viewport'
-import { useViewport, ViewportRoot } from './viewport-root'
+import { ViewportRoot } from './viewport-root'
 
 /** Início on its way, as the app opens. */
 function Opening() {
-  const { width } = useViewport()
-  const { cardWidth } = catalogLayout(
-    pageWidth(width, false),
-    device.television,
-  )
   return (
     <Palette dark>
-      <PageSkeleton shape="home" poster={cardWidth} tv={device.television} />
+      <HomeOpening />
     </Palette>
   )
 }

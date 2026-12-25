@@ -14,7 +14,7 @@ import { ANA, SHELF } from './story-titles'
 import { TvShell } from './tv-shell'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { HeldOk, useHoldHint } from './use-hold-hint'
+import { HoldHintContext, useHoldHint } from './use-hold-hint'
 import { useViewport } from './viewport-root'
 
 // The TV's shell on the move (#3327): one menu and one page on every frame,
@@ -117,7 +117,6 @@ function Shell({
       menu={
         <Navigation
           vertical
-          labels={beside}
           current={beside ? 'you' : 'today'}
           items={items.map(({ id, label, icon }) => ({
             id,
@@ -131,9 +130,9 @@ function Shell({
     />
   )
   return (
-    <HeldOk value={holding.held}>
+    <HoldHintContext value={holding}>
       <View style={{ height }}>{shell}</View>
-    </HeldOk>
+    </HoldHintContext>
   )
 }
 
@@ -298,6 +297,12 @@ function Launches() {
 export const TVHoldHint = {
   ...tv,
   render: () => <Shell device={memory()} />,
+  play: async ({ canvasElement }: Room) => {
+    canvasElement
+      .querySelector<HTMLElement>('[data-testid^="poster/"]')!
+      .focus()
+    await until('hint', () => !!canvasElement.textContent?.includes(HOLD_OK))
+  },
 }
 
 export const TVHoldHintOnce = {
@@ -340,6 +345,7 @@ export const TVHoldHintOnce = {
     piece('relaunch')!.click()
     await until('launch', () => piece('relaunch')?.textContent === '1')
     await until('Início', () => !!card())
+    card()!.focus()
     await staysAway('after a restart')
   },
 }
