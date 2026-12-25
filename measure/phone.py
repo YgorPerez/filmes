@@ -100,7 +100,7 @@ def table(rows, title):
 def sign_in(first):
     install(first); launch(15); show('first screen'); shot('first')
     # The Casa's login, then Bruno's profile. What each screen said is in the log.
-    if find('Entrar com senha'): tap('Entrar com senha')
+    if find('^Bruno'): return  # the login of an earlier walk is still there
     for want, word in (('dentificador', 'salabruno'), ('enha', 'medida1234')):
         tap(want, cls='Edit'); time.sleep(1); adb(f'input text {word}'); time.sleep(1)
     adb('input keyevent 111'); time.sleep(1); show('filled')
@@ -108,14 +108,54 @@ def sign_in(first):
     if find('^Bruno'): tap('^Bruno'); time.sleep(10); show('after the profile'); shot('profile')
     launch(12); show('the app again'); shot('home')
 
+def home():
+    """A cold start, up to Bruno's Início, at rest."""
+    launch(8); tap('^Bruno'); time.sleep(8)
+
+def series(look):
+    """Mil Marés, 1,180 Episódios: opened from Início, then ten flings down its list."""
+    home()
+    got = record([('opening', f'am start -a android.intent.action.VIEW -d finder://serie/tt9347401 {PKG} > /dev/null', 14)])
+    got['open'] = memory()
+    if look: show('Mil Marés'); shot('series')
+    adb(f'dumpsys gfxinfo {PKG} reset > /dev/null')
+    fling = 'input swipe 540 1800 540 500 120; sleep 0.6; ' * 10
+    got |= record([('ten flings', fling + 'true', 2)])
+    got['ten flings'] |= frames()
+    got['after the flings'] = memory()
+    if look: show('after the flings'); shot('flung')
+    return got
+
+def pages(look):
+    """The tabs, twice, a title and back to Início."""
+    home()
+    at = {t: find(f'^{t}$') for t in ('Início', 'Explorar', 'Sessões', 'Você')}
+    if not all(at.values()): show('no tabs'); shot('missing'); raise SystemExit('no tabs')
+    go = lambda t: f'input tap {at[t][0]} {at[t][1]}'
+    tour = ['Explorar', 'Sessões', 'Você', 'Início']
+    steps = [(f'{t}_first'.replace('ç','c').replace('ê','e').replace('õ','o').replace('í','i'), go(t), 4) for t in tour]
+    steps += [(f'{t}_again'.replace('ç','c').replace('ê','e').replace('õ','o').replace('í','i'), go(t), 3) for t in tour]
+    got = record(steps)
+    got |= record([('title', f'am start -a android.intent.action.VIEW -d finder://filme/tt9000601 {PKG} > /dev/null', 6)])
+    if look: show('a title'); shot('title')
+    got |= record([('back_to_inicio', 'input keyevent 4', 4)])
+    if look: show('back on Início'); shot('back')
+    return got
+
+SCENARIOS = {'series': series, 'pages': pages}
+
 if __name__ == '__main__':
     what, variants = sys.argv[1], sys.argv[2].split(',')
     runs = int(os.environ.get('RUNS', 5))
     adb('settings put global hidden_api_policy 1'); sh('adb', 'reverse', 'tcp:5182', 'tcp:5182'); sh('adb', 'reverse', 'tcp:5181', 'tcp:5181')
-    if what == 'learn':
-        sign_in(variants[0])
-        adb(f'am start -a android.intent.action.VIEW -d finder://serie/tt9347401 {PKG}'); time.sleep(25); show('Mil Marés'); shot('series'); print(memory())
-        adb('input swipe 540 1700 540 600 150'); time.sleep(3); shot('scrolled')
-        adb(f'dumpsys activity top | grep -c "EpisodeCard\\|ReactViewGroup"')
-        print(record([('scroll', 'input swipe 540 1700 540 600 150', 2)]))
-        print(sh('bash', '-c', "grep -oE 'next_comm=.* next_pid' /tmp/t.txt | sort | uniq -c | sort -rn | head -30; head -20 /tmp/t.txt; ls -l /tmp/t.txt"))
+    names = variants
+    sign_in(names[0])
+    rows = {n: [] for n in names}
+    for run in range(runs + 1):  # the first run of each warms its caches and is thrown away
+        for name in (names if run % 2 else names[::-1]):
+            install(name)
+            try: got = SCENARIOS[what](run == 0)
+            except SystemExit as e: print(name, run, 'failed:', e, flush=True); continue
+            print('RAW', name, run, {k: {a: round(b) for a, b in v.items()} for k, v in got.items()}, flush=True)
+            if run: rows[name].append(got)
+    table(rows, what)

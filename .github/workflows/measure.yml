@@ -80,7 +80,9 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sha256sum ~/measure-js/*.hbc
       - name: The numbers
-        run: python3 measure/phone.py learn page
+        run: |
+          RUNS=5 python3 measure/phone.py series page,flash,legend
+          RUNS=5 python3 measure/phone.py pages b3477,b3478,a3478
   # The site in Chrome, on `measure/*site*`, so that a new try of one does not stop the other.
   site:
     if: ${{ contains(github.ref_name, 'site') }}
