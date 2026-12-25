@@ -41,6 +41,8 @@ export type Stream = {
 } & Release
 export type Addon = {
   name: string
+  /** Its listings may be asked for before a play (#3605). */
+  warm?: boolean
   /** The streams the addon offers, best first. A failure throws. */
   streams: (media: Media, signal: AbortSignal) => Promise<Stream[]>
 }
@@ -370,6 +372,8 @@ export type AddonOptions = {
    * for it, so the addon finishes the search and has the title the next
    * time. Without it, the request ends with the wait. */
   finish?: number
+  /** Whether its listings may be asked for before a play. */
+  warm?: boolean
 }
 
 /** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
@@ -378,7 +382,7 @@ export type AddonOptions = {
 export function stremioAddon(
   name: string,
   base: string,
-  { timeout = 8000, headers, finish }: AddonOptions = {},
+  { timeout = 8000, headers, finish, warm }: AddonOptions = {},
 ): Addon {
   async function ask(url: string, signal: AbortSignal) {
     const reply = await fetch(url, { redirect: 'error', headers, signal })
@@ -391,6 +395,7 @@ export function stremioAddon(
   }
   return {
     name,
+    warm,
     async streams(media, signal) {
       const url = base + 'stream/' + resource(media) + '.json'
       const wait = AbortSignal.any([signal, AbortSignal.timeout(timeout)])
