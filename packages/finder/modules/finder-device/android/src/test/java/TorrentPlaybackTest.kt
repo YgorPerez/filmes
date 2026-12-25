@@ -319,11 +319,11 @@ class TorrentPlaybackTest {
     private fun debrid() = JSONObject().put("url", link).put("next", 1).put("fileId", "a".repeat(64))
 
     /** Plays the film from its Real-Debrid link to [at], and leaves. */
-    private fun playedLinkTo(at: Long) {
-        phone.answer(debrid())
+    private fun playedLinkTo(at: Long, answer: JSONObject = debrid(), listener: () -> Player.Listener = { PlayerEvents.listener }) {
+        phone.answer(answer)
         idle()
-        PlayerEvents.listener.onRenderedFirstFrame()
-        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        listener().onRenderedFirstFrame()
+        listener().onPlaybackStateChanged(Player.STATE_READY)
         video.view!!.player!!.pause()
         video.view!!.player!!.seekTo(at)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
@@ -345,6 +345,37 @@ class TorrentPlaybackTest {
             idle()
             assertSame(first, player())
             assertEquals(1, phone.asked.size)
+        }
+    }
+
+    /** #3621: the bytes the device kept are plenty ahead, and say nothing of what the network carries. */
+    @Config(shadows = [PausedTitle::class, EarlyUpgradeTest.Waiting::class])
+    @Test fun aTitleThatStartedFromTheDeviceKeepsItsPicture() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val network = app.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(network).setNetworkCapabilities(network.activeNetwork, org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+            .also { shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI) })
+        fun detail(n: Int, file: String, height: Int) = JSONObject().put("next", n).put("fileId", file.repeat(64))
+            .put("resolution", height).put("audio", JSONArray().put("en"))
+        fun listed() = debrid().put("audio", JSONArray().put("en")).put("sources", JSONArray("[1,2]"))
+            .put("sourceDetails", JSONArray(listOf(detail(1, "a", 480), detail(2, "b", 1080))))
+        val events = { EarlyUpgradeTest.Waiting.listener }
+        EarlyUpgradeTest.Waiting.ahead = 0
+        playedLinkTo(17_000, listed(), events)
+        EarlyUpgradeTest.Waiting.ahead = 50_000
+        again({ if (it == "resolver") listed() else JSONObject().put("position", 17_000).put("revisions", JSONArray("[2,5]")) }) { phone, player ->
+            phone.torrents = mapOf("b".repeat(64) to listed().put("next", 2).put("fileId", "b".repeat(64)).put("url", "https://cdn.example/higher.mkv"))
+            val first = player()!!
+            events().onRenderedFirstFrame()
+            events().onPlaybackStateChanged(Player.STATE_READY)
+            phone.worker.runAll()
+            idle()
+            repeat(5) {
+                player()!!.settle()
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+            }
+            assertSame(first, player())
+            assertEquals(emptyList<String>(), phone.alternatives)
         }
     }
 
