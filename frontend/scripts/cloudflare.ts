@@ -20,6 +20,11 @@
 // first and changes only what differs, so a second run changes nothing.
 // Other cache rules in the zone stay as they are.
 //
+// A firewall rule blocks the crawlers that load the server and send it no
+// visitor (`BLOCKED_NETWORKS`), before a request reaches the VPS. It needs the
+// token's Zone WAF Edit permission; without it the run says so and does the
+// rest. The zone's other firewall rules stay as they are.
+//
 // Email Routing (#2592): `privacidade@temestudo.cloud`, the address the
 // privacy policy and the terms publish, forwards to the Owner's mailbox,
 // which `.env.deploy` gives in PRIVACY_FORWARD_TO and the output never
@@ -75,18 +80,18 @@ export const SETTINGS = [
 const STATIC_PATHS =
   '(starts_with(http.request.uri.path, "/assets/") or (starts_with(http.request.uri.path, "/fonts/") and ends_with(http.request.uri.path, ".woff2")))'
 
-type CacheRule = {
+type ZoneRule = {
   ref: string
   description: string
   expression: string
-  action: 'set_cache_settings'
-  action_parameters: Record<string, unknown>
+  action: 'set_cache_settings' | 'block'
+  action_parameters?: Record<string, unknown>
   enabled: boolean
 }
 
 /** filmes' cache rules, known by their `ref`. The two expressions never
  * both match a request, so their order does not matter. */
-export const CACHE_RULES: CacheRule[] = [
+export const CACHE_RULES: ZoneRule[] = [
   {
     ref: 'filmes_static',
     description: 'filmes: hashed assets and font faces, as the origin says',
@@ -110,7 +115,36 @@ export const CACHE_RULES: CacheRule[] = [
   },
 ]
 
-const CACHE_PHASE = 'rulesets/phases/http_request_cache_settings/entrypoint'
+/** Networks refused at the edge, each registered whole to one crawler: Exa
+ * Labs (ARIN NET-198-15-128-0-19), whose crawler made three of every four
+ * requests of 2026-12-25 from a browser that gives no crawler's name. */
+const BLOCKED_NETWORKS = ['198.15.128.0/19']
+
+/** filmes' firewall rules, known by their `ref`. */
+export const FIREWALL_RULES: ZoneRule[] = [
+  {
+    ref: 'filmes_crawlers',
+    description: 'filmes: crawlers that load the server (Exa Labs)',
+    expression: `(http.host in {"${HOST}" "${OLD_HOST}"} and ip.src in {${BLOCKED_NETWORKS.join(' ')}})`,
+    action: 'block',
+    enabled: true,
+  },
+]
+
+/** The rules filmes keeps in one phase of the zone's rulesets. */
+type RuleSet = { label: string; phase: string; rules: ZoneRule[] }
+
+const CACHE: RuleSet = {
+  label: 'cache rules',
+  phase: 'rulesets/phases/http_request_cache_settings/entrypoint',
+  rules: CACHE_RULES,
+}
+
+const FIREWALL: RuleSet = {
+  label: 'firewall rules',
+  phase: 'rulesets/phases/http_request_firewall_custom/entrypoint',
+  rules: FIREWALL_RULES,
+}
 
 class CloudflareError extends Error {
   readonly status: number
@@ -161,7 +195,7 @@ type DnsRecord = {
   proxiable?: boolean
   content?: string
 }
-type Rule = Partial<CacheRule> & { id?: string }
+type Rule = Partial<ZoneRule> & { id?: string }
 
 type Zone = { id: string; account?: { id?: string } }
 
@@ -243,8 +277,6 @@ async function dnsPlan(
   }
 }
 
-const OWN = new Set(CACHE_RULES.map((r) => r.ref))
-
 /** What a rule is, without the fields Cloudflare adds. */
 const shape = (rule: Rule) => ({
   ref: rule.ref,
@@ -264,32 +296,48 @@ const same = (a: unknown, b: unknown): boolean => {
   )
 }
 
-async function cachePlan(api: Api, zone: string, plan: Plan) {
+async function rulesPlan(
+  api: Api,
+  zone: string,
+  plan: Plan,
+  { label, phase, rules: wanted }: RuleSet,
+) {
+  const refs = wanted.map((r) => r.ref)
+  const own = new Set(refs)
   let rules: Rule[] = []
   try {
-    const ruleset = (await api('GET', `/zones/${zone}/${CACHE_PHASE}`)) as {
+    const ruleset = (await api('GET', `/zones/${zone}/${phase}`)) as {
       rules?: Rule[]
     }
     rules = ruleset.rules ?? []
   } catch (error) {
     if (!(error instanceof CloudflareError && error.status === 404)) throw error
   }
-  const others = rules.filter((r) => !OWN.has(r.ref ?? ''))
-  const ours = rules.filter((r) => OWN.has(r.ref ?? '')).map(shape)
-  if (same(ours, CACHE_RULES)) {
-    plan.ok.push(`cache rules: ${CACHE_RULES.map((r) => r.ref).join(', ')}`)
+  const others = rules.filter((r) => !own.has(r.ref ?? ''))
+  const ours = rules.filter((r) => own.has(r.ref ?? '')).map(shape)
+  if (same(ours, wanted.map(shape))) {
+    plan.ok.push(`${label}: ${refs.join(', ')}`)
     return
   }
   plan.changes.push({
-    what: `cache rules: ${CACHE_RULES.map((r) => r.ref).join(', ')} (keeps ${others.length} other rule(s))`,
+    what: `${label}: ${refs.join(', ')} (keeps ${others.length} other rule(s))`,
     apply: () =>
-      api('PUT', `/zones/${zone}/${CACHE_PHASE}`, {
-        rules: [
-          ...others.map((r) => ({ id: r.id, ...shape(r) })),
-          ...CACHE_RULES,
-        ],
+      api('PUT', `/zones/${zone}/${phase}`, {
+        rules: [...others.map((r) => ({ id: r.id, ...shape(r) })), ...wanted],
       }),
   })
+}
+
+/** The firewall rules, left for later when the token may not touch them. */
+async function firewallPlan(api: Api, zone: string, plan: Plan) {
+  try {
+    await rulesPlan(api, zone, plan, FIREWALL)
+  } catch (error) {
+    if (!(error instanceof CloudflareError && error.status === 403)) throw error
+    plan.skipped.push(
+      `${FIREWALL.label}: the token lacks Zone WAF Edit (HTTP 403), so add it to the token at dash.cloudflare.com/profile/api-tokens`,
+    )
+  }
 }
 
 type EmailRule = {
@@ -431,7 +479,8 @@ async function zonePlan(api: Api, mailbox: string | undefined) {
   )) as DnsRecord[]
   await settingsPlan(api, zone.id, plan)
   await dnsPlan(api, zone.id, plan, records)
-  await cachePlan(api, zone.id, plan)
+  await rulesPlan(api, zone.id, plan, CACHE)
+  await firewallPlan(api, zone.id, plan)
   if (!mailbox) {
     plan.skipped.push(
       `email routing: ${FORWARD_VARIABLE} is not set (cloudflare-email-wizard.sh)`,
