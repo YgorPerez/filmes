@@ -10,6 +10,7 @@ const CHANGES = {
   cardWidth: 180,
   column: 3,
   household: 'outra',
+  inShell: true,
   marks: { film: (film: object) => film },
   offline: true,
   phone: false,
@@ -20,7 +21,9 @@ const CHANGES = {
   selected: 'tt2',
   skipped: ['ana'],
   snapshot: { key: 'explorar:{}' },
+  verifiedPerson: 'ana',
   viewingRevision: 1,
+  waiting: { ratings: [] },
   width: 640,
   // The app's own: no page shows any of it.
   exiting: true,
@@ -37,6 +40,7 @@ const KEPT = [
   'askPlaybackTerms',
   'choosePosters',
   'homeResume',
+  'notices',
   'open',
   'place',
   'rememberColumn',
@@ -78,6 +82,9 @@ const SHOWS: Record<Page, Change[]> = {
   sessions: [],
   ask: [],
   session: ['cardWidth'],
+  you: ['waiting'],
+  settings: ['verifiedPerson'],
+  personal: ['inShell'],
 }
 
 /** The app's drawings: its actions are made anew each time, as the hook makes

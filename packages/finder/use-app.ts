@@ -1454,11 +1454,13 @@ export function useApp() {
     watch,
   }
   const actions = {
+    accountChanged,
     askFilm,
     askSimilar,
     back,
     discoverFilms,
     downloads,
+    downloadsFrom,
     /** Tenho um código de Sessão. */
     enterSession: invitation.enter,
     goHome,
@@ -1469,8 +1471,18 @@ export function useApp() {
         ?.go(),
     library,
     liveSearch,
+    openHousehold,
+    openPlace,
     openSearch,
+    /** A title of a page with no shelves of its own; Back returns to `from`. */
+    openTitleFrom: (from: ShelfScreen['from'], id: string) => {
+      if (shelfShell) openTitle(shelfShell, id, from)
+    },
+    profileSettings,
     report,
+    scanQr,
+    shortcut,
+    switchProfile,
   } satisfies Record<(typeof ACTIONS)[number], unknown>
   const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
   useLayoutEffect(() => latest.keep(actions))
@@ -1485,7 +1497,9 @@ export function useApp() {
     column,
     homeResume,
     household,
+    inShell: !!shelfShell,
     marks,
+    notices: notices.notices,
     offline: !!offline,
     open,
     phone,
@@ -1495,7 +1509,7 @@ export function useApp() {
     posterWidth,
     rail,
     rememberColumn,
-    requestAndReread: notices.requestAndReread,
+    requestAndReread: notices.notices.requestAndReread,
     selected,
     setScreen,
     setSelected,
@@ -1505,7 +1519,10 @@ export function useApp() {
     skip,
     skipped,
     snapshot,
+    verifiedPerson,
     viewingRevision,
+    /** What waits for her on the TV, in Você. */
+    waiting: notices.shown,
     watch,
     width: pageWidth(width, beside),
   }

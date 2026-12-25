@@ -76,6 +76,29 @@ const PARTS = {
   ask: ['back', 'report', 'setScreen'],
   /** One Sessão. */
   session: ['back', 'cardWidth', 'report', 'setScreen', 'setStage'],
+  you: [
+    'back',
+    'downloadsFrom',
+    'notices',
+    'openHousehold',
+    'report',
+    'scanQr',
+    'setScreen',
+    'shortcut',
+    'switchProfile',
+    'waiting',
+  ],
+  /** Ajustes. */
+  settings: ['back', 'profileSettings', 'setScreen', 'verifiedPerson'],
+  /** Amigos and Sua Conta, on the phone. */
+  personal: [
+    'accountChanged',
+    'back',
+    'inShell',
+    'open',
+    'openPlace',
+    'openTitleFrom',
+  ],
 } as const
 
 type Parts = typeof PARTS
@@ -93,18 +116,27 @@ export const pageParts = <State extends Record<Name, unknown>>(state: State) =>
 
 /** Her ways from one page to another. */
 export const ACTIONS = [
+  'accountChanged',
   'askFilm',
   'askSimilar',
   'back',
   'discoverFilms',
   'downloads',
+  'downloadsFrom',
   'enterSession',
   'goHome',
   'goTo',
   'library',
   'liveSearch',
+  'openHousehold',
+  'openPlace',
   'openSearch',
+  'openTitleFrom',
+  'profileSettings',
   'report',
+  'scanQr',
+  'shortcut',
+  'switchProfile',
 ] as const
 
 type Actions = Record<string, (...args: never[]) => unknown>

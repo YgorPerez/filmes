@@ -34,7 +34,7 @@ import { TitlePage } from './title-screen'
 import { socialPage, importPage, sitePage } from './tv-you-screens'
 import { type App } from './use-app'
 import { focusRoom, PageFrameContext } from './use-landing'
-import { youPage, personalPage } from './you-screen'
+import { menuPage, PersonalPage } from './you-screen'
 
 /** Her pages, one for each kind of screen (#2755). */
 type Views = {
@@ -72,9 +72,13 @@ const views: Views = {
   profiles: profilesPage,
   error: errorPage,
   shelf: shelfPage,
-  menu: youPage,
-  you: personalPage,
-  friends: personalPage,
+  menu: (app, screen) => menuPage(app.pages, screen),
+  you: (app, screen) => (
+    <PersonalPage {...app.pages.personal} screen={screen} />
+  ),
+  friends: (app, screen) => (
+    <PersonalPage {...app.pages.personal} screen={screen} />
+  ),
   connect: connectPage,
   remote: remotePage,
   social: socialPage,

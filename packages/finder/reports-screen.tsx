@@ -50,7 +50,7 @@ export function reportsPage(
   ) : (
     <FailureReportsScreen
       person={profile.person}
-      request={app.notices.requestAndReread}
+      request={app.notices.notices.requestAndReread}
       policy={device.television ? undefined : () => openWeb('/privacidade')}
       back={back}
     />
