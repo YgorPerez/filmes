@@ -3,6 +3,7 @@ import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
+import { useDebouncer } from '@tanstack/react-pacer/debouncer'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import {
   chipWords,
@@ -626,18 +627,19 @@ export function useTitleSearch(
   go: (next: GallerySearch) => void,
 ) {
   const [text, setText] = useBoxText(search.q ?? '')
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const send = (value: string) => {
-    clearTimeout(timer.current)
+  const find = (value: string) => {
     const { q: _q, ...rest } = search
     const q = value.trim()
     go(q === '' ? rest : { ...rest, q })
   }
+  const waiting = useDebouncer(find, { wait: TYPE_DELAY })
+  const send = (value: string) => {
+    waiting.cancel()
+    find(value)
+  }
   const type = (value: string) => {
     setText(value)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => send(value), TYPE_DELAY)
+    waiting.maybeExecute(value)
   }
   const clear = () => {
     setText('')

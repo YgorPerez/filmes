@@ -38,6 +38,7 @@
     "@modelcontextprotocol/server": "2.4.0",
     "@resvg/resvg-wasm": "catalog:",
     "@t3-oss/env-core": "0.13.11",
+    "@tanstack/react-pacer": "0.24.1",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "^1.170.41",
     "@tanstack/react-router-ssr-query": "catalog:",

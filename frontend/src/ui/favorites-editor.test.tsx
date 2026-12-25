@@ -7,13 +7,7 @@ import type {
 } from '@filmes/finder/favorites'
 import { PROFILE_WORDS } from '@filmes/finder/profile-words'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-} from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { FavoritesEditor } from './favorites-editor'
 
