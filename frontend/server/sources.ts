@@ -43,6 +43,17 @@ export function forgetAddonAnswers() {
 /** Whether the addon asked for a pause. */
 const rests = ({ name }: Addon) => (resting.get(name) ?? 0) > Date.now()
 
+/** An active addon as Operações shows it (#3606). `healthy` says only that
+ * it asked for no pause: one that is down is asked again on each play. */
+export type AddonStatus = { name: string; state: 'healthy' | 'resting' }
+
+/** The active addons as `addons/index.ts` lists them: names, never addresses. */
+export const addonStatuses = (): AddonStatus[] =>
+  listed.map((addon) => ({
+    name: addon.name,
+    state: rests(addon) ? 'resting' : 'healthy',
+  }))
+
 async function ask(
   addon: Addon,
   media: Media,

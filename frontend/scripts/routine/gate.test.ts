@@ -91,6 +91,7 @@ test('what holds or guards a secret, and what the routine itself relies on, is t
     'frontend/server/viewing-grants.ts',
     'frontend/src/platform/owners.ts',
     'frontend/src/platform/platform-keys.ts',
+    'frontend/src/platform/addon-status.ts',
     'frontend/src/platform/mcp-endpoint.ts',
     'frontend/src/content/owner.ts',
     'frontend/src/start.ts',

@@ -8,9 +8,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import { FIXTURE_TODAY } from '../../packages/engine/test/paths.ts'
+import { ADDON_SECRET } from './servers'
 import {
   engineRoot,
   expect,
+  loginAs,
   loginAsBruno,
   makeBrunoAdmin,
   newCasa,
@@ -341,3 +343,58 @@ test('the admin saves Chaves do Finder and authorizes a Casa', async ({
   await expect(casa).toContainText('Sem Chave do Finder')
   await clear()
 })
+
+test('the admin sees which Stremio addon rests, never an address, and nobody else does', async ({
+  page,
+  browser,
+}, info) => {
+  await loginAsBruno(page)
+  const addons = section(page, 'Add-ons do Stremio')
+  // A play asks the addons for its sources, and one of them throttles.
+  await page.goto('/filme/tt9000102')
+  await reactHydrated(watch(page))
+  const sources = page.waitForResponse('**/api/tv/resolver')
+  await watch(page).click()
+  await sources
+  await page.goto('/operacoes')
+  await expect(addons.getByRole('listitem')).toHaveText([
+    'livreSaudável',
+    'lotadoEm pausa',
+  ])
+  expect(await page.content()).not.toContain(ADDON_SECRET)
+  await snap(page, info, 'operacoes-add-ons', addons)
+
+  // The same read as the page's own JSON, when the browser opens it.
+  await page.goto('/')
+  const read = page.waitForResponse(
+    async (response) =>
+      response.url().includes('/_serverFn/') &&
+      (await response.text()).includes('lotado'),
+  )
+  await openVia(page, 'Você', 'Operações')
+  const answer = await read
+  expect(await answer.text()).not.toContain(ADDON_SECRET)
+  expect(await answer.text()).not.toContain('localhost')
+
+  const other = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+  })
+  const vera = await other.newPage()
+  await loginAs(vera, 'vera@example.org')
+  const refused = await vera.request.get(answer.url(), {
+    headers: await answer.request().allHeaders().then(withoutSession),
+  })
+  // The framework answers a refusal with a 200 whose body is the error.
+  const said = await refused.text()
+  expect(said).toContain('admin required')
+  expect(said).not.toContain('lotado')
+  await other.close()
+})
+
+/** A request's headers for somebody else to send: her own cookie goes. */
+const withoutSession = (headers: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(headers).filter(
+      ([name]) => !name.startsWith(':') && name !== 'cookie',
+    ),
+  )
