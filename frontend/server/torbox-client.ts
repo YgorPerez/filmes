@@ -1,7 +1,7 @@
 // TorBox as a `DebridClient` (#3453), by https://api-docs.torbox.app. Only
 // TorBox receives the key, and this file is all that talks to it while
 // something plays. It adds what TorBox has cached for anyone; only `fetch`, for
-// a Casa's own key, has TorBox download the rest (#3454), and no NZB (#3603). It
+// a Casa's own key, has TorBox download the rest (#3454), NZBs too (#3604). It
 // hands out no link that carries the key.
 import { createHash } from 'node:crypto'
 import {
@@ -10,6 +10,7 @@ import {
   noSource,
   retryAfter,
   unanswered,
+  videosIn,
   type AccountContents,
   type AddedEntry,
   type DebridClient,
@@ -21,7 +22,7 @@ import {
 import type { Entry } from './check-entries'
 import { directLink } from './direct-link'
 import { leavesOut, planLeavesOut } from './key-rests'
-import { isUsenet } from './source-kind'
+import { isUsenet, type SourceKind } from './source-kind'
 import { outsideFailed } from './outside-failure'
 
 const API = 'https://api.torbox.app/v1/api/'
@@ -144,14 +145,17 @@ function failureKind(
   return STATUS_FAILURES.get(status) ?? 'account_down'
 }
 
+/** What was asked, as the clients know it: to them, fetching is adding. */
+const rejectedAt = (operation: Operation) =>
+  (operation === 'fetch' ? 'add' : operation) + '/rejected'
+
 /** TorBox's own words go no further than here. */
 function rejection(reply: Response, code: unknown, operation: Operation) {
   const kind = failureKind(reply.status, code, operation)
   return new DebridFailure(kind, {
     // Nothing is being prepared: the file was not added.
     reason: kind === 'file_not_ready' ? 'no_source' : undefined,
-    // A name the clients know: to them, fetching is adding.
-    diagnostic: (operation === 'fetch' ? 'add' : operation) + '/rejected',
+    diagnostic: rejectedAt(operation),
     upstreamStatus: reply.status,
     retryAfterMs: retryAfter(reply),
     // Only a 5xx says that TorBox is down.
@@ -164,7 +168,7 @@ function rejection(reply: Response, code: unknown, operation: Operation) {
  * of the key for a while. */
 function withoutUsenet(key: string, status: number, operation: Operation) {
   const failure = new DebridFailure('file_not_found', {
-    diagnostic: operation + '/rejected',
+    diagnostic: rejectedAt(operation),
     upstreamStatus: status,
   })
   planLeavesOut(accountOf(key), 'usenet', failure)
@@ -335,21 +339,22 @@ async function addCached(
   return existed ? { id, existed } : { id }
 }
 
-/** Has TorBox download the torrent, unless the account has it: this server may
+/** Has TorBox download the source, unless the account has it: this server may
  * have asked before it restarted, or the Casa itself. One that waits in
  * TorBox's queue has no entry yet. */
-async function fetchTorrent(
+async function fetchSource(
   key: string,
   source: DebridSource,
   signal: AbortSignal,
 ) {
-  const inAccount = () => entryOf(key, source.hash, signal)
+  const shelf = shelfOf(source)
+  const inAccount = () => entryOf(key, source.hash, signal, shelf)
   const had = await inAccount()
   if (had !== undefined) return had
   // The second is what it says of one that is in its queue already.
   const there = ['DUPLICATE_ITEM', 'DIFF_ISSUE']
   const added = await create(key, source, signal, 'fetch', there)
-  const id = added === undefined ? await inAccount() : addedId(added, TORRENTS)
+  const id = added === undefined ? await inAccount() : addedId(added, shelf)
   if (id !== undefined) return id
   if (added === undefined || (record(added) && idOf(added.queued_id)))
     throw new DebridFailure('file_not_ready')
@@ -361,22 +366,38 @@ const listed = (key: string, signal: AbortSignal, { calls } = TORRENTS) =>
     query: { bypass_cache: 'true', files: 'false' },
   })
 
-/** The torrents alone: a check adds nothing else. */
+/** The entries of one `shelf`, by hash; undefined when they are not all
+ * there. */
+async function contentsOf(shelf: Shelf, key: string, signal: AbortSignal) {
+  const rows = await listed(key, signal, shelf).catch((error: unknown) => {
+    // The plan was found to have no Usenet: no NZB is added to it either.
+    if (shelf === USENET && leavesOut(accountOf(key), 'usenet')) return []
+    throw error
+  })
+  if (!Array.isArray(rows) || rows.length >= FULL_LIST) return undefined
+  const entries = rows.map((row) => [hashIn(row), entryIn(row, shelf, 'id')])
+  // One that cannot be read may be the very one a check adds.
+  return entries.every(
+    (one): one is [string, string] => !one.includes(undefined),
+  )
+    ? entries
+    : undefined
+}
+
 async function accountContents(
   key: string,
   signal: AbortSignal,
+  kinds: ReadonlySet<SourceKind>,
 ): Promise<AccountContents | undefined> {
-  const rows = await listed(key, signal)
-  if (!Array.isArray(rows) || rows.length >= FULL_LIST) return undefined
-  const entries = rows.map((row) => ({
-    hash: hashIn(row),
-    id: record(row) ? idOf(row.id) : undefined,
-  }))
-  // One that cannot be read may be the very one a check adds.
-  if (entries.some(({ hash, id }) => !hash || !id)) return undefined
+  const [torrents, nzbs] = await Promise.all([
+    contentsOf(TORRENTS, key, signal),
+    kinds.has('usenet') ? contentsOf(USENET, key, signal) : [],
+  ])
+  if (!torrents || !nzbs) return undefined
+  const entries = [...torrents, ...nzbs]
   return {
-    ids: new Set(entries.map(({ id }) => id)),
-    torrents: new Map(entries.map(({ hash, id }) => [hash!, id!])),
+    ids: new Set(entries.map(([, id]) => id)),
+    entries: new Map(entries),
   }
 }
 
@@ -434,8 +455,13 @@ async function entryState(
     going: !ready && shelf.going.test(said),
     file(source) {
       if (!ready) return undefined
-      const { id: position } = chooseFile(placed(files), source)
-      return { position, link: `https://torbox.app/${id}/${position}` }
+      const rows = placed(files)
+      const { id: position } = chooseFile(rows, source)
+      return {
+        position,
+        link: `https://torbox.app/${id}/${position}`,
+        onlyVideo: videosIn(rows).length === 1,
+      }
     },
   }
 }
@@ -465,7 +491,7 @@ async function whenReady(
  * have it too. */
 async function requestLink(
   key: string,
-  { link = '', position }: ReadyFile,
+  { link = '', position, onlyVideo }: ReadyFile,
   signal: AbortSignal,
 ) {
   const [, entry, file] = REF.exec(link) ?? []
@@ -478,7 +504,7 @@ async function requestLink(
   const url = directLink(data, key)
   if (!url || new URL(url).host === new URL(API).host)
     throw new DebridFailure('account_down', { diagnostic: 'link/unsafe' })
-  return { url, position }
+  return { url, position, onlyVideo }
 }
 
 async function remove(key: string, { id }: Entry, signal: AbortSignal) {
@@ -499,10 +525,10 @@ export const torBox = (key: string): DebridClient => ({
   kinds: ['torrent', 'usenet'],
   checksCache: true,
   held: async (signal, files) => cachedHashes(key, signal, await files()),
-  contents: (signal) => accountContents(key, signal),
+  contents: (signal, kinds) => accountContents(key, signal, kinds),
   find: (hash, signal) => entryOf(key, hash, signal),
   add: (source, signal) => addCached(key, source, signal),
-  fetch: (source, signal) => fetchTorrent(key, source, signal),
+  fetch: (source, signal) => fetchSource(key, source, signal),
   state: (id, signal) => entryState(key, id, signal),
   ready: (id, source, signal, options) =>
     whenReady(key, id, source, signal, options),

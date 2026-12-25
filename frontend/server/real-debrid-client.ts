@@ -482,7 +482,7 @@ async function accountContents(
   }
   return {
     ids: new Set([...torrents, ...downloads].map(({ id }) => id)),
-    torrents: byHash,
+    entries: byHash,
   }
 }
 

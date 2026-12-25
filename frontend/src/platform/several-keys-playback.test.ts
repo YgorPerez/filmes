@@ -30,8 +30,14 @@ import {
   rejected,
   type Listed,
 } from '../../test/real-debrid'
-import { fakeTorBox, refusedBy, type TorBoxFile } from '../../test/torbox'
+import {
+  fakeTorBox,
+  nzbHashOf,
+  refusedBy,
+  type TorBoxFile,
+} from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
+import { playbackHouseholdsPage } from './operations'
 
 // A Casa with Real-Debrid and TorBox (#3455, ADR 0020): one ranking over what
 // both hold, and each file through a key that has it.
@@ -41,6 +47,8 @@ const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
 const stepped = { step: true, failedFiles: [] as string[] }
 const idOf = (letter: string) =>
   playbackFile({ hash: hashOf(letter), index: 0 })
+const nzb = (letter: string) =>
+  playbackFile({ hash: nzbHashOf(letter), index: 0 })
 /** The link of the first file of each torrent, by who opened it. */
 const viaTorBox = (letter: string) => `https://cdn.example/${letter}/film/0`
 const viaRealDebrid = (letter: string) => `https://cdn.example/${letter}1.mkv`
@@ -130,20 +138,25 @@ async function casa(
     rd,
     engine,
     keys,
-    /** An admin lets the Casa use a Chave do Finder of Real-Debrid. */
-    lend: async () => {
+    /** An admin lets the Casa use a Chave do Finder. */
+    lend: async (service: Service = 'real-debrid') => {
       const as = await asAdmin(fixture)
       const lent = `fake-lent-${made}`
-      const saved = await engine.run(
-        setPlatformKey({ service: 'real-debrid', key: lent }),
-        as,
-      )
+      const saved = await engine.run(setPlatformKey({ service, key: lent }), as)
       const allowed = await engine.run(
         setHouseholdPlatformKey({ household: tvCasa, enabled: true }),
         as,
       )
       expect([saved.exitCode, allowed.exitCode]).toEqual([0, 0])
       return lent
+    },
+    /** What Operações shows of the Chave do Finder of the Casa. */
+    opens: async () => {
+      const as = await asAdmin(fixture)
+      const households = await playbackHouseholdsPage({
+        run: (action) => engine.run(action, as),
+      })
+      return households!.find((c) => c.household === tvCasa)!.platformOpens
     },
     /** Which services were asked for anything by `play`. */
     asking: async (play: () => Promise<Answer>) => {
@@ -616,14 +629,14 @@ const website = {
 }
 type Casa = Awaited<ReturnType<typeof casa>>
 const checks = ({ site }: Casa) => site(website, 'conferir')
-/** Once both accounts have only `kept` torrents, and no file is read. */
+/** Once both accounts have only `kept` entries, and no file is read. */
 const cleaned = async ({ rd, box }: Casa, kept = 0) => {
   await rd.readsOver()
   await vi.waitFor(() =>
-    expect([rd.torrents.size + box.torrents.size, rd.downloads.size]).toEqual([
-      kept,
-      0,
-    ]),
+    expect([
+      rd.torrents.size + box.torrents.size + box.nzbs.size,
+      rd.downloads.size,
+    ]).toEqual([kept, 0]),
   )
 }
 const german = { language: 'ger' }
@@ -876,3 +889,258 @@ test.each([
     await cleaned(both)
   },
 )
+
+// The same of the NZBs, through the Usenet of TorBox (#3604).
+
+const cachedNzb = { usenet: true, cached: true } as const
+
+test('the check looks at the cached NZBs beside the torrents, and what it learned ranks them for any key', async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      ['a', { ...german, usenet: true }],
+      ['b', { ...english, cached: true }],
+      ['c', { ...german, ...cachedNzb, unplaced: true }],
+    ],
+  )
+  // A torrent of hers with the number the new NZB gets, and an NZB of hers.
+  one.box.torrents.set(8, '9')
+  one.box.nzbs.set(7, '9')
+  expect(await checks(one)).toEqual({ status: 200, fileId: nzb('c') })
+  expect(one.rd.reads.sort()).toEqual(['b', 'c'])
+  await cleaned(one, 2)
+  expect([...one.box.torrents.keys()]).toEqual([8])
+  expect([...one.box.nzbs.keys()]).toEqual([7])
+  expect(one.box.fetched).toEqual([])
+
+  // The Casa goes on with the Chave do Finder, another account.
+  const lent = await one.lend('torbox')
+  await one.engine.run(
+    removeHouseholdDebrid({ household: tvCasa, service: 'torbox' }),
+    { owner: 'bruno' },
+  )
+  const { answer, keys } = await one.asking(() =>
+    one.site({ ...stepped, ...website }),
+  )
+  expect(answer).toMatchObject({ url: viaTorBox('c'), selfSufficient: true })
+  expect(keys).toEqual([lent])
+})
+
+test('an NZB with no file named is learned only when it has one video', async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      [
+        'a',
+        {
+          ...german,
+          ...cachedNzb,
+          unplaced: true,
+          files: { 0: 'a.1080p.mkv', 1: 'another-episode.mkv' },
+        },
+      ],
+    ],
+  )
+  // Its id would stand for both of them.
+  expect(await checks(one)).toEqual({ status: 200 })
+  expect(one.rd.reads).toEqual([])
+  await cleaned(one)
+})
+
+test('no NZB goes to Real-Debrid, cached at TorBox or not', async () => {
+  const both = await casa(useFixture(), BOTH, [
+    ['a', { ...german, usenet: true }],
+    ['b', { ...german, ...cachedNzb }],
+  ])
+  both.box.hooks.set(
+    'usenet/createusenetdownload',
+    refusedBy(403, 'ITEM_NOT_ALLOWED'),
+  )
+  expect(await checks(both)).toEqual({ status: 200 })
+  expect(both.rd.log.filter((path) => path.includes('addMagnet'))).toEqual([])
+  await cleaned(both)
+})
+
+test('the 5 files of a check are of torrents and NZBs together', async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    ['a', 'b', 'c', 'd', 'e', 'f', '1', '2'].map((l, i): [string, File] => [
+      l,
+      { ...english, cached: true, ...(i % 2 && cachedNzb) },
+    ]),
+  )
+  expect(await checks(one)).toEqual({ status: 200 })
+  expect(one.rd.reads.sort()).toEqual(['a', 'b', 'c', 'd', 'e'])
+  await cleaned(one)
+})
+
+test('after the 20 seconds, an NZB still being added is removed', async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    [['a', { ...german, ...cachedNzb }]],
+  )
+  const end = new AbortController()
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
+    ms === 20_000 ? end.signal : timeout(ms),
+  )
+  const slow = one.rd.gate()
+  one.box.hooks.set('usenet/createusenetdownload', async () => {
+    await slow.promise
+  })
+  const checking = checks(one)
+  await vi.waitFor(() =>
+    expect(one.box.log).toContain('usenet/createusenetdownload'),
+  )
+  end.abort(new DOMException('', 'TimeoutError'))
+  expect(await checking).toEqual({ status: 200 })
+  slow.release()
+  await vi.waitFor(() =>
+    expect(one.box.log).toContain('usenet/controlusenetdownload'),
+  )
+  await cleaned(one)
+  expect(one.rd.reads).toEqual([])
+})
+
+test('a check of an NZB waits for the play that uses the account', async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    [['a', { ...german, ...cachedNzb }]],
+  )
+  const play = one.rd.gate()
+  one.box.hooks.set('usenet/requestdl', () => play.promise)
+  const playing = one.device()
+  await vi.waitFor(() => expect(one.box.log).toContain('usenet/requestdl'))
+  const before = one.box.log.length
+  const checking = checks(one)
+  await vi.waitFor(() =>
+    expect(one.box.log.slice(before)).toEqual(['usenet/checkcached']),
+  )
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(one.box.log.slice(before)).toEqual(['usenet/checkcached'])
+  one.box.log.push('the play has its link')
+  play.release()
+  expect(await playing).toMatchObject({ url: viaTorBox('a') })
+  expect(await checking).toEqual({ status: 200, fileId: nzb('a') })
+  expect(one.box.log[before + 1]).toBe('the play has its link')
+  // The entry the play opened is the Casa's.
+  await cleaned(one, 1)
+})
+
+test('the NZBs TorBox had stay, listed or not, and the one a crash left is removed later', async () => {
+  const folder = tempFolder('several-keys')
+  vi.stubEnv('FILMES_CHECK_ENTRIES', join(folder, 'check-entries.sqlite'))
+  onTestFinished(() => {
+    closeCheckEntries()
+    vi.unstubAllEnvs()
+  })
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    ['a', 'b', 'c'].map((l): [string, File] => [
+      l,
+      { ...english, ...cachedNzb },
+    ]),
+  )
+  one.box.nzbs.set(7, 'a')
+  // A torrent of hers with the number of the one left behind.
+  one.box.torrents.set(9, '9')
+  // She adds `b` after the list was read.
+  let adds = 0
+  one.box.hooks.set('usenet/createusenetdownload', () => {
+    if (++adds > 1) return undefined
+    one.box.nzbs.set(8, 'b')
+    return refusedBy(400, 'DUPLICATE_ITEM')()
+  })
+  one.box.hooks.set(
+    'usenet/controlusenetdownload',
+    refusedBy(503, 'DATABASE_ERROR'),
+  )
+  await checks(one)
+  await vi.waitFor(() =>
+    expect(logged).toContainEqual(expect.stringContaining('entry left')),
+  )
+  expect([...one.box.nzbs.values()]).toEqual(['a', 'b', 'c'])
+  closeCheckEntries()
+  one.box.hooks.clear()
+  await checks(one)
+  await vi.waitFor(() => expect([...one.box.nzbs.keys()]).toEqual([7, 8]))
+  expect([...one.box.torrents.keys()]).toEqual([9])
+})
+
+test('a list of its Usenet that is not all there adds nothing, and is not asked for without an NZB to look at', async () => {
+  const files: [string, File][] = [['a', { ...german, ...cachedNzb }]]
+  const one = await casa(useFixture(), ['torbox'], files)
+  one.box.hooks.set('usenet/mylist', () =>
+    Response.json({
+      success: true,
+      data: Array.from({ length: 1000 }, (_, id) => ({
+        id: id + 100,
+        hash: nzbHashOf('9'),
+      })),
+    }),
+  )
+  expect(await checks(one)).toEqual({ status: 200 })
+  expect(one.box.log).not.toContain('usenet/createusenetdownload')
+  expect(logged).toContain('track check: account not listed in full: torbox')
+
+  const other = await casa(
+    useFixture(),
+    ['torbox'],
+    [['b', { ...german, cached: true }]],
+  )
+  expect(await checks(other)).toEqual({ status: 200, fileId: idOf('b') })
+  expect(other.box.log).not.toContain('usenet/mylist')
+  await cleaned(other)
+})
+
+test('a plan found without Usenet during the check leaves its torrents to be looked at', async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      ['a', { ...german, ...cachedNzb }],
+      ['b', { ...german, cached: true }],
+    ],
+  )
+  one.box.hooks.set('usenet/mylist', refusedBy(403, 'PLAN_RESTRICTED_FEATURE'))
+  expect(await checks(one)).toEqual({ status: 200, fileId: idOf('b') })
+  expect(one.box.log).not.toContain('usenet/createusenetdownload')
+  await cleaned(one)
+})
+
+test('a check of torrents and NZBs through a Chave do Finder of TorBox counts once in Operações', async () => {
+  const one = await casa(
+    useFixture(),
+    [],
+    [
+      ['a', { ...english, ...cachedNzb }],
+      ['b', { ...english, cached: true }],
+    ],
+  )
+  const lent = await one.lend('torbox')
+  expect(await checks(one)).toEqual({ status: 200 })
+  expect(one.rd.reads.sort()).toEqual(['a', 'b'])
+  expect([...one.box.keys]).toEqual([lent])
+  const today = [{ day: '2026-11-20', opens: 0, checks: 1 }]
+  expect(await one.opens()).toEqual(today)
+  await cleaned(one)
+  // What there is to know of both is known.
+  await checks(one)
+  expect(await one.opens()).toEqual(today)
+
+  const nzbAlone = await casa(
+    useFixture(),
+    [],
+    [['c', { ...english, ...cachedNzb }]],
+  )
+  await nzbAlone.lend('torbox')
+  await checks(nzbAlone)
+  expect(await nzbAlone.opens()).toEqual(today)
+  await cleaned(nzbAlone)
+})

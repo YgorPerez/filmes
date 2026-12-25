@@ -21,6 +21,8 @@ export type ReadyFile = {
   position: number
   /** What `open` asks the service for; none when it has nothing to open. */
   link?: string
+  /** The entry has no other video. */
+  onlyVideo?: boolean
 }
 
 export type OpenedFile = {
@@ -28,6 +30,7 @@ export type OpenedFile = {
    * that carries the account's key. */
   url: string | null
   position: number
+  onlyVideo?: boolean
   /** The service's name for the download, as `converted` and `tracks` take
    * it. */
   download?: string
@@ -49,11 +52,11 @@ export type AddedEntry = {
   existed?: true
 }
 
-/** All the account has. */
+/** All the account has, of the kinds asked about. */
 export type AccountContents = {
   ids: ReadonlySet<unknown>
   /** The entry of each hash, one that is ready if any is. */
-  torrents: ReadonlyMap<string, string>
+  entries: ReadonlyMap<string, string>
 }
 
 /** A file as the service converts it for a browser. */
@@ -94,13 +97,16 @@ export interface DebridClient {
     alone: boolean,
   ): Promise<ReadonlyMap<string, string>>
   /** Undefined when it cannot be told in full. */
-  contents(signal: AbortSignal): Promise<AccountContents | undefined>
+  contents(
+    signal: AbortSignal,
+    kinds: ReadonlySet<SourceKind>,
+  ): Promise<AccountContents | undefined>
   /** The entry the account has for the hash, ready or not. */
   find(hash: string, signal: AbortSignal): Promise<string | undefined>
   /** Adds a source and answers its entry. A client that has `fetch` adds only
    * what the service has cached. */
   add(source: DebridSource, signal: AbortSignal): Promise<AddedEntry>
-  /** Has the service fetch a torrent it does not have cached, unless the
+  /** Has the service fetch a source it does not have cached, unless the
    * account has it already, and answers its entry. A Chave do Finder has none
    * of this. */
   fetch?(source: DebridSource, signal: AbortSignal): Promise<string>
@@ -244,15 +250,18 @@ export const unanswered = (
 
 export const noSource = () => new DebridFailure('file_not_found')
 
+/** The videos among the files of an entry. */
+export const videosIn = <File extends { path: string }>(
+  files: readonly File[],
+) => files.filter((f) => /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path))
+
 /** The file of `source` in an entry: the video with its name, else the one in
  * its place, each file being at its own place in `files`. */
 export function chooseFile<File extends { path: string }>(
   files: readonly File[],
   source: DebridSource,
 ) {
-  const videos = files.filter((f) =>
-    /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path),
-  )
+  const videos = videosIn(files)
   const byName = videos.filter(
     (f) => f.path.split('/').at(-1) === source.filename,
   )

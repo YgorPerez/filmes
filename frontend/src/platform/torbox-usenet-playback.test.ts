@@ -8,11 +8,13 @@ import { playbackFile } from '../../server/playback-file'
 import { torBox } from '../../server/torbox-client'
 import { saveDebrid, tvCasa } from '../../test/finder'
 import { hashOf } from '../../test/real-debrid'
-import { nzbHashOf, refusedBy } from '../../test/torbox'
+import { nzbHashOf, refusedBy, type TorBoxFile } from '../../test/torbox'
 import { later, MINUTE, stepped, torBoxCasas } from '../../test/torbox-casa'
 
 // The NZBs an addon lists, through TorBox's Usenet (#3603, spec #3600): what
-// it has cached plays as a torrent does. None is fetched.
+// it has cached plays as a torrent does, and the Casa's own key has it fetch
+// the rest (#3604). The Conferência do arquivo of an NZB is in
+// `several-keys-playback.test.ts`.
 
 const { state, casa } = torBoxCasas()
 const torrent = (letter: string) =>
@@ -166,26 +168,6 @@ test('the page gets an NZB only as the browser opens it, with no conversion and 
   expect(await site({ ...page, motor: true, remux: true })).toMatchObject({
     fileId: nzb('a'),
   })
-})
-
-test('the Conferência do arquivo adds no NZB', async () => {
-  const { box, site } = await casa(useFixture(), [
-    ['a', { usenet: true, cached: true }],
-  ])
-  const checked = await site(
-    {
-      audio: 'en',
-      capabilities: {
-        video: ['H.264'],
-        nativeContainers: ['mkv'],
-        extension: false,
-      },
-    },
-    'conferir',
-  )
-  expect(checked).toEqual({ status: 200 })
-  expect(box.nzbs.size).toBe(0)
-  expect(box.log).not.toContain('usenet/createusenetdownload')
 })
 
 test.each([
@@ -355,30 +337,24 @@ test.each([
   },
 )
 
-test.each([
-  ['its own key', false],
-  ['the Chave do Finder', true],
-])(
-  'an NZB that is not cached is not fetched through %s, nor given to a device as a torrent',
-  async (_, lent) => {
-    const { box, device, site } = await casa(
-      useFixture(),
-      [['a', { usenet: true }]],
-      lent,
-    )
-    for (const body of [stepped, { ...stepped, torrents: true }]) {
-      const answer = await device(body)
-      expect(answer).toMatchObject({
-        advance: { fileId: nzb('a'), reason: 'no_source' },
-      })
-      expect(answer).not.toHaveProperty('torrent')
-    }
-    expect(await device({})).toMatchObject({ status: 404, error: 'no_source' })
-    expect(await site()).not.toHaveProperty('url')
-    expect(box.fetched).toEqual([])
-    expect(box.nzbs.size).toBe(0)
-  },
-)
+test('through the Chave do Finder no NZB is fetched, nor given to a device as a torrent', async () => {
+  const { box, device, site } = await casa(
+    useFixture(),
+    [['a', { usenet: true }]],
+    true,
+  )
+  for (const body of [stepped, { ...stepped, torrents: true }]) {
+    const answer = await device(body)
+    expect(answer).toMatchObject({
+      advance: { fileId: nzb('a'), reason: 'no_source' },
+    })
+    expect(answer).not.toHaveProperty('torrent')
+  }
+  expect(await device({})).toMatchObject({ status: 404, error: 'no_source' })
+  expect(await site()).not.toHaveProperty('url')
+  expect(box.fetched).toEqual([])
+  expect(box.nzbs.size).toBe(0)
+})
 
 test('an NZB the Chave do Finder added and did not find ready leaves the account, and nothing else does', async () => {
   const { box, device } = await casa(
@@ -398,16 +374,135 @@ test('an NZB the Chave do Finder added and did not find ready leaves the account
   expect(box.log).toContain('usenet/controlusenetdownload')
 })
 
-test("the Casa's key fetches a torrent, and not the better NZB beside it", async () => {
+const preparing = (fileId: string) => ({
+  status: 202,
+  advance: { fileId, reason: 'preparing', remaining: 0 },
+})
+
+test("without a cached file, the Casa's key fetches the best one, an NZB here, once, and it plays when it is there", async () => {
+  const files: [string, TorBoxFile][] = [
+    ['a', { name: 'Filme 720p', filename: 'a.720p.mkv' }],
+    ['b', { usenet: true }],
+    ['c', { usenet: true, name: 'Filme 480p', filename: 'c.480p.mkv' }],
+  ]
+  const { box, device, site } = await casa(useFixture(), files)
+  expect(await device()).toMatchObject(preparing(nzb('b')))
+  // The website asks for the same file, and so do a Download and an older app.
+  expect(await site({ ...stepped, remux: true })).toMatchObject(
+    preparing(nzb('b')),
+  )
+  expect(await device({})).toMatchObject({ status: 409, error: 'preparing' })
+  expect(box.fetched).toEqual(['b'])
+  expect([...box.nzbs.values()]).toEqual(['b'])
+  expect(box.torrents.size).toBe(0)
+
+  files[1]![1].cached = true
+  expect(await device()).toMatchObject({ status: 200, fileId: nzb('b') })
+  expect(box.fetched).toEqual(['b'])
+})
+
+test('a better torrent is fetched ahead of an NZB', async () => {
+  const { box, device } = await casa(useFixture(), [
+    ['a', { usenet: true, name: 'Filme 720p', filename: 'a.720p.mkv' }],
+    ['b', {}],
+  ])
+  expect(await device()).toMatchObject(preparing(torrent('b')))
+  expect(box.fetched).toEqual(['b'])
+})
+
+test('no NZB is fetched while a cached file plays', async () => {
+  const { box, device } = await casa(useFixture(), [
+    ['a', { usenet: true, name: 'Filme 2160p', filename: 'a.2160p.mkv' }],
+    ['b', { cached: true, name: 'Filme 480p', filename: 'b.480p.mkv' }],
+  ])
+  expect(await device()).toMatchObject({ status: 200, fileId: torrent('b') })
+  expect(box.fetched).toEqual([])
+})
+
+test.each([
+  ['is downloading it already', undefined],
+  ['answers that it is there', refusedBy(409, 'DUPLICATE_ITEM')],
+])(
+  'an NZB is not added twice when the account %s, as after a restart',
+  async (_, answer) => {
+    const { box, device } = await casa(useFixture(), [['a', { usenet: true }]])
+    // This server has no memory of the entry.
+    let lists = 0
+    if (answer) {
+      box.hooks.set('usenet/createusenetdownload', answer)
+      box.hooks.set('usenet/mylist', () =>
+        lists++ ? undefined : Response.json({ success: true, data: [] }),
+      )
+    }
+    box.nzbs.set(7, 'a')
+    expect(await device()).toMatchObject(preparing(nzb('a')))
+    expect(await device()).toMatchObject(preparing(nzb('a')))
+    expect(box.fetched).toEqual([])
+    expect([...box.nzbs]).toEqual([[7, 'a']])
+  },
+)
+
+test('an NZB that waits in the queue of TorBox is being prepared too', async () => {
+  const { box, device } = await casa(useFixture(), [['a', { usenet: true }]])
+  box.hooks.set('usenet/createusenetdownload', () =>
+    Response.json({ success: true, data: { queued_id: 3 } }),
+  )
+  expect(await device()).toMatchObject(preparing(nzb('a')))
+  for (const code of ['DUPLICATE_ITEM', 'DIFF_ISSUE']) {
+    box.hooks.set('usenet/createusenetdownload', refusedBy(400, code))
+    expect(await device()).toMatchObject(preparing(nzb('a')))
+  }
+})
+
+test('an NZB TorBox gave up on, or a plan found without Usenet, gives way to the next file', async () => {
   const { box, device } = await casa(useFixture(), [
     ['a', { usenet: true }],
     ['b', { name: 'Filme 720p', filename: 'b.720p.mkv' }],
   ])
-  expect(await device()).toMatchObject({
-    advance: { fileId: torrent('b'), reason: 'preparing' },
-  })
-  expect(box.fetched).toEqual(['b'])
+  const next = {
+    status: 202,
+    advance: { fileId: nzb('a'), reason: 'no_source', remaining: 1 },
+  }
+  box.going = 'failed (Aborted, cannot be completed)'
+  expect(await device()).toMatchObject(next)
+  box.nzbs.clear()
+  box.hooks.set('usenet/createusenetdownload', noUsenet)
+  expect(await device()).toMatchObject(next)
+  expect(restOfKey(state.key)).toBeUndefined()
+  // The key is known to take none now: only the torrent is left.
+  box.going = 'downloading'
+  expect(await device()).toMatchObject(preparing(torrent('b')))
 })
+
+test.each([
+  ['no free slot', 'ACTIVE_LIMIT', {}],
+  ['the hourly limit', 'RATE_LIMIT_EXCEEDED', { 'retry-after': '1800' }],
+  ['the monthly limit', 'MONTHLY_LIMIT', {}],
+])(
+  '%s of Usenet is not a refused key: what is cached goes on playing, and no Chave do Finder comes in',
+  async (_, code, headers) => {
+    const files: [string, TorBoxFile][] = [['a', { usenet: true }]]
+    const { box, engine, device } = await casa(useFixture(), files, true)
+    const own = `${state.key}-own`
+    await saveDebrid(engine, 'torbox', own)
+    box.hooks.set('usenet/createusenetdownload', refusedBy(429, code, headers))
+    expect(await device()).toMatchObject({
+      status: 502,
+      error: 'provider_unavailable',
+    })
+    expect(state.logged).toContain(
+      'outside: torbox household key account_full: status 429',
+    )
+    // Asking again in a second would not free a slot.
+    expect(box.waits).toEqual([])
+    expect(restOfKey(own)).toBeUndefined()
+
+    box.hooks.clear()
+    files[0]![1].cached = true
+    expect(await device()).toMatchObject({ status: 200, fileId: nzb('a') })
+    expect([...box.keys]).toEqual([own])
+  },
+)
 
 test('without a key that takes Usenet, no NZB is listed, played or sent anywhere', async () => {
   const { box, engine, device, site } = await casa(useFixture(), [
