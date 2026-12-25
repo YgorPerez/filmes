@@ -10,7 +10,7 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import { titleKindOf } from '../catalog/title-kind.ts'
 import type { TitleKindMark } from '../catalog/title-kind.ts'
 import { resolvePerson } from '../people/people.ts'
-import { cachedRead } from '../runtime/Run.ts'
+import { cachedRead, Run } from '../runtime/Run.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
 import { showsHistory } from '../social/history.ts'
 import { publicProfile } from '../social/profile.ts'
@@ -49,6 +49,7 @@ import {
   type StatsProgressId,
   type StatsRankingId,
 } from './lists.ts'
+import { trendOf, type StatsTrendMonth } from './trend.ts'
 import { withMarkdown } from '../data/DataStore.ts'
 import { pyRound } from '../compat/text.ts'
 import { highlightsOf, type YearHighlights } from './highlights.ts'
@@ -117,6 +118,9 @@ export interface StatsValues {
   readonly weekdays: ReadonlyArray<StatsBar>
   /** A year's days with something; none all time. */
   readonly days: ReadonlyArray<StatsBar>
+  /** Every month of the period, its films and its Séries apart; none
+   * without a day. */
+  readonly trend: ReadonlyArray<StatsTrendMonth>
   readonly streak: StatsStreak | null
   readonly ratings: {
     readonly count: number
@@ -680,6 +684,7 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
   Effect.gen(function* () {
     const { year } = set
     const { weights } = yield* Environment
+    const { today } = yield* Run
     const seen = yield* seenIn(db, set, kind)
     const { titles, minutes } = yield* titlesOf(db, set, seen.titles)
     const groups: Groups = {}
@@ -707,6 +712,7 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
         repeats: repeats.viewings,
       }),
       ...calendarOf(groups, year),
+      trend: trendOf(seen.watches, { year, today }),
       streak,
       ratings: ratingsOf(groups, titles),
       decades,

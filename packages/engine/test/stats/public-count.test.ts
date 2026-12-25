@@ -23,6 +23,7 @@ const FAROL = 'tt9000101'
 const MARE = 'tt9000102'
 const VIDRO = 'tt9000103'
 const VILA = 'tt9050701'
+const LANTERNA = 'tt9271301'
 
 const AUTHOR = { name: 'Ana', email: 'ana@example.org' }
 
@@ -79,6 +80,36 @@ test('a Perfil numbers the times over the ones it shows, and she over all of her
   expect(review.repeats).toEqual({ first: 2, repeats: 2 })
 })
 
+test('the line of a Perfil ends where what it shows does', async () => {
+  const { fixture, as } = await withAna(
+    useFixture(),
+    { film: FAROL, watched: '2025-01-10' },
+    { film: MARE, watched: '2025-03-10' },
+    { film: LANTERNA, watched: '2025-02-10', private: true },
+    { film: VIDRO, watched: '2025-05-10', private: true },
+  )
+  const { ok } = fixture
+  const period = 'all'
+
+  const hers = await ok(statsValues({ person: 'ana', period }), {}, as)
+  const shown = await ok(publicStatsValues({ ...open, period }))
+
+  const films = ({ trend }: StatsValues) =>
+    trend.map((one) => [one.month, one.films])
+  expect(films(hers)).toEqual([
+    ['2025-01', 1],
+    ['2025-02', 1],
+    ['2025-03', 1],
+    ['2025-04', 0],
+    ['2025-05', 1],
+  ])
+  expect(films(shown)).toEqual([
+    ['2025-01', 1],
+    ['2025-02', 0],
+    ['2025-03', 1],
+  ])
+})
+
 describe('with the Diário off the Perfil', () => {
   const hiding = async (fixture: Fixture) => {
     const { as } = await withAna(
@@ -133,6 +164,8 @@ describe('with the Diário off the Perfil', () => {
       expect(values.titles).toBe(4)
       expect(values.undated).toBe(0)
       expect(values.months[2]).toMatchObject({ key: 'month:03', titles: 3 })
+      expect(values.trend[2]).toMatchObject({ month: '2025-03', films: 3 })
+      expect(values.trend[4]).toMatchObject({ shows: 1, episodes: 1 })
       expect(month.titles.map(({ id }) => id)).toEqual([VIDRO, FAROL, MARE])
       expect(director.total).toBe(3)
       expect(number(values, 'repeats')).toBe(1)
