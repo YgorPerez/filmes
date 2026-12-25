@@ -26,6 +26,7 @@ import type { Film } from './screens'
 import { pressSearchKey, type TitleSearchField } from './title-search'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { useViewport } from './viewport-root'
 
 const deviceKey = 'device'
 const labels: Record<string, string> = {
@@ -138,7 +139,10 @@ function FinderKeyboard({
                   }}
                   className="m-0 h-11 min-h-0 min-w-0 flex-1 items-center bg-sunken p-0 focus:bg-brand active:bg-brand active:opacity-82"
                 >
-                  <Text className={label}>{labels[key] ?? key}</Text>
+                  {/* The key keeps its size, so its words stop growing. */}
+                  <Text maxFontSizeMultiplier={1.3} className={label}>
+                    {labels[key] ?? key}
+                  </Text>
                 </Button>
               ))}
             </View>
@@ -151,36 +155,33 @@ function FinderKeyboard({
 
 /** A result's facts, one line under its title, in the card's words and
  * colours (`CardFacts`): the kind and the year, then the Nota prevista in amber.
- * What the line may cut comes last. */
+ * The original title is over them, where a long one takes no fact's room
+ * (#3553). Only a larger font takes them to a second line. */
 function ResultFacts({ film }: { film: Film }) {
   const { prediction, length, imdb } = cardInfo(film)
-  const rest = [
-    film.originalTitle !== film.title && film.originalTitle,
-    length,
-    imdb,
-  ].filter(Boolean)
+  const rest = [length, imdb].filter(Boolean)
   const words = 'text-caption text-fg-2 tabular-nums'
   return (
-    <View className="flex-row items-center gap-1">
-      <Text className={words + ' shrink-0'}>
+    <View className="flex-row flex-wrap items-center gap-x-1">
+      <Text className={words}>
         {[titleWord(film), film.year].filter(Boolean).join(' · ')}
         {(prediction !== undefined || rest.length > 0) && ' ·'}
       </Text>
       {prediction !== undefined && (
-        <View className="shrink-0">
-          <Stars
-            rating={prediction}
-            predicted
-            forYou
-            className="text-caption font-strong tabular-nums"
-            size={13}
-          />
-        </View>
+        <Stars
+          rating={prediction}
+          predicted
+          forYou
+          className="text-caption font-strong tabular-nums"
+          size={13}
+        />
       )}
-      <Text numberOfLines={1} className={words + ' min-w-0 flex-1'}>
-        {prediction !== undefined && rest.length > 0 && '· '}
-        {rest.join(' · ')}
-      </Text>
+      {rest.length > 0 && (
+        <Text className={words}>
+          {prediction !== undefined && '· '}
+          {rest.join(' · ')}
+        </Text>
+      )}
     </View>
   )
 }
@@ -205,6 +206,8 @@ export function TvSearch({
     () => films.find((film) => film.id === selected)?.id,
   )
   const [frame] = useState(pageFrame)
+  // A larger font takes the lines it needs.
+  const larger = useViewport().fontScale > 1
   const { attach, scrolled } = frame
   return (
     <View
@@ -246,9 +249,21 @@ export function TvSearch({
                           <TitleCard film={film} caption={false} />
                         </View>
                         <View className="flex-1 gap-1">
-                          <Text numberOfLines={2} className={label}>
+                          <Text
+                            numberOfLines={larger ? undefined : 2}
+                            className={label}
+                          >
                             {film.title}
                           </Text>
+                          {film.originalTitle &&
+                            film.originalTitle !== film.title && (
+                              <Text
+                                numberOfLines={larger ? undefined : 1}
+                                className="text-caption text-fg-2"
+                              >
+                                {film.originalTitle}
+                              </Text>
+                            )}
                           <ResultFacts film={film} />
                         </View>
                       </View>

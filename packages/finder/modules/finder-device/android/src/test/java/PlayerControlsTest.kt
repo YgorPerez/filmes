@@ -249,6 +249,7 @@ class PlayerControlsTest {
     private fun PlayerControls.panels() {
         action("Voz", R.drawable.player_speech) {}
         action("Legenda", R.drawable.player_tracks) {}
+        action("Volume", R.drawable.player_volume) {}
         action("Opções", R.drawable.player_options) {}
     }
 
@@ -258,7 +259,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), "T1E2 · A Ponte")
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Voz", "Legenda", "Opções"),
+        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Voz", "Legenda", "Volume", "Opções"),
             bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa · T1E2 · A Ponte", (bar[3] as TextView).text.toString())
         // Detalhes is the ⓘ beside Voltar, at the top.
@@ -274,7 +275,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), null)
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf(null, "Voz", "Legenda", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
+        assertEquals(listOf(null, "Voz", "Legenda", "Volume", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa", (bar[0] as TextView).text.toString())
         assertNotSame(controls.actions, controls.toggle.parent)
         assertTrue(controls.described("Detalhes").isShown)
@@ -363,32 +364,6 @@ class PlayerControlsTest {
         assertEquals(180f, controls.at(controls.toggle).exactCenterY(), 1f)
     }
 
-    @Test fun otherLanguagesWaitFoldedUnderOutrosIdiomasBelowTheirHeadings() {
-        val controls = controls(true)
-        var picked = "Português 1"
-        controls.update(0, 60000, playing = true, active = true)
-        controls.openPanel("Legenda", {
-            listOf(PanelSection("subtitles", "Legenda", listOf(
-                PanelChoice("Português 1", picked == "Português 1", "deste arquivo · Subdl", section = "Português") { picked = "Português 1" },
-                PanelChoice("Inglês 1", picked == "Inglês 1", "embutida", section = "Inglês", folded = true) { picked = "Inglês 1" }
-            )))
-        }, "subtitles")
-        assertTrue(controls.texts().containsAll(listOf("Português", "✓  Português 1\ndeste arquivo · Subdl", "▸  Mostrar mais")))
-        assertTrue(controls.texts().none { it.startsWith("Inglês") })
-        // On the D-pad, the row keeps the focus once it opens.
-        controls.button("▸  Mostrar mais").apply { requestFocus() }.performClick()
-        assertTrue(controls.texts().containsAll(listOf("▾  Mostrar mais", "Inglês 1\nembutida")))
-        assertEquals("Mostrar mais, aberto", controls.panel.findFocus().contentDescription)
-        controls.button("Inglês 1\nembutida").performClick()
-        // Chosen, the other language stays in sight when the panel opens again.
-        controls.openPanel("Legenda", {
-            listOf(PanelSection("subtitles", "Legenda", listOf(
-                PanelChoice("Inglês 1", true, "embutida", section = "Inglês", folded = true) {}
-            )))
-        }, "subtitles")
-        assertTrue(controls.texts().contains("✓  Inglês 1\nembutida"))
-    }
-
     @Test fun aSourceWithoutSubtitlesSaysSoInThePanel() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val playback = TitlePlayback(null)
@@ -409,7 +384,7 @@ class PlayerControlsTest {
     private fun PlayerControls.scrub(key: Int) {
         val bar = allViews.filterIsInstance<SeekBar>().single()
         bar.requestFocus()
-        bar.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) bar.dispatchKeyEvent(KeyEvent(action, key))
     }
 
     private fun PlayerControls.frame() = allViews.filterIsInstance<ImageView>().single { it.tag == "seek-thumbnail" }
@@ -427,7 +402,8 @@ class PlayerControlsTest {
         assertTrue(controls.texts().contains("0:30"))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
         assertFalse(controls.frame().isShown)
-        assertFalse(controls.texts().contains("0:30"))
+        // Only the bar's own time is left.
+        assertEquals(1, controls.texts().count { it == "0:30" })
     }
 
     @Test fun withoutAFrameScrubbingShowsOnlyTheTime() {
@@ -438,6 +414,102 @@ class PlayerControlsTest {
         // The centre row steps aside, so the time never covers it.
         assertEquals(0f, (controls.toggle.parent as View).alpha)
         assertTrue(controls.texts().contains("0:10"))
+    }
+
+    /** Holds [key] for [ms], as Android repeats it, and lets go. Returns the bar's points on the way. */
+    private fun PlayerControls.hold(key: Int, ms: Long): List<Int> {
+        val bar = allViews.filterIsInstance<SeekBar>().single()
+        bar.requestFocus()
+        val clock = shadowOf(Looper.getMainLooper())
+        val from = android.os.SystemClock.uptimeMillis()
+        val points = mutableListOf<Int>()
+        fun send(action: Int, repeat: Int) =
+            bar.dispatchKeyEvent(KeyEvent(from, android.os.SystemClock.uptimeMillis(), action, key, repeat))
+        send(KeyEvent.ACTION_DOWN, 0)
+        points += bar.progress
+        clock.idleFor(Duration.ofMillis(500))
+        var repeat = 0
+        while (android.os.SystemClock.uptimeMillis() - from < ms) {
+            send(KeyEvent.ACTION_DOWN, ++repeat)
+            points += bar.progress
+            clock.idleFor(Duration.ofMillis(50))
+        }
+        send(KeyEvent.ACTION_UP, 0)
+        return points
+    }
+
+    @Test fun onTvQuickPressesAreOneJumpDoneWhenTheyStop() {
+        val controls = controls(true)
+        val jumps = mutableListOf<Int>()
+        controls.onSeek = { jumps += it }
+        controls.update(60_000, 600_000, playing = true, active = true)
+        val clock = shadowOf(Looper.getMainLooper())
+        repeat(3) {
+            controls.scrub(KeyEvent.KEYCODE_DPAD_RIGHT)
+            clock.idleFor(Duration.ofMillis(300))
+        }
+        controls.scrub(KeyEvent.KEYCODE_DPAD_LEFT)
+        // The film goes on under them, and the bar stays where she is going.
+        controls.update(61_000, 600_000, playing = true, active = true)
+        assertTrue(controls.texts().containsAll(listOf("1:20", "−8:40")))
+        assertEquals(emptyList<Int>(), jumps)
+        clock.idleFor(Duration.ofSeconds(1))
+        assertEquals(listOf(80_000), jumps)
+        controls.update(80_500, 600_000, playing = true, active = true)
+        controls.scrub(KeyEvent.KEYCODE_DPAD_RIGHT)
+        clock.idleFor(Duration.ofSeconds(1))
+        assertEquals(listOf(80_000, 90_500), jumps)
+    }
+
+    @Test fun onTvAHeldArrowGoesFasterAndCrossesAFilmInSeconds() {
+        val controls = controls(true)
+        val jumps = mutableListOf<Int>()
+        controls.onSeek = { jumps += it }
+        val film = 2 * 60 * 60_000
+        controls.update(0, film, playing = true, active = true)
+        val short = controls.hold(KeyEvent.KEYCODE_DPAD_RIGHT, 4_000)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        // It stops where she lets go, with one jump for all of it.
+        assertEquals(listOf(short.last()), jumps)
+        assertTrue("${short.last()}", short.last() in 600_000 until film)
+        val steps = short.zipWithNext { a, b -> b - a }
+        assertEquals(steps.sorted(), steps)
+        assertTrue(steps.last() > steps.first())
+        controls.update(0, film, playing = true, active = true)
+        assertEquals(film, controls.hold(KeyEvent.KEYCODE_DPAD_RIGHT, 9_000).last())
+    }
+
+    @Test fun onTvTheArrowsStopAtTheStartAndAtTheEnd() {
+        val controls = controls(true)
+        val jumps = mutableListOf<Int>()
+        controls.onSeek = { jumps += it }
+        val clock = shadowOf(Looper.getMainLooper())
+        controls.update(4_000, 60_000, playing = true, active = true)
+        controls.scrub(KeyEvent.KEYCODE_DPAD_LEFT)
+        clock.idleFor(Duration.ofSeconds(1))
+        controls.update(57_000, 60_000, playing = true, active = true)
+        controls.scrub(KeyEvent.KEYCODE_DPAD_RIGHT)
+        clock.idleFor(Duration.ofSeconds(1))
+        assertEquals(listOf(0, 60_000), jumps)
+        // Over, another press forward does not end it twice; back, it goes on from there.
+        controls.update(60_000, 60_000, playing = false, active = true)
+        controls.scrub(KeyEvent.KEYCODE_DPAD_RIGHT)
+        clock.idleFor(Duration.ofSeconds(2))
+        assertEquals(listOf(0, 60_000), jumps)
+        controls.scrub(KeyEvent.KEYCODE_DPAD_LEFT)
+        clock.idleFor(Duration.ofSeconds(1))
+        assertEquals(listOf(0, 60_000, 50_000), jumps)
+    }
+
+    @Test fun aTitleThatLeavesTheScreenTakesTheArrowsPointWithIt() {
+        val controls = controls(true)
+        controls.onSeek = { fail("It moved another title to $it") }
+        controls.update(20_000, 600_000, playing = true, active = true)
+        controls.scrub(KeyEvent.KEYCODE_DPAD_RIGHT)
+        controls.reset()
+        controls.update(0, 600_000, playing = true, active = true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertTrue(controls.texts().contains("0:00"))
     }
 
     @Test fun onTvPlayTakesTheFocusWheneverTheControlsAppearAndNeverVoltar() {

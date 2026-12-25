@@ -83,13 +83,13 @@ class SubtitleAppearanceTest {
             val look = SubtitleAppearance(size = size, position = "80%")
             val text = Paint().apply { textSize = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale * 1000 }
             assertTrue(size, look.placement().bottomFraction * 1000 + 3 * text.fontSpacing < 1000)
-            assertEquals(80, appearanceRow(look, false, {}) {}.lists.first().height)
+            assertEquals(80, appearanceRow(look, false, {}) {}.lists.first().ruler!!.value)
         }
     }
 
     @Test fun heightChangesDialogueAndLeavesAPositionedSignAlone() {
         var look = SubtitleAppearance()
-        appearanceRow(look, false, {}) { look = it }.lists.first().move!!.invoke(38)
+        appearanceRow(look, false, {}) { look = it }.lists.first().ruler!!.move(38)
         assertEquals(.38f, look.placement().bottomFraction)
         val sign = Cue.Builder().setText("Saída").setLine(.1f, Cue.LINE_TYPE_FRACTION).build()
         assertEquals(sign, look.copy(position = "top").placement().place(listOf(sign)).single())

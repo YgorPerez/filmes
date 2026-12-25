@@ -91,6 +91,8 @@ export type ExternalSubtitle = {
   language: string
   /** `translated`: the server translated an English one (#1944). */
   match: 'hash' | 'imdb' | 'translated'
+  /** Found by the title, and made for the release that plays (#3549). */
+  sameRelease?: true
   /** What the label says after its name: "traduzida", "em inglês; a
    * tradução volta em 18 de dez." */
   note?: string
