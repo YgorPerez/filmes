@@ -50,13 +50,15 @@ import {
   postNominate,
   cardSends,
 } from '#/ui/gallery-query'
+import type { StoreApi } from 'zustand/vanilla'
+import { useStore } from 'zustand/react'
 import { useKeptListPages } from '#/ui/social-queries'
 import {
   GridRate,
+  createMarks,
   NO_MARKS,
   type GridRateState,
   type RateMarks,
-  type SetRateMarks,
 } from '#/ui/grid-rate'
 import { useHydrated } from '#/ui/post-form'
 import { draftWaits } from '#/ui/rating-draft-key'
@@ -275,6 +277,7 @@ declare module '@tanstack/react-router' {
 
 function ExploreRoute() {
   const search = Route.useSearch()
+  const { owner } = Route.useRouteContext()
   const { alert, arrivals } = Route.useLoaderData()
   return (
     <OpenPage alert={alert}>
@@ -283,7 +286,7 @@ function ExploreRoute() {
           <RatingMode key={search.pessoa} search={search} arrivals={arrivals} />
         </Suspense>
       ) : (
-        <Rateable search={search}>
+        <Rateable key={owner?.person} search={search}>
           {'destaque' in search ? (
             <Suspense fallback={<PageSkeleton shape="grid" />}>
               {search.destaque === 'lancamentos' ? (
@@ -306,8 +309,8 @@ function ExploreRoute() {
 function gridRate(
   search: ExploreRouteSearch,
   owner: { person: string; name: string },
-  marks: RateMarks,
-  setMarks: SetRateMarks,
+  marks: StoreApi<RateMarks>,
+  marked: boolean,
   waits: boolean | undefined,
   go: (search: ExploreRouteSearch) => void,
 ): GridRateState {
@@ -318,12 +321,11 @@ function gridRate(
     on,
     href: exploreHref(next),
     toggle: () => {
-      setMarks((now) => ({ ...now, open: null }))
+      marks.setState({ open: null })
       go(next)
     },
     marks,
-    setMarks,
-    foot: (on || waits || marks !== NO_MARKS) && (
+    foot: (on || waits || marked) && (
       <Suspense fallback={null}>
         <RateFoot owner={owner} search={search} />
       </Suspense>
@@ -343,7 +345,8 @@ function Rateable({
 }) {
   const { owner } = Route.useRouteContext()
   const navigate = useNavigate({ from: Route.fullPath })
-  const [marks, setMarks] = useState(NO_MARKS)
+  const [marks] = useState(createMarks)
+  const marked = useStore(marks, (now) => now !== NO_MARKS)
   const hydrated = useHydrated()
   if (!owner) return children
   function handleToggle(next: ExploreRouteSearch) {
@@ -359,7 +362,7 @@ function Rateable({
         search,
         owner,
         marks,
-        setMarks,
+        marked,
         hydrated && draftWaits(owner.person),
         handleToggle,
       )}

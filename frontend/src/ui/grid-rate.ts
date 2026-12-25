@@ -1,11 +1,6 @@
-import {
-  createContext,
-  use,
-  type Dispatch,
-  type MouseEvent,
-  type ReactNode,
-  type SetStateAction,
-} from 'react'
+import { createContext, use, type MouseEvent, type ReactNode } from 'react'
+import { createStore, type StoreApi } from 'zustand/vanilla'
+import { useStore } from 'zustand/react'
 import { plainClick } from './plain-click'
 import { rateHref } from '#/content/explore-search'
 
@@ -47,15 +42,18 @@ export const NO_MARKS: RateMarks = {
   written: {},
 }
 
-export type SetRateMarks = Dispatch<SetStateAction<RateMarks>>
+/** The marks of one page and one Pessoa. */
+export const createMarks = () => createStore(() => NO_MARKS)
+
+/** Of whoever has no Dar notas: never written. */
+const NO_STORE = createMarks()
 
 export type GridRateState = {
   readonly on: boolean
   /** The address of the other state. */
   readonly href: string
   readonly toggle: () => void
-  readonly marks: RateMarks
-  readonly setMarks: SetRateMarks
+  readonly marks: StoreApi<RateMarks>
   /** The stars and the Pronto bar, at the foot of the list. */
   readonly foot: ReactNode
 }
@@ -66,14 +64,14 @@ export const GridRate = createContext<GridRateState | null>(null)
  * is on; off, `otherwise`, or the link itself. */
 export function useRateTap(film: RatedFilm, otherwise?: () => void) {
   const rate = use(GridRate)
-  const { open: chosen, ratings, local, written } = rate?.marks ?? NO_MARKS
-  const go = rate?.on
-    ? () => rate.setMarks((marks) => ({ ...marks, open: film }))
-    : otherwise
-  const open = chosen?.id === film.id
+  const marks = rate?.marks ?? NO_STORE
+  const mark = useStore(marks, (s) => s.local[film.id] ?? s.ratings[film.id])
+  const written = useStore(marks, (s) => s.written[film.id] ?? null)
+  const open = useStore(marks, (s) => s.open?.id === film.id)
+  const go = rate?.on ? () => marks.setState({ open: film }) : otherwise
   return {
-    mark: local[film.id] ?? ratings[film.id],
-    written: written[film.id] ?? null,
+    mark,
+    written,
     open,
     link: {
       'aria-expanded': rate?.on ? open : undefined,

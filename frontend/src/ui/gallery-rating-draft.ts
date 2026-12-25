@@ -1,13 +1,10 @@
 import { useEffect, useRef } from 'react'
+import type { StoreApi } from 'zustand/vanilla'
+import { useStore } from 'zustand/react'
 import { GALLERY_RATING } from './gallery-query'
-import type {
-  PendingDraft,
-  RatedFilm,
-  RateMarks,
-  SetRateMarks,
-} from './grid-rate'
+import type { PendingDraft, RatedFilm, RateMarks } from './grid-rate'
 import { useBeforeUnload, useLeaveQuestion } from './mutation-submit'
-import { loadDraft, saveDraft, subscribeDraft } from './rating-draft'
+import { useDraftStore } from './rating-draft'
 import {
   sending,
   settle,
@@ -31,56 +28,55 @@ const without = (draft: PendingDraft, gone: PendingDraft): PendingDraft =>
 export function useGalleryRatingDraft(
   person: string,
   shared: boolean,
-  [marks, setMarks]: readonly [RateMarks, SetRateMarks],
+  marks: StoreApi<RateMarks>,
   leaves: (search: Record<string, unknown>) => boolean,
 ) {
   const onUnsaved = useLeaveQuestion(GALLERY_RATING.leave, leaves)
-  const { local, open } = marks
-  const draft: PendingDraft = { ...marks.ratings, ...local }
+  const drafts = useDraftStore(person)
+  const { ratings, local, open } = useStore(marks)
+  const draft: PendingDraft = { ...ratings, ...local }
   useEffect(() => {
     if (!shared) return
     const read = () => {
       const ratings: Record<string, number> = {}
-      for (const [id, entry] of Object.entries(loadDraft(person).ratings))
+      for (const [id, entry] of Object.entries(drafts.getState().ratings))
         ratings[id] = entry.rating
-      setMarks((now) => ({ ...now, ratings }))
+      marks.setState({ ratings })
     }
     read()
-    return subscribeDraft(read)
-  }, [person, setMarks, shared])
-  const setOpen = (film: RatedFilm | null) =>
-    setMarks((now) => ({ ...now, open: film }))
+    return drafts.subscribe(read)
+  }, [drafts, marks, shared])
+  const setOpen = (film: RatedFilm | null) => marks.setState({ open: film })
   const sent = useRef(false)
   const mark = (film: RatedFilm, value: number | 'seen' | null) => {
     const next = { ...local }
     if (shared && typeof value === 'number') {
       const drafted = { ...film, year: film.year ?? null }
-      saveDraft(person, withRating(loadDraft(person), drafted, value))
+      drafts.setState((now) => withRating(now, drafted, value))
       delete next[film.id]
     } else {
-      if (shared) saveDraft(person, withoutRating(loadDraft(person), film.id))
+      if (shared) drafts.setState((now) => withoutRating(now, film.id))
       if (value === null) delete next[film.id]
       else next[film.id] = value
     }
-    setMarks((now) => ({ ...now, local: next, open: null }))
+    marks.setState({ local: next, open: null })
     // What is left to save, told as it changes: her shared Notas (as just
     // saved) and the rest kept here.
-    const kept = shared ? Object.keys(loadDraft(person).ratings).length : 0
+    const kept = shared ? Object.keys(drafts.getState().ratings).length : 0
     onUnsaved(kept + Object.keys(next).length > 0)
   }
   const send = () => {
     sent.current = true
-    if (shared) saveDraft(person, sending(loadDraft(person)))
+    if (shared) drafts.setState(sending)
     onUnsaved(false)
   }
   /** Pronto's answer: `gone`, once written, leaves the draft, and a mark
    * made since stays; refused, all of it stays. */
   const answered = (gone: PendingDraft, written: boolean) => {
     sent.current = false
-    if (shared) saveDraft(person, settle(loadDraft(person), written))
+    if (shared) drafts.setState((now) => settle(now, written))
     if (written)
-      setMarks((now) => ({
-        ...now,
+      marks.setState((now) => ({
         local: without(now.local, gone),
         written: { ...now.written, ...gone },
       }))

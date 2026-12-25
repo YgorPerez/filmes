@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { createStore } from 'zustand/vanilla'
 import { openStorage } from './open-storage'
 import { draftKey } from './rating-draft-key'
 
@@ -68,27 +70,26 @@ export function parseDraft(text: string | null): Draft {
   }
 }
 
-/** The stored draft's text, null when there is none or no storage. */
-export const storedDraft = (person: string): string | null =>
-  openStorage()?.getItem(draftKey(person)) ?? null
+const loadDraft = (person: string): Draft =>
+  parseDraft(openStorage()?.getItem(draftKey(person)) ?? null)
 
-export const loadDraft = (person: string): Draft =>
-  parseDraft(storedDraft(person))
-
-/** Whoever reads a draft hears of a change: in this tab by `saveDraft`,
- * in another by the storage event. */
-const listeners = new Set<() => void>()
-
-export const subscribeDraft = (changed: () => void) => {
-  listeners.add(changed)
-  window.addEventListener('storage', changed)
-  return () => {
-    listeners.delete(changed)
-    window.removeEventListener('storage', changed)
-  }
-}
-
-export function saveDraft(person: string, draft: Draft): void {
-  openStorage()?.setItem(draftKey(person), JSON.stringify(draft))
-  for (const changed of listeners) changed()
+/** The draft of `person`, one store for each page that shows it (on the
+ * server, one per request): empty in the server's drawing and the browser's
+ * first, then the one kept. Each change is kept at once, and one of another
+ * tab comes in. */
+export function useDraftStore(person: string) {
+  const [store] = useState(() => {
+    const draft = createStore(emptyDraft)
+    draft.setState(loadDraft(person), true)
+    draft.subscribe((next) =>
+      openStorage()?.setItem(draftKey(person), JSON.stringify(next)),
+    )
+    return draft
+  })
+  useEffect(() => {
+    const read = () => store.setState(loadDraft(person), true)
+    window.addEventListener('storage', read)
+    return () => window.removeEventListener('storage', read)
+  }, [store, person])
+  return store
 }

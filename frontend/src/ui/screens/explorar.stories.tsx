@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
-import { GridRate, NO_MARKS } from '../grid-rate'
+import { createMarks, GridRate } from '../grid-rate'
 import { choosePosterSize } from '../poster-grid'
 import { STORY_SENDS } from '../card-marks.fixture'
 import { onScreen } from './screen.fixture'
@@ -89,8 +89,7 @@ export const Rating: StoryObj<typeof GalleryScreen> = {
           on: true,
           href: '/explorar?tipo=filme',
           toggle: fn(),
-          marks: NO_MARKS,
-          setMarks: fn(),
+          marks: createMarks(),
           foot: null,
         }}
       >

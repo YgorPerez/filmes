@@ -1,6 +1,8 @@
 import type { FoundTitle } from '#/platform/people'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
+import { createStore } from 'zustand/vanilla'
+import { useStore } from 'zustand/react'
 import { rateModeSubmit, rateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers } from '#/ui/post-form'
 import {
@@ -35,7 +37,6 @@ import {
   useEffect,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -62,14 +63,7 @@ import {
 } from './mutation-submit'
 import { RATINGS } from './import-status'
 import { Toast, ToastRegion } from './ds/toast'
-import {
-  loadDraft,
-  saveDraft,
-  storedDraft,
-  subscribeDraft,
-  parseDraft,
-  type Draft,
-} from './rating-draft'
+import { useDraftStore, type Draft } from './rating-draft'
 import {
   lastTaken,
   sending,
@@ -84,7 +78,7 @@ import {
 } from './gallery-rating-draft'
 import {
   GridRate,
-  NO_MARKS,
+  createMarks,
   type PendingDraft,
   type RatedFilm,
 } from './grid-rate'
@@ -457,6 +451,7 @@ export function RatingScreen({
         <Alert>{RATINGS.unavailable}</Alert>
       ) : (
         <Rating
+          key={queue.person}
           queue={queue}
           search={search}
           film={film}
@@ -478,23 +473,13 @@ export function RatingScreen({
  * the browser, the stored one, settled by Pronto's answer, until the Dono
  * changes it; each change is stored at once. */
 function useDraft(person: string, settled?: 'written' | 'refused') {
-  const stored = useSyncExternalStore(
-    subscribeDraft,
-    () => storedDraft(person),
-    () => null,
-  )
-  const [edited, setEdited] = useState<Draft | null>(null)
-  const kept = parseDraft(stored)
-  const draft = edited ?? (settled ? settle(kept, settled === 'written') : kept)
+  const store = useDraftStore(person)
+  const kept = useStore(store)
   useEffect(() => {
-    if (settled)
-      saveDraft(person, settle(loadDraft(person), settled === 'written'))
-  }, [person, settled])
-  const change = (next: Draft) => {
-    saveDraft(person, next)
-    setEdited(next)
-  }
-  return [draft, change] as const
+    if (settled) store.setState((now) => settle(now, settled === 'written'))
+  }, [store, settled])
+  const draft = settled ? settle(kept, settled === 'written') : kept
+  return [draft, store.setState] as const
 }
 
 /** The cards the screen asked for, by film; each asked once. */
@@ -535,7 +520,7 @@ function taps({
   name,
 }: {
   draft: Draft
-  change: (next: Draft) => void
+  change: (next: Draft | ((now: Draft) => Draft)) => void
   queue: RatingQueue
   current: CardFilm | undefined
   say: (text: string | null, focus?: boolean) => void
@@ -544,7 +529,7 @@ function taps({
   return {
     rate: (rating: number) => {
       if (!current) return
-      change(withRating(draft, current, rating))
+      change((now) => withRating(now, current, rating))
       say(RATINGS.announceRated(rating, name))
     },
     /** A film of the live search: its row stays where it was (#923). */
@@ -552,12 +537,12 @@ function taps({
       film: { id: string; title: string; year: number | null },
       rating: number,
     ) => {
-      change(withRating(draft, film, rating))
+      change((now) => withRating(now, film, rating))
       say(RATINGS.announceRated(rating, film.title), false)
     },
     undo: () => {
       const back = lastTaken(draft)
-      change(undoLast(draft))
+      change(undoLast)
       const backTitle =
         (back && draft.ratings[back]?.title) ??
         queue.films.find((f) => f.id === back)?.title
@@ -615,7 +600,7 @@ function Rating(props: RatingProps) {
       />
       <DraftList
         draft={draft}
-        onRemove={(id) => change(withoutRating(draft, id))}
+        onRemove={(id) => change((now) => withoutRating(now, id))}
       />
       {!current && <RatingModeLink />}
       {/* After Pronto, with nothing left to send, the bar goes: its
@@ -626,7 +611,7 @@ function Rating(props: RatingProps) {
           draft={draft}
           count={count}
           goal={queue.needed}
-          onSend={() => saveDraft(queue.person, sending(draft))}
+          onSend={() => change(sending)}
           onAnswer={sitting.sent}
         />
       )}
@@ -759,9 +744,7 @@ function useSitting(
   const [reached, setReached] = useState(false)
   const [more, setMore] = useState(false)
   const sent: OnAnswer = (to, form) => {
-    settleAnswer(to, (written) =>
-      change(settle(loadDraft(queue.person), written)),
-    )
+    settleAnswer(to, (written) => change((now) => settle(now, written)))
     setMore(false)
     hush()
     return onAnswer(to, form)
@@ -1177,29 +1160,30 @@ function parseHidden(text: string): string[] {
   }
 }
 
-/** Whoever reads the hidden films hears of a "Não vi". */
-const listeners = new Set<() => void>()
-const subscribe = (changed: () => void) => {
-  listeners.add(changed)
-  return () => {
-    listeners.delete(changed)
+/** What this browser keeps under `key`: nothing in the server's drawing and
+ * the browser's first. */
+function useKept(key: string) {
+  const [store] = useState(() => {
+    const kept = createStore<{ text: string | null }>(() => ({ text: null }))
+    kept.setState({ text: openStorage()?.getItem(key) ?? null })
+    return kept
+  })
+  const { text } = useStore(store)
+  const keep = (next: string) => {
+    openStorage()?.setItem(key, next)
+    store.setState({ text: next })
   }
+  return [text, keep] as const
 }
 
 /** The films "Não vi" took out for `person`: none before the page is on,
  * nor without storage. */
 function useHidden(person: string) {
-  const text = useSyncExternalStore(
-    subscribe,
-    () => openStorage()?.getItem(hiddenKey(person)) ?? '[]',
-    () => '[]',
-  )
-  const hide = (film: string) => {
-    const next = [...parseHidden(text).filter((id) => id !== film), film]
-    openStorage()?.setItem(hiddenKey(person), JSON.stringify(next))
-    for (const changed of listeners) changed()
-  }
-  return [new Set(parseHidden(text)), hide] as const
+  const [text, keep] = useKept(hiddenKey(person))
+  const hidden = new Set(parseHidden(text ?? '[]'))
+  const hide = (film: string) =>
+    keep(JSON.stringify([...hidden].filter((id) => id !== film).concat(film)))
+  return [hidden, hide] as const
 }
 
 const POSTER_TAP =
@@ -1354,16 +1338,8 @@ const notChildKey = (person: string) => `filmes-avaliar-nao-crianca:${person}`
 /** Whether "Não é criança" shut the ask for `person` in this browser:
  * never before the page is on, nor without storage. */
 function useNotChild(person: string) {
-  const shut = useSyncExternalStore(
-    subscribe,
-    () => openStorage()?.getItem(notChildKey(person)) === 'sim',
-    () => false,
-  )
-  const shutNow = () => {
-    openStorage()?.setItem(notChildKey(person), 'sim')
-    for (const changed of listeners) changed()
-  }
-  return [shut, shutNow] as const
+  const [text, keep] = useKept(notChildKey(person))
+  return [text === 'sim', () => keep('sim')] as const
 }
 
 /** "Luna é criança?" (#1222, #1278): one folded line above the grid
@@ -1530,11 +1506,11 @@ export function RateFoot({
   search: ExploreRouteSearch
 }) {
   const client = useQueryClient()
-  const { marks, setMarks } = use(GridRate)!
+  const { marks } = use(GridRate)!
   const state = useGalleryRatingDraft(
     owner.person,
     true,
-    [marks, setMarks],
+    marks,
     (next) => next.pessoa !== undefined,
   )
   const [closed, close] = useState(false)
@@ -1704,10 +1680,11 @@ function RatingFilters({
 
 function RatingPage(props: RatingPageProps) {
   const { view, gallery, more, search, sagas, sagaPending = 0 } = props
+  const [marks] = useState(createMarks)
   const state = useGalleryRatingDraft(
     view.person,
     false,
-    useState(NO_MARKS),
+    marks,
     (next) => String(next.avaliar) !== '1' || next.pessoa !== search.pessoa,
   )
   const [hidden, hide] = useHidden(view.person)
