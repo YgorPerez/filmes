@@ -263,7 +263,7 @@ export const LONG_SEASONS: Season[] = [
     episodes: Array.from({ length: 291 }, (_, at): Episode => {
       const number = at + 1
       return {
-        episode: 'tt93471' + String(number).padStart(3, '0'),
+        episode: 'tt93491' + String(number).padStart(3, '0'),
         season: 1,
         number,
         code: 'T1:E' + number,
