@@ -87,6 +87,9 @@ const keysIn = (pathname: string) =>
     .flatMap((part) => [part, ...part.split(/[|=,&;]/)])
     .filter((part) => part.length >= SHORTEST_KEY)
 
+const says = (url: URL, part: string) =>
+  decoded(url.pathname + url.search).includes(part)
+
 /** Whether the address is on the addon's host and under its path, or has a
  * long part of that path anywhere: the path may be somebody's key
  * (ADR 0006). */
@@ -94,10 +97,9 @@ export function showsAddon(url: URL, addon: string) {
   const own = URL.parse(addon)
   if (!own || own.pathname === '/' || url.hostname !== own.hostname)
     return false
-  const said = decoded(url.pathname + url.search)
   return (
     url.pathname.startsWith(own.pathname) ||
-    keysIn(own.pathname).some((key) => said.includes(key))
+    keysIn(own.pathname).some((key) => says(url, key))
   )
 }
 

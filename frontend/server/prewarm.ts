@@ -10,7 +10,7 @@ import {
   type Addon,
   type Media,
 } from './addons/stremio'
-import { errorCode } from './outside-failure'
+import { errorCode } from './error-code'
 import { afterEveryPlay, untilPlay } from './play-first'
 import { throttled, warmListing } from './sources'
 

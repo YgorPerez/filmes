@@ -3,10 +3,18 @@
 // way to the file has to be a public one (`direct-http.ts`). The log says how
 // a link failed, and never which one.
 import { lookup } from 'node:dns/promises'
-import { isDirect, isHls, safeAddress } from './direct-http'
-import { errorCode } from './outside-failure'
+import { isDirect, isHls, safeAddress, type DirectHttp } from './direct-http'
+import { errorCode } from './error-code'
 import { addressOf, publicAddress } from './public-address'
-import type { Stream } from './addons/stremio'
+
+/** What is read here of a file of a play, link or not. */
+type Stream = {
+  hash: string
+  direct?: DirectHttp
+  filename?: string
+  /** The addons that list it, by name. */
+  addons: string[]
+}
 
 const WAIT_MS = 2500
 const MOST_REDIRECTS = 3
@@ -121,7 +129,7 @@ export type OpenLink = {
 }
 
 async function probe(
-  { url, headers = {}, showsAddon }: NonNullable<Stream['direct']>,
+  { url, headers = {}, showsAddon }: DirectHttp,
   signal: AbortSignal,
 ) {
   const start = new URL(url)
