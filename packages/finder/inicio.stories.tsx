@@ -1116,41 +1116,81 @@ export const TVPosterOnly = {
 }
 
 /** The skeleton over the page it stands for. */
-const Opening = ({ television }: { television: boolean }) => (
+const Opening = ({
+  television,
+  session = false,
+}: {
+  television: boolean
+  session?: boolean
+}) => (
   <>
     <View className="absolute inset-0">
-      <PageSkeleton shape="home" poster={116} tv={television} />
+      <PageSkeleton
+        shape="home"
+        poster={116}
+        tv={television}
+        session={session}
+      />
     </View>
     <View className="opacity-0">
-      <Inicio television={television} />
+      <Inicio television={television} shelf={session ? SESSION : undefined} />
     </View>
   </>
 )
 
-/** The hero comes in the box its skeleton had. */
-function sameBox({ canvasElement }: Room) {
-  const box = (node: Element | null | undefined) => {
-    if (!node) throw new Error('No hero or no skeleton')
-    const { top, left, width, height } = node.getBoundingClientRect()
-    return [top, left, width, height].map(Math.round).join(' ')
+/** The hero, or Sessão de hoje, comes in the box its skeleton had. */
+const sameBox =
+  (piece: string) =>
+  ({ canvasElement }: Room) => {
+    const box = (node: Element | null | undefined) => {
+      if (!node) throw new Error('No ' + piece + ' or no skeleton')
+      const { top, left, width, height } = node.getBoundingClientRect()
+      return [top, left, width, height].map(Math.round).join(' ')
+    }
+    const part = (id: string) =>
+      canvasElement.querySelector(`[data-testid="${id}"]`)
+    const hero = part(piece)
+    const waiting = part(piece.replace('-card', '') + '-skeleton')
+    if (box(hero) !== box(waiting))
+      throw new Error(
+        'The ' + piece + ' moves: ' + box(waiting) + ' to ' + box(hero),
+      )
+    const shelves = canvasElement.querySelectorAll(
+      '[data-testid="shelf-skeleton"]',
+    )
+    for (const [number, shelf] of shelves.entries()) {
+      const film = canvasElement.querySelector(
+        `[data-testid^="poster/${number}/"]`,
+      )!
+      const moved = Math.round(
+        film.getBoundingClientRect().top - shelf.getBoundingClientRect().top,
+      )
+      if (Math.abs(moved) > 6)
+        throw new Error('Shelf ' + number + ' moves by ' + moved)
+    }
   }
-  const part = (id: string) =>
-    canvasElement.querySelector(`[data-testid="${id}"]`)
-  const hero = part('hero')
-  const waiting = part('hero-skeleton')
-  if (box(hero) !== box(waiting))
-    throw new Error('The hero moves: ' + box(waiting) + ' to ' + box(hero))
-}
 
 export const PhoneOpening = {
   ...phone,
   render: () => <Opening television={false} />,
-  play: sameBox,
+  play: sameBox('hero'),
 }
 export const TVOpening = {
   ...tv,
   render: () => <Opening television />,
-  play: sameBox,
+  play: sameBox('hero'),
+}
+
+/** With a Sessão today, its card is what waits (#3419). */
+export const PhoneSessionOpening = {
+  ...phone,
+  render: () => <Opening television={false} session />,
+  play: sameBox('session-card'),
+}
+export const TVSessionOpening = {
+  ...tv,
+  render: () => <Opening television session />,
+  play: sameBox('session-card'),
 }
 
 const TRAILED = heroOf({ trailer: 'https://www.youtube.com/watch?v=abcDEF123' })

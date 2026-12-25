@@ -5,8 +5,12 @@
 import { screenTab } from './loading.ts'
 import { HERS, type PageStore } from './page-cache.ts'
 
-/** What the last launch says of this one: her face on Você's tab. */
-export type LaunchShell = { image?: string }
+/** Whose Sessões Início shows, and whether as her own Conta. */
+export type SessionsViewer = { person: string; asOwn: boolean }
+
+/** What the last launch says of this one: her face on Você's tab, and whose
+ * Início it was. */
+export type LaunchShell = { image?: string; viewer?: SessionsViewer }
 
 /** Gone with what is kept of her Conta or of the Casa. */
 const KEY = `${HERS}${JSON.stringify({ path: 'casca' })}`
