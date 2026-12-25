@@ -434,6 +434,14 @@ internal fun Tracks.available(type: Int) = groups.filter { it.type == type }.fla
     (0 until group.length).filter { group.isTrackSupported(it) }.map { Track(group, it) }
 }
 
+/** Every audio track says its language, and none is [code]: the listing was wrong, or only guessed (#3245). */
+internal fun Tracks.lackAudio(code: String): Boolean {
+    val said = groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        .flatMap { group -> (0 until group.length).map { group.getTrackFormat(it).language.orEmpty() } }
+    return said.isNotEmpty() && said.none { it in NO_LANGUAGE || language(it) == language(code) }
+}
+private val NO_LANGUAGE = setOf("", "und", "mul", "mis", "zxx")
+
 private fun TrackSelectionParameters.choice(type: Int): Format? {
     val choice = overrides.values.firstOrNull { it.type == type } ?: return null
     return choice.trackIndices.firstOrNull()?.let { choice.mediaTrackGroup.getFormat(it) }
