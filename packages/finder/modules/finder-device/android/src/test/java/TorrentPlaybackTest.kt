@@ -371,19 +371,24 @@ class TorrentPlaybackTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
         controller.pause().stop().destroy()
         assertTrue(asked.isNotEmpty())
-        fun kept() = JSONObject(LastPlays.folder(org.robolectric.RuntimeEnvironment.getApplication().cacheDir)
-            .listFiles()!!.single { it.name.endsWith(".json") }.readText())
-        val under = kept().getString("keptUnder")
+        fun file() = LastPlays.folder(org.robolectric.RuntimeEnvironment.getApplication().cacheDir)
+            .listFiles()!!.single { it.name.endsWith(".json") }
+        val under = JSONObject(file().readText()).getString("keptUnder")
         asked.clear()
-        again { phone, player ->
+        fun server(action: String) = if (action == "resolver") from("/second.mkv")
+            else JSONObject().put("position", 0).put("revisions", JSONArray("[2,5]"))
+        again(::server) { phone, player ->
             assertEquals(host.url("/first.mkv").toString(), player()!!.url)
             PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            // Windows does not rename over a file, as Android does.
+            assertTrue(file().delete())
             // The subtitles are looked up again, from the same bytes.
-            phone.answer(from("/second.mkv"))
+            phone.worker.runAll()
             idle()
             assertEquals(emptyList<String>(), asked)
-            assertEquals(under, kept().getString("keptUnder"))
-            assertEquals(host.url("/second.mkv").toString(), kept().getString("url"))
+            val kept = JSONObject(file().readText())
+            assertEquals(under, kept.getString("keptUnder"))
+            assertEquals(host.url("/second.mkv").toString(), kept.getString("url"))
         }
         host.shutdown()
     }
