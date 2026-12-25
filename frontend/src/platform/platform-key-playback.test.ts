@@ -14,6 +14,7 @@ import {
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
 import { closeCheckEntries } from '../../server/check-entries'
 import { closeFileTracks } from '../../server/file-tracks'
+import { forgetKeyFailures } from '../../server/key-rests'
 import { playbackFile } from '../../server/playback-file'
 import {
   casaBrowser,
@@ -219,6 +220,57 @@ test('a Download goes past every file that is not ready', async () => {
     url: 'https://cdn.example/d1.mkv',
   })
   expect(kept()).toEqual(['d'])
+})
+
+/** The phone gets the file by its own peers, and asks the Casa's debrid too. */
+const beside = {
+  ...stepped,
+  torrents: true,
+  readyDebrid: true,
+  manual: true,
+  from: 0,
+  expectedFile: idOf('a'),
+}
+
+test("a device that gets a file by its own peers also asks the Casa's debrid for it, which opens it at once or keeps nothing (#3245)", async () => {
+  const { rd, engine, device, kept } = await casa(useFixture(), ['a', {}])
+  await saveDebrid(engine, 'real-debrid', OWN)
+  expect(await device({ ...stepped, torrents: true })).toMatchObject({
+    torrent: { infoHash: hashOf('a') },
+    readyDebrid: true,
+  })
+  expect(rd.log).not.toContain('torrents/addMagnet')
+  const ready = await device(beside)
+  expect(ready).toMatchObject({
+    fileId: idOf('a'),
+    url: 'https://cdn.example/a1.mkv',
+  })
+  expect(ready).not.toHaveProperty('torrent')
+  expect(kept()).toEqual(['a'])
+})
+
+test("a file the Casa's debrid would have to fetch leaves the account, and neither the peers nor the Chave do Finder answer for it (#3245)", async () => {
+  const { rd, engine, device, kept } = await casa(useFixture(), [
+    'a',
+    { neverReady: true },
+  ])
+  await saveDebrid(engine, 'real-debrid', OWN)
+  const answer = await device(beside)
+  expect(answer).toMatchObject({ status: 404, error: 'no_source' })
+  expect(answer).not.toHaveProperty('torrent')
+  await vi.waitFor(() => expect(kept()).toEqual([]))
+  expect(rd.log).toContain('torrents/addMagnet')
+  onTestFinished(forgetKeyFailures)
+  rd.byKey.set(OWN, () => new Response(null, { status: 503 }))
+  expect(await device(beside)).toMatchObject({ status: 502 })
+  expect([...rd.keys]).toEqual([OWN])
+})
+
+test('a Casa on the Chave do Finder is not told to ask it beside the peers (#3245)', async () => {
+  const { device } = await casa(useFixture(), ['a', {}])
+  const answer = await device({ ...stepped, torrents: true })
+  expect(answer).toMatchObject({ torrent: { infoHash: hashOf('a') } })
+  expect(answer).not.toHaveProperty('readyDebrid')
 })
 
 test("the device's own peers play a file the service does not have ready", async () => {

@@ -898,6 +898,7 @@ test.each([
       },
       next: 1,
       audio: ['en'],
+      readyDebrid: true,
     })
     // A browser that understands independent sources gets them to hand off,
     // told the Casa's service is why.

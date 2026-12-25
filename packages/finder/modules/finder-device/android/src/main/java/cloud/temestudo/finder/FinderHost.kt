@@ -4,10 +4,13 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import androidx.core.view.WindowCompat
 import com.facebook.react.uimanager.BackgroundStyleApplicator
@@ -118,6 +121,10 @@ internal class RailFocus(private val root: View, private val tell: (View, String
     // Keep the row and film across untagged focus guides. React can remount the card
     // while the rail is open, so look it up in the current screen when she returns.
     private var posterKey: String? = null
+
+    // The control she was on last outside the menu, on any page (#3552). A focus guide is not one: it passes the
+    // focus on.
+    private var left = WeakReference<View>(null)
     private var keyboardKey = "keyboard/A"
     private var last: View? = null
 
@@ -138,6 +145,7 @@ internal class RailFocus(private val root: View, private val tell: (View, String
         if (from?.startsWith("poster/") == true) posterKey = from
         if (current == null) return
         last = current
+        if (current.isClickable && !current.inMenu()) left = WeakReference(current)
         tell(current, current.tag as? String ?: "")
     }
 
@@ -152,8 +160,30 @@ internal class RailFocus(private val root: View, private val tell: (View, String
             return root.findViewWithTag<View>(keyboardKey)?.requestFocus() == true
         }
         if (event.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT && event.keyCode != KeyEvent.KEYCODE_BACK) return false
-        val key = posterKey ?: return false
         if (!focused.startsWith("menu/")) return false
-        return root.findViewWithTag<View>(key)?.requestFocus() == true
+        // React may have tagged an item of the menu after it got the focus.
+        val back = left.get()?.takeIf { it.isAttachedToWindow && it.isShown && !it.inMenu() }
+            ?: posterKey?.let { root.findViewWithTag<View>(it) }
+        if (back?.requestFocus() == true) return true
+        return event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && intoThePage()
+    }
+
+    /** To what is nearest to the closed menu: Android looks from the open one's edge, past what it covers (#3552). */
+    private fun intoThePage(): Boolean {
+        val group = root as? ViewGroup ?: return false
+        val item = root.findFocus() ?: return false
+        val from = Rect()
+        item.getDrawingRect(from)
+        group.offsetDescendantRectToMyCoords(item, from)
+        from.right = minOf(from.right, from.left + (CLOSED_ITEM * root.resources.displayMetrics.density).toInt())
+        return FocusFinder.getInstance().findNextFocusFromRect(group, from, View.FOCUS_RIGHT)
+            ?.requestFocus(View.FOCUS_RIGHT, from) == true
+    }
+
+    private fun View.inMenu() = (tag as? String)?.startsWith("menu/") == true
+
+    private companion object {
+        /** An item of the closed menu, in dp (`Navigation` in cinema.tsx). */
+        const val CLOSED_ITEM = 52
     }
 }

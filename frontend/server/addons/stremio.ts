@@ -60,7 +60,8 @@ function height(label: string) {
     : Number(/\b(1080|720|576|480|360)p\b/i.exec(label)?.[1]) || undefined
 }
 // The flags Torrentio and MediaFusion print; Portugal's flag is how they mark
-// Portuguese, Brazilian releases included.
+// Portuguese, Brazilian releases included. One left out makes a release of
+// that language pass for English (#3245).
 const flags: Record<string, string> = {
   '🇵🇹': 'pt-BR',
   '🇧🇷': 'pt-BR',
@@ -76,6 +77,34 @@ const flags: Record<string, string> = {
   '🇨🇳': 'zh',
   '🇷🇺': 'ru',
   '🇮🇳': 'hi',
+  '🇸🇦': 'ar',
+  '🇹🇼': 'zh',
+  '🇳🇱': 'nl',
+  '🇵🇱': 'pl',
+  '🇱🇹': 'lt',
+  '🇱🇻': 'lv',
+  '🇪🇪': 'et',
+  '🇨🇿': 'cs',
+  '🇸🇰': 'sk',
+  '🇸🇮': 'sl',
+  '🇭🇺': 'hu',
+  '🇷🇴': 'ro',
+  '🇧🇬': 'bg',
+  '🇷🇸': 'sr',
+  '🇭🇷': 'hr',
+  '🇺🇦': 'uk',
+  '🇬🇷': 'el',
+  '🇩🇰': 'da',
+  '🇫🇮': 'fi',
+  '🇸🇪': 'sv',
+  '🇳🇴': 'no',
+  '🇹🇷': 'tr',
+  '🇮🇷': 'fa',
+  '🇮🇱': 'he',
+  '🇻🇳': 'vi',
+  '🇮🇩': 'id',
+  '🇲🇾': 'ms',
+  '🇹🇭': 'th',
 }
 const words: [RegExp, string][] = [
   [/\bportugu[eê]se?\b|\bpt-?br\b|\bdublad[oa]\b|\bnacional\b/i, 'pt-BR'],
@@ -99,6 +128,32 @@ const listed: [RegExp, string][] = [
   [/^(?:rus|russian)$/i, 'ru'],
   [/^(?:ukr|ukrainian)$/i, 'uk'],
   [/^(?:hin|hindi)$/i, 'hi'],
+  [/^(?:ara|arabic)$/i, 'ar'],
+  [/^(?:dut|nld|dutch)$/i, 'nl'],
+  [/^(?:pol|polish)$/i, 'pl'],
+  [/^(?:lit|lithuanian)$/i, 'lt'],
+  [/^(?:lav|latvian)$/i, 'lv'],
+  [/^(?:est|estonian)$/i, 'et'],
+  [/^(?:cze|ces|czech)$/i, 'cs'],
+  [/^(?:slo|slk|slovak)$/i, 'sk'],
+  [/^(?:slv|slovenian)$/i, 'sl'],
+  [/^(?:hun|hungarian)$/i, 'hu'],
+  [/^(?:rum|ron|romanian)$/i, 'ro'],
+  [/^(?:bul|bulgarian)$/i, 'bg'],
+  [/^(?:srp|serbian)$/i, 'sr'],
+  [/^(?:hrv|croatian)$/i, 'hr'],
+  [/^(?:gre|ell|greek)$/i, 'el'],
+  [/^(?:dan|danish)$/i, 'da'],
+  [/^(?:fin|finnish)$/i, 'fi'],
+  [/^(?:swe|swedish)$/i, 'sv'],
+  [/^(?:nor|norwegian)$/i, 'no'],
+  [/^(?:tur|turkish)$/i, 'tr'],
+  [/^(?:per|fas|persian|farsi)$/i, 'fa'],
+  [/^(?:heb|hebrew)$/i, 'he'],
+  [/^(?:vie|vietnamese)$/i, 'vi'],
+  [/^(?:ind|indonesian)$/i, 'id'],
+  [/^(?:may|msa|malay)$/i, 'ms'],
+  [/^(?:tha|thai)$/i, 'th'],
 ]
 const listedCode = (token: string) =>
   listed.find(([pattern]) => pattern.test(token))?.[1]

@@ -2443,6 +2443,10 @@ async function addonPlayback(
   if (!title) return invalid()
   const clients = keys.map(({ client }) => client)
   const check = addonAuthorization(authorize, keys)
+  // The app may ask the Casa's own debrids for its torrents too (#3245).
+  const readyDebrid =
+    (devicePlays(body).engine && clients.some((c) => !c.cachedOnly)) ||
+    undefined
   if (listing(body)) {
     const found = await refreshAddon(request, clients, {
       ...sourceOptions(body),
@@ -2466,6 +2470,7 @@ async function addonPlayback(
     return response(
       {
         advance: resolved.advance,
+        readyDebrid,
         // A device that checks files side by side goes on by itself (#2699).
         ...(body.check === true &&
           playbackOptions(resolved.choices, body, undefined)),
@@ -2492,6 +2497,7 @@ async function addonPlayback(
           more: resolved.more,
           skipped: resolved.skipped || undefined,
           rejectedFiles: resolved.rejectedFiles,
+          readyDebrid,
         },
       },
       check,
@@ -2522,6 +2528,7 @@ async function addonPlayback(
     debridRef: reference,
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
+    readyDebrid,
     ...addonSource(resolved, body),
     // The page plays the link at once, and asks no converter (#3315).
     selfSufficient: resolved.selfSufficient,
@@ -2560,6 +2567,8 @@ async function torrentAnswer(
       more?: boolean
       skipped?: number
       rejectedFiles?: string[]
+      /** The device may ask the Casa's debrid for the file too (#3245). */
+      readyDebrid?: boolean
     }
   },
   check: () => Promise<Response | null> = async () => null,
@@ -2666,6 +2675,13 @@ function qualityPicked({
   )
 }
 
+/** The device asks whether the Casa's debrid has ready a file it already gets
+ * by its own peers (#3245): nothing else answers for that file. */
+const asksReadyDebrid = (body: Record<string, unknown>) =>
+  body.readyDebrid === true &&
+  body.manual === true &&
+  typeof body.expectedFile === 'string'
+
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
@@ -2696,6 +2712,7 @@ function sourceOptions(body: Record<string, unknown>) {
       : undefined,
     resolution: body.resolution,
     play: playOf(body),
+    readyDebrid: asksReadyDebrid(body),
     language:
       audio === 'original'
         ? originalOf(body)
@@ -2772,7 +2789,7 @@ async function independentPlayback(
     own: boolean
   },
 ) {
-  if (!devicePlays(body).independent) return null
+  if (!devicePlays(body).independent || asksReadyDebrid(body)) return null
   const error = viaDebrid.headers.get('X-Finder-Error')
   if (viaDebrid.status !== 502 || !error || !DEBRID_WIDE.includes(error))
     return null
@@ -3154,7 +3171,8 @@ async function debridPlayback(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
   recovery: PlaybackRecovery,
 ) {
-  const { answer, keys } = await throughKeys(own, fallback, async (some) => {
+  const other = asksReadyDebrid(body) ? undefined : fallback
+  const { answer, keys } = await throughKeys(own, other, async (some) => {
     // What another key said of a file is not said of this one.
     const failures = new Map<string, string>()
     const tried = await addonPlayback(engine, request, body, some, authorize, {

@@ -5,6 +5,7 @@ import cloud.temestudo.finder.device.R
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
 import android.view.View.MeasureSpec
 import androidx.media3.common.text.Cue
 import androidx.media3.ui.CaptionStyleCompat
@@ -76,9 +77,19 @@ class SubtitleAppearanceTest {
         assertEquals(Cue.ANCHOR_TYPE_START, placed.single().lineAnchor)
     }
 
+    /** At the greatest height, the first of three lines was over the top of the picture (#3419). */
+    @Test fun theHighestLinesStayInsideThePictureInEverySize() {
+        for (size in APPEARANCE_CHOICES[0].third.map { it.first }) {
+            val look = SubtitleAppearance(size = size, position = "80%")
+            val text = Paint().apply { textSize = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * look.scale * 1000 }
+            assertTrue(size, look.placement().bottomFraction * 1000 + 3 * text.fontSpacing < 1000)
+            assertEquals(80, appearanceRow(look, false, {}) {}.lists.first().ruler!!.value)
+        }
+    }
+
     @Test fun heightChangesDialogueAndLeavesAPositionedSignAlone() {
         var look = SubtitleAppearance()
-        appearanceRow(look, false, {}) { look = it }.lists.first().move!!.invoke(38)
+        appearanceRow(look, false, {}) { look = it }.lists.first().ruler!!.move(38)
         assertEquals(.38f, look.placement().bottomFraction)
         val sign = Cue.Builder().setText("Saída").setLine(.1f, Cue.LINE_TYPE_FRACTION).build()
         assertEquals(sign, look.copy(position = "top").placement().place(listOf(sign)).single())

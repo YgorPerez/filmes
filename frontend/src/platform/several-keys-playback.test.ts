@@ -256,6 +256,29 @@ test('after a failure, a file TorBox would have to fetch is still fetched once t
   expect(box.fetched).toEqual(['a'])
 })
 
+test('beside the peers of the device, the key that holds a file opens it, and TorBox fetches none (#3245)', async () => {
+  const { box, device } = await casa(
+    useFixture(),
+    ['torbox', 'real-debrid'],
+    [
+      ['a', {}],
+      ['b', { held: true }],
+    ],
+  )
+  const beside = (letter: string) =>
+    device({
+      ...stepped,
+      torrents: true,
+      readyDebrid: true,
+      manual: true,
+      from: 0,
+      expectedFile: idOf(letter),
+    })
+  expect(await beside('b')).toMatchObject({ url: viaRealDebrid('b') })
+  expect(await beside('a')).toMatchObject({ status: 404, error: 'no_source' })
+  expect(box.fetched).toEqual([])
+})
+
 test('when TorBox has no room to fetch, the other key fetches at once, and TorBox does not rest', async () => {
   const { box, keys, device, asking } = await casa(
     useFixture(),

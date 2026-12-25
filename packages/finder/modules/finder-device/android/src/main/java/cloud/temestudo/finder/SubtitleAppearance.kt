@@ -84,17 +84,25 @@ data class SubtitleAppearance(
      */
     fun placement(room: CaptionRoom? = null): CuePlacement {
         if (position == "top") return CuePlacement(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION, maxOf(0.06f, room?.top ?: 0f))
-        val base = if (position == "higher") 0.22f else position.removeSuffix("%").toIntOrNull()?.coerceIn(5, 80)?.div(100f) ?: SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+        // No higher than three lines fit (#3419): Media3 lets the first ones out of the picture.
+        val base = minOf(height / 100f, 1 - EDGE - lines(3) * SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
         if (room == null) return CuePlacement(base, null)
         val bottom = maxOf(if (room.ceiling == null) base else minOf(base, SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION), room.bottom)
-        return CuePlacement(bottom, null, room.ceiling?.let { (it - bottom) / twoLines() })
+        return CuePlacement(bottom, null, room.ceiling?.let { (it - bottom) / lines(2) })
     }
 
-    /** The height of two lines of text of size 1, as Media3 lays them out. */
-    private fun twoLines() = Paint().apply {
+    /** The Altura da legenda she chose, in percent; "No alto" is the highest. */
+    val height get() = when (position) {
+        "top" -> 80
+        "higher" -> 22
+        else -> position.removeSuffix("%").toIntOrNull()?.coerceIn(5, 80) ?: Math.round(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION * 100)
+    }
+
+    /** The height of [count] lines of text of size 1, as Media3 lays them out. */
+    private fun lines(count: Int) = Paint().apply {
         typeface = this@SubtitleAppearance.typeface
         textSize = 100f
-    }.fontMetrics.let { (it.bottom - it.top + it.descent - it.ascent) / 100f }
+    }.fontMetrics.let { (it.bottom - it.top + (count - 1) * (it.descent - it.ascent)) / 100f }
 
     private val typeface get() = when (font) {
         "serif" -> Typeface.SERIF
@@ -103,6 +111,8 @@ data class SubtitleAppearance(
     }
 
     companion object {
+        /** What stays free over the lines, of the picture's height. */
+        private const val EDGE = .03f
         private val SCALES = mapOf("x-small" to .75f, "small" to .875f, "medium" to 1f, "large" to 1.25f, "x-large" to 1.5f)
 
         /** The profile's look; a field an older profile lacks is Padrão's. */
@@ -200,7 +210,7 @@ internal fun appearanceRow(current: SubtitleAppearance, open: Boolean, customize
     } else emptyList()
     return MenuRow(APPEARANCE, R.drawable.player_text_size, preset?.label ?: "Personalizada",
         lists = listOf(PanelSection("appearance", APPEARANCE, styles,
-            height = current.placement().let { if (it.topLine != null) 80 else Math.round(it.bottomFraction * 100) },
-            move = { change(current.copy(position = "$it%")) },
+            ruler = PanelRuler("Altura da legenda", "subtitle-height", 5..80, 1, current.height,
+                { "$it%" }, { change(current.copy(position = "$it%")) }),
             note = "Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.")) + fields)
 }

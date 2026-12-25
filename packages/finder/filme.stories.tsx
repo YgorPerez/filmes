@@ -7,8 +7,10 @@ import { PlayLabel } from './play-action'
 import { PlayRow } from './play-row'
 import { phoneDestination } from './send-to-phone'
 import { pinnedLogo } from './story-press'
+import { readable, titleOnScreen, uncut } from './story-fit'
+import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
-import { framed, phone, tv } from './story-rooms'
+import { framed, framedLargeText, phone, tv } from './story-rooms'
 import {
   account,
   ANA,
@@ -27,6 +29,7 @@ import { TvAction } from './tv-action'
 import { TvBar } from './tv-bar'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
+import { TITLE_PAGE } from './title-page'
 import { ViewingChoices } from './viewing-choices'
 
 // The title page of a film on the phone and the TV (#2723, path
@@ -47,6 +50,8 @@ const press = () => undefined
 const done = async () => undefined
 
 const client = titleClient(FILM_PAGE)
+/** A page that does not come. */
+const never = { ...client, title: () => new Promise<never>(() => undefined) }
 
 /** Baixar no celular asks nothing before she presses it. */
 const sendToPhone = phoneDestination(
@@ -83,9 +88,13 @@ const rareFor =
 function Filme({
   television,
   tvOpen = false,
+  reads = client,
+  film = FILM,
 }: {
   television: boolean
   tvOpen?: boolean
+  reads?: typeof client
+  film?: typeof FILM
 }) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
@@ -113,7 +122,7 @@ function Filme({
         listen={listen}
         person={ANA.person}
         film={FILM.id}
-        client={client}
+        client={reads}
         television={television}
         open={press}
         askSimilar={press}
@@ -130,7 +139,7 @@ function Filme({
                 </View>
               )}
               <TitleHeader
-                film={FILM}
+                film={film}
                 page={page}
                 posterWidth={posterWidth}
                 television={television}
@@ -285,12 +294,67 @@ export const PhoneTvOpen = {
   },
 }
 
+type TvPlay = Play & { canvasElement: HTMLElement }
+
+/** Her first screen on the TV (#3553), and the lines under it. */
 export const TV = {
   ...tv,
   render: () => <Filme television />,
-  play: async (play: Play) => {
+  play: async (play: TvPlay) => {
     await sections(play)
     pinnedLogo()
+    titleOnScreen(play.canvasElement, FILM.synopsis!)
+    readable(play.canvasElement)
+  },
+}
+
+/** A title of two lines and the trailer's two buttons still leave the tabs on
+ * the first screen. */
+export const TVTrailer = {
+  ...tv,
+  render: () => (
+    <Filme
+      television
+      film={{
+        ...FILM,
+        title: 'O Farol de Areia e a Última Noite de Verão na Ilha',
+        trailer: 'https://www.youtube.com/watch?v=abcDEF123',
+      }}
+    />
+  ),
+  play: async (play: TvPlay) => {
+    await sections(play)
+    for (const start = performance.now(); ;) {
+      if (document.body.textContent.includes('Parar trailer')) break
+      if (performance.now() - start > 15_000) throw new Error('No trailer')
+      await new Promise(requestAnimationFrame)
+    }
+    titleOnScreen(play.canvasElement, FILM.synopsis!)
+  },
+}
+
+/** The system's font at its largest: the page scrolls, and no words of its
+ * header are cut. */
+export const TVLargeText = {
+  ...tv,
+  decorators: [framedLargeText],
+  render: () => <Filme television />,
+  play: async (play: TvPlay) => {
+    await sections(play)
+    uncut(play.canvasElement.querySelector('[data-testid="title-header"]')!)
+  },
+}
+
+/** While the page is read, the ⋯ is already where it will be, and Baixar is
+ * not on the page to go from under the remote (#3419). */
+export const TVReading = {
+  ...tv,
+  render: () => <Filme television reads={never} />,
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText('Assistir nesta TV')
+    canvas.getByLabelText(TITLE_PAGE.more)
+    if (document.body.textContent.includes('Baixar nesta TV'))
+      throw new Error('Baixar stands on the page')
   },
 }
 
@@ -318,5 +382,14 @@ export const TVParecidos = {
     play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
     await play.userEvent.keyboard('{Enter}')
     similar()
+  },
+}
+
+export const TVMenuOver = {
+  ...tv,
+  render: () => <Filme television />,
+  play: async (play: Play & { canvasElement: HTMLElement }) => {
+    await sections(play)
+    await menuOver('Início')(play)
   },
 }

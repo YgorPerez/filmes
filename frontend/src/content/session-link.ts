@@ -12,7 +12,8 @@ import {
   type SessionLinkSearch,
 } from './paths'
 import { nominateSearch } from './catalog-search'
-import { csvPreviewRequest, isSagaId } from './gallery-search'
+import { isSagaId } from './gallery-search'
+import { csvPreviewRequest } from './import-form'
 import { input, type Command, submit } from './form-fields'
 import { requestContext } from '#/platform/form-post'
 

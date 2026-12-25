@@ -80,6 +80,10 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   /** It waits for every addon all the same: one still to answer may list a file
    * that plays now, and the debrid is about to fetch another (#3454). */
   everyAddon?: boolean
+  /** The device gets this file by its own peers, and asks beside them whether
+   * the debrid has it ready (#3245): it opens at once or not at all, and
+   * nothing the debrid would have to fetch stays in the account. */
+  readyDebrid?: boolean
 }
 export function compatibleTorrent(
   source: Stream & { next: number },
@@ -278,6 +282,7 @@ async function openFile(
   { client, id, patient, fetches }: Way,
   signal: AbortSignal,
   attempted: Set<string>,
+  readyOnly?: true,
 ) {
   const held = await inspectHeld(client, selected, id, signal)
     .then((ready) => heldForPlay(ready, id))
@@ -291,7 +296,11 @@ async function openFile(
     } catch (error) {
       if (reason(error) !== 'no_source' || refusedFile(error)) throw error
     }
-  return addAndOpen(client, selected, signal, attempted, { patient, fetches })
+  return addAndOpen(client, selected, signal, attempted, {
+    patient,
+    fetches,
+    readyOnly,
+  })
 }
 
 /** Opens the file through the first of `ways` that does. */
@@ -683,6 +692,24 @@ function openRanked(media: Media, opening: Opening, compatible: Candidate[]) {
   )
 }
 
+/** The one file the device asked the debrid for beside its own peers
+ * (#3245), through the keys any play of it would use. Its time counts apart
+ * from the plays that wait for the debrid. */
+function openBeside(opening: Opening, selected: Candidate) {
+  const { waysOf, signal, options } = opening
+  const rejected = new Set<string>()
+  const attempted = new Set(options.links)
+  return timed('debrid-beside', async () => {
+    const opened = await openThrough(
+      selected,
+      waysOf(selected),
+      opening,
+      (way) => openFile(selected, way, signal, attempted, true),
+    )
+    return { ...opened, skipped: 0, rejected }
+  })
+}
+
 /** A stepped play after a failure, with a file the debrid holds among the
  * candidates: their downloads are inspected side by side. */
 const heldRecovery = (
@@ -835,7 +862,9 @@ async function resolveThrough(
   signal.throwIfAborted()
   const cachedOnly = clients.every((client) => client.cachedOnly)
   const opening = { waysOf, signal, options, cachedOnly, turn }
-  const opened = await openRanked(media, opening, compatible)
+  const opened = options.readyDebrid
+    ? await openBeside(opening, compatible[0]!)
+    : await openRanked(media, opening, compatible)
   if ('advance' in opened)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   const { remaining, choices, rejectedFiles } = whatIsLeft(
@@ -846,7 +875,7 @@ async function resolveThrough(
     waiting,
   )
   const more = waiting > 0 || undefined
-  if ('independent' in opened && opened.independent) {
+  if (!('url' in opened)) {
     const { independent, skipped } = opened
     const next = independent.next
     return {

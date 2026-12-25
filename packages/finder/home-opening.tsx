@@ -7,12 +7,10 @@ import { sessionExpected } from './session-expected'
 const expected = sessionExpected(homeSessions, lastLaunch)
 
 export function HomeOpening({
-  poster,
   person,
   asOwn = false,
   group = false,
 }: {
-  poster: number
   /** Whose Início it is, once that is known. */
   person?: string
   asOwn?: boolean
@@ -36,7 +34,6 @@ export function HomeOpening({
   return (
     <PageSkeleton
       shape="home"
-      poster={poster}
       tv={device.television}
       session={group || session}
     />

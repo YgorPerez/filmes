@@ -306,24 +306,29 @@ async function openCached(
     // The answer does not wait for it; the next look at the torrent does.
     if (added) {
       const time = AbortSignal.timeout(30_000)
-      void removeAdded(client, added, time, 'platform key').finally(end)
+      void removeAdded(client, added, time, 'ready file').finally(end)
     } else end()
     throw notReady(error) ? notCached() : error
   }
 }
 
 /** Adds the source, or joins who did, and opens its file. With `fetches`, the
- * service does not have it cached and is asked to fetch it. Only a `patient`
- * play waits when the service asks for fewer requests: another key may open
- * the file meanwhile (#3455). */
+ * service does not have it cached and is asked to fetch it; with `readyOnly`,
+ * only a file the service has ready opens. Only a `patient` play waits when
+ * the service asks for fewer requests: another key may open the file
+ * meanwhile (#3455). */
 export async function addAndOpen(
   client: DebridClient,
   source: DebridSource,
   signal: AbortSignal,
   attempted: Set<string>,
-  { patient = true, fetches = false } = {},
+  {
+    patient = true,
+    fetches = false,
+    readyOnly = client.cachedOnly ?? false,
+  } = {},
 ) {
-  if (client.cachedOnly) return openCached(client, source, signal, attempted)
+  if (readyOnly) return openCached(client, source, signal, attempted)
   const adding = () => job(client, source, signal, fetches)
   const added = () => (patient ? patiently(signal, adding) : adding())
   const opening = ({ id }: { id: string }) =>

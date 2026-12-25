@@ -12,7 +12,8 @@ type Shown<S> = {
    * is on. */
   path: string | undefined
   screen: S
-  /** The page keeps the menu's room beside it; Início runs under the menu. */
+  /** The page starts beside the closed menu; Início runs under it. The open
+   * menu lies over both (#3552). */
   beside: boolean
 }
 

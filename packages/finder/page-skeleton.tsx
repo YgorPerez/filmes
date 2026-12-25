@@ -4,6 +4,8 @@ import { HeroSkeleton } from './home-hero'
 import { OPENING, type PageShape } from './page-shape'
 import { SessionSkeleton } from './session-card'
 import { Skeleton } from './ui/skeleton'
+import { shelfCardWidth } from './viewport'
+import { useViewport } from './viewport-root'
 
 // The app's page while its data comes (#2148), the web's PageSkeleton
 // (`frontend/src/ui/page-skeleton.tsx`) in native blocks: each shape is the
@@ -56,7 +58,7 @@ const repeat = (count: number, piece: () => ReactNode) =>
 
 function Poster({ width }: { width: number }) {
   return (
-    <View className="gap-1.5" style={{ width }}>
+    <View testID="poster" className="gap-1.5" style={{ width }}>
       <Cover ratio={2 / 3} />
       <Line width="85%" height={12} />
     </View>
@@ -106,13 +108,14 @@ const list = () => (
 
 const SHAPES: Record<
   Exclude<PageShape, 'home'>,
-  (poster: number) => ReactNode
+  (poster: number, tv: boolean) => ReactNode
 > = {
-  grid: (poster) => (
+  grid: (poster, tv) => (
     <>
       <Title width="40%" />
       <Block width="100%" height={44} />
-      <Posters count={9} width={poster} />
+      {/* Whole lines to the foot of the screen, in any size. */}
+      <Posters count={tv ? 12 : 9} width={poster} />
     </>
   ),
   film: (poster) => (
@@ -162,19 +165,21 @@ export function ResultsSkeleton({
   )
 }
 
-/** The page of `shape` while it opens, `poster` wide posters included. */
+/** The page of `shape` while it opens, `poster` wide posters included.
+ * Início's are its shelves' own. */
 export function PageSkeleton({
-  shape,
-  poster,
   tv = false,
   session = false,
-}: {
-  shape: PageShape
-  poster: number
+  ...page
+}: (
+  | { shape: 'home' }
+  | { shape: Exclude<PageShape, 'home'>; poster: number }
+) & {
   tv?: boolean
   /** Início opens on Sessão de hoje, which stands in the hero's place. */
   session?: boolean
 }) {
+  const { width } = useViewport()
   return (
     <View
       accessible
@@ -182,13 +187,13 @@ export function PageSkeleton({
       accessibilityLiveRegion="polite"
       accessibilityState={{ busy: true }}
       className={
-        shape === 'home'
+        page.shape === 'home'
           ? 'flex-1 gap-section overflow-hidden bg-canvas ' +
             (tv ? '' : 'pt-gutter')
           : 'gap-4'
       }
     >
-      {shape === 'home' ? (
+      {page.shape === 'home' ? (
         // Início in the app, from edge to edge: the hero's box, then the
         // shelves.
         <>
@@ -218,10 +223,11 @@ export function PageSkeleton({
                   'flex-row overflow-hidden ' + (tv ? 'gap-[18px]' : 'gap-3')
                 }
               >
-                {repeat(5, () => (
+                {/* As many as cross the widest screen. */}
+                {repeat(8, () => (
                   // The title and the year have their room under each.
                   <View className={tv ? 'pb-[33px]' : 'pb-[27px]'}>
-                    <Poster width={poster} />
+                    <Poster width={shelfCardWidth(width, tv)} />
                   </View>
                 ))}
               </View>
@@ -229,7 +235,7 @@ export function PageSkeleton({
           ))}
         </>
       ) : (
-        SHAPES[shape](poster)
+        SHAPES[page.shape](page.poster, tv)
       )}
     </View>
   )

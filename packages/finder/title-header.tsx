@@ -7,15 +7,19 @@ import { Image } from './image'
 import { TitleCard as Poster } from './cinema'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
 import { useColors } from './palette'
-import { FilmIdentity, type Film } from './screens'
+// The app's pieces by name: a story would take the site's (`platform.tsx`).
+import { Facts, Identity, Original, Title } from './platform.native'
+import type { Film } from './screens'
 import { Stars } from './star-scale'
 import { predictedCaption } from './stars'
 import { decimalText } from './title-card'
 import { titleFacts } from './title-facts'
 import { TITLE_PAGE, type TitlePage, type TitleYou } from './title-page'
 import { TRAILER_PLAY, TRAILER_SOUND } from './trailer'
+import { READING } from './page-parts'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
+import { useViewport } from './viewport-root'
 
 const small = 'text-caption text-fg-2'
 
@@ -135,32 +139,38 @@ export function TitleHeader({
     { ...film, trailer: film.trailer ?? page?.about.trailer },
     television && !!still,
   )
+  const { fontScale } = useViewport()
+  // What keeps the tabs on the TV's first screen (#3553). A series has more
+  // rows, and its whole synopsis is in Sobre.
+  const lines = film.kind === 'show' ? 2 : 3
+  const trailerButtons = trailer.stop && (
+    <>
+      <Button focusable onPress={trailer.stop}>
+        <Words>{trailer.stopped ? TRAILER_PLAY.on : TRAILER_PLAY.off}</Words>
+      </Button>
+      {trailer.sound && (
+        <Button focusable onPress={trailer.sound}>
+          <Words>{trailer.loud ? TRAILER_SOUND.off : TRAILER_SOUND.on}</Words>
+        </Button>
+      )}
+    </>
+  )
+  // A film's play has room beside it for them; a series' has Escolher episódio.
+  const beside = film.kind !== 'show' && fontScale < 1.4 && trailerButtons
   const first = (
     <>
-      {television && more ? (
+      {television && (more || beside) ? (
         <View className="flex-row items-center gap-2">
           <View className="flex-1">{play}</View>
+          {beside}
           {more}
         </View>
       ) : (
         play
       )}
       {actions}
-      {trailer.stop && (
-        <View className="flex-row gap-2">
-          <Button focusable onPress={trailer.stop}>
-            <Words>
-              {trailer.stopped ? TRAILER_PLAY.on : TRAILER_PLAY.off}
-            </Words>
-          </Button>
-          {trailer.sound && (
-            <Button focusable onPress={trailer.sound}>
-              <Words>
-                {trailer.loud ? TRAILER_SOUND.off : TRAILER_SOUND.on}
-              </Words>
-            </Button>
-          )}
-        </View>
+      {trailerButtons && !beside && (
+        <View className="flex-row flex-wrap gap-2">{trailerButtons}</View>
       )}
     </>
   )
@@ -185,36 +195,38 @@ export function TitleHeader({
         <View style={{ width: posterWidth }}>
           <Poster film={card} caption={false} />
         </View>
-        <FilmIdentity
-          heading="h1"
-          film={{
-            title: film.title,
-            originalTitle:
-              film.originalTitle === film.title ? null : film.originalTitle,
-            facts: [
+        <Identity testID="title-header">
+          <Title as="h1">{film.title}</Title>
+          {film.originalTitle && film.originalTitle !== film.title && (
+            <Original>{film.originalTitle}</Original>
+          )}
+          <Facts badge={null}>
+            {[
               titleFacts({ ...film, imdbRating: null }),
               film.genres?.join(', '),
               page?.about.ageRating && TITLE_PAGE.rating(page.about.ageRating),
             ]
               .filter(Boolean)
-              .join(' · '),
-          }}
-        >
+              .join(' · ')}
+          </Facts>
           <Scores
             imdb={film.imdbRating}
             votes={page?.about.votes}
             predicted={page?.you?.predicted}
+            television={television}
           />
-          {television && film.kind !== 'show' && film.synopsis && (
-            <Text
-              numberOfLines={2}
-              className="max-w-[540px] font-regular text-body-l text-fg leading-[24px]"
-            >
-              {film.synopsis}
-            </Text>
+          {television && film.synopsis && (
+            <View className={READING}>
+              <Text
+                numberOfLines={fontScale > 1 ? undefined : lines}
+                className="font-regular text-body-l text-fg leading-[24px]"
+              >
+                {film.synopsis}
+              </Text>
+            </View>
           )}
-          {television && <View className="gap-3 pt-2">{first}</View>}
-        </FilmIdentity>
+          {television && <View className="gap-3">{first}</View>}
+        </Identity>
       </View>
       {!television && first}
     </View>
@@ -225,14 +237,20 @@ function Scores({
   imdb,
   votes,
   predicted,
+  television,
 }: {
+  television: boolean
   imdb?: number | null
   votes?: string
   predicted?: TitleYou['predicted']
 }) {
   if (imdb == null && !predicted) return null
   return (
-    <View className="flex-row flex-wrap gap-x-5 gap-y-1 py-1.5">
+    <View
+      className={
+        'flex-row flex-wrap gap-x-5 gap-y-1 ' + (television ? '' : 'py-1.5')
+      }
+    >
       {imdb != null && (
         <View accessible className="shrink">
           <Text className="text-title-m text-fg">{decimalText(imdb)}</Text>

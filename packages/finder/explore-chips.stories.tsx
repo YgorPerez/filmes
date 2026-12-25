@@ -15,6 +15,8 @@ import {
 import type { Filters } from './discovery'
 import { gallerySearch } from './filter-query'
 import { FILMS } from './story-films'
+import { firstLine, menuOver } from './story-menu'
+import { PageSkeleton } from './page-skeleton'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { SearchField } from './search-field'
@@ -66,11 +68,13 @@ function Explore({
   television,
   size = 'medium',
   rating = false,
+  films = FILMS,
 }: {
   filters: Filters
   television: boolean
   size?: PosterSize
   rating?: boolean
+  films?: typeof FILMS
 }) {
   const highlight = EXPLORE_HIGHLIGHTS.find((key) => key === filters.destaque)
   const chrome = exploreChrome(gallerySearch(filters), OPTIONS, {
@@ -131,8 +135,8 @@ function Explore({
         lead={<RateChip name="Iara" rating={rating} onPress={press} />}
       />
       <View className="flex-row flex-wrap gap-3">
-        {FILMS.map((film) => (
-          <View key={film.id} style={{ width: cardWidth }}>
+        {films.map((film) => (
+          <View key={film.id} testID="poster" style={{ width: cardWidth }}>
             <TitleCard film={film} caption={!posters} lettering />
           </View>
         ))}
@@ -329,4 +333,51 @@ export const TVGenreChip = {
   ...tv,
   render: () => <Explore filters={FILTERED} television />,
   play: genreChip,
+}
+
+export const TVMenuOver = {
+  ...tv,
+  render: () => <Explore filters={{}} television />,
+  play: menuOver('Explorar'),
+}
+
+/** More than a line of any size. */
+const MANY = [...FILMS, ...FILMS].map((film, i) => ({ ...film, id: 'f' + i }))
+
+/** The posters of a line on the TV, beside the closed menu (#3552). */
+const lineOf =
+  (count: number) =>
+  ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const posters = canvasElement.querySelectorAll('[data-testid="poster"]')
+    if (firstLine(posters) !== count)
+      throw new Error(firstLine(posters) + ' posters to a line')
+  }
+
+export const TVMediumPosters = {
+  ...tv,
+  render: () => <Explore filters={{}} television films={MANY} />,
+  play: lineOf(5),
+}
+
+export const TVSmallPosters = {
+  ...tv,
+  render: () => <Explore filters={{}} television size="small" films={MANY} />,
+  play: lineOf(6),
+}
+
+/** Explorar on its way: the closed menu and the lines the page will have. */
+function Opening() {
+  const { width } = useViewport()
+  const { cardWidth } = posterGrid(pageWidth(width, true), true, 'medium')
+  return (
+    <ScreenFrame television tab="explore" layout="wide">
+      <PageSkeleton shape="grid" poster={cardWidth} tv />
+    </ScreenFrame>
+  )
+}
+
+export const TVOpening = {
+  ...tv,
+  render: () => <Opening />,
+  play: lineOf(5),
 }
