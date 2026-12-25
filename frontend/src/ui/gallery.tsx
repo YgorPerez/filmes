@@ -48,6 +48,7 @@ import {
   useRef,
   type ReactNode,
   useEffect,
+  useEffectEvent,
   useState,
 } from 'react'
 import type { GalleryView, GalleryFilm } from '#/platform/people'
@@ -626,18 +627,23 @@ export function useTitleSearch(
   go: (next: GallerySearch) => void,
 ) {
   const [text, setText] = useBoxText(search.q ?? '')
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const [waiting, setWaiting] = useState<string>()
   const send = (value: string) => {
-    clearTimeout(timer.current)
+    setWaiting(undefined)
     const { q: _q, ...rest } = search
     const q = value.trim()
     go(q === '' ? rest : { ...rest, q })
   }
+  // With the filters on when the wait ends, not when she typed.
+  const sendLate = useEffectEvent(send)
+  useEffect(() => {
+    if (waiting === undefined) return
+    const timer = setTimeout(() => sendLate(waiting), TYPE_DELAY)
+    return () => clearTimeout(timer)
+  }, [waiting])
   const type = (value: string) => {
     setText(value)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => send(value), TYPE_DELAY)
+    setWaiting(value)
   }
   const clear = () => {
     setText('')

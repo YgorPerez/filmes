@@ -275,6 +275,7 @@ declare module '@tanstack/react-router' {
 
 function ExploreRoute() {
   const search = Route.useSearch()
+  const { owner } = Route.useRouteContext()
   const { alert, arrivals } = Route.useLoaderData()
   return (
     <OpenPage alert={alert}>
@@ -283,7 +284,7 @@ function ExploreRoute() {
           <RatingMode key={search.pessoa} search={search} arrivals={arrivals} />
         </Suspense>
       ) : (
-        <Rateable search={search}>
+        <Rateable key={owner?.person} search={search}>
           {'destaque' in search ? (
             <Suspense fallback={<PageSkeleton shape="grid" />}>
               {search.destaque === 'lancamentos' ? (

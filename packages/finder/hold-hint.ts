@@ -25,6 +25,9 @@ export function holdHint({ read, write }: Memory) {
   let known: boolean | undefined
   let asked = false
   let there = false
+  /** The focus got to a card since she came: on a button, a held OK opens
+   * nothing. */
+  let onCard = false
   let shown = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const { listen, tell } = listeners()
@@ -42,7 +45,7 @@ export function holdHint({ read, write }: Memory) {
     void write({ known }).catch(() => undefined)
   }
   function teach() {
-    if (!there || known !== false) return
+    if (!there || !onCard || known !== false) return
     learn()
     show(true)
   }
@@ -74,8 +77,14 @@ export function holdHint({ read, write }: Memory) {
       teach()
       return () => {
         there = false
+        onCard = false
         show(false)
       }
+    },
+    /** The focus is on a card of Início. */
+    reachCard() {
+      onCard = true
+      teach()
     },
     held,
   }

@@ -8,7 +8,7 @@ import {
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
-import { peopleDirectory } from './engine'
+import { peopleDirectory } from './people-directory'
 import { personActionInput } from '#/content/people-mutations'
 import { command, submitted } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'

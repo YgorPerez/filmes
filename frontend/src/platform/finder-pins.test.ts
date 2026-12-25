@@ -49,7 +49,7 @@ test('a stale group cannot play or report before the paired device refreshes pro
   expect((await resolve(solo)).status).toBe(401)
 })
 
-test('Casa device credentials grant viewing and ratings without cookies or a legacy service key', async () => {
+test('Casa device credentials grant viewing and ratings without cookies', async () => {
   const { api, act, credentials } = await deviceLogin(useFixture())
   expect(
     (await api('entrar', undefined, { ...credentials, password: 'errada' }))
@@ -62,7 +62,6 @@ test('Casa device credentials grant viewing and ratings without cookies or a leg
   const grant = (await login.json()) as { deviceToken: string; id: string }
   expect(Object.keys(grant).sort()).toEqual(['deviceToken', 'id'])
   const token = grant.deviceToken
-  expect((await api('debrid', token)).status).toBe(401)
   sources({ ...direct, quality: 720 })
   const download = () => api('resolver', token, { ...playback, quality: 720 })
   expect(await (await download()).json()).toEqual({ url: direct.url, next: 1 })
@@ -108,10 +107,9 @@ test('a revoked phone can confirm the current downloads PIN without receiving a 
   expect((await check('0066')).ok).toBe(false)
 })
 
-test('a QR pairing cannot bypass a profile PIN for a group, legacy TV, resolution or activity', async () => {
+test('a QR pairing cannot bypass a profile PIN for a group, resolution or activity', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
   await setFinderPin(engine, 'iara', '0042')
-  expect((await api('debrid', deviceToken)).ok).toBe(false)
   sources(direct)
   const person = 'iara'
   const viewing = {

@@ -3,7 +3,12 @@
 // the Lista da Casa, and what is on in Ajustes técnicos, with the words the
 // three clients say. No key, login or device code is ever in it.
 
-import { HOUSEHOLDS, type DebridService } from './administration'
+import {
+  HOUSEHOLDS,
+  type DebridKey,
+  type DebridService,
+  type DeviceStatuses,
+} from './administration'
 import { shortDate } from './dates'
 
 export type HouseholdMember = { person: string; name: string; owner: boolean }
@@ -34,7 +39,11 @@ export type TechnicalState = {
   access: boolean
   /** Null when the devices could not be read. */
   devices: number | null
+  /** The first of the Casa's order (#3447), for an app of before
+   * `debridKeys`. */
   debrid: DebridService | null
+  /** Every one, in the Casa's order (#3449); absent from an older server. */
+  debridKeys?: readonly Pick<DebridKey, 'service' | 'plays'>[]
   deepl: boolean
   openSubtitles: boolean
 }
@@ -134,14 +143,79 @@ export const SERVICE_WORDS: Record<
   },
 }
 
-/** A service by its name: the debrid, by the one in use. */
+const debridNames = HOUSEHOLDS.page.debridServices
+
+/** A service by its name: the debrid, by the ones the Casa has. */
 export const serviceTitle = (
   service: TechnicalService,
-  debrid?: DebridService | null,
+  debrid: readonly DebridService[] = [],
 ) =>
-  service === 'debrid' && debrid
-    ? HOUSEHOLDS.page.debridServices[debrid]
+  service === 'debrid' && debrid.length > 0
+    ? HOUSEHOLDS.members(debrid.map((one) => debridNames[one]))
     : SERVICE_WORDS[service].title
+
+/** Whether `title` is the debrid's, whichever services it names: they may
+ * change while its part is open. */
+export const isDebridTitle = (title: string) =>
+  Object.values(debridNames).some((name) => title.startsWith(name))
+
+/** "TorBox configurado em 12 nov 2026", of one of the Casa's keys. */
+export const debridSaved = ({
+  service,
+  configuredOn,
+}: Pick<DebridKey, 'service' | 'configuredOn'>) =>
+  HOUSEHOLDS.page.debridConfigured(
+    debridNames[service],
+    shortDate(configuredOn),
+  )
+
+/** The debrid services saved that the Finder does not play through yet, when
+ * no other one plays. */
+export function debridWaiting(
+  keys: readonly Pick<DebridKey, 'service' | 'plays'>[],
+) {
+  if (keys.length === 0 || keys.some(({ plays }) => plays)) return undefined
+  return HOUSEHOLDS.page.debridWaiting(
+    keys.map(({ service }) => debridNames[service]),
+  )
+}
+
+type KeyAnswer = NonNullable<DeviceStatuses['debridKeys']>[number]
+
+const needsFixing = ({ status, playRefused }: KeyAnswer) =>
+  playRefused === true ||
+  status.state === 'refused' ||
+  (status.state === 'active' && status.detail.premiumUntil === null)
+
+/** What a Dono reads of the Chave do Finder (#3451): that the Casa may use it,
+ * and that it covers for the Casa's keys while every one that plays needs
+ * fixing. A service that is down needs none. */
+export function platformKeyLines(
+  may: boolean | undefined,
+  keys: readonly Pick<DebridKey, 'service' | 'plays'>[],
+  answers: readonly KeyAnswer[] = [],
+): { may?: string; covers?: string } {
+  if (!may) return {}
+  const playing = keys.filter(({ plays }) => plays)
+  const covers =
+    playing.length > 0 &&
+    playing.every(({ service }) =>
+      answers.some((one) => one.service === service && needsFixing(one)),
+    )
+  return {
+    may: HOUSEHOLDS.page.platformKeyMay,
+    covers: covers ? HOUSEHOLDS.page.platformKeyCovers : undefined,
+  }
+}
+
+/** The debrid's row: on, how many keys, or that none of them plays yet. */
+function debridDetail(keys: NonNullable<TechnicalState['debridKeys']>) {
+  if (keys.length === 0) return SERVICE_WORDS.debrid.purpose
+  return (
+    debridWaiting(keys) ??
+    (keys.length === 1 ? 'Ligado' : HOUSEHOLDS.page.debridCount(keys.length))
+  )
+}
 
 /** Ajustes técnicos, part by part, in the order of the site (#3204): Entrar
  * na Casa, the services and the devices, each with whether it is on. */
@@ -152,9 +226,11 @@ export function technicalRows(state: TechnicalState): readonly {
   on: boolean
 }[] {
   const { access, debrid, deepl, openSubtitles } = state
+  const keys =
+    state.debridKeys ?? (debrid ? [{ service: debrid, plays: true }] : [])
   const service = (id: TechnicalService, on: boolean) => ({
     id,
-    title: serviceTitle(id, debrid),
+    title: serviceTitle(id),
     on,
     detail: on ? 'Ligado' : SERVICE_WORDS[id].purpose,
   })
@@ -165,7 +241,15 @@ export function technicalRows(state: TechnicalState): readonly {
       on: access,
       detail: access ? 'Ligado' : 'Desligado',
     },
-    service('debrid', debrid !== null),
+    {
+      id: 'debrid',
+      title: serviceTitle(
+        'debrid',
+        keys.map((key) => key.service),
+      ),
+      on: keys.length > 0,
+      detail: debridDetail(keys),
+    },
     service('deepl', deepl),
     service('opensubtitles', openSubtitles),
     {

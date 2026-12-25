@@ -5,6 +5,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { connect } from 'node:net'
 import { endOwnServers, endsWithTest, GUARD, startServer } from './own-server'
 import { expect, test } from './server-test'
+import { appEnv } from './servers'
 
 /** The deploy's `docker stop` waits 30 s; the server promises 7. */
 const EXITS_WITHIN_MS = 10_000
@@ -100,4 +101,31 @@ test('what the run starts ends when the run is killed', async () => {
   expect(alive()).toBe(true)
   run.kill('SIGKILL')
   await expect.poll(alive).toBe(false)
+})
+
+test('it does not start with a wrong variable, and names it without its value (#3492)', async () => {
+  const server = spawn(
+    process.execPath,
+    [...GUARD, '.output/server/index.mjs'],
+    {
+      env: {
+        ...process.env,
+        ...appEnv('server-exit.e2e.ts'),
+        PORT: '0',
+        FILMES_VAPID_CHAVE: 'not-a-key',
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    },
+  )
+  endsWithTest(server)
+  let said = ''
+  for (const output of [server.stdout, server.stderr])
+    output.on('data', (data) => (said += data))
+  const [code] = await once(server, 'close', {
+    signal: AbortSignal.timeout(EXITS_WITHIN_MS),
+  })
+  expect(code).toBe(1)
+  expect(said).toContain('FILMES_VAPID_CHAVE is not a P-256 private key')
+  expect(said).not.toContain('not-a-key')
+  expect(said).not.toContain('Listening')
 })

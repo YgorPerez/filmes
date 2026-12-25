@@ -412,6 +412,10 @@ const ABBREVIATIONS = new Set([
   'ms',
 ])
 
+/** The initials of a name before their last period ("J. Robert", "J.R.R.
+ * Tolkien"): no sentence ends there. */
+const INITIALS = /^["'“‘«(]*(?:\p{Lu}\.)*\p{Lu}$/u
+
 const SPACE = PY_WHITESPACE_CLASS
 
 const SENTENCE_END = new RegExp(`[.!?…]+["'”»)]*(?=${SPACE}|$)`, 'gu')
@@ -432,7 +436,7 @@ export const firstSentence = (overview: string | null): string | null => {
     if (
       end[0] === '.' &&
       word !== undefined &&
-      ABBREVIATIONS.has(word.toLowerCase())
+      (ABBREVIATIONS.has(word.toLowerCase()) || INITIALS.test(word))
     )
       continue
     return overview.slice(0, end.index + end[0].length)

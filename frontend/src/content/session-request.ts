@@ -1,3 +1,4 @@
+import type { DebridService } from '@filmes/finder/administration'
 import type { FeedbackActionCommand } from './session-mutations'
 import { within, oneOf } from './form-fields'
 import { sessionPath } from './paths'
@@ -304,10 +305,13 @@ export type HouseholdAction =
   | { kind: 'services'; services: number[] }
   | {
       kind: 'debrid'
-      service: 'real-debrid' | 'torbox' | 'alldebrid' | 'premiumize'
+      service: DebridService
       key: string
     }
-  | { kind: 'debrid-remove' }
+  /** The Casa's services, in the order to use them (#3447). */
+  | { kind: 'debrid-order'; services: DebridService[] }
+  /** None named: the first, for an app of before several keys. */
+  | { kind: 'debrid-remove'; service?: DebridService }
   | { kind: 'deepl'; key: string }
   | { kind: 'deepl-remove' }
   | { kind: 'opensubtitles'; username: string; password: string }
@@ -320,6 +324,7 @@ const ACTIONS = [
   'excluir',
   'servicos',
   'debrid',
+  'debrid-ordem',
   'debrid-remover',
   'deepl',
   'deepl-remover',
@@ -341,6 +346,7 @@ const HOUSEHOLD_NOTICES = [
   'tirada',
   'servicos',
   'debrid',
+  'debrid-ordem',
   'debrid-removido',
   'deepl',
   'deepl-removido',
@@ -425,7 +431,44 @@ function openSubtitlesLogin(form: HouseholdActionInput) {
     : ('login-opensubtitles' as const)
 }
 
-/** The actions read by a parser of their own. */
+const debridService = (value: string | undefined): DebridService | undefined =>
+  oneOf(
+    ['real-debrid', 'torbox', 'alldebrid', 'premiumize'] as const,
+    value?.trim() || undefined,
+  )
+
+/** The key of one of the Casa's debrid services (#1812), up to 8192 letters. */
+function debridKey(
+  form: HouseholdActionInput,
+): HouseholdAction | HouseholdRefusal {
+  const service = debridService(form.debridService[0])
+  const key = form.key ?? ''
+  if (service === undefined) return 'servico'
+  return key.length > 0 && key.length <= 8192
+    ? { kind: 'debrid', service, key }
+    : 'chave-debrid'
+}
+
+/** The Casa's debrid services, in the order the form lists them (#3447). */
+function debridOrder(
+  form: HouseholdActionInput,
+): HouseholdAction | HouseholdRefusal {
+  const services = form.debridService.map(debridService)
+  return services.length > 0 && services.every((s) => s !== undefined)
+    ? { kind: 'debrid-order', services }
+    : 'acao'
+}
+
+/** The debrid key to take out: the one the form names, if it names one. */
+function debridRemoval(
+  form: HouseholdActionInput,
+): HouseholdAction | HouseholdRefusal {
+  const [named] = form.debridService
+  if (named === undefined) return { kind: 'debrid-remove' }
+  const service = debridService(named)
+  return service ? { kind: 'debrid-remove', service } : 'acao'
+}
+
 /** A Casa's DeepL key (#1944): one word, up to 200 letters. */
 function deeplKey(
   form: HouseholdActionInput,
@@ -436,13 +479,16 @@ function deeplKey(
     : 'chave-deepl'
 }
 
+/** The actions read by a parser of their own. */
 const OWN_PARSERS: Partial<
   Record<
     (typeof ACTIONS)[number],
     (form: HouseholdActionInput) => HouseholdAction | HouseholdRefusal
   >
 > = {
-  'debrid-remover': () => ({ kind: 'debrid-remove' }),
+  debrid: debridKey,
+  'debrid-ordem': debridOrder,
+  'debrid-remover': debridRemoval,
   'deepl-remover': () => ({ kind: 'deepl-remove' }),
   deepl: deeplKey,
   'opensubtitles-remover': () => ({ kind: 'opensubtitles-remove' }),
@@ -469,17 +515,6 @@ export function parseHouseholdAction(
   }
   const own = action && OWN_PARSERS[action]
   if (own) return own(form)
-  if (action === 'debrid') {
-    const service = oneOf(
-      ['real-debrid', 'torbox', 'alldebrid', 'premiumize'] as const,
-      form.debridService?.[0]?.trim() || undefined,
-    )
-    const key = form.key ?? ''
-    if (service === undefined) return 'servico'
-    return key.length > 0 && key.length <= 8192
-      ? { kind: 'debrid', service, key }
-      : 'chave-debrid'
-  }
   if (action === undefined) return 'acao'
   const person = form.person?.trim() || undefined
   if (person === undefined) return action === 'por' ? 'quem' : 'pessoa'

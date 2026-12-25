@@ -1,6 +1,6 @@
 import { titleWord } from '@filmes/engine/title-word'
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
-import type { ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { FILM_PAGE } from './film-declared'
 import { FactsAgeRating } from './film-details'
 import { FilmHeader } from './ds/film-header'
@@ -11,6 +11,53 @@ import { buttonClass, HEAD_COLUMN } from './ds/button-class'
 import { FilmTrailer } from './film-trailer'
 import { FilmPlayer } from './film-watch'
 import { PlayIcon } from './ds/icons'
+
+// The title page's poster opens over the whole screen (#3495). The screen it opens comes on the first tap, with the
+// zoom library, so the page loads neither.
+
+const PosterView = lazy(() => import('./ds/poster-view'))
+
+/** The poster's picture as the button that opens it. */
+function OpenPoster({
+  title,
+  src,
+  children,
+}: {
+  title: string
+  src: string
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const [shown, setShown] = useState<string>()
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`Ampliar o pôster de ${title}`}
+        aria-haspopup="dialog"
+        onClick={({ currentTarget: button }) => {
+          // Safari gives a pressed button no focus, and it is where the focus comes back to.
+          button.focus({ preventScroll: true })
+          setShown(button.querySelector('img')?.currentSrc)
+          setOpen(true)
+        }}
+        className="block size-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+      >
+        {children}
+      </button>
+      {open && (
+        <Suspense fallback={null}>
+          <PosterView
+            title={title}
+            src={src}
+            shown={shown}
+            onClose={() => setOpen(false)}
+          />
+        </Suspense>
+      )}
+    </>
+  )
+}
 
 const factsOf = (page: FilmPage) =>
   [
@@ -78,6 +125,7 @@ export function FilmHead({
   /** What she does with the title. */
   children?: ReactNode
 }) {
+  const { poster, title } = page
   return (
     <FilmHeader
       as={heading}
@@ -85,6 +133,15 @@ export function FilmHead({
       column={column}
       top={top}
       trailer={column !== undefined && <FilmTrailer page={page} />}
+      poster={
+        column !== undefined && poster
+          ? (picture) => (
+              <OpenPoster title={title} src={poster}>
+                {picture}
+              </OpenPoster>
+            )
+          : undefined
+      }
       film={headerFilm(page)}
       badge={<FactsAgeRating details={page.details} />}
     >
