@@ -132,8 +132,8 @@ export function TitleScroll({
                     if (!television) stuck.opened()
                   }}
                 >
-                  {/* Right on the last tab stays there: the nearest thing that way
- is the trailer's button, over them. */}
+                  {/* Right on the last tab stays there: the nearest thing
+                      that way is the trailer's button, over them. */}
                   <TVFocusGuideView autoFocus trapFocusRight>
                     <TabsList className="flex-nowrap gap-2">
                       {tabs.map((name) => (
