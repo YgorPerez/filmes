@@ -31,6 +31,7 @@ import { Avatar } from './ds/avatar'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
+import { Skeleton, SkeletonText } from './ds/skeleton'
 import { ChartTable } from './ds/stat-tile'
 import { TapChart } from './ds/tap-chart'
 import { TmdbImage } from './ds/tmdb-image'
@@ -382,8 +383,22 @@ function useSeen() {
   return [setNode, seen] as const
 }
 
-/** What the drawing takes, kept free until it comes. */
-const TREND_TALL = 300
+/** The month's words, the names of the lines, the drawing, the slider and the
+ * months under it, each as tall as in `trend-line.tsx`. A screen reader has the
+ * table meanwhile. */
+function TrendSkeleton() {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <div className="flex flex-col gap-1.5">
+        <SkeletonText width="70%" className="min-h-11 text-body-m" />
+        <SkeletonText width="40%" className="text-caption" />
+        <Skeleton shape="md" className="h-36" />
+      </div>
+      <div className="min-h-control" />
+      <SkeletonText width="100%" className="text-caption" />
+    </div>
+  )
+}
 
 /** The line of each month (#3494), drawn by a file that loads once it is on
  * screen; its table is there from the start. */
@@ -402,10 +417,9 @@ function Trend({ id, trend }: { id: string; trend: StatsTrend }) {
         ref={box}
         data-chart
         className="m-0 flex min-w-0 flex-col gap-1.5"
-        style={{ minHeight: TREND_TALL }}
       >
-        {seen && (
-          <Suspense>
+        {seen ? (
+          <Suspense fallback={<TrendSkeleton />}>
             <TrendLine
               trend={trend}
               name={trend.title}
@@ -413,6 +427,8 @@ function Trend({ id, trend }: { id: string; trend: StatsTrend }) {
               onChoose={choose}
             />
           </Suspense>
+        ) : (
+          <TrendSkeleton />
         )}
         <ChartTable caption={trend.title} head={trend.head} rows={trend.rows} />
       </figure>
