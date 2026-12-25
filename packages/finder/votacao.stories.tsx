@@ -265,22 +265,31 @@ export const PhoneAnswered = {
 }
 
 /** The finger on the first card, and where that card is and leans, from its
- * place. */
+ * place. By its middle, which a lean turns it around: the title is far below
+ * it, and a lean alone takes it 5 points back. */
 async function onCard(title: string) {
   await says(title)
   const words = [
     ...document.querySelectorAll<HTMLElement>('[role=heading], h1, h2'),
   ].find((node) => node.textContent === title)!
-  const box = () => words.getBoundingClientRect()
-  const { left, top, height } = box()
+  const card = words.closest('[data-testid=swipe-card]')
+  if (!card) throw new Error('No card under ' + title)
+  const box = () => {
+    const { left, top, width, height } = card.getBoundingClientRect()
+    return { x: left + width / 2, y: top + height / 2, height }
+  }
+  const start = box()
   return {
     finger: fingerOn(words),
     /** A card that leans has a taller box. */
-    place: () => ({
-      x: box().left - left,
-      y: box().top - top,
-      leans: box().height - height > 0.5,
-    }),
+    place: () => {
+      const { x, y, height } = box()
+      return {
+        x: x - start.x,
+        y: y - start.y,
+        leans: height - start.height > 0.5,
+      }
+    },
   }
 }
 
@@ -310,7 +319,8 @@ export const PhoneSwiped = {
     const { finger, place } = await onCard(FIRST_TITLE)
     finger.down()
     finger.move(47, 0)
-    await until('the card is under the finger', () => place().x > 40)
+    await until('the card is under the finger', () => near(place().x, 47))
+    check(place().leans, 'The card does not lean')
     check(!stamped('Topo'), 'Answers before the line')
     finger.move(60, 0)
     await until('the card says Topo', () => stamped('Topo'))
@@ -330,7 +340,7 @@ export const PhoneLetGo = {
     const { finger, place } = await onCard(FIRST_TITLE)
     finger.down()
     finger.move(-40, 0)
-    await until('the card is under the finger', () => place().x < -35)
+    await until('the card is under the finger', () => near(place().x, -40))
     finger.up()
     await until('the card is back', () => near(place().x, 0))
     check(!stamped('Não'), 'Still says Não')
