@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { readFailed } from '@filmes/finder/failure-report'
 import { Checkbox } from './shadcn/checkbox'
 import { EvidenceText } from './ds/film-header'
 import { Textarea } from './shadcn/textarea'
@@ -1698,7 +1699,7 @@ function useRun<T>(
 ) {
   const { data = initialData, isFetchedAfterMount } = useQuery({
     queryKey: ['operacoes', key],
-    queryFn,
+    queryFn: () => queryFn().catch(readFailed),
     initialData,
     refetchInterval: ({ state }) =>
       state.data !== undefined && runs(state.data) && every,

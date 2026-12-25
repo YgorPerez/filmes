@@ -88,7 +88,11 @@ class FailureReportTest {
             }.build(), store)
         }
         lateinit var answer: (JSONObject?) -> Unit
-        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) { answer = done }
+        val bodies = mutableListOf<JSONObject>()
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            bodies += JSONObject(body.toString())
+            answer = done
+        }
     }
 
     @Before fun reset() {
@@ -266,6 +270,51 @@ class FailureReportTest {
         goOn(4)
         assertEquals("wrong_audio", codes().single())
         assertEquals("pt", reports().single().getString("audio"))
+    }
+
+    private val another = "cd".repeat(32)
+
+    /** Two files said to be in Portuguese: the first one's tracks are about to be read. */
+    private fun twoSources() {
+        fun detail(next: Int, file: String) = JSONObject().put("next", next).put("fileId", file)
+            .put("audio", JSONArray().put("pt-BR"))
+        screen.answer(JSONObject().put("url", "https://fixture.test/1").put("next", 1).put("fileId", file).put("remaining", 1)
+            .put("sources", JSONArray("[1,2]")).put("audio", JSONArray().put("pt-BR"))
+            .put("sourceDetails", JSONArray().put(detail(1, file)).put(detail(2, another))))
+    }
+
+    @Test fun aFileWithoutTheLanguageItsListingSaidGivesWayBeforeThePicture() {
+        twoSources()
+        turnTo("ar")
+        shadowOf(Looper.getMainLooper()).idle()
+        val asked = screen.bodies.last()
+        assertEquals("""["$file"]""", asked.getJSONArray("failedFiles").toString())
+        assertEquals("pt", asked.getString("requestedAudio"))
+        // It went on by itself: nothing failed for whoever watches.
+        assertEquals(emptyList<String>(), codes())
+    }
+
+    @Test fun aFileThatDoesNotSayItsLanguageIsNotPassedOver() {
+        twoSources()
+        val asked = screen.bodies.size
+        turnTo("und")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(asked, screen.bodies.size)
+    }
+
+    @Test fun theOnlyFilePlaysInTheLanguageItHasAndTheReportNamesItsTracks() {
+        source()
+        val asked = screen.bodies.size
+        turnTo("ar")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(asked, screen.bodies.size)
+        become(Player.STATE_READY)
+        openedPlayback!!.sounded = true
+        goOn(4)
+        assertEquals("wrong_audio", codes().single())
+        val steps = reports().single().getJSONArray("steps")
+        assertTrue((0 until steps.length()).map { steps.getJSONObject(it) }.any {
+            it.optString("reason") == "in_file" && it.optString("language") == "ar" })
     }
 
     @Test fun aFileThatNeverHadTheLanguageIsNoFailure() {

@@ -2,6 +2,7 @@
 // pages; and the notice Você shows while an update waits.
 import {
   type ComponentProps,
+  memo,
   type ReactNode,
   useEffect,
   useEffectEvent,
@@ -27,7 +28,7 @@ import {
 import { Brand } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
 import { YouMenuPage } from './settings-screens'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 function useApply() {
   const [busy, setBusy] = useState(false)
@@ -96,20 +97,21 @@ function Version({ logo }: { logo?: ReactNode }) {
 }
 
 /** Sobre o Finder, from Você or from a page before her profile. */
-export function aboutPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'about' }>,
-) {
+export const AboutPage = memo(function AboutPage({
+  back,
+  phone,
+  screen,
+}: Pages['about'] & { screen: Extract<Screen, { kind: 'about' }> }) {
   return (
     <>
       <BackLink
         label={screen.back.kind === 'menu' ? 'Você' : undefined}
-        onPress={app.back}
+        onPress={back}
       />
       <PageTitle>{ABOUT.title}</PageTitle>
       {/* Over the 16 the page keeps between its parts. */}
       <View className="mt-4 gap-section">
-        <Version logo={app.phone && <Brand />} />
+        <Version logo={phone && <Brand />} />
         <News />
         <Legal
           origin={device.origin}
@@ -118,4 +120,4 @@ export function aboutPage(
       </View>
     </>
   )
-}
+})

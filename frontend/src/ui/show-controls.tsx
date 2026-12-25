@@ -15,14 +15,16 @@ import { HEAD_COLUMN } from './ds/button-class'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
 
-/** Takes her to an episode's card, or to the top of the seasons when there is
- * none. */
-function goToEpisodes(seasons: string, episode?: string) {
+/** Takes her to an episode's card, or to the one she is at (`data-hers`,
+ * `season-previews.tsx`), or with none to the top of the seasons. */
+function goToEpisodes(seasons: string, chosen?: string) {
   const section = document.querySelector<HTMLElement>(
     `[data-seasons="${CSS.escape(seasons)}"]`,
   )
   if (!section) return
   section.focus({ preventScroll: true })
+  const episode =
+    chosen ?? section.querySelector<HTMLElement>('[data-hers]')?.dataset.hers
   const row = episode && section.querySelector(`[id="${CSS.escape(episode)}"]`)
   const target = row || section
   target.scrollIntoView({ block: 'start' })
@@ -43,6 +45,7 @@ export function useShowControls<
   const selection = useState<{ id: string; household?: string }>()
   const { play, caughtUp } = showAction(available, viewerProgress)
   useOpeningCheck(play && player(play.item), Boolean(selection[0]))
+  const [recalls, setRecalls] = useState(0)
   function reveal(episode?: string) {
     open?.()
     goToEpisodes(seasons, episode)
@@ -50,6 +53,9 @@ export function useShowControls<
   return {
     seasons,
     selection,
+    /** How many times she asked for her episode: each opens the season and the
+     * range it is in, whatever she was browsing. */
+    recalls,
     /** The episode the main button plays. */
     main: play?.item.episode,
     controls: available.length > 0 && (
@@ -74,7 +80,11 @@ export function useShowControls<
         <Button
           variant={play ? 'secondary' : 'primary'}
           className={play ? 'min-h-control-lg' : 'min-h-control-lg grow'}
-          onClick={() => reveal()}
+          onClick={() => {
+            // Drawn first, as above.
+            flushSync(() => setRecalls((times) => times + 1))
+            reveal()
+          }}
         >
           {chooseEpisode}
         </Button>

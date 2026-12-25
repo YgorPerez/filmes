@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Screen, ShelfScreen } from './app-screens.ts'
 import { finderClient, type Profile } from './client.ts'
+import { receiveFailures } from './failure-report.ts'
 import { newerShelves, withContinuing } from './newer-shelves.ts'
 import {
   authorizedPages,
@@ -52,10 +53,30 @@ async function tv() {
   const waits: (() => void)[] = []
   let slow = false
   const files = new Map<string, SavedPage>()
+  /** Who has a PIN, and who gave it since the profiles were last read. */
+  const pins = new Set<string>()
+  const given = new Set<string>()
+  const due = (person: string) => pins.has(person) && !given.has(person)
   const pages = authorizedPages(
-    async (action) => {
-      if (action === 'perfis') return { profiles: [ana, bruno] }
+    async (action, body) => {
+      if (action === 'perfis') {
+        given.clear()
+        return {
+          profiles: [ana, bruno].map((p) => ({ ...p, locked: due(p.person) })),
+        }
+      }
+      if (action === 'downloads') {
+        given.clear()
+        return { groups: [] }
+      }
+      if (action === 'desbloquear') return given.add(String(body?.person))
       asked.push(action)
+      const { person, attendees } = body as {
+        person?: string
+        attendees?: string[]
+      }
+      if ([person ?? '', ...(attendees ?? [])].some(due))
+        throw Object.assign(new Error('Refused'), { code: 'refused' })
       if (server.down)
         throw Object.assign(new Error('No network'), { code: 'offline' })
       const page =
@@ -90,6 +111,7 @@ async function tv() {
   const newer = newerShelves({
     kept,
     live: finderClient((action, body) => pages.request(action, body, true)),
+    locked: pages.locked,
   })
   const events: PageEvent[] = []
   let home: ShelfScreen | undefined
@@ -102,6 +124,11 @@ async function tv() {
     asked,
     events,
     newer,
+    pins,
+    /** Você reads the profiles, which makes every PIN due again. */
+    you: () => pages.request('perfis'),
+    downloads: () => pages.request('downloads'),
+    unlock: (person: string) => kept.unlock(person, '0042'),
     /** Quem está assistindo?: the shelves of `viewers`. */
     pick: async (...viewers: Profile[]) => {
       const chooser = viewers[0]
@@ -307,4 +334,49 @@ void test('with no connection the kept shelves stay, and the page says so', asyn
     ])
     assert.equal(events.at(-1)?.kind, 'offline')
   }
+})
+
+void test('a PIN that Você made due again is no failure of the shelves (falha 112)', async () => {
+  const told: unknown[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure) => told.push(failure),
+  })
+  for (const viewers of [[ana], [ana, bruno]]) {
+    const { server, asked, newer, pick, pins, you, downloads, unlock } =
+      await tv()
+    const last = viewers.at(-1)!.person
+    pins.add(last)
+    await you()
+    await unlock(last)
+    const home = await pick(...viewers)
+
+    // She opens Você, and a phone may start a play from there.
+    await you()
+    asked.length = 0
+    server.going = ['b']
+    await newer.renew(home)
+    await newer.renew(home, true)
+    assert.deepEqual(told, [])
+    assert.deepEqual(asked, [])
+    assert.equal(newer.enter({ kind: 'you' }, home).kind, 'shelf')
+
+    // With the PIN given, they renew again.
+    await unlock(last)
+    await newer.renew(home)
+    const shown = shows(newer.enter({ kind: 'you' }, home))
+    assert.equal(shown && shown[2], 'b')
+
+    // From Você she opens the Downloads, which ask for it again.
+    await downloads()
+    await newer.renew(home, true)
+    assert.deepEqual(told, [])
+  }
+  // What else goes wrong still leaves its reason.
+  const { server, newer, pick } = await tv()
+  const home = await pick(ana)
+  server.down = true
+  await newer.renew(home, true)
+  assert.equal(told.length, 1)
+  stop()
 })

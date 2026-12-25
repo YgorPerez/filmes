@@ -165,15 +165,12 @@ export function Navigation({
   items,
   current,
   vertical = false,
-  labels = false,
   still = false,
 }: {
   items: Destination[]
   current: string
-  /** The TV's rail (`Rail`): it names each destination while it holds the
-   * focus, and always with `labels`. */
+  /** The TV's menu: it names each destination while it holds the focus. */
   vertical?: boolean
-  labels?: boolean
   /** The remote does not stop on it. */
   still?: boolean
 }) {
@@ -202,7 +199,7 @@ export function Navigation({
   // On the TV, Left into the rail lands on the tab she is on, as on Netflix
   // (#2103), not on whichever item sits beside the focused card.
   const Frame = vertical ? TVFocusGuideView : View
-  const named = !vertical || labels || !current || active !== ''
+  const named = !vertical || active !== ''
   const here =
     handles[
       Math.max(
@@ -298,8 +295,9 @@ export function Navigation({
     return (
       <View
         testID="menu"
-        // Over the page and what covers it. Closed, it lets Início's hero run
-        // under it, to the screen's edge.
+        // Over the page and what covers it, which stay where they are as it
+        // opens (#3552). Closed, it lets Início's hero run under it, to the
+        // screen's edge.
         className={
           'absolute inset-y-0 left-0 z-20 justify-center ' +
           (named ? 'w-60 bg-canvas' : 'w-[68px]')
@@ -1071,7 +1069,7 @@ export function Catalog({
       className={cn(
         'flex-1 bg-canvas',
         tv && 'pt-[22px] pr-7',
-        // Clear of the closed menu, or with nothing under the open one.
+        // Clear of the closed menu, which with no titles is beside the page.
         tv && (rows.length ? 'pl-[78px]' : 'pl-3.5'),
       )}
     >

@@ -203,45 +203,52 @@ export function Manage({
   }
   async function deliver(command: Command) {
     hooks.opening()
-    try {
-      const next = await send(command)
-      if (!hooks.active()) return
-      if ('kind' in next) return signedOut(next)
-      if (!next.saved && command.action !== 'open')
-        toast('Não foi possível salvar. Confira os dados e tente novamente.')
-      setMessage(
-        personal && command.action !== 'open'
-          ? ''
-          : !next.saved
-            ? 'Não foi possível salvar. Confira os dados.'
-            : command.action === 'open'
-              ? ''
-              : 'Alteração salva.',
+    await send(command)
+      .then((next) => answered(command, next))
+      // Whatever the reason, she authorizes the page again.
+      .catch(unanswered)
+  }
+  function answered(
+    command: Command,
+    next: Awaited<ReturnType<Props['send']>>,
+  ) {
+    if (!hooks.active()) return
+    if ('kind' in next) return signedOut(next)
+    if (!next.saved && command.action !== 'open')
+      toast('Não foi possível salvar. Confira os dados e tente novamente.')
+    setMessage(
+      personal && command.action !== 'open'
+        ? ''
+        : !next.saved
+          ? 'Não foi possível salvar. Confira os dados.'
+          : command.action === 'open'
+            ? ''
+            : 'Alteração salva.',
+    )
+    setDeadline(() => Date.now() + 300_000)
+    if ('playback' in next && next.saved && command.action === 'playback')
+      onTheme(next.person, next.playback.theme ?? 'system')
+    // The page keeps the choice that waits, which this answer has not.
+    if (!waiting.current)
+      setData((shown) =>
+        command.action === 'debrid-ordem' ? withStatus(next, shown) : next,
       )
-      setDeadline(() => Date.now() + 300_000)
-      if ('playback' in next && next.saved && command.action === 'playback')
-        onTheme(next.person, next.playback.theme ?? 'system')
-      // The page keeps the choice that waits, which this answer has not.
-      if (!waiting.current)
-        setData((shown) =>
-          command.action === 'debrid-ordem' ? withStatus(next, shown) : next,
-        )
-      const page = ++pages.current
-      if (!('person' in next)) void showStatus(page)
-    } catch {
-      if (!hooks.active()) return
-      if (data) {
-        toast(
-          personal
-            ? 'Alteração não confirmada. Abra o perfil de novo para conferir.'
-            : 'Alteração não confirmada. Autorize a Casa de novo para conferir.',
-        )
-        hooks.exit()
-      } else
-        setMessage(
-          'Confira a autorização. Se o código expirou, saia e peça outro.',
-        )
-    }
+    const page = ++pages.current
+    if (!('person' in next)) void showStatus(page)
+  }
+  function unanswered() {
+    if (!hooks.active()) return
+    if (data) {
+      toast(
+        personal
+          ? 'Alteração não confirmada. Abra o perfil de novo para conferir.'
+          : 'Alteração não confirmada. Autorize a Casa de novo para conferir.',
+      )
+      hooks.exit()
+    } else
+      setMessage(
+        'Confira a autorização. Se o código expirou, saia e peça outro.',
+      )
   }
   async function handleApproval(
     result: Awaited<ReturnType<PersonalClient['authorizeProfile']>>,

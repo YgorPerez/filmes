@@ -75,6 +75,8 @@ export interface StatsValues {
   readonly titles: number
   /** Titles seen without a day only, in no part of the calendar. */
   readonly undated: number
+  /** Episodes without a day of the other Séries; absent from an older server. */
+  readonly undatedEpisodes?: number | undefined
   readonly numbers: ReadonlyArray<{
     readonly key: string
     readonly value: number
@@ -457,7 +459,7 @@ const viewOf = (
 export const calendarOf = (
   values: Pick<
     StatsValues,
-    'months' | 'years' | 'weekdays' | 'days' | 'undated'
+    'months' | 'years' | 'weekdays' | 'days' | 'undated' | 'undatedEpisodes'
   >,
   { own, name, kind, year }: StatsScope,
 ): StatsChart | null => {
@@ -484,7 +486,7 @@ export const calendarOf = (
       : []
   return {
     title: `Quando ${own ? 'você' : name} assistiu`,
-    lead: undatedLead(values.undated, kind, 'do calendário'),
+    lead: undatedLead(values, kind, 'do calendário'),
     views: [
       viewOf({ id: 'months', label: 'Meses' }, 'Mês', values.months, kind),
       ...middle,

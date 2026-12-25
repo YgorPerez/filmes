@@ -62,12 +62,12 @@ void test('every page of the phone has one margin and ends one section gap above
   assert.equal(pageRoom(960, true, 'wide').paddingHorizontal, 48)
 })
 
-void test('a TV page beside the rail lays out in the width it has', () => {
+void test('a TV page beside the closed menu keeps five columns, and a form its reading width (#3552)', () => {
   const page = catalogLayout(pageWidth(960, true), true)
-  assert.equal(page.columns, 4)
-  // Four cards and their gaps fill the column, and a form is wider than 440.
-  assert.equal(4 * page.cardWidth + 3 * 12, 720 - 2 * page.gutter)
-  assert.equal(720 - 2 * page.narrowPadding(680), 624)
+  assert.equal(page.columns, 5)
+  // Five cards and their gaps fill what the menu's 68 and the margins leave.
+  assert.equal(page.cardWidth, 149)
+  assert.equal(892 - 2 * page.narrowPadding(680), 680)
   assert.equal(catalogLayout(pageWidth(960, false), true).columns, 5)
 })
 
@@ -142,6 +142,8 @@ await test('a chosen size means the columns that fit the screen', () => {
   assert.deepEqual(columns(844, false), [3, 4, 5])
   assert.deepEqual(columns(720, true), [3, 4, 5])
   assert.deepEqual(columns(960, true), [4, 5, 6])
+  // Explorar, beside the closed menu (#3552).
+  assert.deepEqual(columns(pageWidth(960, true), true), [4, 5, 6])
   assert.equal(posterGrid(720, true, 'small').posters, false)
 })
 

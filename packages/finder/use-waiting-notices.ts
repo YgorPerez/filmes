@@ -45,5 +45,5 @@ export function useWaitingNotices(
       state.remove()
     }
   }, [notices])
-  return { ...notices, shown, mark: waitingCount(shown) > 0 }
+  return { notices, shown, mark: waitingCount(shown) > 0 }
 }
