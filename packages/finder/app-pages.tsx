@@ -53,7 +53,6 @@ const views: Views = {
     const shell = app.shelfShell
     return screen.shape === 'home' ? (
       <HomeOpening
-        poster={app.cardWidth}
         person={shell?.chooser.person}
         asOwn={!!shell && app.verifiedPerson === shell.chooser.person}
         group={!!shell && shell.viewers.length > 1}

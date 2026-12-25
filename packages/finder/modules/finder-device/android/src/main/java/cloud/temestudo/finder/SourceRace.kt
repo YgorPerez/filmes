@@ -49,6 +49,8 @@ internal class SourceRace<C, T>(
     private val wanted: (C) -> Boolean = { false },
     /** Torrents that prepare at once while nothing plays, the quiet ones too; no more than [preparedAtOnce], and those keep their places. */
     private val openAtOnce: Int = preparedAtOnce,
+    /** Another way to a file that takes part by itself too: it may win, and its failure says nothing of the file or the play (#3245). */
+    private val spare: (C) -> Boolean = { false },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -90,7 +92,7 @@ internal class SourceRace<C, T>(
     }
 
     /** How many files take part. */
-    val size get() = candidates.size
+    val size get() = candidates.count { !spare(it) }
 
     fun has(which: (C) -> Boolean) = candidates.any(which)
 
@@ -144,9 +146,10 @@ internal class SourceRace<C, T>(
 
     /** The one beside the winner that [which] names did not play: it closes, and is not tried again. */
     fun drop(which: (C) -> Boolean) {
-        val i = states.indices.firstOrNull { states[it] !is State.Playing && which(candidates[it]) } ?: return
-        release(i)
-        states[i] = State.Failed
+        for (i in states.indices) if (states[i] !is State.Playing && which(candidates[i])) {
+            release(i)
+            states[i] = State.Failed
+        }
     }
 
     /** The winner plays well: the best [BESIDE] others stay, and the rest close until they are needed. */
@@ -287,6 +290,10 @@ internal class SourceRace<C, T>(
     }
 
     private fun lose(i: Int, error: Throwable, silent: Boolean) {
+        if (spare(candidates[i])) {
+            states[i] = State.Failed
+            return decide()
+        }
         states[i] = if (silent) State.Silent else State.Failed
         if (!done && !playing && fatal(error)) return finish(null, error)
         lastError = error
@@ -435,6 +442,23 @@ internal fun raceCandidates(
             (wanted == null || speaksLanguage(d.optJSONArray("audio"), wanted)) && seen.add(file)
     }.sortedWith(compareBy({ it.optString("fileId") != first }, { it.optInt("next") }))
 }
+
+/**
+ * [files] with the first [most] torrents also asked of the Casa's debrid, each just before its torrent: it
+ * opens one it has ready at once, whoever shares the torrent (#3245).
+ */
+internal fun withDebrid(files: List<JSONObject>, most: Int): List<JSONObject> {
+    val asked = files.filter { it.has("torrent") }.take(most).toSet()
+    return files.flatMap { file -> if (file in asked) listOf(throughDebrid(file), file) else listOf(file) }
+}
+
+private fun throughDebrid(file: JSONObject) =
+    JSONObject(file.toString()).apply { remove("torrent") }.put(READY_DEBRID, true)
+
+/** What the resolver says when the Casa's debrid may be asked for a torrent too, and the app when it asks. */
+internal const val READY_DEBRID = "readyDebrid"
+/** Torrents of one race asked of the debrid: it allows 250 requests a minute, and each takes up to nine. */
+internal const val DEBRID_ASKED = 6
 
 /** Whether one of [audio]'s tags is in the language of [tag] (`pt-BR` speaks `pt`, `ger` speaks `de`). */
 internal fun speaksLanguage(audio: JSONArray?, tag: String): Boolean {

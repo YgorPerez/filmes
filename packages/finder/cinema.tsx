@@ -48,7 +48,12 @@ import {
   START_TASTE,
   type HomeRow,
 } from './home'
-import { followRest, type HomeCard, type HomePlace } from './home-place'
+import {
+  followRest,
+  restsOn,
+  type HomeCard,
+  type HomePlace,
+} from './home-place'
 import { RING } from './focus-ring'
 import { startsFocus } from './tv-focus'
 import { HoldHintContext } from './use-hold-hint'
@@ -590,6 +595,7 @@ function TvHero({
         next={waits ? wanted.film : undefined}
         arrived={() => wanted && take(wanted)}
         trailers={trailers}
+        rested={(done, ms) => restsOn(place, film.id, ms, done)}
       />
     </View>
   )
