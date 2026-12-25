@@ -188,20 +188,30 @@ const withTitles = <const V extends StatsOpening['values']>(
   }
 }
 
-/** Each month of 2025, or of the years to November 2026. */
+const SEEN = [6, 9, 5, 13, 10, 8, 16, 12, 7, 18, 21, 14]
+
+/** A month with `seen` titles, some of them Séries. */
+const trendMonth = (kind: StatsKind, month: string, seen: number) => {
+  const shows = kind === 'films' ? 0 : seen % 3
+  const films = kind === 'shows' ? 0 : seen - (seen % 3)
+  return { month, films, shows, episodes: shows * 7 }
+}
+
+const trendYear = (kind: StatsKind, year: number, seen = SEEN) =>
+  seen.map((n, i) =>
+    trendMonth(kind, `${year}-${String(i + 1).padStart(2, '0')}`, n),
+  )
+
+/** Each month of the year, or from 2017 to November 2026; 2019 is empty, as
+ * its bar. */
 const trend = (kind: StatsKind, year: number | null) =>
-  Array.from({ length: year === null ? 119 : 12 }, (_, i) => {
-    const seen = [6, 9, 5, 13, 10, 8, 16, 12, 7, 18, 21, 14][i % 12] ?? 0
-    const shows = seen % 3
-    // The third year is empty, as its bar.
-    const none = year === null && Math.floor(i / 12) === 2
-    return {
-      month: `${(year ?? 2017) + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`,
-      films: none || kind === 'shows' ? 0 : seen - shows,
-      shows: none || kind === 'films' ? 0 : shows,
-      episodes: none || kind === 'films' ? 0 : shows * 7,
-    }
-  })
+  year === null
+    ? [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+        .flatMap((y) =>
+          trendYear(kind, y, y === 2019 ? SEEN.map(() => 0) : SEEN),
+        )
+        .slice(0, -1)
+    : trendYear(kind, year)
 
 const RATED = [1, 0, 2, 4, 9, 14, 31, 52, 40, 24]
 
@@ -250,7 +260,7 @@ export const MANY_TITLES = (
           ? []
           : [{ key: 'mostShows', value: 24, titles: 24 } as const]),
       ],
-      months: months([6, 9, 5, 13, 10, 8, 16, 12, 7, 18, 21, 14]),
+      months: months(SEEN),
       years:
         year === null
           ? [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026].map(
