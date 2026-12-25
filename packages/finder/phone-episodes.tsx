@@ -1,6 +1,12 @@
 import { Image } from './image'
 import { earlierEpisodes, hideEarlier, seasonLabel } from './title-page'
-import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { Platform, ScrollView, Text, View } from 'react-native'
 import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
@@ -9,11 +15,12 @@ import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
 import { episodeOffer } from './episode-marks'
 import {
-  EpisodeMenu,
+  EpisodeMenuButton,
   HistoryButton,
-  type EpisodeExtras,
   type EpisodeHistory,
 } from './episode-menu'
+import { cutShort, SYNOPSIS_LINES, type KeptCards } from './kept-cards'
+import type { EpisodeRow } from './title-rows'
 import { ProgressBar } from './cinema'
 import { runtimeText } from './title-card'
 import { useColors } from './palette'
@@ -105,35 +112,23 @@ export function SeasonSelector({
   )
 }
 
-/** The cards of a season from `start` on, so the one to play is the first in
- * view (#2976), and the ones before it behind a button. Where it starts is
- * settled once, when her place is known (`start` undefined until then): after
- * Vi até aqui, the card with its Desfazer stays. */
-export function SeasonCards({
-  start,
-  children,
+/** The way to the Episódios before the first card, there and back. */
+export function EarlierButton({
+  count,
+  open,
+  press,
 }: {
-  start: number | undefined
-  children: ReactNode
+  count: number
+  open: boolean
+  press: () => void
 }) {
-  const [settled, settle] = useState(start)
-  const [open, setOpen] = useState(false)
-  if (settled === undefined && start !== undefined) settle(start)
-  const from = settled ?? 0
   return (
-    <View className="gap-group">
-      {from > 0 && (
-        <View className="items-start">
-          <Choice quiet expanded={open} onPress={() => setOpen(!open)}>
-            <Text className={link}>
-              {open ? hideEarlier : earlierEpisodes(from)}
-            </Text>
-          </Choice>
-        </View>
-      )}
-      <View className="gap-section">
-        {Children.toArray(children).slice(open ? 0 : from)}
-      </View>
+    <View className="items-start">
+      <Choice quiet expanded={open} onPress={press}>
+        <Text className={link}>
+          {open ? hideEarlier : earlierEpisodes(count)}
+        </Text>
+      </Choice>
     </View>
   )
 }
@@ -144,43 +139,55 @@ export function SeasonCards({
 const BESIDE_FROM = 600
 
 /** An episode as a card led by its picture (#2976), as the site's
- * `episode-card.tsx`. Play opens the device's player, full screen. */
+ * `episode-card.tsx`. Play opens the device's player, full screen. It keeps
+ * nothing itself (#3471): a list draws another Episódio in its views. */
 export function PhoneEpisode({
+  row,
+  cards,
   targetRef,
   preferred,
-  item,
   seriesImage,
   play,
   history,
   more,
-  next,
-  watched,
-  percent = 0,
-  position,
+  menu,
   television = Platform.isTV,
 }: {
+  row: EpisodeRow
+  /** What the page keeps of each card. */
+  cards: KeptCards
   targetRef?: React.RefObject<ViewNode | null>
   preferred: boolean
-  item: Episode
   seriesImage?: string | null
   play: () => void
   /** Vi até aqui, or its undo. */
   history?: EpisodeHistory
-  /** What an episode that plays offers besides, in its sheet. */
-  more?: EpisodeExtras
-  next: boolean
-  watched?: boolean
-  /** How much of it she saw, 0 to 100. */
-  percent?: number
-  position?: number
+  /** An episode that plays offers more, in its sheet. */
+  more: boolean
+  /** Its sheet, which the page draws: whether it is open, and what opens it. */
+  menu: { open: boolean; show: (dots: ViewNode | null) => void }
   television?: boolean
 }) {
   const { width } = useViewport()
-  const [cut, measure] = useState(false)
+  const { key, item, next, watched, position, percent } = row
+  const kept = useSyncExternalStore(cards.watch, () => cards.of(key))
+  const cut = !!kept.cut
   const beside = television || width >= BESIDE_FROM
-  const offer = episodeOffer({ more: !!more, mark: !!history, cut })
+  const offer = episodeOffer({ more, mark: !!history, cut })
   const synopsis = item.synopsis && (
-    <Synopsis text={item.synopsis} whole={offer === 'synopsis'} cut={measure} />
+    <Synopsis
+      text={item.synopsis}
+      whole={offer === 'synopsis'}
+      // The ⋯ of an episode that plays has it whole, cut or not.
+      laidOut={
+        more
+          ? undefined
+          : (lines) => {
+              const now = cutShort(lines, item.synopsis!)
+              if (now !== cut) cards.keep(key, { cut: now })
+            }
+      }
+    />
   )
   const name = (
     <View className="min-w-0 shrink grow basis-0 gap-1">
@@ -193,12 +200,7 @@ export function PhoneEpisode({
   )
   const action =
     offer === 'menu' ? (
-      <EpisodeMenu
-        item={item}
-        history={history}
-        more={more}
-        television={television}
-      />
+      <EpisodeMenuButton code={item.code} open={menu.open} show={menu.show} />
     ) : (
       offer === 'mark' &&
       history && <HistoryButton compact history={history} code={item.code} />
@@ -209,6 +211,8 @@ export function PhoneEpisode({
       seriesImage={seriesImage}
       percent={percent}
       small={beside}
+      failed={kept.failed}
+      fail={(still) => cards.keep(key, { failed: still })}
     />
   )
   return (
@@ -284,14 +288,18 @@ function EpisodePicture({
   seriesImage,
   percent,
   small,
+  failed,
+  fail,
 }: {
   item: Episode
   seriesImage?: string | null
   percent: number
   /** Beside the words: less room for the number under the play button. */
   small: boolean
+  /** The still that did not come. */
+  failed?: string
+  fail: (still: string) => void
 }) {
-  const [failed, setFailed] = useState<string>()
   const color = useColors()
   const still = item.still === failed ? undefined : item.still
   return (
@@ -302,9 +310,12 @@ function EpisodePicture({
     >
       {still ? (
         <Image
+          // A list draws another Episódio here: its picture is its own from
+          // the first frame, and one that fails late says so of nobody else.
+          key={still}
           accessible={false}
           source={{ uri: still }}
-          onError={() => setFailed(still)}
+          onError={() => fail(still)}
           className="absolute size-full"
         />
       ) : (
@@ -345,29 +356,20 @@ function EpisodePicture({
 function Synopsis({
   text,
   whole,
-  cut,
+  laidOut,
 }: {
   text: string
   whole: boolean
-  /** Whether two lines leave some of it out. */
-  cut: (cut: boolean) => void
+  /** Hears the lines she sees, where whether it is cut changes the card. */
+  laidOut?: (lines: readonly { text: string }[]) => void
 }) {
   return (
-    <View>
-      <Text
-        accessible={false}
-        importantForAccessibility="no"
-        className="absolute w-full opacity-0 text-body-m"
-        onTextLayout={(event) => cut(event.nativeEvent.lines.length > 2)}
-      >
-        {text}
-      </Text>
-      <Text
-        className="text-body-m text-fg-2"
-        numberOfLines={whole ? undefined : 2}
-      >
-        {text}
-      </Text>
-    </View>
+    <Text
+      className="text-body-m text-fg-2"
+      numberOfLines={whole ? undefined : SYNOPSIS_LINES}
+      onTextLayout={laidOut && ((event) => laidOut(event.nativeEvent.lines))}
+    >
+      {text}
+    </Text>
   )
 }

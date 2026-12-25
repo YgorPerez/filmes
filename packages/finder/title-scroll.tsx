@@ -1,11 +1,13 @@
 // How a title's page scrolls (#2975, map #2937 D25): what is over the tabs, the
-// tabs, and the part one of them opens. On the phone the tabs stay at the top.
+// tabs, and the part one of them opens, all of them rows of data
+// (`title-rows.ts`, #3471). On the phone the tabs stay at the top.
 // On the TV they scroll with the page: the remote gets back to them row by
 // row, and Android brings the row it reaches to the page's own top, which a
 // bar would cover.
-import { createContext, use, useRef, useState, type ReactNode } from 'react'
+import { use, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, View, type ViewStyle } from 'react-native'
 import { TITLE_TABS, type TitleTab } from './title-page'
+import { tabOf, titleRows, type SeasonRow, type TitleRow } from './title-rows'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { Text } from './ui/text'
 import { focusRoom, PageFrameContext } from './use-landing'
@@ -13,49 +15,41 @@ import { focusRoom, PageFrameContext } from './use-landing'
 /** The room under the stuck tabs, for what the page scrolls to. */
 export const TABS_ROOM = 56
 
-const GAP = 16
-
-/** Whether the part around it is the one open. */
-const Open = createContext<TitleTab | undefined>(undefined)
-
-/** One part of the page. It stays while another is open: what she opened in
- * it is as she left it, and nothing in it takes the remote. */
-export function TitlePart({
-  name,
-  children,
-}: {
-  name: TitleTab
-  children: ReactNode
-}) {
-  return (
-    <View
-      testID={'title-part-' + name}
-      className={use(Open) === name ? 'gap-section' : 'hidden'}
-    >
-      {children}
-    </View>
-  )
+/** The room over a row, which it carries itself: a list puts none between
+ * its rows. The first of a tab stands clear of the tabs. */
+function roomOver(row: TitleRow, first: boolean) {
+  if (first) return 'pt-4'
+  switch (row.kind) {
+    case 'earlier':
+      return 'pt-group'
+    case 'episode':
+      return row.first ? 'pt-group' : 'pt-section'
+    default:
+      return 'pt-4'
+  }
 }
 
 /** How the tabs, once stuck, open a part right under them: the page goes back
- * up to the part's start, and a short one is as tall as the room it has, or
- * the page would jump to its own top. */
-function useStuckTabs(room: number) {
+ * up to the part's start, and a page with a short one is tall enough to stand
+ * there, or it would jump to its own top. */
+function useStuckTabs() {
   const frame = use(PageFrameContext)
   const start = useRef(0)
   const height = useRef(0)
   const [held, hold] = useState(0)
   return {
+    /** The least the page's height is. */
     held,
     head: (bottom: number) => {
-      start.current = bottom + GAP
+      start.current = bottom
     },
     view: (tall: number) => {
       height.current = tall
     },
     opened: () => {
       const stuck = !!frame?.upTo(start.current)
-      hold(stuck ? height.current - TABS_ROOM - room : 0)
+      // The pixel is what a layout rounds.
+      hold(stuck ? Math.ceil(start.current + height.current) + 1 : 0)
     },
   }
 }
@@ -67,7 +61,9 @@ export function TitleScroll({
   tabs,
   tab,
   choose,
-  children,
+  episodes,
+  draw,
+  over,
 }: {
   /** What the page keeps around it (`pageRoom`). */
   room: ViewStyle & { paddingHorizontal: number; paddingBottom: number }
@@ -77,62 +73,90 @@ export function TitleScroll({
   tabs: readonly TitleTab[]
   tab: TitleTab
   choose: (tab: TitleTab) => void
-  /** Its `TitlePart`s. */
-  children: ReactNode
+  /** The rows of Episódios. */
+  episodes: readonly SeasonRow[]
+  /** A row under the tabs. */
+  draw: (row: TitleRow) => ReactNode
+  /** What opens over the page, whichever rows are drawn. */
+  over?: ReactNode
 }) {
   const frame = use(PageFrameContext)
-  const stuck = useStuckTabs(room.paddingBottom)
+  const stuck = useStuckTabs()
+  const rows = titleRows(tabs, episodes)
   const many = tabs.length > 1
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      ref={frame?.attach}
-      onScroll={frame?.scrolled}
-      scrollEventThrottle={16}
-      fadingEdgeLength={focusRoom}
-      className="bg-canvas"
-      contentContainerStyle={{ ...room, flexGrow: 1, gap: GAP }}
-      stickyHeaderIndices={many && !television ? [1] : undefined}
-      onLayout={(event) => stuck.view(event.nativeEvent.layout.height)}
-    >
-      <View
-        key="head"
-        className="gap-4"
-        onLayout={({ nativeEvent: { layout } }) =>
-          stuck.head(layout.y + layout.height)
-        }
+    <>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        ref={frame?.attach}
+        onScroll={frame?.scrolled}
+        scrollEventThrottle={16}
+        fadingEdgeLength={focusRoom}
+        className="bg-canvas"
+        contentContainerStyle={{ ...room, flexGrow: 1, minHeight: stuck.held }}
+        stickyHeaderIndices={many && !television ? [1] : undefined}
+        onLayout={(event) => stuck.view(event.nativeEvent.layout.height)}
       >
-        {head}
-      </View>
-      {many && (
-        <View
-          key="tabs"
-          className="border-b border-line bg-canvas"
-          style={{
-            marginHorizontal: -room.paddingHorizontal,
-            paddingHorizontal: room.paddingHorizontal,
-          }}
-        >
-          <Tabs
-            value={tab}
-            onValueChange={(next) => {
-              choose(next as TitleTab)
-              if (!television) stuck.opened()
-            }}
-          >
-            <TabsList className="flex-nowrap gap-2">
-              {tabs.map((name) => (
-                <TabsTrigger key={name} value={name} line>
-                  <Text>{TITLE_TABS[name]}</Text>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </View>
-      )}
-      <View key="part" style={{ minHeight: stuck.held }}>
-        <Open value={tab}>{children}</Open>
-      </View>
-    </ScrollView>
+        {rows.map((row, at) => {
+          if (row.kind === 'head')
+            return (
+              <View
+                key={row.key}
+                className="gap-4 pb-4"
+                onLayout={({ nativeEvent: { layout } }) =>
+                  stuck.head(layout.y + layout.height)
+                }
+              >
+                {head}
+              </View>
+            )
+          if (row.kind === 'tabs')
+            return (
+              <View
+                key={row.key}
+                className="border-b border-line bg-canvas"
+                style={{
+                  marginHorizontal: -room.paddingHorizontal,
+                  paddingHorizontal: room.paddingHorizontal,
+                }}
+              >
+                <Tabs
+                  value={tab}
+                  onValueChange={(next) => {
+                    choose(next as TitleTab)
+                    if (!television) stuck.opened()
+                  }}
+                >
+                  <TabsList className="flex-nowrap gap-2">
+                    {tabs.map((name) => (
+                      <TabsTrigger key={name} value={name} line>
+                        <Text>{TITLE_TABS[name]}</Text>
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              </View>
+            )
+          // The rows of a tab stay while another is open, as she left them,
+          // and nothing in them takes the remote.
+          const first = tabOf(rows[at - 1]!) !== tabOf(row)
+          return (
+            <View
+              key={row.key}
+              className={
+                tabOf(row) !== tab
+                  ? 'hidden'
+                  : many
+                    ? roomOver(row, first)
+                    : undefined
+              }
+            >
+              {draw(row)}
+            </View>
+          )
+        })}
+      </ScrollView>
+      {over}
+    </>
   )
 }
