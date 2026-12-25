@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
+  countPlatformCheck,
   countPlatformOpen,
   createHousehold,
   deleteHousehold,
@@ -362,8 +363,8 @@ test('the opens of a Casa through the Chave do Finder count by day, the latest f
   for (const day of ['2026-11-19', '2026-11-20', '2026-11-20'])
     await opened(f, day)
   const counted = [
-    { day: '2026-11-20', opens: 2 },
-    { day: '2026-11-19', opens: 1 },
+    { day: '2026-11-20', opens: 2, checks: 0 },
+    { day: '2026-11-19', opens: 1, checks: 0 },
   ]
   expect(await opens(f, as)).toEqual({ [CASA]: counted })
 
@@ -379,19 +380,42 @@ test('the opens of a Casa through the Chave do Finder count by day, the latest f
     })
 })
 
+test('the checks of a Casa count apart from its opens, for as long and only while it may use the key (#3456)', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  const checked = (day: string) =>
+    f.ok(countPlatformCheck(CASA), { FILMES_HOJE: day })
+  await checked('2026-11-19')
+  expect(await opens(f, as)).toEqual({ [CASA]: [] })
+
+  await f.ok(authorize(CASA), {}, as)
+  await checked('2026-08-21')
+  await checked('2026-11-19')
+  await checked('2026-11-20')
+  await checked('2026-11-20')
+  await opened(f, '2026-11-20')
+  // Read as of August: the first one is gone, not only left out.
+  expect(await opens(f, as, '2026-08-21')).toEqual({
+    [CASA]: [
+      { day: '2026-11-20', opens: 1, checks: 2 },
+      { day: '2026-11-19', opens: 0, checks: 1 },
+    ],
+  })
+})
+
 test('the opens of more than 90 days ago are gone with the next one', async () => {
   const f = useFixture()
   const as = await asAdmin(f)
   await f.ok(authorize(CASA), {}, as)
   await opened(f, '2026-08-21')
   await opened(f, '2026-08-22')
-  const kept = { day: '2026-08-22', opens: 1 }
+  const kept = { day: '2026-08-22', opens: 1, checks: 0 }
   expect(await opens(f, as)).toEqual({ [CASA]: [kept] })
 
   await opened(f, '2026-11-20')
   // Read as of August: what is still kept, not what the page leaves out.
   expect(await opens(f, as, '2026-08-22')).toEqual({
-    [CASA]: [{ day: '2026-11-20', opens: 1 }, kept],
+    [CASA]: [{ day: '2026-11-20', opens: 1, checks: 0 }, kept],
   })
 })
 
@@ -406,7 +430,7 @@ test.skipIf(!onSqlite)(
     // With no clone to export to, the night goes no further than the copy.
     await f.run(nightlyBackup, { FILMES_BACKUPS: join(f.root, 'backups') })
     expect(await opens(f, as, '2026-08-22')).toEqual({
-      [CASA]: [{ day: '2026-08-22', opens: 1 }],
+      [CASA]: [{ day: '2026-08-22', opens: 1, checks: 0 }],
     })
   },
 )

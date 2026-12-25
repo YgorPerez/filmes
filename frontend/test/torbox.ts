@@ -36,7 +36,7 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     log: [] as string[],
     keys: new Set<string>(),
     /** What a call gets instead, by its path. */
-    hooks: new Map<string, () => Response | undefined>(),
+    hooks: new Map<string, () => Promise<Response | void> | Response | void>(),
     /** How many looks at a new torrent find it still being prepared. */
     slow: 0,
     /** The letters it was asked to fetch, once for each time. */
@@ -51,6 +51,8 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     waits: [] as number[],
     link: (letter: string) => `https://cdn.example/${letter}/film`,
   }
+  /** TorBox never gives an id again. */
+  let made = 0
   const letterOf = (hash: string) => hash[0]!.toLowerCase()
   const nameOf = (letter: string) =>
     files[letter]?.filename ?? `${letter}.1080p.mkv`
@@ -67,7 +69,8 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
     if (form.get('add_only_if_cached') !== 'true') box.fetched.push(letter)
     else if (!files[letter]?.cached)
       return refusedBy(404, 'DOWNLOAD_NOT_CACHED')()
-    const id = torrents.size + 1
+    made = Math.max(made, ...torrents.keys()) + 1
+    const id = made
     torrents.set(id, letter)
     return answered({ torrent_id: id, hash: hashOf(letter), auth_id: 'SECRET' })
   }
@@ -93,6 +96,16 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
         : null,
     })
   }
+  const control = (body: string) => {
+    const { torrent_id, operation } = JSON.parse(body) as {
+      torrent_id: number
+      operation: string
+    }
+    if (operation !== 'delete') throw new Error(`unexpected: ${operation}`)
+    return torrents.delete(torrent_id)
+      ? answered(null)
+      : refusedBy(404, 'ITEM_NOT_FOUND')()
+  }
   const answer = (path: string, url: URL, init: RequestInit) => {
     const asked = (name: string) => url.searchParams.get(name)
     switch (path) {
@@ -112,20 +125,22 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
         const letter = torrents.get(Number(asked('torrent_id')))!
         return answered(`${box.link(letter)}/${asked('file_id')}`)
       }
+      case 'torrents/controltorrent':
+        return control(init.body as string)
       case 'user/me':
         return answered({ email: 'casa', plan: 2 })
       default:
         throw new Error(`unexpected call: ${path}`)
     }
   }
-  const called = (url: URL, init: RequestInit) => {
+  const called = async (url: URL, init: RequestInit) => {
     const path = url.pathname.replace('/v1/api/', '')
     if (url.searchParams.has('token') && path !== 'torrents/requestdl')
       throw new Error('the key in an address')
     if (path !== 'user/me') box.log.push(path)
     const bearer = new Headers(init.headers).get('authorization')
     if (bearer) box.keys.add(bearer.replace('Bearer ', ''))
-    return box.hooks.get(path)?.() ?? answer(path, url, init)
+    return (await box.hooks.get(path)?.()) ?? answer(path, url, init)
   }
   /** The streams of each addon, by its host. */
   const streams = (late: boolean) =>

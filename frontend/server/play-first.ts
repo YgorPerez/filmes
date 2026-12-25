@@ -18,18 +18,49 @@ function begin(account: string) {
   }
 }
 
-/** Runs what a play waits for, through any of `accounts`. */
-export async function asPlay<A>(
-  accounts: readonly string[],
-  work: () => Promise<A>,
-) {
-  const ends = accounts.map(begin)
+/** Runs what a play waits for, through one account. */
+export async function asPlay<A>(account: string, work: () => Promise<A>) {
+  const end = begin(account)
   try {
     return await work()
   } finally {
-    for (const end of ends) end()
+    end()
   }
 }
+
+/** A play of a Casa with several keys: it waits for the accounts it uses at
+ * the moment, and the checks of the others go on (#3456). */
+export function playTurn() {
+  let using: (() => void)[] = []
+  let over = false
+  /** Never leaves a moment between one account and the next: a check of the
+   * same one would slip in. */
+  const hold = (accounts: readonly string[]) => {
+    const before = using
+    using = accounts.map(begin)
+    for (const end of before) end()
+  }
+  return {
+    hold,
+    /** Runs `work` through one account, which stays in use after it until the
+     * play goes on to another. Files opened side by side each have theirs. */
+    async through<A>(account: string, work: () => Promise<A>) {
+      const end = begin(account)
+      hold([])
+      try {
+        return await work()
+      } finally {
+        if (over) end()
+        else using.push(end)
+      }
+    },
+    end() {
+      over = true
+      hold([])
+    },
+  }
+}
+export type PlayTurn = ReturnType<typeof playTurn>
 
 /** Resolves once no play of the account waits, or with `signal`. */
 export async function afterPlays(account: string, signal: AbortSignal) {

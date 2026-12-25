@@ -10,6 +10,8 @@ import {
   noSource,
   retryAfter,
   unanswered,
+  type AccountContents,
+  type AddedEntry,
   type DebridClient,
   type DebridFailureKind,
   type DebridSource,
@@ -23,6 +25,8 @@ import { outsideFailed } from './outside-failure'
 const API = 'https://api.torbox.app/v1/api/'
 /** The hashes one cache check takes: TorBox documents "around 100". */
 const CACHE_BATCH = 100
+/** The most torrents it lists at once: a longer list is not all there. */
+const FULL_LIST = 1000
 
 type Body = Record<string, unknown>
 const record = (v: unknown): v is Body =>
@@ -215,16 +219,16 @@ async function addCached(
   key: string,
   source: DebridSource,
   signal: AbortSignal,
-) {
+): Promise<AddedEntry> {
   const added = await createTorrent(key, source, signal, 'add', [
     'DUPLICATE_ITEM',
   ])
-  const id =
-    added === undefined
-      ? await torrentOf(key, source.hash, signal)
-      : addedId(added)
+  const existed = added === undefined
+  const id = existed
+    ? await torrentOf(key, source.hash, signal)
+    : addedId(added)
   if (id === undefined) throw malformed('add')
-  return id
+  return existed ? { id, existed } : { id }
 }
 
 /** Has TorBox download the torrent, unless the account has it: this server may
@@ -248,10 +252,31 @@ async function fetchTorrent(
   throw malformed('add')
 }
 
-async function torrentOf(key: string, hash: string, signal: AbortSignal) {
-  const rows = await call(key, signal, 'info', 'torrents/mylist', {
+const listed = (key: string, signal: AbortSignal) =>
+  call(key, signal, 'info', 'torrents/mylist', {
     query: { bypass_cache: 'true', files: 'false' },
   })
+
+async function accountContents(
+  key: string,
+  signal: AbortSignal,
+): Promise<AccountContents | undefined> {
+  const rows = await listed(key, signal)
+  if (!Array.isArray(rows) || rows.length >= FULL_LIST) return undefined
+  const entries = rows.map((row) => ({
+    hash: hashIn(row),
+    id: record(row) ? idOf(row.id) : undefined,
+  }))
+  // One that cannot be read may be the very one a check adds.
+  if (entries.some(({ hash, id }) => !hash || !id)) return undefined
+  return {
+    ids: new Set(entries.map(({ id }) => id)),
+    torrents: new Map(entries.map(({ hash, id }) => [hash!, id!])),
+  }
+}
+
+async function torrentOf(key: string, hash: string, signal: AbortSignal) {
+  const rows = await listed(key, signal)
   const row = Array.isArray(rows)
     ? rows.find((one) => hashIn(one) === hash.toLowerCase())
     : undefined
@@ -366,8 +391,7 @@ export const torBox = (key: string): DebridClient => ({
   takes: new Set(['torrent'] as const),
   checksCache: true,
   held: async (signal, files) => cachedHashes(key, signal, await files()),
-  // The Conferência do arquivo looks at nothing through TorBox yet (#3456).
-  contents: async () => undefined,
+  contents: (signal) => accountContents(key, signal),
   find: (hash, signal) => torrentOf(key, hash, signal),
   add: (source, signal) => addCached(key, source, signal),
   fetch: (source, signal) => fetchTorrent(key, source, signal),

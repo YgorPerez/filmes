@@ -23,13 +23,15 @@ Sharing one account among Casas goes against the terms of all four services, rea
 
 ## Consequences
 
-Real-Debrid has no usable cache check, so its platform key adds a torrent to learn whether it is cached and removes it when it is not. That spends requests from a limit every authorized Casa shares. There is no cap per Casa: Operações counts opens per Casa and day, and an admin withdraws the authorization by hand.
+Real-Debrid has no usable cache check, so its platform key adds a torrent to learn whether it is cached and removes it when it is not. That spends requests from a limit every authorized Casa shares. There is no cap per Casa: Operações counts opens per Casa and day, with the Conferências do arquivo apart, and an admin withdraws the authorization by hand.
 
 The server deletes only the entries it recorded as its own (`check-entries.ts`), so a torrent another play uses stays. Real-Debrid says whether a file is ready only after the file is selected, and selecting starts the fetch when it is not. The server deletes the entry as soon as Real-Debrid says it is downloading.
 
 A play asks every key that works what it holds, and ranks the files once (`held-files.ts`, `debridWays`). Each file ranks by the key it would open through, because what a page can play depends on whether that service converts. A key whose account fails leaves the play, and the ranking runs again without it (`key-pool.ts`). A key slow to answer is waited for only a moment once another one holds the file that leads.
 
 The answer to a play names the key that opened the file with an HMAC of the Casa, the service and the key. A later request about that file sends it back, and the server refuses it once the Casa may not use that key.
+
+A Conferência do arquivo uses the same keys (`track-check.ts`). One list of files and one limit serve all of them, and each key looks at files on its own, so a check waits only for a play that uses the same account (`playTurn`). A play uses every key while it asks what they hold, and after that only the one it opens through. TorBox's cached torrent is ready as soon as it is added, so its state cannot say whether the check made the entry: the account's list and TorBox's answer to the add do.
 
 A key whose account fails rests in the server's memory (`key-rests.ts`), and the other keys go first meanwhile. A restart only asks the service once more. An entry the account no longer has (`entry_gone`) ends the play like an outage, but it says nothing of the key, which keeps its turn. So does a key whose request fails with a code about something else than the account, such as a hoster that is down or too many downloads.
 

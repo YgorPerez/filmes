@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   orderHouseholdDebrid,
@@ -10,7 +11,9 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import { closeCheckEntries } from '../../server/check-entries'
+import { closeFileTracks } from '../../server/file-tracks'
 import { forgetKeyFailures } from '../../server/key-rests'
 import { forgetOutsideFailures } from '../../server/outside-failure'
 import { playbackFile } from '../../server/playback-file'
@@ -70,6 +73,7 @@ beforeEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     closeCheckEntries()
+    closeFileTracks()
     if (logged.some((line) => /fake-|SECRET|Filme/.test(line)))
       throw new Error('a key, a title or a message in the log')
   })
@@ -574,3 +578,239 @@ test('a key taken out while it opens the file hands out nothing', async () => {
   await promise
   expect((await answer).status).toBe(403)
 })
+
+// The Conferência do arquivo through all the keys (#3456).
+
+/** What a page without the Motor and the Extension says of its browser. */
+const website = {
+  audio: 'de',
+  capabilities: {
+    nativeContainers: ['mkv'],
+    extension: false,
+    video: ['H.264'],
+    audio: [],
+  },
+}
+type Casa = Awaited<ReturnType<typeof casa>>
+const checks = ({ site }: Casa) => site(website, 'conferir')
+/** Once both accounts have only `kept` torrents, and no file is read. */
+const cleaned = async ({ rd, box }: Casa, kept = 0) => {
+  await rd.readsOver()
+  await vi.waitFor(() =>
+    expect([rd.torrents.size + box.torrents.size, rd.downloads.size]).toEqual([
+      kept,
+      0,
+    ]),
+  )
+}
+const german = { language: 'ger' }
+const english = { language: 'eng' }
+
+test('the check learns a file from its TorBox link, asks only for cached ones, and what it learned ranks the file for any key', async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      ['a', german],
+      ['b', { ...english, cached: true }],
+      ['c', { ...german, cached: true }],
+    ],
+  )
+  expect(await checks(one)).toEqual({ status: 200, fileId: idOf('c') })
+  expect(one.rd.reads.sort()).toEqual(['b', 'c'])
+  await cleaned(one)
+  expect(one.box.fetched).toEqual([])
+
+  // The Casa changes to Real-Debrid, which ranks by what TorBox showed.
+  await saveDebrid(one.engine, 'real-debrid', one.keys['real-debrid'])
+  await one.engine.run(
+    removeHouseholdDebrid({ household: tvCasa, service: 'torbox' }),
+    { owner: 'bruno' },
+  )
+  expect(await one.site({ ...stepped, ...website })).toMatchObject({
+    url: viaRealDebrid('c'),
+    selfSufficient: true,
+  })
+})
+
+test('one check looks at no more than 5 files through all the keys', async () => {
+  const both = await casa(useFixture(), BOTH, [
+    ...['a', 'b', 'c', 'd'].map((l): [string, File] => [
+      l,
+      { ...english, held: true },
+    ]),
+    ...['e', 'f', '1', '2'].map((l): [string, File] => [
+      l,
+      { ...english, cached: true },
+    ]),
+  ])
+  expect(await checks(both)).toEqual({ status: 200 })
+  expect(both.rd.reads).toHaveLength(5)
+  // Through both of them.
+  expect(both.box.log).toContain('torrents/requestdl')
+  expect(both.rd.log).toContain('unrestrict/link')
+  await cleaned(both, 4)
+  expect(both.box.torrents.size).toBe(0)
+})
+
+test("the Chave do Finder goes on with what the Casa's key left of the 5 files", async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    ['a', 'b', 'c', 'd', 'e', 'f', '1'].map((l): [string, File] => [
+      l,
+      { ...english, cached: true },
+    ]),
+  )
+  const lent = await one.lend()
+  let links = 0
+  one.box.hooks.set('torrents/requestdl', () =>
+    ++links > 3 ? refusedBy(403, 'BAD_TOKEN')() : undefined,
+  )
+  expect(await checks(one)).toMatchObject({ status: 200 })
+  expect([...one.rd.keys]).toEqual([lent])
+  expect(one.rd.reads).toHaveLength(5)
+  await cleaned(one)
+})
+
+test('the 20 seconds are of the whole check, and no other key gets more', async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    [['a', { ...german, cached: true }]],
+  )
+  await one.lend()
+  const end = new AbortController()
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  let clocks = 0
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    if (ms !== 20_000) return timeout(ms)
+    clocks++
+    return end.signal
+  })
+  const slow = one.rd.gate()
+  one.box.hooks.set('torrents/requestdl', async () => {
+    await slow.promise
+    return refusedBy(403, 'BAD_TOKEN')()
+  })
+  const checking = checks(one)
+  await vi.waitFor(() => expect(one.box.log).toContain('torrents/requestdl'))
+  end.abort(new DOMException('', 'TimeoutError'))
+  expect(await checking).toEqual({ status: 200 })
+  expect(clocks).toBe(1)
+  expect(one.rd.log).toEqual([])
+  slow.release()
+  await cleaned(one)
+})
+
+test('a check through one key goes on while a play opens through another, and waits on the one it uses', async () => {
+  const both = await casa(useFixture(), BOTH, [
+    ['a', { ...german, held: true }],
+    ['b', { ...german, cached: true }],
+  ])
+  const open = both.rd.hold('unrestrict/link')
+  const playing = both.device()
+  await both.rd.when(() => both.rd.log.includes('unrestrict/link'))
+  // TorBox is free: the check finds its file there.
+  expect(await checks(both)).toEqual({ status: 200, fileId: idOf('b') })
+  expect(both.rd.reads).toEqual(['b'])
+  expect(both.rd.log.filter((path) => path !== 'torrents')).toEqual([
+    'torrents/info/KEPTa',
+    'unrestrict/link',
+  ])
+  open()
+  expect(await playing).toMatchObject({ url: viaRealDebrid('a') })
+})
+
+test('a check through TorBox waits for the play that uses it', async () => {
+  const both = await casa(useFixture(), BOTH, [
+    ['a', { ...german, cached: true }],
+  ])
+  const play = both.rd.gate()
+  both.box.hooks.set('torrents/requestdl', () => play.promise)
+  const playing = both.device()
+  await vi.waitFor(() => expect(both.box.log).toContain('torrents/requestdl'))
+  const before = both.box.log.length
+  const checking = checks(both)
+  await vi.waitFor(() => expect(both.rd.log).toContain('downloads'))
+  expect(both.box.log.slice(before)).toEqual(['torrents/checkcached'])
+  both.box.log.push('the play has its link')
+  play.release()
+  expect(await playing).toMatchObject({ url: viaTorBox('a') })
+  expect(await checking).toEqual({ status: 200, fileId: idOf('a') })
+  expect(both.box.log[before + 1]).toBe('the play has its link')
+  // The entry the play opened is the Casa's.
+  await cleaned(both, 1)
+})
+
+test('what TorBox had stays, listed or not, and what a crash left there is removed later', async () => {
+  const folder = tempFolder('several-keys')
+  vi.stubEnv('FILMES_CHECK_ENTRIES', join(folder, 'check-entries.sqlite'))
+  onTestFinished(() => {
+    closeCheckEntries()
+    vi.unstubAllEnvs()
+  })
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    [
+      ['a', { ...english, cached: true }],
+      ['b', { ...english, cached: true }],
+      ['c', { ...english, cached: true }],
+    ],
+  )
+  one.box.torrents.set(7, 'a')
+  // She adds `b` after the list was read.
+  let adds = 0
+  one.box.hooks.set('torrents/createtorrent', () => {
+    if (++adds > 1) return undefined
+    one.box.torrents.set(8, 'b')
+    return refusedBy(400, 'DUPLICATE_ITEM')()
+  })
+  one.box.hooks.set('torrents/controltorrent', refusedBy(503, 'DATABASE_ERROR'))
+  await checks(one)
+  await vi.waitFor(() =>
+    expect(logged).toContainEqual(expect.stringContaining('entry left')),
+  )
+  expect([...one.box.torrents.values()]).toEqual(['a', 'b', 'c'])
+  closeCheckEntries()
+  one.box.hooks.clear()
+  await checks(one)
+  await vi.waitFor(() => expect([...one.box.torrents.keys()]).toEqual([7, 8]))
+})
+
+test('a list of TorBox that is not all there adds nothing', async () => {
+  const one = await casa(
+    useFixture(),
+    ['torbox'],
+    [['a', { ...german, cached: true }]],
+  )
+  one.box.hooks.set('torrents/mylist', () =>
+    Response.json({
+      success: true,
+      data: Array.from({ length: 1000 }, (_, id) => ({
+        id: id + 100,
+        hash: hashOf('9'),
+      })),
+    }),
+  )
+  expect(await checks(one)).toEqual({ status: 200 })
+  expect(one.box.log).not.toContain('torrents/createtorrent')
+})
+
+test.each([
+  ['fails as a whole', () => refusedBy(403, 'BAD_TOKEN')()],
+  ['refuses the file', () => refusedBy(400, 'ITEM_NOT_ALLOWED')()],
+])(
+  'when TorBox %s, the check goes on through the other key',
+  async (_, refusal) => {
+    const both = await casa(
+      useFixture(),
+      ['torbox', 'real-debrid'],
+      [['a', { ...german, cached: true }]],
+    )
+    both.box.hooks.set('torrents/requestdl', refusal)
+    expect(await checks(both)).toEqual({ status: 200, fileId: idOf('a') })
+    await cleaned(both)
+  },
+)

@@ -30,14 +30,9 @@ import {
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
-import {
-  failedLately,
-  keyOrder,
-  throughEach,
-  throughKeys,
-} from '../../server/key-rests'
+import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
-import { checkTracks } from '../../server/track-check'
+import { checkLimits, checkTracks } from '../../server/track-check'
 import type { Stream } from '../../server/addons/stremio'
 import {
   browserOpens,
@@ -47,7 +42,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
-import { countOpen } from './platform-opens'
+import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
 import { playerEpisodes } from '@filmes/finder/player-options'
@@ -2460,14 +2455,11 @@ async function addonPlayback(
       response(playbackOptions(found.choices, body, undefined))
     )
   }
-  const accounts = clients.map(({ account }) => account)
-  const resolved = await asPlay(accounts, () =>
-    resolveAddon(
-      request,
-      clients,
-      { ...sourceOptions(body), ...recovery },
-      check,
-    ),
+  const resolved = await resolveAddon(
+    request,
+    clients,
+    { ...sourceOptions(body), ...recovery },
+    check,
   )
   if (resolved instanceof Response) return resolved
   if (resolved.advance)
@@ -3275,12 +3267,15 @@ async function checkPlayback(
   if (!dynamicSources() || !openDebrids) return response({})
   const body = { ...asked, originalAudio: await originals(engine, asked) }
   const { own, fallback } = openDebrids
-  const check = async (key: OpenDebrid): Promise<KeyAnswer> => {
+  const counter = checkCounter(engine, request.household)
+  // The Chave do Finder goes on with what the Casa's keys left of them.
+  const limits = checkLimits()
+  const check = async (keys: readonly OpenDebrid[]): Promise<KeyAnswer> => {
     const found = await checkTracks(
       request,
-      key.client,
-      { ...sourceOptions(body), signal },
-      addonAuthorization(authorizePlayback, [key]),
+      keys.map(({ client }) => client),
+      { ...sourceOptions(body), signal, limits, looks: counter.looks },
+      addonAuthorization(authorizePlayback, keys),
     )
     if (found instanceof Response) return { answer: found }
     const { error, failure } = found
@@ -3288,9 +3283,8 @@ async function checkPlayback(
       ? { answer: response(found) }
       : { answer: addonFailure(error), failure }
   }
-  const { answer } = await throughKeys(own, fallback, (keys) =>
-    throughEach(keys, check),
-  )
+  const { answer } = await throughKeys(own, fallback, check)
+  await counter.counted()
   return answer
 }
 
@@ -3441,7 +3435,7 @@ async function convertedAnswer(
   if (debridRef !== undefined && !client) return forbidden()
   if (!client?.converted) return response({ error: 'no_source' }, 404)
   try {
-    const file = await asPlay([client.account], async () =>
+    const file = await asPlay(client.account, async () =>
       client.converted?.(download, AbortSignal.timeout(10_000)),
     )
     if (file) return response(file)
