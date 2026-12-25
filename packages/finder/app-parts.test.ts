@@ -9,6 +9,8 @@ type Page = keyof ReturnType<typeof pageParts>
 const CHANGES = {
   cardWidth: 180,
   column: 3,
+  cutOff: true,
+  group: true,
   household: 'outra',
   inShell: true,
   marks: { film: (film: object) => film },
@@ -21,6 +23,7 @@ const CHANGES = {
   selected: 'tt2',
   skipped: ['ana'],
   snapshot: { key: 'explorar:{}' },
+  stage: 's1',
   target: { film: 'tt3' },
   unfinished: [{ id: 'tt1' }],
   verifiedPerson: 'ana',
@@ -67,7 +70,7 @@ const KEPT = [
 
 /** The changes each page shows. */
 const SHOWS: Record<Page, Change[]> = {
-  home: ['household', 'marks', 'playback', 'skipped'],
+  home: ['cutOff', 'household', 'marks', 'playback', 'skipped'],
   title: [
     'household',
     'marks',
@@ -114,6 +117,16 @@ const SHOWS: Record<Page, Change[]> = {
   about: ['phone'],
   remote: [],
   connect: [],
+  start: [
+    'cardWidth',
+    'group',
+    'posterSize',
+    'verifiedPerson',
+    'viewer',
+    'width',
+  ],
+  together: [],
+  around: ['phone', 'rail', 'stage', 'verifiedPerson', 'width'],
 }
 
 /** The app's drawings: its actions are made anew each time, as the hook makes

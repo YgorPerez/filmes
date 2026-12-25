@@ -5,6 +5,7 @@
 const PARTS = {
   home: [
     'askFilm',
+    'cutOff',
     'downloads',
     'goTo',
     'homeResume',
@@ -187,6 +188,28 @@ const PARTS = {
   remote: ['back'],
   /** Conectar celular, on the TV. */
   connect: ['back'],
+  /** A page on its way. */
+  start: [
+    'cardWidth',
+    'group',
+    'posterSize',
+    'verifiedPerson',
+    'viewer',
+    'width',
+  ],
+  /** Who watches with her, over a page on the phone. */
+  together: ['changeGroup', 'discoverFilms', 'setScreen', 'showShelf'],
+  /** What stands around every page: its scroll, the logo and its foot. */
+  around: [
+    'goHome',
+    'phone',
+    'rail',
+    'report',
+    'setScreen',
+    'stage',
+    'verifiedPerson',
+    'width',
+  ],
 } as const
 
 type Parts = typeof PARTS
@@ -209,6 +232,7 @@ export const ACTIONS = [
   'askFilm',
   'askSimilar',
   'back',
+  'changeGroup',
   'continueAccount',
   'discoverFilms',
   'downloads',
@@ -228,6 +252,7 @@ export const ACTIONS = [
   'scanQr',
   'settings',
   'shortcut',
+  'showShelf',
   'switchProfile',
 ] as const
 

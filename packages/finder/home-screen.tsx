@@ -11,44 +11,44 @@ import { pageOpening } from './loading'
 import { type PageFrame } from './page-frame'
 import { PhoneInbox } from './phone-inbox'
 import { seeReports } from './reports-screen'
-import { type App, type Pages } from './use-app'
+import { type Pages } from './use-app'
 import { ViewingChoices } from './viewing-choices'
 
 type HomeProps = Pages['home'] & {
   screen: ShelfScreen
   frame: PageFrame
-  /** No connection, or none for Início's own question (#2955). */
-  offline: boolean
   sessions: ReturnType<typeof homeSessions> | undefined
 }
 
-/** Início, with her shelves or the group's. */
-export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
-  const { person } = screen.chooser
-  return (
-    <HomePage
-      {...app.pages.home}
-      screen={screen}
-      frame={frame}
-      offline={!!app.offline || app.unanswered}
-      // Read at each drawing of the app: the kept ones may be forgotten.
-      sessions={
-        screen.viewers.length === 1
-          ? homeSessions(person, app.verifiedPerson === person)
-          : undefined
-      }
-    />
-  )
-}
+/** Início, with her shelves or the group's. `asOwn`: she is signed in on this
+ * device as who chooses. */
+export const homePage = (
+  app: Pages['home'],
+  screen: ShelfScreen,
+  frame: PageFrame,
+  asOwn: boolean,
+) => (
+  <HomePage
+    {...app}
+    screen={screen}
+    frame={frame}
+    // Read at each drawing of the app: the kept ones may be forgotten.
+    sessions={
+      screen.viewers.length === 1
+        ? homeSessions(screen.chooser.person, asOwn)
+        : undefined
+    }
+  />
+)
 
 const HomePage = memo(function HomePage({
   screen,
   frame,
-  offline,
   sessions,
   ...app
 }: HomeProps) {
   const {
+    cutOff,
     downloads,
     goTo,
     homeResume,
@@ -104,7 +104,7 @@ const HomePage = memo(function HomePage({
               />
               <HomeDownloads
                 person={screen.chooser.person}
-                offline={offline}
+                offline={cutOff}
                 library={client.library}
                 open={downloads}
               />

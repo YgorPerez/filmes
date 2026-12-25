@@ -111,13 +111,7 @@ import { connectionBack } from './connection'
 import { losesNothing } from './update-restart'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
-import {
-  catalogLayout,
-  pageRoom,
-  pageWidth,
-  posterGrid,
-  type PageLayout,
-} from './viewport'
+import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 
 const faceOf = ({ avatar }: Profile) =>
@@ -220,8 +214,8 @@ async function shelfOf(
 }
 
 /** Her screen, what she has chosen and every way from one page to another.
- * Most pages take their part of it (`app-parts.ts`), and the others take it
- * whole, as `app`. */
+ * It gives the root what no page owns, and each page its part, `pages`
+ * (`app-parts.ts`). */
 export function useApp() {
   useEditSync(account, device.television)
   const invitation = useInvitation(device.origin)
@@ -421,12 +415,8 @@ export function useApp() {
     pageWidth(width, beside),
     device.television,
   )
+  /** The size of Explorar's posters on this device (#2942). */
   const kept = useKeptPosterSize()
-  /** Explorar's grid, in the size this device keeps (#2942). */
-  const posters = {
-    ...kept,
-    ...posterGrid(pageWidth(width, beside), device.television, kept.size),
-  }
   // By hand: the launch runs again when it changes.
   const openViewers = useCallback(
     (
@@ -1361,98 +1351,13 @@ export function useApp() {
     !!screen.search &&
     !screen.search.filters &&
     (page === 'search' || !!screen.film)
-  const form = {
-    accountChanged,
-    administer,
-    afterDownload,
-    back,
-    beside,
-    cardWidth,
-    changeGroup,
-    column,
-    continueAccount,
-    discoverFilms,
-    downloads,
-    downloadsFrom,
-    enterHousehold,
-    exiting,
-    forgetTarget,
-    goHome,
-    homeResume,
-    household,
-    householdLink,
-    interrupt,
-    invitation,
-    lastShelf,
-    launchPhone,
-    leaveAdministration,
-    leaveUnopened,
-    openHousehold,
-    openPlace,
-    library,
-    liveSearch,
-    marks,
-    pageRoom: (layout: PageLayout) =>
-      pageRoom(pageWidth(width, beside), device.television, layout),
-    navigation,
-    notices,
-    askSimilar,
-    askFilm,
-    offline,
-    open,
-    openRemote,
-    openSearch,
-    openViewers,
-    owner,
-    phone,
-    place,
-    playback,
-    playbackTerms,
-    posters,
-    posterWidth,
-    preference,
-    profileSettings,
-    rail,
-    rememberColumn,
-    report,
-    returnHome,
-    scanQr,
-    screen,
-    segments,
-    selected,
-    setHousehold,
-    setPlayback,
-    setSavedThemes,
-    setScreen,
-    setSelected,
-    setStage,
-    setUnanswered,
-    setViewingRevision,
-    settings,
-    shelfShell,
-    shortcut,
-    showShelf,
-    shownPath,
-    skip,
-    skipped,
-    snapshot,
-    stage,
-    switchProfile,
-    system,
-    tab,
-    target,
-    tvSearch,
-    unanswered,
-    verifiedPerson,
-    viewingRevision,
-    watch,
-  }
   const actions = {
     accountChanged,
     administer,
     askFilm,
     askSimilar,
     back,
+    changeGroup,
     continueAccount,
     discoverFilms,
     downloads,
@@ -1481,11 +1386,12 @@ export function useApp() {
     scanQr,
     settings,
     shortcut,
+    showShelf,
     switchProfile,
   } satisfies Record<(typeof ACTIONS)[number], unknown>
   const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
   useLayoutEffect(() => latest.keep(actions))
-  // What the pages with a part take. Nothing here is made at each drawing: one
+  // What the pages take. Nothing here is made at each drawing: one
   // such value would draw them at every change.
   const drawn = {
     ...latest.actions,
@@ -1494,7 +1400,11 @@ export function useApp() {
     cardWidth,
     choosePosters: kept.choose,
     column,
+    /** No connection, or none for Início's own question (#2955). */
+    cutOff: !!offline || unanswered,
     forgetTarget,
+    /** Others watch with her in the shell behind the page. */
+    group: !!shelfShell && shelfShell.viewers.length > 1,
     homeResume,
     household,
     inShell: !!shelfShell,
@@ -1526,6 +1436,7 @@ export function useApp() {
     skip,
     skipped,
     snapshot,
+    stage,
     target,
     /** What she has not finished, in Continuar assistindo. */
     unfinished: shelfShell?.shelf.unfinished,
@@ -1538,10 +1449,36 @@ export function useApp() {
     watch,
     width: pageWidth(width, beside),
   }
-  return { ...form, pages: pageParts(drawn) }
+  return {
+    beside,
+    cardWidth,
+    downloads,
+    enterHousehold,
+    exiting,
+    goHome,
+    householdLink,
+    invitation,
+    leaveUnopened,
+    navigation,
+    offline,
+    openRemote,
+    owner,
+    pages: pageParts(drawn),
+    phone,
+    playbackTerms,
+    preference,
+    rail,
+    report,
+    screen,
+    segments,
+    shelfShell,
+    shownPath,
+    stage,
+    system,
+    tab,
+    tvSearch,
+  }
 }
 
-export type App = ReturnType<typeof useApp>
-
 /** What each page takes. */
-export type Pages = App['pages']
+export type Pages = ReturnType<typeof useApp>['pages']
