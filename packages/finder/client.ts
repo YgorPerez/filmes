@@ -155,11 +155,40 @@ export type DownloadEvent =
   /** One title's step; none in `progress` once it is ready. */
   | (Download & { person: string })
 
+/** What the pages read of a download; the phone sends more. */
+const DOWNLOAD_FIELDS = Object.keys({
+  id: true,
+  title: true,
+  quality: true,
+  show: true,
+  season: true,
+  number: true,
+  progress: true,
+  position: true,
+} satisfies Record<keyof Download, true>) as (keyof Download)[]
+
+const sameDownload = (a: Download, b: Download) =>
+  DOWNLOAD_FIELDS.every((field) => a[field] === b[field])
+
+/** Her films after an event; the same array when it changes none of them, so
+ * that nothing is drawn again (#3470). */
 export function updateLibrary(
   person: string,
   films: Download[],
   event: DownloadEvent,
 ) {
+  const next = libraryAfter(person, films, event)
+  return next.length === films.length &&
+    next.every((film, index) => sameDownload(film, films[index]))
+    ? films
+    : next
+}
+
+function libraryAfter(
+  person: string,
+  films: Download[],
+  event: DownloadEvent,
+): Download[] {
   if ('revoked' in event) return films.filter((film) => !film.progress)
   if (event.person !== person) return films
   if ('films' in event) return event.films
@@ -171,12 +200,13 @@ export function updateLibrary(
 const STOPPED = /^(wifi|offline|failed|unsupported|space:)/
 
 /** The titles on their way to this device, for any profile, after an event
- * (#2955): each one by its profile and its id. */
+ * (#2955): each one by its profile and its id. The same array while they are
+ * the same titles, whatever their percent (#3470). */
 export function downloading(
   active: readonly string[],
   event: DownloadEvent,
 ): readonly string[] {
-  if ('revoked' in event) return []
+  if ('revoked' in event) return active.length ? [] : active
   const { person } = event
   const key = ({ id }: Pick<Download, 'id'>) => person + ' ' + id
   const films = 'films' in event ? event.films : [event]
@@ -184,12 +214,16 @@ export function downloading(
     'films' in event
       ? active.filter((item) => !item.startsWith(person + ' '))
       : active.filter((item) => item !== key(event))
-  return [
+  const next = [
     ...others,
     ...films
       .filter(({ progress }) => progress && !STOPPED.test(progress))
       .map(key),
   ]
+  return next.length === active.length &&
+    next.every((item) => active.includes(item))
+    ? active
+    : next
 }
 
 export type Episode = {
