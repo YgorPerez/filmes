@@ -1,5 +1,6 @@
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
+import { redact } from '@tanstack/redact/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
@@ -98,6 +99,9 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
     ],
   }),
   viteReact(),
+  // Trial (#3485): TanStack Redact in React's place, in the browser only. The
+  // server, the app and the Storybooks keep React. `src/client.tsx` goes with it.
+  redact({ environments: ['client'] }),
   // The statistics report mostly renders a fixed snapshot. Its generated
   // memo caches cost more client code than the few interactive controls warrant.
   babel({
@@ -287,7 +291,7 @@ export default defineConfig({
                 },
                 {
                   name: 'react',
-                  test: /node_modules\/(react|react-dom|scheduler)\//,
+                  test: /node_modules\/(?:react|react-dom|scheduler|@tanstack\/redact)\//,
                   priority: 30,
                 },
                 {

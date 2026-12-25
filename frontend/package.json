@@ -43,6 +43,7 @@
     "@tanstack/react-router-ssr-query": "catalog:",
     "@tanstack/react-start": "^1.168.60",
     "@tanstack/react-virtual": "catalog:",
+    "@tanstack/redact": "0.5.0",
     "@videojs/google-cast": "10.9.0",
     "@videojs/hlsjs-video": "10.9.0",
     "@videojs/react": "10.9.0",
