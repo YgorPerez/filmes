@@ -362,6 +362,10 @@ export function authorizedPages(
   now: () => Date = () => new Date(),
 ) {
   let unlocked = new Set<string>()
+  // Who has a PIN, and whose is due now. Each reading of the profiles makes
+  // every PIN due again, whether or not its answer comes.
+  let withPin = new Set<string>()
+  let locked = new Set<string>()
   let generation = 0
   let account: string | undefined
   const cache = savedPages(
@@ -391,6 +395,8 @@ export function authorizedPages(
     generation++
     account = undefined
     unlocked.clear()
+    withPin.clear()
+    locked.clear()
     return cache.clear()
   }
   cache.listen((event) => {
@@ -438,6 +444,9 @@ export function authorizedPages(
   return {
     ...cache,
     reset,
+    /** Whether the PIN of any of `people` is due: the server refuses what is
+     * asked for them until it is given. */
+    locked: (people: readonly string[]) => people.some((p) => locked.has(p)),
     async forgetPerson(this: void, person: string) {
       generation++
       unlocked.delete(person)
@@ -487,6 +496,7 @@ export function authorizedPages(
         const version = ++generation
         const previous = unlocked
         unlocked = new Set()
+        locked = new Set(withPin)
         cache.invalidate()
         try {
           const result = (await request(action, body)) as {
@@ -496,6 +506,10 @@ export function authorizedPages(
           unlocked = new Set(
             result.profiles?.filter((p) => !p.locked).map((p) => p.person),
           )
+          withPin = new Set(
+            result.profiles?.filter((p) => p.locked).map((p) => p.person),
+          )
+          locked = new Set(withPin)
           await Promise.all(
             [...previous]
               .filter((person) => !unlocked.has(person))
@@ -507,6 +521,14 @@ export function authorizedPages(
           if (codeOf(error) === 'pair') await reset()
           throw error
         }
+      }
+      // Opening the Downloads makes them due on the device too.
+      if (action === 'downloads' && (!body || 'kept' in body))
+        locked = new Set(withPin)
+      if (action === 'desbloquear') {
+        const done = await request(action, body)
+        locked.delete(String(body?.person))
+        return done
       }
       const people = readers(body)
       if (
