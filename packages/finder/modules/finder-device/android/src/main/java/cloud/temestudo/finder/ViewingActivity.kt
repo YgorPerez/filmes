@@ -2152,11 +2152,17 @@ open class ViewingActivity : Activity() {
 
     /**
      * The same from a Real-Debrid link (#2889): it answers for days, so the player opens it at the
-     * saved place while the server is asked. One that no longer does is searched for as before.
+     * saved place while the server is asked. One that no longer does is searched for as before. What the
+     * device kept of the file (#3612) plays without waiting for it.
      */
     private fun startLink(id: String, key: String, last: LastPlays.Play): Boolean {
         val kept = runCatching { parseSource(last.source) }.getOrNull() ?: return false
-        val source = kept.copy(video = openingBytes(kept.url)?.let { VideoCache.opened(this, kept.url, kept.url, it) })
+        val under = last.source.optString("keptUnder").takeIf { it.isNotBlank() && VideoCache.keeps(this, it) }
+        val video = if (under != null) VideoCache.phone(this, kept.url, "", keptUnder = under)
+            else openingBytes(kept.url)?.let {
+                VideoCache.phone(this, kept.url, key, opening = it, fileId = last.source.getString("fileId"))
+            }
+        val source = kept.copy(video = video)
         val self = Replay(key, last, null, source.url)
         self.connect = ::keepEngine
         clearFor(last)
@@ -2203,6 +2209,8 @@ open class ViewingActivity : Activity() {
             self.confirmed = true
             if (same) {
                 val fresh = JSONObject(response.toString())
+                // What the device still lacks comes from the new link, and so does the next play.
+                if (response.has("url")) playing.video?.link = response.getString("url")
                 for (name in OF_THE_FILE) fresh.put(name, playing.data.opt(name))
                 // Not asked again once the player knows them; the next play starts without them.
                 for (name in OF_THE_TITLE) if (!fresh.has(name)) fresh.put(name, playing.data.opt(name))
@@ -2250,7 +2258,8 @@ open class ViewingActivity : Activity() {
         if (source.local || source.data.optString("fileId").isBlank()) return
         if (source.data.optJSONObject("torrent") == null) {
             // The link itself: the engine's relay of it ends with this play.
-            val link = JSONObject(source.data.toString()).put("url", source.direct ?: source.url)
+            val link = JSONObject(source.data.toString()).put("url", source.video?.link ?: source.direct ?: source.url)
+                .put("keptUnder", source.video?.key)
             ASKED_KEYS.forEach(link::remove)
             link.remove("direct")
             link.remove("relay")
@@ -2642,11 +2651,12 @@ open class ViewingActivity : Activity() {
             val relay = if (engine != null && !response.has("torrent") && link.toHttpUrlOrNull() != null)
                 runCatching { engine.relay(link) }.getOrNull() else null
             if (relay != null) opened.put("url", relay.first).put("direct", link).put("relay", relay.second)
-            val video = if (phone != null) {
+            val named = opened.optString("fileId").takeIf { opening != null && it.isNotBlank() }
+            val video = if (phone != null || named != null) {
                 val scope = JSONArray().put(device).put(body.getString("household")).put(body.getJSONArray("attendees"))
                     .put(body.getString("film")).put(body.opt("episodeId")).put(playingResolution(opened, opened.optInt("next")))
                     .put(opened.optJSONObject("file")).toString()
-                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening)
+                VideoCache.phone(this, opened.getString("url"), scope, link = link, torrent = opened.has("torrent"), opening = opening, fileId = named)
             } else opening?.let { VideoCache.opened(this, opened.getString("url"), link, it) }
             if (device != null && language.isNotBlank()) {
                 val found = lookUpSubtitles(device, asking, opened.getString("url"), language, video)
