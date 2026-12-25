@@ -166,7 +166,7 @@ const daysOf = (db: DatabaseSync, table: string, day: string) =>
   )
 
 /** Every Casa, whether it plays, whether it may use the Chaves do Finder
- * (#3448) and what it opened through them by day (#3452), by name, for the admins' Operações. */
+ * (#3448) and what it opened (#3452) and checked (#3456) through them by day, by name, for the admins' Operações. */
 export const playbackHouseholds = Effect.gen(function* () {
   yield* admin
   const households = yield* readHouseholds
@@ -189,7 +189,7 @@ export const playbackHouseholds = Effect.gen(function* () {
       enabledOn: plays.get(h.slug) ?? null,
       platformKeyOn: lent.get(h.slug) ?? null,
       platformOpens: (opens.get(h.slug) ?? []).map(
-        ({ day, opens }): PlatformOpens => ({ day, opens }),
+        ({ day, opens, checks }): PlatformOpens => ({ day, opens, checks }),
       ),
     }))
 })

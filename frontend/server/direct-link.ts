@@ -1,9 +1,11 @@
-/** Whether `value` carries `key`, however many times it was encoded. */
+/** Whether `value` carries `key`, however many times it was encoded, in
+ * capitals or not. */
 function exposesKey(value: string, key?: string) {
   if (!key) return false
+  const hidden = key.toLowerCase()
   // A player may decode a nested link again. Reject deeper nesting.
   for (let depth = 0; depth < 4; depth++) {
-    if (value.includes(key)) return true
+    if (value.toLowerCase().includes(hidden)) return true
     if (!/%[a-f0-9]{2}/i.test(value)) return false
     value = decodeURIComponent(value)
   }

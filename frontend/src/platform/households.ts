@@ -32,7 +32,7 @@ import { directLink } from '../../server/direct-link'
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
-import { checkTracks } from '../../server/track-check'
+import { checkLimits, checkTracks } from '../../server/track-check'
 import type { Stream } from '../../server/addons/stremio'
 import {
   browserOpens,
@@ -42,7 +42,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
-import { countOpen } from './platform-opens'
+import { checkCounter, countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
 import { playerEpisodes } from '@filmes/finder/player-options'
@@ -2264,8 +2264,11 @@ type PlaybackKey = {
   /** What names the key to whoever got a file from it. */
   reference?: string
 }
-/** The Chave do Finder for when its own fails is the `fallback` (#3451). */
-type PlaybackCredential = (PlaybackKey & { fallback?: PlaybackKey }) | null
+/** The Casa's first key, with its `others` that play (#3455), and the Chave do
+ * Finder for when all of those fail is the `fallback` (#3451). */
+type PlaybackCredential =
+  | (PlaybackKey & { others?: PlaybackKey[]; fallback?: PlaybackKey })
+  | null
 const dynamicSources = () => process.env.FILMES_PLAYBACK_SOURCES === undefined
 /** Her Casas an admin let play (#2610): the others show no play action. */
 export async function playingHouseholds<H extends { household: string }>(
@@ -2377,14 +2380,18 @@ async function addonTitle(
 }
 function addonAuthorization(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
-  key: string,
+  keys: readonly OpenDebrid[],
 ) {
-  return async function check() {
+  /** The key that opened the file, or before that any it may open through. */
+  return async function check(client?: DebridClient) {
     const current = await authorize()
     if (current.exitCode !== 0) return playbackDenied(current.output.error)
     const { output } = current
-    const may = [output, output?.fallback].some(
-      (k) => k?.plays && k.key === key,
+    const mine = [output, ...(output?.others ?? []), output?.fallback]
+    const may = keys.some(
+      (one) =>
+        (!client || one.client === client) &&
+        mine.some((k) => k?.plays && k.key === one.key),
     )
     return may ? null : forbidden()
   }
@@ -2411,11 +2418,12 @@ function unavailableFile({
 /** The debrid the Casa plays through, its own or the Finder's, for one
  * request. */
 type OpenDebrid = { client: DebridClient; key: string; reference?: string }
-/** The ones it may play through: the Casa's key and, for when that one fails,
- * the Chave do Finder; or a Chave do Finder alone. */
-type OpenDebrids = { own: OpenDebrid; fallback?: OpenDebrid }
+/** The ones it may play through: the Casa's keys, in its order, and for when
+ * all of those fail the Chave do Finder; or a Chave do Finder alone. */
+type OpenDebrids = { own: OpenDebrid[]; fallback?: OpenDebrid }
 
-/** What one key answered, and how its account failed if it did (#3451). */
+/** What the keys answered, and how their accounts failed if all did
+ * (#3451). */
 type KeyAnswer = { answer: Response; failure?: DebridFailureKind }
 
 type PlaybackRecovery = {
@@ -2427,19 +2435,20 @@ async function addonPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
-  openDebrid: OpenDebrid,
+  keys: readonly OpenDebrid[],
   authorize: () => Promise<Outcome<PlaybackCredential>>,
   recovery: PlaybackRecovery,
 ): Promise<Response | KeyAnswer> {
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
-  const { client, key, reference } = openDebrid
-  const check = addonAuthorization(authorize, key)
-  // The app may ask the Casa's own debrid for its torrents too (#3245).
+  const clients = keys.map(({ client }) => client)
+  const check = addonAuthorization(authorize, keys)
+  // The app may ask the Casa's own debrids for its torrents too (#3245).
   const readyDebrid =
-    (devicePlays(body).engine && !client.cachedOnly) || undefined
+    (devicePlays(body).engine && clients.some((c) => !c.cachedOnly)) ||
+    undefined
   if (listing(body)) {
-    const found = await refreshAddon(request, client, {
+    const found = await refreshAddon(request, clients, {
       ...sourceOptions(body),
       ...recovery,
     })
@@ -2450,13 +2459,11 @@ async function addonPlayback(
       response(playbackOptions(found.choices, body, undefined))
     )
   }
-  const resolved = await asPlay(client.account, () =>
-    resolveAddon(
-      request,
-      client,
-      { ...sourceOptions(body), ...recovery },
-      check,
-    ),
+  const resolved = await resolveAddon(
+    request,
+    clients,
+    { ...sourceOptions(body), ...recovery },
+    check,
   )
   if (resolved instanceof Response) return resolved
   if (resolved.advance)
@@ -2470,7 +2477,7 @@ async function addonPlayback(
       },
       202,
     )
-  if ('error' in resolved)
+  if (resolved.error !== undefined)
     return {
       answer: addonFailure(resolved.error, resolved.tried, resolved),
       failure: resolved.failure,
@@ -2495,15 +2502,16 @@ async function addonPlayback(
       },
       check,
     )
-  const { url } = resolved
+  const { url, client } = resolved
   if (!url) return unavailableFile(resolved)
+  const { key, reference } = keys.find((one) => one.client === client)!
   const [extras, denied] = await Promise.all([
     episodeExtras(engine, request, body, {
       service: client.service,
       key,
       plays: true,
     }),
-    check(),
+    check(client),
   ])
   if (denied) return denied
   // A Chave do Finder opened it, for a player still there (#3452).
@@ -2524,6 +2532,7 @@ async function addonPlayback(
     ...addonSource(resolved, body),
     // The page plays the link at once, and asks no converter (#3315).
     selfSufficient: resolved.selfSufficient,
+    converts: resolved.converts,
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
     audio: resolved.audio,
@@ -3152,7 +3161,7 @@ async function withFilm(
   return response({ ...found, details: playerFilm(page.output) })
 }
 
-/** The debrid of the Casa, or the Chave do Finder once every key of the Casa
+/** The debrids of the Casa, or the Chave do Finder once every key of the Casa
  * fails (#3451), or an independent source once it refuses too (#2568). */
 async function debridPlayback(
   engine: Engine,
@@ -3163,10 +3172,10 @@ async function debridPlayback(
   recovery: PlaybackRecovery,
 ) {
   const other = asksReadyDebrid(body) ? undefined : fallback
-  const { answer, key } = await throughKeys(own, other, async (one) => {
+  const { answer, keys } = await throughKeys(own, other, async (some) => {
     // What another key said of a file is not said of this one.
     const failures = new Map<string, string>()
-    const tried = await addonPlayback(engine, request, body, one, authorize, {
+    const tried = await addonPlayback(engine, request, body, some, authorize, {
       ...recovery,
       failures,
     })
@@ -3183,7 +3192,7 @@ async function debridPlayback(
     (await independentPlayback(engine, request, body, viaDebrid, {
       authorize,
       refused: recovery.failures,
-      own: !key.client.cachedOnly,
+      own: !keys[0]?.client.cachedOnly,
     })) ?? viaDebrid
   )
 }
@@ -3199,8 +3208,13 @@ function openDebridOf(credential?: PlaybackKey): OpenDebrid | undefined {
 function openDebridsOf(
   credential: PlaybackCredential,
 ): OpenDebrids | undefined {
-  const own = openDebridOf(credential ?? undefined)
-  return own && { own, fallback: openDebridOf(credential?.fallback) }
+  if (!credential) return undefined
+  const own = [credential, ...(credential.others ?? [])].flatMap(
+    (key) => openDebridOf(key) ?? [],
+  )
+  return own.length
+    ? { own, fallback: openDebridOf(credential.fallback) }
+    : undefined
 }
 
 /** A source from the Casa's addons, each part of the search timed (#3236). */
@@ -3272,23 +3286,24 @@ async function checkPlayback(
   if (!dynamicSources() || !openDebrids) return response({})
   const body = { ...asked, originalAudio: await originals(engine, asked) }
   const { own, fallback } = openDebrids
-  const { answer } = await throughKeys(
-    own,
-    fallback,
-    async ({ client, key }): Promise<KeyAnswer> => {
-      const found = await checkTracks(
-        request,
-        client,
-        { ...sourceOptions(body), signal },
-        addonAuthorization(authorizePlayback, key),
-      )
-      if (found instanceof Response) return { answer: found }
-      const { error, failure } = found
-      return error === undefined
-        ? { answer: response(found) }
-        : { answer: addonFailure(error), failure }
-    },
-  )
+  const counter = checkCounter(engine, request.household)
+  // The Chave do Finder goes on with what the Casa's keys left of them.
+  const limits = checkLimits()
+  const check = async (keys: readonly OpenDebrid[]): Promise<KeyAnswer> => {
+    const found = await checkTracks(
+      request,
+      keys.map(({ client }) => client),
+      { ...sourceOptions(body), signal, limits, looks: counter.looks },
+      addonAuthorization(authorizePlayback, keys),
+    )
+    if (found instanceof Response) return { answer: found }
+    const { error, failure } = found
+    return error === undefined
+      ? { answer: response(found) }
+      : { answer: addonFailure(error), failure }
+  }
+  const { answer } = await throughKeys(own, fallback, check)
+  await counter.counted()
   return answer
 }
 
@@ -3414,13 +3429,19 @@ function conversionAsked({ download, debridRef }: Record<string, unknown>) {
 }
 
 /** The key that opened a file. The Chave do Finder goes on with what it opened
- * after the Casa's key stops resting, until that one works again (#3451). */
+ * after the Casa's keys stop resting, until one of them works again (#3451). */
 function keyOfFile({ own, fallback }: OpenDebrids, reference?: string) {
-  if (reference === undefined) return keyOrder(own, fallback)[0]
-  if (reference === own.reference) return own
-  return reference === fallback?.reference && failedLately(own.client)
-    ? fallback
-    : undefined
+  if (reference === undefined) {
+    const [first] = keyOrder(own, fallback)
+    // Whoever asks has a download, which only a debrid that converts names.
+    return (
+      first?.find(({ client }) => client.converted !== undefined) ?? first?.[0]
+    )
+  }
+  const mine = own.find((one) => one.reference === reference)
+  if (mine) return mine
+  const failed = own.every(({ client }) => failedLately(client))
+  return reference === fallback?.reference && failed ? fallback : undefined
 }
 
 async function convertedAnswer(

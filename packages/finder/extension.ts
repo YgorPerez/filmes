@@ -19,6 +19,36 @@ export const leaveLink = (link: string) => void unread.add(link)
 export const readsLink = (link: string) =>
   extensionVersion() !== undefined && !unread.has(link)
 
+const unreadKey = (household: string) => `finder-unread-links:${household}`
+
+/** Remembers that the Casa has a debrid whose links the extension does not
+ * read: it reads Real-Debrid's alone. */
+export function rememberUnreadLinks(
+  storage: Storage | undefined,
+  household: string,
+) {
+  try {
+    storage?.setItem(unreadKey(household), '1')
+  } catch {
+    // Without storage, the page takes the extension to read every link.
+  }
+}
+
+/** Whether the extension reads the Casa's links, as far as this browser saw.
+ * One that saw another debrid there leaves it to the server to tell. */
+export function readsEveryLink(
+  storage: Storage | undefined,
+  household: string,
+) {
+  if (extensionVersion() === undefined) return false
+  try {
+    return storage?.getItem(unreadKey(household)) !== '1'
+  } catch {
+    // The same as a storage with nothing in it.
+    return true
+  }
+}
+
 /** The same link with a name that says nothing: a download manager takes an
  * address that ends in `.mkv`, and Real-Debrid ignores the name. */
 export function neutralLink(link: string) {

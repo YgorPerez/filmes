@@ -601,12 +601,12 @@ test('debrid: stores an encrypted write-only key and returns only its service, d
   expect(saved).toEqual({
     service: 'torbox',
     configuredOn: '2026-11-20',
-    plays: false,
+    plays: true,
   })
   expect(JSON.stringify(saved)).not.toContain(DEBRID_KEY)
   expect(await readDebrid(fixture)).toEqual([saved])
   expect(await clearKeys(fixture)).toEqual([
-    { service: 'torbox', key: DEBRID_KEY, plays: false },
+    { service: 'torbox', key: DEBRID_KEY, plays: true },
   ])
   expect(
     await fixture.run(debridCredentialsOf(CASA), {
@@ -635,7 +635,7 @@ test('debrid: a second service joins the end, the same one is replaced in its pl
   await save('real-debrid', 'real-1')
   await save('torbox', 'torbox-2')
   expect(await clearKeys(fixture)).toEqual([
-    { service: 'torbox', key: 'torbox-2', plays: false },
+    { service: 'torbox', key: 'torbox-2', plays: true },
     { service: 'real-debrid', key: 'real-1', plays: true },
   ])
 
@@ -684,7 +684,7 @@ test('debrid: a Dono member orders the keys, and one saved meanwhile goes after 
 
 test('debrid: a saved Real-Debrid key plays at once, whatever is before it', async () => {
   const fixture = useFixture()
-  await fixture.ok(debrid('torbox'), DEBRID_ENV, AS_BRUNO)
+  await fixture.ok(debrid('alldebrid'), DEBRID_ENV, AS_BRUNO)
   await fixture.ok(debrid('real-debrid', 'real'), DEBRID_ENV, AS_BRUNO)
   expect(
     await fixture.ok(
@@ -741,7 +741,7 @@ test('debrid: never puts the key in an error, and every key goes with the Casa w
 
 /** users.sqlite as it was while a Casa kept one key (#3447): one row per
  * Casa, and the mark of the activation in its document. The opens through the
- * Chaves do Finder (#3452) came after. */
+ * Chaves do Finder (#3452, #3456) came after. */
 function oneKeyPerHousehold(path: string, activated: string) {
   const db = new DatabaseSync(path)
   try {
@@ -779,9 +779,9 @@ function oneKeyPerHousehold(path: string, activated: string) {
       file,
     )
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 1,
+      version - 2,
     )
-    db.exec(`PRAGMA user_version = ${version - 2}`)
+    db.exec(`PRAGMA user_version = ${version - 3}`)
   } finally {
     db.close()
   }

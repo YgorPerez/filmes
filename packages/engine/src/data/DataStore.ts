@@ -349,6 +349,11 @@ const USERS_MIGRATIONS: readonly string[] = [
     PRIMARY KEY (household, day)
   ) STRICT;
   `,
+  // The Conferências do arquivo through a Chave do Finder (#3456), counted
+  // apart from the opens.
+  `
+  ALTER TABLE platform_key_opens ADD COLUMN checks INTEGER NOT NULL DEFAULT 0;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

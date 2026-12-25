@@ -238,7 +238,9 @@ test('a refused German source disappears from audio and source choices without r
     }),
   )
   await audio.getByRole('radio', { name: /Alemão/ }).click()
-  await expect(audio.getByRole('alert')).toContainText('Real-Debrid bloqueou')
+  await expect(audio.getByRole('alert')).toContainText(
+    'serviço de debrid bloqueou',
+  )
   await snap(page, info, 'audio-restricted')
   await expect(audio.getByRole('radio', { name: /Alemão/ })).toHaveCount(0)
   await expect(

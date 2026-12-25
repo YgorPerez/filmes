@@ -35,8 +35,9 @@ const COPY = {
   takingBack: 'Tirando…',
   lendTo: (casa: string) => `Autorizar ${casa} a usar a Chave do Finder`,
   takeBackFrom: (casa: string) => `Tirar a Chave do Finder de ${casa}`,
-  opens: (n: number) =>
-    `${n === 1 ? '1 abertura' : `${n} aberturas`} pela Chave do Finder em 90 dias`,
+  opens: (n: number) => (n === 1 ? '1 abertura' : `${n} aberturas`),
+  checks: (n: number) => (n === 1 ? '1 conferência' : `${n} conferências`),
+  through: (counts: string) => `${counts} pela Chave do Finder em 90 dias`,
   noOpens: 'Nenhuma abertura pela Chave do Finder em 90 dias',
   notPlaying:
     'A Casa precisa da reprodução liberada para usar a Chave do Finder.',
@@ -114,25 +115,45 @@ function partsOf(casa: PlaybackHousehold) {
   ]
 }
 
-/** What the Casa opened through the Chaves do Finder (#3452), day by day in a
- * fold; one that may no longer use them still shows what it opened. */
+type Counts = Omit<PlaybackHousehold['platformOpens'][number], 'day'>
+
+/** The opens and, apart, the Conferências, each when there is any. */
+const countsOf = ({ opens, checks }: Counts) => [
+  ...(opens === 0 ? [] : [COPY.opens(opens)]),
+  ...(checks === 0 ? [] : [COPY.checks(checks)]),
+]
+
+/** What the Casa opened through the Chaves do Finder (#3452) and, apart from
+ * it, its Conferências do arquivo (#3456), day by day in a fold; one that may
+ * no longer use them still shows what it did. */
 function Opens({ casa }: { casa: PlaybackHousehold }) {
   const days = casa.platformOpens
   if (days.length === 0)
     return casa.platformKeyOn === null ? null : <Meta parts={[COPY.noOpens]} />
-  const total = days.reduce((sum, { opens }) => sum + opens, 0)
+  const total = days.reduce(
+    (sum, day) => ({
+      opens: sum.opens + day.opens,
+      checks: sum.checks + day.checks,
+    }),
+    { opens: 0, checks: 0 },
+  )
   return (
     <FoldRow
       rule={false}
       summary={
-        <span className="text-caption text-fg-2">{COPY.opens(total)}</span>
+        <span className="text-caption text-fg-2">
+          {COPY.through(countsOf(total).join(' e '))}
+        </span>
       }
     >
-      <ul className="flex max-w-[240px] flex-col gap-1 text-caption text-fg-2">
-        {days.map(({ day, opens }) => (
-          <li key={day} className="flex justify-between gap-4">
-            <span>{shortDate(day)}</span>
-            <span className="tabular-nums">{opens}</span>
+      <ul className="flex max-w-[360px] flex-col gap-1 text-caption text-fg-2">
+        {days.map((counts) => (
+          <li
+            key={counts.day}
+            className="flex flex-wrap justify-between gap-x-4"
+          >
+            <span>{shortDate(counts.day)}</span>
+            <span className="tabular-nums">{countsOf(counts).join(' · ')}</span>
           </li>
         ))}
       </ul>
