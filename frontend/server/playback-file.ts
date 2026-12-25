@@ -33,6 +33,8 @@ function remember(
   id: string,
   { hash, index = 0 }: Pick<Stream, 'hash' | 'index'>,
 ) {
+  // The hash of a link's address (#3602) names no torrent.
+  if (hash.length !== 40) return
   torrents.delete(id)
   torrents.set(id, { infoHash: hash.toLowerCase(), fileIndex: index })
   const oldest = torrents.keys().next().value

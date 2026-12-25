@@ -5,6 +5,8 @@ import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
+import { isDirect } from './direct-http'
+import { withLinks, type Place } from './direct-rank'
 import { withPublicTrackers } from './live-seeds'
 import { readsLinks } from './self-sufficient'
 import { timed } from './playback-stages'
@@ -148,7 +150,9 @@ function listing(replies: Replies) {
       found.set(stream.hash, known ? merged(known, stream) : { ...stream })
     }
   }
-  return [...found.values()].map(withPublicTrackers)
+  return [...found.values()].map((s) =>
+    isDirect(s) ? s : withPublicTrackers(s),
+  )
 }
 
 /** The addons' streams once they are `enough`, else once every addon
@@ -302,6 +306,9 @@ export type Capabilities = {
   nativeContainers?: readonly string[]
   /** Whether the page has the Extensão do Finder, which reads any link. */
   extension?: boolean
+  /** The app sends a link's own headers with it, and plays a list of pieces
+   * (HLS, #3602). An older one says nothing, nor does a Download. */
+  linkHeaders?: true
 }
 
 const words = (value: unknown): value is string[] =>
@@ -334,6 +341,7 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     video: video as string[] | undefined,
     nativeContainers: nativeContainers as string[] | undefined,
     extension: typeof extension === 'boolean' ? extension : undefined,
+    linkHeaders: value.linkHeaders === true || undefined,
   }
 }
 
@@ -724,14 +732,74 @@ function playsHere(s: Stream, asked: Ranking) {
  * or at the quality she picked above it for this play (#3240), or at what she
  * limits the play to when that is less. */
 export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
-  const { requestedAudio, language, pickedQuality, cap = 2160 } = ranking
-  const least = pickedQuality ? cap : Math.min(1080, cap)
+  const { requestedAudio, language } = ranking
   return (
     !s.camera &&
-    (s.resolution ?? 0) >= Math.min(least, limit) &&
+    (s.resolution ?? 0) >= Math.min(leastHeight(ranking), limit) &&
     wanted(s, requestedAudio ?? language, ranking) &&
-    (s.selfSufficient === true || playsHere(s, ranking))
+    // A debrid may have ready what another addon still lists.
+    (isDirect(s)
+      ? !ranking.debrid
+      : s.selfSufficient === true || playsHere(s, ranking))
   )
+}
+
+/** The height that is all she asked for. */
+const leastHeight = ({ pickedQuality, cap = 2160 }: Ranking) =>
+  pickedQuality ? cap : Math.min(1080, cap)
+
+/** Whether the device plays the link (#3602). A page cannot send headers, nor
+ * read what it does not open; only an app that says so sends them. */
+function takesLink(stream: Stream, ranking: Ranking) {
+  const { headers, hls, notWebReady } = stream.direct!
+  const { browser, motor, capabilities } = ranking
+  const plain = !headers && !hls
+  if (browser || motor)
+    return (
+      plain && !notWebReady && ownDelivery(stream, capabilities) !== undefined
+    )
+  return (
+    (plain || capabilities?.linkHeaders === true) &&
+    nativeDelivery(stream, capabilities) !== undefined
+  )
+}
+
+/** Whether every key of the Casa already refused the file. */
+const refusedByAll = (s: Ranked, { keys = [] }: Ranking) =>
+  keys.length > 0 && keys.every((key) => key.refuses?.(s))
+
+/** Whether the debrid tells its cache, and the file is not in it. */
+function fetchedFirst(s: Ranked, asked: Ranking) {
+  const { debrid, cached } = throughKey(s, asked)
+  return (
+    debrid !== false &&
+    debrid.cachedFirst === true &&
+    cached?.has(s.hash) === false
+  )
+}
+
+/** How the best route of a file brings it. A debrid that does not tell its
+ * cache may have any file ready, until it refuses it. */
+function arrivalOf(s: Ranked, asked: Ranking): Place['arrives'] {
+  if (isDirect(s)) return 'ready'
+  if (!playsHere(s, asked)) return 'never'
+  if (!asked.debrid || s.route === 'torrent') return 'later'
+  return refusedByAll(s, asked) || fetchedFirst(s, asked) ? 'later' : 'ready'
+}
+
+/** Where a file or a link stands for the links to find their place. */
+function placeIn(asked: Ranking) {
+  const language = asked.requestedAudio ?? asked.language
+  const least = leastHeight(asked)
+  return (s: Ranked): Place => {
+    const arrives = arrivalOf(s, asked)
+    const height = Math.min(s.resolution ?? 0, least)
+    const misses =
+      2 * last(!wanted(s, language, asked)) + last(s.camera === true)
+    const matches =
+      !isDirect(s) && arrives === 'ready' && misses === 0 && height === least
+    return { arrives, height, misses, matches }
+  }
 }
 
 const NEUTRAL = [0, 0] as const
@@ -763,7 +831,7 @@ type Ranked = Stream & {
  * by the better of the two routes, and says when that is its own peers
  * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
  * break it, goes by the device's peers, which need nothing fetched first. */
-export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
+function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
   const language = asked.requestedAudio ?? asked.language
   const standing = standingOf(asked)
   const known = asked.debrid ? knownSufficient(streams, asked) : undefined
@@ -816,7 +884,7 @@ export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
       : 'debrid'
   }
   const keyed = streams
-    .filter((s) => asked.cap === undefined || (s.resolution ?? 0) <= asked.cap)
+    .filter((s) => withinCap(s, asked))
     .map((listed) => {
       const heard = known?.get(listed)
       const alone: Ranked = heard ? asKnown(listed, heard) : listed
@@ -831,8 +899,39 @@ export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
       asked.debrid && route === 'torrent'
         ? { ...stream, route: 'torrent' as const }
         : stream
-    return assumedEnglish && !routed.audio.length
-      ? { ...routed, audio: ['en'], ambiguousAudio: true }
-      : routed
+    return heardAs(routed, assumedEnglish)
   })
+}
+
+const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
+  cap === undefined || resolution <= cap
+
+const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
+  assumedEnglish && !stream.audio.length
+    ? { ...stream, audio: ['en'], ambiguousAudio: true }
+    : stream
+
+/** The links the device plays, best first. */
+function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
+  const placeOf = placeIn(asked)
+  return links
+    .filter((s) => withinCap(s, asked) && takesLink(s, asked))
+    .map((s) => ({ s, key: [placeOf(s).misses, qualityOrder(s, asked)] }))
+    .sort((a, b) => before(a.key, b.key))
+    .map(({ s: { assumedEnglish, ...stream } }) =>
+      heardAs(stream, assumedEnglish),
+    )
+}
+
+/** The files and the links of a play, best first (`rankFiles`), with the links
+ * of the addons after what a debrid has ready in the wanted language and
+ * quality, and before the device's own peers (`direct-rank.ts`, #3602). */
+export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
+  const links = streams.filter(isDirect)
+  if (!links.length) return rankFiles(streams, asked)
+  const files = rankFiles(
+    streams.filter((s) => !isDirect(s)),
+    asked,
+  )
+  return withLinks(files, rankLinks(links, asked), placeIn(asked))
 }

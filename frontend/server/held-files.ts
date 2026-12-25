@@ -88,7 +88,14 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
   let answered = () => {}
   const asked = clients.map(async (client, i) => {
     const held = await throughClient(client, signal, () =>
-      client.held(signal, async () => (await listing).streams, alone),
+      client.held(
+        signal,
+        async () =>
+          (await listing).streams.filter(({ kind = 'torrent' }) =>
+            client.takes.has(kind),
+          ),
+        alone,
+      ),
     )
     keys[i] = { ...keys[i]!, held, cached: new Set(held.keys()) }
     answered()

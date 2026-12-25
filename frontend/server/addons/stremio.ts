@@ -1,6 +1,8 @@
 // A Stremio addon, as source resolution reads it: it lists the torrents of a
-// film or an episode, and Real-Debrid turns the chosen one into a link. Each
+// film or an episode, which a debrid turns into a link, and the ones that are
+// links already (Direct HTTP, #3602). Each
 // addon is a file in this folder, listed in `index.ts`.
+import { directOf, type DirectHttp } from '../direct-http'
 import { releaseInfo, type Release } from './release'
 
 export type Media = {
@@ -11,11 +13,14 @@ export type Media = {
   quality?: number
 }
 /** What a source is of. */
-export type SourceKind = 'torrent' | 'usenet'
+export type SourceKind = 'torrent' | 'usenet' | 'direct'
 export type Stream = {
   /** A torrent when it does not say. */
   kind?: SourceKind
+  /** The infoHash of a torrent; of a link, the hash of its address. */
   hash: string
+  /** The link of a Direct HTTP stream, and of no other. */
+  direct?: DirectHttp
   index?: number
   resolution?: number
   filename?: string
@@ -285,12 +290,23 @@ function privateTorrent(value: Record<string, unknown>) {
  * film still in cinemas carry a `readme/readme.mkv` (#3598). */
 const notTheFilm = (filename = '') =>
   /(?:^|\/)(?:read[ ._-]?me|sample|trailer)\.\w+$/i.test(filename)
-function parse(stream: unknown, addon: string): Stream[] {
+/** The torrent or the link of a stream, with the name of its file. */
+function fileOf(stream: unknown, base: string) {
   const torrent = torrentOf(stream)
-  if (!torrent) return []
-  const { value, index } = torrent
-  const filename = fileName(value.behaviorHints)
-  if (notTheFilm(filename)) return []
+  if (torrent)
+    return { ...torrent, filename: fileName(torrent.value.behaviorHints) }
+  const link = directOf(stream, base)
+  return (
+    link && {
+      ...link,
+      filename: fileName(link.value.behaviorHints) ?? link.named,
+    }
+  )
+}
+function parse(stream: unknown, addon: string, base: string): Stream[] {
+  const found = fileOf(stream, base)
+  if (!found || notTheFilm(found.filename)) return []
+  const { value, filename } = found
   const label = text(value.name)
   const about = text(value.title) || text(value.description)
   const all = [label, text(value.title), text(value.description), filename]
@@ -300,8 +316,10 @@ function parse(stream: unknown, addon: string): Stream[] {
     {
       ...releaseInfo(label, about, filename),
       addons: [addon],
-      hash: torrent.hash.toLowerCase(),
-      index,
+      ...('direct' in found
+        ? { kind: found.kind, direct: found.direct }
+        : { index: found.index }),
+      hash: found.hash.toLowerCase(),
       filename,
       resolution: height(label) ?? height(all),
       seeds: seedsOf(all),
@@ -391,7 +409,9 @@ export function stremioAddon(
     const data: unknown = await reply.json()
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
-    return data.streams.slice(0, MOST_STREAMS).flatMap((s) => parse(s, name))
+    return data.streams
+      .slice(0, MOST_STREAMS)
+      .flatMap((s) => parse(s, name, base))
   }
   return {
     name,
