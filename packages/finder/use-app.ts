@@ -35,7 +35,7 @@ import {
   home,
   openWeb,
 } from './app-device'
-import { ACTIONS, homePart, latestActions, titlePart } from './app-parts'
+import { ACTIONS, latestActions, pageParts } from './app-parts'
 import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
   pageOf,
@@ -111,13 +111,7 @@ import { connectionBack } from './connection'
 import { losesNothing } from './update-restart'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
-import {
-  catalogLayout,
-  pageRoom,
-  pageWidth,
-  posterGrid,
-  type PageLayout,
-} from './viewport'
+import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 
 const faceOf = ({ avatar }: Profile) =>
@@ -220,8 +214,8 @@ async function shelfOf(
 }
 
 /** Her screen, what she has chosen and every way from one page to another.
- * Início and the page of a title take their part of it (`app-parts.ts`), and
- * the other pages take it whole, as `app`. */
+ * It gives the root what no page owns, and each page its part, `pages`
+ * (`app-parts.ts`). */
 export function useApp() {
   useEditSync(account, device.television)
   const invitation = useInvitation(device.origin)
@@ -421,12 +415,8 @@ export function useApp() {
     pageWidth(width, beside),
     device.television,
   )
+  /** The size of Explorar's posters on this device (#2942). */
   const kept = useKeptPosterSize()
-  /** Explorar's grid, in the size this device keeps (#2942). */
-  const posters = {
-    ...kept,
-    ...posterGrid(pageWidth(width, beside), device.television, kept.size),
-  }
   // By hand: the launch runs again when it changes.
   const openViewers = useCallback(
     (
@@ -1216,11 +1206,6 @@ export function useApp() {
       { shape: 'film' },
     )
   }
-  /** A row of a Histórico opens its title once her shelves are behind it. */
-  function titleFrom(from: ShelfScreen['from']) {
-    const shell = shelfShell
-    return shell && ((id: string) => openTitle(shell, id, from))
-  }
   /** A page a link asks for (#2755), from the site or as `finder://`. One that needs her shelves waits for them. */
   function openPlace(place: Place) {
     // The TV shows this QR, it never opens one.
@@ -1366,64 +1351,79 @@ export function useApp() {
     !!screen.search &&
     !screen.search.filters &&
     (page === 'search' || !!screen.film)
-  const form = {
+  const actions = {
     accountChanged,
     administer,
-    afterDownload,
+    askFilm,
+    askSimilar,
     back,
-    beside,
-    cardWidth,
     changeGroup,
-    column,
     continueAccount,
     discoverFilms,
     downloads,
     downloadsFrom,
-    enterHousehold,
-    exiting,
-    forgetTarget,
+    /** Tenho um código de Sessão. */
+    enterSession: invitation.enter,
     goHome,
-    homeResume,
-    household,
-    householdLink,
-    interrupt,
-    invitation,
-    lastShelf,
-    launchPhone,
+    /** The page of a tab, as its button in the menu opens it. */
+    goTo: (shell: ShelfScreen, id: Destination) =>
+      navigation(shell)
+        .find((item) => item.id === id)
+        ?.go(),
     leaveAdministration,
-    leaveUnopened,
-    openHousehold,
-    openPlace,
     library,
     liveSearch,
-    marks,
-    pageRoom: (layout: PageLayout) =>
-      pageRoom(pageWidth(width, beside), device.television, layout),
-    navigation,
-    notices,
-    askSimilar,
-    askFilm,
-    offline,
-    open,
-    openRemote,
+    openHousehold,
+    openPlace,
     openSearch,
+    /** A row of a Histórico opens its title once her shelves are behind it;
+     * Back returns to `from`. */
+    openTitleFrom: (from: ShelfScreen['from'], id: string) => {
+      if (shelfShell) openTitle(shelfShell, id, from)
+    },
+    profileSettings,
+    report,
+    scanQr,
+    settings,
+    shortcut,
+    showShelf,
+    switchProfile,
+  } satisfies Record<(typeof ACTIONS)[number], unknown>
+  const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
+  useLayoutEffect(() => latest.keep(actions))
+  // What the pages take. Nothing here is made at each drawing: one
+  // such value would draw them at every change.
+  const drawn = {
+    ...latest.actions,
+    afterDownload,
+    askPlaybackTerms,
+    cardWidth,
+    choosePosters: kept.choose,
+    column,
+    /** No connection, or none for Início's own question (#2955). */
+    cutOff: !!offline || unanswered,
+    forgetTarget,
+    /** Others watch with her in the shell behind the page. */
+    group: !!shelfShell && shelfShell.viewers.length > 1,
+    homeResume,
+    household,
+    inShell: !!shelfShell,
+    interrupt,
+    lastShelf,
+    launchPhone,
+    marks,
+    notices: notices.notices,
+    offline: !!offline,
+    open,
     openViewers,
-    owner,
     phone,
     place,
     playback,
-    playbackTerms,
-    posters,
+    posterSize: kept.size,
     posterWidth,
-    preference,
-    profileSettings,
     rail,
     rememberColumn,
-    report,
-    returnHome,
-    scanQr,
-    screen,
-    segments,
+    requestAndReread: notices.notices.requestAndReread,
     selected,
     setHousehold,
     setPlayback,
@@ -1433,68 +1433,52 @@ export function useApp() {
     setStage,
     setUnanswered,
     setViewingRevision,
-    settings,
-    shelfShell,
-    shortcut,
-    showShelf,
-    shownPath,
     skip,
     skipped,
     snapshot,
     stage,
-    switchProfile,
-    system,
-    tab,
     target,
-    titleFrom,
-    tvSearch,
-    unanswered,
+    /** What she has not finished, in Continuar assistindo. */
+    unfinished: shelfShell?.shelf.unfinished,
     verifiedPerson,
+    /** Who chooses in the shell behind the page. */
+    viewer: viewer?.person,
     viewingRevision,
-    watch,
-  }
-  const actions = {
-    askFilm,
-    askSimilar,
-    back,
-    downloads,
-    goHome,
-    /** The page of a tab, as its button in the menu opens it. */
-    goTo: (shell: ShelfScreen, id: Destination) =>
-      navigation(shell)
-        .find((item) => item.id === id)
-        ?.go(),
-    library,
-  } satisfies Record<(typeof ACTIONS)[number], unknown>
-  const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
-  useLayoutEffect(() => latest.keep(actions))
-  // What the pages with a part take. Nothing here is made at each drawing: one
-  // such value would draw them at every change.
-  const drawn = {
-    ...latest.actions,
-    afterDownload,
-    askPlaybackTerms,
-    homeResume,
-    household,
-    marks,
-    open,
-    phone,
-    place,
-    playback,
-    posterWidth,
-    rail,
-    requestAndReread: notices.requestAndReread,
-    setScreen,
-    setSelected,
-    setUnanswered,
-    setViewingRevision,
-    skip,
-    skipped,
-    viewingRevision,
+    /** What waits for her on the TV, in Você. */
+    waiting: notices.shown,
     watch,
     width: pageWidth(width, beside),
   }
-  return { ...form, home: homePart(drawn), title: titlePart(drawn) }
+  return {
+    beside,
+    cardWidth,
+    downloads,
+    enterHousehold,
+    exiting,
+    goHome,
+    householdLink,
+    invitation,
+    leaveUnopened,
+    navigation,
+    offline,
+    openRemote,
+    owner,
+    pages: pageParts(drawn),
+    phone,
+    playbackTerms,
+    preference,
+    rail,
+    report,
+    screen,
+    segments,
+    shelfShell,
+    shownPath,
+    stage,
+    system,
+    tab,
+    tvSearch,
+  }
 }
 
-export type App = ReturnType<typeof useApp>
+/** What each page takes. */
+export type Pages = ReturnType<typeof useApp>['pages']

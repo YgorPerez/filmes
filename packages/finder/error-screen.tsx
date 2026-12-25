@@ -1,15 +1,16 @@
 // A page that did not open.
+import { memo } from 'react'
 import { type Screen } from './app-screens'
 import { NotOpened } from './not-opened'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
-export function errorPage(
-  { open }: App,
-  { waiting }: Extract<Screen, { kind: 'error' }>,
-) {
+export const ErrorPage = memo(function ErrorPage({
+  open,
+  screen: { waiting },
+}: Pages['error'] & { screen: Extract<Screen, { kind: 'error' }> }) {
   return (
     <NotOpened
       again={() => waiting && void open(waiting.load, waiting.options)}
     />
   )
-}
+})

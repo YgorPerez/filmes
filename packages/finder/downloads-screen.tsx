@@ -1,4 +1,5 @@
 // Downloads: whose they are, the PIN and the films kept.
+import { memo } from 'react'
 import { Text } from 'react-native'
 import { Choice, label, PinPrompt } from './access'
 import { button, signOut } from './app-buttons'
@@ -9,17 +10,23 @@ import { downloadPlace, type Download } from './client'
 import { Library, DownloadAction, DownloadDestination } from './downloads'
 import { BackLink, PageTitle } from './page-parts'
 import { PhoneInbox } from './phone-inbox'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 /** The profiles with downloads on this device. */
-export function downloadsPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'downloads' }>,
-) {
-  const { back, launchPhone, library, open, setScreen, shelfShell } = app
+export const DownloadsPage = memo(function DownloadsPage({
+  back,
+  lastShelf,
+  launchPhone,
+  library,
+  open,
+  screen,
+  setPlayback,
+  setScreen,
+  viewer,
+}: Pages['saved'] & { screen: Extract<Screen, { kind: 'downloads' }> }) {
   return (
     <>
-      {shelfShell && !device.television && (
+      {viewer !== undefined && !device.television && (
         <BackLink label={screen.menu && 'Você'} onPress={back} />
       )}
       <PageTitle>Downloads</PageTitle>
@@ -74,19 +81,19 @@ export function downloadsPage(
                 shelves: true,
               }),
           )}
-          {signOut(app, shelfShell?.chooser.person)}
+          {signOut({ open, lastShelf, setPlayback }, viewer)}
         </>
       )}
     </>
   )
-}
+})
 
 /** The PIN of a profile's downloads. */
-export function unlockPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'unlock' }>,
-) {
-  const { downloadsFrom, library } = app
+export const UnlockPage = memo(function UnlockPage({
+  downloadsFrom,
+  library,
+  screen,
+}: Pages['unlock'] & { screen: Extract<Screen, { kind: 'unlock' }> }) {
   return (
     <PinPrompt
       profile={screen}
@@ -96,21 +103,20 @@ export function unlockPage(
       cancel={() => downloadsFrom(screen.menu)}
     />
   )
-}
+})
 
 /** A profile's downloads. */
-export function libraryPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'library' }>,
-) {
-  const { afterDownload, downloadsFrom, household, library, shelfShell } = app
+export const LibraryPage = memo(function LibraryPage({
+  afterDownload,
+  downloadsFrom,
+  household,
+  library,
+  screen,
+  unfinished,
+  viewer,
+}: Pages['library'] & { screen: Extract<Screen, { kind: 'library' }> }) {
   const place = (film: Download) =>
-    downloadPlace(
-      film,
-      shelfShell?.chooser.person === screen.person
-        ? shelfShell.shelf.unfinished
-        : undefined,
-    )
+    downloadPlace(film, viewer === screen.person ? unfinished : undefined)
   return (
     <>
       <BackLink label="Downloads" onPress={() => downloadsFrom(screen.menu)} />
@@ -155,4 +161,4 @@ export function libraryPage(
       </Library>
     </>
   )
-}
+})
