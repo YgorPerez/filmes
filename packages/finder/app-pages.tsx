@@ -47,7 +47,9 @@ type Views = {
 
 /** Her pages (#2755), one for each kind of screen: the route she is on draws
  * the one it keeps. They are functions, not components, so what they read
- * outside React (the last shelf, her kept Sessões) is read on every draw. */
+ * outside React (the last shelf, her kept Sessões) is read on every draw.
+ * Início is one over a component, which is drawn again only by what its part
+ * of the state says (`app-parts.ts`). */
 const views: Views = {
   start: (app, screen) => {
     const shell = app.shelfShell

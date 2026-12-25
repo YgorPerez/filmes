@@ -35,6 +35,7 @@ import {
   home,
   openWeb,
 } from './app-device'
+import { ACTIONS, homePart, latestActions } from './app-parts'
 import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
   pageOf,
@@ -83,7 +84,7 @@ import {
   pageOpening,
   homeReturn,
 } from './loading'
-import { deviceDestinations } from './navigation'
+import { deviceDestinations, type Destination } from './navigation'
 import { backShown, landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
@@ -219,7 +220,8 @@ async function shelfOf(
 }
 
 /** Her screen, what she has chosen and every way from one page to another.
- * The pages take it whole, as `app`. */
+ * Início takes its part of it (`app-parts.ts`), and the other pages take it
+ * whole, as `app`. */
 export function useApp() {
   useEditSync(account, device.television)
   const invitation = useInvitation(device.origin)
@@ -1357,13 +1359,14 @@ export function useApp() {
       waits: id === 'you' && notices.mark,
     }))
   }
+  const askFilm = (shell: ShelfScreen) => tabActions(shell).ask()
   const tvSearch =
     device.television &&
     screen.kind === 'shelf' &&
     !!screen.search &&
     !screen.search.filters &&
     (page === 'search' || !!screen.film)
-  return {
+  const form = {
     accountChanged,
     administer,
     afterDownload,
@@ -1399,7 +1402,7 @@ export function useApp() {
     navigation,
     notices,
     askSimilar,
-    askFilm: (shell: ShelfScreen) => tabActions(shell).ask(),
+    askFilm,
     offline,
     open,
     openRemote,
@@ -1450,6 +1453,35 @@ export function useApp() {
     viewingRevision,
     watch,
   }
+  const actions = {
+    askFilm,
+    downloads,
+    /** The page of a tab, as its button in the menu opens it. */
+    goTo: (shell: ShelfScreen, id: Destination) =>
+      navigation(shell)
+        .find((item) => item.id === id)
+        ?.go(),
+    library,
+  } satisfies Record<(typeof ACTIONS)[number], unknown>
+  const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
+  useLayoutEffect(() => latest.keep(actions))
+  // What the pages with a part draw with; no action made at each drawing.
+  const drawn = {
+    ...latest.actions,
+    homeResume,
+    household,
+    marks,
+    open,
+    place,
+    playback,
+    setScreen,
+    setSelected,
+    setUnanswered,
+    skip,
+    skipped,
+    watch,
+  }
+  return { ...form, home: homePart(drawn) }
 }
 
 export type App = ReturnType<typeof useApp>

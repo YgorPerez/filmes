@@ -12,7 +12,7 @@ export function reportsOf(person: string, menu: Menu): Screen {
 }
 
 /** From the strip on the phone's Início, with Ajustes behind it. */
-export function seeReports(app: App, back: ShelfScreen) {
+export function seeReports(app: Pick<App, 'open'>, back: ShelfScreen) {
   void app.open(
     async () => {
       const next = await home()

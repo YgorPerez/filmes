@@ -33,7 +33,7 @@ export function showViewing(
 /** Remover de Continuar assistindo, from a card or the title's page, for the
  * one who chooses. `leave` closes that page once the title is out. */
 export function removeContinue(
-  { setScreen }: App,
+  { setScreen }: Pick<App, 'setScreen'>,
   shell: ShelfScreen,
   film: string,
   leave = false,
@@ -58,7 +58,12 @@ export function removeContinue(
 }
 
 export function shelfPlay(
-  { marks, household, playback, watch }: App,
+  {
+    marks,
+    household,
+    playback,
+    watch,
+  }: Pick<App, 'marks' | 'household' | 'playback' | 'watch'>,
   screen: ShelfScreen,
 ) {
   const { shelf, film, search, profiles } = screen
