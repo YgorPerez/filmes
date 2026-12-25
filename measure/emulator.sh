@@ -6,12 +6,12 @@ echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sud
 sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 ls -l /dev/kvm; nproc; free -g | sed -n 2p; grep -m1 'model name' /proc/cpuinfo
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-34;default;x86_64'
 (yes || true) | sdkmanager --licenses > /dev/null 2>&1 || true
-(yes || true) | sdkmanager 'emulator' 'platform-tools' "$image" 2>&1 | tail -3
+(yes || true) | sdkmanager 'emulator' 'platform-tools' "$image" > /tmp/sdk.log 2>&1 || { tail -c 2000 /tmp/sdk.log; exit 1; }
 echo no | avdmanager create avd -n measure -k "$image" -d pixel_6 --force | tail -1
 ini="$HOME/.android/avd/measure.avd/config.ini"
-[ -f "$ini" ] || ini="${XDG_CONFIG_HOME:-$HOME/.config}/.android/avd/measure.avd/config.ini"
 sed -i -E '/^(hw.ramSize|hw.lcd|hw.cpu.ncore|disk.dataPartition.size|hw.keyboard|vm.heapSize)/d' "$ini"
 if [ "$kind" = tv ]; then size='hw.lcd.width=1920
 hw.lcd.height=1080
@@ -20,7 +20,8 @@ hw.lcd.height=2340
 hw.lcd.density=440'; fi
 printf '%s\nhw.ramSize=4096\nhw.cpu.ncore=2\nvm.heapSize=512\ndisk.dataPartition.size=4G\nhw.keyboard=yes\n' "$size" >> "$ini"
 nohup emulator -avd measure -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on ${EMULATOR_ARGS:-} > /tmp/emulator.log 2>&1 &
-timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -40 /tmp/emulator.log; exit 1; }
+sleep 5; pgrep -f 'avd measure' > /dev/null || { cat /tmp/emulator.log; exit 1; }
+timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || { tail -40 /tmp/emulator.log; exit 1; }
 adb root > /dev/null; sleep 2; adb wait-for-device
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings get global $scale; done
 adb shell settings put system screen_off_timeout 2147483647

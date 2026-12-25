@@ -13,15 +13,11 @@ jobs:
   phone:
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    env:
-      RELEASE_KEY: ${{ github.workspace }}/../throwaway.keystore
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: The emulator starts with KVM
-        run: bash measure/emulator.sh phone
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -38,7 +34,7 @@ jobs:
           cd packages/finder
           RUNTIME=$(pnpm exec expo-updates runtimeversion:resolve --platform android | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion ?? "")')
           echo "runtime=$RUNTIME" | tee -a "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: apk
         with:
           path: ~/measure-apk
@@ -50,7 +46,34 @@ jobs:
       - name: The app, a release build over the fixture
         if: steps.apk.outputs.cache-hit != 'true'
         run: bash measure/build-apk.sh
-      - name: It installs
+      - uses: actions/cache/save@v4
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: ~/measure-apk
+          key: measure-apk-${{ steps.native.outputs.runtime }}-${{ hashFiles('measure/patch-app.sh', 'measure/build-apk.sh') }}
+      - uses: actions/cache/restore@v4
+        id: js
+        with:
+          path: ~/measure-js
+          key: measure-js-${{ hashFiles('measure/bundle.sh', 'measure/patch-app.sh', 'measure/variants.txt') }}
+      - name: Each version's JavaScript
         run: |
-          adb install -r ~/measure-apk/base.apk
-          adb shell dumpsys package cloud.temestudo.finder.fixture | grep -E 'versionName|primaryCpuAbi'
+          mkdir -p ~/trees
+          while read -r name commit list; do [ -f ~/measure-js/$name.hbc ] || bash measure/bundle.sh "$commit" "$name" "$list" < /dev/null; done < measure/variants.txt
+      - uses: actions/cache/save@v4
+        if: steps.js.outputs.cache-hit != 'true'
+        with:
+          path: ~/measure-js
+          key: measure-js-${{ hashFiles('measure/bundle.sh', 'measure/patch-app.sh', 'measure/variants.txt') }}
+      - name: The site, over the fixture
+        run: |
+          git checkout -q -- packages/finder
+          cd frontend && pnpm run build > /tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 1; }
+          nohup node --import ./e2e/measure-serve.ts .output/server/index.mjs > /tmp/serve.log 2>&1 &
+          for i in $(seq 60); do curl -s localhost:5182/saude | grep -v aquecendo | grep -q . && break; sleep 2; done
+          curl -s localhost:5182/saude | head -c 200; tail -5 /tmp/serve.log
+      - name: The emulator starts with KVM
+        timeout-minutes: 12
+        run: bash measure/emulator.sh phone
+      - name: The numbers
+        run: python3 measure/phone.py learn page
