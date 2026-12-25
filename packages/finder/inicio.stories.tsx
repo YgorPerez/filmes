@@ -1125,12 +1125,7 @@ const Opening = ({
 }) => (
   <>
     <View className="absolute inset-0">
-      <PageSkeleton
-        shape="home"
-        poster={116}
-        tv={television}
-        session={session}
-      />
+      <PageSkeleton shape="home" tv={television} session={session} />
     </View>
     <View className="opacity-0">
       <Inicio television={television} shelf={session ? SESSION : undefined} />
@@ -1167,6 +1162,24 @@ const sameBox =
       )
       if (Math.abs(moved) > 6)
         throw new Error('Shelf ' + number + ' moves by ' + moved)
+      const step = (cards: ArrayLike<Element>) =>
+        Math.round(
+          cards[1]!.getBoundingClientRect().left -
+            cards[0]!.getBoundingClientRect().left,
+        )
+      const films = canvasElement.querySelectorAll(
+        `[data-testid^="poster/${number}/"]`,
+      )
+      if (films[1] && step(shelf.children) !== step(films))
+        throw new Error(
+          `Shelf ${number}: cards every ${step(shelf.children)} wait for ones every ${step(films)}`,
+        )
+      // Cards from edge to edge, as the shelf will have.
+      if (
+        shelf.lastElementChild!.getBoundingClientRect().right <
+        shelf.getBoundingClientRect().right
+      )
+        throw new Error('Shelf ' + number + ' ends short of the screen')
     }
   }
 
