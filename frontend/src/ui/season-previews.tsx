@@ -14,7 +14,7 @@ import {
   rangeName,
   rangeText,
 } from '@filmes/finder/episode-ranges'
-import { reportFailure } from '@filmes/finder/failure-report'
+import { readFailed } from '@filmes/finder/failure-report'
 import {
   earlierEpisodes,
   hideEarlier,
@@ -39,7 +39,8 @@ export type Preview = {
 
 const HOUR_MS = 3_600_000
 
-/** What TMDB says of a Temporada's episodes. It stays for her return as long as
+/** What TMDB says of a Temporada's episodes; without it, the page shows only
+ * the Catálogo's titles. It stays for her return as long as
  * the server would say the same, which nothing she posts changes; with a part
  * that did not come, only until she opens the Temporada again. */
 const seasonQuery = (
@@ -53,7 +54,7 @@ const seasonQuery = (
       const household = access === true ? undefined : access
       const read = await readSeason({
         data: { show, season, household },
-      }).catch(told)
+      }).catch(readFailed)
       // The server has the reason in its log.
       if (!read) throw new Error('season not read')
       return read
@@ -61,17 +62,6 @@ const seasonQuery = (
     staleTime: ({ state }) => (state.data?.sourceFailed ? 0 : 'static'),
     gcTime: HOUR_MS,
   })
-
-/** Reports the kind of a read's failure; the page shows only the Catálogo's
- * titles. */
-function told(error: { code?: unknown }): never {
-  reportFailure(
-    error.code === 'timeout'
-      ? { operation: 'page', code: 'network_timeout' }
-      : { operation: 'page', error },
-  )
-  throw error
-}
 
 /** All she read of the show: her next episode keeps its title while she browses
  * another season. */

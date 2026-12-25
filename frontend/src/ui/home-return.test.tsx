@@ -19,7 +19,15 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { receiveFailures } from '@filmes/finder/failure-report'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vite-plus/test'
 import { Route as Inicio } from '#/routes/index'
 import type { readHomeShelves, readShelfPage } from '#/content/gallery'
 import { homeSends } from './last-shelves'
@@ -345,28 +353,40 @@ it('starts the row over when the shelf changed, or after a mutation', async () =
   await waitFor(() => expect(cards()).toBe(12))
 })
 
+const DOWN = new TypeError('Failed to fetch')
 it.each([
-  ['did not answer', () => Promise.reject(new Error('down'))],
-  ['refused', () => Promise.resolve(null)],
-])('offers the titles of a row again when the server %s', async (_, fail) => {
-  await open()
-  await answer(0, LONG)
-  reads.page.mockImplementationOnce(fail)
-  await scrollToEnd()
-  await waitFor(() => expect(retry()).not.toBeNull())
-  expect(within(row('Leve')!).getByRole('status').textContent).toBe(
-    'Não deu para trazer mais títulos.',
-  )
-  expect(cards()).toBe(12)
-  // It asks again only when she says so.
-  await scrollToEnd()
-  expect(cursors()).toEqual([12])
+  [
+    'did not answer',
+    () => Promise.reject(DOWN),
+    [{ operation: 'page', error: DOWN }],
+  ],
+  // Its log has why.
+  ['refused', () => Promise.resolve(null), []],
+])(
+  'offers the titles of a row again when the server %s',
+  async (_, fail, said) => {
+    const send = vi.fn<(failure: object) => void>()
+    onTestFinished(receiveFailures({ leaves: async () => true, send }))
+    await open()
+    await answer(0, LONG)
+    reads.page.mockImplementationOnce(fail)
+    await scrollToEnd()
+    await waitFor(() => expect(retry()).not.toBeNull())
+    expect(within(row('Leve')!).getByRole('status').textContent).toBe(
+      'Não deu para trazer mais títulos.',
+    )
+    expect(cards()).toBe(12)
+    expect(send.mock.calls.map(([failure]) => failure)).toEqual(said)
+    // It asks again only when she says so.
+    await scrollToEnd()
+    expect(cursors()).toEqual([12])
 
-  await act(async () => retry()!.click())
-  await waitFor(() => expect(cards()).toBe(24))
-  expect(cursors()).toEqual([12, 12])
-  expect(retry()).toBeNull()
-})
+    await act(async () => retry()!.click())
+    await waitFor(() => expect(cards()).toBe(24))
+    expect(cursors()).toEqual([12, 12])
+    expect(retry()).toBeNull()
+  },
+)
 
 it('keeps what she marked on a title the row brought', async () => {
   const page = await open()
