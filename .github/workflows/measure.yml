@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   phone:
+    if: ${{ !contains(github.ref_name, 'site') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -77,3 +78,35 @@ jobs:
         run: bash measure/emulator.sh phone
       - name: The numbers
         run: python3 measure/phone.py learn page
+  # The site in Chrome, on `measure/*site*`, so that a new try of one does not stop the other.
+  site:
+    if: ${{ contains(github.ref_name, 'site') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - of: spec
+            sites: master=5f1527c82 spec=80413a728
+            what: scroll:/serie/tt9347401 load:/ poster:/filme/tt9000601:spec
+          - of: redact
+            sites: react=520943d61 redact=2656ddaaf
+            what: load:/ load:/explorar load:/filme/tt9000601 answer:/filme/tt9000601
+          - of: charts
+            sites: charts=85e6ebbf6 ours=1cd348750
+            what: line:/pessoas/bruno/estatisticas
+    name: site (${{ matrix.of }})
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: RUNS=7 SHOTS=1 bash measure/site.sh $SITES -- $WHAT
+        env:
+          SITES: ${{ matrix.sites }}
+          WHAT: ${{ matrix.what }}
