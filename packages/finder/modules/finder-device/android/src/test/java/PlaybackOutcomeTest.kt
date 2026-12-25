@@ -69,15 +69,17 @@ class PlaybackOutcomeTest {
         )
     }
 
+    private val slow = "media_io_bad_http_status" to 503
+
     @Test fun aFileThatFailsIsNotPlayedAndTheNextCountsFromTheFailure() {
         outcomes.begin(torrent())
         now = 9_000
-        outcomes.failed()
+        outcomes.failed(slow)
         now = 10_500
         outcomes.begin(torrent(other))
         outcomes.rendered()
         assertEquals(
-            listOf("""{"provider":"brazuca","route":"torrent","context":{"device":"phone","network":"wifi"},"played":false}""", "1500"),
+            listOf("""{"provider":"brazuca","route":"torrent","context":{"device":"phone","network":"wifi"},"played":false,"failedAfter":9000,"reason":"media_io_bad_http_status","status":503}""", "1500"),
             listOf(sent[0].toString(), sent[1].get("firstFrame").toString()),
         )
         assertEquals("comet", sent[1].getString("provider"))
@@ -88,7 +90,7 @@ class PlaybackOutcomeTest {
         outcomes.begin(torrent(other))
         outcomes.begin(JSONObject().put("local", true))
         outcomes.rendered()
-        outcomes.failed()
+        outcomes.failed(slow)
         assertEquals(emptyList<JSONObject>(), sent)
     }
 
@@ -103,12 +105,12 @@ class PlaybackOutcomeTest {
 
     @Test fun noReportCarriesTheFileTheLinkTheTitleOrWhoWatches() {
         outcomes.begin(debrid().put("film", "tt9000101").put("chooser", "bruno"))
-        outcomes.failed()
+        outcomes.failed(slow)
         outcomes.begin(torrent(other))
         outcomes.rendered()
         assertEquals(2, sent.size)
         for (report in sent) {
-            assertEquals(setOf("provider", "route", "context", "played", "firstFrame").containsAll(report.keys().asSequence().toSet()), true)
+            assertEquals(setOf("provider", "route", "context", "played", "firstFrame", "failedAfter", "reason", "status").containsAll(report.keys().asSequence().toSet()), true)
             assertEquals(false, Regex("aaaa|bbbb|fixture|link-1|tt9000101|bruno|127\\.0").containsMatchIn(report.toString()))
         }
     }
