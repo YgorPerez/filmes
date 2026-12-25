@@ -93,7 +93,7 @@ jobs:
       matrix:
         include:
           - of: charts
-            sites: charts=ticket/3494-tanstack-charts ours=d750644a9 trial=85e6ebbf6
+            sites: charts=ticket/3494-tanstack-charts ours=d750644a9
             what: line:/pessoas/bruno/estatisticas
     name: site (${{ matrix.of }})
     steps:
