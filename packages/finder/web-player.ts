@@ -1390,6 +1390,19 @@ function useCheckpoint(props: FilmPlayerProps) {
   // Started from the beginning after the saved position could not be read
   // (#2092): this play reads and writes no position, so the saved one stays.
   const unsaved = useRef(false)
+  /** The element whose file the player heard open and sent to its place. The
+   * browser has the metadata a moment before that, at 0 and paused: neither
+   * is hers (#3535). */
+  const opened = useRef<HTMLVideoElement>(undefined)
+  const isOpen = useCallback(
+    (video: HTMLVideoElement | null) =>
+      Boolean(video?.readyState && !video.error && opened.current === video),
+    [],
+  )
+  /** The player hears `video` open, or that it changes stream. */
+  const setOpened = useCallback((video?: HTMLVideoElement) => {
+    opened.current = video
+  }, [])
   /** `left`: the Casa took her out, now or at a save of this play. */
   async function restore(left: () => void) {
     if (write.current || unsaved.current) return
@@ -1411,7 +1424,7 @@ function useCheckpoint(props: FilmPlayerProps) {
       if (write.current) return
       await restore(left)
       const video = live()
-      const now = video?.currentTime ?? at
+      const now = video && isOpen(video) ? video.currentTime : at
       const moved =
         Math.abs(position.current - at) >= 1 && Math.abs(now - at) < NEAR
       if (!moved) position.current = now
@@ -1422,30 +1435,35 @@ function useCheckpoint(props: FilmPlayerProps) {
     unsaved.current = true
     position.current = 0
   }
-  const save = useCallback((video: HTMLVideoElement, exiting = false) => {
-    if (!video.readyState || video.error || video.seeking) {
-      if (exiting) write.current?.(undefined, true)
-      return
-    }
-    const completed = video.ended || watched(video)
-    const ms = completed ? 0 : Math.round(video.currentTime * 1000)
-    const duration = Math.round(video.duration * 1000)
-    write.current?.(
-      {
-        position: ms,
-        completed,
-        duration:
-          Number.isSafeInteger(duration) && duration > 0 ? duration : undefined,
-      },
-      exiting,
-    )
-  }, [])
+  const save = useCallback(
+    (video: HTMLVideoElement, exiting = false) => {
+      if (!isOpen(video) || video.seeking) {
+        if (exiting) write.current?.(undefined, true)
+        return
+      }
+      const completed = video.ended || watched(video)
+      const ms = completed ? 0 : Math.round(video.currentTime * 1000)
+      const duration = Math.round(video.duration * 1000)
+      write.current?.(
+        {
+          position: ms,
+          completed,
+          duration:
+            Number.isSafeInteger(duration) && duration > 0
+              ? duration
+              : undefined,
+        },
+        exiting,
+      )
+    },
+    [isOpen],
+  )
   function rememberPosition(video: HTMLVideoElement) {
-    position.current = video.currentTime
+    if (isOpen(video)) position.current = video.currentTime
   }
   /** Saves the place as she leaves the player, and gives it, in ms. */
   function leave(video: HTMLVideoElement | null) {
-    if (video?.readyState && !video.error) {
+    if (video && isOpen(video)) {
       rememberPosition(video)
       if (video.ended || watched(video)) position.current = 0
       save(video, true)
@@ -1458,6 +1476,8 @@ function useCheckpoint(props: FilmPlayerProps) {
     restore,
     save,
     rememberPosition,
+    setOpened,
+    isOpen,
     finished,
     startOver,
     startHere,
@@ -4936,7 +4956,8 @@ export function usePlayer(
   /** Where she closed the player, in ms. */
   const [left, setLeft] = useState<{ position: number }>()
   const checkpoint = useCheckpoint(props)
-  const { position, save, rememberPosition, finished } = checkpoint
+  const { position, save, rememberPosition, setOpened, isOpen, finished } =
+    checkpoint
   const [ended, setEnded] = useState(false)
   const current = useRef<HTMLVideoElement | null>(null)
   const [initialTracks] = useState(() => previousPlay(given))
@@ -4947,7 +4968,7 @@ export function usePlayer(
   const { profile } = props
   function playbackResume(source: Source, nativeOnly = false): PlaybackResume {
     const video = current.current
-    const live = video && !video.error && video.readyState ? video : undefined
+    const live = video && isOpen(video) ? video : undefined
     const time = live?.currentTime ?? position.current
     // ASS cues are drawn outside the native TextTrackList.
     const styled = video?.dataset.styledLanguage
@@ -4976,7 +4997,7 @@ export function usePlayer(
     checkpoint,
     (language, switching) => {
       const video = current.current
-      if (video?.readyState && !video.error) {
+      if (video && isOpen(video)) {
         rememberPosition(video)
         resume.current = !video.paused
         rememberTracks(video, selection.current)
@@ -5157,7 +5178,7 @@ export function usePlayer(
     if (!idle) startEpisode()
   }, [idle])
   function pause(video: HTMLVideoElement) {
-    if (!video.readyState || video.error) return
+    if (!isOpen(video)) return
     resume.current = !video.paused
     rememberPosition(video)
     save(video)
@@ -5165,7 +5186,7 @@ export function usePlayer(
   const silenced = useRef<Source>(undefined)
   const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
-    if (video.readyState) rememberPosition(video)
+    rememberPosition(video)
     if (watched(video)) save(video)
     if (!props.episode) progress(video)
     const playing = controls.source
@@ -5214,23 +5235,24 @@ export function usePlayer(
         persist()
       }
       const retry = () => save(video)
-      const opened = () => reached('firstBytes')
+      const metadata = () => reached('firstBytes')
       const ready = () => reached('playerReady')
       const changes = () => {
         if (!video.paused) resume.current = true
+        setOpened()
       }
       video.addEventListener(STREAM_CHANGES, changes)
-      video.addEventListener('loadedmetadata', opened)
+      video.addEventListener('loadedmetadata', metadata)
       video.addEventListener('canplay', ready)
       // One prepared beside another got there before it took its place.
-      if (video.readyState >= HTMLMediaElement.HAVE_METADATA) opened()
+      if (video.readyState >= HTMLMediaElement.HAVE_METADATA) metadata()
       if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) ready()
       window.addEventListener('beforeunload', exit)
       window.addEventListener('pagehide', exit)
       window.addEventListener('online', retry)
       return () => {
         video.removeEventListener(STREAM_CHANGES, changes)
-        video.removeEventListener('loadedmetadata', opened)
+        video.removeEventListener('loadedmetadata', metadata)
         video.removeEventListener('canplay', ready)
         window.removeEventListener('beforeunload', exit)
         window.removeEventListener('pagehide', exit)
@@ -5243,7 +5265,16 @@ export function usePlayer(
         detach()
       }
     },
-    [profile, save, key, fileId, selfSufficient, initialTracks, reached],
+    [
+      profile,
+      save,
+      key,
+      fileId,
+      selfSufficient,
+      initialTracks,
+      reached,
+      setOpened,
+    ],
   )
   const original = shown?.originalAudio?.join()
   /** The file has her language and only another of its tracks plays here:
@@ -5452,6 +5483,7 @@ export function usePlayer(
     loaded(video: HTMLVideoElement, sought = 0) {
       note({ step: 'link', reason: 'opened' })
       jumped.current = playedSeconds(video)
+      setOpened(video)
       if (sought > MOMENT) rememberPosition(video)
       resuming.current = position.current
       video.currentTime = position.current
