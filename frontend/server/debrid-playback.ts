@@ -194,7 +194,7 @@ class Tried extends Failure {
 function rejectedFile(error: unknown) {
   if (
     !(error instanceof DebridFailure) ||
-    (error.upstreamCode === undefined && error.upstreamStatus !== 451)
+    (error.upstreamCode === undefined && !refusedFile(error))
   )
     return false
   console.warn(
@@ -417,7 +417,10 @@ async function rankedCandidates(
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
     : deadline
-  const debrid = { converts: client.converted !== undefined }
+  const debrid = {
+    converts: client.converted !== undefined,
+    onlyCached: client.checksCache,
+  }
   // The public listing can have other waiters. Only cancel this play’s private work.
   const listing = numberedList(
     media,

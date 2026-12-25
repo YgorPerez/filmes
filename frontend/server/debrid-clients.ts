@@ -3,9 +3,11 @@
 import type { DebridClient } from './debrid-client'
 import { keyWorks } from './key-rests'
 import { realDebrid } from './real-debrid-client'
+import { torBox } from './torbox-client'
 
 const CLIENTS: Partial<Record<string, (key: string) => DebridClient>> = {
   'real-debrid': realDebrid,
+  torbox: torBox,
 }
 
 /** The client of the key a Casa plays with, its own or a Chave do Finder

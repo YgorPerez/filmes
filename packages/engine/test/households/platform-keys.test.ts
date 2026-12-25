@@ -247,14 +247,14 @@ const plays = (f: Fixture, env: Record<string, string> = ENV) =>
 test('an authorized Casa without a key that plays gets the Chave do Finder, and its own as soon as it has one', async () => {
   const f = useFixture()
   const as = await asAdmin(f)
-  await save(f, as, 'torbox')
+  await save(f, as, 'alldebrid')
   await save(f, as, 'real-debrid')
   // Not authorized: as before there was one.
   expect(await plays(f)).toBeNull()
   expect(await f.ok(playsThroughDebrid(CASA), ENV, AS_BRUNO)).toBe(false)
 
   await f.ok(authorize(CASA), {}, as)
-  // TorBox does not play yet, wherever it is in the order.
+  // AllDebrid does not play yet, wherever it is in the order.
   const lent = await plays(f)
   expect(lent).toMatchObject({
     service: 'real-debrid',
@@ -264,13 +264,13 @@ test('an authorized Casa without a key that plays gets the Chave do Finder, and 
   })
   expect(await f.ok(playsThroughDebrid(CASA), ENV, AS_BRUNO)).toBe(true)
 
-  const own = (service: 'torbox' | 'real-debrid') =>
+  const own = (service: 'alldebrid' | 'real-debrid') =>
     f.ok(
       setHouseholdDebrid({ household: CASA, service, key: `own-${service}` }),
       ENV,
       AS_BRUNO,
     )
-  await own('torbox')
+  await own('alldebrid')
   expect(await plays(f)).toEqual(lent)
   await own('real-debrid')
   const mine = await plays(f)
@@ -401,9 +401,9 @@ test('a Dono of the Casa reads whether it may use a Chave do Finder that plays (
   const as = await asAdmin(f)
   const may = () =>
     f.ok(householdPlatformKey({ household: CASA }), ENV, AS_BRUNO)
-  await save(f, as, 'torbox')
+  await save(f, as, 'alldebrid')
   await f.ok(authorize(CASA), {}, as)
-  // TorBox does not play yet.
+  // AllDebrid does not play yet.
   expect(await may()).toBe(false)
   await save(f, as, 'real-debrid')
   expect(await may()).toBe(true)

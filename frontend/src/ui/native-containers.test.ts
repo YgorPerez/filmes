@@ -77,15 +77,17 @@ test('a clip that says nothing holds one request back, and no other', async () =
   expect(await now(linkCapabilities())).toEqual(['mkv', 'mp4', 'webm'])
 })
 
-test.each(['the Motor', 'the Extension'])(
-  'beside %s, which reads any track, no clip is opened',
-  async (which) => {
-    if (which === 'the Extension')
-      document.documentElement.dataset.finderExtension = '1.0'
-    const beside = which === 'the Motor'
-    expect(await said(['Chromium'], 'loadeddata', beside)).toEqual({
-      nativeContainers: ['mp4', 'webm'],
-      opened: 0,
-    })
-  },
-)
+test('beside the Motor, which reads any track, no clip is opened', async () => {
+  expect(await said(['Chromium'], 'loadeddata', true)).toEqual({
+    nativeContainers: ['mp4', 'webm'],
+    opened: 0,
+  })
+})
+
+test('the Extension reads no TorBox link, so what the browser opens still counts (#3453)', async () => {
+  document.documentElement.dataset.finderExtension = '1.0'
+  expect(await said(['Chromium'], 'loadeddata')).toEqual({
+    nativeContainers: ['mkv', 'mp4', 'webm'],
+    opened: 1,
+  })
+})

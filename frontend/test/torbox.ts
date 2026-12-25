@@ -1,0 +1,156 @@
+import { onTestFinished, vi } from 'vite-plus/test'
+import { forgetAddonAnswers } from '../server/sources'
+import { hashOf } from './real-debrid'
+
+export type TorBoxFile = {
+  /** TorBox has it cached for anyone. */
+  cached?: boolean
+  /** The release as the addon lists it. */
+  name?: string
+  filename?: string
+  /** What the torrent holds, by TorBox's ids; its only file without it. */
+  files?: Record<number, string>
+}
+
+/** How TorBox refuses, with a message that goes nowhere. */
+export const refusedBy =
+  (status: number, error: string, headers?: HeadersInit) => () =>
+    Response.json(
+      { success: false, error, detail: 'SECRET message', data: null },
+      { status, ...(headers && { headers }) },
+    )
+const answered = (data: unknown) =>
+  Response.json({ success: true, error: null, detail: 'SECRET', data })
+
+/** TorBox, which keeps the account's torrents, with the files `listed` by the
+ * letter of their hash, as an addon lists them. Any other service is down. */
+export function torBox(listed: [string, TorBoxFile][]) {
+  const files = Object.fromEntries(listed)
+  /** The letter of each torrent of the account. */
+  const torrents = new Map<number, string>()
+  const box = {
+    torrents,
+    /** The calls it got, by path; the key's place is checked here. */
+    log: [] as string[],
+    keys: new Set<string>(),
+    /** What a call gets instead, by its path. */
+    hooks: new Map<string, () => Response | undefined>(),
+    /** How many looks at a new torrent find it still being prepared. */
+    slow: 0,
+    /** The hashes another addon lists, which nobody has cached. */
+    others: [] as string[],
+    /** The waits after each request too many. */
+    waits: [] as number[],
+    link: (letter: string) => `https://cdn.example/${letter}/film`,
+  }
+  const letterOf = (hash: string) => hash[0]!.toLowerCase()
+  const nameOf = (letter: string) =>
+    files[letter]?.filename ?? `${letter}.1080p.mkv`
+  const cache = (hashes: string[]) => {
+    if (hashes.length > 100) throw new Error('too many hashes at once')
+    return answered(
+      hashes
+        .filter((hash) => files[letterOf(hash)]?.cached)
+        .map((hash) => ({ name: 'Release', size: 1, hash })),
+    )
+  }
+  const add = (form: FormData) => {
+    const letter = letterOf((form.get('magnet') as string).slice(-40))
+    if (form.get('add_only_if_cached') !== 'true')
+      throw new Error('it would fetch a file')
+    if (!files[letter]?.cached) return refusedBy(404, 'DOWNLOAD_NOT_CACHED')()
+    const id = torrents.size + 1
+    torrents.set(id, letter)
+    return answered({ torrent_id: id, hash: hashOf(letter), auth_id: 'SECRET' })
+  }
+  const item = (id: number) => {
+    const letter = torrents.get(id)
+    if (!letter) return refusedBy(404, 'ITEM_NOT_FOUND')()
+    const ready = box.slow-- <= 0
+    return answered({
+      id,
+      hash: hashOf(letter),
+      download_state: 'cached',
+      download_present: ready,
+      download_finished: ready,
+      files: ready
+        ? Object.entries(files[letter]?.files ?? { 0: nameOf(letter) }).map(
+            ([file, name]) => ({
+              id: Number(file),
+              name: `Release/${name}`,
+              short_name: name,
+            }),
+          )
+        : null,
+    })
+  }
+  const answer = (path: string, url: URL, init: RequestInit) => {
+    const asked = (name: string) => url.searchParams.get(name)
+    switch (path) {
+      case 'torrents/checkcached':
+        return cache(asked('hash')!.split(','))
+      case 'torrents/createtorrent':
+        return add(init.body as FormData)
+      case 'torrents/myitem':
+        return item(Number(asked('id')))
+      case 'torrents/mylist':
+        return answered(
+          [...torrents].map(([id, letter]) => ({ id, hash: hashOf(letter) })),
+        )
+      case 'torrents/requestdl': {
+        if (asked('redirect') === 'true') throw new Error('a redirect')
+        box.keys.add(asked('token')!)
+        const letter = torrents.get(Number(asked('torrent_id')))!
+        return answered(`${box.link(letter)}/${asked('file_id')}`)
+      }
+      case 'user/me':
+        return answered({ email: 'casa', plan: 2 })
+      default:
+        throw new Error(`unexpected call: ${path}`)
+    }
+  }
+  forgetAddonAnswers()
+  // The pause between two looks at a torrent passes at once, and so do the
+  // waits after a request too many.
+  const wait = setTimeout
+  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) => {
+    const limited = ms !== undefined && [1000, 2000, 4000].includes(ms)
+    if (limited) box.waits.push(ms)
+    return wait(then, limited || ms === 500 ? 0 : ms)
+  })
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit = {}) => {
+    const url = new URL(input)
+    if (url.host === 'torrentio.test')
+      return Response.json({
+        streams: listed.map(([letter, { name }]) => ({
+          name: 'Torrentio',
+          title: name ?? 'Filme 1080p',
+          infoHash: hashOf(letter),
+          fileIdx: 0,
+          behaviorHints: { filename: nameOf(letter) },
+        })),
+      })
+    if (url.host === 'brazuca.test')
+      return Response.json({
+        streams: box.others.map((infoHash) => ({
+          name: 'Brazuca 480p',
+          title: 'Filme 480p',
+          infoHash,
+          fileIdx: 0,
+        })),
+      })
+    if (url.host !== 'api.torbox.app')
+      return new Response(null, { status: 503 })
+    const path = url.pathname.replace('/v1/api/', '')
+    if (url.searchParams.has('token') && path !== 'torrents/requestdl')
+      throw new Error('the key in an address')
+    if (path !== 'user/me') box.log.push(path)
+    const bearer = new Headers(init.headers).get('authorization')
+    if (bearer) box.keys.add(bearer.replace('Bearer ', ''))
+    return box.hooks.get(path)?.() ?? answer(path, url, init)
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return box
+}

@@ -486,7 +486,7 @@ test('a legally restricted file offers neither retry nor external playback', asy
   })
   await reactHydrated(start)
   await start.click()
-  const said = page.getByText(/O Real-Debrid bloqueou o arquivo/)
+  const said = page.getByText(/O serviço de debrid bloqueou o arquivo/)
   await expect(said).toBeVisible()
   await expect(page.getByText(/HTTP \d/)).toHaveCount(0)
   await snap(page, info, 'restricted', said.locator('..'))

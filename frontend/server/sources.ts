@@ -216,8 +216,10 @@ export type Ranking = {
   /** The browser asks beside the Motor on its computer (#2763), which plays
    * any torrent for it as the file is, and any link through the remux. */
   motor?: boolean
-  /** What the debrid the Casa resolves through declares; false without one. */
-  debrid: false | { converts: boolean }
+  /** What the debrid the Casa resolves through declares; false without one.
+   * `converts`: a browser may play its converted version of a file.
+   * `onlyCached`: it opens nothing but what is `cached`. */
+  debrid: false | { converts: boolean; onlyCached?: boolean }
   /** The device plays a bare torrent itself (the Android app's engine). */
   torrents?: boolean
   /** On a Casa with Real-Debrid, whether the device could play the torrent
@@ -444,6 +446,20 @@ const nativeDelivery = (stream: Stream, capabilities?: Capabilities) =>
     ? 'direct'
     : undefined
 
+/** How a browser plays a link of a debrid that converts nothing: by itself,
+ * container and all. No page reads those links, not even with the Extensão do
+ * Finder, so what it repackages or converts does not count (#3453). */
+const ownDelivery = (
+  stream: Stream,
+  capabilities: Capabilities = {},
+): Delivery =>
+  (browserPlays(stream) ||
+    capabilities.nativeContainers?.includes(containerOf(stream))) &&
+  showsVideo(stream, capabilities) &&
+  audioConversion(stream, capabilities) === false
+    ? 'direct'
+    : undefined
+
 const remuxedDelivery = (
   stream: Stream,
   capabilities: Capabilities = {},
@@ -473,6 +489,11 @@ const linkDelivery = (
     ? 'converted'
     : undefined
 
+/** Whether the debrid has it to open: before its cache answered, any may be
+ * there. */
+const mayOpen = ({ hash }: Stream, { debrid, cached }: Ranking) =>
+  debrid !== false && !(debrid.onlyCached && cached?.has(hash) === false)
+
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
 function delivery(
@@ -480,6 +501,12 @@ function delivery(
   ranking: Ranking,
   route: PlaybackRoute,
 ): Delivery {
+  if (route === 'debrid' && ranking.debrid) {
+    const { debrid, browser, motor, remux, capabilities } = ranking
+    if (!mayOpen(stream, ranking)) return undefined
+    if (!debrid.converts && (browser || motor) && !remux)
+      return ownDelivery(stream, capabilities)
+  }
   if (ranking.motor) return motorDelivery(stream, ranking, route)
   const { debrid, browser, torrents, remux, capabilities } = ranking
   // Without Real-Debrid, only a device with its own torrent engine plays.
@@ -643,7 +670,8 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
   const known = ranking.debrid ? knownSufficient(streams, ranking) : undefined
   const key = (s: Ranked, route: PlaybackRoute, compared = true) => {
     // Only as Real-Debrid's link does the browser open it by itself.
-    const alone = route === 'debrid' && s.selfSufficient === true
+    const alone =
+      route === 'debrid' && s.selfSufficient === true && mayOpen(s, ranking)
     const way = alone ? 'direct' : delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     return [
