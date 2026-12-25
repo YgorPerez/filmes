@@ -440,6 +440,7 @@ Arestas das Séries de TV (#509): O Vale Calado tem Ana Ruiz no roteiro e Rita L
 | Vila Serena (tt9050701) | 2019–2022 | 52.000, 8,4 | 3 temporadas (5 episódios), um especial na temporada 0 (`tt9050711`–`16`) e um piloto não exibido como T1E0 (`tt9050717`, #1239), que fica fora da ordem de ver |
 | O Vale Calado (tt9050702) | 2023 | 18.000, 8,1 | minissérie, 3 episódios (`21`–`23`) |
 | Estação Norte (tt9050703) | 2015– | 9.000, 7,6 | 2 temporadas, ainda passando (`31`–`33`) |
+| Mil Léguas de Serra (tt9347101) | 1989–1996 | 600, sem nota | uma temporada de 291 Episódios (`tt93491001`–`tt93491291`, #3471), para a página de uma temporada longa. Com 600 votos, nunca é Candidata |
 
 Mil Marés (`tt9347401`, 1999–, 900 votos, #3474) é a série de Temporada longa: a 1 tem 1.180 Episódios (`tt93470001`–`tt93471180`), o tamanho de One Piece, e a 2 tem 100 (`tt93480001`–`tt93480100`), o maior número sem Faixas de episódios. Com menos de 1.000 votos, nunca é Candidata.
 
