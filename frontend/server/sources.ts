@@ -6,6 +6,7 @@ import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
 import { withPublicTrackers } from './live-seeds'
+import { asSearch } from './play-first'
 import { readsLinks } from './self-sufficient'
 import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
@@ -26,6 +27,11 @@ import { object } from '#/platform/is-object'
 
 const kept = 30 * 60_000
 const throttled = 60_000
+/** How long a listing asked for before a play is kept (#3605), and how long
+ * its addon has to answer: one that searches its indexers takes a minute or
+ * more on a title it has not seen. */
+const WARMED = 2 * 60 * 60_000
+const WARMING = 180_000
 /** No addon answers a search given less time than this. */
 const WORTH_ASKING_MS = 1000
 const answers = new Map<string, { expires: number; streams: Stream[] }>()
@@ -103,15 +109,44 @@ async function listStreams(
   pending.set(ref, { listing, began })
   try {
     const streams = await listing
-    if (answers.size >= 500) answers.delete(answers.keys().next().value!)
-    answers.set(ref, { expires: began + kept, streams })
+    keepAnswer(ref, streams, began + kept)
     return streams
   } catch (error) {
-    if (error instanceof AddonFailure && error.message === 'addon_throttled')
-      resting.set(addon.name, began + throttled)
+    restIfThrottled(addon, error, began)
     throw error
   } finally {
     if (pending.get(ref)?.listing === listing) pending.delete(ref)
+  }
+}
+
+function keepAnswer(ref: string, streams: Stream[], expires: number) {
+  if (answers.size >= 500) answers.delete(answers.keys().next().value!)
+  answers.set(ref, { expires, streams })
+}
+
+function restIfThrottled({ name }: Addon, error: unknown, since: number) {
+  if (error instanceof AddonFailure && error.message === 'addon_throttled')
+    resting.set(name, since + throttled)
+}
+
+/** Asks the addon for its listing before a play does (#3605), unless one is
+ * here or the addon asked for a pause. `signal` ends the request itself. An
+ * empty listing is kept no longer than a play's: the addon may still be
+ * searching. */
+export async function warmListing(
+  addon: Addon,
+  media: Media,
+  signal: AbortSignal,
+) {
+  const ref = addon.name + ' ' + resource(media)
+  const here = (answers.get(ref)?.expires ?? 0) > Date.now()
+  if (here || signal.aborted || rests(addon)) return
+  try {
+    const streams = await addon.streams(media, signal, WARMING)
+    keepAnswer(ref, streams, Date.now() + (streams.length ? WARMED : kept))
+  } catch (error) {
+    restIfThrottled(addon, error, Date.now())
+    throw error
   }
 }
 
@@ -177,7 +212,7 @@ export async function discoverUntil(
   const waiting = () => replies.filter((r) => r === undefined).length
   const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
   let over = false
-  const every = Promise.all(
+  const answered = Promise.all(
     from.map(async (addon, i) => {
       const work = ask(addon, media, signal, refresh)
       const [reply] = await Promise.allSettled([work])
@@ -197,6 +232,8 @@ export async function discoverUntil(
       throw new AddonFailure('addon_unavailable')
     return { streams, waiting: 0 }
   })
+  // No title is warmed until the last addon answers (#3605).
+  const every = asSearch(() => answered)
   const found = await Promise.race([early.promise, every])
   over = true
   rememberListing(media.film, found.streams)

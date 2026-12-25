@@ -43,8 +43,14 @@ export type Addon = {
   name: string
   /** Its listings may be asked for before a play (#3605). */
   warm?: boolean
-  /** The streams the addon offers, best first. A failure throws. */
-  streams: (media: Media, signal: AbortSignal) => Promise<Stream[]>
+  /** The streams the addon offers, best first. A failure throws. `patience`
+   * is how long to wait, in milliseconds, in place of a play's wait; the
+   * request then ends with it or with `signal`, never later (#3605). */
+  streams: (
+    media: Media,
+    signal: AbortSignal,
+    patience?: number,
+  ) => Promise<Stream[]>
 }
 export class AddonFailure extends Error {}
 
@@ -396,11 +402,14 @@ export function stremioAddon(
   return {
     name,
     warm,
-    async streams(media, signal) {
+    async streams(media, signal, patience) {
       const url = base + 'stream/' + resource(media) + '.json'
-      const wait = AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+      const wait = AbortSignal.any([
+        signal,
+        AbortSignal.timeout(patience ?? timeout),
+      ])
       try {
-        return await (finish === undefined
+        return await (finish === undefined || patience !== undefined
           ? ask(url, wait)
           : until(ask(url, AbortSignal.timeout(finish)), wait))
       } catch (error) {
