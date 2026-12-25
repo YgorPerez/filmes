@@ -16,8 +16,8 @@ const SEASON_FILES = 40
 
 type AudioEpisode = { show: string; season: number; episode: number }
 
-/** The file key: the torrent and its file (`<infoHash>/<index>`) or the
- * path of a direct link. */
+/** The file key: the torrent, or the NZB by its MD5, and its file
+ * (`<infoHash>/<index>`), or the path of a direct link. */
 export function fileKey(file: { infoHash: string; fileIdx: number } | string) {
   if (typeof file !== 'string')
     return `${file.infoHash.toLowerCase()}/${file.fileIdx}`
@@ -31,7 +31,8 @@ export function fileKey(file: { infoHash: string; fileIdx: number } | string) {
 const validKey = (key: unknown): key is string =>
   typeof key === 'string' &&
   key.length <= 512 &&
-  (/^[0-9a-f]{40}\/\d{1,5}$/.test(key) || /^link:\/\S+$/.test(key))
+  (/^(?:[0-9a-f]{40}|[0-9a-f]{32})\/\d{1,5}$/.test(key) ||
+    /^link:\/\S+$/.test(key))
 
 const validEpisode = ({ show, season, episode }: AudioEpisode) =>
   /^tt\d{7,8}$/.test(show) &&

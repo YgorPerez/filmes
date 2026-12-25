@@ -10,6 +10,7 @@ import { readFlagsQueue } from '#/content/owner'
 import { moderationSearch } from '#/content/moderation-search'
 import { FailuresSection } from '#/ui/failure-report-screen'
 import { FlagsQueue, Operations } from '#/ui/operations'
+import { AddonsSection } from '#/ui/operations-addons'
 import { PlatformKeysSection } from '#/ui/operations-keys'
 import { PlaybackSection } from '#/ui/operations-playback'
 import { ModerationStatus } from '#/ui/profile'
@@ -32,27 +33,36 @@ export const Route = createFileRoute('/_owner/operacoes')({
   // strip of a failing push with it.
   loader: async ({ deps }) => {
     const [
-      { readFailures, readOperationsPage, readPlaybackHouseholds },
+      {
+        readAddonStatuses,
+        readFailures,
+        readOperationsPage,
+        readPlaybackHouseholds,
+      },
       { readPlatformKeys },
     ] = await Promise.all([
       import('#/content/operations-page'),
       import('#/content/platform-keys'),
     ])
-    const [page, flags, households, failures, keys] = await Promise.all([
-      readOperationsPage({ data: deps }),
-      readFlagsQueue(),
-      readPlaybackHouseholds(),
-      readFailures(),
-      readPlatformKeys(),
-    ])
-    return { page, flags, households, failures, keys }
+    const [page, flags, households, failures, keys, addons] = await Promise.all(
+      [
+        readOperationsPage({ data: deps }),
+        readFlagsQueue(),
+        readPlaybackHouseholds(),
+        readFailures(),
+        readPlatformKeys(),
+        readAddonStatuses(),
+      ],
+    )
+    return { page, flags, households, failures, keys, addons }
   },
   component: OperationsPage,
 })
 
 function OperationsPage() {
   const search = Route.useSearch()
-  const { page, flags, households, failures, keys } = Route.useLoaderData()
+  const { page, flags, households, failures, keys, addons } =
+    Route.useLoaderData()
   const loadedAt = Route.useMatch({ select: (match) => match.updatedAt })
   return (
     <Operations
@@ -75,6 +85,7 @@ function OperationsPage() {
         notice={search.feito}
         refusal={search.erro}
       />
+      <AddonsSection addons={addons} />
       <PlaybackSection
         households={households}
         notice={search.feito}

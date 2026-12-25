@@ -23,17 +23,20 @@ import {
 import { debridClient, keySaved } from '../../server/debrid-clients'
 import {
   compatibleTorrent,
+  directOrPeerFile,
   refreshAddon,
   resolveAddon,
   torrentSources,
 } from '../../server/debrid-playback'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
+import { isDirect } from '../../server/direct-http'
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
 import { checkLimits, checkTracks } from '../../server/track-check'
 import type { Stream } from '../../server/addons/stremio'
+import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
   capabilitiesOf,
@@ -2482,6 +2485,8 @@ async function addonPlayback(
       answer: addonFailure(resolved.error, resolved.tried, resolved),
       failure: resolved.failure,
     }
+  if (resolved.link)
+    return linkAnswer(engine, request, body, resolved, title, () => check())
   if (resolved.independent)
     return torrentAnswer(
       engine,
@@ -2592,6 +2597,43 @@ async function torrentAnswer(
       fileKey({ infoHash: selected.hash, fileIdx: selected.index ?? 0 }),
     ),
     ...playbackOptions(choices, body, selected.resolution),
+  })
+}
+
+/** A link of an addon that answered the server (#3602), and who watches
+ * checked again before the answer, with the headers the app sends with it. The
+ * page plays it as it is: it converts nothing of a link it does not read. */
+async function linkAnswer(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  {
+    link: { url, headers },
+    choices,
+    skipped,
+    ...step
+  }: NonNullable<Awaited<ReturnType<typeof directOrPeerFile>>['linked']> & {
+    choices: Choice[]
+    remaining?: number
+    more?: boolean
+    rejectedFiles?: string[]
+  },
+  title: string,
+  check: () => Promise<Response | null> = async () => null,
+) {
+  const [extras, denied] = await Promise.all([
+    episodeExtras(engine, request, body, torrentCredential),
+    check(),
+  ])
+  if (denied) return denied
+  return response({
+    url,
+    headers,
+    ...step,
+    ...addonSource({ ...step, choices, skipped, native: true }, body),
+    selfSufficient: body.browser === true || undefined,
+    title: body.title === true ? title : undefined,
+    ...audioExtras(extras, request, fileKey(url)),
   })
 }
 
@@ -2751,14 +2793,14 @@ function devicePlays(body: Record<string, unknown>): DevicePlays {
 }
 
 /** The ranking's view of a device's torrents: which it plays itself beside
- * the Casa's debrid (#2578), any with its own engine, one its WebRTC peers
+ * the Casa's debrid (#2578), any torrent with its own engine, one its WebRTC peers
  * reach in a browser that plays torrents. */
 function torrentReach(plays: DevicePlays) {
   return {
     torrents: plays.engine,
     webTorrents: plays.peers,
     independent: plays.engine
-      ? () => true
+      ? (c: Stream) => !isUsenet(c)
       : plays.peers
         ? webReachable
         : undefined,
@@ -2782,11 +2824,13 @@ async function independentPlayback(
     authorize,
     refused,
     own,
+    signal,
   }: {
     authorize: () => Promise<Outcome<PlaybackCredential>>
     refused: ReadonlyMap<string, string>
     /** The debrid is the Casa's: a page says that it failed. */
     own: boolean
+    signal: AbortSignal | undefined
   },
 ) {
   if (!devicePlays(body).independent || asksReadyDebrid(body)) return null
@@ -2805,6 +2849,7 @@ async function independentPlayback(
     engine,
     request,
     { ...body, blocked },
+    signal,
     own ? error : undefined,
   )
 }
@@ -2819,6 +2864,7 @@ async function torrentPlayback(
   engine: Engine,
   request: PlaybackRequest,
   body: Record<string, unknown>,
+  signal: AbortSignal | undefined,
   debrid?: string,
 ) {
   const title = await addonTitle(engine, request, body)
@@ -2828,35 +2874,54 @@ async function torrentPlayback(
   if (found.error !== undefined) return addonFailure(found.error)
   const choices = found.choices
     .filter((c) => !options.blocked?.has(playbackFile(c)))
-    .map((c) => ({ ...c, route: 'torrent' as const }))
+    .map((c) => (isDirect(c) ? c : { ...c, route: 'torrent' as const }))
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
   if (!choices.length) return response({ error: 'no_source' }, 404)
-  if (!options.torrents && !options.webTorrents)
-    return torrentList(choices, options, debrid)
   const eligible = choices.filter(
-    (c) =>
-      (options.torrents || webReachable(c)) &&
-      compatibleTorrent(c, request, options),
+    (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
   )
-  if (!options.torrents && !eligible.length)
-    return torrentList(choices, options, debrid)
   preferLastFile(eligible, options)
-  const selected = eligible[0]
-  if (!selected) return response({ error: 'no_source' }, 404)
-  return torrentAnswer(engine, request, body, {
-    selected,
-    options,
-    choices,
-    title,
-    step: {
-      remaining:
-        options.step || found.more
-          ? remainingFiles(options.step ? eligible : choices, found.toCome)
-          : undefined,
-      more: found.more,
-    },
-  })
+  const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
+    eligible,
+    { ...options, signal },
+  )
+  const step = {
+    remaining:
+      options.step || found.more
+        ? remainingFiles(options.step ? left : choices, found.toCome)
+        : undefined,
+    more: found.more,
+    rejectedFiles,
+  }
+  if (linked)
+    return linkAnswer(
+      engine,
+      request,
+      body,
+      { ...linked, ...step, choices },
+      title,
+    )
+  if (selected)
+    return torrentAnswer(engine, request, body, {
+      selected,
+      options,
+      choices,
+      title,
+      step,
+    })
+  const torrents = choices.filter((c) => !isDirect(c))
+  return options.torrents || !torrents.length
+    ? response({ error: 'no_source' }, 404)
+    : torrentList(torrents, options, debrid)
 }
+
+/** Whether the device plays the file with no debrid: a link (#3602), or a
+ * torrent its own engine or its WebRTC peers reach. */
+const playsAlone = (
+  c: Stream,
+  { torrents, webTorrents }: ReturnType<typeof sourceOptions>,
+) => isDirect(c) || torrents || (webTorrents && webReachable(c))
+
 function torrentDetails(
   selected: Stream & { next: number },
   options: ReturnType<typeof sourceOptions>,
@@ -3193,6 +3258,7 @@ async function debridPlayback(
       authorize,
       refused: recovery.failures,
       own: !keys[0]?.client.cachedOnly,
+      signal: recovery.signal,
     })) ?? viaDebrid
   )
 }
@@ -3242,7 +3308,7 @@ function dynamicPlayback(
             authorize,
             recovery,
           )
-        : torrentPlayback(engine, request, body),
+        : torrentPlayback(engine, request, body, recovery.signal),
   )
 }
 

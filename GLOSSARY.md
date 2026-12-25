@@ -276,15 +276,19 @@ Uma cópia local de um título para uma Pessoa assistir sem internet em um apare
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
+**Direct HTTP** [Direct HTTP, `DirectHttp`, `direct`]:
+Uma Fonte de reprodução que um add-on já entrega como endereço `https://`, sem torrent nem debrid. O servidor confere o link antes de entregá-lo ao aparelho (#3602).
+_Evitar_: link direto (na interface), HTTP stream
+
 **Qualidade escolhida** [picked quality, `pickedQuality`]:
 A Qualidade acima de 1080p que a Pessoa escolheu no player, naquela reprodução: a maior vem primeiro. A Qualidade do perfil é só um limite e não conta como escolhida (#3240).
 _Evitar_: qualidade preferida
 
 **Via** [route, `PlaybackRoute`: debrid `debrid`, pares do aparelho `torrent`]:
-Por onde um arquivo chega ao aparelho: pelo Serviço de debrid da Casa ou pelos pares que o próprio aparelho alcança (o motor do app, o Motor do filmes ou os pares WebRTC do navegador). Quem assiste nunca vê a via; a ordem das fontes e o histórico anônimo a usam (#2578, mapa #2567).
+Por onde um arquivo chega ao aparelho: pelo Serviço de debrid da Casa ou pelos pares que o próprio aparelho alcança (o motor do app, o Motor do filmes ou os pares WebRTC do navegador). Um link Direct HTTP não tem via: o endereço vem do add-on, sem debrid nem pares (#3602). Quem assiste nunca vê a via; a ordem das fontes e o histórico anônimo a usam (#2578, mapa #2567).
 
 **Fonte independente** [independent source, `independent`]:
-Uma Fonte de reprodução que o aparelho toca sozinho, pela via dos pares dele, sem passar pelo debrid da Casa. Com o Real-Debrid ligado, ela concorre com o debrid pela melhor via; um arquivo que o debrid já guarda, com 1080p ou mais, vem antes de uma qualidade maior (#3240). Sem debrid, é a única via (#2568, #2578).
+Uma Fonte de reprodução que o aparelho toca sozinho, pela via dos pares dele, sem passar pelo debrid da Casa. Com o Real-Debrid ligado, ela concorre com o debrid pela melhor via; um arquivo que o debrid já guarda, com 1080p ou mais, vem antes de uma qualidade maior (#3240). Sem debrid, os pares são a única via (#2568, #2578). Um link Direct HTTP também dispensa o debrid, mas não é uma Fonte independente: não usa os pares e vem antes deles (#3602). `directOrPeerFile` escolhe entre os dois.
 _Evitar_: fonte P2P, torrent (na interface)
 
 **Histórico anônimo** [playback aggregates, `playbackAggregates`, `aggregates`; desfecho [`PlaybackOutcome`]; contexto [`PlaybackContext`]]:
@@ -300,7 +304,7 @@ As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, ca
 Um arquivo que toca sozinho no site, no idioma pedido, sem o Conversor, o Motor nem o app: o navegador abre o link do Serviço de debrid, a primeira faixa de áudio é comprovadamente do idioma, ele decodifica essa faixa e a imagem, e a imagem tem 720p ou mais. Depende do navegador e do idioma, então é julgado a cada pedido, pelas Faixas do arquivo (#3315, #3316, spec #3110).
 
 **Conferência do arquivo** [track check, `checkTracks`; na página [`TitleCheck`, `CheckAnswer`]]:
-O servidor abre arquivos de Faixas ainda desconhecidas, na ordem das fontes, até achar um Arquivo autossuficiente, com no máximo 5 arquivos e 20 segundos. Usa todas as Chaves da Casa, ou a Chave do Finder quando é ela que atende a Casa; pelo TorBox, só arquivos em cache (#3456). Depois remove de cada conta só o que ela mesma acrescentou (#3316). O site a pede com a página do título aberta e, durante um episódio, para o próximo (#3318).
+O servidor abre arquivos de Faixas ainda desconhecidas, na ordem das fontes, até achar um Arquivo autossuficiente, com no máximo 5 arquivos e 20 segundos. Usa todas as Chaves da Casa, ou a Chave do Finder quando é ela que atende a Casa; pelo TorBox, só arquivos em cache (#3456), NZBs também (#3604). Depois remove de cada conta só o que ela mesma acrescentou (#3316). O site a pede com a página do título aberta e, durante um episódio, para o próximo (#3318).
 
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
 Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
@@ -330,6 +334,9 @@ A altura em pixels da imagem de uma Fonte de reprodução, como 480p ou 1080p. D
 **Serviço de debrid** [debrid service, `DebridService`: Real-Debrid `real-debrid`, TorBox `torbox`, AllDebrid `alldebrid`, Premiumize `premiumize`]:
 O serviço que abre para a Casa, pela conta dela, os arquivos que os aparelhos tocam e baixam. Uma Casa pode ter vários, cada um com a sua Chave da Casa. Um Dono membro guarda, ordena, troca ou tira cada chave nos Ajustes técnicos; ela fica criptografada em `users.sqlite` com `FILMES_DEBRID_CHAVE`, nunca volta à tela (só "TorBox configurado em <dia>"), não vai em "Baixar meus dados" e sai com a Casa (#1812).
 _Evitar_: Serviço (é o de streaming), provedor
+
+**NZB** [`nzb`; como tipo de fonte, `usenet`]:
+O arquivo que diz onde estão, na Usenet, as partes de um filme ou episódio. Um add-on do Stremio o lista ao lado dos torrents, por um link. Só um Serviço de debrid que aceita Usenet o abre, hoje o TorBox no plano Pro; nenhum aparelho tem pares para ele (#3603).
 
 **Chave da Casa** [household key, `householdKey`]:
 A chave de um Serviço de debrid que um Dono membro guardou para a Casa dele. A Casa tem no máximo uma por serviço, na ordem que o Dono membro escolhe (#3434).

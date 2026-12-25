@@ -18,7 +18,7 @@ import { knownTracks } from './file-tracks'
 import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
 import { afterPlays } from './play-first'
-import { definiteFile, playbackFile } from './playback-file'
+import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
 import {
   reason,
   type AccountContents,
@@ -32,7 +32,7 @@ import { playCandidates, type SourceOptions } from './debrid-playback'
 import { asRanked, type PlayKey } from './held-files'
 import { KeyFailed, throughPool } from './key-pool'
 import { maySuffice, wantsSelfSufficient } from './self-sufficient'
-import type { Ranking } from './sources'
+import { takes, type Ranking } from './sources'
 
 /** Files whose tracks are looked for, and the time for all of it. */
 const MAX_FILES = 5
@@ -115,13 +115,27 @@ class Files {
     return this.#files.length === 0
   }
 
+  /** The kinds of source among them. */
+  get kinds() {
+    return new Set(this.#files.map(({ source }) => source.kind ?? 'torrent'))
+  }
+
+  #keyOf(client: DebridClient) {
+    return this.keys.find((one) => one.client === client)
+  }
+
   #mayOpen(client: DebridClient, file: Waiting) {
-    return !file.missed.has(client) && mayLearn(client, file)
+    const key = this.#keyOf(client)
+    return (
+      key !== undefined &&
+      takes(key, file.source) &&
+      !file.missed.has(client) &&
+      mayLearn(client, file)
+    )
   }
 
   #holds(client: DebridClient, { source }: Judged) {
-    const key = this.keys.find((one) => one.client === client)
-    return key?.held?.has(source.hash) === true
+    return this.#keyOf(client)?.held?.has(source.hash) === true
   }
 
   /** The keys that hold a file open it. Only one that none of them does is
@@ -236,7 +250,7 @@ class KeyCheck {
     if (this.shared.files.empty) return true
     await this.#turn()
     if (this.#signal.aborted) return true
-    this.#before = await client.contents(this.#signal)
+    this.#before = await client.contents(this.#signal, this.shared.files.kinds)
     // A store that failed was logged by `leftEntries`.
     if (!this.#before)
       console.warn('track check: account not listed in full:', client.service)
@@ -278,8 +292,7 @@ class KeyCheck {
   async #checked(file: Judged, before: AccountContents) {
     try {
       const opened = await this.#open(file.source, before)
-      if (!opened?.url || !definiteFile(file.source, opened.position))
-        return false
+      if (!opened?.url || !definiteFile(file.source, opened)) return false
       const { url, download } = opened
       await learnTracks(
         { fileId: file.fileId, url, download },
@@ -294,7 +307,7 @@ class KeyCheck {
   }
 
   async #open(source: Stream, before: AccountContents) {
-    const had = before.torrents.get(source.hash.toLowerCase())
+    const had = before.entries.get(source.hash.toLowerCase())
     const file = had
       ? await inspectHeld(this.client, source, had, this.#signal)
       : await this.#added(source, before)
@@ -311,7 +324,7 @@ class KeyCheck {
     return opened
   }
 
-  /** The file in a torrent added for this. */
+  /** The file in an entry added for this. */
   async #added(
     source: Stream,
     before: AccountContents,
@@ -476,7 +489,7 @@ async function checkThrough(
     from,
   )
   const files = compatible
-    .filter(({ index }) => index !== undefined)
+    .filter(mayBeDefinite)
     .map((source) => ({ source, fileId: playbackFile(source) }))
   const denied = await Promise.all(usable.map((client) => authorize(client)))
   const clients = usable.filter((_, i) => !denied[i])

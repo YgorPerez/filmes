@@ -11,7 +11,8 @@
 // searches inside the request and drops the search when the client hangs
 // up, so resolution stops waiting after a few seconds but leaves the
 // request open until MediaFusion answers: a cold title takes a minute or
-// more, and from then on it answers in milliseconds.
+// more, and from then on it answers in milliseconds. Ours is asked before a
+// play too (`../prewarm.ts`); the public one, which others share, is not.
 import {
   addonAddress,
   configuredAddon,
@@ -46,6 +47,7 @@ export function mediafusionAt(
   return stremioAddon('mediafusion', base, {
     timeout,
     finish,
+    warm: true,
     headers: { encoded_user_data: CONFIGURATION },
   })
 }

@@ -134,6 +134,17 @@ export function serverOf(path: string): E2EServer {
 // at the start: deleting an account (#606) runs only there.
 const SQLITE_STORE = new Set(['account-delete.e2e.ts'])
 
+/** In each address of `OPERATIONS_ADDONS`: no page may show it. */
+export const ADDON_SECRET = 'fake-addon-secret-e2e'
+/** The addons Operações lists (#3606), on the stand-in Google: one finds
+ * nothing and the other throttles. */
+const OPERATIONS_ADDONS = JSON.stringify(
+  ['livre', 'lotado'].map((name) => ({
+    name,
+    url: `http://localhost:${GOOGLE_PORT}/addons/${ADDON_SECRET}/${name}/`,
+  })),
+)
+
 /** The variables of a file's server. */
 export function appEnv(file: string): Record<string, string> {
   const { port, origin, engine, authDatabase } = serverOf(file)
@@ -178,6 +189,9 @@ export function appEnv(file: string): Record<string, string> {
     FILMES_SEED_SCRAPE: 'off',
     // The Casa's torrent addons answer from `torrent-addons.ts` at a host that
     // never resolves; the other files' servers run with the addons off.
+    ...(file === 'operations.e2e.ts' && {
+      FILMES_ADDONS: OPERATIONS_ADDONS,
+    }),
     ...(file === 'webrtc-signaling.e2e.ts' && {
       FILMES_TORRENTIO_URL: 'https://torrentio.test/',
     }),

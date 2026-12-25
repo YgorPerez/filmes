@@ -1,6 +1,10 @@
-// A Stremio addon, as source resolution reads it: it lists the torrents of a
-// film or an episode, and Real-Debrid turns the chosen one into a link. Each
-// addon is a file in this folder, listed in `index.ts`.
+// A Stremio addon, as source resolution reads it: it lists the torrents and
+// the NZBs of a film or an episode, which a debrid turns into a link, and the
+// ones that are links already (Direct HTTP, #3602). Each addon is a file in
+// this folder, listed in `index.ts`.
+import { createHash } from 'node:crypto'
+import { directOf, showsAddon, type DirectHttp } from '../direct-http'
+import type { SourceKind } from '../source-kind'
 import { releaseInfo, type Release } from './release'
 
 export type Media = {
@@ -10,12 +14,17 @@ export type Media = {
   from: number
   quality?: number
 }
-/** What a source is of. */
-export type SourceKind = 'torrent' | 'usenet'
 export type Stream = {
   /** A torrent when it does not say. */
   kind?: SourceKind
+  /** The infoHash of a torrent; of an NZB, the MD5 of its link, which is the
+   * name TorBox keeps it by; of a Direct HTTP link, the hash of its address. */
   hash: string
+  /** The link of an NZB. It may carry the key of its indexer: only the debrid
+   * gets it. */
+  nzb?: string
+  /** The link of a Direct HTTP stream, and of no other. */
+  direct?: DirectHttp
   index?: number
   resolution?: number
   filename?: string
@@ -41,8 +50,16 @@ export type Stream = {
 } & Release
 export type Addon = {
   name: string
-  /** The streams the addon offers, best first. A failure throws. */
-  streams: (media: Media, signal: AbortSignal) => Promise<Stream[]>
+  /** Its listings may be asked for before a play (#3605). */
+  warm?: boolean
+  /** The streams the addon offers, best first. A failure throws. `patience`
+   * is how long to wait, in milliseconds, in place of a play's wait; the
+   * request then ends with it or with `signal`, never later (#3605). */
+  streams: (
+    media: Media,
+    signal: AbortSignal,
+    patience?: number,
+  ) => Promise<Stream[]>
 }
 export class AddonFailure extends Error {}
 
@@ -215,23 +232,18 @@ const text = (v: unknown) => (typeof v === 'string' ? v : '')
 const validIndex = (index: unknown) =>
   index === undefined ||
   (typeof index === 'number' && Number.isSafeInteger(index) && index >= 0)
-/** The infoHash and file index of a torrent stream; none for anything else. */
-function torrentOf(value: unknown) {
-  if (!record(value) || !validIndex(value.fileIdx)) return
-  const hash = value.infoHash
-  if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash)) return
-  return { value, hash, index: value.fileIdx as number | undefined }
-}
 /** At most 30 trackers a torrent; a device announces to each one. */
 export const MAX_TRACKERS = 30
+/** An indexer's link may carry a key and a whole release name. */
+const MAX_NZB_LINK = 2000
 /** A literal address a public tracker never has: IPv6, loopback, private,
  * link-local, carrier-grade NAT, unspecified or a `.localhost` name. */
 const local =
   /^\[|\.localhost$|^(?:0|10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
 /** A public address of `protocols` (a dotted host, no credential); anything
  * else, a stray `dht:` entry included, is not one. */
-function publicUrl(value: string, protocols: RegExp) {
-  const url = value.length <= 200 ? URL.parse(value) : null
+function publicUrl(value: string, protocols: RegExp, longest = 200) {
+  const url = value.length <= longest ? URL.parse(value) : null
   const fine =
     url !== null &&
     protocols.test(url.protocol) &&
@@ -241,6 +253,31 @@ function publicUrl(value: string, protocols: RegExp) {
     !local.test(url.hostname)
   return fine ? url.href : undefined
 }
+const torrentHash = ({ infoHash: hash }: Record<string, unknown>) =>
+  typeof hash === 'string' && /^[a-f0-9]{40}$/i.test(hash)
+    ? hash.toLowerCase()
+    : undefined
+/** The link of an NZB, as the addon wrote it: TorBox hashes it so. */
+const nzbLink = ({ nzbUrl: link }: Record<string, unknown>) =>
+  typeof link === 'string' && publicUrl(link, /^https?:$/, MAX_NZB_LINK)
+    ? link
+    : undefined
+/** What a stream is of, and what names it: a torrent or an NZB; none for
+ * anything else. */
+function sourceOf(value: Record<string, unknown>) {
+  const infoHash = torrentHash(value)
+  if (infoHash) return { hash: infoHash }
+  const nzb = nzbLink(value)
+  if (!nzb) return
+  const hash = createHash('md5').update(nzb).digest('hex')
+  return { kind: 'usenet' as const, hash, nzb }
+}
+/** What only a torrent has. */
+const swarmOf = (value: Record<string, unknown>, all: string) => ({
+  seeds: seedsOf(all),
+  ...addressesOf(value.sources),
+  private: privateTorrent(value) || undefined,
+})
 /** Of a Stremio stream's `sources`, the `<prefix><URL>` entries that are
  * public addresses of `protocols`, at most MAX_TRACKERS. */
 function sourceUrls(sources: unknown, prefix: string, protocols: RegExp) {
@@ -283,12 +320,32 @@ function privateTorrent(value: Record<string, unknown>) {
  * film still in cinemas carry a `readme/readme.mkv` (#3598). */
 const notTheFilm = (filename = '') =>
   /(?:^|\/)(?:read[ ._-]?me|sample|trailer)\.\w+$/i.test(filename)
-function parse(stream: unknown, addon: string): Stream[] {
-  const torrent = torrentOf(stream)
-  if (!torrent) return []
-  const { value, index } = torrent
-  const filename = fileName(value.behaviorHints)
-  if (notTheFilm(filename)) return []
+/** Whether the stream is a link left out for its address, which shows the
+ * addon's. */
+function hidesLink(value: unknown, base: string) {
+  if (!record(value) || sourceOf(value)) return false
+  const url = URL.parse(text(value.url))
+  return url !== null && showsAddon(url, base)
+}
+/** The torrent, the NZB or else the link of a stream, with the name of its
+ * file. */
+function fileOf(value: Record<string, unknown>, base: string) {
+  const named = fileName(value.behaviorHints)
+  const source = validIndex(value.fileIdx) ? sourceOf(value) : undefined
+  if (source)
+    return {
+      source: { ...source, index: value.fileIdx as number | undefined },
+      // Some name the NZB, and not the video in it.
+      filename: named?.replace(/\.nzb$/i, ''),
+    }
+  const link = directOf(value, base)
+  return link && { source: link.source, filename: named ?? link.named }
+}
+function parse(value: unknown, addon: string, base: string): Stream[] {
+  if (!record(value)) return []
+  const found = fileOf(value, base)
+  if (!found || notTheFilm(found.filename)) return []
+  const { source, filename } = found
   const label = text(value.name)
   const about = text(value.title) || text(value.description)
   const all = [label, text(value.title), text(value.description), filename]
@@ -298,14 +355,11 @@ function parse(stream: unknown, addon: string): Stream[] {
     {
       ...releaseInfo(label, about, filename),
       addons: [addon],
-      hash: torrent.hash.toLowerCase(),
-      index,
+      ...source,
       filename,
       resolution: height(label) ?? height(all),
-      seeds: seedsOf(all),
       ...audioOf(all),
-      ...addressesOf(value.sources),
-      private: privateTorrent(value) || undefined,
+      ...(!('kind' in source) && swarmOf(value, all)),
     },
   ]
 }
@@ -370,6 +424,8 @@ export type AddonOptions = {
    * for it, so the addon finishes the search and has the title the next
    * time. Without it, the request ends with the wait. */
   finish?: number
+  /** Whether its listings may be asked for before a play. */
+  warm?: boolean
 }
 
 /** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
@@ -378,7 +434,7 @@ export type AddonOptions = {
 export function stremioAddon(
   name: string,
   base: string,
-  { timeout = 8000, headers, finish }: AddonOptions = {},
+  { timeout = 8000, headers, finish, warm }: AddonOptions = {},
 ): Addon {
   async function ask(url: string, signal: AbortSignal) {
     const reply = await fetch(url, { redirect: 'error', headers, signal })
@@ -387,15 +443,23 @@ export function stremioAddon(
     const data: unknown = await reply.json()
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
-    return data.streams.slice(0, MOST_STREAMS).flatMap((s) => parse(s, name))
+    const streams: unknown[] = data.streams.slice(0, MOST_STREAMS)
+    const hidden = streams.filter((s) => hidesLink(s, base)).length
+    if (hidden)
+      console.warn(`Addon ${name}: links left out: addon address, ${hidden}`)
+    return streams.flatMap((s) => parse(s, name, base))
   }
   return {
     name,
-    async streams(media, signal) {
+    warm,
+    async streams(media, signal, patience) {
       const url = base + 'stream/' + resource(media) + '.json'
-      const wait = AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+      const wait = AbortSignal.any([
+        signal,
+        AbortSignal.timeout(patience ?? timeout),
+      ])
       try {
-        return await (finish === undefined
+        return await (finish === undefined || patience !== undefined
           ? ask(url, wait)
           : until(ask(url, AbortSignal.timeout(finish)), wait))
       } catch (error) {

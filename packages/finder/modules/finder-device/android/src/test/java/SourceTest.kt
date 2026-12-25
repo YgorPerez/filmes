@@ -15,6 +15,10 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -2093,5 +2097,50 @@ class SourceTest {
         assertEquals(0L, player.currentPosition)
         assertTrue(player.playWhenReady)
         assertEquals(1, phone.resolutions)
+    }
+
+    /** What the player asks a link that comes with headers for (#3602), on the phone or the TV: a list and its piece. */
+    private fun linkWithHeaders(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", tv)
+        MockWebServer().use { site ->
+            site.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse().setBody(
+                    if (request.path != "/film.m3u8") "piece"
+                    else "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\none.ts\n#EXT-X-ENDLIST\n")
+            }
+            val link = "http://localhost:${site.port}/film.m3u8"
+            phone.answer(JSONObject("""{"url":"$link","next":1,"headers":{"Referer":"https://site.example/",
+                "Origin":"https://site.example","User-Agent":"Player","Authorization":"Bearer key","Cookie":"key","X-Key":"key"}}"""))
+            shadowOf(Looper.getMainLooper()).idle()
+            for (path in listOf("/film.m3u8", "/one.ts")) {
+                val asked = checkNotNull(site.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { path }
+                assertEquals(path, asked.path)
+                assertEquals("https://site.example/", asked.getHeader("Referer"))
+                assertEquals("https://site.example", asked.getHeader("Origin"))
+                assertEquals(listOf("Player"), asked.headers.values("User-Agent"))
+                for (name in listOf("Authorization", "Cookie", "X-Key")) assertNull(asked.getHeader(name))
+            }
+            assertTrue(phone.request.getJSONObject("capabilities").getBoolean("linkHeaders"))
+            player.stop()
+        }
+    }
+
+    @Config(shadows = [PlayerEvents::class])
+    @Test fun thePhoneSendsALinkOnlyTheHeadersOnTheList() = linkWithHeaders(false)
+
+    @Config(shadows = [PlayerEvents::class])
+    @Test fun theTvSendsALinkOnlyTheHeadersOnTheList() = linkWithHeaders(true)
+
+    @Test fun theHeadersOfALinkDoNotGoWithItsSubtitles() {
+        MockWebServer().use { finder ->
+            finder.enqueue(MockResponse().setBody("WEBVTT"))
+            val at = android.net.Uri.parse("http://127.0.0.1:${finder.port}/legendas.vtt")
+            val source = VideoCache.linked(org.robolectric.RuntimeEnvironment.getApplication(),
+                mapOf("Referer" to "https://site.example/")).createDataSource()
+            source.open(androidx.media3.datasource.DataSpec(at))
+            source.close()
+            assertNull(finder.takeRequest().getHeader("Referer"))
+        }
     }
 }

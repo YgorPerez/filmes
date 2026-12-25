@@ -8,7 +8,7 @@ import {
 } from './debrid-client'
 import { refusedLately } from './debrid-files'
 import { KeyFailed, throughClient } from './key-pool'
-import { keyFailed } from './key-rests'
+import { keyFailed, leavesOut } from './key-rests'
 import type { RankedKey } from './sources'
 
 /** One key of a play, with the entry behind each hash it holds, once its
@@ -25,6 +25,7 @@ export const asRanked = (client: DebridClient): PlayKey => ({
     onlyCached: client.checksCache && !client.fetch,
     cachedFirst: client.fetch !== undefined,
   },
+  takes: (kind) => client.kinds.includes(kind) && !leavesOut(client, kind),
   refuses: (file) => refusedLately(client, file),
 })
 
@@ -88,7 +89,14 @@ export async function heldByKeys<L extends { streams: DebridSource[] }>(
   let answered = () => {}
   const asked = clients.map(async (client, i) => {
     const held = await throughClient(client, signal, () =>
-      client.held(signal, async () => (await listing).streams, alone),
+      client.held(
+        signal,
+        async () =>
+          (await listing).streams.filter(({ kind = 'torrent' }) =>
+            client.kinds.includes(kind),
+          ),
+        alone,
+      ),
     )
     keys[i] = { ...keys[i]!, held, cached: new Set(held.keys()) }
     answered()
