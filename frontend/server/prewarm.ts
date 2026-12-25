@@ -10,10 +10,12 @@ import {
   type Addon,
   type Media,
 } from './addons/stremio'
+import { errorCode } from './outside-failure'
 import { afterEveryPlay, untilPlay } from './play-first'
-import { warmListing } from './sources'
+import { throttled, warmListing } from './sources'
 
-/** A title asked for is left alone this long, whatever came of it. */
+/** A title asked for is left alone this long, whatever came of it, unless an
+ * addon that asked for a pause missed it: then only until the pause ends. */
 const RESTS = 30 * 60_000
 /** The most titles waiting; the ones after them come with a later page. */
 const MOST_WAITING = 200
@@ -26,22 +28,33 @@ const mediaOf = ({ film, show }: WarmTitle): Media =>
 
 /** Only the addon and the kind: an address may carry somebody's key. */
 function logFailure(what: string, error: unknown) {
-  const kind = error instanceof AddonFailure ? error.message : 'unexpected'
+  const kind =
+    error instanceof AddonFailure
+      ? error.message
+      : `unexpected ${errorCode(error)}`
   console.warn(`Pre-warming failed: ${what} ${kind}`)
 }
 
-/** Whether every addon was asked before a play came. */
+const throttles = (error: unknown) =>
+  error instanceof AddonFailure && error.message === 'addon_throttled'
+
+/** How long the title is left alone now that every addon was asked; undefined
+ * when a play came first. */
 async function warmTitle(warm: readonly Addon[], media: Media) {
   const play = untilPlay()
-  await Promise.all(
+  const asked = await Promise.all(
     warm.map((addon) =>
       warmListing(addon, media, play).catch((error: unknown) => {
         if (!play.aborted) logFailure(addon.name, error)
+        return !throttles(error)
       }),
     ),
   )
-  if (play.aborted) console.info('Pre-warming stopped: play')
-  return !play.aborted
+  if (play.aborted) {
+    console.info('Pre-warming stopped: play')
+    return
+  }
+  return asked.every(Boolean) ? RESTS : throttled
 }
 
 export function prewarmer(from: readonly Addon[] = listed) {
@@ -64,9 +77,10 @@ export function prewarmer(from: readonly Addon[] = listed) {
     if (!first) return
     const [title, media] = first
     await afterEveryPlay()
-    if (await warmTitle(warm, media)) {
+    const rests = await warmTitle(warm, media)
+    if (rests !== undefined) {
       waiting.delete(title)
-      asked.set(title, Date.now() + RESTS)
+      asked.set(title, Date.now() + rests)
     }
     return run()
   }

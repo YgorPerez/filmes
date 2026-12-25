@@ -15,6 +15,9 @@ export type DirectHttp = {
   hls?: true
   /** The addon says no browser opens it. */
   notWebReady?: true
+  /** Whether an address shows the one of the addon that lists the link. Only
+   * the server asks: a function goes into no answer and no log. */
+  showsAddon: (url: URL) => boolean
 }
 
 /** Whether the stream is a link, and not a file somebody has to open. */
@@ -63,15 +66,38 @@ function headersOf(hints: Record<string, unknown>) {
   )
 }
 
-/** Whether the address is under the addon's own, when that one has a path:
- * the path may be somebody's key (ADR 0006). */
-function showsAddon({ host, pathname }: URL, addon: string) {
+/** A shorter part of an addon's path is a word such as `stremio`. */
+const SHORTEST_KEY = 8
+
+function decoded(text: string) {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    // Not an encoding at all: the text is what it is.
+    return text
+  }
+}
+
+/** The parts of an addon's path long enough to be a key, whole and by the
+ * settings in them (`debrid=KEY|quality=1080p`). */
+const keysIn = (pathname: string) =>
+  pathname
+    .split('/')
+    .map(decoded)
+    .flatMap((part) => [part, ...part.split(/[|=,&;]/)])
+    .filter((part) => part.length >= SHORTEST_KEY)
+
+/** Whether the address is on the addon's host and under its path, or has a
+ * long part of that path anywhere: the path may be somebody's key
+ * (ADR 0006). */
+export function showsAddon(url: URL, addon: string) {
   const own = URL.parse(addon)
+  if (!own || own.pathname === '/' || url.hostname !== own.hostname)
+    return false
+  const said = decoded(url.pathname + url.search)
   return (
-    own !== null &&
-    own.pathname !== '/' &&
-    host === own.host &&
-    pathname.startsWith(own.pathname)
+    url.pathname.startsWith(own.pathname) ||
+    keysIn(own.pathname).some((key) => said.includes(key))
   )
 }
 
@@ -96,6 +122,7 @@ export function directOf(value: unknown, addon: string) {
     headers: headersOf(hints),
     hls: isHls(url) || undefined,
     notWebReady: hints.notWebReady === true || undefined,
+    showsAddon: (at) => showsAddon(at, addon),
   }
   return {
     source: {

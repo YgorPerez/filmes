@@ -4,21 +4,22 @@
 // which one by its index and why, never what it holds: an address may carry
 // somebody's key.
 import { object } from '#/platform/is-object'
+import { PROVIDER } from '../playback-aggregates'
 import { addonAddress, stremioAddon, type Addon } from './stremio'
 
 /** No play waits longer than this for an addon, in milliseconds. */
 const LONGEST_TIMEOUT = 60_000
 
-/** `Mico-Leão Dublado` as `mico-leao-dublado`: an addon's name goes into the
+/** `Mico-Leão Dublado (BR)` as `mico-leao-dublado-br`: an addon's name goes into the
  * logs and into the counts of how its files play, which take nothing else
  * (`playbackOutcomeOf`). */
 const nameOf = (name: string) =>
   name
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .trim()
     .toLowerCase()
-    .replace(/[\s_]+/g, '-')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
 
 /** The address the addon's streams are under: the one given, with or without
  * the `manifest.json` or the last `/`. */
@@ -44,9 +45,11 @@ function addonOf(entry: unknown): Addon | string {
   const { timeoutMs: timeout, warm } = entry
   if (typeof entry.name !== 'string' || !entry.name.trim())
     return 'it has no name'
+  // An address there by mistake may carry a key, and the name is in the log.
+  if (entry.name.includes('/')) return 'its name has a /'
   const name = nameOf(entry.name)
-  if (!/^[a-z][a-z0-9-]{0,23}$/.test(name))
-    return 'its name is not up to 24 letters, digits and hyphens, a letter first'
+  if (!PROVIDER.test(name))
+    return 'its name has no letter from a to z nor digit, or more than 64 characters'
   const base = baseOf(entry.url)
   if (!base)
     return 'its url is not an http(s) address without user, query or fragment'

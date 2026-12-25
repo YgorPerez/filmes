@@ -45,6 +45,7 @@ import {
 import { asRanked, heldByKeys, type PlayKey } from './held-files'
 import { throughPool, throughWays, type Way, type Ways } from './key-pool'
 import {
+  beatsPeers,
   debridWays,
   discoverUntil,
   goodEnough,
@@ -702,11 +703,33 @@ async function openRanked(
   if (link < 0) return openWithDebrid(media, opening, compatible, compatible)
   const files = compatible.slice(0, link)
   try {
-    return await openWithDebrid(media, opening, files, compatible)
+    const opened = await openWithDebrid(media, opening, files, compatible)
+    return 'independent' in opened && opened.independent
+      ? await linkBeforePeers(opened, opening, compatible)
+      : opened
   } catch (error) {
     if (!fileFailed(error)) throw error
     return openRanked(media, opening, compatible.slice(link))
   }
+}
+
+/** The debrid does not have the file ready, and the device's own peers do play
+ * it: a link that answers goes ahead of them, unless it is further from what
+ * was asked. */
+async function linkBeforePeers(
+  opened: Extract<OpenedRanked, { independent: Candidate }>,
+  { options }: Opening,
+  compatible: Candidate[],
+): Promise<OpenedRanked> {
+  const links = compatible.filter(
+    (c) => isDirect(c) && beatsPeers(c, opened.independent, options),
+  )
+  const { file, link, failed } = await firstAnswering(links, options)
+  const skipped = opened.skipped + failed.length
+  const rejected = new Set([...opened.rejected, ...failed.map(playbackFile)])
+  return file && link
+    ? { link, direct: file, skipped, rejected }
+    : { ...opened, skipped, rejected }
 }
 
 /** The first link that answers, or what comes after the ones that do not. */
@@ -935,7 +958,7 @@ const linkedFile = (
 
 /** The first of `files` a Casa without a debrid plays: a link that answers, or
  * a torrent for the device; and the links before it that do not. */
-export async function independentFile(
+export async function directOrPeerFile(
   files: readonly Candidate[],
   options: SourceOptions,
 ) {

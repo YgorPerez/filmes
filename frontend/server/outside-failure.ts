@@ -42,6 +42,22 @@ function kindOf(error: unknown) {
   return name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'failed'
 }
 
+/** The code or else the name of an error, of its cause first; never its
+ * text. */
+export function errorCode(error: unknown) {
+  if (!(error instanceof Error)) return 'unknown'
+  const { cause } = error
+  const said = [cause, error].flatMap((one) =>
+    one instanceof Error ? [(one as { code?: unknown }).code, one.name] : [],
+  )
+  return (
+    said.find(
+      (word): word is string =>
+        typeof word === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,49}$/.test(word),
+    ) ?? 'unknown'
+  )
+}
+
 const REPEAT_MS = 10 * 60_000
 /** The lines written lately, and how many equal ones came since. */
 const written = new Map<string, { until: number; more: number }>()

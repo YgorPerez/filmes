@@ -3,7 +3,7 @@
 // ones that are links already (Direct HTTP, #3602). Each addon is a file in
 // this folder, listed in `index.ts`.
 import { createHash } from 'node:crypto'
-import { directOf, type DirectHttp } from '../direct-http'
+import { directOf, showsAddon, type DirectHttp } from '../direct-http'
 import type { SourceKind } from '../source-kind'
 import { releaseInfo, type Release } from './release'
 
@@ -320,6 +320,13 @@ function privateTorrent(value: Record<string, unknown>) {
  * film still in cinemas carry a `readme/readme.mkv` (#3598). */
 const notTheFilm = (filename = '') =>
   /(?:^|\/)(?:read[ ._-]?me|sample|trailer)\.\w+$/i.test(filename)
+/** Whether the stream is a link left out for its address, which shows the
+ * addon's. */
+function hidesLink(value: unknown, base: string) {
+  if (!record(value) || sourceOf(value)) return false
+  const url = URL.parse(text(value.url))
+  return url !== null && showsAddon(url, base)
+}
 /** The torrent, the NZB or else the link of a stream, with the name of its
  * file. */
 function fileOf(value: Record<string, unknown>, base: string) {
@@ -436,9 +443,11 @@ export function stremioAddon(
     const data: unknown = await reply.json()
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
-    return data.streams
-      .slice(0, MOST_STREAMS)
-      .flatMap((s) => parse(s, name, base))
+    const streams: unknown[] = data.streams.slice(0, MOST_STREAMS)
+    const hidden = streams.filter((s) => hidesLink(s, base)).length
+    if (hidden)
+      console.warn(`Addon ${name}: links left out: addon address, ${hidden}`)
+    return streams.flatMap((s) => parse(s, name, base))
   }
   return {
     name,

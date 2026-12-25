@@ -285,10 +285,10 @@ A Qualidade acima de 1080p que a Pessoa escolheu no player, naquela reprodução
 _Evitar_: qualidade preferida
 
 **Via** [route, `PlaybackRoute`: debrid `debrid`, pares do aparelho `torrent`]:
-Por onde um arquivo chega ao aparelho: pelo Serviço de debrid da Casa ou pelos pares que o próprio aparelho alcança (o motor do app, o Motor do filmes ou os pares WebRTC do navegador). Quem assiste nunca vê a via; a ordem das fontes e o histórico anônimo a usam (#2578, mapa #2567).
+Por onde um arquivo chega ao aparelho: pelo Serviço de debrid da Casa ou pelos pares que o próprio aparelho alcança (o motor do app, o Motor do filmes ou os pares WebRTC do navegador). Um link Direct HTTP não tem via: o endereço vem do add-on, sem debrid nem pares (#3602). Quem assiste nunca vê a via; a ordem das fontes e o histórico anônimo a usam (#2578, mapa #2567).
 
 **Fonte independente** [independent source, `independent`]:
-Uma Fonte de reprodução que o aparelho toca sozinho, pela via dos pares dele, sem passar pelo debrid da Casa. Com o Real-Debrid ligado, ela concorre com o debrid pela melhor via; um arquivo que o debrid já guarda, com 1080p ou mais, vem antes de uma qualidade maior (#3240). Sem debrid, é a única via (#2568, #2578).
+Uma Fonte de reprodução que o aparelho toca sozinho, pela via dos pares dele, sem passar pelo debrid da Casa. Com o Real-Debrid ligado, ela concorre com o debrid pela melhor via; um arquivo que o debrid já guarda, com 1080p ou mais, vem antes de uma qualidade maior (#3240). Sem debrid, os pares são a única via (#2568, #2578). Um link Direct HTTP também dispensa o debrid, mas não é uma Fonte independente: não usa os pares e vem antes deles (#3602). `directOrPeerFile` escolhe entre os dois.
 _Evitar_: fonte P2P, torrent (na interface)
 
 **Histórico anônimo** [playback aggregates, `playbackAggregates`, `aggregates`; desfecho [`PlaybackOutcome`]; contexto [`PlaybackContext`]]:

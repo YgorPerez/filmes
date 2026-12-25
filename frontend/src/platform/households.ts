@@ -23,7 +23,7 @@ import {
 import { debridClient, keySaved } from '../../server/debrid-clients'
 import {
   compatibleTorrent,
-  independentFile,
+  directOrPeerFile,
   refreshAddon,
   resolveAddon,
   torrentSources,
@@ -2612,7 +2612,7 @@ async function linkAnswer(
     choices,
     skipped,
     ...step
-  }: NonNullable<Awaited<ReturnType<typeof independentFile>>['linked']> & {
+  }: NonNullable<Awaited<ReturnType<typeof directOrPeerFile>>['linked']> & {
     choices: Choice[]
     remaining?: number
     more?: boolean
@@ -2881,7 +2881,7 @@ async function torrentPlayback(
     (c) => playsAlone(c, options) && compatibleTorrent(c, request, options),
   )
   preferLastFile(eligible, options)
-  const { selected, linked, rejectedFiles, left } = await independentFile(
+  const { selected, linked, rejectedFiles, left } = await directOrPeerFile(
     eligible,
     { ...options, signal },
   )

@@ -1,4 +1,5 @@
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { playbackOutcomeOf } from '../playback-aggregates'
 import { discoverUntil, forgetAddonAnswers } from '../sources'
 import { withConfigured } from './configured'
 import { stremioAddon } from './stremio'
@@ -107,12 +108,39 @@ test('the first addon of a name keeps it, whatever its case and accents', async 
   ])
 })
 
+test('a name keeps its letters and digits, whatever else it has', () => {
+  const names = [
+    ['AIOStreams (Usenet)', 'aiostreams-usenet'],
+    ['  1337x + Rutor!', '1337x-rutor'],
+    ['StremThru Torz @ our own server', 'stremthru-torz-our-own-server'],
+  ]
+
+  const addons = configured(
+    ...names.map(([name], i) => ({ name, url: `https://a${i}.test/` })),
+  )
+
+  expect(addons.slice(1).map((a) => a.name)).toEqual(names.map(([, as]) => as))
+  expect(warned).toEqual([])
+  // The counts of how its files play take the same names.
+  for (const [, provider] of names)
+    expect(
+      playbackOutcomeOf({
+        provider,
+        route: 'debrid',
+        context: { device: 'tv', network: 'wifi' },
+        played: false,
+      }),
+    ).toMatchObject({ provider })
+})
+
 const url = 'https://ok.test/SECRET/'
 test.each([
   ['no object', 'https://ok.test/SECRET/', 'it is not an object'],
   ['no name', { url }, 'it has no name'],
   ['a blank name', { name: ' ', url }, 'it has no name'],
-  ['an address for a name', { name: url, url }, 'its name is not'],
+  ['an address for a name', { name: url, url }, 'its name has a /'],
+  ['a name of signs', { name: '(!)', url }, 'its name has no letter'],
+  ['a long name', { name: 'a'.repeat(65), url }, 'its name has no letter'],
   ['no url', { name: 'x' }, 'its url is not'],
   ['a relative url', { name: 'x', url: '/SECRET/' }, 'its url is not'],
   ['another protocol', { name: 'x', url: 'ftp://a/SECRET/' }, 'its url is not'],

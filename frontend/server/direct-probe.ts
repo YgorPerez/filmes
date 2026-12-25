@@ -4,6 +4,7 @@
 // a link failed, and never which one.
 import { lookup } from 'node:dns/promises'
 import { isDirect, isHls, safeAddress } from './direct-http'
+import { errorCode } from './outside-failure'
 import { addressOf, publicAddress } from './public-address'
 import type { Stream } from './addons/stremio'
 
@@ -36,6 +37,8 @@ function keep<V>(map: Map<string, V>, key: string, value: V, most: number) {
 type Kind =
   /** An address that is not public, on the way there. */
   | 'unsafe'
+  /** It ends at the addon's own address, which may show its key. */
+  | 'addon'
   | 'redirects'
   | 'dns'
   | 'timeout'
@@ -48,7 +51,8 @@ type Kind =
 class ProbeFailure extends Error {
   constructor(
     readonly kind: Kind,
-    readonly status?: number,
+    /** The status, or the code of the error. */
+    readonly detail?: number | string,
   ) {
     super(kind)
   }
@@ -72,9 +76,8 @@ function before<T>(work: Promise<T>, signal: AbortSignal) {
 async function checkName(url: URL, signal: AbortSignal) {
   if (addressOf(url)) return
   const found = await before(
-    lookup(url.hostname, { all: true }).catch(() => {
-      // Its code only says that the name has no address.
-      throw new ProbeFailure('dns')
+    lookup(url.hostname, { all: true }).catch((error: unknown) => {
+      throw new ProbeFailure('dns', errorCode(error))
     }),
     signal,
   )
@@ -118,7 +121,7 @@ export type OpenLink = {
 }
 
 async function probe(
-  { url, headers = {} }: NonNullable<Stream['direct']>,
+  { url, headers = {}, showsAddon }: NonNullable<Stream['direct']>,
   signal: AbortSignal,
 ) {
   const start = new URL(url)
@@ -129,12 +132,16 @@ async function probe(
   if (!reply.ok) throw new ProbeFailure('status', reply.status)
   const type = reply.headers.get('content-type')?.toLowerCase() ?? ''
   if (type.startsWith('text/html')) throw new ProbeFailure('page')
+  // The device gets this address, and not the one the addon listed.
+  if (showsAddon(found.url)) throw new ProbeFailure('addon')
   return { url: found.url, type }
 }
 
-function kindOf(error: unknown, signal: AbortSignal): Kind {
-  if (error instanceof ProbeFailure) return error.kind
-  return signal.aborted ? 'timeout' : 'unreachable'
+function failureOf(error: unknown, signal: AbortSignal) {
+  if (error instanceof ProbeFailure) return error
+  return signal.aborted
+    ? new ProbeFailure('timeout')
+    : new ProbeFailure('unreachable', errorCode(error))
 }
 
 type Device = {
@@ -189,13 +196,14 @@ async function openLink(file: Stream, asked: Asked) {
   } catch (error) {
     // Whoever asked is gone: it says nothing of the link.
     asked.signal?.throwIfAborted()
-    const kind = kindOf(error, signal)
+    const { kind, detail } = failureOf(error, signal)
     if (kind !== 'unplayable')
       keep(dead, file.hash, Date.now() + DEAD_MS, MOST_DEAD)
     console.warn(
       'Finder resolver direct',
       kind,
-      ...(error instanceof ProbeFailure && error.status ? [error.status] : []),
+      ...(kind === 'addon' ? [file.addons[0]] : []),
+      ...(detail === undefined ? [] : [detail]),
     )
   }
 }

@@ -29,7 +29,8 @@ import { isUsenet, type SourceKind } from './source-kind'
 import { object } from '#/platform/is-object'
 
 const kept = 30 * 60_000
-const throttled = 60_000
+/** How long an addon that asked for a pause gets. */
+export const throttled = 60_000
 /** How long a listing asked for before a play is kept (#3605), and how long
  * its addon has to answer: one that searches its indexers takes a minute or
  * more on a title it has not seen. */
@@ -135,7 +136,7 @@ function restIfThrottled({ name }: Addon, error: unknown, since: number) {
 /** Asks the addon for its listing before a play does (#3605), unless one is
  * here or the addon asked for a pause. `signal` ends the request itself. An
  * empty listing is kept no longer than a play's: the addon may still be
- * searching. */
+ * searching. False when a pause kept it from the listing. */
 export async function warmListing(
   addon: Addon,
   media: Media,
@@ -143,10 +144,13 @@ export async function warmListing(
 ) {
   const ref = addon.name + ' ' + resource(media)
   const here = (answers.get(ref)?.expires ?? 0) > Date.now()
-  if (here || signal.aborted || rests(addon)) return
+  if (here) return true
+  if (rests(addon)) return false
+  if (signal.aborted) return true
   try {
     const streams = await addon.streams(media, signal, WARMING)
     keepAnswer(ref, streams, Date.now() + (streams.length ? WARMED : kept))
+    return true
   } catch (error) {
     restIfThrottled(addon, error, Date.now())
     throw error
@@ -697,7 +701,7 @@ const speaks = (s: Stream, language: string | readonly string[]) =>
 const wanted = (
   s: Stream,
   language: string | readonly string[],
-  { avoidAudio }: Ranking,
+  { avoidAudio }: Pick<Ranking, 'avoidAudio'>,
 ) => (avoidAudio ? !speaks(s, avoidAudio) : speaks(s, language))
 
 /** More seeds first, after a listing that states the language to play in, with
@@ -853,19 +857,36 @@ function fetchedFirst(s: Ranked, asked: Ranking) {
 function arrivalOf(s: Ranked, asked: Ranking): Place['arrives'] {
   if (isDirect(s)) return 'ready'
   if (!playsHere(s, asked)) return 'never'
-  if (!asked.debrid || s.route === 'torrent') return 'later'
+  if (!asked.debrid || !debridPlays(s, asked)) return 'later'
   return refusedByAll(s, asked) || fetchedFirst(s, asked) ? 'later' : 'ready'
 }
 
+/** Whether the device plays the file through the debrid, even one that its
+ * own peers would bring as well (`route`). */
+const debridPlays = (s: Ranked, asked: Ranking) =>
+  s.route !== 'torrent' ||
+  delivery(s, throughKey(s, asked), 'debrid') !== undefined
+
+/** How far the audio and the picture are from what was asked: 0 is in the
+ * wanted language, and no recording of a screen. */
+const missesOf = (s: Stream, asked: Omit<Ranking, 'debrid'>) =>
+  2 * last(!wanted(s, asked.requestedAudio ?? asked.language, asked)) +
+  last(s.camera === true)
+
+/** Whether the link goes ahead of the device's own peers for the file. */
+export const beatsPeers = (
+  link: Stream,
+  file: Stream,
+  asked: Omit<Ranking, 'debrid'>,
+) => missesOf(link, asked) <= missesOf(file, asked)
+
 /** Where a file or a link stands for the links to find their place. */
 function placeIn(asked: Ranking) {
-  const language = asked.requestedAudio ?? asked.language
   const least = leastHeight(asked)
   return (s: Ranked): Place => {
     const arrives = arrivalOf(s, asked)
     const height = Math.min(s.resolution ?? 0, least)
-    const misses =
-      2 * last(!wanted(s, language, asked)) + last(s.camera === true)
+    const misses = missesOf(s, asked)
     const matches =
       !isDirect(s) && arrives === 'ready' && misses === 0 && height === least
     return { arrives, height, misses, matches }
@@ -1003,5 +1024,26 @@ export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
     streams.filter((s) => !isDirect(s)),
     asked,
   )
-  return withLinks(files, rankLinks(links, asked), placeIn(asked))
+  const placeOf = placeIn(asked)
+  const placed = withLinks(files, rankLinks(links, asked), placeOf)
+  return triedFirst(placed, placeOf, asked)
+}
+
+/** The files ahead of the first link are there for what the debrid may have
+ * ready, so it is asked for them, and not the device's own peers: a link goes
+ * ahead of those. */
+function triedFirst(
+  placed: Ranked[],
+  placeOf: (s: Ranked) => Place,
+  asked: Ranking,
+) {
+  const at = placed.findIndex(isDirect)
+  const link = placed[at]
+  if (!link) return placed
+  return placed.map((s, i) => {
+    if (i >= at || s.route !== 'torrent') return s
+    if (placeOf(s).arrives !== 'ready' || !beatsPeers(link, s, asked)) return s
+    const { route: _, ...file } = s
+    return file
+  })
 }

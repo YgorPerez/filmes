@@ -33,7 +33,7 @@ const FULL_LIST = 1000
 
 /** TorBox keeps torrents and Usenet apart: each has its own calls, by the same
  * rules, and numbers its entries by itself. */
-type Shelf = {
+type EndpointSet = {
   calls: Record<'cache' | 'add' | 'list' | 'item' | 'link' | 'remove', string>
   /** What the number of an entry is called, and in the answer to an add. */
   id: string
@@ -47,7 +47,7 @@ type Shelf = {
   going: RegExp
   givenUp: RegExp
 }
-const TORRENTS: Shelf = {
+const TORRENTS: EndpointSet = {
   calls: {
     cache: 'torrents/checkcached',
     add: 'torrents/createtorrent',
@@ -66,7 +66,7 @@ const TORRENTS: Shelf = {
   going: /^(?:downloading|metadl|stalled|queued|paused)/i,
   givenUp: /^(?:failed|error|missingfiles)/i,
 }
-const USENET: Shelf = {
+const USENET: EndpointSet = {
   calls: {
     cache: 'usenet/checkcached',
     add: 'usenet/createusenetdownload',
@@ -83,11 +83,12 @@ const USENET: Shelf = {
     /^(?:downloading|queued|paused|fetching|extracting|verifying|repairing|processing)/i,
   givenUp: /^(?:failed|error|missing|expired|reported missing)/i,
 }
-const shelfOf = (source: DebridSource) => (isUsenet(source) ? USENET : TORRENTS)
+const endpointsOf = (source: DebridSource) =>
+  isUsenet(source) ? USENET : TORRENTS
 /** Where the entry is, and its number there. */
 function placeOf(id: string) {
-  const shelf = id.startsWith(USENET.prefix) ? USENET : TORRENTS
-  return { shelf, number: id.slice(shelf.prefix.length) }
+  const endpoints = id.startsWith(USENET.prefix) ? USENET : TORRENTS
+  return { endpoints, number: id.slice(endpoints.prefix.length) }
 }
 
 const accountOf = (key: string) => ({
@@ -244,10 +245,10 @@ const hashIn = (row: unknown) =>
     ? row.hash.toLowerCase()
     : undefined
 
-/** Which of the files, all of one `shelf`, TorBox has cached for anyone. No
+/** Which of the files, all of one kind, TorBox has cached for anyone. No
  * entry has them yet: adding one makes it. */
 async function cachedOn(
-  shelf: Shelf,
+  endpoints: EndpointSet,
   key: string,
   signal: AbortSignal,
   files: readonly DebridSource[],
@@ -260,7 +261,7 @@ async function cachedOn(
   try {
     const answers = await Promise.all(
       batches.map((batch) =>
-        call(key, signal, 'cache', shelf.calls.cache, {
+        call(key, signal, 'cache', endpoints.calls.cache, {
           query: { hash: batch.join(), format: 'list' },
         }),
       ),
@@ -269,7 +270,7 @@ async function cachedOn(
     return new Map(cached.flatMap((row) => hashIn(row) ?? []).map(noEntry))
   } catch (error) {
     // The plan was found to have no Usenet, and this is where it is asked.
-    if (shelf === USENET && leavesOut(accountOf(key), 'usenet'))
+    if (endpoints === USENET && leavesOut(accountOf(key), 'usenet'))
       return new Map<string, string>()
     if (!(error instanceof DebridFailure) || !error.inconclusive) throw error
     // It says nothing of the account: the play goes on without it.
@@ -305,7 +306,7 @@ function create(
   operation: 'add' | 'fetch',
   unless: readonly string[],
 ) {
-  const { form, calls } = shelfOf(source)
+  const { form, calls } = endpointsOf(source)
   const fields = form(source)
   if (!fields) throw noSource()
   const body = new FormData()
@@ -315,26 +316,26 @@ function create(
 }
 
 /** The entry with the number a row or an answer has under `name`. */
-function entryIn(row: unknown, shelf: Shelf, name: string) {
+function entryIn(row: unknown, endpoints: EndpointSet, name: string) {
   const id = idOf(record(row) && row[name])
-  return id === undefined ? undefined : shelf.prefix + id
+  return id === undefined ? undefined : endpoints.prefix + id
 }
 
 /** The entry in the answer to an add. */
-const addedId = (added: unknown, shelf: Shelf) =>
-  entryIn(added, shelf, shelf.added)
+const addedId = (added: unknown, endpoints: EndpointSet) =>
+  entryIn(added, endpoints, endpoints.added)
 
 async function addCached(
   key: string,
   source: DebridSource,
   signal: AbortSignal,
 ): Promise<AddedEntry> {
-  const shelf = shelfOf(source)
+  const endpoints = endpointsOf(source)
   const added = await create(key, source, signal, 'add', ['DUPLICATE_ITEM'])
   const existed = added === undefined
   const id = existed
-    ? await entryOf(key, source.hash, signal, shelf)
-    : addedId(added, shelf)
+    ? await entryOf(key, source.hash, signal, endpoints)
+    : addedId(added, endpoints)
   if (id === undefined) throw malformed('add')
   return existed ? { id, existed } : { id }
 }
@@ -347,14 +348,14 @@ async function fetchSource(
   source: DebridSource,
   signal: AbortSignal,
 ) {
-  const shelf = shelfOf(source)
-  const inAccount = () => entryOf(key, source.hash, signal, shelf)
+  const endpoints = endpointsOf(source)
+  const inAccount = () => entryOf(key, source.hash, signal, endpoints)
   const had = await inAccount()
   if (had !== undefined) return had
   // The second is what it says of one that is in its queue already.
   const there = ['DUPLICATE_ITEM', 'DIFF_ISSUE']
   const added = await create(key, source, signal, 'fetch', there)
-  const id = added === undefined ? await inAccount() : addedId(added, shelf)
+  const id = added === undefined ? await inAccount() : addedId(added, endpoints)
   if (id !== undefined) return id
   if (added === undefined || (record(added) && idOf(added.queued_id)))
     throw new DebridFailure('file_not_ready')
@@ -366,16 +367,23 @@ const listed = (key: string, signal: AbortSignal, { calls } = TORRENTS) =>
     query: { bypass_cache: 'true', files: 'false' },
   })
 
-/** The entries of one `shelf`, by hash; undefined when they are not all
+/** The entries of one kind, by hash; undefined when they are not all
  * there. */
-async function contentsOf(shelf: Shelf, key: string, signal: AbortSignal) {
-  const rows = await listed(key, signal, shelf).catch((error: unknown) => {
+async function contentsOf(
+  endpoints: EndpointSet,
+  key: string,
+  signal: AbortSignal,
+) {
+  const rows = await listed(key, signal, endpoints).catch((error: unknown) => {
     // The plan was found to have no Usenet: no NZB is added to it either.
-    if (shelf === USENET && leavesOut(accountOf(key), 'usenet')) return []
+    if (endpoints === USENET && leavesOut(accountOf(key), 'usenet')) return []
     throw error
   })
   if (!Array.isArray(rows) || rows.length >= FULL_LIST) return undefined
-  const entries = rows.map((row) => [hashIn(row), entryIn(row, shelf, 'id')])
+  const entries = rows.map((row) => [
+    hashIn(row),
+    entryIn(row, endpoints, 'id'),
+  ])
   // One that cannot be read may be the very one a check adds.
   return entries.every(
     (one): one is [string, string] => !one.includes(undefined),
@@ -405,13 +413,13 @@ async function entryOf(
   key: string,
   hash: string,
   signal: AbortSignal,
-  shelf = TORRENTS,
+  endpoints = TORRENTS,
 ) {
-  const rows = await listed(key, signal, shelf)
+  const rows = await listed(key, signal, endpoints)
   const row = Array.isArray(rows)
     ? rows.find((one) => hashIn(one) === hash.toLowerCase())
     : undefined
-  return entryIn(row, shelf, 'id')
+  return entryIn(row, endpoints, 'id')
 }
 
 type FileRow = { id: number; path: string }
@@ -437,8 +445,8 @@ async function entryState(
   id: string,
   signal: AbortSignal,
 ): Promise<EntryState & { going: boolean }> {
-  const { shelf, number } = placeOf(id)
-  const data = await call(key, signal, 'info', shelf.calls.item, {
+  const { endpoints, number } = placeOf(id)
+  const data = await call(key, signal, 'info', endpoints.calls.item, {
     query: { id: number, bypass_cache: 'true' },
   })
   if (!record(data)) throw malformed('info')
@@ -449,10 +457,10 @@ async function entryState(
     Array.isArray(files)
   const said =
     typeof data.download_state === 'string' ? data.download_state : ''
-  if (!ready && shelf.givenUp.test(said)) throw noSource()
+  if (!ready && endpoints.givenUp.test(said)) throw noSource()
   return {
     isNew: !ready,
-    going: !ready && shelf.going.test(said),
+    going: !ready && endpoints.going.test(said),
     file(source) {
       if (!ready) return undefined
       const rows = placed(files)
@@ -496,9 +504,9 @@ async function requestLink(
 ) {
   const [, entry, file] = REF.exec(link) ?? []
   if (!entry || !file) throw noSource()
-  const { shelf, number } = placeOf(entry)
-  const data = await call(key, signal, 'link', shelf.calls.link, {
-    query: { token: key, [shelf.id]: number, file_id: file },
+  const { endpoints, number } = placeOf(entry)
+  const data = await call(key, signal, 'link', endpoints.calls.link, {
+    query: { token: key, [endpoints.id]: number, file_id: file },
   })
   if (typeof data !== 'string') throw malformed('link')
   const url = directLink(data, key)
@@ -508,10 +516,13 @@ async function requestLink(
 }
 
 async function remove(key: string, { id }: Entry, signal: AbortSignal) {
-  const { shelf, number } = placeOf(id)
+  const { endpoints, number } = placeOf(id)
   try {
-    await call(key, signal, 'remove', shelf.calls.remove, {
-      body: JSON.stringify({ [shelf.id]: Number(number), operation: 'delete' }),
+    await call(key, signal, 'remove', endpoints.calls.remove, {
+      body: JSON.stringify({
+        [endpoints.id]: Number(number),
+        operation: 'delete',
+      }),
     })
   } catch (error) {
     // Gone already.

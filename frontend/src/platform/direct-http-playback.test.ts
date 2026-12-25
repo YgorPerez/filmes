@@ -14,7 +14,7 @@ import {
   tvOrigin,
   tvOwner,
 } from '../../test/finder'
-import { hashOf } from '../../test/real-debrid'
+import { hashOf, realDebrid, type Listed } from '../../test/real-debrid'
 import { fakeTorBox, type TorBoxFile } from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
 
@@ -104,21 +104,31 @@ const app = { torrents: true, capabilities: { linkHeaders: true } }
 const stepped = { step: true, failedFiles: [] as string[], sources: true }
 
 /** Bruno's Casa, where Torrentio lists `streams`, with TorBox when there are
- * `files`. `probes` answers for the links. */
+ * `files`, or Real-Debrid when there are `held` ones. MediaFusion lists
+ * `theirs`. `probe` answers for the links. */
 async function casa(
   fixture: Fixture,
   streams: object[],
   {
     files,
+    held,
+    theirs = [],
     probe = video,
-  }: { files?: [string, TorBoxFile][]; probe?: Probe } = {},
+  }: {
+    files?: [string, TorBoxFile][]
+    held?: [string, Listed][]
+    theirs?: object[]
+    probe?: Probe
+  } = {},
 ) {
   const { api, engine, deviceToken } = await pairedDevice(fixture)
   if (files) {
     await saveDebrid(engine, 'torbox', 'fake-key-direct')
     fakeTorBox(files)
   }
-  const others = files ? globalThis.fetch : undefined
+  if (held) await saveDebrid(engine, 'real-debrid', 'fake-key-direct')
+  const rd = held && realDebrid(held)
+  const others = files || held ? globalThis.fetch : undefined
   const asked: Asked[] = []
   const hooks = { probe }
   vi.stubGlobal(
@@ -133,7 +143,9 @@ async function casa(
           : { streams: [] }
         return Response.json({ streams: [...listed.streams, ...streams] })
       }
-      if (url.host.endsWith('.test') || url.host === 'api.torbox.app') {
+      if (url.pathname.startsWith('/public/stream/'))
+        return Response.json({ streams: theirs })
+      if (/^(?:torrentio|brazuca)\.test$|^api\./.test(url.host)) {
         if (others) return others(input, init)
         throw new TypeError('fetch failed')
       }
@@ -151,6 +163,7 @@ async function casa(
   const read = async (reply: Response) =>
     ({ status: reply.status, ...((await reply.json()) as object) }) as Answer
   return {
+    rd,
     asked,
     hooks,
     device: async (body: object = {}) =>
@@ -263,7 +276,7 @@ test('what TorBox has ready in her language at 1080p plays first; a link fills w
   expect(asked).toHaveLength(2)
 })
 
-test('a cached NZB plays before a link, and one TorBox lacks never does', async () => {
+test('a cached NZB plays before a link, and one TorBox lacks waits behind it', async () => {
   const { device } = await casa(useFixture(), [link('one.mp4')], {
     files: [
       ['a', { usenet: true, cached: true, name: 'Filme Dublado 1080p' }],
@@ -283,6 +296,83 @@ test('a cached NZB plays before a link, and one TorBox lacks never does', async 
     at('one.mp4'),
     'https://cdn.example/c/film/0',
   ])
+})
+
+test('once the links are dead, TorBox fetches the NZB it lacks', async () => {
+  const { device, asked } = await casa(useFixture(), [link('one.mp4')], {
+    files: [['a', { usenet: true, name: 'Filme Dublado 1080p' }]],
+    probe: () => found({ status: 404 }),
+  })
+  expect(await device()).toMatchObject({
+    status: 202,
+    advance: { reason: 'preparing', remaining: 0 },
+  })
+  // For a client that does not go file by file too; the link stays dead.
+  expect(
+    await device({ step: undefined, failedFiles: undefined }),
+  ).toMatchObject({ status: 409, error: 'preparing' })
+  expect(asked).toHaveLength(1)
+})
+
+const dubbed = { name: 'Filme Dublado 1080p' }
+
+test('a 1080p that Real-Debrid may have is asked of it before a link, on a device with its own peers too', async () => {
+  const { device, asked } = await casa(useFixture(), [link('one.mp4')], {
+    held: [['a', dubbed]],
+  })
+  expect(await device()).toMatchObject({
+    status: 200,
+    url: 'https://cdn.example/a1.mkv',
+  })
+  expect(asked).toEqual([])
+})
+
+test('what Real-Debrid refuses with 451 file_restricted gives way to a link', async () => {
+  const { device, download, rd } = await casa(useFixture(), [link('one.mp4')], {
+    held: [['b', { ...dubbed, refused: true }]],
+  })
+  const step = await device()
+  expect(step).toMatchObject({
+    status: 202,
+    advance: { reason: 'file_restricted', remaining: 1 },
+  })
+  const { fileId } = (step as unknown as { advance: { fileId: string } })
+    .advance
+  expect(await device({ failedFiles: [fileId] })).toMatchObject({
+    status: 200,
+    url: at('one.mp4'),
+  })
+  // The refusal is remembered: the next play goes straight to the link.
+  expect(await device()).toMatchObject({ status: 200, url: at('one.mp4') })
+  expect(await download()).toMatchObject({ status: 200, url: at('one.mp4') })
+  expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
+    1,
+  )
+})
+
+test("a file Real-Debrid still has to fetch gives way to a link, and to the device's own peers without one", async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [link('one.mp4'), link('en.mp4', { title: 'Film English' })],
+    { held: [['c', { ...dubbed, neverReady: true }]] },
+  )
+  const played = await device()
+  expect(played).toMatchObject({ status: 200, url: at('one.mp4') })
+  // The player failed on it. One in another language stays behind her peers.
+  expect(await device({ failedFiles: [played.fileId] })).toMatchObject({
+    torrent: { infoHash: hashOf('c') },
+  })
+  expect(asked.map(({ url }) => url)).toEqual([at('one.mp4')])
+})
+
+test('a link in another language leaves the file to the peers, which bring it sooner', async () => {
+  const { device, rd } = await casa(
+    useFixture(),
+    [link('en.mp4', { title: 'Film English' })],
+    { held: [['d', dubbed]] },
+  )
+  expect(await device()).toMatchObject({ torrent: { infoHash: hashOf('d') } })
+  expect(rd!.log).toEqual(['torrents'])
 })
 
 test('a link goes ahead of a 1080p the debrid refused, for a client that does not go file by file too', async () => {
@@ -336,7 +426,7 @@ test('a dead link is skipped before the player, and not asked for again for 15 m
   expect(logged.filter((line) => line.includes('resolver direct'))).toEqual([
     'Finder resolver direct status 404',
     'Finder resolver direct page',
-    'Finder resolver direct unreachable',
+    'Finder resolver direct unreachable TypeError',
   ])
   hooks.probe = video
   later(14 * 60_000)
@@ -558,6 +648,8 @@ test('a link under the address of the addon, which may carry a key, is left out'
       streams: [
         link('', { url: base + 'play/one.mp4' }),
         link('', { url: 'https://addon.example/play/two.mp4' }),
+        link('', { url: 'https://addon.example/proxy/SECRET%2Dkey/3.mp4' }),
+        link('', { url: 'https://addon.example/4.mp4?k=SECRET-key' }),
       ],
     }),
   )
@@ -568,6 +660,34 @@ test('a link under the address of the addon, which may carry a key, is left out'
   expect(streams.map(({ direct }) => direct?.url)).toEqual([
     'https://addon.example/play/two.mp4',
   ])
+  expect(logged).toEqual(['Addon one: links left out: addon address, 3'])
+})
+
+test('the key alone, out of the settings in the address of the addon, is found too', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      streams: [link('', { url: 'https://addon.example/get/SECRETKEY/1.mp4' })],
+    }),
+  )
+  const streams = await stremioAddon(
+    'one',
+    'https://addon.example/sort=size%7Cdebrid=SECRETKEY/',
+  ).streams({ film: 'tt9000102', from: 0 }, new AbortController().signal)
+  expect(streams).toEqual([])
+})
+
+test('a link that ends at the address of its addon is dead, and the log names the addon', async () => {
+  const { device } = await casa(useFixture(), [torrent('a')], {
+    theirs: [link('one.mp4')],
+    probe: ({ url }) =>
+      url === at('one.mp4')
+        ? redirect('https://mediafusion.test/public/SECRET/one.mp4')
+        : video(),
+  })
+  const played = await device()
+  expect(played).toMatchObject({ torrent: { infoHash: hashOf('a') } })
+  expect(JSON.stringify(played)).not.toContain('SECRET')
+  expect(logged).toContain('Finder resolver direct addon mediafusion')
 })
 
 test('a play that goes file by file hears that links are left after the last file of the debrid', async () => {

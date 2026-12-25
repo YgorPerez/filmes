@@ -71,7 +71,7 @@ beforeEach(() => {
 })
 
 const play = (film: string, from: Addon[]) =>
-  discoverUntil({ film, from: 0 }, AbortSignal.timeout(15_000), from)
+  discoverUntil({ film, from: 0 }, new AbortController().signal, from)
 
 test('only our Comet, our MediaFusion and the entries with warm are asked', async () => {
   const from = withConfigured(
@@ -99,12 +99,19 @@ test('a series is asked for by its first episode', async () => {
 
 test('a listing slower than a play waits is there for two hours', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: 0 })
+  // Each deadline ends when the test says so.
+  const deadlines: { ms: number; end: () => void }[] = []
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const deadline = new AbortController()
+    deadlines.push({ ms, end: () => deadline.abort() })
+    return deadline.signal
+  })
   holds = () => true
   prewarmer([comet])([{ film: 'tt1' }], allow)
   await vi.waitFor(() => expect(asked).toHaveLength(1))
   // Longer than the 1 ms a play gives this Comet.
-  const later = AbortSignal.timeout(2)
-  await new Promise((done) => later.addEventListener('abort', done))
+  for (const { ms, end } of deadlines) if (ms <= 60_000) end()
+  expect(asked[0]!.signal.aborted).toBe(false)
   vi.setSystemTime(60_000)
   asked[0]!.answer(one())
 
@@ -202,6 +209,40 @@ test('a failure is logged by addon and kind, the next title goes on, and it is n
   await vi.waitFor(() => expect(titles().slice(4)).toEqual(['comet movie/tt1']))
 })
 
+test('an addon that asked for a pause misses the title only until the pause ends', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 0 })
+  holds = (host) => host === 'comet'
+  const offer = prewarmer([comet, ours])
+  const both = [{ film: 'tt1' }, { film: 'tt2' }]
+  offer(both, allow)
+  await settled()
+  expect(asked).toHaveLength(2)
+  asked
+    .find((a) => a.host === 'comet')!
+    .answer(new Response(null, { status: 429 }))
+  await settled()
+  expect(asked).toHaveLength(3)
+  expect(titles().at(-1)).toBe('mediafusion movie/tt2')
+  await settled()
+
+  vi.setSystemTime(59_999)
+  offer(both, allow)
+  await settled()
+  expect(asked).toHaveLength(3)
+
+  // Only what it missed is asked for.
+  holds = () => false
+  vi.setSystemTime(60_000)
+  offer(both, allow)
+  await settled()
+  expect(titles().slice(3)).toEqual(['comet movie/tt1', 'comet movie/tt2'])
+  await settled()
+  vi.setSystemTime(10 * 60_000)
+  offer(both, allow)
+  await settled()
+  expect(asked).toHaveLength(5)
+})
+
 test('nothing is asked for who may not play, and a check that fails says only so', async () => {
   const offer = prewarmer([comet])
   offer([{ film: 'tt1' }], async () => false)
@@ -209,7 +250,7 @@ test('nothing is asked for who may not play, and a check that fails says only so
     Promise.reject(new Error('http://comet:8000/SECRET')),
   )
   await vi.waitFor(() =>
-    expect(logged).toEqual(['Pre-warming failed: allowed unexpected']),
+    expect(logged).toEqual(['Pre-warming failed: allowed unexpected Error']),
   )
   expect(asked).toEqual([])
 })
