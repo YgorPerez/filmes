@@ -719,20 +719,66 @@ async function pinch(page: Page, poster: Locator) {
   await touch.detach()
 }
 
+/** No test reaches TMDB: a drawing stands in for each picture. */
+const drawPosters = (page: Page) =>
+  page.route('https://image.tmdb.org/**', (route) =>
+    route.fulfill({ path: 'src/ui/fixture-posters/tt9000601.svg' }),
+  )
+
+const posterButton = (page: Page) =>
+  page.getByRole('button', { name: /^Ampliar o pôster de / })
+
+/** The film's poster over the whole screen, and the ways she opens and leaves
+ * it with a finger or a mouse. */
+function posterView(page: Page, isMobile: boolean) {
+  const press = (target: Locator) => (isMobile ? target.tap() : target.click())
+  const dialog = page.getByRole('dialog', { name: /^Pôster de / })
+  const open = async () => {
+    await press(posterButton(page))
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('img', { name: /^Pôster/ })).toBeFocused()
+  }
+  const { width, height } = page.viewportSize()!
+  const leave = [
+    () => page.keyboard.press('Escape'),
+    () => press(dialog.getByRole('button', { name: 'Fechar' })),
+    // Around the poster: under it on a phone, beside it on a desktop.
+    () =>
+      isMobile
+        ? page.touchscreen.tap(width / 2, height - 10)
+        : page.mouse.click(width - 10, height / 2),
+  ]
+  return { dialog, open, leave }
+}
+
+/** The picture comes closer by the pointer and by the keys, and goes back
+ * whole. */
+async function comesCloser(page: Page, picture: Locator, isMobile: boolean) {
+  const width = async () => (await picture.boundingBox())!.width
+  const whole = await width()
+  if (isMobile) await pinch(page, picture)
+  else {
+    await picture.hover()
+    await page.mouse.wheel(0, -200)
+  }
+  await expect.poll(width).toBeGreaterThan(whole * 1.7)
+  await page.keyboard.press('0')
+  await expect.poll(width).toBeCloseTo(whole, 0)
+  await page.keyboard.press('+')
+  await expect.poll(width).toBeCloseTo(whole * 1.5, 0)
+}
+
 test(
   'the poster opens over the whole screen, comes closer, and Back returns to the same place',
   { tag: '@layout' },
   async ({ page, isMobile }, info) => {
     const asked: string[] = []
     page.on('request', (request) => asked.push(request.url()))
-    // No test reaches TMDB: a drawing stands in for each picture.
-    await page.route('https://image.tmdb.org/**', (route) =>
-      route.fulfill({ path: 'src/ui/fixture-posters/tt9000601.svg' }),
-    )
+    await drawPosters(page)
     await loginAsBruno(page)
     await page.goto('/diario')
     await page.goto('/filme/tt9000601')
-    const poster = page.getByRole('button', { name: /^Ampliar o pôster de / })
+    const poster = posterButton(page)
     await reactHydrated(poster)
     const place = () => page.evaluate(() => window.scrollY)
     await page.evaluate(() => window.scrollTo(0, 40))
@@ -740,16 +786,8 @@ test(
     const view = () => asked.filter((url) => url.includes('/poster-view-'))
     expect(view()).toEqual([])
 
-    const press = (target: Locator) =>
-      isMobile ? target.tap() : target.click()
-    const dialog = page.getByRole('dialog', { name: /^Pôster de / })
+    const { dialog, open, leave } = posterView(page, Boolean(isMobile))
     const picture = dialog.locator('img')
-    const width = async () => (await picture.boundingBox())!.width
-    const open = async () => {
-      await press(poster)
-      await expect(dialog).toBeVisible()
-      await expect(dialog.getByRole('img', { name: /^Pôster/ })).toBeFocused()
-    }
 
     await open()
     expect(view()).toHaveLength(1)
@@ -758,17 +796,7 @@ test(
       .poll(() => picture.evaluate((img: HTMLImageElement) => img.currentSrc))
       .toContain('/w780/')
     await snap(page, info, 'poster-tela-cheia', dialog)
-    const whole = await width()
-    if (isMobile) await pinch(page, picture)
-    else {
-      await picture.hover()
-      await page.mouse.wheel(0, -200)
-    }
-    await expect.poll(width).toBeGreaterThan(whole * 1.7)
-    await page.keyboard.press('0')
-    await expect.poll(width).toBeCloseTo(whole, 0)
-    await page.keyboard.press('+')
-    await expect.poll(width).toBeCloseTo(whole * 1.5, 0)
+    await comesCloser(page, picture, Boolean(isMobile))
     // A key with no use here does not move the page under it.
     await page.keyboard.press('PageDown')
     expect(await place()).toBe(before)
@@ -779,23 +807,12 @@ test(
     await expect(poster).toBeFocused()
     expect(await place()).toBe(before)
 
-    await open()
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
-    await expect(poster).toBeFocused()
-
-    await open()
-    await press(dialog.getByRole('button', { name: 'Fechar' }))
-    await expect(dialog).toHaveCount(0)
-    await expect(poster).toBeFocused()
-
-    // Around the poster: under it on a phone, beside it on a desktop.
-    await open()
-    const { width: right, height: foot } = page.viewportSize()!
-    if (isMobile) await page.touchscreen.tap(right / 2, foot - 10)
-    else await page.mouse.click(right - 10, foot / 2)
-    await expect(dialog).toHaveCount(0)
-    await expect(poster).toBeFocused()
+    for (const close of leave) {
+      await open()
+      await close()
+      await expect(dialog).toHaveCount(0)
+      await expect(poster).toBeFocused()
+    }
 
     // Closed, it leaves nothing behind: Back leaves the page.
     await page.goBack()
@@ -807,11 +824,9 @@ test('the poster comes closer at once for who asked for less motion', async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.route('https://image.tmdb.org/**', (route) =>
-    route.fulfill({ path: 'src/ui/fixture-posters/tt9000601.svg' }),
-  )
+  await drawPosters(page)
   await page.goto('/filme/tt9000601')
-  const poster = page.getByRole('button', { name: /^Ampliar o pôster de / })
+  const poster = posterButton(page)
   await reactHydrated(poster)
   await poster.press('Enter')
   const stage = page.getByRole('img', { name: /^Pôster de / })

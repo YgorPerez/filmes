@@ -5,6 +5,22 @@ import { cx } from './cx'
 import { PlaybackBar } from './playback-bar'
 import type { ReactNode } from 'react'
 
+/** The title drawn in the picture's place. The title beside the poster already
+ * names the film: the reader hears it once. */
+function Lettering({ title }: { title: string }) {
+  return (
+    // No padding under the clamp: it would show the top of a fourth line.
+    <div aria-hidden="true" lang="pt-BR" className="@container size-full">
+      <span
+        className="cover-title line-clamp-3 pb-0 text-fg font-stretch-condensed"
+        style={coverWordStyle(title)}
+      >
+        {title}
+      </span>
+    </div>
+  )
+}
+
 // Reserve 2:3 before loading. Condensed lettering scales with the longest word (#1462).
 export function Poster({
   fraction,
@@ -50,18 +66,7 @@ export function Poster({
           )
           return frame ? frame(picture) : picture
         }}
-        lettering={(title) => (
-          // The title beside the poster already names the film: the reader
-          // hears it once. No padding under the clamp: it would show the top of a fourth line.
-          <div aria-hidden="true" lang="pt-BR" className="@container size-full">
-            <span
-              className="cover-title line-clamp-3 pb-0 text-fg font-stretch-condensed"
-              style={coverWordStyle(title)}
-            >
-              {title}
-            </span>
-          </div>
-        )}
+        lettering={(title) => <Lettering title={title} />}
       />
       <PlaybackBar fraction={fraction} />
     </div>
