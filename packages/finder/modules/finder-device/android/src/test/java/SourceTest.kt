@@ -798,6 +798,10 @@ class SourceTest {
         assertEquals(1.5f, player.playbackParameters.speed)
         // Velocidade stays open on its list, the pick checked, as on the web.
         assertTrue(shownButton("1,5×").text.startsWith("✓"))
+        // Volume goes with it, muted or not (#3556).
+        closePanel()
+        bar("Volume").performClick()
+        shownButton("Mudo").performClick()
         switch()
         phone.answer(source(2))
         ready()
@@ -806,6 +810,8 @@ class SourceTest {
         assertEquals("Tocando: Fonte 2", ShadowToast.getTextOfLatestToast())
         assertEquals(1.5f, player.playbackParameters.speed)
         assertEquals("1,5×", optionValue("Velocidade"))
+        assertEquals(0f, player.volume)
+        assertTrue(bar("Volume, mudo").isShown)
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])

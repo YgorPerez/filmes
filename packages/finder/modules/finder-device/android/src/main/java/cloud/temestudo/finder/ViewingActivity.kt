@@ -516,6 +516,7 @@ open class ViewingActivity : Activity() {
         val place = store.localPlace(person, film)
             ?: session.optInt("position").takeIf { session.optString("film") == film }
         playback.restore(place ?: 0)
+        playback.volume = volumeOf(person, current.show ?: current.id)
         media = playback
         val view = titleView(this, playback)
         val player = view.createTitlePlayer(playback)
@@ -746,7 +747,8 @@ open class ViewingActivity : Activity() {
     }
 
     private fun attachBarActions() {
-        val (next, episodes, voice, subtitles, options) = PlayerOptions.bar
+        val (next, episodes, voice, subtitles, volume) = PlayerOptions.bar
+        val options = PlayerOptions.bar.last()
         if (!offline) nextButton = overlay.action(next, R.drawable.player_next) {
             if (!replacing && controls.player != null) requestNext()
         }.apply { visibility = View.GONE }
@@ -760,9 +762,27 @@ open class ViewingActivity : Activity() {
             if (ended || replacing) return@action
             overlay.openPanel(subtitles, ::subtitleSections, "subtitles")
         }
+        volumeButton = overlay.action(volume, R.drawable.player_volume) {
+            if (!ended && !replacing) overlay.openPanel(volume, { listOfNotNull(media?.volume?.section()) }, "volume")
+        }
+        showVolume()
         overlay.action(options, R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
         }
+    }
+
+    private lateinit var volumeButton: Button
+
+    /** Volume (#3556), as [person] left it for [film], a série's for all its episodes. */
+    private fun volumeOf(person: String, film: String) = TitleVolume(this, person, film).apply {
+        changed = ::showVolume
+        rerouted = { overlay.panel.refresh() }
+    }
+
+    private fun showVolume() {
+        val silent = media?.volume?.silent == true
+        volumeButton.setIcon(if (silent) R.drawable.player_muted else R.drawable.player_volume)
+        volumeButton.contentDescription = TitleVolume.LABEL + if (silent) ", mudo" else ""
     }
 
     private fun openEpisodes(title: String) {
@@ -1880,10 +1900,12 @@ open class ViewingActivity : Activity() {
         }
         val captions = media?.askedCaption
         media = TitlePlayback(plan).also { playback ->
+            playback.volume = volumeOf(chooser, id)
             store.appearance(chooser)?.let { playback.appearance = it }
             captions?.let(playback::askCaptions)
             pickedAudio?.let(playback::speak)
         }
+        showVolume()
         describeTitle()
         outcomes.search()
         stages.start()
