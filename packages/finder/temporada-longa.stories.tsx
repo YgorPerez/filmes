@@ -6,24 +6,18 @@ import { StoryFrame } from './story-frame'
 import { FontScale } from './story-react-native'
 import { phone } from './story-rooms'
 import { ANA, longSynopsis } from './story-titles'
-import { FlashTitleList } from './title-list-flash'
-import { LegendTitleList } from './title-list-legend'
-import { TitleListContext } from './use-title-list'
 
 // The phone's page of a Série de TV with one Temporada of 291 Episódios, on a
-// list (#3472): each story once for each library behind it. What they ask
-// never names one. A list draws few cards, takes the views of one for another
-// and gives them in any order, so a play looks at where a card stands.
+// list (#3472). It draws few cards, takes the views of one for another and
+// gives them in any order, so a play looks at where a card stands.
 
 export default {
   title: 'Screens/Temporada longa',
   parameters: { layout: 'fullscreen' },
 }
 
-const LISTS = { flash: FlashTitleList, legend: LegendTitleList }
-
 /** The phone, and a button that turns it on its side. */
-function Turns({ children }: { children: ReactNode }) {
+function Phone({ children }: { children: ReactNode }) {
   const [side, turn] = useState(false)
   return (
     <View style={{ width: side ? 915 : 412 }}>
@@ -39,9 +33,8 @@ function Turns({ children }: { children: ReactNode }) {
   )
 }
 
-/** A story and its play, on one library. */
+/** A story and its play. */
 const on = (
-  list: keyof typeof LISTS,
   play: (page: Page) => Promise<void>,
   {
     series = LONG,
@@ -51,13 +44,11 @@ const on = (
 ) => ({
   ...phone,
   render: () => (
-    <TitleListContext value={LISTS[list]}>
-      <FontScale value={fontScale}>
-        <Turns>
-          <Serie television={false} series={series} plays={plays} />
-        </Turns>
-      </FontScale>
-    </TitleListContext>
+    <FontScale value={fontScale}>
+      <Phone>
+        <Serie television={false} series={series} plays={plays} />
+      </Phone>
+    </FontScale>
   ),
   play,
 })
@@ -67,7 +58,7 @@ type Page = Play & {
 }
 
 /** More than these is not few: the page before the list draws 42 as it opens
- * and 291 with the ones before. Some three are in sight, and each library
+ * and 291 with the ones before. Some three are in sight, and the list
  * draws some more past both ends. */
 const FEW = 20
 
@@ -398,22 +389,12 @@ const noPlay = { plays: false }
 const large = { fontScale: 2 }
 const lookedFor = { series: LOOKED_FOR }
 
-export const LegendOpens = on('legend', opens)
-export const LegendChooses = on('legend', chooses)
-export const LegendLooksFor = on('legend', looksFor, lookedFor)
-export const LegendMarks = on('legend', marks)
-export const LegendChangesTabs = on('legend', changesTabs)
-export const LegendTurns = on('legend', turns)
-export const LegendLargeText = on('legend', largeText, large)
-export const LegendKeepsItsOwn = on('legend', keepsItsOwn, noPlay)
-export const LegendSynopsis = on('legend', synopsis, noPlay)
-
-export const FlashOpens = on('flash', opens)
-export const FlashChooses = on('flash', chooses)
-export const FlashLooksFor = on('flash', looksFor, lookedFor)
-export const FlashMarks = on('flash', marks)
-export const FlashChangesTabs = on('flash', changesTabs)
-export const FlashTurns = on('flash', turns)
-export const FlashLargeText = on('flash', largeText, large)
-export const FlashKeepsItsOwn = on('flash', keepsItsOwn, noPlay)
-export const FlashSynopsis = on('flash', synopsis, noPlay)
+export const Opens = on(opens)
+export const Chooses = on(chooses)
+export const LooksFor = on(looksFor, lookedFor)
+export const Marks = on(marks)
+export const ChangesTabs = on(changesTabs)
+export const Turns = on(turns)
+export const LargeText = on(largeText, large)
+export const KeepsItsOwn = on(keepsItsOwn, noPlay)
+export const Synopsis = on(synopsis, noPlay)

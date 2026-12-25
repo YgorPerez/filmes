@@ -123,12 +123,8 @@ function finderTheme(): Plugin {
       // React Native's flag, which uniwind reads for its warnings.
       define: { __DEV__: JSON.stringify(mode !== 'production') },
       optimizeDeps: {
-        // The app reaches both through the finder. LegendList has a web
-        // build of its own, without `react-native` (#3472).
-        include: [
-          '@filmes/finder > react-native-web',
-          '@filmes/finder > @legendapp/list/react-native',
-        ],
+        // The app reaches react-native-web through the finder.
+        include: ['@filmes/finder > react-native-web'],
         // FlashList asks for `react-native`, which `reactNative` routes.
         exclude: [
           'uniwind',

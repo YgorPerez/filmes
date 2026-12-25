@@ -26,7 +26,7 @@ import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { Text } from './ui/text'
 import { focusRoom, PageFrameContext } from './use-landing'
 import { leastHeight, useListPlace } from './use-list-place'
-import { useTitleList } from './use-title-list'
+import { titleList } from './use-title-list'
 
 /** The room under the stuck tabs, for what the page scrolls to. */
 export const TABS_ROOM = 56
@@ -69,7 +69,7 @@ type PageProps = {
 }
 
 export function TitleScroll(props: PageProps) {
-  const List = useTitleList(props.television)
+  const List = titleList(props.television)
   return List ? <ListPage {...props} List={List} /> : <WholePage {...props} />
 }
 

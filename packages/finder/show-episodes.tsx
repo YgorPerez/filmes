@@ -33,7 +33,7 @@ import {
 import { seasonPlace, seasonRows, type EpisodeRow } from './title-rows'
 import { episodesFocus, type EpisodesStep } from './tv-focus'
 import { Skeleton } from './ui/skeleton'
-import { useTitleList } from './use-title-list'
+import { titleList } from './use-title-list'
 
 const NO_ROWS: EpisodesPart = { rows: [], draw: () => null }
 
@@ -120,7 +120,7 @@ export function ShowEpisodes({
   const targetRef = useRef<ViewNode>(null)
   // A list goes to the row, which may not be drawn (#3472). A code she looked
   // for is the first turn: the page opens on it.
-  const listed = !!useTitleList(device.television)
+  const listed = !!titleList(device.television)
   const [turn, setTurn] = useState(lookupCode ? 1 : 0)
   const viewer = progress?.person === chooser.person ? progress : viewerProgress
   const interrupted = resume?.position ? resume.episode?.episode : undefined

@@ -1,16 +1,10 @@
 // The list that draws a title's page on the phone (#3472, spec #3469 D1), and
-// what the page asks of it, whichever library is behind it. Each library has
-// its component (`title-list-*.tsx`) and how it finds and reaches a row
-// (`*-scroller.ts`).
+// what the page asks of it. FlashList is behind it (`title-list-flash.tsx`,
+// `flash-scroller.ts`): measured against LegendList, in `PERF.md`.
 import type { ReactElement, Ref } from 'react'
 import type { ScrollNode } from './native-refs'
 import type { PageFrame } from './page-frame'
 import type { TitleRow } from './title-rows'
-
-/** The one place that chooses. `page` is the page before any list, which
- * draws every row. Provisional: the faster on a release build stays, and the
- * others leave the phone. */
-export const TITLE_LIST: 'legend' | 'flash' | 'page' = 'legend'
 
 /** A row under the stuck tabs: the first in sight there, and how much of it,
  * 0 to 1, is above them. */
@@ -37,8 +31,7 @@ export type TitleListProps = {
   header: ReactElement
   rows: readonly TitleRow[]
   draw: (row: TitleRow) => ReactElement
-  /** Around all of it. Each side by its name: LegendList's web build, which
-   * the stories run, writes these on a plain element. */
+  /** Around all of it. */
   content: {
     paddingTop: number
     paddingRight: number

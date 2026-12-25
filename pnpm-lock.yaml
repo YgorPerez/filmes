@@ -499,9 +499,6 @@ importers:
       '@filmes/engine':
         specifier: workspace:*
         version: link:../engine
-      '@legendapp/list':
-        specifier: 3.10.0
-        version: 3.10.0(react-dom@19.3.1(react@19.3.1))(react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0))(react@19.3.1)
       '@react-native-tvos/config-tv':
         specifier: ^0.1.7
         version: 0.1.7(expo@58.1.4)
@@ -1873,18 +1870,6 @@ packages:
     resolution: {integrity: sha512-1YVpNSmfdlnMXEumsiKmkdsWDounMQLaY+L7pfMZ+bOGNLV1hSRNQsMJyl6ygARwt/eRgb2OdwtxzkNBHbeMBQ==}
     peerDependencies:
       solid-js: ^1.9.8
-
-  '@legendapp/list@3.10.0':
-    resolution: {integrity: sha512-bGeLzFu1JCxnTcn0JoqWxXL5E1KCzJJaP5RRO+p7iRaS3N7e/eW1HL+J/Nelj5LeQn8T7u9LQqFesEJJpbKdXw==}
-    peerDependencies:
-      react: '*'
-      react-dom: '*'
-      react-native: '*'
-    peerDependenciesMeta:
-      react-dom:
-        optional: true
-      react-native:
-        optional: true
 
   '@mediabunny/ac3@1.66.8':
     resolution: {integrity: sha512-CCQPIRmLTiWP0/uNpc4N69o65bsYPm6XKDSZD7gh9sUBCEg6QyEBPWQQatv8QELILvYujeV1uM8xawqSnc6CDQ==}
@@ -10514,14 +10499,6 @@ snapshots:
       '@solid-primitives/refs': 1.1.6(solid-js@1.9.21)
       '@solid-primitives/utils': 6.4.3(solid-js@1.9.21)
       solid-js: 1.9.21
-
-  '@legendapp/list@3.10.0(react-dom@19.3.1(react@19.3.1))(react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0))(react@19.3.1)':
-    dependencies:
-      react: 19.3.1
-      use-sync-external-store: 1.7.0(react@19.3.1)
-    optionalDependencies:
-      react-dom: 19.3.1(react@19.3.1)
-      react-native: react-native-tvos@0.88.2-0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.81.5(@babel/core@7.29.13(supports-color@8.1.1))(bufferutil@4.2.0)(supports-color@8.1.1)(utf-8-validate@6.1.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react-native-tvos@0.88.2-0)(react@19.3.1)(supports-color@8.1.1)(utf-8-validate@6.1.0)
 
   '@mediabunny/ac3@1.66.8(mediabunny@1.66.8)':
     dependencies:

@@ -148,7 +148,6 @@
     "@expo/log-box": "~58.0.16",
     "@expo/metro-runtime": "~58.0.19",
     "@filmes/engine": "workspace:*",
-    "@legendapp/list": "3.10.0",
     "@react-native-tvos/config-tv": "^0.1.7",
     "@rn-primitives/alert-dialog": "^1.5.2",
     "@rn-primitives/avatar": "^1.5.2",
