@@ -173,8 +173,9 @@ internal object VideoCache {
 
     /** [key] is what a torrent's file is kept under. */
     class Phone(private val factory: DataSource.Factory, val key: String? = null, val length: () -> Long?) : DataSource.Factory by factory {
-        /** What the cache did for the player, as a Relatório de falha says it (#2930): `idle` until the player reads. */
-        @Volatile var did = "idle"
+        /** What the cache did for the player, as a Relatório de falha says it (#2930): `idle` until the player reads,
+         * and null for a file that never goes through it. */
+        @Volatile var did: String? = "idle"
     }
 
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
@@ -208,7 +209,7 @@ internal object VideoCache {
                 }
                 override fun open(spec: DataSpec): Long {
                     val main = spec.uri.toString() == url || spec.uri.toString() == link
-                    val video = if (main) cached?.second.also { phone.did = if (it == null) "none" else "answered" } else null
+                    val video = if (main) cached?.second.also { if (phone.did != null) phone.did = if (it == null) "none" else "answered" } else null
                     val source = (video ?: if (main) plain else other).createDataSource()
                     active = source
                     listeners.forEach(source::addTransferListener)
@@ -237,7 +238,7 @@ internal object VideoCache {
 
     /** The file behind [link], read at [url] and not kept: as before, but with its [opening] bytes (#3235). */
     fun opened(context: Context, url: String, link: String, opening: OpeningBytes): Phone =
-        phone(context, url, "", 0, link, opening = opening)
+        phone(context, url, "", 0, link, opening = opening).also { it.did = null }
 
     fun factory(context: Context, url: String): DefaultMediaSourceFactory? {
         val key = identity(url) ?: return null
