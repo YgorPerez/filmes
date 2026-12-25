@@ -3,6 +3,7 @@ import { TmdbImage } from './tmdb-image'
 import { coverWordStyle } from './nota'
 import { cx } from './cx'
 import { PlaybackBar } from './playback-bar'
+import type { ReactNode } from 'react'
 
 // Reserve 2:3 before loading. Condensed lettering scales with the longest word (#1462).
 export function Poster({
@@ -11,6 +12,7 @@ export function Poster({
   title,
   sizes,
   priority = false,
+  frame,
   className,
 }: {
   fraction?: number
@@ -19,6 +21,8 @@ export function Poster({
   /** The `sizes` of the slot, so the browser picks the right file. */
   sizes?: string
   priority?: boolean
+  /** What goes around the picture, when there is one (the button that opens it). */
+  frame?: (picture: ReactNode) => ReactNode
   className?: string
 }) {
   return (
@@ -31,18 +35,21 @@ export function Poster({
       <PosterArt
         src={src}
         title={title}
-        image={(uri, fail) => (
-          <TmdbImage
-            src={uri}
-            onError={fail}
-            alt=""
-            kind="poster"
-            sizes={sizes}
-            load={priority ? 'priority' : 'lazy'}
-            fetchPriority="auto"
-            className="size-full object-cover"
-          />
-        )}
+        image={(uri, fail) => {
+          const picture = (
+            <TmdbImage
+              src={uri}
+              onError={fail}
+              alt=""
+              kind="poster"
+              sizes={sizes}
+              load={priority ? 'priority' : 'lazy'}
+              fetchPriority="auto"
+              className="size-full object-cover"
+            />
+          )
+          return frame ? frame(picture) : picture
+        }}
         lettering={(title) => (
           // The title beside the poster already names the film: the reader
           // hears it once. No padding under the clamp: it would show the top of a fourth line.
