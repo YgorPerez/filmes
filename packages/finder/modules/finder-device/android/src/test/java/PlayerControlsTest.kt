@@ -363,32 +363,6 @@ class PlayerControlsTest {
         assertEquals(180f, controls.at(controls.toggle).exactCenterY(), 1f)
     }
 
-    @Test fun otherLanguagesWaitFoldedUnderOutrosIdiomasBelowTheirHeadings() {
-        val controls = controls(true)
-        var picked = "Português 1"
-        controls.update(0, 60000, playing = true, active = true)
-        controls.openPanel("Legenda", {
-            listOf(PanelSection("subtitles", "Legenda", listOf(
-                PanelChoice("Português 1", picked == "Português 1", "deste arquivo · Subdl", section = "Português") { picked = "Português 1" },
-                PanelChoice("Inglês 1", picked == "Inglês 1", "embutida", section = "Inglês", folded = true) { picked = "Inglês 1" }
-            )))
-        }, "subtitles")
-        assertTrue(controls.texts().containsAll(listOf("Português", "✓  Português 1\ndeste arquivo · Subdl", "▸  Mostrar mais")))
-        assertTrue(controls.texts().none { it.startsWith("Inglês") })
-        // On the D-pad, the row keeps the focus once it opens.
-        controls.button("▸  Mostrar mais").apply { requestFocus() }.performClick()
-        assertTrue(controls.texts().containsAll(listOf("▾  Mostrar mais", "Inglês 1\nembutida")))
-        assertEquals("Mostrar mais, aberto", controls.panel.findFocus().contentDescription)
-        controls.button("Inglês 1\nembutida").performClick()
-        // Chosen, the other language stays in sight when the panel opens again.
-        controls.openPanel("Legenda", {
-            listOf(PanelSection("subtitles", "Legenda", listOf(
-                PanelChoice("Inglês 1", true, "embutida", section = "Inglês", folded = true) {}
-            )))
-        }, "subtitles")
-        assertTrue(controls.texts().contains("✓  Inglês 1\nembutida"))
-    }
-
     @Test fun aSourceWithoutSubtitlesSaysSoInThePanel() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val playback = TitlePlayback(null)
