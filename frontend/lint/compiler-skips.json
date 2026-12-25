@@ -10,9 +10,6 @@
     "frontend/src/ui/finder-settings.tsx": {
       "BrowserCache": "One section of the settings, which changes on a press"
     },
-    "frontend/src/ui/household-services.tsx": {
-      "RealDebrid": "One section of the Casa's services, which changes on a press"
-    },
     "frontend/src/ui/new-session.tsx": {
       "PanelSliders": "The Painel's few sliders, which change on a press"
     },
