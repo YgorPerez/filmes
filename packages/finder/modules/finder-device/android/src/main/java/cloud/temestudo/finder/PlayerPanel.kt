@@ -24,7 +24,8 @@ import android.widget.TextView
  * One row of the side panel: a choice that is on or off, as the web's `PanelChoice`. [note] and
  * [flags] are lines under the label (a source's release; `recomendada`, drawn in the mark ink when
  * it is [lit]). A [section] heads the run of choices that share it (a language, a resolution); a
- * [folded] choice waits under "Mostrar mais" until opened or chosen.
+ * [folded] choice waits under "Mostrar mais" until opened or chosen. An [unsure] one is grey, but
+ * can be picked: a language no source is known to have (#3572).
  */
 internal class PanelChoice(
     val label: String,
@@ -35,6 +36,7 @@ internal class PanelChoice(
     val section: String? = null,
     val folded: Boolean = false,
     val enabled: Boolean = true,
+    val unsure: Boolean = false,
     val pick: () -> Unit
 )
 
@@ -52,6 +54,9 @@ internal class PanelLink(val text: String, val url: String)
  * (map #2650), in its own English wording.
  */
 internal val OPENSUBTITLES_CREDIT = PanelLink("Subtitles provided by OpenSubtitles.com", "https://opensubtitles.com")
+
+/** How strong the ink of an unsure row is, of 255: as a disabled row's. */
+private const val UNSURE_ALPHA = 140
 
 /** A titled group of the side panel. [key] lets a button open the panel on it. */
 internal class PanelSection(
@@ -596,12 +601,13 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         text = rowText(choice, if (choice.selected) "✓  " else "", if (choice.selected) mark else 0)
         setPadding(dp(16) + check, dp(8), dp(16), dp(8))
         contentDescription = (listOfNotNull(choice.label, choice.note) + choice.flags).joinToString(", ") +
-            if (choice.selected) ", escolhido" else ""
+            (if (choice.selected) ", escolhido" else "") + if (choice.unsure) ", procurar uma fonte" else ""
         val on = intArrayOf(android.R.attr.state_selected)
         backgroundTintList = null
         background = rowBackground(true)
         setTextColor(ColorStateList(arrayOf(press, focus, on, intArrayOf()), intArrayOf(
-            token(R.color.finder_on_brand), token(R.color.finder_canvas), token(R.color.finder_fg), token(R.color.finder_fg))))
+            token(R.color.finder_on_brand), token(R.color.finder_canvas), token(R.color.finder_fg),
+            token(R.color.finder_fg).let { if (choice.unsure) it and 0xFFFFFF or (UNSURE_ALPHA shl 24) else it })))
         setOnClickListener {
             if (!choice.enabled) return@setOnClickListener
             choice.pick()
