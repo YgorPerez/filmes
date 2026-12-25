@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { AccessibilityInfo } from 'react-native'
 import { SessionScreen } from './session-screen'
 import type { SessionAccess } from './session-access'
 import type { SessionCard, SessionView, SharedTurn } from './session-view'
 import { FILMS } from './story-films'
+import { fingerOn, type Finger } from './story-finger'
 import { FontScale } from './story-react-native'
 import { framed, framedOnStage, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
@@ -262,6 +264,139 @@ export const PhoneAnswered = {
   },
 }
 
+/** The finger on the first card, and where that card is and leans, from its
+ * place. */
+async function onCard(title: string) {
+  await says(title)
+  const words = [
+    ...document.querySelectorAll<HTMLElement>('[role=heading], h1, h2'),
+  ].find((node) => node.textContent === title)!
+  const box = () => words.getBoundingClientRect()
+  const { left, top, height } = box()
+  return {
+    finger: fingerOn(words),
+    /** A card that leans has a taller box. */
+    place: () => ({
+      x: box().left - left,
+      y: box().top - top,
+      leans: box().height - height > 0.5,
+    }),
+  }
+}
+
+/** Waits for `holds`, a frame at a time. */
+async function until(what: string, holds: () => boolean) {
+  for (let i = 0; i < 240; i++) {
+    if (holds()) return
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('Never: ' + what)
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1
+
+const stamped = (words: string) =>
+  document.querySelector('[data-testid=stamp]')?.textContent === words
+
+const FIRST_TITLE = DECK[0]!.title
+
+/** The card goes with the finger, says what letting go answers from 48
+ * points, and Topo goes with it. */
+export const PhoneSwiped = {
+  ...phone,
+  render: () => <Votacao view={FIRST} />,
+  play: async () => {
+    sent.length = 0
+    const { finger, place } = await onCard(FIRST_TITLE)
+    finger.down()
+    finger.move(47, 0)
+    await until('the card is under the finger', () => place().x > 40)
+    check(!stamped('Topo'), 'Answers before the line')
+    finger.move(60, 0)
+    await until('the card says Topo', () => stamped('Topo'))
+    check(sent.length === 0, 'Sent before letting go')
+    finger.up()
+    await says('Título 2 de 4')
+    check(sent.join() === 'ana answer willing', 'Sent ' + sent.join())
+  },
+}
+
+/** Let go halfway, the card comes back and nothing was said. */
+export const PhoneLetGo = {
+  ...phone,
+  render: () => <Votacao view={FIRST} />,
+  play: async () => {
+    sent.length = 0
+    const { finger, place } = await onCard(FIRST_TITLE)
+    finger.down()
+    finger.move(-40, 0)
+    await until('the card is under the finger', () => place().x < -35)
+    finger.up()
+    await until('the card is back', () => near(place().x, 0))
+    check(!stamped('Não'), 'Still says Não')
+    check(sent.length === 0, 'Sent ' + sent.join())
+    await says('Título 1 de 4')
+  },
+}
+
+/** A drag down is Já vi: its question, and nothing sent yet. */
+export const PhoneSwipedSeen = {
+  ...phone,
+  render: () => <Votacao view={FIRST} />,
+  play: async () => {
+    sent.length = 0
+    const { finger } = await onCard(FIRST_TITLE)
+    await drag(finger, 0, 80)
+    await says('O que achou?')
+    check(sent.length === 0, 'The question sent ' + sent.join())
+  },
+}
+
+/** She asked the phone for less motion: the card goes with her finger, does
+ * not lean, and is in its place at once when she lets it go. */
+export const PhoneLessMotion = {
+  ...phone,
+  render: () => <Votacao view={FIRST} refuses />,
+  beforeEach: () => {
+    const asked = { ...AccessibilityInfo }
+    AccessibilityInfo.isReduceMotionEnabled = async () => true
+    return () => {
+      Object.assign(AccessibilityInfo, asked)
+    }
+  },
+  play: async ({ userEvent }: Play) => {
+    const { finger, place } = await onCard(FIRST_TITLE)
+    finger.down()
+    finger.move(-40, 12)
+    await until('the card is under the finger', () => near(place().x, -40))
+    check(near(place().y, 12) && !place().leans, 'The card moves on its own')
+    finger.up()
+    const seen: number[] = []
+    await until('the card is back', () => {
+      seen.push(place().x)
+      return near(place().x, 0)
+    })
+    check(
+      seen.every((x) => near(x, 0) || near(x, -40)),
+      'The card slid back: ' + seen.join(),
+    )
+    await userEvent.click(await button('Topo'))
+    for (let i = 0; i < 30; i++) {
+      check(near(place().x, 0), 'The card left on its own')
+      await new Promise(requestAnimationFrame)
+    }
+  },
+}
+
+async function drag(finger: Finger, x: number, y: number) {
+  finger.down()
+  finger.move(x / 2, y / 2)
+  await new Promise(requestAnimationFrame)
+  finger.move(x, y)
+  await new Promise(requestAnimationFrame)
+  finger.up()
+}
+
 /** A Voto that did not get there: the card stays, with the way to go on. */
 export const PhoneFailed = {
   ...phone,
@@ -325,6 +460,21 @@ export const PhonePractice = {
   ...phone,
   render: () => <Votacao view={FIRST} practiced={false} />,
   play: answers,
+}
+
+/** The training asks for more of a short drag, and goes on after a whole one. */
+export const PhonePracticeSwiped = {
+  ...phone,
+  render: () => <Votacao view={FIRST} practiced={false} />,
+  play: async () => {
+    sent.length = 0
+    const { finger } = await onCard('Título de exemplo')
+    await drag(finger, 30, 0)
+    await says('Arraste um pouco mais')
+    await drag(finger, 90, 0)
+    await says('Arraste para a esquerda')
+    check(sent.length === 0, 'The training sent ' + sent.join())
+  },
 }
 
 export const PhoneNoneLeft = {

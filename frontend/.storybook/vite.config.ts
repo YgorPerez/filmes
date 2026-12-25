@@ -123,11 +123,31 @@ function finderTheme(): Plugin {
       // React Native's flag, which uniwind reads for its warnings.
       define: { __DEV__: JSON.stringify(mode !== 'production') },
       optimizeDeps: {
-        // The app reaches react-native-web through the finder.
-        include: ['@filmes/finder > react-native-web'],
+        // The app reaches all four through the finder. The three of the vote's
+        // swipe (#3482) ask for `react-native`, which `reactNative` routes,
+        // and for CommonJS packages, which only a bundled one may.
+        include: [
+          '@filmes/finder > react-native-web',
+          '@filmes/finder > react-native-gesture-handler',
+          '@filmes/finder > react-native-reanimated',
+          '@filmes/finder > react-native-worklets',
+        ],
         exclude: ['uniwind', 'react-native', ...RN_PRIMITIVES],
         rolldownOptions: {
           plugins: [{ name: 'uniwind-rolldown-plugin', resolveId: styleSheet }],
+          // The bundle of the dependencies does not read `resolve.extensions`
+          // below: its own list, with Gesture Handler's web files first.
+          resolve: {
+            extensions: [
+              '.web.js',
+              '.tsx',
+              '.ts',
+              '.jsx',
+              '.js',
+              '.css',
+              '.json',
+            ],
+          },
         },
       },
     }),
@@ -151,11 +171,14 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
     // react-native-web's order: a `.web` file before the shared one, as
-    // `platform.tsx` stands before `platform.native.tsx`.
+    // `platform.tsx` stands before `platform.native.tsx`, and Gesture
+    // Handler's `HostGestureDetector.web.js` before Android's. After `.mjs`,
+    // which rn-primitives' own web files have too.
     extensions: [
       '.web.tsx',
       '.web.ts',
       '.mjs',
+      '.web.js',
       '.js',
       '.mts',
       '.ts',
