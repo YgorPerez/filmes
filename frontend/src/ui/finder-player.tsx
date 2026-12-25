@@ -2409,6 +2409,30 @@ function useFilmPanel(wait: Wait, opening: boolean) {
   return { ...usePanel(wait), panel }
 }
 
+/** What goes over the picture by the film's time: the skip, and what comes
+ * after the episode. */
+function TimedOffers({
+  source,
+  video,
+  markers,
+  profile,
+  ended,
+  overlay,
+  gapRequest,
+}: Pick<Props, 'source' | 'markers' | 'profile' | 'ended' | 'overlay'> &
+  Pick<PanelProps, 'video'> & { gapRequest: number }) {
+  return (
+    <OverPicture
+      video={video}
+      markers={markers ?? source.markers}
+      autoSkip={profile.autoSkip}
+      ended={ended || gapRequest > 0}
+    >
+      {overlay && <Fragment key={gapRequest}>{overlay}</Fragment>}
+    </OverPicture>
+  )
+}
+
 function PlaybackControls({
   frame,
   opening,
@@ -2423,7 +2447,7 @@ function PlaybackControls({
     /** The loading screen is over the picture, with the panel it opened. */
     opening: boolean
   }) {
-  const { source, video, details, episode, overlay, advance, ended } = props
+  const { source, video, details, episode, overlay, advance } = props
   const { episodes, gapRequest, requestNext } = useEpisodeActions(
     source,
     advance,
@@ -2446,16 +2470,11 @@ function PlaybackControls({
         open={open}
       />
       <DelayKeys delay={props.player.subtitleDelay} tell={props.tell} />
-      <OverPicture
-        video={video}
-        markers={props.markers ?? source.markers}
-        autoSkip={props.profile.autoSkip}
-        ended={ended || gapRequest > 0}
-      >
-        {panel?.kind !== 'episodes' && overlay && (
-          <Fragment key={gapRequest}>{overlay}</Fragment>
-        )}
-      </OverPicture>
+      <TimedOffers
+        {...props}
+        overlay={panel?.kind !== 'episodes' && overlay}
+        gapRequest={gapRequest}
+      />
       {panel && (
         <Panel
           kind={panel.kind}
