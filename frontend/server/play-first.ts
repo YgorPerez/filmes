@@ -5,18 +5,29 @@
 /** The plays waiting for the debrid now, by the client's `account`. */
 const waiting = new Map<string, Set<Promise<unknown>>>()
 
-/** Runs what a play waits for. */
-export async function asPlay<A>(account: string, work: () => Promise<A>) {
+/** Marks the play as waiting for the account, until `end`. */
+function begin(account: string) {
   const plays = waiting.get(account) ?? new Set()
   waiting.set(account, plays)
   const play = Promise.withResolvers<void>()
   plays.add(play.promise)
-  try {
-    return await work()
-  } finally {
+  return function end() {
     plays.delete(play.promise)
     if (!plays.size) waiting.delete(account)
     play.resolve()
+  }
+}
+
+/** Runs what a play waits for, through any of `accounts`. */
+export async function asPlay<A>(
+  accounts: readonly string[],
+  work: () => Promise<A>,
+) {
+  const ends = accounts.map(begin)
+  try {
+    return await work()
+  } finally {
+    for (const end of ends) end()
   }
 }
 

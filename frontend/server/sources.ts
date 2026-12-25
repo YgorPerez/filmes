@@ -223,6 +223,10 @@ export type Ranking = {
   debrid:
     | false
     | { converts: boolean; onlyCached?: boolean; cachedFirst?: boolean }
+  /** With several keys, each one in the Casa's order: a file ranks by the one
+   * it opens through (`debridWays`), whose `debrid` and `cached` stand for
+   * the ones here. */
+  keys?: readonly RankedKey[]
   /** The device plays a bare torrent itself (the Android app's engine). */
   torrents?: boolean
   /** On a Casa with Real-Debrid, whether the device could play the torrent
@@ -241,6 +245,15 @@ export type Ranking = {
   /** How each provider's files played on comparable devices and networks
    * (#2576): the last tie-break before seeds. None, or failing, is neutral. */
   history?: (route: PlaybackRoute) => Standing
+}
+
+/** One of the debrid keys a file may open through (#3455). */
+export type RankedKey = {
+  debrid: Exclude<Ranking['debrid'], false>
+  /** The torrents it holds; undefined until its service says. */
+  cached?: ReadonlySet<string>
+  /** Whether it refused the file lately: it is not asked again. */
+  refuses?: (stream: Stream) => boolean
 }
 
 export type Observation = { throughput?: number; peers?: number }
@@ -540,6 +553,48 @@ function delivery(
   return browserPlays(stream) ? 'direct' : undefined
 }
 
+const viaKey = (ranking: Ranking, { debrid, cached }: RankedKey) => ({
+  ...ranking,
+  debrid,
+  cached,
+})
+
+/** The keys to open the file through, in the order to try them: the ones that
+ * hold it, in the Casa's order, else the first that fetches it. One whose link
+ * the device plays goes ahead of any whose link it does not: a page plays
+ * more of a debrid that converts. */
+export function debridWays<K extends RankedKey>(
+  s: Ranked,
+  ranking: Ranking,
+  keys: readonly K[],
+): K[] {
+  const asked = keys.filter((key) => !key.refuses?.(s))
+  const holding = new Set(asked.filter(({ cached }) => cached?.has(s.hash)))
+  const fetching = asked.filter(({ debrid }) => !debrid.onlyCached)
+  const unsaid = asked.filter(
+    ({ debrid, cached }) => debrid.onlyCached && !cached,
+  )
+  const ways = [...new Set([...holding, ...fetching, ...unsaid])]
+  const playing = ways.filter((key) => {
+    const ranked = viaKey(ranking, key)
+    return (
+      opensAlone(s, ranked, 'debrid') ||
+      delivery(s, ranked, 'debrid') !== undefined
+    )
+  })
+  const [first, ...rest] = playing.length ? playing : ways
+  // None opens it: one that refused it says so, else the first.
+  if (!first) return [keys.find((key) => key.refuses?.(s)) ?? keys[0]!]
+  return [first, ...rest.filter((key) => holding.has(key))]
+}
+
+/** The ranking of the file as the key it opens through has it. */
+function throughKey(s: Ranked, ranking: Ranking): Ranking {
+  const { keys } = ranking
+  if (!keys?.length) return ranking
+  return viaKey(ranking, debridWays(s, ranking, keys)[0]!)
+}
+
 const held = (s: Stream, { debrid, cached }: Ranking) =>
   debrid !== false && Boolean(cached?.has(s.hash))
 
@@ -637,10 +692,12 @@ function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
 
 /** Whether the device plays the stream, by any of its routes. A browser on a
  * Casa without Real-Debrid plays only what its own peers reach (#2573). */
-const playsHere = (s: Stream, ranking: Ranking) =>
-  ranking.browser && !ranking.debrid
+function playsHere(s: Stream, asked: Ranking) {
+  const ranking = throughKey(s, asked)
+  return ranking.browser && !ranking.debrid
     ? ranking.independent?.(s) === true && browserOpens(s, ranking.capabilities)
     : routesOf(s, ranking).some((r) => delivery(s, ranking, r) !== undefined)
+}
 
 /** Whether the stream is reason enough not to wait for the other addons
  * (#3239): it plays on the device, in the wanted language, at 1080p or more,
@@ -684,11 +741,16 @@ type Ranked = Stream & {
  * by the better of the two routes, and says when that is its own peers
  * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
  * break it, goes by the device's peers, which need nothing fetched first. */
-export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
-  const language = ranking.requestedAudio ?? ranking.language
-  const standing = standingOf(ranking)
-  const known = ranking.debrid ? knownSufficient(streams, ranking) : undefined
-  const key = (s: Ranked, route: PlaybackRoute, compared = true) => {
+export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
+  const language = asked.requestedAudio ?? asked.language
+  const standing = standingOf(asked)
+  const known = asked.debrid ? knownSufficient(streams, asked) : undefined
+  const key = (
+    s: Ranked,
+    route: PlaybackRoute,
+    ranking: Ranking,
+    compared = true,
+  ) => {
     const alone = opensAlone(s, ranking, route)
     const way = alone ? 'direct' : delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
@@ -714,7 +776,7 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
   }
   /** The better route of a stream both reach. History decides between them
    * only when both routes have it: a route nobody played is not worse. */
-  const routeOf = (s: Ranked): PlaybackRoute => {
+  const routeOf = (s: Ranked, ranking: Ranking): PlaybackRoute => {
     const routes = routesOf(s, ranking)
     if (routes.length === 1) return routes[0]!
     const provider = s.addons[0] ?? ''
@@ -723,24 +785,26 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
     )
     // A full tie favours neither: the device's own peers need nothing
     // fetched first, and a file Real-Debrid holds broke the tie above.
-    return before(key(s, 'torrent', compared), key(s, 'debrid', compared)) <= 0
+    return before(
+      key(s, 'torrent', ranking, compared),
+      key(s, 'debrid', ranking, compared),
+    ) <= 0
       ? 'torrent'
       : 'debrid'
   }
   const keyed = streams
-    .filter(
-      (s) => ranking.cap === undefined || (s.resolution ?? 0) <= ranking.cap,
-    )
+    .filter((s) => asked.cap === undefined || (s.resolution ?? 0) <= asked.cap)
     .map((listed) => {
       const heard = known?.get(listed)
       const stream: Ranked = heard ? asKnown(listed, heard) : listed
-      const route = routeOf(stream)
-      return { stream, route, key: key(stream, route) }
+      const ranking = throughKey(stream, asked)
+      const route = routeOf(stream, ranking)
+      return { stream, route, key: key(stream, route, ranking) }
     })
   keyed.sort((a, b) => before(a.key, b.key))
   return keyed.map(({ stream: { assumedEnglish, ...stream }, route }) => {
     const routed =
-      ranking.debrid && route === 'torrent'
+      asked.debrid && route === 'torrent'
         ? { ...stream, route: 'torrent' as const }
         : stream
     return assumedEnglish && !routed.audio.length

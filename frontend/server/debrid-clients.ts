@@ -39,3 +39,9 @@ export type DebridAccess = DebridClient | string
 
 export const clientOf = (access: DebridAccess) =>
   typeof access === 'string' ? realDebrid(access) : access
+
+/** One account, or all the Casa plays from, in its order (#3455). */
+export type DebridAccesses = DebridAccess | readonly DebridAccess[]
+
+export const clientsOf = (accesses: DebridAccesses) =>
+  [accesses].flat().map((access) => clientOf(access))

@@ -448,14 +448,17 @@ export const debridCredentialsOf = Effect.fnUntraced(function* (
   return yield* Effect.forEach(rows, opened)
 })
 
-/** The clear key the Casa plays with: the first of a service that plays,
- * else its first. Server only, as `debridCredentialsOf`. */
-export const debridCredentialOf = Effect.fnUntraced(function* (
+/** The clear keys the Casa plays with, in its order: those of services that
+ * play, else its first. Server only, as `debridCredentialsOf`. */
+export const playingDebridsOf = Effect.fnUntraced(function* (
   household: string,
 ) {
   const rows = yield* readAccounts((db) => debridRows(db, household))
-  const row = rows.find(({ plays }) => plays) ?? rows[0]
-  return row === undefined ? null : yield* opened(row)
+  const playing = rows.filter(({ plays }) => plays)
+  return yield* Effect.forEach(
+    playing.length > 0 ? playing : rows.slice(0, 1),
+    opened,
+  )
 })
 
 /** Takes out the Casa's key of the service; with none named, the first one,

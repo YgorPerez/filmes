@@ -85,33 +85,65 @@ export const keyWorks = (key: Key) => void failures.delete(nameOf(key))
 /** Forgets every failure: for tests. */
 export const forgetKeyFailures = () => failures.clear()
 
-/** The keys to play through, in the order to try them: the Casa's, and the
- * Chave do Finder only for when that one fails. One that rests is left for
- * last, and a Chave do Finder that rests is left alone. */
+/** The failure of several keys that all failed: one that only waits its turn
+ * says that not all of them are failing. */
+export const jointFailure = (
+  kinds: readonly (DebridFailureKind | undefined)[],
+) =>
+  kinds.includes(undefined)
+    ? undefined
+    : (kinds.find((kind) => !isFailing(kind)) ?? kinds[0])
+
+/** The keys to play through, in the order to try them: the Casa's that work
+ * together, the Chave do Finder only for when all of those fail, and last the
+ * Casa's that rest after a failure. A Chave do Finder that rests is left
+ * alone. */
 export function keyOrder<K extends { client: DebridClient }>(
-  own: K,
+  own: readonly K[],
   fallback: K | undefined,
-): [K, ...K[]] {
+): (readonly K[])[] {
   if (!fallback || failing(fallback.client)) return [own]
-  return failing(own.client) ? [fallback, own] : [own, fallback]
+  const { working = [], resting = [] } = Object.groupBy(own, ({ client }) =>
+    failing(client) ? 'resting' : 'working',
+  )
+  return [working, [fallback], resting].filter((keys) => keys.length > 0)
 }
 
-/** What `attempt` answers through the first key whose account does not fail.
- * When none is left, the Casa's own answer stands, as with no other key. */
-export async function throughKeys<K extends { client: DebridClient }, A>(
-  own: K,
-  fallback: K | undefined,
+/** What `attempt` answers through the first of `keys` whose account does not
+ * fail, one after the other; those that rest come last. */
+export async function throughEach<K extends { client: DebridClient }, A>(
+  keys: readonly K[],
   attempt: (key: K) => Promise<{ answer: A; failure?: DebridFailureKind }>,
-): Promise<{ answer: A; key: K }> {
-  let last: { answer: A; key: K } | undefined
-  for (const key of keyOrder(own, fallback)) {
-    const { answer, failure } = await attempt(key)
-    const tried = { answer, key }
+) {
+  const resting = ({ client }: K) => (restOf(client) ? 1 : 0)
+  const failed: { answer: A; failure?: DebridFailureKind }[] = []
+  for (const key of [...keys].sort((a, b) => resting(a) - resting(b))) {
+    const tried = await attempt(key)
+    if (!tried.failure) return tried
+    failed.push(tried)
+  }
+  const failure = jointFailure(failed.map((one) => one.failure))
+  return { answer: failed[0]!.answer, failure }
+}
+
+/** What `attempt` answers through the first keys whose accounts do not all
+ * fail. When none is left, the Casa's own answer stands, as with no other
+ * key. */
+export async function throughKeys<K extends { client: DebridClient }, A>(
+  own: readonly K[],
+  fallback: K | undefined,
+  attempt: (
+    keys: readonly K[],
+  ) => Promise<{ answer: A; failure?: DebridFailureKind }>,
+): Promise<{ answer: A; keys: readonly K[] }> {
+  let last: { answer: A; keys: readonly K[] } | undefined
+  for (const keys of keyOrder(own, fallback)) {
+    const { answer, failure } = await attempt(keys)
+    const tried = { answer, keys }
     if (!failure) return tried
-    if (key === own) {
-      if (!isFailing(failure)) return tried
-      last = tried
-    }
+    if (keys[0] === fallback) continue
+    if (!isFailing(failure)) return tried
+    if (!last || keys.includes(own[0]!)) last = tried
   }
   return last!
 }
