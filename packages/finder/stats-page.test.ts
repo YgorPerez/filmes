@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  calendarOf,
   nothingSeen,
   STATS_KINDS,
   statsPage,
@@ -191,6 +192,29 @@ await test('a line counts what the bars of the kind do, and one with nothing is 
     trendOf('shows', { trend: shows })?.months[0]?.said,
     'Dezembro de 2024: 2 séries e 31 episódios',
   )
+})
+
+await test('the episodes without a day are told too, on the line and on the bars', () => {
+  const leads = (kind: StatsKind, undated: number, undatedEpisodes?: number) =>
+    [
+      trendOf(kind, { undated, undatedEpisodes }),
+      calendarOf(
+        { ...VALUES, undated, undatedEpisodes },
+        { ...OWN, kind, year: null },
+      ),
+    ].map((one) => one?.lead)
+
+  assert.deepEqual(leads('shows', 0, 5), [
+    '5 episódios sem data ficam fora da linha.',
+    '5 episódios sem data ficam fora do calendário.',
+  ])
+  assert.deepEqual(leads('shows', 2, 1), [
+    '2 séries e 1 episódio sem data ficam fora da linha.',
+    '2 séries e 1 episódio sem data ficam fora do calendário.',
+  ])
+  assert.equal(leads('all', 0, 1)[0], '1 episódio sem data fica fora da linha.')
+  // An older server says nothing of them.
+  assert.equal(leads('all', 1)[0], '1 título sem data fica fora da linha.')
 })
 
 await test('one month alone has no line, nor has an older server’s answer', () => {

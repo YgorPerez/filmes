@@ -61,15 +61,26 @@ const DRAWN: Readonly<Record<StatsKind, ReadonlyArray<Counted>>> = {
 const nameOf = (month: string) =>
   `${capitalized(MONTH_NAMES[Number(month.slice(5)) - 1] ?? month)} de ${month.slice(0, 4)}`
 
-/** "3 títulos sem data ficam fora do calendário." */
-export const undatedLead = (undated: number, kind: StatsKind, of: string) =>
-  undated === 0
+type Undated = Pick<StatsValues, 'undated' | 'undatedEpisodes'>
+
+/** "3 séries e 5 episódios sem data ficam fora do calendário." */
+export const undatedLead = (
+  { undated, undatedEpisodes = 0 }: Undated,
+  kind: StatsKind,
+  of: string,
+) => {
+  const out = [
+    undated > 0 && plural(undated, ...STATS_NOUNS[kind]),
+    undatedEpisodes > 0 && plural(undatedEpisodes, 'episódio', 'episódios'),
+  ].filter((words) => words !== false)
+  return out.length === 0
     ? null
-    : `${plural(undated, ...STATS_NOUNS[kind])} sem data ${undated === 1 ? 'fica' : 'ficam'} fora ${of}.`
+    : `${listed(out)} sem data ${undated + undatedEpisodes === 1 ? 'fica' : 'ficam'} fora ${of}.`
+}
 
 /** Null without two months to draw a line between. */
 export const trendOf = (
-  { trend = [], undated }: Pick<StatsValues, 'trend' | 'undated'>,
+  { trend = [], ...undated }: Pick<StatsValues, 'trend'> & Undated,
   { kind }: Pick<StatsScope, 'kind'>,
 ): StatsTrend | null => {
   const some = (key: Counted) => trend.some((one) => one[key] > 0)

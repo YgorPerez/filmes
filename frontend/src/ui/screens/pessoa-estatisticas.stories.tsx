@@ -148,7 +148,9 @@ export const MesAMes: StoryObj<typeof StatsScreen> = {
       within(table).getByRole('row', { name: 'Abril de 2025 12 1 7' }),
     ).toBeInTheDocument()
     await expect(
-      canvas.getByText('12 títulos sem data ficam fora da linha.'),
+      canvas.getByText(
+        '12 títulos e 5 episódios sem data ficam fora da linha.',
+      ),
     ).toBeInTheDocument()
 
     await expect(canvas.queryByRole('slider')).toBeNull()
