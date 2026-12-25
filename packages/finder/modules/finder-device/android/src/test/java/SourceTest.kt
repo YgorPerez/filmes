@@ -170,8 +170,7 @@ class SourceTest {
             it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true
         }
         bar("Voz").performClick()
-        // Voz comes first; Idioma do áudio, under it, has the same names.
-        fun voice(label: String) = screen.allViews.first {
+        fun voice(label: String) = screen.allViews.single {
             it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
         }
         assertEquals("Inglês, escolhido", voice("Inglês").contentDescription)
@@ -276,7 +275,7 @@ class SourceTest {
         }
         alternative.performClick()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(1, phone.request.getInt("from"))
+        assertEquals("pt-BR", phone.request.getString("requestedAudio"))
         phone.answer(source(2).put("sourceDetails", details))
         ready()
         assertEquals(17000L, player.currentPosition)

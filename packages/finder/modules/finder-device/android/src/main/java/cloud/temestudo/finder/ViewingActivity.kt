@@ -756,7 +756,7 @@ open class ViewingActivity : Activity() {
             openEpisodes(episodes)
         }.apply { visibility = View.GONE }
         overlay.action(voice, R.drawable.player_speech) {
-            if (!ended && !replacing) overlay.openPanel(voice, ::voiceSections, if (arriving) "language" else "audio")
+            if (!ended && !replacing) overlay.openPanel(voice, ::voiceSections, "audio")
         }
         overlay.action(subtitles, R.drawable.player_tracks) {
             if (ended || replacing) return@action
@@ -835,14 +835,14 @@ open class ViewingActivity : Activity() {
             }
     }
 
-    /** Voz (#2949): the file's audio and the other sources', then the language this play asks for. */
-    private fun voiceSections() = panelSections().filter { it.key in VOICE_SECTIONS }
+    /** Voz (#2949): one list, of the file's audio, the other sources' and the languages the app can look for. */
+    private fun voiceSections() = panelSections().filter { it.key == "audio" }
 
     /**
      * Legenda (#3549): the time of the subtitle that is on, Aparência da legenda (#3550), then the tracks. A source
      * with no subtitles has no look to change.
      */
-    private fun subtitleSections() = panelSections().filterNot { it.key in VOICE_SECTIONS }.flatMap { section ->
+    private fun subtitleSections() = panelSections().filterNot { it.key == "audio" }.flatMap { section ->
         val look = if (section.key == "subtitles" && section.choices.isNotEmpty()) appearanceMenu() else null
         listOfNotNull(look?.let {
             PanelSection("appearance", section.title, listOf(PanelChoice(it.label, false, it.value,
@@ -860,17 +860,19 @@ open class ViewingActivity : Activity() {
         val shown = shownMedia
         val source = prepared
         sections += trackSections(shown, playback, ::tell, { tracks, file ->
-            if (source == null || offline) file
-            else sourceAudioSection(source.data, choices, active, tracks, file, blockedFiles, ::switchSource)
+            if (offline || (source == null && download != null)) file
+            else sourceAudioSection(source?.data ?: JSONObject(), choices, active, tracks, file, blockedFiles,
+                if (download == null) ::pickAudio else null, ::switchSource)
         }) {
             view?.let { playback?.style(it) }
             report()
         }
-        if (shown == null && arriving && playback != null) sections += captionSection(playback, ::pickCaption)
-        else if (shown == null) for ((key, title) in listOf("audio" to "Voz", "subtitles" to "Legenda"))
-            sections += PanelSection(key, title, note = "O vídeo ainda está abrindo.")
-        if (download == null && !offline) sections += languageSection(
-            language.picked ?: language.profile?.takeIf { it != "original" }, ::pickAudio)
+        if (shown != null) return sections
+        fun waiting(key: String, title: String) = PanelSection(key, title, note = "O vídeo ainda está abrindo.")
+        sections += if (download != null || offline) waiting("audio", "Voz")
+            else languageSection(language.picked ?: language.profile?.takeIf { it != "original" }, ::pickAudio)
+        sections += if (arriving && playback != null) captionSection(playback, ::pickCaption)
+            else waiting("subtitles", "Legenda")
         return sections
     }
 
@@ -3725,7 +3727,6 @@ private val ENDED_LOGIN = setOf(401, 410)
 /** The server refuses the play itself: no account, no permission, a login that ended. */
 private val REFUSED = setOf(401, 403, 410)
 /** What a kept source keeps of itself when the server answers again: what was read of its file. */
-private val VOICE_SECTIONS = setOf("audio", "language")
 private val OF_THE_FILE = listOf("url", "torrent", "subtitles", "subtitleFile", "subtitleNeeds", "speechQuery")
 private val OF_THE_TITLE = listOf("title", "details")
 /** Bytes a second that count as a torrent still on its way. */
