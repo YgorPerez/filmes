@@ -45,8 +45,13 @@ def show(title):
     seen = [f'{t[:50]}' + (f'<{c.split(".")[-1]}>' if 'Edit' in c else '') for t, c, b, d, r in ui() if t or 'Edit' in c]
     print(f'-- {title}:', ' | '.join(seen)[:1500], flush=True)
 def shot(title):
-    p = subprocess.run('adb exec-out screencap -p | convert - -resize 300x -quality 55 jpg:- | base64 -w0', shell=True, capture_output=True, text=True).stdout
-    print(f'SHOT {title} {p}', flush=True)
+    import io
+    from PIL import Image
+    raw = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout
+    try: image = Image.open(io.BytesIO(raw)).convert('RGB')
+    except Exception as e: print('no picture', title, e); return
+    image.thumbnail((540, 540 * 3)); out = io.BytesIO(); image.save(out, 'JPEG', quality=50)
+    print(f'SHOT {title} {base64.b64encode(out.getvalue()).decode()}', flush=True)
 def find(pattern, cls=''):
     for t, c, b, d, r in ui():
         if (re.search(pattern, t) or re.search(pattern, d)) and cls in c and len(b) == 4 and b[2] > b[0]: return ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
@@ -142,7 +147,24 @@ def pages(look):
     if look: show('back on Início'); shot('back')
     return got
 
-SCENARIOS = {'series': series, 'pages': pages}
+def looks(first):
+    """Nothing timed: how the long page looks, still, in a fling, jumped, on its side and with large text."""
+    if not first: return {}
+    home()
+    adb(f'am start -a android.intent.action.VIEW -d finder://serie/tt9347401 {PKG}'); time.sleep(8); shot('open')
+    for n in range(3): adb('input swipe 540 1800 540 500 120')
+    shot('in-a-fling'); time.sleep(2); shot('after-flings'); show('after flings')
+    for n in range(12): adb('input swipe 540 500 540 1900 100')
+    time.sleep(2); shot('back-up')
+    at = find('Escolher episódio')
+    if at: adb(f'input tap {at[0]} {at[1]}'); time.sleep(3); shot('jumped'); show('jumped')
+    adb('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); time.sleep(4); shot('on-its-side')
+    adb('settings put system user_rotation 0'); time.sleep(3); shot('upright-again')
+    adb('settings put system font_scale 1.6'); time.sleep(5); shot('large-text')
+    for n in range(4): adb('input swipe 540 1800 540 600 150')
+    time.sleep(2); shot('large-text-down'); adb('settings put system font_scale 1.0')
+    return {}
+SCENARIOS = {'looks': looks, 'series': series, 'pages': pages}
 
 if __name__ == '__main__':
     what, variants = sys.argv[1], sys.argv[2].split(',')
