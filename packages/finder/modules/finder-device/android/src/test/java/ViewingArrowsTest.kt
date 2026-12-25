@@ -197,6 +197,24 @@ class ViewingArrowsTest {
         assertEquals(at, viewing.media.currentPosition)
     }
 
+    @Test fun afterTheOfferOverAMissingEpisodeIsDismissedTheArrowsMoveAgain() {
+        val viewing = screens.arrowsTv().get()
+        viewing.playFrom(20_000, """{"nextEpisode":{"episode":"tt9050715","number":3,"season":2,"title":"Outono","code":"T2E3",
+            "missing":{"episode":"tt9050714","number":2,"season":2,"title":"Verão","code":"T2E2"}}}""")
+        viewing.button("Próximo episódio").performClick()
+        later(0)
+        assertTrue(viewing.texts().toString(), viewing.texts().any { it.startsWith("T2E2 indisponível") })
+        viewing.right()
+        assertFalse(viewing.bar.isShown)
+        viewing.findViewById<ViewGroup>(android.R.id.content).allViews.filterIsInstance<Button>()
+            .single { it.isShown && it.text.toString() == "Cancelar" }.performClick()
+        later(6_000)
+        assertFalse(viewing.bar.isShown)
+        viewing.right()
+        later(1_000)
+        assertEquals(30_000L, viewing.media.currentPosition)
+    }
+
     @Test fun anEpisodeThatEndsByItselfStillCountsDown() {
         val viewing = screens.arrowsTv().get()
         viewing.playFrom(20_000, "{$next}")

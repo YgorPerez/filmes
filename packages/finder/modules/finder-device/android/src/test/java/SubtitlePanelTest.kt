@@ -222,6 +222,18 @@ class SubtitlePanelTest {
         assertEquals("Espanhol 1", panel.focused())
     }
 
+    @Test fun whenTheSubtitlesArriveWithThePanelOpenTheOneThatIsOnTakesTheFocus() {
+        val playback = play(french)
+        val found = tracks
+        val on = panel(playback).focused()
+        tracks = Tracks.EMPTY
+        val panel = panel(playback)
+        assertEquals("Fechar", panel.focused())
+        tracks = found
+        panel.refresh()
+        assertEquals(on, panel.focused())
+    }
+
     @Test fun aSecondPageHasItsNameAndTheWayBackOnThePhone() {
         val playback = play(french)
         val panel = panel(playback, television = false)

@@ -200,7 +200,8 @@ internal fun appearanceRow(current: SubtitleAppearance, open: Boolean, customize
     } else emptyList()
     return MenuRow(APPEARANCE, R.drawable.player_text_size, preset?.label ?: "Personalizada",
         lists = listOf(PanelSection("appearance", APPEARANCE, styles,
-            height = current.placement().let { if (it.topLine != null) 80 else Math.round(it.bottomFraction * 100) },
-            move = { change(current.copy(position = "$it%")) },
+            ruler = PanelRuler("Altura da legenda", "subtitle-height", 5..80, 1,
+                current.placement().let { if (it.topLine != null) 80 else Math.round(it.bottomFraction * 100) },
+                { "$it%" }, { change(current.copy(position = "$it%")) }),
             note = "Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.")) + fields)
 }

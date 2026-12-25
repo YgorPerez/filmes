@@ -1134,7 +1134,7 @@ open class ViewingActivity : Activity() {
         if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
         // OK starts the game, then plays it, until an arrow chooses a button or a control has the focus;
         // Back leaves.
-        if (loading.startupKey(event, overlay.panel.isOpen || nextEpisode.offered)) return true
+        if (loading.startupKey(event, overlay.panel.isOpen || nextEpisode.shown)) return true
         if (loading.isShown && (loading.action.hasFocus() || loading.alternative.hasFocus()) &&
             event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))
             return super.dispatchKeyEvent(event)
@@ -1150,20 +1150,20 @@ open class ViewingActivity : Activity() {
                 skip.button.performClick()
                 return true
             }
-            if (ok && languageOffer.takes && !overlay.shown && !nextEpisode.offered) {
+            if (ok && languageOffer.takes && !overlay.shown && !nextEpisode.shown) {
                 languageOffer.action.performClick()
                 return true
             }
             // On TV, left and right move the title at once, unless a choice is on screen (#3554).
             if (event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT) &&
-                !overlay.shown && !nextEpisode.offered && !languageOffer.takes && !loading.isShown) {
+                !overlay.shown && !nextEpisode.shown && !languageOffer.takes && !loading.isShown) {
                 refreshControls()
                 if (overlay.movable) {
                     overlay.move(event)
                     return true
                 }
             }
-            if (!nextEpisode.offered && event.keyCode in listOf(
+            if (!nextEpisode.shown && event.keyCode in listOf(
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_LEFT,
                     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) {
                 val hidden = !overlay.shown
@@ -2626,6 +2626,7 @@ open class ViewingActivity : Activity() {
         playback.delayChanged = if (file == null || device == null) null else { delay ->
             val step = steps.incrementAndGet()
             delaySaver.execute {
+                // A failure is let go: the delay holds for this viewing, and the next step saves again.
                 if (step == steps.get()) runCatching { saveSubtitleDelay(device, file.saving(delay)) }
             }
         }
