@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Image } from './image'
+import { TvPoster } from './tv-poster'
 import { asset } from './asset'
 import { cn } from './cn'
 import { useColors } from './palette'
@@ -322,10 +323,13 @@ export function Artwork({
   lettering = false,
   square = false,
   fills = false,
+  tvShelf = false,
   children,
 }: {
   film: Film
   wide?: boolean
+  /** On a shelf of the TV, whose posters expo-image draws (#3480). */
+  tvShelf?: boolean
   /** Writes the title where there is no poster; `small`, on one 50 or 60
    * wide, outlined on whatever it stands on. */
   lettering?: boolean | 'small'
@@ -351,9 +355,13 @@ export function Artwork({
       <PosterArt
         src={url}
         title={film.title}
-        image={(uri, onError) => (
-          <Image source={{ uri }} onError={onError} className="size-full" />
-        )}
+        image={(uri, onError) =>
+          tvShelf ? (
+            <TvPoster uri={uri} onError={onError} />
+          ) : (
+            <Image source={{ uri }} onError={onError} className="size-full" />
+          )
+        }
         // Leave the corners free for the menu, episode and seen mark.
         lettering={(title) =>
           lettering ? (
@@ -491,9 +499,11 @@ export function TitleCard({
   lettering = caption,
   release,
   seal,
+  tvShelf,
 }: {
   film: Film
   caption?: boolean
+  tvShelf?: boolean
   /** The title on a cover with no picture: the caption's, or its own where
    * the posters stand alone (#2942). */
   lettering?: boolean
@@ -507,7 +517,7 @@ export function TitleCard({
   const dots = use(DotsBeside)
   return (
     <View className="gap-1.5">
-      <Artwork film={film} lettering={lettering}>
+      <Artwork film={film} lettering={lettering} tvShelf={tvShelf}>
         {percent > 0 && <ProgressBar percent={percent} />}
         {!!seal && (
           <Badge
@@ -688,7 +698,7 @@ function ShelfCard({
       )}
       style={{ width }}
     >
-      <TitleCard film={film} />
+      <TitleCard film={film} tvShelf={tv} />
     </Pressable>
   )
 }

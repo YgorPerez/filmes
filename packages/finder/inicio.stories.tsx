@@ -905,6 +905,46 @@ export const TVNoPicture = {
   render: () => <Inicio television shelf={NO_PICTURE} />,
 }
 
+/** A poster that does not open. */
+const BROKEN = 'data:image/png;base64,quebrado'
+
+/** A shelf's poster fails (#3480): its title stands in its place, as in a
+ * title with none, and the one beside it keeps its picture. */
+export const TVFailedPoster = {
+  ...tv,
+  render: () => (
+    <Inicio
+      television
+      shelf={{
+        ...SHELF,
+        unfinished: (SHELF.unfinished ?? []).map((film, index) => ({
+          ...film,
+          poster: index ? FULL_SHELF[0]!.poster : BROKEN,
+        })),
+      }}
+    />
+  ),
+  play: async ({ canvasElement }: Room) => {
+    const [failed, kept] = (SHELF.unfinished ?? []).map((film) => {
+      const card = canvasElement.querySelector(
+        `[data-testid="poster/0/${film.id}"]`,
+      )
+      if (!card) throw new Error('No card of ' + film.title)
+      return { film, card }
+    })
+    if (!failed || !kept) throw new Error('Two titles to continue')
+    const named = ({ film, card }: typeof failed) =>
+      [...card.querySelectorAll('*')].filter(
+        (part) => !part.children.length && part.textContent === film.title,
+      ).length
+    // Once in the caption, once on the cover.
+    await until('its title on the cover', () => named(failed) === 2)
+    if (failed.card.querySelector('img')) throw new Error('A failed picture')
+    if (named(kept) !== 1 || !kept.card.querySelector('img'))
+      throw new Error('The other title lost its poster')
+  },
+}
+
 const LONG_TITLE =
   'Aquele Querido Mês de Agosto em que Ninguém Voltou para a Casa do Farol'
 

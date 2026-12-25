@@ -36,6 +36,12 @@ const EMULATOR = `if (hasProperty('finderEmulator')) {
     allprojects { ext.reactNativeArchitectures = 'x86_64' }
 }`
 
+// The shelves' posters on the TV are expo-image's (#3480), and its Glide module
+// keeps up to 250 MB of them on disk. Glide takes one such module in the app:
+// PosterGlide.kt's, under the app's own limit. expo-image leaves its own out
+// only when it is built from its source (`buildFromSource` in package.json).
+const GLIDE = 'ext.excludeAppGlideModule = true'
+
 function withManifest(config) {
   return withAndroidManifest(config, (config) => {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(
@@ -117,12 +123,13 @@ function withGradle(config) {
       )
     // Before the root plugins, which have the app evaluated.
     const root = 'apply plugin: "expo-root-project"'
-    if (!config.modResults.contents.includes(EMULATOR)) {
+    for (const own of [EMULATOR, GLIDE]) {
+      if (config.modResults.contents.includes(own)) continue
       if (!config.modResults.contents.includes(root))
         throw new Error(`android/build.gradle lacks ${root}`)
       config.modResults.contents = config.modResults.contents.replace(
         root,
-        `${EMULATOR}\n\n${root}`,
+        `${own}\n\n${root}`,
       )
     }
     return config

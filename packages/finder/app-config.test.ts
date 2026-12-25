@@ -197,7 +197,7 @@ const replace = (path: string, from: string, to: string) => (app: string) => {
 const ICONS = '../../frontend/src/ui/ds/icons.tsx'
 
 await test('the APK and the update of one commit have one runtime version, before and after a prebuild (#2867)', async () => {
-  const [clean, { manifest, ...prebuilt }] = await Promise.all([
+  const [clean, { manifest, gradle, ...prebuilt }] = await Promise.all([
     inCheckout(exported),
     inCheckout(async (app) => {
       await run(
@@ -207,6 +207,7 @@ await test('the APK and the update of one commit have one runtime version, befor
       )
       assert.ok(existsSync(join(app, 'android/app/build.gradle')))
       return {
+        gradle: readFileSync(join(app, 'android/build.gradle'), 'utf8'),
         manifest: readFileSync(
           join(app, 'android/app/src/main/AndroidManifest.xml'),
           'utf8',
@@ -222,6 +223,12 @@ await test('the APK and the update of one commit have one runtime version, befor
   const kept = /android:configChanges="([^"]*)"/.exec(manifest)?.[1].split('|')
   for (const change of ['fontScale', 'density', 'uiMode', 'orientation'])
     assert.ok(kept?.includes(change), change)
+  // Without it expo-image's own Glide module sets a disk cache of 250 MB,
+  // whatever the app's limit is (#3480). Before Expo reads it.
+  const own = gradle.indexOf('ext.excludeAppGlideModule = true')
+  assert.ok(
+    own > 0 && own < gradle.indexOf('apply plugin: "expo-root-project"'),
+  )
   assert.deepEqual(prebuilt, {
     apk: clean.runtimeVersion,
     update: clean.runtimeVersion,
@@ -375,6 +382,32 @@ await test('Expo registers the package that runs with the app (#2709)', async ()
   assert.match(
     stdout,
     /"packages":\["cloud\.temestudo\.finder\.FinderPackage"\]/,
+  )
+})
+
+await test("expo-image is built from its source, without its own disk cache, and with the module's Glide (#3480)", async () => {
+  const { stdout } = await run(
+    'node_modules/.bin/expo-modules-autolinking',
+    ['resolve', '-p', 'android', '--json'],
+    { cwd: process.cwd(), maxBuffer: 2 ** 24 },
+  )
+  // Its AAR has the module that `excludeAppGlideModule` leaves out.
+  assert.deepEqual(
+    (JSON.parse(stdout) as { configuration?: { buildFromSource?: string[] } })
+      .configuration?.buildFromSource,
+    ['expo-image'],
+  )
+  const theirs = readFileSync(
+    'node_modules/expo-image/android/build.gradle',
+    'utf8',
+  )
+  assert.match(theirs, /safeExtGet\("excludeAppGlideModule", false\)/)
+  const glide = /GLIDE_VERSION = "([^"]+)"/.exec(theirs)?.[1]
+  assert.ok(glide)
+  assert.ok(
+    readFileSync(`${MODULE}/build.gradle`, 'utf8').includes(
+      `ksp 'com.github.bumptech.glide:ksp:${glide}'`,
+    ),
   )
 })
 

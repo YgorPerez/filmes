@@ -1,6 +1,8 @@
 package cloud.temestudo.finder
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -12,6 +14,10 @@ import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.bumptech.glide.Glide
+import com.bumptech.glide.load.Key
+import com.bumptech.glide.load.engine.cache.DiskCache
+import com.bumptech.glide.load.engine.cache.DiskLruCacheFactory
 import com.facebook.cache.disk.DiskCacheConfig
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.react.bridge.BridgeReactContext
@@ -46,8 +52,36 @@ internal object VideoCache {
     private fun artworkBudget(context: Context) =
         minOf(64 * MB, budget(context.cacheDir.usableSpace, limit(context)) / 5)
 
+    /** Half of the artwork's part on the TV, where Glide keeps the shelves' posters and Fresco the rest (#3480). */
+    internal fun posterBudget(context: Context): Long = if (context.isTelevision()) artworkBudget(context) / 2 else 0
+
+    private fun posterFolder(context: Context) = File(context.cacheDir, "posters")
+    private var posters: Posters? = null
+
+    /** Where Glide keeps the posters (`PosterGlide`), sized as the app starts, as Fresco's is; null for none. */
+    @Synchronized fun posters(context: Context): DiskCache? {
+        val app = context.applicationContext
+        // One for the app: only a test has another.
+        if (posters?.app !== app) {
+            val bytes = posterBudget(app)
+            posters = if (bytes > 0) DiskLruCacheFactory(posterFolder(app).path, bytes).build()?.let { Posters(app, it) } else null
+        }
+        return posters
+    }
+
+    private class Posters(val app: Context, private val kept: DiskCache) : DiskCache by kept {
+        override fun put(key: Key, writer: DiskCache.Writer) {
+            // She turned the cache off: none is kept, though the size is only read again as the app starts.
+            if (limit(app) == 0) return
+            // Glide writes a key it has only when what it kept did not decode, and its cache would keep that one:
+            // what expo-image's own cache does (expo/expo#48442).
+            kept.delete(key)
+            kept.put(key, writer)
+        }
+    }
+
     fun images(context: Context): MainPackageConfig {
-        val bytes = artworkBudget(context)
+        val bytes = artworkBudget(context) - posterBudget(context)
         val disk = DiskCacheConfig.newBuilder(context)
             .setMaxCacheSize(bytes)
             .setMaxCacheSizeOnLowDiskSpace(bytes / 2)
@@ -60,6 +94,10 @@ internal object VideoCache {
 
     @Synchronized fun clear(context: Context) {
         if (Fresco.hasBeenInitialized()) Fresco.getImagePipeline().clearCaches()
+        // Not `Glide.clearDiskCache`: with no room left, Glide has no cache here and the disk may still have one.
+        posters?.takeIf { it.app === context.applicationContext }?.clear() ?: posterFolder(context).deleteRecursively()
+        // Glide empties its memory on the main thread alone.
+        if (PosterGlide.started) Handler(Looper.getMainLooper()).post { Glide.get(context).clearMemory() }
         TorrentMemory.folder(context.cacheDir).deleteRecursively()
         LastPlays.folder(context.cacheDir).deleteRecursively()
         release()
