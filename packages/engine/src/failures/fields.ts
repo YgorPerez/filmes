@@ -193,10 +193,20 @@ const frame = shape({
   name: matching(/^[\w$]{1,60}$/),
 })
 
+/** The kinds of error there are, as `errorCode` of the client writes them. */
+const ERROR =
+  /(?:(?:type|reference|range|syntax|eval|uri|aggregate|internal|security|not_allowed|not_found|invalid_state|invalid_access|quota_exceeded|not_supported|data_clone|timeout|network|constraint|encoding|operation|not_readable|transaction_inactive|version|data|unknown|hierarchy_request|sqlite|engine|server)_)?error/
+    .source
+
 /** What an error that is no playback may be: anything else is `error`, so a
  * name made up by a client never reaches the Falha (#2929). */
-const ERRORS =
-  /^(?:(?:(?:type|reference|range|syntax|eval|uri|aggregate|internal|security|not_allowed|not_found|invalid_state|invalid_access|quota_exceeded|not_supported|data_clone|timeout|network|constraint|encoding|operation|not_readable|transaction_inactive|version|data|unknown|hierarchy_request|sqlite|engine|server)_)?error|react_\d{1,4}|refused(?:_\d{3})?|chunk_missing|reported)$/
+const ERRORS = new RegExp(
+  `^(?:${ERROR}|react_\\d{1,4}|refused(?:_\\d{3})?|chunk_missing|reported)$`,
+)
+
+/** Why the browser's database did not take the offline edits (#3491), which
+ * then wait in its simple storage. */
+const EDITS = new RegExp(`^edits_${ERROR}$`)
 
 /** What closed the app (#2935): the errors of Kotlin and Java, a library of
  * the app's and an app that stopped answering. */
@@ -224,7 +234,7 @@ export const SLOW = 'slow'
 /** The codes of each operation; any other is `error`. */
 const CODES: Readonly<Record<string, readonly RegExp[]>> = {
   playback: [PLAYBACK, MEDIA3],
-  page: [ERRORS, new RegExp(`^${SLOW}$`)],
+  page: [ERRORS, EDITS, new RegExp(`^${SLOW}$`)],
   download: [PLAYBACK, DOWNLOAD],
   crash: [ERRORS, CRASHES],
 }
