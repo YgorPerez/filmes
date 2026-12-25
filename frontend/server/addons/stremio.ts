@@ -279,11 +279,16 @@ function privateTorrent(value: Record<string, unknown>) {
       ))
   )
 }
+/** A video that is not the film, whatever its torrent is called: fakes of a
+ * film still in cinemas carry a `readme/readme.mkv` (#3598). */
+const notTheFilm = (filename = '') =>
+  /(?:^|\/)(?:read[ ._-]?me|sample|trailer)\.\w+$/i.test(filename)
 function parse(stream: unknown, addon: string): Stream[] {
   const torrent = torrentOf(stream)
   if (!torrent) return []
   const { value, index } = torrent
   const filename = fileName(value.behaviorHints)
+  if (notTheFilm(filename)) return []
   const label = text(value.name)
   const about = text(value.title) || text(value.description)
   const all = [label, text(value.title), text(value.description), filename]
