@@ -193,9 +193,9 @@ jobs:
           gh workflow run pr.yml --ref "$BRANCH" -f base="$BASE" -f pull="$PULL"
 
   # The half of `pnpm check` that runs no test: format, lint and types
-  # (`vp check`), the suppressions and the code health. It takes some two
-  # minutes, beside the tests and not before them, and waits for no plan
-  # (#3429).
+  # (`vp check`), the suppressions, the code health and what the React
+  # Compiler skips. It takes some two to three minutes, beside the tests and
+  # not before them, and waits for no plan (#3429).
   check-code:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -261,6 +261,12 @@ jobs:
           pnpm exec vp check
           node frontend/lint/folders.ts
           node frontend/lint/stories.ts
+
+      # What the React Compiler skips, on the site and in the app, against
+      # the list (#3476). The nightly checks out branches from before it.
+      - name: React Compiler
+        if: ${{ !cancelled() && hashFiles('frontend/lint/compiler-skips.ts') != '' }}
+        run: node frontend/lint/compiler-skips.ts
 
       # The whole tree, outside a PR: a PR answers only for what it made
       # worse (`Code health`).
