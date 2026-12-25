@@ -1,4 +1,5 @@
 // Quem vai assistir?
+import { memo } from 'react'
 import { signOut } from './app-buttons'
 import { device, client } from './app-device'
 import { type Screen } from './app-screens'
@@ -8,33 +9,40 @@ import { targetViewing } from './handoff'
 import { type PageFrame } from './page-frame'
 import { ListRow } from './page-parts'
 import { ProfilesView } from './profiles-view'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
+import { pageRoom } from './viewport'
 
 /** The profiles of the Casa. */
-export function profilesPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'profiles' }>,
-  frame: PageFrame,
-) {
-  const {
-    forgetTarget,
-    interrupt,
-    invitation,
-    open,
-    openViewers,
-    pageRoom,
-    report,
-    setHousehold,
-    setScreen,
-    setSelected,
-    target,
-    verifiedPerson,
-    watch,
-  } = app
+export const ProfilesPage = memo(function ProfilesPage({
+  enterSession,
+  forgetTarget,
+  frame,
+  interrupt,
+  lastShelf,
+  open,
+  openViewers,
+  report,
+  screen,
+  setHousehold,
+  setPlayback,
+  setScreen,
+  setSelected,
+  target,
+  verifiedPerson,
+  watch,
+  width,
+}: Pages['profiles'] & {
+  screen: Extract<Screen, { kind: 'profiles' }>
+  frame: PageFrame
+}) {
   return (
     <ProfilesView
       frame={frame}
-      room={pageRoom(device.television ? 'wide' : 'compact')}
+      room={pageRoom(
+        width,
+        device.television,
+        device.television ? 'wide' : 'compact',
+      )}
       unlock={client.unlock}
       television={device.television}
       origin={device.origin}
@@ -105,7 +113,7 @@ export function profilesPage(
       }}
       report={() => report()}
     >
-      <ListRow title="Tenho um código de Sessão" onPress={invitation.enter} />
+      <ListRow title="Tenho um código de Sessão" onPress={enterSession} />
       {!!screen.id && (
         <ListRow
           title="Gerenciar perfis"
@@ -125,7 +133,7 @@ export function profilesPage(
           onPress={() => setScreen({ kind: 'you', back: screen })}
         />
       )}
-      {!screen.id && signOut(app, undefined, true)}
+      {!screen.id && signOut({ open, lastShelf, setPlayback }, undefined, true)}
     </ProfilesView>
   )
-}
+})

@@ -90,27 +90,42 @@ private fun providerLabel(detail: SourceDetail): String? =
     detail.addons.joinToString(" + ") { ADDONS[it] ?: it }.ifEmpty { null }
 
 /**
- * Voz over a title with other sources (#3185): the [file]'s own rows, or its source's languages when it
- * has no [tracks] to switch, then each language it lacks, which plays the best source that has it. A
- * source known to be [blocked], by its file, does not count, so a language left with none is gone.
+ * Voz, one list (#3185, #3572): the [file]'s own rows, or its source's languages when it has no [tracks]
+ * to switch; then each language another source says it has; then, in grey, the ones nothing is sure of:
+ * those only a guess gives, and the rest of what the app can look for. A source known to be [blocked],
+ * by its file, does not count. A pick [ask]s for the language, so the play keeps to it when a source
+ * fails; without [ask], or in a language it can't ask for, it plays the best source listed with it.
  */
 internal fun sourceAudioSection(data: JSONObject, choices: List<Int>, active: Int, tracks: List<Track>, file: PanelSection,
-                                blocked: Set<String> = emptySet(), switch: (Int) -> Unit): PanelSection {
+                                blocked: Set<String> = emptySet(), ask: ((String) -> Unit)? = null, switch: (Int) -> Unit): PanelSection {
     val details = SourceDetail.list(data.optJSONArray("sourceDetails"))
     val tags = data.optJSONArray("audio")
-    val said = details.find { it.next == active }?.audio.orEmpty().ifEmpty { List(tags?.length() ?: 0) { tags!!.optString(it) } }
+    val mine = details.find { it.next == active }
     val spoken = tracks.mapNotNull { it.format.language }
+    // The file knows better than a guess about it.
+    val said = if (mine?.ambiguousAudio == true && spoken.any { VoiceTrack(1, it).namesLanguage }) emptyList()
+        else mine?.audio.orEmpty().ifEmpty { List(tags?.length() ?: 0) { tags!!.optString(it) } }
     val switchable = tracks.size > 1
     val heard = if (switchable) spoken else said + spoken
     val playing = if (switchable) file.choices else listOf(PanelChoice(
         spokenLabel(said) ?: spoken.map { VoiceTrack(1, it) }.firstOrNull { it.namesLanguage }?.label ?: SOURCE_AUDIO, true) {})
     val seen = heard.map(::language).toMutableSet()
-    val others = details.filter { it.next in choices && it.next != active && it.fileId !in blocked }.sortedBy { it.next }.flatMap { detail ->
+    val (guessed, stated) = details.filter { it.next in choices && it.next != active && it.fileId !in blocked }
+        .sortedBy { it.next }.partition { it.ambiguousAudio }
+    fun rows(sources: List<SourceDetail>, unsure: Boolean) = sources.flatMap { detail ->
         detail.audio.filter { it.isNotBlank() && seen.add(language(it)) }.map { code ->
-            PanelChoice(spokenName(code), false) { switch(detail.next) }
+            val asked = AUDIO_LANGUAGES.firstOrNull { language(it) == language(code) }
+            PanelChoice(spokenName(code), false, unsure = unsure) {
+                if (ask != null && asked != null) ask(asked) else switch(detail.next)
+            }
         }
     }
-    return PanelSection("audio", "Voz", playing + others)
+    val others = rows(stated, false) + rows(guessed, true)
+    val rest = if (ask == null) emptyList() else AUDIO_LANGUAGES.filter { seen.add(language(it)) }
+        .map { code -> PanelChoice(languageName(code), false, unsure = true) { ask(code) } }
+    val all = playing + others + rest
+    return PanelSection("audio", "Voz", all,
+        note = "Em cinza, o Finder ainda precisa procurar uma fonte.".takeIf { all.any { it.unsure } })
 }
 
 /** The languages a source speaks, by name, then its channels: `Inglês e Português 7.1`. */

@@ -1,4 +1,5 @@
 import { infiniteQueryOptions } from '@tanstack/react-query'
+import { readFailed } from '@filmes/finder/failure-report'
 import { ROW_MAX } from '#/content/paths'
 import type { ShelfPageView, ShelfView } from '#/platform/sessions'
 import { shelvesKey } from './last-shelves'
@@ -25,7 +26,8 @@ export const shelfRowQuery = (
   infiniteQueryOptions({
     queryKey: [...shelvesKey(person), slug, films.map(({ id }) => id).join()],
     queryFn: async ({ pageParam }) => {
-      const page = await read(slug, pageParam)
+      const page = await read(slug, pageParam).catch(readFailed)
+      // The server has the reason in its log.
       if (page === null) throw new Error('page unavailable')
       return page === 'unknown' ? GONE : page
     },

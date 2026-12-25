@@ -1,10 +1,12 @@
 package cloud.temestudo.finder
 
 import android.app.Application
+import android.graphics.Color
 import android.view.View.MeasureSpec
 import android.widget.TextView
 import androidx.core.view.allViews
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,6 +31,18 @@ class PlayerPanelLayoutTest {
             .associate { it.text.toString() to (0 until it.layout.lineCount).sumOf { line -> it.layout.getEllipsisCount(line) } }
         assertEquals(0, shown.getValue("Aparência da legenda"))
         assertEquals(0, shown.getValue("Padrão"))
+    }
+
+    @Test fun anUnsureRowIsGreyAndCanBePicked() {
+        val panel = PlayerPanel(RuntimeEnvironment.getApplication()) {}
+        var picked = false
+        panel.open("Voz", { listOf(PanelSection("audio", "Voz", listOf(PanelChoice("Alemão", true) {},
+            PanelChoice("Inglês", false) {}, PanelChoice("Japonês", false, unsure = true) { picked = true }))) })
+        fun row(name: String) = panel.allViews.filterIsInstance<TextView>().single { it.text.toString() == name }
+        assertTrue(Color.alpha(row("Japonês").currentTextColor) < Color.alpha(row("Inglês").currentTextColor))
+        assertEquals("Japonês, procurar uma fonte", row("Japonês").contentDescription)
+        row("Japonês").performClick()
+        assertTrue(picked)
     }
 
     @Test fun theCheckedRowKeepsItsNoteUnderItsName() {
