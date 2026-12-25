@@ -27,7 +27,13 @@ type PlaybackOutcome = {
   played: boolean
   /** Milliseconds from the attempt to the first frame. */
   firstFrame?: number
+  /** Why no first frame came, for the log alone. */
+  failure?: Failure
 }
+
+/** The player's own code of a failure, the HTTP status that came with it and
+ * how long the file was tried, in milliseconds. */
+type Failure = { reason: string; status?: number; after: number }
 
 /** Plays further back than this no longer count. */
 const RECENT_DAYS = 14
@@ -60,6 +66,41 @@ export function playbackContextOf(value: unknown): PlaybackContext | undefined {
   return { device, network } as PlaybackContext
 }
 
+/** Why an attempt failed, as an app that says it does (#3245); none when any
+ * of it is out of bounds. */
+function failureOf(value: Record<string, unknown>): Failure | undefined {
+  const { reason, status, failedAfter } = value
+  if (
+    typeof reason !== 'string' ||
+    !/^media_[a-z0-9_]{1,60}$/.test(reason) ||
+    typeof failedAfter !== 'number' ||
+    !(failedAfter >= 0 && failedAfter <= DAY)
+  )
+    return undefined
+  const known =
+    typeof status === 'number' &&
+    Number.isInteger(status) &&
+    status >= 100 &&
+    status <= 599
+  return {
+    reason,
+    after: Math.round(failedAfter),
+    ...(known && { status }),
+  }
+}
+
+/** The log's line of a file that failed, which the play may have recovered
+ * from: never the file, the link or who watches. */
+export const failureLine = ({
+  context: { device, network },
+  provider,
+  route,
+  failure,
+}: PlaybackOutcome) =>
+  failure &&
+  `playback: ${device} ${network} ${route} ${provider} failed after ${failure.after}ms: ` +
+    [failure.reason, failure.status].filter(Boolean).join(' ')
+
 /** A client's report of one attempt, or none when anything in it is out of
  * bounds. */
 export function playbackOutcomeOf(value: unknown): PlaybackOutcome | undefined {
@@ -82,6 +123,7 @@ export function playbackOutcomeOf(value: unknown): PlaybackOutcome | undefined {
       context,
       played,
       firstFrame: undefined,
+      failure: failureOf(value),
     }
   if (
     typeof firstFrame !== 'number' ||

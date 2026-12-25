@@ -1579,7 +1579,7 @@ open class ViewingActivity : Activity() {
         }
         remember()
         cameFrom?.let { from ->
-            outcomes.failed()
+            outcomes.failed("media_stalled" to null)
             rememberFailure(source.data)
             return giveBack(source, from)
         }
@@ -1609,7 +1609,7 @@ open class ViewingActivity : Activity() {
             player.prepare()
             return
         }
-        outcomes.failed()
+        outcomes.failed(lastMedia)
         stopSource()
         if (remaining > 0 || language.requested != null) {
             fellBack = true
@@ -1642,7 +1642,7 @@ open class ViewingActivity : Activity() {
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
     private fun goOnWithOthers(source: Source): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
-        outcomes.failed()
+        outcomes.failed(lastMedia)
         // One that played goes to the end of the line; it is not given up.
         val played = source.data.optString("fileId") == settledFile
         if (!played) rememberFailure(source.data)
@@ -3009,7 +3009,7 @@ open class ViewingActivity : Activity() {
             if (race?.playing != true) releaseTorrents(keep = restore?.torrent)
             report()
             // A relay that failed is the same file again, read directly.
-            if (source.direct == null) outcomes.failed()
+            if (source.direct == null) outcomes.failed(lastMedia)
             main.post {
                 if (version != generation || ended) return@post
                 if (replay != null) return@post leaveReplay(id, dead = false)
