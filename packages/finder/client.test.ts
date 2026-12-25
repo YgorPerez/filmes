@@ -10,6 +10,7 @@ import {
   afterViewing,
   updateLibrary,
   downloading,
+  type DownloadEvent,
   freeSpaceText,
   libraryGroups,
   discoveryViewers,
@@ -1412,6 +1413,82 @@ await test('an open library drops pending episodes on revocation and accepts ret
     return {}
   })
   await client.retry('bruno', visible[1].id)
+})
+
+await test('a download event that changes nothing on her Downloads gives the same films back (#3470)', () => {
+  const saved = { id: 'tt9050713', title: 'Inverno', quality: 720 }
+  const next = {
+    id: 'tt9050714',
+    title: 'O Farol',
+    quality: 720,
+    progress: '≈4%',
+  }
+  const films = [saved, next]
+  const same = (event: DownloadEvent) =>
+    assert.equal(updateLibrary('bruno', films, event), films)
+  // Another profile's, a title that is not in hers, and her own again.
+  same({ person: 'iara', ...next, progress: '≈5%' })
+  same({ person: 'bruno', ...next, id: 'tt9050715' })
+  same({ person: 'bruno', ...next })
+  same({ person: 'bruno', films: [{ ...saved }, { ...next }] })
+  const ready = [saved]
+  assert.equal(updateLibrary('bruno', ready, { revoked: true }), ready)
+})
+
+await test('each percent, the end and a failure of a download show in her Downloads (#3470)', () => {
+  const saved = { id: 'tt9050713', title: 'Inverno', quality: 720 }
+  const next = { id: 'tt9050714', title: 'O Farol', quality: 720 }
+  const films = [saved, { ...next, progress: '≈4%' }]
+  const progressAfter = (event: DownloadEvent) =>
+    updateLibrary('bruno', films, event).map(({ progress }) => progress)
+  for (const progress of ['≈5%', '100%', 'failed', undefined]) {
+    const step = { ...next, ...(progress && { progress }) }
+    assert.deepEqual(progressAfter({ person: 'bruno', ...step }), [
+      undefined,
+      progress,
+    ])
+    assert.deepEqual(progressAfter({ person: 'bruno', films: [saved, step] }), [
+      undefined,
+      progress,
+    ])
+  }
+  // One leaves, one is watched here.
+  assert.deepEqual(progressAfter({ person: 'bruno', films: [saved] }), [
+    undefined,
+  ])
+  const watched = [{ ...saved, position: 9000 }, films[1]]
+  assert.deepEqual(
+    updateLibrary('bruno', films, { person: 'bruno', films: watched }),
+    watched,
+  )
+})
+
+await test('Início draws nothing again for a percent of what already downloads (#3470)', () => {
+  const film = (id: string, progress?: string) => ({
+    id,
+    title: id,
+    quality: 720,
+    ...(progress && { progress }),
+  })
+  const none: readonly string[] = []
+  assert.equal(downloading(none, { person: 'iara', films: [film('a')] }), none)
+  assert.equal(downloading(none, { person: 'iara', ...film('a') }), none)
+  assert.equal(downloading(none, { revoked: true }), none)
+  const active = downloading(none, {
+    person: 'iara',
+    films: [film('a', '≈1%'), film('b', 'queued')],
+  })
+  assert.equal(
+    downloading(active, { person: 'iara', ...film('a', '≈2%') }),
+    active,
+  )
+  assert.equal(
+    downloading(active, {
+      person: 'iara',
+      films: [film('a', '≈3%'), film('b', 'queued'), film('c')],
+    }),
+    active,
+  )
 })
 
 await test('Início knows what is downloading, for anyone on the phone (#2955)', () => {

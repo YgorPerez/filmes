@@ -7,6 +7,7 @@
     // Nitro loads these handlers by path in vite.config.ts.
     "server/live.ts",
     "server/old-audio.ts",
+    "server/check-variables.ts",
     "server/process-exit.ts",
     "server/signal.ts",
     // React Doctor finds `doctor.config.ts` by name, at the root of the
@@ -35,6 +36,11 @@
     // The shadcn CLI (#2747): `scripts/shadcn.ts` runs it as a command, by
     // name, to generate `src/ui/shadcn/`. No import points to it.
     "shadcn",
+    // Only `pnpm dev` loads `src/ui/devtools.tsx` (#3493): the graph does not
+    // see that the build drops its import, which `auditDevelopment`
+    // (`scripts/third-party-notices.ts`) checks in every build.
+    "@tanstack/react-devtools",
+    "@tanstack/react-query-devtools",
   ],
   "ignoreUnresolvedImports": [
     // `package.json` points it to a package's folder in `node_modules`, which

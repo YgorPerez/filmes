@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto'
 import { directOf, showsAddon, type DirectHttp } from '../direct-http'
 import type { SourceKind } from '../source-kind'
+import { addonAddress } from './address'
 import { releaseInfo, type Release } from './release'
 
 export type Media = {
@@ -374,11 +375,6 @@ export function resource(media: Media) {
         String(Number(media.season)) +
         ':' +
         String(Number(media.episode))
-}
-/** Whether `base` is an http(s) address ending in `/`, as an addon's
- * address from the environment must be. */
-export function addonAddress(base: string | undefined): base is string {
-  return Boolean(base && /^https?:\/\/[^/?#]+\/(?:[^?#]*\/)?$/.test(base))
 }
 
 /** The addon at `base`, the address in the environment variable `variable`,

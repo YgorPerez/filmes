@@ -87,6 +87,16 @@ export const readFailures = createServerFn({ method: 'GET' })
     return appFailures()
   })
 
+/** How fast each kind of page is for real people (#3484); null when it did
+ * not load. Only an admin, as the Falhas. */
+export const readPageSpeeds = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appPageSpeeds } = await import('#/platform/operations')
+    return appPageSpeeds()
+  })
+
 /** A number from an address; 0, which nothing has, for anything else. */
 const numbered = (text: unknown) =>
   typeof text === 'string' && /^\d{1,15}$/.test(text) ? Number(text) : 0

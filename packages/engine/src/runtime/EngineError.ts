@@ -521,6 +521,9 @@ export type SeedRankingWeights = Pick<
 //     FILMES_REPORTS_DB    the failure reports, 30 days of them, out of
 //                          the backup and the export      [paths] reports
 //                          (default: <database stem>-reports.sqlite beside it)
+//     FILMES_SPEED_DB      how fast the site's pages are, 30 days of counts,
+//                          out of them too                  [paths] speed
+//                          (default: <database stem>-speed.sqlite beside it)
 //     FILMES_BACKUPS       the nightly `VACUUM INTO` copies of users.sqlite
 //                          (#480); set, with the sqlite store, the nightly
 //                          backup and export run      [paths] backups
@@ -542,7 +545,7 @@ export type SeedRankingWeights = Pick<
 //                          (`frontend/scripts/ranking-code.ts`, #3429);
 //                          unset, they are kept under FILMES_ENGINE_CODE
 //
-// The last ten came after the Python engine (which never committed), so they are named in English like the app's
+// The last eleven came after the Python engine (which never committed), so they are named in English like the app's
 // `FILMES_DATABASE`. Environment only, never local.toml: only the VPS pushes (ADR 0005).
 //
 // A variable wins over `[paths]` in local.toml. An empty variable counts as unset, as in Python.
@@ -568,6 +571,7 @@ const PATH_VARIABLES = {
   evaluations: 'FILMES_AVALIACOES',
   users: 'FILMES_USERS_DB',
   reports: 'FILMES_REPORTS_DB',
+  speed: 'FILMES_SPEED_DB',
   backups: 'FILMES_BACKUPS',
 } as const
 
@@ -621,6 +625,7 @@ const LocalToml = Schema.Struct({
       evaluations: Schema.optionalKey(Schema.String),
       users: Schema.optionalKey(Schema.String),
       reports: Schema.optionalKey(Schema.String),
+      speed: Schema.optionalKey(Schema.String),
       backups: Schema.optionalKey(Schema.String),
     }),
   ),
@@ -680,13 +685,15 @@ const checkToday = (value: string): Effect.Effect<string, EngineError> => {
 }
 
 export interface EnvironmentShape {
-  /** The connections to users.sqlite and to the failure reports. */
+  /** The connections to users.sqlite, the failure reports and the pages'
+   * speed. */
   readonly usersPool: DatabasePool
   /** The config folder (`FILMES_CONFIG`). */
   readonly config: string
-  /** Every path that is set, absolute or as given. `cache`, `users` and
-   * `reports` default to `<database stem>-cache.sqlite`, `-users.sqlite`
-   * and `-reports.sqlite` beside the database. */
+  /** Every path that is set, absolute or as given. `cache`, `users`,
+   * `reports` and `speed` default to `<database stem>-cache.sqlite`,
+   * `-users.sqlite`, `-reports.sqlite` and `-speed.sqlite` beside the
+   * database. */
   readonly paths: Readonly<Partial<Record<PathName, string>>>
   /** `weights.toml`, decoded. */
   readonly weights: Weights
@@ -775,6 +782,7 @@ const resolvePaths = (
     paths.cache ??= join(dirname(database), `${stem}-cache.sqlite`)
     paths.users ??= join(dirname(database), `${stem}-users.sqlite`)
     paths.reports ??= join(dirname(database), `${stem}-reports.sqlite`)
+    paths.speed ??= join(dirname(database), `${stem}-speed.sqlite`)
   }
   return paths
 }

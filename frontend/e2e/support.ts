@@ -729,3 +729,46 @@ export async function openFilmRow(row: Locator) {
   await expect(title).toHaveAttribute('aria-expanded', 'true')
   return row
 }
+
+type PlantedEdit = { id: string; person: string; [field: string]: unknown }
+
+/** The offline edits this browser had. With `rows`, only those are left, as
+ * another tab of the site would leave them, and the page hears of it; they
+ * wait for `locked` to sign in again. */
+export async function offlineEdits(
+  page: Page,
+  rows?: readonly PlantedEdit[],
+  locked?: string,
+) {
+  // The page makes the database (`edits-database.ts`), never the test.
+  await page.waitForFunction(async () =>
+    (await indexedDB.databases()).some(({ name }) => name === 'finder-edits'),
+  )
+  return page.evaluate(
+    async ([planted, person]) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const opening = indexedDB.open('finder-edits')
+        opening.onsuccess = () => resolve(opening.result)
+        opening.onerror = () => reject(opening.error!)
+      })
+      const tx = db.transaction(['edits', 'locked'], 'readwrite')
+      const edits = tx.objectStore('edits')
+      const before = edits.getAll()
+      if (planted) edits.clear()
+      for (const row of planted ?? []) edits.put(row, row.id)
+      if (person) tx.objectStore('locked').put(person, 'person')
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error!)
+      })
+      db.close()
+      if (planted) {
+        const tabs = new BroadcastChannel('finder-edits')
+        tabs.postMessage(null)
+        tabs.close()
+      }
+      return before.result as PlantedEdit[]
+    },
+    [rows, locked] as const,
+  )
+}

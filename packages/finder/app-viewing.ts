@@ -12,7 +12,7 @@ import {
 import { withoutContinue } from './home'
 import { REMOVE_CONTINUE } from './remove-continue'
 import { toast } from './toast'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 
 /** What a Casa an admin has not let play shows in place of the play action (#2610). */
 export const PLAYBACK_OFF = 'A reprodução não está liberada nesta Casa.'
@@ -33,7 +33,7 @@ export function showViewing(
 /** Remover de Continuar assistindo, from a card or the title's page, for the
  * one who chooses. `leave` closes that page once the title is out. */
 export function removeContinue(
-  { setScreen }: App,
+  { setScreen }: Pick<Pages['home'], 'setScreen'>,
   shell: ShelfScreen,
   film: string,
   leave = false,
@@ -58,7 +58,12 @@ export function removeContinue(
 }
 
 export function shelfPlay(
-  { marks, household, playback, watch }: App,
+  {
+    marks,
+    household,
+    playback,
+    watch,
+  }: Pick<Pages['home'], 'marks' | 'household' | 'playback' | 'watch'>,
   screen: ShelfScreen,
 ) {
   const { shelf, film, search, profiles } = screen

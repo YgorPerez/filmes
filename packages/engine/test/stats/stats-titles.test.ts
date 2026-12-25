@@ -26,6 +26,7 @@ const MARE = 'tt9000102'
 const VIDRO = 'tt9000103'
 const LANTERNA = 'tt9271301'
 const VILA = 'tt9050701'
+const NORTE = 'tt9050703'
 
 const withOlga = async (fixture: Fixture) => {
   const { ok } = fixture
@@ -145,6 +146,84 @@ describe('the values', () => {
     expect(year.numbers).toContainEqual({ key: 'streak', value: 2, titles: 2 })
   })
 
+  test('each month from her first to her last has its films and Séries apart', async () => {
+    const { ok } = await withOlga(useFixture())
+
+    const { trend, undated } = await ok(statsValues(olga()))
+
+    // 2024-01 to 2025-06, and Cidade de Vidro, without a day, in none.
+    expect(trend).toHaveLength(18)
+    expect(trend.slice(0, 5)).toEqual([
+      { month: '2024-01', films: 1, shows: 0, episodes: 0 },
+      { month: '2024-02', films: 1, shows: 0, episodes: 0 },
+      { month: '2024-03', films: 1, shows: 0, episodes: 0 },
+      { month: '2024-04', films: 0, shows: 0, episodes: 0 },
+      { month: '2024-05', films: 0, shows: 0, episodes: 0 },
+    ])
+    expect(trend.at(-1)).toEqual({
+      month: '2025-06',
+      films: 1,
+      shows: 1,
+      episodes: 2,
+    })
+    expect(undated).toBe(1)
+  })
+
+  test('the episodes without a day of a Série that has some are counted, for no month has them', async () => {
+    const { ok } = await withOlga(useFixture())
+    const mark = (show: string, episodes: string[]) =>
+      ok(markEpisodes({ person: 'olga', show, episodes }))
+    await mark(VILA, ['tt9050713'])
+    for (const kind of ['all', 'shows'] as const) {
+      const { undatedEpisodes, undated } = await ok(statsValues(olga(kind)))
+      expect([undatedEpisodes, undated]).toEqual([1, kind === 'all' ? 1 : 0])
+    }
+
+    // Of a Série with no day at all, the title already says it.
+    await mark(NORTE, ['tt9050731'])
+    const all = await ok(statsValues(olga()))
+    expect([all.undatedEpisodes, all.undated]).toEqual([1, 2])
+    const films = await ok(statsValues(olga('films')))
+    expect(films.undatedEpisodes).toBe(0)
+    const year = await ok(statsValues(olga('all', { year: 2025 })))
+    expect([year.undatedEpisodes, year.undated]).toEqual([0, 0])
+  })
+
+  test('a year has its twelve months, and the bars of each say the same', async () => {
+    const { ok } = await withOlga(useFixture())
+
+    for (const kind of ['all', 'films', 'shows', 'anime'] as const) {
+      const year = { year: 2025 }
+      const { trend, months } = await ok(statsValues(olga(kind, year)))
+      expect(trend.map(({ month }) => month.slice(0, 5))).toEqual(
+        Array.from({ length: 12 }, () => '2025-'),
+      )
+      expect(
+        trend.map((m) => [
+          `month:${m.month.slice(5)}`,
+          m.films + m.shows,
+          m.episodes,
+        ]),
+      ).toEqual(months.map((bar) => [bar.key, bar.titles, bar.episodes]))
+    }
+  })
+
+  test('the year she is in stops at this month', async () => {
+    const { ok } = await withOlga(useFixture())
+    await ok(watch('olga', { film: MARE, watched: '2026-03-04' }))
+
+    const { trend } = await ok(statsValues(olga('all', { year: 2026 })))
+
+    // Today is 2026-11-20 in the tests.
+    expect(trend.map(({ month }) => month)).toEqual(
+      ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'].map(
+        (month) => `2026-${month}`,
+      ),
+    )
+    expect(trend[2]).toMatchObject({ films: 1, shows: 0 })
+    expect(trend[10]).toMatchObject({ films: 0, shows: 0 })
+  })
+
   test('nobody with nothing seen has a bar', async () => {
     const { ok } = useFixture()
 
@@ -154,6 +233,7 @@ describe('the values', () => {
       minutes: 0,
       titles: 0,
       months: [],
+      trend: [],
       weekdays: [],
       numbers: [],
       ratings: { count: 0, mean: null, bars: [] },

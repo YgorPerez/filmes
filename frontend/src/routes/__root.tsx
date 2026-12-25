@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import {
   createRootRouteWithContext,
   Asset,
+  ClientOnly,
   HeadContent,
   useTags,
   Outlet,
@@ -41,6 +42,11 @@ const AppShell = lazy(async () => ({
 const NotFound = lazy(async () => ({
   default: (await import('#/ui/not-found')).NotFound,
 }))
+
+// TanStack Devtools (#3493), for `pnpm dev` alone: the build drops it.
+const Devtools = import.meta.env.DEV
+  ? lazy(() => import('#/ui/devtools'))
+  : () => null
 
 reportSheet.load = () => import('#/ui/report-problem')
 
@@ -173,6 +179,13 @@ function Root() {
         <Outlet />
         <NavigationRecovery />
         <AppInvite />
+        {import.meta.env.DEV && (
+          <ClientOnly>
+            <Suspense>
+              <Devtools />
+            </Suspense>
+          </ClientOnly>
+        )}
         {staticLogin ? (
           <script>{`try {localStorage.removeItem('finder.pages.v1');localStorage.removeItem('finder.failures')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (

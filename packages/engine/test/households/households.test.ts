@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { join } from 'node:path'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   childBirthYearSet,
   accountShelves,
@@ -815,11 +815,7 @@ test('debrid: the migration keeps each key in first place, activated or not, and
   expect(await services(fixture)).toEqual(['real-debrid', 'torbox'])
 
   await asBruno(fixture, renameHousehold({ ...casa, name: 'Casa Nova' }))
-  const db = new DatabaseSync(engineUsersDb(fixture), { readOnly: true })
-  onTestFinished(() => db.close())
-  const document = db
-    .prepare('SELECT CAST(body AS TEXT) AS body FROM documents WHERE path = ?')
-    .get(`households/${CASA}.md`)?.['body']
+  const document = fixture.docs.read(`households/${CASA}.md`)
   expect(document).toContain('Casa Nova')
   expect(document).not.toContain('torrentio')
 })

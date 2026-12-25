@@ -18,6 +18,7 @@ import {
 } from '#/ui/last-shelves'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
+import { shelfRowQuery } from '#/ui/shelf-row-query'
 
 const GuideName = import.meta.env.SSR
   ? (await import('#/ui/people')).GuideName
@@ -125,7 +126,7 @@ function HomePage() {
       shelves={shelves}
       lastShelves={lastShelves}
       sends={homeSends(queryClient, owner.person)}
-      loadShelf={loadShelf}
+      rowOf={(shelf) => shelfRowQuery(owner.person, shelf, readRow)}
       shows={shows}
       unfinished={unfinished}
       fractions={fractions}
@@ -135,5 +136,5 @@ function HomePage() {
 }
 
 /** A page of a shelf's row as it nears its end (#1479). */
-const loadShelf = (slug: string, cursor: number) =>
+const readRow = (slug: string, cursor: number) =>
   readShelfPage({ data: { slug, cursor, size: ROW_PAGE } })

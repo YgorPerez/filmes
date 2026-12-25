@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, fireEvent, waitFor, within } from 'storybook/test'
 import { dark } from './ds/theme-decorators'
 import { FilmHead, FilmWatch } from './film-head'
 import { FILM_PAGE, playable, SHOW_PAGE } from './screens/title-samples.fixture'
@@ -17,8 +18,33 @@ type Story = StoryObj<typeof meta>
 
 export const Film: Story = {}
 
-/** No poster and no backdrop. */
-export const ShowWithoutArt: Story = { args: { page: SHOW_PAGE } }
+/** No poster and no backdrop: nothing to open. */
+export const ShowWithoutArt: Story = {
+  args: { page: SHOW_PAGE, column: 'px-gutter' },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('button', { name: /pôster/ })).toBeNull()
+  },
+}
+
+/** On its page, the poster opens over the whole screen (#3495), and the
+ * focus comes back to it. */
+export const PosterFullScreen: Story = {
+  args: { column: 'px-gutter' },
+  play: async ({ canvas, userEvent }) => {
+    const poster = canvas.getByRole('button', {
+      name: 'Ampliar o pôster de O Farol de Areia',
+    })
+    await userEvent.click(poster)
+    const dialog = await within(document.body).findByRole('dialog', {
+      name: 'Pôster de O Farol de Areia',
+    })
+    await waitFor(() => expect(dialog).toBeVisible())
+    // What Esc and the phone's Back give a native dialog.
+    await fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    await waitFor(() => expect(poster).toHaveFocus())
+  },
+}
 
 /** An anime says Anime, and a series its seasons too (#3188). */
 export const Anime: Story = {

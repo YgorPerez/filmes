@@ -1,6 +1,6 @@
 // The TV's remote on the phone (#3036): its connection, its keys and the
 // phone's own volume buttons, for `remote-view.tsx` to draw.
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { AppState, BackHandler, DeviceEventEmitter } from 'react-native'
 import { device } from './app-device'
 import {
@@ -12,7 +12,7 @@ import {
   useWholeTvOpen,
   wholeLink,
 } from './app-remote'
-import type { App } from './use-app'
+import type { Pages } from './use-app'
 import { ask } from './question'
 import { remoteKeys, RENEW_MS } from './remote-control'
 import type { RemoteLinkState, RemoteTv } from './remote-link'
@@ -126,7 +126,7 @@ function useWholeTvParts(link: RemoteLinkState) {
   }
 }
 
-function Remote({ back }: { back: () => void }) {
+export const RemotePage = memo(function RemotePage({ back }: Pages['remote']) {
   const link = useTvLink()
   const { tv, lost, frame, screen } = link
   const whole = useWholeTvParts(link)
@@ -143,7 +143,7 @@ function Remote({ back }: { back: () => void }) {
       volume={changeVolume}
       write={(value) => sendToTv({ type: 'text', value })}
       submit={() => sendToTv({ type: 'submit' })}
-      back={back}
+      back={() => void back()}
       leave={() => tvLink.release()}
       outside={tv ? undefined : { muted: whole.muted }}
       whole={whole.part}
@@ -159,6 +159,4 @@ function Remote({ back }: { back: () => void }) {
       }
     />
   )
-}
-
-export const remotePage = (app: App) => <Remote back={() => void app.back()} />
+})

@@ -1,0 +1,24 @@
+import { useEffect, useState } from 'react'
+
+/** Calls `ask` when the element the ref is on comes on screen, or within
+ * `ahead` of it. */
+export function useInSight(ask: (() => void) | undefined, ahead = '0px') {
+  const [node, setNode] = useState<Element | null>(null)
+  useEffect(() => {
+    if (!node || !ask) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) ask()
+      },
+      { rootMargin: `${ahead} 0px` },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [node, ask, ahead])
+  return setNode
+}
+
+/** The same, a few lines of posters before the end of a list, so scrolling
+ * seldom meets it. */
+export const useNearEnd = (ask: (() => void) | undefined) =>
+  useInSight(ask, '1600px')

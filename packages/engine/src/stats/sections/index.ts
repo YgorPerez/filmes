@@ -389,7 +389,7 @@ const tally = <K>(keys: ReadonlyArray<K>): Map<K, number> => {
 }
 
 /** Each month from `first` to `last`, both `YYYY-MM`. */
-const monthRange = (first: string, last: string): Array<string> => {
+export const monthRange = (first: string, last: string): Array<string> => {
   const months: Array<string> = []
   let [year, month] = first.split('-').map(Number) as [number, number]
   for (let key = first; key <= last;) {

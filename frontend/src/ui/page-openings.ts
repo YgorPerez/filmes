@@ -15,6 +15,10 @@ const openings = watchOpenings({
 
 let here: OpeningPlace = () => ({})
 
+let hidden = false
+/** Whether this document was ever out of sight since its scripts began. */
+export const wasHidden = () => hidden
+
 /** The browser's own load of this page, until `pageReady`. */
 const DOCUMENT = 'document'
 
@@ -81,7 +85,12 @@ export function watchOpeningsOf(router: AnyRouter, client: QueryClient) {
       else openings.done(query)
     }),
   ]
-  const { moved, leave } = openings
+  const { leave } = openings
+  function moved() {
+    hidden ||= document.hidden
+    openings.moved()
+  }
+  moved()
   document.addEventListener('visibilitychange', moved)
   addEventListener('online', moved)
   addEventListener('offline', moved)

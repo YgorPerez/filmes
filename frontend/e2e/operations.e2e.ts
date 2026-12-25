@@ -344,6 +344,69 @@ test('the admin saves Chaves do Finder and authorizes a Casa', async ({
   await clear()
 })
 
+test('a page says how fast it was in four facts, with no cookie and no address, after the policy says so, and Operações shows it @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  await page.goto('/privacidade')
+  await expect(page.getByText('Da velocidade das páginas.')).toBeVisible()
+
+  await loginAsBruno(page)
+  const all: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/api/velocidade')) all.push(request.url())
+  })
+  await page.goto('/filme/tt9000301?de=segredo')
+  const title = page.getByRole('heading', { level: 1 })
+  await reactHydrated(title)
+  await title.click()
+  // What watches the speed comes in the same file as the offline reader.
+  await page.waitForFunction(() =>
+    localStorage.getItem('finder.pages.v1')?.includes('/filme/tt9000301'),
+  )
+  // The browser says how long the touch waited only once it has drawn again.
+  await page.evaluate(
+    () =>
+      new Promise<void>((said) =>
+        new PerformanceObserver(() => said()).observe({
+          type: 'first-input',
+          buffered: true,
+        }),
+      ),
+  )
+  const before = all.length
+  const asked = page.waitForRequest('**/api/velocidade')
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { get: () => true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const request = await asked
+  const body = request.postDataJSON() as Record<string, unknown>
+  expect(body).toEqual({
+    page: 'film',
+    device: isMobile ? 'phone' : 'computer',
+    content: expect.any(Number),
+    answer: expect.any(Number),
+  })
+  expect(new URL(request.url()).search).toBe('')
+  const headers = await request.allHeaders()
+  expect(headers).not.toHaveProperty('cookie')
+  expect(headers).not.toHaveProperty('referer')
+  expect(headers).not.toHaveProperty('authorization')
+  expect(JSON.stringify([headers, body])).not.toMatch(/tt9000301|segredo/)
+  expect((await request.response())?.status()).toBe(204)
+  expect(all).toHaveLength(before + 1)
+
+  await page.goto('/operacoes#velocidade')
+  const speed = section(page, 'Velocidade das páginas')
+  const name = isMobile ? 'Filme no celular' : 'Filme no computador'
+  const film = speed.getByRole('listitem').filter({ hasText: name })
+  await expect(film).toContainText('Conteúdo · metade em até')
+  await film.getByText(`${name}, por dia`).click()
+  await expect(film.getByRole('row')).toHaveCount(2)
+  await snap(page, info, 'operacoes-velocidade', speed)
+})
+
 test('the admin sees which Stremio addon rests, never an address, and nobody else does', async ({
   page,
   browser,

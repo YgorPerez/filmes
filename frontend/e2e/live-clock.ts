@@ -17,7 +17,9 @@ process.env.FILMES_PLAYBACK_SOURCES = JSON.stringify(
             { film: id, season: 2, episode: 1 },
             { film: id, season: 2, episode: 1, household: 'outra-sala' },
           ]
-        : [{ film: id }],
+        : id === 'tt9347401'
+          ? [{ film: id, season: 1, episode: 101 }]
+          : [{ film: id }],
     )
     .flatMap((target) =>
       // Keep one title with a single source for browser fallback to VLC.
