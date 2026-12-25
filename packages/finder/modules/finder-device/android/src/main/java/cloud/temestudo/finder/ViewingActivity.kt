@@ -662,6 +662,8 @@ open class ViewingActivity : Activity() {
         loading.below = overlay::focusBar
         // Subtitles keep clear of the bars while they show.
         overlay.onShown = { titleView?.let(::placeCues) }
+        // The line on screen is not of the point she is going to, and the frame and its time cover it.
+        overlay.onPreview = { on -> titleView?.subtitleView?.visibility = if (on) View.INVISIBLE else View.VISIBLE }
         overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> titleView?.let(::placeCues) }
         // A sample line stands in while Aparência da legenda is open and no cue shows.
         overlay.panel.onPage = { page ->
