@@ -563,6 +563,12 @@ for (const episode of [true, false])
       await video.evaluate(
         async (v: HTMLVideoElement, time) => {
           await v.play()
+          // The player may still be on its way to the saved 0:32: Chrome drops
+          // a second seek to the same place, and the clock stops past it.
+          if (v.seeking)
+            await new Promise((landed) =>
+              v.addEventListener('seeked', landed, { once: true }),
+            )
           v.pause()
           v.currentTime = time
           v.dataset.original = 'yes'
