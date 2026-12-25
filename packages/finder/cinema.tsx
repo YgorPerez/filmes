@@ -51,6 +51,8 @@ import {
 import { followRest, type HomeCard, type HomePlace } from './home-place'
 import { RING } from './focus-ring'
 import { startsFocus } from './tv-focus'
+import { HoldHintContext } from './use-hold-hint'
+import { SessionCard } from './session-card'
 import { useHomeFocus } from './use-home-focus'
 import { PageFrameContext, useLanding } from './use-landing'
 import { pageFrame, type PageFrame } from './page-frame'
@@ -650,6 +652,7 @@ function ShelfCard({
   // The TV's card is as tall as the shelves' part of the page: with room
   // around it, the page moved each time she came back.
   const [node, bring] = useLanding(wantsFocus, hold.ref, 0)
+  const { reachCard } = use(HoldHintContext)
   return (
     <Pressable
       testID={testID}
@@ -669,6 +672,7 @@ function ShelfCard({
         // card that took the focus may be out of sight (#2709).
         bring()
         focused()
+        reachCard()
         focus(event.currentTarget as ViewNode)
       }}
       onPress={press}
@@ -1102,27 +1106,12 @@ export function Catalog({
           }
         >
           {active && session && (
-            <View
-              className={
-                (tv ? 'mx-1.5' : 'mx-gutter') +
-                ' gap-2 rounded-md bg-raised p-4'
-              }
-            >
-              <Text accessibilityRole="header" className={heading}>
-                {active.title}
-              </Text>
-              <Text className={body}>{active.attendees}</Text>
-              <View className={tv ? 'items-start' : undefined}>
-                <Button
-                  variant="primary"
-                  focusable
-                  hasTVPreferredFocus={tv && !lastCard}
-                  onPress={() => openSession(session)}
-                >
-                  <Words>{active.action}</Words>
-                </Button>
-              </View>
-            </View>
+            <SessionCard
+              {...active}
+              tv={tv}
+              focus={!lastCard}
+              open={() => openSession(session)}
+            />
           )}
           {(!tv || !rows.length) && invitation}
           {!tv && feature && hero && lead && (

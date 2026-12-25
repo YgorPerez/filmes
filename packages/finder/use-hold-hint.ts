@@ -3,8 +3,11 @@ import { createContext, useEffect, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import type { HoldHint } from './hold-hint'
 
-/** Hears that she held OK on a card. */
-export const HeldOk = createContext<() => void>(() => undefined)
+/** Hears of the focus on a card, and of an OK held there. The phone teaches
+ * nothing. */
+export const HoldHintContext = createContext<
+  Pick<HoldHint, 'reachCard' | 'held'>
+>({ reachCard: () => undefined, held: () => undefined })
 
 /** Whether it is on the screen; `there` while she sees Início with titles. */
 export function useHoldHint(hint: HoldHint, there: boolean) {

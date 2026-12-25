@@ -26,7 +26,7 @@ import { landFocus } from './tv-focus'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
-import { HeldOk } from './use-hold-hint'
+import { HoldHintContext } from './use-hold-hint'
 import { PageFrameContext } from './use-landing'
 
 /** What the card takes to open its menu, and to have the focus back. On the
@@ -89,7 +89,7 @@ function openers() {
 export function CardMenu({ dots = true, children, ...menu }: CardMenuProps) {
   const { film, tv } = menu
   const beside = dots && !tv
-  const heldOk = use(HeldOk)
+  const { held: heldOk } = use(HoldHintContext)
   const [opener] = useState(openers)
   const [open, setOpen] = useState(false)
   const openFrom = (piece: 'card' | 'dots') => () => {

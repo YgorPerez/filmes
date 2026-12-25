@@ -22,6 +22,7 @@ import {
   householdPage,
 } from './manage-screens'
 import { type PageFrame } from './page-frame'
+import { HomeOpening } from './home-opening'
 import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'
 import { optionRowLabel } from './player-options'
@@ -48,13 +49,23 @@ type Views = {
  * the one it keeps. They are functions, not components, so what they read
  * outside React (the last shelf, her kept Sessões) is read on every draw. */
 const views: Views = {
-  start: (app, screen) => (
-    <PageSkeleton
-      shape={screen.shape}
-      poster={screen.shape === 'grid' ? app.posters.cardWidth : app.cardWidth}
-      tv={device.television}
-    />
-  ),
+  start: (app, screen) => {
+    const shell = app.shelfShell
+    return screen.shape === 'home' ? (
+      <HomeOpening
+        poster={app.cardWidth}
+        person={shell?.chooser.person}
+        asOwn={!!shell && app.verifiedPerson === shell.chooser.person}
+        group={!!shell && shell.viewers.length > 1}
+      />
+    ) : (
+      <PageSkeleton
+        shape={screen.shape}
+        poster={screen.shape === 'grid' ? app.posters.cardWidth : app.cardWidth}
+        tv={device.television}
+      />
+    )
+  },
   login: loginPage,
   pair: pairPage,
   profiles: profilesPage,
