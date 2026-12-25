@@ -66,27 +66,18 @@ export function playbackContextOf(value: unknown): PlaybackContext | undefined {
   return { device, network } as PlaybackContext
 }
 
+const within = (value: unknown, least: number, most: number) =>
+  typeof value === 'number' && value >= least && value <= most
+    ? Math.round(value)
+    : undefined
+
 /** Why an attempt failed, as an app that says it does (#3245); none when any
  * of it is out of bounds. */
 function failureOf(value: Record<string, unknown>): Failure | undefined {
-  const { reason, status, failedAfter } = value
-  if (
-    typeof reason !== 'string' ||
-    !/^media_[a-z0-9_]{1,60}$/.test(reason) ||
-    typeof failedAfter !== 'number' ||
-    !(failedAfter >= 0 && failedAfter <= DAY)
-  )
-    return undefined
-  const known =
-    typeof status === 'number' &&
-    Number.isInteger(status) &&
-    status >= 100 &&
-    status <= 599
-  return {
-    reason,
-    after: Math.round(failedAfter),
-    ...(known && { status }),
-  }
+  const reason = /^media_[a-z0-9_]{1,60}$/.exec(String(value.reason))?.[0]
+  const after = within(value.failedAfter, 0, DAY)
+  if (!reason || after === undefined) return undefined
+  return { reason, after, status: within(value.status, 100, 599) }
 }
 
 /** The log's line of a file that failed, which the play may have recovered
