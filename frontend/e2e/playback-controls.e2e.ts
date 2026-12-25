@@ -527,7 +527,10 @@ test('a tap outside a side panel only closes it and gives the focus back (#2891)
     await page.setViewportSize({ width: 844, height: 390 })
     await expectOnlyCloses(page, video, picture, corner)
   }
-  await expectOnlyCloses(page, video, page.getByRole('slider').first())
+  // The timeline near its start: the slider's thumb is where the film stopped,
+  // which another test's saved position puts under the side panel (#3506).
+  const timeline = page.getByRole('slider').first().locator('..')
+  await expectOnlyCloses(page, video, timeline, { x: 40, y: 12 })
   const controls = isMobile
     ? [
         page.getByRole('button', { name: 'Voltar', exact: true }),
