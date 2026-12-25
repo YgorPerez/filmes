@@ -128,6 +128,14 @@ void test('her other pages go back to where they opened, else to Início', () =>
   assert.deepEqual(backStep(menu, true), { step: 'return-home' })
   // Ajustes (#2972) goes back to Você, on the row that opened it.
   assert.deepEqual(
+    backStep({ kind: 'menu', unlock: true, back: home }, true),
+    {
+      step: 'show',
+      to: { kind: 'menu', unlock: undefined, back: home },
+    },
+    'from the PIN of what waits there (#3425), Você',
+  )
+  assert.deepEqual(
     backStep({ kind: 'menu', settings: true, back: home }, true),
     {
       step: 'show',
@@ -237,6 +245,14 @@ void test('a failed page leaves; Downloads goes back to her launch', () => {
   })
   for (const kind of ['library', 'unlock'])
     assert.deepEqual(backStep({ kind }, false), { step: 'downloads' })
+})
+
+void test('Conectar celular goes back to its row of Você (#3424)', () => {
+  const menu = { kind: 'menu', focus: 'connect', back: { kind: 'shelf' } }
+  assert.deepEqual(backStep({ kind: 'connect', back: menu }, true), {
+    step: 'show',
+    to: menu,
+  })
 })
 
 void test('Downloads opened from Você goes back to its row (#2955)', () => {

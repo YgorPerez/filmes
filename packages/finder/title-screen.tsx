@@ -4,11 +4,11 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { AppState, Text, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Choice, label, Ratings, ProfileAvatar } from './access'
-import { device, network, pages, request, client, account } from './app-device'
+import { device, network, pages, client, account } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
-import { PLAYBACK_OFF, shelfPlay } from './app-viewing'
+import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
 import { DownloadAction } from './downloads'
 import { EPISODE_MENU } from './episode-marks'
@@ -28,9 +28,9 @@ import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
+import { filledFilm } from './title-page'
 import { TABS_ROOM } from './title-scroll'
 import { TitleSections } from './title-sections'
-import { toast } from './toast'
 import { TvAction } from './tv-action'
 import { type App } from './use-app'
 import { ViewingChoices } from './viewing-choices'
@@ -123,20 +123,7 @@ export function titlePage(
   const films = film.kind !== 'show' && plays
   const remove = (close: () => void) => () => {
     close()
-    request('remover', { person: chooser.person, film: film.id }).then(
-      () =>
-        setScreen({
-          ...screen,
-          film: undefined,
-          shelf: {
-            ...shelf,
-            unfinished: shelf.unfinished?.map((p) =>
-              p.id === film.id ? { ...p, dismissed: true } : p,
-            ),
-          },
-        }),
-      () => toast(REMOVE_CONTINUE.failed),
-    )
+    removeContinue(app, screen, film.id, true)
   }
   const rare: RareActions = (menu, close) => [
     films && (
@@ -221,7 +208,9 @@ export function titlePage(
         show={film.kind === 'show'}
         // The TV's header has a film's, beside its poster.
         synopsis={
-          device.television && film.kind !== 'show' ? null : film.synopsis
+          device.television && film.kind !== 'show'
+            ? null
+            : (film.synopsis ?? undefined)
         }
         room={pageRoom('film')}
         // Back from it brings her here again.
@@ -238,7 +227,7 @@ export function titlePage(
         {({ page, actions, more, draw, openTab }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.
           const wide = {
-            ...film,
+            ...filledFilm(film, page),
             backdrop: film.backdrop ?? page?.about.backdrop,
           }
           const header = (play?: ReactNode) => (
@@ -251,8 +240,8 @@ export function titlePage(
                 </View>
               )}
               <TitleHeader
-                film={film}
-                card={withProgress(film, shelf.unfinished ?? [])}
+                film={wide}
+                card={withProgress(wide, shelf.unfinished ?? [])}
                 page={page}
                 posterWidth={posterWidth}
                 television={device.television}
@@ -286,7 +275,7 @@ export function titlePage(
               <ViewingChoices
                 key={primary.person + viewingRevision}
                 person={primary.person}
-                request={network}
+                request={app.notices.requestAndReread}
               />
             )
           return film.kind === 'show' ? (
@@ -295,9 +284,10 @@ export function titlePage(
               reveal={(node) =>
                 frame.reveal(node, device.television ? 0 : TABS_ROOM)
               }
-              key={film.id}
+              // Another episode asked for opens its season anew.
+              key={film.id + (screen.film?.lookupCode ?? '')}
               show={film.id}
-              seriesImage={wide.backdrop || film.poster}
+              seriesImage={wide.backdrop || wide.poster}
               resume={resume}
               // A Casa that does not play (#2610) offers no
               // download: the notice stands in for it.

@@ -1,6 +1,7 @@
 // The way into the remote (#3037, spec #3034): a slim bar above the phone's
 // tabs, while Finder is open on a TV that remembers this phone.
-import { Image, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
+import { Image } from './image'
 import { asset } from './asset'
 import { useColors } from './palette'
 import { Separator } from './ui/separator'

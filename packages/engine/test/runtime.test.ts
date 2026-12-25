@@ -997,6 +997,25 @@ describe('the seed rankings across a restart', () => {
     ).not.toEqual(fresh)
   })
 
+  test('another engine code that measures them the same way reads them back (#3429)', async () => {
+    const fixture = useFixture()
+    const same = { ...BUILT, FILMES_RANKING_CODE: 'ab1e' }
+    const fresh = await fixture.ok(seedGrid(group), same)
+    await fixture.ok(warmSeedGrids, same)
+
+    dropSeedSimilarity(fixture.database)
+
+    const next = { ...same, FILMES_ENGINE_CODE: 'deadbee' }
+    expect(await fixture.ok(warmSeedGrids, next)).toBeGreaterThan(1)
+    expect(await fixture.ok(seedGrid(group), next)).toEqual(fresh)
+    expect(
+      await fixture.ok(seedGrid(group), {
+        ...BUILT,
+        FILMES_RANKING_CODE: '0ther',
+      }),
+    ).not.toEqual(fresh)
+  })
+
   test('without it nothing is kept', async () => {
     const fixture = useFixture()
     const fresh = await fixture.ok(seedGrid(group))
@@ -1045,6 +1064,27 @@ describe.skipIf(process.env.FILMES_ENGINE_TEST_STORE !== 'sqlite')(
 
       expect(await skipped(fixture)).toBe(false)
       expect(await skipped(fixture)).toBe(true)
+    })
+
+    test('an engine with a fix repairs the rows the one before wrote wrong, whatever else it keeps (#3429)', async () => {
+      const fixture = useFixture()
+      const before = { ...BUILT, FILMES_RANKING_CODE: 'ab1e' }
+      const film = (await unseenBy(fixture, 'bruno'))[0]!
+      await fixture.ok(personSeen({ person: 'bruno', film }), before)
+      await fixture.ok(reloadIfBehind, before)
+      // What a wrong write leaves: her file has the film, the row does not.
+      const db = new DatabaseSync(fixture.database)
+      db.prepare('DELETE FROM ja_visto WHERE pessoa = ? AND filme_id = ?').run(
+        'bruno',
+        film,
+      )
+      db.close()
+      expect(await skipped(fixture, before)).toBe(true)
+      expect(await unseenBy(fixture, 'bruno')).toContain(film)
+
+      const fixed = { ...before, FILMES_ENGINE_CODE: 'deadbee' }
+      expect(await skipped(fixture, fixed)).toBe(false)
+      expect(await unseenBy(fixture, 'bruno')).not.toContain(film)
     })
 
     test('another engine code, or none, always reloads', async () => {

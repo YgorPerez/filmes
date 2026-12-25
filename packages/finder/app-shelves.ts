@@ -1,10 +1,23 @@
 // Her shelves: read, remembered for the next time, and whose Sessões they
 // open.
-import { device, client, account, liveAccount } from './app-device'
+import {
+  device,
+  client,
+  account,
+  homeSessions,
+  liveAccount,
+  liveClient,
+} from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type Profile, type ShelfData } from './client'
+import { sessionsReady } from './kept-sessions'
 import { shelfMemory } from './loading'
-import { viewerSessions, type SessionAccess } from './session-access'
+import { newerShelves } from './newer-shelves'
+import {
+  personalSessions,
+  viewerSessions,
+  type SessionAccess,
+} from './session-access'
 
 /** Use the signed-in phone account or the selected Casa profile. */
 export async function sessionAccess(
@@ -18,19 +31,47 @@ export async function sessionAccess(
   )
 }
 
+/** Her Sessões as her own Conta, the same each time she comes to them. */
+export const ownSessions = personalSessions(account, client)
+
+/** Whether this phone's Conta is no longer `person`'s. An answer that did not
+ * come says nothing. */
+export const signedOut = (person: string) =>
+  liveAccount.profile().then(
+    ({ profile }) => profile.handle !== person,
+    (error: unknown) =>
+      error instanceof Object && 'code' in error && error.code === 'pair',
+  )
+
 /** The shelves she last saw with these people, kept for this run (#2148). */
 export const lastShelves = shelfMemory<ShelfData>()
 
-/** Her shelves, or the group's, remembered for the next time she picks them. */
-export async function shelfFor(viewers: Profile[], chooser: Profile) {
-  const people = viewers.map((v) => v.person)
-  const shelf = (viewers.length === 1
-    ? await client.shelf(people[0])
-    : await groupHome(people, chooser.person)) ?? {
-    title: 'Sem títulos nas Prateleiras',
-    films: [],
-  }
-  if (!device.television) lastShelves.remember(people, chooser.person, shelf)
+/** The TV's newer shelves, until the next time she comes to Início (#3422). */
+export const newerHome = newerShelves({ kept: client, live: liveClient })
+
+/** Her shelves, or the group's, remembered for the next time she picks them.
+ * `asOwn` says that Início opens now, and whether as her own Conta. */
+export async function shelfFor(
+  viewers: Profile[],
+  chooser: Profile,
+  asOwn?: boolean,
+) {
+  newerHome.pick()
+  const [shelf] = await Promise.all([
+    newerHome.read(viewers, chooser),
+    sessionsReady(
+      homeSessions,
+      chooser.person,
+      // A group's Sessão comes with its shelves.
+      viewers.length > 1 ? undefined : device.television ? false : asOwn,
+    ),
+  ])
+  if (!device.television)
+    lastShelves.remember(
+      viewers.map((v) => v.person),
+      chooser.person,
+      shelf,
+    )
   return shelf
 }
 
@@ -42,23 +83,5 @@ export function lastShelfMemory() {
       last = screen
     },
     last: () => last,
-  }
-}
-
-/** A group's home (#1953): its recommendation is Para você, and the other
- * rows and the progress are the chooser's, within the youngest child's
- * limit (#1957). */
-async function groupHome(attendees: string[], chooser: string) {
-  const [group, own] = await Promise.all([
-    client.group(attendees, { chooser }),
-    client.shelf(chooser, attendees).catch(() => null),
-  ])
-  if (!own) return { ...group, home: { shelves: [], group: group.films } }
-  return {
-    ...own,
-    title: group.title,
-    films: group.films,
-    ...(group.session && { session: group.session }),
-    home: { shelves: own.home?.shelves ?? [], group: group.films },
   }
 }

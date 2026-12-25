@@ -122,6 +122,16 @@ describe('judgeDurations', () => {
       'take `packages/engine/test/gone.test.ts` out of the list',
     )
   })
+
+  it('half of a suite does not ask for the other half’s files to leave the list', () => {
+    const { lines } = judgeDurations({
+      durations: [{ file: 'frontend/src/a.test.ts', seconds: 3 }],
+      ceiling: { 'frontend/src/a.test.ts': 40, 'frontend/src/b.test.ts': 40 },
+      shard: true,
+    })
+    expect(lines.join('\n')).toContain('take `frontend/src/a.test.ts` out')
+    expect(lines.join('\n')).not.toContain('b.test.ts')
+  })
 })
 
 describe('ceilingOf', () => {

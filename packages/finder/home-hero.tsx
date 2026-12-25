@@ -1,21 +1,24 @@
 // Início's hero on the phone and the TV (#1953, #2943), the site's
 // `finder-hero.tsx`: on the phone, a tall poster with the words, Assistir and
-// Minha lista inside it, over its darkened base; on the TV, and on a wide
-// phone, the backdrop from edge to edge with the words over its darkened
-// left.
+// Minha lista inside it, over its darkened base; on a wide phone, the backdrop
+// from edge to edge with the words over its darkened left. The TV's is that
+// one with no button (#3421): a preview of the card in focus.
 import { useEffect, useEffectEvent, useState } from 'react'
-import { Image, TVFocusGuideView, View } from 'react-native'
+import { View } from 'react-native'
+import { Image } from './image'
 import { asset } from './asset'
 import type { CardMarks } from './card-marks'
-import { TrailerPicture, useHeroTrailer } from './hero-trailer'
+import {
+  TrailerPicture,
+  useHeroTrailer,
+  type TrailerSwitch,
+} from './hero-trailer'
 import { heroShade } from './hero-shade'
-import type { ViewNode } from './native-refs'
 import { PlayLabel } from './play-action'
 import type { Film } from './screens'
 import { theme } from './theme'
 import { heroAction, HERO_LIST, titleFacts } from './title-facts'
 import { TITLE_PAGE } from './title-page'
-import { TRAILER_PLAY, TRAILER_SOUND } from './trailer'
 import { Button } from './ui/button'
 import { Skeleton } from './ui/skeleton'
 import { Text } from './ui/text'
@@ -96,8 +99,6 @@ function HeroPicture({
       <Image
         testID={waiting ? 'hero-next' : 'hero-picture'}
         source={{ uri }}
-        // On the TV it takes the place of the one before in one frame.
-        fadeDuration={arrived ? 0 : undefined}
         onLoad={() => waiting && arrived?.()}
         onError={() => {
           fail(true)
@@ -130,12 +131,10 @@ function ListButton({
   film,
   row,
   marks,
-  focus,
 }: {
   film: Film
   row: string
   marks: CardMarks
-  focus?: (node: ViewNode) => void
 }) {
   const [said, say] = useState<{
     film?: string
@@ -163,7 +162,6 @@ function ListButton({
         focusable
         accessibilityLabel={HERO_LIST + ': ' + film.title}
         accessibilityState={{ selected: listed, busy: mine.busy }}
-        onFocus={(event) => focus?.(event.currentTarget as ViewNode)}
         onPress={() => void toggle()}
       >
         <Text>{(listed ? '✓ ' : '+ ') + HERO_LIST}</Text>
@@ -177,20 +175,48 @@ function ListButton({
   )
 }
 
-/** The hero of `film`. On the TV it is the card the remote is on, and its
- * two buttons are that title's (#2943). */
+type Actions = {
+  row: string
+  /** Hers; none, no Minha lista. */
+  marks?: CardMarks
+  open: () => void
+  resume: () => void
+}
+
+function HeroButtons({
+  film,
+  wide,
+  row,
+  marks,
+  open,
+  resume,
+}: Actions & { film: Film; wide: boolean }) {
+  const action = heroAction(film)
+  return (
+    <View className={'mt-2 gap-2.5' + (wide ? ' flex-row flex-wrap' : '')}>
+      <Button
+        variant="primary"
+        focusable
+        accessibilityLabel={action.label + ': ' + film.title}
+        onPress={action.playsAtOnce ? resume : open}
+        className={wide ? 'px-6' : 'min-h-[58px]'}
+      >
+        <PlayLabel>{action.label}</PlayLabel>
+      </Button>
+      {marks && <ListButton film={film} row={row} marks={marks} />}
+    </View>
+  )
+}
+
+/** The hero of `film`: on the TV, the title of the card the remote is on. */
 export function Hero({
   title,
   film,
   next,
   arrived,
-  row,
   tv = false,
-  marks,
-  open,
-  resume,
-  preferred,
-  focus,
+  actions,
+  trailers,
 }: {
   /** The row it leads, over the title: the app's opinion. */
   title?: string
@@ -199,22 +225,17 @@ export function Hero({
    * `arrived` says it can take the hero, words and picture together. */
   next?: Film
   arrived?: () => void
-  row: string
   tv?: boolean
-  /** Hers; none, no Minha lista. */
-  marks?: CardMarks
-  open: () => void
-  resume: () => void
-  /** The TV's remote starts on Assistir. */
-  preferred?: boolean
-  /** The remote reached one of the buttons. */
-  focus?: (node: ViewNode) => void
+  /** Its buttons; none on the TV (#3421). */
+  actions?: Actions
+  /** Where the TV's hero says what its trailer does. */
+  trailers?: TrailerSwitch
 }) {
   const viewport = useViewport()
   const { wide, height } = heroBox(viewport, tv)
   const facts = titleFacts(film)
-  const action = heroAction(film)
   const trailer = useHeroTrailer(film, tv)
+  useEffect(() => trailers?.say(film.id, trailer), [trailers, film.id, trailer])
   // A poster alone stands over the dark.
   const alone = wide && !film.backdrop
   const words = (
@@ -230,58 +251,14 @@ export function Hero({
       </Text>
       {!!facts && <Text>{facts}</Text>}
       {wide && film.synopsis && (
-        <Text variant={tv ? 'default' : 'lead'} numberOfLines={tv ? 2 : 3}>
+        <Text variant={tv ? 'default' : 'lead'} numberOfLines={3}>
           {film.synopsis}
         </Text>
       )}
     </>
   )
-  const actions = (
-    <View className={'mt-2 gap-2.5' + (wide ? ' flex-row flex-wrap' : '')}>
-      <Button
-        variant="primary"
-        focusable
-        accessibilityLabel={action.label + ': ' + film.title}
-        hasTVPreferredFocus={preferred}
-        onFocus={(event) => focus?.(event.currentTarget as ViewNode)}
-        onPress={() => {
-          trailer.leave()
-          if (action.playsAtOnce) resume()
-          else open()
-        }}
-        className={wide ? 'px-6' : 'min-h-[58px]'}
-      >
-        <PlayLabel>{action.label}</PlayLabel>
-      </Button>
-      {marks && (
-        <ListButton film={film} row={row} marks={marks} focus={focus} />
-      )}
-      {trailer.stop && (
-        <Button
-          focusable
-          onFocus={(event) => focus?.(event.currentTarget as ViewNode)}
-          onPress={trailer.stop}
-        >
-          <Text>{trailer.stopped ? TRAILER_PLAY.on : TRAILER_PLAY.off}</Text>
-        </Button>
-      )}
-      {trailer.sound && (
-        <Button
-          focusable
-          onFocus={(event) => focus?.(event.currentTarget as ViewNode)}
-          onPress={trailer.sound}
-        >
-          <Text>{trailer.loud ? TRAILER_SOUND.off : TRAILER_SOUND.on}</Text>
-        </Button>
-      )}
-    </View>
-  )
-  // Every button of the hero takes Up from any card of the row under it. The
-  // guide takes no `className` on a device: the row is a View in it (#2918).
-  const buttons = tv ? (
-    <TVFocusGuideView autoFocus>{actions}</TVFocusGuideView>
-  ) : (
-    actions
+  const buttons = actions && (
+    <HeroButtons film={film} wide={wide} {...actions} />
   )
   return (
     <View
@@ -307,7 +284,7 @@ export function Hero({
         <TrailerPicture
           key={heroPicture(film)}
           film={trailer.film}
-          loud={trailer.loud}
+          loud={false}
           started={trailer.started}
           className={TRAILER}
         >

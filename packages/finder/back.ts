@@ -35,6 +35,8 @@ export type BackScreen = {
   menu?: unknown
   /** Ajustes, over Você (#2972). */
   settings?: true
+  /** The PIN of what waits in Você, over it (#3425). */
+  unlock?: true
   /** The pairing's QR: only the TV has one (#3039). */
   qr?: string
   /** Ajustes técnicos, over the Casa (#2988). */
@@ -99,6 +101,7 @@ function nextStep<S extends BackScreen>(
         ...(screen.menu !== undefined && { menu: screen.menu }),
       }
     case 'menu':
+      if (screen.unlock) return show({ ...screen, unlock: undefined })
       if (screen.settings)
         return show({ ...screen, settings: undefined, focus: 'settings' })
       return screen.back

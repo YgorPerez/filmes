@@ -9,7 +9,13 @@ import { Effect, Clock, Context, Layer } from 'effect'
 import type { DatabasePool } from '../sqlite/pool.ts'
 import { observer } from '../sqlite/observer.ts'
 import { migrate } from '../sqlite/migrate.ts'
-import { SqliteError, Sqlite, type Connection } from '../sqlite/Sqlite.ts'
+import {
+  type CacheScope,
+  type Connection,
+  Sqlite,
+  SqliteError,
+  touchesScope,
+} from '../sqlite/Sqlite.ts'
 import {
   Environment,
   type EngineError,
@@ -781,6 +787,12 @@ export interface DataStoreShape {
    * sqlite store has one; the git store says nothing, and the start-up
    * reload then always runs. */
   readonly state?: Effect.Effect<StoreState, EngineError>
+  /** `state`, and the last change up to it that changes what `scope`
+   * reads, by the paths each recorded; undefined when it is too far back
+   * to look for (#3429). */
+  readonly stateFor?: (
+    scope: CacheScope,
+  ) => Effect.Effect<StoreState & { readonly touched?: number }, EngineError>
   /** Pushes what is queued, now, after any push already running. A
    * failure is recorded in the status, not returned. */
   readonly push: Effect.Effect<PushStatus>
@@ -1113,6 +1125,30 @@ const CurrentTransaction = Context.Reference<Transaction | null>(
   },
 )
 
+/** How far back `lastTouching` looks: reading more of them would cost
+ * a home load what it saves. */
+const CHANGES_READ = 5000
+
+/** The last change up to `until` that changes what `scope` reads; 0 when
+ * none ever did, undefined when none did in the last `CHANGES_READ`. */
+const lastTouching = (
+  db: DatabaseSync,
+  scope: CacheScope,
+  until: number,
+): number | undefined => {
+  const rows = db
+    .prepare('SELECT id, paths FROM changes WHERE id <= ? ORDER BY id DESC')
+    .iterate(until)
+  let left = CHANGES_READ
+  for (const row of rows) {
+    if (left-- === 0) return undefined
+    const paths = JSON.parse(String(row['paths'])) as string[]
+    if (paths.some((path) => touchesScope(scope, path)))
+      return Number(row['id'])
+  }
+  return 0
+}
+
 const makeSqliteStore = Effect.gen(function* () {
   const env = yield* Environment
   const sqlite = yield* Sqlite
@@ -1392,6 +1428,17 @@ const makeSqliteStore = Effect.gen(function* () {
         (changeId): StoreState => ({ users: fileIdentity(path), changeId }),
       ),
     ),
+    stateFor: (scope) =>
+      Effect.flatMap(usersPath, (path) =>
+        Effect.map(
+          reading((db) => {
+            const changeId = lastChange(db)
+            const touched = lastTouching(db, scope, changeId)
+            return { changeId, ...(touched !== undefined && { touched }) }
+          }),
+          (found) => ({ users: fileIdentity(path), ...found }),
+        ),
+      ),
     push: pusher.push,
     status: pusher.status,
     alertStatus: pusher.alertStatus,

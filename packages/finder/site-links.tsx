@@ -1,6 +1,7 @@
+import { Image } from './image'
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { useEffect, useState } from 'react'
-import { Image, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { toast } from './toast'
@@ -52,7 +53,7 @@ export function SiteLinks({
 
 type SiteQr = { url: string; qr: string }
 
-/** "No celular" on the TV (#2173): a QR of each admin page of the site, which the phone that reads it opens; she
+/** "Site no celular" on the TV (#2173): a QR of each admin page of the site, which the phone that reads it opens; she
  * signs in there with her own Google, since the TV holds no one's sign-in. */
 export function SiteQrScreen({
   target,
@@ -74,7 +75,7 @@ export function SiteQrScreen({
   return (
     <>
       <BackLink label="Ajustes" onPress={back} />
-      <PageTitle>No celular</PageTitle>
+      <PageTitle>Site no celular</PageTitle>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {SITE_PAGES.map((page) => (
           <Choice

@@ -21,6 +21,7 @@ import type {
   PredictionBreakdownView,
   TitleAbout,
   TitleAction,
+  TitleHeaderFacts,
   TitlePage,
   TitleSocial,
   TitleYou,
@@ -430,6 +431,18 @@ export async function titlePageOf(
   }
 }
 
+/** What the app's header shows, for a page a link opens with no card. */
+const headerOf = (page: FilmPage): TitleHeaderFacts =>
+  present({
+    poster: page.poster,
+    originalTitle: page.originalTitle,
+    seasons: page.seasons.length || null,
+    runtimeMinutes: page.runtime,
+    imdbRating: page.imdbRating,
+    genres: page.genres,
+    synopsis: page.synopsis,
+  })
+
 /** The page of title `id` as `person` sees it on the app: `unknown` out of
  * the Catálogo or out of what `allowed` lets her see, null when the engine
  * failed (logged). */
@@ -450,8 +463,11 @@ export async function titlePage(
     return null
   }
   const page = outcome.output
-  return titlePageOf(engine, page, {
-    ...options,
-    friends: page.kind === 'film',
-  })
+  return {
+    ...(await titlePageOf(engine, page, {
+      ...options,
+      friends: page.kind === 'film',
+    })),
+    header: headerOf(page),
+  }
 }

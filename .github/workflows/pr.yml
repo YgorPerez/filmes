@@ -9,8 +9,8 @@
 # (#3001).
 #
 # `plan` decides that; then the jobs in parallel, each on its own runner:
-# `check-app`, `check-engine`, `stories`, `build` and, in the whole suite,
-# `e2e 1/10` to `e2e 10/10` (three at night).
+# `check-app 1/2` and `2/2`, `check-engine`, `stories`, `build` and, in the whole suite,
+# `e2e 1/10` to `e2e 10/10` (three at night). `check-code` waits for no plan.
 #
 # Each suite runs through `.github/scripts/run-tests.ts`, which runs a failing
 # test again alone: a flaky one, or one the base branch fails too, gets an
@@ -101,7 +101,7 @@ jobs:
           fi
 
   # Fixes format and lint, and hands the fix to `auto-fix-push`. What has no
-  # fix fails in `check-app`. From b2c-next.
+  # fix fails in `check-code`. From b2c-next.
   auto-fix:
     if: >-
       github.event_name == 'pull_request'
@@ -192,11 +192,11 @@ jobs:
           fi
           gh workflow run pr.yml --ref "$BRANCH" -f base="$BASE" -f pull="$PULL"
 
-  # The app's half of `pnpm check` (`check:app`): format, lint and types
-  # (`vp check`), the tests of the frontend, the MCP server and the root
-  # scripts, the frontend's fallow and React Doctor.
-  check-app:
-    needs: plan
+  # The half of `pnpm check` that runs no test: format, lint and types
+  # (`vp check`), the suppressions and the code health. It takes some two
+  # minutes, beside the tests and not before them, and waits for no plan
+  # (#3429).
+  check-code:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -256,32 +256,11 @@ jobs:
       - name: Types
         run: pnpm typecheck
 
-      # The nightly checks out branches from before the script (#2999).
-      - name: CI scripts
-        run: test -f .github/scripts/run-tests.ts || git checkout origin/master -- .github/scripts
-
       - name: Format, lint and types
         run: |
           pnpm exec vp check
           node frontend/lint/folders.ts
           node frontend/lint/stories.ts
-
-      # Every folder runs, even after one fails, and then the time ceiling
-      # over the reports they left.
-      - name: Tests
-        if: needs.plan.outputs.mode == 'full'
-        run: |
-          failed=
-          for folder in frontend packages/mcp-server .; do
-            node .github/scripts/run-tests.ts vitest --folder "$folder" \
-              --name "$folder" --base "$TEST_BASE" \
-              --out "settled/app-${folder//[^a-z]/-}.json" || failed=1
-          done
-          node .github/scripts/test-ceiling.ts \
-            coverage/test-durations.json \
-            frontend/coverage/test-durations.json \
-            packages/mcp-server/coverage/test-durations.json || failed=1
-          test -z "$failed"
 
       # The whole tree, outside a PR: a PR answers only for what it made
       # worse (`Code health`).
@@ -290,6 +269,79 @@ jobs:
         run: |
           pnpm --filter frontend fallow
           pnpm --filter frontend run doctor
+
+      - name: Upload the PR's report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-code
+          path: report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The tests of `check:app`: the frontend's, the MCP server's and the root
+  # scripts'.
+  #
+  # The frontend's files, most of the time, are split in two by Vitest's
+  # `--shard`; the other folders run after the second half, the faster one (#3429).
+  check-app:
+    name: check-app ${{ matrix.part }}/2
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    env:
+      # Read by `test-ceiling.ts` too: this run has not every listed file.
+      TEST_SHARD: ${{ matrix.part }}/2
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          # For `--changed` since the base.
+          fetch-depth: 0
+
+      # Without `version`, the action reads `packageManager` from the root
+      # `package.json`.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The nightly checks out branches from before the script (#2999).
+      - name: CI scripts
+        run: test -f .github/scripts/run-tests.ts || git checkout origin/master -- .github/scripts
+
+      # Every folder runs, even after one fails, and then the time ceiling
+      # over the reports they left.
+      - name: Tests
+        if: needs.plan.outputs.mode == 'full'
+        run: |
+          failed=
+          folders=(frontend)
+          if [ "$TEST_SHARD" = 2/2 ]; then folders+=(packages/mcp-server .); fi
+          reports=()
+          for folder in "${folders[@]}"; do
+            args=()
+            if [ "$folder" = frontend ]; then args+=("--shard=$TEST_SHARD"); fi
+            node .github/scripts/run-tests.ts vitest --folder "$folder" \
+              --name "$folder" --base "$TEST_BASE" \
+              --out "settled/app-${folder//[^a-z]/-}.json" -- "${args[@]}" || failed=1
+            reports+=("$folder/coverage/test-durations.json")
+          done
+          node .github/scripts/test-ceiling.ts "${reports[@]}" || failed=1
+          test -z "$failed"
 
       # Vitest in the folders the plan picked, the engine's aside
       # (`check-engine`): `--changed` since the base, or every test when the
@@ -305,6 +357,11 @@ jobs:
           for folder in $FOLDERS; do
             if [ "$folder" = packages/engine ]; then continue; fi
             args=(--passWithNoTests)
+            if [ "$folder" = frontend ]; then
+              args+=("--shard=$TEST_SHARD")
+            elif [ "$TEST_SHARD" != 2/2 ]; then
+              continue
+            fi
             if [ -z "$FULL" ]; then args+=(--changed "$TEST_BASE"); fi
             node .github/scripts/run-tests.ts vitest --folder "$folder" \
               --name "$folder" --base "$TEST_BASE" \
@@ -316,17 +373,8 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: settled-app
+          name: settled-app-${{ matrix.part }}
           path: settled/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload the PR's report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: report-app
-          path: report/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -343,7 +391,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-          # For `fallow health`, as in `check-app`.
+          # For `fallow health`, as in `check-code`.
           fetch-depth: 0
 
       - name: Setup pnpm
@@ -402,10 +450,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Storybook builds, and each story opens in a real Chrome at phone and
-  # desktop width (`frontend/vitest.stories.config.ts`), with the ubuntu
-  # image's Chrome. On a PR, runs only when the plan says stories are
-  # affected.
+  # Each story opens in a real Chrome at phone and desktop width
+  # (`frontend/vitest.stories.config.ts`), with the ubuntu image's Chrome. The
+  # tests bundle the stories themselves: that Storybook builds, `build`
+  # proves. On a PR, runs only when the plan says stories are affected.
   stories:
     needs: plan
     if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.stories == 'true'
@@ -430,9 +478,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Build Storybook
-        run: pnpm build-storybook
 
       # The nightly checks out branches from before the script (#2999).
       - name: CI scripts
@@ -464,8 +509,10 @@ jobs:
           retention-days: 14
 
   # The app build, as the deploy will do it, within its bundle budget, and
-  # its `/` answering.
+  # its `/` answering; then Storybook's, when the plan says stories are
+  # affected.
   build:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -510,6 +557,12 @@ jobs:
           done
           echo '::error::The built app did not answer on /entrar.'
           exit 1
+
+      # Here and not in `stories`, whose tests do not use it: there it held
+      # them for 80 to 150 s (#3429).
+      - name: Build Storybook
+        if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.stories == 'true'
+        run: pnpm build-storybook
 
   # Every e2e spec, in three jobs (Playwright's `--shard`), each with a build
   # of its own. Never on a PR.
@@ -566,9 +619,10 @@ jobs:
           E2E_BUILT: '1'
           # The share of the tests each of the ten takes: the slow ones sit
           # together (`sustained-playback`, `shared`), so equal shares leave
-          # one running twice as long. From the times of a run on `master`; an
+          # one running twice as long. From the times of runs on `master`, with a
+          # quarter more for the `playback-*` files, which slow each other; an
           # old number only makes a shard slower.
-          PWTEST_SHARD_WEIGHTS: ${{ !inputs.complete && '59:61:41:51:94:113:118:94:52:35' || '' }}
+          PWTEST_SHARD_WEIGHTS: ${{ !inputs.complete && '81:81:65:63:104:123:141:107:60:39' || '' }}
         run: |
           node .github/scripts/run-tests.ts e2e --name "e2e $SHARD" \
             --out "settled/e2e-${SHARD%/*}.json" -- --shard="$SHARD"
@@ -595,7 +649,7 @@ jobs:
   # The issue of each test that did not hold the run (#2999), and the PR's
   # one comment (#3000).
   report:
-    needs: [check-app, check-engine, stories, build, e2e]
+    needs: [check-code, check-app, check-engine, stories, build, e2e]
     if: >-
       ${{ !cancelled() && (github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name == github.repository) }}

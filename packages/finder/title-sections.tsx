@@ -6,11 +6,12 @@
 // header (title-header.tsx). On the TV each row is focusable in D-pad order:
 // the actions, the tabs, then what the open one holds.
 
+import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { cn } from './cn'
-import { Image, Linking, ScrollView, Text, View } from 'react-native'
+import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
@@ -92,8 +93,8 @@ export function TitleSections({
   /** Another one reads the page again: a Nota was saved on it. */
   revision?: number
   account: PersonalClient
-  /** The synopsis on her card, which Sobre starts with; none where the
-   * header has it. */
+  /** The synopsis on her card, which Sobre starts with (the page's when the
+   * card has none, #3457); null where the header has it. */
   synopsis?: string | null
   /** A series: it opens on Episódios. */
   show?: boolean
@@ -243,7 +244,7 @@ export function TitleSections({
       {show && <TitlePart name="episodes">{episodes}</TitlePart>}
       <TitlePart name="about">
         <AboutPart
-          synopsis={synopsis}
+          synopsis={synopsis === undefined ? page?.header?.synopsis : synopsis}
           page={page}
           television={television}
           open={open}

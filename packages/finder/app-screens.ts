@@ -25,6 +25,9 @@ type SessionsScreen = {
   kind: 'sessions'
   access: SessionAccess
   back: ShelfScreen
+  /** Another each time she comes to the tab (#3416): the page she left there
+   * reads its list again. */
+  visit?: number
 }
 
 /** The pages of hers Você opens (#1952). */
@@ -35,6 +38,8 @@ export type Menu = {
   focus?: MenuRow
   kind: 'menu'
   settings?: true
+  /** Her PIN is asked over Você, for what waits there (#3425). */
+  unlock?: true
   home: ProfilesHome
   back?: ShelfScreen
 }
@@ -66,9 +71,10 @@ export type Screen =
       /** Why the browser's return did not sign her in. */
       notice?: string
     }
-  | { kind: 'friends'; back: ShelfScreen }
-  /** Conectar celular on the TV (#3035), from its menu. */
-  | { kind: 'connect'; back: ShelfScreen }
+  /** `visit`: as the Sessões'. */
+  | { kind: 'friends'; back: ShelfScreen; visit?: number }
+  /** Conectar celular on the TV (#3035), back to its row of Você (#3424). */
+  | { kind: 'connect'; back: Menu }
   /** The TV's remote on the phone (#3036), over the page she was on. */
   | { kind: 'remote'; back: Screen }
   /** The open Sessões (#2172), back to the home. */

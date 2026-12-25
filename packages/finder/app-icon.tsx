@@ -1,7 +1,8 @@
 // The design system's icons on the phone and the TV: the site's paths
 // (`frontend/src/ui/ds/icons.tsx`), which `finder-assets.ts` draws into the
 // APK in white, in the words' ink.
-import { Image, View } from 'react-native'
+import { View } from 'react-native'
+import { Image } from './image'
 import { asset } from './asset'
 import { cn } from './cn'
 import { useColors } from './palette'

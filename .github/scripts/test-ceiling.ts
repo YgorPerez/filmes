@@ -57,9 +57,13 @@ const shown = (seconds: number) => `${Math.ceil(seconds * 10) / 10} s`
 export function judgeDurations({
   durations,
   ceiling,
+  shard = false,
 }: {
   durations: Duration[]
   ceiling: Ceiling
+  /** The run had only part of the files: one that did not run is another
+   * part's. */
+  shard?: boolean
 }) {
   const limit = (file: string) => ceiling[file] ?? DEFAULT_CEILING
   const above = durations.filter((d) => d.seconds > limit(d.file) * SLACK)
@@ -67,6 +71,7 @@ export function judgeDurations({
   const lower: string[] = []
   for (const [file, listed] of Object.entries(ceiling)) {
     const seconds = measured.get(file)
+    if (seconds === undefined && shard) continue
     if (seconds === undefined || seconds <= DEFAULT_CEILING)
       lower.push(`take \`${file}\` out of the list`)
     else if (Math.ceil(seconds) < listed)
@@ -173,11 +178,13 @@ export function runCeiling({
   reports,
   root,
   summary,
+  shard,
   rerun = rerunFiles,
 }: {
   reports: string[]
   root: string
   summary?: string
+  shard?: boolean
   rerun?: (files: string[], root: string) => Duration[]
 }): number {
   if (reports.length === 0) {
@@ -201,7 +208,7 @@ export function runCeiling({
   ]
   const durations =
     slow.length === 0 ? first : withRerun(first, rerun(slow, root))
-  const { passes, lines } = judgeDurations({ durations, ceiling })
+  const { passes, lines } = judgeDurations({ durations, ceiling, shard })
   if (slow.length > 0)
     lines.push(
       '',
@@ -219,5 +226,6 @@ if (import.meta.main)
       reports: process.argv.slice(2),
       root: join(import.meta.dirname, '..', '..'),
       summary: process.env.GITHUB_STEP_SUMMARY,
+      shard: Boolean(process.env.TEST_SHARD),
     }),
   )

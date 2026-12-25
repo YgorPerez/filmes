@@ -10,7 +10,10 @@
 # (`frontend/scripts/routine/secret-code.test.ts`). `publish` has
 # `frontend/scripts/vps.ts` pull it over SSH and swap the container without
 # taking the site down, and writes the TTFB of /entrar in each step to the
-# job's summary (`frontend/scripts/ttfb.ts`). `prune` keeps the registry's
+# job's summary (`frontend/scripts/ttfb.ts`). It starts with `image`, so its
+# runner is ready when the image is, and `frontend/scripts/image-ready.ts`
+# holds it until the image of this commit and this run is in the registry:
+# that digest is the only one the VPS pulls (#3429). `prune` keeps the registry's
 # last 3 images; the rollback uses the 2 the VPS keeps.
 #
 # Without the `VPS_*` secrets, `publish` is skipped with a warning, and the
@@ -87,6 +90,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       engine: ${{ steps.engine.outputs.code }}
+      ranking: ${{ steps.ranking.outputs.code }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -113,6 +117,15 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # What the seed rankings alone depend on, which few changes of the
+      # engine touch: measuring them again takes the VPS 41 s (#3429).
+      - name: Name the ranking's code
+        id: ranking
+        working-directory: frontend
+        run: |
+          code=$(node scripts/ranking-code.ts)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
 
       # Closes the source maps, which `image` opens and seals. Without the
       # key the build makes none.
@@ -193,15 +206,23 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ghcr.io/ygorperez/filmes-app:sha-${{ github.sha }}
-          build-args: FILMES_ENGINE_CODE=${{ needs.build.outputs.engine }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            FILMES_ENGINE_CODE=${{ needs.build.outputs.engine }}
+            FILMES_RANKING_CODE=${{ needs.build.outputs.ranking }}
+          # `image-ready.ts` knows this run's image by the last two.
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            filmes.run=${{ github.run_id }}
           provenance: false
           sbom: false
           cache-from: type=registry,ref=ghcr.io/ygorperez/filmes-app:sha-${{ github.event.before || github.sha }}
           cache-to: type=inline
 
+  # Beside `image`, not `build`: waiting for the build would hold a runner for
+  # its minute and a half, and the image takes longer than a runner to come.
   publish:
-    needs: [secrets, image]
+    needs: [secrets, build]
     if: needs.secrets.outputs.ready == 'true' && inputs.rollback == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -238,6 +259,14 @@ jobs:
           VPS_WIREGUARD: ${{ secrets.VPS_WIREGUARD }}
         run: bash scripts/deploy-tunnel.sh
 
+      - name: Wait for the image
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest=$(node scripts/image-ready.ts "$GITHUB_SHA")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
       - name: Publish to the VPS
         id: deploy
         shell: bash
@@ -271,8 +300,9 @@ jobs:
           FILMES_UPDATES_KEY: ${{ secrets.FILMES_UPDATES_KEY }}
           # What sealed the build's source maps, for the app to read them.
           FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
         run: |
-          node scripts/vps.ts --publish "$GITHUB_SHA" | node scripts/ttfb.ts stamp phases.log || {
+          node scripts/vps.ts --publish "$GITHUB_SHA" "$IMAGE_DIGEST" | node scripts/ttfb.ts stamp phases.log || {
             status=("${PIPESTATUS[@]}")
             if [[ ${status[0]} == 75 && ${status[1]} == 0 && $GITHUB_JOB == publish ]]; then
               echo "::warning::Initial SSH timeout. Retrying publication on a fresh runner."
@@ -295,6 +325,18 @@ jobs:
           verified=$(date +%s)
           merged=$(git show -s --format=%ct "$GITHUB_SHA")
           printf '### Merge to verified live\n\n**%s** took **%d seconds** from commit to successful public SHA verification.\n' "$GITHUB_SHA" "$((verified - merged))" >> "$GITHUB_STEP_SUMMARY"
+
+      # The site is live by now, checked or not, and what is left of the old
+      # one goes either way.
+      - name: Retire the old app and set up the addons
+        if: ${{ !cancelled() && steps.deploy.outcome == 'success' && steps.deploy.outputs.retry != 'true' }}
+        shell: bash
+        env:
+          VPS_HOST: ${{ steps.tunnel.outputs.host || secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: node scripts/vps.ts --finish | node scripts/ttfb.ts stamp phases.log
 
       - name: Report the TTFB
         if: always()

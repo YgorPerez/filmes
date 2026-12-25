@@ -12,7 +12,14 @@ import {
 } from './failure-report'
 import { testLink } from './link-test'
 import { watchPlay } from './play-watch'
-import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   appLink,
   continuationLink,
@@ -188,6 +195,33 @@ type Selection = {
   original?: string[]
   /** She chose this file, or its language, by hand (#2705). */
   picked?: boolean
+}
+
+/** What she picked while the title opened (#3466), ahead of the profile's and
+ * for this viewing alone. */
+type Picked = { audio?: string; subtitles?: string | null; quality?: number }
+
+const withAudio = (
+  profile: PlaybackProfile,
+  audio: string | undefined,
+): PlaybackProfile =>
+  audio ? { ...profile, preferredAudioLanguage: audio } : profile
+
+/** Her subtitle whatever the audio, and the profile's after it. */
+function withSubtitles(
+  profile: PlaybackProfile,
+  code: string | null | undefined,
+): PlaybackProfile {
+  if (!code) return profile
+  const { subtitleLanguage, subtitleFallbacks } = profile
+  const others = new Set([subtitleLanguage, ...subtitleFallbacks])
+  others.delete(code)
+  return {
+    ...profile,
+    subtitleLanguage: code,
+    subtitleFallbacks: [...others],
+    subtitlesOnlyWhenAudioDiffers: false,
+  }
 }
 
 function subtitleTracks(text: TextTrackList) {
@@ -372,7 +406,7 @@ function playbackTracks(
   text.addEventListener('removetrack', subtitles)
   audio?.addEventListener('removetrack', subtitles)
   text.addEventListener('change', changed)
-  return () => {
+  function detach() {
     video.removeEventListener('loadedmetadata', select)
     audio?.removeEventListener('addtrack', select)
     audio?.removeEventListener('change', audioChanged)
@@ -381,6 +415,7 @@ function playbackTracks(
     audio?.removeEventListener('removetrack', subtitles)
     text.removeEventListener('change', changed)
   }
+  return { detach, subtitles }
 }
 
 /** How a text track came: the external ones carry the server's match in
@@ -1402,7 +1437,17 @@ function useCheckpoint(props: FilmPlayerProps) {
   function rememberPosition(video: HTMLVideoElement) {
     position.current = video.currentTime
   }
+  /** Saves the place as she leaves the player, and gives it, in ms. */
+  function leave(video: HTMLVideoElement | null) {
+    if (video?.readyState && !video.error) {
+      rememberPosition(video)
+      if (video.ended || watched(video)) position.current = 0
+      save(video, true)
+    }
+    return Math.round(position.current * 1000)
+  }
   return {
+    leave,
     position,
     restore,
     save,
@@ -1708,6 +1753,8 @@ function useSource(
   key: string,
   live: () => HTMLVideoElement | undefined,
   mediaError: () => number | undefined,
+  /** The viewing ended: what she picked for it goes. */
+  viewed: () => void,
 ) {
   const { restore, startOver, startHere } = checkpoint
   const [source, setSource] = useState<Source>()
@@ -2018,27 +2065,36 @@ function useSource(
       setRecovering('')
       return
     }
+    if (!choose) return close()
     endPlay('left')
-    if (!choose) {
-      failedFiles.current.clear()
-      links.current = []
-      blocked.current.clear()
-      preparing.current.clear()
-    }
     revision.current++
     setPending(false)
     setRecovering('')
-    if (choose)
-      setFailure({
-        mediaFailed: true,
-        message: 'Escolha uma fonte para continuar.',
-        actions: ['sources'],
-        ...nativeOffer(props, source && intended(source)),
-      })
-    else {
-      setFailure(undefined)
-      setSource(undefined)
-    }
+    setFailure({
+      mediaFailed: true,
+      message: 'Escolha uma fonte para continuar.',
+      actions: ['sources'],
+      ...nativeOffer(props, source && intended(source)),
+    })
+  }
+  /** The player leaves the page, whatever it was doing. */
+  function close() {
+    endPlay('left')
+    stopSeeking()
+    endAttempt()
+    setLooking(undefined)
+    setSelectedSource(undefined)
+    failedFiles.current.clear()
+    links.current = []
+    blocked.current.clear()
+    preparing.current.clear()
+    setFailure(undefined)
+    setSource(undefined)
+    engine.activate('')
+    asksAnew.current = false
+    pickedCap.current = undefined
+    setMaxResolution(props.profile.maxResolution)
+    viewed()
   }
   /** A source found while where she stopped could not be read (#2092). */
   const held = useRef<{ chosen: Source; quality: number }>(undefined)
@@ -2545,6 +2601,34 @@ function useSource(
     setPending(false)
     setRecovering('')
   }
+  /** Looks for the title from the start: a late answer is dropped, and the
+   * files only the converter failed may play. */
+  function searchAnew() {
+    endAttempt()
+    attempt.current = undefined
+    for (const id of unconverted.current) {
+      failedFiles.current.delete(id)
+      unplayableHere.current.delete(id)
+    }
+    links.current = []
+    setSource(undefined)
+    setAgain(true)
+  }
+  /** She picked another voice or quality while the title opened (#3466), so
+   * the kept link does not answer it. What is known of the files stays. */
+  const asksAnew = useRef(false)
+  function searchWith(quality = maxResolution) {
+    asksAnew.current = true
+    held.current = undefined
+    stopSeeking()
+    setFailure(undefined)
+    if (quality !== maxResolution) {
+      setMaxResolution(quality)
+      pickedCap.current = quality > 1080 ? quality : undefined
+    }
+    source?.converted?.leave()
+    searchAnew()
+  }
   function takeOver(found: Source) {
     const left = source
     endAttempt()
@@ -2598,16 +2682,8 @@ function useSource(
     if (next !== 'again') return next
     converterWorked()
     if (picked) return next
-    endAttempt()
-    attempt.current = undefined
-    for (const id of unconverted.current) {
-      failedFiles.current.delete(id)
-      unplayableHere.current.delete(id)
-    }
-    links.current = []
     forgetLink(browserStorage(), key)
-    setSource(undefined)
-    setAgain(true)
+    searchAnew()
     return undefined
   }
   const asksFirst = async () =>
@@ -2904,7 +2980,7 @@ function useSource(
     }
     if (mediaFailed) recover('next_file')
     const kept =
-      automatic && !from && !avoid && !source && !failure
+      automatic && !from && !avoid && !source && !failure && !asksAnew.current
         ? resumeLink(
             browserStorage(),
             key,
@@ -3709,6 +3785,8 @@ function useSource(
         undefined,
         quality > 1080,
       ),
+    searchWith,
+    close,
     settle,
     found,
     maxResolution,
@@ -3747,6 +3825,7 @@ function useSource(
     watchAnotherLanguage: pending && looking ? watchAnotherLanguage : undefined,
     recovered: () => {
       replaying.current = false
+      asksAnew.current = false
       if (recoveringFrom.current)
         trace.note({ step: 'recovery', reason: 'playing' })
       recoveringFrom.current = false
@@ -4814,19 +4893,39 @@ export function useAudioMarkers(
 }
 
 export function usePlayer(
-  props: FilmPlayerProps,
+  given: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
   /** Reads the speech in the browser when no Motor does (#2641). */
   readSpeech?: SpeechReader,
 ) {
+  const [picked, pick] = useState<Picked>({})
+  const heardProfile = useMemo(
+    () => withAudio(given.profile, picked.audio),
+    [given.profile, picked.audio],
+  )
+  const readProfile = useMemo(
+    () => withSubtitles(heardProfile, picked.subtitles),
+    [heardProfile, picked.subtitles],
+  )
+  const props = { ...given, profile: heardProfile }
+  /** What the subtitles are asked with: picking one never touches the play. */
+  const reading = { ...given, profile: readProfile }
+  /** The same, for the tracks, until the film shows. */
+  const pickedTracks = useRef<Pick<Selection, 'audio' | 'subtitles'>>({})
+  const showSubtitles = useRef<() => void>(undefined)
+  /** Whether the next time may start from what plays now: not with what she
+   * picked for this viewing alone. */
+  const keeps = useRef(true)
+  /** Where she closed the player, in ms. */
+  const [left, setLeft] = useState<{ position: number }>()
   const checkpoint = useCheckpoint(props)
   const { position, save, rememberPosition, finished } = checkpoint
   const [ended, setEnded] = useState(false)
   const current = useRef<HTMLVideoElement | null>(null)
-  const [initialTracks] = useState(() => previousPlay(props))
+  const [initialTracks] = useState(() => previousPlay(given))
   const selection = useRef<Selection>({})
   const successful = useRef<HTMLVideoElement | null>(null)
-  const [key] = useState(() => playbackKey(props))
+  const [key] = useState(() => playbackKey(given))
   const resume = useRef(true)
   const { profile } = props
   function playbackResume(source: Source, nativeOnly = false): PlaybackResume {
@@ -4874,8 +4973,15 @@ export function usePlayer(
       return video && !video.error && video.readyState ? video : undefined
     },
     () => current.current?.error?.code,
+    () => {
+      pickedTracks.current = {}
+      if (Object.keys(picked).length) successful.current = null
+      pick({})
+    },
   )
   const {
+    searchWith,
+    close,
     found,
     stalledVideo,
     languageInApp,
@@ -4982,15 +5088,15 @@ export function usePlayer(
     }
   }
   const { fit, ...subtitleSync } = useSubtitleSync(
-    props,
+    reading,
     shown,
     video,
     readSpeech,
   )
-  const subtitleDelay = useSubtitleDelay(props, shown, video, fit)
+  const subtitleDelay = useSubtitleDelay(reading, shown, video, fit)
   const lookUp = useEffectEvent(async (source: Source, signal: AbortSignal) => {
     if (!source.subtitles)
-      return found(source, await externalSubtitles(props, source))
+      return found(source, await externalSubtitles(reading, source))
     if (props.shared || !source.needsEmbedded) return
     const motor = await knownLocalService(browserStorage())
     if (!motor) return
@@ -4998,7 +5104,7 @@ export function usePlayer(
     if (embedded !== undefined)
       found(
         source,
-        await listedSubtitles(props, source.subtitleFile, {
+        await listedSubtitles(reading, source.subtitleFile, {
           embedded,
           ...releaseOf(source),
         }),
@@ -5074,10 +5180,16 @@ export function usePlayer(
               selfSufficient
               ? { subtitles: initialTracks.subtitles }
               : {}
-      const detach = playbackTracks(video, profile, selection.current)
+      Object.assign(selection.current, pickedTracks.current)
+      const { detach, subtitles } = playbackTracks(
+        video,
+        profile,
+        selection.current,
+      )
+      showSubtitles.current = subtitles
       // Until this element plays, its tracks must not replace the last working pair.
       const persist = () => {
-        if (successful.current === video)
+        if (successful.current === video && keeps.current)
           keepPlay(key, fileId, selection.current, video)
       }
       const exit = () => {
@@ -5104,6 +5216,7 @@ export function usePlayer(
         retry()
         persist()
         current.current = null
+        showSubtitles.current = undefined
         setVideo(null)
         detach()
       }
@@ -5185,6 +5298,30 @@ export function usePlayer(
     const audio = wanted && { audio: wanted }
     return continueInApp(props, { ...playbackResume(shown), ...audio }, plain)
   }
+  /** Another voice while the title opens (#3466): searched for at once. */
+  function pickAudio(audio: string) {
+    pickedTracks.current = {
+      ...pickedTracks.current,
+      // The original is the title's to say.
+      audio: audio === 'original' ? undefined : audio,
+    }
+    pick((now) => ({ ...now, audio }))
+    searchWith()
+  }
+  function pickQuality(quality: number) {
+    pick((now) => ({ ...now, quality }))
+    searchWith(quality)
+  }
+  /** Another subtitle while the title opens, or null for none: it waits for
+   * the file's tracks, and nothing starts again. */
+  function pickSubtitles(subtitles: string | null) {
+    pickedTracks.current = { ...pickedTracks.current, subtitles }
+    pick((now) => ({ ...now, subtitles }))
+    Object.assign(selection.current, { subtitles, manual: undefined })
+    showSubtitles.current?.()
+    // The server is asked again, with this one ahead.
+    if (shown && subtitles) found(shown, { subtitles: undefined })
+  }
   // Her own file or link stays in the browser.
   const link =
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
@@ -5194,10 +5331,32 @@ export function usePlayer(
       shared.recovered()
       playback.started()
       successful.current = current.current
+      pickedTracks.current = {}
+      keeps.current = !Object.keys(picked).length
+      if (!keeps.current) return
       if (current.current)
         keepPlay(key, fileId, selection.current, current.current)
       if (shown) keepLink(browserStorage(), key, shown)
     },
+    /** What this viewing plays with: the profile's, or what she picked while
+     * the title opened. */
+    viewing: {
+      profile: readProfile,
+      audio: heardProfile.preferredAudioLanguage,
+      subtitles:
+        picked.subtitles === null ? null : readProfile.subtitleLanguage,
+      /** She picked the subtitle: it shows whatever the audio is. */
+      picked: picked.subtitles !== undefined,
+      pickAudio,
+      pickSubtitles,
+      pickQuality,
+    },
+    /** Closes the player where the film is, and saves the place. */
+    leave: () => {
+      setLeft({ position: checkpoint.leave(current.current) })
+      close()
+    },
+    left,
     cacheScope: cacheScope(props),
     /** While another language stands in for the profile's, which did not
      * play in this browser: the app, at this place, in that one (#2578). */

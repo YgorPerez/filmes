@@ -4,12 +4,13 @@
 //
 //   node scripts/ttfb.ts watch https://finder.temestudo.cloud/entrar ttfb.log &
 //   node scripts/vps.ts --publish <sha> | node scripts/ttfb.ts stamp phases.log
+//   node scripts/vps.ts --finish | node scripts/ttfb.ts stamp phases.log
 //   node scripts/ttfb.ts report ttfb.log phases.log >> "$GITHUB_STEP_SUMMARY"
 //
 // `watch` asks for the page every second, from outside, as a visitor would,
 // and writes `<epoch ms> <ttfb ms> <status>` per request (status 0 when it
 // failed or took over 15 s). `stamp` passes `vps.ts`'s log through and
-// writes each line with its epoch ms. `report` splits the samples by the
+// writes each line with its epoch ms, after what the file has. `report` splits the samples by the
 // `<step> took` lines: a step runs from the line before it (or the start of
 // the log) to its own. It never fails the deploy: what it measures is only
 // reported.
@@ -153,7 +154,7 @@ async function watch(url: string, file: string) {
 }
 
 async function stamp(file: string) {
-  writeFileSync(file, `${Date.now()} start\n`)
+  appendFileSync(file, `${Date.now()} start\n`)
   for await (const line of createInterface({ input: process.stdin })) {
     appendFileSync(file, `${Date.now()} ${line}\n`)
     console.log(line)

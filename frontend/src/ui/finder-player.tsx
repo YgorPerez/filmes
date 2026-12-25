@@ -4,10 +4,24 @@ import { VlcGuidance } from './vlc-guidance'
 import { FinderLink } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
-import { episodeLine, watchLoading } from './player-loading'
+import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
 import { reveal, tap } from './player-frame'
-import { PlayerLoading, Searching, type Wait } from './player-loading-screen'
+import { PlayerLoading, Searching } from './player-loading-screen'
+import { DetailsBody, PanelButton } from './player-panels'
+import {
+  chosen,
+  control,
+  nextLabel,
+  optionsLabel,
+  panelTitle,
+  qualityGroup,
+  qualityRow,
+  subtitlesLabel,
+  usePanel,
+  voiceLabel,
+  type PanelKind,
+} from './player-choices'
 import { openStorage } from './billboard-marks'
 import {
   lazy,
@@ -53,13 +67,10 @@ import {
   CastEnterIcon,
   FullscreenEnterIcon,
   FullscreenExitIcon,
-  GearIcon,
   PauseIcon,
   PipEnterIcon,
   PlayIcon,
   SeekIcon,
-  SpeechIcon,
-  CaptionsOnIcon,
   SpeedIcon,
   SpinnerIcon,
   VolumeHighIcon,
@@ -82,20 +93,16 @@ import {
 } from '@filmes/finder/web-player'
 import {
   CONTROLS_IDLE_MS,
-  PLAYER_BAR_ACTIONS,
   PLAYER_OPTION_ROWS,
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
-import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
 import './finder-player.css'
 import {
   DelayStepper,
-  FilmFacts,
   SyncControls,
   PauseScreen,
   PlayerPanel,
-  PlayingFacts,
   type PanelGroup,
   type PlayingFact,
 } from './finder-player-panel'
@@ -126,7 +133,6 @@ import {
 } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
-import { starsLabel } from '@filmes/finder/stars'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { DrawnCanvas } from './drawn-picture/drawn-canvas'
 import { followDrawn } from './drawn-picture/drawn-cues'
@@ -166,13 +172,12 @@ const HlsJsVideo = lazy(() =>
 
 const HLS = /\.m3u8($|[?#])/i
 
-const control = tap + ' size-11 [&_svg]:size-6'
-
 type PlayerControls = ReturnType<typeof usePlayer>
 
 export type FinderPlayerProps = {
   film: string
-  /** The wait for the first frame, kept by who outlives the search. */
+  /** The wait for the first frame and the open panel, kept by who outlives
+   * the search. */
   wait: Wait
   /** None yet: the server is still looking for one. */
   source?: Source
@@ -190,18 +195,12 @@ export type FinderPlayerProps = {
   /** The skip buttons' markers: the source's (IntroDB's), or those the
    * episode's audio fingerprint found (#1947). */
   markers?: Source['markers']
+  /** Leaves the player for what the page says of the title (#3466). */
+  onDetails?: () => void
   /** The Aparência da legenda changed in Opções: save it for her. */
   onAppearance?: (appearance: SubtitleAppearance) => void
 }
 type Props = FinderPlayerProps & { source: Source }
-type PanelKind =
-  | 'episodes'
-  | 'voice'
-  | 'subtitles'
-  | 'details'
-  | 'options'
-  | 'speed'
-
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
  * shows. */
 async function loadScript(url: string, signal: AbortSignal) {
@@ -840,16 +839,6 @@ function useSubtitleGroup(
   }
 }
 
-function qualityGroup(player: PlayerControls): PanelGroup {
-  return {
-    label: 'Qualidade',
-    value: String(player.maxResolution),
-    choices: PLAYBACK_QUALITIES,
-    empty: '',
-    choose: (value) => void player.chooseQuality(Number(value)),
-  }
-}
-
 function useSpeedGroup(): PanelGroup {
   const speed = usePlaybackRateOptions()
   return {
@@ -866,19 +855,6 @@ function useSpeedGroup(): PanelGroup {
     choose: (value) => speed?.setValue(value),
   }
 }
-
-const [nextLabel, episodesLabel, voiceLabel, subtitlesLabel, optionsLabel] =
-  PLAYER_BAR_ACTIONS
-const PANEL_TITLES = {
-  voice: voiceLabel,
-  subtitles: subtitlesLabel,
-  details: 'Detalhes',
-  speed: optionRowLabel('speed'),
-} as const
-
-/** The current choice's label, for the row of Opções that opens the list. */
-const chosen = (group: PanelGroup) =>
-  group.choices.find((choice) => choice.value === group.value)?.label
 
 /** Opções › Fonte (#2046): the sources by resolution, with what each is. */
 function sourceRow(source: Source, player: PlayerControls): MenuRow {
@@ -920,12 +896,7 @@ function optionRows(
       icon: <SpeedIcon />,
       list: speed,
     },
-    quality: {
-      label: optionRowLabel('quality'),
-      value: chosen(quality),
-      icon: <Icon name="film" size={20} />,
-      list: quality,
-    },
+    quality: qualityRow(quality),
     picture: {
       label: picture.label,
       value: chosen(picture),
@@ -1018,12 +989,14 @@ const reportRow = (
 
 type PanelProps = Pick<
   Props,
-  'source' | 'player' | 'details' | 'episode' | 'advance'
+  'source' | 'player' | 'details' | 'episode' | 'advance' | 'onDetails'
 > & {
   picture: PanelGroup
   /** What is said of the language she wanted while another plays. */
   way: LanguageWay
   kind: PanelKind
+  /** The submenu of Opções it starts in. */
+  view?: string
   video: HTMLVideoElement | null
   embedded: EmbeddedAudio
   styled: ReturnType<typeof useStyledChoice>
@@ -1062,7 +1035,7 @@ function Panel(props: PanelProps) {
     const rows = optionRows(
       sourceRow(props.source, player),
       speed,
-      qualityGroup(player),
+      qualityGroup(player, (quality) => void player.chooseQuality(quality)),
       props.picture,
       appearanceRow(look.appearance, look.change, look.preview),
       reportRow(video, props.report),
@@ -1074,13 +1047,14 @@ function Panel(props: PanelProps) {
         title={optionsLabel}
         rows={rows}
         busy={player.pending}
+        view={props.view}
         onClose={onClose}
       />
     )
   }
   return (
     <PlayerPanel
-      title={PANEL_TITLES[kind]}
+      title={panelTitle(kind)}
       groups={
         {
           voice: tracks.slice(0, 1),
@@ -1229,7 +1203,7 @@ function VlcOptions({
 }
 
 function panelFooter(
-  { kind, player, video, source, details, episode }: PanelProps,
+  { kind, player, video, source, details, episode, onDetails }: PanelProps,
   tracks: PanelGroup[],
 ) {
   if (kind === 'voice' && player.pending && player.selectedSource)
@@ -1266,6 +1240,7 @@ function panelFooter(
       <DetailsBody
         details={details}
         episode={episode}
+        onDetails={onDetails}
         playing={playingFacts(source, tracks, player.subtitleDelay.value)}
       />
     )
@@ -1294,52 +1269,6 @@ function told(
       tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
     },
   }))
-}
-
-/** Detalhes (#2055): what is playing first, where the panel opens (#2097),
- * then the film. */
-function DetailsBody({
-  details,
-  episode,
-  playing,
-}: Pick<Props, 'details' | 'episode'> & { playing: PlayingFact[] }) {
-  return (
-    <div className="flex flex-col gap-6">
-      <PlayingFacts facts={playing} />
-      {details && (
-        <FilmFacts
-          title={details.title}
-          episode={episodeLine({ details, episode })}
-          facts={[details.year, details.duration, ...(details.genres ?? [])]}
-          ageRating={details.ageRating}
-          ratings={ratingsOf(details)}
-          synopsis={details.synopsis}
-          directors={details.directors}
-          cast={details.cast}
-        />
-      )}
-    </div>
-  )
-}
-
-function ratingsOf({ score, imdbRating }: NonNullable<Props['details']>) {
-  const imdb = imdbRating?.toLocaleString('pt-BR', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })
-  return [
-    // As the pause screen and the page say it: "Sua nota: 5 de 5 estrelas".
-    score && {
-      text:
-        (score.predicted ? 'Nota prevista: ' : 'Sua nota: ') +
-        starsLabel(Number(score.text.replace(',', '.'))),
-      predicted: score.predicted,
-    },
-    imdb && { text: 'IMDb ' + imdb },
-  ].filter(
-    (rating): rating is { text: string; predicted?: boolean } =>
-      Boolean(rating) && typeof rating === 'object',
-  )
 }
 
 /** The source, audio and subtitle in play, named as Opções › Fonte and
@@ -1520,17 +1449,7 @@ function TopBar({
       >
         <Icon name="back" />
       </button>
-      {open && (
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          aria-label="Detalhes"
-          onClick={(event) => open('details', event.currentTarget)}
-          className={control}
-        >
-          <InlineIcon name="info" />
-        </button>
-      )}
+      {open && <PanelButton kind="details" open={open} />}
     </div>
   )
 }
@@ -1701,24 +1620,12 @@ function Row({ title, ...actions }: BarActionsProps & { title?: ReactNode }) {
 }
 
 type BarActionsProps = {
-  open: (panel: PanelKind, trigger?: HTMLElement) => void
+  open: (panel: PanelKind) => void
   next?: () => void
   episodes: boolean
 }
 
 function BarActions({ open, next, episodes }: BarActionsProps) {
-  const panelButton = (panel: PanelKind, label: string, icon: ReactNode) => (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      aria-label={label}
-      data-hint={label}
-      onClick={(event) => open(panel, event.currentTarget)}
-      className={control}
-    >
-      {icon}
-    </button>
-  )
   return (
     <>
       {next && (
@@ -1732,15 +1639,15 @@ function BarActions({ open, next, episodes }: BarActionsProps) {
           {nextIcon}
         </button>
       )}
-      {episodes && panelButton('episodes', episodesLabel, <Icon name="list" />)}
-      {panelButton('voice', voiceLabel, <SpeechIcon />)}
-      {panelButton('subtitles', subtitlesLabel, <CaptionsOnIcon />)}
+      {episodes && <PanelButton kind="episodes" open={open} />}
+      <PanelButton kind="voice" open={open} />
+      <PanelButton kind="subtitles" open={open} />
       {/* With a mouse, as the volume: one click to Velocidade. On a touch
             screen and on a TV it is only in Opções (#2098). */}
       <span className="hidden pointer-fine:@lg:contents">
-        {panelButton('speed', optionRowLabel('speed'), <SpeedIcon />)}
+        <PanelButton kind="speed" open={open} />
       </span>
-      {panelButton('options', optionsLabel, <GearIcon />)}
+      <PanelButton kind="options" open={open} />
       <Fullscreen />
     </>
   )
@@ -1946,6 +1853,7 @@ function Chrome({
   details,
   episode,
   panel,
+  opening,
   src,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
@@ -1953,6 +1861,8 @@ function Chrome({
     frame: HTMLElement | null
     /** A side panel is open: it takes the place of the pause screen. */
     panel: boolean
+    /** The loading screen, with buttons of its own, is over them. */
+    opening: boolean
     /** What the player reads, for the seek-bar thumbnails. */
     src?: string
   }) {
@@ -1974,6 +1884,7 @@ function Chrome({
       />
       <Controls.Content
         ref={keys}
+        hidden={opening}
         data-controls-content
         data-idle={idle || undefined}
         className={
@@ -2416,21 +2327,19 @@ function Buffering({ drawing }: { drawing?: Drawing }) {
 
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
-  step,
+  status,
   drawing,
   ...props
 }: Omit<Parameters<typeof PlayerLoading>[0], 'status'> & {
   drawing?: Drawing
-  step: string | null
+  status: string | null
 }) {
-  const { player, wait } = props
-  const status = (!player.selectedSource && player.recovering) || step
   const loading = Boolean(status)
-  const { setCut } = wait
+  const { over } = props.wait
   // The wait is over: the next one starts calm again.
   useEffect(() => {
-    if (!loading) setCut(undefined)
-  }, [loading, setCut])
+    if (!loading) over()
+  }, [loading, over])
   if (status) return <PlayerLoading {...props} status={status} />
   return <Buffering drawing={drawing} />
 }
@@ -2449,26 +2358,19 @@ function useEpisodeActions(source: Source, advance: Props['advance']) {
   return { episodes, gapRequest, requestNext }
 }
 
-/** The panel that is open. Closing it gives the focus back to what opened it. */
-function usePanel() {
-  const [panel, setPanel] = useState<PanelKind>()
-  const opener = useRef<HTMLElement | null>(null)
-  return {
-    panel,
-    open: (kind: PanelKind, trigger?: HTMLElement | null) => {
-      opener.current = trigger ?? (document.activeElement as HTMLElement | null)
-      // Its own button closes it too, as a tap outside does.
-      setPanel((current) => (current === kind ? undefined : kind))
-    },
-    close: () => {
-      setPanel(undefined)
-      opener.current?.focus()
-    },
-  }
+/** The panel over the film: one the loading screen opened is drawn there
+ * until the first frame. */
+function useFilmPanel(wait: Wait, opening: boolean) {
+  const { leave } = wait
+  useEffect(() => leave, [leave])
+  const panel = opening && wait.panel?.opening ? undefined : wait.panel
+  return { ...usePanel(wait), panel }
 }
 
 function PlaybackControls({
   frame,
+  opening,
+  wait,
   ...props
 }: Props &
   Pick<
@@ -2476,19 +2378,22 @@ function PlaybackControls({
     'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded' | 'way'
   > & {
     frame: HTMLElement | null
+    /** The loading screen is over the picture, with the panel it opened. */
+    opening: boolean
   }) {
   const { source, video, details, episode, overlay, advance, ended } = props
   const { episodes, gapRequest, requestNext } = useEpisodeActions(
     source,
     advance,
   )
-  const { panel, open, close } = usePanel()
+  const { panel, open, close } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   return (
     <>
       <Chrome
         frame={frame}
-        panel={Boolean(panel)}
+        panel={Boolean(wait.panel)}
+        opening={opening}
         // A remuxed file's frames come from the file, not the playlist.
         src={source.file ?? source.url}
         details={details}
@@ -2504,12 +2409,18 @@ function PlaybackControls({
         autoSkip={props.profile.autoSkip}
         ended={ended || gapRequest > 0}
       >
-        {panel !== 'episodes' && overlay && (
+        {panel?.kind !== 'episodes' && overlay && (
           <Fragment key={gapRequest}>{overlay}</Fragment>
         )}
       </OverPicture>
       {panel && (
-        <Panel kind={panel} {...props} onClose={close} report={setReport} />
+        <Panel
+          kind={panel.kind}
+          view={panel.view}
+          {...props}
+          onClose={close}
+          report={setReport}
+        />
       )}
       {report}
     </>
@@ -2521,6 +2432,19 @@ function PlaybackControls({
 function preload() {
   return undefined
 }
+
+/** What the loading screen says, or null under the film. A source swapped on
+ * its own, or a start over that saves nothing, is said before the step
+ * (#2092). */
+function loadingStatus(
+  { selectedSource, recovering }: PlayerControls,
+  { note }: Source,
+  step: string | null,
+) {
+  if (!selectedSource && recovering) return recovering
+  return step && note ? note + ' · ' + step : step
+}
+
 function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
@@ -2536,6 +2460,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
     backdrop: details?.backdrop,
   })
   const { step, drawing } = useLoading(video)
+  const status = loadingStatus(player, source, step)
   useDrawnStart(video, drawing, player.recovered)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
@@ -2582,14 +2507,14 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
                 drawing={drawing}
                 episode={props.episode}
                 local={Boolean(source.local)}
-                // A source swapped on its own, or a start over that saves
-                // nothing, is said before the step (#2092).
-                step={step && (source.note ? source.note + ' · ' + step : step)}
+                status={status}
                 details={details}
+                onDetails={props.onDetails}
               />
               <PlaybackControls
                 picture={picture}
                 {...props}
+                opening={Boolean(status)}
                 frame={frame}
                 video={video}
                 styled={styled}
@@ -2781,7 +2706,10 @@ function Subtitles({
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
   const { source } = props
-  const [manual, select] = useState<StyledSubtitle | null>()
+  const [track, select] = useState<StyledSubtitle | null>()
+  // "Desligada" on the loading screen holds for the styled ones too (#3466).
+  const manual =
+    track ?? (props.player.viewing.subtitles === null ? null : track)
   if (source) {
     const replacement = props.player.replacement
     return (replacement ? [source, replacement.source] : [source]).map(

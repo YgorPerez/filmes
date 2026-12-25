@@ -9,9 +9,12 @@ import {
   seasonStart,
   earlierEpisodes,
   breakdownLines,
+  filledFilm,
   firstNames,
   moreNames,
 } from './title-page.ts'
+import { titleFacts } from './title-facts.ts'
+import type { Film } from './screens.tsx'
 import { WATCH, offerGroups, type WatchOffers } from './watch-offers.ts'
 
 await test('Como chegamos nisso says each step, and one sentence without neighbours', () => {
@@ -105,6 +108,37 @@ await test('the app reads the title page and runs its actions for the profile', 
     ['acao', { person: 'bruno', film: 'tt9055801', acao: 'quero-ver' }],
   ])
   await assert.rejects(client.title('bruno', 'tt0000001'))
+})
+
+await test('a page a link opens takes from the page what its card lacks, and a card keeps its own facts', () => {
+  const header = {
+    poster: 'https://image.tmdb.org/t/p/w500/z.jpg',
+    seasons: 1,
+    runtimeMinutes: 24,
+    imdbRating: 8.8,
+    genres: ['Ação', 'Aventura', 'Animação'],
+  }
+  const linked = {
+    id: 'tt0121220',
+    title: 'Dragon Ball Z',
+    year: 1989,
+    kind: 'show' as const,
+    anime: true,
+  }
+  const film = filledFilm<Film>({ ...linked, poster: null }, { header })
+  assert.equal(film.poster, header.poster)
+  assert.equal(
+    titleFacts(film),
+    'Anime · 1989 · 1 temporada · 24min · IMDb 8,8',
+  )
+  assert.deepEqual(film.genres, header.genres)
+  assert.equal(
+    filledFilm({ ...linked, poster: 'hers.jpg' }, { header }).poster,
+    'hers.jpg',
+  )
+  // Before the page comes, and one kept from before it had a header.
+  assert.deepEqual(filledFilm(linked), linked)
+  assert.deepEqual(filledFilm(linked, {}), linked)
 })
 
 await test('Parecidos are read under titulo, and a server from before them has none', async () => {
