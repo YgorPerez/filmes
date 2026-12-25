@@ -35,6 +35,10 @@ export const Web: StoryObj<typeof PublicStatsScreen> = {
     await expect(
       within(page).getByRole('heading', { name: 'Quando Olga assistiu' }),
     ).toBeVisible()
+    // The line of each month too, with what her Perfil shows (#3494).
+    await expect(
+      within(page).getByRole('table', { name: 'Mês a mês' }),
+    ).toBeInTheDocument()
     await expect(within(page).queryByText(/você/i)).toBeNull()
     await expect(
       within(page).queryByRole('button', { name: 'Listas no Finder' }),

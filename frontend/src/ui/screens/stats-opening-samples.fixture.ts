@@ -188,6 +188,31 @@ const withTitles = <const V extends StatsOpening['values']>(
   }
 }
 
+const SEEN = [6, 9, 5, 13, 10, 8, 16, 12, 7, 18, 21, 14]
+
+/** A month with `seen` titles, some of them Séries. */
+const trendMonth = (kind: StatsKind, month: string, seen: number) => {
+  const shows = kind === 'films' ? 0 : seen % 3
+  const films = kind === 'shows' ? 0 : seen - (seen % 3)
+  return { month, films, shows, episodes: shows * 7 }
+}
+
+const trendYear = (kind: StatsKind, year: number, seen = SEEN) =>
+  seen.map((n, i) =>
+    trendMonth(kind, `${year}-${String(i + 1).padStart(2, '0')}`, n),
+  )
+
+/** Each month of the year, or from 2017 to November 2026; 2019 is empty, as
+ * its bar. */
+const trend = (kind: StatsKind, year: number | null) =>
+  year === null
+    ? [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+        .flatMap((y) =>
+          trendYear(kind, y, y === 2019 ? SEEN.map(() => 0) : SEEN),
+        )
+        .slice(0, -1)
+    : trendYear(kind, year)
+
 const RATED = [1, 0, 2, 4, 9, 14, 31, 52, 40, 24]
 
 /** `open` is her Perfil, without her own Listas. */
@@ -235,7 +260,7 @@ export const MANY_TITLES = (
           ? []
           : [{ key: 'mostShows', value: 24, titles: 24 } as const]),
       ],
-      months: months([6, 9, 5, 13, 10, 8, 16, 12, 7, 18, 21, 14]),
+      months: months(SEEN),
       years:
         year === null
           ? [2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026].map(
@@ -258,6 +283,7 @@ export const MANY_TITLES = (
                 i === 5 ? 4 : 1 + (i % 3),
               ),
             ),
+      trend: trend(kind, year),
       streak: { weeks: 14, start: '2025-08-04', end: '2025-11-09' },
       ratings: {
         count: 177,
@@ -319,6 +345,7 @@ export const FEW_TITLES = withTitles(
       bar(`weekday:${i + 1}`, i === 5 ? 2 : 0),
     ),
     days: [],
+    trend: [{ month: '2026-03', films: 2, shows: 0, episodes: 0 }],
     streak: { weeks: 1, start: '2026-03-07', end: '2026-03-07' },
     ratings: {
       count: 1,
@@ -372,6 +399,7 @@ export const NO_TITLES = withTitles(
     fewestRated: 3,
     numbers: [],
     months: [],
+    trend: [],
     weekdays: [],
     days: [],
     streak: null,
