@@ -196,7 +196,8 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
         </p>
       ) : (
         !tvs?.length && (
-          // The line stays: without it, the form would move under a click.
+          // With no TV to list the line stays: without it, the form would move
+          // under a click (#3394).
           <p role="status">
             {tvs
               ? 'Nenhuma TV conhecida está aberta.'

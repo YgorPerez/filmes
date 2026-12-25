@@ -7,6 +7,8 @@ update.onclick = reload
 /** When she last began to leave. A connection that returns before the next
  * page is here must not reload this one: that would cancel her way out. */
 let left = 0
+/** A way out that takes longer than this led nowhere. */
+const LEAVING = 10000
 const leave = () => {
   left = Date.now()
 }
@@ -39,8 +41,7 @@ function watchConnection() {
     if (!navigator.onLine) return
     fetch('/manifest.webmanifest', { method: 'HEAD', cache: 'no-store' })
       .then(({ ok }) => {
-        // A way out that led nowhere ends, and the next answer opens the page.
-        if (ok && !signal.aborted && Date.now() - left > 10000) returned()
+        if (ok && !signal.aborted && Date.now() - left > LEAVING) returned()
       })
       .catch(() => {})
   }

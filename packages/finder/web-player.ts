@@ -3692,6 +3692,7 @@ function useSource(
         note: 'Sem progresso. Tentando a mesma fonte novamente.',
       })
       setRecovering('Sem progresso. Tentando a mesma fonte novamente.')
+      video.dispatchEvent(new Event(STREAM_CHANGES))
       video.load()
     } else if (attempt === 1 && source.remaining !== 0) {
       setRecovering('Tentando outra fonte compatível.')
@@ -5007,6 +5008,8 @@ export function usePlayer(
     },
     key,
     () => {
+      // Whether the file arrived, which comes before the player hears it open
+      // (`isOpen`): its place is not to be trusted yet.
       const video = current.current
       return video && !video.error && video.readyState ? video : undefined
     },
