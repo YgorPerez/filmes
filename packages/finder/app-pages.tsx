@@ -3,15 +3,15 @@ import { AfterPage } from './not-opened'
 import { type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { ABOUT } from './about-words'
-import { aboutPage } from './about-screen'
+import { AboutPage } from './about-screen'
 import { WatchTogether } from './access'
 import { client, device } from './app-device'
 import { pageOf, layoutOf, type ShelfScreen, type Screen } from './app-screens'
 import { Brand } from './cinema'
-import { connectPage } from './connect-screen'
+import { ConnectPage } from './connect-screen'
 import { DevicePage } from './device-screen'
 import { DownloadsPage, LibraryPage, UnlockPage } from './downloads-screen'
-import { errorPage } from './error-screen'
+import { ErrorPage } from './error-screen'
 import { ExplorePage } from './explore-screen'
 import { editsFilters, FilterPage } from './filter-route'
 import { homePage } from './home-screen'
@@ -27,8 +27,8 @@ import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'
 import { optionRowLabel } from './player-options'
 import { ProfilesPage } from './profiles-screen'
-import { remotePage } from './remote-screen'
-import { reportsPage } from './reports-screen'
+import { RemotePage } from './remote-screen'
+import { ReportsPage } from './reports-screen'
 import { AskPage, sessionPage, SessionsPage } from './session-pages'
 import { TitlePage } from './title-screen'
 import { ImportPage, SitePage, SocialPage } from './tv-you-screens'
@@ -72,7 +72,7 @@ const views: Views = {
   profiles: (app, screen, frame) => (
     <ProfilesPage {...app.pages.profiles} screen={screen} frame={frame} />
   ),
-  error: errorPage,
+  error: (app, screen) => <ErrorPage {...app.pages.error} screen={screen} />,
   shelf: shelfPage,
   menu: (app, screen) => menuPage(app.pages, screen),
   you: (app, screen) => (
@@ -81,16 +81,18 @@ const views: Views = {
   friends: (app, screen) => (
     <PersonalPage {...app.pages.personal} screen={screen} />
   ),
-  connect: connectPage,
-  remote: remotePage,
+  connect: (app) => <ConnectPage {...app.pages.connect} />,
+  remote: (app) => <RemotePage {...app.pages.remote} />,
   social: (app, screen) => <SocialPage {...app.pages.social} screen={screen} />,
   import: (app, screen) => (
     <ImportPage {...app.pages.importing} screen={screen} />
   ),
   site: (app, screen) => <SitePage {...app.pages.site} screen={screen} />,
   device: (app, screen) => <DevicePage {...app.pages.device} screen={screen} />,
-  about: aboutPage,
-  reports: reportsPage,
+  about: (app, screen) => <AboutPage {...app.pages.about} screen={screen} />,
+  reports: (app, screen) => (
+    <ReportsPage {...app.pages.reports} screen={screen} />
+  ),
   accounts: (app, screen) => (
     <AccountsPage {...app.pages.accounts} screen={screen} />
   ),

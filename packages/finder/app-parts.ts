@@ -177,6 +177,16 @@ const PARTS = {
   ],
   /** The code the Dono approves. */
   pair: ['back', 'downloads', 'enterSession', 'setScreen'],
+  /** Relatórios de falha. */
+  reports: ['back', 'requestAndReread', 'setScreen'],
+  /** A page that did not open. */
+  error: ['open'],
+  /** Sobre o Finder. */
+  about: ['back', 'phone'],
+  /** The TV's remote, on the phone. */
+  remote: ['back'],
+  /** Conectar celular, on the TV. */
+  connect: ['back'],
 } as const
 
 type Parts = typeof PARTS

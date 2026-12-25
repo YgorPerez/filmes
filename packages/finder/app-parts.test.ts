@@ -109,6 +109,11 @@ const SHOWS: Record<Page, Change[]> = {
   profiles: ['target', 'verifiedPerson', 'width'],
   login: ['target'],
   pair: [],
+  reports: [],
+  error: [],
+  about: ['phone'],
+  remote: [],
+  connect: [],
 }
 
 /** The app's drawings: its actions are made anew each time, as the hook makes
