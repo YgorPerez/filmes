@@ -1,6 +1,6 @@
 // The page of a film or a series.
 import { REMOVE_CONTINUE } from './remove-continue'
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { memo, type ReactNode, useCallback, useEffect, useState } from 'react'
 import { AppState, Text, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Choice, label, Ratings, ProfileAvatar } from './access'
@@ -32,31 +32,37 @@ import { filledFilm } from './title-page'
 import { TABS_ROOM } from './title-scroll'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
-import { type App } from './use-app'
+import { type Pages } from './use-app'
 import { ViewingChoices } from './viewing-choices'
+import { pageRoom } from './viewport'
 
-/** A title: its play, her notes, the episodes and the sections. */
-export function titlePage(
-  app: App,
-  screen: ShelfScreen,
-  film: Film,
-  frame: PageFrame,
-) {
+/** A title, drawn again only by a change of what it takes (#3477). */
+export const TitlePage = memo(Title)
+
+/** Its play, her notes, the episodes and the sections. */
+function Title({
+  screen,
+  film,
+  frame,
+  ...app
+}: Pages['title'] & { screen: ShelfScreen; film: Film; frame: PageFrame }) {
   const {
     afterDownload,
+    askPlaybackTerms,
+    askSimilar,
     back,
     household,
     goHome,
     library,
-    pageRoom,
     phone,
     playback,
-    playbackTerms,
     posterWidth,
     rail,
+    requestAndReread,
     setScreen,
     setViewingRevision,
     viewingRevision,
+    width,
   } = app
   const { shelf, search, profiles } = screen
   const plays = screen.playback !== false
@@ -111,7 +117,7 @@ export function titlePage(
             // Her Termos de reprodução (#2611) are asked here, before the
             // TV plays as her.
             before={(play) =>
-              playbackTerms.ask(household, [screen.chooser.person], play)
+              askPlaybackTerms(household, [screen.chooser.person], play)
             }
           />
         )
@@ -212,7 +218,7 @@ export function titlePage(
             ? null
             : (film.synopsis ?? undefined)
         }
-        room={pageRoom('film')}
+        room={pageRoom(width, device.television, 'film')}
         // Back from it brings her here again.
         open={(card) =>
           setScreen({
@@ -222,7 +228,7 @@ export function titlePage(
             fromSession: undefined,
           })
         }
-        askSimilar={() => app.askSimilar(screen, film)}
+        askSimilar={() => askSimilar(screen, film)}
       >
         {({ page, actions, more, draw, openTab }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.
@@ -275,7 +281,7 @@ export function titlePage(
               <ViewingChoices
                 key={primary.person + viewingRevision}
                 person={primary.person}
-                request={app.notices.requestAndReread}
+                request={requestAndReread}
               />
             )
           return film.kind === 'show' ? (
@@ -435,7 +441,7 @@ function EpisodesDownload({
   first,
   leave,
 }: {
-  app: App
+  app: Pick<Pages['title'], 'afterDownload' | 'household' | 'library'>
   film: Film
   viewers: Profile[]
   episodes: readonly Episode[]

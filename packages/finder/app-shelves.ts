@@ -7,6 +7,7 @@ import {
   homeSessions,
   liveAccount,
   liveClient,
+  pages,
 } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type Profile, type ShelfData } from './client'
@@ -47,7 +48,11 @@ export const signedOut = (person: string) =>
 export const lastShelves = shelfMemory<ShelfData>()
 
 /** The TV's newer shelves, until the next time she comes to Início (#3422). */
-export const newerHome = newerShelves({ kept: client, live: liveClient })
+export const newerHome = newerShelves({
+  kept: client,
+  live: liveClient,
+  locked: pages.locked,
+})
 
 /** Her shelves, or the group's, remembered for the next time she picks them.
  * `asOwn` says that Início opens now, and whether as her own Conta. */

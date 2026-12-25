@@ -8,8 +8,10 @@ import { PlayRow } from './play-row'
 import { phoneDestination } from './send-to-phone'
 import { fingerOn } from './story-finger'
 import { pinnedLogo } from './story-press'
+import { readable, titleOnScreen, uncut } from './story-fit'
+import { menuOver } from './story-menu'
 import { ScreenFrame } from './story-screen'
-import { framed, phone, tv } from './story-rooms'
+import { framed, framedLargeText, phone, tv } from './story-rooms'
 import {
   account,
   ANA,
@@ -457,15 +459,57 @@ export const PhonePosterBroken = {
   },
 }
 
+type TvPlay = Play & { canvasElement: HTMLElement }
+
+/** Her first screen on the TV (#3553), and the lines under it. */
 export const TV = {
   ...tv,
   render: () => <Filme television />,
-  play: async (play: Play) => {
+  play: async (play: TvPlay) => {
     await sections(play)
     pinnedLogo()
     // There is no pinch: the poster is only a picture (#3497).
     if (document.querySelector(`[aria-label="${ENLARGE}"]`))
       throw new Error('The remote stops on the poster')
+    titleOnScreen(play.canvasElement, FILM.synopsis!)
+    readable(play.canvasElement)
+  },
+}
+
+/** A title of two lines and the trailer's two buttons still leave the tabs on
+ * the first screen. */
+export const TVTrailer = {
+  ...tv,
+  render: () => (
+    <Filme
+      television
+      film={{
+        ...FILM,
+        title: 'O Farol de Areia e a Última Noite de Verão na Ilha',
+        trailer: 'https://www.youtube.com/watch?v=abcDEF123',
+      }}
+    />
+  ),
+  play: async (play: TvPlay) => {
+    await sections(play)
+    for (const start = performance.now(); ;) {
+      if (document.body.textContent.includes('Parar trailer')) break
+      if (performance.now() - start > 15_000) throw new Error('No trailer')
+      await new Promise(requestAnimationFrame)
+    }
+    titleOnScreen(play.canvasElement, FILM.synopsis!)
+  },
+}
+
+/** The system's font at its largest: the page scrolls, and no words of its
+ * header are cut. */
+export const TVLargeText = {
+  ...tv,
+  decorators: [framedLargeText],
+  render: () => <Filme television />,
+  play: async (play: TvPlay) => {
+    await sections(play)
+    uncut(play.canvasElement.querySelector('[data-testid="title-header"]')!)
   },
 }
 
@@ -506,5 +550,14 @@ export const TVParecidos = {
     play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
     await play.userEvent.keyboard('{Enter}')
     similar()
+  },
+}
+
+export const TVMenuOver = {
+  ...tv,
+  render: () => <Filme television />,
+  play: async (play: Play & { canvasElement: HTMLElement }) => {
+    await sections(play)
+    await menuOver('Início')(play)
   },
 }

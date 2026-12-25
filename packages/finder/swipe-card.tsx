@@ -248,7 +248,9 @@ function Dragged({ swipe, children }: { swipe: Swipe; children: ReactNode }) {
   }, [x, y, still])
   return (
     <GestureDetector gesture={gesture}>
-      <Animated.View style={[styles.card, place]}>{children}</Animated.View>
+      <Animated.View testID="swipe-card" style={[styles.card, place]}>
+        {children}
+      </Animated.View>
     </GestureDetector>
   )
 }

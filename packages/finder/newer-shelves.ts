@@ -54,8 +54,17 @@ export const withContinuing = (
     : { ...shelf, unfinished }
 
 /** `kept` answers with the device's copy and asks the server behind; `live`
- * waits for the server. */
-export function newerShelves({ kept, live }: { kept: Reads; live: Reads }) {
+ * waits for the server. `locked`: whether the PIN of any of these people is
+ * due, as it is once Você has read the profiles. */
+export function newerShelves({
+  kept,
+  live,
+  locked = () => false,
+}: {
+  kept: Reads
+  live: Reads
+  locked?: (people: readonly string[]) => boolean
+}) {
   let held: { owner: string; own?: ShelfData; group?: Group } | undefined
   // An answer of an earlier turn is of before she picked who watches, or of
   // before what she has just watched or taken out.
@@ -83,10 +92,15 @@ export function newerShelves({ kept, live }: { kept: Reads; live: Reads }) {
     // The answer on its way is newer than the kept copy.
     if (!now && asking !== undefined) return undefined
     if (now) {
-      asking = ++turn
+      turn++
+      asking = undefined
       if (held) held = { ...held, own: undefined }
     }
+    // The server would refuse it: what she sees stays, and coming to Início
+    // with the PIN given asks again.
+    if (locked(people(home.viewers))) return undefined
     const mine = turn
+    if (now) asking = mine
     try {
       const own = (await ownOf(now ? live : kept, home)) ?? NOTHING
       if (mine !== turn) return undefined

@@ -117,7 +117,6 @@ function Shell({
       menu={
         <Navigation
           vertical
-          labels={beside}
           current={beside ? 'you' : 'today'}
           items={items.map(({ id, label, icon }) => ({
             id,

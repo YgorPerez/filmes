@@ -197,6 +197,17 @@ export function saveDelay(query: SubtitleQuery, delay: number) {
   return true
 }
 
+/** Marks the title matches made for the release that plays (#2640), which the
+ * players say in the list (#3549). */
+const markRelease = <T extends Listed>({ release }: SubtitleQuery, list: T[]) =>
+  list.map((subtitle): T & { sameRelease?: true } =>
+    release &&
+    subtitle.match === 'imdb' &&
+    sameRelease(release, subtitle.release)
+      ? { ...subtitle, sameRelease: true }
+      : subtitle,
+  )
+
 /** The answer to a player's `legendas`: with `delay`, saves it for the file
  * (null when it cannot: no hash, or not a delay); otherwise the subtitles
  * `list` gives, aligned unless `autosync` is off (#2048), and the delay
@@ -213,11 +224,12 @@ export async function subtitleAnswer<T extends { subtitles: Listed[] }>(
     return saveDelay(query, delay as number) ? { delay } : null
   const saved = fileDelay(query)
   const found = await list()
+  const subtitles = markRelease(query, found.subtitles)
   const answer = {
     ...found,
     subtitles: autosync
-      ? await syncedSubtitles(query, found.subtitles, asker)
-      : found.subtitles,
+      ? await syncedSubtitles(query, subtitles, asker)
+      : subtitles,
   }
   return saved === null ? answer : { ...answer, delay: saved }
 }

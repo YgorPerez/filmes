@@ -102,6 +102,25 @@ const rnPrimitives: Plugin = {
   },
 }
 
+/** The three of the vote's swipe (#3482) read Vitest's `NODE_ENV`, "test", as
+ * Jest, and then Reanimated and Worklets put a timer in the place of the
+ * page's `requestAnimationFrame`, for every story: a play that waits some
+ * frames waits a quarter of their time. For them it is "development", as in
+ * Storybook's own page. For them alone: under "test" react-native-web's
+ * `Animated` is its still stand-in, which the other stories are written on. */
+const noJest = {
+  name: 'finder-no-jest',
+  transform(code: string, id: string) {
+    if (
+      !/[\\/]react-native-(gesture-handler|reanimated|worklets)[\\/](?!.*[\\/]node_modules[\\/])/.test(
+        id,
+      )
+    )
+      return
+    return code.replaceAll("process.env.NODE_ENV === 'test'", 'false')
+  },
+}
+
 /** uniwind's plugin with its Vite 8 options. It reads Vite's major version
  * to pick them, and Vite+ reports its own (1.x): it would pick Vite 7's
  * esbuild options and an alias that sends `react-native` to its components
@@ -134,7 +153,10 @@ function finderTheme(): Plugin {
         ],
         exclude: ['uniwind', 'react-native', ...RN_PRIMITIVES],
         rolldownOptions: {
-          plugins: [{ name: 'uniwind-rolldown-plugin', resolveId: styleSheet }],
+          plugins: [
+            { name: 'uniwind-rolldown-plugin', resolveId: styleSheet },
+            noJest,
+          ],
           // The bundle of the dependencies does not read `resolve.extensions`
           // below: its own list, with Gesture Handler's web files first.
           resolve: {

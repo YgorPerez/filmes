@@ -3,7 +3,15 @@
 // stops with the page hidden or left. The reads are the test's.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
+import { receiveFailures } from '@filmes/finder/failure-report'
 import type {
   EvaluationPanel,
   OperationsPage,
@@ -105,6 +113,21 @@ test('the replay is asked every two seconds until it ends', async () => {
   expect(screen.getByRole('button', { name: 'Repetir de novo' })).toBeTruthy()
   await pass(10_000)
   expect(readReplay).toHaveBeenCalledTimes(2)
+})
+
+test('a read that fails says why, and the run is asked about again', async () => {
+  const send = vi.fn<(failure: object) => void>()
+  onTestFinished(receiveFailures({ leaves: async () => true, send }))
+  const lost = new TypeError('Failed to fetch')
+  readEvaluation.mockRejectedValueOnce(lost)
+  open({ evaluation: evaluating(0.1) })
+  await pass(1000)
+  expect(send.mock.calls.map(([failure]) => failure)).toEqual([
+    { operation: 'page', error: lost },
+  ])
+  await pass(1000)
+  expect(readEvaluation).toHaveBeenCalledTimes(2)
+  expect(send).toHaveBeenCalledTimes(1)
 })
 
 test('with nothing running, nothing is asked', async () => {

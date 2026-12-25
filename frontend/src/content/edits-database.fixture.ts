@@ -8,8 +8,12 @@ const nothing = () => ({
   edits: new Map<string, Edit>(),
   moved: new Set<string>(),
   locked: undefined as string | undefined,
-  /** Why the browser refuses to open it, or to write in it. */
-  refuses: { open: null as Error | null, write: null as Error | null },
+  /** Why the browser refuses to open it, to read it or to write in it. */
+  refuses: {
+    open: null as Error | null,
+    read: null as Error | null,
+    write: null as Error | null,
+  },
   /** The browser never answers. */
   silent: false,
 })
@@ -26,12 +30,14 @@ export async function openFakeEdits() {
   if (disk.silent) await new Promise(() => {})
   if (disk.refuses.open) throw disk.refuses.open
   return {
-    read: async (): Promise<Held> =>
-      structuredClone({
+    read: async (): Promise<Held> => {
+      if (disk.refuses.read) throw disk.refuses.read
+      return structuredClone({
         rows: [...disk.edits.values()],
         moved: disk.moved,
         locked: disk.locked,
-      }),
+      })
+    },
     adopt: (rows: ReadonlyMap<string, Edit>, locked?: string) =>
       write(() => {
         for (const [id, row] of rows) {

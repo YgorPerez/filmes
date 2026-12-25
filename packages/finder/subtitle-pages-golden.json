@@ -1,0 +1,177 @@
+{
+  "cases": [
+    {
+      "name": "her languages first, up to three beside the one that is on, and the rest behind",
+      "languages": ["pt-BR", "es"],
+      "tracks": [
+        { "language": "en", "from": "file" },
+        { "language": "pt-BR", "from": "hash", "provider": "Subdl" },
+        {
+          "language": "pt-BR",
+          "from": "imdb",
+          "provider": "OpenSubtitles",
+          "sameRelease": true,
+          "on": true
+        },
+        { "language": "pt-BR", "from": "file" },
+        {
+          "language": "pt-BR",
+          "from": "imdb",
+          "provider": "Subdl",
+          "synced": true
+        },
+        { "language": "pt-BR", "from": "imdb", "provider": "Subdl" },
+        { "language": "es", "from": "file" },
+        { "language": "fr", "from": "imdb", "provider": "OpenSubtitles" },
+        { "language": "fr", "from": "imdb", "provider": "Subdl" },
+        { "language": "de", "from": "file" }
+      ],
+      "pages": {
+        "Legenda": [
+          "Atraso da legenda",
+          "Sem legendas",
+          "Português 1 · deste arquivo",
+          "Português 2 · mesmo lançamento",
+          "Português 3 · embutida",
+          "Português 4 · sincronizada",
+          "Mais em Português (1)",
+          "Mais em Espanhol (1)",
+          "Outros idiomas (3)",
+          "Subtitles provided by OpenSubtitles.com"
+        ],
+        "Mais em Português": ["Português 5"],
+        "Mais em Espanhol": ["Espanhol 1 · embutida"],
+        "Outros idiomas": ["Alemão (1)", "Francês (2)", "Inglês (1)"],
+        "Francês": [
+          "Francês 1",
+          "Francês 2",
+          "Subtitles provided by OpenSubtitles.com"
+        ]
+      },
+      "focus": "Português 2"
+    },
+    {
+      "name": "the one that is on is on the first page in any language, and its language counts what is left",
+      "languages": ["pt-BR"],
+      "tracks": [
+        { "language": "pt-BR", "from": "hash" },
+        { "language": "pt-BR", "from": "imdb" },
+        { "language": "pt-BR", "from": "imdb" },
+        { "language": "pt-BR", "from": "imdb" },
+        { "language": "fr", "from": "imdb" },
+        { "language": "fr", "from": "imdb", "synced": true, "on": true },
+        { "language": "fr", "from": "imdb" }
+      ],
+      "pages": {
+        "Legenda": [
+          "Atraso da legenda",
+          "Sincronização",
+          "Sem legendas",
+          "Português 1 · deste arquivo",
+          "Português 2",
+          "Português 3",
+          "Francês 2 · sincronizada",
+          "Mais em Português (1)",
+          "Outros idiomas (1)"
+        ],
+        "Mais em Português": ["Português 4"],
+        "Outros idiomas": ["Francês (2)"],
+        "Francês": ["Francês 1", "Francês 3"]
+      },
+      "focus": "Francês 2"
+    },
+    {
+      "name": "the only track of another language, on, leaves nothing behind Outros idiomas",
+      "languages": ["pt-BR"],
+      "tracks": [
+        { "language": "pt-BR", "from": "file" },
+        { "language": "en", "from": "file", "on": true }
+      ],
+      "pages": {
+        "Legenda": [
+          "Atraso da legenda",
+          "Sem legendas",
+          "Português 1 · embutida",
+          "Inglês 1 · embutida"
+        ]
+      },
+      "focus": "Inglês 1"
+    },
+    {
+      "name": "with no subtitle on there is no time to set, and her second language takes the free places",
+      "languages": ["pt-BR", "es"],
+      "tracks": [
+        { "language": "es", "from": "hash" },
+        { "language": "es", "from": "imdb" },
+        { "language": "es", "from": "imdb" },
+        { "language": "pt", "from": "translated" }
+      ],
+      "pages": {
+        "Legenda": [
+          "Sem legendas",
+          "Português 1",
+          "Espanhol 1 · deste arquivo",
+          "Espanhol 2",
+          "Mais em Espanhol (1)"
+        ],
+        "Mais em Espanhol": ["Espanhol 3"]
+      },
+      "focus": "Sem legendas"
+    },
+    {
+      "name": "forced and image tracks say so, and a track without a language has its own name",
+      "languages": ["pt-BR"],
+      "tracks": [
+        { "language": "pt-BR", "from": "file", "forced": true, "on": true },
+        { "language": "pt-BR", "from": "file", "image": true },
+        { "language": "pt-BR", "from": "file", "image": true, "forced": true },
+        { "language": "", "from": "file" }
+      ],
+      "pages": {
+        "Legenda": [
+          "Atraso da legenda",
+          "Sem legendas",
+          "Português 1 · forçada",
+          "Português 2 · imagem",
+          "Português 3 · forçada em imagem",
+          "Outros idiomas (1)"
+        ],
+        "Outros idiomas": ["Sem idioma (1)"],
+        "Sem idioma": ["Sem idioma 1 · embutida"]
+      },
+      "focus": "Português 1"
+    },
+    {
+      "name": "without languages of hers, the first ones by name stand for them",
+      "languages": [],
+      "tracks": [
+        { "language": "pt-BR", "from": "file" },
+        { "language": "en", "from": "file" },
+        { "language": "en", "from": "imdb" },
+        { "language": "en", "from": "imdb" },
+        { "language": "en", "from": "imdb" }
+      ],
+      "pages": {
+        "Legenda": [
+          "Sem legendas",
+          "Inglês 1 · embutida",
+          "Inglês 2",
+          "Inglês 3",
+          "Mais em Inglês (1)",
+          "Outros idiomas (1)"
+        ],
+        "Mais em Inglês": ["Inglês 4"],
+        "Outros idiomas": ["Português (1)"],
+        "Português": ["Português 1 · embutida"]
+      },
+      "focus": "Sem legendas"
+    },
+    {
+      "name": "a source without subtitles says so and has nothing else",
+      "languages": ["pt-BR"],
+      "tracks": [],
+      "pages": { "Legenda": ["Nenhuma legenda disponível nesta fonte."] },
+      "focus": null
+    }
+  ]
+}

@@ -240,3 +240,39 @@ test('a discard that IndexedDB did not take is not said to be done', async () =>
   await expect(tab.discardEdit('ana')).rejects.toThrow('No room')
   expect(await tab.editsWait('ana')).toBe(true)
 })
+
+test('Sair is not told that nothing waits where IndexedDB cannot say', async () => {
+  disk.edits.set('one', edit('one'))
+  const opened = await openTab()
+  expect(await opened.editsLeft('ana')).toEqual({ waits: true, unread: false })
+  expect(await opened.editsLeft('bruno')).toEqual({
+    waits: false,
+    unread: false,
+  })
+
+  disk.refuses.open = new DOMException('', 'UnknownError')
+  const refused = await openTab()
+  expect(await refused.editsLeft('ana')).toEqual({ waits: false, unread: true })
+  // What it can read it still says, and empties.
+  old(edit('two'))
+  expect(await refused.editsLeft('ana')).toEqual({ waits: true, unread: true })
+  await refused.discardEdit('ana')
+  expect(oldKeys()).toEqual([])
+  expect(await refused.editsLeft('ana')).toEqual({ waits: false, unread: true })
+})
+
+test('a reading that fails says its kind, once', async () => {
+  disk.refuses.read = new DOMException('/filme/tt9000403', 'InvalidStateError')
+  const tab = await openTab()
+  const stop = tab.subscribeEdits(() => {})
+  await vi.waitFor(() => expect(tab.said).toHaveBeenCalled())
+  expect(await tab.editsLeft('ana')).toEqual({ waits: false, unread: true })
+  expect(await tab.editsWait('ana')).toBe(true)
+  expect(tab.said.mock.calls).toEqual([
+    [
+      { operation: 'page', code: 'edits_invalid_state_error', film: undefined },
+      [],
+    ],
+  ])
+  stop()
+})
