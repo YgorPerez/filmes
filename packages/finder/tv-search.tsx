@@ -197,7 +197,7 @@ export function TvSearch({
   films: readonly Film[]
   selected?: string
   open: (film: Film) => void
-  /** The result with its ⋯ (`CardMenu`). */
+  /** The result with its sheet (`CardMenu`). */
   menu: (film: Film, result: (hold: Hold) => ReactNode) => ReactNode
   children: ReactNode
 }) {

@@ -30,7 +30,8 @@ export const SETTINGS_ROWS = [
   { id: 'data', label: 'Dados' },
   /** The TV's: elsewhere Importar opens from Meu gosto or Conta. */
   { id: 'import', label: 'Importar histórico' },
-  { id: 'site', label: 'No celular' },
+  /** The TV's; not Conectar celular, which is a row of Você (#3424). */
+  { id: 'site', label: 'Site no celular' },
   { id: 'operations', label: 'Operações' },
 ] as const
 

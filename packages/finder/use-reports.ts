@@ -1,7 +1,7 @@
 // What a Relatório de falha of the app says of where she is (#2930): the
 // player, her pages and "Relatar problema" (#2931) all send from here.
-import { useEffect, useMemo } from 'react'
-import { appFailures, reportPage } from './app-failure-report'
+import { useEffect, useMemo, useState } from 'react'
+import { appFailures, pageBeforeYou, reportPage } from './app-failure-report'
 import { AppState } from 'react-native'
 import { device, lookAt, pages } from './app-device'
 import { routeOf } from './app-errors'
@@ -9,6 +9,7 @@ import { atPlace, connectionLost, screenSeen } from './app-openings'
 import { isOnline } from './connection'
 import { type Screen, type ShelfScreen } from './app-screens'
 import { receiveFailures } from './failure-report'
+import { screenPath } from './routes'
 import { secretShown, tellSecrets } from './secret-on-screen'
 import { staysOpen } from './update-restart'
 
@@ -76,11 +77,22 @@ export function useReports({
       }),
     [],
   )
-  /** "Relatar problema" of the page she is on. */
+  const [visited] = useState(pageBeforeYou)
+  const owner = device.television ? shell?.chooser.person : undefined
+  const title = screen.kind === 'shelf' ? screen.film?.title : undefined
+  // The page's own path: the router reaches it a moment after the screen.
+  const path = screenPath(screen, device.television)
+  useEffect(
+    () => visited.see(owner, path, title),
+    [visited, owner, path, title],
+  )
+  /** "Relatar problema" of the page she is on; on the TV, from Você, of the
+   * one before it. */
   return (child?: boolean) => {
     staysOpen()
-    reportPage((action, body) => device.call(action, body), place, {
-      title: screen.kind === 'shelf' ? screen.film?.title : undefined,
+    const { place: about, ...said } = visited.reported(owner, place, title)
+    reportPage((action, body) => device.call(action, body), about, {
+      ...said,
       child,
       ...(secretShown() && { secret: true }),
     })

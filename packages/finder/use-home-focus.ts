@@ -1,0 +1,42 @@
+// Where the TV's focus lands on Início (#3327): as the page opens, and again
+// when what she has just watched changes the rows under her (#3422).
+import { useEffect, useState } from 'react'
+import { DeviceEventEmitter } from 'react-native'
+import { cardMoved, type HomeRow } from './home'
+import type { HomePlace } from './home-place'
+import type { Film } from './screens'
+
+/** `lastCard`: the one she left, or was on when the rows changed; none before
+ * she has been on one. `aim`: another number each time the focus has to land.
+ * `takesFocus`: whether it does now, or stays where it is. */
+export function useHomeFocus(
+  tv: boolean,
+  place: HomePlace,
+  rows: readonly HomeRow<Film>[],
+) {
+  const [focus, setFocus] = useState(() => ({
+    lastCard: place.last(),
+    aim: 0,
+    takesFocus: true,
+  }))
+  // The focus follows its card, or goes to the one in its place.
+  const [rowsBefore, setRowsBefore] = useState(rows)
+  if (rowsBefore !== rows) {
+    setRowsBefore(rows)
+    const lastCard = tv ? place.last() : undefined
+    if (lastCard)
+      setFocus({
+        lastCard,
+        aim: focus.aim + 1,
+        takesFocus: cardMoved(rowsBefore, rows, lastCard) && !place.inMenu(),
+      })
+  }
+  useEffect(() => {
+    if (!tv) return
+    const heard = DeviceEventEmitter.addListener('FinderFocus', (key: string) =>
+      place.toMenu(key.startsWith('menu/')),
+    )
+    return () => heard.remove()
+  }, [tv, place])
+  return focus
+}

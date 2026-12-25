@@ -73,7 +73,13 @@ export function profilesPage(
         }
         void open(
           async (isCurrent) => {
-            if (!target) return openViewers(screen, viewers, chooser)
+            if (!target)
+              return openViewers(
+                screen,
+                viewers,
+                chooser,
+                verifiedPerson === chooser.person,
+              )
             void client
               .remember(
                 screen.household,

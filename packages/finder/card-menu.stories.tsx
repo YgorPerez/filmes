@@ -4,14 +4,17 @@ import { useCardMarks } from './card-marks'
 import { CardMenu } from './card-menu'
 import { TitleCard } from './cinema'
 import { Choice } from './access'
-import { evenCards } from './story-cards'
+import { cardsWithoutDots, evenCards } from './story-cards'
+import { HOLD_OK } from './hold-hint'
 import { FILMS, FULL_SHELF } from './story-films'
+import { holdOk } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import { ANA, FILM_PAGE, titleClient } from './story-titles'
 import type { TitlePage } from './title-page'
 
 // A title card and its sheet (#2968): the ⋯ beside the title (#2940) and a
 // long press open what plays, Já vi, her stars, Minha lista and the details.
+// The TV's card has no ⋯ (#3423): there OK is held.
 
 export default { title: 'Screens/CardMenu', decorators: [framed] }
 
@@ -80,7 +83,11 @@ function Card({
   const marks = useCardMarks(client, ANA)
   const card = marks?.film(shown) ?? shown
   return (
-    <View className="p-4" style={{ width: onTv ? 212 : 176 }}>
+    <View
+      className="p-4"
+      style={{ width: onTv ? 212 : 176 }}
+      {...{ dataSet: { storyTv: onTv || undefined } }}
+    >
       <CardMenu
         film={card}
         marks={marks}
@@ -97,7 +104,7 @@ function Card({
             onPress={() => follow(true)}
             {...hold}
           >
-            <TitleCard film={card} menu />
+            <TitleCard film={card} />
           </Choice>
         )}
       </CardMenu>
@@ -140,8 +147,10 @@ async function says(words: string) {
   throw new Error('The sheet did not say ' + words)
 }
 
-/** The sheet, open: its ⋯ pressed as a person presses it. */
-async function open({ canvas, userEvent }: Play) {
+/** The sheet, open: its ⋯ pressed as a person presses it, or OK held. */
+async function open({ canvas, canvasElement, userEvent }: Play) {
+  if (document.querySelector('[data-story-tv]'))
+    return holdOk(canvasElement.querySelector('[data-testid="card"]')!)
   await userEvent.click(canvas.getByLabelText('Opções: ' + film.title))
   await button('Ver detalhes')
 }
@@ -250,6 +259,32 @@ export const PhoneHeld = {
 
 export const TVHeld = { ...tv, render: () => <Card onTv />, play: held }
 
+/** The sheet closed, the remote is on the card again (#3423). A screen reader
+ * is told of the held OK. */
+export const TVClosed = {
+  ...tv,
+  render: () => <Card onTv />,
+  play: async ({ canvasElement }: Play) => {
+    const card = canvasElement.querySelector<HTMLElement>(
+      '[data-testid="card"]',
+    )!
+    if (card.dataset.hint !== HOLD_OK)
+      throw new Error('A screen reader hears ' + card.dataset.hint)
+    // The browser's Modal gives the focus back too: only what the app asks of
+    // the TV counts.
+    let asked = false
+    Object.assign(card, { requestTVFocus: () => (asked = true) })
+    await holdOk(card)
+    if (asked) throw new Error('The sheet did not keep the focus')
+    for (let tries = 0; !asked || find('Ver detalhes'); tries++) {
+      if (tries > 60) throw new Error('The focus did not go back to the card')
+      // Back, which the Modal hears once it is the one in front.
+      document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }))
+      await new Promise(requestAnimationFrame)
+    }
+  },
+}
+
 export const PhoneMarks = {
   ...phone,
   render: () => <Card onTv={false} />,
@@ -298,7 +333,7 @@ function Grid({ width, onTv = false }: { width: number; onTv?: boolean }) {
         >
           {(hold) => (
             <Choice card width={width} testID="card" onPress={press} {...hold}>
-              <TitleCard film={item} menu />
+              <TitleCard film={item} />
             </Choice>
           )}
         </CardMenu>
@@ -319,5 +354,6 @@ export const PhoneGrid = {
 export const TVGrid = {
   ...tv,
   render: () => <Grid width={144} onTv />,
-  play: gridIsEven,
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) =>
+    cardsWithoutDots(canvasElement, '[data-testid="card"]'),
 }
