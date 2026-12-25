@@ -335,9 +335,9 @@ export default defineConfig({
                   priority: 7,
                 },
                 // The APK's link is in the invite (`app-invite.tsx`), in Sobre o Finder
-                // and in the player. With the `useQuery` it takes along, it stays out
-                // of the other screens' chunks: from there, it brought 1.2 MB of
-                // their code to the first page (#2864).
+                // and in the player. It stays out of the other screens' chunks: from
+                // there, it brought 1.2 MB of their code to the first page (#2864).
+                // The `useQuery` it reads is in Início's (#3487), which every screen loads.
                 {
                   name: 'finder-apk',
                   test: /\/ui\/finder-apk\.tsx$/,
