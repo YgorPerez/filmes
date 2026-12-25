@@ -95,10 +95,7 @@ function useLinkSeenCheck(
   })
   return {
     person: loaded ?? asked,
-    // The par a par asks only a Presente with few Notas, as Quem já viu?
-    // does: with a question left for her, the card is coming (#3374).
-    waiting:
-      loaded === undefined && isPending && (participation?.questions ?? 0) > 0,
+    pending: loaded === undefined && isPending,
   }
 }
 
@@ -124,7 +121,9 @@ function SessionLinkFilms() {
     link: seenLink,
     answered: search.vistos,
     left: search.saiu,
-    waiting: seenCheck.waiting,
+    // The par a par asks only a Presente with few Notas, as Quem já viu?
+    // does: with a question left for her, the card is coming (#3374).
+    waiting: seenCheck.pending && participation.questions > 0,
   })
   return (
     <>
