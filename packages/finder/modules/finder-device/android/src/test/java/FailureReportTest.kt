@@ -194,7 +194,8 @@ class FailureReportTest {
         val link = told.getJSONObject("link")
         assertTrue(link.getBoolean("readable") && link.getBoolean("ranges"))
         assertEquals("video/x-matroska", link.getString("type"))
-        assertEquals(client == "phone", link.has("cache"))
+        // The TV keeps what plays from a link as well (#3612).
+        assertTrue(link.has("cache"))
         val steps = report.getJSONArray("steps")
         assertTrue(steps.toString(), (0 until steps.length()).map { steps.getJSONObject(it) }.any {
             it.getString("step") == "media" && it.getString("origin") == "media_decoder_init_failed" })
