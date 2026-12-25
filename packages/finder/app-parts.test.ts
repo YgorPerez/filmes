@@ -85,6 +85,9 @@ const SHOWS: Record<Page, Change[]> = {
   you: ['waiting'],
   settings: ['verifiedPerson'],
   personal: ['inShell'],
+  social: ['inShell', 'verifiedPerson'],
+  importing: [],
+  site: [],
 }
 
 /** The app's drawings: its actions are made anew each time, as the hook makes

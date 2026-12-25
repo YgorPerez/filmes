@@ -31,7 +31,7 @@ import { remotePage } from './remote-screen'
 import { reportsPage } from './reports-screen'
 import { AskPage, sessionPage, SessionsPage } from './session-pages'
 import { TitlePage } from './title-screen'
-import { socialPage, importPage, sitePage } from './tv-you-screens'
+import { ImportPage, SitePage, SocialPage } from './tv-you-screens'
 import { type App } from './use-app'
 import { focusRoom, PageFrameContext } from './use-landing'
 import { menuPage, PersonalPage } from './you-screen'
@@ -81,9 +81,11 @@ const views: Views = {
   ),
   connect: connectPage,
   remote: remotePage,
-  social: socialPage,
-  import: importPage,
-  site: sitePage,
+  social: (app, screen) => <SocialPage {...app.pages.social} screen={screen} />,
+  import: (app, screen) => (
+    <ImportPage {...app.pages.importing} screen={screen} />
+  ),
+  site: (app, screen) => <SitePage {...app.pages.site} screen={screen} />,
   device: devicePage,
   about: aboutPage,
   reports: reportsPage,

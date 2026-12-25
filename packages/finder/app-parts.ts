@@ -99,6 +99,18 @@ const PARTS = {
     'openPlace',
     'openTitleFrom',
   ],
+  /** Her Perfil, Diário, Listas and the rest, on the TV. */
+  social: [
+    'inShell',
+    'openPlace',
+    'openTitleFrom',
+    'setScreen',
+    'verifiedPerson',
+  ],
+  /** Importar histórico. */
+  importing: ['setScreen'],
+  /** The QR of a page of the site. */
+  site: ['setScreen'],
 } as const
 
 type Parts = typeof PARTS

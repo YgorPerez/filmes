@@ -1216,11 +1216,6 @@ export function useApp() {
       { shape: 'film' },
     )
   }
-  /** A row of a Histórico opens its title once her shelves are behind it. */
-  function titleFrom(from: ShelfScreen['from']) {
-    const shell = shelfShell
-    return shell && ((id: string) => openTitle(shell, id, from))
-  }
   /** A page a link asks for (#2755), from the site or as `finder://`. One that needs her shelves waits for them. */
   function openPlace(place: Place) {
     // The TV shows this QR, it never opens one.
@@ -1446,7 +1441,6 @@ export function useApp() {
     system,
     tab,
     target,
-    titleFrom,
     tvSearch,
     unanswered,
     verifiedPerson,
@@ -1474,7 +1468,8 @@ export function useApp() {
     openHousehold,
     openPlace,
     openSearch,
-    /** A title of a page with no shelves of its own; Back returns to `from`. */
+    /** A row of a Histórico opens its title once her shelves are behind it;
+     * Back returns to `from`. */
     openTitleFrom: (from: ShelfScreen['from'], id: string) => {
       if (shelfShell) openTitle(shelfShell, id, from)
     },
