@@ -1,4 +1,4 @@
-import { TOLD } from './failure-report.ts'
+import { errorCode, TOLD } from './failure-report.ts'
 
 // What a Relatório de falha says of an error (#2929): what kind it is, which of the messages every JavaScript engine has
 // it brought, and where. The message itself never goes: ours and the browser's can quote a name, a title or a link.
@@ -41,12 +41,7 @@ function kindOf(error: unknown) {
     if (request) return 'server_error'
     if (chunk) return 'chunk_missing'
     if (told && name === 'TypeError') return 'network_error'
-    // `NotAllowedError` is `not_allowed_error`; the server knows which there are.
-    return /^[A-Z][A-Za-z]{2,40}Error$/.test(String(name))
-      ? String(name)
-          .replace(/(?<=[a-z])(?=[A-Z])/g, '_')
-          .toLowerCase()
-      : 'error'
+    return errorCode(name)
   }
   return { code: code(), request }
 }
