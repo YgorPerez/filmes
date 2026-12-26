@@ -44,6 +44,11 @@ function watchShape(change: () => void) {
   }
 }
 
+/** Where a sheet is drawn, over the page; the other shapes, and the server,
+ * draw the panel in the player. */
+const pageUnder = (shape: PanelShape) =>
+  shape === 'sheet' ? document.body : undefined
+
 const GAP = 8
 const WINDOW_WIDTH = 320
 const WINDOW_TALLEST = 544
@@ -144,7 +149,7 @@ export function usePanelShape(
     },
     [shape, kind, frame],
   )
-  return { shape, anchor, own, hold }
+  return { shape, page: pageUnder(shape), anchor, own, hold }
 }
 
 /** The focus goes to `target`, in the middle of the panel, clear of its sticky

@@ -248,8 +248,7 @@ export function PanelFrame({
   children: ReactNode
 }) {
   const heading = useId()
-  const { shape, anchor, own, hold } = usePanelShape(kind, frame)
-  const sheet = shape === 'sheet'
+  const { shape, page, anchor, own, hold } = usePanelShape(kind, frame)
   usePanelDismiss(own, onClose)
   const dialog = (
     <dialog
@@ -257,12 +256,12 @@ export function PanelFrame({
       ref={hold}
       aria-labelledby={heading}
       data-shape={shape}
-      data-theme={sheet ? 'dark' : undefined}
+      data-theme={page ? 'dark' : undefined}
       className={
         'm-0 flex w-full flex-col gap-4 overflow-y-auto border-line bg-raised p-4 text-fg ' +
         // Out of the player, the sheet brings its colours and font along
         // (finder-player.css).
-        (sheet ? 'finder-player-sheet' : 'absolute z-40')
+        (page ? 'finder-player-sheet' : 'absolute z-40')
       }
     >
       <FrameHead
@@ -274,13 +273,12 @@ export function PanelFrame({
       {children}
     </dialog>
   )
-  // The server has no page to draw a sheet over.
-  if (!sheet || typeof document === 'undefined') return dialog
+  if (!page) return dialog
   return (
     <>
       {/* Where the panel would be: its parent is the picture. */}
       <span ref={anchor} hidden />
-      {createPortal(dialog, document.body)}
+      {createPortal(dialog, page)}
     </>
   )
 }
