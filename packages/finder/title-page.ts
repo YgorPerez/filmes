@@ -6,6 +6,7 @@
 // which the app fills from the page's `header`, and plays the title its own
 // way.
 
+import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
@@ -110,6 +111,8 @@ export type FichaRow = {
   readonly value: string
   /** The names of `value`, when there are more of them than the row shows. */
   readonly names?: readonly string[]
+  /** Each country, language or studio, with its page (#3818). */
+  readonly links?: readonly { readonly name: string; readonly facet?: Facet }[]
 }
 
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */
