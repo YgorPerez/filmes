@@ -19,16 +19,21 @@ export function landFocus(
 }
 
 /** What she did last among a series' episodes, which says where the remote
- * stands: she just opened the page, asked for an episode or chose a season. */
-export type EpisodesStep = 'opened' | 'episode' | 'season'
+ * stands: she just opened the page, asked for an episode, whose card then had
+ * the focus (`landed`), or chose a season or a range of one. */
+export type EpisodesStep = 'opened' | 'episode' | 'landed' | 'season' | 'range'
 
-/** The one piece that asks for the focus at that step. After a season it is
+/** The one piece that asks for the focus at that step: after a range, its
+ * first card (#3475). After a season it is
  * none of these: the season's button takes it back by itself, and the page
- * stays where it was. */
+ * stays where it was. Nor once the card had it: a list draws the card anew when
+ * she comes back near it, and it would take the remote from where she is
+ * (#3473). */
 export function episodesFocus(step: EpisodesStep, play: boolean) {
   return {
     play: step === 'opened' && play,
     choose: step === 'opened' && !play,
     episode: step === 'episode',
+    first: step === 'range',
   }
 }

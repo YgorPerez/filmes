@@ -5,7 +5,7 @@ import {
   listParts,
   seasonPlace,
   seasonRows,
-  settledStart,
+  settledPart,
   tabOf,
   titleRows,
   type EpisodeRow,
@@ -23,14 +23,25 @@ const season = (count: number) => ({
   })),
 })
 
+/** What is open of `chosen`, from its place `first`, where it opened too. */
+const openFrom = (
+  chosen: ReturnType<typeof season>,
+  first: number,
+  from = first,
+) =>
+  settledPart(
+    { season: chosen.number, window: { from, first, end: 0 } },
+    chosen,
+    {},
+  )
+
 const viewer = { watched: ['e1', 'e2'], next: 'T1E3' }
 
 await test('a season is rows of data: her progress, its controls, the way to the ones before, then the Episódios from the one to play', () => {
   const chosen = season(5)
   const { start } = seasonPlace(chosen.episodes, { viewer })
-  const rows = seasonRows(chosen, {
+  const rows = seasonRows(settledPart(undefined, chosen, { start }), {
     progress: true,
-    earlier: { from: start, open: false },
     viewer,
   })
   assert.deepEqual(
@@ -47,14 +58,20 @@ await test('a season is rows of data: her progress, its controls, the way to the
 
 await test('opening the ones before brings the whole season, and nothing waits before the first', () => {
   const chosen = season(3)
-  const rows = (from: number | undefined, open: boolean) =>
-    seasonRows(chosen, { progress: false, earlier: { from, open } }).map(
+  const rows = (first: number, from: number) =>
+    seasonRows(openFrom(chosen, first, from), { progress: false }).map(
       (row) => row.key,
     )
-  assert.deepEqual(rows(2, true), ['season', 'earlier', 'e1', 'e2', 'e3'])
-  assert.deepEqual(rows(0, false), ['season', 'e1', 'e2', 'e3'])
+  assert.deepEqual(rows(0, 2), ['season', 'earlier', 'e1', 'e2', 'e3'])
+  assert.deepEqual(rows(0, 0), ['season', 'e1', 'e2', 'e3'])
   // Before her place is known.
-  assert.deepEqual(rows(undefined, false), ['season', 'e1', 'e2', 'e3'])
+  const unknown = seasonRows(settledPart(undefined, chosen, {}), {
+    progress: false,
+  })
+  assert.deepEqual(
+    unknown.map((row) => row.key),
+    ['season', 'e1', 'e2', 'e3'],
+  )
 })
 
 await test('a season starts at the Episódio she stopped in, and a code she looked for before it is in sight', () => {
@@ -78,9 +95,8 @@ await test('each Episódio carries what its card says, by the Episódio and not 
   const detailed = { ...chosen.episodes[2]!, synopsis: 'A ponte caiu.' }
   const rows = (from: number) =>
     new Map(
-      seasonRows(chosen, {
+      seasonRows(openFrom(chosen, from), {
         progress: true,
-        earlier: { from, open: false },
         viewer,
         watched: new Set(viewer.watched),
         details: new Map([['e3', detailed]]),
@@ -120,26 +136,78 @@ await test('each Episódio carries what its card says, by the Episódio and not 
 })
 
 await test('where a season starts is settled once: after Vi até aqui the card with its Desfazer stays, and another season starts anew', () => {
-  const none = settledStart(undefined, 1, undefined)
-  assert.deepEqual(none, { season: 1, from: undefined, open: false })
+  const nine = season(9)
+  const at = (start?: number) => ({ start, place: start })
+  const none = settledPart(undefined, nine, at()).part
+  assert.equal(none.window, undefined)
   // Nothing changed, so nothing is drawn again.
-  assert.equal(settledStart(none, 1, undefined), none)
-  const settled = settledStart(none, 1, 3)
-  assert.equal(settled.from, 3)
-  const open = { ...settled, open: true }
-  assert.equal(settledStart(open, 1, 7), open)
-  assert.deepEqual(settledStart(open, 2, 0), {
-    season: 2,
-    from: 0,
-    open: false,
-  })
+  assert.equal(settledPart(none, nine, at()).part, none)
+  const settled = settledPart(none, nine, at(3))
+  assert.deepEqual(settled.earlier, { count: 3, open: false })
+  assert.equal(settledPart(settled.part, nine, at(7)).part, settled.part)
+  const { part, whole, episodes } = settledPart(
+    settled.part,
+    { ...nine, number: 2 },
+    at(0),
+  )
+  assert.deepEqual([part.season, part.window?.first], [2, 0])
+  // It has 100 Episódios or fewer: all of them, and no ranges.
+  assert.deepEqual([whole.ranges.length, episodes.length], [0, 9])
+})
+
+await test('a long season opens at her next Episódio, or at the code she looked for, with the ones before it in its range one press away (#3475)', () => {
+  const long = season(291)
+  const open = (more: Parameters<typeof seasonPlace>[1]) => {
+    const places = seasonPlace(long.episodes, more)
+    const { window, earlier } = settledPart(undefined, long, places)
+    return [window.first + 1, earlier.count]
+  }
+  const next = { viewer: { watched: [], next: 'T1E250' } }
+  assert.deepEqual(open(next), [250, 49])
+  assert.deepEqual(open({ ...next, interrupted: 'e7' }), [7, 6])
+  // The code is the first in sight where none of hers is before it.
+  assert.deepEqual(open({ ...next, lookupCode: 'T1E130' }), [130, 29])
+  const never = { viewer: { watched: [], next: 'T1E1' }, lookupCode: 'T1E250' }
+  assert.deepEqual(open(never), [250, 49])
+  assert.deepEqual(open({ ...next, lookupCode: 'T1E210' }), [210, 9])
+  // Before her place is known.
+  assert.deepEqual(open({}), [1, 0])
+})
+
+await test('a long season goes on through three ranges, and then a button goes to the next one, or to the next season (#3475)', () => {
+  const long = season(450)
+  const ends = (first: number, next?: number) => {
+    const rows = seasonRows(openFrom(long, first), { progress: false, next })
+    const cards = rows.filter((row) => row.kind === 'episode')
+    const last = rows.at(-1)!
+    return [
+      cards[0]?.item.number,
+      cards.at(-1)?.item.number,
+      last.kind !== 'onward'
+        ? undefined
+        : 'range' in last.to
+          ? [last.to.range.first, last.to.range.last]
+          : last.to.season,
+    ]
+  }
+  assert.deepEqual(ends(0, 2), [1, 300, [301, 400]])
+  assert.deepEqual(ends(149, 2), [150, 400, [401, 450]])
+  assert.deepEqual(ends(300, 2), [301, 450, 2])
+  // The last season.
+  assert.deepEqual(ends(300), [301, 450, undefined])
+})
+
+await test('the ones before come a range at a time, and then fold (#3475)', () => {
+  const long = season(291)
+  const before = (first: number) => openFrom(long, first, 249).earlier
+  assert.deepEqual(before(249), { count: 49, open: false })
+  assert.deepEqual(before(200), { count: 100, open: false })
+  assert.deepEqual(before(100), { count: 100, open: false })
+  assert.deepEqual(before(0), { count: 0, open: true })
 })
 
 await test('a title is one list of rows: its header, its tabs, then what each tab holds', () => {
-  const episodes = seasonRows(season(2), {
-    progress: true,
-    earlier: { open: false },
-  })
+  const episodes = seasonRows(openFrom(season(2), 0), { progress: true })
   const rows = titleRows(['episodes', 'about', 'similar'], episodes)
   assert.deepEqual(
     rows.map((row) => [row.key, tabOf(row)]),
@@ -164,10 +232,7 @@ await test('a title is one list of rows: its header, its tabs, then what each ta
 await test("a list draws the rows of the open tab, and the season's controls stay on the page, whichever it is", () => {
   const rows = titleRows(
     ['episodes', 'about'],
-    seasonRows(season(3), {
-      progress: true,
-      earlier: { from: 1, open: false },
-    }),
+    seasonRows(openFrom(season(3), 1), { progress: true }),
   )
   const keys = (tab: 'episodes' | 'about') => {
     const { held, listed } = listParts(rows, tab)

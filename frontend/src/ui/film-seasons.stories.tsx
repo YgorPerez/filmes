@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor, within } from 'storybook/test'
+import { expect, screen, waitFor, within } from 'storybook/test'
 import { dark } from './ds/theme-decorators'
 import { ShowSeasons } from './film-seasons'
 import { LONG_SHOW, playable, SHOW_PAGE } from './screens/title-samples.fixture'
@@ -45,8 +45,35 @@ const cardsOf = (canvas: Canvas, list: string) =>
 const skipping = (card: Element | undefined) =>
   getComputedStyle(card!).contentVisibility
 
+const FIRST = 'Temporada 1, episódios 1 a 100'
 const MIDDLE = 'Temporada 1, episódios 101 a 200'
+const LAST = 'Temporada 1, episódios 201 a 250'
 const RANGES = /^Escolher faixa de episódios\./
+const SEASONS = /^Escolher temporada\./
+
+type Play = {
+  canvas: Canvas
+  userEvent: { click: (on: Element) => Promise<void> }
+}
+
+/** Opens a selector, a sheet on the phone and a menu on the desktop, and
+ * chooses. */
+async function choose({ canvas, userEvent }: Play, what: RegExp, name: string) {
+  await userEvent.click(canvas.getByRole('button', { name: what }))
+  // The menu is drawn in the page's body.
+  await userEvent.click(await screen.findByRole('button', { name }))
+}
+
+/** Scrolls on until the last card drawn is of `code`. */
+const scrollTo = (canvas: Canvas, code: string) =>
+  waitFor(
+    async () => {
+      const last = canvas.getAllByRole('listitem').at(-1)!
+      last.scrollIntoView()
+      await expect(last).toHaveTextContent(code)
+    },
+    { timeout: 20_000 },
+  )
 
 /** A Temporada of 250 (#3474): a part of the range of her next Episódio, from
  * it on, and the selector that jumps to another, all by the keyboard. */
@@ -58,52 +85,78 @@ export const Ranges: Story = {
     await expect(cards.length).toBeLessThan(50)
     // The browser leaves out the ones off screen.
     await expect(skipping(cards.at(-1))).toBe('auto')
-    await expect(
-      canvas.getByRole('button', { name: 'Ver os 49 episódios anteriores' }),
-    ).toBeVisible()
 
-    const choose = canvas.getByRole('button', { name: RANGES })
-    await expect(choose).toHaveAccessibleName(
+    const button = canvas.getByRole('button', { name: RANGES })
+    await expect(button).toHaveAccessibleName(
       'Escolher faixa de episódios. Episódios 101 a 200',
     )
-    choose.focus()
+    button.focus()
     await userEvent.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Episódios 101 a 200' }),
+      ).toHaveFocus(),
+    )
     await expect(
-      canvas.getByRole('button', { name: 'Episódios 101 a 200' }),
-    ).toHaveFocus()
-    await userEvent.keyboard('{Escape}')
-    await expect(choose).toHaveFocus()
-    await expect(choose).toHaveAttribute('aria-expanded', 'false')
-    await userEvent.keyboard('{Enter}')
+      screen.getByRole('button', { name: 'Episódios 101 a 200' }),
+    ).toHaveAttribute('aria-pressed', 'true')
     await userEvent.tab()
     await expect(
-      canvas.getByRole('button', { name: 'Episódios 201 a 250' }),
+      screen.getByRole('button', { name: 'Episódios 201 a 250' }),
     ).toHaveFocus()
     await userEvent.keyboard('{Enter}')
-    await expect(choose).toHaveFocus()
-    await expect(choose).toHaveTextContent('201–250')
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: RANGES })).toHaveFocus(),
+    )
     await expect(
-      cardsOf(canvas, 'Temporada 1, episódios 201 a 250')[0],
-    ).toHaveTextContent('T1E201 · Maré 201')
+      canvas.getByRole('button', { name: RANGES }),
+    ).toHaveTextContent('201–250')
+    await expect(cardsOf(canvas, LAST)[0]).toHaveTextContent(
+      'T1E201 · Maré 201',
+    )
     await expect(canvas.queryByRole('list', { name: MIDDLE })).toBeNull()
   },
 }
 
-/** The rest of the range comes as she scrolls, and no more than it. */
-export const Grows: Story = {
+/** The ones before come a range at a time, and fold at once. */
+export const Earlier: Story = {
+  args: { page: LONG_SHOW },
+  play: async ({ canvas, userEvent }) => {
+    const press = (name: string) =>
+      userEvent.click(canvas.getByRole('button', { name }))
+    await press('Ver os 49 episódios anteriores')
+    await expect(cardsOf(canvas, MIDDLE)[0]).toHaveTextContent('T1E101 ·')
+    await press('Ver os 100 episódios anteriores')
+    await expect(cardsOf(canvas, FIRST)[0]).toHaveTextContent('T1E1 ·')
+    await press('Recolher os anteriores')
+    await expect(canvas.queryByRole('list', { name: FIRST })).toBeNull()
+    await expect(cardsOf(canvas, MIDDLE)[0]).toHaveTextContent('T1E150 ·')
+  },
+}
+
+/** The list goes on from a range to the next as she scrolls, with the
+ * selector saying the one before her, and from the last card to the next
+ * Temporada. */
+export const GoesOn: Story = {
   args: { page: { ...LONG_SHOW, viewer: null } },
-  play: async ({ canvas }) => {
-    const first = 'Temporada 1, episódios 1 a 100'
-    await expect(cardsOf(canvas, first).length).toBeLessThan(50)
-    await waitFor(
-      async () => {
-        const cards = cardsOf(canvas, first)
-        cards.at(-1)!.scrollIntoView()
-        await expect(cards).toHaveLength(100)
-      },
-      { timeout: 10_000 },
+  play: async ({ canvas, userEvent }) => {
+    await expect(cardsOf(canvas, FIRST).length).toBeLessThan(50)
+    const range = canvas.getByRole('button', { name: RANGES })
+    await expect(range).toHaveTextContent('1–100')
+    await scrollTo(canvas, 'T1E250')
+    await expect(cardsOf(canvas, FIRST)).toHaveLength(100)
+    await expect(cardsOf(canvas, MIDDLE)[0]).toHaveTextContent('T1E101 ·')
+    await waitFor(() => expect(range).toHaveTextContent('201–250'))
+    cardsOf(canvas, MIDDLE)[50]!.scrollIntoView()
+    await waitFor(() => expect(range).toHaveTextContent('101–200'))
+
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Ir para a Temporada 2' }),
     )
-    await expect(cardsOf(canvas, first).at(-1)).toHaveTextContent('T1E100')
+    const next = cardsOf(canvas, 'Temporada 2')
+    await expect(next[0]).toHaveFocus()
+    await expect(next[0]).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: /^Ir para/ })).toBeNull()
   },
 }
 
@@ -112,9 +165,22 @@ export const WithoutRanges: Story = {
   args: { page: { ...LONG_SHOW, seasons: LONG_SHOW.seasons.slice(1) } },
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole('button', { name: RANGES })).toBeNull()
+    // One Temporada is no choice.
+    await expect(canvas.queryByRole('button', { name: SEASONS })).toBeNull()
     const cards = cardsOf(canvas, 'Temporada 2')
     await expect(cards).toHaveLength(100)
     await expect(skipping(cards.at(-1))).toBe('visible')
+  },
+}
+
+/** A long Temporada alone, as Dragon Ball Z's: only the ranges are chosen. */
+export const OneLongSeason: Story = {
+  args: { page: { ...LONG_SHOW, seasons: LONG_SHOW.seasons.slice(0, 1) } },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByRole('button', { name: SEASONS })).toBeNull()
+    await expect(
+      canvas.getByRole('button', { name: RANGES }),
+    ).toHaveTextContent('Episódios 101–200')
   },
 }
 
@@ -129,32 +195,22 @@ export const PlayingWhileBrowsing: Story = {
       globalThis.fetch = fetch
     }
   },
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context
     const card = canvasElement.querySelector('#tt9100150')!
     await userEvent.click(
       canvas.getByRole('button', { name: /^Reproduzir T1E150/ }),
     )
     await expect(skipping(card)).toBe('visible')
-    await userEvent.click(canvas.getByRole('button', { name: RANGES }))
-    await userEvent.click(
-      canvas.getByRole('button', { name: 'Episódios 1 a 100' }),
-    )
-    await expect(
-      canvas.getByRole('list', { name: 'Temporada 1, episódios 1 a 100' }),
-    ).toBeVisible()
+    await choose(context, RANGES, 'Episódios 1 a 100')
+    await expect(canvas.getByRole('list', { name: FIRST })).toBeVisible()
     await expect(card).toBeInTheDocument()
     await expect(card).not.toBeVisible()
-    await userEvent.click(
-      canvas.getByRole('button', { name: /^Escolher temporada\./ }),
-    )
-    await userEvent.click(canvas.getByRole('button', { name: 'Temporada 2' }))
+    await choose(context, SEASONS, 'Temporada 2')
     await expect(canvas.queryByRole('button', { name: RANGES })).toBeNull()
     await expect(card).toBeInTheDocument()
     // Back at hers, it is the one that was playing.
-    await userEvent.click(
-      canvas.getByRole('button', { name: /^Escolher temporada\./ }),
-    )
-    await userEvent.click(canvas.getByRole('button', { name: 'Temporada 1' }))
+    await choose(context, SEASONS, 'Temporada 1')
     await expect(card).toBeVisible()
     await expect(cardsOf(canvas, MIDDLE)[0]).toBe(card)
   },
@@ -172,8 +228,8 @@ export const LinkedEpisode: Story = {
     await expect(
       canvas.getByRole('button', { name: RANGES }),
     ).toHaveTextContent('201–250')
-    await expect(
-      cardsOf(canvas, 'Temporada 1, episódios 201 a 250')[0],
-    ).toHaveTextContent('T1E240 · Maré 240')
+    await expect(cardsOf(canvas, LAST)[0]).toHaveTextContent(
+      'T1E240 · Maré 240',
+    )
   },
 }

@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import cloud.temestudo.finder.device.R
 
+import android.app.ActivityManager
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -11,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
@@ -72,6 +74,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
 
     /** The level of the title's own sound (#3556), kept across sources. */
     internal var volume = TitleVolume()
+
+    /** The player still fetches the film ahead of the picture: what else reads the file waits. */
+    @Volatile var loading = true
 
     /** Velocidade (#2053), kept across sources; 1 is Normal. */
     var speed = 1f
@@ -393,9 +398,21 @@ internal class DelayedText(
     }
 }
 
+/**
+ * The video a player holds ahead of her stays within a third of the memory Android gives the app. Media3's own
+ * limit is the same on every device, and a heavy film took most of a small TV's: the next small thing the app
+ * wrote closed it. The rest is for the screens behind the player, and for the last player's video as another opens.
+ */
+internal fun videoAhead(context: Context): DefaultLoadControl {
+    val third = context.getSystemService(ActivityManager::class.java).memoryClass * (1024 * 1024 / 3)
+    return DefaultLoadControl.Builder()
+        .setTargetBufferBytes(minOf(third, DefaultLoadControl.DEFAULT_MUXED_BUFFER_SIZE)).build()
+}
+
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
                                  video: androidx.media3.datasource.DataSource.Factory? = null): ExoPlayer {
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
+        .setLoadControl(videoAhead(context))
         .apply {
             if (video != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(video))
             else runCatching { VideoCache.factory(context, url) }.getOrNull()?.let { setMediaSourceFactory(it) }
@@ -404,9 +421,11 @@ fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = 
         .build()
     player = media
     playback?.volume?.attach(media)
+    playback?.loading = true
     media.addListener(object : Player.Listener {
         override fun onEvents(source: Player, events: Player.Events) {
             if (player !== source) return
+            playback?.loading = source.isLoading || source.playbackState == Player.STATE_BUFFERING
             keepScreenOn = source.playWhenReady &&
                 source.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
                 (source.playbackState == Player.STATE_READY || source.playbackState == Player.STATE_BUFFERING)

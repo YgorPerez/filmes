@@ -2816,7 +2816,7 @@ open class ViewingActivity : Activity() {
     /** What opens the file behind a Real-Debrid [link] starts to come (#3235); none for a stream in parts, or no link. */
     private fun openingBytes(link: String, source: JSONObject) = link.toHttpUrlOrNull()
         ?.takeUnless(::isPieces)
-        ?.let { OpeningBytes(LiveSocket.http, link, source.optLong("size").takeIf { size -> size > 0 }) }
+        ?.let { OpeningBytes(LinkSource.client, link, source.optLong("size").takeIf { size -> size > 0 }) }
 
     /** A stream in parts (HLS). */
     private fun isPieces(link: okhttp3.HttpUrl) = link.encodedPath.endsWith(".m3u8", ignoreCase = true)

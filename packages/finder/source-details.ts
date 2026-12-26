@@ -26,7 +26,8 @@ export type SourceDetail = {
   /** Audio languages (`pt-BR`, `en`...). */
   audio?: string[]
   /** `advertised`: the listing names it (#2568); `confirmed`: the device
-   * found the track in the file. */
+   * found the track in the file, or the server in the header or the playlist
+   * of a link. */
   audioEvidence?: 'advertised' | 'confirmed'
   ambiguousAudio?: boolean
   /** Nobody named the language: the server assumed English (#3645). A Dual

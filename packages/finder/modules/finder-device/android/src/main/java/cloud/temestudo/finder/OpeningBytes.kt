@@ -24,10 +24,13 @@ import okhttp3.Response
  * last bytes, asked for by their count, from the first one. So each part is asked for by its first byte, and its
  * answer is closed once the part is whole.
  */
-internal class OpeningBytes(private val client: OkHttpClient, private val link: String, private val bytes: Long? = null) {
+internal class OpeningBytes(private val client: OkHttpClient, internal val link: String, private val bytes: Long? = null) {
     /** What the server says of the file; [tag] only when it is strong and [link] answered by itself. */
     class File(val size: Long, val tag: String?, val keeps: Boolean)
 
+    /** Where [link] led, for the reads that follow to go straight there. */
+    @Volatile var landed: String? = null
+        private set
     private val lock = Object()
     private var file: File? = null
     private val head = Part()
@@ -43,7 +46,7 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
     private fun askEnd(size: Long) {
         val last = maxOf(0, size - EDGE)
         ask(edge, last, size - last)
-        val rest = maxOf(HEAD, size - END)
+        val rest = maxOf(HEAD, size - endOf(size))
         if (rest < last) ask(index, rest, last - rest) else end(index)
     }
 
@@ -59,7 +62,10 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
         client.newCall(Request.Builder().url(link).header("Range", "bytes=$start-${start + count - 1}")
             .header("Accept-Encoding", "identity").build())
             .enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) = end(part)
+                override fun onFailure(call: Call, e: IOException) {
+                    LinkSource.say("opening, ${e.javaClass.simpleName},", start, 0)
+                    end(part)
+                }
                 override fun onResponse(call: Call, response: Response) =
                     try {
                         fill(part, start, count, response)
@@ -84,6 +90,8 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
     }
 
     private fun fill(part: Part, start: Long, count: Long, response: Response) {
+        LinkSource.say("opening, ${response.code}${if (response.priorResponse != null) " after a redirect" else ""},",
+            start, response.receivedResponseAtMillis - response.sentRequestAtMillis)
         val (from, to, size) = RANGE.matchEntire(response.header("Content-Range").orEmpty())
             ?.destructured?.toList()?.map { it.toLong() } ?: return
         if (response.code != 206 || from != start || to >= size) return
@@ -95,6 +103,7 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
             if (known == null) file = File(size,
                 response.header("ETag")?.takeIf { it.matches(STRONG) && response.request.url == link.toHttpUrl() },
                 !response.cacheControl.noStore)
+            landed = response.request.url.toString()
             lock.notifyAll()
             known == null
         }
@@ -133,7 +142,7 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
         val part = when {
             position < HEAD -> head
             position >= size - EDGE -> edge
-            position >= size - END -> index
+            position >= size - endOf(size) -> index
             else -> return 0
         }
         fun here() = if (part.from < 0) 0 else part.from + part.filled - position
@@ -165,7 +174,7 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
             val length = if (spec.length == C.LENGTH_UNSET.toLong()) left else minOf(spec.length, left)
             end = position + length
             // Far from both ends it opens now, for its errors to come from the opening.
-            if (position >= HEAD && position < size - END) rest()
+            if (position >= HEAD && position < size - endOf(size)) rest()
             return length
         }
 
@@ -204,6 +213,8 @@ internal class OpeningBytes(private val client: OkHttpClient, private val link: 
         const val EDGE = 64L * 1024
         /** Where a Matroska file's index, or an MP4's that was not moved to the start, usually is. */
         const val END = 1024L * 1024
+        /** A long film in 4K has a longer index: in one of 82 GB it began before the last 1 MB (#3687). */
+        fun endOf(size: Long) = (size / 20_000).coerceIn(END, 4 * END)
         val RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
         val STRONG = Regex("\"[^\"]+\"")
     }

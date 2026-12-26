@@ -12,6 +12,8 @@ export type Listed = {
   /** The first track's language; none stated without it. */
   language?: string
   name?: string
+  /** 1080p without it. */
+  quality?: string
   /** How Real-Debrid takes it. */
   refused?: boolean
   neverReady?: boolean
@@ -197,8 +199,8 @@ export function realDebrid(listed: [string, Listed][]) {
   }
   const listing = () =>
     Response.json({
-      streams: rd.listed.map(([letter, { name }]) => ({
-        name: 'Torrentio 1080p',
+      streams: rd.listed.map(([letter, { name, quality = '1080p' }]) => ({
+        name: `Torrentio ${quality}`,
         title: name ?? 'Filme 1080p',
         infoHash: hashOf(letter),
         fileIdx: 0,

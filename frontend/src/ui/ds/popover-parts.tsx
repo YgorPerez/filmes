@@ -48,7 +48,10 @@ function MenuLinkRow({
   )
 }
 
-type PanelProps = Omit<PopoverProps, 'kind' | 'children' | 'defaultOpen'> & {
+type PanelProps = Omit<
+  PopoverProps,
+  'kind' | 'children' | 'defaultOpen' | 'instead'
+> & {
   open: boolean
   setOpen: (open: boolean) => void
   popup: RefObject<HTMLDivElement | null>
@@ -153,11 +156,15 @@ export function LoadedPopover({
   startOpen,
   children,
   align = 'start',
+  instead,
   ...props
 }: PopoverProps & { startOpen: boolean; host?: HTMLElement }) {
-  const [open, setOpen] = useState(startOpen)
+  const [open, set] = useState(startOpen)
+  const setOpen = (next: boolean) => {
+    if (!next || !instead?.()) set(next)
+  }
   const popup = useRef<HTMLDivElement>(null)
-  const close = useCallback(() => setOpen(false), [])
+  const close = useCallback(() => set(false), [])
   useBackClose(open, close, popup)
   const panel = { ...props, align, open, setOpen, popup }
   const body = typeof children === 'function' ? children(close) : children

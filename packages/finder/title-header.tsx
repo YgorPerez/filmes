@@ -1,14 +1,16 @@
 // The first screen of a title's page on the phone and the TV (#2948): the
 // still, the poster beside the title, its facts and its two notes, then the play
 // and what she does with it (title-actions.tsx).
-import { type ReactNode, useRef } from 'react'
-import { type LayoutChangeEvent, Text, View } from 'react-native'
+import { type ReactNode, useRef, useState } from 'react'
+import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native'
 import { Image } from './image'
 import { TitleCard as Poster } from './cinema'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
+import { RING } from './focus-ring'
 import { useColors } from './palette'
 // The app's pieces by name: a story would take the site's (`platform.tsx`).
 import { Facts, Identity, Original, Title } from './platform.native'
+import { PosterView } from './poster-view'
 import type { Film } from './screens'
 import { Stars } from './star-scale'
 import { predictedCaption } from './stars'
@@ -19,6 +21,7 @@ import { TRAILER_PLAY, TRAILER_SOUND } from './trailer'
 import { READING } from './page-parts'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
+import { useStill } from './use-still'
 import { useViewport } from './viewport-root'
 
 const small = 'text-caption text-fg-2'
@@ -103,6 +106,45 @@ function Still({
       )}
       {children}
     </View>
+  )
+}
+
+/** The phone's poster, which a tap shows over the whole screen (#3497), as on
+ * the site. One with no picture opens nothing. The libraries that zoom it
+ * load with the first one she opens: `PosterView` is asked for only then. */
+function OpenPoster({ film }: { film: Film }) {
+  const [open, setOpen] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const still = useStill()
+  const { title, poster } = film
+  const card = (
+    <Poster
+      film={film}
+      caption={false}
+      onNoPicture={() => setFailed(poster ?? undefined)}
+    />
+  )
+  if (!poster || failed === poster) return card
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Ampliar o pôster de ${title}`}
+        onPress={() => setOpen(true)}
+        // The ring's room is outside the poster, which keeps its size.
+        className={`m-[-3px] rounded-md active:opacity-82 ${RING}`}
+      >
+        {card}
+      </Pressable>
+      {open && (
+        <PosterView
+          title={title}
+          poster={poster}
+          still={still}
+          close={() => setOpen(false)}
+        />
+      )}
+    </>
   )
 }
 
@@ -196,7 +238,11 @@ export function TitleHeader({
       {still && !television && <View className="h-24" />}
       <View className="flex-row items-start gap-4">
         <View style={{ width: posterWidth }}>
-          <Poster film={card} caption={false} />
+          {television ? (
+            <Poster film={card} caption={false} />
+          ) : (
+            <OpenPoster film={card} />
+          )}
         </View>
         <Identity testID="title-header">
           <Title as="h1">{film.title}</Title>

@@ -14,6 +14,9 @@ export type PopoverBase = {
   popupClassName?: string
   /** Open from the start (what it holds came back refused). */
   defaultOpen?: boolean
+  /** At each press that would open it: true when something else opened in
+   * its place (a sheet, on a phone). */
+  instead?: () => boolean
 }
 
 export type PopoverProps = PopoverBase & {

@@ -39,6 +39,9 @@ export type Stream = {
   /** The listed `audio` is the English assumed of a release that names no
    * language (#3645); a Dual release that names one is only ambiguous. */
   assumedAudio?: true
+  /** Once ranked: its title says "Multi" or "Dual". `ambiguousAudio` is also
+   * set for a title that says nothing (#3662). */
+  saysMulti?: boolean
   /** The announce URLs the addon listed, which spare the device the wait
    * for peers through the DHT alone. */
   trackers?: string[]
