@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Outline
+import android.graphics.Rect
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
@@ -208,11 +209,53 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private val edge = if (television) dp(27) else dp(10)
     private var camera = Insets.NONE
 
-    /** Only what she reads and touches clears the camera [cut]: the bands' gradients reach the edges (#3184). */
-    private fun clearCamera(cut: Insets) {
-        camera = cut
-        top.setPadding(side - dp(6) + cut.left, edge + cut.top, side + cut.right, dp(44))
-        bottom.setPadding(side + cut.left, dp(56), side + cut.right, edge)
+    /**
+     * Where an open [panel] leaves the film on a screen [width] by [height], whole and clear of the camera (#3648):
+     * beside it, or over it on a phone that is upright. With no panel, the whole screen.
+     */
+    fun filmRoom(width: Int, height: Int): Rect = when {
+        !panel.isOpen -> Rect(0, 0, width, height)
+        upright(width, height) -> Rect(camera.left, camera.top, width - camera.right, height - sheetHeight(width, height))
+        else -> Rect(camera.left, camera.top, width - sideWidth(width), height - camera.bottom)
+    }
+
+    private fun upright(width: Int, height: Int) = !television && height > width
+
+    /** The side panel's rows clear the camera, and its background goes under it. */
+    private fun sideWidth(width: Int) =
+        dp(panelWidthDp((width / resources.displayMetrics.density).toInt(), television)) + camera.right
+
+    /** Under a film of 16:9, or under as much as the controls need to stand clear of play. */
+    private fun sheetHeight(width: Int, height: Int) =
+        height - minOf(maxOf(width * 9 / 16, dp(CONTROLS_DP)) + camera.top, height / 2)
+
+    /**
+     * The panel where [filmRoom] ends, and the controls in what it leaves, play in the middle of the film. Only what
+     * she reads and touches clears the camera: the bands' gradients reach the edges (#3184).
+     */
+    private fun arrange(width: Int, height: Int) {
+        val upright = upright(width, height)
+        val beside = panel.isOpen && !upright
+        val room = filmRoom(width, height)
+        (panel.layoutParams as LayoutParams).apply {
+            this.width = if (upright) -1 else sideWidth(width)
+            this.height = if (upright) sheetHeight(width, height) else -1
+            gravity = if (upright) Gravity.BOTTOM else Gravity.END
+        }
+        panel.setPadding(if (upright) camera.left else 0, 0, camera.right, camera.bottom)
+        val end = if (beside) room.right else width
+        (chrome.layoutParams as LayoutParams).setMargins(0, 0, width - end, height - room.bottom)
+        // Beside the panel there is no edge of the screen to keep off.
+        val right = if (beside) dp(20) else side + camera.right
+        top.setPadding(side - dp(6) + camera.left, edge + camera.top, right, dp(44))
+        bottom.setPadding(side + camera.left, dp(56), right, edge)
+        transport.translationX = room.exactCenterX() - end / 2f
+        transport.translationY = room.exactCenterY() - room.bottom / 2f
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        arrange(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     init {
@@ -227,7 +270,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
         addView(dim, LayoutParams(-1, -1))
         addView(chrome, LayoutParams(-1, -1))
-        clearCamera(Insets.NONE)
         top.addView(Button(context).apply {
             iconStyle(R.drawable.player_back, dp(48), "Voltar")
             setOnClickListener { onBack() }
@@ -301,11 +343,11 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bottom.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         chrome.addView(bottom, LayoutParams(-1, -2, Gravity.BOTTOM))
         chrome.addView(preview, LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
-        val metrics = resources.displayMetrics
-        addView(panel, LayoutParams(dp(panelWidthDp((metrics.widthPixels / metrics.density).toInt(), television)), -1, Gravity.END))
+        addView(panel, LayoutParams(-1, -1))
         if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            clearCamera(cut)
+            camera = cut
+            requestLayout()
             pauseInfo.translationX = cut.left.toFloat()
             insets
         }
@@ -332,15 +374,15 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         if (television) {
             listOf(back to R.drawable.player_replay, toggle to R.drawable.player_play, forward to R.drawable.player_forward)
                 .forEachIndexed { index, (button, icon) ->
-                    button.iconStyle(icon, dp(48), "", if (button === toggle) null else "10")
+                    button.iconStyle(icon, dp(48), "", if (button === toggle) null else "10", disc = dp(48))
                     actions.addView(button, index)
                 }
             back.contentDescription = "Voltar 10 segundos"
             forward.contentDescription = "Avançar 10 segundos"
         } else {
-            back.iconStyle(R.drawable.player_replay, dp(60), "Voltar 10 segundos", "10")
-            forward.iconStyle(R.drawable.player_forward, dp(60), "Avançar 10 segundos", "10")
-            toggle.iconStyle(R.drawable.player_play, dp(84), "Reproduzir")
+            back.iconStyle(R.drawable.player_replay, dp(60), "Voltar 10 segundos", "10", disc = dp(48))
+            forward.iconStyle(R.drawable.player_forward, dp(60), "Avançar 10 segundos", "10", disc = dp(48))
+            toggle.iconStyle(R.drawable.player_play, dp(84), "Reproduzir", disc = dp(PLAY_DISC_DP))
             (toggle.layoutParams as LinearLayout.LayoutParams).apply { marginStart = dp(36); marginEnd = dp(36) }
             transport.addView(back)
             transport.addView(toggle)
@@ -523,8 +565,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         chrome.importantForAccessibility = if (editing) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
     }
 
-    val captionInset get() = if (panel.isOpen) panel.layoutParams.width.coerceAtLeast(0) else 0
-
     /**
      * What the controls leave of [picture] to the subtitle (#3184), measured on the controls and not
      * on their gradients; null while they are hidden. The picture of a wide film is shorter than the
@@ -536,12 +576,12 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         fun View.windowTop() = getLocationInWindow(at).let { at[1] }
         val start = picture.windowTop()
         val tall = picture.height.toFloat()
-        val icon = if (television) null else toggle.compoundDrawables[0]
         return CaptionRoom(
             top = (top.windowTop() + top.height - top.paddingBottom - start) / tall,
             bottom = (start + tall - seekRow.windowTop()) / tall,
-            // The disc round play is clear: the icon is what the lines keep off.
-            ceiling = icon?.let { (start + tall - toggle.windowTop() - (toggle.height + it.bounds.height()) / 2 - dp(4)) / tall }
+            // The lines keep off the circle of play, which is smaller than what takes the touch.
+            ceiling = if (television) null
+                else (start + tall - toggle.windowTop() - (toggle.height + dp(PLAY_DISC_DP)) / 2 - dp(4)) / tall
         )
     }
     val shown get() = chrome.visibility == VISIBLE
@@ -557,7 +597,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     override fun onTouchEvent(event: MotionEvent) = (prepared || panel.isOpen) && super.onTouchEvent(event)
 
     /** With the panel open, a tap anywhere outside it only closes it, over a button too. */
-    override fun onInterceptTouchEvent(event: MotionEvent) = panel.isOpen && event.x < panel.left
+    override fun onInterceptTouchEvent(event: MotionEvent) = panel.isOpen && (event.x < panel.left || event.y < panel.top)
 
     /** A touch on the bar or a button keeps the controls up for another while. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -698,6 +738,10 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     companion object {
         /** One press of an arrow. */
         const val STEP_MS = 10_000
+        /** How wide the circle behind play is on the phone. */
+        private const val PLAY_DISC_DP = 64
+        /** How tall the film's room is at least on an upright phone: play in its middle clears the bars. */
+        private const val CONTROLS_DP = 288
         /** How near the end counts as the end: the last frame may stop a moment short. */
         private const val END_MS = 500
         /** How long after the last arrow the title goes to its point: presses closer than this are one jump. */

@@ -39,7 +39,7 @@ class PlayerMenuTest {
             Picture(context, "series").applyTo(next)
             assertEquals(name, picture.section(next).chosen())
             Picture(context, "other").applyTo(next)
-            assertEquals("Ajustar", picture.section(next).chosen())
+            assertEquals("Ajustar", Picture(context, "other").section(next).chosen())
         }
     }
 
@@ -85,7 +85,7 @@ class PlayerMenuTest {
         assertEquals(true, audio.choices.single().selected)
     }
 
-    @Test fun thePhonePanelLeavesThePlayButtonClearAndTheTvKeepsItsWidth() {
+    @Test fun thePhonePanelLeavesTheFilmMoreThanHalfAndTheTvKeepsItsWidth() {
         // A phone in landscape: 851 dp wide, its play button 84 dp in the middle.
         assertEquals(320, panelWidthDp(851, false))
         assertEquals(true, 851 - panelWidthDp(851, false) >= 851 / 2 + 42)
