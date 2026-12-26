@@ -86,6 +86,8 @@ const WAYS = {
     'readCatalogSearch',
     // content/edits.ts
     'post',
+    // content/facet-page.ts
+    'readFacetPage',
     // content/favorites.ts
     'readFavoriteTitles',
     // content/film-page.ts
@@ -96,7 +98,6 @@ const WAYS = {
     'readFilmLists',
     'readPredictionBreakdown',
     'readNamePage',
-    'readFacetPage',
     'readWatchedPage',
     'readArrivalsPage',
     'readFeedPage',
