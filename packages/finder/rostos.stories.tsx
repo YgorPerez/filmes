@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { BackHandler, Platform, View } from 'react-native'
 import { PhoneHeader } from './phone-header'
 import type { Profile } from './client'
 import type { ProfileMenuRow } from './profile-menu'
@@ -13,6 +13,7 @@ import {
   settles,
   type Play,
 } from './story-press'
+import { hardwareBack } from './story-react-native'
 import { deviceDestinations } from './navigation'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame, TvMenu } from './story-screen'
@@ -37,13 +38,17 @@ const PIN = '1234'
 type Casa = { profiles?: Profile[]; start?: Profile[]; casa?: boolean }
 
 /** Who is watching, what the menu does and what the page says of it. */
-function useCasa({
-  profiles = HOUSEHOLD,
-  start = [ANA],
-  casa = true,
-}: Casa) {
+function useCasa({ profiles = HOUSEHOLD, start = [ANA], casa = true }: Casa) {
   const [viewers, setViewers] = useState(start)
   const [went, go] = useState('Início')
+  // The page's own Back, as the app's (`use-app.ts`).
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      go('Início, de volta')
+      return true
+    })
+    return () => listener.remove()
+  }, [])
   const row = (id: ProfileMenuRow) => ({ [id]: () => go(id) })
   const menu: ProfileMenuSource = {
     profiles: () => profiles,
@@ -52,8 +57,7 @@ function useCasa({
     unlock: async (_, pin) => {
       if (pin !== PIN) throw new Error('Wrong PIN')
     },
-    change: (person) =>
-      setViewers(profiles.filter((p) => p.person === person)),
+    change: (person) => setViewers(profiles.filter((p) => p.person === person)),
     rows: {
       ...row('group'),
       ...row('add'),
@@ -215,27 +219,19 @@ export const RightPin = story({}, async (press, room) => {
   pageSays(`Início de ${TEO.name}`)
 })
 
-/** Back (Esc here), until `check` passes: the Modal hears it once its fade
- * ended. */
-async function back(check: () => void) {
-  for (let tries = 0; ; tries++) {
-    try {
-      return check()
-    } catch (missing) {
-      if (tries > 120) throw missing
-    }
-    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }))
-    await new Promise(requestAnimationFrame)
-  }
-}
-
-/** It closes the PIN, then the menu, and the page is as it was. */
+/** Each Back of the device takes one step: the PIN, then the menu, and only
+ * then the page, which is as it was. */
 export const BackSteps = story({}, async (press) => {
   await press(TEO_LABEL)
   await settles(() => says('PIN de Teo'))
-  await back(() => says('Ana está assistindo'))
-  await back(closed)
+  hardwareBack()
+  await settles(() => says('Ana está assistindo'))
   pageSays('Início de Ana')
+  hardwareBack()
+  await settles(closed)
+  pageSays('Início de Ana')
+  hardwareBack()
+  await settles(() => pageSays('Início, de volta de Ana'))
 })
 
 /** The TV: the face first in the menu, over a page that says whose it is. */
@@ -264,13 +260,21 @@ const tvStory = (
   ...tv,
   render: () => <Television {...look} />,
   play: async (room: Play) => {
-    const press = pressOn(room.userEvent)
-    railFace().focus()
-    await press(faceOf(look))
-    await settles(() => {
-      if (!sheet()) throw new Error('No panel')
-    })
-    await play?.(press, room)
+    // The remote starts and lands where the app says only on a TV.
+    const platform = Platform as { isTV: boolean }
+    const own = Object.getOwnPropertyDescriptor(platform, 'isTV')!
+    Object.defineProperty(platform, 'isTV', { ...own, get: () => true })
+    try {
+      const press = pressOn(room.userEvent)
+      railFace().focus()
+      await press(faceOf(look))
+      await settles(() => {
+        if (!sheet()) throw new Error('No panel')
+      })
+      await play?.(press, room)
+    } finally {
+      Object.defineProperty(platform, 'isTV', own)
+    }
   },
 })
 
@@ -296,7 +300,7 @@ export const TVSeveral = tvStory({}, async () => {
   await settles(() => startsOn('Ana'))
 })
 export const TVBack = tvStory({}, async () => {
-  await back(closed)
+  hardwareBack()
   await settles(remoteOnFace)
   pageSays('Início de Ana')
 })
@@ -312,6 +316,10 @@ export const TVInUse = tvStory({}, async (press) => {
   pageSays('Início de Ana')
 })
 
+/** On whoever is watching, wherever her face stands. */
+export const TVSecond = tvStory({ start: [IARA] }, async () =>
+  settles(() => startsOn('Iara')),
+)
 export const TVGroup = tvStory({ start: [ANA, IARA, TEO] }, async () => {
   says('Ana, Iara e Teo estão assistindo')
   await settles(() => startsOn('Ana'))
@@ -361,8 +369,10 @@ export const TVRightPin = tvStory({}, async (press, room) => {
 export const TVBackSteps = tvStory({}, async (press) => {
   await press(TEO_LABEL)
   await settles(() => says('PIN de Teo'))
-  await back(() => says('Ana está assistindo'))
-  await back(closed)
+  hardwareBack()
+  await settles(() => says('Ana está assistindo'))
+  await settles(() => startsOn('Ana'))
+  hardwareBack()
   await settles(remoteOnFace)
   pageSays('Início de Ana')
 })

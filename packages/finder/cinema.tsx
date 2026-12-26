@@ -230,9 +230,7 @@ export function Navigation({
     ]
   /** The item at `index` of the column, the face included. */
   const item = (index: number, key: string) => ({
-    nextFocusUp: vertical
-      ? (handles[index - 1] ?? handles[index])
-      : undefined,
+    nextFocusUp: vertical ? (handles[index - 1] ?? handles[index]) : undefined,
     nextFocusDown: vertical
       ? (handles[index + 1] ?? handles[index])
       : undefined,
