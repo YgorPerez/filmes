@@ -165,7 +165,7 @@ export default defineConfig({
                 // country and a language (#3817) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/ui\/facet-(?:route|screen)\.tsx$|\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
+                  test: /\/ui\/facet-(?:load|route|screen)\.tsx?$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },

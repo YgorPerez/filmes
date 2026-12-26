@@ -821,6 +821,35 @@ export function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
   )
 }
 
+/** What an empty list says, and the search its button goes to. */
+function emptyWords(
+  search: GallerySearch,
+  stopped: boolean,
+  page?: ResultsPage,
+) {
+  // A search with filters on, nothing left: the search alone (#1478).
+  if (search.q !== undefined && filtersOn(search) > 0 && !stopped)
+    return {
+      icon: 'search',
+      title: GALLERY.searchEmpty(search.q),
+      hint: GALLERY.searchEmptyHint,
+      action: GALLERY.searchWithoutFilters,
+      target: searchOnly(search),
+    } as const
+  const words = titleWords(search)
+  // With no filter to drop, what leaves nothing is the kinds (#3172).
+  const kinds = filtersOn(search) > 0 || search.q ? kindFields(search) : {}
+  return {
+    icon: 'filter',
+    title: stopped ? GALLERY.emptySoFar : words.empty,
+    hint: stopped
+      ? GALLERY.emptySoFarHint
+      : (page?.emptyHint ?? words.emptyHint),
+    action: GALLERY.clear,
+    target: page?.cleared ?? kinds,
+  } as const
+}
+
 /** No film on the page, and the way back to the whole Galeria of its
  * kind; under a streaming service that stopped at the reach, none found
  * yet. */
@@ -835,37 +864,22 @@ function Empty({
   go?: (next: GallerySearch) => void
   page?: ResultsPage
 }) {
-  const words = titleWords(search)
-  // A search with filters on, nothing left: the search alone (#1478).
-  const searched = search.q !== undefined && filtersOn(search) > 0 && !stopped
-  // With no filter to drop, what leaves nothing is the kinds (#3172).
-  const kinds = filtersOn(search) > 0 || search.q ? kindFields(search) : {}
-  const target = page?.cleared ?? (searched ? searchOnly(search) : kinds)
+  const words = emptyWords(search, stopped, page)
   return (
     <EmptyState
-      icon={searched ? 'search' : 'filter'}
-      title={
-        stopped
-          ? GALLERY.emptySoFar
-          : searched
-            ? GALLERY.searchEmpty(search.q ?? '')
-            : words.empty
-      }
+      icon={words.icon}
+      title={words.title}
       action={
         <GoLink
-          href={(page?.hrefOf ?? galleryHref)(target)}
-          go={go && (() => go(target))}
+          href={(page?.hrefOf ?? galleryHref)(words.target)}
+          go={go && (() => go(words.target))}
           className={buttonClass({ variant: 'secondary' })}
         >
-          {searched ? GALLERY.searchWithoutFilters : GALLERY.clear}
+          {words.action}
         </GoLink>
       }
     >
-      {stopped
-        ? GALLERY.emptySoFarHint
-        : searched
-          ? GALLERY.searchEmptyHint
-          : (page?.emptyHint ?? words.emptyHint)}
+      {words.hint}
     </EmptyState>
   )
 }

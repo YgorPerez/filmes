@@ -1,7 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
 import {
-  notFound,
-  redirect,
   useLoaderData,
   useMatch,
   useNavigate,
@@ -9,19 +6,12 @@ import {
   useSearch,
 } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import type { FacetPage } from '@filmes/engine'
-import {
-  facetGallery,
-  facetHref,
-  facetOf,
-  facetOfGallery,
-  type FacetKind,
-} from '@filmes/finder/facet-page'
-import { facetSearch, type FacetSearch } from '@filmes/finder/facet-search'
-import { asksForAPessoa, visitorSearch } from '#/content/gallery-search'
+import { facetGallery, facetHref } from '@filmes/finder/facet-page'
+import { facetSearch } from '@filmes/finder/facet-search'
 import { signInPath } from '#/content/paths'
+import { FACET_KINDS, type FacetLoaded } from './facet-load'
 import { FacetScreen, UnknownFacet } from './facet-screen'
-import { facetQuery, galleryQuery, galleryViewOf } from './gallery-query'
+import { galleryQuery, galleryViewOf } from './gallery-query'
 import { LoadFailed } from './lost-page'
 import { pendingShape } from './page-pending'
 import { PageSkeleton } from './page-skeleton'
@@ -29,62 +19,7 @@ import { OpenShell } from './shell'
 import { useKeptListPages } from './social-queries'
 
 // What the three routes of the page of a studio, a country or a language share (#3817). Their options, which the entry
-// chunk carries, are in `facet-page-route.ts`.
-
-/** The page each route is. */
-const KINDS: Readonly<Record<string, FacetKind>> = {
-  '/estudio/$id': 'studio',
-  '/pais/$id': 'country',
-  '/idioma/$id': 'language',
-}
-
-/** What the loader is given. */
-export type FacetAsked = {
-  readonly route: { readonly id: string }
-  readonly params: { readonly id: string }
-  readonly search: FacetSearch
-  readonly context: {
-    readonly owner: { readonly person: string } | null
-    readonly origin: string
-    readonly queryClient: QueryClient
-  }
-  readonly cause: string
-}
-
-type Loaded = { page: FacetPage | null; origin: string }
-
-/** The header, with the grid's first page in its query. A change of filters
- * (`stay`) finds the header kept and does not wait for the new grid, which
- * waits in its place. A variant's address goes to the page of the whole, and
- * a visitor's says only what she reads. */
-export async function loadFacet({
-  route,
-  params,
-  search,
-  context: { owner, origin, queryClient },
-  cause,
-}: FacetAsked): Promise<Loaded> {
-  const facet = facetOf({ kind: KINDS[route.id], id: params.id })
-  if (!facet) throw notFound()
-  const gallery = facetGallery(search)
-  if (!owner && asksForAPessoa(gallery))
-    throw redirect({
-      href: facetHref(facet, facetOfGallery(visitorSearch(gallery))),
-      replace: true,
-    })
-  const titles = queryClient.ensureInfiniteQueryData(
-    galleryQuery(gallery, owner?.person, facet),
-  )
-  if (cause === 'stay') titles.catch(() => undefined)
-  const [page] = await Promise.all([
-    queryClient.fetchQuery(facetQuery(facet, owner?.person)),
-    cause === 'stay' ? undefined : titles,
-  ])
-  if (page === 'unknown') throw notFound()
-  if (page && page.id !== facet.id)
-    throw redirect({ href: facetHref(page, search), replace: true })
-  return { page, origin }
-}
+// chunk carries, are in `facet-page-route.ts`, and their loader in `facet-load.ts`.
 
 /** The page of the address, for whoever looks. */
 function useFacet() {
@@ -92,7 +27,7 @@ function useFacet() {
   const facet = useMatch({
     strict: false,
     select: ({ routeId, params }) => ({
-      kind: KINDS[routeId ?? ''] ?? 'studio',
+      kind: FACET_KINDS[routeId ?? ''] ?? 'studio',
       id: 'id' in params ? String(params.id) : '',
     }),
   })
@@ -134,7 +69,7 @@ export const FacetRoute = () => (
 
 function Titles() {
   const { owner, facet } = useFacet()
-  const { page, origin } = useLoaderData({ strict: false }) as Loaded
+  const { page, origin } = useLoaderData({ strict: false }) as FacetLoaded
   const search = useSearch({ strict: false, select: facetSearch })
   const navigate = useNavigate()
   const { list, failed } = useKeptListPages(

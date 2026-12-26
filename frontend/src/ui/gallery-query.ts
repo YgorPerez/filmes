@@ -31,7 +31,6 @@ import {
   readTagsFound,
   searchTagsFor,
 } from '#/content/gallery'
-import { readFacetPage } from '#/content/film-page'
 import { useState } from 'react'
 import {
   GALLERY_NOMINATE,
@@ -793,15 +792,6 @@ export const galleryQuery = (
       ? COMPUTING_REFETCH_MS
       : false,
 })
-
-/** The header of the page of a studio, a country or a language (#3817). A
- * change of filters keeps it: it is of the whole page. */
-export const facetQuery = (facet: Facet, person?: string) =>
-  queryOptions({
-    queryKey: ['galeria', 'pagina', { ...facet, person }],
-    queryFn: () => readFacetPage({ data: facet }),
-    staleTime: Number.POSITIVE_INFINITY,
-  })
 
 /** The open Sessions she may nominate a film to (#506). Explorar seeds
  * this query on entry and the menu can refresh it independently. */
