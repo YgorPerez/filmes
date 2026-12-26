@@ -8,7 +8,7 @@ export const tap =
 // own classes: a generic one here (mx-auto) would be generated again after
 // the app's stylesheet and beat its responsive variants (finder-player.css).
 const fit =
-  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] ms-auto me-auto max-w-[calc((100dvh-var(--player-room)-var(--bar-room,1rem))*16/9)] [&:fullscreen]:max-w-none scroll-mb-(--player-room) min-[900px]:scroll-mt-(--player-room) min-[900px]:scroll-mb-0'
+  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] ms-auto me-auto max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] [&:fullscreen]:max-w-none scroll-mb-(--player-room) min-[900px]:scroll-mt-(--player-room) min-[900px]:scroll-mb-0'
 
 export const frameClass =
   fit +

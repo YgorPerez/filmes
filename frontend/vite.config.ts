@@ -222,7 +222,7 @@ export default defineConfig({
                   priority: 7,
                 },
                 {
-                  // Reprodução and Meu perfil (#2961) save through one form.
+                  // Reprodução and Editar perfil (#2961) save through one form.
                   name: 'playback-settings',
                   test: /\/(?:routes\/_owner\/(?:reproducao|voce_\.perfil)\.tsx\?|ui\/(?:audio-profile-page|my-profile-page|preferences-form|settings-head|subtitle-languages|subtitle-appearance-fields|ds\/avatar-gallery)\.tsx$|finder\/avatars\.ts$)/,
                   minSize: 0,
