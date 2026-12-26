@@ -69,9 +69,12 @@ const TAUGHT = memory({ known: true })
 /** The app's own moves between Início and Você, the skeleton between them. */
 function Shell({
   exiting,
+  waits,
   device = TAUGHT,
 }: {
   exiting?: boolean
+  /** What she asked for never comes. */
+  waits?: 'page' | 'profile'
   device?: ReturnType<typeof memory>
 }) {
   const { height } = useViewport()
@@ -83,6 +86,7 @@ function Shell({
   const open = (id: string) => {
     if (id === 'today') return show(HOME)
     show(OPENING)
+    if (waits) return
     setTimeout(() => show(YOU), 100)
   }
   const shell = (
@@ -90,6 +94,7 @@ function Shell({
       path={PATHS[page.kind]}
       screen={page}
       beside={beside}
+      waits={page.kind === 'opening' ? (waits ?? 'page') : undefined}
       draw={({ kind }) => {
         if (kind === 'opening')
           return <PageSkeleton shape="list" poster={116} tv />
@@ -116,15 +121,18 @@ function Shell({
         )
       }}
       menu={
-        <TvMenu
-          current={beside ? 'you' : 'today'}
-          items={items.map(({ id, label, icon }) => ({
-            id,
-            name: label,
-            icon,
-            go: () => open(id),
-          }))}
-        />
+        // On the way to another profile there is no menu.
+        !(page.kind === 'opening' && waits === 'profile') && (
+          <TvMenu
+            current={beside ? 'you' : 'today'}
+            items={items.map(({ id, label, icon }) => ({
+              id,
+              name: label,
+              icon,
+              go: () => open(id),
+            }))}
+          />
+        )
       }
       hint={exiting ? EXIT_HINT : holds ? HOLD_OK : undefined}
     />
@@ -213,6 +221,54 @@ export const TVPages = {
     if (seen.size !== 3) throw new Error('Saw only ' + [...seen].join(', '))
   },
 }
+
+/** The remote on a poster of Início, and then `asks`, whose answer never
+ * comes. */
+const waiting = (
+  waits: 'page' | 'profile',
+  check: (canvas: HTMLElement, poster: HTMLElement) => Promise<void>,
+) => ({
+  ...tv,
+  render: () => <Shell waits={waits} />,
+  play: async ({ canvasElement }: Room) => {
+    const poster = canvasElement.querySelector<HTMLElement>(
+      `[data-testid="poster/0/${films[1]!.id}"]`,
+    )!
+    poster.focus()
+    canvasElement
+      .querySelector<HTMLElement>('[data-testid="menu/you"]')!
+      .click()
+    await until(
+      'remote on the page that waits',
+      () =>
+        document.activeElement?.getAttribute('data-testid') === 'waiting' &&
+        !poster.checkVisibility(),
+    )
+    await check(canvasElement, poster)
+  },
+})
+
+/** Under a page on its way nothing takes the remote, a press nor a screen
+ * reader (#3671), and Início comes back with the remote where it was. */
+export const TVWaits = waiting('page', async (canvas, poster) => {
+  poster.focus()
+  if (document.activeElement === poster)
+    throw new Error('A poster under the wait takes the remote')
+  canvas.querySelector<HTMLElement>('[data-testid="menu/today"]')!.click()
+  await until(
+    'remote back on its poster',
+    () => poster.checkVisibility() && document.activeElement === poster,
+  )
+})
+
+/** On the way to another profile nothing of whoever was in is there at all
+ * (#3671). */
+export const TVWaitsForProfile = waiting('profile', async (canvas, poster) => {
+  if (poster.isConnected || canvas.querySelector('[data-testid^="poster/"]'))
+    throw new Error('A poster of the last profile is still there')
+  if (canvas.querySelector('[data-testid^="menu/"]'))
+    throw new Error('The menu is still there')
+})
 
 /** The hero waits for the remote to rest, and its words and its picture
  * change together: the ones before stay until the new ones are here. */

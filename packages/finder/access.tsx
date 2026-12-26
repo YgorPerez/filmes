@@ -386,6 +386,8 @@ export function PinPrompt({
   useEffect(() => attempt.cancel, [attempt])
   const [pin, setPin] = useState('')
   const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
+  /** How many PINs opened nobody. */
+  const [failures, fail] = useState(0)
   useEffect(() => {
     if (!backToPicker) return
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -403,6 +405,10 @@ export function PinPrompt({
         </Text>
       )}
       <Credential
+        // The TV's field is drawn anew after a wrong PIN, and takes the remote
+        // from the button: one its keyboard gave it back to asked already
+        // (#3671).
+        key={television ? failures : 0}
         television={television}
         title="PIN de 4 dígitos"
         limit={4}
@@ -426,6 +432,7 @@ export function PinPrompt({
           void attempt.submit(unlock, pin, done, () => {
             setPin('')
             setStatus('failed')
+            fail((count) => count + 1)
           })
         }}
       >

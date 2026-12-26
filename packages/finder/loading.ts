@@ -11,6 +11,7 @@ export type Tab = Destination
 type Screen = {
   switching?: boolean
   entering?: boolean
+  own?: boolean
   kind: string
   search?: unknown
   tab?: Tab
@@ -35,6 +36,8 @@ export type Opening = {
   /** Another profile, which the server has not taken yet (#3671): the shell
    * keeps its place, with nobody in it. */
   entering?: boolean
+  /** Whether that one is whose Conta is on this device, who has Amigos. */
+  own?: boolean
 }
 
 const TABS: Readonly<Record<string, Tab>> = {
@@ -85,6 +88,13 @@ export function shellAfter<S extends Screen>(
   return shell
 }
 
+/** What a page on its way stands over: the `page` she is on, or, on the way to
+ * another `profile` or to the picker, nothing of whoever was in (#3671). */
+export function waitsFor(screen: Screen): 'page' | 'profile' | undefined {
+  if (screen.kind !== 'start') return undefined
+  return screen.entering || screen.switching ? 'profile' : 'page'
+}
+
 /** The screen she is on, with the shell behind it. */
 export type AppScreen<S> = { screen: S; shell?: S }
 
@@ -127,12 +137,14 @@ export function opening(
   {
     switching = false,
     entering = false,
+    own = false,
     shelves = false,
     shape,
     tab,
   }: {
     switching?: boolean
     entering?: boolean
+    own?: boolean
     shelves?: boolean
     shape?: PageShape
     tab?: Tab
@@ -142,7 +154,7 @@ export function opening(
     kind: 'start',
     shape: shape ?? (shelves ? 'home' : 'text'),
     shelves,
-    ...(entering && { entering }),
+    ...(entering && { entering, own }),
     ...(switching ? { switching } : { tab: tab ?? screenTab(current) }),
   }
 }
