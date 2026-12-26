@@ -1,6 +1,7 @@
 // A playback that fails or stops, and what brings it back at its place.
 import {
   browseSeason,
+  expectApart,
   holdResolver,
   keepPositionsInPage,
   stubAudioTracks,
@@ -250,6 +251,8 @@ if (process.env.E2E_PARITY === '1') {
           episode: episodeBox,
           back: exit === 'Voltar' ? await back.boundingBox() : null,
         }
+        // Faded, a tap only brings the controls back.
+        await video.dispatchEvent('pointermove', { pointerType: 'mouse' })
         if (exit === 'Escape') await page.keyboard.press('Escape')
         else if (isMobile) await back.tap()
         else await back.press('Enter')
@@ -586,6 +589,15 @@ test(
         'replacement',
         page.getByLabel('Reprodução do filme').locator('..'),
       )
+      // On the narrowest phone too, upright, the ways out share the bottom row.
+      const frame = page.locator('[data-player]')
+      const size = page.viewportSize()!
+      for (const width of [size.width, 360, 320]) {
+        await page.setViewportSize({ ...size, width })
+        await expectApart(frame)
+      }
+      await snap(page, info, 'replacement-narrow', frame)
+      await page.setViewportSize(size)
       await page
         .getByRole('button', { name: 'Cancelar', exact: true })
         .click({ trial: true })
@@ -656,6 +668,7 @@ for (const cancel of [false, true]) {
         if (info.project.name === 'mobile') {
           await page.setViewportSize({ width: 844, height: 390 })
           await snap(page, info, 'cancel-landscape', frame)
+          await expectApart(page.locator('[data-player]'))
         }
         await expect(frame.getByRole('status')).toHaveCount(1)
         // A key on Cancelar is Cancelar's: the game does not start.
