@@ -39,12 +39,15 @@ export interface TmdbPerson {
   readonly birthday: string | null
   /** "Lisboa, Portugal", as TMDB writes it; null with none. */
   readonly placeOfBirth: string | null
-  /** The first lines of the biography, in pt-BR when TMDB has one,
-   * otherwise in English; null with neither. */
-  readonly biography: {
-    readonly text: string
-    readonly language: 'pt' | 'en'
-  } | null
+  /** The whole biography, in pt-BR when TMDB has one, otherwise in
+   * English; null with neither. */
+  readonly biography: Biography | null
+}
+
+/** A biography's paragraphs, never none, and the language they are in. */
+export interface Biography {
+  readonly paragraphs: ReadonlyArray<string>
+  readonly language: 'pt' | 'en'
 }
 
 /** The TMDB id of the first person a /find answered; undefined with none. */
@@ -63,13 +66,9 @@ const foundPhoto = (body: unknown): string | null => {
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** The biography's first paragraph, cut at a sentence (or a word) when it
- * runs past `SUMMARY_MAX`; null when it is empty. */
-const firstLines = (biography: string): string | null => {
-  const paragraph = biography
-    .split(/\n+/)
-    .map((p) => pyStrip(p))
-    .find((p) => p !== '')
-  if (paragraph === undefined) return null
+ * runs past `SUMMARY_MAX`. */
+export const firstLines = ({ paragraphs }: Biography): string => {
+  const paragraph = paragraphs[0]!
   if (paragraph.length <= SUMMARY_MAX) return paragraph
   const head = paragraph.slice(0, SUMMARY_MAX)
   const sentence = head.lastIndexOf('. ')
@@ -78,25 +77,29 @@ const firstLines = (biography: string): string | null => {
   return `${head.slice(0, word > 0 ? word : SUMMARY_MAX)}…`
 }
 
+/** The biography of a /person answer; null when it is empty. */
+const biographyOf = (
+  body: unknown,
+  language: Biography['language'],
+): Biography | null => {
+  const paragraphs = jsonText(field(body, 'biography'))
+    .split(/\n+/)
+    .map((p) => pyStrip(p))
+    .filter((p) => p !== '')
+  return paragraphs.length === 0 ? null : { paragraphs, language }
+}
+
 /** The person of a /person answer in pt-BR, with the English biography
  * when the pt-BR one is empty. */
 const personOf = (pt: unknown, en: unknown): TmdbPerson => {
   const birthday = jsonText(field(pt, 'birthday'))
   const place = pyStrip(jsonText(field(pt, 'place_of_birth')))
-  const ptBio = firstLines(jsonText(field(pt, 'biography')))
-  const enBio =
-    ptBio === null ? firstLines(jsonText(field(en, 'biography'))) : null
   const photo = field(pt, 'profile_path')
   return {
     photo: truthy(photo) ? `${PHOTOS}${String(photo)}` : null,
     birthday: DATE.test(birthday) ? birthday : null,
     placeOfBirth: place === '' ? null : place,
-    biography:
-      ptBio !== null
-        ? { text: ptBio, language: 'pt' }
-        : enBio !== null
-          ? { text: enBio, language: 'en' }
-          : null,
+    biography: biographyOf(pt, 'pt') ?? biographyOf(en, 'en'),
   }
 }
 
@@ -1069,7 +1072,7 @@ export class Tmdb extends Context.Service<
       SourceError,
       Run
     >
-    /** A name's photo, birth and short biography (#1536), found by her
+    /** A name's photo, birth and biography (#1536), found by her
      * IMDb id (nm...), else by her Wikidata id; `null` when TMDB does not
      * know her or is out. */
     readonly person: (ids: {

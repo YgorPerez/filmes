@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { type ComponentProps, useState } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import type { NameBiography } from '@filmes/engine'
 import type { NameSearch } from '#/content/name-search'
 import { NameScreen } from '../name-screen'
 import { onScreen } from './screen.fixture'
@@ -131,5 +132,142 @@ export const Kinds: Story = {
     await canvas.findByText('58 títulos')
     await tap(/^Séries/)
     await canvas.findByText('8 títulos')
+  },
+}
+
+const PARAGRAPHS = [
+  'Diretora e roteirista cearense, conhecida pelos filmes que se passam no litoral do Nordeste.',
+  'Começou no teatro, em Fortaleza, e filmou o primeiro longa com a equipe da companhia.',
+  'Dá aulas de roteiro desde 2015.',
+]
+
+const readBiography = fn(async (): Promise<NameBiography | null> => ({
+  paragraphs: PARAGRAPHS,
+  language: 'pt',
+}))
+
+const withBiography = (
+  biography: NonNullable<typeof NAME_PAGE.person>['biography'],
+) => ({ ...NAME_PAGE, person: { ...NAME_PAGE.person!, biography } })
+
+/** The page has the first paragraph; the tap reads the others and opens them there (#3837). */
+export const LongBiography: Story = {
+  args: {
+    page: withBiography({ text: PARAGRAPHS[0]!, language: 'pt', more: true }),
+    loadBiography: readBiography,
+  },
+  beforeEach: () => void readBiography.mockClear(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const more = canvas.getByRole('button', { name: 'Ler mais' })
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    await expect(readBiography).not.toHaveBeenCalled()
+
+    await userEvent.click(more)
+    await expect(await canvas.findByText(PARAGRAPHS[2]!)).toBeVisible()
+    await expect(canvas.getByText(PARAGRAPHS[1]!)).toBeVisible()
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Ler menos' }))
+    await expect(canvas.queryByText(PARAGRAPHS[1]!)).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Ler mais' }))
+    await expect(canvas.getByText(PARAGRAPHS[1]!)).toBeVisible()
+    await expect(readBiography).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** The English one is marked as such, open and closed. */
+export const EnglishBiography: Story = {
+  args: {
+    page: withBiography({
+      text: 'She began on the stage.',
+      language: 'en',
+      more: true,
+    }),
+    loadBiography: async () => ({
+      paragraphs: ['She began on the stage.', 'She later moved to film.'],
+      language: 'en',
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const languageOf = (text: string) =>
+      canvas.getByText(text).closest('[lang]')?.getAttribute('lang')
+    await expect(languageOf('She began on the stage.')).toBe('en')
+    await userEvent.click(canvas.getByRole('button', { name: 'Ler mais' }))
+    await canvas.findByText('She later moved to film.')
+    await expect(languageOf('She later moved to film.')).toBe('en')
+  },
+}
+
+/** One paragraph, all of it on the page: more than five lines are cut, and open with nothing to read. */
+export const CutBiography: Story = {
+  args: {
+    page: withBiography({
+      text: 'Filmou no litoral do Ceará. '.repeat(14).trim(),
+      language: 'pt',
+      more: false,
+    }),
+    loadBiography: readBiography,
+  },
+  beforeEach: () => void readBiography.mockClear(),
+  render: (args) => (
+    <div className="max-w-[390px]">
+      <Screen {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(
+      await canvas.findByRole('button', { name: 'Ler mais' }),
+    )
+    const text = canvas.getByText(/^Filmou no litoral/).parentElement!
+    await expect(text.scrollHeight).toBe(text.clientHeight)
+    await canvas.findByRole('button', { name: 'Ler menos' })
+    await expect(readBiography).not.toHaveBeenCalled()
+  },
+}
+
+/** It fits: no button. */
+export const ShortBiography: Story = {
+  args: {
+    page: withBiography({
+      text: 'Diretora cearense.',
+      language: 'pt',
+      more: false,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Diretora cearense.')).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Ler mais' })).toBeNull()
+  },
+}
+
+export const NoBiography: Story = {
+  args: { page: withBiography(null) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(/^Nasceu em/)).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Ler mais' })).toBeNull()
+  },
+}
+
+/** The read failed: the first lines stay, and the next tap asks again. */
+export const BiographyFailed: Story = {
+  args: LongBiography.args,
+  beforeEach: () => {
+    readBiography.mockClear()
+    readBiography.mockResolvedValueOnce(null)
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Ler mais' }))
+    await expect(await canvas.findByRole('alert')).toHaveTextContent(
+      'A biografia não carregou.',
+    )
+    await expect(canvas.getByText(PARAGRAPHS[0]!)).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Ler mais' }))
+    await expect(await canvas.findByText(PARAGRAPHS[1]!)).toBeVisible()
+    await expect(canvas.queryByRole('alert')).toBeNull()
   },
 }

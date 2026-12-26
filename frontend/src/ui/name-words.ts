@@ -43,6 +43,10 @@ export const NAME_PAGE = {
       ? `Nasceu em ${date}, em ${place}.`
       : `Nasceu em ${date ?? place}.`,
   about: 'Sobre',
+  /** The rest of the biography, in place (#3837). */
+  more: 'Ler mais',
+  less: 'Ler menos',
+  biographyFailed: 'A biografia não carregou. Tente de novo.',
   statement: (text: string) => `Você disse: “${text}”`,
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
