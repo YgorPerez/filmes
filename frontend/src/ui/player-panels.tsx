@@ -197,26 +197,28 @@ export function OpeningBar({
         {details && <PanelButton kind="details" open={open} />}
       </div>
       {chooses && (
-        <div
-          data-controls-bottom
-          className="mt-auto flex justify-end gap-1 px-3 @lg:px-5 @lg:pb-3 [&>button]:pointer-events-auto"
-        >
-          <QualityButton now={qualityNow(player, player.source)} open={open} />
-          <PanelButton kind="voice" open={open} />
-          <PanelButton kind="subtitles" open={open} />
-          <span className="hidden pointer-fine:@lg:contents">
-            <span className="size-11" />
-          </span>
-          {/* Episódios and next, then Opções, which has nothing to pick yet,
+        <div data-controls-bottom className="mt-auto px-3 @lg:px-5 @lg:pb-3">
+          <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
+            <QualityButton
+              now={qualityNow(player, player.source)}
+              open={open}
+            />
+            <PanelButton kind="voice" open={open} />
+            <PanelButton kind="subtitles" open={open} />
+            <span className="hidden pointer-fine:@lg:contents">
+              <span className="size-11" />
+            </span>
+            {/* Episódios and next, then Opções, which has nothing to pick yet,
               and Tela cheia. */}
-          {episode && (
-            <>
-              <span className="size-11" />
-              <span className="size-11" />
-            </>
-          )}
-          <span className="size-11" />
-          <span className="size-11" />
+            {episode && (
+              <>
+                <span className="size-11" />
+                <span className="size-11" />
+              </>
+            )}
+            <span className="size-11" />
+            <span className="size-11" />
+          </div>
         </div>
       )}
     </div>

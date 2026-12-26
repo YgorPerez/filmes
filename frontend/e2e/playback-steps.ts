@@ -120,7 +120,8 @@ export async function openSources(page: Page) {
   await page
     .getByRole('dialog', { name: 'Qualidade' })
     .getByRole('button', { name: /^Ver todas as fontes/ })
-    .click()
+    // A new player may take the panel away here: `choosePlaying` opens it again.
+    .click({ timeout: 5000 })
   return page.getByRole('dialog', { name: 'Fonte' })
 }
 
