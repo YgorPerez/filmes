@@ -235,8 +235,9 @@ CREATE TABLE tmdb_extras (
 );
 
 -- Quem o TMDB credita num título (#3819, ADR 0022): o elenco, as dez funções
--- da Ficha técnica e os estúdios. Um Fato cada, fora de `arestas`: nada que
--- ordena a Recomendação lê daqui. O nome fica fora do `fato_id`.
+-- da Ficha técnica e os estúdios. Um Fato cada, fora de `arestas`: a
+-- Recomendação só lê daqui o que alguém escolheu sobre um deles (#3820). O
+-- nome fica fora do `fato_id`.
 CREATE TABLE creditos_tmdb (
     fato_id  TEXT NOT NULL,
     filme_id TEXT NOT NULL REFERENCES filmes(id),
@@ -259,6 +260,25 @@ CREATE TABLE itens_tmdb (
     PRIMARY KEY (tipo, tmdb_id, item)
 ) WITHOUT ROWID;
 CREATE INDEX itens_tmdb_por_item ON itens_tmdb(item);
+
+-- Os nomes de `creditos_tmdb`, um por pessoa ou estúdio, para os filtros e as
+-- buscas (#3820); quem tem par em `itens_tmdb` se acha pela entidade.
+CREATE TABLE nomes_tmdb (
+    tipo    TEXT NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    nome    TEXT NOT NULL,
+    chave   TEXT NOT NULL,
+    filmes  INTEGER NOT NULL,
+    PRIMARY KEY (tipo, tmdb_id)
+);
+CREATE INDEX nomes_tmdb_por_chave ON nomes_tmdb(chave);
+
+CREATE VIRTUAL TABLE nomes_tmdb_fts USING fts5(
+    chave, content = 'nomes_tmdb', content_rowid = 'rowid', tokenize = 'trigram'
+);
+CREATE TRIGGER nomes_tmdb_novo AFTER INSERT ON nomes_tmdb BEGIN
+    INSERT INTO nomes_tmdb_fts (rowid, chave) VALUES (new.rowid, new.chave);
+END;
 
 -- O que a mesma chamada traz para a Parecença dos filmes recentes (#1403,
 -- mapa #1401), cada um com a Fonte TMDB e o dia em que o `catalog:update`

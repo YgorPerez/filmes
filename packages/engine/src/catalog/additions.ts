@@ -12,6 +12,7 @@ import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { type Extras, Tmdb, type TmdbMovie } from '../sources/Tmdb.ts'
 import { insertAgeRating } from './credits.ts'
 import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
+import { indexEntryNames } from './tmdb-choices.ts'
 import { writeTmdbCredits } from './tmdb-credits.ts'
 
 // The Filmes acrescentados (#2459, ADR 0018): a Lançamento with a tconst that the Catálogo lacks joins it when the
@@ -141,6 +142,7 @@ const serveAddedFilm = (
     if (!(yield* writeAddedFilm(db, { ...film, runtime: null }))) return false
     yield* indexTitles(db, film.tconst, film.year)
     const fact = yield* writeExtras(db, film.tconst, extras, day)
+    yield* indexEntryNames(db, film.tconst)
     if (fact) yield* insertAgeRating(db, fact)
     return true
   })

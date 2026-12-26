@@ -533,6 +533,16 @@ describe('paths', () => {
         expect(filtersOn(search)).toBe(4)
       })
 
+      it('takes the people and the studios only TMDB has, each kind in its own field (#3820)', () => {
+        const search = gallerySearch({
+          com: 'tmdb-person-7,tmdb-company-8',
+          estudio: 'tmdb-company-8,tmdb-person-7',
+        })
+        expect(browseRequestOf(search, 'bruno')).toMatchObject({
+          include: { people: ['tmdb-person-7'], studios: ['tmdb-company-8'] },
+        })
+      })
+
       it('writes the query back in a fixed order, the plain Galeria with none', () => {
         expect(galleryHref({})).toBe('/explorar')
         expect(galleryHref({ visto: 'nao', genero: 'Drama', nota: 7.5 })).toBe(
@@ -960,6 +970,16 @@ describe('paths', () => {
       const parsed = parseSessionRequest(form([...BASIC, ...fields]))
       return 'ok' in parsed ? parsed.ok.child : parsed
     }
+
+    it('Com fulano takes a person only TMDB has, and never a studio (#3820)', () => {
+      const asked = (com: string) =>
+        parseSessionRequest(form([...BASIC, ['com', com]]))
+
+      expect(asked('tmdb-person-7')).toMatchObject({
+        ok: { withPeople: ['tmdb-person-7'] },
+      })
+      expect(asked('tmdb-company-8')).toEqual({ refused: 'com' })
+    })
 
     describe('the "por causa de" box', () => {
       it('checked asks her age; unchecked turns the Restrição off', () => {

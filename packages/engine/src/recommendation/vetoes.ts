@@ -8,6 +8,7 @@ import {
 } from '../runtime/EngineError.ts'
 import { text, targetOf } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { entryFilms, isTmdbEntry } from '../catalog/tmdb-choices.ts'
 import type { TagRemoval } from './constraints.ts'
 
 // The Presentes' Vetos: they remove films from the Candidates before any ordering (`recomendacao/vetos.py`).
@@ -65,10 +66,10 @@ export const readTagGroups: Effect.Effect<
   )
 })
 
-/** A Veto target that is neither a film (tt...) nor an entity (Q...) is a
- * tag group's key. */
+/** A Veto target that is neither a film (tt...) nor an entity (Q..., or
+ * TMDB's id) is a tag group's key. */
 export const isTagGroup = (target: string): boolean =>
-  !(target.startsWith('tt') || target.startsWith('Q'))
+  !(target.startsWith('tt') || target.startsWith('Q') || isTmdbEntry(target))
 
 export type VetoPath = 'direct' | 'subgenres' | 'imdbGenre' | 'tags'
 
@@ -130,13 +131,16 @@ const scopeOf = (within: string | undefined): Scope =>
         params: [within],
       }
 
-/** The films of a Veto to a film or an entity, by path, among `scope`. */
+/** The films of a Veto to a film or an entity, by path, among `scope`; of
+ * one only TMDB has, by its credits and its match (#3820). */
 const entityPaths = (
   db: Connection,
   target: string,
   scope: Scope,
 ): Effect.Effect<Paths, SqliteError> =>
   Effect.gen(function* () {
+    if (isTmdbEntry(target))
+      return [['direct', yield* entryFilms(db, [target])]] as const
     const direct = yield* column(
       db,
       'filme_id',

@@ -16,7 +16,8 @@ import type { Clause, FacetRef } from './list-filters.ts'
 import { searchKey } from './title.ts'
 
 // The people and studios TMDB credits (#3819, ADR 0022): their ids, the Catálogo entity each one is, and the titles
-// they are on. The Recomendação reads none of it: what ranks reads `arestas`, and these are not there.
+// they are on. What ranks reads `arestas`, and these are not there: the Recomendação reads them only for what she chose
+// about one of them (`tmdb-choices.ts`, #3820).
 
 export type TmdbKind = 'person' | 'company'
 

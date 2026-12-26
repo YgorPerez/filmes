@@ -42,7 +42,7 @@ export const Web: Story = {
 }
 
 /** Someone only TMDB has (#3819): her photo, and her titles by its credits.
- * The Recomendação does not take her, so no Sessão starts from here. */
+ * A Sessão with her starts from here (#3820). */
 export const OnlyOnTmdb: Story = {
   args: {
     page: {
@@ -62,8 +62,8 @@ export const OnlyOnTmdb: Story = {
       canvas.getByRole('heading', { name: 'Dana Whitfield' }),
     ).toBeVisible()
     await expect(
-      canvas.queryByRole('link', { name: /^O que assistir com/ }),
-    ).toBeNull()
+      canvas.getByRole('link', { name: /^O que assistir com/ }),
+    ).toHaveAttribute('href', '/sessoes/nova?com=tmdb-person-502')
     await userEvent.click(canvas.getByRole('link', { name: 'Montagem' }))
     await expect(await canvas.findByText('1 título')).toBeVisible()
   },

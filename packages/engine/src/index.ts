@@ -90,9 +90,11 @@ export {
   type TitleKindFields,
 } from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
+export { oneNamed } from './catalog/tmdb-choices.ts'
 export {
   searchFilterItems,
   type FilterItemField,
+  type FilterItemMatch,
   AWARD_STATUSES,
   type AwardOption,
   type AwardStatus,
@@ -123,11 +125,8 @@ export {
   type FacetKind,
   type FacetRef,
 } from './catalog/list-filters.ts'
-export {
-  personIds,
-  CLASSIND_BADGES,
-  type ClassIndRating,
-} from './catalog/credits.ts'
+export { personIds } from './catalog/person-names.ts'
+export { CLASSIND_BADGES, type ClassIndRating } from './catalog/credits.ts'
 export * from './catalog/browse.ts'
 export type { OriginOption } from './catalog/origins.ts'
 export type { BrowseTagGroup, GroupedTag } from './catalog/tag-groups.ts'

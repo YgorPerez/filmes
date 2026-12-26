@@ -316,6 +316,7 @@ export const listsWith = (
 export const NAME_PAGE: NamePage = {
   id: 'Q9000001',
   name: 'Helena Prado',
+  withPeople: true,
   roles: [
     {
       role: 'director',

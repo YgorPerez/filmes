@@ -15,6 +15,7 @@ import {
   type Person,
   type Run,
   browseOptions,
+  oneNamed,
   searchFilterItems,
   type FilterItemField,
   personIds,
@@ -261,11 +262,13 @@ export const listFilterInput = z.object({
     'listas curadas, pelo Q... (Q1204187 Criterion Collection; Q42369, Q130871, Q49024 a competição de Cannes, Berlim, Veneza)',
   ),
   people: names(
-    'pessoas do Catálogo por nome ou QID: direção, roteiro, elenco (qualquer crédito), fotografia ou produção',
+    'pessoas do Catálogo por nome ou id (Q..., ou tmdb-person-... de quem só o TMDB tem): direção, roteiro, elenco (qualquer crédito), fotografia ou produção',
   ),
   sagas: names('Sagas (séries de filmes ou franquias), pelo nome ou QID'),
-  composers: names('compositores da música, pelo nome ou QID'),
-  studios: names('estúdios, pelo nome ou QID'),
+  composers: names(
+    'compositores da música, pelo nome ou id (Q... ou tmdb-person-...)',
+  ),
+  studios: names('estúdios, pelo nome ou id (Q... ou tmdb-company-...)'),
 })
 type ListFilterInput = z.infer<typeof listFilterInput>
 
@@ -274,18 +277,18 @@ const itemIds = (field: FilterItemField, values: string[] | undefined) =>
     ? Effect.succeed(undefined)
     : Effect.forEach(values, (value) =>
         Effect.gen(function* () {
-          if (/^Q\d+$/u.test(value)) return value
-          const matches = yield* searchFilterItems(field, value)
-          const [first, second] = matches
-          if (!first)
+          if (/^(Q|tmdb-(person|company)-)\d+$/u.test(value)) return value
+          const found = yield* searchFilterItems(field, value)
+          const one = oneNamed(found)
+          if (one === null)
             return yield* engineError(
               'unknown_target',
               `${field}: "${value}" não está no Catálogo`,
             )
-          if (!second || (first.exact && !second.exact)) return first.id
-          const choices = matches.map((m) => `${m.label} (${m.id})`).join(', ')
+          if (one) return one.id
+          const choices = found.map((m) => `${m.label} (${m.id})`).join(', ')
           return yield* invalidUsage(
-            `${field}: "${value}" tem mais de um resultado: ${choices}; passe o QID`,
+            `${field}: "${value}" tem mais de um resultado: ${choices}; passe o id`,
           )
         }),
       )

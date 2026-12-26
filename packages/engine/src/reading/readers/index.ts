@@ -63,7 +63,7 @@ import {
   type FilmMatch,
 } from '../../catalog/search.ts'
 import { searchKey } from '../../catalog/title.ts'
-import { personNamed, type NamedPerson } from '../../catalog/credits.ts'
+import { personNamed, type NamedPerson } from '../../catalog/person-names.ts'
 
 // Presentes: a Pessoa by slug, name or nickname, and "eu" for the Dono.
 
