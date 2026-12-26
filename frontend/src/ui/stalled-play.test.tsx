@@ -48,7 +48,12 @@ afterEach(() => {
 
 /** The film stands still at 300 s, holding `ranges`. */
 async function standsStill(ranges: [number, number][]) {
-  const { result } = renderHook(() => usePlayer(film, () => {}))
+  const said: string[] = []
+  const { result } = renderHook(() => {
+    const player = usePlayer(film, () => {})
+    if (player.recovering) said.push(player.recovering)
+    return player
+  })
   await act(async () => {
     void result.current.play(0)
     await vi.advanceTimersByTimeAsync(0)
@@ -69,11 +74,13 @@ async function standsStill(ranges: [number, number][]) {
     textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
   })
   await act(async () => void result.current.attach(video))
+  said.length = 0
   return {
     ranges,
     pass: (ms: number) =>
       act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
-    says: () => result.current.recovering,
+    /** The first thing it said of the source since. */
+    says: () => said[0],
   }
 }
 
@@ -90,7 +97,7 @@ it('after a jump back, film that arrives at the new place keeps the source, what
     await pass(10_000)
     arriving[1] = end
   }
-  expect(says()).toBe('')
+  expect(says()).toBeUndefined()
   await pass(16_000)
   expect(says()).toBe(AGAIN)
 })
@@ -98,7 +105,7 @@ it('after a jump back, film that arrives at the new place keeps the source, what
 it('a link that gives nothing after a jump is tried again after 15 seconds', async () => {
   const { pass, says } = await standsStill([[600, 700]])
   await pass(14_000)
-  expect(says()).toBe('')
+  expect(says()).toBeUndefined()
   await pass(2000)
   expect(says()).toBe(AGAIN)
 })
@@ -109,7 +116,7 @@ it('a torrent that still receives the part she jumped to has up to 40 seconds', 
   localStorage.setItem('finder-motor', '1')
   const { pass, says } = await standsStill([[600, 700]])
   await pass(38_000)
-  expect(says()).toBe('')
+  expect(says()).toBeUndefined()
   await pass(4000)
   expect(says()).toBe(AGAIN)
 })

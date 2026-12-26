@@ -192,7 +192,7 @@ async function plays(converted: boolean) {
     converted ? { converted: converter() } : {},
   )
   const lost = vi.fn<Lost>()
-  const playback = await file!.start(element, 1, 0, lost)
+  const playback = await file!.start(element, file!.tracks[0]!.id, 0, lost)
   return {
     lost,
     stop: () => {
