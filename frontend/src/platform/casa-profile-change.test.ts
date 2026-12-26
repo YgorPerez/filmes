@@ -1,0 +1,130 @@
+import { makeEngine, setHouseholdLogin } from '@filmes/engine'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  type Fixture,
+  useFixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { setFinderPin, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import * as engines from './engine'
+import { householdView, serveHouseholdLogin } from './households'
+import * as owners from './owners'
+
+// Changing profile from the face (#3674), `POST /api/casa/trocar`, in a
+// browser that entered with the Casa's password: the PIN answered in place,
+// and what each answer leaves open.
+
+const PASSWORD = 'uma senha da fixture'
+
+async function casaBrowser({ vars }: Fixture, ip: string) {
+  const engine = makeEngine(vars)
+  onTestFinished(engine.dispose)
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
+  const currentOwner = vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+  })
+  await setFinderPin(engine, 'iara', '0482')
+  const saved = await engine.run(
+    setHouseholdLogin(tvCasa, 'sala-bruno', PASSWORD),
+    { owner: 'bruno' },
+  )
+  expect(saved.exitCode).toBe(0)
+  let cookie = ''
+  const post = (
+    action: string,
+    form: Record<string, string>,
+    origin = tvOrigin,
+  ) =>
+    serveHouseholdLogin(
+      new Request(`${tvOrigin}/api/casa/${action}`, {
+        method: 'POST',
+        headers: { origin, cookie, 'x-forwarded-for': ip },
+        body: new URLSearchParams(form),
+      }),
+      action,
+    )
+  const entered = await post('entrar', {
+    identificador: 'sala-bruno',
+    senha: PASSWORD,
+  })
+  cookie = entered.headers.get('set-cookie')!.split(';')[0]!
+  /** What `/perfis` shows for `person`, as a navigation or as the page
+   * already open reads itself again (`refresh`). */
+  const page = async (person: string, mode?: 'refresh') => {
+    const view = await householdView(
+      new Request(tvOrigin + '/perfis', { headers: { cookie } }),
+      person,
+      '',
+      undefined,
+      undefined,
+      mode,
+    )
+    return (
+      view?.selected?.viewers.map((p) => p.person) ??
+      (view?.locked && 'asks ' + view.locked.person)
+    )
+  }
+  const change = async (pessoa: string, pin: string) => {
+    const answer = await post('trocar', { pessoa, pin })
+    expect(answer.headers.get('cache-control')).toContain('no-store')
+    return { status: answer.status, body: (await answer.json()) as unknown }
+  }
+  return { engine, post, page, change, currentOwner }
+}
+
+test('a right PIN opens her profile, and leaving it closes it again', async () => {
+  const { page, change } = await casaBrowser(useFixture(), '192.0.2.31')
+  expect(await page('bruno')).toEqual(['bruno'])
+  expect(await change('iara', '0482')).toEqual({
+    status: 200,
+    body: { href: '/perfis?pessoa=iara' },
+  })
+  expect(await page('iara')).toEqual(['iara'])
+  expect(await page('bruno')).toEqual(['bruno'])
+  expect(await page('iara')).toBe('asks iara')
+})
+
+test('a wrong PIN leaves the page she was on open, with its own PIN proved', async () => {
+  const { engine, page, change } = await casaBrowser(useFixture(), '192.0.2.32')
+  await setFinderPin(engine, 'teo', '1357')
+  await page('bruno')
+  await change('iara', '0482')
+  await page('iara')
+  expect(await change('teo', '0000')).toEqual({
+    status: 403,
+    body: { error: 'pin' },
+  })
+  expect(await page('iara', 'refresh')).toEqual(['iara'])
+  await change('teo', '1357')
+  expect(await page('teo')).toEqual(['teo'])
+  expect(await page('iara')).toBe('asks iara')
+})
+
+test('the PINs of the menu and of the page count for one limit', async () => {
+  const { post, change } = await casaBrowser(useFixture(), '192.0.2.33')
+  const statuses = []
+  for (let i = 0; i < 6; i++)
+    statuses.push((await change('iara', '000' + i)).status)
+  expect(statuses.at(-1)).toBe(429)
+  expect(await change('iara', '0482')).toMatchObject({
+    status: 429,
+    body: { error: 'limite' },
+  })
+  const form = await post('desbloquear', { pessoa: 'iara', pin: '0482' })
+  expect(form.status).not.toBe(200)
+})
+
+test('only a browser inside the Casa changes, and never from another site or with a Conta', async () => {
+  const { post, currentOwner } = await casaBrowser(useFixture(), '192.0.2.34')
+  const right = { pessoa: 'iara', pin: '0482' }
+  expect((await post('trocar', right, 'https://other.example')).status).toBe(
+    403,
+  )
+  const outsider = await post('trocar', { pessoa: 'vera', pin: '0482' })
+  expect(outsider.status).toBe(403)
+  currentOwner.mockResolvedValue(tvOwner)
+  expect((await post('trocar', right)).status).toBe(403)
+})

@@ -540,7 +540,8 @@ export const forgetRemote = (token: string, remote: string) =>
   })
 
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
-  const { h, all, locked, id, target, deviceName } = yield* paired(token)
+  const known = yield* paired(token)
+  const { h, all, id, target, deviceName } = known
   // The Termos de reprodução (#2611): the device asks a profile in `pending` before its first play.
   const terms = yield* playbackTermsOf(
     h.slug,
@@ -550,7 +551,7 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
     id,
     target,
     ...(deviceName && { deviceName }),
-    ...profileList(h, all, locked, yield* requestToday, id),
+    ...profileList(known, yield* requestToday, id),
     playback: terms !== null,
     ...(terms?.pending.length && { playbackTerms: terms }),
   }
@@ -670,8 +671,8 @@ export const sharedProfiles = Effect.fnUntraced(function* (
   proofs: string[] = [],
 ) {
   const h = yield* sharedHousehold(access)
-  const { all, locked } = yield* roster(h, access.session, proofs)
-  return profileList(h, all, locked, yield* requestToday)
+  const known = yield* roster(h, access.session, proofs)
+  return profileList(known, yield* requestToday)
 })
 
 function membershipOf(h: Household, person: string) {
@@ -679,10 +680,10 @@ function membershipOf(h: Household, person: string) {
   return typeof value === 'string' ? value : ''
 }
 
+type Roster = Effect.Success<ReturnType<typeof roster>>
+
 function profileList(
-  h: Household,
-  members: readonly Person[],
-  locked: Map<string, string>,
+  { h, all, locked, pins }: Pick<Roster, 'h' | 'all' | 'locked' | 'pins'>,
   today: string,
   device?: string,
 ) {
@@ -690,7 +691,10 @@ function profileList(
   return {
     household: h.slug,
     name: h.name,
-    profiles: members.map((member) => ({
+    profiles: all.map((member) => ({
+      // Asked again at each change to her, also while she is unlocked in a
+      // group (#3674).
+      ...(pins.has(member.slug) && { pin: true }),
       ...(locked.has(member.slug) && {
         locked: true,
         ...(device && { recovery: localKey(device, locked.get(member.slug)!) }),
@@ -1142,8 +1146,8 @@ export const sharedShelves = Effect.fnUntraced(function* (
 ) {
   const h = yield* sharedHousehold(access)
   const members = yield* currentMembers(h)
-  if ((yield* lockedProfiles(members, access.session, [unlock])).has(person))
-    return yield* invalidPin()
+  const { locked } = yield* lockedProfiles(members, access.session, [unlock])
+  if (locked.has(person)) return yield* invalidPin()
   return yield* memberShelves(h, members, person, available, attendees)
 })
 
@@ -1431,9 +1435,9 @@ const roster = Effect.fnUntraced(function* (
   proofs: string[],
 ) {
   const all = yield* currentMembers(h)
-  const locked = yield* lockedProfiles(all, binding, proofs)
+  const { locked, pins } = yield* lockedProfiles(all, binding, proofs)
   const members = all.filter((p) => !locked.has(p.slug))
-  return { h, all, locked, members }
+  return { h, all, locked, pins, members }
 })
 
 export const groupMembers = Effect.fnUntraced(function* (access: GroupAccess) {
@@ -1976,9 +1980,11 @@ const lockedProfiles = Effect.fnUntraced(function* (
   return yield* readAccounts((db) => {
     const lookup = db.prepare('SELECT salt FROM profile_pins WHERE person = ?')
     const locked = new Map<string, string>()
+    const pins = new Set<string>()
     for (const { slug } of members) {
       const salt = lookup.get(slug)?.salt
       if (typeof salt !== 'string') continue
+      pins.add(slug)
       const unlocked = proofs.some((value) => {
         const expires = value.slice(0, 13)
         return (
@@ -1987,7 +1993,7 @@ const lockedProfiles = Effect.fnUntraced(function* (
       })
       if (!unlocked) locked.set(slug, salt)
     }
-    return locked
+    return { locked, pins }
   })
 })
 

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { pickerStart, type LastViewers } from './last-viewers'
+import { PROFILE_MENU } from './profile-menu-words'
 
 type Person = { person: string; name: string }
 
@@ -15,13 +16,15 @@ function groupHint(group: readonly Person[]) {
 /** The state of "Quem vai assistir?", the same on the site and in the app:
  * the profiles, with this device's last choice already marked, so one tap or
  * OK confirms. Alone, a tap goes in. In a group the first tapped chooses,
- * and choosing another profile keeps everyone in the group. */
+ * and choosing another profile keeps everyone in the group. `together` starts
+ * in a group, empty when the last choice was one profile. */
 export function useViewerChoice<T extends Person>(
   profiles: readonly T[],
   last?: LastViewers | null,
+  together = false,
 ) {
   const [start] = useState(() => pickerStart(profiles, last))
-  const [ids, setIds] = useState(start.ids)
+  const [ids, setIds] = useState(start.ids ?? (together ? [] : undefined))
   const [restored, setRestored] = useState(!!start.ids)
   function change(next: string[] | undefined) {
     setRestored(false)
@@ -62,7 +65,7 @@ export function useViewerChoice<T extends Person>(
     },
     /** From alone to a group and back; none in a Casa of one. */
     mode: profiles.length > 1 && {
-      title: ids ? 'Assistir sozinho' : 'Assistir em grupo',
+      title: ids ? 'Assistir sozinho' : PROFILE_MENU.group,
       toggle: () => change(ids ? undefined : []),
     },
   }

@@ -171,6 +171,8 @@
   --spacing-safe-bottom: env(safe-area-inset-bottom);
   --spacing-sheet-foot: max(12px, env(safe-area-inset-bottom));
   --spacing-tab-bar: 57px;
+  /* The phone's slim header (`slim-header.tsx`), its line included. */
+  --spacing-slim-header: 57px;
   --spacing-tab-room: calc(
     var(--spacing-tab-bar) + var(--spacing-section) +
       env(safe-area-inset-bottom)

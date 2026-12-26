@@ -16,6 +16,7 @@
     "./seen-words": "./seen-words.ts",
     "./diary": "./diary.ts",
     "./profile-words": "./profile-words.ts",
+    "./profile-menu-words": "./profile-menu-words.ts",
     "./favorites": "./favorites.ts",
     "./find-people": "./find-people.ts",
     "./friend-invite": "./friend-invite.ts",
