@@ -25,6 +25,7 @@ import {
   filmPage,
   isolateEpisodePosition,
   openSources,
+  sourceRadio,
   pauseWithSubtitles,
   startFilm,
   subtitlesPanel,
@@ -249,7 +250,7 @@ test('a refused German source disappears from audio and source choices without r
   expect(await original?.evaluate((v) => v.isConnected)).toBe(true)
   await page.keyboard.press('Escape')
   const panel = await openSources(page)
-  await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toHaveCount(0)
+  await expect(sourceRadio(panel, 2)).toHaveCount(0)
 })
 
 for (const outcome of [
@@ -479,9 +480,7 @@ for (const outcome of [
         ).toHaveCount(0)
         await page.keyboard.press('Escape')
         const sources = await openSources(page)
-        await expect(
-          sources.getByRole('radio', { name: /Fonte 10/ }),
-        ).toHaveCount(0)
+        await expect(sourceRadio(sources, 10)).toHaveCount(0)
       }
       await expect(
         panel.getByRole('button', { name: 'Abrir no VLC' }),
