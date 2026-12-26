@@ -38,7 +38,7 @@ def ui():
             nodes = []
             for n in X.fromstring(s[s.index('<?xml'):] if '<?xml' in s else s).iter('node'):
                 b = [int(v) for v in re.findall(r'\d+', n.get('bounds', '')) ]
-                nodes.append((n.get('text') or n.get('content-desc') or '', n.get('class', ''), b, n.get('content-desc') or '', n.get('focused') == 'true'))
+                nodes.append((n.get('text') or n.get('content-desc') or '', n.get('class', ''), b, n.get('content-desc') or '', (' · '.join(w for m in n.iter('node') for w in [m.get('content-desc') or m.get('text')] if w)[:120] or n.get('class', '')) if n.get('focused') == 'true' else ''))
             return nodes
         time.sleep(1)
     return []
@@ -108,8 +108,11 @@ def sign_in(first):
     # The Casa's login, then Bruno's profile. What each screen said is in the log.
     if find('^Bruno'): return  # the login of an earlier walk is still there
     for want, word in (('dentificador', 'salabruno'), ('enha', 'medida1234')):
-        tap(want, cls='Edit'); time.sleep(1); adb(f'input text {word}'); time.sleep(1)
-    adb('input keyevent 111'); time.sleep(1); show('filled')
+        for _ in range(10):  # on the television it may be under the screen
+            if find(want, 'Edit'): break
+            adb('input keyevent 20'); time.sleep(.7)
+        tap(want, 10, cls='Edit'); time.sleep(2); adb(f'input text {word}'); time.sleep(1); adb('input keyevent 111'); time.sleep(1)
+    show('filled'); shot('filled')
     tap(r'^Entrar( na Casa)?$'); time.sleep(8); show('after the login'); shot('login')
     if find('^Bruno'): tap('^Bruno'); time.sleep(10); show('after the profile'); shot('profile')
     launch(12); show('the app again'); shot('home')
@@ -166,7 +169,7 @@ def looks(first):
     time.sleep(2); shot('large-text-down'); adb('settings put system font_scale 1.0')
     return {}
 def site(path): return urllib.request.urlopen('http://localhost:5190' + path).read().decode()
-def focused(): return next((t[:80] for t, c, b, d, f in ui() if f), 'nothing')
+def focused(): return next((f for t, c, b, d, f in ui() if f), 'nothing')
 DOWN, UP, RIGHT, LEFT = 20, 19, 22, 21
 def keys(code, n, gap=.12): return f'for i in $(seq {n}); do input keyevent {code}; sleep {gap}; done'
 
@@ -227,10 +230,11 @@ def vote(look):
     home(); session = open('/tmp/session').read().strip()
     adb(f'am start -a android.intent.action.VIEW -d finder://sessoes/{session} {PKG}'); time.sleep(7)
     if look: show('the Sessão'); shot('session')
-    for label in ('^Votar$', '^Começar com Bruno', '^Pular'):
+    for label in ('^Votar$', '^Votar neste|^Neste aparelho', '^Começar com Bruno', '^Pular'):
         at = find(label)
         if at: adb(f'input tap {at[0]} {at[1]}'); time.sleep(4)
         if look: show(f'after {label}'); shot('vote-' + re.sub(r'\W', '', label))
+    if not find('^(Quero|Topo)'): show('no vote'); shot('missing'); raise SystemExit('the vote did not open')
     adb(f'dumpsys gfxinfo {PKG} reset > /dev/null')
     drag = 'input swipe 540 1000 760 1000 700; sleep 0.7; input swipe 540 1000 320 1000 700; sleep 0.7; ' * 4
     got = record([('eight drags', drag + 'true', 1)]); got['eight drags'] |= frames()

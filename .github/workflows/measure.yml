@@ -18,8 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { of: tvseries, kind: tv, js: 'page own phone', natives: 'base' }
-          - { of: tvposters, kind: tv, js: 'base ximage', natives: 'base n3480' }
+          - { of: tvseries, kind: androidtv, abi: -x86, js: 'page own phone', natives: 'base' }
+          - { of: tvposters, kind: androidtv, abi: -x86, js: 'base ximage', natives: 'base n3480' }
           - { of: queue, kind: phone, js: 'base queue', natives: 'base n3479' }
           - { of: vote, kind: phone, js: 'base swipe zoom', natives: 'base' }
     name: ${{ matrix.of }}
@@ -44,7 +44,7 @@ jobs:
         id: apk
         with:
           path: ~/measure-apk
-          key: measure-held-${{ matrix.natives }}-${{ hashFiles('measure/patch-app.sh', 'measure/build-apk.sh', 'measure/natives.txt') }}
+          key: measure-held${{ matrix.abi }}-${{ matrix.natives }}-${{ hashFiles('measure/patch-app.sh', 'measure/build-apk.sh', 'measure/natives.txt') }}
       - uses: gradle/actions/setup-gradle@v4
         if: steps.apk.outputs.cache-hit != 'true'
         with:
@@ -56,14 +56,14 @@ jobs:
           while read -r name commit; do
             [[ " $NATIVES " == *" $name "* ]] || continue
             git worktree add --detach ~/natives/$name "$commit" > /dev/null
-            (cd ~/natives/$name && pnpm install --frozen-lockfile --prefer-offline > /tmp/$name.log 2>&1 && bash "$root/measure/patch-app.sh" packages/finder)
+            (cd ~/natives/$name && pnpm install --frozen-lockfile --prefer-offline > /tmp/$name.log 2>&1 && bash "$root/measure/patch-app.sh" packages/finder && { [ -z "${{ matrix.abi }}" ] || (cd packages/finder && bash "$root/measure/abi.sh"); })
             bash measure/build-apk.sh ~/natives/$name $name < /dev/null
           done < measure/natives.txt
       - uses: actions/cache/save@v4
         if: steps.apk.outputs.cache-hit != 'true'
         with:
           path: ~/measure-apk
-          key: measure-held-${{ matrix.natives }}-${{ hashFiles('measure/patch-app.sh', 'measure/build-apk.sh', 'measure/natives.txt') }}
+          key: measure-held${{ matrix.abi }}-${{ matrix.natives }}-${{ hashFiles('measure/patch-app.sh', 'measure/build-apk.sh', 'measure/natives.txt') }}
       - name: Each version's JavaScript
         run: |
           mkdir -p ~/trees

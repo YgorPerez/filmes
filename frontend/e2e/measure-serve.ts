@@ -19,7 +19,11 @@ if (isMainThread) {
   console.log('login of the Casa', login.exitCode)
   // A Sessão of Bruno and Iara, whose vote the app opens (#3482).
   const opened = await engine.run(
-    recommendSession({ attendees: ['bruno', 'iara'], count: 10 }),
+    recommendSession({
+      attendees: ['bruno', 'iara'],
+      count: 10,
+      household: 'casa-do-bruno',
+    }),
     { owner: 'bruno' },
   )
   if (opened.exitCode !== 0) throw new Error(JSON.stringify(opened.output))

@@ -8,12 +8,14 @@ ls -l /dev/kvm; nproc; free -g | sed -n 2p; grep -m1 'model name' /proc/cpuinfo
 export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-34;default;x86_64'
+# A real Android TV system, which exists for 32 bits only: the app is built for x86 then.
+[ "$kind" != androidtv ] || image='system-images;android-34;android-tv;x86'
 (yes || true) | sdkmanager --licenses > /dev/null 2>&1 || true
 (yes || true) | sdkmanager 'emulator' 'platform-tools' "$image" > /tmp/sdk.log 2>&1 || { tail -c 2000 /tmp/sdk.log; exit 1; }
-echo no | avdmanager create avd -n measure -k "$image" -d pixel_6 --force | tail -1
+echo no | avdmanager create avd -n measure -k "$image" -d "$([ $kind = androidtv ] && echo tv_1080p || echo pixel_6)" --force | tail -1
 ini="$HOME/.android/avd/measure.avd/config.ini"
 sed -i -E '/^(hw.ramSize|hw.lcd|hw.cpu.ncore|disk.dataPartition.size|hw.keyboard|vm.heapSize)/d' "$ini"
-if [ "$kind" = tv ]; then size='hw.lcd.width=1920
+if [ "$kind" != phone ]; then size='hw.lcd.width=1920
 hw.lcd.height=1080
 hw.lcd.density=320'; else size='hw.lcd.width=1080
 hw.lcd.height=2340
