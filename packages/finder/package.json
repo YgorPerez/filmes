@@ -41,6 +41,7 @@
     "./error-facts": "./error-facts.ts",
     "./episode-marks": "./episode-marks.ts",
     "./episode-ranges": "./episode-ranges.ts",
+    "./season-window": "./season-window.ts",
     "./filter-groups": "./filter-groups.ts",
     "./filter-layout": "./filter-layout.ts",
     "./filter-page": "./filter-page.ts",

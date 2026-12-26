@@ -1,6 +1,8 @@
-// The list that draws a title's page on the phone (#3472, spec #3469 D1), and
-// what the page asks of it. FlashList is behind it (`title-list-flash.tsx`,
-// `flash-scroller.ts`): measured against LegendList, in `PERF.md`.
+// The list that draws a title's page on the phone (#3472, spec #3469 D1) and
+// the TV (#3473, D4), and what the page asks of it, whichever is behind it.
+// Each has its component (`title-list-*.tsx`) and how it finds and reaches a
+// row (`*-scroller.ts`). The phone's is FlashList and the TV's is ours, as the
+// Diário's: `PERF.md` says why.
 import type { ReactElement, Ref } from 'react'
 import type { ScrollNode } from './native-refs'
 import type { PageFrame } from './page-frame'
@@ -42,6 +44,11 @@ export type TitleListProps = {
   onScroll: PageFrame['scrolled'] | undefined
   /** The height she sees of it. */
   onView: (height: number) => void
+  /** The TV's: what its remote needs of the list. */
+  remote?: {
+    /** The row it is to land on, drawn wherever the page is. */
+    landing?: string
+  }
 }
 
 export const rowKey = (row: TitleRow) => row.key
