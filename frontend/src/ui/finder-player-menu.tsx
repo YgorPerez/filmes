@@ -9,6 +9,8 @@ import {
 } from 'react'
 import { Icon } from './ds/icons'
 import { Choices, PanelFrame, type PanelGroup } from './finder-player-panel'
+import type { OpenPanel } from './player-loading'
+import { focusInPanel } from './player-panel-shape'
 
 // Opções (#2043, map #2041): a menu of rows in the player's side panel. Each row says what is chosen now and opens its own
 // submenu, with the way back to the menu; a row may also be a control that acts at once (Janela flutuante, Transmitir) or
@@ -150,13 +152,7 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
     ? (body?.querySelector<HTMLElement>('input:checked') ??
       body?.querySelector<HTMLElement>('button,a[href],input'))
     : body?.querySelector<HTMLElement>('[aria-current="true"]')
-  if (!target) return
-  // In the middle of the panel, clear of its sticky head: the browser would
-  // scroll it to the top edge, under the head, and scroll the page too.
-  target.focus({ preventScroll: true })
-  const offset =
-    target.getBoundingClientRect().top - dialog.getBoundingClientRect().top
-  dialog.scrollTop += offset - dialog.clientHeight / 2
+  if (target) focusInPanel(dialog, target)
 }
 
 /** Which submenu is open, with the menu's keys and the focus each view takes. */
@@ -203,6 +199,7 @@ function useMenuView(first?: string, onView?: (view?: string) => void) {
 /** Opções: the menu, or the submenu of one of its rows. */
 export function PlayerMenu({
   title,
+  kind,
   rows,
   busy = false,
   view,
@@ -210,6 +207,7 @@ export function PlayerMenu({
   onClose,
 }: {
   title: string
+  kind: OpenPanel['kind']
   rows: readonly MenuRow[]
   /** A source is loading: the lists wait for it. */
   busy?: boolean
@@ -224,6 +222,7 @@ export function PlayerMenu({
   return (
     <PanelFrame
       title={row?.label ?? title}
+      kind={kind}
       frame={setDialog}
       onClose={onClose}
       onBack={row && back}
@@ -308,5 +307,12 @@ export function EpisodeMenu({
       ),
     })
   }
-  return <PlayerMenu title="Episódios" rows={rows} onClose={onClose} />
+  return (
+    <PlayerMenu
+      title="Episódios"
+      kind="episodes"
+      rows={rows}
+      onClose={onClose}
+    />
+  )
 }
