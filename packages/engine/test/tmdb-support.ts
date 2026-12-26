@@ -114,15 +114,14 @@ const NILOS_CREDITS = [
   ),
 ]
 
-export const useCredits = async () => {
+export const useCredits = (): Promise<Tmdb> => {
   const tmdb = useTmdb({
     'estudio-950': { id: 950, name: 'Casa Nove' },
     'estudio-950-movie': { results: [] },
     'estudio-950-tv': { results: [] },
   })
   const [head, ...rows] = NILOS_CREDITS
-  await tmdb.rebuildWith('creditos_tmdb', head!, ...rows)
-  return tmdb
+  return tmdb.rebuildWith('creditos_tmdb', head!, ...rows).then(() => tmdb)
 }
 
 /** Wikidata learns that Nilo is Helena. */

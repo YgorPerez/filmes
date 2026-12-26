@@ -125,11 +125,8 @@ export {
   type FacetKind,
   type FacetRef,
 } from './catalog/list-filters.ts'
-export {
-  personIds,
-  CLASSIND_BADGES,
-  type ClassIndRating,
-} from './catalog/credits.ts'
+export { personIds } from './catalog/person-names.ts'
+export { CLASSIND_BADGES, type ClassIndRating } from './catalog/credits.ts'
 export * from './catalog/browse.ts'
 export type { OriginOption } from './catalog/origins.ts'
 export type { BrowseTagGroup, GroupedTag } from './catalog/tag-groups.ts'
