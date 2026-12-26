@@ -31,6 +31,7 @@ import {
   holdClock,
   isolateEpisodePosition,
   openSources,
+  openTechnical,
   pauseWithSubtitles,
   startFilm,
   subtitlesPanel,
@@ -297,11 +298,10 @@ test('a search link opens the ficha and a failed source advances to the next aut
     Math.round(times[1]! - times[0]!),
   )
   // Detalhes says the source was swapped on its own (#2052).
-  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   await expect(
-    page
-      .getByRole('dialog', { name: 'Detalhes' })
-      .getByText('no lugar de uma fonte que não abriu'),
+    (await openTechnical(page)).getByText(
+      'no lugar de uma fonte que não abriu',
+    ),
   ).toBeVisible()
 })
 
@@ -426,15 +426,16 @@ test('Ver todas as fontes groups the sources by resolution and says what each on
     .toBe(56)
   await expect((await sourceGroups(page)).uhd).toBeChecked()
   await expectPlaying(page, {
-    Fonte: [
-      'Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB',
-      'Torrentio + MediaFusion',
-      SOURCE_DETAILS[1].release,
-    ],
-    // The browser lists no audio track: the source's own, as Voz names it (#2049).
-    Voz: ['Inglês e Português 7.1'],
+    Fonte: ['Fonte 2'],
+    Arquivo: [SOURCE_DETAILS[1].release],
+    'Add-ons': ['Torrentio + MediaFusion'],
+    Vídeo: ['HEVC · DV · HDR10'],
+    Idiomas: ['Inglês e português'],
     Legenda: ['Sem legendas'],
   })
+  await expect(
+    page.getByRole('region', { name: 'Em reprodução' }),
+  ).toContainText('4K, Dolby Vision, 88,6 GB, áudio em inglês e português, 7.1')
 })
 
 /** The fixture's sources as one in English and one dubbed, neither with
@@ -599,7 +600,7 @@ const buttonPlaces = async (page: Page) =>
     ),
   )
 
-test('the player’s buttons answer while the title opens and stay in place as the film shows, and Ver mais detalhes goes back to its page @layout', async ({
+test('the player’s buttons answer while the title opens and stay in place as the film shows @layout', async ({
   page,
 }, info) => {
   const answer = await heldLoading(page)
@@ -630,16 +631,12 @@ test('the player’s buttons answer while the title opens and stay in place as t
   // An upright phone has Detalhes in full screen alone.
   await wholePlayer(page)
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
-  await snap(page, info, 'details')
-  await page
-    .getByRole('dialog', { name: 'Detalhes' })
-    .getByRole('button', { name: 'Ver mais detalhes' })
-    .click()
-  await expect(page.getByLabel('Reprodução do filme')).toHaveCount(0)
   await expect(
-    page.getByRole('heading', { level: 1, name: 'O Farol de Areia' }),
-  ).toBeFocused()
-  await snap(page, info, 'title-page')
+    page
+      .getByRole('dialog', { name: 'Detalhes' })
+      .getByRole('region', { name: 'Em reprodução' }),
+  ).toBeVisible()
+  await snap(page, info, 'details')
 })
 
 test('reduced motion has no game and no hint', async ({ page }) => {
