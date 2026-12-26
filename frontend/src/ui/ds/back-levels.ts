@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { takeBack } from './back-first'
 
 // Back pops one level of the phone's filters (spec #2709 D7, #2717): each level open is a history entry of its own, on
 // the address the page already has, so the phone's Back (the gesture, the button) goes from a facet to the facets and
 // from the facets out, and never leaves Explorar while they are open. As the popovers' entry (`dismiss.ts`), the
-// entries go in past the router's patched `pushState`, and a `popstate` that leaves one is taken in the capture, before
-// the router's listener hears it. A level closed another way (Voltar, Esc, Fechar) takes its entry out again; applying
-// waits for that (`leave`), so the router's new address comes after them and one Back from it returns here.
+// entries go in past the router's patched `pushState`, and a `popstate` that leaves one is taken before the router's
+// listener hears it (`back-first.ts`). A level closed another way (Voltar, Esc, Fechar) takes its entry out again;
+// applying waits for that (`leave`), so the router's new address comes after them and one Back from it returns here.
 
 /** The mark of the levels' entries. */
 const MARK = 'filmesFilterLevel'
@@ -43,26 +44,23 @@ export function useBackLevels(depth: number, onBack: () => void) {
   })
 
   useEffect(() => {
-    const onPop = (event: PopStateEvent) => {
+    const onPop = () => {
       if (ours.current > 0) {
-        event.stopImmediatePropagation()
         ours.current--
-        if (ours.current > 0) return
+        if (ours.current > 0) return true
         const next = afterOurs.current
         afterOurs.current = undefined
         next?.()
-        return
+        return true
       }
       // Still on the last level: it was a popover's entry over it that
       // went (`dismiss.ts`), a menu of Rápidos (#2969).
-      if (pushed.current === 0 || levelNow() === pushed.current) return
-      event.stopImmediatePropagation()
+      if (pushed.current === 0 || levelNow() === pushed.current) return false
       pushed.current--
       back.current()
+      return true
     }
-    window.addEventListener('popstate', onPop, { capture: true })
-    return () =>
-      window.removeEventListener('popstate', onPop, { capture: true })
+    return takeBack(onPop)
   }, [])
 
   const pop = useCallback((n: number, then?: () => void) => {
