@@ -1,5 +1,5 @@
-# Throwaway: the e2e of the screens of PR #3641 and its pictures, in the Chrome of GitHub's machines. It publishes
-# nothing, has no secret and is never merged.
+# Throwaway: the e2e of the screens of PR #3641, in the Chrome of GitHub's machines. It publishes nothing, has no
+# secret and is never merged.
 name: Series list e2e
 'on':
   push:
@@ -10,29 +10,31 @@ concurrency:
   group: series-list-e2e
   cancel-in-progress: true
 jobs:
-  layout:
+  e2e:
     strategy:
       fail-fast: false
       matrix:
-        of: [after]
-        n: [1]
-    name: layout ${{ matrix.of }} ${{ matrix.n }}
+        include:
+          - { name: page, mobile: '1', args: show-page gallery desktop-width film-page }
+          - { name: layout, mobile: '1', args: playback-layout playback-language }
+          - { name: handoff, mobile: '', args: playback-handoff drawn-picture }
+          - { name: player, mobile: '', args: playback-recovery playback-controls stats }
+          - { name: casa, mobile: '', args: shared household shows spacing people one-entry }
+          - { name: back, mobile: '1', args: popovers global-search home name-page billboard profile follow-feed }
+          - { name: back2, mobile: '1', args: sessions slow-navigation web-loading pwa ask catalog-search playback-start subtitle-appearance }
+          - { name: often, mobile: '1', args: "playback-layout show-page popovers -g 'giant Temporada|next Temporada is read|chip' --repeat-each 12" }
+    name: e2e ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, fetch-depth: 0 }
-      - if: ${{ matrix.of == 'before' }}
-        run: |
-          cp frontend/e2e/playback-layout.e2e.ts /tmp/
-          git checkout -q 1c9a80ab5
-          cp /tmp/playback-layout.e2e.ts frontend/e2e/
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env: { FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key, FINDER_EXTENSION: e2e-extension }
-      - run: pnpm exec playwright test playback-layout -g 'giant Temporada' --repeat-each 2
+      - run: pnpm exec playwright test ${{ matrix.args }}
         working-directory: frontend
-        env: { E2E_BUILT: '1', E2E_ALL_MOBILE: '1' }
+        env: { E2E_BUILT: '1', E2E_ALL_MOBILE: '${{ matrix.mobile }}' }

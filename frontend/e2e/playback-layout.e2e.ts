@@ -392,7 +392,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
 
 test('an episode of a giant Temporada plays on while she looks at another range', async ({
   page,
-}, info) => {
+}) => {
   await loginAsBruno(page)
   await keepPositionsInPage(page)
   await page.goto('/serie/tt9347401')
@@ -406,54 +406,6 @@ test('an episode of a giant Temporada plays on while she looks at another range'
   await page.getByRole('button', { name: 'Reproduzir T1E101' }).click()
   const video = page.locator('video')
   const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
-  await video.evaluate((v: HTMLVideoElement) => {
-    const log: string[] = ((window as unknown as { log: string[] }).log = [])
-    const say = (what: string) =>
-      log.push([performance.now() | 0, what, v.currentTime, v.paused, v.readyState, v.networkState, v.isConnected, v.buffered.length ? v.buffered.end(0) : '-'].join(' '))
-    for (const e of ['pause', 'play', 'playing', 'waiting', 'stalled', 'seeking', 'seeked', 'emptied', 'loadstart', 'loadedmetadata', 'canplay', 'error', 'suspend', 'ratechange'])
-      v.addEventListener(e, () => say(e))
-    const own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!
-    Object.defineProperty(v, 'currentTime', {
-      get() { return own.get!.call(v) as number },
-      set(to: number) { log.push('SET ' + to + ' ' + new Error().stack); own.set!.call(v, to) },
-    })
-    for (const k of ['insertBefore', 'appendChild', 'removeChild'] as const) {
-      const real = Node.prototype[k] as (...a: unknown[]) => unknown
-      ;(Node.prototype as unknown as Record<string, unknown>)[k] = function (this: Node, ...a: unknown[]) {
-        const n = a[0] as Node
-        if (n.contains?.(v) || this === v || v.contains(this)) log.push('DOM ' + k + ' ' + (n as Element).outerHTML?.slice(0, 80) + new Error().stack)
-        return real.apply(this, a)
-      }
-    }
-    new ResizeObserver(() => say('resize ' + v.getBoundingClientRect().width)).observe(v)
-    const net = window.fetch
-    Error.stackTraceLimit = 60
-    const r = (window as unknown as { __TSR_ROUTER__?: { subscribe: (e: string, f: (v: unknown) => void) => void; preloadRoute: (...a: unknown[]) => unknown; load: (...a: unknown[]) => unknown } }).__TSR_ROUTER__
-    log.push('ROUTER ' + Boolean(r))
-    if (r) {
-      r.subscribe('onBeforeLoad', () => log.push('ONBEFORELOAD ' + performance.now()))
-      const p = r.preloadRoute, l = r.load
-      const h = r as unknown as { history: Record<string, (...a: unknown[]) => unknown>; invalidate: (...a: unknown[]) => unknown }
-      for (const [o, k] of [[h.history, 'notify'], [h, 'invalidate'], [h, 'commitLocation'], [h, 'navigate']] as [Record<string, (...a: unknown[]) => unknown>, string][]) {
-        const real = o[k]!
-        o[k] = (...a) => { log.push('CALL ' + k + ' ' + performance.now() + ' ' + new Error().stack); return real.apply(o, a) }
-      }
-      r.preloadRoute = (...a) => { log.push('PRELOAD ' + JSON.stringify(a[0])?.slice(0, 200) + new Error().stack); return p.apply(r, a) }
-      r.load = (...a) => { log.push('LOAD ' + new Error().stack); return l.apply(r, a) }
-    }
-    for (const e of ['mouseover', 'focusin']) document.addEventListener(e, (v) => { const t = (v.target as Element).closest('a'); if (t) log.push('OVER ' + e + ' ' + performance.now() + ' ' + t.outerHTML.slice(0, 250)) }, true)
-    window.fetch = (...a) => {
-      log.push('FETCH ' + (a[0] instanceof Request ? a[0].url : String(a[0])).slice(0, 200) + ' ' + performance.now() + new Error().stack)
-      return net(...a)
-    }
-    window.addEventListener('popstate', () => log.push('POP capture'), true)
-    document.addEventListener('visibilitychange', () => log.push('VISCHANGE'))
-    window.addEventListener('popstate', () => log.push('POP reached the router ' + JSON.stringify(history.state)))
-    for (const e of ['focus', 'blur', 'visibilitychange', 'pageshow', 'hashchange']) window.addEventListener(e, (v) => v.target === window && log.push('WINDOW ' + e))
-    const back = history.back.bind(history)
-    history.back = () => { log.push('BACK ' + JSON.stringify(history.state)); back() }
-    setInterval(() => say('tick'), 50)
-  })
   await expect.poll(time).toBeGreaterThan(0)
   // Its menus go over the card's edge, which must not cut them.
   await expect(page.locator('[id="tt93470101"]')).toHaveCSS(
@@ -472,7 +424,6 @@ test('an episode of a giant Temporada plays on while she looks at another range'
   const left = await time()
   await expect.poll(time).toBeGreaterThan(left)
 
-  await page.evaluate(() => (window as unknown as { log: string[] }).log.push('OPEN 101 ' + performance.now()))
   await open('Episódios 101 a 200')
   await expect(video).toBeVisible()
   const back = await time()
