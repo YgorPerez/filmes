@@ -4,7 +4,7 @@ import {
   getRequest,
   setResponseStatus,
 } from '@tanstack/react-start/server'
-import { ownerMiddleware } from './owner'
+import { profileMiddleware } from './owner'
 import {
   sessionLinkHeaders,
   sessionLinkSearch,
@@ -28,7 +28,7 @@ const linkSearch = (value: unknown) =>
  * whether the link was issued for a Session that closed since; with it,
  * the preview's card. */
 export const readSessionLink = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(linkSearch)
   .handler(async ({ data, context }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
@@ -46,7 +46,7 @@ export const readSessionLink = createServerFn({ method: 'GET' })
 /** The chosen Presente's Quem já viu? (#543), apart from the link (#1059):
  * a Recomendação of its own, which her films page does not wait for. */
 export const readLinkSeenCheck = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(linkSearch)
   .handler(async ({ data, context }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
@@ -75,7 +75,7 @@ const deckSearch = (value: unknown) => ({
 /** The chosen Presente finished or skipped the swipe's tutorial (#1341):
  * it never shows again, on any device or Session. */
 export const markSwipeTutorial = createServerFn({ method: 'POST' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(linkSearch)
   .handler(async ({ data, context }) => {
     const { appSwipeTutorialDone } = await import('#/platform/film-page')
@@ -84,7 +84,7 @@ export const markSwipeTutorial = createServerFn({ method: 'POST' })
 
 /** The group swipe's deck for the chosen Presente (`voteDeck`), or null. */
 export const readVoteDeck = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(deckSearch)
   .handler(async ({ data, context }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
@@ -95,7 +95,7 @@ export const readVoteDeck = createServerFn({ method: 'GET' })
 /** Her não, saved the moment she taps it, or taken back by Desfazer
  * (#1586). */
 export const saveVoteNo = createServerFn({ method: 'POST' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const data = (value ?? {}) as Record<string, unknown>
     return {
@@ -113,7 +113,7 @@ export const saveVoteNo = createServerFn({ method: 'POST' })
 
 /** Her next batch (#1586): her deck once the redos of her nãos ran. */
 export const readVoteBatch = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(linkSearch)
   .handler(async ({ data, context }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
@@ -123,7 +123,7 @@ export const readVoteBatch = createServerFn({ method: 'GET' })
 
 /** The Indicação's film search for the chosen Presente (#506), or null. */
 export const readNominateSearch = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) =>
     nominateSearch((value ?? {}) as Record<string, unknown>),
   )

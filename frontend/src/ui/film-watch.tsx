@@ -1,3 +1,4 @@
+import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
 import type { FinderPlayerProps } from './finder-player'
 import {
@@ -249,7 +250,7 @@ async function sendSharedRating(
 ) {
   if (!shared) return false
   try {
-    const response = await fetch('/api/casa/sessao-contar', {
+    const response = await siteFetch('/api/casa/sessao-contar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -409,40 +410,17 @@ export type FilmPlayerSlots = {
   onSupplied?: () => void
 }
 
-/** "Ver mais detalhes" (#3466): the player always sits on its title's page,
- * so once it closed that page shows what it says of it: the episode's card,
- * or the title's head. */
-function showTitle(player: HTMLElement | null) {
-  const page = player?.closest('dialog') ?? document
-  const about =
-    player?.closest<HTMLElement>('li[id]') ??
-    page.querySelector<HTMLElement>('h1') ??
-    page.querySelector<HTMLElement>('h2')
-  if (!about) return
-  if (!about.hasAttribute('tabindex')) about.tabIndex = -1
-  about.scrollIntoView({ block: 'center' })
-  about.focus({ preventScroll: true })
-}
-
-/** Once she left the player, the page shows its title; from the small player's
- * place in the page (#3654), which this closes, the focus goes to the play
- * button that comes back there, and nothing scrolls. */
-function useLeaving(
+/** Once "Fechar o player" closed the player, from its place in the page
+ * (#3654), the focus goes to the play button that comes back there. Nothing
+ * scrolls. */
+function useFocusOnClose(
   root: RefObject<HTMLDivElement | null>,
-  { left, leave }: Pick<ReturnType<typeof usePlayer>, 'left' | 'leave'>,
+  left: ReturnType<typeof usePlayer>['left'],
 ) {
-  const closed = useRef(false)
   useEffect(() => {
-    if (!left) return
-    if (closed.current)
+    if (left)
       root.current?.querySelector('button')?.focus({ preventScroll: true })
-    else showTitle(root.current)
-    closed.current = false
   }, [root, left])
-  return () => {
-    closed.current = true
-    leave()
-  }
 }
 
 /** What the page has in the place of a player at the top of the screen
@@ -503,14 +481,14 @@ function usePlace(player: ReturnType<typeof usePlayer>) {
     : player.pending && !player.torrents
   const stuck = useUpright()
   const root = useKeptHeight(opened && stuck)
-  const close = useLeaving(root, player)
+  useFocusOnClose(root, player.left)
   // The small player was at the top of the screen; what failed is said in its
   // place, which she may have scrolled away from (#3654).
   const told = stuck && !opened && Boolean(toldFailure(player))
   useEffect(() => {
     if (told) root.current?.scrollIntoView({ block: 'nearest' })
   }, [root, told])
-  return { opened, stuck, root, close }
+  return { opened, stuck, root }
 }
 
 export function FilmPlayer({
@@ -534,7 +512,7 @@ export function FilmPlayer({
   const markers = useAudioMarkers(props, source)
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = player.viewing
-  const { opened, stuck, root, close } = usePlace(player)
+  const { opened, stuck, root } = usePlace(player)
   const inPicture = !opened && still
   const actions = (
     <SourceActions
@@ -553,7 +531,11 @@ export function FilmPlayer({
       className="flex w-full flex-col items-start gap-3"
     >
       {opened && (
-        <PlayerPlace stuck={stuck} {...{ still, fullWidth, close }}>
+        <PlayerPlace
+          stuck={stuck}
+          {...{ still, fullWidth }}
+          close={player.leave}
+        >
           <OpenedPlayer
             key={props.film}
             film={props.film}
@@ -561,7 +543,6 @@ export function FilmPlayer({
             player={player}
             profile={profile}
             onAppearance={saveAppearance}
-            onDetails={player.leave}
             details={props.details}
             episode={props.episode}
             advance={props.advance}
@@ -645,7 +626,7 @@ export function PhoneDownload({
       )}
       request={async (body) => {
         const { household, person, film, episode, shared } = props
-        const result = await fetch(
+        const result = await siteFetch(
           (shared ? '/api/casa/' : '/api/tv/') + 'baixar',
           {
             method: 'POST',

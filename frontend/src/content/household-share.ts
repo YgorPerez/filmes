@@ -1,3 +1,5 @@
+import { siteFetch } from '@filmes/finder/web-profile'
+
 // Entrar na Casa (#3205): what the site asks of `/api/casa/<action>` for the
 // Casa's password and its link. No cache keeps the answers: the page holds
 // them while they are on screen.
@@ -51,7 +53,7 @@ export async function askHousehold<A extends HouseholdShareAction>(
   body: Asked[A]['body'],
 ): Promise<{ ok: Asked[A]['answer'] } | { refused: number }> {
   try {
-    const response = await fetch(`/api/casa/${action}`, {
+    const response = await siteFetch(`/api/casa/${action}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),

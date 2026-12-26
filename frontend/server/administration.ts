@@ -1,7 +1,6 @@
-import { accessChanged } from './access-changes'
+import { accessChanged, newcomerAdded } from './access-changes'
 import { fileTransfer, type Endpoint } from './file-transfer'
-import { accountZip } from './account-zip'
-import { personCsv } from './person-csv'
+import { accountZip, personCsv } from './account-zip'
 import { approvedLink, lastLinkDay, mayShowLink } from './household-link'
 import { randomBytes } from 'node:crypto'
 import {
@@ -24,6 +23,7 @@ import {
   setHouseholdLogin,
   tvProfiles,
   type Engine,
+  type ErrorOutput,
   type HouseholdAccessStatus,
   type Outcome,
 } from '@filmes/engine'
@@ -34,7 +34,7 @@ import type {
   servicesOf,
   HouseholdPerson,
 } from '#/platform/households'
-import { valueOrCode } from '#/platform/engine-log'
+import { logEngineError, valueOrCode } from '#/platform/engine-log'
 import type { Owner } from '#/platform/owners'
 import { shortDate } from '#/ui/dates'
 import type {
@@ -774,6 +774,7 @@ async function directTransfer(
 function tellAccess(saved: boolean, action: unknown, household: string) {
   if (saved && (action === 'disconnect' || action === 'login'))
     accessChanged(household)
+  if (saved && action === 'por') newcomerAdded()
 }
 
 async function execute(
@@ -893,6 +894,8 @@ async function updatedPage(
 
 type Body = Record<string, unknown>
 type Author = { person: string; author: { name: string; email: string } }
+/** Who changes a profile, and the engine that takes the change. */
+type Grant = Pick<Approved, 'owner' | 'authorized' | 'profile'>
 type Save = () => Promise<boolean>
 const done = async (run: Promise<{ exitCode: number }>) =>
   (await run).exitCode === 0
@@ -901,7 +904,7 @@ const done = async (run: Promise<{ exitCode: number }>) =>
  * in the write; a body of the wrong shape builds nothing. Her playback
  * preferences and PIN came with #1952. */
 const PROFILE_CHANGES: Readonly<
-  Record<string, (by: Author, body: Body, grant: Approved) => Save | null>
+  Record<string, (by: Author, body: Body, grant: Grant) => Save | null>
 > = {
   playback:
     (by, { profile }, { authorized, profile: approve }) =>
@@ -956,7 +959,7 @@ const PROFILE_CHANGES: Readonly<
 /** Saving refused for one of these keeps the grant: she fixes it and saves. */
 const RETRIED = new Set(['playback', 'pin'])
 
-function profileChange(approved: Approved, body: Body): Save | null {
+function profileChange(approved: Grant, body: Body): Save | null {
   if (body.action === 'open') return async () => true
   const { owner } = approved
   const build =
@@ -975,32 +978,73 @@ function profileChange(approved: Approved, body: Body): Save | null {
 /** Her page after a change, or null when the grant no longer holds. */
 async function accountPage({
   authorized,
-  owner,
+  owner: { person },
   account,
   active,
   verify,
 }: Approved) {
-  const person = owner.person
   const as = { owner: person, account }
-  const [result, playback] = await Promise.all([
-    authorized.run(publicProfile({ handle: person, viewer: person }), as),
-    authorized.run(audioProfile({ person }), as),
+  const page = await profileView(authorized, person, as)
+  if (!page) return null
+  return (await authorized.run(verify, as)).exitCode === 0 && active()
+    ? page
+    : null
+}
+
+/** What Meu perfil and Reprodução show of her. A Pessoa without a Conta has
+ * no Perfil to open or close. */
+async function profileView(
+  engine: Engine,
+  person: string,
+  as?: Parameters<Engine['run']>[1],
+) {
+  const [seen, playback] = await Promise.all([
+    engine.run(publicProfile({ handle: person, viewer: person }), as),
+    engine.run(audioProfile({ person }), as),
   ])
-  if (result.exitCode !== 0 || playback.exitCode !== 0) return null
-  if ((await authorized.run(verify, as)).exitCode !== 0 || !active())
-    return null
-  const { name, public: open, showHistory } = result.output
+  if (playback.exitCode !== 0) return failed(playback)
+  if (seen.exitCode !== 0 && seen.output.error.code !== 'not_found')
+    return failed(seen)
+  const perfil = succeeded(seen)
   return {
     person,
-    name,
-    public: open,
-    showHistory: showHistory ?? true,
+    name: playback.output.name,
+    public: perfil?.public ?? null,
+    showHistory: perfil?.showHistory ?? true,
     playback: playback.output.profile,
     pin: playback.output.protected === true,
     ...(playback.output.avatar !== undefined && {
       avatar: playback.output.avatar,
     }),
   }
+}
+
+function failed(outcome: { output: ErrorOutput }) {
+  logEngineError(outcome)
+  return null
+}
+
+/** Meu perfil and Reprodução of the profile a device has open (#3671), with
+ * no approval, as her other pages: `as` runs as someone else's. Her PIN and
+ * her files stay behind the approval above. */
+export async function openedProfile(
+  { as, owner }: { as: Engine; owner: Owner },
+  { action, ...body }: Body,
+) {
+  if (action === 'pin') return forbidden()
+  const change = profileChange(
+    { authorized: as, owner, profile: (run) => run },
+    { ...body, action },
+  )
+  if (!change) return response({ error: 'invalid_request' }, 400)
+  return openedPage(as, owner.person, await change())
+}
+
+async function openedPage(as: Engine, person: string, saved: boolean) {
+  const page = await profileView(as, person)
+  return page
+    ? response({ ...page, confirmPin: true, saved } satisfies AccountPage)
+    : response({ error: 'unavailable' }, 503)
 }
 
 function keeperChange(

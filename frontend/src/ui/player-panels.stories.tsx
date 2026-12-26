@@ -5,8 +5,6 @@ import type { usePlayer } from '@filmes/finder/web-player'
 import farolBackdrop from './fixture-posters/tt9000101-backdrop.svg?url'
 import { useWait } from './player-loading'
 import { Searching } from './player-loading-screen'
-import { DetailsBody } from './player-panels'
-import { PlayerPanel } from './finder-player-panel'
 import { profile, storyPlayer } from './player.fixture'
 import { dark } from './ds/theme-decorators'
 import { wholeBar } from './player-device.fixture'
@@ -15,7 +13,6 @@ import { wholeBar } from './player-device.fixture'
 // (#3466): each where the player has it.
 
 const searched = fn()
-const left = fn()
 
 /** The search as the page runs it, without a server. */
 function Opening({
@@ -33,7 +30,7 @@ function Opening({
   const player: ReturnType<typeof usePlayer> = {
     ...storyPlayer,
     recovering,
-    watchAnotherLanguage: other ? left : undefined,
+    watchAnotherLanguage: other ? () => undefined : undefined,
     source: other ? { url: '', next: 1, sources: [1, 2] } : undefined,
     pickedQuality,
     ceiling: 1080,
@@ -57,7 +54,6 @@ function Opening({
     <Searching
       player={player}
       wait={wait}
-      onDetails={left}
       details={{
         title: 'O Farol de Areia',
         year: 2010,
@@ -77,7 +73,6 @@ const meta = {
   parameters: { axe: true },
   beforeEach: () => {
     searched.mockClear()
-    left.mockClear()
     localStorage.removeItem('finder.cut-game.record')
     return wholeBar()
   },
@@ -196,38 +191,14 @@ export const Quality: Story = {
   },
 }
 
+/** Only the film: nothing plays yet (#3760). */
 export const Details: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(button(canvasElement, 'Detalhes'))
-    const about = within(await panel('Detalhes'))
-    await userEvent.click(
-      about.getByRole('button', { name: 'Ver mais detalhes' }),
+    const about = await panel('Detalhes')
+    await expect(within(about).getByText(/^Um faroleiro/)).toBeVisible()
+    await expect(about).not.toHaveTextContent(
+      /Em reprodução|Dados técnicos|Ver mais detalhes/,
     )
-    await expect(left).toHaveBeenCalledOnce()
   },
-}
-
-/** During the film: the way to the page comes before Fonte. */
-export const DetailsOfTheFilm: Story = {
-  decorators: [
-    (Story) => (
-      <div className="relative aspect-video w-full overflow-hidden rounded-md bg-sunken">
-        <Story />
-      </div>
-    ),
-  ],
-  render: () => (
-    <PlayerPanel
-      title="Detalhes"
-      groups={[]}
-      onClose={() => undefined}
-      footer={
-        <DetailsBody
-          onDetails={left}
-          details={{ title: 'O Farol de Areia', year: 2010 }}
-          playing={[{ label: 'Fonte', value: 'Fonte 1 · 1080p · H.264' }]}
-        />
-      }
-    />
-  ),
 }

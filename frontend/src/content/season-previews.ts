@@ -1,7 +1,7 @@
 import type { RemoteTitle } from '@filmes/finder/remote-control'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
-import { ownerMiddleware, pathSlug } from './owner'
+import { pathSlug, profileMiddleware } from './owner'
 
 export type SeasonSelection = {
   person: string
@@ -10,7 +10,7 @@ export type SeasonSelection = {
 }
 
 export const readSeason = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(
     (input: { show: string; season: number; household?: SeasonSelection }) => {
       if (
@@ -46,10 +46,10 @@ export const readSeason = createServerFn({ method: 'GET' })
     return appSeasonPreviews(getRequest(), context.owner, data)
   })
 
-/** What the TV's remote shows of the title that plays (#3764), as who is
- * logged in sees its page; none out of the Catálogo. */
+/** What the TV's remote shows of the title that plays (#3764), as the
+ * profile in use sees its page; none out of the Catálogo. */
 export const readRemoteTitle = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }): Promise<RemoteTitle | undefined> => {
     const { appFilmPage } = await import('#/platform/film-page')

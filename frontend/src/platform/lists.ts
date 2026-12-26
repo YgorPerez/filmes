@@ -18,7 +18,7 @@ import {
 import {
   type Result,
   authorize,
-  identity,
+  actingIdentity,
   isResult,
   destination,
   failureOf,
@@ -34,11 +34,13 @@ import {
   listEdit,
   listGet,
   listsOf,
+  titlesOverLimit,
   publicProfile,
   type Engine,
   type ErrorOutput,
   type FilmListJson,
   followSuggestions,
+  hasAccount,
   searchProfiles,
   type Outcome,
   followers,
@@ -108,6 +110,7 @@ import {
   type HouseholdProgressResult,
   type MarkHouseholdEpisodesResult,
   type ShowEpisodesResult,
+  resolvePerson,
 } from '@filmes/engine'
 import type {
   ListEdit,
@@ -136,16 +139,11 @@ import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import {
-  BLOCKED_PATH,
-  moderationBack,
-  parseModeration,
-  type ModerationAction,
   parseHistoryForm,
   type HistoryNotice,
   type HistoryPost,
   type HistoryRefusal,
   type HistoryWarning,
-  type PersonAction,
   parseReactionForm,
   reactionsHref,
   type ReactionPost,
@@ -155,9 +153,17 @@ import {
   type ShowMarking,
 } from '#/content/person-action'
 import {
+  BLOCKED_PATH,
+  moderationBack,
+  parseModeration,
+  type ModerationAction,
+} from '#/content/moderation-form'
+import { type PersonAction } from '#/content/person-form'
+import {
   type ModerationNotice,
   type ModerationRefusal,
 } from '#/content/moderation-search'
+import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { HISTORY_PATH } from '#/content/history-paths'
 import { type ReactionAnswer } from '#/content/reaction-search'
 import {
@@ -282,6 +288,30 @@ async function listPosters(
   return { covers: covers.exitCode === 0 ? covers.output : {}, fractions }
 }
 
+/** The builder's answer to an engine that refused: what is not there, or null after the log says why. */
+function unseen(outcome: { exitCode: number; output: ErrorOutput }) {
+  if (outcome.output.error.code === 'not_found') return 'unknown' as const
+  logEngineError(outcome)
+  return null
+}
+
+/** Whose Perfil `handle` is, as `viewer` sees it. A Pessoa without a Conta has none, but what is hers opens to
+ * herself, in her profile of the Casa (#3680); to anyone else she stays unknown. */
+async function listOwner(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+) {
+  const profile = await engine.run(publicProfile({ handle, viewer }))
+  if (profile.exitCode === 0) return profile.output
+  const refusal = unseen(profile)
+  if (refusal !== 'unknown' || viewer !== handle) return refusal
+  const own = await engine.run(resolvePerson(handle))
+  return own.exitCode === 0
+    ? { handle: own.output.slug, name: own.output.name }
+    : unseen(own)
+}
+
 /** The Lista at `handle`'s Perfil, as `viewer` sees it. */
 export async function publicList(
   engine: Engine,
@@ -290,20 +320,15 @@ export async function publicList(
   viewer: string | null,
 ): Promise<PublicList | 'unknown' | null> {
   const [profile, list] = await Promise.all([
-    engine.run(publicProfile({ handle, viewer })),
+    listOwner(engine, handle, viewer),
     engine.run(listGet({ id, viewer })),
   ])
-  for (const outcome of [profile, list])
-    if (outcome.exitCode !== 0) {
-      if (outcome.output.error.code === 'not_found') return 'unknown'
-      logEngineError(outcome)
-      return null
-    }
-  if (profile.exitCode !== 0 || list.exitCode !== 0) return null
-  if (list.output.owner !== profile.output.handle) return 'unknown'
+  if (profile === 'unknown' || profile === null) return profile
+  if (list.exitCode !== 0) return unseen(list)
+  if (list.output.owner !== profile.handle) return 'unknown'
   return {
     list: list.output,
-    name: profile.output.name,
+    name: profile.name,
     ...(await listPosters(engine, list.output, viewer)),
     viewer:
       viewer === null
@@ -349,27 +374,65 @@ export const runListCreate = (
     as(poster),
   )
 
-/** The whole Lista as `poster` saves it: the site's editor and the phone's (#2155). */
-export const runListSave = (
+type ListItems = readonly { film: string; note: string | null }[]
+
+/** `items` with the titles over the limit of a child's profile someone else opened (`child-profile.ts`), each after
+ * the one it followed: her editor never got them, so a Lista without them is not her taking them out (#3680). The failure
+ * when the engine cannot say: saved without them, they would be gone. */
+async function withUnseen(
   engine: Engine,
-  poster: Pick<Owner, 'person'>,
+  poster: Pick<Owner, 'person' | 'borrowed'>,
+  id: string,
+  items: ListItems,
+) {
+  if (!poster.borrowed) return { items }
+  const { person } = poster
+  const stored = await engine.run(listGet({ id, viewer: person }))
+  if (stored.exitCode !== 0) return { failed: stored }
+  const before = stored.output.items
+  const over = await engine.run(
+    titlesOverLimit(
+      [person],
+      before.map((item) => item.film),
+    ),
+  )
+  if (over.exitCode !== 0) return { failed: over }
+  const unseen = new Set<string>(over.output)
+  const all = items.filter((item) => !unseen.has(item.film))
+  before.forEach(({ film, note }, at) => {
+    if (!unseen.has(film)) return
+    const after = before[at - 1]?.film
+    // Not found is -1: it goes first.
+    const place = all.findIndex((item) => item.film === after) + 1
+    all.splice(place, 0, { film, note })
+  })
+  return { items: all }
+}
+
+/** The whole Lista as `poster` saves it: the site's editor and the phone's (#2155). */
+export const runListSave = async (
+  engine: Engine,
+  poster: Pick<Owner, 'person' | 'borrowed'>,
   list: {
     id: string
     title: string
     description: string | null
     ranked: boolean
     visibility: 'public' | 'private'
-    items: readonly { film: string; note: string | null }[]
+    items: ListItems
   },
-) =>
-  engine.run(
+) => {
+  const whole = await withUnseen(engine, poster, list.id, list.items)
+  if (whole.failed) return whole.failed
+  return engine.run(
     listEdit({
       ...list,
       description: list.description || null,
-      items: [...list.items],
+      items: [...whole.items],
     }),
     as(poster),
   )
+}
 
 /** "Nova lista": a private Lista with the title, in her editor. She makes
  * it public when it is ready. */
@@ -444,12 +507,12 @@ const serve =
     ) => Promise<Result>,
   ) =>
   async (request: Command<T>) => {
-    const { owner, origin } = await identity(request.http)
+    const { owner, origin } = await actingIdentity(request.http)
     return action(request, owner, appEngine(), origin)
   }
 
 export async function editCaller(http: Request) {
-  const { owner, origin } = await identity(http)
+  const { owner, origin } = await actingIdentity(http)
   if (!owner || isResult(authorize(http, owner, origin))) return null
   return {
     owner,
@@ -492,6 +555,7 @@ export async function followState(
   owner: Owner | null,
 ): Promise<{ following: boolean } | null> {
   if (owner === null || owner.person === handle) return null
+  if (outputOf(await engine.run(hasAccount(owner.person))) !== true) return null
   // Her own list, a page of 50 at a time, until the Perfil shows up.
   for (let page = 1; ; page++) {
     const list = await engine.run(
@@ -550,7 +614,7 @@ async function followAction(
 
 /** The button's route for the app. */
 export const serveFollow = async (request: FollowCommand, handle: string) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return followAction(request, owner, appEngine(), origin, handle)
 }
 
@@ -822,7 +886,7 @@ const appModeration = () => moderationFromEngine(appEngine())
 export const serveModerationAction = async (
   request: ModerationActionCommand,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return moderationAction(request, owner, appModeration(), origin)
 }
 
@@ -848,6 +912,8 @@ export async function profileSearch(
   query: string,
 ): Promise<ProfileSearchView> {
   const options = { owner: viewer }
+  if (outputOf(await engine.run(hasAccount(viewer))) === false)
+    return { query, results: [], suggestions: [], follows: null, noConta: true }
   if (query !== '') {
     const found = await engine.run(searchProfiles({ viewer, query }), options)
     return { query, results: outputOf(found) ?? [], suggestions: [] }
@@ -889,6 +955,8 @@ async function profileOf(
 
 /** What `/u/<handle>` shows: the Perfil and her Listas (#596); her Histórico comes on its own (`historyPage`). */
 export type ProfilePage = {
+  /** A profile of the Casa without a Conta: no Perfil of hers to see. */
+  noConta?: true
   profile: PublicProfile
   lists: readonly FilmListJson[]
   /** The posters of the Listas' cards, by film. */
@@ -937,6 +1005,49 @@ export async function profilePage(
     ...(avatar !== undefined && { avatar }),
     ...(day.exitCode === 0 && { today: day.output }),
     ...(as === 'follower' && { asFollower: 'open' as const }),
+  }
+}
+
+/** Her own page of `profilePage`, for a profile opened in its Casa (#3680).
+ * A Pessoa without a Conta has no Perfil, but her Listas are hers: the page
+ * comes closed and with no day (`memberSince`). */
+export async function ownProfilePage(
+  engine: Engine,
+  person: string,
+): Promise<ProfilePage | 'unknown' | null> {
+  const page = await profilePage(engine, person, person)
+  if (page !== 'unknown') return page
+  const [found, lists, avatar] = await Promise.all([
+    engine.run(resolvePerson(person)),
+    listsView(engine, person, person),
+    avatarIn(engine, person),
+  ])
+  if (found.exitCode !== 0) {
+    logEngineError(found)
+    return null
+  }
+  if (lists === null || lists === 'unknown') return lists
+  return {
+    noConta: true,
+    profile: {
+      handle: person,
+      name: found.output.name,
+      memberSince: '',
+      public: false,
+      counts: {
+        lists: lists.lists.length,
+        followers: 0,
+        following: 0,
+        watched: 0,
+        history: 0,
+        shows: 0,
+      },
+      favorites: [],
+    },
+    lists: lists.lists,
+    listCovers: await listCovers(engine, lists.lists),
+    favorites: [],
+    ...(avatar !== undefined && { avatar }),
   }
 }
 
@@ -1118,8 +1229,12 @@ async function profileSwitch(
   }
 }
 
-const profileBack = (notice: ProfileNotice) =>
-  destination(`${ACCOUNT_PAGE}?perfil=${notice}#perfil`)
+/** Back to the switches: her Conta's page, or Meu perfil in a profile someone
+ * else opened, where that page is closed. */
+const profileBack = (notice: ProfileNotice, { borrowed }: Owner) =>
+  destination(
+    `${borrowed ? MY_PROFILE_PATH : ACCOUNT_PAGE}?perfil=${notice}#perfil`,
+  )
 
 /** The switch's POST: `publico=sim` opens her Perfil, `publico=nao` closes
  * it. Only her own: the engine refuses anyone else's. */
@@ -1132,7 +1247,7 @@ async function profileAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const value = request.data.publicProfile
-  if (value !== 'sim' && value !== 'nao') return profileBack('falha')
+  if (value !== 'sim' && value !== 'nao') return profileBack('falha', poster)
   const outcome = await engine.run(
     setProfilePublic({
       person: poster.person,
@@ -1143,9 +1258,9 @@ async function profileAction(
   )
   if (outcome.exitCode !== 0) {
     logEngineError(outcome)
-    return profileBack('falha')
+    return profileBack('falha', poster)
   }
-  return profileBack(value === 'sim' ? 'aberto' : 'fechado')
+  return profileBack(value === 'sim' ? 'aberto' : 'fechado', poster)
 }
 
 /** The watched switch's POST (#1681): `mostrar=sim` shows her followers
@@ -1159,7 +1274,7 @@ async function showHistoryAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const value = request.data.show
-  if (value !== 'sim' && value !== 'nao') return profileBack('falha')
+  if (value !== 'sim' && value !== 'nao') return profileBack('falha', poster)
   const outcome = await engine.run(
     setShowHistory({
       person: poster.person,
@@ -1170,20 +1285,20 @@ async function showHistoryAction(
   )
   if (outcome.exitCode !== 0) {
     logEngineError(outcome)
-    return profileBack('falha')
+    return profileBack('falha', poster)
   }
-  return profileBack(value === 'sim' ? 'mostra' : 'esconde')
+  return profileBack(value === 'sim' ? 'mostra' : 'esconde', poster)
 }
 
 /** The watched switch's route for the app. */
 export const serveShowHistory = async (request: ShowHistoryCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return showHistoryAction(request, owner, appEngine(), origin)
 }
 
 /** The switch's route for the app. */
 export const serveProfileSwitch = async (request: ProfileSwitchCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return profileAction(request, owner, appEngine(), origin)
 }
 
@@ -1668,7 +1783,7 @@ export const appHistoryPage = (
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
 export const serveHistory = async (request: HistoryCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const engine = appEngine()
   return historyAction(
     request,
@@ -1895,7 +2010,7 @@ export const appReactions = (target: string, viewer: string | null) =>
 
 /** The form route for the app: the logged-in Pessoa, the process's engine. */
 export const serveReactions = async (request: ReactionsCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return reactionAction(request, owner, appEngine(), origin)
 }
 
@@ -2037,7 +2152,7 @@ export const serveHouseholdList = async (
   request: HouseholdListCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdListAction(request, household, owner, appEngine(), origin)
 }
 
@@ -2084,7 +2199,7 @@ export async function linkListAction(
 
 /** The route's, for the app. */
 export const serveLinkList = async (request: LinkListCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return linkListAction(
     request,
     appEngine(),
@@ -2263,7 +2378,7 @@ export const serveHouseholdShows = async (
   request: HouseholdShowsCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdShowAction(
     request,
     household,

@@ -12,13 +12,7 @@
         "addons": ["torrentio"]
       },
       "summary": "Fonte 1 · 1080p · H.264 · 2,8 GB",
-      "label": "Fonte 1 · 1080p · H.264 · 2,8 GB · Torrentio",
-      "playing": {
-        "picture": "Fonte 1 · 1080p · H.264 · 2,8 GB",
-        "provider": "Torrentio",
-        "release": "A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.x264",
-        "audio": "Português e Inglês 5.1"
-      }
+      "label": "Fonte 1 · 1080p · H.264 · 2,8 GB · Torrentio"
     },
     {
       "detail": {
@@ -33,23 +27,14 @@
         "addons": ["torrentio", "mediafusion"]
       },
       "summary": "Fonte 2 · 4K · HEVC · DV · 88,6 GB",
-      "label": "Fonte 2 · 4K · HEVC · DV · 88,6 GB · Torrentio + MediaFusion",
-      "playing": {
-        "picture": "Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB",
-        "provider": "Torrentio + MediaFusion",
-        "release": "Night.of.the.Living.Dead.1968.2160p.REMUX.HDR10.DV.H265",
-        "audio": "Inglês e Português 7.1"
-      }
+      "label": "Fonte 2 · 4K · HEVC · DV · 88,6 GB · Torrentio + MediaFusion"
     },
     {
       "detail": {
         "next": 3
       },
       "summary": "Fonte 3",
-      "label": "Fonte 3",
-      "playing": {
-        "picture": "Fonte 3"
-      }
+      "label": "Fonte 3"
     },
     {
       "detail": {
@@ -60,19 +45,13 @@
         "addons": ["brazuca"]
       },
       "summary": "Fonte 4 · 720p · 700 MB",
-      "label": "Fonte 4 · 720p · 700 MB · Brazuca",
-      "playing": {
-        "picture": "Fonte 4 · 720p · 700 MB",
-        "provider": "Brazuca",
-        "audio": "Português, Inglês, Espanhol e Francês"
-      }
+      "label": "Fonte 4 · 720p · 700 MB · Brazuca"
     }
   ],
   "spoken": [
     {
       "audio": ["en", "pt-BR"],
-      "channels": "7.1",
-      "label": "Inglês e Português 7.1"
+      "label": "Inglês e Português"
     },
     {
       "audio": ["pt", "en", "es"],
@@ -145,9 +124,17 @@
       "change": {
         "kind": "source",
         "label": "Fonte 2 · 4K · HEVC",
-        "automatic": true
+        "previous": "unopened"
       },
       "notice": "A fonte anterior não abriu. Tocando: Fonte 2 · 4K · HEVC"
+    },
+    {
+      "change": {
+        "kind": "source",
+        "label": "Fonte 2 · 4K · HEVC",
+        "previous": "stopped"
+      },
+      "notice": "A fonte anterior parou de carregar. Tocando: Fonte 2 · 4K · HEVC"
     },
     {
       "change": {

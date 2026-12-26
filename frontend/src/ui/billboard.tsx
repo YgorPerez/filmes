@@ -61,7 +61,7 @@ import { Segmented } from './ds/segmented'
 import { Button, AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
-import { InlineIcon, Icon } from './ds/icons'
+import { Icon, InlineIcon } from './ds/icons'
 import {
   groupReasons,
   groupWhy,
@@ -110,7 +110,7 @@ import { replySubmit } from '#/content/session-mutations'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
 import { cx } from './ds/cx'
 import { Poster } from './ds/poster'
-import { BrandBar } from './outside-shell'
+import { BrandBar } from './brand-bar'
 import { ReportProblem } from './report-button'
 
 // The Cartaz's few icons, drawn inline so the MCP Apps view needs nothing

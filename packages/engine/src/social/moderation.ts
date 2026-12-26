@@ -2,7 +2,12 @@ import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 import { readPeople, readPersonBySlug } from '../people/people.ts'
-import { AccountAccess, type ResultCache, Run } from '../runtime/Run.ts'
+import {
+  accountBehind,
+  ownSignIn,
+  type ResultCache,
+  Run,
+} from '../runtime/Run.ts'
 import {
   type Environment,
   engineError,
@@ -46,6 +51,8 @@ import { DELETED_SLUG } from '../sessions/history.ts'
 import {
   closeHousehold,
   membership,
+  newcomersOf,
+  withNewcomers,
   householdsAround,
   tvGrants,
   withTvGrants,
@@ -78,7 +85,7 @@ const notFound = (what: string) =>
 
 /** Her own Pessoa: only a Conta blocks, reports or moderates. */
 const self = Effect.gen(function* () {
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   if (access === null)
     return yield* engineError(
       'invalid_usage',
@@ -90,6 +97,7 @@ const self = Effect.gen(function* () {
 
 /** Her own Pessoa, an admin. */
 const admin = Effect.gen(function* () {
+  yield* ownSignIn
   const slug = yield* self
   const person = yield* readPersonBySlug(slug)
   if (!person.admin)
@@ -545,6 +553,7 @@ const namesIn = (casa: Household) => [
   casa.createdBy,
   ...casa.list.map((entry) => entry.addedBy),
   ...casa.episodes.map((episode) => episode.by ?? ''),
+  ...[...newcomersOf(casa)].flat(),
   ...[...tvGrants(casa).values()].flatMap((grant) =>
     [...grant.remotes.values()].map((remote) => remote.person),
   ),
@@ -581,7 +590,14 @@ const leaveHouseholds = (slugs: ReadonlySet<string>) =>
         })),
       }
       // The remotes a TV remembers go with who brought them.
-      const left = withTvGrants(seated, tvGrants(seated))
+      const left = withNewcomers(
+        withTvGrants(seated, tvGrants(seated)),
+        new Map(
+          [...newcomersOf(seated)].flatMap(([slug, by]) =>
+            slugs.has(slug) ? [] : [[slug, anonymous(by, slugs)]],
+          ),
+        ),
+      )
       yield* owned(left) ? writeHousehold(left) : closeHousehold(left)
     }
     return removed
@@ -722,7 +738,7 @@ export const blocking: Effect.Effect<
   EngineError,
   DataStore
 > = Effect.gen(function* () {
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   if (access === null)
     return yield* engineError(
       'invalid_usage',

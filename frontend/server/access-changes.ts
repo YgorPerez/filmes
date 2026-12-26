@@ -20,3 +20,20 @@ export const onAccessChange = (listener: Listener) => {
 export function accessChanged(household: string) {
   for (const listener of listeners()) listener(household)
 }
+
+// Someone was put in a Casa (#3671): whoever sends the Avisos sends hers then,
+// instead of on the daily run.
+
+const NEWCOMER = Symbol.for('finder.newcomers')
+function newcomerListeners() {
+  const global = globalThis as { [NEWCOMER]?: Set<() => void> }
+  return (global[NEWCOMER] ??= new Set())
+}
+
+export const onNewcomer = (listener: () => void) => {
+  newcomerListeners().add(listener)
+}
+
+export function newcomerAdded() {
+  for (const listener of newcomerListeners()) listener()
+}

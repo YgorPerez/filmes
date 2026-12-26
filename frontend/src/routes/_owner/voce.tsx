@@ -1,4 +1,4 @@
-import { readYou } from '#/content/owner'
+import { readYou } from '#/content/profile-reads'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { statsPath, yearInReviewPath } from '#/content/paths'
 import { YouLanding } from '#/ui/you-landing'
@@ -36,6 +36,7 @@ function YouRoute() {
       email={me.email}
       handle={me.person}
       stats={statsPath(me.person)}
+      casa={me.casa}
     />
   )
 }

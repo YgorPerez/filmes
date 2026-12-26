@@ -23,7 +23,7 @@ import {
   type EngineError,
   Today,
 } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
+import { AccountAccess, ownSignIn, Run } from '../runtime/Run.ts'
 import { claimedSet, followAcross } from '../social/profile.ts'
 import { profileApproval } from '../people/profile-approval.ts'
 import {
@@ -48,6 +48,8 @@ import {
   writeHousehold,
   removeHousehold,
   membership,
+  newcomersOf,
+  withNewcomers,
   tvGrants,
   withTvGrants,
   type Household,
@@ -95,6 +97,14 @@ const toJson = (h: Household): HouseholdJson => ({
   services: h.services,
 })
 
+/** Who reads and watches in her Casas: the request's Dono, or the Pessoa,
+ * Dono or not, whose profile someone else opened (#3676). */
+export const reader = Effect.gen(function* () {
+  return (yield* AccountAccess)?.borrowed
+    ? yield* resolvePerson('dono')
+    : yield* requester
+})
+
 /** The request's Dono; a Pessoa who is not one manages no Casa. */
 export const requester = Effect.gen(function* () {
   const person = yield* resolvePerson('dono')
@@ -137,6 +147,20 @@ export const visible = Effect.fnUntraced(function* (
   return h
 })
 
+/** Fails in a profile whose opener is not in the Casa (#3677): how it is set
+ * up (members, Serviços, Padrões, keys, devices, name) would outlast the
+ * profile, and give her a Casa that is not hers. */
+const ownSettings = Effect.fnUntraced(function* (h: Household) {
+  const access = yield* AccountAccess
+  if (!access?.borrowed) return
+  if (access.openedBy === undefined || !h.members.includes(access.openedBy))
+    return yield* ownSignIn
+})
+
+/** As `visible`, for how the Casa is set up. */
+export const visibleSettings = (slug: string, dono: Person) =>
+  Effect.tap(visible(slug, dono), ownSettings)
+
 export const tvAdministration = Effect.fnUntraced(function* (
   slug: string,
   id: string,
@@ -145,7 +169,7 @@ export const tvAdministration = Effect.fnUntraced(function* (
 ) {
   const dono = yield* requester
   const owner = dono.slug
-  const h = yield* visible(slug, dono)
+  const h = yield* visibleSettings(slug, dono)
   const grant = tvGrants(h).get(id)
   if (!grant) return yield* unknown(slug)
   const key = membership(owner)
@@ -165,7 +189,7 @@ export const tvAdministration = Effect.fnUntraced(function* (
         tvGrants(current).get(id)?.hash === grant.hash,
     )
   const bind = Effect.provideService(approval, check)
-  const verify = bind(Effect.asVoid(visible(slug, dono)))
+  const verify = bind(Effect.asVoid(visibleSettings(slug, dono)))
   return {
     shared: grant.shared,
     bind,
@@ -214,6 +238,12 @@ export const change = <A, R = never>(
     )
   })
 
+/** As `change`, of how the Casa is set up. */
+export const changeSettings: typeof change = (slug, message, use) =>
+  change(slug, message, (h, dono, db) =>
+    Effect.andThen(ownSettings(h), use(h, dono, db)),
+  )
+
 /** Slugs no Casa takes: the app's `/casas/nova` is the new-Casa form
  * (#487), so a Casa there could never open. */
 const RESERVED = new Set(['nova'])
@@ -235,10 +265,21 @@ export interface CreateHouseholdInput {
   readonly members?: readonly string[]
 }
 
-/** A new Casa, with the Dono who creates it as its first member. */
+/** Of `people`, whom someone else put there: each is told once she has a
+ * Conta of her own, which may come later. */
+const untold = (people: readonly Person[], by: Person) =>
+  new Map(
+    people
+      .filter(({ slug }) => slug !== by.slug)
+      .map(({ slug }) => [slug, by.slug]),
+  )
+
+/** A new Casa, with the Dono who creates it as its first member. It takes her
+ * own sign-in, as `addHouseholdMember` does. */
 export const createHousehold = Effect.fnUntraced(function* (
   input: CreateHouseholdInput,
 ) {
+  yield* ownSignIn
   const dono = yield* requester
   const name = yield* nameOf(input.name)
   const others = yield* Effect.forEach(input.members ?? [], resolvePerson)
@@ -264,7 +305,7 @@ export const createHousehold = Effect.fnUntraced(function* (
           rest: new Map(),
         }
         yield* removeHousehold(household.slug)
-        yield* writeHousehold(household)
+        yield* writeHousehold(withNewcomers(household, untold(others, dono)))
         yield* followAcross(db, claimed, members, members, today)
         return toJson(household)
       }),
@@ -275,7 +316,7 @@ export const createHousehold = Effect.fnUntraced(function* (
 export const readHousehold = (input: {
   readonly household: string
 }): Effect.Effect<HouseholdJson, EngineError, DataStore | Run> =>
-  Effect.flatMap(requester, (dono) =>
+  Effect.flatMap(reader, (dono) =>
     Effect.map(visible(input.household, dono), toJson),
   )
 
@@ -334,7 +375,7 @@ export const readHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
 }) {
   const dono = yield* requester
-  yield* visible(input.household, dono)
+  yield* visibleSettings(input.household, dono)
   return yield* readAccounts((db) =>
     debridRows(db, input.household).map(
       ({ service, configuredOn, plays }): HouseholdDebridStatus => ({
@@ -366,7 +407,7 @@ export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
 }) {
   const { household, service } = input
   const dono = yield* requester
-  yield* visible(household, dono)
+  yield* visibleSettings(household, dono)
   yield* checkDebridKey(input)
   const sealed = seal(yield* encryptionKey, input.key)
   const today = yield* Today
@@ -391,7 +432,7 @@ export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
         sealed.ciphertext,
       )
     },
-    visible(household, dono),
+    visibleSettings(household, dono),
   )
   return {
     service,
@@ -408,7 +449,7 @@ export const orderHouseholdDebrid = Effect.fnUntraced(function* (input: {
 }) {
   const { household, services } = input
   const dono = yield* requester
-  yield* visible(household, dono)
+  yield* visibleSettings(household, dono)
   if (!services.every(known))
     return yield* engineError('invalid_usage', 'serviço de debrid inválido')
   yield* writeAccounts(
@@ -421,7 +462,7 @@ export const orderHouseholdDebrid = Effect.fnUntraced(function* (input: {
         place.run(position, household, service),
       )
     },
-    visible(household, dono),
+    visibleSettings(household, dono),
   )
 })
 
@@ -477,7 +518,7 @@ export const removeHouseholdDebrid = Effect.fnUntraced(function* (input: {
           'DELETE FROM household_debrid WHERE household = ? AND service = ?',
         ).run(household, service)
     },
-    visible(household, dono),
+    visibleSettings(household, dono),
   )
 })
 
@@ -486,7 +527,7 @@ export const removeHouseholdDebrid = Effect.fnUntraced(function* (input: {
 export const listHouseholds = Effect.fnUntraced(function* (input: {
   readonly person?: string
 }) {
-  const dono = yield* requester
+  const dono = yield* reader
   const person =
     input.person === undefined ? dono : yield* resolvePerson(input.person)
   const households = (yield* readHouseholds)
@@ -505,7 +546,7 @@ export const renameHousehold = (input: {
   readonly household: string
   readonly name: string
 }): Effect.Effect<HouseholdJson, WriteError, DataStore | Run> =>
-  change(input.household, 'renomear', (h) =>
+  changeSettings(input.household, 'renomear', (h) =>
     Effect.gen(function* () {
       const renamed = { ...h, name: yield* nameOf(input.name) }
       yield* writeHousehold(renamed)
@@ -520,23 +561,32 @@ export interface MemberInput {
 }
 
 /** Puts the Pessoa in the Casa; one already in it changes nothing. She
- * and every other member with a Conta follow each other (#1153). */
+ * and every other member with a Conta follow each other (#1153). In a profile
+ * someone else opened it refuses: she would bring whom that profile sees into
+ * a Casa of hers, and open them there for good (#3671). */
 export const addHouseholdMember = Effect.fnUntraced(function* (
   input: MemberInput,
 ) {
+  yield* ownSignIn
   const today = (yield* Run).today
   const claimed = yield* claimedSet
-  return yield* change(input.household, `pôr ${input.person} em`, (h, _, db) =>
-    Effect.gen(function* () {
-      const person = yield* resolvePerson(input.person)
-      if (h.members.includes(person.slug)) return toJson(h)
-      const rest = new Map(h.rest)
-      rest.set(membership(person.slug), randomBytes(16).toString('hex'))
-      const added = { ...h, rest, members: [...h.members, person.slug] }
-      yield* writeHousehold(added)
-      yield* followAcross(db, claimed, [person.slug], added.members, today)
-      return toJson(added)
-    }),
+  return yield* changeSettings(
+    input.household,
+    `pôr ${input.person} em`,
+    (h, dono, db) =>
+      Effect.gen(function* () {
+        const person = yield* resolvePerson(input.person)
+        if (h.members.includes(person.slug)) return toJson(h)
+        const rest = new Map(h.rest)
+        rest.set(membership(person.slug), randomBytes(16).toString('hex'))
+        const added = withNewcomers(
+          { ...h, rest, members: [...h.members, person.slug] },
+          new Map([...newcomersOf(h), ...untold([person], dono)]),
+        )
+        yield* writeHousehold(added)
+        yield* followAcross(db, claimed, [person.slug], added.members, today)
+        return toJson(added)
+      }),
   )
 })
 
@@ -544,7 +594,7 @@ export const addHouseholdMember = Effect.fnUntraced(function* (
 export const removeHouseholdMember = (
   input: MemberInput,
 ): Effect.Effect<HouseholdJson, WriteError, DataStore | Run> =>
-  change(input.household, `tirar ${input.person} de`, (h) =>
+  changeSettings(input.household, `tirar ${input.person} de`, (h) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
       if (!h.members.includes(person.slug))
@@ -566,7 +616,12 @@ export const removeHouseholdMember = (
       const rest = new Map(h.rest)
       rest.delete(membership(person.slug))
       // The TVs forget the phones she brought (#3035).
-      const removed = withTvGrants({ ...h, members, rest }, tvGrants(h))
+      const newcomers = new Map(newcomersOf(h))
+      newcomers.delete(person.slug)
+      const removed = withNewcomers(
+        withTvGrants({ ...h, members, rest }, tvGrants(h)),
+        newcomers,
+      )
       yield* writeHousehold(removed)
       return toJson(removed)
     }),
@@ -582,7 +637,7 @@ export const setHouseholdDefaults = (input: {
     const defaults = yield* checkPresetFields(input.defaults, (why) =>
       engineError('invalid_usage', `padrões da Casa: ${why}`),
     )
-    return yield* change(input.household, 'padrões de', (h) =>
+    return yield* changeSettings(input.household, 'padrões de', (h) =>
       Effect.gen(function* () {
         const changed = { ...h, defaults }
         yield* writeHousehold(changed)
@@ -597,7 +652,7 @@ export const requestedHousehold = (
   named: string,
 ): Effect.Effect<Household, EngineError, DataStore | Run> =>
   Effect.gen(function* () {
-    const dono = yield* requester
+    const dono = yield* reader
     const bySlug = yield* readHouseholdFile(named)
     if (bySlug !== null && bySlug.members.includes(dono.slug)) return bySlug
     const wanted = casefold(pyStrip(named))
@@ -637,8 +692,11 @@ export const deleteHousehold = (input: {
   WriteError,
   DataStore | Run | Environment | Sqlite
 > =>
-  change(input.household, 'excluir', (h) =>
-    Effect.as(removeHousehold(h.slug), { household: h.slug }),
+  Effect.andThen(
+    ownSignIn,
+    change(input.household, 'excluir', (h) =>
+      Effect.as(removeHousehold(h.slug), { household: h.slug }),
+    ),
   )
 
 // The Lista da Casa [household list] (#502): the films a Casa wants to see ("queremos ver"). Any member puts a film
@@ -750,7 +808,7 @@ export const readHouseholdList = (input: {
   DataStore | Sqlite | Run
 > =>
   Effect.gen(function* () {
-    const dono = yield* requester
+    const dono = yield* reader
     return yield* listOf(yield* visible(input.household, dono))
   })
 
@@ -877,7 +935,7 @@ export const householdSeen = (input: {
   DataStore | Sqlite | Run
 > =>
   Effect.gen(function* () {
-    const h = yield* visible(input.household, yield* requester)
+    const h = yield* visible(input.household, yield* reader)
     const films = [...new Set(input.films)].slice(0, SEEN_FILMS_MAX)
     if (films.length === 0) return { members: h.members, films: {} }
     const names = new Map(
@@ -1119,7 +1177,7 @@ export const householdArrivals = (
   DataStore | Sqlite | Run | Tmdb
 > =>
   Effect.gen(function* () {
-    const dono = yield* requester
+    const dono = yield* reader
     const mine = (yield* readHouseholds).filter((h) =>
       h.members.includes(dono.slug),
     )
@@ -1386,7 +1444,7 @@ export const setHouseholdServices = Effect.fnUntraced(function* (
   const before = yield* readHouseholdFile(input.household)
   const gains = wanted.some((id) => !before?.services.includes(id))
   const known = gains ? yield* (yield* Tmdb).streamingServices : null
-  return yield* change(input.household, 'serviços de', (h) =>
+  return yield* changeSettings(input.household, 'serviços de', (h) =>
     Effect.gen(function* () {
       const added = wanted.filter((id) => !h.services.includes(id))
       if (added.length > 0 && known === null)

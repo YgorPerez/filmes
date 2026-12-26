@@ -18,11 +18,8 @@ import {
 } from '#/content/terms'
 import { CREDITS_PATH } from '#/content/paths'
 import { publicListPath } from '#/content/session-request'
-import {
-  BLOCKED_PATH,
-  watchPagePath,
-  REACTIONS_SEND_PATH,
-} from '#/content/person-action'
+import { watchPagePath, REACTIONS_SEND_PATH } from '#/content/person-action'
+import { BLOCKED_PATH } from '#/content/moderation-form'
 import { historyWatchPath } from '#/content/history-paths'
 import { isReactionAnswer } from '#/content/reaction-search'
 import { reactionsSubmit } from '#/content/reactions'
@@ -1001,6 +998,14 @@ export function FriendsLanding({
     </Landing>
   )
 }
+
+/** Amigos in a profile without a Conta (#3679), as on the phone: why there is
+ * no one to follow, with no button that would only refuse. */
+export const FriendsWithoutConta = () => (
+  <Landing title={friends.title}>
+    <p className="text-body-m text-fg-2">{FIND_PEOPLE.noConta}</p>
+  </Landing>
+)
 
 /** Her follows, the Pessoas and Bloqueados, which Você's rows no longer hold
  * (#2972). */

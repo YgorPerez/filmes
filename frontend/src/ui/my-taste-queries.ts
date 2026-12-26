@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-query'
 import { readRestorePreview, readPushSettings } from '#/content/import-actions'
 import { LINK_PUSH_PATH, PUSH_KEY_PATH, PUSH_PATH } from '#/content/operations'
-import { readMyModeration, readProfileSwitch } from '#/content/owner'
+import { readMyModeration, readProfileSwitch } from '#/content/profile-reads'
 import { readConnections } from '#/content/connections'
 import { readFailureReportChoice } from '#/content/failure-reports'
 import {
@@ -19,16 +19,14 @@ import { type MyTastePart, GRID_PAGE } from '#/content/paths'
 import { readSessionNote, readSurprise } from '#/content/sessions'
 import { useRouterState } from '@tanstack/react-router'
 import { ownerSagaAction, type SagaReaders } from '#/content/gallery-search'
-import {
-  readOwnerSagaCards,
-  readOwnerSagaFilms,
-  readShelfPage,
-} from '#/content/gallery'
+import { readOwnerSagaCards, readOwnerSagaFilms } from '#/content/gallery'
+import { readShelfPage } from '#/content/home-shelves'
 import type { ShelfPageView } from '#/platform/sessions'
 import { cursorListQuery } from './social-queries'
 import { useContext } from 'react'
 import type { FilmPage } from '@filmes/engine'
-import { readShowDone, type ShowDone } from '#/content/person-action'
+import { type ShowDone } from '#/content/person-action'
+import { readShowDone } from '#/content/show-done'
 import {
   type FilmNotice,
   type FilmRefusal,

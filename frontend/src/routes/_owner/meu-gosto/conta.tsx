@@ -1,3 +1,4 @@
+import { withOwnSignIn } from '#/content/own-sign-in'
 import { createFileRoute } from '@tanstack/react-router'
 import { MyTastePage } from '#/ui/my-taste-page'
 import { loadMyTaste } from '#/ui/my-taste-queries'
@@ -11,12 +12,14 @@ import { pendingShape } from '#/ui/page-pending'
 export const Route = createFileRoute('/_owner/meu-gosto/conta')({
   validateSearch: myTasteSearch,
   loader: ({ context, cause }) =>
-    loadMyTaste({
-      queryClient: context.queryClient,
-      person: context.owner.person,
-      part: 'conta',
-      switching: cause === 'stay',
-    }),
+    withOwnSignIn(context.owner, () =>
+      loadMyTaste({
+        queryClient: context.queryClient,
+        person: context.owner.person,
+        part: 'conta',
+        switching: cause === 'stay',
+      }),
+    ),
   component: AccountRoute,
   pendingComponent: pendingShape('person'),
 })

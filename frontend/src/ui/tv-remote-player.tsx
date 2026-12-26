@@ -163,7 +163,7 @@ type Film = Pick<Playback, 'position' | 'duration'> & {
  * seek, as she lets go. Each arrow moves it 10 seconds, and the TV goes there
  * once the key is up. */
 function useBar({ position, duration, seek }: Film) {
-  const { drag, bar } = useSeekDrag()
+  const { drag, bar } = useSeekDrag(duration)
   const [aimed, aim] = useState<number>()
   const to = Math.min(drag?.to ?? aimed ?? position, duration)
   function commit() {

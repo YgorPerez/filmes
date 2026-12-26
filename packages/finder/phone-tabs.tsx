@@ -9,18 +9,10 @@ type Items = ComponentProps<typeof Navigation>['items']
 
 const nowhere = () => undefined
 
-/** The tabs while her shell is only expected, as it comes: with `friends`,
- * Amigos too (`friendsExpected`). */
-export const launchTabs = (
-  { face }: LaunchShell,
-  friends: boolean,
-  origin: string,
-): Items =>
-  deviceDestinations({
-    television: false,
-    person: 'her',
-    account: friends ? 'her' : undefined,
-  }).map(({ id, label, icon }) => ({
+/** The tabs while her shell is only expected, at a launch or on the way to
+ * another profile, as it comes: every profile has the same ones (#3680). */
+export const launchTabs = ({ face }: LaunchShell, origin: string): Items =>
+  deviceDestinations(false).map(({ id, label, icon }) => ({
     id,
     name: label,
     icon,

@@ -148,7 +148,7 @@ internal class RemotePanels(
 
     private fun card(card: SourceCard) = JSONObject().put("quality", card.quality).put("hdr", card.hdr).put("size", card.size)
         .put("languages", JSONArray(card.languages.map(::mark))).put("more", card.more.takeIf { it > 0 })
-        .said("guessed", card.guessed).said("dubbed", card.dubbed).put("channels", card.channels).said("recommended", RECOMMENDED in card.notes)
+        .said("guessed", card.guessed).said("dubbed", card.dubbed).put("channels", card.channels).put("notes", JSONArray(card.notes))
 
     /** A fact is in the frame only when it holds. */
     private fun JSONObject.said(key: String, holds: Boolean) = apply { if (holds) put(key, true) }

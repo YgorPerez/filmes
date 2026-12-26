@@ -4,9 +4,9 @@ import {
   draftFor,
   sessionPageInput,
   surpriseInput,
-  surpriseParam,
   toldSession,
 } from './sessions'
+import { surpriseParam } from './session-request'
 import { showSearch } from './show-search'
 import { moderationSearch } from './moderation-search'
 import { commentParam, isReactionAnswer } from './reaction-search'
@@ -54,18 +54,20 @@ import { countRequestOf } from './request-form'
 import { showActionInput } from '#/content/gallery'
 import {
   parseShowMarking,
-  readShowDone,
   showDoneQuery,
   type ShowDone,
-  FLAG_REASONS,
-  moderationBack,
-  parseModeration,
-  profilePath,
   parseReactionForm,
   reactionsHref,
   watchedPath,
   watchPagePath,
 } from './person-action'
+import { readShowDone } from './show-done'
+import {
+  FLAG_REASONS,
+  moderationBack,
+  parseModeration,
+  profilePath,
+} from './moderation-form'
 import { listEdit, editOf } from './lists'
 import { moderationActionInput } from '#/content/lists'
 import { reactionsInput } from '#/content/reactions'

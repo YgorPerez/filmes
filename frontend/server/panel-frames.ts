@@ -80,7 +80,7 @@ const mark = record<NonNullable<PanelRow['mark']>>(
   },
 )
 const card = record<NonNullable<PanelRow['card']>>(
-  { quality: short, languages: list(mark, 3) },
+  { quality: short, languages: list(mark, 3), notes: list(short, 3) },
   {
     hdr: short as Shape<NonNullable<PanelRow['card']>['hdr']>,
     size: short,
@@ -88,7 +88,6 @@ const card = record<NonNullable<PanelRow['card']>>(
     guessed: yes,
     dubbed: yes,
     channels: short,
-    recommended: yes,
   },
 )
 const row = record<PanelRow>(

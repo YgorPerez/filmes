@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { SiteFooter } from '../feed'
-import { BrandBar } from '../outside-shell'
+import { BrandBar } from '../brand-bar'
 import { LinkHeader } from '../session-link'
 import { LINK, LINK_KEY, LINK_SESSION } from './guest-samples.fixture'
 

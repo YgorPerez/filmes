@@ -74,7 +74,7 @@ import type { FilmActionCommand, ShowActionCommand } from '#/content/gallery'
 import {
   type Result,
   authorize,
-  identity,
+  actingIdentity,
   isResult,
   destination,
   failureOf,
@@ -276,24 +276,9 @@ export const serveFilmAction = async (
   request: FilmActionCommand,
   film: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return filmAction(request, film, owner, appPeople(), origin, appUnseenSends())
 }
-
-// The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.
-
-/** The posters of `films` by id; none where TMDB has none or fails. */
-const searchCovers = async (
-  run: Engine['run'],
-  films: readonly string[],
-): Promise<Readonly<Record<string, string | null>>> => {
-  const covers = await run(filmCovers({ films }))
-  return covers.exitCode === 0 ? covers.output : {}
-}
-
-/** `searchCovers` on the app's engine. */
-export const appSearchCovers = (films: readonly string[]) =>
-  searchCovers(appEngine().run, films)
 
 // The film page (#472): what `/filme/<id>` shows, from the engine's `filmPage`, with the logged-in Dono's own Fatos
 // and Nota prevista (nobody logged in reads the Catálogo's part alone, #1175), and "Amigos que viram"
@@ -1122,7 +1107,7 @@ export const appVoteBatch = (
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */
 export const serveVotes = async (request: VotesCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return voteAction(
     request,
     appLinkEngine(),
@@ -1134,7 +1119,7 @@ export const serveVotes = async (request: VotesCommand) => {
 
 /** The reply's route for the app. */
 export const serveReply = async (request: ReplyCommand, id: string) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return replyAction(request, owner, id, appBillboards(), appNotes(), origin)
 }
 
@@ -1160,7 +1145,7 @@ export const servePairwiseDecision = async (
   request: PairwiseDecisionCommand,
   id: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return pairwiseDecisionAction(request, owner, id, appEngine(), origin)
 }
 
@@ -1379,7 +1364,7 @@ export const appShows = (person: string) => showsOf(person, appShelf())
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */
 export const serveShowAction = async (request: ShowActionCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return showAction(request, owner, appShelf(), origin)
 }
 

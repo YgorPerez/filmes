@@ -442,7 +442,7 @@ const panel = {
             size: '4,1 GB',
             languages: [{ code: 'EN', flag: 'US' }],
             more: 2,
-            recommended: true,
+            notes: ['recomendada'],
           },
         },
       ],

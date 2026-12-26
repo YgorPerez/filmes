@@ -9,7 +9,7 @@ import {
   claimKeeperPath,
   personPath,
 } from '#/content/paths'
-import { parseAction } from '#/content/person-action'
+import { parseAction } from '#/content/person-form'
 import {
   currentlyAsked,
   currentRightsHolder,

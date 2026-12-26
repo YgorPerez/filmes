@@ -192,7 +192,7 @@ class RemotePanelsTest {
         quality = List(2) { source(it, "1080p, HDR") }
         ask("open", "quality")
         assertEquals(JSONObject("""{"quality":"1080p","hdr":"HDR","size":"4,1 GB","languages":[{"code":"EN","flag":"US"}],
-            "more":2,"dubbed":true,"channels":"5.1","recommended":true}""").toString(), sent.last().rows().first().getJSONObject("card").toString())
+            "more":2,"dubbed":true,"channels":"5.1","notes":["recomendada"]}""").toString(), sent.last().rows().first().getJSONObject("card").toString())
         quality = List(400) { source(it, "x".repeat(200)) }
         ask("open", "quality")
         assertTrue(sent.last().toString().length <= 60_000)
