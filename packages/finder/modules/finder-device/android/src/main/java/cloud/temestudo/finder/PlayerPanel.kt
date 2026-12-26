@@ -97,9 +97,8 @@ internal class PanelSection(
 
 /**
  * How wide the side panel is, in dp, on a screen [screenDp] wide (#2098). On TV, up to 420. On the
- * phone, as the web's (`max-w-80`) up to 320, and never past the play button in the middle of the
- * picture: half the screen less half the 84 dp button and a 16 dp gap. A narrow screen gets a
- * narrower panel, whose rows wrap, rather than one over the button.
+ * phone, as the web's (`max-w-80`) up to 320, and always less than half: the film and its controls
+ * stand in the rest (#3648). A narrow screen gets a narrower panel, whose rows wrap.
  */
 internal fun panelWidthDp(screenDp: Int, television: Boolean): Int =
     if (television) minOf(420, (screenDp * .92f).toInt())
@@ -109,7 +108,7 @@ internal fun panelWidthDp(screenDp: Int, television: Boolean): Int =
  * The player's one side panel (#1941): Voz, Legenda, Velocidade, and Opções as a menu of
  * submenus (#2053), the same on phone and TV. It lives in the player's own layout, not in a
  * dialog, so the D-pad moves through its rows and Back closes it. The head (Voltar ao menu in a
- * submenu, the title, Fechar) stays put while the list scrolls, as the web's `PanelFrame`.
+ * submenu, the title, the × of Fechar) stays put while the list scrolls, as the web's `PanelFrame`.
  */
 internal class PlayerPanel(context: Context, private val television: Boolean = false, private val closed: () -> Unit) : FrameLayout(context) {
     private val body = LinearLayout(context).apply {
@@ -158,16 +157,14 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         isClickable = true
         val head = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(12), dp(16), dp(8))
+            setPadding(dp(12), dp(12), dp(12), dp(8))
             addView(toMenu)
             addView(title, LinearLayout.LayoutParams(0, -2, 1f))
             addView(Button(context).apply {
-                cinemaStyle()
-                text = "Fechar"
+                iconStyle(R.drawable.player_close, dp(48), "Fechar")
                 tag = "close"
-                setPadding(dp(18), 0, dp(18), 0)
                 setOnClickListener { close() }
-            }, LinearLayout.LayoutParams(-2, dp(48)))
+            })
         }
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL

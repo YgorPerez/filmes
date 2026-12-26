@@ -12,6 +12,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.View
 import android.widget.*
@@ -66,9 +67,10 @@ internal fun Button.cinemaStyle(primary: Boolean = false) {
 
 /**
  * A round icon button over the frame (#1941): only the icon, the white disc of the focus on TV,
- * the brand disc when pressed. [number] is drawn inside the icon.
+ * the brand disc when pressed. [number] is drawn inside the icon. With a [disc], as wide as it says,
+ * the icon always has a dark circle behind it, for the middle of the picture (#3648).
  */
-internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: String? = null) {
+internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: String? = null, disc: Int = 0) {
     minWidth = 0
     minimumWidth = 0
     minHeight = 0
@@ -79,10 +81,11 @@ internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: Strin
     text = ""
     contentDescription = label
     val fg = token(R.color.finder_fg)
+    fun circle(fill: Int) = pill(fill, size).let { if (disc == 0) it else InsetDrawable(it, (size - disc) / 2) }
     background = StateListDrawable().apply {
-        addState(press, pill(token(R.color.finder_brand), size))
-        addState(focus, pill(fg, size))
-        addState(normal, pill(Color.TRANSPARENT, size))
+        addState(press, circle(token(R.color.finder_brand)))
+        addState(focus, circle(fg))
+        addState(normal, circle(if (disc == 0) Color.TRANSPARENT else token(R.color.finder_canvas).seenThrough(.6f)))
     }
     setTextColor(ColorStateList(arrayOf(press, focus, normal), intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), fg)))
     layoutParams = LinearLayout.LayoutParams(size, size)
