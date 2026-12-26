@@ -62,8 +62,10 @@ const drawn = (page: FilmPage) => (
     <Page page={page} />
   </QueryClientProvider>
 )
-const press = (name: string | RegExp) =>
-  act(async () => screen.getByRole('button', { name }).click())
+const press = async (name: string | RegExp) => {
+  const button = await screen.findByRole('button', { name })
+  await act(async () => button.click())
+}
 const list = (name: string) => screen.queryByRole('list', { name })
 const first = (name: string) =>
   within(list(name)!).getAllByRole('listitem')[0]!.textContent

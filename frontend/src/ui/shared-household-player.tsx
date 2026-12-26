@@ -24,9 +24,11 @@ import type {
 } from '#/content/shared-household'
 import { changeHistory, changeTitle } from '#/content/shared-household-actions'
 import { Button } from './ds/button'
+import { cx } from './ds/cx'
 import { Stars } from './ds/stars'
 import { FilmPlayer } from './film-watch'
 import { MoreMenu } from './film-more'
+import { CLEAR } from './film-tabs'
 import { EpisodeCard, type EpisodePlay } from './episode-card'
 import { MarkAction, type MarkPlace } from './episode-menu'
 import { useSeason } from './season-previews'
@@ -344,7 +346,7 @@ function CasaEpisodes({
         data-seasons={show.seasons}
         tabIndex={-1}
         aria-label="Temporadas"
-        className="flex flex-col gap-4"
+        className={cx('flex flex-col gap-4', CLEAR)}
       >
         <CasaEpisodePicker
           ask={ask}
@@ -421,7 +423,7 @@ function CasaEpisodePicker({
   })
   return (
     <>
-      <div className="flex flex-wrap gap-x-4 gap-y-3">{browse.selector}</div>
+      {browse.selector}
       {history.notice}
       <EpisodePicker
         selection={selection}

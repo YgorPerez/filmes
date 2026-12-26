@@ -63,7 +63,7 @@ function Where({
 }: {
   progress: ShowPageProgress | null
   /** The next episode's title as its card says it. */
-  nextTitle: string | undefined
+  nextTitle: string | null | undefined
   /** The season's button. */
   children: ReactNode
 }) {
@@ -79,7 +79,7 @@ function Place({
   last,
   next,
   nextTitle,
-}: ShowPageProgress & { nextTitle: string | undefined }) {
+}: ShowPageProgress & { nextTitle: string | null | undefined }) {
   if (next === null && last === null)
     return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
   if (next === null)
@@ -394,6 +394,7 @@ export function ShowSeasons({
   const resume = useEpisodeHash()
   const browse = usePageSeason(page, show, resume)
   const marking = episodeMarking(page, watched, done, browse.stay)
+  const nextTitle = progress?.next && browse.preview(progress.next).title
   return (
     <section
       data-seasons={show.seasons}
@@ -415,13 +416,13 @@ export function ShowSeasons({
       )}
       {page.seasons.length === 0 ? (
         <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
+      ) : browse.long ? (
+        <>
+          {browse.selector}
+          {progress && <Place {...progress} nextTitle={nextTitle} />}
+        </>
       ) : (
-        <Where
-          progress={progress}
-          nextTitle={
-            progress?.next ? browse.preview(progress.next).title : undefined
-          }
-        >
+        <Where progress={progress} nextTitle={nextTitle}>
           {browse.selector}
         </Where>
       )}

@@ -109,9 +109,9 @@ const heading = (words: RegExp) =>
 const selector = () => screen.getByRole('button', { name: /^Escolher tempor/ })
 const choose = async (season: number) => {
   await act(async () => selector().click())
-  await act(async () =>
-    screen.getByRole('button', { name: `Temporada ${season}` }).click(),
-  )
+  // The sheet comes with its first opening.
+  const row = await screen.findByRole('button', { name: `Temporada ${season}` })
+  await act(async () => row.click())
 }
 
 test('a Temporada she comes back to is there at once, and nothing is asked again', async () => {
