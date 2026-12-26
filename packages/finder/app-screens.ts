@@ -18,6 +18,7 @@ import { type MenuRow } from './settings-screens'
 import { type SitePath } from './site-pages'
 import { type Search } from './title-search'
 import { type SocialSection } from './tv-social'
+import { type SocialRoute } from './social-parts'
 
 export type ProfilesHome = Extract<Home, { kind: 'profiles' }>
 export type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
@@ -72,7 +73,13 @@ export type Screen =
       notice?: string
     }
   /** `visit`: as the Sessões'. */
-  | { kind: 'friends'; back: ShelfScreen; visit?: number }
+  | {
+      kind: 'friends'
+      back: ShelfScreen
+      visit?: number
+      /** What a Resenha on a title's page opened (#3832), back to the title. */
+      route?: SocialRoute
+    }
   /** Conectar celular on the TV (#3035), back to its row of Você (#3424). */
   | { kind: 'connect'; back: Menu }
   /** The TV's remote on the phone (#3036), over the page she was on. */

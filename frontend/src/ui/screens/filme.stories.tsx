@@ -21,6 +21,8 @@ export default {
 
 export const Web: StoryObj<typeof FilmScreen> = {
   play: async ({ canvas }) => {
+    // Nobody wrote of it here (#3832).
+    await expect(canvas.queryByRole('region', { name: 'Resenhas' })).toBeNull()
     // The still runs from edge to edge, at every width.
     const still = canvas.getByTestId('film-backdrop')
     await expect(still.offsetWidth).toBe(still.parentElement!.offsetWidth)

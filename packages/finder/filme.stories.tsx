@@ -21,11 +21,14 @@ import {
   listen,
   noChoices,
   titleClient,
+  WRITTEN,
+  writtenReader,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
 import { TitleSections } from './title-sections'
+import type { WriteupsReader } from './title-writeups'
 import { TvAction } from './tv-action'
 import { TvBar } from './tv-bar'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
@@ -91,11 +94,13 @@ function Filme({
   tvOpen = false,
   film = FILM,
   reads = client,
+  reader = writtenReader(television ? undefined : press),
 }: {
   television: boolean
   tvOpen?: boolean
   film?: typeof FILM
   reads?: typeof client
+  reader?: WriteupsReader
 }) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
@@ -127,6 +132,7 @@ function Filme({
         television={television}
         open={press}
         askSimilar={press}
+        reader={reader}
         room={pageRoom(pageWidth(width, television), television, 'film')}
         synopsis={film.synopsis}
       >
@@ -187,6 +193,23 @@ const sections = async ({ canvas }: Play) => {
   await canvas.findByText('Onde assistir')
 }
 
+/** The Finder's Resenhas (#3832), under Onde assistir; with none, no
+ * section, as on the pages below. */
+const written = titleClient({
+  ...FILM_PAGE,
+  writeups: {
+    total: WRITTEN.length,
+    canReact: true,
+    items: WRITTEN.slice(0, 3),
+  },
+})
+const writeups = async (play: Play) => {
+  await sections(play)
+  const heading = await play.canvas.findByText('Resenhas')
+  await play.canvas.findByText('Ver todas as 6')
+  heading.scrollIntoView()
+}
+
 /** A button by its name; the ⋯'s are in a Modal, outside the canvas. */
 function button(words: string) {
   const found = [
@@ -212,6 +235,12 @@ export const Phone = {
   ...phone,
   render: () => <Filme television={false} />,
   play: firstScreen,
+}
+
+export const PhoneResenhas = {
+  ...phone,
+  render: () => <Filme television={false} reads={written} />,
+  play: writeups,
 }
 
 /** The ⋯: what the page seldom needs. */
@@ -252,6 +281,8 @@ export const PhoneElenco = {
     await play.userEvent.click(play.canvas.getByRole('tab', { name: 'Elenco' }))
     await play.canvas.findByText('Marina Duarte')
     await settles(atTop)
+    if (play.canvas.queryByText('Resenhas'))
+      throw new Error('Nobody wrote of it')
     if (play.canvas.queryByText('Onde assistir')?.offsetParent)
       throw new Error('Sobre still shows under Elenco')
   },
@@ -479,6 +510,12 @@ export const TV = {
     // It fits: Sobre does not say it again.
     await shownIn(FILM.synopsis!, [true])
   },
+}
+
+export const TVResenhas = {
+  ...tv,
+  render: () => <Filme television reads={written} />,
+  play: writeups,
 }
 
 /** A title of two lines and the trailer's two buttons still leave the tabs on

@@ -297,6 +297,7 @@ function YouTab({
 export function PersonalArea({
   from,
   initial,
+  route,
   viewer,
   waiting = false,
   notice,
@@ -313,6 +314,8 @@ export function PersonalArea({
   visit,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' }
+  /** What a Resenha on a title's page opened (#3832): Back from it leaves. */
+  route?: SocialRoute
   /** The page the way back opens, when it has a name. */
   from?: string
   viewer?: string
@@ -498,7 +501,8 @@ export function PersonalArea({
       return (
         <SignedIn
           key={state.profile.profile.handle}
-          initial={initial?.kind}
+          first={initial ? { kind: initial.kind } : route}
+          from={initial ? 'Você' : from}
           leave={back}
           friendsOnly={friendsOnly}
           opened={opened}
@@ -519,7 +523,8 @@ export function PersonalArea({
 /** Signed in: Você and Amigos as tabs, and the screens a tap opens over them (a Perfil, a Lista, the comments), each
  * closed by Voltar back to where she was. Coming back to the tabs reads Você again, so a Lista she changed shows. */
 function SignedIn({
-  initial,
+  first,
+  from,
   leave,
   friendsOnly,
   opened,
@@ -535,7 +540,9 @@ function SignedIn({
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
-  initial?: 'history' | 'lists' | 'stats'
+  /** The page it opened on, which Back leaves. */
+  first?: SocialRoute
+  from?: string
   leave: () => void
   change: (state: State) => void
   signOut: () => void
@@ -547,9 +554,7 @@ function SignedIn({
   explore?: SocialNav['explore']
   visit?: number
 }) {
-  const [stack, setStack] = useState<SocialRoute[]>(
-    initial ? [{ kind: initial }] : [],
-  )
+  const [stack, setStack] = useState<SocialRoute[]>(first ? [first] : [])
   const [focus, setFocus] = useState<SocialRoute['kind']>()
   const [tab, setTab] = useState<'you' | 'friends'>('you')
   const nav: SocialNav = {
@@ -562,7 +567,7 @@ function SignedIn({
   }
   const top = stack.at(-1)
   function back() {
-    if (stack.length === 1 && initial) return leave()
+    if (stack.length === 1 && first) return leave()
     if (stack.length === 1) setFocus(top?.kind)
     setStack((open) => open.slice(0, -1))
     if (stack.length === 1 || top?.kind === 'list')
@@ -584,12 +589,12 @@ function SignedIn({
         back={back}
         from={backName(
           stack,
-          initial ? 'Você' : friendsOnly ? 'Amigos' : 'Sua Conta',
+          first ? (from ?? 'Voltar') : friendsOnly ? 'Amigos' : 'Sua Conta',
         )}
       />
     )
     // Sua Conta shows hers; anyone else has no such page here.
-    return opened && stack.length === 1 && initial ? (
+    return opened && stack.length === 1 && first && !friendsOnly ? (
       <>
         {page}
         <PhoneEdits account={account} person={nav.me} />

@@ -35,6 +35,12 @@ import {
   useSimilarTitles,
   type SimilarClient,
 } from './title-similar'
+import {
+  TitleWriteups,
+  useTitleWriteups,
+  type WriteupsReader,
+} from './title-writeups'
+import { type Unfolded, useUnfolded } from './use-unfolded'
 import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
@@ -83,6 +89,7 @@ export function TitleSections({
   television,
   open,
   askSimilar,
+  reader,
 }: {
   group: boolean
   title: string
@@ -125,6 +132,8 @@ export function TitleSections({
   open: (card: TitleCard) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
+  /** Reads the Resenhas after the first few, and opens one's page. */
+  reader: WriteupsReader
 }) {
   const [cut, cutSynopsis] = useState(false)
   const [personal, setPersonal] = useState(false)
@@ -176,6 +185,7 @@ export function TitleSections({
   const [chosen, choose] = useState<TitleTab>()
   const unfolded = useUnfolded()
   const page = shown?.page
+  const writeups = useTitleWriteups(film, page?.writeups, reader)
   const similar = useSimilarTitles({
     client,
     person,
@@ -243,6 +253,16 @@ export function TitleSections({
             television={television}
             open={open}
             unfolded={unfolded}
+            writeups={
+              writeups && (
+                <TitleWriteups
+                  read={writeups}
+                  reader={reader}
+                  television={television}
+                  unfolded={unfolded}
+                />
+              )
+            }
           />
         )
       case 'cast':
@@ -304,37 +324,23 @@ export function TitleSections({
   })
 }
 
-/** What she unfolded in a tab, by name. The page keeps it, not the piece:
- * the rows of a tab may go while another is open (#3471). */
-function useUnfolded() {
-  const [names, set] = useState<readonly string[]>([])
-  const open = (name: string) => set((now) => [...now, name])
-  return {
-    has: (name: string) => names.includes(name),
-    open,
-    turn: (name: string) =>
-      names.includes(name)
-        ? set((now) => now.filter((other) => other !== name))
-        : open(name),
-  }
-}
-
-type Unfolded = ReturnType<typeof useUnfolded>
-
 /** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
- * friends, the prizes, what it goes with, the Ficha, and it elsewhere. */
+ * friends, the Resenhas, the prizes, what it goes with, the Ficha, and it elsewhere. */
 function AboutPart({
   synopsis,
   page,
   television,
   open,
   unfolded,
+  writeups,
 }: {
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
   unfolded: Unfolded
+  /** The Finder's Resenhas (#3832); none, no section. */
+  writeups: ReactNode
 }) {
   return (
     <View className="gap-section">
@@ -369,6 +375,7 @@ function AboutPart({
       {!!page?.friends?.friends.length && (
         <Friends page={page} television={television} />
       )}
+      {writeups}
       {page && (
         <>
           <Lines

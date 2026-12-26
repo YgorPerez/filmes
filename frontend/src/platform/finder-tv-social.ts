@@ -251,7 +251,12 @@ const friends: Shown = async (
 ) => {
   const account = await accountOf(engine, owner.person)
   if (account instanceof Response) return account
-  if (!account) return denied()
+  if (!account)
+    // Amigos is for a Conta; the public Resenhas on a title's page are for
+    // whoever opens it, a child's profile too (#3832).
+    return op === 'ler' && path === 'resenhas' && namesTitle(query)
+      ? readFriends(path, query, { as, owner }, `perfil:${owner.person}`)
+      : denied()
   if (op === 'agir' && isTvAction(path))
     // The Casa's TV is anyone's in the room: her Perfil opens from her Conta.
     return runSocialAction(
@@ -264,6 +269,9 @@ const friends: Shown = async (
     ? readFriends(path, query, { as, owner }, account)
     : invalid()
 }
+
+const namesTitle = (query: unknown) =>
+  typeof query === 'object' && query !== null && 'id' in query
 
 async function readFriends(
   path: unknown,

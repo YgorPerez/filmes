@@ -7,7 +7,8 @@ import type { Episode, Profile, Season, ShelfData } from './client'
 import { personalClient } from './personal'
 import type { Film } from './screens'
 import { FILMS } from './story-films'
-import type { TitlePage } from './title-page'
+import type { TitlePage, TitleWriteupView } from './title-page'
+import type { WriteupsReader } from './title-writeups'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
 
@@ -405,6 +406,62 @@ export const titleClient = (page: TitlePage) => ({
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),
   titleAction: async () => ({ notice: '', page }),
+})
+
+const writeup = (
+  name: string,
+  text: string,
+  fields: Partial<TitleWriteupView> = {},
+): TitleWriteupView => {
+  const handle = name.toLowerCase()
+  return {
+    id: `f-${handle}`,
+    target: `seen:${handle}.${FILM.id}`,
+    person: { handle, name },
+    watched: '2026-11-08',
+    rating: 8,
+    rewatched: false,
+    text,
+    spoiler: false,
+    counts: { hearts: 0, comments: 0, hearted: false },
+    ...fields,
+  }
+}
+
+/** The Finder's Resenhas of a title (#3832): a short one, a Spoiler, a long
+ * one, then the ones she asks for. */
+export const WRITTEN = [
+  writeup('Iara', 'A luz apaga na hora certa.', {
+    rating: 9,
+    rewatched: true,
+    counts: { hearts: 3, comments: 1, hearted: true },
+  }),
+  writeup('Caio', 'O faroleiro nunca existiu.', {
+    spoiler: true,
+    watched: null,
+    rating: null,
+  }),
+  writeup(
+    'Dora',
+    'Vi com o som alto e a sala escura, como pede. O começo demora, e é de propósito: a ilha só faz sentido depois que você também se cansa dela.\n\nA partir da tempestade o filme é outro. A câmera quase não se mexe, e o mar faz o resto. Saí querendo rever a primeira cena, que agora parece outra, e com vontade de discutir o final.',
+  ),
+  ...['Elis', 'Gil', 'Lia'].map((name) =>
+    writeup(name, `O que ${name} achou da ilha.`),
+  ),
+] as const
+
+/** Reads the rest of them; on the phone a tap goes to what it names. */
+export const writtenReader = (go?: WriteupsReader['go']): WriteupsReader => ({
+  account: {
+    ...account,
+    titleWriteups: async () => ({
+      total: WRITTEN.length,
+      canReact: true,
+      items: WRITTEN,
+      next: null,
+    }),
+  },
+  go,
 })
 
 /** Her account, on a device no account signed in on. */

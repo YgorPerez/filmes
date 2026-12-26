@@ -15,6 +15,7 @@ type Shown = {
   section?: string
   settings?: true
   technical?: true
+  route?: unknown
   film?: { id: string; kind?: string }
   search?: {
     query?: string
@@ -45,7 +46,6 @@ const PATHS: Readonly<Record<string, string>> = {
   sessions: '/sessoes',
   ask: '/sessoes/nova',
   you: '/voce',
-  friends: '/amigos',
   accounts: '/voce/contas',
   device: '/voce/aparelho',
   reports: '/voce/relatorios',
@@ -92,6 +92,9 @@ export function screenPath(
     case 'library':
     case 'unlock':
       return '/downloads/' + screen.person
+    case 'friends':
+      // Over the title it opened from (#3832), which stays under it.
+      return screen.route ? '/voce/resenha' : '/amigos'
     case 'social':
       return '/voce/' + (SECTIONS[screen.section ?? ''] ?? 'perfil')
     default:

@@ -41,6 +41,7 @@ import {
   SHELF,
   SHOW_PROGRESS,
   titleClient,
+  writtenReader,
 } from './story-titles'
 import { SuppliedChoice } from './supplied-choice'
 import { cardInfo } from './title-card'
@@ -386,6 +387,7 @@ export function Serie({
         television={television}
         open={press}
         askSimilar={press}
+        reader={writtenReader(television ? undefined : press)}
         show
         synopsis={show.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}

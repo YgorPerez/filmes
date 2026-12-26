@@ -102,6 +102,7 @@ const WAYS = {
     'readMyHistory',
     'readProfileHistory',
     'readWriteupsPage',
+    'readTitleWriteups',
     'removeEpisode',
     // content/follow.ts
     'followMutation',

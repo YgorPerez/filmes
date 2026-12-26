@@ -57,6 +57,9 @@ export const FEED_ITEM = {
     return source === null ? days : `${days} ${FEED_ITEM.via(source)}`
   },
   forgot: 'não lembra quando',
+  /** Over what an admin hid. */
+  hidden: (on: string, reason: string) =>
+    `Oculto pela moderação em ${on}${reason ? `: ${reason}` : ''}. Só quem escreveu e os admins veem.`,
   /** The last tile of a block's row: "+8", and what it opens. */
   more: (n: number) => `+${n.toLocaleString('pt-BR')}`,
   seeAll: (n: number) => `Ver os ${plural(n, 'título', 'títulos')}`,
