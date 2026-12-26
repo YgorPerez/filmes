@@ -20,6 +20,7 @@ import {
 } from './support'
 import {
   ANDROID_PHONE,
+  barPointer,
   START,
   choosePlaying,
   chooseSource,
@@ -1350,6 +1351,16 @@ test('scrubbing shows the Motor’s frames for a torrent and then a Real-Debrid 
     /\/filmes\/thumbnails\/k1\/\d\.jpg$/,
   )
   await snap(page, info, 'scrub-thumbnail')
+  // The frame stays through a drag, over where she goes (#3762).
+  const pointer = await barPointer(page, shown.video, false)
+  await pointer.press(5)
+  await pointer.move(50)
+  await expect(shown.bar.getByRole('status')).toHaveText(
+    /^0:\d\d \(\+0:\d\d\)$/,
+  )
+  await expect(shown.frame).toBeVisible()
+  await snap(page, info, 'drag-thumbnail')
+  await pointer.release()
   expect(sheets[0]?.get('src')).toBe(`http://127.0.0.1:11471/${hash}/0`)
 
   // The Motor found once, a Real-Debrid link gets frames from it too: the
