@@ -364,8 +364,12 @@ export function PersonalArea({
     async (pairing: PersonalPairing) => {
       try {
         const status = await account.poll()
-        if (status === 'unpaired') toast(UNPAIRED)
-        if (status === 'done' || status === 'unpaired') {
+        if (status === 'unpaired') {
+          toast(UNPAIRED)
+          accountChanged()
+          return
+        }
+        if (status === 'done') {
           accountChanged()
           return
         }
