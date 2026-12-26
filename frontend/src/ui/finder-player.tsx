@@ -223,6 +223,8 @@ export type FinderPlayerProps = {
   onDetails?: () => void
   /** The Aparência da legenda changed in Legenda: save it for her. */
   onAppearance?: (appearance: SubtitleAppearance) => void
+  /** What a change of source that failed says while the film goes on. */
+  refused?: ReactNode
 }
 type Props = FinderPlayerProps & { source: Source }
 /** JASSUB, fetched with its worker and WebAssembly only when an ASS subtitle
@@ -2549,6 +2551,7 @@ function Skin(
           />
           {drawing && <DrawnCanvas drawing={drawing} picture={picture.value} />}
           {asking.notice}
+          {!preview && <RefusedSwitch>{props.refused}</RefusedSwitch>}
           {asking.controls && (
             <>
               <Subtitles
@@ -2630,22 +2633,42 @@ function useSwitchNotice(source: Source, loading: boolean) {
   return { text: loading ? null : text, tell: setText }
 }
 
-/** The notice over the picture: under the top bar, or in it on the small
- * player, whose bar has room. */
-function SwitchNotice({ text }: { text: string | null }) {
+/** The place of a notice over the picture: under the top bar, or in it on the
+ * small player, whose bar has room. */
+function useNoticePlace() {
   const small = useSmallPlayer()
+  return {
+    style: small ? { insetInline: '4rem' } : undefined,
+    className:
+      'absolute inset-x-2 m-auto size-fit rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m ' +
+      (small ? 'top-3 group-has-[[data-skip]]/player:top-14' : 'top-14'),
+  }
+}
+
+function SwitchNotice({ text }: { text: string | null }) {
+  const { style, className } = useNoticePlace()
   if (!text) return null
   return (
     <p
       role="status"
-      style={small ? { insetInline: '4rem' } : undefined}
-      className={
-        'pointer-events-none absolute inset-x-2 z-30 m-auto line-clamp-2 size-fit rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m ' +
-        (small ? 'top-3 group-has-[[data-skip]]/player:top-14' : 'top-14')
-      }
+      style={style}
+      className={className + ' pointer-events-none z-30 line-clamp-2'}
     >
       {text}
     </p>
+  )
+}
+
+/** The change of source that failed, in the same place, with its way on. It
+ * shows over a loading screen too. */
+function RefusedSwitch({ children }: { children?: ReactNode }) {
+  const place = useNoticePlace()
+  return (
+    children && (
+      <div data-refused {...place} className={place.className + ' z-40 py-2'}>
+        {children}
+      </div>
+    )
   )
 }
 

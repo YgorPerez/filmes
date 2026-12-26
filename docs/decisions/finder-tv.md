@@ -489,5 +489,5 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - No topo do celular em pé e na tela cheia, "Mais opções" leva ao que está embaixo. Só aparece quando há o que escolher ali, e sai da tela cheia.
   - O × volta à página como antes: o botão de assistir recebe o foco e continua de onde ela parou. "Remover de Continuar assistindo" volta com ele.
   - A frase "Não foi possível reproduzir neste navegador" saiu, porque a mensagem ao lado dela já dizia o mesmo.
-  - Uma troca de fonte que falha com o filme tocando não fecha nada, e continua a ser dita embaixo do player.
+  - Uma troca de fonte que falha com o filme tocando não fecha nada. A mensagem aparece sobre o filme, no lugar do aviso de troca de fonte, com o botão de seguir quando a falha tem um, também na tela cheia. Ela fica 8 segundos, ou enquanto o foco está nela, e depois passa para a página, embaixo do player. Com Voz aberta, é o painel que a diz. A de uma fonte escolhida na lista de torrents continua na linha dela.
   - O app no celular e na TV já diz a falha na tela do player, e não muda.

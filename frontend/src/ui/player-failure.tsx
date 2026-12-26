@@ -5,7 +5,13 @@ import {
   RECOVERY_LABELS,
   type RecoveryAction,
 } from '@filmes/finder/playback-recovery'
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react'
 import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { FinderLink } from './continue-in-app'
 import { AppLink, Button } from './ds/button'
@@ -150,17 +156,34 @@ function Retry({ player, failure }: { player: Player; failure: Failure }) {
   )
 }
 
-/** What failed while the film goes on, in the page under it. */
+type PlayingFailed = Pick<
+  FailedProps,
+  'player' | 'failure' | 'household' | 'episode'
+>
+
+/** What failed while the film goes on: over it first (`RefusedOverFilm`), then
+ * in the page under it, where it is not told again. */
 export function PlayingFailure({
   player,
   failure,
   household,
   episode,
-}: Pick<FailedProps, 'player' | 'failure' | 'household' | 'episode'>) {
+  over = false,
+}: PlayingFailed & { over?: boolean }) {
   return (
     <>
-      <FailureMessage failure={failure} episode={episode} />
-      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+      <FailureMessage
+        failure={failure}
+        episode={episode}
+        quiet={!over}
+        className={over ? '' : undefined}
+      />
+      <div
+        className={
+          'flex flex-wrap items-center gap-2 empty:hidden' +
+          (over ? ' mt-2 justify-center' : '')
+        }
+      >
         <AppWay failure={failure} />
         <PageWays failure={failure} household={household} />
         {failure.actions?.includes('settings') && (
@@ -168,6 +191,31 @@ export function PlayingFailure({
         )}
       </div>
     </>
+  )
+}
+
+/** Long enough to read it and to press its way on. */
+const REFUSED_MS = 8000
+
+/** The same over the picture, which full screen shows too, for a few seconds,
+ * and while the focus is in it. */
+export function RefusedOverFilm({
+  gone,
+  ...failed
+}: PlayingFailed & { gone: (failure: Failure) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const { failure } = failed
+  const leave = useEffectEvent(() => {
+    if (!box.current?.contains(document.activeElement)) gone(failure)
+  })
+  useEffect(() => {
+    const timer = setInterval(() => leave(), REFUSED_MS)
+    return () => clearInterval(timer)
+  }, [failure])
+  return (
+    <div ref={box}>
+      <PlayingFailure {...failed} over />
+    </div>
   )
 }
 

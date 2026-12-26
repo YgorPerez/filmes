@@ -7,6 +7,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type ReactNode,
@@ -37,8 +38,8 @@ import {
 import { PlaybackTerms } from './playback-terms'
 import { type MediaLook, SuppliedMedia } from './supplied-media'
 import { FailureOptions } from './failure-options'
-import { endingFailure, toldFailure, type Failure } from './failure-ways'
-import { FailedPlayer, PlayingFailure } from './player-failure'
+import { endingFailure, refusedSwitch, type Failure } from './failure-ways'
+import { FailedPlayer, PlayingFailure, RefusedOverFilm } from './player-failure'
 import { PlayIcon } from './ds/icons'
 import { useUpright } from './player-panel-shape'
 import { StuckPlayer, useKeptHeight } from './stuck-player'
@@ -195,8 +196,11 @@ const Searching = lazy(async () => ({
  * arrives, then the player, which goes on with the same game and panel. */
 function OpenedPlayer({
   failed,
+  onRefused,
   ...props
 }: Omit<FinderPlayerProps, 'wait'> & {
+  /** Voz is open and says what `refused` does. */
+  onRefused: () => void
   /** What the picture shows once the play ended without a film (#3777). */
   failed?: ReactNode
 }) {
@@ -207,6 +211,14 @@ function OpenedPlayer({
   useEffect(() => {
     if (over) fail()
   }, [over, fail])
+  const inVoice =
+    props.refused !== undefined &&
+    wait.panel?.kind === 'voice' &&
+    props.player.selectedSource !== undefined
+  const heard = useEffectEvent(onRefused)
+  useEffect(() => {
+    if (inVoice) heard()
+  }, [inVoice])
   return (
     <WholePlayer
       plays={(opening) => (opening ? resumes() : video()?.paused === false)}
@@ -535,6 +547,9 @@ export function FilmPlayer({
   const { profile } = player.viewing
   const { opened, ended, stuck, root, close } = usePlace(player)
   const episode = props.episode?.code
+  const refused = opened ? refusedSwitch(player) : undefined
+  /** The one the picture, or Voz, said already: now the page keeps it. */
+  const [heard, setHeard] = useState<Failure>()
   return (
     <div
       ref={root}
@@ -557,6 +572,19 @@ export function FilmPlayer({
             ended={player.ended}
             markers={markers}
             overlay={nextOffer(source, profile.autoplay, props.advance)}
+            onRefused={() => setHeard(refused)}
+            refused={
+              refused &&
+              refused !== heard && (
+                <RefusedOverFilm
+                  player={player}
+                  failure={refused}
+                  household={props.household}
+                  episode={episode}
+                  gone={setHeard}
+                />
+              )
+            }
             failed={
               ended && (
                 <FailedPlayer
@@ -581,6 +609,7 @@ export function FilmPlayer({
           fullWidth={fullWidth}
           player={player}
           ended={ended}
+          refused={refused === heard ? refused : undefined}
           household={props.household}
           episode={episode}
           anime={props.details?.anime}
@@ -703,26 +732,27 @@ function useRemoval(
 function UnderPlayer({
   player,
   ended,
+  refused,
   household,
   ...play
 }: PlayRowProps & {
   player: ReturnType<typeof usePlayer>
   ended?: Failure
+  refused?: Failure
   household: string
 }) {
   if (ended) return <FailureOptions player={player} failure={ended} />
   const { source, pending, torrents } = player
-  const failure = torrents ? undefined : toldFailure(player)
-  const under = torrents?.failure ?? failure
+  const under = torrents?.failure ?? refusedSwitch(player)
   return (
     <>
       {!pending && (!source || torrents) && (
         <PlayRow {...play} play={() => void player.play(0)} />
       )}
-      {failure && (
+      {refused && (
         <PlayingFailure
           player={player}
-          failure={failure}
+          failure={refused}
           household={household}
           episode={play.episode}
         />

@@ -11,6 +11,11 @@ export type Failure = NonNullable<Player['failure']>
 export const toldFailure = ({ failure }: Player) =>
   failure?.terms ? undefined : failure
 
+/** What failed while the film goes on, unless the torrents' list in the page
+ * says it of the Fonte she tried from there (#2639). */
+export const refusedSwitch = (player: Player) =>
+  player.source && !player.torrents ? toldFailure(player) : undefined
+
 /** The failure that ended the play, once nothing plays or opens. A Fonte she
  * tries from the torrents' list says under it why it did not play (#2639):
  * the one that gave the list stays. */
