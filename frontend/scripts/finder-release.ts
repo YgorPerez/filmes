@@ -26,7 +26,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import {
   run,
@@ -124,11 +124,14 @@ const markOf = (folder: string): Mark | null =>
     ? (JSON.parse(readFileSync(join(folder, 'mark.json'), 'utf8')) as Mark)
     : null
 
-/** The highest version a release's folder has. */
+/** A release's version: its mark's, or the highest in `web/`; 0 when a cleaning left neither. */
 const codeIn = (folder: string) =>
+  markOf(folder)?.code ??
   Math.max(
     0,
-    ...readdirSync(join(folder, 'web')).map(Number).filter(Number.isInteger),
+    ...(existsSync(join(folder, 'web'))
+      ? readdirSync(join(folder, 'web')).map(Number).filter(Number.isInteger)
+      : []),
   )
 
 const folders = ({ folder }: ReleaseWorld) =>
@@ -196,8 +199,19 @@ function lastBefore(world: ReleaseWorld, code: number, teste: number) {
   const last = finished(world).find((folder) => codeIn(folder) < code)
   if (last === undefined) throw new Error('there is no last release here')
   if (![codeIn(last), code].includes(teste))
-    throw new Error(`teste is at ${teste}, and the last one here is not`)
+    throw new Error(
+      `teste is at ${teste}, and ${basename(last)} is at ${codeIn(last)}`,
+    )
   return last
+}
+
+/** What the next one takes from the last: a build is long to find out then.
+ * `release.sh check` compares the sums. */
+function handsOn(last: string, codes: number[]) {
+  const file = codes
+    .flatMap((code) => FILES.map((name) => `web/${code}/${name}`))
+    .find((path) => !existsSync(join(last, path)))
+  if (file !== undefined) throw new Error(`${last} has no ${file}`)
 }
 
 /** Only its own: the ones made by hand are their makers'. */
@@ -329,6 +343,7 @@ async function publish(world: ReleaseWorld, commit: string, who: string) {
       timeoutMs: 90 * 60_000,
     })
   if (!ready) {
+    handsOn(last, [before, stable])
     await step('check')
     await step('prepare', commit)
     // One the routine began stays the routine's, whoever ends it.
