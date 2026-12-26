@@ -9,7 +9,7 @@ import { cn } from './cn'
 import {
   reading,
   type OutsideReviewView,
-  type ReviewBlockView,
+  type PlacedBlock,
   type ReviewRunView,
 } from './outside-reviews'
 import { READING, ReadingRow, SectionTitle } from './page-parts'
@@ -128,9 +128,9 @@ function Review({
       >
         <Text className="text-title-s text-fg">{review.author}</Text>
         <Text className={small}>{WORDS.when(review)}</Text>
-        {blocks.map((block, i) => (
+        {blocks.map((block) => (
           <Block
-            key={i}
+            key={block.at}
             block={block}
             language={review.language}
             television={television}
@@ -179,14 +179,14 @@ const Block = ({
   language,
   television,
 }: {
-  block: ReviewBlockView
+  block: PlacedBlock
   language: string
   television: boolean
 }) => (
   <Text accessibilityLanguage={language} className={LOOKS[kind]}>
     {kind === 'item' && '• '}
-    {runs.map((run, i) => (
-      <Run key={i} run={run} television={television} />
+    {runs.map((run) => (
+      <Run key={run.at} run={run} television={television} />
     ))}
   </Text>
 )

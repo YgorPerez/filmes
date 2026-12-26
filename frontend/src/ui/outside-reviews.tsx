@@ -2,7 +2,7 @@ import { reportFailure } from '@filmes/finder/failure-report'
 import {
   reading,
   type OutsideReviewView,
-  type ReviewBlockView,
+  type PlacedBlock,
   type ReviewRunView,
 } from '@filmes/finder/outside-reviews'
 import { TITLE_PAGE } from '@filmes/finder/title-page'
@@ -82,7 +82,7 @@ function Review({ review }: { review: OutsideReviewView }) {
   // The button may go with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
   return (
-    <li className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0 first:pt-0">
+    <li className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0 first:pt-1">
       <p className="text-caption text-fg-2">
         <span className="text-control-m text-fg">{review.author}</span>{' '}
         <span className="tabular-nums">{WORDS.when(review)}</span>
@@ -93,8 +93,8 @@ function Review({ review }: { review: OutsideReviewView }) {
         lang={review.language}
         className="flex max-w-[65ch] flex-col gap-2 text-body-m text-pretty break-words whitespace-pre-line outline-none"
       >
-        {blocks.map((block, i) => (
-          <Block key={i} block={block} />
+        {blocks.map((block) => (
+          <Block key={block.at} block={block} />
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-x-4">
@@ -131,10 +131,10 @@ const LOOKS = {
 } as const
 
 /** A heading of hers is a line in bold: the page's outline is not hers. */
-const Block = ({ block }: { block: ReviewBlockView }) => (
+const Block = ({ block }: { block: PlacedBlock }) => (
   <p className={LOOKS[block.kind]}>
-    {block.runs.map((run, i) => (
-      <Run key={i} run={run} />
+    {block.runs.map((run) => (
+      <Run key={run.at} run={run} />
     ))}
   </p>
 )

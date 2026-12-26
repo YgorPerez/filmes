@@ -52,6 +52,27 @@ export function withoutSpoilers(
   })
 }
 
+/** A run or a block with where it starts in the text in sight, counted in
+ * characters: no two start at the same one. */
+export type Placed<T> = T & { readonly at: number }
+export type PlacedBlock = Placed<{
+  readonly kind: ReviewBlockView['kind']
+  readonly runs: readonly Placed<ReviewRunView>[]
+}>
+
+function placed(blocks: readonly ReviewBlockView[]): PlacedBlock[] {
+  let end = 0
+  return blocks.map(({ kind, runs }) => ({
+    kind,
+    at: end,
+    runs: runs.map((run) => {
+      const at = end
+      end += run.text.length
+      return { ...run, at }
+    }),
+  }))
+}
+
 /** What a press on a review's button opens. */
 export type ReviewStep = 'spoiler' | 'more' | 'inline'
 
@@ -74,5 +95,5 @@ export function reading(review: OutsideReviewView, taken: number) {
         : next === 'inline'
           ? withoutSpoilers(blocks)
           : blocks
-  return { next, blocks: shown }
+  return { next, blocks: placed(shown) }
 }

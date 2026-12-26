@@ -58,6 +58,15 @@ void test('each press opens the next closed thing, and nothing closed is given',
     'It ends. [spoiler]|So [spoiler]',
     'It ends. He dies.|Twice.|So did I.',
   ])
+  // Where each starts, which tells one from another.
+  assert.deepEqual(
+    read[3]?.blocks.map(({ at, runs }) => [at, runs.map((run) => run.at)]),
+    [
+      [0, [0, 9, 11]],
+      [17, [17]],
+      [23, [23, 26]],
+    ],
+  )
 })
 
 void test('a review that is only a spoiler of its own says so', () => {
