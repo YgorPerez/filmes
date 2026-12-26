@@ -1477,6 +1477,7 @@ export {
   type PublicProfileInput,
   type PublicProfile,
   publicProfile,
+  hasAccount,
   type SetProfilePublicInput,
   type SetProfilePublicResult,
   setProfilePublic,

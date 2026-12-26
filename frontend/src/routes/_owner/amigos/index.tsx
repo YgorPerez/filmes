@@ -68,7 +68,7 @@ export const Route = createFileRoute('/_owner/amigos/')({
 
 function FriendsRoute() {
   const { pessoa, aba } = Route.useSearch()
-  const { view } = usePeople('')
+  const { view } = usePeople(pessoa ?? '')
   if (view?.noConta) return <FriendsWithoutConta />
   return pessoa === undefined ? (
     <Friends tab={aba ?? 'feed'} />
