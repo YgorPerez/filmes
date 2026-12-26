@@ -1502,8 +1502,9 @@ const editInput = (action: Edit) => {
   }
 }
 
-/** A subject that is not a Catalog entity (Q...) is a tag group's key. */
-const isGroup = (subject: string) => !subject.startsWith('Q')
+/** A subject that is not an entity (Q..., or TMDB's id) is a tag group's
+ * key. */
+const isGroup = (subject: string) => !/^(Q|tmdb-)/.test(subject)
 
 const statement = (
   action: Extract<PersonAction, { kind: 'state' | 'report' }>,

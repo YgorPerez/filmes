@@ -33,6 +33,12 @@ import {
   searchKey,
   displayTitleSql,
 } from './title.ts'
+import {
+  byRank,
+  entryKnownFor,
+  type EntryMatch,
+  searchEntries,
+} from './tmdb-choices.ts'
 
 // What a Série de TV [show] has besides its row in `filmes` (#507, #512): its seasons, from its Episódios.
 
@@ -163,6 +169,8 @@ export interface CatalogSearchRequest {
   readonly kinds?: ReadonlyArray<SearchKind>
   /** Per kind, 1 to `SEARCH_LIMIT_MAX`. */
   readonly limit?: number
+  /** Without the people only TMDB has (#3820). */
+  readonly onlyCatalog?: boolean
 }
 
 export interface FilmRef {
@@ -252,6 +260,8 @@ export const ENTITY_LINKS: Readonly<Record<EntityKind, Link[]>> = {
 const LINK_OF: ReadonlyMap<string, Link> = new Map(
   Object.entries(LINK_PREDICATE).map(([link, p]) => [p, link as Link]),
 )
+
+const LINKS = Object.keys(LINK_PREDICATE) as Link[]
 
 /** "Título (2001)": the title and the year apart. */
 const WITH_YEAR = /^(.*\S)\s*\((\d{4})\)$/u
@@ -554,19 +564,17 @@ const imdbGenreAliases = (key: string): ReadonlyArray<[string, string]> =>
     return name.includes(key) ? [[entity, name] as [string, string]] : []
   })
 
-export const searchEntities = (
+/** The rows `entityMatch` reads of the entities a query finds. */
+const entityRows = (
   db: Connection,
   query: string,
   kind: EntityKind,
   limit: number,
-): Effect.Effect<EntityMatch[], SqliteError> =>
+) =>
   Effect.gen(function* () {
     const trimmed = query.trim()
     const key = searchKey(trimmed)
-    const predicates = JSON.stringify(
-      ENTITY_LINKS[kind].map((link) => LINK_PREDICATE[link]),
-    )
-    const rows = ENTITY_ID.test(trimmed)
+    return ENTITY_ID.test(trimmed)
       ? yield* db.all(
           `SELECT r.entidade_id AS id, e.rotulo, r.filmes, 0 AS posicao
            FROM rotulos_busca r JOIN entidades e ON e.id = r.entidade_id
@@ -594,9 +602,62 @@ export const searchEntities = (
           JSON.stringify(kind === 'genre' ? imdbGenreAliases(key) : []),
           matchOf(key),
         )
+  })
+
+const predicatesOf = (kind: EntityKind) =>
+  JSON.stringify(ENTITY_LINKS[kind].map((link) => LINK_PREDICATE[link]))
+
+export const searchEntities = (
+  db: Connection,
+  query: string,
+  kind: EntityKind,
+  limit: number,
+): Effect.Effect<EntityMatch[], SqliteError> =>
+  Effect.gen(function* () {
+    const rows = yield* entityRows(db, query, kind, limit)
     return yield* Effect.forEach(rows, (row) =>
-      entityMatch(db, row, predicates),
+      entityMatch(db, row, predicatesOf(kind)),
     )
+  })
+
+/** Someone only TMDB has, as the search gives an entity (#3820). */
+const entryMatch = (db: Connection, { id, label, rank, films }: EntryMatch) =>
+  Effect.map(
+    entryKnownFor(db, id),
+    ({ films: known, predicates }): EntityMatch => ({
+      id,
+      label,
+      links: LINKS.filter((link) => predicates.has(LINK_PREDICATE[link])),
+      filmCount: films,
+      knownFor: known.map(filmRef),
+      exact: rank === 0,
+    }),
+  )
+
+/** The people a query finds: the Catálogo's and those only TMDB has, in one
+ * order. */
+const searchPeople = (db: Connection, query: string, limit: number) =>
+  Effect.gen(function* () {
+    const rows = yield* entityRows(db, query, 'person', limit)
+    const entries = yield* searchEntries(db, 'person', query, limit)
+    const rowOf = new Map(rows.map((row) => [text(row, 'id'), row]))
+    const found = [
+      ...rows.map((row) => ({
+        id: text(row, 'id'),
+        label: text(row, 'rotulo'),
+        rank: num(row, 'posicao'),
+        films: num(row, 'filmes'),
+      })),
+      ...entries,
+    ]
+    // The Catálogo's alone keep their order.
+    if (entries.length > 0) found.sort(byRank)
+    return yield* Effect.forEach(found.slice(0, limit), (one) => {
+      const row = rowOf.get(one.id)
+      return row === undefined
+        ? entryMatch(db, one)
+        : entityMatch(db, row, predicatesOf('person'))
+    })
   })
 
 /** An entity the search found (`id`, `rotulo`, `filmes`, `posicao`), with
@@ -635,9 +696,7 @@ const entityMatch = (
     return {
       id,
       label: text(row, 'rotulo'),
-      links: (Object.keys(LINK_PREDICATE) as Link[]).filter((link) =>
-        has.has(link),
-      ),
+      links: LINKS.filter((link) => has.has(link)),
       filmCount:
         num(row, 'filmes') - (twice === undefined ? 0 : num(twice, 'n')),
       knownFor: known.map(filmRef),
@@ -766,7 +825,10 @@ export const searchCatalog = (
           shows: found('show')
             ? yield* searchShows(db, query, limit, !kinds.has('show'))
             : [],
-          people: yield* entities('person'),
+          people:
+            kinds.has('person') && request.onlyCatalog !== true
+              ? yield* searchPeople(db, query, limit)
+              : yield* entities('person'),
           genres: yield* entities('genre'),
           series: yield* entities('series'),
         }

@@ -1158,19 +1158,34 @@ const withinClauses = (within: BrowseWithin | undefined) =>
     )
   })
 
+/** The titles of the studios only TMDB has that the filters name: as many as
+ * on each one's page (#3820). */
+const titlesOfStudios = ({ include, exclude }: ListFilters) =>
+  Effect.gen(function* () {
+    const titles = new Map<string, ReadonlyArray<string>>()
+    for (const id of [
+      ...(include?.studios ?? []),
+      ...(exclude?.studios ?? []),
+    ]) {
+      const { tmdbId } = yield* studioOf({ kind: 'studio', id })
+      if (tmdbId !== undefined)
+        titles.set(id, (yield* companyTitles(tmdbId)).films)
+    }
+    return titles
+  })
+
 /** The WHERE of the request's filters, with its parameters, and the
  * services part, which no WHERE can hold. */
 const whereOf = (request: BrowseRequest, person: string | null) =>
   Effect.gen(function* () {
     const filters = listFiltersOf(request)
+    const studioTitles = yield* titlesOfStudios(filters)
     const lists = yield* (yield* Sqlite).read((db) =>
-      listFilterClauses(
-        db,
-        filters,
-        request.awardStatus,
-        // A page that may hold Séries de TV counts their creators as people.
-        holdsShows(filters) ? 'show' : 'film',
-      ),
+      listFilterClauses(db, filters, {
+        ...(request.awardStatus && { awardStatus: request.awardStatus }),
+        kind: holdsShows(filters) ? 'show' : 'film',
+        studioTitles,
+      }),
     )
     const { where, params } = filtersOf(request, person, [
       ...(yield* withinClauses(request.within)),

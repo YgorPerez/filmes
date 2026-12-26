@@ -28,6 +28,8 @@ export const SESSION_PARAMS: ListParams = {
 }
 
 const QID = /^Q\d+$/
+/** A person's id, Wikidata's or TMDB's (#3820). */
+export const PERSON_ID = /^(Q|tmdb-person-)\d+$/
 
 /** The shape of a value of each group; the engine checks the rest (a
  * Clima or a tag outside the vocabulary). An award may end in `-indicado`:
@@ -38,10 +40,10 @@ const VALID: Readonly<Record<ListFilterField, (value: string) => boolean>> = {
   tags: (v) => v.length <= 60 && /\S/.test(v),
   countries: (v) => QID.test(v),
   languages: (v) => QID.test(v),
-  people: (v) => QID.test(v),
+  people: (v) => PERSON_ID.test(v),
   sagas: (v) => QID.test(v),
-  composers: (v) => QID.test(v),
-  studios: (v) => QID.test(v),
+  composers: (v) => PERSON_ID.test(v),
+  studios: (v) => /^(Q|tmdb-company-)\d+$/.test(v),
   curatedLists: (v) => QID.test(v),
   awards: (v) => /^Q\d+(-indicado)?$/.test(v),
   decades: (v) =>

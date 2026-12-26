@@ -1944,6 +1944,9 @@ type OpenQuestion = PersonPage['openQuestions'][number]
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
+/** Whether a question is about an entity, and not a tag group. */
+const isEntity = (subject?: string | null) => /^(Q|tmdb-)/.test(subject ?? '')
+
 /** One tap's answer to a question: "Curte" or "Não curte". */
 function QuickAnswer({
   slug,
@@ -1964,7 +1967,7 @@ function QuickAnswer({
         texto: like
           ? questions.likesText(about)
           : questions.dislikesText(about),
-        reacao: q.subject?.startsWith('Q') === true ? reaction : undefined,
+        reacao: isEntity(q.subject) ? reaction : undefined,
       }}
       slug={slug}
       action="responder"
@@ -2046,7 +2049,7 @@ function LongAnswer({
           label={questions.answerText(name)}
           required
         />
-        {q.subject?.startsWith('Q') === true && (
+        {isEntity(q.subject) && (
           <SelectField
             name="reacao"
             label={PERSON.reaction}

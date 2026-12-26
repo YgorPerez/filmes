@@ -126,6 +126,7 @@ import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import { withinOf, type Within } from '@filmes/finder/similar-list'
 import { discoverySearch } from '@filmes/finder/filter-query'
+import { namedOptions } from '@filmes/finder/option-names'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
@@ -313,6 +314,7 @@ import {
 } from '#/content/household-share'
 import { waitSeconds } from '@filmes/finder/pin-wait'
 import { facetDiscovery, facetTags } from './app-facet'
+import { withinChild } from './child-profile'
 import { childSearch } from './child-search'
 import {
   appEngine,
@@ -7118,19 +7120,20 @@ async function discoveryOptions(
         query,
       )) ?? []
     )
+  // A label may say a title: none over a child's limit.
+  const inLimit = <A>(read: () => Promise<A>) =>
+    withinChild(engine, { person, borrowed: true }, null, read)
   if (field === 'com') {
-    const names = await engine.run(searchCatalog({ query, kinds: ['person'] }))
-    return names.exitCode === 0
-      ? names.output.people.map((p) => ({ value: p.id, label: p.label }))
-      : []
+    const names = await inLimit(() =>
+      engine.run(searchCatalog({ query, kinds: ['person'] })),
+    )
+    return names.exitCode === 0 ? namedOptions(names.output.people) : []
   }
   if (!Object.hasOwn(lookup, field)) return []
-  const items = await engine.run(
-    searchFilterItems(lookup[field as keyof typeof lookup], query),
+  const items = await inLimit(() =>
+    engine.run(searchFilterItems(lookup[field as keyof typeof lookup], query)),
   )
-  return items.exitCode === 0
-    ? items.output.map((item) => ({ value: item.id, label: item.label }))
-    : []
+  return items.exitCode === 0 ? namedOptions(items.output) : []
 }
 
 async function discoveryAccess(request: Request, person: string) {
