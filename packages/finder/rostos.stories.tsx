@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import { BackHandler, View } from 'react-native'
-import { AccountFace, type FaceAccount } from './account-face'
-import { PhoneHeader } from './phone-header'
+import { AccountFaces } from './account-faces'
 import type { Profile } from './client'
 import type { ProfileMenuRow } from './profile-menu'
 import { PROFILE_MENU } from './profile-menu-words'
@@ -23,12 +22,13 @@ import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame, TvMenu } from './story-screen'
 import { ACCOUNT, ORIGIN } from './story-you'
 import { Text } from './ui/text'
-import { useViewport } from './viewport-root'
+import { YouFaces } from './you-faces'
 
-// The face in the phone's header and its menu (#3672): the faces of the Casa
-// over the page, the PIN typed there, and what it offers with no one to change
-// to. The page behind says whose profile is open. On the TV the face is first
-// in the menu, and the same faces open in a panel over the page (#3673).
+// Who is watching, at the top of the phone's Você (#3686): the faces of the
+// Casa on one line, the PIN typed in a sheet over the page, and what it offers
+// with no one to change to. On the TV the face is first in the menu, and the
+// same faces open in a panel over the page (#3673). In both, the page says
+// whose profile is open.
 
 export default {
   title: 'Screens/Rostos',
@@ -42,7 +42,6 @@ const PIN = '1234'
 type Casa = {
   profiles?: Profile[]
   start?: Profile[]
-  casa?: boolean
   /** The server never answers a PIN. */
   slow?: boolean
   /** The seconds she waits after a wrong PIN (#3675). */
@@ -50,13 +49,7 @@ type Casa = {
 }
 
 /** Who is watching, what the menu does and what the page says of it. */
-function useCasa({
-  profiles = HOUSEHOLD,
-  start = [ANA],
-  casa = true,
-  slow,
-  wait,
-}: Casa) {
+function useCasa({ profiles = HOUSEHOLD, start = [ANA], slow, wait }: Casa) {
   const [viewers, setViewers] = useState(start)
   const [went, go] = useState('Início')
   // The page's own Back, as the app's (`use-app.ts`).
@@ -71,7 +64,7 @@ function useCasa({
   const menu: ProfileMenuSource = {
     profiles: () => profiles,
     viewers,
-    casa,
+    casa: true,
     unlock: async (_, pin) => {
       if (slow) await new Promise(() => undefined)
       if (pin === PIN) return
@@ -84,28 +77,24 @@ function useCasa({
     rows: {
       ...row('group'),
       ...row('add'),
-      ...row('create'),
-      ...row('connect'),
     },
   }
-  return { menu, page: `${went} de ${viewers.map((p) => p.name).join(', ')}` }
+  return {
+    menu,
+    go,
+    page: `${went} de ${viewers.map((p) => p.name).join(', ')}`,
+  }
 }
 
-function Header(look: Casa) {
-  const { menu, page } = useCasa(look)
-  const { height } = useViewport()
+function You(look: Casa) {
+  const { menu, go, page } = useCasa(look)
   return (
-    <View className="bg-canvas" style={{ height }}>
-      <PhoneHeader
-        onHome={() => undefined}
-        origin={ORIGIN}
-        viewers={menu.viewers}
-        menu={menu}
-      />
-      <Text testID="page" className="px-gutter pt-4 text-title-m">
+    <ScreenFrame television={false} tab="you" menu={menu}>
+      <YouFaces {...menu} origin={ORIGIN} edit={() => go('Editar perfil')} />
+      <Text testID="page" className="text-title-m">
         {page}
       </Text>
-    </View>
+    </ScreenFrame>
   )
 }
 
@@ -114,11 +103,10 @@ const story = (
   play?: (press: ReturnType<typeof pressOn>, play: Play) => Promise<void>,
 ) => ({
   ...phone,
-  render: () => <Header {...look} />,
+  render: () => <You {...look} />,
   play: async (room: Play) => {
-    const press = pressOn(room.userEvent)
-    await press(faceOf(look))
-    await play?.(press, room)
+    await find('[role=heading]', 'Quem está assistindo')
+    await play?.(pressOn(room.userEvent), room)
   },
 })
 
@@ -140,49 +128,108 @@ const pageSays = (words: string) => {
   const page = document.querySelector('[data-testid="page"]')?.textContent
   if (page !== words) throw new Error(`The page is ${page}`)
 }
+const offers = (label: string) => find('[role=button]', label)
 const closed = () => {
   if (sheet()) throw new Error('The menu is open: ' + sheet()!.textContent)
 }
 
-/** The face stands at the page's margin, in a target of 48. */
-const atTheMargin = () => {
-  const button = document.querySelector('[data-testid="face"]')!
-  const { width, height, right } = button.getBoundingClientRect()
-  const face = button.firstElementChild!.getBoundingClientRect()
-  if (width < 48 || height < 48) throw new Error(`${width} by ${height}`)
-  if (Math.abs(innerWidth - face.right - 18) > 2 || right > innerWidth)
-    throw new Error(`The face ends at ${face.right} of ${innerWidth}`)
+const faceNames = () =>
+  [...document.querySelectorAll('[data-testid="faces"] [role="button"]')].map(
+    (face) => face.getAttribute('aria-label'),
+  )
+
+/** The ring of who is watching: 3px, transparent on everyone else. */
+const ringed = (piece: Element) => {
+  const { borderTopWidth, borderTopColor } = getComputedStyle(piece)
+  return borderTopWidth === '3px' && borderTopColor !== 'rgba(0, 0, 0, 0)'
+}
+
+/** The faces with the mark of who is watching. */
+const inUse = () =>
+  [...document.querySelectorAll('[data-testid="faces"] [role="button"]')]
+    .filter((face) => [...face.querySelectorAll('*')].some(ringed))
+    .map((face) => face.getAttribute('aria-label'))
+const marked = (...names: string[]) => {
+  if (inUse().join() !== names.join()) throw new Error('In use: ' + inUse())
+}
+
+/** One line, however many: the rest is to the side, and the page is as wide
+ * as the screen. */
+const onOneLine = (count: number) => {
+  const line = document.querySelector('[data-testid="faces"]')!
+  const faces = [...line.querySelectorAll('[role="button"]')]
+  const tops = new Set(faces.map((face) => face.getBoundingClientRect().top))
+  if (faces.length !== count || tops.size !== 1)
+    throw new Error(`${faces.length} faces on ${tops.size} lines`)
+  const { left, right } = line.getBoundingClientRect()
+  if (left > 1 || right < innerWidth - 1)
+    throw new Error(`The line goes from ${left} to ${right}`)
+  if (document.documentElement.scrollWidth > innerWidth)
+    throw new Error('The page scrolls sideways')
+}
+
+/** The faces of the tab Você. */
+const onTheTab = (initials: string) => {
+  const tab = document.querySelector(
+    '[data-testid="menu/you"] [data-testid="face"]',
+  )
+  if (tab?.textContent !== initials)
+    throw new Error('Você has ' + tab?.textContent)
 }
 
 export const Several = story({}, async () => {
-  says('Ana está assistindo')
-  says('Assistir em grupo')
-  atTheMargin()
+  if (faceNames()[0] !== 'Ana') throw new Error('Faces: ' + faceNames())
+  onOneLine(4)
+  marked('Ana')
+  onTheTab('A')
+  await offers('Assistir em grupo')
+  if (document.querySelector('[aria-label^="Finder"]'))
+    throw new Error('A header is over the page')
 })
 export const LargeText = {
   ...story({ profiles: LONG_NAMES }),
   decorators: [framedLargeText],
 }
-export const Seven = story({ profiles: householdOf(7) })
+export const Seven = story({ profiles: householdOf(7) }, async () =>
+  onOneLine(7),
+)
 
-/** One tap: the profile changes under the header, and the menu is gone. */
+/** The last of seven is on the screen when she is the one watching. */
+export const LastOfSeven = story(
+  { profiles: householdOf(7), start: householdOf(7).slice(5, 6) },
+  () =>
+    settles(() => {
+      marked('Lia')
+      const face = document.querySelector('[aria-label="Lia"]')!
+      const { left, right } = face.getBoundingClientRect()
+      if (left < 0 || right > innerWidth)
+        throw new Error(`She goes from ${left} to ${right}`)
+    }),
+)
+
+/** One tap: the profile changes. */
 export const Change = story({}, async (press) => {
   await press('Iara')
-  await settles(closed)
-  pageSays('Início de Iara')
-  await find('[role=button]', 'Perfil de Iara, trocar perfil')
+  await settles(() => pageSays('Início de Iara'))
+  marked('Iara')
+  onTheTab('I')
 })
 
 /** The one in use changes nothing. */
 export const InUse = story({}, async (press) => {
   await press('Ana')
-  await settles(closed)
-  pageSays('Início de Ana')
+  await settles(() => pageSays('Início de Ana'))
 })
 
-export const Group = story({ start: [ANA, IARA] }, async () =>
-  says('Ana e Iara estão assistindo'),
-)
+export const Edit = story({}, async (press) => {
+  await press('Editar perfil')
+  await settles(() => pageSays('Editar perfil de Ana'))
+})
+
+export const Group = story({ start: [ANA, IARA] }, async () => {
+  marked('Ana', 'Iara')
+  onTheTab('AI')
+})
 
 /** From the group, a tap on one goes on alone. */
 export const GroupToAlone = story({ start: [ANA, IARA] }, async (press) => {
@@ -192,70 +239,40 @@ export const GroupToAlone = story({ start: [ANA, IARA] }, async (press) => {
 
 export const ToGroup = story({}, async (press) => {
   await press('Assistir em grupo')
-  await settles(closed)
-  pageSays('group de Ana')
+  await settles(() => pageSays('group de Ana'))
 })
 
-export const Alone = story({ profiles: householdOf(1) }, async () =>
-  says('Adicionar alguém à Casa'),
-)
+export const Alone = story({ profiles: householdOf(1) }, async () => {
+  await offers(
+    'Adicionar alguém à Casa, Cada pessoa assiste com o próprio perfil',
+  )
+})
 
-export const NoCasa = story(
-  { profiles: householdOf(1), casa: false },
-  async () => {
-    says('Criar uma Casa')
-    says('Conectar este celular a uma Casa')
-  },
-)
-
-/** Who signed in, in no Casa (#3671). */
-const signedIn = (more: Partial<FaceAccount> = {}) => ({
+/** Who signed in, in no Casa (#3671): Sua Conta has her face, and no brand. */
+const signedIn = (view?: ComponentProps<typeof AccountFaces>['view']) => ({
   ...phone,
   render: () => (
-    <View className="flex-row justify-end bg-canvas px-gutter">
-      <AccountFace
-        account={{
-          signedIn: async () => true,
-          profile: ACCOUNT.profile,
-          openSite: async () => undefined,
-          ...more,
-        }}
-        origin={ORIGIN}
-        connect={() => undefined}
-      />
-    </View>
+    <ScreenFrame television={false} brand={false}>
+      <AccountFaces account={ACCOUNT} view={view} connect={() => undefined} />
+    </ScreenFrame>
   ),
+  play: async () => {
+    await find('[role=heading]', view ? 'Quem está assistindo' : 'Sua Conta')
+    await offers('Criar uma Casa, No navegador, já com a sua Conta')
+    await offers(
+      'Conectar este celular a uma Casa, Para assistir com o seu perfil',
+    )
+    const faces = faceNames().join()
+    if (faces !== (view ? 'Ana' : '')) throw new Error('Faces: ' + faces)
+  },
 })
 
-export const OwnFace = {
-  ...signedIn(),
-  play: async (room: Play) => {
-    const press = pressOn(room.userEvent)
-    await press(`Perfil de ${ANA.name}, trocar perfil`)
-    await settles(() => says('Criar uma Casa'))
-    says(ANA.name)
-  },
-}
+export const NoCasa = signedIn({
+  profile: { handle: ANA.person, name: ANA.name },
+})
 
-/** Her profile did not come: the face keeps its place, and the menu works. */
-export const OwnFaceUnread = {
-  ...signedIn({ profile: () => Promise.reject(new Error('offline')) }),
-  play: async (room: Play) => {
-    await pressOn(room.userEvent)('Sua Conta')
-    await settles(() => says('Criar uma Casa'))
-    says('Conectar este celular a uma Casa')
-  },
-}
-
-/** Nobody signed in: Sua Conta is the login, with no face. */
-export const NobodySignedIn = {
-  ...signedIn({ signedIn: async () => false }),
-  play: () =>
-    settles(() => {
-      if (document.querySelector('[data-testid="face"]'))
-        throw new Error('A face for nobody')
-    }),
-}
+/** Her profile did not come: what she may do is there anyway. */
+export const NoCasaUnread = signedIn()
 
 const TEO_LABEL = 'Teo, protegido por PIN'
 
@@ -345,14 +362,11 @@ export const PinGone = story({}, async (press, room) => {
   pageSays('todos os perfis de Ana')
 })
 
-/** Each Back of the device takes one step: the PIN, then the menu, and only
- * then the page, which is as it was. */
+/** Each Back of the device takes one step: the PIN, and only then the page,
+ * which is as it was. */
 export const BackSteps = story({}, async (press) => {
   await press(TEO_LABEL)
   await settles(() => says('PIN de Teo'))
-  hardwareBack()
-  await settles(() => says('Ana está assistindo'))
-  pageSays('Início de Ana')
   hardwareBack()
   await settles(closed)
   pageSays('Início de Ana')

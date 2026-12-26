@@ -58,7 +58,6 @@ import {
   newerHome,
 } from './app-shelves'
 import { showViewing } from './app-viewing'
-import { avatarImage } from './avatars'
 import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
 import {
@@ -118,10 +117,8 @@ import { useScreen } from './use-screen'
 import { useVisitState, visit } from './use-visit'
 import { type ThemePreference } from './viewer-theme'
 import { catalogLayout, pageWidth } from './viewport'
+import { menuSource, watching } from './watching'
 import { useViewport } from './viewport-root'
-
-const faceOf = ({ avatar }: Profile) =>
-  avatarImage(avatar?.id, 'png', device.origin)
 
 /** The film of a title with no card, from its page. */
 const linkedFilm = (page: TitlePage, lookupCode?: string) =>
@@ -142,12 +139,6 @@ const linkedFilm = (page: TitlePage, lookupCode?: string) =>
 const TERMS_RECOVERY = 'terms '
 /** A launch with no answer opens her downloads, when she has some. */
 const LAUNCH = { instead: client.keptDownloads }
-/** Who is watching, whoever chooses first. */
-export const watching = ({ viewers, chooser }: ShelfScreen) => [
-  chooser,
-  ...viewers.filter((p) => p.person !== chooser.person),
-]
-
 const askHouseholdLink = (body: object) => network('link-da-casa', { ...body })
 function homeResumeState() {
   let pending: string | undefined
@@ -768,7 +759,8 @@ export function useApp() {
     )
   }
   /** Você from its tab: on the phone, with the profiles of the Casa the app
-   * already has, asked again behind once they are old (#3416). */
+   * already has, asked again behind once they are old (#3416), unless that
+   * would lock someone (`homeMemory`). */
   function openYou(shell: ShelfScreen) {
     const last = device.television ? undefined : lastHome.last(shell.household)
     if (!last) return settings(shell)
@@ -888,7 +880,7 @@ export function useApp() {
     interrupt()
     setScreen({ kind: 'you', back: menu, initial: { person, kind } })
   }
-  /** Meu perfil or Reprodução of the one who is watching, or of the one she
+  /** Editar perfil or Reprodução of the one who is watching, or of the one she
    * picks (#2961). */
   function profileSettings(menu: Menu, section: ProfileSection) {
     const { id, profiles } = menu.home
@@ -1000,35 +992,20 @@ export function useApp() {
       profiles: shell.profiles,
       ...(shell.playback === false && { playback: shell.playback }),
     }
-  /** The menu of the face (#3672). */
-  function profileMenu(shell: ShelfScreen): ProfileMenuSource {
-    const { id } = rosterOf(shell)
-    return {
-      profiles: () => rosterOf(shell).profiles,
-      viewers: watching(shell),
-      casa: true,
-      unlock: client.unlock,
-      editing: device.editingForm,
-      everyone: () => switchProfile(),
-      change: (person, pin) =>
-        changeProfile(changing, rosterOf(shell), person, {
-          pin,
-          account: verifiedPerson,
-        }),
-      rows: {
-        group: () => switchProfile(true),
-        ...(id && {
-          add: () =>
-            openHousehold({
-              kind: 'menu',
-              home: rosterOf(shell),
-              back: shell,
-              focus: 'household',
-            }),
-        }),
-      },
-    }
-  }
+  /** Another profile in place (#3672); `pin`: the one she has just typed. */
+  const changeTo = (shell: ShelfScreen, person: string, pin?: string) =>
+    changeProfile(changing, rosterOf(shell), person, {
+      pin,
+      account: verifiedPerson,
+    })
+  /** The menu of the face, on the TV. */
+  const profileMenu = (shell: ShelfScreen): ProfileMenuSource =>
+    menuSource(shell, () => rosterOf(shell), {
+      changeTo,
+      openHousehold,
+      switchProfile: () => switchProfile(),
+      watchTogether: () => switchProfile(true),
+    })
   function accountChanged() {
     setVerifiedPerson(undefined)
     lastShelf.keep(undefined)
@@ -1449,7 +1426,11 @@ export function useApp() {
   const rootTab =
     shownPath === '/' ? 'today' : shownPath === '/voce' ? 'you' : undefined
   function navigation(shell: ShelfScreen) {
-    const { chooser } = shell
+    // As the Casa has them now: she may have just changed her Avatar.
+    const { profiles } = rosterOf(shell)
+    const faces = watching(shell).map(
+      (viewer) => profiles.find((p) => p.person === viewer.person) ?? viewer,
+    )
     const go = tabActions(shell)
     return deviceDestinations(device.television).map(({ id, label, icon }) => ({
       id,
@@ -1466,7 +1447,7 @@ export function useApp() {
         if (!device.television && again) toTop()
       },
       // On the TV her face is the menu's first item (#3673).
-      image: id === 'you' && !device.television ? faceOf(chooser) : undefined,
+      faces: id === 'you' && !device.television ? faces : undefined,
       waits: id === 'you' && notices.mark,
     }))
   }
@@ -1484,6 +1465,7 @@ export function useApp() {
     askSimilar,
     back,
     changeGroup,
+    changeTo,
     continueAccount,
     discoverFilms,
     downloads,
@@ -1514,6 +1496,7 @@ export function useApp() {
     shortcut,
     showShelf,
     switchProfile: () => switchProfile(),
+    watchTogether: () => switchProfile(true),
   } satisfies Record<(typeof ACTIONS)[number], unknown>
   const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
   useLayoutEffect(() => latest.keep(actions))

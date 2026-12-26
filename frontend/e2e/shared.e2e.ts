@@ -558,8 +558,8 @@ async function checkSettings(page: Page, info: TestInfo) {
   await openProfileMenu(page)
   await expect(menu).toBeVisible()
   await snap(page, info, 'profile-menu')
-  await menu.getByRole('link', { name: 'Meu perfil' }).click()
-  const profile = page.getByRole('region', { name: 'Meu perfil · Iara' })
+  await menu.getByRole('link', { name: 'Editar perfil' }).click()
+  const profile = page.getByRole('region', { name: 'Editar perfil · Iara' })
   await expect(profile).toContainText('Idioma de áudio preferido')
   await expect(
     profile.getByRole('link', { name: 'Mudar avatar e tema' }),

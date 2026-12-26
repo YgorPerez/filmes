@@ -29,9 +29,9 @@ const savedProfile = async () =>
     )
   ).profile
 
-/** Meu perfil (#2961), one row above Reprodução in Ajustes. */
+/** Editar perfil (#2961), a row of Você. */
 async function chooseAvatarAndTheme(page: Page, info: TestInfo) {
-  await openVia(page, 'Você', 'Meu perfil')
+  await openVia(page, 'Você', 'Editar perfil')
   await expect(page).toHaveURL(/\/voce\/perfil$/u)
   await page.getByText('Trocar avatar').click()
   await page.getByText('Raposa', { exact: true }).click()

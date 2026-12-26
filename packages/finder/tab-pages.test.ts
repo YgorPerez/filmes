@@ -54,6 +54,25 @@ void test('Você opens with the last profiles of the same Casa and says when the
   assert.deepEqual(memory.last('casa'), { home, stale: true })
 })
 
+void test('Você does not ask the profiles again where someone has a PIN: it would close it (#3686)', () => {
+  type Roster = {
+    household: string
+    profiles: { locked?: boolean; pin?: boolean }[]
+  }
+  let now = 0
+  const memory = homeMemory<Roster>(60_000, () => now)
+  const staleWith = (...profiles: Roster['profiles']) => {
+    now = 0
+    memory.keep({ household: 'casa', profiles })
+    now = 60_000
+    return memory.last('casa')?.stale
+  }
+  assert.equal(staleWith({}, {}), true)
+  assert.equal(staleWith({}, { locked: true }), false)
+  // Open now, with the PIN of whoever is watching.
+  assert.equal(staleWith({ pin: true, locked: false }, {}), false)
+})
+
 void test('the profiles are the newest the server gave, whatever asked for them (#3671)', () => {
   let now = 0
   const memory = homeMemory<{ household: string }>(60_000, () => now)

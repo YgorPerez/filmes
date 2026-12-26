@@ -7,7 +7,7 @@ import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, ORIGIN } from './story-you'
 import { SAMPLE_CUE } from './subtitle-appearance'
 
-// Reprodução and Meu perfil on the phone and the TV (#2961), once Ana
+// Reprodução and Editar perfil on the phone and the TV (#2961), once Ana
 // authorized the change: the phone by her own Conta, the TV by the code.
 
 export default {

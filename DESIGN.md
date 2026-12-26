@@ -437,11 +437,11 @@ O que mora numa aba, uma linha por tela: o nome e a seta. A seta é sempre o íc
 
 Os rostos são a tela (#3312): o Avatar grande e redondo, sem caixa, o nome embaixo e uma linha caption para o resto (Infantil, PIN, Última vez). No celular, dois por linha até quatro perfis e três a partir de cinco, com a última linha no meio; na TV, uma linha só. O que marca um perfil é o anel no Avatar: velvet no da última vez e em quem está no grupo, que ganha também o ✓ no canto, e branco no foco da TV. Embaixo, uma ação secundária, "Assistir em grupo"; o grupo se escolhe na mesma grade, e no app do celular "Quem escolhe" e o Continuar, o único velvet, ficam num pé preso. O resto é uma lista só (`RowGroup`), com Relatar problema por último.
 
-### Rosto e o menu dele: `profile-menu-view.tsx` (app)
+### Quem está assistindo: `you-faces.tsx`, `phone-tabs.tsx`, `profile-menu-view.tsx` (app)
 
-O Avatar de 32px no topo do celular, à direita da marca, num alvo de 48px que passa da margem para o rosto terminar nela (#3672); num grupo, até três, um sobre o outro com fio da cor da sala. Abre uma folha embaixo no celular e um painel no meio na TV: em title, quem está assistindo; os rostos de 64px (88px na TV), com o anel velvet e o ✓ em quem assiste; e o que vem depois deles numa lista (`RowGroup`). O PIN toma o lugar dos rostos na mesma folha, e Voltar passa por eles antes de fechar. Depois de um PIN errado, "Ver todos os perfis" leva a "Quem vai assistir?". Em Sua Conta, enquanto o perfil dela não chega, o lugar do rosto fica com um círculo sunken, e o menu já abre.
+O aplicativo do celular não tem topo (#3686). Na aba Você, o rosto de quem assiste fica no lugar do ícone, com 24px; num grupo, até três de 20px, um sobre o outro com fio da cor da barra; enquanto não se sabe de quem é, um círculo sunken. No alto da página Você: "Quem está assistindo" em display, com "Editar perfil" em texto à direita, que desce para a linha de baixo quando a fonte é grande; os rostos de 64px numa linha só, de uma borda da tela à outra, que rola de lado, com o anel velvet e o ✓ em quem assiste; e o que vem depois deles numa lista (`RowGroup`). O PIN abre numa folha embaixo, e Voltar a fecha. Depois de um PIN errado, "Ver todos os perfis" leva a "Quem vai assistir?".
 
-Na TV ele é o primeiro item do menu (#3673), na coluna dos ícones: 32px sozinho e 24px num grupo. Aberto, o nome em title-s e "Trocar perfil" em caption ao lado; o foco é o dos outros itens, e ele nunca fica marcado como a página atual.
+Na TV o rosto é o primeiro item do menu (#3673), na coluna dos ícones: 32px sozinho e 24px num grupo. Aberto, o nome em title-s e "Trocar perfil" em caption ao lado; o foco é o dos outros itens, e ele nunca fica marcado como a página atual. OK abre um painel no meio, com quem está assistindo em title e os rostos de 88px; o PIN toma o lugar deles, e Voltar passa por eles antes de fechar.
 
 ### Diário: `diary-grid.tsx`
 
