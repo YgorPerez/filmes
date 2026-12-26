@@ -1,16 +1,11 @@
 // The bar of what the TV plays, on its remote (#3764): the drag of the
 // player's bar (`seek-drag.ts`), and one seek, when she lets go.
 import { useRef, useState } from 'react'
-import { NativeModules, View, type GestureResponderEvent } from 'react-native'
+import { View, type GestureResponderEvent } from 'react-native'
 import { barClock, seekDrag, seekText, type SeekDrag } from './seek-drag'
 import { Text } from './ui/text'
 
 const STEP_MS = 10_000
-
-/** The short buzz of the thumb back at the mark. It asks Android's module:
- * `Vibration` of react-native-tvos 0.88.2 takes the module without its
- * `default`, and throws on every call. A browser has none. */
-const buzz = () => NativeModules.Vibration?.vibrate(12)
 
 /** The finger on the bar: where it pressed, and the mark, where the film
  * was then. */
@@ -49,7 +44,6 @@ function useBarDrag({ position, duration, seek }: Bar) {
       Math.hypot(pageX - now.pageX, pageY - now.pageY),
       now.rule,
     )
-    if (now.rule.back) buzz()
     const { dragging, near } = now.rule
     const held = dragging && near
     const to = held ? now.from : Math.round((x / width.current) * duration)
