@@ -1,4 +1,4 @@
-// A browser that entered with the Casa's password (#3679), over the site of `profile-site.ts`.
+// A browser that entered with the Casa's password (#3679), over `profile-site.ts`.
 
 import { setHouseholdLogin } from '@filmes/engine'
 import { expect } from 'vite-plus/test'
@@ -8,7 +8,6 @@ import { AS_BRUNO, CASA, ORIGIN, site } from './profile-site'
 export const PASSWORD = 'uma senha da fixture'
 const HTML = { accept: 'text/html' }
 
-/** `site` with a browser in Bruno's Casa by its password (#3679). */
 export async function casaSite(fixture: Fixture) {
   const it = await site(fixture)
   const { scope, owners } = it

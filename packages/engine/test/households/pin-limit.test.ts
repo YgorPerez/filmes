@@ -1,9 +1,9 @@
+// How many times a PIN is tried, and the wait (#3675). Whose tries count: `pin-limit-who.test.ts`.
+
 import { expect, test } from 'vite-plus/test'
 import { makeEngine, unlockProfile } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
-import { guarded, pass, PIN, WRONG } from './pin-limit-support.ts'
-
-// The count of wrong PINs on a profile and the wait it brings. Whose tries count is in `pin-limit-whose.test.ts`.
+import { guarded, pass, PIN, WRONG } from './pin-guard.ts'
 
 /** What each wrong PIN after the fourth makes the profile wait. */
 const WAITS = [1, 5, 15, 60, 360, 360].map((minutes) => minutes * 60)

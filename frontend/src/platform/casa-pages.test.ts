@@ -1,5 +1,5 @@
 // A browser that entered with the Casa's password (#3679, spec #3671): every page of who watches there, by the one
-// resolver of `profile-session.test.ts`, with nobody signed in. What closes a profile is in `casa-closing.test.ts`.
+// resolver of `profile-session.test.ts`, with nobody signed in. What ends it: `casa-pages-end.test.ts`.
 
 import { expect, test, vi } from 'vite-plus/test'
 

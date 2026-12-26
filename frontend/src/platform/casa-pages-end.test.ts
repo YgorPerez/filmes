@@ -1,5 +1,5 @@
-// What closes a profile, or the Casa itself, in a browser that entered with the Casa's password (#3679, spec #3671).
-// Its pages while one is open are in `casa-pages.test.ts`.
+// What ends a profile opened with the Casa's password (#3679, spec #3671): its PIN, the browser closed, a login, a
+// change of the Casa. What it opens: `casa-pages.test.ts`.
 
 import { expect, test, vi } from 'vite-plus/test'
 
@@ -8,7 +8,7 @@ vi.hoisted(() => {
 })
 
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { PASSWORD, casaSite } from '../../test/casa-site'
+import { casaSite, PASSWORD } from '../../test/casa-site'
 import { HOUR, PIN } from '../../test/profile-site'
 
 test('her PIN opens her, and closes her again after six hours or with another', async () => {

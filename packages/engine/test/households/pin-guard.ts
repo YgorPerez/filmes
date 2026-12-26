@@ -1,3 +1,5 @@
+// A profile with a PIN, and who may try it (#3675).
+
 import { onTestFinished, vi } from 'vite-plus/test'
 import {
   pairTv,
@@ -11,6 +13,7 @@ import { AS_BRUNO, CASA, signUp } from './support.ts'
 
 export const PIN = '0482'
 export const WRONG = '1111'
+
 export type As = Parameters<Fixture['run']>[2]
 
 /** Iara has a PIN, on a Casa with two devices and a browser. */

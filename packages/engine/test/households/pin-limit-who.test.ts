@@ -1,3 +1,5 @@
+// Whose tries at a PIN count, and for whom the profile waits (#3675). The wait itself: `pin-limit.test.ts`.
+
 import { expect, test } from 'vite-plus/test'
 import {
   removeHouseholdMember,
@@ -8,10 +10,8 @@ import {
   tvProfiles,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
-import { guarded, pass, PIN, WRONG, type As } from './pin-limit-support.ts'
+import { type As, guarded, pass, PIN, WRONG } from './pin-guard.ts'
 import { AS_BRUNO, member, signUp } from './support.ts'
-
-// Whose tries count on a profile's PIN, whose own do not, and what ends the wait of `pin-limit.test.ts`.
 
 test('who locks a profile out does not lock her own sign-in, which has a limit of its own', async () => {
   const { f, attempt } = await guarded(useFixture())
