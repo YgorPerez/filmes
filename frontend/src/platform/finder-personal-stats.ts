@@ -252,10 +252,10 @@ export function personalStatsOf(
       finished: stats.shows.finished.length,
       started: stats.shows.started,
       withoutDuration: stats.shows.withoutDuration,
-      mostWatched: stats.shows.mostWatched.map(({ title, episodes }) => ({
-        title,
-        episodes,
-      })),
+      // The id is what a child's limit takes a title out by.
+      mostWatched: stats.shows.mostWatched.map(
+        ({ showId, title, episodes }) => ({ id: showId, title, episodes }),
+      ),
     },
   }
 }

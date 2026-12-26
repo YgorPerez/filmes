@@ -176,7 +176,15 @@ function nextVersion(router: Router) {
 /** What a page behind the service worker keeps up: how fast it was, the
  * pages saved for the offline reader, and the next version. */
 export function keepUp(router: Router, person: string | null) {
+  // Entering or leaving a profile loads the page anew, so this holds.
+  const borrowed = router.state.matches[0]?.context.owner?.borrowed
   watchSpeed(router)
-  const stops = [listen(router, person), nextVersion(router)]
+  // A profile someone else opened leaves no page on this device (#3677), and
+  // finds none of hers.
+  if (borrowed) openStorage()?.removeItem(key)
+  const stops = [
+    borrowed ? undefined : listen(router, person),
+    nextVersion(router),
+  ]
   return () => stops.forEach((stop) => stop?.())
 }

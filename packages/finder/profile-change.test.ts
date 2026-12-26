@@ -16,7 +16,7 @@ import {
 import { receiveConnection } from './connection.ts'
 import { receiveFailures } from './failure-report.ts'
 import { homePlace } from './home-place.ts'
-import { friendsExpected, phoneShell } from './launch-shell.ts'
+import { phoneShell } from './launch-shell.ts'
 import { opening, shownAfter, type AppScreen } from './loading.ts'
 import { changeProfile, openedAs } from './profile-change.ts'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages.ts'
@@ -169,13 +169,6 @@ function app({
     /** Who the device was told is in, in order. */
     inside,
     last: () => last,
-    /** The tabs of the page on its way: whether Amigos is one. */
-    friends: () =>
-      friendsExpected({
-        screen: shown.screen,
-        launching: null,
-        online: true,
-      }),
     /** Who answered for the shelves: the server, or the copy kept here. */
     reads,
     drawn,
@@ -197,11 +190,8 @@ function app({
         wait.resolve()
       }
     },
-    to: (person: string, pin?: string, account?: string) =>
-      changeProfile(parts, roster.last('casa')!.home, person, {
-        pin,
-        account,
-      }),
+    to: (person: string, pin?: string) =>
+      changeProfile(parts, roster.last('casa')!.home, person, { pin }),
     async answers(this: void, person: string, shelf: ShelfData | Error) {
       const { resolve, reject } = answers.get(person)!
       if (shelf instanceof Error) reject(shelf)
@@ -444,16 +434,6 @@ void test('with no connection her last shelves open her, with no newer ones too 
   await settled()
   await answers('iara', new Error('offline'))
   assert.equal(last(), 'iara')
-})
-
-void test('the tabs of a change are the ones the next profile will have: Amigos is only whose Conta is here (#3671)', async () => {
-  const { to, friends } = app()
-  to('iara')
-  assert.equal(friends(), false)
-  to('iara', undefined, 'ana')
-  assert.equal(friends(), false)
-  to('ana', undefined, 'ana')
-  assert.equal(friends(), true)
 })
 
 void test('a PIN the device refuses the second time leads to the picker too (#3671)', async () => {

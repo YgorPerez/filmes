@@ -1,5 +1,9 @@
 import { expect, test } from 'vite-plus/test'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { householdView, serveHouseholdLogin } from './households'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
 import {
   tvOrigin,
   tvOwner,
@@ -12,6 +16,7 @@ import {
   setFinderPin,
   removeIara,
   point,
+  casaBrowser,
 } from '../../test/finder'
 
 test('a stale group cannot play or report before the paired device refreshes profiles', async () => {
@@ -182,4 +187,81 @@ test('PINs sent at once are answered up to the limit, and then none', async () =
   const statuses = answers.map(({ status }) => status)
   expect(statuses.at(-1)).toBe(429)
   expect(statuses.filter((status) => status !== 429).length).toBeLessThan(6)
+})
+
+const locked = async (fixture: Fixture) => {
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  await setFinderPin(engine, 'iara', '0042')
+  let last = 0
+  /** Each try from a network of its own, so only the profile's limit counts. */
+  const tryPin = (pin: string, token = deviceToken, person = 'iara') =>
+    api(
+      'desbloquear',
+      token,
+      { person, pin },
+      false,
+      `198.51.${Math.floor(++last / 250)}.${last % 250}`,
+    )
+  return { engine, api, deviceToken, tryPin }
+}
+
+test('PINs guessed from many networks stop at the limit of the profile, which says how long', async () => {
+  const { engine, tryPin } = await locked(useFixture())
+  await setFinderPin(engine, 'teo', '0077')
+  for (let i = 0; i < 4; i++) {
+    const wrong = await tryPin(`200${i}`)
+    expect(wrong.status).toBe(403)
+    expect(wrong.headers.has('retry-after')).toBe(false)
+  }
+  for (const pin of ['2004', '0042']) {
+    const refused = await tryPin(pin)
+    expect(refused.status).toBe(429)
+    expect(refused.headers.get('retry-after')).toMatch(/^(60|59)$/)
+    const { error, wait } = (await refused.json()) as Record<string, unknown>
+    expect(error).toBe('busy')
+    expect(wait).toBeGreaterThan(50)
+  }
+  // Only hers waits.
+  expect((await tryPin('0077', undefined, 'teo')).status).toBe(200)
+  // Her Conta changes the PIN, and that opens it at once.
+  await setFinderPin(engine, 'iara', '0043')
+  expect((await tryPin('0043')).status).toBe(200)
+})
+
+test('PINs sent at once from as many networks get no more tries', async () => {
+  const { tryPin } = await locked(useFixture())
+  const answers = await Promise.all(
+    Array.from({ length: 30 }, (_, i) => tryPin(String(3000 + i))),
+  )
+  // The fifth one checked is what starts the wait.
+  expect(answers.filter(({ status }) => status === 403)).toHaveLength(4)
+  expect(answers.filter(({ status }) => status === 429)).toHaveLength(26)
+  expect((await tryPin('0042')).status).toBe(429)
+})
+
+test('a device and the browser of the Casa share the wait of the profile, and the page says it', async () => {
+  const { engine, tryPin } = await locked(useFixture())
+  const { cookie } = await casaBrowser(engine)
+  const page = new Request(tvOrigin + '/perfis', { headers: { cookie } })
+  expect(await householdView(page, 'iara', '')).toMatchObject({
+    locked: { person: 'iara' },
+  })
+  for (let i = 0; i < 4; i++) await tryPin(`400${i}`)
+  const unlock = async (pin: string) => {
+    const answer = await serveHouseholdLogin(
+      new Request(tvOrigin + '/api/casa/desbloquear', {
+        method: 'POST',
+        headers: { origin: tvOrigin, cookie, 'x-forwarded-for': '192.0.2.99' },
+        body: new URLSearchParams({ pessoa: 'iara', principal: 'iara', pin }),
+      }),
+      'desbloquear',
+    )
+    return new URL(answer.headers.get('location')!, tvOrigin).searchParams
+  }
+  for (const pin of ['4004', '0042']) {
+    const query = await unlock(pin)
+    expect(query.get('erro')).toBe('limite')
+    expect(Number(query.get('espera'))).toBeGreaterThan(50)
+  }
+  expect((await tryPin('0042')).status).toBe(429)
 })

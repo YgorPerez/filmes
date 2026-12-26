@@ -13,9 +13,22 @@ export type MenuFace = {
   child?: unknown
   /** Asked at each change to her. */
   pin?: boolean
+  /** The Casa she opens in, by its slug, when the browser is in several. */
+  household?: string
+  /** Who signed in: only she resets her PIN here (`forgotHref`). */
+  own?: boolean
 }
 
+/** What of the menu is read on its first press, on the signed-in site
+ * (#3678). */
+export type MenuRead = Pick<ProfileMenuProps, 'households' | 'inviteHref'>
+
 export type ProfileMenuProps = {
+  /** Reads the faces when the menu opens, in place of the ones given. */
+  load?: () => Promise<MenuRead>
+  /** What it keeps them as, when the browser shows more than one choice of
+   * them. */
+  readAs?: string
   /** The faces by Casa; only two or more say their names. */
   households: readonly {
     id: string
@@ -35,6 +48,10 @@ export type ProfileMenuProps = {
   groupHref?: string
   /** The way to a second face, for whoever is alone in her Casa. */
   inviteHref?: string
+  /** Where whoever has no Casa creates one. */
+  createHref?: string
+  /** "Esqueci o PIN" posts here: Google says who she is. */
+  forgotHref?: string
   /** The rows after the faces. */
   children?: ReactNode
 }

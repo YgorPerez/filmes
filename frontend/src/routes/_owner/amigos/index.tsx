@@ -15,7 +15,7 @@ import {
   usePeople,
   useWriteupsPages,
 } from '#/ui/social-queries'
-import { FriendsLanding } from '#/ui/feed'
+import { FriendsLanding, FriendsWithoutConta } from '#/ui/feed'
 import { noindexHead } from '#/ui/route-head'
 
 // Adicionar loads on its page, or with suggestions to show (#3200): the plain
@@ -68,6 +68,8 @@ export const Route = createFileRoute('/_owner/amigos/')({
 
 function FriendsRoute() {
   const { pessoa, aba } = Route.useSearch()
+  const { view } = usePeople(pessoa ?? '')
+  if (view?.noConta) return <FriendsWithoutConta />
   return pessoa === undefined ? (
     <Friends tab={aba ?? 'feed'} />
   ) : (

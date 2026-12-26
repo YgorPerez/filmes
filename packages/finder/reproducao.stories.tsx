@@ -47,9 +47,10 @@ const ANA: Extract<AccountPage, { playback: unknown }> = {
 
 type Play = {
   canvas: {
-    getByText: (text: string) => HTMLElement
+    getByText: (text: string | RegExp) => HTMLElement
     findByText: (text: string) => Promise<HTMLElement>
   }
+  canvasElement: HTMLElement
   userEvent: { click: (element: Element) => Promise<void> }
 }
 
@@ -116,6 +117,46 @@ export const PhonePlayback = page('playback', false)
 export const TVPlayback = page('playback', true)
 export const PhoneProfile = page('profile', false)
 export const TVProfile = page('profile', true)
+
+/** Another's page, as the device has it open (#3671): everything but her PIN
+ * and her files, which say whose Conta they take. */
+const opened = (television: boolean) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <ScreenFrame television={television}>
+      <Manage
+        // The phone is signed in to a Conta that is not hers.
+        account={{ ...ACCOUNT, authorizeProfile: async () => 'denied' }}
+        id="aparelho-7f3a"
+        code="482913"
+        personal="ana"
+        both={television}
+        television={television}
+        origin={ORIGIN}
+        send={async () => {
+          throw new Error('nobody approved')
+        }}
+        openedProfile={async () => ({ ...ANA, confirmPin: true })}
+        serviceStatus={async () => ({})}
+        onTheme={press}
+        exit={press}
+        signedOut={press}
+      />
+    </ScreenFrame>
+  ),
+  play: async ({ canvas, canvasElement }: Play) => {
+    await canvas.findByText('Privacidade')
+    canvas.getByText('Trocar avatar')
+    canvas.getByText(/^O PIN e os dados de @ana/)
+    expect(
+      'neither the PIN nor the files',
+      !/PIN do perfil|Seus dados/.test(canvasElement.textContent ?? ''),
+    )
+  },
+})
+
+export const PhoneOpened = opened(false)
+export const TVOpened = opened(true)
 
 function expect(what: string, held: boolean) {
   if (!held) throw new Error('Expected ' + what)

@@ -12,7 +12,7 @@ import { pendingLinks } from './handoff'
 import { keptSessions } from './kept-sessions'
 import { launchMemory } from './launch-shell'
 import { devicePageStore, authorizedPages } from './page-cache'
-import { personalClient } from './personal'
+import { openedProfile, personalClient, type PersonalClient } from './personal'
 import { type SitePath } from './site-pages'
 import { toast } from './toast'
 import { goesOut } from './update-restart'
@@ -112,7 +112,20 @@ export const receiver = downloadReceiver(network)
 export const liveClient = finderClient(
   limited((action, body) => pages.request(action, body, true)),
 )
-export const account = personalClient(request, device.origin)
+const editQueues = new Map()
+export const account = personalClient(request, device.origin, editQueues)
+const opened = new Map<string, PersonalClient>()
+/** What is hers, for the profile of `person` on the phone: by her own Conta when
+ * this phone is signed in as her (`verified`), and by the Casa for anyone else's
+ * (#3680). */
+export function accountOf(person: string, verified: string | undefined) {
+  if (person === verified) return account
+  const client =
+    opened.get(person) ??
+    personalClient(openedProfile(request, person), device.origin, editQueues)
+  opened.set(person, client)
+  return client
+}
 // Identity must come from the live grant, never a kept profile page.
 export const liveAccount = personalClient(limited(network))
 /** Início's Sessões (`kept-sessions.ts`): as her own Conta, or the Casa's for

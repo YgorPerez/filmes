@@ -7,7 +7,7 @@ import {
 } from '../data/DataStore.ts'
 import { responsibleAccounts } from '../households/playback-gate.ts'
 import { engineError } from '../runtime/EngineError.ts'
-import { AccountAccess, Run } from '../runtime/Run.ts'
+import { AccountAccess, accountBehind, Run } from '../runtime/Run.ts'
 
 // What a Conta knows of the Relatórios de falha and decides about them (#2925), on her row of users.sqlite. The
 // strip announces the policy that brought them: no automatic report leaves for her before it was on her screen, and
@@ -54,7 +54,7 @@ export const noticeOf = (
 export const failureReportsLeave = Effect.fnUntraced(function* (
   watchers: readonly string[],
 ) {
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   return yield* readAccounts((db) =>
     (access === null
       ? watchers.flatMap((person) => responsibleAccounts(db, person))
@@ -70,7 +70,8 @@ export const failureReportsLeave = Effect.fnUntraced(function* (
  * where she is the profile in use (the edge checked it). */
 const ownAccount = Effect.fnUntraced(function* (person: string) {
   const access = yield* AccountAccess
-  if (access !== null) return access.self === person ? access.account : null
+  if (access !== null)
+    return access.self === person && access.account ? access.account : null
   return yield* readAccounts((db) => accountByPerson(db, person)?.id ?? null)
 })
 

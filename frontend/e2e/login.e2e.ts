@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { childBirthYearSet } from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
 import {
+  engineRun,
   openVia,
   reactHydrated,
   snap,
@@ -115,7 +117,7 @@ test('a visitor reads the privacy policy from Entrar, with no account', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Política de privacidade' }),
   ).toBeVisible()
-  await expect(page.getByText(/^Versão 8, em vigor desde /)).toBeVisible()
+  await expect(page.getByText(/^Versão 9, em vigor desde /)).toBeVisible()
   await expect(page.getByText(/CNPJ 60\.431\.991\/0001-99/)).toBeVisible()
   await expect(page).toHaveTitle('Política de privacidade · Finder')
 })
@@ -387,5 +389,149 @@ test(
     expect((await trade()).status()).toBe(400)
 
     await leavesHerCasa(page, token.household)
+  },
+)
+
+/** Opens `pessoa`'s profile in this browser, without its menu
+ * (`profile-menu.e2e.ts`). */
+const openProfile = (page: Page, pessoa: string) =>
+  page.evaluate(
+    async (body) => {
+      const answer = await fetch('/auth/perfil', {
+        method: 'POST',
+        body: new URLSearchParams(body),
+      })
+      return answer.status
+    },
+    { pessoa, casa: 'casa-do-bruno' },
+  )
+
+test("in someone else's profile, what takes her own sign-in answers 403 until she is back (#3676)", async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  await loginAs(page, 'bruno@example.org')
+  await expect(await youTab(page)).toBeVisible()
+  const open = (pessoa: string) => openProfile(page, pessoa)
+  const download = async (path: string) =>
+    (await page.request.get(path, { maxRedirects: 0 })).status()
+  expect(await download('/meus-dados.zip')).toBe(200)
+  expect(await open('iara')).toBe(200)
+  for (const path of [
+    '/meus-dados.zip',
+    '/exportar/imdb.csv',
+    '/operacoes/relatorio.md',
+  ])
+    expect(await download(path)).toBe(403)
+  expect(await open('bruno')).toBe(200)
+  expect(await download('/meus-dados.zip')).toBe(200)
+})
+
+test(
+  'the pages are hers in a profile someone else opened, and a page of the one before writes nothing (#3677)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await page.goto('/entrar')
+    await loginAs(page, 'bruno@example.org')
+    await expect(await youTab(page)).toBeVisible()
+    await page.goto('/voce')
+    await expect(page.getByText('bruno@example.org')).toBeVisible()
+    await snap(page, info, 'voce-own')
+    // Another tab, on Bruno's page: it follows (#3678).
+    const behind = await page.context().newPage()
+    await behind.goto('/filme/tt9000104')
+    await reactHydrated(behind.getByRole('button').first())
+
+    expect(await openProfile(page, 'iara')).toBe(200)
+    await page.goto('/voce')
+    await expect(page.getByText('Iara').first()).toBeVisible()
+    await expect(page.getByText('bruno@example.org')).toHaveCount(0)
+    await snap(page, info, 'voce-borrowed')
+    for (const path of [
+      '/',
+      '/explorar',
+      '/diario',
+      '/historico',
+      '/meu-gosto',
+      '/meu-gosto/importar',
+      '/pessoas/iara',
+      '/amigos',
+      '/casas',
+      '/filme/tt9000104',
+      '/sessoes/nova',
+    ]) {
+      await page.goto(path)
+      await expect(page.locator('html')).toHaveAttribute('data-profile', 'iara')
+      await expect(page.getByRole('main').first(), path).toBeVisible()
+      await expect(
+        page.getByRole('heading', {
+          name: /não abriu|login próprio|Outro perfil|Quem vai assistir/,
+        }),
+        path,
+      ).toHaveCount(0)
+    }
+    await page.addInitScript(() => {
+      let shown = false
+      new MutationObserver(() => {
+        const now = document.querySelector('h1') !== null
+        if (shown && !now) document.documentElement.dataset['blank'] = 'yes'
+        shown ||= now
+      }).observe(document, { childList: true, subtree: true })
+    })
+    for (const path of [
+      '/meu-gosto/dados',
+      '/meu-gosto/conta',
+      '/meu-gosto/excluir-conta',
+      '/tv',
+      '/trakt',
+      '/pessoas/iara/entregar',
+    ]) {
+      expect((await page.goto(path))?.status(), path).toBe(403)
+      await expect(
+        page.getByRole('heading', { name: 'Esta página pede o login próprio' }),
+        path,
+      ).toBeVisible()
+    }
+    // Nor does it leave the screen while the page comes alive.
+    await reactHydrated(page.getByRole('link', { name: 'Ir para o início' }))
+    expect(
+      await page.evaluate(() => document.documentElement.dataset['blank']),
+    ).toBeUndefined()
+    await snap(page, info, 'closed-page')
+    await page.goto('/casas/casa-do-bruno')
+    await expect(page.getByText(/Os ajustes desta Casa só abrem/)).toBeVisible()
+    await snap(page, info, 'casa-closed')
+
+    await expect(behind.locator('html')).toHaveAttribute('data-profile', 'iara')
+    // What a page of Bruno still asks is for him, and Iara is open.
+    const wrote = await behind.evaluate(async () => {
+      const answer = await fetch('/api/tv/controle', {
+        method: 'POST',
+        headers: { 'x-finder-profile': 'bruno' },
+        body: '{}',
+      })
+      return answer.status
+    })
+    expect(wrote).toBe(409)
+
+    // A child's profile opens no title over her limit.
+    const age = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+    await engineRun((engine) => engine.run(age, { owner: 'bruno' }))
+    expect(await openProfile(page, 'teo')).toBe(200)
+    await page.goto('/filme/tt9000101')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'O Farol de Areia',
+    )
+    await page.goto('/filme/tt9000104')
+    await expect(
+      page.getByRole('heading', {
+        name: 'Acima da classificação deste perfil',
+      }),
+    ).toBeVisible()
+    await snap(page, info, 'child-limit')
+    await page.goto('/explorar')
+    await expect(page.locator('a[href*="tt9000101"]').first()).toBeVisible()
+    await expect(page.locator('a[href*="tt9000104"]')).toHaveCount(0)
+    await snap(page, info, 'child-explore')
   },
 )

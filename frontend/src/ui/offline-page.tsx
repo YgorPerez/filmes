@@ -6,7 +6,7 @@ import { FormButton } from './shadcn/button'
 import { TAB_HREFS } from './came-from'
 import { buttonClass } from './ds/button-class'
 import { TabBar } from './ds/tab-bar'
-import { Page } from './lost-page'
+import { Page } from './lost-page-frame'
 import { SkipLink, SkipTarget } from './outside-shell'
 import { PageShapes } from './page-skeleton'
 

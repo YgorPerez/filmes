@@ -5,6 +5,7 @@ import { PhoneHeader } from './phone-header'
 import type { Profile } from './client'
 import type { ProfileMenuRow } from './profile-menu'
 import { PROFILE_MENU } from './profile-menu-words'
+import { pinWaitWords } from './pin-wait'
 import type { ProfileMenuSource } from './profile-menu-view'
 import { Button } from './ui/button'
 import { HOUSEHOLD, householdOf, LONG_NAMES } from './story-household'
@@ -44,6 +45,8 @@ type Casa = {
   casa?: boolean
   /** The server never answers a PIN. */
   slow?: boolean
+  /** The seconds she waits after a wrong PIN (#3675). */
+  wait?: number
 }
 
 /** Who is watching, what the menu does and what the page says of it. */
@@ -52,6 +55,7 @@ function useCasa({
   start = [ANA],
   casa = true,
   slow,
+  wait,
 }: Casa) {
   const [viewers, setViewers] = useState(start)
   const [went, go] = useState('Início')
@@ -70,7 +74,10 @@ function useCasa({
     casa,
     unlock: async (_, pin) => {
       if (slow) await new Promise(() => undefined)
-      if (pin !== PIN) throw new Error('Wrong PIN')
+      if (pin === PIN) return
+      throw wait
+        ? Object.assign(new Error(String(wait)), { code: 'wait' })
+        : new Error('Wrong PIN')
     },
     everyone: () => go('todos os perfis'),
     change: (person) => setViewers(profiles.filter((p) => p.person === person)),
@@ -272,7 +279,26 @@ export const WrongPin = story({}, async (press, room) => {
   await press(TEO_LABEL)
   await type(room, '9999')
   await press('Desbloquear')
-  await settles(() => says('Confira o PIN ou tente de novo'))
+  await settles(() => says('Confira o PIN'))
+  pageSays('Início de Ana')
+})
+
+const LONG_WAIT = pinWaitWords(3601)
+/** The longest wait (#3675), whole, with the way out still on the screen. */
+const saysTheWait = () => {
+  says(LONG_WAIT)
+  const alert = sheet()!.querySelector('[role="alert"]')!
+  if (alert.scrollWidth > alert.clientWidth) throw new Error('The wait is cut')
+  const out = [...sheet()!.querySelectorAll('[role="button"]')].at(-1)!
+  const { bottom } = out.getBoundingClientRect()
+  if (bottom > innerHeight)
+    throw new Error(`The way out ends at ${bottom} of ${innerHeight}`)
+}
+export const PinWait = story({ wait: 3601 }, async (press, room) => {
+  await press(TEO_LABEL)
+  await type(room, '9999')
+  await press('Desbloquear')
+  await settles(saysTheWait)
   pageSays('Início de Ana')
 })
 
@@ -453,11 +479,19 @@ async function typeOnTv(
 export const TVWrongPin = tvStory({}, async (press, room) => {
   await press(TEO_LABEL)
   await typeOnTv(press, room, '9999')
-  await settles(() => says('Confira o PIN ou tente de novo'))
+  await settles(() => says('Confira o PIN'))
   await settles(remoteOnPin)
   pageSays('Início de Ana')
 })
 /** The remote stays on the button meanwhile. */
+export const TVPinWait = tvStory({ wait: 3601 }, async (press, room) => {
+  await press(TEO_LABEL)
+  await typeOnTv(press, room, '9999')
+  await settles(saysTheWait)
+  await settles(remoteOnPin)
+  pageSays('Início de Ana')
+})
+
 export const TVPinOnItsWay = tvStory({ slow: true }, async (press, room) => {
   await press(TEO_LABEL)
   await typeOnTv(press, room, PIN)
@@ -518,7 +552,7 @@ export const TVSevenItems = {
       <TvMenu
         current="today"
         items={[
-          ...deviceDestinations({ television: true, person: ANA.person }),
+          ...deviceDestinations(true),
           { id: 'one-more', label: 'Mais um', icon: 'film' },
         ].map(({ id, label, icon }) => ({
           id,

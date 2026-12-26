@@ -337,6 +337,7 @@ export type TasteView = {
 type Request = (
   action:
     | 'administrar'
+    | 'meu-perfil'
     | 'explorar'
     | 'sessao'
     | 'sessoes'
@@ -743,6 +744,18 @@ export function finderClient(request: Request) {
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
     },
+    /** Meu perfil and Reprodução of a profile this device opens (#3671):
+     * what takes no approval of hers. */
+    async openedProfile(
+      this: void,
+      person: string,
+      command: Record<string, unknown>,
+    ) {
+      return (await request('meu-perfil', {
+        ...command,
+        person,
+      })) as AccountPage
+    },
     /** The Casa's page (#2988): what anyone on the device may see. */
     household: async () =>
       (await request('administrar', { action: 'home' })) as HouseholdHome,
@@ -909,19 +922,19 @@ export function finderClient(request: Request) {
       try {
         const screen = paired ?? (await onlinePhone())
         if (screen.kind !== 'profiles') return screen
-        // The remembered Casa choice can seed the picker, never identify the account.
         if (!account) return screen
         // A Conta that says nothing leaves her on the picker, with time left
         // in the page's limit for it to open (#2885, #3170).
         const self = await launchPerson(account)
-        const member =
-          self &&
-          screen.profiles.find((profile) => profile.person === self.person)
-        if (!member) return screen
+        const here = (person?: string) =>
+          screen.profiles.some((profile) => profile.person === person)
+        if (!self || !here(self.person)) return screen
         const verified = self.live ? self.person : undefined
-        // Her Conta identifies the viewer, but never unlocks the Casa profile.
-        if (member.locked) return { ...screen, verified, pinProfile: member }
-        const last = { people: [self.person], chooser: self.person }
+        // Whoever was in last, the Conta's own or not (#3680). It never says who
+        // the Conta is, and with a PIN there everyone is asked again.
+        const left = screen.last?.chooser
+        const person = left !== undefined && here(left) ? left : self.person
+        const last = { people: [person], chooser: person }
         return {
           ...screen,
           verified,
@@ -1474,13 +1487,13 @@ export function pinAttempt(person: string) {
       unlock: (person: string, pin: string) => Promise<void>,
       pin: string,
       done: () => void,
-      failed: () => void,
+      failed: (error: unknown) => void,
     ) {
       const current = navigation.begin()
       try {
         await unlock(person, pin)
-      } catch {
-        if (current()) failed()
+      } catch (error) {
+        if (current()) failed(error)
         return
       }
       if (current()) done()
