@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { finderClient } from './client.ts'
-import { faceLabel, menuTitle, profileMenu, pressedFace } from './profile-menu.ts'
+import {
+  faceLabel,
+  menuTitle,
+  profileMenu,
+  pressedFace,
+} from './profile-menu.ts'
 
 const ana = { person: 'ana', name: 'Ana' }
 const iara = { person: 'iara', name: 'Iara' }
