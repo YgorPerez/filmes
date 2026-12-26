@@ -26,7 +26,8 @@ import androidx.core.view.ViewCompat
  * line under the label. A [section] heads the run of choices that share it (a resolution). A choice
  * with a [page] opens it over this one. One with a [card] is drawn as the card, and its label is not
  * shown (#3646). An [unsure] one is grey, but can be picked: a language no source is known to have (#3572).
- * One with a [language] has its flag and code before the label (#3655).
+ * One with a [language] has its flag and code before the label (#3655). Without [checks], none of its list
+ * is ever picked, and no room is kept for the check.
  */
 internal class PanelChoice(
     val label: String,
@@ -38,6 +39,7 @@ internal class PanelChoice(
     val unsure: Boolean = false,
     val card: SourceCard? = null,
     val language: SpokenLanguage? = null,
+    val checks: Boolean = true,
     val pick: () -> Unit
 )
 
@@ -93,6 +95,8 @@ internal class PanelSection(
     val note: String? = null,
     /** Lines that only tell, such as Detalhes'. */
     val facts: List<PanelFact> = emptyList(),
+    /** What plays, as the card of its Fonte: it only tells (Detalhes). */
+    val card: SourceCard? = null,
     /** A button that leaves the panel for somewhere else, over the rest. */
     val way: PanelWay? = null,
     /** Under the choices: who provided them, linked on the phone, with its address on TV. */
@@ -364,6 +368,10 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                 if (row == button.tag) target = button
             }
             group.facts.forEach { body.addView(fact(it)) }
+            group.card?.let { card ->
+                body.addView(SourceCardView(context, card, null, television, ::ink).apply { background = rowBackground(false, outlined = true) },
+                    LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+            }
             val focusHere = group.key == section || inner
             var shownSection: String? = null
             group.choices.forEachIndexed { index, choice ->
@@ -556,7 +564,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
     private val focus = intArrayOf(android.R.attr.state_focused)
     private val press = intArrayOf(android.R.attr.state_pressed)
 
-    private fun rowBackground(selectable: Boolean) = StateListDrawable().apply {
+    private fun rowBackground(selectable: Boolean, outlined: Boolean = false) = StateListDrawable().apply {
         fun fill(color: Int) = GradientDrawable().apply {
             cornerRadius = resources.getDimension(R.dimen.finder_radius_md)
             setColor(color)
@@ -564,7 +572,9 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         addState(press, fill(token(R.color.finder_brand)))
         addState(focus, fill(token(R.color.finder_fg)))
         if (selectable) addState(intArrayOf(android.R.attr.state_selected), fill(token(R.color.finder_brand_tint)))
-        addState(intArrayOf(), fill(token(R.color.finder_raised).seenThrough(0f)))
+        addState(intArrayOf(), fill(token(R.color.finder_raised).seenThrough(0f)).apply {
+            if (outlined) setStroke(dp(1), token(R.color.finder_line))
+        })
     }
 
     /**
@@ -608,6 +618,9 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         setPadding(dp(4), 0, 0, dp(6))
     }
 
+    /** A long release name breaks after its dots, not mid-word. */
+    private fun breaking(name: String) = name.replace(".", ".\u200B")
+
     /**
      * A line of Detalhes: its label over its value, and its notes under. It takes the focus, so
      * the D-pad scrolls through a long one on TV.
@@ -625,20 +638,26 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
             textToken(size)
             setTextColor(tint)
             isDuplicateParentStateEnabled = true
-            // Long release names break after their dots, not mid-word.
             breakStrategy = android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
         }
         fact.label?.let { addView(line(it, R.dimen.finder_text_body_m, "archivo-regular", quiet)) }
-        val value = android.text.SpannableString(fact.value)
+        val value = android.text.SpannableString(if (fact.kind == PanelFact.Kind.FILE) breaking(fact.value) else fact.value)
         fact.mark?.let { value.setSpan(android.text.style.ForegroundColorSpan(token(R.color.finder_mark_ink)), it.first,
             it.last + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-        addView(when (fact.kind) {
+        val shown = when (fact.kind) {
             PanelFact.Kind.TITLE -> line(value, R.dimen.finder_text_title_m, "archivo-title", fg)
             PanelFact.Kind.SUBTITLE -> line(value, R.dimen.finder_text_title_s, "archivo-strong", fg)
             PanelFact.Kind.QUIET -> line(value, R.dimen.finder_text_body_m, "archivo-regular", quiet)
-            PanelFact.Kind.BODY -> line(value, R.dimen.finder_text_body_l, "archivo-regular", fg)
+            PanelFact.Kind.BODY, PanelFact.Kind.FILE -> line(value, R.dimen.finder_text_body_l, "archivo-regular", fg)
+        }
+        addView(if (fact.seal == null) shown else WrappingLine(context).apply {
+            if (fact.value.isNotEmpty()) add(shown)
+            add(line(fact.seal, R.dimen.finder_text_body_m, "archivo-title", ColorStateList.valueOf(token(R.color.finder_fg))).apply {
+                sealStyle()
+                contentDescription = ageRatingLabel(fact.seal)
+            })
         })
-        fact.notes.forEach { addView(line(it.replace(".", ".\u200B"), R.dimen.finder_text_body_m, "archivo-regular", quiet)) }
+        fact.notes.forEach { addView(line(breaking(it), R.dimen.finder_text_body_m, "archivo-regular", quiet)) }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
     }
 
@@ -739,7 +758,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         val mark = paint.measureText("✓  ").toInt()
         val check = if (choice.selected) 0 else mark
         text = rowText(choice, if (choice.selected) "✓  " else "", if (choice.selected) mark else 0)
-        setPadding(dp(16) + check, dp(8), dp(16), dp(8))
+        setPadding(if (choice.checks) dp(16) + check else dp(10), dp(8), dp(16), dp(8))
         contentDescription = spoken(choice.label, choice) + if (choice.unsure) ", procurar uma fonte" else ""
         val on = intArrayOf(android.R.attr.state_selected)
         backgroundTintList = null

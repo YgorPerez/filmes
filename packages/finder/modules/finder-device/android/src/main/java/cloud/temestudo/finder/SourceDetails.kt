@@ -86,7 +86,7 @@ internal fun sizeLabel(bytes: Long): String {
     return format.format(amount) + " " + unit
 }
 
-private fun providerLabel(detail: SourceDetail): String? =
+internal fun providerLabel(detail: SourceDetail): String? =
     detail.addons.joinToString(" + ") { ADDONS[it] ?: it }.ifEmpty { null }
 
 /**
@@ -136,15 +136,6 @@ internal fun spokenLabel(audio: List<String>, channels: String? = null): String?
     return listOfNotNull(joined, channels?.takeIf { it.isNotBlank() }).joinToString(" ")
 }
 
-/** Detalhes (#2055): the source's number, picture and size, who lists it, its release and its audio by language. */
-internal fun playingDetails(details: JSONArray?, playing: Int): PlayingDetails {
-    val detail = SourceDetail.list(details).firstOrNull { it.next == playing } ?: return PlayingDetails(sourceNumber(playing))
-    val picture = listOfNotNull(sourceNumber(playing), detail.resolution?.let(::resolutionLabel), detail.codec,
-        detail.hdr.joinToString(" · ").ifEmpty { null }, detail.size?.let(::sizeLabel))
-    return PlayingDetails(picture.joinToString(" · "), providerLabel(detail), detail.release,
-        spokenLabel(detail.audio, detail.channels))
-}
-
 /** A source in short: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */
 internal fun sourceSummary(detail: SourceDetail): String = listOfNotNull(sourceNumber(detail.next),
     detail.resolution?.let(::resolutionLabel), detail.codec, detail.hdr.firstOrNull(), detail.size?.let(::sizeLabel))
@@ -154,7 +145,8 @@ internal fun sourceSummary(detail: SourceDetail): String = listOfNotNull(sourceN
 internal fun sourceLabel(detail: SourceDetail): String =
     listOfNotNull(sourceSummary(detail), providerLabel(detail)).joinToString(" · ")
 
-private fun playingDetail(details: JSONArray?, playing: Int) =
+/** What the resolver said of the playing source, else its number. */
+internal fun playingDetail(details: JSONArray?, playing: Int) =
     SourceDetail.list(details).firstOrNull { it.next == playing } ?: SourceDetail(playing)
 
 /** The release name of the playing source, when the resolver said it. */

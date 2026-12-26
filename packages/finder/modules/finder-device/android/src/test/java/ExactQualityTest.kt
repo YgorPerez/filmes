@@ -6,6 +6,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.TextView
 import androidx.core.view.allViews
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -250,6 +251,13 @@ class ExactQualityTest {
         ready()
         assertEquals(listed[2].url, viewing.player().url)
         assertEquals("A fonte anterior não abriu. Tocando: Fonte 3 · 1080p", notice())
+        // Detalhes says it too, after the notice is gone.
+        fun press(label: String) = viewing.screen().allViews.filterIsInstance<Button>()
+            .single { it.isShown && (it.contentDescription?.startsWith(label) == true || it.text.toString() == label) }.performClick()
+        press("Detalhes")
+        press("Dados técnicos")
+        assertTrue(viewing.screen().allViews.filterIsInstance<TextView>()
+            .any { it.isShown && it.text.toString() == "no lugar de uma fonte que não abriu" })
     }
 
     @Test fun aQualityAboveTheCeilingOfAjustesWaitsForIt() {
