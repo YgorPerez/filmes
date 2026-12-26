@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { pictureArrival } from './picture-arrival.ts'
 
 const root = import.meta.dirname
 const sources = globSync('{*,app/**/*,ui/*}.tsx', { cwd: root }).filter(
@@ -34,9 +35,21 @@ void test('no picture fades in, the ones of the APK and on disk least of all', (
     ),
     [],
   )
-  for (const file of ['image.tsx', 'ui/avatar.tsx'])
-    assert.match(
-      readFileSync(`${root}/${file}`, 'utf8'),
-      /ImagePrimitive\s+fadeDuration=\{0\}|<NativeImage fadeDuration=\{0\}/,
-    )
+  assert.match(
+    readFileSync(`${root}/ui/avatar.tsx`, 'utf8'),
+    /ImagePrimitive\s+fadeDuration=\{0\}/,
+  )
+  // Only a remote one, on a page the TV dissolves into (#3958).
+  assert.match(
+    readFileSync(`${root}/image.tsx`, 'utf8'),
+    /<NativeImage fadeDuration=\{remote \? arrival : 0\}/,
+  )
+})
+
+void test("a picture comes after the words only while the TV's page dissolves in (#3958)", () => {
+  assert.equal(pictureArrival(false).duration(), 0)
+  const page = pictureArrival(true)
+  assert.ok(page.duration() > 0)
+  page.done()
+  assert.equal(page.duration(), 0)
 })

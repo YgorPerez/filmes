@@ -27,7 +27,7 @@ const fade = (value: Animated.Value, toValue: number, delay = 0) =>
     toValue,
     delay,
     duration: DISSOLVE_MS,
-    easing: Easing.inOut(Easing.quad),
+    easing: Easing.bezier(0.45, 0, 0.55, 1),
     useNativeDriver: true,
     isInteraction: false,
   })
