@@ -14,7 +14,7 @@ import { Choice } from './access'
 import { listRead } from './app-openings'
 import { BlockList } from './block-list'
 import { blocksOf, type Block } from './blocks'
-import { CardMenu } from './card-menu'
+import { CardMenu, type Hold } from './card-menu'
 import type { CardMarks } from './card-marks'
 import { TitleCard } from './cinema'
 import { usePredictionRetry } from './discovery'
@@ -57,15 +57,21 @@ const CAPTION = 60
 
 const ALL_KINDS = ['film', 'show', 'anime'] as const
 
-type Actions = {
-  /** Resumes a title she stopped here, and opens the page of any other. */
-  press: (film: ToWatchCard) => void
+type Sheet = {
   open: (film: ToWatchCard) => void
   play: (film: ToWatchCard) => void
   /** Whether this Casa has where she stopped. */
   resumes: (film: ToWatchCard) => boolean
   /** Takes it out of Continuar assistindo. */
   remove: (film: ToWatchCard) => void
+}
+
+type Actions = {
+  /** Resumes a title she stopped here, and opens the page of any other. */
+  press: (film: ToWatchCard) => void
+  /** What a card's sheet does; none on a phone in no Casa, where nothing
+   * plays. */
+  sheet?: Sheet
 }
 
 /** A title as the sheet offers it: one she stopped in another Casa starts over
@@ -99,7 +105,25 @@ const Card = memo(function Card({
   landed: () => void
   actions: Actions
 }) {
-  const resumes = actions.resumes(film)
+  const card = (hold?: Hold) => (
+    <Choice
+      {...hold}
+      card
+      width={width}
+      preferred={preferred}
+      accessibilityLabel={cardLabel(film)}
+      onFocus={() => {
+        list.place(film.id, index)
+        landed()
+      }}
+      onPress={() => actions.press(film)}
+    >
+      <TitleCard film={film} caption={caption} lettering />
+    </Choice>
+  )
+  const { sheet } = actions
+  if (!sheet) return card()
+  const resumes = sheet.resumes(film)
   return (
     <CardMenu
       film={offered(film, resumes)}
@@ -107,27 +131,12 @@ const Card = memo(function Card({
       marks={marks}
       tv={tv}
       dots={caption}
-      select={() => actions.open(film)}
-      resume={() => actions.play(film)}
-      remove={resumes ? () => actions.remove(film) : undefined}
+      select={() => sheet.open(film)}
+      resume={() => sheet.play(film)}
+      remove={resumes ? () => sheet.remove(film) : undefined}
       sheet={(open) => list.sheet(open ? film.id : undefined)}
     >
-      {(hold) => (
-        <Choice
-          {...hold}
-          card
-          width={width}
-          preferred={preferred}
-          accessibilityLabel={cardLabel(film)}
-          onFocus={() => {
-            list.place(film.id, index)
-            landed()
-          }}
-          onPress={() => actions.press(film)}
-        >
-          <TitleCard film={film} caption={caption} lettering />
-        </Choice>
-      )}
+      {card}
     </CardMenu>
   )
 })
@@ -367,6 +376,7 @@ export function ToWatchArea({
   actions,
   explore,
   back,
+  from = 'Você',
 }: {
   list: ToWatchList
   /** Whose titles: the page of another profile shows nothing of the last. */
@@ -382,6 +392,8 @@ export function ToWatchArea({
   explore: () => void
   /** To Você, on the phone; the TV has its menu and Back. */
   back?: () => void
+  /** What `back` goes to. */
+  from?: string
 }) {
   const kept = useSyncExternalStore(list.listen, list.now)
   const state = kept.owner === owner ? kept : OPENING
@@ -416,7 +428,7 @@ export function ToWatchArea({
   const { columns, cardWidth } = posterGrid(width, television, posterSize)
   return (
     <>
-      {back && <BackLink label="Você" preferred={false} onPress={back} />}
+      {back && <BackLink label={from} preferred={false} onPress={back} />}
       <PageTitle>{TO_WATCH.title}</PageTitle>
       {/* The remote on them is on no card. */}
       <View className="gap-2" onFocus={() => list.place()}>

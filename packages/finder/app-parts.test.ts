@@ -108,7 +108,7 @@ const SHOWS: Record<Page, Change[]> = {
   ],
   you: ['household', 'playback', 'verifiedPerson', 'waiting'],
   settings: ['verifiedPerson'],
-  personal: ['inShell', 'verifiedPerson'],
+  personal: ['inShell', 'posterSize', 'verifiedPerson'],
   social: ['inShell', 'verifiedPerson'],
   importing: [],
   site: [],

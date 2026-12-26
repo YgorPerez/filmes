@@ -121,6 +121,7 @@ const PARTS = {
     'open',
     'openPlace',
     'openTitleFrom',
+    'posterSize',
     'verifiedPerson',
   ],
   /** Her Perfil, Diário, Listas and the rest, on the TV. */

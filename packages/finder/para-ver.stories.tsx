@@ -3,7 +3,16 @@ import { Text, View } from 'react-native'
 import { ToWatchArea } from './to-watch-area'
 import { useCardMarks } from './card-marks'
 import { menuOver } from './story-menu'
-import { find, holdOk, onTv, press as pressOn, type Play } from './story-press'
+import {
+  find,
+  holdOk,
+  inSheet,
+  onTv,
+  press as pressOn,
+  type Play,
+} from './story-press'
+import { PersonalArea } from './personal-screens'
+import { ACCOUNT } from './story-you'
 import { hardwareBack } from './story-react-native'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
@@ -12,6 +21,7 @@ import { ANA, FILM_PAGE, titleClient } from './story-titles'
 import type { ToWatchCard, ToWatchFields, ToWatchView } from './to-watch'
 import { toWatchList } from './to-watch-list'
 import { TO_WATCH } from './to-watch-words'
+import { pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 
 // Para ver (#3684): what she stopped and her list, in Explorar's cards. The TV's page is an item of its menu, and the
@@ -50,6 +60,7 @@ const NEVER = new Promise<never>(press)
 function siteOf(titles: readonly ToWatchCard[]) {
   const out = new Set<string>()
   return {
+    remove: (film: string) => void out.add(film),
     async read(this: void, fields: ToWatchFields): Promise<ToWatchView> {
       const films = titles.filter(
         ({ id, started }) =>
@@ -126,14 +137,19 @@ function ParaVer({
           read={read ?? site.read}
           marks={marks}
           television={television}
-          width={television ? width - 68 - 40 : width - 32}
+          width={pageWidth(width, television)}
           posterSize="medium"
           actions={{
             press: (film) => open(film.title),
-            open: (film) => open(film.title),
-            play: press,
-            resumes: (film) => !!film.started && film.household === CASA,
-            remove: (film) => list.removed(film.id),
+            sheet: {
+              open: (film) => open(film.title),
+              play: press,
+              resumes: (film) => !!film.started && film.household === CASA,
+              remove: ({ id }) => {
+                site.remove(id)
+                list.removed(id)
+              },
+            },
           }}
           explore={press}
           back={television ? undefined : press}
@@ -261,7 +277,7 @@ export const TVLeaves = {
       card.focus()
       await holdOk(card)
       await pressOn(userEvent)('✓ Minha lista')
-      await find('[role=button]', 'Minha lista')
+      await until('title off her list', () => !!inSheet('Minha lista'))
       if (!cardOf(room, farol.title!)) throw new Error('It left too soon')
       hardwareBack()
       await until('card gone', () => !cardOf(room, farol.title!))
@@ -279,8 +295,10 @@ export const PhoneUndone = {
     const click = pressOn(userEvent)
     await click('Opções: ' + farol.title)
     await click('✓ Minha lista')
-    await click('Minha lista')
-    await find('[role=button]', '✓ Minha lista')
+    // The page behind has a filter of the same name.
+    await until('title off her list', () => !!inSheet('Minha lista'))
+    await userEvent.click(inSheet('Minha lista')!)
+    await until('title on her list', () => !!inSheet('✓ Minha lista'))
     await click('Fechar')
     await until('closed sheet', () => !document.querySelector('[role=dialog]'))
     await drawn({ canvasElement: room })
@@ -319,4 +337,65 @@ export const PhoneNextFailed = {
     )
   },
   play: ({ canvasElement }: Room) => says(canvasElement, TO_WATCH.pages.failed),
+}
+
+/** Her Conta alone, on a phone in no Casa: Sua Conta is its Você. */
+function NoCasa({ opens }: { opens?: (title: string) => void }) {
+  const [site] = useState(() => siteOf(TITLES))
+  return (
+    <ScreenFrame television={false} brand={false}>
+      <PersonalArea
+        friendsOnly={false}
+        account={{ ...ACCOUNT, toWatch: site.read }}
+        openUrl={press}
+        back={press}
+        accountChanged={press}
+        connect={press}
+        toWatch={{
+          posterSize: 'medium',
+          title: ({ title }) => opens?.(title!),
+          explore: press,
+        }}
+      />
+    </ScreenFrame>
+  )
+}
+
+/** The row is over her shortcuts. */
+export const PhoneNoCasa = {
+  ...phone,
+  render: () => <NoCasa />,
+  play: async ({ canvasElement: room }: Room) => {
+    await until('row', () => !!cardOf(room, milagres.title!))
+    const words = room.textContent
+    if (words.indexOf(TO_WATCH.title) > words.indexOf('Seus atalhos'))
+      throw new Error('Para ver is under her shortcuts')
+  },
+}
+
+function NoCasaPressed() {
+  const [did, say] = useState('')
+  return (
+    <>
+      <NoCasa opens={(title) => say('Abre ' + title)} />
+      <Text testID="did" className="absolute opacity-0">
+        {did}
+      </Text>
+    </>
+  )
+}
+
+/** Its page, over Sua Conta: a card opens the title and has no sheet. */
+export const PhoneNoCasaPage = {
+  ...phone,
+  render: () => <NoCasaPressed />,
+  play: async ({ canvasElement: room, userEvent }: Room & Play) => {
+    await until('row', () => !!cardOf(room, milagres.title!))
+    await pressOn(userEvent)(TO_WATCH.allLabel)
+    await drawn({ canvasElement: room })
+    if (cardOf(room, 'Opções'))
+      throw new Error('A card has a sheet with nothing to do')
+    await userEvent.click(cardOf(room, milagres.title!)!)
+    await says(room, 'Abre ' + milagres.title)
+  },
 }

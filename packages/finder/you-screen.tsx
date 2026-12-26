@@ -276,6 +276,7 @@ export const PersonalPage = memo(function PersonalPage({
   open,
   openPlace,
   openTitleFrom,
+  posterSize,
   screen,
   verifiedPerson,
 }: Pages['personal'] & {
@@ -316,6 +317,15 @@ export const PersonalPage = memo(function PersonalPage({
       })}
       {...(inNoCasa(screen) && {
         connect: connectCasa(open, screen.back),
+        toWatch: {
+          posterSize,
+          title: ({ id, kind }) =>
+            openPlace({
+              page: 'site',
+              path: (kind === 'show' ? '/serie/' : '/filme/') + id,
+            }),
+          explore: () => openPlace({ page: 'site', path: '/explorar' }),
+        },
       })}
       account={reads}
       listen={own ? pages.listen : openedEvents}

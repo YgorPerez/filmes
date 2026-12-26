@@ -1,5 +1,5 @@
 // Para ver [to watch] (#3684) in the app: its page, over the phone's Você and in the TV's menu, and its row in Você.
-import { memo, useCallback, useEffect, useMemo } from 'react'
+import { memo, useCallback, useMemo } from 'react'
 import { accountOf, client, device, pages } from './app-device'
 import {
   nextVisit,
@@ -8,12 +8,12 @@ import {
   type ToWatchScreen,
 } from './app-screens'
 import { removeContinue, toWatchPress } from './app-viewing'
-import { toWatchKey } from './page-cache'
 import { useRead, useVisit } from './social-parts'
 import type { ReadToWatch } from './to-watch-list'
 import { ToWatchArea } from './to-watch-area'
 import { ToWatchRow } from './to-watch-row'
 import { type Pages } from './use-app'
+import { useFreshToWatch } from './use-fresh-to-watch'
 
 /** The titles of whoever chooses: on the TV in its Casa, with who watches too;
  * on the phone in all her Casas, by her own Conta when it is on this phone and
@@ -26,17 +26,6 @@ function readsOf(
   const attendees =
     viewers.length > 1 ? viewers.map((viewer) => viewer.person) : undefined
   return (fields, cursor) => client.toWatch(person, fields, cursor, attendees)
-}
-
-/** Runs `again` when the server has a newer copy than the kept one she sees. */
-function useFresh(again: () => void) {
-  useEffect(
-    () =>
-      pages.listen((event) => {
-        if (event.kind === 'fresh' && toWatchKey(event.key)) again()
-      }),
-    [again],
-  )
 }
 
 export const ToWatchPage = memo(function ToWatchPage({
@@ -59,23 +48,22 @@ export const ToWatchPage = memo(function ToWatchPage({
     () => readsOf(shell, verifiedPerson),
     [shell, verifiedPerson],
   )
-  useFresh(useCallback(() => void toWatch.renew(), [toWatch]))
-  const actions = useMemo(
-    () => ({
-      ...toWatchPress(
-        { household, playback, setScreen, watch },
-        screen.back,
-        screen,
-      ),
-      remove: (film: { id: string }) =>
-        void removeContinue({ setScreen }, screen.back, film.id).then(
-          (done) => {
-            if (done) toWatch.removed(film.id)
-          },
-        ),
-    }),
-    [household, playback, screen, setScreen, toWatch, watch],
+  useFreshToWatch(
+    pages.listen,
+    useCallback(() => void toWatch.renew(), [toWatch]),
   )
+  const actions = useMemo(() => {
+    const { press, ...sheet } = toWatchPress(
+      { household, playback, setScreen, watch },
+      screen.back,
+      screen,
+    )
+    const remove = (film: { id: string }) =>
+      void removeContinue({ setScreen }, screen.back, film.id).then((done) => {
+        if (done) toWatch.removed(film.id)
+      })
+    return { press, sheet: { ...sheet, remove } }
+  }, [household, playback, screen, setScreen, toWatch, watch])
   return (
     <ToWatchArea
       list={toWatch}
@@ -118,7 +106,7 @@ export const YouToWatch = memo(function YouToWatch({
   )
   const { value, revisit } = useRead(read)
   useVisit(screen.visit, revisit)
-  useFresh(revisit)
+  useFreshToWatch(pages.listen, revisit)
   return (
     <ToWatchRow
       view={value === 'missing' ? 'failed' : value}

@@ -429,4 +429,4 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - Tocar num título começado continua de onde parou. Um começado em outra Casa abre a página dele e não oferece "Remover de Continuar assistindo", porque só aquela Casa guarda onde a Pessoa parou.
   - Com a folha de um cartão aberta, nada sai da página: o mesmo botão desfaz. O cartão que não cabe mais ali sai quando a folha fecha, e na TV o foco vai para o que ficou no lugar dele.
   - Os filtros, a ordem e o cartão em que ela estava ficam enquanto o app está aberto e somem na troca de perfil. No aparelho fica guardada só a primeira página, sem filtro e na ordem padrão.
-  - Um celular que tem só a Conta, sem Casa, ainda não mostra Para ver: a página dele em Você é Sua Conta, que não tem essa fileira.
+  - Um celular que tem só a Conta, sem Casa, tem a mesma fileira em Sua Conta, antes dos atalhos, e a mesma página. Sem Casa nada toca no app e ele não tem página de título: o cartão abre o título no site, pelo navegador, e não tem folha.

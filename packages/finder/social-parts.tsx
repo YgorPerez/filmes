@@ -55,6 +55,8 @@ export type SocialRoute =
   | { kind: 'favorites' }
   /** Adicionar amigos (#3200). */
   | { kind: 'people' }
+  /** On a phone in no Casa (#3684). */
+  | { kind: 'toWatch' }
   | { kind: 'history' | 'lists' }
 
 /** What a screen needs to read, act and open another. */
