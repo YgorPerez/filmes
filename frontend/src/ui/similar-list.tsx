@@ -7,7 +7,13 @@ import {
 import type { TitleCard } from '@filmes/finder/title-card'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import {
   filtersOn,
   galleryHref,
@@ -219,18 +225,32 @@ function Grown({
   titles,
   gallery,
   pending,
-  more: pages,
+  more,
 }: Pick<ViewProps, 'gallery' | 'pending' | 'more'> & {
   titles: readonly TitleCard[]
 }) {
-  const more = gallery?.more && !pending ? pages : undefined
-  // A streaming service: the walk stopped at its reach.
-  const stopped = gallery?.streaming?.stopped === true
   const grid = useRef<HTMLDivElement>(null)
+  const goOnFrom = useFocusOn(grid, titles.length)
+  return (
+    <div ref={grid} className="flex flex-col gap-group">
+      <FilmGrid films={titles} />
+      {gallery?.more && !pending && more && (
+        <Foot
+          shown={titles.length}
+          // A streaming service: the walk stopped at its reach.
+          stopped={gallery.streaming?.stopped === true}
+          pages={more}
+          onAsk={goOnFrom}
+        />
+      )}
+    </div>
+  )
+}
+
+/** By the keyboard, she goes on from the first title the button brought: what
+ * marks that it was pressed. */
+function useFocusOn(grid: RefObject<HTMLDivElement | null>, shown: number) {
   const focusOn = useRef<number>(undefined)
-  const auto = more && !more.failed && !stopped ? more.more : undefined
-  const shown = titles.length
-  // By the keyboard, she goes on from the first one the button brought.
   useEffect(() => {
     const at = focusOn.current
     if (at === undefined || at >= shown) return
@@ -238,28 +258,41 @@ function Grown({
       ?.querySelector<HTMLElement>(`li:nth-child(${at + 1}) a`)
       ?.focus()
     focusOn.current = undefined
-  }, [shown])
+  }, [grid, shown])
+  return () => {
+    focusOn.current = shown
+  }
+}
+
+function Foot({
+  shown,
+  stopped,
+  pages,
+  onAsk,
+}: {
+  shown: number
+  stopped: boolean
+  pages: MorePages
+  onAsk: () => void
+}) {
   return (
-    <div ref={grid} className="flex flex-col gap-group">
-      <FilmGrid films={titles} />
-      {auto && <End key={shown} reach={auto} />}
-      {more && (
-        <LoadMore
-          loading={more.loading}
-          failed={more.failed}
-          skeletons={stopped ? 0 : 4}
-          words={{
-            more: stopped ? GALLERY.lookMore : GALLERY.moreTitles,
-            loading: GALLERY.loadingMore,
-            failed: GALLERY.moreFailed,
-          }}
-          onMore={() => {
-            focusOn.current = shown
-            more.more()
-          }}
-        />
-      )}
-    </div>
+    <>
+      {!pages.failed && !stopped && <End key={shown} reach={pages.more} />}
+      <LoadMore
+        loading={pages.loading}
+        failed={pages.failed}
+        skeletons={stopped ? 0 : 4}
+        words={{
+          more: stopped ? GALLERY.lookMore : GALLERY.moreTitles,
+          loading: GALLERY.loadingMore,
+          failed: GALLERY.moreFailed,
+        }}
+        onMore={() => {
+          onAsk()
+          pages.more()
+        }}
+      />
+    </>
   )
 }
 

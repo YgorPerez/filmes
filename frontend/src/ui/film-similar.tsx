@@ -52,15 +52,6 @@ export function SimilarTitles({
 }) {
   // Back from a title, or from the Explorar of a theme, finds the same view.
   const [view, choose] = useKeptChoice<SimilarView>('parecidos', 'all')
-  // Once she opens the tab, the list stays while she looks at another.
-  const [opened, setOpened] = useState(open)
-  if (open && !opened) setOpened(true)
-  const first = (
-    <>
-      {FILTERS_ROOM}
-      <FilmGrid films={titles} />
-    </>
-  )
   return (
     <div className="flex flex-col items-start gap-group">
       {page.viewer && (
@@ -85,20 +76,43 @@ export function SimilarTitles({
       <MarkedCards sends={sends ?? undefined}>
         {view === 'themes' && themes.length > 0 ? (
           <Themes themes={themes} />
-        ) : opened ? (
-          <Suspense fallback={first}>
-            <SimilarList
-              page={page}
-              opening={titles}
-              room={FILTERS_ROOM}
-              paged={paged}
-            />
-          </Suspense>
         ) : (
-          first
+          <AllTitles page={page} titles={titles} open={open} paged={paged} />
         )}
       </MarkedCards>
     </div>
+  )
+}
+
+/** "Todos": the first titles, which go on to 100 once the tab is open. */
+function AllTitles({
+  page,
+  titles,
+  open,
+  paged,
+}: Pick<
+  Parameters<typeof SimilarTitles>[0],
+  'page' | 'titles' | 'open' | 'paged'
+>) {
+  // Once she opens the tab, the list stays while she looks at another.
+  const [opened, setOpened] = useState(open)
+  if (open && !opened) setOpened(true)
+  const first = (
+    <>
+      {FILTERS_ROOM}
+      <FilmGrid films={titles} />
+    </>
+  )
+  if (!opened) return first
+  return (
+    <Suspense fallback={first}>
+      <SimilarList
+        page={page}
+        opening={titles}
+        room={FILTERS_ROOM}
+        paged={paged}
+      />
+    </Suspense>
   )
 }
 

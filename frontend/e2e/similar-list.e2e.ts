@@ -89,7 +89,9 @@ test(
 
     await readTo(page, 60)
     await card(page, 60).click()
-    await expect(page).toHaveURL('/filme/tt93841060')
+    // Drawn, not only in the address: a Back before that leaves the scroll at
+    // the top.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Carta 60')
     await page.goBack()
     await expect(page).toHaveURL(`${LETTERS}?genero=Drama#parecidos`)
     await expect(card(page, 60)).toBeInViewport()

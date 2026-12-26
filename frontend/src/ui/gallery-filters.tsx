@@ -31,8 +31,8 @@ import { ListFilterControls, useLearned } from './list-filters'
 import { ServiceLogo } from './explore-tabs'
 import { ChipLink } from './explore-header'
 import { buttonClass } from './ds/button-class'
-import { FinderCardSkeleton } from './ds/finder-card'
 import { SkeletonText } from './ds/skeleton'
+import { CardSkeletons } from './ds/virtual-grid'
 
 // The filters and the count of Explorar's titles, for every list that has them: the Galeria's own screen is
 // `gallery.tsx`, with the title's sheet, which has such a list in its Parecidos (#3841).
@@ -369,11 +369,7 @@ export function PendingResults({ label }: { label: string }) {
         <span className="sr-only">{GALLERY.counting}</span>
         <SkeletonText width="40%" />
       </p>
-      <div className="poster-grid">
-        {Array.from({ length: 9 }, (_, i) => (
-          <FinderCardSkeleton key={i} />
-        ))}
-      </div>
+      <CardSkeletons count={9} />
     </section>
   )
 }
