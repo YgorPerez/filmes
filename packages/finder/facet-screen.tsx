@@ -136,8 +136,14 @@ function FacetFilters({
       groups={results.groups}
       draft={draft}
       facet={search.facet}
-      change={(filters, found = draft.found, last = draft.last) =>
-        withDraft({ draft: { filters, found, last } })
+      change={(filters, found, last) =>
+        withDraft({
+          draft: {
+            filters,
+            found: found ?? draft.found,
+            last: last ?? draft.last,
+          },
+        })
       }
       open={(facet, last) => withDraft({ facet, draft: { ...draft, last } })}
       back={back}

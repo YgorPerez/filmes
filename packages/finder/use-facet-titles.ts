@@ -43,8 +43,13 @@ export function facetReads({ kind, id }: Facet) {
   return reads
 }
 
-/** Whether what she waits for is the page, or what follows it. */
-type Waiting = { read: string; what: 'page' | 'more'; failed: boolean }
+/** Whether what she waits for is the page, or what follows it; it holds until she tries again. */
+type Waiting = {
+  read: string
+  attempt: number
+  what: 'page' | 'more'
+  failed: boolean
+}
 
 export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
   const { kind, id } = facet
@@ -84,7 +89,7 @@ export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
         if (active) setShown({ read, titles })
       },
       () => {
-        if (active) setWaiting({ read, what: 'page', failed: true })
+        if (active) setWaiting({ read, attempt, what: 'page', failed: true })
       },
     )
     const leave = listRead(asked)
@@ -116,11 +121,12 @@ export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
     if (focused && left.current) again('live')
     left.current = !focused
   }, [focused])
-  const now = waiting?.read === read ? waiting : undefined
+  const now =
+    waiting?.read === read && waiting.attempt === attempt ? waiting : undefined
   const next = titles?.next
   const more = () => {
     if (!next) return
-    setWaiting({ read, what: 'more', failed: false })
+    setWaiting({ read, attempt, what: 'more', failed: false })
     void ask({ cursor: next }).then(
       (answer) => {
         change((titles) =>
@@ -128,7 +134,7 @@ export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
         )
         setWaiting(undefined)
       },
-      () => setWaiting({ read, what: 'more', failed: true }),
+      () => setWaiting({ read, attempt, what: 'more', failed: true }),
     )
   }
   return {
@@ -139,10 +145,7 @@ export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
     more: next ? more : undefined,
     reading: now?.what === 'more' && !now.failed,
     stopped: now?.what === 'more' && now.failed,
-    retry: () => {
-      setWaiting(undefined)
-      retry((n) => n + 1)
-    },
+    retry: () => retry((n) => n + 1),
     reorder: () =>
       change((titles) => (titles.offered ? opened(titles.offered) : titles)),
   }

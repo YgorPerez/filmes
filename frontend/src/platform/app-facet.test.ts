@@ -26,8 +26,8 @@ const AURORA: Facet = { kind: 'studio', id: 'Q9055807' }
 
 type Answer = Discovery & { page: (FacetCounts & { name: string }) | null }
 
-async function phone() {
-  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+async function phone(f: Parameters<typeof pairedDevice>[0]) {
+  const { engine, api, deviceToken } = await pairedDevice(f)
   const ask = (body: object) => api('explorar', deviceToken, body)
   const open = async (within: Facet, filters: object, person = 'iara') => {
     const response = await ask({ person, within, filters })
@@ -41,7 +41,7 @@ const ids = ({ films }: { films: readonly { id: string }[] }) =>
   films.map((film) => film.id)
 
 test('lists the titles of the site’s page, in its order and under its filters', async () => {
-  const { engine, open } = await phone()
+  const { engine, open } = await phone(useFixture())
 
   for (const search of [
     {},
@@ -59,7 +59,7 @@ test('lists the titles of the site’s page, in its order and under its filters'
 })
 
 test('its header counts the whole page, whatever the filters', async () => {
-  const { open } = await phone()
+  const { open } = await phone(useFixture())
 
   const { page, total } = await open(BRASIL, { visto: 'nao', ordem: 'ano' })
 
@@ -75,7 +75,7 @@ test('its header counts the whole page, whatever the filters', async () => {
 })
 
 test('offers only the page’s two orders, and neither its own value nor a group', async () => {
-  const { open } = await phone()
+  const { open } = await phone(useFixture())
 
   const { chrome, groups } = await open(BRASIL, { ordem: 'ano' })
 
@@ -93,7 +93,7 @@ test('offers only the page’s two orders, and neither its own value nor a group
 })
 
 test('an order, a search or a group of Explorar’s changes nothing here', async () => {
-  const { engine, open } = await phone()
+  const { engine, open } = await phone(useFixture())
 
   const plain = await open(BRASIL, { ordem: 'votos' })
   const site = await galleryPage(engine, 'iara', {}, { within: BRASIL })
@@ -108,7 +108,7 @@ test('an order, a search or a group of Explorar’s changes nothing here', async
 })
 
 test('a child’s profile reads and counts only what her age allows', async () => {
-  const { engine, open, ask } = await phone()
+  const { engine, open, ask } = await phone(useFixture())
   const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
   expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
 
@@ -130,7 +130,7 @@ test('a child’s profile reads and counts only what her age allows', async () =
 })
 
 test('the tags of its filters are of its titles', async () => {
-  const { ask } = await phone()
+  const { ask } = await phone(useFixture())
   const asked = async (body: object) =>
     (await (
       await ask({ person: 'iara', filters: {}, field: 'tag', ...body })
@@ -156,7 +156,7 @@ test('the tags of its filters are of its titles', async () => {
 })
 
 test('an id the Catálogo has not is said, and one that is no id is refused', async () => {
-  const { open, ask } = await phone()
+  const { open, ask } = await phone(useFixture())
 
   expect(await open({ kind: 'studio', id: 'Q999999999' }, {})).toMatchObject({
     page: null,
