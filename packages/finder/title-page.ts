@@ -257,6 +257,8 @@ export type TitlePage = {
   readonly friends?: FriendsWatchedView
   /** The first few of the Finder's Resenhas; absent with none. */
   readonly writeups?: TitleWriteupsView
+  /** The page has Notícias (#3850), read once she opens it. */
+  readonly news?: true
   readonly you?: TitleYou
 }
 

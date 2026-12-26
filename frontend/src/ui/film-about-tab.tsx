@@ -12,10 +12,11 @@ import { FilmViewDetails } from './film-details'
 import { WhyLines } from './film-reasons'
 import { fichaOf, hasWhy } from './film-sections'
 import { FilmSocial, FriendsWatched } from './film-social'
+import { TitleNews } from './title-news'
 import { TitleWriteups } from './title-writeups'
 
 // Sobre, on a title's page (#2975): the synopsis, why it suits each person (hers, and in a Session each Presente's,
-// `people`), Onde assistir, the friends who watched it, the Finder's Resenhas (#3832), the prizes and the critics, the films and the Listas it goes
+// `people`), Onde assistir, the friends who watched it, the Finder's Resenhas (#3832), the Notícias (#3850), the prizes and the critics, the films and the Listas it goes
 // with, the Ficha and the title elsewhere. A phone reads it in this order. From a 56rem column (the page from 900px,
 // never a sheet, #1360) it is two: what she reads at the left, the facts at the right. A visitor has no reasons, so the
 // left goes on until the Ficha.
@@ -42,6 +43,7 @@ export function FilmAboutTab({
       {view?.writeups && (
         <TitleWriteups key={view.id} id={view.id} writeups={view.writeups} />
       )}
+      {view?.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
       <FilmCollectionsAndReviews page={page} related={view?.about.related} />
       {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
     </>

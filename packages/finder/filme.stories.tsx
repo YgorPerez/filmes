@@ -210,6 +210,20 @@ const writeups = async (play: Play) => {
   heading.scrollIntoView()
 }
 
+/** Notícias (#3850): closed, then the headlines under the warning. */
+const reported = titleClient({ ...FILM_PAGE, news: true })
+const news = async (play: Play) => {
+  await sections(play)
+  await play.userEvent.click(button('Notícias'))
+  await play.canvas.findByText('The Sand Lighthouse review – a slow burn')
+  play.canvas.getByLabelText('Powered by The Guardian')
+  button('Notícias').scrollIntoView()
+}
+const nothingNew = {
+  ...reported,
+  titleNews: async () => [],
+}
+
 /** A button by its name; the ⋯'s are in a Modal, outside the canvas. */
 function button(words: string) {
   const found = [
@@ -241,6 +255,23 @@ export const PhoneResenhas = {
   ...phone,
   render: () => <Filme television={false} reads={written} />,
   play: writeups,
+}
+
+export const PhoneNoticias = {
+  ...phone,
+  render: () => <Filme television={false} reads={reported} />,
+  play: news,
+}
+
+/** The Guardian had nothing, or did not answer. */
+export const PhoneNoticiasNenhuma = {
+  ...phone,
+  render: () => <Filme television={false} reads={nothingNew} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.userEvent.click(button('Notícias'))
+    await play.canvas.findByText('Nenhuma notícia para mostrar agora.')
+  },
 }
 
 /** The ⋯: what the page seldom needs. */
@@ -516,6 +547,17 @@ export const TVResenhas = {
   ...tv,
   render: () => <Filme television reads={written} />,
   play: writeups,
+}
+
+/** The server offers the Notícias to any profile; the TV leaves them out. */
+export const TVNoticias = {
+  ...tv,
+  render: () => <Filme television reads={reported} />,
+  play: async (play: Play) => {
+    await sections(play)
+    if (play.canvas.queryByText('Notícias'))
+      throw new Error('The TV has Notícias')
+  },
 }
 
 /** A title of two lines and the trailer's two buttons still leave the tabs on

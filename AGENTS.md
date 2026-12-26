@@ -147,7 +147,7 @@ Rode `node scripts/verify-migrations.ts origin/spec/1831-deploy`, trocando o úl
 
 Para brincar com a fixture, os testes já montam o banco: `useFixture()` no Vitest e, no app, o `frontend/e2e/servers.ts` mostra as variáveis que sobem o app sobre ela.
 
-As fontes sob demanda leem a chave de `FILMES_OMDB_CHAVE`, `FILMES_DDD_CHAVE` e `FILMES_TMDB_CHAVE`; sem chave, a Recomendação sai com um aviso em `warnings`. As respostas ficam 30 dias em `FILMES_CACHE` (ou `<banco>-cache.sqlite`), que o `rebuild` não apaga. Com `FILMES_GRAVACOES=tests/fixture/gravacoes`, as fontes leem respostas gravadas em vez da rede, como nos testes. Falha passageira é tentada até 3 vezes; se persistir, a fonte fica desligada até o fim da execução.
+As fontes sob demanda leem a chave de `FILMES_OMDB_CHAVE`, `FILMES_DDD_CHAVE` e `FILMES_TMDB_CHAVE` (e as Notícias, de `FILMES_GUARDIAN_CHAVE`: sem ela, a seção não aparece, e nada do Guardian fica guardado por 24 horas); sem chave, a Recomendação sai com um aviso em `warnings`. As respostas ficam 30 dias em `FILMES_CACHE` (ou `<banco>-cache.sqlite`), que o `rebuild` não apaga. Com `FILMES_GRAVACOES=tests/fixture/gravacoes`, as fontes leem respostas gravadas em vez da rede, como nos testes. Falha passageira é tentada até 3 vezes; se persistir, a fonte fica desligada até o fim da execução.
 
 Um erro do motor sai como `{"error": {"code", "message"}}`, com código de saída diferente de 0; código 2 é uso inválido (`invalid_usage`).
 

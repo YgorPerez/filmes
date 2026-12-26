@@ -227,6 +227,30 @@
   }
 }
 
+/* A picture with a drawing for each theme (the Guardian's logo, #3850),
+ * inside whatever sets the theme. */
+@utility theme-dark-only {
+  display: none;
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) & {
+      display: block;
+    }
+  }
+  [data-theme='dark'] & {
+    display: block;
+  }
+}
+@utility theme-light-only {
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) & {
+      display: none;
+    }
+  }
+  [data-theme='dark'] & {
+    display: none;
+  }
+}
+
 @custom-variant theme-dark {
   @media (prefers-color-scheme: dark) {
     &:not([data-theme='light']) {

@@ -256,6 +256,8 @@ const WAYS = {
     'readPublicStatsTitles',
     'readPublicStatsEntries',
     'readPublicYearInReviewPage',
+    // content/title-news.ts
+    'readTitleNews',
     // content/title-writeups.ts
     'readTitleWriteups',
     // Routes of their own

@@ -295,7 +295,7 @@ const postJson = (
 
 /** What the log may say of a failure: its status, the network's code or that
  * the time ran out. The rest of a reason can quote an address. */
-const failureKind = ({ reason }: SourceFailure) =>
+export const failureKind = ({ reason }: SourceFailure) =>
   /^(?:HTTP \d{3}|timed out)$|\bE[A-Z_]{4,}\b/.exec(reason)?.[0] ?? 'failed'
 
 /** Asks a source for `key`: the cache, then (with the key, unless the

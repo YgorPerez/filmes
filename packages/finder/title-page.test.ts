@@ -161,6 +161,27 @@ await test('Parecidos are read under titulo, and a server from before them has n
   assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [])
 })
 
+await test('Notícias are read under titulo, and a server from before them has none', async () => {
+  const headline = {
+    headline: 'Tinta e Papel review',
+    byline: null,
+    date: '2026-11-02',
+    url: 'https://www.theguardian.com/film/2026/invented-1',
+  }
+  const asked: unknown[] = []
+  let answer: unknown = { news: [headline] }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return answer
+  })
+  assert.deepEqual(await client.titleNews('bruno', 'tt9006701'), [headline])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'bruno', film: 'tt9006701', part: 'news' }],
+  ])
+  answer = { id: 'tt9006701', about: {} }
+  assert.deepEqual(await client.titleNews('bruno', 'tt9006701'), [])
+})
+
 await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {
   assert.deepEqual(titleTabs({ kind: 'film', cast: 3, similar: 0 }), [
     'about',

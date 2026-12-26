@@ -677,6 +677,8 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
     'A tradução da legenda em inglês, com a chave da Casa, quando nenhuma fonte tem legenda no idioma do perfil.',
   IntroDB:
     'Onde começam o resumo, a abertura e os créditos de cada episódio, para os botões de pular.',
+  'The Guardian':
+    'As manchetes sobre um filme, em Notícias, na página dele. Ficam em inglês, como vieram.',
 }
 
 // `/creditos` (#292): every source Finder reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms
