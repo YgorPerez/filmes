@@ -953,6 +953,8 @@ async function profileOf(
 
 /** What `/u/<handle>` shows: the Perfil and her Listas (#596); her Histórico comes on its own (`historyPage`). */
 export type ProfilePage = {
+  /** A profile of the Casa without a Conta: no Perfil of hers to see. */
+  noConta?: true
   profile: PublicProfile
   lists: readonly FilmListJson[]
   /** The posters of the Listas' cards, by film. */
@@ -1024,6 +1026,7 @@ export async function ownProfilePage(
   }
   if (lists === null || lists === 'unknown') return lists
   return {
+    noConta: true,
     profile: {
       handle: person,
       name: found.output.name,

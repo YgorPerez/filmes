@@ -8,6 +8,7 @@ import {
 import type { GalleryAgeRating } from '@filmes/finder/filter-query'
 import { badgeOf } from '#/content/gallery-search'
 import { CHILD_LIMIT } from '#/content/profile-reasons'
+import { logEngineError } from './engine-log'
 import { ProfileRefused } from './profile-session'
 import { requestMemo } from './server-env'
 
@@ -15,6 +16,12 @@ import { requestMemo } from './server-env'
 // Pessoa who is no Dono has a limit, and she has no sign-in, so the site has her only when borrowed. One filter over
 // every answer, so a page added later is within it. The caller gives the engine, so this adds no importer to
 // `engine.ts`.
+
+/** The page fails, and the log says why. */
+function unavailable(outcome: Parameters<typeof logEngineError>[0]) {
+  logEngineError(outcome)
+  return new Error('unavailable')
+}
 
 type Who = { readonly person: string; readonly borrowed?: true } | null
 
@@ -25,7 +32,7 @@ export const childRating = async (engine: Engine, owner: Who) =>
     ? requestMemo('child-limit', async () => {
         const limit = await engine.run(groupLimit([owner.person]))
         // Not a guess of what she may see: the page fails.
-        if (limit.exitCode !== 0) throw new Error('unavailable')
+        if (limit.exitCode !== 0) throw unavailable(limit)
         return limit.output && limit.output.maxRating
       })
     : null
@@ -120,7 +127,7 @@ export async function withinChild<A>(
   if (!owner || !(await childRating(engine, owner))) return read()
   const over = async (ids: readonly string[]) => {
     const hidden = await engine.run(titlesOverLimit([owner.person], ids))
-    if (hidden.exitCode !== 0) throw new Error('unavailable')
+    if (hidden.exitCode !== 0) throw unavailable(hidden)
     return new Set<string>(hidden.output)
   }
   const named = isRecord(asked) ? Object.values(asked).filter(isTitle) : []
