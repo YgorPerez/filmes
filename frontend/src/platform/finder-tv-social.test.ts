@@ -558,6 +558,40 @@ test('Você opens private lists for the unlocked viewer only, separately from th
   ).toBe(400)
 })
 
+test('TV: behind her PIN are her private entries too, and a profile without a Conta has her pages (#3680)', async () => {
+  const { engine, api, partial, complete } = await protectedPair(useFixture())
+  // The Casa's token alone, without a proof.
+  const deviceToken = partial.split('.', 2).join('.')
+  const token = await complete('0456')
+  const film = 'tt9005601'
+  const seen = await engine.run(
+    personSeen({
+      person: 'bruno',
+      film,
+      watched: '2026-11-10',
+      private: true,
+    }),
+    { owner: 'bruno' },
+  )
+  expect(seen.exitCode).toBe(0)
+  const films = async (token: string, personal: boolean) => {
+    const page = await api('diario', token, { person: 'bruno', personal })
+    if (page.status !== 200) return page.status
+    return ((await page.json()) as HistoryView).items.map((item) => item.film)
+  }
+  expect(await films(deviceToken, true)).toBe(403)
+  expect(await films(token, true)).toContain(film)
+  expect(await films(token, false)).not.toContain(film)
+  const hers = { person: 'iara', personal: true }
+  expect(
+    (await api('lista-criar', token, { ...hers, title: 'Noite' })).status,
+  ).toBe(200)
+  const page = await api('perfil', token, hers)
+  expect(await page.json()).toMatchObject({
+    profile: { profile: { handle: 'iara' }, lists: [{ title: 'Noite' }] },
+  })
+})
+
 async function pairedFriends(fixture: Fixture) {
   const { engine, api, deviceToken, as, hidden } =
     await pairedWithLists(fixture)

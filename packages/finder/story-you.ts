@@ -957,6 +957,19 @@ export const CLOSED_ACCOUNT: PersonalClient = {
       : ACCOUNT.act(action, body),
 }
 
+/** A profile of the Casa without a Conta (#3680): her Listas, and no Perfil. */
+export const WITHOUT_CONTA: PersonalClient = {
+  ...ACCOUNT,
+  profile: async (...of) => {
+    const page = await ACCOUNT.profile(...of)
+    return {
+      ...page,
+      profile: { ...page.profile, memberSince: '', public: false },
+      favorites: [],
+    }
+  },
+}
+
 type FinderClient = ReturnType<typeof finderClient>
 
 const TASTE_ITEMS: TasteItem[] = [

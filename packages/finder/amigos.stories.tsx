@@ -2,7 +2,13 @@ import { PersonalArea } from './personal-screens'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { PairedFriends } from './tv-social'
-import { ACCOUNT, BLOCK_ROUTE, CLOSED_ACCOUNT, TV_CLIENT } from './story-you'
+import {
+  ACCOUNT,
+  BLOCK_ROUTE,
+  CLOSED_ACCOUNT,
+  TV_CLIENT,
+  WITHOUT_CONTA,
+} from './story-you'
 import { BlockScreen } from './feed-block'
 
 // Amigos on the phone and the TV (#2723, #2987): what the ones Ana follows
@@ -33,6 +39,15 @@ const onPhone = (account: typeof ACCOUNT) => () => (
 )
 
 export const Phone = { ...phone, render: onPhone(ACCOUNT) }
+
+/** A profile of the Casa without a Conta (#3680): no Feed to show. */
+export const PhoneWithoutConta = {
+  ...phone,
+  render: onPhone(WITHOUT_CONTA),
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText(/^Este perfil não tem Conta/)
+  },
+}
 
 type Play = {
   canvas: {
