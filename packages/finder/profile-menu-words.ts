@@ -10,9 +10,15 @@ export const PROFILE_MENU = {
   /** While the server checks it, for the screen reader. */
   opening: 'Desbloqueando…',
   back: 'Cancelar',
+  /** Of who signed in, with her Google (#3678). */
+  forgot: 'Esqueci o PIN',
   /** After a PIN that did not open her: the full picker, which reads the
    * profiles again. Hers may be gone, or she may have left the Casa. */
   everyone: 'Ver todos os perfis',
+  /** While the faces are read, for the screen reader. */
+  reading: 'Lendo os perfis…',
+  unread: 'Não deu para ler os perfis agora.',
+  again: 'Tentar de novo',
   /** Why a profile did not open. */
   errors: {
     pin: 'Confira o PIN e tente de novo.',

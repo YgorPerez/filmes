@@ -731,6 +731,7 @@ export {
 } from './speed/speed.ts'
 export * from './households/history.ts'
 export {
+  openableProfiles,
   openProfile,
   profileInUse,
   type OpenedProfile,

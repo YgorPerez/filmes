@@ -1,5 +1,5 @@
 import { useRouteContext } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   BORROWED_PROFILE,
@@ -12,6 +12,8 @@ import { Page } from './lost-page-frame'
 
 // What the profile in use does not open (#3677): the page in its place, and the line over the page for what she did
 // there. `profile-refusals.tsx` loads it when the site refuses something.
+
+const ProfilePicker = lazy(() => import('./profile-picker'))
 
 const reload = () => window.location.reload()
 
@@ -68,18 +70,7 @@ export function RefusedPage({
         <Reload />
       </Page>
     )
-  return (
-    <Page
-      title="Este perfil fechou"
-      lead="Para abrir um perfil de novo, saia e entre com a sua conta."
-    >
-      <form method="post" action="/auth/logout">
-        <button type="submit" className={buttonClass({ variant: 'secondary' })}>
-          Sair
-        </button>
-      </form>
-    </Page>
-  )
+  return <ProfilePicker />
 }
 
 const LINES: Readonly<Record<string, string>> = {

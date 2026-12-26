@@ -21,7 +21,7 @@ function MyProfileRoute() {
     <MyProfile
       profile={Route.useLoaderData()}
       other={!!pessoa}
-      done={feito === 'pin' || feito === 'removido' ? feito : undefined}
+      done={feito}
       refusal={!!erro}
     />
   )

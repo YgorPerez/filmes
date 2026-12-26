@@ -386,6 +386,10 @@ export interface PersonLogin {
   /** In lower case, as the login compares it. */
   readonly email: string
   readonly admin: boolean
+  /** Her Avatar from the gallery, if she chose one. */
+  readonly avatar?: string
+  /** Her profile has a PIN (`accountLogin` alone says it). */
+  readonly pinned?: true
   /** The strip about the Relatórios de falha she still has (#2925). */
   readonly failureNotice?: Exclude<FailureNotice, null>
 }
@@ -441,6 +445,7 @@ const loginOf = ({
   name: person.name,
   email,
   admin: person.admin,
+  ...(person.avatar && { avatar: person.avatar }),
   ...(person.audioProfile?.theme && { theme: person.audioProfile.theme }),
 })
 
@@ -1357,6 +1362,17 @@ const ownerCache = connectionCache<{
   file: string | null
 }>()
 
+/** That `whose` profile has a PIN. Apart from the login's cache, which a new PIN
+ * does not renew. */
+const pinOf = (
+  db: Parameters<typeof noticeOf>[0],
+  whose: { readonly person: string | null } | null,
+) =>
+  whose &&
+  db
+    .prepare('SELECT 1 FROM profile_pins WHERE person = ?')
+    .get(whose.person) && { pinned: true as const }
+
 /** The `self` Pessoa of a logged-in account, while she is Dono; null for an
  * account that is not there, whose Pessoa is gone or not Dono, or that has
  * not given the sign-up step (#2534, `accountConsent`). `beforeConsent`
@@ -1367,7 +1383,7 @@ export const accountLogin = (
   options: { readonly beforeConsent?: boolean } = {},
 ) =>
   Effect.gen(function* () {
-    const { cache, version, hit, account, notice, pending } =
+    const { cache, version, hit, account, notice, pin, pending } =
       yield* readAccounts((db) => {
         const state = ownerCache(db)
         const cached = state.cache.get(id, state.version)
@@ -1381,6 +1397,7 @@ export const accountLogin = (
           pending: missing,
           account: found,
           notice: noticeOf(db, found),
+          pin: pinOf(db, cached?.login ?? found),
         }
       })
     const slug = hit?.login.person ?? account?.person
@@ -1394,7 +1411,7 @@ export const accountLogin = (
           .pipe(Effect.orElseSucceed(() => null))
       : null
     if (store.fileVersion && !file) return null
-    if (hit && hit.file === file) return { ...hit.login }
+    if (hit && hit.file === file) return { ...hit.login, ...pin }
     const person = yield* readPersonBySlug(slug).pipe(
       Effect.orElseSucceed(() => null),
     )
@@ -1404,7 +1421,7 @@ export const accountLogin = (
       ...(notice && { failureNotice: notice }),
     }
     if (login && !pending) cache.set(id, version, { login: { ...login }, file })
-    return login
+    return login && { ...login, ...pin }
   })
 
 /** Reconfirm an existing Google identity without creating or updating an account. */

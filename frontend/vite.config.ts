@@ -303,8 +303,15 @@ export default defineConfig({
                 // any sheet opens: one file of them all, since the entry names each file once for each page.
                 {
                   name: 'reads',
-                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons)|ui\/(?:gallery-stamp|profile-refused|ds\/(?:typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|household-collection)|ui\/(?:gallery-stamp|profile-refused|ds\/(?:typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
+                },
+                // Both ask her face before a page opens (#3678).
+                {
+                  name: 'profile-door',
+                  test: /\/routes\/voltar\.tsx\?|\/ui\/profile-picker\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
                 },
                 // Both public account entry points use the same login UI and
                 // router. Keep the profile shelves out of the login request.

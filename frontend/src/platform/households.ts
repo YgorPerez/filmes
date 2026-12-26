@@ -6363,7 +6363,7 @@ async function profileAction(
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
   if (action === 'pin') {
     if (!owner) return forbidden()
-    return savePin(owner, person, form)
+    return savePin(request, owner, person, form)
   }
   if (owner) return forbidden()
   return unlockSharedProfile(request, form, person, previous)
@@ -6476,7 +6476,12 @@ function profilePath(
   return '/perfis?' + params.toString()
 }
 
-async function savePin(owner: Owner, person: string, form: FormData) {
+async function savePin(
+  request: Request,
+  owner: Owner,
+  person: string,
+  form: FormData,
+) {
   const remove = form.get('remover') === 'sim'
   const value = remove ? null : (form.get('pin') ?? '')
   if (value !== null && typeof value !== 'string') return invalid()
@@ -6484,8 +6489,25 @@ async function savePin(owner: Owner, person: string, form: FormData) {
   const saved = await appEngine().run(setProfilePin(person, value), options)
   const done = remove ? 'feito=removido' : 'feito=pin'
   const query = person === owner.person ? '' : 'pessoa=' + person + '&'
-  const status = saved.exitCode === 0 ? done : 'erro=pin'
-  return sharedRedirect(MY_PROFILE_PATH + '?' + query + status + '#pin')
+  const to = (status: string) =>
+    sharedRedirect(MY_PROFILE_PATH + '?' + query + status + '#pin')
+  return saved.exitCode === 0
+    ? stillOpen(request, owner, person, to(done))
+    : to('erro=pin')
+}
+
+/** A new PIN closes her profile everywhere but in the browser she set it in
+ * (#3678): `page` with the proof of it, for her own alone. */
+async function stillOpen(
+  request: Request,
+  owner: Owner,
+  person: string,
+  page: Response,
+) {
+  if (person !== owner.person) return page
+  const proof = await authFromEnvironment().keepOwnOpen(request)
+  if (proof) page.headers.append('set-cookie', proof)
+  return page
 }
 
 function validLookupQuery(query: unknown): query is string {

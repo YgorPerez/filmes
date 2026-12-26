@@ -10,7 +10,7 @@ import { Option, OptionHint } from './ds/option'
 import { buttonClass } from './ds/button-class'
 import { Button, AppLink } from './ds/button'
 import { Icon } from './ds/icons'
-import { BrandBar } from './outside-shell'
+import { BrandBar } from './brand-bar'
 import { SiteFooter } from './feed'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 

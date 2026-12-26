@@ -2,8 +2,9 @@ import { Effect } from 'effect'
 import { readAccounts } from '../data/DataStore.ts'
 import { readPeople } from '../people/people.ts'
 import { engineError } from '../runtime/EngineError.ts'
-import { accountBehind, ownSignIn } from '../runtime/Run.ts'
-import { membershipOf, readHouseholdFile } from './Household.ts'
+import { accountBehind, ownSignIn, requestToday } from '../runtime/Run.ts'
+import { faceOf } from './history.ts'
+import { membershipOf, readHouseholdFile, readHouseholds } from './Household.ts'
 import { checkPin, invalidPin } from './pin-limit.ts'
 
 // The profile in use of a signed-in browser (#3676, spec #3671): a Conta opens the profile of someone in one of its
@@ -30,6 +31,12 @@ const pinOf = (person: string) =>
       .prepare('SELECT salt FROM profile_pins WHERE person = ?')
       .get(person)?.['salt']
     return salt === undefined ? null : String(salt)
+  })
+
+const pinnedAmong = (people: readonly string[]) =>
+  readAccounts((db) => {
+    const has = db.prepare('SELECT 1 FROM profile_pins WHERE person = ?')
+    return new Set(people.filter((person) => has.get(person)))
   })
 
 const personOf = (slug: string) =>
@@ -72,6 +79,8 @@ export const openProfile = Effect.fnUntraced(function* (input: {
   readonly person: string
   readonly household?: string | undefined
   readonly pin?: string | undefined
+  /** She has just come from Google (#3678): her own opens without its PIN. */
+  readonly fromGoogle?: boolean
 }) {
   const self = yield* signed
   const { person } = input
@@ -82,9 +91,10 @@ export const openProfile = Effect.fnUntraced(function* (input: {
       'unknown_person',
       'nenhuma Casa sua tem este perfil',
     )
+  const set = yield* pinOf(person)
   const pin =
-    (yield* pinOf(person)) === null
-      ? null
+    set === null || (input.fromGoogle && person === self)
+      ? set
       : input.pin === undefined
         ? yield* invalidPin()
         : yield* checkPin(person, input.pin)
@@ -111,8 +121,49 @@ export const profileInUse = Effect.fnUntraced(function* (
   return {
     person: person.slug,
     name: person.name,
+    ...(person.avatar && { avatar: person.avatar }),
     /** The Conta's own profile, not someone else's. */
     own: person.slug === self,
     ...(theme && { theme }),
+  }
+})
+
+/** The profiles a signed-in Conta may open (#3678): hers, and those of each
+ * Casa she is in, by the Casa's name. `pin`: asked at each change to her.
+ * `child` says only that the face is a child's: whoever holds the browser reads
+ * this in any profile, and the age and the limit are not for them. */
+export const openableProfiles = Effect.gen(function* () {
+  const self = yield* signed
+  const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
+  const today = yield* requestToday
+  // As who signed in: `listHouseholds` reads as the run's Dono.
+  const casas = (yield* readHouseholds)
+    .filter((h) => h.members.includes(self))
+    .toSorted(
+      (a, b) =>
+        a.name.localeCompare(b.name, 'pt-BR') || a.slug.localeCompare(b.slug),
+    )
+  const slugs = [...new Set([self, ...casas.flatMap((h) => h.members)])]
+  const pins = yield* pinnedAmong(slugs)
+  const facesOf = (members: readonly string[]) =>
+    members.flatMap((slug) => {
+      const person = people.get(slug)
+      if (!person) return []
+      const { child, ...face } = faceOf(person, today)
+      return [
+        {
+          ...face,
+          ...(child && { child: true }),
+          ...(pins.has(slug) && { pin: true }),
+        },
+      ]
+    })
+  return {
+    own: facesOf([self])[0] ?? null,
+    households: casas.map((h) => ({
+      id: h.slug,
+      name: h.name,
+      faces: facesOf(h.members),
+    })),
   }
 })

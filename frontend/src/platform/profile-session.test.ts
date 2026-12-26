@@ -212,7 +212,7 @@ test('leaving the Casa, a new PIN or a removed Pessoa lead to choose, for good',
 })
 
 test('her own profile again asks her own PIN', async () => {
-  const { vera, pin, owners } = await site(useFixture())
+  const { vera, pin, pass, owners } = await site(useFixture())
   await vera.open('iara')
   await pin('vera', PIN)
   expect((await vera.open('vera')).status).toBe(403)
@@ -222,8 +222,17 @@ test('her own profile again asks her own PIN', async () => {
   // Hers too closes with the browser: whoever opens it next chooses.
   vera.jar.delete('local-profile')
   expect(await whose(vera.asks(owners.currentOwner))).toBe(CHOOSE)
-  // Nor does a new sign-in of Google need the PIN: it is hers.
+  // Nor does a new sign-in of Google need the PIN: it is hers. That one too
+  // ends with the browser, and after six hours (#3678).
   await vera.signIn()
+  expect(await vera.inUse()).toBe('vera')
+  const proof = vera.jar.get('local-profile')!
+  vera.jar.delete('local-profile')
+  expect(await vera.inUse()).toBe('choose')
+  vera.jar.set('local-profile', proof)
+  pass(6 * HOUR)
+  expect(await vera.inUse()).toBe('choose')
+  expect((await vera.open('vera', { pin: PIN })).status).toBe(200)
   expect(await vera.inUse()).toBe('vera')
 })
 

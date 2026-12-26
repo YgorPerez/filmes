@@ -5,12 +5,17 @@ import type {
   ProfileChangeError,
 } from '@filmes/finder/profile-menu-words'
 
-// Changing profile in a browser that entered with the Casa's password
-// (#3674): without a PIN, her page's address; with one, `/api/casa/trocar`
-// answers before the page is left.
+// Changing profile in the browser: one that entered with the Casa's password
+// (#3674) goes to her page's address without a PIN, and asks
+// `/api/casa/trocar` with one; one signed in with a Conta (#3678) always asks
+// `/auth/perfil`. The answer comes before the page is left.
 
-const isRefusal = (value: unknown): value is ProfileChangeError =>
-  value === 'pin' || value === 'limite'
+/** What a refusal says of the PIN. */
+const REFUSALS: Readonly<Record<string, ProfileChangeError>> = {
+  pin: 'pin',
+  limite: 'limite',
+  busy: 'limite',
+}
 
 /** The Casa's own page: its login once this browser is out of the Casa, and
  * who watches while it is in. */
@@ -21,13 +26,24 @@ const failed = (code: string, answer: ProfileChange = { error: 'falha' }) => {
   return answer
 }
 
-/** Where the profile opened, or why it did not. */
-async function askChange(person: string, pin: string): Promise<ProfileChange> {
+/** Where the profile opened, or why it did not. `refused` answers a refusal
+ * that says nothing of the PIN. */
+async function askChange(
+  url: string,
+  form: Record<string, string>,
+  {
+    opened,
+    refused,
+  }: {
+    opened: (answer: { href?: string }) => string | undefined
+    refused: (status: number) => ProfileChange | undefined
+  },
+): Promise<ProfileChange> {
   let response: Response
   try {
-    response = await fetch('/api/casa/trocar', {
+    response = await fetch(url, {
       method: 'POST',
-      body: new URLSearchParams({ pessoa: person, pin }),
+      body: new URLSearchParams(form),
     })
   } catch {
     // Nobody answered.
@@ -42,12 +58,13 @@ async function askChange(person: string, pin: string): Promise<ProfileChange> {
     error?: unknown
     wait?: unknown
   }
-  if (ok) return answer.href ? { href: answer.href } : failed('server_error')
-  if (isRefusal(answer.error))
-    return { error: answer.error, wait: waitSeconds(answer.wait) }
-  // This browser is no longer in the Casa: trying again here never works
-  // (#3671).
-  return failed(`refused_${status}`, { href: ENTRANCE })
+  if (ok) {
+    const href = opened(answer)
+    return href ? { href } : failed('server_error')
+  }
+  const error = REFUSALS[String(answer.error)]
+  if (error) return { error, wait: waitSeconds(answer.wait) }
+  return failed(`refused_${status}`, refused(status))
 }
 
 export async function changeCasaProfile(
@@ -56,5 +73,37 @@ export async function changeCasaProfile(
 ): Promise<ProfileChange> {
   if (pin === undefined)
     return { href: `${ENTRANCE}?${new URLSearchParams({ pessoa: person })}` }
-  return askChange(person, pin)
+  return askChange(
+    '/api/casa/trocar',
+    { pessoa: person, pin },
+    {
+      opened: ({ href }) => href,
+      // This browser is no longer in the Casa: trying again here never works
+      // (#3671).
+      refused: () => ({ href: ENTRANCE }),
+    },
+  )
 }
+
+/** The change of a browser signed in with a Conta, to a face in the Casa it is
+ * offered in. `own`: where who signed in goes on; anyone else starts at
+ * Início. */
+export const changeSiteProfile =
+  (own = '/') =>
+  (
+    face: { person: string; household?: string; own?: boolean },
+    pin?: string,
+  ): Promise<ProfileChange> =>
+    askChange(
+      '/auth/perfil',
+      {
+        pessoa: face.person,
+        ...(face.household && { casa: face.household }),
+        ...(pin !== undefined && { pin }),
+      },
+      {
+        opened: () => (face.own ? own : '/'),
+        // The login ended.
+        refused: (status) => (status === 401 ? { href: '/entrar' } : undefined),
+      },
+    )

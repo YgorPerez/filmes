@@ -8,7 +8,14 @@ import {
 } from './owner'
 import { getRequest, setResponseHeaders } from '@tanstack/react-start/server'
 import { sessionLinkHeaders, sessionLinkSearch } from './paths'
-import { correctionAttendees } from './session-request'
+import {
+  correctionAttendees,
+  filterWords,
+  surpriseParam,
+} from './session-request'
+
+// What the Sessões' loaders and screens read. A route's `validateSearch` takes its parsers from `session-request.ts`:
+// from here, it would bring all of this to the entry of the site.
 
 /** What `/sessoes` lists (`sessionList`). A request with no Dono is
  * refused: the page gate does not protect a server function. */
@@ -206,15 +213,6 @@ export function surpriseInput(value: unknown) {
   return { session: pathSlug(session), after: surpriseParam(after) ?? [] }
 }
 
-/** The address's `surpresa`: `sim` for the first draw, or the films drawn
- * so far, comma-separated. Undefined for anything else. */
-export function surpriseParam(value: unknown): string[] | undefined {
-  if (value === 'sim') return []
-  if (typeof value !== 'string' || value.length > 2000) return undefined
-  const films = value.split(',')
-  return films.every((film) => /^tt\d+$/u.test(film)) ? films : undefined
-}
-
 /** `readSessionPage`'s input: the Session's slug and, when it is one, the
  * note's token. */
 export function sessionPageInput(value: unknown) {
@@ -225,18 +223,7 @@ export function sessionPageInput(value: unknown) {
   }
 }
 
-// The edit page's server function (#372): apart from `session-request.ts`, which the server's
-// `platform/session-edit.ts` imports too.
-
-/** The words of `?filtro=`, each a list filter the Cartaz's acrescentar
- * read (#1221): short and few. */
-export const filterWords = (value: unknown): string[] | undefined => {
-  const all = (Array.isArray(value) ? value : [value]).filter(
-    (word): word is string =>
-      typeof word === 'string' && word.trim() !== '' && word.length <= 200,
-  )
-  return all.length > 0 ? all.slice(0, 10) : undefined
-}
+// The edit page's server function (#372).
 
 /** What `/sessoes/<id>/pedido` shows (`sessionEditPage`); with `?nota=`,
  * filled with the new Session's choices "Continuar nela" kept (#548);

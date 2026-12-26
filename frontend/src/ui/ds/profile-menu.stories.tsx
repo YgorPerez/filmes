@@ -1,4 +1,5 @@
 import type { ProfileChangeError } from '@filmes/finder/profile-menu-words'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { MENU_ROW } from './button-class'
@@ -262,6 +263,109 @@ export const NobodyYet: Story = {
     await expect(
       menu.queryByRole('link', { name: 'Assistir em grupo' }),
     ).toBeNull()
+  },
+}
+
+/** On the signed-in site the faces are read on the first press (#3678). */
+const reading = (load: NonNullable<ProfileMenuProps['load']>) =>
+  ({
+    args: {
+      load,
+      households: [],
+      groupHref: undefined,
+      createHref: '#nova',
+      forgotHref: '#esqueci',
+      children: undefined,
+    },
+    decorators: [
+      (Story) => (
+        <QueryClientProvider
+          client={
+            new QueryClient({ defaultOptions: { queries: { retry: false } } })
+          }
+        >
+          <Story />
+        </QueryClientProvider>
+      ),
+    ],
+  }) satisfies Story
+
+export const FacesOnTheirWay: Story = {
+  ...reading(() => new Promise(() => {})),
+  play: async ({ canvasElement }) => {
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
+    await expect(await menu.findByRole('status')).toHaveTextContent(
+      'Lendo os perfis…',
+    )
+  },
+}
+
+let failed = false
+/** It says so, and reads them again. */
+export const FacesNotRead: Story = {
+  ...reading(async () => {
+    failed = !failed
+    if (failed) throw new Error('not read')
+    return { households: [casa([BRUNO, IARA])] }
+  }),
+  beforeEach: () => {
+    failed = false
+  },
+  play: async ({ canvasElement }) => {
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
+    await userEvent.click(
+      await menu.findByRole('button', { name: 'Tentar de novo' }),
+    )
+    await expect(
+      await menu.findByRole('button', { name: /^Iara/ }),
+    ).toBeVisible()
+  },
+}
+
+/** In no Casa: the way to create one, and nothing else. */
+export const NoHousehold: Story = {
+  ...reading(async () => ({ households: [] })),
+  play: async ({ canvasElement }) => {
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
+    await expect(
+      await menu.findByRole('link', { name: 'Criar uma Casa' }),
+    ).toHaveAttribute('href', '#nova')
+    await expect(menu.getAllByRole('link')).toHaveLength(1)
+  },
+}
+
+/** Alone in two Casas, she is one person: the invite, and no group. */
+export const AloneInTwo: Story = {
+  ...reading(async () => ({
+    households: [casa([BRUNO], 'Casa do Bruno'), casa([BRUNO], 'Praia')],
+    inviteHref: '#casa',
+  })),
+  play: async ({ canvasElement }) => {
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
+    await expect(
+      await menu.findByRole('link', { name: /^Adicionar alguém à Casa/ }),
+    ).toHaveAttribute('href', '#casa')
+    await expect(menu.getByRole('heading', { name: 'Praia' })).toBeVisible()
+  },
+}
+
+const locked = reading(async () => ({
+  households: [casa([BRUNO, { ...IARA, pin: false, own: true }])],
+}))
+/** Back to her own: her PIN, or her Google. A PIN she set since the faces came
+ * is asked for too. */
+export const BackToHerOwn: Story = {
+  ...locked,
+  args: { ...locked.args, change: refuses('pin') },
+  play: async ({ args, canvasElement }) => {
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
+    await userEvent.click(await menu.findByRole('button', { name: /^Iara/ }))
+    await expect(await menu.findByLabelText('PIN de Iara')).toBeVisible()
+    await expect(args.change).toHaveBeenCalledTimes(1)
+    await expect(menu.queryByRole('alert')).toBeNull()
+    await expect(
+      menu.getByRole('button', { name: 'Esqueci o PIN' }),
+    ).toHaveAttribute('formaction', '#esqueci')
   },
 }
 

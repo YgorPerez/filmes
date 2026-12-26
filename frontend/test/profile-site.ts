@@ -131,6 +131,7 @@ export async function site(fixture: Fixture) {
     }
     return {
       jar,
+      keep,
       request,
       send,
       back,
