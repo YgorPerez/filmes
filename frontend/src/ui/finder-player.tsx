@@ -923,7 +923,9 @@ function QualityMenu({
       top={<Choices group={group} legend={false} />}
       rows={[
         {
-          label: `Ver todas as fontes (${source.sources.length})`,
+          label: 'Ver todas as fontes',
+          // Its own field: more of them come while the page is open.
+          count: source.sources.length,
           heading: optionRowLabel('source'),
           icon: <Icon name="list" size={20} />,
           page: (
@@ -1483,8 +1485,9 @@ function Pause({
   )
   const inline = useMediaStore((s) => !s.isFullscreen)
   const upright = useMatch(UPRIGHT)
+  const small = useSmallPlayer()
   const rested = useRest(paused, idle)
-  if (!rested || !details || (inline && upright)) return null
+  if (!rested || !details || small || (inline && upright)) return null
   return (
     <PauseScreen
       title={details.title}

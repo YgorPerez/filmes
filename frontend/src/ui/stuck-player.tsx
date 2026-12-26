@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from 'react'
 import { cx } from './ds/cx'
 
 // The player on an upright phone (#3654, spec #3644): as wide as the screen, at the top of the page or of a title's sheet,
@@ -6,7 +12,12 @@ import { cx } from './ds/cx'
 // again. The page gets as much room at its top as the player takes, and scrolls by as much, so nothing she sees moves and
 // what was at the top is still in reach.
 
-type Room = { held: number; owner?: HTMLElement; set: (height: number) => void }
+type Room = {
+  held: number
+  owner?: HTMLElement
+  set: (height: number) => void
+  scroller: HTMLElement
+}
 
 const rooms = new WeakMap<HTMLElement, Room>()
 
@@ -17,6 +28,7 @@ function roomOf(scroller: HTMLElement, padded: HTMLElement) {
   const own = parseFloat(getComputedStyle(padded).paddingTop) || 0
   const room: Room = {
     held: 0,
+    scroller,
     set(height) {
       if (height === room.held) return
       const top = scroller.scrollTop + height - room.held
@@ -93,6 +105,34 @@ export function useKeptHeight(away: boolean) {
   return place
 }
 
+/** Where she was in the page as the phone turned sideways, which shows the
+ * player's place, until she scrolls there: upright again, she is back. */
+function useKeptScroll() {
+  const kept = useRef<number>(undefined)
+  const forget = useCallback(() => {
+    kept.current = undefined
+  }, [])
+  const keep = useCallback(({ scrollTop }: HTMLElement) => {
+    kept.current = scrollTop
+  }, [])
+  const restore = useCallback(
+    (scroller: HTMLElement) => {
+      const top = kept.current
+      forget()
+      if (top !== undefined) scroller.scrollTo({ top, behavior: 'instant' })
+    },
+    [forget],
+  )
+  useEffect(() => {
+    const moves = ['touchmove', 'wheel'] as const
+    for (const move of moves) addEventListener(move, forget, { passive: true })
+    return () => {
+      for (const move of moves) removeEventListener(move, forget)
+    }
+  }, [forget])
+  return { keep, restore }
+}
+
 /** The player's box, at the top of the page while `stuck`. */
 export function StuckPlayer({
   stuck,
@@ -103,19 +143,24 @@ export function StuckPlayer({
 }) {
   const box = useRef<HTMLDivElement>(null)
   const was = useRef(false)
+  const { keep, restore } = useKeptScroll()
   useLayoutEffect(() => {
     const element = box.current
     if (!element) return
     if (stuck) {
       was.current = true
-      return stick(element)
+      const letGo = stick(element)
+      restore(around(element).room.scroller)
+      return letGo
     }
     if (!was.current) return
     was.current = false
     // Turned sideways, it is back in its place, which she may have left.
-    release(around(element), element)
+    const place = around(element)
+    keep(place.room.scroller)
+    release(place, element)
     element.firstElementChild?.scrollIntoView({ block: 'nearest' })
-  }, [stuck])
+  }, [stuck, keep, restore])
   useLayoutEffect(() => {
     const element = box.current
     if (!element) return

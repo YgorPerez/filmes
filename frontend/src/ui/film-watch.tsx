@@ -523,6 +523,12 @@ export function FilmPlayer({
   const inPicture = !opened && still
   const root = useKeptHeight(opened && stuck)
   const close = useLeaving(root, player)
+  // The small player was at the top of the screen; what failed is said in its
+  // place, which she may have scrolled away from (#3654).
+  const told = stuck && !opened && Boolean(toldFailure(player))
+  useEffect(() => {
+    if (told) root.current?.scrollIntoView({ block: 'nearest' })
+  }, [root, told])
   const actions = (
     <SourceActions
       fullWidth={fullWidth}

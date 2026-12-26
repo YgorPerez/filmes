@@ -51,7 +51,11 @@ export const PanelBack = createContext<(() => void) | undefined>(undefined)
 /** Where a sheet is drawn, over the page; the other shapes, and the server,
  * draw the panel in the player. */
 const pageUnder = (shape: PanelShape) =>
-  shape === 'sheet' ? document.body : undefined
+  shape === 'sheet'
+    ? // A title's sheet is a modal: what is out of it is under it, and inert.
+      (document.querySelector('[data-player]')?.closest('dialog') ??
+      document.body)
+    : undefined
 
 const GAP = 8
 const WINDOW_WIDTH = 320
@@ -104,13 +108,17 @@ function holdWindow(
 /** The sheet's top: the picture's foot, brought into the upper half of the
  * screen as the sheet opens, and followed as the page scrolls; never lower
  * than 60% of the screen, so a short page still leaves the sheet room. */
-function holdSheet({ style }: HTMLElement, frame: HTMLElement) {
+function holdSheet(dialog: HTMLElement, frame: HTMLElement) {
+  const { style } = dialog
+  // In a title's sheet it is fixed to that (stuck-player.tsx), not the screen.
+  const around = dialog.parentElement?.closest('dialog')
   const { top, bottom } = frame.getBoundingClientRect()
   if (!frame.closest('[data-stuck]') && (top < 0 || bottom > innerHeight / 2))
     frame.scrollIntoView({ block: 'start' })
   const place = () => {
     const foot = Math.max(frame.getBoundingClientRect().bottom, 0)
-    style.top = `${Math.min(foot, innerHeight * 0.6)}px`
+    const from = around?.getBoundingClientRect().top ?? 0
+    style.top = `${Math.min(foot, innerHeight * 0.6) - from}px`
   }
   place()
   addEventListener('scroll', place, { passive: true })

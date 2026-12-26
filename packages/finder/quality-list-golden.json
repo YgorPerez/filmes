@@ -306,6 +306,45 @@
           "size": "1 GB"
         }
       ]
+    },
+    {
+      "name": "a quality only of sources nothing plays here is left out, and such a source is not the one a quality would open",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 1080,
+          "size": 3221225472,
+          "audio": ["en"]
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "size": 21474836480,
+          "audio": ["pt-BR"],
+          "unplayable": true
+        },
+        {
+          "next": 3,
+          "resolution": 1080,
+          "size": 8589934592,
+          "audio": ["pt-BR"],
+          "unplayable": true
+        }
+      ],
+      "playing": 1,
+      "ceiling": 2160,
+      "languages": ["en"],
+      "lines": [
+        {
+          "label": "Automática",
+          "note": "agora em 1080p"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p",
+          "size": "3 GB"
+        }
+      ]
     }
   ],
   "fallbacks": [
@@ -528,6 +567,35 @@
         [4, 5],
         [1, 2, 3]
       ]
+    },
+    {
+      "name": "what nothing plays here comes after every other",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 1080,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 720,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 3,
+          "resolution": 2160,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 4,
+          "resolution": 1080,
+          "audio": ["pt-BR"],
+          "unplayable": true
+        }
+      ],
+      "picked": 1080,
+      "languages": ["pt-BR"],
+      "tiers": [[1], [2], [3], [4]]
     }
   ]
 }

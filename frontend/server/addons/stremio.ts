@@ -39,6 +39,8 @@ export type Stream = {
   /** The listed `audio` is the English assumed of a release that names no
    * language (#3645); a Dual release that names one is only ambiguous. */
   assumedAudio?: true
+  /** Once ranked: nothing of the Casa or the device plays it here. */
+  unplayable?: true
   /** Once ranked: its title says "Multi" or "Dual". `ambiguousAudio` is also
    * set for a title that says nothing (#3662). */
   saysMulti?: boolean

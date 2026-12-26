@@ -279,7 +279,7 @@ test('the bar puts the title in the middle and Opções opens a menu whose rows 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
   await snap(page, info, 'bar-390', video.locator('..'))
-  await opener.click()
+  await openPlayerPanel(page, 'Opções')
   await snap(page, info, 'options-390', video.locator('..'))
   await menu.getByRole('button', { name: /^Velocidade/ }).click()
   await expect(speeds.getByRole('radio', { name: 'Normal' })).toBeChecked()

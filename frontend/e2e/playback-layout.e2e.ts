@@ -170,6 +170,40 @@ async function expectStuck(page: Page, info: TestInfo) {
   await expectOtherEpisode(page, video)
 }
 
+test('on a film’s page nothing scrolls over the player of an upright phone @layout', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only an upright phone has it at the top')
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await page.getByRole('tab', { name: 'Parecidos' }).click()
+  const top = atTheTop(page)
+  const onTop = () =>
+    page.evaluate(([width = 0, height = 0]) => {
+      const at = [0.2, 0.5, 0.8].map((part) =>
+        document.elementFromPoint(width * part, height * 0.3),
+      )
+      return at.every((element) => element?.closest('[data-player]'))
+    }, top.slice(2))
+  const end = await page.evaluate(() => document.body.scrollHeight)
+  for (let to = 0; to < end; to += 100) {
+    await page.evaluate((y) => scrollTo(0, y), to)
+    expect(await pictureAt(video)).toEqual(top)
+    expect(await onTop()).toBe(true)
+  }
+})
+
 test(
   'an episode plays in its picture, or at the top of an upright phone, and moves nothing around it',
   { tag: '@layout' },
@@ -270,6 +304,14 @@ async function expectUnderHeader(page: Page, sheet: Locator, video: Locator) {
     (await sheet.getByRole('tablist').boundingBox())!,
   ]
   expect(tabs.y).toBeGreaterThanOrEqual(film.y + film.height - 1)
+  // Its panels open over the sheet, under the picture.
+  await openPlayerPanel(page, 'Voz')
+  const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
+  const at = (await panel.boundingBox())!
+  expect(at.y).toBeCloseTo((await video.boundingBox())!.y + film.height, -1)
+  expect(at.y + at.height).toBeCloseTo(page.viewportSize()!.height, 0)
+  await panel.getByRole('button', { name: 'Fechar' }).click()
+  await expect(panel).toHaveCount(0)
 }
 
 test('a playing sheet keeps its video through the title URL and Back @layout', async ({
