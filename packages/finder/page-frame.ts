@@ -103,15 +103,6 @@ export function pageFrame() {
       rested?.requestTVFocus()
       return !!rested
     },
-    /** Brings a part of the page just under its top, clear of `over`, what
-     * stays there. */
-    reveal: (target: Measured, over = 0) => {
-      const view = node
-      if (!view) return
-      measure(view, target, (item, { y }, at) => {
-        view.scrollTo({ y: Math.max(0, at + item.y - y - over - 12) })
-      })
-    },
     /** Scrolls to what `next` says of the offset and of where a part of the
      * page starts in it. */
     keep: (target: Measured, next: (offset: number, top: number) => number) => {

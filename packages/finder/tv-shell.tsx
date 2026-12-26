@@ -2,8 +2,15 @@
 // app draws them here, not in the router's routes: a route takes some frames
 // to follow the page she is on, and meanwhile showed again the one she left.
 // The menu stays while the pages change, so the remote on it stays too.
-import { useEffect, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import type { ViewNode } from './native-refs'
 import { pageFrame, showFrame, type PageFrame } from './page-frame'
 import { RAIL_WIDTH } from './viewport'
 
@@ -35,6 +42,25 @@ function Page<S>({
   return draw(screen, frame)
 }
 
+/** Where the remote waits while another profile opens: a point with nothing to
+ * press, as the page and the menu it was in are gone. It asks for the focus
+ * only as it comes, so it takes the remote from nothing later. */
+function WaitingSpot() {
+  const node = useRef<ViewNode>(null)
+  useLayoutEffect(() => node.current?.requestTVFocus(), [])
+  return (
+    <View
+      ref={node}
+      testID="waiting"
+      focusable
+      accessible={false}
+      importantForAccessibility="no"
+      className="absolute top-1/2 size-px opacity-0"
+      style={{ left: RAIL_WIDTH }}
+    />
+  )
+}
+
 const room = (beside: boolean) => ({ paddingLeft: beside ? RAIL_WIDTH : 0 })
 
 export function TvShell<S extends object>({
@@ -42,11 +68,15 @@ export function TvShell<S extends object>({
   screen,
   beside,
   draw,
+  nobody = false,
   menu,
   offline,
   hint,
 }: Shown<S> & {
   draw: Draw<S>
+  /** Whoever was in has left, and the next one is not in yet: the page on its
+   * way covers nothing of theirs (#3671). */
+  nobody?: boolean
   menu?: ReactNode
   offline?: string
   /** Said over the page, and gone with it: a second Back closes the app, or
@@ -63,6 +93,7 @@ export function TvShell<S extends object>({
       now.beside !== kept.beside)
   )
     keep(now)
+  if (nobody && kept) keep(undefined)
   const page = now ?? kept
   return (
     <View className="flex-1">
@@ -85,6 +116,7 @@ export function TvShell<S extends object>({
           className="z-10 bg-canvas"
         >
           <Page screen={screen} draw={draw} seen={false} />
+          {nobody && <WaitingSpot />}
         </View>
       )}
       {menu}

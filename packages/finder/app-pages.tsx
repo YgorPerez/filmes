@@ -26,6 +26,7 @@ import { HomeOpening } from './home-opening'
 import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'
 import { optionRowLabel } from './player-options'
+import { inNoCasa, OwnFace } from './own-face'
 import { ProfilesPage } from './profiles-screen'
 import { RemotePage } from './remote-screen'
 import { ReportsPage } from './reports-screen'
@@ -108,7 +109,7 @@ function shelfPage(pages: Pages, screen: ShelfScreen, frame: PageFrame) {
   if (film)
     return (
       <PageFrameContext value={frame}>
-        <TitlePage {...pages.title} screen={screen} film={film} frame={frame} />
+        <TitlePage {...pages.title} screen={screen} film={film} />
       </PageFrameContext>
     )
   if (search)
@@ -226,7 +227,8 @@ export function framed(pages: Pages, screen: Screen, frame: PageFrame) {
 /** A page in its frame (#2755), drawn by the route that keeps it: it
  * scrolls on its own, as Início and the TV's Buscar scroll their rows. */
 function scrolled(pages: Pages, screen: Screen, frame: PageFrame) {
-  const { phone, goHome, rail, report, setScreen, stage, width } = pages.around
+  const { phone, goHome, open, rail, report, setScreen, stage, width } =
+    pages.around
   const page = pageOf(screen)
   const layout = layoutOf(screen)
   const compact = !['shelf', 'search', 'film'].includes(layout)
@@ -275,9 +277,16 @@ function scrolled(pages: Pages, screen: Screen, frame: PageFrame) {
       }}
     >
       {/* The TV's rail has the logo (#3263). */}
-      {!phone && !rail && (
-        <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
-      )}
+      {!phone &&
+        !rail &&
+        (inNoCasa(screen) ? (
+          <View className="min-h-12 flex-row items-center justify-between">
+            <Brand />
+            <OwnFace open={open} screen={screen} />
+          </View>
+        ) : (
+          <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
+        ))}
       <View key={page} style={voting ? { flex: 1 } : { gap: 16 }}>
         <AfterPage
           after={

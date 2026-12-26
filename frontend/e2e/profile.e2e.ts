@@ -137,7 +137,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     // She still sees hers, with the note that only she does.
     await page.getByRole('link', { name: 'Ver meu Perfil' }).click()
     await expect(page).toHaveURL(new RegExp(`/u/${dona.slug}$`))
-    await expect(page.getByText(/só você vê esta página/)).toBeVisible()
+    await expect(page.getByText(/fechado para os outros/)).toBeVisible()
     await expect(page.getByRole('link', { name: /, só você$/ })).toBeVisible()
     await snap(page, info, 'profile-own-closed')
   } finally {

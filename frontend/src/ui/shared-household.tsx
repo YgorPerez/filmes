@@ -1,5 +1,6 @@
 import { useState, type ComponentProps } from 'react'
 import { forgetLinks } from '@filmes/finder/kept-links'
+import { changeRefusal, waitSeconds } from '@filmes/finder/pin-wait'
 import { browserStorage } from '@filmes/finder/settings'
 import {
   createWebDiscovery,
@@ -8,9 +9,12 @@ import {
   WebProfilePicker,
   useRememberViewers,
 } from '@filmes/finder/web-discovery'
+import { PROFILE_MENU } from '@filmes/finder/profile-menu-words'
 import { viewerTheme } from '@filmes/finder/viewer-theme'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
+import { changeCasaProfile } from '#/content/profile-change'
+import { householdPath } from '#/content/session-request'
 import type {
   SharedHouseholdAsk,
   SharedHouseholdView as View,
@@ -18,12 +22,9 @@ import type {
 import { Avatar } from './ds/avatar'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import {
-  FINDER_MENU_ITEM,
-  FinderBarActions,
-  FinderHome,
-} from './ds/finder-home'
+import { FinderHome } from './ds/finder-home'
 import { Alert, EmptyState } from './ds/notice'
+import { ProfileMenu } from './ds/profile-menu'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { TabBar } from './ds/tab-bar'
 import {
@@ -54,7 +55,10 @@ type SharedHouseholdSearch = {
   filme?: string
   continuar?: string
   erro?: string
+  espera?: string | number | undefined
   ajustes?: SettingsArea
+  /** The picker, ready to choose several (#3674). */
+  grupo?: 'sim'
 }
 
 function profileFrame(
@@ -187,7 +191,12 @@ function Entry({
   return locked ? (
     <Unlock person={locked.person} name={locked.name} search={search} />
   ) : (
-    <Picker household={household} profiles={profiles} erro={search.erro} />
+    <Picker
+      household={household}
+      profiles={profiles}
+      erro={search.erro}
+      group={search.grupo === 'sim'}
+    />
   )
 }
 
@@ -206,7 +215,8 @@ const FRAME = {
   },
 }
 
-/** A Casa session opens only the shared catalog and settings. */
+/** Você is a page of the site, of who chooses (#3679); the face has the
+ * settings of this browser. */
 function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
   const { selected } = data
   return (
@@ -223,22 +233,27 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
           }
           hrefs={{
             ...homeLinks(selected, search.explorar),
-            you: settingsPath(search, 'perfil'),
+            you: '/voce',
           }}
         />
       )}
-      <FinderBarActions viewers={selected?.viewers ?? []}>
-        <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
-        {selected && (
-          <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
-            Trocar perfil
-          </AppLink>
-        )}
+      <ProfileMenu
+        households={
+          selected
+            ? [{ id: data.household, name: data.name, faces: data.profiles }]
+            : []
+        }
+        viewers={selected?.viewers ?? []}
+        change={changeCasaProfile}
+        pickerHref="/perfis"
+        groupHref="/perfis?grupo=sim"
+        inviteHref={householdPath(data.household)}
+      >
         <SettingsMenu
           current={search.ajustes}
           href={(area) => settingsPath(search, area)}
         />
-      </FinderBarActions>
+      </ProfileMenu>
     </>
   )
 }
@@ -287,7 +302,7 @@ function settingsPath(
 ) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries({ ...search, ajustes: area }))
-    if (value) params.set(key, value)
+    if (value) params.set(key, String(value))
   const query = params.toString()
   return '/perfis' + (query ? '?' + query : '')
 }
@@ -298,11 +313,7 @@ const quiet = buttonClass({ variant: 'quiet' })
 function accessError(error: string | undefined, message: string) {
   return (
     error && (
-      <Alert>
-        {error === 'limite'
-          ? 'Muitas tentativas. Tente de novo em um minuto.'
-          : message}
-      </Alert>
+      <Alert>{error === 'limite' ? PROFILE_MENU.errors.limite : message}</Alert>
     )
   )
 }
@@ -314,8 +325,8 @@ function SharedLogin({ erro }: { erro?: string }) {
         Entrar com uma Casa
       </h1>
       <p>
-        Use o acesso que um Dono criou em Casas para escolher perfis e ver as
-        Prateleiras.
+        Use o acesso que um Dono criou em Casas para escolher um perfil e abrir
+        as páginas dele.
       </p>
       {accessError(erro, 'Confira o identificador e a senha da Casa.')}
       <HouseholdLoginForm />
@@ -335,15 +346,18 @@ function Picker({
   household,
   profiles,
   erro,
+  group,
 }: {
   household: string
   profiles: View['profiles']
   erro?: string
+  group: boolean
 }) {
   return (
     <WebProfilePicker
       household={household}
       profiles={profiles}
+      group={group}
       Button={Button}
       tile={TILE}
       tileLink={buttonClass({ variant: 'quiet', className: TILE })}
@@ -359,7 +373,7 @@ function Picker({
 function Unlock({
   person,
   name,
-  search: { erro, pessoa, explorar, sessao, escolha },
+  search: { erro, espera, pessoa, explorar, sessao, escolha },
 }: {
   person: string
   name: string
@@ -370,7 +384,14 @@ function Unlock({
       <h1 className="text-display font-stretch-condensed">
         Desbloquear perfil
       </h1>
-      {accessError(erro, 'Confira o PIN e tente de novo.')}
+      {erro && (
+        <Alert>
+          {changeRefusal({
+            error: erro === 'limite' ? erro : 'pin',
+            wait: waitSeconds(espera),
+          })}
+        </Alert>
+      )}
       {Object.entries({
         pessoa: person,
         principal: pessoa,
@@ -384,7 +405,7 @@ function Unlock({
           ),
       )}
       <RequiredField
-        label={`PIN de ${name}`}
+        label={PROFILE_MENU.pin(name)}
         type="password"
         inputMode="numeric"
         autoComplete="off"
@@ -392,9 +413,9 @@ function Unlock({
         pattern="[0-9]{4}"
         maxLength={4}
       />
-      <Button type="submit">Desbloquear</Button>
+      <Button type="submit">{PROFILE_MENU.open}</Button>
       <AppLink data-reload href="/perfis" className={quiet}>
-        Cancelar
+        {PROFILE_MENU.back}
       </AppLink>
     </form>
   )

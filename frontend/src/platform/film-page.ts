@@ -74,7 +74,7 @@ import type { FilmActionCommand, ShowActionCommand } from '#/content/gallery'
 import {
   type Result,
   authorize,
-  identity,
+  actingIdentity,
   isResult,
   destination,
   failureOf,
@@ -277,7 +277,7 @@ export const serveFilmAction = async (
   request: FilmActionCommand,
   film: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return filmAction(request, film, owner, appPeople(), origin, appUnseenSends())
 }
 
@@ -1123,7 +1123,7 @@ export const appVoteBatch = (
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */
 export const serveVotes = async (request: VotesCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return voteAction(
     request,
     appLinkEngine(),
@@ -1135,7 +1135,7 @@ export const serveVotes = async (request: VotesCommand) => {
 
 /** The reply's route for the app. */
 export const serveReply = async (request: ReplyCommand, id: string) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return replyAction(request, owner, id, appBillboards(), appNotes(), origin)
 }
 
@@ -1161,7 +1161,7 @@ export const servePairwiseDecision = async (
   request: PairwiseDecisionCommand,
   id: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return pairwiseDecisionAction(request, owner, id, appEngine(), origin)
 }
 
@@ -1372,7 +1372,7 @@ export async function appUnfinishedFilms(owner: string) {
   return withMarks(engine, owner, films)
 }
 
-/** A page of the Biblioteca (#3682) of the logged-in Pessoa, or null when the
+/** A page of the Biblioteca (#3682) of the profile in use, or null when the
  * engine cannot run or the cursor is of another order. */
 export async function appToWatch(
   owner: string,
@@ -1397,7 +1397,7 @@ export const appShows = (person: string) => showsOf(person, appShelf())
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */
 export const serveShowAction = async (request: ShowActionCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return showAction(request, owner, appShelf(), origin)
 }
 

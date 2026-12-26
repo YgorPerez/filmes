@@ -358,10 +358,9 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
     minutes: mine.output.shows.minutes,
     started: mine.output.shows.started,
     withoutDuration: mine.output.shows.withoutDuration,
-    mostWatched: mine.output.shows.mostWatched.map(({ title, episodes }) => ({
-      title,
-      episodes,
-    })),
+    mostWatched: mine.output.shows.mostWatched.map(
+      ({ showId, title, episodes }) => ({ id: showId, title, episodes }),
+    ),
   })
   expect(all.years).toEqual(mine.output.tabs.years)
   expect(all.ratings.count).toBe(mine.output.ratings.count)

@@ -313,8 +313,8 @@ async function menuHasLogo({ canvasElement }: Room) {
   const items = [
     ...canvasElement.querySelectorAll<HTMLElement>('[data-testid^="menu/"]'),
   ]
-  const [first] = items
-  if (!first) throw new Error('No item in the menu')
+  const [face, first] = items
+  if (!face || !first) throw new Error('No item in the menu')
   const { logo, bottom } = pinnedLogo()
   const shown = () => logo.parentElement!.getBoundingClientRect()
   const closed = shown()
@@ -339,12 +339,16 @@ async function menuHasLogo({ canvasElement }: Room) {
   if (Math.abs(x(85.4) - name.left) > 1)
     throw new Error('The name is not over the names')
   if (logo.closest('[tabindex]')) throw new Error('The logo takes the focus')
-  const top = first.getBoundingClientRect().top
+  const top = face.getBoundingClientRect().top
   const last = items.at(-1)!.getBoundingClientRect()
-  if (Math.abs(top - (innerHeight - last.bottom)) > 1)
+  // From the logo's foot to the safe area's.
+  if (Math.abs(top - 72 - (innerHeight - 27 - last.bottom)) > 1)
     throw new Error('The items are not centred')
-  const names = items.map((item) => item.getAttribute('aria-label')).join(', ')
-  if (names !== 'Início, Explorar, Sessões, Buscar, Você')
+  const names = items.map((item) => item.getAttribute('aria-label')).join('; ')
+  if (
+    names !==
+    'Perfil de Ana, trocar perfil; Início; Explorar; Sessões; Buscar; Você'
+  )
     throw new Error('The menu has ' + names)
   if (top - bottom < 20)
     throw new Error('No clear gap between the logo and the first item')
@@ -623,14 +627,19 @@ const TONIGHT: HomeSessions = {
   last: TOLD,
 }
 
+/** Lets the server of the launch below answer: the play calls it once the page
+ * is drawn, however slow the machine is (#3718). */
+let answerNow = () => {}
+
 /** A launch that had these Sessões the last time (#3416): on the device's
- * files, and the same from the server some drawings after the page. */
+ * files, and the same from the server when the play says so. */
 function Relaunched({ television }: { television: boolean }) {
   const [answers, keep] = useState<ComponentProps<typeof Catalog>['sessions']>()
   useEffect(() => {
     const page = { page: TONIGHT, savedAt: '2026-11-20T20:00:00Z' }
+    const asked = new Promise<void>((done) => (answerNow = done))
     const read = async () => {
-      await new Promise((done) => setTimeout(done, 200))
+      await asked
       return structuredClone(TONIGHT)
     }
     const hers = keptSessions(
@@ -659,13 +668,16 @@ async function staysStill({ canvasElement }: Room) {
   }
   if (!said().includes('Sessão de hoje'))
     throw new Error('The first drawing has no Sessão de hoje')
-  if (document.body.hasAttribute('data-answered'))
-    throw new Error('The server answered before the page')
   const places = () =>
     [...canvasElement.querySelectorAll('*')]
       .map((at) => Math.round(at.getBoundingClientRect().top))
       .join()
   const first = places()
+  for (let before = 0; before < 5; before++) {
+    await frame()
+    if (places() !== first) throw new Error('Início moved')
+  }
+  answerNow()
   for (let tries = 0; !document.body.hasAttribute('data-answered'); tries++) {
     if (tries > 100) throw new Error('The server did not answer')
     await frame()

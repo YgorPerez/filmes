@@ -1,11 +1,11 @@
 // What the player says of each Fonte de reprodução (#2046, map #2041): the
 // server reads it from the addons (`frontend/server/addons/release.ts`) and
-// sends it beside the sources' numbers; Opções › Fonte groups it by
-// resolution. Every label is numbered ("Fonte 2 · 1080p · HEVC · 2,8 GB",
+// sends it beside the sources' numbers; Qualidade › Fonte lists it as cards
+// (source-card.ts). Every label here is numbered ("Fonte 2 · 1080p · HEVC · 2,8 GB",
 // #2097), and the Android port (SourceDetails.kt) says the same:
 // play-labels-golden.json holds the examples both tests read.
 
-import { languageName, languageBase } from './subtitles.ts'
+import { languageName, languageBase, namesLanguage } from './subtitles.ts'
 
 /** Why a browser does not play a torrent of the list (#2639): it plays none,
  * no peer reaches it, it does not open the format, or it failed there. */
@@ -26,27 +26,22 @@ export type SourceDetail = {
   /** Audio languages (`pt-BR`, `en`...). */
   audio?: string[]
   /** `advertised`: the listing names it (#2568); `confirmed`: the device
-   * found the track in the file. */
+   * found the track in the file, or the server in the header or the playlist
+   * of a link. */
   audioEvidence?: 'advertised' | 'confirmed'
   ambiguousAudio?: boolean
+  /** Nobody named the language: the server assumed English (#3645). A Dual
+   * release that names one is ambiguous, and not assumed. */
+  assumedAudio?: true
   channels?: string
   /** The addons that list it. */
   addons?: string[]
   /** Known to play by itself for whoever asks (#3315). */
   selfSufficient?: true
+  /** Nothing of the Casa or the device plays it here (#3652): no quality is
+   * offered for its sake, and it is tried after every other. */
+  unplayable?: true
 }
-
-/** A source as Opções › Fonte lists it. */
-export type SourceRow = {
-  next: number
-  /** Its number, then what it is: codec, HDR, size, audio, the
-   * addons that list it. */
-  badges: string[]
-  release?: string
-  /** `recomendada` on the best ranked, `em reprodução` on the one playing. */
-  notes: string[]
-}
-export type SourceGroup = { label: string; rows: SourceRow[] }
 
 const ADDONS: Record<string, string> = {
   torrentio: 'Torrentio',
@@ -65,7 +60,7 @@ export function resolutionLabel(height?: number) {
 /** `Fonte 2`: the number a source keeps in every list and notice. */
 export const sourceNumber = (next: number) => 'Fonte ' + next
 
-function sizeLabel(bytes: number) {
+export function sizeLabel(bytes: number) {
   const gb = bytes / 1024 ** 3
   const [amount, unit] = gb >= 1 ? [gb, 'GB'] : [bytes / 1024 ** 2, 'MB']
   const digits = unit === 'GB' ? 1 : 0
@@ -76,57 +71,8 @@ function sizeLabel(bytes: number) {
   )
 }
 
-function audioLabel(audio: string[] = [], channels?: string) {
-  const languages =
-    audio.length > 3
-      ? audio.length + ' idiomas'
-      : audio.map((code) => code.toUpperCase()).join(' · ')
-  return [languages, channels].filter(Boolean).join(' ') || undefined
-}
-
 function providerLabel({ addons = [] }: SourceDetail) {
   return addons.map((name) => ADDONS[name] ?? name).join(' + ') || undefined
-}
-
-function badgesOf(detail: SourceDetail) {
-  const { codec, hdr, size, audio, channels } = detail
-  return [
-    sourceNumber(detail.next),
-    codec,
-    hdr?.join(' · '),
-    size === undefined ? undefined : sizeLabel(size),
-    audioLabel(audio, channels),
-    providerLabel(detail),
-  ].filter((badge): badge is string => Boolean(badge))
-}
-
-/** The sources by resolution, the highest first and the unknown last; in a
- * group, the server's rank. */
-export function sourceGroups(
-  details: readonly SourceDetail[],
-  playing: number,
-): SourceGroup[] {
-  const best = Math.min(...details.map((d) => d.next))
-  const sorted = [...details].sort(
-    (a, b) => (b.resolution ?? -1) - (a.resolution ?? -1) || a.next - b.next,
-  )
-  const groups = new Map<string, SourceDetail[]>()
-  for (const detail of sorted) {
-    const label = resolutionLabel(detail.resolution)
-    groups.set(label, [...(groups.get(label) ?? []), detail])
-  }
-  return [...groups].map(([label, group]) => ({
-    label,
-    rows: group.map((detail) => ({
-      next: detail.next,
-      badges: badgesOf(detail),
-      release: detail.release,
-      notes: [
-        ...(detail.next === best ? ['recomendada'] : []),
-        ...(detail.next === playing ? ['em reprodução'] : []),
-      ],
-    })),
-  }))
 }
 
 /** A source in short, for the row of Opções that opens the list: `Fonte 2 ·
@@ -160,6 +106,8 @@ export type ListedSources = {
   sourceDetails?: readonly SourceDetail[]
   /** The playing source's audio languages, when the server read only them. */
   audio?: readonly string[]
+  /** The title's original languages, when they are known. */
+  originalAudio?: readonly string[]
 }
 
 /** What the server said of each source; a server that said nothing gives
@@ -190,7 +138,7 @@ export type AudioSource = {
 
 const AND = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
 
-export { languageBase }
+export { languageBase, namesLanguage }
 
 /** The languages a source speaks, by name, then its channels: `Inglês e
  * Português 7.1`. "e", not "·": the file carries both. */

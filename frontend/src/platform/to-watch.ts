@@ -34,7 +34,7 @@ const SORT = {
   ToWatchRequest['sort']
 >
 
-/** Whose Biblioteca: the logged-in Pessoa's, or a profile's through its device or the Casa's browser. */
+/** Whose Biblioteca: the profile in use, in all her Casas, or in the one Casa of a device or a browser. */
 type Whose = { readonly person: string } | ProfileAsked
 
 /** The page `asked` names, by an address's words and the `cursor` of the page before; `available` says whether an

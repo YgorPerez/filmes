@@ -3,15 +3,8 @@
 // top, the four answers at the foot, and between them the card, as large as
 // the room left. On the TV the answers stand beside the poster. What an answer
 // or a gesture records is session-view.ts's; here is only how it looks.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  AccessibilityInfo,
-  Animated,
-  ScrollView,
-  StyleSheet,
-  View,
-  type GestureResponderEvent,
-} from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { Icon, IconButton, type AppIcon } from './app-icon'
 import { Artwork } from './cinema'
 import { cn } from './cn'
@@ -31,17 +24,25 @@ import {
   type SharedChoice,
   type SharedStage,
 } from './session-view'
+import {
+  Finger,
+  Growing,
+  SwipeCard,
+  Tint,
+  type Cue,
+  type Swipe,
+  type Swiping,
+} from './swipe-card'
 import { theme } from './theme'
 import { titleFacts } from './title-facts'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { pagePadding, type Size } from './viewport'
 import { useInsets, useViewport } from './viewport-root'
+import type { Side } from './vote-swipe'
 
 /** The margin of what stands on the stage: the TV's page has its own. */
 export const margin = (tv: boolean) => (tv ? '' : 'px-gutter')
-
-export type Side = keyof (typeof sharedSides)['vote']
 
 /** The four sides of the swipe (DESIGN.md), written out for Tailwind. */
 const SIDES = {
@@ -63,16 +64,6 @@ const ANSWERS: readonly { side: Side; icon: AppIcon }[] = [
   { side: 'right', icon: 'check' },
 ]
 
-/** Which way a card goes, and how near it is to its end, from 0 to 1. */
-type Cue = {
-  side?: Side
-  near: Animated.Value
-  /** Letting go here answers. */
-  answers: boolean
-  /** The phone asks for no motion: only the colours answer. */
-  still: boolean
-}
-
 /** The whole screen, the system's bars included: the colour of the side the
  * card goes to lies under everything. */
 export function Stage({
@@ -91,20 +82,9 @@ export function Stage({
       style={tv ? undefined : pagePadding(insets, false)}
     >
       {cue?.side && (
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              pointerEvents: 'none',
-              opacity: cue.near.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0, TINT],
-              }),
-            },
-          ]}
-        >
+        <Tint near={cue.near} most={TINT}>
           <View className={cn('flex-1', SIDES[cue.side].fill)} />
-        </Animated.View>
+        </Tint>
       )}
       {children}
     </View>
@@ -420,6 +400,7 @@ export function PosterWords({ children }: { children: ReactNode }) {
 export function Stamp({ side, children }: { side: Side; children: ReactNode }) {
   return (
     <View
+      testID="stamp"
       className={cn(
         'absolute top-4 rounded-sm px-3 py-1.5',
         STAMP_PLACE[side],
@@ -444,199 +425,35 @@ const STAMP_PLACE: Record<Side, string> = {
   down: 'self-center',
 }
 
-/** Whether the phone asks for no motion. */
-export function useStill() {
-  const [still, setStill] = useState(false)
-  useEffect(() => {
-    let active = true
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
-      if (active) setStill(reduced)
-    })
-    return () => {
-      active = false
-    }
-  }, [])
-  return still
-}
+const stampOf = (side: Side) => <Stamp side={side}>{wordsOf(side)}</Stamp>
 
-/** The way a finger went, along the axis it moved most. */
-function wayOf(x: number, y: number): Side {
-  if (Math.abs(x) > Math.abs(y)) return x > 0 ? 'right' : 'left'
-  return y < 0 ? 'up' : 'down'
-}
-
-/** How far a drag goes to answer. */
-const LINE = 48
-
-/** How far it goes for the colour to be whole. */
-const REACH = 2 * LINE
-
-/** How far a card leaves the screen. */
-const AWAY = 720
-
-/** How long it takes to: the next one waits for it. */
-export const LEAVES = 260
-
-const OUT: Record<Side, { x: number; y: number }> = {
-  left: { x: -AWAY, y: 0 },
-  right: { x: AWAY, y: 0 },
-  up: { x: 0, y: -AWAY },
-  down: { x: 0, y: AWAY },
-}
-
-/** The card under her finger: where it is, the answer it goes toward, and
- * the ways out: `leave`, off the screen by its side, and `home`. */
-export function useSwipe({
+/** What stands around a card a finger may move. The TV gives it no swipe: its
+ * remote has the four answers alone. */
+export function Swiped({
   tv,
-  answer,
-  short,
-  onHold,
-}: {
-  tv: boolean
-  answer: (side: Side) => void
-  /** Let go before the line. */
-  short?: () => void
-  onHold?: (held: boolean) => void
-}) {
-  const [pan] = useState(() => new Animated.ValueXY())
-  const [near] = useState(() => new Animated.Value(0))
-  const [cue, setCue] = useState<Omit<Cue, 'near' | 'still'>>({
-    answers: false,
-  })
-  const still = useStill()
-  const start = useRef({ pageX: 0, pageY: 0 })
-  const point = (side: Side | undefined, answers: boolean) =>
-    setCue((was) =>
-      was.side === side && was.answers === answers ? was : { side, answers },
-    )
-  const moved = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
-    const x = pageX - start.current.pageX
-    const y = pageY - start.current.pageY
-    const far = Math.max(Math.abs(x), Math.abs(y))
-    return { x, y, far, side: wayOf(x, y) }
-  }
-  const home = () => {
-    point(undefined, false)
-    near.setValue(0)
-    if (still) return pan.setValue({ x: 0, y: 0 })
-    Animated.spring(pan, {
-      toValue: { x: 0, y: 0 },
-      friction: 7,
-      useNativeDriver: true,
-    }).start()
-  }
-  const leave = (side: Side) => {
-    point(side, true)
-    const ways = [
-      Animated.timing(near, {
-        toValue: 1,
-        duration: 120,
-        useNativeDriver: true,
-      }),
-      ...(still
-        ? []
-        : [
-            Animated.timing(pan, {
-              toValue: OUT[side],
-              duration: LEAVES,
-              useNativeDriver: true,
-            }),
-          ]),
-    ]
-    Animated.parallel(ways).start()
-  }
-  const drop = () => {
-    onHold?.(false)
-    home()
-  }
-  return {
-    cue: { ...cue, near, still },
-    home,
-    leave,
-    style: {
-      transform: [
-        ...pan.getTranslateTransform(),
-        {
-          rotate: pan.x.interpolate({
-            inputRange: [-AWAY, AWAY],
-            outputRange: ['-24deg', '24deg'],
-          }),
-        },
-      ],
-    },
-    handlers: {
-      onStartShouldSetResponder: () => !tv,
-      onResponderTerminationRequest: () => false,
-      onResponderGrant: ({ nativeEvent }: GestureResponderEvent) => {
-        onHold?.(true)
-        start.current = nativeEvent
-      },
-      onResponderMove: (event: GestureResponderEvent) => {
-        const { x, y, far, side } = moved(event)
-        const across = side === 'left' || side === 'right'
-        near.setValue(Math.min(1, far / REACH))
-        if (!still) pan.setValue(across ? { x, y: 0 } : { x: 0, y })
-        point(far > 8 ? side : undefined, far >= LINE)
-      },
-      onResponderTerminate: drop,
-      onResponderRelease: (event: GestureResponderEvent) => {
-        const { far, side } = moved(event)
-        drop()
-        if (far >= LINE) answer(side)
-        else short?.()
-      },
-    },
-  }
+  children,
+  ...swiping
+}: Swiping & { tv: boolean; children: (swipe?: Swipe) => ReactNode }) {
+  return tv ? children() : <Finger {...swiping}>{children}</Finger>
 }
 
-type Swipe = ReturnType<typeof useSwipe>
-
-/** The top card, which her finger moves, over the one that comes after it. */
-export function SwipeCard({
+/** The card she votes on, over the one that comes after it. */
+export function StageCard({
   swipe,
   size,
-  stamp,
   behind,
   children,
 }: {
-  swipe: Swipe
+  swipe?: Swipe
   size: Size
-  stamp: (side: Side) => string
   behind?: ReactNode
   children: ReactNode
 }) {
-  const { side, answers, near, still } = swipe.cue
+  if (!swipe) return <View style={size}>{children}</View>
   return (
-    <View style={size}>
-      {behind && (
-        <Animated.View
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              pointerEvents: 'none',
-              transform: still
-                ? []
-                : [
-                    {
-                      scale: near.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.94, 1],
-                      }),
-                    },
-                  ],
-            },
-          ]}
-        >
-          {behind}
-        </Animated.View>
-      )}
-      <Animated.View style={[{ flex: 1 }, swipe.style]} {...swipe.handlers}>
-        {children}
-        {side && answers && <Stamp side={side}>{stamp(side)}</Stamp>}
-      </Animated.View>
-    </View>
+    <SwipeCard swipe={swipe} size={size} stamp={stampOf} behind={behind}>
+      {children}
+    </SwipeCard>
   )
 }
 
@@ -710,40 +527,30 @@ function AnswerFace({
   cue,
 }: Pick<AnswersProps, 'shown' | 'cue'> & { side: Side; icon: AppIcon }) {
   const colors = useColors()
-  const near = cue?.side === side ? cue.near : undefined
-  const lit = shown === side || (!!near && cue?.answers)
+  const goes = cue?.side === side
+  const lit = shown === side || (goes && cue.answers)
   const ink = side === 'up' ? colors.brandInk : colors.fg
-  return (
-    <Animated.View
-      style={
-        near &&
-        !cue?.still && {
-          transform: [
-            {
-              scale: near.interpolate({
-                inputRange: [0, 1],
-                outputRange: [1, 1.18],
-              }),
-            },
-          ],
-        }
-      }
-    >
-      <View className="size-16 items-center justify-center overflow-hidden rounded-full border border-line-strong bg-raised">
-        {(near || shown === side) && (
-          <Animated.View
-            style={[StyleSheet.absoluteFill, { opacity: near ?? 1 }]}
-          >
-            <View className={cn('flex-1', SIDES[side].fill)} />
-          </Animated.View>
-        )}
-        <Icon
-          name={icon}
-          color={lit ? colors[SIDES[side].ink] : ink}
-          className="size-8"
-        />
-      </View>
-    </Animated.View>
+  const fill = <View className={cn('flex-1', SIDES[side].fill)} />
+  const face = (
+    <View className="size-16 items-center justify-center overflow-hidden rounded-full border border-line-strong bg-raised">
+      {goes ? (
+        <Tint near={cue.near}>{fill}</Tint>
+      ) : (
+        shown === side && <View style={StyleSheet.absoluteFill}>{fill}</View>
+      )}
+      <Icon
+        name={icon}
+        color={lit ? colors[SIDES[side].ink] : ink}
+        className="size-8"
+      />
+    </View>
+  )
+  return cue ? (
+    <Growing cue={cue} side={side}>
+      {face}
+    </Growing>
+  ) : (
+    face
   )
 }
 
@@ -781,68 +588,73 @@ export function VoteDeck({
 }) {
   const [busy, wait] = useState(false)
   const beside = useBeside(tv)
-  const swipe = useSwipe({ tv, answer: (side) => cast(side) })
-  function cast(side: Side) {
-    if (busy) return
+  /** Whether her answer went, and the card with it. */
+  function cast(side: Side, swipe?: Swipe) {
+    if (busy) return false
     const sent = answer(sharedSides.vote[side])
-    if (!sent) return
+    if (!sent) return false
     wait(true)
-    if (!tv) swipe.leave(side)
+    swipe?.leave(side)
     void sent.finally(() => {
       wait(false)
-      if (!tv) swipe.home()
+      swipe?.home()
     })
+    return true
   }
-  const answers = (
-    <Answers
-      tv={tv}
-      name={(_, words) => `${words}: ${film.title}`}
-      preferred="right"
-      busy={busy}
-      cue={swipe.cue}
-      press={cast}
-    />
+  const after = next ? (
+    <Poster film={next} />
+  ) : (
+    <View className="flex-1 rounded-md bg-sunken" />
   )
   return (
-    <Stage tv={tv} cue={swipe.cue}>
-      {header}
-      <PosterRoom
-        tv={tv}
-        beside={beside}
-        poster={(size) => (
-          <SwipeCard
-            swipe={swipe}
-            size={size}
-            stamp={wordsOf}
-            behind={
-              last || tv ? undefined : next ? (
-                <Poster film={next} />
-              ) : (
-                <View className="flex-1 rounded-md bg-sunken" />
-              )
-            }
-          >
-            <Poster film={film}>
-              {!beside && (
-                <PosterWords>
-                  <CardWords film={film} />
-                </PosterWords>
+    <Swiped tv={tv} busy={busy} answer={cast}>
+      {(swipe) => {
+        const answers = (
+          <Answers
+            tv={tv}
+            name={(_, words) => `${words}: ${film.title}`}
+            preferred="right"
+            busy={busy}
+            cue={swipe?.cue}
+            press={(side) => cast(side, swipe)}
+          />
+        )
+        return (
+          <Stage tv={tv} cue={swipe?.cue}>
+            {header}
+            <PosterRoom
+              tv={tv}
+              beside={beside}
+              poster={(size) => (
+                <StageCard
+                  swipe={swipe}
+                  size={size}
+                  behind={last ? undefined : after}
+                >
+                  <Poster film={film}>
+                    {!beside && (
+                      <PosterWords>
+                        <CardWords film={film} />
+                      </PosterWords>
+                    )}
+                  </Poster>
+                </StageCard>
               )}
-            </Poster>
-          </SwipeCard>
-        )}
-      >
-        <CardWords film={film} />
-        {notice}
-        {answers}
-      </PosterRoom>
-      {!beside && (
-        <Foot tv={tv}>
-          {notice}
-          {answers}
-        </Foot>
-      )}
-    </Stage>
+            >
+              <CardWords film={film} />
+              {notice}
+              {answers}
+            </PosterRoom>
+            {!beside && (
+              <Foot tv={tv}>
+                {notice}
+                {answers}
+              </Foot>
+            )}
+          </Stage>
+        )
+      }}
+    </Swiped>
   )
 }
 

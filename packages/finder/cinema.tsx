@@ -23,6 +23,7 @@ import {
   View,
   DeviceEventEmitter,
   findNodeHandle,
+  type PressableProps,
 } from 'react-native'
 import type { ScrollNode, ViewNode } from './native-refs'
 import { useInsets, useViewport } from './viewport-root'
@@ -93,7 +94,7 @@ export const canvas = color.canvas
 const logoIn = (colors: ReturnType<typeof useColors>) =>
   asset(colors === light ? 'finder-light' : 'finder')
 
-/** The logo at the top of the TV's menu (#3263), out of the centred column:
+/** The logo at the top of the TV's menu (#3263), over the centred column:
  * the F is drawn 27px down, at the safe area's edge, on every page. It starts
  * where the icons do and the rest of the name where the names do. Closed, the menu shows
  * the same picture cut after the F, so nothing moves as it opens. */
@@ -147,6 +148,22 @@ type Destination = {
   /** Something waits for her there (#3425). */
   waits?: boolean
 }
+/** What the TV's menu gives an item that is not a destination: her face. */
+export type RailItem = Pick<
+  PressableProps,
+  | 'nextFocusUp'
+  | 'nextFocusDown'
+  | 'testID'
+  | 'focusable'
+  | 'onFocus'
+  | 'onBlur'
+  | 'className'
+> & {
+  attach: (node: ViewNode | null) => void
+  /** The menu is open, with names. */
+  named: boolean
+  focused: boolean
+}
 /** The mark of a destination where something waits: a sign, not a colour
  * alone. The item's name says it. */
 function WaitsMark() {
@@ -165,6 +182,7 @@ export function Navigation({
   current,
   vertical = false,
   still = false,
+  face,
 }: {
   items: Destination[]
   current: string
@@ -172,6 +190,8 @@ export function Navigation({
   vertical?: boolean
   /** The remote does not stop on it. */
   still?: boolean
+  /** Draws her face over the TV's destinations (#3673). */
+  face?: (item: RailItem) => ReactNode
 }) {
   const color = useColors()
   const { bottom } = useInsets()
@@ -199,13 +219,35 @@ export function Navigation({
   // (#2103), not on whichever item sits beside the focused card.
   const Frame = vertical ? TVFocusGuideView : View
   const named = !vertical || active !== ''
+  const first = face ? 1 : 0
   const here =
     handles[
-      Math.max(
-        0,
-        items.findIndex((i) => (i.id ?? i.icon) === current),
-      )
+      first +
+        Math.max(
+          0,
+          items.findIndex((i) => (i.id ?? i.icon) === current),
+        )
     ]
+  /** The item at `index` of the column, the face included. */
+  const item = (index: number, key: string) => ({
+    nextFocusUp: vertical ? (handles[index - 1] ?? handles[index]) : undefined,
+    nextFocusDown: vertical
+      ? (handles[index + 1] ?? handles[index])
+      : undefined,
+    testID: 'menu/' + key,
+    focusable: !still,
+    onFocus: () => setActive(key),
+    // On the TV, where the focus went tells it (`FinderFocus`): a blur
+    // comes before that, and closed the rail on each step.
+    onBlur: Platform.isTV ? undefined : () => setActive(''),
+    className: cn(
+      'min-h-[52px] items-center rounded-sm active:bg-brand',
+      vertical
+        ? 'flex-row gap-3.5 px-[13px]'
+        : 'flex-1 justify-center gap-[3px]',
+      active === key && 'bg-brand',
+    ),
+  })
   const bar = (
     <Frame
       {...(vertical && here ? { destinations: [here] } : {})}
@@ -214,38 +256,27 @@ export function Navigation({
       }
       style={vertical ? undefined : { paddingBottom: 5 + bottom }}
     >
+      {face?.({
+        ...item(0, 'face'),
+        attach: chain(0),
+        named,
+        focused: active === 'face',
+      })}
       {items.map(({ name, go, icon, image, id, waits }, index) => {
         const here = current === (id ?? icon)
         const focus = active === icon
         const tint = focus ? color.fg : here ? color.brandInk : color.fg2
+        const { className, ...rest } = item(first + index, icon)
         return (
           <Pressable
             key={icon}
-            ref={vertical ? chain(index) : undefined}
-            nextFocusUp={
-              vertical ? (handles[index - 1] ?? handles[index]) : undefined
-            }
-            nextFocusDown={
-              vertical ? (handles[index + 1] ?? handles[index]) : undefined
-            }
-            testID={'menu/' + icon}
-            focusable={!still}
+            {...rest}
+            ref={vertical ? chain(first + index) : undefined}
             accessibilityRole="tab"
             accessibilityLabel={waits ? name + ', com algo esperando' : name}
             accessibilityState={{ selected: here }}
-            onFocus={() => setActive(icon)}
-            // On the TV, where the focus went tells it (`FinderFocus`): a blur
-            // comes before that, and closed the rail on each step.
-            onBlur={Platform.isTV ? undefined : () => setActive('')}
             onPress={go}
-            className={cn(
-              'min-h-[52px] items-center rounded-sm active:bg-brand',
-              vertical
-                ? 'flex-row gap-3.5 px-[13px]'
-                : 'flex-1 justify-center gap-[3px]',
-              vertical && here && 'bg-sunken',
-              focus && 'bg-brand',
-            )}
+            className={cn(vertical && here && !focus && 'bg-sunken', className)}
           >
             {here && !vertical && (
               <View
@@ -298,7 +329,8 @@ export function Navigation({
         // opens (#3552). Closed, it lets Início's hero run under it, to the
         // screen's edge.
         className={
-          'absolute inset-y-0 left-0 z-20 justify-center ' +
+          // Between the logo and the safe area's foot: seven items fit.
+          'absolute inset-y-0 left-0 z-20 justify-center pt-[72px] pb-[27px] ' +
           (named ? 'w-60 bg-canvas' : 'w-[68px]')
         }
       >
@@ -320,6 +352,7 @@ export function Artwork({
   lettering = false,
   square = false,
   fills = false,
+  onNoPicture,
   children,
 }: {
   film: Film
@@ -331,6 +364,8 @@ export function Artwork({
   square?: boolean
   /** As tall as what holds it, whatever that cuts from the sides. */
   fills?: boolean
+  /** Its picture did not come. */
+  onNoPicture?: () => void
   children?: ReactNode
 }) {
   const url = wide ? film.backdrop || film.poster : film.poster
@@ -350,7 +385,14 @@ export function Artwork({
         src={url}
         title={film.title}
         image={(uri, onError) => (
-          <Image source={{ uri }} onError={onError} className="size-full" />
+          <Image
+            source={{ uri }}
+            onError={() => {
+              onError()
+              onNoPicture?.()
+            }}
+            className="size-full"
+          />
         )}
         // Leave the corners free for the menu, episode and seen mark.
         lettering={(title) =>
@@ -489,6 +531,7 @@ export function TitleCard({
   lettering = caption,
   release,
   seal,
+  onNoPicture,
 }: {
   film: Film
   caption?: boolean
@@ -499,13 +542,14 @@ export function TitleCard({
   /** Over the poster's upper corner: the one thing the card must not
    * lose (Escolha do app, Novo). */
   seal?: string
+  onNoPicture?: () => void
 }) {
   const { percent } = cardInfo(film)
   /** It leaves them their room. */
   const dots = use(DotsBeside)
   return (
     <View className="gap-1.5">
-      <Artwork film={film} lettering={lettering}>
+      <Artwork film={film} lettering={lettering} onNoPicture={onNoPicture}>
         {percent > 0 && <ProgressBar percent={percent} />}
         {!!seal && (
           <Badge

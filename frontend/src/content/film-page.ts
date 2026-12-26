@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { kindSides } from '@filmes/finder/kind-choices'
 import { toWatchFields } from '@filmes/finder/to-watch'
 import { filmParam } from './catalog-search'
-import { ownerMiddleware, requireOwner, pathSlug } from './owner'
+import { profileMiddleware, requireOwner, pathSlug } from './owner'
 import { sessionLinkSearch, listsPage } from './paths'
 import { adminPushAlert } from './push-alert'
 import { siteOrigin } from './site-origin'
@@ -22,7 +22,7 @@ export const readCredits = createServerFn({ method: 'GET' }).handler(
 
 /** The film's notes (`appContentNotes`), or null. */
 const readContentNotes = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const search = (value ?? {}) as Record<string, unknown>
     const film = filmParam(search.filme)
@@ -63,7 +63,7 @@ const coverIds = (value: unknown, max: number): readonly string[] =>
 
 /** The posters of some films, for a logged-in Dono. */
 export const readSearchCovers = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => coverIds(value, MAX_FILMS))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -87,7 +87,7 @@ export const readTitleFrame = (
  * where she can play it, and the title page's view model (`appTitleBundle`, #2153), the one the app reads too; with
  * "Amigos que viram" when asked and logged in. */
 export const readTitleBundle = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => {
     const { id, includeFriends } = (data ?? {}) as {
       id?: unknown
@@ -118,7 +118,7 @@ export const readTitleBundle = createServerFn({ method: 'GET' })
 /** The titles most like one (#2978), the page's Parecidos: read once the
  * page is up, for whoever reads it, logged in or not. */
 export const readSimilarTitles = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     const { appSimilarTitles } = await import('#/platform/film-page')
@@ -138,7 +138,7 @@ export const readTitlePreview = createServerFn({ method: 'GET' })
 /** A page of `/filme/<id>/listas` (#1174): every public Lista with the
  * film that the logged-in Pessoa may see. */
 export const readFilmLists = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => {
     const { id, page } = (data ?? {}) as { id?: unknown; page?: unknown }
     return { id: pathSlug(id), page: listsPage(page) }
@@ -155,7 +155,7 @@ const SLUG = /^[a-z0-9-]{1,80}$/
 
 /** The breakdown (`appPredictionBreakdown`), or null. */
 const readPredictionBreakdown = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const search = (value ?? {}) as Record<string, unknown>
     const film = filmParam(search.filme)
@@ -187,7 +187,7 @@ export const linkPredictionBreakdown =
  * with no Dono, the Catálogo's part alone (#1633): the engine reads
  * nothing of any Pessoa without a viewer. */
 export const readNamePage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     const { appNamePage } = await import('#/platform/film-page')
@@ -216,7 +216,7 @@ const FILM = /^tt\d+$/
 /** Her mark of the film as the logged-in Pessoa (or nobody) sees it;
  * `'unknown'` for the 404, null when the engine cannot run. */
 export const readWatchedPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => {
     const { handle, film } = (data ?? {}) as {
       handle?: unknown
@@ -246,7 +246,7 @@ const arrivalsBefore = (value: unknown): string | undefined =>
 
 /** A page of what arrived on the Serviços of the logged-in Dono's Casas. */
 export const readArrivalsPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => ({
     before: arrivalsBefore((data as { before?: unknown } | null)?.before),
   }))
@@ -266,7 +266,7 @@ export const feedBefore = (value: unknown): string | undefined =>
 
 /** A page of the logged-in Pessoa's Feed. */
 export const readFeedPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => ({
     before: feedBefore((data as { before?: unknown } | null)?.before),
   }))
@@ -276,11 +276,10 @@ export const readFeedPage = createServerFn({ method: 'GET' })
     return appFeedPage(context.owner.person, data.before)
   })
 
-/** A page of the logged-in Pessoa's Biblioteca (#3682), or null when the engine cannot run or the cursor is of another
- * order. Shared by the page and the
- * server, so nothing here imports the engine outside the handler. */
+/** A page of the Biblioteca (#3682) of the profile in use, or null when the engine cannot run or the cursor is of another
+ * order. Shared by the page and the server, so nothing here imports the engine outside the handler. */
 export const readToWatch = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const fields = (value ?? {}) as Record<string, unknown>
     const { cursor } = fields
@@ -305,7 +304,7 @@ const beforeOf = (value: unknown) =>
 /** A page of the logged-in Dono's Histórico, or null when the engine cannot run. A request with no Dono is refused: the page
  * gate does not protect a server function. */
 export const readMyHistory = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const fields = (value ?? {}) as Record<string, unknown>
     return { before: beforeOf(fields.before), kinds: kindSides(fields) }
@@ -328,7 +327,7 @@ export const readMyHistory = createServerFn({ method: 'GET' })
 /** A page of the Histórico on the Perfil at `handle`, as the logged-in Pessoa (or nobody) sees it; her own in the follower's
  * view only when she asks for it on her own (#1683). Null where she has no Perfil for him or the engine cannot run. */
 export const readProfileHistory = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const fields = (value ?? {}) as Record<string, unknown>
     return {
@@ -364,7 +363,7 @@ const cursorOf = (value: unknown): string | undefined =>
 
 /** A page of the Resenhas the logged-in Pessoa sees. */
 export const readWriteupsPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => ({
     cursor: cursorOf((data as { cursor?: unknown } | null)?.cursor),
   }))
@@ -375,7 +374,7 @@ export const readWriteupsPage = createServerFn({ method: 'GET' })
   })
 
 export const removeEpisode = createServerFn({ method: 'POST' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((episode: string) => {
     if (typeof episode !== 'string' || !/^tt[0-9]+$/.test(episode))
       throw new Error('Invalid episode')

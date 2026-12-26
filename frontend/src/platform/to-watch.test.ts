@@ -26,8 +26,8 @@ import { requestLimit } from './owners'
 import { OWNER_REQUIRED } from '#/content/required'
 import { readToWatch } from '#/content/film-page'
 
-// What the compiler and the router do around a server function: check what the browser sent, then run it for who is
-// signed in (`ownerMiddleware`).
+// What the compiler and the router do around a server function: check what the browser sent, then run it for whose profile is
+// in use (`profileMiddleware`).
 type Handler = (call: { context: object; data: unknown }) => unknown
 vi.mock('@tanstack/react-start', async (original) => ({
   ...(await original<object>()),
@@ -178,7 +178,7 @@ test('a cursor of no page, a stranger and a profile behind its PIN are refused',
   expect((await phone('?cursor=x')).status).toBe(400)
   expect((await phone('', 'other')).status).toBe(401)
   expect((await device({ person: 'bruno', cursor: 'x' })).status).toBe(400)
-  expect((await device({ person: 'vera' })).status).toBe(400)
+  expect((await device({ person: 'vera' })).status).toBe(403)
   expect((await device({})).status).toBe(400)
   expect((await device({ person: 'bruno' }, 'other')).status).toBe(401)
 

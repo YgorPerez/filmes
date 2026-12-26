@@ -1,5 +1,10 @@
 // The player's bar, its panels, the phone's layout, and what the Casa's viewers record.
-import { browseSeason, keepPositionsInPage } from './playback-support'
+import {
+  browseSeason,
+  keepPositionsInPage,
+  openPlayerPanel,
+  playerChoices,
+} from './playback-support'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import {
   editSessionAttendees,
@@ -28,6 +33,7 @@ import {
   holdClock,
   inFullscreen,
   openSources,
+  sourceRadio,
   playbackRequests,
   startFilm,
   subtitlesPanel,
@@ -43,7 +49,7 @@ test.beforeEach(({ isMobile }, info) =>
   ),
 )
 
-/** The bar (#2043): the title in the middle, Voz, Legenda, Velocidade,
+/** The bar (#2043): the title in the middle, Qualidade, Voz, Legenda, Velocidade,
  * Opções and Tela cheia on the right, Detalhes up top. */
 async function expectBar(
   page: Page,
@@ -52,7 +58,14 @@ async function expectBar(
   video: Locator,
 ) {
   await expect(row.getByText('O Farol de Areia')).toBeVisible()
-  const right = ['Voz', 'Legenda', 'Velocidade', 'Opções', 'Tela cheia']
+  const right = [
+    'Qualidade: 48p',
+    'Voz',
+    'Legenda',
+    'Velocidade',
+    'Opções',
+    'Tela cheia',
+  ]
   const names = await row
     .getByRole('button')
     .evaluateAll((buttons) =>
@@ -69,6 +82,20 @@ async function expectBar(
   await snap(page, info, 'bar', video.locator('..'))
 }
 
+/** Under a mouse, a panel is a window over its button, inside the player's
+ * frame, and scrolls when it is taller (#3647). */
+async function expectWindow(panel: Locator, opener: Locator, frame: Locator) {
+  const button = (await opener.boundingBox())!
+  const box = (await panel.boundingBox())!
+  const picture = (await frame.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(button.y)
+  expect(box.x).toBeLessThanOrEqual(button.x)
+  expect(box.x + box.width).toBeGreaterThanOrEqual(button.x + button.width)
+  expect(box.x + box.width).toBeLessThanOrEqual(picture.x + picture.width)
+  expect(box.y).toBeGreaterThanOrEqual(picture.y)
+  await expect(panel).toHaveCSS('overflow-y', 'auto')
+}
+
 /** Opções (#2043): two taps to Velocidade, its value on the row, back to the
  * same row, and the keyboard down the menu, into a list and back. */
 async function walkOptions(
@@ -81,12 +108,11 @@ async function walkOptions(
   const opener = row.getByRole('button', { name: 'Opções' })
   await opener.click()
   const menu = page.getByRole('dialog', { name: 'Opções' })
-  await expect(menu.getByRole('button', { name: /^Fonte/ })).toContainText(
-    '48p',
-  )
-  // The bar moves beside the open panel: its buttons stay in reach (#2052).
-  const bar = (await opener.boundingBox())!
-  expect(bar.x + bar.width).toBeLessThanOrEqual((await menu.boundingBox())!.x)
+  // Both are in the quality button's panel (#3652).
+  await expect(
+    menu.getByRole('button', { name: /^(Fonte|Qualidade)/ }),
+  ).toHaveCount(0)
+  await expectWindow(menu, opener, video.locator('..'))
   const speed = menu.getByRole('button', { name: /^Velocidade/ })
   await expect(speed).toContainText('Normal')
   await expect(
@@ -108,12 +134,8 @@ async function walkOptions(
   await expect(speed).toContainText('1,5×')
 
   // The keyboard reaches every row: down the menu, right into a list, left back.
-  await page.keyboard.press('ArrowUp')
-  const source = menu.getByRole('button', { name: /^Fonte/ })
-  await expect(source).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('ArrowDown')
-  await expect(menu.getByRole('button', { name: /^Qualidade/ })).toBeFocused()
+  await expect(menu.getByRole('button', { name: /^Imagem/ })).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowRight')
   await expect(speeds.getByRole('radio', { name: '1,5×' })).toBeFocused()
@@ -126,9 +148,15 @@ async function walkOptions(
   return { opener, menu, speeds }
 }
 
-test('Qualidade switches to the best source under the cap at the paused time for this film only', async ({
+/** Qualidade, from the bar's button, which says the quality playing now. */
+async function openQualities(page: Page, now: string) {
+  await page.getByRole('button', { name: 'Qualidade: ' + now }).click()
+  return page.getByRole('dialog', { name: 'Qualidade' })
+}
+
+test('Qualidade plays the exact quality from the paused time, and keeps it for this film (#3652)', async ({
   page,
-}) => {
+}, info) => {
   await loginAsBruno(page)
   await page.goto('/filme/tt9000106')
   const start = page.getByRole('button', {
@@ -141,41 +169,78 @@ test('Qualidade switches to the best source under the cap at the paused time for
     v.pause()
     v.currentTime = 18
   })
-  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await openPlayerPanel(page, 'Opções')
   await expect(video).toHaveCSS('object-fit', 'contain')
   await expect(video).toHaveCSS('background-color', 'rgb(0, 0, 0)')
   await page.getByRole('button', { name: /^Imagem.*Ajustar/ }).click()
   await page.getByRole('radio', { name: 'Preencher' }).click()
   await expect(video).toHaveCSS('object-fit', 'cover')
-  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
-  await page.getByRole('button', { name: /^Qualidade.*Auto/ }).click()
+  await page.keyboard.press('Escape')
+  const list = await openQualities(page, '4K')
+  await expect(list.getByRole('radio')).toHaveCount(3)
+  await expect(
+    list.getByRole('radio', { name: 'Automática agora em 4K' }),
+  ).toBeChecked()
+  await snap(page, info, 'quality', video.locator('..'))
   const request = page.waitForRequest('**/api/tv/resolver')
-  // A cap, and it reads as one (#2052).
-  await page.getByRole('radio', { name: 'Até 1080p' }).click()
-  expect((await request).postDataJSON()).toMatchObject({
-    maxResolution: 1080,
-    from: 0,
-  })
+  await list.getByRole('radio', { name: '720p' }).click()
+  const asked = (await request).postDataJSON() as Record<string, unknown>
+  expect(asked).toMatchObject({ exactQuality: 720, anyAudio: true, from: 0 })
+  // The file that played last does not come back in its place (#3240).
+  expect(asked).not.toHaveProperty('preferredFile')
   await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
   await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
-  await page.getByRole('button', { name: 'Opções', exact: true }).click()
-  await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
-    'Até 1080p',
-  )
-  // Above 1080p she asks for more than a play starts with: the file that
-  // played last does not come back in its place (#3240).
-  await page.getByRole('button', { name: /^Qualidade/ }).click()
-  const higher = page.waitForRequest('**/api/tv/resolver')
-  await page.getByRole('radio', { name: 'Até 4K' }).click()
-  const asked = (await higher).postDataJSON() as Record<string, unknown>
-  expect(asked).toMatchObject({ maxResolution: 2160, pickedQuality: true })
-  expect(asked).not.toHaveProperty('preferredFile')
+  const picked = await openQualities(page, '720p')
+  await expect(picked.getByRole('radio', { name: '720p' })).toBeChecked()
+
+  // Automática lets it go.
+  const back = page.waitForRequest('**/api/tv/resolver')
+  await picked.getByRole('radio', { name: 'Automática' }).click()
+  expect((await back).postDataJSON()).not.toHaveProperty('exactQuality')
+  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  // The ceiling stays in Ajustes.
   await page.goto('/reproducao')
   await expect(
     page.getByRole('combobox', { name: 'Qualidade', exact: true }),
   ).toHaveValue('0')
+})
+
+test('a quality picked in an episode is there in the next one, from the same place (#3652)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const first = page.getByLabel('Reprodução de T1E2')
+  await advancingVideo(first, 0)
+  await expect(first).toHaveAttribute('src', /fixture.webm$/)
+  await first.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 18
+  })
+  const list = await openQualities(page, '48p')
+  await list.getByRole('radio', { name: '96p' }).click()
+  await expect(first).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(first).toHaveJSProperty('currentTime', 18)
+
+  const request = page.waitForRequest('**/api/tv/resolver')
+  await page.locator('[data-player]').hover()
+  await page.getByRole('button', { name: 'Próximo episódio' }).click()
+  const asked = (await request).postDataJSON() as Record<string, unknown>
+  expect(asked).toMatchObject({ exactQuality: 96 })
+  expect(asked).not.toHaveProperty('anyAudio')
+  await expect(page.getByLabel('Reprodução de T2E1')).toHaveAttribute(
+    'src',
+    /fixture-96.webm$/,
+  )
+  const kept = await openQualities(page, '96p')
+  await expect(kept.getByRole('radio', { name: '96p' })).toBeChecked()
 })
 
 test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
@@ -214,7 +279,7 @@ test('the bar puts the title in the middle and Opções opens a menu whose rows 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
   await snap(page, info, 'bar-390', video.locator('..'))
-  await opener.click()
+  await openPlayerPanel(page, 'Opções')
   await snap(page, info, 'options-390', video.locator('..'))
   await menu.getByRole('button', { name: /^Velocidade/ }).click()
   await expect(speeds.getByRole('radio', { name: 'Normal' })).toBeChecked()
@@ -343,31 +408,79 @@ async function expectTargets(frame: Locator) {
   expect(small).toEqual([])
 }
 
-/** No volume and no Velocidade on a phone's bar: speed is in Opções. */
+/** Mute alone and no Velocidade on a phone's bar, out of full screen: speed is
+ * in Opções. */
 async function expectPhoneBar(row: Locator) {
   await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
+  await expect(row.getByRole('button', { name: 'Silenciar' })).toBeVisible()
   await expect(row.getByRole('slider', { name: /volume/i })).toBeHidden()
+}
+
+/** In full screen sideways (#3651): the level under the finger, mute in one
+ * tap each way, and two taps at that side leave the volume alone. */
+async function expectTouchVolume(page: Page, info: TestInfo, video: Locator) {
+  const row = page.getByRole('group', { name: 'Controles' })
+  const heard = () =>
+    video.evaluate((v: HTMLVideoElement) => [v.muted, v.volume])
+  const level = row.locator('[data-volume-slider]')
+  await expect(level).toBeVisible()
+  const at = (await level.boundingBox())!
+  expect(at.height).toBeGreaterThanOrEqual(44)
+  const tapLevel = () =>
+    page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)
+  await tapLevel()
+  await expect.poll(heard).toEqual([false, 0.5])
+  // The tap on it leaves the controls up.
+  await expect(page.locator('[data-controls-content][data-idle]')).toHaveCount(
+    0,
+  )
+  await row.getByRole('button', { name: 'Silenciar' }).tap()
+  await expect.poll(heard).toEqual([true, 0.5])
+  await row.getByRole('button', { name: 'Ativar o som' }).tap()
+  await expect.poll(heard).toEqual([false, 0.5])
+
+  await page.clock.runFor(6000)
+  await expect(page.locator('[data-controls-content][data-idle]')).toHaveCount(
+    1,
+  )
+  // Hidden, volume hears neither tap of a pair over it.
+  const mute = (await level.locator('..').boundingBox())!
+  for (const x of [at.x + at.width - 8, mute.x + 22]) {
+    await page.touchscreen.tap(x, at.y + at.height / 2)
+    await page.touchscreen.tap(x, at.y + at.height / 2)
+    await page.clock.runFor(6000)
+    expect(await heard()).toEqual([false, 0.5])
+  }
+  // Two taps at the picture's left still go back 10 s.
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 15))
+  await page.touchscreen.tap(at.x, 120)
+  await page.touchscreen.tap(at.x, 120)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeCloseTo(5, 0)
+  expect(await heard()).toEqual([false, 0.5])
+  await page.touchscreen.tap(at.x, 120)
+  await expect(page.locator('[data-controls-content]')).toHaveCSS(
+    'opacity',
+    '1',
+  )
+  await snap(page, info, 'volume-landscape', video.locator('..'))
 }
 
 /** Each panel of the bar opens over the page's foot, under the picture,
  * which stays in view whole above it (#2051). */
 async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
-  const row = page.getByRole('group', { name: 'Controles' })
-  const panels: Array<[Locator, string]> = [
-    [row.getByRole('button', { name: 'Opções' }), 'Opções'],
-    [row.getByRole('button', { name: 'Voz', exact: true }), 'Voz'],
-    [row.getByRole('button', { name: 'Legenda', exact: true }), 'Legenda'],
-    [page.getByRole('button', { name: 'Detalhes', exact: true }), 'Detalhes'],
-  ]
-  for (const [opener, name] of panels) {
-    await opener.click()
+  for (const name of ['Opções', 'Qualidade', 'Voz', 'Legenda'] as const) {
+    await openPlayerPanel(page, name)
     const sheet = page.getByRole('dialog', { name, exact: true })
     await expect(sheet).toBeVisible()
-    // The controls stay while a sheet is open, past their 5 s (#2052).
+    // The controls stay while a sheet is open, past their 5 s (#2052),
+    // including play/pause in the middle since the sheet sits below the picture.
     await page.clock.runFor(6000)
     await expect(
       page.locator('[data-controls-bottom]').locator('..'),
     ).not.toHaveAttribute('data-idle')
+    await expect(frame.locator('[data-controls-middle]')).toBeVisible()
     const picture = (await frame.boundingBox())!
     const box = (await sheet.boundingBox())!
     expect(picture.y).toBeGreaterThanOrEqual(0)
@@ -383,7 +496,7 @@ async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
 }
 
 /** In landscape and in fullscreen the panel is the side one, inside the
- * picture at its right (#2051). */
+ * player at its right (#2051), and the film fits whole beside it (#3647). */
 async function expectSidePanel(page: Page, info: TestInfo, frame: Locator) {
   const opener = page
     .getByRole('group', { name: 'Controles' })
@@ -396,6 +509,10 @@ async function expectSidePanel(page: Page, info: TestInfo, frame: Locator) {
   expect(box.y).toBeCloseTo(picture.y, 0)
   // The panel's 20rem, never the whole picture.
   expect(box.width).toBeLessThanOrEqual(320)
+  const film = (await frame.locator('video').boundingBox())!
+  expect(film.x).toBeCloseTo(picture.x, 0)
+  expect(film.x + film.width).toBeCloseTo(box.x, 0)
+  await expect(frame.locator('video')).toHaveCSS('object-fit', 'contain')
   await snap(page, info, 'side-panel', undefined)
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
@@ -406,10 +523,10 @@ async function expectSidePanel(page: Page, info: TestInfo, frame: Locator) {
 async function expectHeadStays(page: Page) {
   await page
     .getByRole('group', { name: 'Controles' })
-    .getByRole('button', { name: 'Opções' })
+    .getByRole('button', { name: 'Legenda' })
     .click()
-  await page.getByRole('button', { name: /^Aparência da legenda/ }).click()
-  const panel = page.getByRole('dialog', { name: 'Aparência da legenda' })
+  await page.getByRole('button', { name: /^Aparência/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Aparência' })
   await panel.getByText('Personalizar', { exact: true }).click()
   await panel.evaluate((dialog) => (dialog.scrollTop = dialog.scrollHeight))
   // Measured against the panel: a click may scroll the page itself.
@@ -443,13 +560,11 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectPhoneBar(row)
   await expectTargets(frame)
   await snap(page, info, 'bar-portrait', undefined)
-  // The bar's six buttons fit the narrowest phone too (#2949).
+  // The small player has one button for the choices (#3654).
   await page.setViewportSize({ width: 360, height: 780 })
   const narrow = (await frame.boundingBox())!
-  for (const name of ['Voz', 'Legenda', 'Opções', 'Tela cheia']) {
-    const at = (await row
-      .getByRole('button', { name, exact: true })
-      .boundingBox())!
+  for (const name of ['Silenciar', 'Qualidade, voz e legenda', 'Tela cheia']) {
+    const at = (await row.getByRole('button', { name }).boundingBox())!
     expect(at.x).toBeGreaterThanOrEqual(narrow.x)
     expect(at.x + at.width).toBeLessThanOrEqual(narrow.x + narrow.width)
   }
@@ -457,18 +572,23 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectSheets(page, info, frame)
 
   // Sideways, the picture fits over the tabs, and the bar is still the
-  // phone's: play in the middle, no volume (#2052).
+  // phone's: play in the middle, mute alone (#2052).
   await page.setViewportSize({ width: 844, height: 390 })
   expect((await frame.boundingBox())!.height).toBeLessThanOrEqual(390 - 88)
   await expectPhoneBar(row)
   await expect(frame.locator('[data-controls-middle]')).toBeVisible()
   await expectSidePanel(page, info, frame)
+  // Aparência is in Legenda once there is a subtitle.
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.addTextTrack('subtitles', 'Português', 'pt-BR')
+  })
   await expectHeadStays(page)
 
   await row.getByRole('button', { name: 'Tela cheia' }).click()
   await expect
     .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
     .toBe(true)
+  await expectTouchVolume(page, info, video)
   await expectSidePanel(page, info, frame)
 })
 
@@ -482,12 +602,13 @@ async function expectOnlyCloses(
   target: Locator,
   position?: { x: number; y: number },
 ) {
-  const opener = page
-    .getByRole('group', { name: 'Controles' })
-    .getByRole('button', { name: 'Opções' })
+  const row = page.getByRole('group', { name: 'Controles' })
+  const choices = 'Qualidade, voz e legenda'
+  const small = await playerChoices(page).isVisible()
+  const opener = row.getByRole('button', { name: small ? choices : 'Opções' })
   const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
   await opener.click()
-  const panel = page.getByRole('dialog', { name: 'Opções' })
+  const panel = page.getByRole('dialog', { name: small ? choices : 'Opções' })
   await expect(panel).toBeVisible()
   const [before, url] = [await time(), page.url()]
   const box = (await target.boundingBox())!
@@ -525,6 +646,7 @@ test('a tap outside a side panel only closes it and gives the focus back (#2891)
   // Sideways, the panel is at the picture's side, over the bar's buttons.
   if (isMobile) {
     await page.setViewportSize({ width: 844, height: 390 })
+    await expect(playerChoices(page)).toHaveCount(0)
     await expectOnlyCloses(page, video, picture, corner)
   }
   // The timeline near its start: the slider's thumb is where the film stopped,
@@ -575,9 +697,7 @@ test('on a phone held upright a pause leaves only the controls, and turning it s
   // Upright, inline: a pause shows the controls and never the pause screen.
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   await expect(row).toBeVisible()
-  await expect(
-    video.locator('..').getByRole('button', { name: 'Voltar' }),
-  ).toBeVisible()
+  await expect(playerChoices(page)).toBeVisible()
   await page.clock.runFor(6000)
   await expect(watching).toHaveCount(0)
   await snap(page, info, 'paused-upright', undefined)
@@ -751,7 +871,7 @@ test('on an upright phone the subtitle keeps the picture’s width with a panel 
   })
   const lines = frame.locator('[data-cue-area]')
   const expectWhole = async (name: string) => {
-    await frame.getByRole('button', { name: 'Opções' }).click()
+    await openPlayerPanel(page, 'Opções')
     await expect(page.getByRole('dialog', { name: 'Opções' })).toBeVisible()
     const box = (await frame.boundingBox())!
     await expect
@@ -772,6 +892,80 @@ test('on an upright phone the subtitle keeps the picture’s width with a panel 
   await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   await expect.poll(() => inFullscreen(page)).toBe(true)
   await expectWhole('fullscreen')
+})
+
+test('the film plays on through a panel that opens, turns with the phone and closes, with its subtitle inside the picture @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'Only a phone turns')
+  const { video, frame } = await playUpright(page)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.loop = true
+    const track = v.addTextTrack('subtitles', 'Português', 'pt-BR')
+    track.addCue(
+      new VTTCue(0, 600, 'Você disse que ninguém mais\nlembrava do farol.'),
+    )
+    track.mode = 'showing'
+    v.dataset.heard = ''
+    for (const name of ['pause', 'emptied', 'loadstart'])
+      v.addEventListener(name, () => (v.dataset.heard += name + ' '))
+  })
+  const playsOn = async () => {
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    const before = await time()
+    await expect.poll(time).not.toBe(before)
+    await expect(video).toHaveAttribute('data-heard', '')
+  }
+  const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
+  const choice = panel.getByRole('radio', { checked: true })
+  await openPlayerPanel(page, 'Legenda')
+  await expect(choice).toBeFocused()
+  await playsOn()
+
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect.poll(() => inFullscreen(page)).toBe(true)
+  await expect(panel).toHaveAttribute('data-shape', 'side')
+  await expect(choice).toBeFocused()
+  // The picture itself, without the black over and under it.
+  const film = () =>
+    video.evaluate((v: HTMLVideoElement) => {
+      const box = v.getBoundingClientRect()
+      const scale = Math.min(
+        box.width / v.videoWidth,
+        box.height / v.videoHeight,
+      )
+      const [width, height] = [v.videoWidth * scale, v.videoHeight * scale]
+      const left = box.left + (box.width - width) / 2
+      const top = box.top + (box.height - height) / 2
+      return { left, top, right: left + width, bottom: top + height }
+    })
+  const line = frame.locator('[data-cue]')
+  await expect
+    .poll(async () => {
+      const [picture, at] = [await film(), (await line.boundingBox())!]
+      return [
+        at.x >= picture.left - 1,
+        at.x + at.width <= picture.right + 1,
+        at.y >= picture.top - 1,
+        at.y + at.height <= picture.bottom + 1,
+      ]
+    })
+    .toEqual([true, true, true, true])
+  expect((await film()).right).toBeLessThanOrEqual(
+    (await panel.boundingBox())!.x + 1,
+  )
+  await snap(page, info, 'side-subtitle')
+  await playsOn()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => inFullscreen(page)).toBe(false)
+  await expect(panel).toHaveAttribute('data-shape', 'sheet')
+  await expect(choice).toBeFocused()
+  await panel.getByRole('button', { name: 'Fechar' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(playerChoices(page)).toBeFocused()
+  await playsOn()
 })
 
 test('a shelf link plays the film, records one viewing past 90% and accepts a later Nota', async ({
@@ -884,11 +1078,11 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   const list = await subtitlesPanel(page)
   await expect(
     list.getByRole('radio', {
-      name: /Português 1.*deste arquivo.*OpenSubtitles/,
+      name: 'Português 1, combina com este arquivo',
     }),
   ).toBeChecked()
   const second = list.getByRole('radio', {
-    name: /Português 2.*do título.*OpenSubtitles.*Sal.1080p/,
+    name: /^Português 2/,
   })
   await second.press('Space')
   await expect(second).toBeChecked()
@@ -899,11 +1093,15 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('captions', 'English', 'en')
   })
-  await expect(list.getByText('Mostrar mais')).toBeVisible()
-  const english = list.getByRole('radio', { name: /Inglês 1.*embutida/ })
-  await expect(english).toBeHidden()
-  await list.getByText('Mostrar mais').click()
-  await expect(english).toBeVisible()
+  const others = list.getByRole('button', { name: 'Outros idiomas (1)' })
+  await others.click()
+  await page.getByRole('button', { name: 'Inglês (1)' }).click()
+  await expect(
+    page.getByRole('radio', { name: 'Inglês 1, embutida' }),
+  ).toBeFocused()
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
+  await expect(others).toBeFocused()
   await expect(second).toBeChecked()
 }
 
@@ -1625,9 +1823,7 @@ test('a failed manual switch keeps the working source without handoff', async ({
     (route) => route.fulfill({ status: 404, json: { error: 'no_source' } }),
     { times: 1 },
   )
-  const choice = (await openSources(page)).getByRole('radio', {
-    name: /Fonte 2/,
-  })
+  const choice = sourceRadio(await openSources(page), 2)
   await choice.click()
   await expect(page.getByText(/^Não há outra fonte que combine/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)

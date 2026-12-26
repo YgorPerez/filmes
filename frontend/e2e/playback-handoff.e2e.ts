@@ -3,6 +3,8 @@ import {
   browseSeason,
   keepPositionsInPage,
   stubAudioTracks,
+  openPlayerPanel,
+  wholePlayer,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
@@ -343,7 +345,7 @@ test.describe('Continuar no app', () => {
       v.pause()
       v.currentTime = 13
     })
-    await page.getByRole('button', { name: 'Opções', exact: true }).click()
+    await openPlayerPanel(page, 'Opções')
     const app = page
       .getByRole('dialog', { name: 'Opções' })
       .getByRole('link', { name: 'Continuar no app' })
@@ -838,6 +840,7 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
   await snap(page, info, 'episode-gap', video.locator('..'))
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(skip).toBeHidden()
+  await wholePlayer(page)
   const next = page.getByRole('button', { name: 'Próximo episódio' })
   if (info.project.name === 'mobile') await next.tap()
   else {

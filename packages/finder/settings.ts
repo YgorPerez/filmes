@@ -5,8 +5,11 @@ import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
 export const SETTINGS = {
   menu: 'Configurações',
   withoutPin:
-    'Sem PIN, qualquer pessoa da Casa pode abrir este perfil, dar notas e mudar as listas dele.',
+    'Sem PIN, qualquer pessoa da Casa abre este perfil inteiro, vê o que é privado e grava nele.',
+  withPin: 'Este perfil pede um PIN de quatro dígitos para abrir na Casa.',
   pinAccess: 'Para mudar o PIN, confirme a sua Conta.',
+  /** In a profile someone else opened, where the PIN never changes. */
+  pinOwner: 'O PIN só muda com o login do Google de quem é dono do perfil.',
 
   profile: {
     title: 'Meu perfil',
@@ -64,6 +67,9 @@ export type PlaybackPreferences = {
  * those of a Pessoa she keeps. Here, and not in the site's `paths.ts`,
  * which every page loads. */
 export const MY_PROFILE_PATH = '/voce/perfil'
+/** Where a profile someone else opened has the switches of its Perfil, which
+ * its Conta's own page has otherwise (#3671). */
+export const BORROWED_SWITCHES = `${MY_PROFILE_PATH}#perfil`
 export const myProfilePathOf = (person?: string) =>
   MY_PROFILE_PATH + personQuery(person)
 

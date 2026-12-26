@@ -4,25 +4,11 @@
 import { knownTracks, recordTracks, type FileTracks } from './file-tracks'
 import { matroskaTracks } from './matroska-tracks'
 import { AnswerError, outsideFailed } from './outside-failure'
+import { HEADER_REQUEST, headerBytes } from './public-fetch'
 import { clientOf, type DebridAccess } from './debrid-clients'
 
-/** How much of the start of a file is read, whatever its host sends. */
-const READ_BYTES = 256 * 1024
 /** For each of the two readings. */
 const READ_MS = 10_000
-
-/** The first bytes of a reply, at most `READ_BYTES`; the rest is refused. */
-async function firstBytes(reply: Response) {
-  const chunks: Uint8Array[] = []
-  let length = 0
-  // Leaving the loop cancels the body.
-  for await (const chunk of reply.body ?? []) {
-    chunks.push(chunk)
-    length += chunk.length
-    if (length >= READ_BYTES) break
-  }
-  return new Uint8Array(Buffer.concat(chunks).subarray(0, READ_BYTES))
-}
 
 async function headerTracks(
   url: string,
@@ -31,20 +17,11 @@ async function headerTracks(
   const reply = await fetch(url, {
     signal,
     redirect: 'error',
-    headers: {
-      Range: `bytes=0-${READ_BYTES - 1}`,
-      'Accept-Encoding': 'identity',
-    },
+    headers: HEADER_REQUEST,
   })
-  const fromStart =
-    reply.status === 200 ||
-    (reply.status === 206 &&
-      reply.headers.get('Content-Range')?.startsWith('bytes 0-'))
-  if (!fromStart) {
-    await reply.body?.cancel()
-    throw new AnswerError(reply.status)
-  }
-  const tracks = matroskaTracks(await firstBytes(reply))
+  const start = await headerBytes(reply)
+  if (!start) throw new AnswerError(reply.status)
+  const tracks = matroskaTracks(start)
   return tracks && { source: 'header', ...tracks }
 }
 
@@ -63,12 +40,16 @@ export function learnBeside(
  * Answers what is known in the end; a header read before is not read again.
  * It never throws. */
 export async function learnTracks(
-  { fileId, url, download }: { fileId: string; url: string; download?: string },
+  {
+    fileId,
+    url,
+    download,
+  }: { fileId?: string; url: string; download?: string },
   access: DebridAccess,
   signal?: AbortSignal,
 ): Promise<FileTracks | undefined> {
   const client = clientOf(access)
-  const known = knownTracks([fileId]).get(fileId)
+  const known = fileId ? knownTracks([fileId]).get(fileId) : undefined
   if (known?.source === 'header') return known
   const reading = async (
     operation: string,
@@ -93,7 +74,7 @@ export async function learnTracks(
         )
       : undefined)
   if (!learned) return undefined
-  if (learned !== known) recordTracks(fileId, learned)
+  if (fileId && learned !== known) recordTracks(fileId, learned)
   // Someone else may have read the header meanwhile.
-  return knownTracks([fileId]).get(fileId) ?? learned
+  return (fileId ? knownTracks([fileId]).get(fileId) : undefined) ?? learned
 }

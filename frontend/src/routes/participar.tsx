@@ -25,7 +25,7 @@ import {
   LinkPicker,
   LinkUnavailable,
 } from '#/ui/session-link'
-import { BrandBar } from '#/ui/outside-shell'
+import { BrandBar } from '#/ui/brand-bar'
 import { SiteFooter } from '#/ui/feed'
 import { PARTICIPATION } from '#/ui/billboard-lines'
 import { linkPreview } from '#/ui/link-preview'

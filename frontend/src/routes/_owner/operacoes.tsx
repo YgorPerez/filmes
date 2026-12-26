@@ -6,7 +6,7 @@ import {
 } from '#/content/operations'
 import { readEvaluationPanel, readReplayJob } from '#/content/operations-page'
 import { readPlatformKeyStatuses } from '#/content/platform-keys'
-import { readFlagsQueue } from '#/content/owner'
+import { readFlagsQueue } from '#/content/profile-reads'
 import { moderationSearch } from '#/content/moderation-search'
 import { FailuresSection } from '#/ui/failure-report-screen'
 import { FlagsQueue, Operations } from '#/ui/operations'

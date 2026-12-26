@@ -26,6 +26,8 @@ export type FinderRoutes = {
   framed(screen: object, frame: PageFrame): ReactNode
   /** A page on its way or one that failed, over the page she is on. */
   transient: ReactNode
+  /** Whoever was in has left, and nothing of theirs stays under it (#3671). */
+  nobody: boolean
   /** Whether that one stands in the shell, under its tabs. */
   inShell: boolean
   chrome: { tabs: ReactNode; offline: string | undefined }
@@ -57,6 +59,8 @@ export function PhonePage({ path }: { path: string }) {
   const current = routes?.path === path ? routes.screen : undefined
   const owner = routes?.owner
   const [kept, keep] = useState({ screen: current, owner })
+  // The page of whoever was in goes, and does not come back.
+  if (routes?.nobody && kept.screen) keep({ screen: undefined, owner })
   // Drawn since she came to it.
   const [drawn, draw] = useState(true)
   const here = !!current

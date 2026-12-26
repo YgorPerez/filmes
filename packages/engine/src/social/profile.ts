@@ -30,7 +30,12 @@ import {
   type FavoriteJson,
   resolvePerson,
 } from '../people/people.ts'
-import { AccountAccess, Run, type ResultCache } from '../runtime/Run.ts'
+import {
+  AccountAccess,
+  accountBehind,
+  Run,
+  type ResultCache,
+} from '../runtime/Run.ts'
 import {
   type Environment,
   engineError,
@@ -187,7 +192,7 @@ export interface FollowResult {
 
 /** Her own Pessoa: only a Conta follows. */
 const follower = Effect.gen(function* () {
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   if (access === null)
     return yield* engineError(
       'invalid_usage',
@@ -818,6 +823,12 @@ const accountOf = (handle: string) =>
     if (!(yield* existingUsers)) return null
     return yield* readAccounts((db) => accountByPerson(db, handle))
   })
+
+/** Whether `person` has a Conta of her own, without which `publicProfile` finds
+ * no Perfil, hers included, and she follows no one. A list of her follows does
+ * not tell: to herself it is only empty. */
+export const hasAccount = (person: string) =>
+  Effect.map(accountOf(person), (account) => account !== null)
 
 /** The Perfil `viewer` may see at `handle`. */
 export const publicProfile = (

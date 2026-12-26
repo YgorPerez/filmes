@@ -74,6 +74,8 @@ async function launchPerson(account: LaunchAccount) {
 
 export type Profile = {
   locked?: boolean
+  /** She has a PIN, asked at each change to her, also when it is in. */
+  pin?: boolean
   /** Her initial and colour, and the gallery's Avatar she chose (#1951),
    * by its id: `avatarImage` says where its picture is. */
   avatar?: { initial: string; color?: number; id?: string }
@@ -84,9 +86,6 @@ export type Profile = {
   child?: { age: number; maxRating: string }
   playbackProfile: PlaybackPreferences
 }
-/** The badge a child profile carries on the picker (#1957). */
-export const CHILD_BADGE = 'Infantil'
-
 /** What the Finder keeps a group to: the youngest child's badge among
  * `viewers`, or null with no child. */
 export function childRating(viewers: readonly Pick<Profile, 'child'>[]) {
@@ -277,15 +276,29 @@ export function discoveryViewers(
   ]
 }
 
+/** `screen` on the page of the film the player played: as it is when that is
+ * its film (#3709). None for a film it does not have and the player does not
+ * name, as in a play from the copy on the device. */
 export function afterViewing<
-  T extends { shelf: ShelfData; search?: { films?: readonly Film[] } },
->(screen: T, id: string, title?: string | null) {
+  T extends {
+    film?: Film
+    shelf: ShelfData
+    search?: { films?: readonly Film[] }
+  },
+>(
+  screen: T,
+  id: string,
+  title?: string | null,
+): (T & { film?: Film }) | undefined {
+  if (screen.film?.id === id) return screen
   const matches = (item: Film) => item.id === id
-  const film = screen.search?.films?.find(matches) ??
+  const film =
+    screen.search?.films?.find(matches) ??
     screen.shelf.films.find(matches) ??
     screen.shelf.rows?.flatMap((row) => row.films).find(matches) ??
-    screen.shelf.unfinished?.find(matches) ?? { id, title: title || id }
-  return { ...screen, film }
+    screen.shelf.unfinished?.find(matches) ??
+    (title ? { id, title } : undefined)
+  return film && { ...screen, film }
 }
 
 export type TasteChange =
@@ -324,6 +337,7 @@ export type TasteView = {
 type Request = (
   action:
     | 'administrar'
+    | 'meu-perfil'
     | 'explorar'
     | 'sessao'
     | 'sessoes'
@@ -730,6 +744,18 @@ export function finderClient(request: Request) {
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
     },
+    /** Meu perfil and Reprodução of a profile this device opens (#3671):
+     * what takes no approval of hers. */
+    async openedProfile(
+      this: void,
+      person: string,
+      command: Record<string, unknown>,
+    ) {
+      return (await request('meu-perfil', {
+        ...command,
+        person,
+      })) as AccountPage
+    },
     /** The Casa's page (#2988): what anyone on the device may see. */
     household: async () =>
       (await request('administrar', { action: 'home' })) as HouseholdHome,
@@ -779,6 +805,20 @@ export function finderClient(request: Request) {
     },
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })
+    },
+    /** Closes on the device every PIN but the one of `person`, who comes in
+     * without a new reading of the profiles (#3672): what is behind the PIN
+     * of who leaves, her downloads too, asks it again. */
+    async closeOthers(
+      this: void,
+      profiles: readonly Pick<Profile, 'person' | 'locked'>[],
+      person: string,
+      pin?: string,
+    ) {
+      if (!profiles.some((p) => p.locked && p.person !== person)) return
+      // Kept on the device: it waits for no server, and closes them all.
+      await request('downloads', { kept: true })
+      if (pin) await request('desbloquear', { person, pin })
     },
     /** The profile accepts the Termos de reprodução of `version` (#2611). */
     async acceptPlaybackTerms(
@@ -882,19 +922,19 @@ export function finderClient(request: Request) {
       try {
         const screen = paired ?? (await onlinePhone())
         if (screen.kind !== 'profiles') return screen
-        // The remembered Casa choice can seed the picker, never identify the account.
         if (!account) return screen
         // A Conta that says nothing leaves her on the picker, with time left
         // in the page's limit for it to open (#2885, #3170).
         const self = await launchPerson(account)
-        const member =
-          self &&
-          screen.profiles.find((profile) => profile.person === self.person)
-        if (!member) return screen
+        const here = (person?: string) =>
+          screen.profiles.some((profile) => profile.person === person)
+        if (!self || !here(self.person)) return screen
         const verified = self.live ? self.person : undefined
-        // Her Conta identifies the viewer, but never unlocks the Casa profile.
-        if (member.locked) return { ...screen, verified, pinProfile: member }
-        const last = { people: [self.person], chooser: self.person }
+        // Whoever was in last, the Conta's own or not (#3680). It never says who
+        // the Conta is, and with a PIN there everyone is asked again.
+        const left = screen.last?.chooser
+        const person = left !== undefined && here(left) ? left : self.person
+        const last = { people: [person], chooser: person }
         return {
           ...screen,
           verified,
@@ -1447,13 +1487,13 @@ export function pinAttempt(person: string) {
       unlock: (person: string, pin: string) => Promise<void>,
       pin: string,
       done: () => void,
-      failed: () => void,
+      failed: (error: unknown) => void,
     ) {
       const current = navigation.begin()
       try {
         await unlock(person, pin)
-      } catch {
-        if (current()) failed()
+      } catch (error) {
+        if (current()) failed(error)
         return
       }
       if (current()) done()

@@ -3,6 +3,7 @@ import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
 import { LoadingScreen } from './finder-player-panel'
 import { frameClass, reveal, tap } from './player-frame'
 import { episodeLine, type Wait } from './player-loading'
+import { useSmallPlayer } from './player-panel-shape'
 import { OpeningBar, OpeningPanel, type About } from './player-panels'
 
 // What the player shows from the tap to the first frame (#3237), apart from the player: this small chunk is there while
@@ -63,9 +64,11 @@ export function PlayerLoading({
   status: string
 }) {
   const { details } = about
+  const small = useSmallPlayer()
   return (
     <>
       <LoadingScreen
+        game={!small}
         local={local}
         title={episodeLine(about) ?? details?.title}
         backdrop={details?.backdrop}
@@ -76,7 +79,12 @@ export function PlayerLoading({
       >
         {player.recovering && <RecoveryActions player={player} />}
       </LoadingScreen>
-      <OpeningBar player={player} wait={wait} details={details} />
+      <OpeningBar
+        player={player}
+        wait={wait}
+        details={details}
+        episode={about.episode}
+      />
       <OpeningPanel player={player} wait={wait} {...about} />
     </>
   )

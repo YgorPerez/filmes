@@ -1,3 +1,5 @@
+import { BORROWED_PROFILE } from '#/content/profile-reasons'
+import { RefusedRoute } from './profile-refusals'
 import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { Input } from './shadcn/input'
 import { pairedPhoneLink, returnToPhone } from '@filmes/finder/handoff'
@@ -71,6 +73,7 @@ import { ValidatedForm, useHydrated } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
 import { TargetField, type Describe } from './film-lookup'
 import { BusyLabel, AppLink, Button } from './ds/button'
+import { useCasaSignIn } from './profile-follow'
 import {
   HOUSEHOLD_DEFAULTS,
   HISTORY,
@@ -1374,7 +1377,6 @@ function Members({
   /** Its form came back refused. */
   refused: boolean
 }) {
-  const { access } = household
   const colors = personColors(household.members.map((m) => m.person))
   const colorOf = (person: string) => colors.get(person) ?? 1
   return (
@@ -1387,6 +1389,26 @@ function Members({
         <MemberFaces household={household} self={self} colorOf={colorOf} />
       }
     >
+      {household.closed ? null : (
+        <MemberEditing household={household} self={self} colorOf={colorOf} />
+      )}
+    </EditablePart>
+  )
+}
+
+/** Each one's "Tirar", and who else may come in. */
+function MemberEditing({
+  household,
+  self,
+  colorOf,
+}: {
+  household: HouseholdPage
+  self: string
+  colorOf: (person: string) => number
+}) {
+  const { access } = household
+  return (
+    <>
       <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
         Estas pessoas aparecem nos aparelhos da Casa. Tirar alguém daqui mantém
         o perfil e o histórico.
@@ -1407,17 +1429,27 @@ function Members({
           )}
         />
       </ul>
-      {household.others.length === 0 ? (
+      {household.others === null ? (
+        <NeedsOwnSignIn>
+          Só quem está na Casa e entra com a própria conta põe alguém nela.
+        </NeedsOwnSignIn>
+      ) : household.others.length === 0 ? (
         <p className="text-caption text-fg-2">{page.everyone}</p>
       ) : (
-        <AddMember household={household} />
+        <AddMember household={household} others={household.others} />
       )}
-    </EditablePart>
+    </>
   )
 }
 
 /** "Pôr na Casa": whom, among the Pessoas not in it. */
-function AddMember({ household }: { household: HouseholdPage }) {
+function AddMember({
+  household,
+  others,
+}: {
+  household: HouseholdPage
+  others: readonly HouseholdPerson[]
+}) {
   return (
     <HouseholdForm
       slug={household.household}
@@ -1432,7 +1464,7 @@ function AddMember({ household }: { household: HouseholdPage }) {
             choose={page.choose}
             name="pessoa"
             className="min-w-0 flex-1"
-            options={household.others.map((p) => ({
+            options={others.map((p) => ({
               value: p.person,
               label: p.name,
             }))}
@@ -1633,7 +1665,9 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
       </Screen>
     )
   if (props.technical || approval)
-    return (
+    return household.closed ? (
+      <RefusedRoute reason={BORROWED_PROFILE} />
+    ) : (
       <TechnicalScreen
         household={household}
         self={self}
@@ -1653,7 +1687,9 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
         shortDate(household.createdOn),
       )}
       back={HOUSEHOLDS_BACK}
-      actions={<Manage household={household} refusal={refusal} />}
+      actions={
+        !household.closed && <Manage household={household} refusal={refusal} />
+      }
     >
       <HouseholdHead notice={notice} refusal={refusal} />
       <div className="flex flex-col gap-section">
@@ -1693,11 +1729,13 @@ function HouseholdParts({
           self={self}
           refused={refusedBy('pessoa', 'quem', 'fora', 'ultimo-dono')}
         />
-        <HouseholdServicesSection
-          household={slug}
-          services={household.services}
-          refused={refusedBy('servico', 'servicos-fora')}
-        />
+        {!household.closed && (
+          <HouseholdServicesSection
+            household={slug}
+            services={household.services}
+            refused={refusedBy('servico', 'servicos-fora')}
+          />
+        )}
         <HouseholdCollectionSection
           household={slug}
           films={household.collection}
@@ -1709,7 +1747,7 @@ function HouseholdParts({
           {...list}
         />
       </div>
-      {defaults && (
+      {defaults && !household.closed && (
         <HouseholdDefaultsSection
           slug={slug}
           defaults={household.defaults}
@@ -1735,18 +1773,40 @@ function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
       {stats !== undefined && (
         <HouseholdStatsSection stats={stats} year={year} />
       )}
-      <LinkList
-        items={[
-          {
-            href: householdTechnicalPath(household.household),
-            label: HOUSEHOLD_PAGE.technical,
-            hint: technicalLine(household.technical),
-          },
-        ]}
-      />
+      {household.closed ? (
+        <ClosedSettings />
+      ) : (
+        <LinkList
+          items={[
+            {
+              href: householdTechnicalPath(household.household),
+              label: HOUSEHOLD_PAGE.technical,
+              hint: technicalLine(household.technical),
+            },
+          ]}
+        />
+      )}
     </>
   )
 }
+
+/** Why a part takes her own sign-in, with the way to it on a Casa's browser
+ * (#3679), where nobody is signed in. */
+function NeedsOwnSignIn({ children }: { children: ReactNode }) {
+  const signIn = useCasaSignIn()
+  return (
+    <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+      {children} {signIn && <AppLink href={signIn}>Entrar</AppLink>}
+    </p>
+  )
+}
+
+const ClosedSettings = () => (
+  <NeedsOwnSignIn>
+    Os ajustes desta Casa só abrem para quem está nela e entra com a própria
+    conta.
+  </NeedsOwnSignIn>
+)
 
 // The Casas (#487): the list of the Dono's (`/casas`) and the new-Casa form (`/casas/nova`). A Casa's own page is
 // `household.tsx`. Casas live under Você (#994), and the way back goes there.
@@ -1757,7 +1817,7 @@ function HouseholdRow({ entry }: { entry: HouseholdEntry }) {
     <li>
       <AppLink
         href={householdPath(entry.household)}
-        className="flex min-h-[52px] items-stretch overflow-hidden rounded-md border border-line bg-raised text-fg no-underline hover:bg-sunken"
+        className="flex min-h-13 items-stretch overflow-hidden rounded-md border border-line bg-raised text-fg no-underline hover:bg-sunken"
       >
         <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 py-2 pl-3.5">
           <span className="text-title-s">{entry.name}</span>
@@ -1780,8 +1840,11 @@ export function HouseholdList({
   households,
   deleted = false,
   gone = false,
+  borrowed = false,
 }: {
   households: HouseholdEntry[] | null
+  /** Someone else opened this profile: a new Casa takes her own sign-in. */
+  borrowed?: boolean | undefined
   /** A Casa was just deleted. */
   deleted?: boolean
   /** The Casa a form was about is gone, or she is no longer in it. */
@@ -1793,7 +1856,8 @@ export function HouseholdList({
       title={HOUSEHOLDS.title}
       back={YOU_BACK}
       actions={
-        households !== null && (
+        households !== null &&
+        !borrowed && (
           <AppLink href={NEW_HOUSEHOLD_PATH} className={buttonClass()}>
             <Icon name="plus" size={20} />
             {HOUSEHOLDS.create}
@@ -1803,6 +1867,11 @@ export function HouseholdList({
     >
       {deleted && <PlainNotice>{HOUSEHOLDS.deleted}</PlainNotice>}
       {gone && <Alert>{HOUSEHOLDS.gone}</Alert>}
+      {borrowed && (
+        <NeedsOwnSignIn>
+          Só quem entra com a própria conta cria uma Casa.
+        </NeedsOwnSignIn>
+      )}
       {households === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
@@ -2262,9 +2331,9 @@ function TvPairingForm({
           </div>
           <HouseholdPicker households={households} />
           <p className="text-body-m text-fg-2">
-            Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
-            sugestões de cada pessoa da Casa e registrar títulos e notas em nome
-            dela. Dá para desconectar nos Ajustes técnicos da Casa.
+            Quem usar {phone ? 'este celular' : 'esta TV'} poderá abrir o perfil
+            de cada pessoa da Casa, ver o que é privado e gravar nele. Um PIN
+            fecha o perfil. Dá para desconectar nos Ajustes técnicos da Casa.
           </p>
           <Button type="submit" disabled={busy}>
             <BusyLabel

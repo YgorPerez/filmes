@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { View } from 'react-native'
+import { avatarImage } from './avatars'
 import { Navigation } from './cinema'
 import type { LaunchShell } from './launch-shell'
 import { deviceDestinations } from './navigation'
@@ -8,19 +9,16 @@ type Items = ComponentProps<typeof Navigation>['items']
 
 const nowhere = () => undefined
 
-/** The tabs of a launch that only expects her shell, as it comes: Amigos
- * needs the site to say who she is. */
-export const launchTabs = ({ image }: LaunchShell, online: boolean): Items =>
-  deviceDestinations({
-    television: false,
-    person: 'her',
-    account: online ? 'her' : undefined,
-  }).map(({ id, label, icon }) => ({
+/** The tabs while her shell is only expected, at a launch or on the way to
+ * another profile, as it comes: every profile has the same ones (#3680). */
+export const launchTabs = ({ face }: LaunchShell, origin: string): Items =>
+  deviceDestinations(false).map(({ id, label, icon }) => ({
     id,
     name: label,
     icon,
     go: nowhere,
-    image: id === 'you' ? image : undefined,
+    image:
+      id === 'you' ? avatarImage(face?.avatar?.id, 'png', origin) : undefined,
   }))
 
 /** The phone's tab bar, with `children` over it. While `still` it only takes

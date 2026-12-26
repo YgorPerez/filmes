@@ -33,6 +33,8 @@ internal class TitleVolume(context: Context? = null, person: String = "", film: 
     var undecoded = false
         private set
     val silent get() = !undecoded && (muted || level == 0)
+    /** The level as a screen reader says it. */
+    val said get() = if (muted) "mudo, $level%" else "$level%"
     /** How much [LoudSound] raises the samples; 1 leaves them as the file has them. */
     @Volatile var boost = 1f
         private set
@@ -84,9 +86,9 @@ internal class TitleVolume(context: Context? = null, person: String = "", film: 
     }
 
     fun section() = PanelSection("volume", LABEL,
-        note = if (undecoded) "O som vai direto para a soundbar ou o receiver. Mude o volume por lá." else null,
-        ruler = if (undecoded) null else PanelRuler("Volume do filme", "volume-level", 0..MAX, STEP, level,
-            { if (muted) "mudo, $level%" else "$level%" }, ::move) {
+        note = if (undecoded) UNDECODED else null,
+        ruler = if (undecoded) null else PanelRuler(FULL_NAME, "volume-level", 0..MAX, STEP, level,
+            { said }, ::move) {
             listOfNotNull(
                 PanelChoice("Mudo", silent) { toggleMute() },
                 PanelChoice("Voltar a 100%", false) { move(100) }.takeIf { level != 100 })
@@ -96,7 +98,9 @@ internal class TitleVolume(context: Context? = null, person: String = "", film: 
         private const val FILE = "volume"
         const val LABEL = "Volume"
         const val MAX = 200
-        private const val STEP = 10
+        const val STEP = 10
+        const val FULL_NAME = "Volume do filme"
+        const val UNDECODED = "O som vai direto para a soundbar ou o receiver. Mude o volume por lá."
 
         /** Leaving the Casa takes what each profile watched with it. */
         fun forget(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().apply()

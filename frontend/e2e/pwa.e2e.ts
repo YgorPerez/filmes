@@ -778,12 +778,10 @@ updateTest(
         () => (history.state as { __TSR_index?: number }).__TSR_index,
       ),
     ).toBeGreaterThan(0)
-    await page.goBack()
-    await expect(page).toHaveURL(/\/voce$/)
-    await expect(
-      page.getByRole('link', { name: /^Sobre o Finder/ }),
-    ).toBeVisible()
-    // The only tab: the worker of its version takes over by itself.
+    // The only tab: the worker of its version takes over by itself. Before
+    // Back: a page asked for while Chrome stops the old worker starts it again,
+    // and the new one then waits until the old is idle, 30 s for a person and
+    // for good here, where Playwright's debugger keeps it running (#3609).
     await expect
       .poll(() =>
         page.evaluate(
@@ -791,6 +789,11 @@ updateTest(
         ),
       )
       .toBe(true)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/voce$/)
+    await expect(
+      page.getByRole('link', { name: /^Sobre o Finder/ }),
+    ).toBeVisible()
     await page.getByRole('link', { name: /^Sobre o Finder/ }).click()
     await expect(
       page.getByRole('region', { name: 'Versão' }).getByText('Em dia'),

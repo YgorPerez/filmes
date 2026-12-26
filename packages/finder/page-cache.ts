@@ -45,9 +45,23 @@ export const HERS = 'dela:'
 /** Her Conta's pages: Você, Histórico, Listas and one Lista. */
 const PERSONAL = new Set(['perfil', 'historico', 'listas', 'lista'])
 
+const personalPage = (body: Body) =>
+  body?.op === 'ler' &&
+  PERSONAL.has(String(body.path)) &&
+  !(body.query instanceof Object && 'antes' in body.query)
+
+/** Whether `action` is about what is hers: as her own Conta (`conta`), or in
+ * her profile, by the Casa (`pessoal`, #3680). */
+const isPersonal = (action: string) =>
+  action === 'conta' || action === 'pessoal'
+
+/** Whether `key` is of a page of hers. */
+export const personalKey = (key: string) =>
+  isPersonal(key.slice(0, key.indexOf(':')))
+
 /** Each read that is a page to keep, by action: the Casa's profiles, Início
  * (her shelves, a group's recommendation), a title page and its seasons, and
- * her Conta. A next page of a list (`antes`) is not kept. */
+ * what is hers. A next page of a list (`antes`) is not kept. */
 const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   perfis: () => true,
   prateleiras: () => true,
@@ -55,10 +69,8 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   episodios: () => true,
   // A title page she opened (#2153).
   titulo: () => true,
-  conta: (body) =>
-    body?.op === 'ler' &&
-    PERSONAL.has(String(body.path)) &&
-    !(body.query instanceof Object && 'antes' in body.query),
+  conta: personalPage,
+  pessoal: personalPage,
 }
 
 /** The key a page is kept under, or nothing for a read that is not one. */
@@ -226,8 +238,8 @@ export function savedPages(
       return forget(pageKey('titulo', { person, film })!)
     },
     async request(this: void, action: string, body?: Body, fresh = false) {
-      // What she does with her Conta (#2155) changes what its pages show.
-      if (action === 'conta' && body?.op === 'agir') {
+      // What she does with what is hers (#2155) changes what its pages show.
+      if (isPersonal(action) && body?.op === 'agir') {
         if (offline && body.path !== 'editar')
           throw Object.assign(new Error('Read only'), { code: 'offline' })
         const done = await request(action, body)
@@ -240,7 +252,11 @@ export function savedPages(
             )
           offline = false
         }
-        await forget('conta:')
+        await forget(
+          action === 'conta'
+            ? 'conta:'
+            : `pessoal:{"person":${JSON.stringify(body.person)}`,
+        )
         return done
       }
       const key = pageKey(action, body)
@@ -248,9 +264,9 @@ export function savedPages(
       // A previous reader grant cannot authorize a newly private Lista.
       const query = body?.query as Record<string, unknown> | undefined
       const shared =
-        action === 'conta' &&
+        isPersonal(action) &&
         typeof query?.de === 'string' &&
-        query.de !== body?.account &&
+        query.de !== (body?.account ?? body?.person) &&
         ['perfil', 'listas', 'lista'].includes(String(body?.path))
       if (shared) {
         try {
@@ -367,6 +383,8 @@ export function authorizedPages(
   let withPin = new Set<string>()
   let locked = new Set<string>()
   let generation = 0
+  /** The last reading of the profiles, until it is over. */
+  let reading: Promise<unknown> | undefined
   let account: string | undefined
   const cache = savedPages(
     async (action, body) => {
@@ -441,6 +459,37 @@ export function authorizedPages(
       throw error
     }
   }
+  /** The Casa's profiles, which makes every PIN due again. */
+  async function profiles(body: Body) {
+    const version = ++generation
+    const previous = unlocked
+    unlocked = new Set()
+    locked = new Set(withPin)
+    cache.invalidate()
+    try {
+      const result = (await request('perfis', body)) as {
+        profiles?: { locked?: boolean; person: string }[]
+      }
+      if (version !== generation) throw new Error('Profile changed')
+      unlocked = new Set(
+        result.profiles?.filter((p) => !p.locked).map((p) => p.person),
+      )
+      withPin = new Set(
+        result.profiles?.filter((p) => p.locked).map((p) => p.person),
+      )
+      locked = new Set(withPin)
+      await Promise.all(
+        [...previous]
+          .filter((person) => !unlocked.has(person))
+          .map((person) => cache.forgetPerson(person)),
+      )
+      if (version !== generation) throw new Error('Profile changed')
+      return result
+    } catch (error) {
+      if (codeOf(error) === 'pair') await reset()
+      throw error
+    }
+  }
   return {
     ...cache,
     reset,
@@ -493,39 +542,18 @@ export function authorizedPages(
         return request(action, body)
       }
       if (action === 'perfis') {
-        const version = ++generation
-        const previous = unlocked
-        unlocked = new Set()
-        locked = new Set(withPin)
-        cache.invalidate()
-        try {
-          const result = (await request(action, body)) as {
-            profiles?: { locked?: boolean; person: string }[]
-          }
-          if (version !== generation) throw new Error('Profile changed')
-          unlocked = new Set(
-            result.profiles?.filter((p) => !p.locked).map((p) => p.person),
-          )
-          withPin = new Set(
-            result.profiles?.filter((p) => p.locked).map((p) => p.person),
-          )
-          locked = new Set(withPin)
-          await Promise.all(
-            [...previous]
-              .filter((person) => !unlocked.has(person))
-              .map((person) => cache.forgetPerson(person)),
-          )
-          if (version !== generation) throw new Error('Profile changed')
-          return result
-        } catch (error) {
-          if (codeOf(error) === 'pair') await reset()
-          throw error
-        }
+        const read = profiles(body)
+        // Its failure is the reader's; who waits only needs it over.
+        reading = read.catch(() => undefined)
+        return read
       }
       // Opening the Downloads makes them due on the device too.
       if (action === 'downloads' && (!body || 'kept' in body))
         locked = new Set(withPin)
       if (action === 'desbloquear') {
+        // The answer of a reading that began before this PIN says "locked", and
+        // the device drops the PIN on it (`FinderStore.rememberLocks`).
+        await reading
         const done = await request(action, body)
         locked.delete(String(body?.person))
         return done

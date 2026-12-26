@@ -1,3 +1,4 @@
+import { siteFetch } from '@filmes/finder/web-profile'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import {
   episodeCounts,
@@ -255,7 +256,7 @@ function CasaShow({
 function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
   const [failed, fail] = useState(false)
   async function dismiss() {
-    const response = await fetch('/api/casa/posicao', {
+    const response = await siteFetch('/api/casa/posicao', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

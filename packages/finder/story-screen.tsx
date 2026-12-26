@@ -2,12 +2,15 @@
 // app gives it (`framed` in `app-pages.tsx`), inside her shell when the page has
 // a tab: the phone's bar under it, the TV's closed menu beside it (`TvShell`). The tabs press
 // nothing; the story shows where she is.
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Brand, Navigation } from './cinema'
 import { pageFrame } from './page-frame'
 import { PageFrameContext } from './use-landing'
 import { deviceDestinations, type Destination } from './navigation'
+import { RailFace, type ProfileMenuSource } from './profile-menu-view'
+import { HOUSEHOLD } from './story-household'
+import { ORIGIN } from './story-you'
 import { TvShell } from './tv-shell'
 import { pageRoom, pageWidth, type PageLayout } from './viewport'
 import { useInsets, useViewport } from './viewport-root'
@@ -15,6 +18,32 @@ import { useInsets, useViewport } from './viewport-root'
 const press = () => undefined
 
 const PAGE = {}
+
+/** Ana, alone, whose menu presses nothing. */
+const ANAS: ProfileMenuSource = {
+  profiles: () => HOUSEHOLD,
+  viewers: HOUSEHOLD.slice(0, 1),
+  casa: true,
+  unlock: async () => undefined,
+  change: press,
+  rows: { group: press },
+}
+
+/** The TV's menu as the app draws it, her face first (#3673). */
+export const TvMenu = ({
+  menu = ANAS,
+  ...props
+}: Pick<ComponentProps<typeof Navigation>, 'current' | 'items'> & {
+  menu?: ProfileMenuSource
+}) => (
+  <Navigation
+    vertical
+    {...props}
+    face={(item) => (
+      <RailFace {...item} origin={ORIGIN} viewers={menu.viewers} menu={menu} />
+    )}
+  />
+)
 
 export function ScreenFrame({
   television,
@@ -26,6 +55,7 @@ export function ScreenFrame({
   bar,
   beside = true,
   waits = false,
+  menu,
   children,
 }: {
   television: boolean
@@ -44,6 +74,8 @@ export function ScreenFrame({
   beside?: boolean
   /** Something waits in Você, on the TV (#3425). */
   waits?: boolean
+  /** The menu of the TV's face, for a story that uses it. */
+  menu?: ProfileMenuSource
   children: ReactNode
 }) {
   const { width, height } = useViewport()
@@ -52,18 +84,20 @@ export function ScreenFrame({
   const { top, bottom } = useInsets()
   const items =
     tab &&
-    deviceDestinations({ television, person: 'ana', account: 'ana' }).map(
-      ({ id, label, icon }) => ({
-        id,
-        name: label,
-        icon,
-        go: press,
-        waits: waits && id === 'you',
-      }),
-    )
-  const navigation = items && (
-    <Navigation vertical={television} current={tab} items={items} />
-  )
+    deviceDestinations(television).map(({ id, label, icon }) => ({
+      id,
+      name: label,
+      icon,
+      go: press,
+      waits: waits && id === 'you',
+    }))
+  const navigation =
+    items &&
+    (television ? (
+      <TvMenu current={tab} items={items} menu={menu} />
+    ) : (
+      <Navigation current={tab} items={items} />
+    ))
   const page = scrolls ? (
     <ScrollView
       ref={attach}

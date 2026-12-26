@@ -49,7 +49,7 @@ const TO_WATCH_LIMIT = 24
 const TO_WATCH_LIMIT_MAX = 60
 
 export interface ToWatchRequest {
-  /** Whose: a profile of a Casa, through its device or browser; absent, the logged-in Pessoa. */
+  /** Whose: a profile of a Casa, through its device or browser; absent, the profile in use. */
   readonly profile?: ProfileAsked
   readonly situation?: ToWatchSituation
   /** The kinds, as in Explorar: the union of the included ones minus the excluded ones. */

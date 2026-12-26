@@ -118,9 +118,9 @@ class TorrentPlaybackTest {
         assertEquals(starts + 1, fake.starts)
         phone.answer(torrent('a', 1))
         playing('a')
-        screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
-        screen.allViews.single { it.isShown && it.tag == "menu:Fonte" }.performClick()
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fonte 2" }.performClick()
+        for (start in listOf("Qualidade: ", "Ver todas as fontes"))
+            screen.allViews.single { it.isShown && it.contentDescription?.startsWith(start) == true }.performClick()
+        screen.allViews.filterIsInstance<SourceCardView>().single { it.isShown && it.contentDescription.startsWith("Fonte 2") }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.asked.last().getInt("from"))
         phone.answer(torrent('b', 2))
@@ -348,6 +348,26 @@ class TorrentPlaybackTest {
         }
     }
 
+    /** #3653: what the device kept plays only when it is of the quality she picked for the title. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTitleThatStartsFromTheDeviceRespectsTheQualityShePicked() {
+        val detail = JSONObject().put("next", 1).put("fileId", "a".repeat(64)).put("resolution", 720)
+        playedLinkTo(17_000, debrid().put("sources", JSONArray("[1]")).put("sourceDetails", JSONArray().put(detail)))
+        val kept = KeptQualities(org.robolectric.RuntimeEnvironment.getApplication())
+        kept.keep("home", "bruno", "tt9000101", 720)
+        again { phone, player ->
+            assertEquals(link, player()!!.url)
+            assertEquals(720, phone.asked.single().getInt("exactQuality"))
+            assertEquals("a".repeat(64), phone.asked.single().getString("preferredFile"))
+        }
+        kept.keep("home", "bruno", "tt9000101", 1080)
+        again { phone, player ->
+            assertNull(player())
+            assertEquals(1080, phone.asked.single().getInt("exactQuality"))
+            assertFalse(phone.asked.single().has("preferredFile"))
+        }
+    }
+
     /** #3621: the bytes the device kept are plenty ahead, and say nothing of what the network carries. */
     @Config(shadows = [PausedTitle::class, EarlyUpgradeTest.Waiting::class])
     @Test fun aTitleThatStartedFromTheDeviceKeepsItsPicture() {
@@ -386,7 +406,7 @@ class TorrentPlaybackTest {
         val host = okhttp3.mockwebserver.MockWebServer()
         host.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
-                asked += request.path.orEmpty()
+                asked += request.getHeader("Range").orEmpty()
                 return okhttp3.mockwebserver.MockResponse().setResponseCode(206)
                     .setHeader("Content-Range", "bytes 0-7/8").setBody("abcdefgh")
             }
@@ -416,7 +436,8 @@ class TorrentPlaybackTest {
             // The subtitles are looked up again, from the same bytes.
             phone.worker.runAll()
             idle()
-            assertEquals(emptyList<String>(), asked)
+            // One byte opens the way to what the device lacks (#3687).
+            assertEquals(emptyList<String>(), asked.filter { it != "bytes=0-0" })
             val kept = JSONObject(file().readText())
             assertEquals(under, kept.getString("keptUnder"))
             assertEquals(host.url("/second.mkv").toString(), kept.getString("url"))
@@ -503,7 +524,7 @@ class TorrentPlaybackTest {
 
     /** A D-pad step along the bar, towards the side with room (a saved position may resume at the end). */
     private fun scrubbed(): Boolean {
-        val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().single()
+        val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().single { it.contentDescription == "Posição de reprodução" }
         bar.requestFocus()
         val key = if (bar.progress < bar.max) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
         bar.onKeyDown(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))

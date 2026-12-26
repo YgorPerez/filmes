@@ -139,8 +139,10 @@ class SpeechTransitionsTest {
         }
         openTracks("Legenda")
         fun pick(label: String) {
-            val button = views.allViews.filterIsInstance<Button>().first {
-                it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
+            // The panel lays its rows out before one takes a key.
+            main.idle()
+            val button = views.allViews.first {
+                it.isShown && it.isClickable && it.contentDescription?.toString()?.startsWith(label) == true
             }
             if (tv) {
                 button.requestFocus()
@@ -158,7 +160,7 @@ class SpeechTransitionsTest {
         checkChoice()
         assertNotEquals("Oi", dialogue.at(47_010_000))
         val original = collect()
-        views.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fechar" }.performClick()
+        views.allViews.filterIsInstance<Button>().single { it.isShown && it.contentDescription == "Fechar" }.performClick()
         openTracks("Voz")
         pick("Português")
         tracks(true, true)

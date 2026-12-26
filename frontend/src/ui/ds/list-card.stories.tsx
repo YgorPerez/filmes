@@ -58,7 +58,7 @@ export const Form: StoryObj = {
     <div className="max-w-96 p-4">
       <NewListForm
         field={createRef()}
-        hint="Só você vê."
+        hint="Começa privada."
         busy={false}
         failed={false}
         send={send}
@@ -81,7 +81,7 @@ export const FormFailed: StoryObj = {
     <div className="max-w-96 p-4">
       <NewListForm
         field={createRef()}
-        hint="Só você vê."
+        hint="Começa privada."
         busy={false}
         failed
         send={send}

@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import { profileMiddleware, pathSlug, requireOwner } from './owner'
 import {
   input,
   type Command,
@@ -15,7 +15,7 @@ import { requestContext, parameter } from '#/platform/form-post'
 
 /** Her Listas, for `/listas`. */
 export const readMyLists = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appMyLists } = await import('#/platform/lists')
@@ -24,7 +24,7 @@ export const readMyLists = createServerFn({ method: 'GET' })
 
 /** Her Lista in the editor: `'unknown'` for one that is not hers. */
 export const readListEditor = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => ({
     id: pathSlug((data as { id?: unknown } | null)?.id),
   }))
@@ -37,7 +37,7 @@ export const readListEditor = createServerFn({ method: 'GET' })
 /** The Lista at `/u/<handle>/lista/<id>`, as the logged-in Pessoa (or
  * nobody) sees it. */
 export const readPublicList = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => {
     const { handle, id } = (data ?? {}) as { handle?: unknown; id?: unknown }
     return { handle: pathSlug(handle), id: pathSlug(id) }

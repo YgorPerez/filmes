@@ -29,10 +29,12 @@ const REFUSED = [
   // the first two.
   /^packages\/engine\/src\/(failures|data|rebuild|runtime|sqlite)\//,
   // Who someone is, and what they may see and do: every file with an access check of its own.
-  /^packages\/engine\/src\/(households\/|(people\/(accounts|consent|profile-approval)|social\/(visibility|moderation|friend-invite))\.ts$)/,
+  /^packages\/engine\/src\/(households\/|(export\/(csv|trakt|kinds\/index)|imports\/restore|people\/(accounts|actions|consent|edit|profile-approval)|social\/(visibility|moderation|friend-invite))\.ts$)/,
   /^frontend\/src\/(start|server|content\/owner)\.ts$/,
-  /^frontend\/src\/platform\/(owners|site-sign-in|auth-database-path|device-sessions|mcp-endpoint|form-post|server-env|households|household-share|shared-browsers|lists|people|operations|platform-keys|addon-status|push|imports|trakt|invitation|paired-download|session-(link|votes)|signing-key|friend-invite|video-proxy|finder-(handoff|household-share|personal|import|tv-social|cursors))\.ts$/,
-  /^frontend\/server\/(viewing-grants|administration|household-link|debrid-account|torbox-client|direct-(link|http|probe)|public-(address|fetch)|(real-debrid|video)-proxy|addons\/configured|failure-link|live|signaling|file-transfer|person-csv|account-zip)\.ts$/,
+  /^frontend\/src\/platform\/(owners|profile-session|device-profile|child-profile|pin-tries|site-sign-in|auth-database-path|device-sessions|mcp-endpoint|form-post|server-env|households|household-share|shared-browsers|lists|people|operations|platform-keys|addon-status|push|imports|trakt|invitation|paired-download|session-(link|votes)|signing-key|friend-invite|video-proxy|finder-(handoff|household-share|personal|import|tv-social|cursors))\.ts$/,
+  /^frontend\/server\/(viewing-grants|administration|household-link|debrid-account|torbox-client|direct-(link|http|probe|tracks|playlist)|public-(address|fetch)|(real-debrid|video)-proxy|addons\/configured|failure-link|live|signaling|file-transfer|account-zip)\.ts$/,
+  // Whose profile opens which route (#3676): with it, a fix cannot open one.
+  /^frontend\/src\/platform\/access-inventory\.test\.ts$/,
   // Who reads a video through the server, and from where (#3619).
   /^frontend\/src\/routes\/api\/video\//,
   // Loaded by the deploy, by the build of the app and by the routine, beside their keys.

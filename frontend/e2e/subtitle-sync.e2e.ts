@@ -12,7 +12,13 @@ import {
   snap,
   test,
 } from './support'
+import { openPlayerPanel } from './playback-support'
 import { GOOGLE_PORT } from './servers'
+import { subtitleTime } from './playback-steps'
+
+const LATER = 'Atrasar a legenda 0,1 segundo'
+const ORIGINAL = 'Voltar ao tempo original'
+const SYNC = 'Sincronizar automaticamente'
 
 // Sincronização automática (#2048): Sal e Ferrugem (tt9000105) has a
 // Portuguese subtitle matched by the clip's hash and another found by the
@@ -141,15 +147,14 @@ test('first playback corrects file dialogue in place and keeps one keyboard dela
   await page
     .getByRole('button', { name: 'Legenda', exact: true })
     .press('Enter')
-  const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
-  await panel.getByRole('button', { name: '0,1 s depois' }).press('Enter')
+  const panel = await subtitleTime(page)
+  await panel.getByRole('button', { name: LATER }).press('Enter')
   await expect
     .poll(async () => (await showing(video)).start)
     .toBeCloseTo(1.1, 3)
-  await panel.getByRole('button', { name: 'Desfazer' }).press('Enter')
-  await expect
-    .poll(async () => (await showing(video)).start)
-    .toBeCloseTo(4.1, 3)
+  // Its own time back, and no delay.
+  await panel.getByRole('button', { name: ORIGINAL }).press('Enter')
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(4, 3)
   await video.evaluate(async (v: HTMLVideoElement) => {
     const sought = new Promise<void>((resolve) =>
       v.addEventListener('seeked', () => resolve(), { once: true }),
@@ -158,12 +163,8 @@ test('first playback corrects file dialogue in place and keeps one keyboard dela
     await sought
   })
   const scene = page.waitForRequest(/filmes\/listen\?.*scene=/)
-  await panel
-    .getByRole('button', { name: 'Sincronizar de novo' })
-    .press('Enter')
-  await expect
-    .poll(async () => (await showing(video)).start)
-    .toBeCloseTo(1.1, 3)
+  await panel.getByRole('button', { name: SYNC }).press('Enter')
+  await expect.poll(async () => (await showing(video)).start).toBeCloseTo(1, 3)
   const read = new URL((await scene).url())
   expect(Number(read.searchParams.get('scene'))).toBeGreaterThanOrEqual(31)
   expect(
@@ -183,7 +184,9 @@ test('a browser without audio selection cannot borrow timing from a dual audio f
   await page
     .getByRole('button', { name: 'Legenda', exact: true })
     .press('Enter')
-  await expect(page.getByRole('button', { name: 'Desfazer' })).toHaveCount(0)
+  const panel = await subtitleTime(page)
+  await expect(panel.getByRole('button', { name: ORIGINAL })).toBeVisible()
+  await expect(panel.getByRole('button', { name: SYNC })).toHaveCount(0)
 })
 
 test('embedded dialogue uses observed intervals and retains the manual off choice', async ({
@@ -200,9 +203,11 @@ test('embedded dialogue uses observed intervals and retains the manual off choic
   await page
     .getByRole('button', { name: 'Legenda', exact: true })
     .press('Enter')
-  await page.getByRole('button', { name: 'Desfazer' }).press('Enter')
+  const panel = await subtitleTime(page)
+  await panel.getByRole('button', { name: ORIGINAL }).press('Enter')
   await expect.poll(async () => (await showing(video)).start).toBe(4)
-  await page.getByRole('radio', { name: 'Sem legendas' }).press('Space')
+  await panel.getByRole('button', { name: 'Voltar ao menu' }).press('Enter')
+  await page.getByRole('radio', { name: 'Desligada' }).press('Space')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.textTracks[0]?.mode))
     .toBe('disabled')
@@ -220,13 +225,11 @@ test('turning captions off rejects a pending correction', async ({ page }) => {
   await page
     .getByRole('button', { name: 'Legenda', exact: true })
     .press('Enter')
-  await page.getByRole('radio', { name: 'Sem legendas' }).press('Space')
+  await page.getByRole('radio', { name: 'Desligada' }).press('Space')
   resolve()
   await (await request.response())?.finished()
-  await expect(page.getByRole('radio', { name: 'Sem legendas' })).toBeChecked()
-  await expect(
-    page.getByRole('radio', { name: /sincronizada automaticamente/ }),
-  ).toHaveCount(0)
+  await expect(page.getByRole('radio', { name: 'Desligada' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: /sincronizada/ })).toHaveCount(0)
   expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false)
 })
 
@@ -248,9 +251,9 @@ async function playSal(page: Page) {
 
 /** Opens Legenda and chooses the subtitle found by the title. */
 async function chooseByTitle(page: Page) {
-  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await openPlayerPanel(page, 'Legenda')
   const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
-  const byTitle = panel.getByRole('radio', { name: /Português 2.*do título/ })
+  const byTitle = panel.getByRole('radio', { name: /^Português 2/ })
   await byTitle.click()
   await expect(byTitle).toBeChecked()
   return { panel, byTitle }
@@ -271,20 +274,17 @@ const showing = (video: Locator) =>
 
 async function undoAndAgain(page: Page, panel: Locator, video: Locator) {
   const synced = await showing(video)
-  await panel.getByRole('button', { name: 'Desfazer' }).click()
-  await expect(panel.getByText('No tempo original da legenda')).toBeVisible()
+  const sync = panel.getByRole('button', { name: SYNC })
+  await expect(sync).toHaveAccessibleName(/sincronizada$/)
+  await panel.getByRole('button', { name: ORIGINAL }).click()
+  await expect(sync).toHaveAccessibleName(SYNC)
   await expect.poll(async () => (await showing(video)).src).not.toBe(synced.src)
-  await expect(
-    panel.getByRole('radio', { name: /sincronizada automaticamente/ }),
-  ).toHaveCount(0)
   const again = page.waitForResponse(
     /\/api\/legendas\/[0-9a-f]{32}\.vtt\?desde=\d+$/,
   )
-  await panel.getByRole('button', { name: 'Sincronizar de novo' }).click()
+  await sync.click()
   expect((await again).status()).toBe(200)
-  await expect(
-    panel.getByText('Sincronizada automaticamente', { exact: true }),
-  ).toBeVisible()
+  await expect(sync).toHaveAccessibleName(/sincronizada$/)
   await expect
     .poll(async () => (await showing(video)).src)
     .toMatch(new RegExp(`^${synced.src}\\?desde=\\d+$`))
@@ -299,7 +299,7 @@ async function delayOnTop(page: Page, panel: Locator, video: Locator) {
       request.url().endsWith('/api/tv/legendas') &&
       request.postDataJSON()?.delay === 100,
   )
-  await panel.getByRole('button', { name: '0,1 s depois' }).click()
+  await panel.getByRole('button', { name: LATER }).click()
   await saved
   await expect
     .poll(async () => (await showing(video)).start)
@@ -335,14 +335,12 @@ test('a subtitle found by the title plays aligned, undoes, syncs again and takes
   expect(body).toMatchObject({ autosync: true })
   await video.evaluate((v: HTMLVideoElement) => v.pause())
   const { panel, byTitle } = await chooseByTitle(page)
-  await expect(byTitle).toHaveAccessibleName(/sincronizada automaticamente/)
-  await expect(
-    panel.getByText('Sincronizada automaticamente', { exact: true }),
-  ).toBeVisible()
+  await expect(byTitle).toHaveAccessibleName(/sincronizada$/)
   await snap(page, info, 'subtitle-sync', panel)
-  await undoAndAgain(page, panel, video)
-  await delayOnTop(page, panel, video)
-  await keysSaved(page, panel)
+  const time = await subtitleTime(page)
+  await undoAndAgain(page, time, video)
+  await delayOnTop(page, time, video)
+  await keysSaved(page, time)
 })
 
 test('with the automatic sync off in Reprodução, the subtitle keeps its own timing', async ({
@@ -386,11 +384,10 @@ test('with the automatic sync off in Reprodução, the subtitle keeps its own ti
   const { body } = await playSal(page)
   expect(body).toMatchObject({ autosync: false })
   await lookup
-  const { panel, byTitle } = await chooseByTitle(page)
+  const { byTitle } = await chooseByTitle(page)
   await expect(byTitle).not.toHaveAccessibleName(/sincronizada/)
-  await expect(
-    panel.getByRole('heading', { name: 'Sincronização' }),
-  ).toHaveCount(0)
+  const time = await subtitleTime(page)
+  await expect(time.getByRole('button', { name: SYNC })).toHaveCount(0)
   expect(readings).toEqual(['/filmes/embedded'])
 })
 
@@ -456,7 +453,7 @@ const lineStart = (video: Locator, text: string) =>
  * an earlier test may have left this film with none. */
 async function choosePortuguese(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => v.pause())
-  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await openPlayerPanel(page, 'Legenda')
   const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
   const portuguese = panel.getByRole('radio', { name: /^Português/ })
   await portuguese.click()
@@ -491,26 +488,24 @@ test('with no Motor, the browser syncs a subtitle found by the title to the audi
     .poll(async () => Math.abs(((await lineStart(video, FIRST_LINE)) ?? 9) - 2))
     .toBeLessThan(0.2)
   await expect(
-    panel.getByText('Legenda sincronizada pelo áudio', { exact: true }),
-  ).toBeVisible()
-  await expect(
-    panel.getByRole('radio', { name: /sincronizada pelo áudio/ }),
+    panel.getByRole('radio', { name: /sincronizada$/ }),
   ).toBeChecked()
   await snap(page, info, 'subtitle-speech-sync', panel)
+  const time = await subtitleTime(page)
   // The delay goes on top of the fit.
   const synced = (await lineStart(video, FIRST_LINE))!
-  await panel.getByRole('button', { name: '0,1 s depois' }).click()
+  await time.getByRole('button', { name: LATER }).click()
   await expect
     .poll(async () => (await lineStart(video, FIRST_LINE))! - synced)
     .toBeCloseTo(0.1, 3)
-  // Sincronizar de novo reads the audio again from where it is.
+  // Sincronizar automaticamente reads the audio again from where it is.
   const again = aligning(page)
-  await panel.getByRole('button', { name: 'Sincronizar de novo' }).click()
+  await time.getByRole('button', { name: SYNC }).click()
   const fresh = (await (await again).json()) as { alignment: typeof alignment }
   expect(Math.abs(fresh.alignment.offset + 3000)).toBeLessThan(200)
-  await expect(
-    panel.getByText('Legenda sincronizada pelo áudio', { exact: true }),
-  ).toBeVisible()
+  await expect(time.getByRole('button', { name: SYNC })).toHaveAccessibleName(
+    /sincronizada$/,
+  )
   // Another stretch of speech may move the fit by a few ms.
   await expect
     .poll(async () => (await lineStart(video, FIRST_LINE))! - synced)
@@ -552,7 +547,7 @@ test('a Real-Debrid link, which no page may read, is synced by the sound of its 
   expect(alignment?.ratio).toBe(1)
   expect(Math.abs(alignment!.offset + 3000)).toBeLessThan(200)
   await expect(
-    panel.getByText('Legenda sincronizada pelo áudio', { exact: true }),
+    panel.getByRole('radio', { name: /sincronizada$/ }),
   ).toBeVisible()
 })
 
@@ -568,7 +563,7 @@ test('the browser hears the dialogue of a 5.1 track on its centre channel', asyn
   expect(alignment?.ratio).toBe(1)
   expect(Math.abs(alignment!.offset + 3000)).toBeLessThan(200)
   await expect(
-    panel.getByText('Legenda sincronizada pelo áudio', { exact: true }),
+    panel.getByRole('radio', { name: /sincronizada$/ }),
   ).toBeVisible()
 })
 
@@ -586,8 +581,9 @@ test('audio that fits nothing is read again only past what was read, and later e
       response.url().endsWith('/api/tv/legendas') &&
       Boolean(response.request().postDataJSON()?.alignment),
   )
-  const panel = await choosePortuguese(page, video)
+  await choosePortuguese(page, video)
   await unfit
+  const panel = await subtitleTime(page)
   const reading = panel.getByText('Sincronizando a legenda pelo áudio…')
   await expect(reading).toHaveCount(0)
   page.on('request', (request) => {
@@ -632,16 +628,16 @@ test('audio this page cannot read leaves the subtitle to the delay, and says so'
       asked = true
   })
   const video = await playDialogue(page, 'no-cors/dialogue.webm')
-  const panel = await choosePortuguese(page, video)
+  await choosePortuguese(page, video)
+  const panel = await subtitleTime(page)
   await expect(
     panel.getByText(
-      'Não deu para ler o áudio deste arquivo. Acerte a legenda pelo atraso.',
+      'Não deu para ler o áudio deste arquivo. Acerte a legenda com − e +.',
     ),
   ).toBeVisible()
-  await expect(panel.getByRole('button', { name: 'Desfazer' })).toHaveCount(0)
   await snap(page, info, 'subtitle-audio-unreadable', panel)
   const before = (await showing(video)).start!
-  await panel.getByRole('button', { name: '0,1 s depois' }).click()
+  await panel.getByRole('button', { name: LATER }).click()
   await expect
     .poll(async () => (await showing(video)).start)
     .toBeCloseTo(before + 0.1, 3)
@@ -660,7 +656,7 @@ test('G and H move the subtitle half a second, and its buttons are only in Legen
   const before = (await start())!
   await expect(page.getByRole('button', { name: 'Legenda' })).toBeVisible()
   await expect(
-    page.getByRole('button', { name: /^0,[15] s (antes|depois)$/ }),
+    page.getByRole('button', { name: /^(Adiantar|Atrasar) a legenda/ }),
   ).toHaveCount(0)
   await page.keyboard.press('h')
   await expect.poll(start).toBeCloseTo(before + 0.5, 3)

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { TRAKT_REVOKED, type TraktConnection } from '@filmes/engine'
-import { openAuthDatabase, tokenHash } from './server-env'
+import { LOGIN_ENDS, openAuthDatabase, tokenHash } from './server-env'
 import {
   TRAKT_PATH as PAGE,
   TRAKT_DISCONNECT as DISCONNECT,
@@ -77,8 +77,8 @@ class TraktStore {
       .prepare(
         `INSERT INTO trakt_grants (person, identity_hash, tokens, expires_at)
        SELECT a.person, ?, ?, ? FROM trakt_attempts a
-       JOIN web_sessions w ON w.token_hash = a.session_hash
-       WHERE a.person = ? AND a.state_hash = ? AND a.claimed = 1 AND a.expires_at > ? AND w.expires_at > ?
+       JOIN web_sessions ON web_sessions.token_hash = a.session_hash
+       WHERE a.person = ? AND a.state_hash = ? AND a.claimed = 1 AND a.expires_at > ? AND ${LOGIN_ENDS} > ?
        ON CONFLICT(person) DO UPDATE SET identity_hash = excluded.identity_hash,
          tokens = excluded.tokens, expires_at = excluded.expires_at, refresh_until = 0`,
       )

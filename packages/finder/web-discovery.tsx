@@ -22,7 +22,8 @@ import {
   rememberedViewers,
   type LastViewers,
 } from './last-viewers'
-import { CHILD_BADGE, childRating, ratingWords, type Profile } from './client'
+import { childRating, ratingWords, type Profile } from './client'
+import { CHILD_BADGE } from './words'
 import {
   discoveryStatus,
   usePredictionRetry,
@@ -178,6 +179,8 @@ type PickerProfile = {
 type PickerProps<T> = {
   household: string
   profiles: readonly T[]
+  /** Ready to choose several, from the face's menu (#3674). */
+  group?: boolean
   avatar: (profile: T) => ReactNode
   Button: HostButton
   /** What a profile's button adds to its look, and the whole look of the
@@ -217,6 +220,7 @@ export function WebProfilePicker<T extends PickerProfile>({
 function Choices<T extends PickerProfile>({
   profiles,
   last,
+  group: together,
   avatar,
   Button,
   tile,
@@ -225,7 +229,7 @@ function Choices<T extends PickerProfile>({
   last?: LastViewers
 }) {
   const { title, group, restored, focus, toggle, hint, ready, mode } =
-    useViewerChoice(profiles, last)
+    useViewerChoice(profiles, last, together)
   const hydrated = useHydrated()
   const before = last?.people.length === 1 ? last.people[0] : undefined
   return (
@@ -374,7 +378,7 @@ function FaceWords({
       <span
         aria-hidden="true"
         className={
-          'relative rounded-full border-[3px] p-[3px] ' +
+          'relative rounded-full border-3 p-0.75 ' +
           (marked ? 'border-brand' : 'border-transparent')
         }
       >

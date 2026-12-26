@@ -1,6 +1,10 @@
 import { forgetLinks } from '@filmes/finder/kept-links'
 import { useQueryClient } from '@tanstack/react-query'
-import { browserStorage, MY_PROFILE_PATH } from '@filmes/finder/settings'
+import {
+  browserStorage,
+  MY_PROFILE_PATH,
+  SETTINGS,
+} from '@filmes/finder/settings'
 import {
   SETTINGS_ROWS,
   YOU_ROWS,
@@ -8,6 +12,7 @@ import {
   type YouRow,
 } from '@filmes/finder/you-words'
 import { AppLink, Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { useRouter } from '@tanstack/react-router'
 import { useLayoutEffect } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
@@ -87,16 +92,20 @@ export function YouLanding({
   email,
   handle,
   stats,
+  casa,
 }: {
   avatar: string | undefined
   /** Whether she has a Perfil: without a Conta there is none to open. */
   profile: boolean
   name: string
-  email: string
+  /** None in a profile someone else opened (#3677). */
+  email: string | undefined
   /** Her Perfil's handle (her slug). */
   handle: string
   /** Her Estatísticas' address. */
   stats: string
+  /** On a Casa's browser (#3679): the Casa's own page of who watches. */
+  casa?: string | undefined
 }) {
   useRowFocus(handle)
   const pages: Partial<Record<YouRow, Omit<LinkListItem, 'label'>>> = {
@@ -123,10 +132,12 @@ export function YouLanding({
         <h1 className="text-display wrap-anywhere font-stretch-condensed min-[900px]:text-display-wide">
           {name}
         </h1>
-        <p className="mt-1 text-body-m wrap-anywhere text-fg-2">
-          <span className="sr-only">{you.signedInAs} </span>
-          {email}
-        </p>
+        {email && (
+          <p className="mt-1 text-body-m wrap-anywhere text-fg-2">
+            <span className="sr-only">{you.signedInAs} </span>
+            {email}
+          </p>
+        )}
       </div>
     </>
   )
@@ -153,30 +164,35 @@ export function YouLanding({
       notice={<WaitingUpdate />}
     >
       <LinkList items={linksOf(YOU_ROWS, pages)} />
-      <Logout />
+      {casa ? <CasaDevice href={casa + '&ajustes=aparelho'} /> : <Logout />}
     </Landing>
   )
 }
 
 /** Ajustes (#2972): her Avatar and PIN (#2961), how she watches, her notices, her Conta and her data,
- * and Operações for an admin, saying so while the push keeps failing. */
+ * and Operações for an admin, saying so while the push keeps failing. In a
+ * profile someone else opened, only what opens there, as on the app. */
 export function SettingsLanding({
   handle,
   admin,
   pushFailing,
+  borrowed = false,
 }: {
   handle: string
   admin: boolean
   pushFailing: boolean
+  borrowed?: boolean | undefined
 }) {
   useRowFocus(handle)
   const pages: Partial<Record<SettingsRow, Omit<LinkListItem, 'label'>>> = {
     profile: { href: MY_PROFILE_PATH },
     playback: { href: AUDIO_PROFILE_PATH },
-    notifications: { href: `${ACCOUNT_PAGE}#avisos` },
-    account: { href: ACCOUNT_PAGE },
-    reports: { href: `${ACCOUNT_PAGE}#relatorios` },
-    data: { href: MY_DATA_PAGE },
+    ...(!borrowed && {
+      notifications: { href: `${ACCOUNT_PAGE}#avisos` },
+      account: { href: ACCOUNT_PAGE },
+      reports: { href: `${ACCOUNT_PAGE}#relatorios` },
+      data: { href: MY_DATA_PAGE },
+    }),
     ...(admin && {
       operations: {
         href: '/operacoes',
@@ -200,6 +216,18 @@ export function SettingsLanding({
     </main>
   )
 }
+
+/** Nobody is signed in there: leaving is the Casa's, in the settings of this
+ * browser. */
+const CasaDevice = ({ href }: { href: string }) => (
+  <AppLink
+    href={href}
+    data-reload
+    className={buttonClass({ variant: 'secondary', className: 'w-full' })}
+  >
+    {SETTINGS.device.title}
+  </AppLink>
+)
 
 function Logout() {
   const client = useQueryClient()

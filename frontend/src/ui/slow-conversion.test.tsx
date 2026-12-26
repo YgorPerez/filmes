@@ -231,8 +231,8 @@ it('the files of the addons still searching join the list of the one that took o
 
 /** The first source on the screen, and a file that plays by itself come late
  * to its list. */
-async function openWithLate() {
-  const alone = { ...file(4, 'd'), selfSufficient: true }
+async function openWithLate(resolution = 1080) {
+  const alone = { ...file(4, 'd'), selfSufficient: true, resolution }
   late = { file: alone, arrives: Promise.resolve() }
   const opened = await open()
   // It joins the list, and what plays stays.
@@ -250,14 +250,13 @@ it('a late file that plays by itself is the one prepared beside a slow conversio
   expect(files()).toEqual([A, alone])
 })
 
-it('at a quality she picked, a smaller file that plays by itself waits its turn (#3240)', async () => {
-  files = files.map((f) => ({ ...f, resolution: 2160 }))
-  const { player, files: shown, waits, alone } = await openWithLate()
-  await act(async () => void player().chooseQuality(2160))
+it('at a quality she picked, only a file of it is prepared beside a slow one (#3652)', async () => {
+  const { player, files: shown, waits, alone } = await openWithLate(720)
+  await act(async () => void player().chooseQuality(1080))
   await pass()
-  expect(resolved.at(-1)).toMatchObject({ pickedQuality: true })
   await waits()
   await pass(2000)
+  expect(resolved.at(-1)).toMatchObject({ exactQuality: 1080 })
   expect(shown()).toEqual([A, B])
   expect(player().source?.sourceDetails?.at(-1)?.fileId).toBe(alone)
 })
@@ -309,14 +308,15 @@ it('a late file takes its turn after the ones already being prepared, none of th
 it('the one beside is asked for with the quality she picked, as the list was (#3359)', async () => {
   const profile = { ...film.profile, maxResolution: 2160 as const }
   let choose: (() => Promise<void>) | undefined
+  files = files.map((f) => ({ ...f, resolution: 2160 }))
   const { player, waits } = await open({ ...film, profile }, () => choose?.())
   choose = () => player().chooseQuality(2160)
   await act(async () => choose!())
   await waits()
   await pass(2000)
-  expect(resolved.map((r) => [r.expectedFile, r.pickedQuality])).toEqual([
-    [undefined, true],
-    [B, true],
+  expect(resolved.map((r) => [r.expectedFile, r.exactQuality])).toEqual([
+    [undefined, 2160],
+    [B, 2160],
   ])
   expect(resolved[1]!.play).toBe(resolved[0]!.play)
 })

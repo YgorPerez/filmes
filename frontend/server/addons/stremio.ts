@@ -3,6 +3,7 @@
 // ones that are links already (Direct HTTP, #3602). Each addon is a file in
 // this folder, listed in `index.ts`.
 import { createHash } from 'node:crypto'
+import { languageBase } from '@filmes/finder/source-details'
 import { directOf, showsAddon, type DirectHttp } from '../direct-http'
 import type { SourceKind } from '../source-kind'
 import { addonAddress } from './address'
@@ -35,6 +36,14 @@ export type Stream = {
   audio: string[]
   ambiguousAudio?: boolean
   assumedEnglish?: boolean
+  /** The listed `audio` is the English assumed of a release that names no
+   * language (#3645); a Dual release that names one is only ambiguous. */
+  assumedAudio?: true
+  /** Once ranked: nothing of the Casa or the device plays it here. */
+  unplayable?: true
+  /** Once ranked: its title says "Multi" or "Dual". `ambiguousAudio` is also
+   * set for a title that says nothing (#3662). */
+  saysMulti?: boolean
   /** The announce URLs the addon listed, which spare the device the wait
    * for peers through the DHT alone. */
   trackers?: string[]
@@ -77,6 +86,9 @@ function height(label: string) {
     ? 2160
     : Number(/\b(1080|720|576|480|360)p\b/i.exec(label)?.[1]) || undefined
 }
+/** Spanish as Latin America dubs it (#3645). It is Spanish wherever a language
+ * is matched: `languageBase` drops the region. */
+const LATIN_SPANISH = 'es-419'
 // The flags Torrentio and MediaFusion print; Portugal's flag is how they mark
 // Portuguese, Brazilian releases included. One left out makes a release of
 // that language pass for English (#3245).
@@ -86,7 +98,7 @@ const flags: Record<string, string> = {
   '🇬🇧': 'en',
   '🇺🇸': 'en',
   '🇪🇸': 'es',
-  '🇲🇽': 'es',
+  '🇲🇽': LATIN_SPANISH,
   '🇫🇷': 'fr',
   '🇩🇪': 'de',
   '🇮🇹': 'it',
@@ -127,7 +139,9 @@ const flags: Record<string, string> = {
 const words: [RegExp, string][] = [
   [/\bportugu[eê]se?\b|\bpt-?br\b|\bdublad[oa]\b|\bnacional\b/i, 'pt-BR'],
   [/\benglish\b/i, 'en'],
-  [/\bspanish\b|\blatino\b/i, 'es'],
+  // "Spanish Latino" is one track, of Latin America.
+  [/\bcastellano\b|(?<!\blatino[ ._-])\bspanish\b(?![ ._-]*latino\b)/i, 'es'],
+  [/\blatino\b/i, LATIN_SPANISH],
   [/\b(?:ger|german|deu|deutsch)\b/i, 'de'],
   [/\b(?:ita|italian[oa]?)\b/i, 'it'],
   [/(?:\b|\dx)(?:rus|russian)\b/i, 'ru'],
@@ -136,7 +150,8 @@ const words: [RegExp, string][] = [
 const listed: [RegExp, string][] = [
   [/^(?:por|pt-?br|portugu[eê]se?)$/i, 'pt-BR'],
   [/^(?:eng|english)$/i, 'en'],
-  [/^(?:spa|esp|spanish|latino)$/i, 'es'],
+  [/^(?:spa|esp|spanish|castellano)$/i, 'es'],
+  [/^latino$/i, LATIN_SPANISH],
   [/^(?:fre|fra|french)$/i, 'fr'],
   [/^(?:ger|german|deu|deutsch)$/i, 'de'],
   [/^(?:ita|italian[oa]?)$/i, 'it'],
@@ -199,15 +214,16 @@ function subtitleLists(text: string) {
 /** The audio languages a stream's text names. A Portuguese release marked
  * "legendado" only has Portuguese subtitles, unless it is also
  * dubbed or dual audio. A flag of a language the text lists only as a
- * subtitle (Rutracker's `Sub (Rus Deu)`) is not audio. */
+ * subtitle (Rutracker's `Sub (Rus Deu)`) is not audio, and a flag never adds
+ * another region to a language the words already name. */
 function namedLanguages(text: string) {
   const { subtitles, rest } = subtitleLists(text)
   const named = new Set<string>()
   for (const [pattern, code] of words) if (pattern.test(rest)) named.add(code)
   const found = new Set(named)
+  const told = new Set([...named, ...subtitles].map(languageBase))
   for (const [flag, code] of Object.entries(flags))
-    if (text.includes(flag) && !(subtitles.has(code) && !named.has(code)))
-      found.add(code)
+    if (text.includes(flag) && !told.has(languageBase(code))) found.add(code)
   if (/legendad[oa]/i.test(text) && !/\bdublad[oa]\b|\bdual\b/i.test(text))
     found.delete('pt-BR')
   return [...found]

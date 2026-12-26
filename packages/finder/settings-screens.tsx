@@ -101,7 +101,7 @@ export function YouMenuPage({
   notice?: ReactNode
   /** The running version, beside Sobre o Finder (#2945). */
   version?: string
-  /** Trocar perfil and Sair do perfil: actions, not pages. */
+  /** The phone's Sair do perfil: an action, not a page. */
   children?: ReactNode
 }) {
   const { shown, start } = rowsOf(APP_ROWS, { rows, focus })
@@ -426,9 +426,7 @@ export function PinSettings({
     <View style={{ gap: 10 }}>
       <SectionTitle>PIN do perfil</SectionTitle>
       <Text className={body}>
-        {pin
-          ? 'Este perfil pede um PIN de quatro dígitos para abrir.'
-          : SETTINGS.withoutPin}
+        {pin ? SETTINGS.withPin : SETTINGS.withoutPin}
       </Text>
       <Text className={hint}>{SETTINGS.pinAccess}</Text>
       <FieldsForm

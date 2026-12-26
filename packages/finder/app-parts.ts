@@ -39,6 +39,7 @@ const PARTS = {
     'requestAndReread',
     'setScreen',
     'setViewingRevision',
+    'verifiedPerson',
     'viewingRevision',
     'watch',
     'width',
@@ -99,6 +100,7 @@ const PARTS = {
     'open',
     'openPlace',
     'openTitleFrom',
+    'verifiedPerson',
   ],
   /** Her Perfil, Diário, Listas and the rest, on the TV. */
   social: [
@@ -202,6 +204,7 @@ const PARTS = {
   /** What stands around every page: its scroll, the logo and its foot. */
   around: [
     'goHome',
+    'open',
     'phone',
     'rail',
     'report',

@@ -47,7 +47,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
   src/routes/cartao/       os cartões das prévias de link (ADR 0015): uma rota por cartão, que lê o que a página lê como visitante e desenha a peça `<tipo>-link-card.tsx` de src/ui/ds/ com o `cardResponse` de src/platform/card-image.ts; a página põe o `linkPreview` de src/ui/link-preview.ts no `head`
 config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json), as Tags do modelo (model-tags.jsonl, ADR 0009) e os pares de IDs da mesma obra (other_releases.toml, #3377), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por cima do config/ do repositório), dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/
-scripts/                   gancho de push (verify-push.ts, install-hooks.ts), plano do CI (affected.ts) e o que toda execução local de teste usa (local-workers.ts, end-with-runner.ts)
+scripts/                   gancho de push (verify-push.ts, install-hooks.ts), plano do CI (affected.ts) e o que toda execução local de teste usa (local-workers.ts, end-with-runner.ts); static-check.ts e type-check.ts são o `vp check` e o `tsc` que esperam a vez, como o e2e (machine-turn.ts)
 ```
 
 Os módulos (etapas de carga, sinais, Restrições, leitores, seções de Estatísticas, ferramentas MCP e réguas do Painel) ficam agrupados por domínio e listados no `index.ts` da pasta. Preserve a ordem de execução ao incluir um item.
@@ -79,6 +79,8 @@ O motor em TypeScript usa o Effect v4, cuja API difere da que você lembra (v3 e
 ```sh
 pnpm install      # uma vez: o workspace inteiro, e o patch do @effect/tsgo no prepare
 pnpm check        # formato e lint (Oxfmt, Oxlint com tipos), tipos, testes, fallow e React Doctor
+pnpm check:static # só formato, lint e tipos (`vp check`), um por vez na máquina: use este, nunca `vp check` direto
+pnpm typecheck    # só os tipos, também em vez: num pacote, `pnpm --filter <pacote> typecheck`, nunca `tsc` direto
 pnpm --filter frontend e2e   # o app no Chrome da máquina
 pnpm test:stories # cada história do Storybook no Chrome, no celular e no desktop
 pnpm storybook    # o Storybook na porta 6006

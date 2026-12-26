@@ -415,7 +415,19 @@ No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/qu
 
 ### Barra de abas: `tab-bar.tsx`
 
-Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
+Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda, as quatro abas lado a lado, a atual com fundo brand-tint, e no fim o rosto de quem está em uso, para quem entrou com a Conta ou com a senha da Casa.
+
+### Topo do site: `slim-header.tsx`
+
+Para quem entrou com a Conta e no navegador da Casa, a marca à esquerda e o rosto de quem está em uso à direita, presos no alto: 57px no celular, com o fio, e 64px a partir de 900px, onde as abas ficam na mesma barra (#3674). O que prende no alto da página usa `--page-top` e fica embaixo dela; no celular, âncora e foco param abaixo dela pelo `scroll-padding` do `base.css`, e a seção não soma essa altura de novo. Com barra de ação na página, o topo some no celular junto com as abas.
+
+### Rosto e o menu dele: `profile-menu.tsx` (site)
+
+O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 288px a partir daí, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Desbloquear e Cancelar, as palavras do app, e "Ver todos os perfis" depois de um PIN errado. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma. Com a Conta, os rostos são lidos no toque: até lá, três círculos e três linhas de esqueleto no lugar deles, e, se não vêm, um aviso com "Tentar de novo". No PIN de quem entrou, "Esqueci o PIN" em texto, depois de Desbloquear. Enquanto o servidor confere o PIN, ele fica no campo e o botão mostra que trabalha: no site, a linha que pulsa embaixo das palavras (`BusyLabel`); no app, a forma do texto no lugar dele, como no botão dos Filtros enquanto conta (`busy` do `Choice`). O leitor de tela ouve "Desbloqueando…".
+
+### O que o perfil em uso não abre: `profile-refused.tsx` (site)
+
+No lugar de uma página recusada, a mesma forma da página que não abriu: o porquê no título ("Esta página pede o login próprio"), de quem é o perfil na linha de baixo e um botão que sai dali. Numa página que continua valendo, uma faixa em raised no alto, com fio embaixo, diz o que não foi gravado e some em 8 segundos; se a página já não mostra o perfil aberto, a faixa fica, com "Recarregar a página". Quando é preciso escolher de novo, "Quem vai assistir?" é desenhado no lugar da página, no mesmo endereço.
 
 ### Lista de lugares: `link-list.tsx`
 
@@ -424,6 +436,12 @@ O que mora numa aba, uma linha por tela: o nome e a seta. A seta é sempre o íc
 ### Quem vai assistir?: `profiles-view.tsx`, `profile-face.tsx` (app), `web-discovery.tsx` (site)
 
 Os rostos são a tela (#3312): o Avatar grande e redondo, sem caixa, o nome embaixo e uma linha caption para o resto (Infantil, PIN, Última vez). No celular, dois por linha até quatro perfis e três a partir de cinco, com a última linha no meio; na TV, uma linha só. O que marca um perfil é o anel no Avatar: velvet no da última vez e em quem está no grupo, que ganha também o ✓ no canto, e branco no foco da TV. Embaixo, uma ação secundária, "Assistir em grupo"; o grupo se escolhe na mesma grade, e no app do celular "Quem escolhe" e o Continuar, o único velvet, ficam num pé preso. O resto é uma lista só (`RowGroup`), com Relatar problema por último.
+
+### Rosto e o menu dele: `profile-menu-view.tsx` (app)
+
+O Avatar de 32px no topo do celular, à direita da marca, num alvo de 48px que passa da margem para o rosto terminar nela (#3672); num grupo, até três, um sobre o outro com fio da cor da sala. Abre uma folha embaixo no celular e um painel no meio na TV: em title, quem está assistindo; os rostos de 64px (88px na TV), com o anel velvet e o ✓ em quem assiste; e o que vem depois deles numa lista (`RowGroup`). O PIN toma o lugar dos rostos na mesma folha, e Voltar passa por eles antes de fechar. Depois de um PIN errado, "Ver todos os perfis" leva a "Quem vai assistir?". Em Sua Conta, enquanto o perfil dela não chega, o lugar do rosto fica com um círculo sunken, e o menu já abre.
+
+Na TV ele é o primeiro item do menu (#3673), na coluna dos ícones: 32px sozinho e 24px num grupo. Aberto, o nome em title-s e "Trocar perfil" em caption ao lado; o foco é o dos outros itens, e ele nunca fica marcado como a página atual.
 
 ### Diário: `diary-grid.tsx`
 
@@ -547,7 +565,7 @@ A lista da Sessão (#2957) é um bloco raised com fio, uma linha por filme e um 
 
 ### Cabeçalho do filme: `film-header.tsx`
 
-A primeira tela da página (#2948). A imagem vai de ponta a ponta atrás do topo. No celular ela se apaga (uma máscara) antes de a capa e o título começarem, então um título de qualquer tamanho se lê no tom da sala. A partir de 58rem ela enche a faixa e se apaga à esquerda e no pé, com a capa de 14rem e as palavras por cima. A capa e o título começam na mesma linha. Ao lado da capa: o título estreito, o original embaixo, os fatos e duas notas, a do IMDb, de 0 a 10, que leva à página dele, e a prevista, "★ 4,5" sobre "pra você · 84%", em mark-ink. Depois, embaixo da capa no celular e ao lado dela na página larga: Assistir em `lg`, o veludo da tela; Minha lista e Já vi, dois contornos iguais (`choice`) com ícone e palavra; e as estrelas dela, sempre à vista. `HEAD_COLUMN` dá a largura dos botões. Quando o player abre, ele ocupa a linha inteira embaixo da capa. Na página, um toque na capa a amplia na tela inteira (`poster-view.tsx`, #3495): inteira e no meio, com o Fechar no alto à esquerda; pinça, dois toques, roda e teclas (+, −, setas e 0) a aproximam até quatro vezes, e o Voltar, o Esc e um toque em volta a fecham. Título sem capa não abre nada. Na TV, a sinopse vem antes dos botões, Minha lista e Já vi ficam uma sobre a outra ao lado das estrelas, e as abas cabem na primeira tela (#3553). No app, `title-header.tsx` e `title-actions.tsx`.
+A primeira tela da página (#2948). A imagem vai de ponta a ponta atrás do topo. No celular ela se apaga (uma máscara) antes de a capa e o título começarem, então um título de qualquer tamanho se lê no tom da sala. A partir de 58rem ela enche a faixa e se apaga à esquerda e no pé, com a capa de 14rem e as palavras por cima. A capa e o título começam na mesma linha. Ao lado da capa: o título estreito, o original embaixo, os fatos e duas notas, a do IMDb, de 0 a 10, que leva à página dele, e a prevista, "★ 4,5" sobre "pra você · 84%", em mark-ink. Depois, embaixo da capa no celular e ao lado dela na página larga: Assistir em `lg`, o veludo da tela; Minha lista e Já vi, dois contornos iguais (`choice`) com ícone e palavra; e as estrelas dela, sempre à vista. `HEAD_COLUMN` dá a largura dos botões. Quando o player abre, ele ocupa a linha inteira embaixo da capa. Na página, um toque na capa a amplia na tela inteira (`poster-view.tsx`, #3495): inteira e no meio, com o Fechar no alto à esquerda; pinça, dois toques, roda e teclas (+, −, setas e 0) a aproximam até quatro vezes, e o Voltar, o Esc e um toque em volta a fecham. Título sem capa não abre nada. Na TV, a sinopse vem antes dos botões, Minha lista e Já vi ficam uma sobre a outra ao lado das estrelas, e as abas cabem na primeira tela (#3553). No app, `title-header.tsx` e `title-actions.tsx`; no celular, a capa também se amplia (`poster-view.tsx`, #3497), com pinça, dois toques e arrasto, e o Voltar ou o Fechar a fecham. Na TV ela é só a imagem: não há pinça.
 
 O alto tem a volta e, na outra ponta, o ⋯ (`film-more.tsx`), com as ações raras em linhas (`menu` do `button-class.ts`). **Um menu só existe com três ações ou mais**; com menos, elas são contornos embaixo das estrelas (`inMenu` do `title-page.ts`).
 
@@ -596,6 +614,10 @@ A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como fo
 ### Ícones: `icons.tsx`
 
 Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; a aba atual preenche o ícone. Nenhum pacote de ícones.
+
+### Bandeiras: `language-flag.tsx`
+
+O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao lado (PT, PT-PT, EN, ES, LAT); sem bandeira própria, só o código. As bandeiras são desenhos nossos, em `packages/finder/language-flags.json`, nunca emoji, que o Windows mostra como duas letras. As cores são as da bandeira e não contam na regra das duas luzes. Um idioma que é só palpite fica apagado, com "?" (#3645).
 
 ## Browser surfaces
 

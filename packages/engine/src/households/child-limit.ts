@@ -77,6 +77,33 @@ export const allowedTitles = (
     ),
   )
 
+/** The ids among `ids` the youngest child among `people` may not see (#3677):
+ * an episode goes by its show, and a title the Catálogo lacks is out. None
+ * with no child. */
+export const titlesOverLimit = (
+  people: ReadonlyArray<string>,
+  ids: ReadonlyArray<string>,
+) =>
+  Effect.gen(function* () {
+    const limit = yield* groupLimit(people)
+    if (!limit || !ids.length) return []
+    const shows = yield* Effect.flatMap(Sqlite, (sqlite) =>
+      sqlite.read((db) =>
+        db.all(
+          `SELECT id, serie_id FROM episodios
+           WHERE id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(ids),
+        ),
+      ),
+    )
+    const showOf = new Map(
+      shows.map((row) => [text(row, 'id'), text(row, 'serie_id')]),
+    )
+    const titleOf = (id: string) => showOf.get(id) ?? id
+    const allowed = yield* allowedTitles(ids.map(titleOf), limit.maxRating)
+    return ids.filter((id) => !allowed.has(titleOf(id)))
+  })
+
 /** `items` without what the youngest child among `people` may not see. */
 export const forChildren = <T extends { readonly id: string }>(
   people: ReadonlyArray<string>,
