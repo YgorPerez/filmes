@@ -54,6 +54,7 @@ import {
   Tmdb,
   filmCard,
   evaluate,
+  type EvaluateRequest,
   openSessions,
   progressTo,
   type Evaluation,
@@ -985,12 +986,16 @@ describe('movielens', () => {
       return ratings(rows)
     }
 
-    const measured = async (fixture: Fixture, ratingsCsv = tastes()) => {
+    const measured = async (
+      fixture: Fixture,
+      ratingsCsv = tastes(),
+      signals: EvaluateRequest['signals'] = true,
+    ) => {
       const catalog = catalogWith(fixture, {
         'links.csv': `${links}${FRONTEIRA},9000401,8\r\n${BARULHO},9000501,9\r\n`,
         'ratings.csv': ratingsCsv,
       })
-      return fixture.ok(evaluate({ signals: true }), {
+      return fixture.ok(evaluate({ signals }), {
         FILMES_CATALOGO: catalog,
         FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
       })
@@ -1046,6 +1051,26 @@ describe('movielens', () => {
 
       expect((await measured(fixture)).signals).toEqual(result.signals)
       expect(readFileSync(result.file, 'utf8')).toBe(report)
+    })
+
+    test('signals named together leave together', async () => {
+      const fixture = useFixture()
+      const alone = await measured(fixture)
+      const sets = await measured(fixture, tastes(), [
+        ['neighbors'],
+        ['neighbors', 'imdb_rating'],
+      ])
+
+      const [one, both] = sets.signals!.movielens
+      expect(sets.signals!.movielens).toHaveLength(2)
+      expect(one).toEqual(
+        alone.signals!.movielens.find((s) => s.signal === 'neighbors'),
+      )
+      if (one?.status !== 'gain' || both?.status !== 'gain')
+        throw new Error('the sets were not measured')
+      expect(both.signal).toBe('neighbors + imdb_rating')
+      expect(both.changes.place).not.toEqual(one.changes.place)
+      expect(readFileSync(sets.file, 'utf8')).toContain('| neighbors + imdb_rating |')
     })
 
     test('a signal that moves no held-out film up is no gain, over the order the Recomendação gives', async () => {

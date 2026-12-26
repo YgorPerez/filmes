@@ -51,7 +51,7 @@ import { join } from 'node:path'
 import { sessionOrder } from '../sessions/directory.ts'
 import { dataVersions, writeReport, type ReportValue } from './report.ts'
 import { satisfaction, type Satisfaction } from '../sessions/shortfall.ts'
-import { type SignalResult, signalTally } from './signals.ts'
+import { type SignalResult, type SignalSets, signalTally } from './signals.ts'
 
 // The grid of path weights and Força multipliers (`avaliacao/grade.py`).
 //
@@ -842,11 +842,12 @@ const measureSignals = <R>(
   options: {
     readonly advance: Effect.Effect<void, never, R>
     readonly similarity: ListSimilarity
+    readonly sets: SignalSets | undefined
   },
 ) => {
   const over = (people: ReadonlyArray<MeasuredPerson>) =>
     Effect.gen(function* () {
-      const tally = signalTally(strengthInFavour(weights))
+      const tally = signalTally(strengthInFavour(weights), options.sets)
       for (const person of people) {
         const orders = yield* onTheCut(person, weights, (attendees) =>
           signalOrders(db, { attendees, count: 50, selection }),
@@ -922,8 +923,8 @@ export interface EvaluationProgress {
 export interface EvaluateRequest {
   /** Also tries the weight grid (`--grade`). */
   readonly grid?: boolean
-  /** Also takes each signal out alone and says what it adds (#3822). */
-  readonly signals?: boolean
+  /** Also takes each signal out alone and says what it adds (#3822), or the signals of each set together (#3823). */
+  readonly signals?: boolean | SignalSets
   /** Draws other MovieLens users, to check a signal close to its margin
    * (#3822): a positive integer, `SEED` when left out. */
   readonly seed?: number
@@ -1129,7 +1130,10 @@ const measureAll = (
   weights: Weights,
   people: ReadonlyArray<MeasuredPerson>,
   sample: ReadonlyArray<MeasuredPerson>,
-  tries: { readonly grid: boolean; readonly signals: boolean },
+  tries: {
+    readonly grid: boolean
+    readonly signals: boolean | SignalSets
+  },
   progress: Progress,
 ): Effect.Effect<
   {
@@ -1149,7 +1153,7 @@ const measureAll = (
     const total =
       count *
       (1 +
-        Number(tries.signals) +
+        Number(tries.signals !== false) +
         configs.filter((c) => !sameWeights(c, weights)).length)
     const ticker = yield* makeTicker(total, progress)
     const advance = ticker.advance
@@ -1175,6 +1179,7 @@ const measureAll = (
       ? yield* measureSignals(db, weights, { people, sample }, selection, {
           advance,
           similarity,
+          sets: tries.signals === true ? undefined : tries.signals,
         }).pipe(Effect.provideService(Environment, env))
       : null
     if (space === null) return { current, grid: null, signals }
@@ -1205,7 +1210,7 @@ const measureInRead = (
     readonly movielensFolder: string
     readonly manifest: string
     readonly grid: boolean
-    readonly signals: boolean
+    readonly signals: boolean | SignalSets
     readonly seed: number
     readonly progress: Progress
   },
