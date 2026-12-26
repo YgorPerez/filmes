@@ -93,9 +93,7 @@ export function ProfileSettings({
       ) : (
         <p>Escolha um perfil para ver o áudio, as legendas e o PIN dele.</p>
       )}
-      <p className="text-body-m text-fg-2">
-        O PIN só muda com o login do Google de quem é dono do perfil.
-      </p>
+      <p className="text-body-m text-fg-2">{SETTINGS.pinOwner}</p>
       <div className="flex flex-wrap gap-2">
         <AppLink href={MY_PROFILE_PATH} data-reload className={secondary}>
           Mudar avatar e tema

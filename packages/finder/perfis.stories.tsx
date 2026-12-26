@@ -171,9 +171,7 @@ const waits = {
 const tooMany = async (play: Play) => {
   await askPin(play)
   await play.userEvent.click(await play.canvas.findByText('Desbloquear'))
-  await play.canvas.findByText(
-    'Muitas tentativas. Tente de novo em 5 minutos. Para abrir antes, troque o PIN no site, com a sua Conta.',
-  )
+  await play.canvas.findByText('Muitas tentativas. Tente de novo em 5 minutos.')
 }
 export const PhoneWaits = { ...onPhone(waits), play: tooMany }
 export const TVWaits = { ...onTV(waits), play: tooMany }

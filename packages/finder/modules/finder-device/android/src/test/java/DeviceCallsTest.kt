@@ -148,6 +148,20 @@ class DeviceCallsTest {
         assertFalse(">listas" in site.seen)
     }
 
+    /** So the PIN's page says which it was (#3671). */
+    @Test fun aRefusedPinSaysWhetherItWasWrongOrHasToWait() {
+        val phone = phone()
+        val pin = """{"person":"bia","pin":"1234"}"""
+        for ((answer, code) in listOf(
+            (403 to """{"error":"profile_locked"}""") to "pin",
+            (429 to """{"error":"busy","wait":300}""") to "wait",
+            (503 to """{"error":"unavailable"}""") to "offline",
+        )) {
+            site.answers["desbloquear"] = answer
+            assertEquals(code, phone.ask("desbloquear", pin).await().refused)
+        }
+    }
+
     /** So a page asked for after a change shows it, and one asked for before it does not come later. */
     @Test fun aChangeRunsAloneAndInItsOrder() {
         val phone = phone()

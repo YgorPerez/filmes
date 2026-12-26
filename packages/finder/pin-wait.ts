@@ -13,8 +13,9 @@ export function waitSeconds(value: unknown): number | undefined {
 const amount = (count: number, unit: string) =>
   `${count} ${unit}${count === 1 ? '' : 's'}`
 
-/** Rounded up, so that coming back then always works. */
-export function pinWaitWords(seconds: number): string {
+/** Rounded up, so that coming back then always works. `own`: the profile is
+ * known to be of who types, who may end the wait with her Conta. */
+export function pinWaitWords(seconds: number, own = false): string {
   const minutes = Math.ceil(seconds / 60)
   const wait =
     minutes < 60
@@ -23,26 +24,28 @@ export function pinWaitWords(seconds: number): string {
   const words = `Muitas tentativas. Tente de novo em ${wait}.`
   // A minute is over before she gets there, and it may be of her network,
   // which a new PIN does not end.
-  return minutes > 1
+  return own && minutes > 1
     ? `${words} Para abrir antes, troque o PIN no site, com a sua Conta.`
     : words
 }
 
 /** Why a profile did not open from the face's menu, or from its own page. */
-export const changeRefusal = ({ error, wait }: ProfileRefusal): string =>
+export const changeRefusal = (
+  { error, wait }: ProfileRefusal,
+  own?: boolean,
+): string =>
   error === 'limite' && wait !== undefined
-    ? pinWaitWords(wait)
+    ? pinWaitWords(wait, own)
     : PROFILE_MENU.errors[error]
 
-/** Why a PIN did not open the profile, by what the device rejected with. An
- * app from before #3675 and the Downloads, whose limit is the device's, do
- * not say how long. */
+/** Why a PIN did not open the profile, by what the device rejected with:
+ * `pin`, it was wrong; `wait`, the seconds until another. An app from before
+ * #3671, no answer and the Downloads with no connection say neither. */
 export function pinRefusal(error: unknown): string {
+  if (!(error instanceof Object && 'code' in error)) return PROFILE_MENU.unsure
+  if (error.code === 'pin') return PROFILE_MENU.errors.pin
   const seconds =
-    error instanceof Object &&
-    'code' in error &&
-    error.code === 'wait' &&
-    'message' in error
+    error.code === 'wait' && 'message' in error
       ? waitSeconds(error.message)
       : undefined
   return seconds === undefined ? PROFILE_MENU.unsure : pinWaitWords(seconds)

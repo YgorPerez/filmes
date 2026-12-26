@@ -359,7 +359,7 @@ function PinForm({
         pattern="[0-9]{4}"
         maxLength={4}
       />
-      {error && <Alert>{changeRefusal(error)}</Alert>}
+      {error && <Alert>{changeRefusal(error, face.own)}</Alert>}
       <PinActions
         busy={busy}
         pickerHref={error?.error === 'pin' ? pickerHref : undefined}

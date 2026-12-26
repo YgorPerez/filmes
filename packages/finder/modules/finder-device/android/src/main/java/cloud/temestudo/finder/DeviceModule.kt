@@ -339,6 +339,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         return entered
     }
 
+    /** Whether the PIN was wrong or has to wait (#3675), for its page to say (`pinRefusal`). */
+    private fun refusePin(promise: Promise, refused: PinRefused) =
+        if (refused.wait == null) promise.reject("pin", "Wrong PIN") else promise.reject("wait", refused.wait.toString())
+
     /** What this app kept of the Casa it is no longer in. The Downloads and their protection stay (ADR 0014). */
     private fun forgetCasa() {
         reactApplicationContext.runOnUiQueueThread { remote.close() }
@@ -762,7 +766,12 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     if (body == null) store.lockProfiles()
                     if (body != null && JSONObject(body).has("pin")) {
                         val input = JSONObject(body)
-                        check(requests.unlockDownloads(input.getString("person"), input.getString("pin")))
+                        try {
+                            check(requests.unlockDownloads(input.getString("person"), input.getString("pin")))
+                        } catch (refused: PinRefused) {
+                            refusePin(promise, refused)
+                            return@execute
+                        }
                         promise.resolve("{}")
                         return@execute
                     }
@@ -861,9 +870,8 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     promise.reject("refused", runCatching { JSONObject(data).optString("error") }.getOrDefault(""))
                     return@execute
                 }
-                if (action == "desbloquear" && status == 429) {
-                    // How long the profile waits (#3675), for the PIN's page to say.
-                    promise.reject("wait", pinWait(status, data).toString())
+                pinRefused(status, data)?.takeIf { action == "desbloquear" }?.let {
+                    refusePin(promise, it)
                     return@execute
                 }
                 if (status !in 200..299) {
