@@ -26,7 +26,7 @@ export function FullCrew(reader: CrewReader) {
   // Each try is a new read, from nothing.
   const [attempt, setAttempt] = useState(0)
   return (
-    <View className="flex-row">
+    <View className="flex-row pt-4">
       <Choice onPress={() => setOpen(true)}>
         <Text className={label}>{FULL_CREW.open}</Text>
       </Choice>
@@ -135,13 +135,16 @@ function Row({
   return (
     <View className="border-b border-line">
       {id ? (
-        <Choice
-          card
-          accessibilityLabel={`${name}, ${jobs}`}
-          onPress={() => openWeb('/nome/' + encodeURIComponent(id))}
-        >
-          {row}
-        </Choice>
+        // The card's own padding goes outside, so every photo is on one line.
+        <View className="-mx-1.5">
+          <Choice
+            card
+            accessibilityLabel={`${name}, ${jobs}`}
+            onPress={() => openWeb('/nome/' + encodeURIComponent(id))}
+          >
+            {row}
+          </Choice>
+        </View>
       ) : (
         <View accessible>{row}</View>
       )}

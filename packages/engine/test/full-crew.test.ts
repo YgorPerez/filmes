@@ -40,6 +40,20 @@ const film = (...crew: ReturnType<typeof credit>[]) => ({
 /** TMDB's answer when it knows someone's id: hers there is `id`. */
 const found = (id: number) => ({ person_results: [{ id }] })
 
+/** A row of someone with no page. */
+const row = (
+  tmdbId: number,
+  name: string,
+  jobs: readonly string[],
+  photo?: string,
+) => ({
+  tmdbId,
+  id: null,
+  name,
+  photo: photo ? `https://image.tmdb.org/t/p/w185/${photo}` : null,
+  jobs,
+})
+
 test('one row a person with all her roles, under the first of her departments', async () => {
   const fixture = useFixture()
   const vars = answering(fixture, {
@@ -61,51 +75,19 @@ test('one row a person with all her roles, under the first of her departments', 
       {
         department: 'directing',
         people: [
-          {
-            tmdbId: 1,
-            id: null,
-            name: 'Ana Luz',
-            photo: 'https://image.tmdb.org/t/p/w185/ana.jpg',
-            jobs: ['Director', 'Screenplay', 'Producer'],
-          },
-          {
-            tmdbId: 4,
-            id: null,
-            name: 'Beto Sá',
-            photo: null,
-            jobs: ['Script Supervisor'],
-          },
+          row(1, 'Ana Luz', ['Director', 'Screenplay', 'Producer'], 'ana.jpg'),
+          row(4, 'Beto Sá', ['Script Supervisor']),
         ],
       },
       {
         department: 'editing',
-        people: [
-          {
-            tmdbId: 3,
-            id: null,
-            name: 'Elza Pio',
-            photo: 'https://image.tmdb.org/t/p/w185/elza.jpg',
-            jobs: ['Editor'],
-          },
-        ],
+        people: [row(3, 'Elza Pio', ['Editor'], 'elza.jpg')],
       },
       {
         department: 'crew',
         people: [
-          {
-            tmdbId: 5,
-            id: null,
-            name: 'Lara Dias',
-            photo: null,
-            jobs: ['Stunts'],
-          },
-          {
-            tmdbId: 6,
-            id: null,
-            name: 'Rui Vale',
-            photo: null,
-            jobs: ['Drone Pilot'],
-          },
+          row(5, 'Lara Dias', ['Stunts']),
+          row(6, 'Rui Vale', ['Drone Pilot']),
         ],
       },
     ],
