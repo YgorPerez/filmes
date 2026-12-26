@@ -69,7 +69,7 @@ export const ProfilesPage = memo(function ProfilesPage({
             chooser,
             profiles: screen.profiles,
           })
-          void openViewers(screen, viewers, chooser).then(
+          void openViewers(screen, viewers, chooser, { shown: true }).then(
             ({ shelf }) =>
               setScreen((current) =>
                 current.kind === 'shelf' && current.viewers === viewers

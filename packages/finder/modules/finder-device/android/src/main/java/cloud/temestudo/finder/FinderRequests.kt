@@ -51,7 +51,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         client.newBuilder().callTimeout(5, java.util.concurrent.TimeUnit.SECONDS).build()
     }
 
-    // DeviceModule serializes requests. A pending approval never goes into
+    // Pages are read beside each other (DeviceCalls), and none touches this:
+    // only what runs alone does. A pending approval never goes into
     // preferences, the JS bridge, profile unlocks or the live socket.
     private var proof: String? = null
     private var recovery: String? = null

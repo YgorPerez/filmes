@@ -95,7 +95,7 @@ import { similarDraft, type AskDraft } from './request-guide'
 import { placePath, screenPath, type Place } from './routes'
 import { useArrived, useFollowPage } from './follow-page'
 import { casaSessions } from './session-access'
-import { beginChange, changeProfile } from './profile-change'
+import { beginChange, changeProfile, openedAs } from './profile-change'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
 import { nextLaunch } from './launch-shell'
 import { FRESH_MS } from './page-cache'
@@ -185,6 +185,14 @@ async function startAdministration(id: string, personal?: string) {
   }
 }
 
+/** How her shelves open: as her own Conta or not, and what the device
+ * remembers of it. */
+type OpenHow = Parameters<typeof shelfFor>[2] & Parameters<typeof openedAs>[2]
+
+/** Whose shelves were asked last: an answer of before is not of who is in.
+ * Another page opened meanwhile changes nothing of it. */
+const openings = screenNavigation()
+
 /** The shelf screen of `viewers`. A phone remembers only the chooser. Its group
  * lives in the open shell. */
 async function shelfOf(
@@ -197,11 +205,9 @@ async function shelfOf(
   home: ProfilesHome,
   viewers: Profile[],
   chooser: Profile,
-  how: Parameters<typeof shelfFor>[2] = {},
+  how: OpenHow = {},
 ): Promise<ShelfScreen> {
-  void client
-    .remember(home.household, device.television ? viewers : [chooser], chooser)
-    .catch(() => undefined)
+  const isLatest = openings.begin()
   show.setHousehold(home.household)
   show.knownTerms(home.playbackTerms)
   show.setSelected(undefined)
@@ -228,7 +234,17 @@ async function shelfOf(
           }
         : current,
     )
-  return { ...shell, shelf: await shelfFor(viewers, chooser, how) }
+  const shelf = await openedAs(
+    () => shelfFor(viewers, chooser, how),
+    () =>
+      client.remember(
+        home.household,
+        device.television ? viewers : [chooser],
+        chooser,
+      ),
+    { ...how, wanted: () => isLatest() && (how.wanted?.() ?? true) },
+  )
+  return { ...shell, shelf }
 }
 
 /** Her screen, what she has chosen and every way from one page to another.
@@ -481,12 +497,7 @@ export function useApp() {
   const kept = useKeptPosterSize()
   // By hand: the launch runs again when it changes.
   const openViewers = useCallback(
-    (
-      home: ProfilesHome,
-      viewers: Profile[],
-      chooser: Profile,
-      how?: Parameters<typeof shelfFor>[2],
-    ) =>
+    (home: ProfilesHome, viewers: Profile[], chooser: Profile, how?: OpenHow) =>
       shelfOf(
         { knownTerms, setHousehold, setSelected, setScreen },
         home,
@@ -1131,6 +1142,9 @@ export function useApp() {
         return atHome()
       case 'system':
         return false
+      case 'picker':
+        switchProfile()
+        return true
       case 'home':
         goHome()
         return true

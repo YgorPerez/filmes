@@ -658,13 +658,19 @@ function mayLead(
 function leadsAnyway(
   [first, second]: Candidate[],
   holds: (file: Stream) => boolean,
-  { preferredFile }: SourceOptions,
+  options: SourceOptions,
   playsNow: (file: Candidate) => boolean,
 ) {
   if (!first || !playsNow(first)) return false
+  if (
+    !isDirect(first) &&
+    first.saysMulti === true &&
+    askedLanguages(options) !== undefined
+  )
+    return false
   return (
     !second ||
-    playbackFile(first) === preferredFile ||
+    playbackFile(first) === options.preferredFile ||
     (viaDebrid(first) && holds(first))
   )
 }
