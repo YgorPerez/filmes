@@ -2,7 +2,11 @@ import { installationOf } from './server-env'
 import { accessChanged } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
-import { makeRoom } from './shared-browsers'
+import {
+  browserSessions,
+  HOUSEHOLD_COOKIE as cookie,
+  makeRoom,
+} from './shared-browsers'
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
@@ -5208,9 +5212,7 @@ const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
  * and on a device. */
 const entryWaits = (client: string) =>
   attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
-const cookie = 'finder_casa'
 const sharedLifetime = 86400
-// Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
 type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
   chooser: string
 }
@@ -5228,7 +5230,7 @@ type SharedSession = {
   playing: Map<string, string>
   groups: Map<string, StoredGroup>
 }
-const sessions = new Map<string, SharedSession>()
+const sessions = browserSessions<SharedSession>()
 
 function sharedSession(request: Request) {
   return currentSession(readCookie(request, cookie))
@@ -5478,10 +5480,6 @@ function currentSession(id?: string | null) {
   const entry = sessions.get(id ?? '')
   return entry && entry.expires > Date.now() ? entry : null
 }
-
-/** The Casa whose Acesso compartilhado is open in the browser that asks. */
-export const openHousehold = (request: Request) =>
-  sharedSession(request)?.access.household
 
 function selectedProfiles<T extends { person: string }>(
   attendees: string[],

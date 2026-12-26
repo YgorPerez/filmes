@@ -6,8 +6,8 @@ import {
   streamVideo,
   videoOf,
 } from '../../server/video-proxy'
-import { openHousehold } from './households'
 import { clientNetworkHash, currentOwner } from './owners'
+import { openHousehold } from './shared-browsers'
 
 /** No session, somebody else's video, or one that is over or never was. */
 function refused(status: 401 | 403 | 404) {
