@@ -130,11 +130,15 @@ export function TVFocusGuideView({
  * of its own; react-native-web's Modal holds the page's one until it is gone. */
 let behind: HTMLElement | undefined
 
+function takeFocus(piece: HTMLElement) {
+  piece.focus()
+  if (document.activeElement !== piece) behind = piece
+}
+
 /** What react-native-tvos gives every View to take the remote's focus. */
 Object.assign(HTMLElement.prototype, {
   requestTVFocus(this: HTMLElement) {
-    this.focus()
-    if (document.activeElement !== this) behind = this
+    takeFocus(this)
   },
 })
 

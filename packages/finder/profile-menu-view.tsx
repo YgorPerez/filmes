@@ -52,7 +52,7 @@ type Place = { origin: string; television: boolean }
 const FACES = 3
 
 /** The menu one face opens. As it closes the remote goes back to the face:
- * `node` goes on it. */
+ * `hold` is its ref. */
 function useProfileMenu({
   menu,
   origin,
@@ -61,7 +61,9 @@ function useProfileMenu({
   const node = useRef<ViewNode>(null)
   const [profiles, setProfiles] = useState<readonly Profile[]>()
   return {
-    node,
+    hold: (view: ViewNode | null) => {
+      node.current = view
+    },
     expanded: !!profiles,
     open: () => setProfiles(menu?.profiles()),
     panel: menu && (
@@ -115,7 +117,7 @@ export function FaceButton({
   viewers: readonly Face[] | undefined
   menu?: ProfileMenuSource
 }) {
-  const { node, expanded, open, panel } = useProfileMenu({
+  const { hold, expanded, open, panel } = useProfileMenu({
     menu,
     origin,
     television,
@@ -123,7 +125,7 @@ export function FaceButton({
   return (
     <>
       <Pressable
-        ref={node}
+        ref={hold}
         testID="face"
         disabled={!menu}
         focusable={!!menu}
@@ -168,7 +170,7 @@ export function RailFace({
   menu: ProfileMenuSource
   origin: string
 }) {
-  const { node, expanded, open, panel } = useProfileMenu({
+  const { hold, expanded, open, panel } = useProfileMenu({
     menu,
     origin,
     television: true,
@@ -178,7 +180,7 @@ export function RailFace({
       <Pressable
         {...item}
         ref={(view: ViewNode | null) => {
-          node.current = view
+          hold(view)
           attach(view)
         }}
         accessibilityRole="button"
