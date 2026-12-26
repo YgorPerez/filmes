@@ -71,8 +71,14 @@ export function useSimilarTitles({ id, viewer }: FilmPage) {
     sends: viewer && {
       ...homeSends(client, viewer.person),
       // What she marks is on the cards already; the next page reads it.
-      keep: () =>
-        void client.invalidateQueries({ queryKey, refetchType: 'none' }),
+      keep: () => {
+        // The list past the first ones is one of the Galeria's (#3841).
+        for (const read of [queryKey, ['galeria']])
+          void client.invalidateQueries({
+            queryKey: read,
+            refetchType: 'none',
+          })
+      },
     },
   }
 }

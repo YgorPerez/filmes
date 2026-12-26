@@ -7,7 +7,7 @@ import {
 } from './discovery.ts'
 import type { TriState } from './filter-cycle.ts'
 import type { ExploreChrome, QuickChipId } from './explore-chrome.ts'
-import { ALL_TAGS_PARAM, GALLERY_PARAMS } from './filter-fields.ts'
+import { ALL_TAGS_PARAM, GALLERY_PARAMS, KIND_PARAM } from './filter-fields.ts'
 import { singleKind } from './kind-choices.ts'
 import { asOn, optionOf } from './option-names.ts'
 import { clearGallery } from './title-search.ts'
@@ -21,6 +21,12 @@ export type FacetValue = {
   label: string
   state: TriState
 }
+
+/** Filtros over the Parecidos of a title (#3841), which have one kind and one
+ * order. */
+export const similarGroups = <G extends { readonly key: string }>(
+  groups: readonly G[],
+) => groups.filter(({ key }) => key !== 'ordem' && key !== KIND_PARAM.include)
 
 const NOUNS = {
   filme: { one: 'filme', many: 'filmes', none: 'Nenhum filme' },

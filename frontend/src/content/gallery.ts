@@ -1,5 +1,5 @@
 import { personalAction } from '@filmes/finder/edits'
-import { facetOf } from '@filmes/finder/facet-page'
+import { withinOf } from '@filmes/finder/similar-list'
 import { createServerFn } from '@tanstack/react-start'
 import { searchParam } from './catalog-search'
 import {
@@ -33,9 +33,10 @@ async function childFilters<S extends GallerySearch>(
   return child.childFilters(appEngine(), owner, search)
 }
 
-/** The page of a studio, a country or a language a read is about (#3817). */
-const withinOf = (value: unknown) => {
-  const within = facetOf((value as { within?: unknown } | null)?.within)
+/** The page of a studio, a country or a language a read is about (#3817), or
+ * the title whose Parecidos it is of (#3841). */
+const withinAsked = (value: unknown) => {
+  const within = withinOf((value as { within?: unknown } | null)?.within)
   return within && { within }
 }
 
@@ -68,7 +69,7 @@ export const readGallery = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...pageQuery(gallerySearch)(value),
-    ...withinOf(value),
+    ...withinAsked(value),
   }))
   .handler(async ({ context, data }) => {
     const { appGallery, appVisitorGallery } = await import('#/platform/people')
@@ -122,7 +123,7 @@ const countAsked = (value: unknown) => {
     search: gallerySearch((search ?? {}) as Record<string, unknown>),
     ...(typeof pessoa === 'string' &&
       /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
-    ...withinOf(value),
+    ...withinAsked(value),
   }
 }
 

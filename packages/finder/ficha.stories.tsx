@@ -1,6 +1,7 @@
 import type { Facet } from './facet-page'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
+import { useStorySimilar } from './story-similar'
 import {
   account,
   ANA,
@@ -68,6 +69,7 @@ let opened: unknown[] = []
 
 function Ficha({ television }: { television: boolean }) {
   const { width } = useViewport()
+  const similarList = useStorySimilar({ television })
   return (
     <ScreenFrame television={television} tab="today" scrolls={false}>
       <TitleSections
@@ -86,6 +88,7 @@ function Ficha({ television }: { television: boolean }) {
         explore={press}
         openFacet={television ? undefined : (...facet) => void (opened = facet)}
         askSimilar={press}
+        similarList={similarList}
         room={pageRoom(pageWidth(width, television), television, 'film')}
       >
         {({ draw }) => draw(null)}

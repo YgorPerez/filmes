@@ -47,9 +47,16 @@ export function returnToShelf<
     fromSession?: unknown
     from?: unknown
     exploredFrom?: unknown
+    similar?: unknown
   },
 >(screen: T) {
-  const { fromSession: _, from: __, exploredFrom: ___, ...home } = screen
+  const {
+    fromSession: _,
+    from: __,
+    exploredFrom: ___,
+    similar: ____,
+    ...home
+  } = screen
   return { ...home, film: undefined, search: undefined }
 }
 

@@ -26,12 +26,12 @@ import {
   KindChips,
 } from './explore-header'
 import type { MorePages } from './feed'
+import { Results } from './gallery'
 import {
   GalleryFilters,
   GalleryQuickFilters,
   PendingResults,
-  Results,
-} from './gallery'
+} from './gallery-filters'
 import { ShareButton } from './share-button'
 import { TitleLinkCard } from './title-link-card'
 import { useTitleBack } from './title-back'

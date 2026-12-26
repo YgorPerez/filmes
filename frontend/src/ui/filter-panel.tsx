@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Facet } from '@filmes/finder/facet-page'
-import { clearAll } from '@filmes/finder/filter-facets'
+import type { Within } from '@filmes/finder/similar-list'
+import { clearAll, similarGroups } from '@filmes/finder/filter-facets'
 import {
   excludeOf,
   type Filters,
@@ -214,7 +214,7 @@ export function GalleryPanel({
   /** Whose Notas, in Dar notas. */
   rating?: string
   /** The page the filters narrow (#3817). */
-  within?: Facet
+  within?: Within
   onApply: (next: GallerySearch) => void
 }) {
   const count = useCallback(
@@ -250,9 +250,10 @@ export function GalleryPanel({
     <FiltersPanel
       initial={fieldsOf(search)}
       start={start}
-      groups={discoveryGroups(options, []).filter(
-        ({ key }) => !visitor || !PERSONAL.includes(key),
-      )}
+      groups={(within?.kind === 'similar'
+        ? similarGroups(discoveryGroups(options, []))
+        : discoveryGroups(options, [])
+      ).filter(({ key }) => !visitor || !PERSONAL.includes(key))}
       names={namesIn(named)}
       hints={FILTER_HINTS}
       count={count}

@@ -80,7 +80,7 @@ export function FilterRows({
       </div>
       {/* The chips stick to the top, on the canvas, so the posters pass
           under them, or under the bar that is there, so Dar notas is there wherever she is in the list. */}
-      <div className="sticky top-(--page-top,0px) z-5 -mx-gutter border-b border-line bg-canvas px-gutter">
+      <div className="sticky top-(--page-top,0px) z-5 -mx-gutter border-b border-line bg-canvas px-gutter in-[dialog]:bg-raised">
         <ChipRow lead={rate}>
           {EXPLORE_ROW.map((part) => (
             <Fragment key={part}>{row[part]}</Fragment>

@@ -171,7 +171,12 @@ export function FilmView({
             <PageCast cast={page.details.cast} />
           </FilmTabPanel>
           <FilmTabPanel {...parts} name="similar">
-            <SimilarTitles page={page} {...similar} />
+            <SimilarTitles
+              page={page}
+              {...similar}
+              open={parts.tab === 'similar'}
+              paged={paged}
+            />
           </FilmTabPanel>
         </div>
       </div>

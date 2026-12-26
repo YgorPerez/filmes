@@ -1,12 +1,15 @@
 // Parecidos, the last tab of a title's page on the phone and the TV (#2978, map
 // #2937 D25), as the site's: what the Parecido finds from it, in its order, and
-// on top the Nova Sessão parecida that filters by it. "Todos" is the grid;
-// "Por tema" (#3842) has the same titles in a row per theme they share with it.
+// on top the Nova Sessão parecida that filters by it. "Todos" is the grid, up
+// to 100 (`similar-all.tsx`, #3841); "Por tema" (#3842) has the first ones in
+// a row per theme they share with it.
 import { useEffect, useState } from 'react'
 import { ScrollView, Text, TVFocusGuideView, View } from 'react-native'
 import { Choice, label } from './access'
 import { TitleCard as Poster } from './cinema'
 import { pageKey, type PageEvent } from './page-cache'
+import type { Film } from './screens'
+import { AllSimilar, type SimilarList } from './similar-all'
 import type { TitleCard } from './title-card.ts'
 import {
   SIMILAR_VIEW_LABEL,
@@ -91,6 +94,7 @@ export function SimilarTitles({
   view,
   choose,
   kind,
+  list,
   television,
   ask,
   explore,
@@ -103,12 +107,14 @@ export function SimilarTitles({
   choose: (view: SimilarView) => void
   /** What the title they are like is. */
   kind: keyof typeof TITLE_PAGE.similar
+  /** The rest of the titles, and the filters over them all. */
+  list: SimilarList
   television: boolean
   /** Opens O que assistir? with the title as its Parecido. */
   ask: () => void
   /** Opens Explorar with the tags of a row. */
   explore: (tags: readonly string[]) => void
-  open: (card: TitleCard) => void
+  open: (card: Film) => void
 }) {
   return (
     <View className="gap-3">
@@ -131,18 +137,24 @@ export function SimilarTitles({
           ))}
         </View>
       ) : (
-        <View className="mx-[-6px] flex-row flex-wrap gap-y-4">
-          {titles.map((card) => (
-            <View
-              key={card.id}
-              className={television ? 'w-1/5 px-0.75' : 'w-1/3 px-0.75'}
-            >
-              <Choice card onPress={() => open(card)}>
-                <Poster film={card} />
-              </Choice>
+        <AllSimilar
+          opening={titles}
+          list={list}
+          draw={(titles) => (
+            <View className="mx-[-6px] flex-row flex-wrap gap-y-4">
+              {titles.map((card) => (
+                <View
+                  key={card.id}
+                  className={television ? 'w-1/5 px-0.75' : 'w-1/3 px-0.75'}
+                >
+                  <Choice card onPress={() => open(card)}>
+                    <Poster film={card} />
+                  </Choice>
+                </View>
+              ))}
             </View>
-          ))}
-        </View>
+          )}
+        />
       )}
     </View>
   )

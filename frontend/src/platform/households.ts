@@ -125,7 +125,7 @@ import {
 } from '../../server/fingerprints'
 import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { viewerFilters } from '@filmes/finder/filter-fields'
-import { facetOf, type Facet } from '@filmes/finder/facet-page'
+import { withinOf, type Within } from '@filmes/finder/similar-list'
 import { discoverySearch } from '@filmes/finder/filter-query'
 import { namedOptions } from '@filmes/finder/option-names'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
@@ -6954,7 +6954,8 @@ function groupCards(
 }
 
 /** Explorar's titles, or a field's options, for a profile open on the device;
- * `within`, those of the page of a studio, a country or a language (#3818). */
+ * `within`, those of the page of a studio, a country or a language (#3818),
+ * or the Parecidos of a title (#3841). */
 async function discover(
   engine: Engine,
   shown: Parameters<typeof discovery>[3],
@@ -6966,7 +6967,7 @@ async function discover(
     ...asked
   }: Record<string, unknown> & { person: string },
 ) {
-  const within = facetOf(asked.within)
+  const within = withinOf(asked.within)
   if (asked.within !== undefined && !within) return invalid()
   if (typeof field === 'string' && validLookupQuery(query))
     return response({
@@ -7104,7 +7105,7 @@ async function tagsOf(
   engine: Engine,
   person: string,
   filters: unknown,
-  within?: Facet,
+  within?: Within,
 ): Promise<TagsOf> {
   const { grupo, ...own } = object(filters) ? filters : {}
   if (within) return facetTags(engine, person, within, own)
@@ -7143,7 +7144,7 @@ type OptionsAsked = {
   field: string
   query: string
   filters: unknown
-  within?: Facet
+  within?: Within
 }
 
 async function discoveryOptions(

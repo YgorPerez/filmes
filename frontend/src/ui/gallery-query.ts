@@ -23,7 +23,7 @@ import {
 } from '@filmes/finder/option-names'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import type { Filters } from '@filmes/finder/discovery'
-import type { Facet } from '@filmes/finder/facet-page'
+import type { Within } from '@filmes/finder/similar-list'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { KIND_WORDS, kindSlot, singleKind } from '@filmes/finder/kind-choices'
 import {
@@ -113,7 +113,7 @@ export async function findOptions(
   text: string,
   filters: Filters = {},
   rating?: string,
-  within?: Facet,
+  within?: Within,
 ) {
   if (key === GALLERY_PARAMS.tags.include)
     return readTagsFound({
@@ -780,7 +780,7 @@ export const galleryQuery = (
   search: GallerySearch,
   person?: string,
   /** The page of a studio, a country or a language it is on (#3817). */
-  within?: Facet,
+  within?: Within,
 ) => ({
   ...cursorListQuery(
     ['galeria', { search, person, within }],

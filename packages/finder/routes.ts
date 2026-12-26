@@ -4,6 +4,7 @@
 import { LINK_HOST } from './app-links.ts'
 import { facetLinkFilters, linkFilters } from './explore-link.ts'
 import { FACET_PARAM, facetHref, facetOf, type Facet } from './facet-page.ts'
+import { similarOn } from './similar-list.ts'
 import { readFinderQr } from './finder-qr.ts'
 import type { DeviceDestination } from './navigation.ts'
 import type { PageShape } from './page-shape.ts'
@@ -18,12 +19,16 @@ type Shown = {
   technical?: true
   film?: { id: string; kind?: string }
   facet?: Facet
-  search?: {
-    query?: string
-    filters?: unknown
-    editing?: boolean
-    facet?: string
-  }
+  search?: ShownSearch
+  /** The filters over the Parecidos of its title (#3841). */
+  similar?: ShownSearch & { film: string }
+}
+
+type ShownSearch = {
+  query?: string
+  filters?: unknown
+  editing?: boolean
+  facet?: string
 }
 
 /** The filters' two screens over Explorar (#2770): the facets, then one. */
@@ -65,7 +70,7 @@ const PATHS: Readonly<Record<string, string>> = {
 }
 
 /** The path of the filters she is editing, over the page they are of. */
-const filtersPath = ({ editing, filters, facet }: Shown['search'] = {}) => {
+const filtersPath = ({ editing, filters, facet }: ShownSearch = {}) => {
   if (!editing || !filters) return undefined
   return facet === undefined
     ? FILTERS_PATH
@@ -82,6 +87,7 @@ export function screenPath(
     case 'shelf':
       if (screen.film)
         return (
+          filtersPath(similarOn(screen)) ??
           (screen.film.kind === 'show' ? '/serie/' : '/filme/') + screen.film.id
         )
       if (screen.search)

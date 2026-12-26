@@ -9,6 +9,7 @@ import {
   type SimilarView,
 } from '@filmes/finder/title-page'
 import { capitalized } from '@filmes/finder/words'
+import { lazy, Suspense, useState } from 'react'
 import type { CardSends } from './card-marks'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -17,24 +18,37 @@ import { Segmented } from './ds/segmented'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { useKeptChoice } from './kept-choice'
 import { galleryHref, similarPath } from '#/content/gallery-search'
-import { FilmCard, MarkedCards } from './home'
-import { usePosterImage } from './poster-grid'
+import { FilmCard, FilmGrid, MarkedCards } from './home'
 
 // Parecidos, the last tab of a title's page (#2978, map #2937 D25): what the Parecido finds from it, in its order, and
 // on top the Nova Sessão parecida that filters by it. "Todos" is the grid; "Por tema" (#3842) has the same titles in a
-// row per theme they share with it, when there are any. `similar-titles.ts` reads both.
+// row per theme they share with it, when there are any. `similar-titles.ts` reads both. Once the tab is open, "Todos"
+// goes on to 100 titles, with Explorar's filters (#3841): `similar-list.tsx`, which loads then.
+
+/** The room of the list's filters until they come. */
+const FILTERS_ROOM = <div className="h-26" />
+
+const SimilarList = lazy(async () => ({
+  default: (await import('./similar-list')).SimilarList,
+}))
 
 export function SimilarTitles({
   page,
   titles,
   themes,
   sends,
+  open,
+  paged,
 }: {
   page: FilmPage
   titles: readonly TitleCard[]
   themes: readonly SimilarThemeRow[]
   /** What the cards post; none for a visitor. */
   sends?: CardSends | null
+  /** The tab is the open one. */
+  open: boolean
+  /** On the title's own page, whose address says the filters. */
+  paged: boolean
 }) {
   // Back from a title, or from the Explorar of a theme, finds the same view.
   const [view, choose] = useKeptChoice<SimilarView>('parecidos', 'all')
@@ -63,10 +77,42 @@ export function SimilarTitles({
         {view === 'themes' && themes.length > 0 ? (
           <Themes themes={themes} />
         ) : (
-          <AllTitles titles={titles} />
+          <AllTitles page={page} titles={titles} open={open} paged={paged} />
         )}
       </MarkedCards>
     </div>
+  )
+}
+
+/** "Todos": the first titles, which go on to 100 once the tab is open. */
+function AllTitles({
+  page,
+  titles,
+  open,
+  paged,
+}: Pick<
+  Parameters<typeof SimilarTitles>[0],
+  'page' | 'titles' | 'open' | 'paged'
+>) {
+  // Once she opens the tab, the list stays while she looks at another.
+  const [opened, setOpened] = useState(open)
+  if (open && !opened) setOpened(true)
+  const first = (
+    <>
+      {FILTERS_ROOM}
+      <FilmGrid films={titles} />
+    </>
+  )
+  if (!opened) return first
+  return (
+    <Suspense fallback={first}>
+      <SimilarList
+        page={page}
+        opening={titles}
+        room={FILTERS_ROOM}
+        paged={paged}
+      />
+    </Suspense>
   )
 }
 
@@ -74,19 +120,6 @@ const VIEWS = (['all', 'themes'] as const).map((value) => ({
   value,
   label: SIMILAR_VIEWS[value],
 }))
-
-function AllTitles({ titles }: { titles: readonly TitleCard[] }) {
-  const sizes = usePosterImage()
-  return (
-    <ol className="poster-grid w-full">
-      {titles.map((film) => (
-        <li key={film.id}>
-          <FilmCard film={film} sizes={sizes} heading="h3" />
-        </li>
-      ))}
-    </ol>
-  )
-}
 
 /** A row per theme, or per themes together; its name opens Explorar with its
  * tags. */
