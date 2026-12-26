@@ -575,4 +575,44 @@ class TorrentPlaybackTest {
         assertTrue(scrubbed())
         controller.pause().stop().destroy()
     }
+
+    /** #3724: the new source has nothing to spare yet, and the bar is not empty. */
+    @Test fun afterAChangeOfSourceTheBarStillHasItsThumbnails() {
+        PlayerEvents.held = PlayerEvents.Held(40_000)
+        phone.answer(torrent('d', 1))
+        ready()
+        after(1)
+        assertEquals(6, phone.frames.times.size)
+        PlayerEvents.held = PlayerEvents.Held(5_000)
+        screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
+        screen.allViews.single { it.isShown && it.tag == "menu:Fonte" }.performClick()
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fonte 2" }.performClick()
+        idle()
+        phone.answer(torrent('b', 2))
+        ready()
+        after(1)
+        assertEquals(6, phone.frames.times.size)
+        assertTrue(scrubbed())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun theNextEpisodeShowsNoThumbnailOfTheLastOne() {
+        intent.putExtra("viewing", """{"film":"tt9000200","household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9000202","season":1,"number":2,"code":"T1E2","title":"Dois"}}""")
+        PlayerEvents.held = PlayerEvents.Held(40_000)
+        phone.answer(torrent('d', 1).put("nextEpisode",
+            JSONObject("""{"episode":"tt9000203","season":1,"number":3,"code":"T1E3","title":"Três"}""")))
+        ready()
+        after(1)
+        assertTrue(scrubbed())
+        PlayerEvents.held = PlayerEvents.Held(5_000)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        after(11)
+        assertEquals("tt9000203", phone.asked.last().getString("episodeId"))
+        phone.answer(torrent('b', 1))
+        ready()
+        after(1)
+        assertFalse(scrubbed())
+        controller.pause().stop().destroy()
+    }
 }

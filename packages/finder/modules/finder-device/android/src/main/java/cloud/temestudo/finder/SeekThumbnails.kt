@@ -216,7 +216,7 @@ internal class SeekThumbnails(
     }
 
     /** The file named [identity] is on screen, its frames to be read from [url] as [pace] allows; stops any other. */
-    fun start(identity: String, url: String, durationMs: Long) {
+    fun start(title: String, identity: String, url: String, durationMs: Long) {
         if (durationMs <= 0) return
         stop()
         val intervalMs = maxOf(MIN_INTERVAL_MS, ceilDiv(durationMs, FRAMES))

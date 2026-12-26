@@ -560,7 +560,7 @@ open class ViewingActivity : Activity() {
                 if (titleView !== view) return
                 when (state) {
                     Player.STATE_READY -> {
-                        if (!localReady) readThumbnails(thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
+                        if (!localReady) readThumbnails(current.id, thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
                         localReady = true
                         refreshControls()
                         localEnded = false
@@ -3228,7 +3228,8 @@ open class ViewingActivity : Activity() {
             showTransport()
             // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
             val identity = shown.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(shown.torrent, shown.url)
-            whenOpen { url -> readThumbnails(identity, url, current.duration.toLong()) { controls.prepared === current } }
+            val film = playedTitle(id)
+            whenOpen { url -> readThumbnails(film, identity, url, current.duration.toLong()) { controls.prepared === current } }
             var credits = false
             var ticks = 0
             var kept = false
@@ -3559,10 +3560,10 @@ open class ViewingActivity : Activity() {
         return media?.positionMs?.toInt()
     }
 
-    /** Starts the seek-bar thumbnails of what plays; [still] says the title is still the one on screen. */
-    private fun readThumbnails(identity: String, url: String, durationMs: Long, still: () -> Boolean) {
+    /** Starts the seek-bar thumbnails of what plays, a file of [film] (a film or an episode); [still] says the title is still the one on screen. */
+    private fun readThumbnails(film: String, identity: String, url: String, durationMs: Long, still: () -> Boolean) {
         thumbnails.stop()
-        if (!ended && still()) thumbnails.start(identity, url, durationMs)
+        if (!ended && still()) thumbnails.start(film, identity, url, durationMs)
     }
 
     /**
