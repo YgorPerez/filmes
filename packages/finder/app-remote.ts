@@ -5,6 +5,7 @@ import { AppState, DeviceEventEmitter } from 'react-native'
 import { device } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type SentTitle } from './live'
+import { playerToTv, type PlayerAsks } from './player-to-tv'
 import { ask } from './question'
 import { remoteLink } from './remote-link'
 import { wholeTv, type WholeTvFrame } from './whole-tv'
@@ -96,6 +97,28 @@ export const playOnTv = watchOnTv(tvLink, { ask, say: toast })
 /** Whether Finder is open on a TV that remembers this phone. */
 export const useTvOpen = () =>
   useSyncExternalStore(tvLink.subscribe, () => !!tvBar(tvLink.state()))
+
+/** Ver na TV (#3768), from the player over these pages. `openRemote`: the
+ * film goes on there, and the remote is what she sees as the player closes. */
+export function usePlayerToTv(openRemote: () => void) {
+  const accepted = useEffectEvent(openRemote)
+  useEffect(() => {
+    if (device.television) return
+    const player = playerToTv(tvLink, playOnTv, {
+      tell: send('hand'),
+      accepted: () => accepted(),
+      hidden: () => AppState.currentState === 'background',
+    })
+    const frames = DeviceEventEmitter.addListener(
+      'FinderHandToTv',
+      (data: string) => player.receive(JSON.parse(data) as PlayerAsks),
+    )
+    return () => {
+      frames.remove()
+      player.end()
+    }
+  }, [])
+}
 
 /** Says what the TV told this phone when the remote is not on the screen to
  * show it: that it was removed, or that its access ended. */

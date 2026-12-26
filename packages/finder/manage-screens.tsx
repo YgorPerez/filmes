@@ -1,5 +1,5 @@
 // The settings of the Casa and of a profile.
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { Text, View } from 'react-native'
 import { device, client, account, network } from './app-device'
 import { type Screen } from './app-screens'
@@ -12,6 +12,7 @@ import { Manage } from './manage'
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { profileInUse } from './profile-in-use'
 import { PROFILE_TITLES } from './profile-sections'
+import { profileVisit } from './tab-pages'
 import { type Pages } from './use-app'
 
 /** Whose profile to change. */
@@ -23,7 +24,9 @@ export const AccountsPage = memo(function AccountsPage({
   return (
     <>
       <BackLink
-        label={screen.menu ? 'Ajustes' : undefined}
+        label={
+          screen.menu && (screen.section === 'profile' ? 'Você' : 'Ajustes')
+        }
         preferred={!screen.profiles.length}
         onPress={back}
       />
@@ -58,12 +61,14 @@ export const AccountsPage = memo(function AccountsPage({
 export const AdministrationPage = memo(function AdministrationPage({
   leaveAdministration,
   open,
+  profileChanged,
   screen,
   setPlayback,
   setSavedThemes,
 }: Pages['administration'] & {
   screen: Extract<Screen, { kind: 'administration' }>
 }) {
+  const [visit] = useState(() => profileVisit(profileChanged))
   const house = screen.household?.from
   const chooser = house?.menu.back?.chooser
   const { id, code, approval, personal, share } = screen
@@ -99,11 +104,12 @@ export const AdministrationPage = memo(function AdministrationPage({
       origin={device.origin}
       send={client.administer}
       openedProfile={client.openedProfile}
+      visit={visit}
       onTheme={(person, value) =>
         setSavedThemes((saved) => ({ ...saved, [person]: value }))
       }
       serviceStatus={client.serviceStatus}
-      exit={() => leaveAdministration(screen)}
+      exit={() => leaveAdministration(screen, visit)}
       signedOut={(login) => {
         setPlayback(undefined)
         void open(async () => login)

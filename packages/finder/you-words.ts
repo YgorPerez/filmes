@@ -1,25 +1,34 @@
 // Você and Ajustes (#2972, map #2937): the rows the site, the phone and the
 // TV show, in one order. A host draws the ones it has a page for.
 
+/** The profile of whoever is watching: her Avatar, her PIN and the theme
+ * (#2961). In Você since #3671, beside the faces where the page has them, and
+ * a row of its own elsewhere. */
+export const EDIT_PROFILE = { id: 'profile', label: 'Editar perfil' } as const
+
+/** Her Perfil, as others see it. */
+export const OWN_PROFILE = { id: 'preview', label: 'Seu Perfil' } as const
+
 export const YOU_ROWS = [
-  { id: 'taste', label: 'Meu gosto' },
+  EDIT_PROFILE,
   { id: 'history', label: 'Diário' },
   { id: 'lists', label: 'Listas' },
+  /** The app's: the site keeps nothing on the device. */
+  { id: 'downloads', label: 'Downloads' },
   { id: 'stats', label: 'Estatísticas' },
+  { id: 'taste', label: 'Meu gosto' },
   { id: 'household', label: 'Casa' },
   /** The phone's: the site and the TV read no QR (#3038). */
   { id: 'scan', label: 'Ler QR' },
-  /** The app's: the site keeps nothing on the device. */
-  { id: 'downloads', label: 'Downloads' },
   { id: 'settings', label: 'Ajustes' },
+  /** The phone's: elsewhere her face opens it. */
+  OWN_PROFILE,
   { id: 'about', label: 'Sobre o Finder' },
   /** The app's: the site has it at the foot of every page (#2931). */
   { id: 'report', label: 'Relatar problema' },
 ] as const
 
 export const SETTINGS_ROWS = [
-  /** Her Avatar, her PIN and the theme (#2961). */
-  { id: 'profile', label: 'Meu perfil' },
   { id: 'playback', label: 'Reprodução' },
   /** The app's: the site has no device of its own to set. */
   { id: 'device', label: 'Este aparelho' },

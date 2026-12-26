@@ -1,0 +1,54 @@
+# Pictures of the shelf, the film page and the TV's controls for the reviewer,
+# before and after the PR. They hold no PR: the e2e runs after the merge
+# (#3001). They take two runners, so they run on a PR with the label `screens`,
+# and on the failure routine's, whose merge waits for both (`FINDER` in
+# `frontend/scripts/routine/gate.ts`, #3863).
+name: Screens
+'on':
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    # The paths of `finder.yml` the app's screens come from.
+    paths:
+      - 'packages/finder/**'
+      - 'frontend/src/ui/ds/button-class.ts'
+      - 'frontend/src/ui/ds/icons.tsx'
+      - 'frontend/src/ui/ds/tokens.css'
+permissions:
+  contents: read
+jobs:
+  screens:
+    # Another label changes no picture.
+    if: >-
+      startsWith(github.head_ref, 'routine/')
+      || github.event.label.name == 'screens'
+      || (github.event.action != 'labeled'
+      && contains(github.event.pull_request.labels.*.name, 'screens'))
+    # In the job, so that a run another label started cancels no capture.
+    concurrency:
+      group: screens-${{ github.head_ref }}-${{ matrix.revision }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        revision: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision == 'before' && github.event.pull_request.base.sha || github.sha }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Capture the shelf, film and TV controls on fixture data
+        continue-on-error: true
+        env:
+          E2E_SCREENSHOTS: ${{ runner.temp }}/screens
+          E2E_SPECS: home.e2e.ts film-page.e2e.ts households.e2e.ts live.e2e.ts remotes.e2e.ts
+        run: pnpm --filter frontend exec playwright test --project desktop -g 'Ver todos|opened from a Cartaz|QR survives|a computer connects by the code|read by the camera|Dono connects a TV'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finder-${{ matrix.revision }}
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: warn

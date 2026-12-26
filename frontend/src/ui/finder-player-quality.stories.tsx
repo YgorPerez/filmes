@@ -170,8 +170,8 @@ export const OptionsWithoutThem: Story = {
   },
 }
 
-/** The card's frame on a 360 px phone: the button gives way to the other
- * seven of an episode's bar. */
+/** The card's frame on a 360 px phone: the button is one of the seven of an
+ * episode's bar, whose Episódios is in Opções (#3780). */
 export const NarrowCard: Story = {
   decorators: [
     (Story: () => ReactNode) => (
@@ -211,6 +211,9 @@ export const NarrowCard: Story = {
       b.getBoundingClientRect(),
     )
     await expect(boxes).toHaveLength(7)
+    await expect(
+      row.getByRole('button', { name: 'Qualidade: 1080p' }),
+    ).toBeVisible()
     const { left, right } = canvasElement
       .querySelector('[data-player]')!
       .getBoundingClientRect()

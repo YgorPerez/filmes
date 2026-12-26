@@ -2852,6 +2852,19 @@ describe('oauth-server', () => {
     return { clientId, started }
   }
 
+  it('a ChatGPT client gets no device code for the finder scope (ADR 0007)', async () => {
+    const server = new Server()
+    const registered = await server.register({
+      redirect_uris: [CHATGPT],
+      grant_types: ['authorization_code', DEVICE, 'refresh_token'],
+    })
+    const clientId = (await json(registered)).client_id!
+    const start = (scope: string) =>
+      server.post('/oauth/device_authorization', { client_id: clientId, scope })
+    expect(await error(await start('finder'))).toBe('invalid_scope')
+    expect((await start('mcp'))?.status).toBe(200)
+  })
+
   it('Entrada pessoal: a phone gets a finder token without mcp, which the MCP refuses and no refresh widens (#2102)', async () => {
     const server = new Server()
     expect(server.oauth.metadata().scopes_supported).toContain('finder')

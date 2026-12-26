@@ -39,6 +39,21 @@ internal fun Context.playbackContext(): JSONObject {
 /** Whether the device says it is on Wi-Fi or a cable. */
 internal fun Context.onWifi() = playbackContext().getString("network") in setOf("wifi", "wired")
 
+/** [onWifi] for who asks many times a second, always from one thread: the device is asked once in one. */
+internal class WifiCheck(private val context: Context) {
+    private var wifi = false
+    private var asked = 0L
+
+    fun now(): Boolean {
+        val now = System.nanoTime()
+        if (asked == 0L || now - asked > 1_000_000_000) {
+            asked = now
+            wifi = context.onWifi()
+        }
+        return wifi
+    }
+}
+
 /** What a report of one file would say: the file only to tell attempts apart, never sent. */
 internal data class OutcomeAttempt(val fileId: String, val provider: String, val route: String)
 

@@ -55,18 +55,20 @@ import { requestGuideOf } from './request-fields'
 import { showActionInput } from '#/content/gallery'
 import {
   parseShowMarking,
-  readShowDone,
   showDoneQuery,
   type ShowDone,
-  FLAG_REASONS,
-  moderationBack,
-  parseModeration,
-  profilePath,
   parseReactionForm,
   reactionsHref,
   watchedPath,
   watchPagePath,
 } from './person-action'
+import { readShowDone } from './show-done'
+import {
+  FLAG_REASONS,
+  moderationBack,
+  parseModeration,
+  profilePath,
+} from './moderation-form'
 import { listEdit, editOf } from './lists'
 import { moderationActionInput } from '#/content/lists'
 import { reactionsInput } from '#/content/reactions'

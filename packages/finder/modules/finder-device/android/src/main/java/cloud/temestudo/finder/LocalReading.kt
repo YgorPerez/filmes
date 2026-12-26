@@ -16,20 +16,25 @@ internal class FileReading(
     private val url: String,
     private val needs: List<String>,
     private val worker: Executor,
+    /** Asked many times a second, from the reading's thread. */
+    private val onWifi: () -> Boolean,
     private val send: (JSONObject) -> Unit,
+    /** Told why the embedded text could not be read, from the reading's thread. */
+    private val failed: (Throwable) -> Unit,
     private val read: (String, () -> Boolean, () -> Boolean) -> Embedded? = { at, cancelled, waits ->
         embeddedText(DefaultHttpDataSource.Factory().createDataSource(), Uri.parse(at), cancelled, waits = waits)
     },
 ) {
     @Volatile private var stopped = false
 
-    /** The file starts playing in [playback]: the speech is heard from now on, the track read beside
-     * it while the player has all the film it wants ahead: a heavy film needs the whole network (#3694). */
+    /** The file starts playing in [playback]: the speech is heard from now on. The track is read beside it on Wi-Fi
+     * or a cable, while the film has all it wants ahead, in memory (#3694) and on the disk (#3917). */
     fun start(playback: TitlePlayback) {
         if ("speech" in needs) playback.speech = HeardSpeech(file.query)
         if ("embedded" !in needs) return
         worker.execute {
-            val embedded = runCatching { read(url, { stopped }, { playback.loading }) }.getOrNull() ?: return@execute
+            val embedded = runCatching { read(url, { stopped }, { playback.wantsMore || !onWifi() }) }
+                .onFailure(failed).getOrNull() ?: return@execute
             if (stopped) return@execute
             val track = embedded.track?.let { JSONObject().put("language", it.language).put("vtt", it.vtt) }
             sendSafely(body().put("embedded", track ?: false))

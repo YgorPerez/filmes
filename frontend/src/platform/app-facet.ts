@@ -50,7 +50,7 @@ export async function facetDiscovery(
     after === undefined
       ? facetHeader(engine, within, person, limit, log)
       : undefined,
-    galleryPage(engine, person, search, { cursor: after, within }),
+    galleryPage(engine, person, search, { cursor: after, within, app: true }),
   ])
   if (page === 'unknown') return NOWHERE
   if (page === null || !listed) return null

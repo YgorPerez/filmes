@@ -310,7 +310,7 @@ const tabsIn = (within: Page | Locator) =>
 const topOf = (it: Locator) =>
   it.evaluate((node) => Math.round(node.getBoundingClientRect().top))
 
-/** The site's bar is over the page on a desktop, and a phone's is below. */
+/** A computer's bar is over the page; a phone has none at the top (#3685). */
 const underBar = (project: string) => (project === 'desktop' ? 64 : 0)
 
 /** The fixture's film with four people in its cast. */

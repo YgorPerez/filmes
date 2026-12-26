@@ -339,9 +339,11 @@ test('Adicionar finds someone as she types and follows her on the row @layout', 
     name: 'Nome ou endereço do Perfil',
   })
   await reactHydrated(field)
+  // A search is a GET; the POST that reads her invite may still be leaving.
   const searches: string[] = []
   page.on('request', (request) => {
-    if (request.url().includes('/_serverFn/')) searches.push(request.url())
+    if (request.method() === 'GET' && request.url().includes('/_serverFn/'))
+      searches.push(request.url())
   })
   await field.pressSequentially(writer, { delay: 30 })
   const found = page.getByRole('list', { name: 'Perfis encontrados' })

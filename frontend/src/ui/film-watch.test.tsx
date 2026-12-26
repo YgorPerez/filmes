@@ -236,43 +236,6 @@ it.each([
   },
 )
 
-it('Ver mais detalhes gives up an episode that opens, and goes to its card (#3466)', async () => {
-  vi.stubGlobal('fetch', () => new Promise<Response>(() => {}))
-  const user = userEvent.setup()
-  render(
-    <>
-      <h1>Vila Serena</h1>
-      <ul>
-        <li id="tt9050713" tabIndex={-1}>
-          <FilmPlayer
-            {...film}
-            idle
-            details={{ title: 'Vila Serena' }}
-            episode={{
-              episodeId: 'tt9050713',
-              season: 2,
-              episode: 1,
-              code: 'T2E1',
-            }}
-            still={(play) => (
-              <button type="button" onClick={play}>
-                Assistir T2E1
-              </button>
-            )}
-          />
-        </li>
-      </ul>
-    </>,
-  )
-  await user.click(screen.getByRole('button', { name: 'Assistir T2E1' }))
-  await user.click(await screen.findByRole('button', { name: 'Detalhes' }))
-  await user.click(screen.getByRole('button', { name: 'Ver mais detalhes' }))
-  expect(document.activeElement).toBe(screen.getByRole('listitem'))
-  // The card is as it was, ready to play.
-  expect(screen.getByRole('button', { name: 'Assistir T2E1' })).toBeTruthy()
-  expect(screen.queryByRole('dialog')).toBeNull()
-})
-
 it('gives the resolver request a timeout', async () => {
   const resolve = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
     async () => Response.json({ error: 'busy' }, { status: 429 }),

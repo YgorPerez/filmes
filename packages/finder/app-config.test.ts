@@ -66,6 +66,7 @@ await test('a finder:// link to a site page opens the app on its route (#2755)',
     'finder://voce',
     'finder://amigos',
     'finder://downloads',
+    'finder://para-ver',
   ]) {
     assert.ok(opened(link), link)
     assert.ok(linkPlace(link), link)
@@ -237,6 +238,7 @@ await test('the APK and the update of one commit have one runtime version, befor
     'download-options.json',
     'language-flags.json',
     'player-timing.json',
+    'player-drawable.ts',
     '../../frontend/src/fonts/archivo-latin-500.ttf',
     '../../frontend/scripts/finder-assets.ts',
     '../../frontend/public/brand/finder.svg',
@@ -319,6 +321,7 @@ await test("a link to the site's film, série, name, studio, country, language, 
     '/sessoes/abc',
     '/voce',
     '/amigos',
+    '/para-ver',
   ]) {
     const link = `https://finder.temestudo.cloud${path}`
     assert.ok(verified(link), link)

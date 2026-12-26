@@ -12,7 +12,7 @@ import { type InstallPath, useInstallPath } from './page-pending'
 import { hasPendingEdits, subscribeEdits } from '#/content/edits'
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/gallery-search'
-import { BRING_TASTE } from './session-actions'
+import { BRING_TASTE } from './guide-words'
 
 const COPY = {
   action: 'Instalar o app',

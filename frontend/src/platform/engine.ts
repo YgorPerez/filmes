@@ -6,6 +6,7 @@ import {
   reloadIfBehind,
   warmGallery,
   warmHomes,
+  nameWatchedShows,
   warmHomesDaily,
   warmOtherHomes,
   warmSeedGrids,
@@ -234,9 +235,24 @@ export async function warmOnStart(
   )
 }
 
+const DAY_MS = 86_400_000
+
+/** The names of the episodes of the shows someone watches (#3790), now and
+ * each day: a rebuild leaves them out, and TMDB gives new ones. */
+async function nameEpisodesDaily(log: (line: string) => void) {
+  await warmStep(
+    () => appEngine().run(nameWatchedShows),
+    (shows) => `the episode names of ${shows} shows`,
+    log,
+  )
+  setTimeout(() => void nameEpisodesDaily(log), DAY_MS).unref()
+}
+
 /** What is made ahead while the app already serves: the homes left (#3168),
  * then each day's, before anyone is up. It never ends. */
 async function warmWhileServing(log: (line: string) => void) {
+  // Beside the homes: it waits for TMDB, not for the processor.
+  void nameEpisodesDaily(log)
   await warmStep(
     () => appEngine().run(warmOtherHomes),
     (homes) => `${homes} other homes`,

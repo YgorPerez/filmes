@@ -1,5 +1,6 @@
 // What happens from the tap to the first frame: the sources, the Termos, the loading screen and its game.
 import {
+  expectApart,
   holdResolver,
   shownSubtitle,
   startTheCut,
@@ -31,6 +32,7 @@ import {
   holdClock,
   isolateEpisodePosition,
   openSources,
+  openTechnical,
   pauseWithSubtitles,
   startFilm,
   subtitlesPanel,
@@ -297,11 +299,10 @@ test('a search link opens the ficha and a failed source advances to the next aut
     Math.round(times[1]! - times[0]!),
   )
   // Detalhes says the source was swapped on its own (#2052).
-  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   await expect(
-    page
-      .getByRole('dialog', { name: 'Detalhes' })
-      .getByText('no lugar de uma fonte que não abriu'),
+    (await openTechnical(page)).getByText(
+      'no lugar de uma fonte que não abriu',
+    ),
   ).toBeVisible()
 })
 
@@ -426,15 +427,16 @@ test('Ver todas as fontes groups the sources by resolution and says what each on
     .toBe(56)
   await expect((await sourceGroups(page)).uhd).toBeChecked()
   await expectPlaying(page, {
-    Fonte: [
-      'Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB',
-      'Torrentio + MediaFusion',
-      SOURCE_DETAILS[1].release,
-    ],
-    // The browser lists no audio track: the source's own, as Voz names it (#2049).
-    Voz: ['Inglês e Português 7.1'],
+    Fonte: ['Fonte 2'],
+    Arquivo: [SOURCE_DETAILS[1].release],
+    'Add-ons': ['Torrentio + MediaFusion'],
+    Vídeo: ['HEVC · DV · HDR10'],
+    Idiomas: ['Inglês e português'],
     Legenda: ['Sem legendas'],
   })
+  await expect(
+    page.getByRole('region', { name: 'Em reprodução' }),
+  ).toContainText('4K, Dolby Vision, 88,6 GB, áudio em inglês e português, 7.1')
 })
 
 /** The fixture's sources as one in English and one dubbed, neither with
@@ -580,11 +582,14 @@ test('Space starts the game of the loading screen, and it goes on when the sourc
 
 /** The small player has one for them all (#3654). */
 const openingButtons = async (page: Page) =>
-  (await playerChoices(page).isVisible())
-    ? [playerChoices(page)]
-    : [/^Detalhes$/, /^Qualidade: /, /^Voz$/, /^Legenda$/].map((name) =>
-        page.getByRole('button', { name }),
-      )
+  [
+    /^Voltar$/,
+    /^Fechar o player$/,
+    /^Tela cheia$/,
+    ...((await playerChoices(page).isVisible())
+      ? [/^Qualidade, voz e legenda$/]
+      : [/^Detalhes$/, /^Qualidade: /, /^Voz$/, /^Legenda$/]),
+  ].map((name) => page.locator('[data-player]').getByRole('button', { name }))
 
 /** Where each button of the loading screen, or of the player, is in the
  * picture: a phone's sheet scrolls the page. */
@@ -599,7 +604,7 @@ const buttonPlaces = async (page: Page) =>
     ),
   )
 
-test('the player’s buttons answer while the title opens and stay in place as the film shows, and Ver mais detalhes goes back to its page @layout', async ({
+test('the player’s buttons answer while the title opens and stay in place as the film shows @layout', async ({
   page,
 }, info) => {
   const answer = await heldLoading(page)
@@ -630,16 +635,65 @@ test('the player’s buttons answer while the title opens and stay in place as t
   // An upright phone has Detalhes in full screen alone.
   await wholePlayer(page)
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
-  await snap(page, info, 'details')
-  await page
-    .getByRole('dialog', { name: 'Detalhes' })
-    .getByRole('button', { name: 'Ver mais detalhes' })
-    .click()
-  await expect(page.getByLabel('Reprodução do filme')).toHaveCount(0)
   await expect(
-    page.getByRole('heading', { level: 1, name: 'O Farol de Areia' }),
-  ).toBeFocused()
-  await snap(page, info, 'title-page')
+    page
+      .getByRole('dialog', { name: 'Detalhes' })
+      .getByRole('region', { name: 'Em reprodução' }),
+  ).toBeVisible()
+  await snap(page, info, 'details')
+})
+
+test('the × of the loading screen gives up the search and goes back to the title page (#3780) @layout', async ({
+  page,
+}) => {
+  const answer = await heldLoading(page)
+  const dropped = page.waitForEvent('requestfailed', (request) =>
+    request.url().endsWith('/resolver'),
+  )
+  await page
+    .locator('[data-player]')
+    .getByRole('button', { name: 'Fechar o player' })
+    .click()
+  await dropped
+  await expect(page.locator('[data-player]')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: START })).toBeVisible()
+  await expect(page).toHaveURL(/\/filme\/tt9000101/)
+  answer()
+})
+
+test('beside an open panel the loading screen keeps its title, its step and the game whole (#3780) @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  test.skip(!isMobile, 'The phone’s side panel')
+  await page.setViewportSize({ width: 640, height: 360 })
+  const answer = await heldLoading(page)
+  const frame = page.locator('[data-player]')
+  await frame.getByRole('button', { name: 'Tela cheia' }).click()
+  await startTheCut(page)
+  const area = page.locator('[data-cut-area]')
+  for (const name of ['Legenda', 'Voz', 'Qualidade'] as const) {
+    await openPlayerPanel(page, name)
+    const panel = page.getByRole('dialog', { name, exact: true })
+    await snap(page, info, 'loading-beside-' + name, frame)
+    const { x } = (await panel.boundingBox())!
+    for (const part of [
+      area.getByText('O Farol de Areia'),
+      area.getByRole('status'),
+      area.getByText(CUT_PROMPT),
+      area.locator('[data-cut-marker]').locator('..'),
+    ]) {
+      const box = (await part.boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(x)
+      expect(
+        await part.evaluate((e) => e.scrollWidth <= e.clientWidth + 1),
+      ).toBe(true)
+    }
+    await expectApart(frame)
+    await panel.getByRole('button', { name: 'Fechar' }).click()
+  }
+  answer()
 })
 
 test('reduced motion has no game and no hint', async ({ page }) => {

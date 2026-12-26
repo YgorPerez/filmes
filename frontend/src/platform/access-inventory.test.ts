@@ -211,6 +211,7 @@ const WAYS = {
     // content/reactions.ts
     'reactionsMutation',
     // content/season-previews.ts
+    'readRemoteTitle',
     'readSeason',
     // content/session-link.ts
     'readSessionLink',
@@ -267,6 +268,8 @@ const WAYS = {
     'readPublicStatsTitles',
     'readPublicStatsEntries',
     'readPublicYearInReviewPage',
+    // content/to-watch.ts
+    'readToWatch',
     // Routes of their own
     '/api/video/$token',
     '/u/$handle/retrospectiva/$ano/imagem.png',

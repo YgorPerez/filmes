@@ -44,7 +44,7 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from './shadcn/carousel'
-import { controlValues } from './session-actions'
+import { controlValues } from './control-values'
 import { panelDefaultField, panelField } from '#/content/request-form'
 import { ADJUST, TAG_PICKER } from '@filmes/finder/ask-fields'
 import { reportFailure } from '@filmes/finder/failure-report'
