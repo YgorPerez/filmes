@@ -303,6 +303,7 @@ import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
+import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
 import { sessionTelling, tellsWhole } from './session-tell'
 import { TV_SOCIAL } from './finder-tv-social'
@@ -6297,19 +6298,6 @@ async function resolveShared(
 }
 
 const forbidden = () => new Response(null, { status: 403 })
-const pinAttempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
-/** The refusal while `client` waits before another PIN, on the site and on a
- * device. The engine keeps the limit of the profile (#3675). */
-function networkWait(client: string) {
-  const left = pinAttempts.waitLeft(client, Date.now())
-  return left > 0 ? pinWait(Math.ceil(left / 1000)) : null
-}
-/** `wait`, in seconds, for the screen to say. */
-function pinWait(wait: number) {
-  const refused = response({ error: 'busy', wait }, 429)
-  refused.headers.set('retry-after', String(wait))
-  return refused
-}
 async function checkPin(
   engine: Engine,
   access: HouseholdAccess | string,
@@ -6318,17 +6306,11 @@ async function checkPin(
   request: Request,
 ) {
   if (typeof person !== 'string' || typeof pin !== 'string') return invalid()
-  const client = clientNetworkHash(request)
-  const early = networkWait(client)
-  if (early) return early
-  const checked = await engine.run(unlockProfile(access, person, pin))
-  // As in `signInBrowser`: checked again, and no await until it is counted.
-  const late = networkWait(client)
-  if (late) return late
-  if (checked.exitCode === 0) return checked.output.unlock
-  const { code, retryAfter } = checked.output.error
-  if (code === 'invalid_usage') pinAttempts.wrong(client, Date.now())
-  return retryAfter === undefined ? result(checked) : pinWait(retryAfter)
+  const checked = await triedPin(clientNetworkHash(request), () =>
+    engine.run(unlockProfile(access, person, pin)),
+  )
+  if (checked instanceof Response) return checked
+  return checked.exitCode === 0 ? checked.output.unlock : result(checked)
 }
 
 async function profileAction(

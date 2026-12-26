@@ -39,6 +39,10 @@ _Evitar_: usuário, admin
 Quem entra no site e no conector com o Google, identificada pelo `sub` do Google, não pelo e-mail. O cadastro é aberto: criar a Conta cria também a Pessoa dela, de quem ela é Dono (`self`). A Conta fica em `users.sqlite` ([ADR 0010](docs/adr/0010-user-data-in-sqlite-on-the-vps.md)).
 _Evitar_: usuário, login, perfil
 
+**Perfil em uso** [profile in use, `profileInUse`; quem entrou [`signed`], de quem são as páginas [`actor`], aberto por outra Pessoa [`borrowed`]]:
+A Pessoa de quem são as páginas e o que se grava num navegador em que alguém entrou com o Google. Em geral é a própria Conta que entrou; pode ser quem divide uma Casa com ela, aberto com o PIN dessa Pessoa, se houver (#3676). Quem entrou continua sendo a Conta do Google, e só ela faz o que é da entrada: baixar ou restaurar os dados, excluir a Conta, o PIN, conectar apps, entregar uma Pessoa e Operações.
+_Evitar_: conta trocada, personificação
+
 **Aceite** [consent, `giveConsent`; passo [step, `ConsentStep`]]:
 O passo obrigatório do cadastro (#2534): a Conta declara que tem 18 anos ou mais, aceita os Termos de Uso e a Política de Privacidade da versão em vigor (`TERMS`) e escolhe Perfil público ou privado (#2535). A Conta guarda o dia da declaração, a versão aceita, com o dia, e o dia da escolha. Sem ele, a Conta não entra no app; uma versão nova dos Termos pede outro.
 _Evitar_: consentimento, termo de adesão

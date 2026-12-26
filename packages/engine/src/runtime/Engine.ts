@@ -197,6 +197,11 @@ export interface RunOptions {
    * and their Sessions. Without it, the Conta that is `owner`; `null`, or
    * neither, sees everything (a script, the Session link). */
   readonly account?: string | null
+  /** The slug of the profile someone else opened (#3676): the run is hers,
+   * with no more Acesso than she has and none of what takes her own sign-in
+   * (`ownSignIn`). It says who the run is alone: an `account`, or another
+   * `owner`, is refused. */
+  readonly borrowed?: string
   /** Hears how long each named part of the call took (`timedPart`, #1085),
    * for the app's `Server-Timing`. */
   readonly onTiming?: (name: string, ms: number) => void
@@ -243,7 +248,10 @@ export const makeEngine = (
         Effect.flatMap(accessFor(runOptions), (access) =>
           effect.pipe(
             Effect.provide(Run.layer),
-            Effect.provideService(Owner, runOptions.owner ?? null),
+            Effect.provideService(
+              Owner,
+              runOptions.borrowed ?? runOptions.owner ?? null,
+            ),
             Effect.provideService(Timing, runOptions.onTiming ?? null),
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),

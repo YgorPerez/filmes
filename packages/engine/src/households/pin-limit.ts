@@ -1,5 +1,7 @@
 import { Clock, Effect } from 'effect'
+import { timingSafeEqual } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import { derive } from './access.ts'
 import { AccountAccess } from '../runtime/Run.ts'
 import { EngineError } from '../runtime/EngineError.ts'
 import { writeAccounts } from '../data/DataStore.ts'
@@ -75,11 +77,13 @@ const countWrong = (
 /** Counts one more try at the PIN of `person` as wrong and gives what checks
  * it, or fails while she waits. `mayTry` sees the salt first: what it
  * refuses is no try. */
-export const tryPin = Effect.fnUntraced(function* (
+const tryPin = Effect.fnUntraced(function* (
   person: string,
   mayTry: (salt: string) => boolean,
 ) {
-  const own = (yield* AccountAccess)?.self === person
+  // Not in her profile opened by someone else, which is not her Conta.
+  const access = yield* AccountAccess
+  const own = access?.self === person && !access.borrowed
   const now = yield* Clock.currentTimeMillis
   const tried = yield* writeAccounts((db) => {
     const pin = db
@@ -98,10 +102,7 @@ export const tryPin = Effect.fnUntraced(function* (
 
 /** The PIN was right: nothing is counted any more. It fails when the PIN of
  * `salt` was changed while it was checked, and leaves the new one's count. */
-export const rightPin = Effect.fnUntraced(function* (
-  person: string,
-  salt: string,
-) {
+const rightPin = Effect.fnUntraced(function* (person: string, salt: string) {
   const current = yield* writeAccounts((db) => {
     const same = db
       .prepare('SELECT 1 FROM profile_pins WHERE person = ? AND salt = ?')
@@ -111,4 +112,23 @@ export const rightPin = Effect.fnUntraced(function* (
     return true
   })
   if (!current) return yield* invalidPin()
+})
+
+/** The PIN `pin` of `person`, counted as a try (#3675): the salt of the one
+ * that opened, or a failure. */
+export const checkPin = Effect.fnUntraced(function* (
+  person: string,
+  pin: string,
+  mayTry: (salt: string) => boolean = () => true,
+) {
+  if (!/^\d{4}$/.test(pin)) return yield* invalidPin()
+  const row = yield* tryPin(person, mayTry)
+  const actual = yield* derive(pin, row.salt)
+  if (!timingSafeEqual(actual, Buffer.from(row.verifier, 'hex'))) {
+    if (row.wait > 0)
+      yield* Effect.logWarning(`profile PIN: waits ${row.wait / 1000} s`)
+    return yield* invalidPin(row.wait)
+  }
+  yield* rightPin(person, row.salt)
+  return row.salt
 })

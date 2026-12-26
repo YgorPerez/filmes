@@ -36,6 +36,7 @@ import {
 import { connectionCache } from '../sqlite/pool.ts'
 import {
   AccountAccess,
+  accountBehind,
   type Access,
   Owner,
   requestToday,
@@ -111,9 +112,34 @@ interface RequestWho {
   readonly account?: string | null
   /** The logged-in Pessoa: her own Conta, when no `account` is given. */
   readonly owner?: string | null
+  /** The profile someone else opened, which says it all. */
+  readonly borrowed?: string
 }
 
 const accessCache = connectionCache<Access>()
+
+/** The Acesso of a profile someone else opened: her Conta's, and only
+ * herself when she has none. Never `null`, which sees everything. */
+const borrowedAccess = Effect.fnUntraced(function* (
+  person: string,
+  { account, owner }: RequestWho,
+) {
+  if (
+    person === '' ||
+    account !== undefined ||
+    (owner !== undefined && owner !== person)
+  )
+    return yield* engineError(
+      'invalid_usage',
+      'o perfil aberto por outra Pessoa não roda em nome de mais ninguém',
+      'borrowed_profile',
+    )
+  const own = yield* accessFor({ owner: person })
+  return {
+    ...(own ?? { account: '', self: person, people: new Set([person]) }),
+    borrowed: true,
+  } satisfies Access
+})
 
 /** The request's Acesso, read once per run: `null` (sees everything) with
  * no Conta, and before users.sqlite exists (no Conta yet). */
@@ -121,6 +147,8 @@ export const accessFor = (
   who: RequestWho,
 ): Effect.Effect<Access | null, EngineError, Environment> =>
   Effect.gen(function* () {
+    if (who.borrowed !== undefined)
+      return yield* borrowedAccess(who.borrowed, who)
     const { account: id, owner = null } = who
     if (id === null || (id === undefined && owner === null)) return null
     // A Conta the edge names but users.sqlite lacks sees nothing.
@@ -191,7 +219,7 @@ export const seeSession = (front: YamlMapping): Effect.Effect<boolean> =>
 /** The request's Conta keeps the Pessoa it just created. */
 export const keepCreated = (slug: string) =>
   Effect.gen(function* () {
-    const access = yield* AccountAccess
+    const access = yield* accountBehind
     if (access === null) return
     yield* writeAccounts((db) => grantRole(db, access.account, slug, 'keeper'))
     access.people.add(slug)

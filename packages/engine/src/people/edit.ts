@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { profileApproval } from './profile-approval.ts'
 import { dropInvite } from '../social/friend-invite.ts'
 import { closeUnownedHouseholds } from '../social/moderation.ts'
-import { requestToday, Run, Owner } from '../runtime/Run.ts'
+import { requestToday, ownSignIn, Run, Owner } from '../runtime/Run.ts'
 import {
   childAgeOn,
   finderSource,
@@ -207,6 +207,7 @@ export const grantAccess = (
 ): Effect.Effect<AccessResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa dar acesso ${input.person}`, (db) =>
     Effect.gen(function* () {
+      yield* ownSignIn
       const person = yield* resolvePerson(input.person)
       if (person.owner)
         return yield* engineError(
@@ -233,6 +234,7 @@ export const revokeAccess = (
 ): Effect.Effect<AccessResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa tirar acesso ${input.person}`, (db) =>
     Effect.gen(function* () {
+      yield* ownSignIn
       const person = yield* resolvePerson(input.person)
       if (person.slug === (yield* Owner))
         return yield* engineError(

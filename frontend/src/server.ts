@@ -28,6 +28,7 @@ import {
 } from '#/platform/server-env'
 import { receiveServerFailures, serverFailed } from '#/platform/server-failures'
 import { previewForBot } from '#/platform/preview-bot'
+import { profileRefusal } from '#/platform/profile-session'
 import { handleTraktRequest } from '#/platform/imports'
 import { openPageResponse } from '#/platform/open-page'
 
@@ -111,6 +112,8 @@ async function answer(
       serverEnv().APP_ORIGIN,
     )
   } catch (error) {
+    const refusal = profileRefusal(error)
+    if (refusal) return refusal
     serverFailed(error)
     throw error
   }

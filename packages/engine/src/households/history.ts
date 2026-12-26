@@ -56,6 +56,7 @@ import { Tmdb } from '../sources/Tmdb.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
 import {
   AccountAccess,
+  ownSignIn,
   Owner,
   requestToday,
   Run,
@@ -98,6 +99,7 @@ import { offered } from '../stats/reports.ts'
 import {
   type Household,
   isBrowserRemote,
+  membershipOf,
   type RemoteGrant,
   type TvGrant,
   readHouseholds,
@@ -107,7 +109,7 @@ import {
   writeHousehold,
 } from './Household.ts'
 import { linked } from './household-link.ts'
-import { invalidPin, rightPin, tryPin } from './pin-limit.ts'
+import { checkPin, invalidPin } from './pin-limit.ts'
 import { change, readHousehold, requester, visible } from './households.ts'
 import { playingCredentialOf } from './platform-keys.ts'
 import {
@@ -674,11 +676,6 @@ export const sharedProfiles = Effect.fnUntraced(function* (
   const { all, locked } = yield* roster(h, access.session, proofs)
   return profileList(h, all, locked, yield* requestToday)
 })
-
-function membershipOf(h: Household, person: string) {
-  const value = h.rest.get('membership_' + person)
-  return typeof value === 'string' ? value : ''
-}
 
 function profileList(
   h: Household,
@@ -1932,6 +1929,7 @@ export const setProfilePin = Effect.fnUntraced(function* (
   person: string,
   pin: string | null,
 ) {
+  yield* ownSignIn
   const access = yield* AccountAccess
   if (!access?.people.has(person) || (pin !== null && !/^\d{4}$/.test(pin)))
     return yield* invalidPin()
@@ -2005,24 +2003,18 @@ export const unlockProfile = Effect.fnUntraced(function* (
         : yield* currentMembers(yield* sharedHousehold(access))
     if (!includesAll(members, [person])) return yield* invalidPin()
   }
-  const row = yield* tryPin(
+  const salt = yield* checkPin(
     person,
+    pin,
     (salt) => !device || access === localKey(device, salt),
   )
-  const actual = yield* derive(pin, row.salt)
-  if (!crypto.timingSafeEqual(actual, Buffer.from(row.verifier, 'hex'))) {
-    if (row.wait > 0)
-      yield* Effect.logWarning(`profile PIN: waits ${row.wait / 1000} s`)
-    return yield* invalidPin(row.wait)
-  }
-  yield* rightPin(person, row.salt)
   if (device) return { unlock: '' }
   const expires = String((yield* Clock.currentTimeMillis) + 6 * 60 * 60 * 1000)
   const binding =
     typeof access === 'string'
       ? access.split('.').slice(0, 2).join('.')
       : access.session
-  return { unlock: expires + proof(binding, row.salt, expires) }
+  return { unlock: expires + proof(binding, salt, expires) }
 })
 
 type CastEntry = { film: string; title: string; item?: EpisodeJson }

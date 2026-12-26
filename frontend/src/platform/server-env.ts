@@ -76,6 +76,8 @@ export type EngineTiming = {
 
 type Scope = {
   account: string | null
+  /** The profile in use that is not the Conta's own (#3676), by its slug. */
+  borrowed?: string
   readonly timings: EngineTiming[]
   /** `GET /sessoes/nova`: the method and the path, never the query. */
   readonly label: string
@@ -104,6 +106,19 @@ export function setRequestAccount(account: string): void {
   const current = scope.getStore()
   if (current) current.account = account
 }
+
+/** The rest of the request runs in the profile of `person`, whom another
+ * Conta opened: as her, without what takes her own sign-in. */
+export function setBorrowedProfile(person: string): void {
+  const current = scope.getStore()
+  if (!current) return
+  current.account = null
+  current.borrowed = person
+}
+
+/** The slug `setBorrowedProfile` kept for the request, if any. */
+export const borrowedProfile = (): string | undefined =>
+  scope.getStore()?.borrowed
 
 /** The request's Conta, if the login found one. */
 export const requestAccount = (): string | undefined =>
@@ -405,6 +420,16 @@ const migrations: readonly string[] = [
   // The Casa her confirmation connects the phone to (#3199); none for a code
   // that connects no phone.
   `ALTER TABLE oauth_codes ADD COLUMN household TEXT;`,
+  // Whose profile a signed-in browser has open (#3676). Only
+  // `profile-session.ts` reads and writes them; a session without `profile`
+  // is in its own Conta's, as before.
+  `ALTER TABLE web_sessions ADD COLUMN profile TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_household TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_membership TEXT;
+   ALTER TABLE web_sessions ADD COLUMN signed_membership TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_pin_salt TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_proof_hash TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_until INTEGER;`,
 ]
 
 export const tokenHash = (token: string) =>

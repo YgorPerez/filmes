@@ -948,7 +948,9 @@ export const limitWrites: Layer.Layer<
       if (access === null) return
       const { writes } = yield* env.readConfig('limits', Limits)
       const now = yield* Clock.currentTimeMillis
-      if (take(buckets, access.account, now, writes)) return
+      // A profile with no Conta has a bucket of its own.
+      const bucket = access.account || `person:${access.self}`
+      if (take(buckets, bucket, now, writes)) return
       if (yield* isAdmin(store, access.self)) return
       return yield* refused(writes.per_minute)
     })
@@ -1114,12 +1116,16 @@ export const checkImportsQuota = (today: string, skip: string) =>
       holder,
       'imports_per_day',
       Effect.gen(function* () {
-        const people = yield* readAccounts((db) =>
-          db
-            .prepare('SELECT person FROM person_access WHERE account = ?')
-            .all(holder?.account ?? '')
-            .map((row) => String(row['person'])),
-        )
+        // A profile with no Conta has only itself.
+        const people =
+          holder?.account === ''
+            ? [holder.self]
+            : yield* readAccounts((db) =>
+                db
+                  .prepare('SELECT person FROM person_access WHERE account = ?')
+                  .all(holder?.account ?? '')
+                  .map((row) => String(row['person'])),
+              )
         let count = 0
         for (const person of people) {
           const records = (yield* frontOf(store, `people/${person}.md`)).get(

@@ -23,7 +23,7 @@ import {
   type EngineError,
   Today,
 } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
+import { AccountAccess, ownSignIn, Run } from '../runtime/Run.ts'
 import { claimedSet, followAcross } from '../social/profile.ts'
 import { profileApproval } from '../people/profile-approval.ts'
 import {
@@ -93,6 +93,14 @@ const toJson = (h: Household): HouseholdJson => ({
   createdOn: h.createdOn,
   defaults: h.defaults,
   services: h.services,
+})
+
+/** Who reads her Casas: the request's Dono, or the Pessoa, Dono or not,
+ * whose profile someone else opened (#3676). */
+const reader = Effect.gen(function* () {
+  return (yield* AccountAccess)?.borrowed
+    ? yield* resolvePerson('dono')
+    : yield* requester
 })
 
 /** The request's Dono; a Pessoa who is not one manages no Casa. */
@@ -275,7 +283,7 @@ export const createHousehold = Effect.fnUntraced(function* (
 export const readHousehold = (input: {
   readonly household: string
 }): Effect.Effect<HouseholdJson, EngineError, DataStore | Run> =>
-  Effect.flatMap(requester, (dono) =>
+  Effect.flatMap(reader, (dono) =>
     Effect.map(visible(input.household, dono), toJson),
   )
 
@@ -486,7 +494,7 @@ export const removeHouseholdDebrid = Effect.fnUntraced(function* (input: {
 export const listHouseholds = Effect.fnUntraced(function* (input: {
   readonly person?: string
 }) {
-  const dono = yield* requester
+  const dono = yield* reader
   const person =
     input.person === undefined ? dono : yield* resolvePerson(input.person)
   const households = (yield* readHouseholds)
@@ -637,8 +645,11 @@ export const deleteHousehold = (input: {
   WriteError,
   DataStore | Run | Environment | Sqlite
 > =>
-  change(input.household, 'excluir', (h) =>
-    Effect.as(removeHousehold(h.slug), { household: h.slug }),
+  Effect.andThen(
+    ownSignIn,
+    change(input.household, 'excluir', (h) =>
+      Effect.as(removeHousehold(h.slug), { household: h.slug }),
+    ),
   )
 
 // The Lista da Casa [household list] (#502): the films a Casa wants to see ("queremos ver"). Any member puts a film

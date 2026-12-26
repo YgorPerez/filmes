@@ -67,6 +67,9 @@ export const isNoteToken = (value: unknown): value is string =>
  *
  *   createServerFn().middleware([ownerMiddleware]).handler(({ context }) => …)
  *
+ * Strict (#3676): in a profile someone else opened, the call fails. An
+ * ordinary page or write takes `profileMiddleware` instead.
+ *
  * The import is inside the handler, so the browser bundle never sees
  * `node:sqlite` nor filmes-dados. */
 export const ownerMiddleware = createMiddleware({ type: 'function' }).server(
@@ -74,6 +77,17 @@ export const ownerMiddleware = createMiddleware({ type: 'function' }).server(
     const { currentOwner } = await import('#/platform/owners')
     setResponseHeader('Cache-Control', 'private, no-store')
     return next({ context: { owner: await currentOwner(getRequest()) } })
+  },
+)
+
+/** As `ownerMiddleware`, for an ordinary page or write (#3676): `owner` is the
+ * Pessoa whose profile is in use, also when someone else opened it. Never for
+ * what takes her own sign-in (`platform/access-inventory.test.ts`). */
+export const profileMiddleware = createMiddleware({ type: 'function' }).server(
+  async ({ next }) => {
+    const { currentActor } = await import('#/platform/owners')
+    setResponseHeader('Cache-Control', 'private, no-store')
+    return next({ context: { owner: await currentActor(getRequest()) } })
   },
 )
 

@@ -44,7 +44,7 @@ import {
   type EngineError,
   Environment,
 } from '../runtime/EngineError.ts'
-import { AccountAccess, Run } from '../runtime/Run.ts'
+import { AccountAccess, ownSignIn, Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
 import {
@@ -332,6 +332,7 @@ export const personDelete = (
 > =>
   writePerson(input, `pessoa remover ${input.person}`, (db) =>
     Effect.gen(function* () {
+      yield* ownSignIn
       const person = yield* resolvePerson(input.person)
       if (person.owner)
         return yield* engineError(
@@ -583,6 +584,7 @@ const REVOKE_LIVE =
  * only she can be handed over. */
 const claimable = (input: { readonly person: string }) =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const person = yield* resolvePerson(input.person)
     const access = yield* AccountAccess
     if (access !== null && access.self === person.slug)
@@ -635,6 +637,7 @@ export const createClaimLink = (input: { readonly person: string }) =>
 /** Revokes the Pessoa's links still unused; says how many. */
 export const revokeClaimLinks = (input: { readonly person: string }) =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const person = yield* resolvePerson(input.person)
     const { today } = yield* Run
     const revoked = yield* writeAccounts(
@@ -646,6 +649,7 @@ export const revokeClaimLinks = (input: { readonly person: string }) =>
 /** Whether the Pessoa can be handed over, and her live link. */
 export const claimLinkState = (slug: string) =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const person = yield* resolvePerson(slug)
     const { today } = yield* Run
     return yield* readAccounts((db): ClaimLinkState => {
@@ -946,6 +950,7 @@ const finishClaim = (account: Account, person: Person) =>
  * removes her keepers. A run with no Conta (a script) sees everything. */
 const herself = (name: string) =>
   Effect.gen(function* () {
+    yield* ownSignIn
     const person = yield* resolvePerson(name)
     const access = yield* AccountAccess
     if (access !== null && access.self !== person.slug)
@@ -1442,6 +1447,7 @@ const BACKUP_DAYS = 30
 
 /** What goes, read for the request's Conta. */
 const plan = Effect.gen(function* () {
+  yield* ownSignIn
   const access = yield* AccountAccess
   if ((yield* Environment).dataStore !== 'sqlite')
     return yield* engineError(

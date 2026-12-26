@@ -1,0 +1,593 @@
+// Every way into the site, and whose it is (#3676): `acting` is an ordinary page or write, of the Pessoa whose profile
+// is in use; `signed` takes who signed in with Google, in her own profile; `public` asks no login of the browser. A
+// new one is listed here, or this fails.
+//
+// The lists say what may be opened to someone else's profile, and the code what is. Everything is strict until it opts
+// in: a server function by `profileMiddleware`, a form by `actingIdentity`, a raw route by `currentActor`.
+
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { expect, test } from 'vite-plus/test'
+
+const WAYS = {
+  /** Takes who signed in: in a profile someone else opened, refused. */
+  signed: [
+    // Everything she takes away or brings back whole.
+    '/meus-dados.zip',
+    '/exportar/imdb.csv',
+    '/exportar/letterboxd.csv',
+    '/exportar/letterboxd-watchlist.csv',
+    '/exportar/letterboxd-lista.csv',
+    'readRestorePreview',
+    'restoreMutation',
+    // Her Conta: deleting it, the sign-up step, what waits for her Google.
+    'readAccountDeletion',
+    'readConsentAccountDeletion',
+    'deleteAccount',
+    'readConsentStep',
+    'readGoogleWait',
+    'POST /auth/confirmar',
+    'POST /auth/aceite',
+    'POST /auth/perfil',
+    // Outside apps: codes, connections, Trakt (its three addresses), a device.
+    'GET /oauth/authorize',
+    'POST /oauth/authorize',
+    'readConnections',
+    'disconnectMutation',
+    'readTraktPage',
+    'CONNECT',
+    'CALLBACK',
+    'DISCONNECT',
+    'tvMutation',
+    '/api/tv/aprovar',
+    // Handing a Pessoa over by a link.
+    'readClaimKeeperPage',
+    'claimKeeperActionMutation',
+    // The PIN, and the Casa's password and link, which outlive the profile.
+    '/api/casa/pin',
+    '/api/casa/salvar',
+    '/api/casa/senha',
+    '/api/casa/compartilhar',
+    '/api/casa/cancelar',
+    // This browser's Avisos, and what it may report.
+    'readPushSettings',
+    '/avisos/inscricao',
+    'readFailureReportChoice',
+    'saveFailureReportChoice',
+    '/api/falhas',
+    // Operações and what an admin does.
+    '/operacoes/relatorio.md',
+    'operationsActionMutation',
+    'playbackToggleMutation',
+    'readPushAlert',
+    'readFlagsQueue',
+    'readOperationsPage',
+    'readEvaluationPanel',
+    'readReplayJob',
+    'readPlaybackHouseholds',
+    'readAddonStatuses',
+    'readFailures',
+    'readPageSpeeds',
+    'readFailure',
+    'readFailureReport',
+    'readPlatformKeys',
+    'readPlatformKeyStatuses',
+    'platformKeyMutation',
+  ],
+  /** An ordinary page or write: of the profile in use once it opts in. The
+   * engine still refuses there what takes a sign-in: an access grant, a
+   * keeper, deleting a Pessoa or a Casa, an admin's moderation. */
+  acting: [
+    // content/edits.ts
+    'post',
+    // content/favorites.ts
+    'readFavoriteTitles',
+    // content/film-page.ts
+    'readContentNotes',
+    'readSearchCovers',
+    'readTitleBundle',
+    'readSimilarTitles',
+    'readFilmLists',
+    'readPredictionBreakdown',
+    'readNamePage',
+    'readWatchedPage',
+    'readArrivalsPage',
+    'readFeedPage',
+    'readMyHistory',
+    'readProfileHistory',
+    'readWriteupsPage',
+    'removeEpisode',
+    // content/follow.ts
+    'followMutation',
+    // content/friend-invite.ts
+    'readFriendInvite',
+    'makeFriendInvite',
+    'cancelFriendInvite',
+    'readInviter',
+    'acceptOpenedInvite',
+    // content/gallery.ts
+    'readGallery',
+    'readExploreLanding',
+    'readGalleryCount',
+    'readTagMenu',
+    'readTagsFound',
+    'readNominationSessions',
+    'readRatingMode',
+    'readHomeShelves',
+    'readShelfPage',
+    'readOwnerSagaCards',
+    'readOwnerSagaFilms',
+    'readReleases',
+    'filmActionMutation',
+    'nominateFromGalleryMutation',
+    'showActionMutation',
+    // content/household-collection.ts
+    'readHouseholdSeen',
+    'readHouseholdShows',
+    'readHouseholdStats',
+    'readDefaultsChoices',
+    'readHouseholdsList',
+    'readNewHousehold',
+    'readHouseholdPage',
+    'readHouseholdServiceStatus',
+    'readReactions',
+    // content/import-actions.ts
+    'queueActionMutation',
+    'importActionMutation',
+    // content/lists.ts
+    'readMyLists',
+    'readListEditor',
+    'readPublicList',
+    'householdActionMutation',
+    'householdCollectionMutation',
+    'householdListMutation',
+    'householdDefaultsMutation',
+    'householdShowsMutation',
+    'householdCreateMutation',
+    'linkListMutation',
+    'cloneList',
+    'historyMutation',
+    'moderationActionMutation',
+    'profileSwitchMutation',
+    'showHistoryMutation',
+    // content/owner.ts
+    'readOwner',
+    'readPeopleSearch',
+    'readFriendsLanding',
+    'readProfilePage',
+    'readHistoryWatchPage',
+    'readYou',
+    'readProfileSwitch',
+    'readFollowState',
+    'readFollowList',
+    'readMyModeration',
+    // content/people-mutations.ts
+    'setupSkipMutation',
+    'personActionMutation',
+    'personCreateMutation',
+    'rateModeMutation',
+    'choiceSettingsMutation',
+    'audioProfileMutation',
+    'avatarMutation',
+    'programsMutation',
+    'rateMutation',
+    'ownerSagaMutation',
+    // content/people.ts
+    'readImportsPage',
+    'readQueue',
+    'previewCsvFile',
+    'readPeopleList',
+    'readPersonPage',
+    'readMyStart',
+    'readShows',
+    'readRatingQueue',
+    'readFilmCard',
+    'readMyRatings',
+    'readMyPrograms',
+    'readChoiceSettings',
+    'readAudioProfile',
+    'readLinkWeightPreview',
+    'readSeedGrid',
+    'readSeedExpansion',
+    'readSeedCovers',
+    // content/poster-mark.ts
+    'readPosterMark',
+    // content/reactions.ts
+    'reactionsMutation',
+    // content/season-previews.ts
+    'readSeason',
+    // content/session-link.ts
+    'readSessionLink',
+    'readLinkSeenCheck',
+    'markSwipeTutorial',
+    'readVoteDeck',
+    'saveVoteNo',
+    'readVoteBatch',
+    'readNominateSearch',
+    'nominateMutation',
+    'votesMutation',
+    // content/session-mutations.ts
+    'attendeeEditMutation',
+    'sessionDeletionMutation',
+    'sessionEditCountMutation',
+    'sessionEditMutation',
+    'reopenMutation',
+    'sessionCountMutation',
+    'sessionRequestMutation',
+    'sessionPrepareMutation',
+    'feedbackActionMutation',
+    'phoneVotesMutation',
+    'tonightMutation',
+    'pairwiseDecisionMutation',
+    'replyMutation',
+    // content/sessions.ts
+    'readSessions',
+    'readToldSession',
+    'readHomeLanding',
+    'repeatSession',
+    'readStaleSessions',
+    'readRequestOptions',
+    'readNewSessionDraft',
+    'readRepeatDraft',
+    'readHouseholdDraft',
+    'readSessionPage',
+    'readSessionNote',
+    'readSurprise',
+    'readSessionEdit',
+    'readPhoneDeal',
+    'readNominateCheck',
+    'readOwnerNominateCheck',
+    'readFeedbackPage',
+    'readFeedbackCorrection',
+    // content/stats.ts
+    'readGroupStatsPage',
+    'readGroupYearInReviewPage',
+    'readStatsPage',
+    'readStatsTitles',
+    'readStatsEntries',
+    'readComparePage',
+    'readYearInReviewPage',
+    'readPublicStatsPage',
+    'readPublicStatsTitles',
+    'readPublicStatsEntries',
+    'readPublicYearInReviewPage',
+    // Routes of their own
+    '/api/video/$token',
+    '/u/$handle/retrospectiva/$ano/imagem.png',
+    // The player, and the phone beside it
+    '/api/tv/controle',
+    '/api/tv/impressao',
+    '/api/tv/PERSONAL_ACTIONS',
+  ],
+  /** Asks no login of the browser: a visitor's page, a link with its own key,
+   * a shared browser's cookie, a token, or the login itself. */
+  public: [
+    'readCatalogSearch',
+    'readExplorePreview',
+    'readCredits',
+    'readTitlePreview',
+    'readNamePosters',
+    'readFilterItems',
+    'readTagSearch',
+    'readReleasesPreview',
+    'readClaimPage',
+    'quickReactionImportMutation',
+    'guestImportMutation',
+    'readNotices',
+    'linkSagaMutation',
+    'linkSeenCheckMutation',
+    'readPairwise',
+    'previewGuestCsv',
+    'readGuestSagas',
+    'readGuestSagaFilms',
+    'joinCodeMutation',
+    'guestJoinMutation',
+    'pairwiseAnswerMutation',
+    'groupPickMutation',
+    'readQuickReaction',
+    'readQuickReactionTaste',
+    'quickReactionMutation',
+    'changeTitle',
+    'changeHistory',
+    'readCasaTags',
+    'lookupOptions',
+    'count',
+    'readSharedHousehold',
+    'readSiteOrigin',
+    'readProfilePreview',
+    'readListPreview',
+    'readVisitorHome',
+    // Routes of their own
+    '/controle',
+    '/saude',
+    '/.well-known/assetlinks.json',
+    '/app/atualizacao',
+    '/avatares/$',
+    '/avisos/chave',
+    '/cartao/como-foi.jpg',
+    '/cartao/explorar.jpg',
+    '/cartao/finder.jpg',
+    '/cartao/historico.jpg',
+    '/cartao/lancamentos.jpg',
+    '/cartao/sessao.jpg',
+    '/participar/avisos',
+    '/api/legendas/$file',
+    '/api/pessoal/$action',
+    '/cartao/filme/{$id}.jpg',
+    '/cartao/nome/{$id}.jpg',
+    '/cartao/perfil/{$handle}.jpg',
+    '/cartao/serie/{$id}.jpg',
+    '/app/atualizacao/arquivos/$',
+    '/cartao/lista/$handle/{$id}.jpg',
+    // The login itself, and an app's own calls
+    'GET /auth/google',
+    'GET /auth/callback',
+    'GET /auth/app',
+    'POST /auth/logout',
+    'GET /.well-known/oauth-authorization-server',
+    'POST /oauth/register',
+    'POST /oauth/token',
+    'POST /oauth/revoke',
+    'POST /oauth/device_authorization',
+    'GET /oauth/device',
+    'POST /oauth/device',
+    'GET SIGN_IN_RETURN',
+    'GET RETURN_PAGE',
+    '/mcp',
+    '/api/velocidade',
+    // A shared browser's cookie, a device's token, or the Casa's password
+    '/api/casa/PERSONAL_ACTIONS',
+    '/api/casa/sessao-contar',
+    '/api/casa/escolher',
+    '/api/casa/desbloquear',
+    '/api/casa/entrar',
+    '/api/casa/sair',
+    '/api/casa/convite',
+    '/api/casa/aceitar',
+    '/api/tv/administrar',
+    '/api/tv/codigo',
+    '/api/tv/convite',
+  ],
+}
+
+// --- what the code has ----------------------------------------------------------
+
+const SOURCE = join(import.meta.dirname, '..')
+
+const without = (text: string) =>
+  text.replaceAll(/\/\*[\s\S]*?\*\//g, '').replaceAll(/^\s*\/\/.*$/gm, '')
+const sources = new Map(
+  readdirSync(SOURCE, { recursive: true, encoding: 'utf8' })
+    .filter(
+      (file) => /\.tsx?$/.test(file) && !/\.test\.|storybook\//.test(file),
+    )
+    .map((file) => [file, without(readFileSync(join(SOURCE, file), 'utf8'))]),
+)
+const source = (file: string) => {
+  const text = sources.get(file)
+  if (text === undefined) throw new Error(`no ${file}`)
+  return text
+}
+
+type Declared = { name: string; body: string }
+/** What each file declares at its top, with its text up to the next one. */
+const declared = (text: string): Declared[] =>
+  text
+    .split(
+      /^(?=(?:export )?(?:default )?(?:async )?(?:const|let|function|class|type) )/m,
+    )
+    .flatMap((body) => {
+      const name = /(?:const|let|function|class) (\w+)/.exec(
+        body.split('\n', 1)[0]!,
+      )?.[1]
+      return name === undefined ? [] : [{ name, body }]
+    })
+
+/** A module's file, or null for one outside content/ and platform/. */
+const moduleOf = (from: string, specifier: string) => {
+  const file = specifier.startsWith('#/')
+    ? specifier.slice(2)
+    : join(dirname(from), specifier)
+  return /^(?:content|platform)\//.test(file)
+    ? (['.ts', '.tsx'].map((end) => file + end).find((f) => sources.has(f)) ??
+        null)
+    : null
+}
+
+const files = new Map(
+  [...sources].map(([file, text]) => {
+    const imported = new Map<string, string>()
+    for (const [, names = '', specifier = ''] of text.matchAll(
+      /^(?:im|ex)port \{([^}]*)\} from '([^']+)'/gm,
+    )) {
+      const module = moduleOf(file, specifier)
+      for (const name of module ? names.split(',') : []) {
+        const [own = '', as = own] = name.trim().split(' as ')
+        imported.set(as, `${module}#${own}`)
+      }
+    }
+    const own = new Map(declared(text).map(({ name, body }) => [name, body]))
+    return [file, { imported, own }]
+  }),
+)
+
+/** What `name` is where `text` of `file` says it, as `file#name`. */
+function resolved(file: string, name: string, loaded: readonly string[]) {
+  const { imported, own } = files.get(file)!
+  if (own.has(name)) return `${file}#${name}`
+  const from = loaded.find((module) => {
+    const it = files.get(module)!
+    return it.own.has(name) || it.imported.has(name)
+  })
+  return from ? `${from}#${name}` : imported.get(name)
+}
+
+/** What `text` of `file` can come to call in content/ and platform/. */
+function reached(file: string, text: string) {
+  const names = new Set<string>()
+  const read = [{ file, text }]
+  for (let next = read.pop(); next !== undefined; next = read.pop()) {
+    const at = next.file
+    const loaded = [...next.text.matchAll(/import\(\s*'([^']+)'/g)]
+      .map(([, specifier]) => moduleOf(at, specifier!))
+      .filter((module) => module !== null)
+    // A property is not a name of the file: `caller.identity`.
+    for (const [name] of next.text.matchAll(
+      /(?<![.\w'])[a-zA-Z]\w+\b(?!['?]?:)/g,
+    )) {
+      const found = resolved(at, name, loaded)
+      if (found === undefined || names.has(found)) continue
+      names.add(found)
+      const [from = '', own = ''] = found.split('#')
+      const it = files.get(from)!
+      const body = it.own.get(own)
+      const again = it.imported.get(own)
+      if (body !== undefined) read.push({ file: from, text: body })
+      else if (again !== undefined) read.push({ file: from, text: own })
+    }
+  }
+  return names
+}
+const OWNERS = 'platform/owners.ts'
+const STRICT = [
+  'content/owner.ts#ownerMiddleware',
+  'platform/form-post.ts#identity',
+  `${OWNERS}#currentOwner`,
+  `${OWNERS}#currentRightsHolder`,
+  `${OWNERS}#currentConsent`,
+  'platform/imports.ts#browserTrakt',
+]
+const OPENED = [
+  'content/owner.ts#profileMiddleware',
+  'platform/form-post.ts#actingIdentity',
+  `${OWNERS}#currentActor`,
+  `${OWNERS}#currentProfile`,
+]
+
+/** The text of each way in, by how the lists call it. */
+const found = new Map<string, { file: string; text: string }>()
+for (const [file, text] of sources) {
+  for (const { name, body } of declared(text))
+    if (body.includes('createServerFn(')) found.set(name, { file, text: body })
+  if (/^routes\/.*\.tsx?$/.test(file) && /^\s*server: \{/m.test(text)) {
+    const path = /createFileRoute\(\s*'([^']+)'/.exec(text)?.[1]
+    if (path === undefined) throw new Error(`no path in ${file}`)
+    found.set(path, { file, text })
+  }
+}
+
+const families = new Set(['/api/casa/$action', '/api/tv/$action'])
+
+/** What `file` declares as `name`. */
+const bodyOf = (file: string, name: string) => {
+  const body = files.get(file)?.own.get(name)
+  if (body === undefined) throw new Error(`no ${name} in ${file}`)
+  return body
+}
+const every = (text: string, pattern: RegExp) =>
+  [...text.matchAll(pattern)].map((match) => match.slice(1).find(Boolean)!)
+
+/** The actions of a route that takes many, by what its code compares. */
+const actions = () => {
+  const compared = /action [!=]== '([^']+)'|(PERSONAL_ACTIONS)/g
+  const casa = every(
+    bodyOf('platform/households.ts', 'serveHouseholdLogin').replaceAll(
+      'personalAction(',
+      'PERSONAL_ACTIONS(',
+    ),
+    compared,
+  )
+  const tv = every(
+    (
+      bodyOf('platform/households.ts', 'serveTv') +
+      source('routes/api/tv/$action.ts')
+    ).replaceAll('personalAction(', 'PERSONAL_ACTIONS('),
+    compared,
+  )
+  const share = every(
+    bodyOf('content/household-share.ts', 'HOUSEHOLD_SHARE_ACTIONS'),
+    /'([^']+)'/g,
+  )
+  return [
+    ...[...casa, ...share].map((action) => `/api/casa/${action}`),
+    ...tv.map((action) => `/api/tv/${action}`),
+  ]
+}
+
+/** What `server.ts` answers before the app. */
+const OWN_ROUTES = {
+  handleAuthRequest: () =>
+    every(source(OWNERS), /^ +'(\w+ \/auth\/[^']+)': /gm),
+  handleTraktRequest: () => ['CONNECT', 'CALLBACK', 'DISCONNECT'],
+  handleMcpRequest: () => [
+    '/mcp',
+    ...every(source(OWNERS), /^ +'(\w+ \/(?:oauth|\.well-known)\/[^']+)': /gm),
+    ...every(source(OWNERS), /^ +\[`GET \$\{(\w+)\}`\]/gm).map(
+      (path) => `GET ${path}`,
+    ),
+  ],
+  // Only sends a page to `/aceite`, whoever's it is.
+  consentGate: () => [],
+  handleFailureReports: () => ['/api/falhas'],
+  handlePageSpeed: () => ['/api/velocidade'],
+}
+
+test('every way in is listed once, as acting, signed or public', () => {
+  // None is written in a way this does not read.
+  const written = [...sources.values()].flatMap((text) =>
+    every(text, /(createServerFn\()/g),
+  )
+  const functions = [...found.keys()].filter((name) => !name.startsWith('/'))
+  expect(functions).toHaveLength(written.length)
+  expect(
+    every(bodyOf('server.ts', 'ownRoute'), /=> (\w+)\(r|^ {4}(\w+),$/gm),
+  ).toEqual(Object.keys(OWN_ROUTES))
+  expect(
+    every(
+      bodyOf('platform/imports.ts', 'handleTraktRequest'),
+      /pathname !== (\w+)/g,
+    ),
+  ).toEqual(OWN_ROUTES.handleTraktRequest())
+
+  const there = new Set([
+    ...[...found.keys()].filter((name) => !families.has(name)),
+    ...actions(),
+    ...Object.values(OWN_ROUTES).flatMap((paths) => paths()),
+  ])
+  const listed = Object.values(WAYS).flat()
+  expect(listed.toSorted()).toEqual([...there].toSorted())
+})
+
+test('what is signed never opens to another profile, and what is public asks no login', () => {
+  const asks = (names: readonly string[], helpers: readonly string[]) =>
+    names.filter((name) => {
+      const way = found.get(name)
+      if (!way) return false
+      const reach = reached(way.file, way.text)
+      return helpers.some((helper) => reach.has(helper))
+    })
+  const known = (names: readonly string[]) =>
+    names.filter((name) => found.has(name))
+  expect(asks(WAYS.signed, OPENED)).toEqual([])
+  expect(asks(WAYS.signed, STRICT)).toEqual(known(WAYS.signed))
+  expect(asks(WAYS.acting, [...STRICT, ...OPENED])).toEqual(known(WAYS.acting))
+  expect(asks(WAYS.public, [...STRICT, ...OPENED])).toEqual([])
+})
+
+test('one place reads what the session keeps of the profile', () => {
+  const having = (pattern: RegExp) =>
+    [...sources].filter(([, text]) => pattern.test(text)).map(([file]) => file)
+  expect(
+    having(/\bprofile_(?:household|membership|proof_hash|until)\b/).toSorted(),
+  ).toEqual(['platform/profile-session.ts', 'platform/server-env.ts'])
+  expect(having(/\bkeptProfile\(/).toSorted()).toEqual([
+    OWNERS,
+    'platform/profile-session.ts',
+  ])
+  expect(source(OWNERS).match(/\bkeptProfile\(/g)).toHaveLength(1)
+  // The login alone says nothing of the profile: only what names its hash.
+  expect(having(/\.verifiedSession\(/).toSorted()).toEqual([
+    'platform/imports.ts',
+    OWNERS,
+  ])
+})
