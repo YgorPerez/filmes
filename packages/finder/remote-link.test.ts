@@ -203,7 +203,8 @@ void test('she stops controlling and stays remembered', () => {
   link.receive({ type: 'connected', tv: tv.id, name: tv.name })
   said()
   link.release()
-  assert.deepEqual(said(), [{ open: { type: 'watch', ...iara } }])
+  // The TV hears that she left, which a connection that falls does not say.
+  assert.deepEqual(said(), [{ type: 'release' }])
   link.receive({ type: 'tvs', tvs: [tv] })
   assert.equal(link.state().tv, undefined)
   assert.deepEqual(link.state().tvs, [tv])

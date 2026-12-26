@@ -1,97 +1,60 @@
-// This browser's connection to the TVs of a Casa (#3040), for
-// `tv-remote-view.tsx` to draw. It loads when she opens the remote.
+// The remote of a Casa's TVs in this browser (#3040), for
+// `tv-remote-view.tsx` to draw. It loads when she opens it.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { LIVE_CLOSE } from '@filmes/finder/live'
-import { remoteKeys, RENEW_MS } from '@filmes/finder/remote-control'
-import { BROWSER_WORDS, remoteLink } from '@filmes/finder/remote-link'
+import { useRouter } from '@tanstack/react-router'
+import type { TvTitle } from '@filmes/finder/live'
+import { remoteNow } from '@filmes/finder/remote-control'
 import { usePlaybackRemote } from '@filmes/finder/use-playback-remote'
+import { useRemoteTitle } from '@filmes/finder/use-remote-title'
+import { readRemoteTitle } from '#/content/season-previews'
+import { browserLink, type BrowserLink, type Viewer } from './browser-link'
+import { bring } from './from-tv'
 import { TvRemoteView } from './tv-remote-view'
 
-type Viewer = { household: string; person: string }
+// In the remote's chunk: the player reaches for a TV before it is the remote.
+export { handing } from './handing'
 
-/** One WebSocket at a time: `open` leaves the one before. */
-function browserLink(viewer: Viewer) {
-  let socket: WebSocket | undefined
-  function close() {
-    const old = socket
-    socket = undefined
-    old?.close()
-  }
-  const send = (message: object) => {
-    if (socket?.readyState === WebSocket.OPEN)
-      socket.send(JSON.stringify(message))
-  }
-  const link = remoteLink(
-    {
-      open(hello) {
-        close()
-        const next = new WebSocket('/api/tv/ao-vivo')
-        socket = next
-        next.onopen = () => send(hello)
-        next.onmessage = ({ data }) => {
-          if (socket === next)
-            link.receive(
-              JSON.parse(String(data)) as Parameters<typeof link.receive>[0],
-            )
-        }
-        next.onclose = ({ code }) => {
-          if (socket !== next) return
-          socket = undefined
-          link.receive({
-            type: 'closed',
-            revoked: code === LIVE_CLOSE.revoked,
-            forgotten: code === LIVE_CLOSE.forgotten,
-            taken: code === LIVE_CLOSE.taken,
-          })
-        }
-      },
-      send,
-      close,
-    },
-    (run, ms) => {
-      const timer = setTimeout(run, ms)
-      return () => clearTimeout(timer)
-    },
-    BROWSER_WORDS,
-  )
-  const keys = remoteKeys(link.send, (run) => {
-    const timer = setInterval(run, RENEW_MS)
-    return () => clearInterval(timer)
-  })
-  return {
-    link,
-    keys,
-    /** Follows the TVs while the remote is open, and takes the only one there
-     * is, as the phone's bar does. */
-    start: () => {
-      const listed = link.subscribe(() => {
-        const { tv, tvs } = link.state()
-        if (!tvs) return
-        listed()
-        const [only, ...others] = tvs
-        if (only && !tv && others.length === 0) link.control(only.id)
-      })
-      link.follow(viewer)
-      return () => {
-        listed()
-        link.leave()
-      }
-    },
-  }
-}
+const readTitle = (film: string) => readRemoteTitle({ data: film })
 
 export default function TvRemote({
   close,
+  connection,
+  here,
   ...viewer
-}: Viewer & { close: () => void }) {
-  const [{ link, keys, start }] = useState(() => browserLink(viewer))
+}: Viewer & {
+  close: () => void
+  /** One already open, on the TV she sent the film to (#3768). */
+  connection?: BrowserLink
+  /** Ver aqui (#3767) in the page that has the remote: whether the title is
+   * its own, and plays there. */
+  here?: (title: TvTitle) => boolean
+}) {
+  const [mine] = useState(() => connection ?? browserLink(viewer))
+  const { link, keys, start } = mine
+  const router = useRouter()
   useEffect(start, [start])
   const state = useSyncExternalStore(link.subscribe, link.state, link.state)
   const playback = usePlaybackRemote(link.send, state.frame)
+  const { playing } = remoteNow(state.screen, state.frame)
+  const title = useRemoteTitle(playing, readTitle)
+  function watchHere(title: TvTitle) {
+    const { film, episodeId } = title
+    bring(mine, title)
+    if (here?.(title)) return
+    const href = episodeId
+      ? `/serie/${film}#${episodeId}`
+      : `/filme/${film}#continuar`
+    const there = router.navigate({ href })
+    // Nothing on a film's page is called `#continuar`, so it would keep the
+    // scroll of this one, and the player could open out of sight.
+    if (!episodeId) void there.then(() => scrollTo(0, 0))
+  }
   return (
     <TvRemoteView
       {...state}
+      title={title}
       playback={playback}
+      ask={link.send}
       keys={keys}
       volume={(change) => link.send({ type: 'volume', do: change })}
       write={(value) => link.send({ type: 'text', value })}
@@ -99,6 +62,7 @@ export default function TvRemote({
       control={link.control}
       claim={link.claim}
       leave={() => link.release()}
+      watchHere={watchHere}
       close={close}
     />
   )
