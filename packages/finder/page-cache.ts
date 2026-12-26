@@ -367,6 +367,8 @@ export function authorizedPages(
   let withPin = new Set<string>()
   let locked = new Set<string>()
   let generation = 0
+  /** The last reading of the profiles, until it is over. */
+  let reading: Promise<unknown> | undefined
   let account: string | undefined
   const cache = savedPages(
     async (action, body) => {
@@ -441,6 +443,37 @@ export function authorizedPages(
       throw error
     }
   }
+  /** The Casa's profiles, which makes every PIN due again. */
+  async function profiles(body: Body) {
+    const version = ++generation
+    const previous = unlocked
+    unlocked = new Set()
+    locked = new Set(withPin)
+    cache.invalidate()
+    try {
+      const result = (await request('perfis', body)) as {
+        profiles?: { locked?: boolean; person: string }[]
+      }
+      if (version !== generation) throw new Error('Profile changed')
+      unlocked = new Set(
+        result.profiles?.filter((p) => !p.locked).map((p) => p.person),
+      )
+      withPin = new Set(
+        result.profiles?.filter((p) => p.locked).map((p) => p.person),
+      )
+      locked = new Set(withPin)
+      await Promise.all(
+        [...previous]
+          .filter((person) => !unlocked.has(person))
+          .map((person) => cache.forgetPerson(person)),
+      )
+      if (version !== generation) throw new Error('Profile changed')
+      return result
+    } catch (error) {
+      if (codeOf(error) === 'pair') await reset()
+      throw error
+    }
+  }
   return {
     ...cache,
     reset,
@@ -493,39 +526,18 @@ export function authorizedPages(
         return request(action, body)
       }
       if (action === 'perfis') {
-        const version = ++generation
-        const previous = unlocked
-        unlocked = new Set()
-        locked = new Set(withPin)
-        cache.invalidate()
-        try {
-          const result = (await request(action, body)) as {
-            profiles?: { locked?: boolean; person: string }[]
-          }
-          if (version !== generation) throw new Error('Profile changed')
-          unlocked = new Set(
-            result.profiles?.filter((p) => !p.locked).map((p) => p.person),
-          )
-          withPin = new Set(
-            result.profiles?.filter((p) => p.locked).map((p) => p.person),
-          )
-          locked = new Set(withPin)
-          await Promise.all(
-            [...previous]
-              .filter((person) => !unlocked.has(person))
-              .map((person) => cache.forgetPerson(person)),
-          )
-          if (version !== generation) throw new Error('Profile changed')
-          return result
-        } catch (error) {
-          if (codeOf(error) === 'pair') await reset()
-          throw error
-        }
+        const read = profiles(body)
+        // Its failure is the reader's; who waits only needs it over.
+        reading = read.catch(() => undefined)
+        return read
       }
       // Opening the Downloads makes them due on the device too.
       if (action === 'downloads' && (!body || 'kept' in body))
         locked = new Set(withPin)
       if (action === 'desbloquear') {
+        // The answer of a reading that began before this PIN says "locked", and
+        // the device drops the PIN on it (`FinderStore.rememberLocks`).
+        await reading
         const done = await request(action, body)
         locked.delete(String(body?.person))
         return done

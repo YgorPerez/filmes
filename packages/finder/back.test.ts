@@ -12,6 +12,13 @@ void test('Back at Início warns, then closes the app', () => {
   })
 })
 
+void test('Back while another profile comes in goes to Quem vai assistir?, on the phone and the TV (#3671)', () => {
+  const change = { kind: 'start', shelves: true, entering: true }
+  assert.deepEqual(backStep(change, false), { step: 'picker' })
+  // With no connection the next one's shell is already there.
+  assert.deepEqual(backStep(change, true), { step: 'picker' })
+})
+
 void test('a title page goes back to the page under it', () => {
   const film = { id: 'tt9000102' }
   assert.deepEqual(backStep({ ...home, film }, true), {

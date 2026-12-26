@@ -2,3 +2,4 @@
  * omits the utilities used by the stories alone. */
 @import '../styles.css';
 @source not './**/*.stories.tsx';
+@source not './**/*.test.tsx';

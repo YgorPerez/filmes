@@ -202,6 +202,7 @@ const PARTS = {
   /** What stands around every page: its scroll, the logo and its foot. */
   around: [
     'goHome',
+    'open',
     'phone',
     'rail',
     'report',

@@ -4,6 +4,7 @@ import { type ReactNode, type ComponentProps } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
+import { SlimHeader } from './ds/slim-header'
 import { Page } from './lost-page'
 import { ReportProblem } from './report-button'
 import { SHELL, goesBack } from './came-from'
@@ -182,7 +183,8 @@ type OutsideShellProps = {
   /** The bar's column: the page's 720px, or the signed-in shell's for the
    * screens they share. */
   column?: string
-  /** The tab bar is on the page (the Casa's): the end of the page clears it. */
+  /** The tab bar is on the page (the Casa's): the end of the page clears it,
+   * and the bar at the top stays in sight, with the face in it (#3674). */
   tabs?: boolean
   /** What sits at the bar's right instead of "Entrar": the home's search
    * and profiles. */
@@ -214,42 +216,41 @@ export function OutsideShell({
       data-theme={dark ? 'dark' : palette}
       className={cx(
         'flex min-h-dvh flex-col has-[[data-action-bar]]:pb-0',
-        tabs ? 'pb-tab-room min-[900px]:pb-section' : 'pb-section',
+        tabs
+          ? 'group/shell pb-tab-room min-[900px]:pb-section min-[900px]:[--page-top:4rem]'
+          : 'pb-section',
         (dark || palette) && 'bg-canvas font-ui text-fg',
         (dark || palette === 'dark') && 'scheme-dark',
         palette === 'light' && 'scheme-light',
       )}
     >
       <SkipLink />
-      <header
-        className={
-          wide
-            ? 'bg-canvas font-ui text-fg'
-            : 'border-b border-line bg-raised font-ui text-fg'
-        }
-      >
-        <div
-          className={
-            wide
-              ? 'flex min-h-16 items-center justify-between px-gutter min-[900px]:px-gutter-wide'
-              : cx(
-                  'mx-auto flex min-h-14 items-center justify-between px-gutter',
-                  column,
-                )
-          }
-        >
+      {tabs ? (
+        <SlimHeader wide={wide} column={column}>
           <Brand />
           {aside}
-          {!aside && signIn && (
-            <AppLink
-              href={typeof signIn === 'string' ? signIn : '/entrar'}
-              className={buttonClass({ variant: 'secondary' })}
-            >
-              {SHELL.signIn}
-            </AppLink>
-          )}
-        </div>
-      </header>
+        </SlimHeader>
+      ) : (
+        <header className="border-b border-line bg-raised font-ui text-fg">
+          <div
+            className={cx(
+              'mx-auto flex min-h-14 items-center justify-between px-gutter',
+              column,
+            )}
+          >
+            <Brand />
+            {aside}
+            {!aside && signIn && (
+              <AppLink
+                href={typeof signIn === 'string' ? signIn : '/entrar'}
+                className={buttonClass({ variant: 'secondary' })}
+              >
+                {SHELL.signIn}
+              </AppLink>
+            )}
+          </div>
+        </header>
+      )}
       <SkipTarget>{children}</SkipTarget>
       <ReportProblem watchers={watchers} />
     </div>

@@ -8,6 +8,7 @@ import { PhoneHeader } from './phone-header'
 import { launchTabs, PhoneTabs } from './phone-tabs'
 import { framed, phone } from './story-rooms'
 import { ANA, SHELF } from './story-titles'
+import { ORIGIN } from './story-you'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { useViewport } from './viewport-root'
@@ -35,7 +36,25 @@ function Launch({ last }: { last: LaunchShell | null }) {
   })
   return (
     <View style={{ height }}>
-      {chrome && <PhoneHeader onHome={press} />}
+      {chrome && (
+        <PhoneHeader
+          onHome={press}
+          origin={ORIGIN}
+          viewers={came ? [ANA] : last?.face && [last.face]}
+          menu={
+            came
+              ? {
+                  profiles: () => [ANA],
+                  viewers: [ANA],
+                  casa: true,
+                  unlock: async () => undefined,
+                  change: press,
+                  rows: {},
+                }
+              : undefined
+          }
+        />
+      )}
       <View className="flex-1">
         {came ? (
           <Catalog
@@ -59,7 +78,7 @@ function Launch({ last }: { last: LaunchShell | null }) {
         <PhoneTabs
           still={chrome === 'still'}
           current="today"
-          items={launchTabs(last ?? {}, true)}
+          items={launchTabs(last ?? {}, true, ORIGIN)}
         />
       )}
       {!came && (
@@ -92,6 +111,11 @@ async function nothingMoves({ canvasElement }: Room) {
     ...canvasElement.querySelectorAll('[data-testid^="menu/"]'),
   ]
   const block = box(find('[data-testid="hero-skeleton"]'))
+  const face = () => find('[data-testid="face"]')
+  const launched = face()
+  const place = box(launched)
+  if (!launched.hasAttribute('disabled') && launched.ariaDisabled !== 'true')
+    throw new Error('The face answers before her shell is there')
   const still = tabs()
   const before = still.map(box).join()
   for (const tab of still)
@@ -106,6 +130,8 @@ async function nothingMoves({ canvasElement }: Room) {
   const hero = box(find('[data-testid="hero"]'))
   if (hero !== block)
     throw new Error(`The first block moved: ${block} to ${hero}`)
+  if (face() !== launched || box(face()) !== place)
+    throw new Error('The face moved, or was drawn again')
   if (tabs().map(box).join() !== before || !still.length)
     throw new Error('The tabs moved')
   if (tabs().some((tab, i) => tab !== still[i]))
@@ -113,6 +139,18 @@ async function nothingMoves({ canvasElement }: Room) {
 }
 
 export const Phone = {
+  ...phone,
+  render: () => <Launch last={{ face: ANA }} />,
+  play: async (room: Room) => {
+    // Her initial, on her colour, from the first frame.
+    const face = room.canvasElement.querySelector('[data-testid="face"]')
+    if (face?.textContent !== 'A') throw new Error('No face at the launch')
+    await nothingMoves(room)
+  },
+}
+
+/** The last version kept no face: its place is there. */
+export const PhoneNoFace = {
   ...phone,
   render: () => <Launch last={{}} />,
   play: nothingMoves,

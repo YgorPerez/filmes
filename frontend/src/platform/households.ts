@@ -5408,6 +5408,7 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   if (!owner && (action === 'sessao-contar' || personalAction(action)))
     return sharedPlayback(request, action)
   if (!owner && action === 'escolher') return chooseProfiles(request)
+  if (!owner && action === 'trocar') return changeProfile(request, previous)
   if (action === 'pin' || action === 'desbloquear')
     return profileAction(request, action, owner, previous)
   if (action === 'salvar' ? !owner : action !== 'entrar' || owner)
@@ -6387,8 +6388,56 @@ async function unlockSharedProfile(
   person: string,
   previous: string | null | undefined,
 ) {
+  const entered = await enterPin(request, previous, form, person)
+  if (!entered) return forbidden()
+  const { entry, proof, status } = entered
+  const target = unlockTarget(entry, form, person)
+  if (!target) return forbidden()
+  const { primary, session, chooser, people } = target
+  const path = profilePath(primary, form.get('explorar'), session, chooser)
+  if (proof === undefined)
+    return sharedRedirect(path + '&erro=' + (PIN_REFUSALS[status] ?? 'pin'))
+  entry.access.proofs.set(person, proof)
+  if (chooser) return filteredGroup(entry, people, form, chooser)
+  return sharedRedirect(path)
+}
+
+/** The face's menu (#3674) sends a PIN and stays on its page: the address of
+ * the profile it opened, or why it did not. Nothing of the profile in use is
+ * dropped before the PIN is right. */
+async function changeProfile(
+  request: Request,
+  previous: string | null | undefined,
+) {
+  const form = await request.formData().catch(() => new FormData())
+  const person = form.get('pessoa')
+  if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
+  const entered = await enterPin(request, previous, form, person)
+  if (!entered) return response({ error: 'unauthorized' }, 401)
+  const { entry, proof, status } = entered
+  if (proof === undefined)
+    return response({ error: PIN_REFUSALS[status] }, status)
+  selectProfiles(entry, person)
+  entry.access.proofs.set(person, proof)
+  return response({ href: profilePath(person, null, null, null) })
+}
+
+/** The page's word for each refusal of `checkPin`; none is a failure. */
+const PIN_REFUSALS: Partial<Record<number, string>> = {
+  403: 'pin',
+  429: 'limite',
+}
+
+/** The PIN of `person` as this Casa browser sent it: her proof, or the
+ * status of the refusal. Null when the browser is in no Casa. */
+async function enterPin(
+  request: Request,
+  previous: string | null | undefined,
+  form: FormData,
+  person: string,
+) {
   const entry = currentSession(previous)
-  if (!entry) return forbidden()
+  if (!entry) return null
   const checked = await checkPin(
     appLinkEngine(),
     entry.access,
@@ -6396,17 +6445,9 @@ async function unlockSharedProfile(
     form.get('pin'),
     request,
   )
-  const target = unlockTarget(entry, form, person)
-  if (!target) return forbidden()
-  const { primary, session, chooser, people } = target
-  const path = profilePath(primary, form.get('explorar'), session, chooser)
-  if (typeof checked !== 'string') {
-    const error = checked.status === 429 ? 'limite' : 'pin'
-    return sharedRedirect(path + '&erro=' + error)
-  }
-  entry.access.proofs.set(person, checked)
-  if (chooser) return filteredGroup(entry, people, form, chooser)
-  return sharedRedirect(path)
+  return typeof checked === 'string'
+    ? { entry, proof: checked, status: 200 }
+    : { entry, status: checked.status }
 }
 
 function unlockTarget(entry: SharedSession, form: FormData, person: string) {
