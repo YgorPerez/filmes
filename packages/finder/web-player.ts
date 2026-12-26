@@ -110,7 +110,7 @@ import {
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
-  torrentSpeed,
+  torrentSpeeds,
   audioFingerprint,
   TorrentUnavailable,
   type LocalService,
@@ -4328,6 +4328,11 @@ function conversion(
  * only torrents and this computer has an engine, a torrent in it. */
 function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const engine = useEngineService(reached)
+  const [speed] = useState(() =>
+    torrentSpeeds((status) =>
+      note({ step: 'engine_speed', reason: 'refused', status }),
+    ),
+  )
   const torrentOnly = useRef(false)
   const motor = useRef<ReturnType<typeof besideMotor>>(undefined)
   // Fixed for the play: the server numbers the sources in this order.
@@ -4856,7 +4861,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     receiving: async ({ local, fileId = '', file, url }: Source) =>
       local
         ? (observations.current.get(fileId)?.().throughput ??
-          torrentSpeed(file ?? url))
+          speed(file ?? url))
         : 0,
   }
 }

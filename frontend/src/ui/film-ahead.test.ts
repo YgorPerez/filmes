@@ -18,6 +18,7 @@ import {
   vi,
 } from 'vite-plus/test'
 import { converterWorked, type Conversion } from '@filmes/finder/converted-file'
+import { holdsWithNetwork } from '@filmes/finder/playback-outcome'
 import type { Lost } from './embedded-file'
 import { openTracks } from './open-file'
 
@@ -84,6 +85,8 @@ let until: number
 /** How many the browser's buffer takes. */
 let room: number
 let element: HTMLVideoElement
+/** The page reads no more until the film goes on. */
+let waits: boolean
 
 class Buffer extends EventTarget {
   updating = false
@@ -139,6 +142,20 @@ beforeEach(() => {
   until = 0
   room = Infinity
   element = document.createElement('video')
+  waits = false
+  const listen = element.addEventListener.bind(element)
+  vi.spyOn(element, 'addEventListener').mockImplementation(
+    (type: string, heard: unknown, options?: unknown) => {
+      if (type === 'timeupdate') {
+        waits = true
+        ;(options as { signal: AbortSignal }).signal.addEventListener(
+          'abort',
+          () => (waits = false),
+        )
+      }
+      listen(type, heard as EventListener, options as AddEventListenerOptions)
+    },
+  )
   Object.defineProperties(element, {
     currentTime: { writable: true, value: 0 },
     readyState: { value: 4 },
@@ -210,14 +227,32 @@ function reaches(time: number) {
 
 /** The buffer goes past `seconds`, then rests; gives where it ends. */
 async function restsPast(seconds: number) {
-  await vi.waitFor(() => expect(until).toBeGreaterThanOrEqual(seconds), 5000)
-  await vi.waitFor(async () => {
-    const before = until
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(until).toBe(before)
+  await vi.waitFor(() => {
+    expect(until).toBeGreaterThanOrEqual(seconds)
+    expect(waits).toBe(true)
   }, 5000)
   return until
 }
+
+test("the Motor's playlist follows the network during the film", () => {
+  network('cellular')
+  const { connection } = navigator as unknown as {
+    connection: EventTarget & { type: string }
+  }
+  const goesTo = (type: string) => {
+    connection.type = type
+    connection.dispatchEvent(new Event('change'))
+  }
+  const config = { maxBufferLength: 30 }
+  const stop = holdsWithNetwork({ engine: { config } })
+  goesTo('wifi')
+  expect(config.maxBufferLength).toBe(120)
+  goesTo('cellular')
+  expect(config.maxBufferLength).toBe(30)
+  stop?.()
+  goesTo('wifi')
+  expect(config.maxBufferLength).toBe(30)
+})
 
 describe.each([
   ['the file', false],
@@ -256,7 +291,7 @@ describe.each([
     const { lost, stop } = await plays(converted)
     expect(await restsPast(55)).toBeLessThanOrEqual(60)
     for (const time of [20, 40, 60]) reaches(time)
-    expect(await restsPast(90)).toBeGreaterThan(90)
+    await restsPast(91)
     expect(lost).not.toHaveBeenCalled()
     stop()
   })

@@ -15,6 +15,7 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.Condition
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
@@ -76,10 +77,16 @@ internal class VideoAhead(private val context: Context, private val disk: FilmAh
  * it reads the disk keeps, as all the player reads (#3694), and the player takes it from there. Until the
  * player first rests, and on mobile data, each read is the player's own, so a film opens as it did.
  *
- * [room] is how many bytes the disk has for it, and [kept] whether the disk keeps the file being read.
+ * [room] is how many bytes the disk has for it, and [kept] whether the disk keeps the file being read. The player
+ * reads its side-loaded subtitles here too: [film] tells the film's address from theirs. [failed] is told why the
+ * reading ahead stopped, once until it goes on. [rest] waits for a change, or for some nanoseconds, and gives what is
+ * left of them.
  */
 internal class FilmAhead(private val source: DataSource.Factory, private val room: () -> Long,
-                         private val kept: () -> Boolean) : DataSource.Factory {
+                         private val kept: () -> Boolean, private val film: (Uri) -> Boolean = { true },
+                         private val failed: (Throwable) -> Unit = {},
+                         private val rest: (Condition, Long) -> Long = { changed, nanos -> changed.awaitNanos(nanos) },
+) : DataSource.Factory {
     @Volatile private var playing: Reader? = null
 
     override fun createDataSource(): DataSource = Reader()
@@ -132,7 +139,7 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
             headers = main.responseHeaders
             position = spec.position
             end = if (length < 0) 0 else position + length
-            playing = this
+            if (film(spec.uri)) playing = this
             return length
         }
 
@@ -218,8 +225,11 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
             if (run == null) main?.close() else run.end()
         }
 
-        /** The reading ahead on [main], which is its own from here on. */
-        private inner class Run(private val main: DataSource, var wanted: Long) {
+        /** The reading ahead on [main], which is its own from here on, and on others once that one fails. */
+        private inner class Run(main: DataSource, var wanted: Long) {
+            private val opened = checkNotNull(spec)
+            /** Only the reading's own thread touches it. */
+            private var main: DataSource? = main
             private val blocks = ArrayDeque<Block>()
             private var frontier = position
             /** The first byte still in memory. */
@@ -228,6 +238,7 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
             @Volatile private var waited = false
             @Volatile private var over = false
             private var done = false
+            /** Why there is nothing to read, until the next try. */
             private var failure: IOException? = null
 
             val held get() = frontier - position
@@ -240,15 +251,25 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
             private fun read() {
                 // The disk sets the pace, except while the player waits for these bytes.
                 LateWrites.patience.set { !waited && !over }
+                var tries = 0
                 try {
                     while (true) {
                         val block = lock.withLock {
                             // Her place comes first: bytes of another one would also say that hers still come (#3720).
-                            while (!over && !waited && (behind || held >= maxOf(wanted, LEAST))) changed.await(500, TimeUnit.MILLISECONDS)
+                            while (!over && !waited && (behind || held >= maxOf(wanted, LEAST))) rest(changed, IDLE)
                             if (over) return
                             blocks.lastOrNull()?.takeIf { it.count < BLOCK } ?: next()
                         }
-                        val count = main.read(block.bytes, block.count, BLOCK - block.count)
+                        val count = try {
+                            (main ?: reopen()).read(block.bytes, block.count, BLOCK - block.count)
+                        } catch (error: Exception) {
+                            leave()
+                            if (tries++ == 0) failed(error)
+                            // As Media3's own loader tells what it did not expect.
+                            pause(error as? IOException ?: IOException(error), tries)
+                            continue
+                        }
+                        tries = 0
                         lock.withLock {
                             if (count > 0) {
                                 block.count += count
@@ -258,18 +279,33 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
                         }
                         if (count < 0) return
                     }
-                } catch (error: IOException) {
-                    failure = error
-                } catch (error: RuntimeException) {
-                    // As Media3's own loader tells what it did not expect.
-                    failure = IOException(error)
                 } finally {
-                    runCatching { main.close() }
+                    leave()
                     lock.withLock {
                         done = true
                         changed.signalAll()
                     }
                 }
+            }
+
+            private fun leave() {
+                main?.let { runCatching { it.close() } }
+                main = null
+            }
+
+            private fun reopen() = source.createDataSource().also {
+                main = it
+                listeners.forEach(it::addTransferListener)
+                it.open(opened.subrange(frontier - opened.position))
+            }
+
+            /** Longer after each failure. A player that gets here meanwhile hears of [error] and opens the film again itself. */
+            private fun pause(error: IOException, tries: Int) = lock.withLock {
+                failure = error
+                changed.signalAll()
+                var left = minOf(PAUSE shl minOf(tries - 1, 10), LONGEST_PAUSE)
+                while (!over && left > 0) left = rest(changed, left)
+                failure = null
             }
 
             private fun next(): Block {
@@ -285,7 +321,8 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
             /** What is in memory at the player's place, or as soon as it comes. */
             fun take(buffer: ByteArray, offset: Int, length: Int): Int {
                 while (position == frontier) {
-                    if (done) throw failure ?: return C.RESULT_END_OF_INPUT
+                    failure?.let { throw it }
+                    if (done) return C.RESULT_END_OF_INPUT
                     waited = true
                     changed.signalAll()
                     try {
@@ -330,5 +367,8 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
         const val MEMORY = 4 * 1024 * 1024
         /** Read ahead of the player whatever the connection: less than a socket holds. */
         private const val LEAST = 256 * 1024L
+        private val IDLE = TimeUnit.MILLISECONDS.toNanos(500)
+        private val PAUSE = TimeUnit.SECONDS.toNanos(2)
+        private val LONGEST_PAUSE = TimeUnit.SECONDS.toNanos(30)
     }
 }
