@@ -60,7 +60,10 @@ internal object PlayerOptions {
         "settings" to "Você › Reprodução",
         "report" to "Relatar problema"
     )
-    /** The bar's buttons at the right: Velocidade is only in Opções, on phone and TV alike. */
+    /**
+     * The bar's buttons at the right: Velocidade is only in Opções, on phone and TV alike. Volume is the TV's: the
+     * phone has mute and the level at the left (#3649).
+     */
     val bar = listOf("Próximo episódio", "Episódios", "Voz", "Legenda", TitleVolume.LABEL, "Opções")
 
     fun label(key: String) = rows.first { it.first == key }.second

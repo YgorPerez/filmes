@@ -658,6 +658,11 @@ open class ViewingActivity : Activity() {
             broughtToEnd = titleView.takeIf { television && nearEnd(value) }
             seekTo(value)
         }
+        if (!television) overlay.onJump = { value ->
+            broughtToEnd = titleView.takeIf { nearEnd(value) }
+            if (broughtToEnd != null && nextEpisode.counting) nextEpisode.cancelCountdown()
+            seekTo(value)
+        }
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
@@ -772,16 +777,17 @@ open class ViewingActivity : Activity() {
             if (ended || replacing) return@action
             overlay.openPanel(subtitles, ::subtitleSections, "subtitles")
         }
-        volumeButton = overlay.action(volume, R.drawable.player_volume) {
+        if (isTelevision()) volumeButton = overlay.action(volume, R.drawable.player_volume) {
             if (!ended && !replacing) overlay.openPanel(volume, { listOfNotNull(media?.volume?.section()) }, "volume")
-        }
+        } else overlay.attachVolume { media?.volume }
         showVolume()
         overlay.action(options, R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
         }
     }
 
-    private lateinit var volumeButton: Button
+    /** The TV's, which opens the panel; the phone's are in its controls (#3649). */
+    private var volumeButton: Button? = null
 
     /** Volume (#3556), as [person] left it for [film], a série's for all its episodes. */
     private fun volumeOf(person: String, film: String) = TitleVolume(this, person, film).apply {
@@ -790,9 +796,8 @@ open class ViewingActivity : Activity() {
     }
 
     private fun showVolume() {
-        val silent = media?.volume?.silent == true
-        volumeButton.setIcon(if (silent) R.drawable.player_muted else R.drawable.player_volume)
-        volumeButton.contentDescription = TitleVolume.LABEL + if (silent) ", mudo" else ""
+        volumeButton?.volumeIcon(media?.volume?.silent == true)
+        overlay.showVolume()
     }
 
     private fun openEpisodes(title: String) {
@@ -1009,12 +1014,19 @@ open class ViewingActivity : Activity() {
         resolve(titleId, number - 1, manual = true)
     }
 
+    /** Whom the cards of Fonte are for: the profile's languages, and the title's own. */
+    private fun listener(): Listener {
+        val original = prepared?.data?.optJSONArray("originalAudio")
+        return Listener(listOfNotNull(plan?.audioLanguage, plan?.fallbackAudioLanguage),
+            List(original?.length() ?: 0) { original!!.optString(it) })
+    }
+
     /** Opções (#2053), in the order the web shares (PlayerOptions, #2098). */
     private fun optionMenu(): List<MenuRow> {
         val online = download == null
         val details = prepared?.data?.optJSONArray("sourceDetails")
         val source = if (online && choices.isNotEmpty() && !arriving)
-            sourceSection(SourceDetail.of(details, choices), active, ::switchSource) else null
+            sourceSection(SourceDetail.of(details, choices), active, listener(), ::switchSource) else null
         val quality = if (online) qualitySection(qualityLimit) { cap ->
             overlay.panel.close()
             // The one already marked is a choice too: it stops the move of #3251, and "Até 4K" looks for more than plays (#3240).
@@ -1117,7 +1129,7 @@ open class ViewingActivity : Activity() {
         titleView?.player?.takeIf { download != null }?.seekTo(value.toLong())
     }
 
-    /** The title she took to its end with the TV's arrows (#3554): the next episode is offered there and starts only on OK. */
+    /** The title she took to its end with the TV's arrows (#3554) or the phone's taps (#3650): the next episode is offered there and starts only on OK. */
     private var broughtToEnd: PlayerView? = null
 
     /** In the credits, or so close to the end that it comes before she could tell. */

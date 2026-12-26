@@ -246,16 +246,17 @@ class PlayerControlsTest {
     private fun PlayerControls.described(label: String) = allViews.filterIsInstance<Button>().single { it.contentDescription == label }
 
     /** The bar's panels as ViewingActivity adds them, in [PlayerOptions.bar]'s order: no Velocidade, which is in Opções. */
-    private fun PlayerControls.panels() {
+    private fun PlayerControls.panels(television: Boolean) {
         action("Voz", R.drawable.player_speech) {}
         action("Legenda", R.drawable.player_tracks) {}
-        action("Volume", R.drawable.player_volume) {}
+        // The phone has mute and the level at the left (#3649).
+        if (television) action("Volume", R.drawable.player_volume) {}
         action("Opções", R.drawable.player_options) {}
     }
 
     @Test fun onTvTheBarHasTheTransportAtTheLeftTheTitleInTheMiddleAndThePanelsAtTheRight() {
         val controls = controls(true)
-        controls.panels()
+        controls.panels(true)
         controls.describe(FilmFacts("Maré Baixa"), "T1E2 · A Ponte")
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
@@ -271,11 +272,11 @@ class PlayerControlsTest {
 
     @Test fun onThePhoneTheTransportStaysInTheMiddleOfThePicture() {
         val controls = controls(false)
-        controls.panels()
+        controls.panels(false)
         controls.describe(FilmFacts("Maré Baixa"), null)
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf(null, "Voz", "Legenda", "Volume", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
+        assertEquals(listOf(null, "Voz", "Legenda", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa", (bar[0] as TextView).text.toString())
         assertNotSame(controls.actions, controls.toggle.parent)
         assertTrue(controls.described("Detalhes").isShown)
@@ -344,7 +345,7 @@ class PlayerControlsTest {
     @Test @Config(qualifiers = "w800dp-h360dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theDimmingReachesTheEdgesBesideTheCameraAndTheControlsClearIt() {
         val controls = controls(false)
-        controls.panels()
+        controls.panels(false)
         controls.update(0, 60000, playing = true, active = true)
         controls.camera(80)
         val bitmap = Bitmap.createBitmap(800, 360, Bitmap.Config.ARGB_8888)

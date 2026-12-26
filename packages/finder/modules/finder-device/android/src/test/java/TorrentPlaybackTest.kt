@@ -120,7 +120,7 @@ class TorrentPlaybackTest {
         playing('a')
         screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
         screen.allViews.single { it.isShown && it.tag == "menu:Fonte" }.performClick()
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fonte 2" }.performClick()
+        screen.allViews.filterIsInstance<SourceCardView>().single { it.isShown && it.contentDescription.startsWith("Fonte 2") }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.asked.last().getInt("from"))
         phone.answer(torrent('b', 2))
@@ -503,7 +503,7 @@ class TorrentPlaybackTest {
 
     /** A D-pad step along the bar, towards the side with room (a saved position may resume at the end). */
     private fun scrubbed(): Boolean {
-        val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().single()
+        val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().single { it.contentDescription == "Posição de reprodução" }
         bar.requestFocus()
         val key = if (bar.progress < bar.max) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
         bar.onKeyDown(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))
