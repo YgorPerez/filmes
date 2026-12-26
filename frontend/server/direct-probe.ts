@@ -192,9 +192,10 @@ class Links<F extends Stream> {
   }
 
   left() {
+    const failed = new Set(this.failed)
     return this.behind
       .map(({ file }) => file)
-      .filter((file) => !this.failed.includes(file))
+      .filter((file) => !failed.has(file))
   }
 }
 
