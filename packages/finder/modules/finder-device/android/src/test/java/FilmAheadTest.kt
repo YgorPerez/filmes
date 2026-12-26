@@ -315,7 +315,7 @@ class FilmAheadTest {
     }
 
     @Test fun theBytesReadAheadAreTheFilms() {
-        val source = FilmAhead(video(), { 64L * MB }) { true }
+        val source = FilmAhead(video(), { 64L * MB }, kept = { true })
         val reader = source.createDataSource()
         val whole = reader.open(DataSpec(Uri.parse(film.url)))
         assertEquals(FilmServer.SIZE.toLong(), whole)
