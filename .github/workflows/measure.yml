@@ -1,0 +1,68 @@
+# Throwaway: the e2e of the screens of PR #3641 and its pictures, in the Chrome of GitHub's machines. It publishes
+# nothing, has no secret and is never merged.
+name: Series list e2e
+'on':
+  push:
+    branches: ['measure/series-list-flow']
+permissions:
+  contents: read
+concurrency:
+  group: series-list-e2e
+  cancel-in-progress: true
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: page, mobile: '1', args: show-page gallery desktop-width }
+          - { name: layout, mobile: '1', args: playback-layout playback-language }
+          - { name: handoff, mobile: '', args: playback-handoff drawn-picture }
+          - { name: player, mobile: '', args: playback-recovery playback-controls stats }
+          - { name: casa, mobile: '', args: shared household }
+    name: e2e ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env: { FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key, FINDER_EXTENSION: e2e-extension }
+      - run: pnpm exec playwright test ${{ matrix.args }}
+        working-directory: frontend
+        env: { E2E_BUILT: '1', E2E_ALL_MOBILE: '${{ matrix.mobile }}' }
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with: { name: 'failures-${{ matrix.name }}', path: frontend/test-results/, if-no-files-found: ignore, retention-days: 7 }
+  shots:
+    strategy:
+      fail-fast: false
+      matrix:
+        of: [before, after]
+    name: pictures ${{ matrix.of }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - if: ${{ matrix.of == 'before' }}
+        run: |
+          cp frontend/e2e/zz-shots.e2e.ts /tmp/
+          git checkout -q d750644a9689e1f012d9a2cf20c48cf3fccf7811
+          cp /tmp/zz-shots.e2e.ts frontend/e2e/
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env: { FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key, FINDER_EXTENSION: e2e-extension }
+      - run: pnpm exec playwright test zz-shots
+        working-directory: frontend
+        env: { E2E_BUILT: '1', E2E_ALL_MOBILE: '1', SHOTS: '${{ github.workspace }}/shots', OF: '${{ matrix.of }}' }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: 'pictures-${{ matrix.of }}', path: shots/, retention-days: 30 }
