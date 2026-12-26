@@ -74,6 +74,8 @@
     "./remote-link": "./remote-link.ts",
     "./tv-code": "./tv-code.ts",
     "./use-playback-remote": "./use-playback-remote.ts",
+    "./use-remote-face": "./use-remote-face.ts",
+    "./use-remote-title": "./use-remote-title.ts",
     "./invitation": "./invitation.ts",
     "./finder-qr": "./finder-qr.ts",
     "./handoff": "./handoff.ts",

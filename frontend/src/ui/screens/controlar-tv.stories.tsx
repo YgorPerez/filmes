@@ -3,14 +3,17 @@ import {
   type Playback,
   type TvScreen,
 } from '@filmes/finder/live'
-import { remoteKeys } from '@filmes/finder/remote-control'
+import { remoteKeys, type RemoteTitle } from '@filmes/finder/remote-control'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fireEvent, fn } from 'storybook/test'
+import { useState, type ComponentProps } from 'react'
+import { expect, fireEvent, fn, waitFor, within } from 'storybook/test'
 import { TvRemoteView } from '../tv-remote-view'
+import backdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import { onScreen } from './screen.fixture'
 
 // The TV's remote on a Casa's page (#3040): the keys, the keyboard as the
-// D-pad, the TV's field and what it plays.
+// D-pad, the TV's field and, while it plays, the player's controls over the
+// title's picture (#3764).
 
 const none = () => undefined
 const sent = fn()
@@ -35,11 +38,56 @@ const playing: Playback = {
   sourceNames: ['1080p · 4,1 GB', '720p · 1,8 GB'],
   source: 1,
 }
-/** What plays, with a report to spend on a command. */
-function reported() {
-  const remote = liveController(sent)
-  remote.receive(playing)
-  return remote
+const film: RemoteTitle = { title: 'O Farol de Areia', picture: backdrop }
+const episode: Playback = {
+  ...playing,
+  film: 'tt9050701',
+  episodeId: 'tt9050712',
+  season: 1,
+  episode: 2,
+  hasNext: true,
+}
+const show: RemoteTitle = {
+  title: 'Estação Norte',
+  picture: backdrop,
+  episodes: [{ episode: 'tt9050712', title: 'Plataforma 2' }],
+}
+
+/** A TV in its player, which says `frame` again after each command. */
+function Live({
+  frame = playing,
+  ...props
+}: ComponentProps<typeof TvRemoteView>) {
+  const [remote] = useState(() => {
+    const controller = liveController((message) => {
+      sent(message)
+      controller.receive(frame)
+    })
+    controller.receive(frame)
+    return controller
+  })
+  const [asks, setAsks] = useState(false)
+  const field = { secret: true, numeric: true, label: 'PIN de Ana' }
+  const screen: TvScreen = { ...app, at: 'player', ...(asks && { field }) }
+  return (
+    <>
+      <TvRemoteView
+        {...props}
+        frame={frame}
+        screen={screen}
+        playback={remote}
+      />
+      <button
+        type="button"
+        // Pressed by the plays alone, and out of the pictures.
+        className="sr-only"
+        tabIndex={-1}
+        onClick={() => setAsks(!asks)}
+      >
+        Campo na TV
+      </button>
+    </>
+  )
 }
 
 export default {
@@ -158,29 +206,183 @@ export const Pin: Story = {
   },
 }
 
+const PHONE = '(max-width: 767px)'
+type Canvas = ReturnType<typeof within>
+const pad = (canvas: Canvas) =>
+  canvas.queryByRole('application', { name: 'Setas e OK da TV' })
+const pause = (canvas: Canvas) =>
+  canvas.queryByRole('button', { name: 'Pausar' })
+
+const live: Story = {
+  args: { title: film },
+  render: (args) => <Live {...args} />,
+}
+
+/** On the player's face as it opens, each button does what its icon says. A
+ * phone shows it alone, and a computer beside the keys. */
 export const Playing: Story = {
-  args: { screen: { ...app, at: 'player' }, frame: playing },
-  render: (args) => {
-    const remote = reported()
-    return <TvRemoteView {...args} playback={remote} />
-  },
-  play: async ({ canvas, userEvent }) => {
-    await expect(
-      canvas.getByRole('slider', { name: 'Posição' }),
-    ).toHaveAttribute('aria-valuetext', '25:20 de 105:00')
+  ...live,
+  play: async ({ args, canvas, userEvent }) => {
+    const player = within(canvas.getByRole('region', { name: 'Player da TV' }))
+    await expect(player.getByText('Tocando na TV da sala')).toBeVisible()
+    if (matchMedia(PHONE).matches) await expect(pad(canvas)).toBeNull()
+    else await expect(pad(canvas)).toBeVisible()
+    await userEvent.click(player.getByRole('button', { name: 'Pausar' }))
+    await userEvent.click(player.getByRole('button', { name: 'Avançar 10 s' }))
     await userEvent.click(
-      canvas.getByRole('button', { name: 'Áudio 2 · Português' }),
+      player.getByRole('button', { name: 'Tirar o som da TV' }),
     )
+    await expect(args.volume).toHaveBeenCalledWith('mute')
+    const bar = player.getByRole('slider', { name: 'Posição' })
+    await expect(bar).toHaveAttribute('aria-valuetext', '25:20 de 1:45:00')
     await expect(sent.mock.calls).toEqual([
-      [{ type: 'audio', nonce: 'a', value: 2 }],
+      [{ type: 'pause', nonce: 'a' }],
+      [{ type: 'seek', nonce: 'a', position: 1_530_000 }],
     ])
   },
 }
 
+/** A drag seeks once, as she lets go, and never from beside the mark; the
+ * arrows on the bar are its own. */
+export const Dragging: Story = {
+  ...live,
+  play: async ({ canvas, userEvent }) => {
+    const slider = canvas.getByRole('slider', { name: 'Posição' })
+    const bar = slider.parentElement!
+    const { left, top, width, height } = bar.getBoundingClientRect()
+    const mark = left + (playing.position / playing.duration) * width
+    const to = left + width / 2
+    const mouse = (keys: string, clientX: number) => ({
+      ...(keys && { keys }),
+      target: bar,
+      coords: { clientX, clientY: top + height / 2 },
+    })
+    await userEvent.pointer([
+      mouse('[MouseLeft>]', mark),
+      mouse('', mark + 40),
+      mouse('', mark + 5),
+      mouse('[/MouseLeft]', mark + 5),
+    ])
+    await expect(sent).not.toHaveBeenCalled()
+    await userEvent.pointer([
+      mouse('[MouseLeft>]', mark),
+      mouse('', mark + 40),
+      mouse('', to),
+    ])
+    await expect(canvas.getByText('52:30 (+27:10)')).toBeVisible()
+    await expect(sent).not.toHaveBeenCalled()
+    await userEvent.pointer(mouse('[/MouseLeft]', to))
+    await expect(sent.mock.calls).toEqual([
+      [{ type: 'seek', nonce: 'a', position: 3_150_000 }],
+    ])
+    sent.mockClear()
+    slider.focus()
+    await fireEvent.change(slider, { target: { value: '1530000' } })
+    await expect(sent).not.toHaveBeenCalled()
+    await fireEvent.keyUp(slider, { key: 'ArrowRight' })
+    await expect(sent.mock.calls).toEqual([
+      [{ type: 'seek', nonce: 'a', position: 1_530_000 }],
+    ])
+    // Left on the screen for the picture: the drag, on its way.
+    await userEvent.pointer([
+      mouse('[MouseLeft>]', mark),
+      mouse('', mark + 40),
+      mouse('', to),
+    ])
+  },
+}
+
+/** The one button changes the face, the TV's field takes the keys for as long
+ * as it is there, and the focus stays in the remote. */
+export const Faces: Story = {
+  ...live,
+  play: async ({ canvas, userEvent }) => {
+    const field = () =>
+      fireEvent.click(canvas.getByRole('button', { name: 'Campo na TV' }))
+    const remote = canvas.getByRole('group', { name: 'TV da sala' })
+    canvas.getByRole('button', { name: 'Pausar' }).focus()
+    await field()
+    await expect(canvas.getByLabelText('PIN de Ana, na TV')).toBeVisible()
+    await expect(pad(canvas)).toBeVisible()
+    await expect(remote.contains(document.activeElement)).toBe(true)
+    await field()
+    await expect(pause(canvas)).toBeVisible()
+    // A computer has both.
+    if (!matchMedia(PHONE).matches) return
+    await expect(pad(canvas)).toBeNull()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Controle completo' }),
+    )
+    await expect(pause(canvas)).toBeNull()
+    await expect(pad(canvas)).toBeVisible()
+    sent.mockClear()
+    // A key held through the change is let go.
+    await fireEvent.keyDown(pad(canvas)!, { key: 'ArrowUp' })
+    await fireEvent.click(
+      canvas.getByRole('button', { name: 'Voltar ao player' }),
+    )
+    await expect(sent.mock.calls).toEqual([key('up', 'down'), key('up', 'up')])
+    await expect(pause(canvas)).toBeVisible()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Controle completo' }),
+    )
+  },
+}
+
+/** Voz, Legenda and Fonte open from a button, with names, and the keyboard
+ * is the list's while it is open. */
+export const Lists: Story = {
+  ...live,
+  args: { title: show, frame: episode },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByRole('button', { name: 'Português' })).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Voz' }))
+    const voice = await canvas.findByRole('dialog', { name: 'Voz' })
+    await userEvent.click(
+      within(voice).getByRole('button', { name: 'Português' }),
+    )
+    await expect(sent.mock.calls).toEqual([
+      [{ type: 'audio', nonce: 'a', value: 2 }],
+    ])
+    await waitFor(() => expect(voice).not.toBeVisible())
+    sent.mockClear()
+    await userEvent.click(canvas.getByRole('button', { name: 'Legenda' }))
+    const subtitles = await canvas.findByRole('dialog', { name: 'Legenda' })
+    const off = within(subtitles).getByRole('button', { name: 'Desligada' })
+    off.focus()
+    await userEvent.keyboard('{ArrowDown}{ArrowUp}')
+    await expect(sent).not.toHaveBeenCalled()
+  },
+}
+
+export const Episode: Story = {
+  ...live,
+  args: { title: show, frame: episode },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('T1E2 · Plataforma 2')).toBeVisible()
+  },
+}
+
+/** Nothing read of the title: a plain ground, and every control. */
+export const NoPicture: Story = { ...live, args: { title: undefined } }
+
 export const NextEpisode: Story = {
+  ...live,
   args: {
-    screen: { ...app, at: 'player' },
-    frame: { ...playing, playing: false, countdown: true },
+    title: show,
+    frame: { ...episode, playing: false, countdown: true },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Cancelar contagem' }),
+    )
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Próximo episódio' }),
+    )
+    await expect(sent.mock.calls).toEqual([
+      [{ type: 'cancel', nonce: 'a' }],
+      [{ type: 'next', nonce: 'a' }],
+    ])
   },
 }
 

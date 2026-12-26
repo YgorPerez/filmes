@@ -16,3 +16,11 @@ declare module '*?url' {
 declare module 'react-dom/server' {
   export function renderToStaticMarkup(node: import('react').ReactNode): string
 }
+
+/** Vite's, for the stories: the text of each file that fits. */
+interface ImportMeta {
+  glob<T>(
+    pattern: string,
+    options: { query: '?raw'; import: 'default'; eager: true },
+  ): Record<string, T>
+}

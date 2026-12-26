@@ -1,8 +1,8 @@
 // The TV's remote on the phone (#3036): its connection, its keys and the
 // phone's own volume buttons, for `remote-view.tsx` to draw.
-import { memo, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { AppState, BackHandler, DeviceEventEmitter } from 'react-native'
-import { device } from './app-device'
+import { client, device } from './app-device'
 import {
   claimRemote,
   sendToTv,
@@ -14,12 +14,13 @@ import {
 } from './app-remote'
 import type { Pages } from './use-app'
 import { ask } from './question'
-import { remoteKeys, RENEW_MS } from './remote-control'
+import { remoteKeys, remoteNow, RENEW_MS } from './remote-control'
 import type { RemoteLinkState, RemoteTv } from './remote-link'
 import { RemoteView } from './remote-view'
 import { TvPicker } from './tv-picker'
 import { tvPath } from './tv-path'
 import { usePlaybackRemote } from './use-playback-remote'
+import { useRemoteTitle } from './use-remote-title'
 import { WholeTvPart, WholeTvSetup } from './whole-tv-view'
 
 /** The keys, let go when she leaves the page or the app. */
@@ -126,11 +127,36 @@ function useWholeTvParts(link: RemoteLinkState) {
   }
 }
 
-export const RemotePage = memo(function RemotePage({ back }: Pages['remote']) {
+/** The title as `person` sees its page, and the names of a series' episodes. */
+async function readTitle(person: string, film: string) {
+  const { title, kind, about } = await client.title(person, film)
+  if (title === undefined) return
+  // Without them, the episode goes by its code.
+  const seasons =
+    kind === 'show' ? await client.seasons(person, film).catch(() => []) : []
+  return {
+    title,
+    picture: about.backdrop,
+    episodes: seasons.flatMap(({ episodes }) => episodes),
+  }
+}
+
+export const RemotePage = memo(function RemotePage({
+  back,
+  viewer,
+}: Pages['remote']) {
   const link = useTvLink()
   const { tv, lost, frame, screen } = link
   const whole = useWholeTvParts(link)
   const playback = usePlaybackRemote(tvLink.send, frame)
+  const title = useRemoteTitle(
+    remoteNow(screen, frame).playing,
+    useCallback(
+      async (film: string) =>
+        viewer === undefined ? undefined : readTitle(viewer, film),
+      [viewer],
+    ),
+  )
   const keys = useKeys()
   useVolumeButtons(!!whole.path)
   return (
@@ -138,6 +164,7 @@ export const RemotePage = memo(function RemotePage({ back }: Pages['remote']) {
       tv={(tv ?? (whole.known ? lost : undefined))?.name}
       screen={screen}
       frame={frame}
+      title={title}
       playback={playback}
       keys={keys}
       volume={changeVolume}

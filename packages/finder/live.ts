@@ -16,6 +16,9 @@ export type Playback = {
   countdown?: boolean
   generation?: number
   episodeId?: string
+  /** Beside `episodeId`: the numbers of its season and of it there. */
+  season?: number
+  episode?: number
   type: 'state'
   film: string
   playing: boolean
@@ -215,21 +218,25 @@ export function playbackSteps(
   remote: ReturnType<typeof liveController>,
 ) {
   function action(
+    icon: 'back' | 'play' | 'pause' | 'forward' | 'next' | 'cancel',
     label: string,
     type: Parameters<typeof remote.command>[1],
     value?: number,
   ) {
-    return { label, run: () => remote.command(state, type, value) }
+    return { icon, label, run: () => remote.command(state, type, value) }
   }
-  const next = action('Próximo episódio', 'next')
+  const next = action('next', 'Próximo episódio', 'next')
   if (state.countdown !== undefined)
     return state.countdown
-      ? [action('Cancelar contagem', 'cancel'), next]
+      ? [action('cancel', 'Cancelar contagem', 'cancel'), next]
       : [next]
   return [
-    action('Voltar 10 s', 'seek', Math.max(0, state.position - 10000)),
-    state.playing ? action('Pausar', 'pause') : action('Reproduzir', 'play'),
+    action('back', 'Voltar 10 s', 'seek', Math.max(0, state.position - 10000)),
+    state.playing
+      ? action('pause', 'Pausar', 'pause')
+      : action('play', 'Reproduzir', 'play'),
     action(
+      'forward',
       'Avançar 10 s',
       'seek',
       Math.min(state.duration, state.position + 10000),

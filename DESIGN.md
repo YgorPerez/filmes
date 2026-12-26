@@ -273,7 +273,7 @@ O selo da Ficha (`film-details.tsx`) usa as cores oficiais (`classind-l` a `clas
 
 ### Named Rules
 
-- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player, na luz do corredor por decisão do Dono (#2052).
+- **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player e do controle da TV, na luz do corredor por decisão do Dono (#2052).
 - **The Swipe Exception.** Os quatro lados do swipe (swipe-no, swipe-yes, swipe-like, swipe-dislike) aparecem só no swipe e no tutorial dele. Fora delas, das cores das Pessoas e do selo da Classificação indicativa, toda cor é um neutro, o veludo, a luz do corredor ou erro/ok.
 - **The One Velvet Rule.** Um botão vermelho cheio por tela (ou por folha). O resto é secundário ou quieto; o escolhido é contorno de veludo sobre o veludo claro, nunca cheio, e o botão desligado é neutro (sunken, texto fg-2), nunca um veludo apagado (#1350).
 
@@ -516,6 +516,10 @@ O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968)
 A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. Sobre a capa ficam só os selos. A legenda são sempre duas linhas, para toda fileira ter uma altura só (#2940): o título, cortado em uma, e o ano com uma nota, a prevista em mark-ink ("★ 4,5 pra você") ou, sem ela, a do IMDb. Num card estreito sai o "pra você" e, no mais estreito, o ano. O leitor de tela ouve o nome inteiro, a duração, as duas notas e a confiança. O Já vi fica no pé da capa, num selo de 28px no tom da página, no corpo de **title-s**: a nota dela com a estrela em veludo ("★ 4,5") ou, sem nota, o ✓ (#2964). O selo âmbar no canto ("Escolha do app") é opcional.
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
+
+### Controle da TV: `tv-remote-view.tsx`, `tv-remote-player.tsx` (site), `remote-view.tsx`, `remote-player.tsx` (app)
+
+Duas faces e um botão que troca entre elas, sempre no mesmo lugar (#3764). O player tem a imagem em 16:9, os ícones do player e a barra em `mark`. Reproduzir é um disco cheio em fg, porque o veludo do controle é do OK. Cada painel abre de um ícone com o nome embaixo; um botão novo entra nessa linha. Em pé, os botões ficam embaixo da imagem; deitado e ao lado das teclas, sobre ela, com a sala escurecendo a imagem.
 
 ### Cabeçalho da tela: `page-header.tsx`
 

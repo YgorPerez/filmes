@@ -234,6 +234,7 @@ await test('the APK and the update of one commit have one runtime version, befor
     'download-options.json',
     'language-flags.json',
     'player-timing.json',
+    'player-drawable.ts',
     '../../frontend/src/fonts/archivo-latin-500.ttf',
     '../../frontend/scripts/finder-assets.ts',
     '../../frontend/public/brand/finder.svg',

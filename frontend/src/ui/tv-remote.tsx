@@ -2,9 +2,11 @@
 // `tv-remote-view.tsx` to draw. It loads when she opens the remote.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { LIVE_CLOSE } from '@filmes/finder/live'
-import { remoteKeys, RENEW_MS } from '@filmes/finder/remote-control'
+import { remoteKeys, remoteNow, RENEW_MS } from '@filmes/finder/remote-control'
 import { BROWSER_WORDS, remoteLink } from '@filmes/finder/remote-link'
 import { usePlaybackRemote } from '@filmes/finder/use-playback-remote'
+import { useRemoteTitle } from '@filmes/finder/use-remote-title'
+import { readTitleBundle } from '#/content/film-page'
 import { TvRemoteView } from './tv-remote-view'
 
 type Viewer = { household: string; person: string }
@@ -80,6 +82,17 @@ function browserLink(viewer: Viewer) {
   }
 }
 
+/** The title as this browser reads its page, and its episodes' names. */
+async function readTitle(id: string) {
+  const { page } = await readTitleBundle({ data: { id } })
+  if (page === null || page === 'unknown') return
+  return {
+    title: page.title,
+    picture: page.details?.backdrop,
+    episodes: page.seasons?.flatMap(({ episodes }) => episodes),
+  }
+}
+
 export default function TvRemote({
   close,
   ...viewer
@@ -88,9 +101,12 @@ export default function TvRemote({
   useEffect(start, [start])
   const state = useSyncExternalStore(link.subscribe, link.state, link.state)
   const playback = usePlaybackRemote(link.send, state.frame)
+  const { playing } = remoteNow(state.screen, state.frame)
+  const title = useRemoteTitle(playing, readTitle)
   return (
     <TvRemoteView
       {...state}
+      title={title}
       playback={playback}
       keys={keys}
       volume={(change) => link.send({ type: 'volume', do: change })}

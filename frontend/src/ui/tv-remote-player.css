@@ -1,0 +1,38 @@
+/* The TV's remote on the site (`tv-remote-view.tsx`) follows its own width:
+ * a Casa's page gives it less than the window has (#3764).
+ * `remote-beside`: the keys and the player side by side.
+ * `remote-low`: a phone lying down, where one face takes the screen.
+ * `remote-over`: in both, the controls lie over the picture. */
+@custom-variant remote-beside {
+  @container remote (width >= 38rem) {
+    @media (min-height: 501px) {
+      @slot;
+    }
+  }
+}
+@custom-variant remote-low {
+  @media (max-height: 500px) and (orientation: landscape) {
+    @slot;
+  }
+}
+@custom-variant remote-over {
+  @container remote (width >= 38rem) {
+    @slot;
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    @slot;
+  }
+}
+
+@layer components {
+  /* The room over the picture, for the words and the bar on it. */
+  .remote-shade {
+    background-image: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-canvas) 88%, transparent) 0%,
+      color-mix(in srgb, var(--color-canvas) 60%, transparent) 30%,
+      color-mix(in srgb, var(--color-canvas) 60%, transparent) 50%,
+      color-mix(in srgb, var(--color-canvas) 92%, transparent) 100%
+    );
+  }
+}

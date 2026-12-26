@@ -1,7 +1,9 @@
 // The TV's remote on a Casa's page (#3040, spec #3034): the phone's controls
 // (`packages/finder/remote-view.tsx`), with the keyboard as the remote while
-// the focus is in it. The keys come first, so what the TV does under them
-// never moves them.
+// the focus is in it. While the TV plays it opens on the player's controls
+// (#3764, `tv-remote-player.tsx`), and one button changes to the keys; with
+// room for both they are side by side, and the keys come first, so what the TV
+// does never moves them.
 import {
   useEffect,
   useId,
@@ -9,36 +11,37 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
-  type CSSProperties,
   type PointerEvent,
   type Ref,
 } from 'react'
-import { clockText } from '@filmes/finder/clock'
 import {
   playbackStatus,
   playbackSteps,
   type liveController,
-  type Playback,
   type RemoteKey,
   type TvScreen,
 } from '@filmes/finder/live'
 import {
-  playbackLists,
-  remoteNow,
+  FACE_BUTTON,
+  type RemoteTitle,
   type remoteKeys,
 } from '@filmes/finder/remote-control'
 import { connectCode, type RemoteLinkState } from '@filmes/finder/remote-link'
+import { useRemoteFace } from '@filmes/finder/use-remote-face'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Alert } from './ds/notice'
 import { Input } from './shadcn/input'
 import { Label } from './shadcn/label'
+import { Countdown, RemotePlayer } from './tv-remote-player'
 
 export type TvRemoteViewProps = Pick<
   RemoteLinkState,
   'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame'
 > & {
+  /** The title it plays, once this browser read it. */
+  title?: RemoteTitle
   playback: ReturnType<typeof liveController>
   keys: ReturnType<typeof remoteKeys>
   volume: (change: 'up' | 'down' | 'mute') => void
@@ -69,9 +72,11 @@ function forBrowser(event: ReactKeyboardEvent) {
 }
 
 /** The TV's key for one of the keyboard. A field and the progress bar keep
- * their own arrows and Enter, and a button its Enter. */
+ * their own arrows and Enter, a button its Enter, and an open list all of
+ * them. */
 function tvKey(event: ReactKeyboardEvent) {
   if (forBrowser(event)) return
+  if ((event.target as Element).closest('dialog')) return
   const key = KEYS.get(event.key)
   const target = event.target as Element
   if (key === 'back') return key
@@ -103,17 +108,28 @@ function useRelease(keys: TvRemoteViewProps['keys']) {
   }, [keys])
 }
 
+/** Nothing holds the focus, or a button of the face that is not there. */
+const lost = (root: HTMLElement | null) => {
+  const { activeElement: held, body } = document
+  return (
+    held === body ||
+    held === root ||
+    !!(held && root?.contains(held) && !held.checkVisibility())
+  )
+}
+
 /** Keeps the focus in the remote when what held it goes away (the picker, the
- * TV's field), and never takes it back after she left. */
+ * TV's field, a face), and never takes it back after she left. */
 function useKeptFocus(release: () => void) {
   const root = useRef<HTMLDivElement>(null)
   const pad = useRef<HTMLDivElement>(null)
   const left = useRef(false)
   useEffect(() => {
-    const { activeElement, body } = document
-    if (left.current) return
-    if (activeElement === body || activeElement === root.current)
-      (pad.current ?? root.current)?.focus({ preventScroll: true })
+    if (left.current || !lost(root.current)) return
+    pad.current?.focus({ preventScroll: true })
+    // The player's face has no pad, and the keyboard is still the TV's.
+    if (document.activeElement !== pad.current)
+      root.current?.focus({ preventScroll: true })
   })
   return {
     pad,
@@ -133,10 +149,15 @@ function useKeptFocus(release: () => void) {
 }
 
 export function TvRemoteView(props: TvRemoteViewProps) {
-  const { tv, notice, keys, leave, close } = props
+  const { tv, notice, keys, screen, frame, leave, close } = props
   const title = useId()
   const { root, pad } = useKeptFocus(() => keys.release())
   useRelease(keys)
+  const now = useRemoteFace(keys, screen, tv && frame)
+  const change = now.playing && {
+    children: FACE_BUTTON[now.face],
+    onClick: now.change,
+  }
   function press(event: ReactKeyboardEvent) {
     const key = tv && tvKey(event)
     if (!key) return
@@ -153,13 +174,21 @@ export function TvRemoteView(props: TvRemoteViewProps) {
       aria-labelledby={title}
       tabIndex={-1}
       onKeyDown={press}
-      className="flex w-full flex-col gap-3 rounded-md border border-line bg-raised p-3 outline-none"
+      className="@container/remote flex w-full flex-col gap-3 rounded-md border border-line bg-raised p-3 outline-none"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={title} className="text-title-s">
           {tv?.name ?? 'Controlar TV'}
         </h3>
         <div className="flex flex-wrap gap-2">
+          {change && (
+            // A phone lying down has no foot to spare.
+            <Button
+              {...change}
+              variant="quiet"
+              className="hidden remote-low:inline-flex"
+            />
+          )}
           {tv && (
             <Button variant="quiet" onClick={leave}>
               Sair do controle
@@ -172,9 +201,16 @@ export function TvRemoteView(props: TvRemoteViewProps) {
       </div>
       {notice && <Alert>{notice}</Alert>}
       {tv ? (
-        <div className="flex flex-col gap-3 min-[900px]:flex-row min-[900px]:gap-4">
-          <Keys {...props} pad={pad} />
-          <Now {...props} />
+        <div className="flex flex-col gap-3 @min-[38rem]/remote:flex-row @min-[38rem]/remote:gap-4">
+          <Keys {...props} pad={pad} away={now.face === 'player'} />
+          <Now {...props} now={now} tv={tv} />
+          {change && (
+            <Button
+              {...change}
+              variant="secondary"
+              className="remote-beside:hidden remote-low:hidden"
+            />
+          )}
         </div>
       ) : (
         <Picker {...props} />
@@ -265,7 +301,12 @@ function Keys({
   volume,
   screen,
   pad,
-}: TvRemoteViewProps & { pad: Ref<HTMLDivElement> }) {
+  away,
+}: TvRemoteViewProps & {
+  pad: Ref<HTMLDivElement>
+  /** The player's face is the one shown, where there is room for one. */
+  away: boolean
+}) {
   const hint = useId()
   const hold = (name: RemoteKey) => ({
     onPointerDown: ({ button }: PointerEvent) => {
@@ -279,7 +320,12 @@ function Keys({
   const held = 'touch-none [-webkit-touch-callout:none]'
   const muted = screen?.volume?.muted ?? false
   return (
-    <div className="flex w-full flex-col gap-2.5 min-[900px]:w-80 min-[900px]:shrink-0">
+    <div
+      className={cx(
+        'w-full flex-col gap-2.5 @min-[38rem]/remote:w-68 @min-[38rem]/remote:shrink-0',
+        away ? 'hidden remote-beside:flex' : 'flex',
+      )}
+    >
       <div
         ref={pad}
         // The screen reader hands its arrows to an application.
@@ -370,9 +416,21 @@ function Keys({
   )
 }
 
-/** What the TV takes now besides the keys. */
-function Now({ screen, frame, playback, write, submit }: TvRemoteViewProps) {
-  const { note, field, playing, waiting, idle } = remoteNow(screen, frame)
+/** What the TV takes now besides the keys: its field, and what it plays. */
+function Now({
+  tv,
+  now: { note, field, playing, waiting, idle, face },
+  screen,
+  title,
+  playback,
+  volume,
+  write,
+  submit,
+}: TvRemoteViewProps & {
+  tv: NonNullable<TvRemoteViewProps['tv']>
+  now: ReturnType<typeof useRemoteFace>
+}) {
+  const onKeys = face === 'keys'
   return (
     <div className="flex min-w-0 grow flex-col gap-3">
       {waiting && (
@@ -381,7 +439,7 @@ function Now({ screen, frame, playback, write, submit }: TvRemoteViewProps) {
         </p>
       )}
       {note && <Alert>{note}</Alert>}
-      {field && (
+      {field && onKeys && (
         // Another field starts empty: the TV never says what one holds.
         <TvField
           key={JSON.stringify(field)}
@@ -390,7 +448,34 @@ function Now({ screen, frame, playback, write, submit }: TvRemoteViewProps) {
           submit={submit}
         />
       )}
-      {playing && <Playing state={playing} remote={playback} />}
+      {playing && onKeys && (
+        // The player says it, where it is beside the keys.
+        <div className="flex flex-col gap-3 remote-beside:hidden">
+          <div>
+            {title && <h4 className="text-title-s">{title.title}</h4>}
+            <p className="text-fg-2 tabular-nums">
+              {playbackStatus({ ...playing, source: undefined })}
+            </p>
+          </div>
+          {playing.countdown !== undefined && (
+            <Countdown steps={playbackSteps(playing, playback)} />
+          )}
+        </div>
+      )}
+      {playing && (
+        <div className={onKeys ? 'hidden remote-beside:block' : undefined}>
+          <RemotePlayer
+            // An open list goes with the face.
+            key={face}
+            tv={tv.name}
+            playing={playing}
+            title={title}
+            playback={playback}
+            mute={() => volume('mute')}
+            muted={screen?.volume?.muted ?? false}
+          />
+        </div>
+      )}
       {idle && (
         <p className="text-pretty text-fg-2">
           Use as setas para andar pela TV. Quando ela estiver num campo de
@@ -445,87 +530,5 @@ function TvField({
         Enviar
       </Button>
     </div>
-  )
-}
-
-type Remote = TvRemoteViewProps['playback']
-
-function Playing({ state, remote }: { state: Playback; remote: Remote }) {
-  return (
-    <>
-      <div className="flex flex-col gap-1.5">
-        <p className="tabular-nums text-fg-2">{playbackStatus(state)}</p>
-        {state.duration > 0 && state.countdown === undefined && (
-          <Progress state={state} remote={remote} />
-        )}
-        <div className="flex flex-wrap gap-2">
-          {playbackSteps(state, remote).map(({ label, run }) => (
-            <Button key={label} variant="secondary" onClick={run}>
-              {label}
-            </Button>
-          ))}
-        </div>
-      </div>
-      {playbackLists(state, remote).map(({ label, options }) => (
-        <div
-          key={label}
-          role="group"
-          aria-label={label}
-          className="flex flex-col gap-2"
-        >
-          <h4 className="text-control-s">{label}</h4>
-          <div className="flex flex-wrap gap-2">
-            {options.map((option) => (
-              <Button
-                key={option.label}
-                variant="choice"
-                size="compact"
-                aria-pressed={option.selected}
-                onClick={option.run}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </>
-  )
-}
-
-/** Where the title is: the TV goes there once the thumb is let go, and each
- * arrow moves it 10 seconds. */
-function Progress({ state, remote }: { state: Playback; remote: Remote }) {
-  const { position, duration } = state
-  const [aimed, aim] = useState<number>()
-  const shown = Math.min(aimed ?? position, duration)
-  function commit() {
-    if (aimed === undefined) return
-    aim(undefined)
-    remote.command(state, 'seek', Math.min(aimed, duration))
-  }
-  return (
-    <>
-      <input
-        type="range"
-        min={0}
-        max={duration}
-        step={10_000}
-        value={shown}
-        aria-label="Posição"
-        aria-valuetext={`${clockText(shown)} de ${clockText(duration)}`}
-        onChange={(event) => aim(Number(event.target.value))}
-        onPointerUp={commit}
-        onKeyUp={commit}
-        onBlur={commit}
-        className="panel-range min-h-control w-full cursor-pointer"
-        style={{ '--fill-to': shown / duration } as CSSProperties}
-      />
-      {aimed !== undefined && (
-        <p aria-hidden className="text-caption tabular-nums text-fg-2">
-          {clockText(aimed)}
-        </p>
-      )}
-    </>
   )
 }
