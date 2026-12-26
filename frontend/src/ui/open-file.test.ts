@@ -1,0 +1,421 @@
+// @vitest-environment happy-dom
+import {
+  beforeAll,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
+import {
+  BufferTarget,
+  EncodedAudioPacketSource,
+  EncodedPacket,
+  EncodedVideoPacketSource,
+  MkvOutputFormat,
+  Output,
+} from 'mediabunny'
+import { converterWorked, type Conversion } from '@filmes/finder/converted-file'
+import type { EmbeddedFile, Lost } from './embedded-file'
+import type { FileStart } from './file-start'
+import { startFile } from './file-start'
+import { listTracks, openTracks, type Left } from './open-file'
+
+// Who reads a file whose host may not let the page (#3619): the page itself
+// first, and the Finder's own path only for what the host refuses it.
+
+const FILE = 'https://vod.example/film.mkv'
+const PROXY = '/api/video/token'
+const own = new URL(PROXY, location.href).href
+
+/** Two seconds of VP8 with English and German E-AC-3. */
+async function film() {
+  const target = new BufferTarget()
+  const output = new Output({ format: new MkvOutputFormat(), target })
+  const picture = new EncodedVideoPacketSource('vp8')
+  output.addVideoTrack(picture)
+  const sounds = ['eng', 'deu'].map((languageCode) => {
+    const sound = new EncodedAudioPacketSource('eac3')
+    output.addAudioTrack(sound, { languageCode })
+    return sound
+  })
+  await output.start()
+  for (let at = 0; at < 2; at++) {
+    const packet = new EncodedPacket(new Uint8Array(64), 'key', at, 1)
+    await picture.add(packet, {
+      decoderConfig: { codec: 'vp8', codedWidth: 64, codedHeight: 64 },
+    })
+    for (const sound of sounds)
+      await sound.add(packet, {
+        decoderConfig: {
+          codec: 'ec-3',
+          numberOfChannels: 6,
+          sampleRate: 48000,
+        },
+      })
+  }
+  await output.finalize()
+  return new Uint8Array(target.buffer!)
+}
+
+let clip: Uint8Array<ArrayBuffer>
+beforeAll(async () => {
+  clip = await film()
+})
+
+/** The clip by the range asked for. */
+function ranged(init?: RequestInit) {
+  const asked = new Headers(init?.headers).get('range') ?? ''
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(asked)!
+  const end = to ? Math.min(Number(to), clip.length - 1) : clip.length - 1
+  return new Response(clip.slice(Number(from), end + 1), {
+    status: 206,
+    headers: { 'content-range': `bytes ${from}-${end}/${clip.length}` },
+  })
+}
+
+type Host = (init?: RequestInit) => Response
+let asked: string[]
+/** What the file's host and the Finder answer the page. */
+function hosts(host: Host, finder: Host = ranged) {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    asked.push(url)
+    return url === own ? finder(init) : host(init)
+  })
+}
+const cors: Host = () => {
+  throw new TypeError('Failed to fetch')
+}
+
+beforeEach(() => {
+  asked = []
+  vi.stubGlobal('MediaSource', {
+    isTypeSupported: (type: string) => !type.includes('ec-3'),
+  })
+  return () => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    converterWorked()
+  }
+})
+
+test('the page reads the file from its host while the host lets it', async () => {
+  hosts(ranged)
+  const file = await openTracks(FILE, { proxy: PROXY })
+  expect(file?.reader).toBe('page')
+  expect(new Set(asked)).toEqual(new Set([FILE]))
+  file?.dispose()
+})
+
+test.each<[string, Host]>([
+  ['no CORS', cors],
+  ['a refusal', () => new Response(null, { status: 403 })],
+])(
+  'a host that gives the page %s is asked once, and the Finder gives the file',
+  async (_, host) => {
+    hosts(host)
+    const file = await openTracks(FILE, { proxy: PROXY })
+    expect(file).toMatchObject({
+      reader: 'proxy',
+      tracks: [
+        { language: 'eng', codec: 'E-AC-3', converts: true },
+        { language: 'deu', codec: 'E-AC-3', converts: true },
+      ],
+    })
+    expect(asked[0]).toBe(FILE)
+    expect(asked.slice(1).every((url) => url === own)).toBe(true)
+    file?.dispose()
+    const listed = await listTracks(FILE, { proxy: PROXY })
+    expect(listed?.reader).toBe('proxy')
+    listed?.dispose()
+  },
+)
+
+test('a file the page read and cannot play, or that is gone, is not asked of the Finder', async () => {
+  for (const host of [
+    () => new Response('not a film', { status: 200 }),
+    () => new Response(null, { status: 404 }),
+  ]) {
+    hosts(host)
+    expect(await openTracks(FILE, { proxy: PROXY })).toBeUndefined()
+  }
+  expect(asked).not.toContain(own)
+})
+
+test('with neither the host nor the Finder, nobody reads it', async () => {
+  hosts(cors, () => new Response(null, { status: 502 }))
+  expect(await openTracks(FILE, { proxy: PROXY })).toBeUndefined()
+  hosts(cors)
+  asked.length = 0
+  expect(await openTracks(FILE)).toBeUndefined()
+  expect(asked).not.toContain(own)
+})
+
+test.each<[object, Host]>([
+  [
+    { origin: 'refused', status: 409 },
+    () => new Response(null, { status: 409 }),
+  ],
+  [{ origin: 'unreachable' }, cors],
+  [{ origin: 'format' }, () => new Response('not a film', { status: 200 })],
+])(
+  'the steps of a play say why the Finder gave no file: %o',
+  async (why, finder) => {
+    stopClock()
+    hosts(cors, finder)
+    const steps: object[] = []
+    const from: ReturnType<FileStart> = {
+      time: 0,
+      languages: ['de'],
+      note: (step) => void steps.push(step),
+    }
+    const video = document.createElement('video')
+    startFile(video, FILE, () => from, { proxy: PROXY })
+    await soon(() => expect(steps).toHaveLength(1))
+    expect(steps).toEqual([
+      { step: 'link', reason: 'unread', format: 'proxy', ...why },
+    ])
+  },
+)
+
+test('the steps of a play say that the Finder read it', async () => {
+  hosts(cors)
+  const steps: object[] = []
+  const from: ReturnType<FileStart> = {
+    time: 0,
+    languages: ['de'],
+    note: (step) => void steps.push(step),
+  }
+  startFile(document.createElement('video'), FILE, () => from, { proxy: PROXY })
+  await vi.waitFor(() => expect(steps.length).toBeGreaterThan(1))
+  expect(steps).toEqual([
+    { step: 'link', reason: 'read', format: 'proxy' },
+    // No Media Source here to play it with.
+    expect.objectContaining({
+      step: 'conversion',
+      reason: 'failed',
+      format: 'proxy',
+    }),
+  ])
+})
+
+// A Real-Debrid link (#3620): its converter first, and the Finder's own path
+// only once that gave nothing.
+
+const LINK = 'https://cdn.example/d/film.mkv'
+const PIECES = 'https://converter.example/film/{audio}.{format}'
+
+/** Real-Debrid's converter: what `ask` and each piece answer. */
+function converter(ask = true) {
+  const about = {
+    download: 'D' + Math.random(),
+    url: PIECES,
+    duration: 7200,
+    video: 'h264',
+    audio: [
+      { track: 'eng1', language: 'en', codec: 'eac3' },
+      { track: 'ger1', language: 'de', codec: 'eac3' },
+    ],
+  }
+  const given = async () => {
+    asked.push('converter')
+    return ask ? about : undefined
+  }
+  return {
+    download: about.download,
+    oneLanguage: false,
+    about: given,
+    ask: given,
+    leave: () => undefined,
+  } satisfies Conversion
+}
+
+/** The link's host refuses the page, and so does each piece. */
+const refusing: Host = () => new Response(null, { status: 503 })
+function linkHosts(finder: Host = ranged, link: Host = cors) {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    asked.push(url)
+    if (url === own) return finder(init)
+    return url.startsWith('https://converter.example')
+      ? refusing(init)
+      : link(init)
+  })
+}
+
+/** Stops the clock, for `soon` to run it. */
+const stopClock = () =>
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+
+/** Waits for what `check` expects, on a clock that runs ahead: however long the
+ * page leaves between its tries, nobody waits for it here. */
+const soon = (check: () => void) =>
+  vi.waitFor(async () => {
+    await vi.advanceTimersByTimeAsync(1000)
+    check()
+  }, 5000)
+
+/** Media Source as far as a play needs it to ask for film. */
+function mediaSource() {
+  stopClock()
+  class Buffer extends EventTarget {
+    updating = false
+    buffered = { length: 0 }
+  }
+  class Media extends EventTarget {
+    static isTypeSupported = (type: string) => !type.includes('ec-3')
+    readyState = 'open'
+    duration = 0
+    addSourceBuffer = () => new Buffer()
+  }
+  vi.stubGlobal('MediaSource', Media)
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((media) => {
+    queueMicrotask(() =>
+      (media as unknown as Media).dispatchEvent(new Event('sourceopen')),
+    )
+    return 'blob:film'
+  })
+}
+
+/** Starts German, and gives why it stopped. */
+const startsGerman = (file: EmbeddedFile, lost: Lost = () => undefined) =>
+  file.start(document.createElement('video'), 2, 0, lost)
+
+test('a Real-Debrid link whose converter answers is not asked of the Finder', async () => {
+  mediaSource()
+  linkHosts()
+  const file = await openTracks(LINK, { converted: converter(), proxy: PROXY })
+  expect(file?.reader).toBe('converter')
+  expect(asked).toEqual(['converter'])
+  file?.dispose()
+})
+
+test('a converter that has no answer leaves the link to the Finder', async () => {
+  linkHosts()
+  const others = { converted: converter(false), proxy: PROXY }
+  const file = await openTracks(LINK, others)
+  expect(file?.reader).toBe('proxy')
+  expect(asked.slice(0, 2)).toEqual(['converter', LINK])
+  file?.dispose()
+  const without = await openTracks(LINK, { converted: converter(false) })
+  expect(without).toBeUndefined()
+})
+
+test('a converter that gives no film leaves the same track to the Finder, and she hears nothing', async () => {
+  mediaSource()
+  linkHosts()
+  const moved = vi.fn<(left: Left) => void>()
+  const file = await openTracks(LINK, {
+    converted: converter(),
+    proxy: PROXY,
+    moved,
+  })
+  const lost = vi.fn<Lost>()
+  await startsGerman(file!, lost)
+  await soon(() => expect(file!.reader).toBe('proxy'))
+  expect(moved).toHaveBeenCalledExactlyOnceWith({
+    reader: 'converter',
+    reason: 'converter',
+    said: { answer: 'refused', status: 503 },
+  })
+  expect(file!.tracks.map(({ id, language }) => [id, language])).toEqual([
+    [1, 'eng'],
+    [2, 'deu'],
+  ])
+  const first = (part: string) => asked.findIndex((url) => url.includes(part))
+  expect(first('ger1')).toBeLessThan(first(own))
+  file!.dispose()
+})
+
+test('with the Finder refusing too, the failure is the converter’s', async () => {
+  mediaSource()
+  linkHosts(() => new Response(null, { status: 409 }))
+  const file = await openTracks(LINK, { converted: converter(), proxy: PROXY })
+  const lost = vi.fn<Lost>()
+  await startsGerman(file!, lost)
+  await soon(() => expect(lost).toHaveBeenCalled())
+  expect(lost).toHaveBeenCalledExactlyOnceWith('converter', {
+    answer: 'refused',
+    status: 503,
+  })
+  expect(file!.reader).toBe('converter')
+  file!.dispose()
+})
+
+test('with the extension the page reads the link, then the converter, then the Finder', async () => {
+  document.documentElement.dataset.finderExtension = '1.0.0'
+  onTestFinished(() => {
+    delete document.documentElement.dataset.finderExtension
+  })
+  linkHosts(ranged, ranged)
+  const read = await openTracks(LINK, { converted: converter(), proxy: PROXY })
+  expect(read?.reader).toBe('page')
+  expect(asked).not.toContain('converter')
+  expect(asked).not.toContain(own)
+  read?.dispose()
+
+  asked.length = 0
+  linkHosts()
+  const others = { converted: converter(false), proxy: PROXY }
+  const file = await openTracks(LINK, others)
+  expect(file?.reader).toBe('proxy')
+  const [link, then] = asked.filter((url, at) => asked.indexOf(url) === at)
+  expect([link, then]).toEqual(['https://cdn.example/d/f', 'converter'])
+  file?.dispose()
+})
+
+test('the steps of a play say that the converter failed and the Finder read the link', async () => {
+  mediaSource()
+  linkHosts()
+  const steps: object[] = []
+  const from: ReturnType<FileStart> = {
+    time: 0,
+    languages: ['de'],
+    note: (step) => void steps.push(step),
+  }
+  startFile(document.createElement('video'), LINK, () => from, {
+    converted: converter(),
+    proxy: PROXY,
+  })
+  await soon(() =>
+    expect(steps).toContainEqual(expect.objectContaining({ step: 'link' })),
+  )
+  expect(steps.slice(0, 3)).toEqual([
+    { step: 'conversion', reason: 'started', format: 'server' },
+    {
+      step: 'conversion',
+      reason: 'failed',
+      format: 'server',
+      origin: 'converter/refused',
+      status: 503,
+    },
+    { step: 'link', reason: 'read', format: 'proxy' },
+  ])
+})
+
+test('a link in one language whose sound the browser cannot play goes to the Finder while the converter rests', async () => {
+  mediaSource()
+  linkHosts()
+  const steps: object[] = []
+  const resting = {
+    ...converter(),
+    oneLanguage: true,
+    ask: async () => undefined,
+  }
+  const from: ReturnType<FileStart> = {
+    time: 0,
+    languages: ['en'],
+    note: (step) => void steps.push(step),
+  }
+  startFile(document.createElement('video'), LINK, () => from, {
+    converted: resting,
+    proxy: PROXY,
+  })
+  await soon(() =>
+    expect(steps).toContainEqual({
+      step: 'link',
+      reason: 'read',
+      format: 'proxy',
+    }),
+  )
+})

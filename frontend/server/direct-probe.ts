@@ -1,11 +1,9 @@
 // Asks a Direct HTTP link for its file before a player gets it (#3602), so a
 // dead one is skipped here. A link comes from outside: every address on the
-// way to the file has to be a public one (`direct-http.ts`). The log says how
+// way to the file has to be a public one (`public-fetch.ts`). The log says how
 // a link failed, and never which one.
-import { lookup } from 'node:dns/promises'
-import { isDirect, isHls, safeAddress, type DirectHttp } from './direct-http'
-import { errorCode } from './error-code'
-import { addressOf, publicAddress } from './public-address'
+import { isDirect, isHls, type DirectHttp } from './direct-http'
+import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 
 /** What is read here of a file of a play, link or not. */
 type Stream = {
@@ -17,7 +15,6 @@ type Stream = {
 }
 
 const WAIT_MS = 2500
-const MOST_REDIRECTS = 3
 const DEAD_MS = 15 * 60_000
 const MOST_DEAD = 5000
 /** The links one play asks for, over all its requests. */
@@ -42,85 +39,6 @@ function keep<V>(map: Map<string, V>, key: string, value: V, most: number) {
   if (map.size > most && oldest !== undefined) map.delete(oldest)
 }
 
-type Kind =
-  /** An address that is not public, on the way there. */
-  | 'unsafe'
-  /** It ends at the addon's own address, which may show its key. */
-  | 'addon'
-  | 'redirects'
-  | 'dns'
-  | 'timeout'
-  | 'unreachable'
-  | 'status'
-  /** An error page. */
-  | 'page'
-  /** The file is there, and this device does not play it. */
-  | 'unplayable'
-class ProbeFailure extends Error {
-  constructor(
-    readonly kind: Kind,
-    /** The status, or the code of the error. */
-    readonly detail?: number | string,
-  ) {
-    super(kind)
-  }
-}
-
-/** `work`, or a failure once `signal` aborts: a DNS search cannot be stopped,
- * only left. */
-function before<T>(work: Promise<T>, signal: AbortSignal) {
-  const { promise, reject } = Promise.withResolvers<never>()
-  const stop = () => reject(new ProbeFailure('timeout'))
-  if (signal.aborted) stop()
-  signal.addEventListener('abort', stop, { once: true })
-  return Promise.race([work, promise]).finally(() =>
-    signal.removeEventListener('abort', stop),
-  )
-}
-
-/** Refuses a name that leads to this machine or a private network. The name
- * may answer the request itself with another address, but nothing there would
- * have its certificate, and nothing is sent before one. */
-async function checkName(url: URL, signal: AbortSignal) {
-  if (addressOf(url)) return
-  const found = await before(
-    lookup(url.hostname, { all: true }).catch((error: unknown) => {
-      throw new ProbeFailure('dns', errorCode(error))
-    }),
-    signal,
-  )
-  if (!found.length || !found.every(({ address }) => publicAddress(address)))
-    throw new ProbeFailure('unsafe')
-}
-
-const REDIRECTS = new Set([301, 302, 303, 307, 308])
-
-/** What answers at the end of the redirects from `start`, and where. */
-async function follow(
-  start: URL,
-  method: 'HEAD' | 'GET',
-  headers: Record<string, string>,
-  signal: AbortSignal,
-) {
-  let url = start
-  for (let hops = 0; ; hops++) {
-    await checkName(url, signal)
-    const reply = await fetch(url, {
-      method,
-      redirect: 'manual',
-      headers: method === 'GET' ? { ...headers, Range: 'bytes=0-0' } : headers,
-      signal,
-    })
-    // Only what it says of the file counts; an error here loses nothing.
-    reply.body?.cancel().catch(() => {})
-    if (!REDIRECTS.has(reply.status)) return { reply, url }
-    if (hops === MOST_REDIRECTS) throw new ProbeFailure('redirects')
-    const next = safeAddress(reply.headers.get('location'), url)
-    if (!next) throw new ProbeFailure('unsafe')
-    url = next
-  }
-}
-
 export type OpenLink = {
   /** Where the file is, after the redirects: what was checked is what
    * plays. */
@@ -132,24 +50,22 @@ async function probe(
   { url, headers = {}, showsAddon }: DirectHttp,
   signal: AbortSignal,
 ) {
-  const start = new URL(url)
-  let found = await follow(start, 'HEAD', headers, signal)
+  let found = await fetchPublic(url, { method: 'HEAD', headers, signal })
   if (found.reply.status === 405)
-    found = await follow(start, 'GET', headers, signal)
+    found = await fetchPublic(url, {
+      method: 'GET',
+      headers: { ...headers, Range: 'bytes=0-0' },
+      signal,
+    })
   const { reply } = found
-  if (!reply.ok) throw new ProbeFailure('status', reply.status)
+  // Only what it says of the file counts; an error here loses nothing.
+  reply.body?.cancel().catch(() => {})
+  if (!reply.ok) throw new LinkFailure('status', reply.status)
   const type = reply.headers.get('content-type')?.toLowerCase() ?? ''
-  if (type.startsWith('text/html')) throw new ProbeFailure('page')
+  if (type.startsWith('text/html')) throw new LinkFailure('page')
   // The device gets this address, and not the one the addon listed.
-  if (showsAddon(found.url)) throw new ProbeFailure('addon')
+  if (showsAddon(found.url)) throw new LinkFailure('addon')
   return { url: found.url, type }
-}
-
-function failureOf(error: unknown, signal: AbortSignal) {
-  if (error instanceof ProbeFailure) return error
-  return signal.aborted
-    ? new ProbeFailure('timeout')
-    : new ProbeFailure('unreachable', errorCode(error))
 }
 
 type Device = {
@@ -199,12 +115,12 @@ async function openLink(file: Stream, asked: Asked) {
     : deadline
   try {
     const found = await probe(file.direct!, signal)
-    if (!deviceTakes(file, found, asked)) throw new ProbeFailure('unplayable')
+    if (!deviceTakes(file, found, asked)) throw new LinkFailure('unplayable')
     return { url: found.url.href, headers: file.direct!.headers }
   } catch (error) {
     // Whoever asked is gone: it says nothing of the link.
     asked.signal?.throwIfAborted()
-    const { kind, detail } = failureOf(error, signal)
+    const { kind, detail } = linkFailureOf(error, signal)
     if (kind !== 'unplayable')
       keep(dead, file.hash, Date.now() + DEAD_MS, MOST_DEAD)
     console.warn(

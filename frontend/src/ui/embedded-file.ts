@@ -33,6 +33,14 @@ export type ConverterAnswer = {
   status?: number
 }
 
+/** Why the Finder's own path gave no file (#3619): `refused`, with its status;
+ * `unreachable`, no answer at all; `format`, bytes that are no film the page
+ * reads. */
+export type Unread = {
+  origin: 'refused' | 'unreachable' | 'format'
+  status?: number
+}
+
 /** Hears why a play stopped, and what the converter did when it was that. */
 export type Lost = (reason: SwitchFailure, converter?: ConverterAnswer) => void
 
@@ -59,8 +67,9 @@ export function failureOf(error: unknown, fallback: SwitchFailure) {
 }
 
 export type EmbeddedFile = {
-  /** Who reads it now: this page, or Real-Debrid's converter. */
-  readonly reader: 'page' | 'converter'
+  /** Who reads it now: this page, from the file's host or through the
+   * Finder's server (#3619), or Real-Debrid's converter. */
+  readonly reader: 'page' | 'proxy' | 'converter'
   readonly tracks: EmbeddedTrack[]
   /** The browser cannot decode the picture as it is: played from the file,
    * it may give the sound alone (#2878). */
