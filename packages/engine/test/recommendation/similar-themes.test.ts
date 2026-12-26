@@ -210,6 +210,33 @@ test('a child has only what her age allows', async () => {
   expect(await seenBy('bruno')).toContain(SUPPER)
 })
 
+test('a Veto and a child’s limit hold in the themes together too', async () => {
+  const fixture = await withThemes(useFixture())
+  const together = async (viewer?: string) =>
+    (await rowsOf(fixture, YARD, viewer)).filter(([label]) =>
+      label!.includes(', '),
+    )
+  await fixture.ok(
+    childBirthYearSet({ person: 'teo', birthYear: 2016 }),
+    {},
+    { owner: 'bruno' },
+  )
+  // Of the four titles of the row, one is for 16: three are too few.
+  expect(await together('teo')).toEqual([])
+  expect((await rowsOf(fixture, YARD, 'teo')).length).toBeGreaterThan(0)
+  expect(await together('bruno')).toHaveLength(1)
+  await fixture.ok(
+    personVeto({
+      person: 'bruno',
+      text: 'nunca mais',
+      target: 'tt9384222',
+      author: AUTHOR,
+    }),
+  )
+  expect(await together('bruno')).toEqual([])
+  expect(await together()).toHaveLength(1)
+})
+
 test('an id out of the Catálogo is unknown', async () => {
   const out = await themed().run(similarThemes({ film: 'tt0000000' }))
   expect(out).toMatchObject({ output: { error: { code: 'unknown_target' } } })

@@ -516,7 +516,7 @@ Uma tag que está entre as que mais distinguem o filme: no Tag Genome, pela rele
 _Evitar_: tag forte, tag principal
 
 **Linha por tema** [similar theme, `SimilarTheme`]:
-Os Parecidos de um título que têm em comum com ele uma Tag própria, na ordem do Parecido, sob o rótulo da tag em português ("Cidade pequena"). As linhas são a escolha "Por tema" da aba Parecidos.
+Os Parecidos de um título que têm em comum com ele uma Tag própria, na ordem do Parecido, sob o rótulo da tag em português ("Cidade pequena"). As linhas são a escolha "Por tema" da aba Parecidos. Depois delas vêm as de dois ou três temas juntos ("Natal, comédia"), com os títulos que têm todos.
 _Evitar_: categoria, prateleira, coleção
 
 **Tags do modelo** [model tags, `model_tags`, `tags_do_modelo`]:
@@ -651,7 +651,7 @@ Um chip dos Destaques do Explorar: uma prateleira editorial da Galeria (um prêm
 _Evitar_: aba, vitrine
 
 **Filtros de lista** [list filters, `ListFilters`, `list_filters`]:
-Os filtros que levam uma lista de valores (gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga (`sagas`), compositor (`composers`) e estúdio (`studios`)), cada um com os valores a incluir e a excluir, na Galeria e na Recomendação. Incluir é OU dentro do campo e E entre campos; excluir tira o filme com qualquer um dos valores. Na Recomendação são uma Restrição (#988).
+Os filtros que levam uma lista de valores (gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga (`sagas`), compositor (`composers`) e estúdio (`studios`)), cada um com os valores a incluir e a excluir, na Galeria e na Recomendação. Incluir é OU dentro do campo e E entre campos; excluir tira o filme com qualquer um dos valores. Só nas tags dá para pedir todas as incluídas de uma vez (`allTags`, #3843). Na Recomendação são uma Restrição (#988).
 _Evitar_: filtro negativo, blacklist
 
 **Candidato** [candidate, `Candidate`]:
