@@ -18,7 +18,8 @@ import {
   type CatalogScope,
   type SearchAnswer,
 } from './film-search'
-import { pickLabel } from '@filmes/finder/seed-tiles'
+import { reportFailure } from '@filmes/finder/failure-report'
+import { pickLabel, type SeedPick } from '@filmes/finder/seed-tiles'
 import { starsLabel } from '@filmes/finder/stars'
 import { PERSON } from './account-labels'
 import { CHOSEN_PRESSED } from './ds/button-class'
@@ -431,11 +432,32 @@ export function SessionFilmLookup({
   )
 }
 
-/** A film "Parecido com" took: its id, and its title once known. */
-export type ChosenFilm = { readonly id: string; readonly label?: string }
+/** A title "Parecido com" took: its id, and its name once known. */
+export type ChosenFilm = Omit<SeedPick, 'poster'>
 
-/** Looks up by id the titles of the picks that came without one: films,
- * séries and anime. */
+/** How long a name that failed waits to be asked for once more. */
+const RETRY_MS = 500
+
+/** The name of the title `id`, asked twice at most; none when the Catálogo
+ * does not have it, or when both failed. */
+async function nameOf(id: string, stale: AbortSignal) {
+  // The second try says why it failed.
+  let answer = await searchTitles(id).catch(() => null)
+  if (!answer || 'refused' in answer) {
+    await new Promise((again) => setTimeout(again, RETRY_MS))
+    if (stale.aborted) return undefined
+    answer = await searchTitles(id).catch((error: unknown) => {
+      reportFailure({ operation: 'page', error })
+      return null
+    })
+  }
+  // An id finds one title at most, and another release's finds the title
+  // shown, whose id is not the one asked.
+  const title = answer && 'found' in answer ? answer.found.films[0] : undefined
+  return title && foundText(title)
+}
+
+/** Looks up by id the names of the titles that came without one. */
 function useFilmLabels(
   films: readonly ChosenFilm[],
   onLabel: (id: string, label: string) => void,
@@ -448,16 +470,9 @@ function useFilmLabels(
     if (unknown === '') return
     const stale = new AbortController()
     for (const id of unknown.split(','))
-      searchTitles(id).then(
-        (answer) => {
-          const film =
-            answer && 'found' in answer
-              ? answer.found.films.find((f) => f.id === id)
-              : undefined
-          if (!stale.signal.aborted && film) onLabel(id, foundText(film))
-        },
-        () => undefined,
-      )
+      void nameOf(id, stale.signal).then((name) => {
+        if (!stale.signal.aborted && name) onLabel(id, name)
+      })
     return () => stale.abort()
   }, [unknown, onLabel])
 }

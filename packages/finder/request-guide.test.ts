@@ -129,9 +129,8 @@ void test('a pick with no title yet is counted, never said by its code (#3759)',
     ).request
   assert.deepEqual(said('tt1,tt2'), ['parecidos com Dark e 1 título'])
   assert.deepEqual(said('tt2,tt3'), ['parecidos com 2 títulos'])
-  assert.deepEqual(similarOf({ filters: { parecido: 'tt2' }, found: [] }), [
-    { id: 'tt2' },
-  ])
+  const [pick] = similarOf({ filters: { parecido: 'tt2' }, found: [] })
+  assert.equal(pick?.label, undefined)
 })
 
 void test('a pick keeps the cover of where it came from (#3759)', () => {

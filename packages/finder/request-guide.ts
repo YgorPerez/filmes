@@ -97,7 +97,7 @@ export function draftOf({
     found: Object.entries(labels).map(([value, label]) => ({
       value,
       label,
-      ...(posters[value] && { poster: posters[value] }),
+      poster: posters[value],
     })),
   }
 }
@@ -117,7 +117,7 @@ export const similarDraft = (title: {
       ...((kind === 'show' || anime) &&
         kindFields({ kind: kind ?? 'film', anime: !!anime })),
     },
-    found: [{ value: id, label, ...(poster && { poster }) }],
+    found: [{ value: id, label, poster }],
   }
 }
 
@@ -340,7 +340,7 @@ export function pressMood(guide: RequestGuide, filters: Filters, mood: string) {
 export const similarOf = ({ filters, found }: AskDraft) =>
   listIn(filters, 'parecido').map((id): SeedPick => {
     const { label, poster } = found.find(({ value }) => value === id) ?? {}
-    return { id, ...(label && { label }), ...(poster && { poster }) }
+    return { id, label, poster }
   })
 
 /** A film taken for Parecido com, or taken off; at the most, only off. */
@@ -356,7 +356,7 @@ export function pressSeed(
     filters: withField(filters, 'parecido', next),
     found: [
       ...found.filter(({ value }) => value !== id),
-      { value: id, label, ...(poster && { poster }) },
+      { value: id, label, poster },
     ],
   }
 }

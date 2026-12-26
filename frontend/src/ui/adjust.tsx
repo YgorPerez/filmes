@@ -47,6 +47,7 @@ import {
 import { controlValues } from './session-actions'
 import { panelDefaultField, panelField } from '#/content/request-form'
 import { ADJUST, TAG_PICKER } from '@filmes/finder/ask-fields'
+import { reportFailure } from '@filmes/finder/failure-report'
 import { useTypedSearch, type SearchAnswer } from '@filmes/finder/typed-search'
 import {
   insertAfter,
@@ -382,15 +383,20 @@ function rememberCovers(
   const missing = films.filter((id) => !covers.has(id))
   for (let at = 0; at < missing.length; at += COVERS_PER_CALL) {
     const chunk = missing.slice(at, at + COVERS_PER_CALL)
-    const asked = loaders.covers({ films: chunk }).catch(() => null)
+    const asked = loaders
+      .covers({ films: chunk })
+      .catch((error: unknown): Awaited<ReturnType<SeedLoaders['covers']>> => {
+        reportFailure({ operation: 'page', error })
+        return {}
+      })
     for (const id of chunk) {
       const entry: Kept<string | null> = {
         asked: asked.then((posters) => {
-          const poster = posters?.[id] ?? null
-          // None may be TMDB out of reach: the next time asks again.
-          if (poster === null) covers.delete(id)
+          const poster = posters[id]
+          // No answer for it: the next time asks again.
+          if (poster === undefined) covers.delete(id)
           else entry.value = poster
-          return poster
+          return poster ?? null
         }),
       }
       covers.set(id, entry)
