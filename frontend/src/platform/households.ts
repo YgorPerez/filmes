@@ -6868,6 +6868,7 @@ async function discoveryResults(
   if (!stored && !group.length)
     return galleryPage(engine, person, search, {
       cursor: discoveryCursor(filters.cursor),
+      app: true,
     })
   const kind = GROUP_KINDS[groupKind(search)]
   const unseen = filters.visto !== 'todos'
