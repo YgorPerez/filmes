@@ -33,12 +33,15 @@ class OpeningBytesTest {
     private var refuses: (String) -> Boolean = { false }
     /** As Real-Debrid answers (#3626): from where the range starts to the end of the file, and the end of a range is not read. */
     private var goesOn = false
+    /** How many requests the connection of the last one had served. */
+    @Volatile private var connection = 0
     private val host = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val range = request.getHeader("Range")
                 asked += request.method + " " + range
                 paths += request.path.orEmpty()
+                connection = request.sequenceNumber
                 together.countDown()
                 if (!together.await(5, TimeUnit.SECONDS)) return MockResponse().setResponseCode(503)
                 val head = MockResponse().apply { tag?.let { setHeader("ETag", it) } }
@@ -46,6 +49,7 @@ class OpeningBytesTest {
                 if (refuses(range)) return MockResponse().setResponseCode(503)
                 val (a, b) = Regex("bytes=(\\d*)-(\\d*)").matchEntire(range)!!.destructured
                 val from = if (a.isEmpty()) (if (goesOn) 0 else film.size - b.toInt()) else a.toInt()
+                if (from >= film.size) return MockResponse().setResponseCode(416)
                 val to = if (goesOn || a.isEmpty() || b.isEmpty()) film.size - 1 else minOf(b.toInt(), film.size - 1)
                 return head.setResponseCode(206).setHeader("Content-Range", "bytes $from-$to/${film.size}")
                     .setBody(okio.Buffer().write(film, from, to - from + 1))
@@ -107,6 +111,41 @@ class OpeningBytesTest {
 
         // Read from the link alone, it is the same file.
         assertEquals(hash to size, fileHash(OkHttpClient(), link))
+    }
+
+    /** #3640: Real-Debrid gives the size with the link. */
+    @Test fun withTheSizeKnownBothEndsAreAskedForBeforeAnyAnswer() {
+        together = CountDownLatch(3)
+        val video = VideoCache.phone(app, link, "viewer/film", 64L * MB, fileId = "file",
+            opening = OpeningBytes(OkHttpClient(), link, film.size.toLong()))
+        assertEquals(film.size.toLong(), fileHash(OkHttpClient(), link, video).second)
+        assertBytes(film.size - MB, MB, part(video, film.size - MB, MB))
+        assertEquals(3, asked.size)
+    }
+
+    @Test fun aWrongSizeIsNotBelieved() {
+        val expected = fileHash(OkHttpClient(), link)
+        for (said in listOf(film.size - 1000L, film.size + 9L * MB)) {
+            val video = VideoCache.phone(app, link, "viewer/$said", 64L * MB, fileId = "file",
+                opening = OpeningBytes(OkHttpClient(), link, said))
+            assertEquals(expected, fileHash(OkHttpClient(), link, video))
+            assertBytes(film.size - MB, MB, part(video, film.size - MB, MB))
+        }
+    }
+
+    /** #3640: a new connection to a host this far takes longer than the answer. */
+    @Test fun thePlayerReadsOnAConnectionThatIsAlreadyOpen() {
+        val video = VideoCache.phone(app, link, "viewer/film", 64L * MB, fileId = "file",
+            opening = OpeningBytes(LiveSocket.http, link, film.size.toLong()))
+        assertBytes(0, 2 * MB, part(video, 0, 2 * MB))
+        assertBytes(film.size - MB, MB, part(video, film.size - MB, MB))
+        assertBytes(3 * MB, 1000, part(video, 3 * MB, 1000))
+        assertTrue(connection > 0)
+        val failure = assertThrows(androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException::class.java) {
+            refuses = { true }
+            part(video, 2 * MB + 5, 1000)
+        }
+        assertEquals(503, failure.responseCode)
     }
 
     @Test fun theMiddleComesFromTheLinkAndAReadGoesPastTheStartIntoIt() {
