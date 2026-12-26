@@ -7,7 +7,7 @@ import { useWait } from './player-loading'
 import { Searching } from './player-loading-screen'
 import { profile, storyPlayer } from './player.fixture'
 import { dark } from './ds/theme-decorators'
-import { wholeBar } from './player-device.fixture'
+import { hold, wholeBar } from './player-device.fixture'
 
 // The loading screen with the player's own buttons and panels over it
 // (#3466): each where the player has it.
@@ -18,10 +18,16 @@ const searched = fn()
 function Opening({
   recovering = '',
   other = false,
+  made = [],
+  supplied = false,
 }: {
   recovering?: string
   /** Her language is still being looked for, and there are other sources. */
   other?: boolean
+  /** The languages the title was made in, by code. */
+  made?: string[]
+  /** Her own file or link, which nothing was searched for. */
+  supplied?: boolean
 }) {
   const wait = useWait()
   const [audio, setAudio] = useState('pt-BR')
@@ -31,7 +37,11 @@ function Opening({
     ...storyPlayer,
     recovering,
     watchAnotherLanguage: other ? () => undefined : undefined,
-    source: other ? { url: '', next: 1, sources: [1, 2] } : undefined,
+    source: other
+      ? { url: '', next: 1, sources: [1, 2] }
+      : supplied
+        ? { url: '', next: 1, sources: [1], supplied }
+        : undefined,
     pickedQuality,
     ceiling: 1080,
     viewing: {
@@ -61,6 +71,7 @@ function Opening({
         genres: ['Drama'],
         synopsis: 'Um faroleiro guarda a última luz de uma praia que some.',
         backdrop: farolBackdrop,
+        originalLanguages: made.map((code) => ({ code })),
       }}
     />
   )
@@ -92,10 +103,29 @@ export const Buttons: Story = {
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'))
     await expect(names).toEqual([
+      'Voltar',
       'Detalhes',
+      'Fechar o player',
       'Qualidade: Auto',
       'Voz',
       'Legenda',
+      'Tela cheia',
+    ])
+  },
+}
+
+/** Her own file has nothing to pick, and Tela cheia all the same (#3779). */
+export const OwnFile: Story = {
+  args: { supplied: true },
+  play: async ({ canvasElement }) => {
+    const names = within(canvasElement)
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label'))
+    await expect(names).toEqual([
+      'Voltar',
+      'Detalhes',
+      'Fechar o player',
+      'Tela cheia',
     ])
   },
 }
@@ -107,7 +137,7 @@ export const Recovering: Story = {
     const boxes = within(canvasElement)
       .getAllByRole('button')
       .map((b) => [b.textContent, b.getBoundingClientRect()] as const)
-    await expect(boxes).toHaveLength(7)
+    await expect(boxes).toHaveLength(10)
     const together = boxes.flatMap(([name, a], i) =>
       boxes
         .slice(i + 1)
@@ -121,6 +151,44 @@ export const Recovering: Story = {
         .map(([other]) => [name, other]),
     )
     await expect(together).toEqual([])
+  },
+}
+
+/** Held sideways, an open panel leaves the loading screen what is beside it
+ * (#3780): the title, the step and the game are whole there. */
+export const BesideThePanel: Story = {
+  args: { recovering: 'Procurando em 6 fontes em alemão', other: true },
+  beforeEach: hold('sideways'),
+  decorators: [
+    (Story) => (
+      <div style={{ width: 640 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const title = canvas.getByText('O Farol de Areia')
+    await userEvent.click(title)
+    const game = canvas.getByText(/Toque ou Espaço/)
+    await userEvent.click(button(canvasElement, 'Legenda'))
+    const list = (await panel('Legenda')).getBoundingClientRect()
+    const frame = canvasElement
+      .querySelector('[data-player]')!
+      .getBoundingClientRect()
+    for (const part of [
+      title,
+      canvas.getByRole('status'),
+      game,
+      canvasElement.querySelector('[data-cut-marker]')!.parentElement!,
+      ...canvas.getAllByRole('button').filter((b) => !b.closest('dialog')),
+    ]) {
+      const box = part.getBoundingClientRect()
+      await expect(box.left).toBeGreaterThanOrEqual(frame.left)
+      await expect(box.right).toBeLessThanOrEqual(list.left)
+    }
+    await expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
+    await expect(title.scrollHeight).toBeLessThanOrEqual(title.clientHeight)
   },
 }
 
@@ -159,6 +227,39 @@ export const Voice: Story = {
     await userEvent.click(voice.getByRole('radio', { name: 'Inglês' }))
     await expect(searched).toHaveBeenLastCalledWith('en')
     await expect(voice.getByRole('radio', { name: 'Inglês' })).toBeChecked()
+  },
+}
+
+/** A title made in one language: the original and that language are one line,
+ * which asks for the original. */
+export const VoiceOfAGermanTitle: Story = {
+  args: { made: ['de'] },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(button(canvasElement, 'Voz'))
+    const voice = within(await panel('Voz'))
+    const original = voice.getByRole('radio', {
+      name: 'Áudio original (alemão)',
+    })
+    await expect(voice.queryByRole('radio', { name: 'Alemão' })).toBeNull()
+    await userEvent.click(original)
+    await expect(searched).toHaveBeenLastCalledWith('original')
+    await expect(original).toBeChecked()
+  },
+}
+
+/** Made in two: the original takes either, and each name only its own. */
+export const VoiceOfATitleInTwoLanguages: Story = {
+  args: { made: ['de', 'en'] },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(button(canvasElement, 'Voz'))
+    const voice = within(await panel('Voz'))
+    const original = voice.getByRole('radio', {
+      name: 'Áudio original (alemão e inglês)',
+    })
+    await userEvent.click(original)
+    await expect(original).toBeChecked()
+    await userEvent.click(voice.getByRole('radio', { name: 'Alemão' }))
+    await expect(searched).toHaveBeenLastCalledWith('de')
   },
 }
 

@@ -412,8 +412,8 @@ test("after a failure, the device's own peers still play the best file, ahead of
   const { rd, device, kept } = await casa(
     useFixture(),
     ['a', { neverReady: true, name: 'Filme 1080p Dublado' }],
-    ['b', {}],
-    ['c', {}],
+    ['b', { name: 'Film English 1080p' }],
+    ['c', { name: 'Film English 1080p' }],
   )
   const held = { hash: hashOf('b'), status: 'downloaded', selected: [1] }
   rd.torrents.set('KEPT', held)

@@ -916,7 +916,7 @@ test.each([
         trackers: PUBLIC_TRACKERS,
       },
       next: 1,
-      audio: ['en'],
+      audio: [],
       readyDebrid: true,
     })
     // A browser that understands independent sources gets them to hand off,
@@ -1032,7 +1032,7 @@ test('an independent source keeps the requested language over quality and never 
     // What a listing says of the audio is advertised, not a verified track.
     sourceDetails: [
       { resolution: 720, audio: ['de'], audioEvidence: 'advertised' },
-      { resolution: 1080, audio: ['en'], audioEvidence: 'advertised' },
+      { resolution: 1080, audio: [] },
     ],
   })
   // An explicit German pick never falls to the English file.
@@ -1390,7 +1390,7 @@ test('The player learns what each source is, to show it in Opções › Fonte (#
         release: 'Film.2021.1080p.x265.DDP5.1.mkv',
         codec: 'HEVC',
         channels: '5.1',
-        audio: ['en'],
+        audio: [],
         addons: ['torrentio'],
       },
     ],
@@ -2379,7 +2379,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
           'a'.repeat(40) +
           PUBLIC_TRACKERS.map((t) => '&tr=' + encodeURIComponent(t)).join(''),
         resolution: 1080,
-        audio: ['en'],
+        audio: [],
       },
     ],
   })
@@ -2393,7 +2393,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
       trackers: PUBLIC_TRACKERS,
     },
     next: 1,
-    audio: ['en'],
+    audio: [],
   })
   const local = await post('resolver', {
     ...request,
@@ -2424,7 +2424,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
     size: 81_789_425_079,
     manualFallback: true,
     next: 1,
-    audio: ['en'],
+    audio: [],
   })
   // A fresh provider URL still names the same torrent and file.
   expect(

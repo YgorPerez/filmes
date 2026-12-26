@@ -19,6 +19,18 @@ void test('Back while another profile comes in goes to Quem vai assistir?, on th
   assert.deepEqual(backStep(change, true), { step: 'picker' })
 })
 
+void test('Para ver goes back to the Você that opened it, or on the TV to Início (#3684)', () => {
+  const menu = { kind: 'menu', back: home }
+  assert.deepEqual(backStep({ kind: 'toWatch', back: home, menu }, true), {
+    step: 'show',
+    to: menu,
+  })
+  assert.deepEqual(backStep({ kind: 'toWatch', back: home }, true), {
+    step: 'show',
+    to: home,
+  })
+})
+
 void test('a title page goes back to the page under it', () => {
   const film = { id: 'tt9000102' }
   assert.deepEqual(backStep({ ...home, film }, true), {

@@ -91,6 +91,15 @@ SELECT pessoa, filme_id, data, fonte,
        privada
 FROM dias;`,
   },
+  {
+    // The names TMDB gives the episodes (#3790). Empty, as a rebuild leaves it: the app fills it.
+    from: 144262024,
+    to: 248215485,
+    sql: `CREATE TABLE nomes_de_episodios (
+    episodio_id TEXT PRIMARY KEY REFERENCES episodios(id),
+    titulo      TEXT NOT NULL
+) WITHOUT ROWID;`,
+  },
 ]
 
 export interface DatabaseSchemaStatus {

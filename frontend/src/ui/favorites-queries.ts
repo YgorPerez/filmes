@@ -1,11 +1,8 @@
 import type { FavoritesSource } from '@filmes/finder/favorites'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
-import {
-  cursorListQuery,
-  profileQuery,
-  useKeptListPages,
-} from './social-queries'
+import { cursorListQuery, useKeptListPages } from './cursor-list'
+import { profileQuery } from './social-queries'
 
 /** The titles offered to `slug` (#3197): what `query` finds, or her Notas. */
 export const useFavoriteTitles = (

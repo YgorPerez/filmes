@@ -1,7 +1,7 @@
 // What the server's log says of an outside service that failed (#3407): the
 // service, what was asked of it and how it failed, and nothing else. An
 // error's own text may carry a key, a link or a name, so it is never read.
-import { DebridFailure } from './debrid-client'
+import { DebridFailure, debridKind } from './debrid-client'
 
 /** A service answered with a status that is not a success, with a body
  * nothing can be read from, with nothing of what was asked, or refusing the
@@ -19,18 +19,6 @@ export function successful(reply: Response) {
 }
 
 const status = (code: number) => `status ${code}`
-
-/** The debrid service's own code says more than its status. */
-function debridKind(error: DebridFailure) {
-  const how = error.diagnostic?.split('/').at(-1)
-  if (how === 'timeout' || how === 'malformed' || how === 'unsafe') return how
-  if (how === 'transport') return 'unreachable'
-  if (error.upstreamStatus === undefined) return 'failed'
-  const code = error.upstreamCode
-  return (
-    status(error.upstreamStatus) + (code === undefined ? '' : ` code ${code}`)
-  )
-}
 
 function kindOf(error: unknown) {
   if (error instanceof DebridFailure) return debridKind(error)

@@ -27,11 +27,18 @@ test.each([
     () => (
       <YouLanding
         avatar={undefined}
+        toWatch={null}
         profile
         name="Ana"
         email="ana@example.test"
         handle="ana"
         stats="/pessoas/ana/estatisticas"
+        menu={{
+          viewers: [{ person: 'ana', name: 'Ana' }],
+          households: [],
+          createHref: '/casas/nova',
+          change: async () => ({ error: 'falha' }),
+        }}
       />
     ),
   ],

@@ -1,7 +1,8 @@
 // The menu of the face (#3671), as `profile-menu.ts` says it: the faces of the
-// Casa in a sheet from the phone's foot, or in a panel over the TV's page. The
-// PIN is typed in it, and the page behind stays as it was until it is right.
-import { useEffect, useRef, useState } from 'react'
+// Casa in a panel over the TV's page. The PIN is typed in it, and the page
+// behind stays as it was until it is right. The phone has the same parts on
+// Você (`you-faces.tsx`, #3686).
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { PinPrompt, ProfileAvatar } from './access'
 import type { RailItem } from './cinema'
@@ -17,22 +18,23 @@ import {
   pressedFace,
   profileMenu,
   type ProfileMenuRow,
+  type ProfileMenuView,
 } from './profile-menu'
 import { landFocus } from './tv-focus'
 import { Dialog, DialogContent } from './ui/dialog'
+import type { Side } from './ui/sheet-frame'
 import { Text } from './ui/text'
 import { PageFrameContext } from './use-landing'
-import { useViewport } from './viewport-root'
 
 /** What the menu says of someone. */
-type Profile = Omit<CasaProfile, 'playbackProfile'>
+export type Profile = Omit<CasaProfile, 'playbackProfile'>
 
 export type Face = Pick<Profile, 'name' | 'avatar'>
 
 /** Whose faces the menu has and what it does. */
 export type ProfileMenuSource = {
-  /** Asked as the menu opens, of what the app already has: reading the
-   * profiles again would lock the one in use. */
+  /** Asked as the menu opens, or as Você is drawn, of what the app already
+   * has: reading the profiles again would lock the one in use. */
   profiles: () => readonly Profile[]
   viewers: readonly Profile[]
   /** She is in a Casa. */
@@ -49,44 +51,11 @@ export type ProfileMenuSource = {
   editing?: (active: boolean) => void
 }
 
-type Place = { origin: string; television: boolean }
-
-/** How many faces of a group stand in the header. */
+/** How many faces of a group stand together. */
 const FACES = 3
 
-/** The menu one face opens. As it closes the remote goes back to the face:
- * `hold` is its ref. */
-function useProfileMenu({
-  menu,
-  origin,
-  television,
-}: Place & { menu: ProfileMenuSource | undefined }) {
-  const node = useRef<ViewNode>(null)
-  const [profiles, setProfiles] = useState<readonly Profile[]>()
-  return {
-    hold: (view: ViewNode | null) => {
-      node.current = view
-    },
-    expanded: !!profiles,
-    open: () => setProfiles(menu?.profiles()),
-    panel: menu && (
-      <ProfileMenu
-        {...menu}
-        open={!!profiles}
-        profiles={profiles ?? []}
-        origin={origin}
-        television={television}
-        close={() => {
-          setProfiles(undefined)
-          landFocus(television, node.current)
-        }}
-      />
-    ),
-  }
-}
-
 /** Up to three faces, one over the other in a group. */
-function Faces({
+export function Faces({
   faces,
   size,
   origin,
@@ -108,56 +77,6 @@ function Faces({
   ))
 }
 
-/** Her face, or the group's, which opens the menu. With no `menu` it only
- * takes its place, as at a cold launch. */
-export function FaceButton({
-  viewers,
-  menu,
-  origin,
-  television,
-}: Place & {
-  /** None while it is not known whose: her place, with no face in it. */
-  viewers: readonly Face[] | undefined
-  menu?: ProfileMenuSource
-}) {
-  const { hold, expanded, open, panel } = useProfileMenu({
-    menu,
-    origin,
-    television,
-  })
-  return (
-    <>
-      <Pressable
-        ref={hold}
-        testID="face"
-        disabled={!menu}
-        focusable={!!menu}
-        accessibilityRole="button"
-        accessibilityLabel={viewers && faceLabel(viewers, menu?.casa)}
-        accessibilityState={{ expanded }}
-        importantForAccessibility={menu ? 'auto' : 'no-hide-descendants'}
-        accessibilityElementsHidden={!menu}
-        onPress={open}
-        // 32 in a target of 48, whose edge goes past the page's margin so
-        // that the face itself ends on it.
-        className="-mr-2 min-h-12 min-w-12 flex-row items-center justify-center rounded-full border-2 border-transparent px-1.5 focus:border-brand-ink active:opacity-70"
-      >
-        {viewers?.length ? (
-          <Faces
-            faces={viewers}
-            size={32}
-            origin={origin}
-            over="-ml-2.5 border-canvas"
-          />
-        ) : (
-          <View className="size-8 rounded-full bg-sunken" />
-        )}
-      </Pressable>
-      {panel}
-    </>
-  )
-}
-
 /** The face first in the TV's menu (#3673). It opens the panel and is no
  * place of its own: `Navigation` never marks it, nor falls back to it. */
 export function RailFace({
@@ -173,23 +92,21 @@ export function RailFace({
   menu: ProfileMenuSource
   origin: string
 }) {
-  const { hold, expanded, open, panel } = useProfileMenu({
-    menu,
-    origin,
-    television: true,
-  })
+  const node = useRef<ViewNode>(null)
+  // What the menu opened with; none while it is closed.
+  const [profiles, setProfiles] = useState<readonly Profile[]>()
   return (
     <>
       <Pressable
         {...item}
         ref={(view: ViewNode | null) => {
-          hold(view)
+          node.current = view
           attach(view)
         }}
         accessibilityRole="button"
         accessibilityLabel={faceLabel(viewers)}
-        accessibilityState={{ expanded }}
-        onPress={open}
+        accessibilityState={{ expanded: !!profiles }}
+        onPress={() => setProfiles(menu.profiles())}
       >
         {/* As wide as an icon, so her name starts where the others do. */}
         <View className="w-6 flex-row items-center justify-center">
@@ -218,52 +135,92 @@ export function RailFace({
           </View>
         )}
       </Pressable>
-      {panel}
+      <ProfileMenu
+        {...menu}
+        open={!!profiles}
+        profiles={profiles ?? []}
+        origin={origin}
+        close={() => {
+          setProfiles(undefined)
+          // The remote goes back to the face.
+          landFocus(true, node.current)
+        }}
+      />
     </>
   )
 }
 
-type MenuProps = Omit<ProfileMenuSource, 'profiles'> &
-  Place & { profiles: readonly Profile[]; close: () => void }
+type MenuProps = Omit<ProfileMenuSource, 'profiles'> & {
+  profiles: readonly Profile[]
+  origin: string
+  close: () => void
+}
 
-/** The menu over the page. */
-export function ProfileMenu({ open, ...props }: MenuProps & { open: boolean }) {
-  const { close, television } = props
-  // Whose PIN it asks.
-  const [locked, setLocked] = useState<Profile>()
-  const leave = () => {
-    setLocked(undefined)
-    close()
-  }
+/** The panel over the page, with a scroll of its own. */
+export function MenuPanel({
+  open,
+  close,
+  back,
+  side,
+  step,
+  children,
+}: {
+  open: boolean
+  close: () => void
+  /** What Back does first, while a step is open inside it. */
+  back?: () => void
+  side: Side
+  /** Each step starts at its top. */
+  step?: string
+  children: ReactNode
+}) {
   return (
-    <Dialog open={open} onOpenChange={(next) => next || leave()}>
-      <DialogContent
-        side={television ? 'center' : 'bottom'}
-        // Back leaves the PIN for the faces, then the menu.
-        back={locked && (() => setLocked(undefined))}
-      >
+    <Dialog open={open} onOpenChange={(next) => next || close()}>
+      <DialogContent side={side} back={back}>
         <ScrollView
-          key={locked ? 'pin' : 'faces'}
+          key={step}
           className="grow-0"
           keyboardShouldPersistTaps="handled"
           contentContainerClassName="gap-5 p-gutter"
         >
-          {/* The sheet has a scroll of its own, not the page's. */}
-          <PageFrameContext value={null}>
-            {locked ? (
-              <Pin
-                {...props}
-                close={leave}
-                profile={locked}
-                cancel={() => setLocked(undefined)}
-              />
-            ) : (
-              <Choices {...props} close={leave} ask={setLocked} />
-            )}
-          </PageFrameContext>
+          {/* Not the page's scroll. */}
+          <PageFrameContext value={null}>{children}</PageFrameContext>
         </ScrollView>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The TV's menu over the page. */
+function ProfileMenu({ open, ...props }: MenuProps & { open: boolean }) {
+  // Whose PIN it asks.
+  const [locked, setLocked] = useState<Profile>()
+  const cancel = () => setLocked(undefined)
+  const close = () => {
+    cancel()
+    props.close()
+  }
+  return (
+    <MenuPanel
+      open={open}
+      close={close}
+      // Back leaves the PIN for the faces, then the menu.
+      back={locked && cancel}
+      side="center"
+      step={locked ? 'pin' : 'faces'}
+    >
+      {locked ? (
+        <Pin
+          {...props}
+          close={close}
+          profile={locked}
+          cancel={cancel}
+          television
+        />
+      ) : (
+        <Choices {...props} close={close} ask={setLocked} />
+      )}
+    </MenuPanel>
   )
 }
 
@@ -276,62 +233,111 @@ function Choices({
   close,
   ask,
   origin,
-  television,
 }: MenuProps & { ask: (profile: Profile) => void }) {
-  const { fontScale } = useViewport()
   const menu = profileMenu({ profiles, viewers, casa })
-  const shown = menu.rows.flatMap((row) => {
-    const open = rows[row.id]
-    return open ? [{ ...row, open }] : []
-  })
-  const first = menu.faces.find(({ inUse }) => inUse)?.profile
   return (
     <>
       <SectionTitle>{menu.title}</SectionTitle>
       {menu.faces.length > 0 && (
         <View className="flex-row flex-wrap gap-x-2 gap-y-4">
-          {menu.faces.map(({ profile, inUse }) => (
-            <ProfileFace
-              key={profile.person}
-              profile={profile}
-              origin={origin}
-              size={television ? 88 : 64}
-              // Three or four on a line; a name in a large font needs the room.
-              width={television ? 120 : fontScale < 1.3 ? 86 : 132}
-              last={false}
-              role={inUse ? 'in' : undefined}
-              preferred={television && profile === first}
-              television={television}
-              onPress={() => {
-                const does = pressedFace(profile, viewers)
-                if (does === 'pin') return ask(profile)
-                close()
-                if (does === 'change') change(profile.person)
-              }}
-            />
-          ))}
+          <FaceList
+            faces={menu.faces}
+            viewers={viewers}
+            origin={origin}
+            size={88}
+            width={120}
+            television
+            ask={ask}
+            close={close}
+            change={change}
+          />
         </View>
       )}
-      {shown.length > 0 && (
-        <RowGroup>
-          {shown.map((row) => (
-            <ListRow
-              key={row.id}
-              title={row.label}
-              detail={'detail' in row ? row.detail : undefined}
-              onPress={() => {
-                close()
-                row.open()
-              }}
-            />
-          ))}
-        </RowGroup>
-      )}
+      <MenuRows shown={menu.rows} rows={rows} close={close} />
     </>
   )
 }
 
-function Pin({
+/** Each face, and what a tap on it does. */
+export function FaceList({
+  faces,
+  viewers,
+  origin,
+  size,
+  width,
+  television,
+  ask,
+  close,
+  change,
+}: {
+  faces: ProfileMenuView<Profile>['faces']
+  viewers: readonly Profile[]
+  origin: string
+  size: number
+  width: number
+  television: boolean
+  /** Asks the PIN of a locked one. */
+  ask: (profile: Profile) => void
+  /** Before the change, and in its place on the one in use. */
+  close?: () => void
+  change: (person: string) => void
+}) {
+  const first = faces.find(({ inUse }) => inUse)?.profile
+  return faces.map(({ profile, inUse }) => (
+    <ProfileFace
+      key={profile.person}
+      profile={profile}
+      origin={origin}
+      size={size}
+      width={width}
+      last={false}
+      role={inUse ? 'in' : undefined}
+      preferred={television && profile === first}
+      television={television}
+      onPress={() => {
+        const does = pressedFace(profile, viewers)
+        if (does === 'pin') return ask(profile)
+        close?.()
+        if (does === 'change') change(profile.person)
+      }}
+    />
+  ))
+}
+
+/** What comes after the faces; a row with nothing to open is not drawn. */
+export function MenuRows({
+  shown,
+  rows,
+  close,
+}: {
+  shown: ProfileMenuView<Profile>['rows']
+  rows: ProfileMenuSource['rows']
+  close?: () => void
+}) {
+  const open = shown.flatMap((row) => {
+    const opens = rows[row.id]
+    return opens ? [{ ...row, opens }] : []
+  })
+  if (!open.length) return null
+  return (
+    <RowGroup>
+      {open.map((row) => (
+        <ListRow
+          key={row.id}
+          title={row.label}
+          detail={'detail' in row ? row.detail : undefined}
+          onPress={() => {
+            close?.()
+            row.opens()
+          }}
+        />
+      ))}
+    </RowGroup>
+  )
+}
+
+/** The PIN of a locked one, and then the change. */
+export function Pin({
   profile,
   unlock,
   change,
@@ -340,7 +346,12 @@ function Pin({
   editing,
   everyone,
   television,
-}: MenuProps & { profile: Profile; cancel: () => void }) {
+}: Pick<ProfileMenuSource, 'unlock' | 'change' | 'editing' | 'everyone'> & {
+  profile: Profile
+  close: () => void
+  cancel: () => void
+  television: boolean
+}) {
   const typed = useRef('')
   useEffect(() => {
     editing?.(true)

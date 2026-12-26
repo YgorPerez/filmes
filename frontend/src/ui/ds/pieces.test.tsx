@@ -54,6 +54,23 @@ describe('pieces', () => {
       expect(document.querySelector('[aria-current]')).toBeNull()
     })
 
+    it('names Você the same with the face of who watches in it', () => {
+      const viewers = ['Ana', 'Iara'].map((name) => ({
+        person: name.toLowerCase(),
+        name,
+        avatar: { initial: name[0]!, color: 1 },
+      }))
+      render(<TabBar hrefs={HREFS} viewers={viewers} />)
+      const you = screen.getByRole('link', { name: 'Você' })
+      expect(you.getAttribute('href')).toBe('/voce')
+      expect(you.textContent).toBe('AIVocê')
+      cleanup()
+      render(<TabBar hrefs={HREFS} />)
+      expect(screen.getByRole('link', { name: 'Você' }).textContent).toBe(
+        'Você',
+      )
+    })
+
     it('a Casa only links to the available destinations, in the same order', () => {
       render(
         <TabBar

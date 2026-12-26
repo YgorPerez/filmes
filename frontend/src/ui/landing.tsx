@@ -18,7 +18,7 @@ export function Landing({
   head?: ReactNode
   /** Beside the title, at its right, and under it. */
   beside?: ReactNode
-  /** Over the lists, the whole width: Você's update that waits (#2945). */
+  /** Over the lists: Você's update that waits (#2945). */
   notice?: ReactNode
   children: ReactNode
 }) {
@@ -26,7 +26,6 @@ export function Landing({
   return (
     <main className="bg-canvas font-ui text-fg">
       <div className="mx-auto flex max-w-page flex-col gap-section px-gutter pt-6 min-[900px]:max-w-wide min-[900px]:pt-10">
-        {head && notice}
         <div className={BESIDE}>
           <header className={cx(STAYS, !!beside && 'relative')}>
             {head ?? (
@@ -37,7 +36,7 @@ export function Landing({
             {beside}
           </header>
           <div className={COLUMN}>
-            {!head && notice}
+            {notice}
             {children}
           </div>
         </div>

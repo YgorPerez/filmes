@@ -1,3 +1,4 @@
+import { labelOfEpisode } from '../catalog/episode-names.ts'
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
@@ -279,7 +280,7 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
             show: input.show,
             showLabel: title,
             episode: e.episode,
-            episodeLabel: e.code === null ? e.title : `${e.code} ${e.title}`,
+            episodeLabel: labelOfEpisode(e),
             rating: null,
           })
           const due = new Map<string, EpisodesDue>()

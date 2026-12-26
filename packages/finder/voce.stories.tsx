@@ -4,16 +4,21 @@ import { UpdateNotice } from './about-parts'
 import { Choice, label, ProfileAvatar } from './access'
 import { SettingsPage, YouMenuPage } from './settings-screens'
 import { menuOver } from './story-menu'
-import { ScreenFrame } from './story-screen'
+import { ANAS, ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { press as pressOn, type Play } from './story-press'
 import { ANA, ORIGIN } from './story-you'
+import type { ToWatchCard, ToWatchView } from './to-watch'
+import { ToWatchRow } from './to-watch-row'
+import { TO_WATCH } from './to-watch-words'
+import { FILMS } from './story-films'
 import { waitingCount, waitingNotices } from './waiting-notices'
+import { YouFaces } from './you-faces'
 import type { YouNoticesProps } from './you-notices'
 
 // Você on the phone and the TV (#2723, #2972): the menu her tab opens, with
-// her face, which opens her Perfil, the site's rows and the ways out of the
-// profile; then Ajustes. While an update waits, its notice stands over the
+// the faces of the Casa on the phone (#3686) and hers on the TV, which opens
+// her Perfil, the site's rows and the ways out of the profile; then Ajustes. While an update waits, its notice stands over the
 // rows (#2945). On the TV, what waits for her stands over everything (#3425).
 
 export default {
@@ -32,13 +37,22 @@ const choice = (text: string) => (
   </View>
 )
 
+/** The phone's first posters of Para ver (#3684). */
+const TO_SEE: ToWatchView = {
+  films: [...(FILMS as readonly ToWatchCard[])],
+  total: FILMS.length,
+  next: null,
+}
+
 function Voce({
   television,
   updateReady = false,
   waiting,
+  toWatch = TO_SEE,
 }: {
   television: boolean
   updateReady?: boolean
+  toWatch?: ToWatchView | 'busy' | 'failed'
   waiting?: YouNoticesProps
 }) {
   return (
@@ -48,13 +62,20 @@ function Voce({
       waits={!!waiting && waitingCount(waiting.shown) > 0}
     >
       <YouMenuPage
+        faces={
+          !television && <YouFaces {...ANAS} origin={ORIGIN} edit={press} />
+        }
         name={ANA.name}
         avatar={<ProfileAvatar profile={ANA} size={56} origin={ORIGIN} />}
         back={television ? press : undefined}
         version="1.2.0"
         waiting={waiting}
+        lead={
+          !television && <ToWatchRow view={toWatch} all={press} press={press} />
+        }
         notice={updateReady && <UpdateNotice update={press} />}
         rows={{
+          ...(television && { profile: press }),
           preview: press,
           taste: press,
           history: press,
@@ -74,14 +95,86 @@ function Voce({
   )
 }
 
-export const Phone = { ...phone, render: () => <Voce television={false} /> }
+type Room = { canvasElement: HTMLElement }
 
+/** What the page offers, from the top; the tabs are after it. */
+const inOrder = (room: HTMLElement, order: string[]) => {
+  const rows = pressable(room)
+  let at = -1
+  for (const name of order) {
+    at = rows.findIndex((row, i) => i > at && row.startsWith(name))
+    if (at < 0) throw new Error(`No ${name} there: ` + rows.join(', '))
+  }
+}
+
+const PHONE_ROWS = [
+  'Diário',
+  'Listas',
+  'Downloads',
+  'Estatísticas',
+  'Meu gosto',
+  'Casa',
+  'Ler QR',
+  'Controlar TV',
+  'Ajustes',
+  'Seu Perfil',
+  'Sobre o Finder',
+  'Relatar problema',
+  'Sair do perfil',
+]
+
+export const Phone = {
+  ...phone,
+  render: () => <Voce television={false} />,
+  play: ({ canvasElement }: Room) =>
+    inOrder(canvasElement, [
+      'Editar perfil',
+      'Ana',
+      'Iara',
+      'Assistir em grupo',
+      TO_WATCH.allLabel,
+      FILMS[0]!.title!,
+      ...PHONE_ROWS,
+    ]),
+}
+
+export const PhoneToWatchOnItsWay = {
+  ...phone,
+  render: () => <Voce television={false} toWatch="busy" />,
+}
+
+/** With no title, the row says how one gets there. */
+export const PhoneNothingToWatch = {
+  ...phone,
+  render: () => (
+    <Voce television={false} toWatch={{ films: [], total: 0, next: null }} />
+  ),
+  play: ({ canvasElement }: Room) => {
+    if (!canvasElement.textContent?.includes(TO_WATCH.empty.body))
+      throw new Error('The empty row says nothing')
+  },
+}
+
+/** Not read: the way to the page stays, and the rest of Você too. */
+export const PhoneToWatchFailed = {
+  ...phone,
+  render: () => <Voce television={false} toWatch="failed" />,
+  play: ({ canvasElement }: Room) =>
+    inOrder(canvasElement, [TO_WATCH.allLabel, ...PHONE_ROWS]),
+}
+
+/** The notice stands after the faces and before the rows. */
 export const PhoneUpdateReady = {
   ...phone,
   render: () => <Voce television={false} updateReady />,
+  play: ({ canvasElement }: Room) =>
+    inOrder(canvasElement, [
+      'Assistir em grupo',
+      'Atualizar',
+      TO_WATCH.allLabel,
+      ...PHONE_ROWS,
+    ]),
 }
-
-type Room = { canvasElement: HTMLElement }
 
 const pressable = (room: HTMLElement) =>
   [...room.querySelectorAll('[role="button"], button')].map(
@@ -168,7 +261,12 @@ export const TVWaiting = {
     await until('Nota', () => !!canvasElement.textContent?.includes('Cais 2'))
     const rows = pressable(canvasElement).filter((row) => row)
     const at = (name: string) => rows.findIndex((row) => row.startsWith(name))
-    const order = ['Ana, seu Perfil', 'Entendi', 'Manter a nota', 'Meu gosto']
+    const order = [
+      'Ana, seu Perfil',
+      'Entendi',
+      'Manter a nota',
+      'Editar perfil',
+    ]
     const places = order.map(at)
     if (places.some((place, i) => place < 0 || place < (places[i - 1] ?? 0)))
       throw new Error('Você has ' + rows.join(', '))
@@ -202,7 +300,7 @@ export const TVSettled = {
       if (markOf(canvasElement) !== 'Você, com algo esperando')
         throw new Error('The mark went before the last one')
       await click('Usar a deste aparelho · 0,5 de 5 estrelas')
-      await until('focus on the first row', stands('Meu gosto'))
+      await until('focus on the first row', stands('Editar perfil'))
       if (markOf(canvasElement) !== 'Você')
         throw new Error('The mark stays: ' + markOf(canvasElement))
     } finally {
@@ -232,7 +330,6 @@ function Ajustes({ television }: { television: boolean }) {
       <SettingsPage
         back={press}
         rows={{
-          profile: press,
           playback: press,
           device: press,
           reports: press,
@@ -257,6 +354,8 @@ export const TVSettings = {
     const rows = pressable(canvasElement)
     if (!rows.some((row) => row.startsWith('Site no celular')))
       throw new Error('No Site no celular: ' + rows.join(', '))
+    if (rows.some((row) => row.startsWith('Editar perfil')))
+      throw new Error('Editar perfil is a row of Você: ' + rows.join(', '))
   },
 }
 

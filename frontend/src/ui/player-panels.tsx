@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
 import { PanelBack, useSmallPlayer } from './player-panel-shape'
+import { TopBar } from './player-top-bar'
+import { WholeButton } from './player-whole-button'
 import {
   CaptionsOnIcon,
   GearIcon,
@@ -8,7 +10,8 @@ import {
   SpeedIcon,
 } from '@videojs/react/icons'
 import type { usePlayer } from '@filmes/finder/web-player'
-import { LANGUAGES, PREFERRED_AUDIO } from '@filmes/finder/settings'
+import { LANGUAGES } from '@filmes/finder/settings'
+import { titleVoices } from '@filmes/finder/title-voices'
 import { Icon, InlineIcon } from './ds/icons'
 import { PlayerPanel, type PanelGroup } from './finder-player-panel'
 import {
@@ -142,35 +145,38 @@ type Opening = About & {
 function OpeningChoices({
   player,
   episode,
+  ways,
   open,
 }: Pick<Opening, 'player' | 'episode'> & {
+  ways: ReactNode
   open: ReturnType<typeof usePanel>['open']
 }) {
+  // Her own file or link was not searched for: there is nothing to pick.
+  const chooses = !player.source?.supplied
   if (useSmallPlayer())
     return (
       <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
-        <PanelButton kind="choices" open={open} />
-        <span className="size-11" />
+        {ways}
+        {chooses && <PanelButton kind="choices" open={open} />}
+        <WholeButton />
       </div>
     )
   return (
     <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
-      <QualityButton now={qualityNow(player, player.source)} open={open} />
-      <PanelButton kind="voice" open={open} />
-      <PanelButton kind="subtitles" open={open} />
+      {chooses && (
+        <>
+          <QualityButton now={qualityNow(player, player.source)} open={open} />
+          <PanelButton kind="voice" open={open} />
+          <PanelButton kind="subtitles" open={open} />
+        </>
+      )}
       <span className="hidden pointer-fine:@lg:contents">
         <span className="size-11" />
       </span>
-      {/* Episódios and next, then Opções, which has nothing to pick yet,
-        and Tela cheia. */}
-      {episode && (
-        <>
-          <span className="size-11" />
-          <span className="size-11" />
-        </>
-      )}
+      {/* Next, then Opções, which has nothing to pick yet. */}
+      {episode && <span className="size-11" />}
       <span className="size-11" />
-      <span className="size-11" />
+      <WholeButton />
     </div>
   )
 }
@@ -182,7 +188,11 @@ export function OpeningBar({
   wait,
   details,
   episode,
-}: Pick<Opening, 'player' | 'wait' | 'details' | 'episode'>) {
+  ways,
+}: Pick<Opening, 'player' | 'wait' | 'details' | 'episode'> & {
+  /** The small player's ways out of a slow search. */
+  ways: ReactNode
+}) {
   const { open } = usePanel(wait, true)
   const focused = useRef<PanelKind>(undefined)
   useEffect(
@@ -194,8 +204,6 @@ export function OpeningBar({
     [],
   )
   const small = useSmallPlayer()
-  // Her own file or link was not searched for: there is nothing to pick.
-  const chooses = !player.source?.supplied
   return (
     <div
       data-controls-content
@@ -207,17 +215,21 @@ export function OpeningBar({
       }}
       className="pointer-events-none absolute inset-0 z-40 flex flex-col text-fg"
     >
-      <div className="flex gap-1 px-3 pt-3 @lg:px-5 [&>button]:pointer-events-auto">
-        <span className="size-11" />
+      <TopBar leave={player.leave}>
         {details && !small && <PanelButton kind="details" open={open} />}
+      </TopBar>
+      <div data-controls-bottom className="mt-auto px-3 @lg:px-5 @lg:pb-3">
+        <OpeningChoices {...{ player, episode, ways, open }} />
       </div>
-      {chooses && (
-        <div data-controls-bottom className="mt-auto px-3 @lg:px-5 @lg:pb-3">
-          <OpeningChoices player={player} episode={episode} open={open} />
-        </div>
-      )}
     </div>
   )
+}
+
+/** The title's original languages: the page's own, or what came with a source
+ * where the page does not know them. */
+function originalOf({ player, details }: Pick<Opening, 'player' | 'details'>) {
+  const known = details?.originalLanguages?.flatMap(({ code }) => code ?? [])
+  return known?.length ? known : (player.source?.originalAudio ?? [])
 }
 
 const choicesOf = (options: typeof LANGUAGES) =>
@@ -228,16 +240,19 @@ const OFF = 'off'
 /** Voz and Legenda before there is a file: the languages of Reprodução. */
 function languageGroup(
   kind: 'voice' | 'subtitles',
-  { viewing }: Opening['player'],
+  title: Pick<Opening, 'player' | 'details'>,
 ): PanelGroup {
-  if (kind === 'voice')
+  const { viewing } = title.player
+  if (kind === 'voice') {
+    const { value, choices } = titleVoices(originalOf(title), viewing.audio)
     return {
       label: voiceLabel,
-      value: viewing.audio,
-      choices: choicesOf(PREFERRED_AUDIO),
+      value,
+      choices: choicesOf(choices),
       empty: '',
       choose: viewing.pickAudio,
     }
+  }
   const depends =
     !viewing.picked && viewing.profile.subtitlesOnlyWhenAudioDiffers
   return {
@@ -272,10 +287,11 @@ export function OpeningPanel({ player, wait, ...about }: Opening) {
     },
   })
   const { source, viewing } = player
+  const title = { player, details: about.details }
   const groups = {
     quality: () => qualityGroup(player, source, viewing.pickQuality),
-    voice: () => languageGroup('voice', player),
-    subtitles: () => languageGroup('subtitles', player),
+    voice: () => languageGroup('voice', title),
+    subtitles: () => languageGroup('subtitles', title),
   }
   if (kind === 'choices')
     return (

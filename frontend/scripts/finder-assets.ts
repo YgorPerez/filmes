@@ -36,6 +36,8 @@ for (const name of [
   'film',
   'friends',
   'flag',
+  // Para ver, in the TV's menu.
+  'bookmark',
   // The vote's (packages/finder/vote-stage.tsx).
   'back',
   'check',

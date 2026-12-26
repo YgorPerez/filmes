@@ -38,6 +38,7 @@ internal object VideoCache {
     internal fun budget(available: Long, limit: Int) =
         minOf(available.coerceAtLeast(0) / 10, limit.coerceIn(0, 4096) * MB)
     private var current: SimpleCache? = null
+    private var evictor: EdgesLast? = null
     @Volatile private var capacity = 0L
     /** How much of it a film may take ahead of the player (#3722): the oldest goes first, and it is the newest. */
     internal fun ahead() = capacity / 2
@@ -110,14 +111,20 @@ internal object VideoCache {
         return if (bytes >= 8 * MB) bytes else 0
     }
 
+    /** One cache for the whole process. Free space falls as a film is kept, so the limit falls too, but the cache
+     * stays open: the film on screen reads from it, and a closed one fails its next read, a jump's (#3719). */
     @Synchronized private fun shared(app: Context, bytes: Long): SimpleCache {
-        if (current == null || bytes < capacity) {
-            release()
-            capacity = bytes
-            current = SimpleCache(File(app.cacheDir, "video"), EdgesLast(bytes),
-                StandaloneDatabaseProvider(app))
+        current?.let {
+            if (bytes < capacity) {
+                capacity = bytes
+                evictor?.shrink(it, bytes)
+            }
+            return it
         }
-        return requireNotNull(current)
+        val room = EdgesLast(bytes)
+        capacity = bytes
+        evictor = room
+        return SimpleCache(File(app.cacheDir, "video"), room, StandaloneDatabaseProvider(app)).also { current = it }
     }
 
     /** Whether the device still has the start of the file kept under [key]. */

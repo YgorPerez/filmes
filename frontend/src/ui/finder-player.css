@@ -10,6 +10,7 @@
 @source './player-panel-shape.ts';
 @source './player-loading-screen.tsx';
 @source './player-panels.tsx';
+@source './player-top-bar.tsx';
 @source './player-details.tsx';
 @source './player-frame.ts';
 @source './finder-player-menu.tsx';
@@ -30,9 +31,9 @@
  * app's sheet comes first, and a base emitted here would beat it. */
 @source not inline("@container aspect-video size-{3.5,4,5,6,11,12} size-[18px] h-{1,6} min-h-{11,12} min-h-[2lh] w-20 top-1 z-[11] -mx-2 -mx-4 -mb-4 mb-2 p-{3,4} py-3");
 @source not inline("bg-{fg,lifted,mark,subtitle-edge} text-mark-ink font-semibold font-ui opacity-30 transition-{colors,opacity,transform} transition-[top,bottom]");
-@source not inline("hover:bg-lifted hover:text-fg {,has-}focus-visible:outline-{2,fg} disabled:opacity-50 peer-checked:opacity-100 group-open:rotate-180 [&_svg]:size-6 [&>button]:pointer-events-auto @lg:px-5 @lg:pb-3 pointer-fine:@lg:contents");
-@source not inline("max-w-[calc((100dvh-var(--player-room)-var(--bar-room,1rem))*16/9)] [--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))]");
-@source not inline("sr-only bg-sunken py-1 pr-1 pl-3 contents grid-cols-1 items-start sticky container resize visible appearance-none break-words duration-200 inset-y-0 list-none m-0 max-h-none me-auto object-cover tabular-nums underline wrap-anywhere rotate-180 z-10 z-30 z-40 pointer-events-auto pointer-events-none border-t pt-3 -ml-2 -translate-x-1/2 cursor-pointer");
+@source not inline("hover:bg-lifted hover:text-fg {,has-}focus-visible:outline-{2,fg} disabled:opacity-50 peer-checked:opacity-100 group-open:rotate-180 [&_svg]:size-6 [&>button]:pointer-events-auto @lg:px-5 @lg:pb-3 pointer-fine:@lg:contents @lg:text-body-m");
+@source not inline("max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] [--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))]");
+@source not inline("sr-only bg-sunken py-1 pr-1 pl-3 contents grid-cols-1 items-start sticky container resize visible appearance-none break-words duration-200 inset-y-0 list-none m-0 max-h-none me-auto object-cover tabular-nums underline wrap-anywhere rotate-180 z-10 z-30 z-40 fixed pointer-events-auto pointer-events-none border-t pt-3 -ml-2 -translate-x-1/2 cursor-pointer");
 
 /* The panel as a sheet on a phone held upright (#2051), out of the player and
  * fixed over the page. Its own class, not utilities: a utility listed here is
@@ -106,9 +107,8 @@
     pointer-events: none;
   }
   @media (orientation: landscape) {
-    [data-player]:is(:fullscreen, [data-expanded]):not(
-        :has(> dialog[data-shape='side'])
-      )
+    :is(:fullscreen, [data-expanded])
+      [data-player]:not(:has(> dialog[data-shape='side']))
       [data-volume-slider] {
       display: flex;
       height: 2.75rem;
@@ -145,8 +145,13 @@ dialog[data-shape='side'] {
   & > [data-drawn] > canvas {
     object-fit: contain;
   }
+  & > :is([data-cut-area], [data-refused]),
   & [data-controls-content] {
     right: var(--panel-side);
+  }
+  /* The loading screen is as wide as what is left (#3780): its words fit it. */
+  & > [data-cut-area] {
+    container-type: inline-size;
   }
 }
 
@@ -161,29 +166,20 @@ dialog[data-shape='foot'] {
   border-top-width: 1px;
 }
 
-/* The ways out of a slow search, in the corners of a small loading screen
- * that the player's buttons leave free (#3466). */
-@container (max-width: 42rem) {
-  [data-way] {
+/* The ways out of a slow search, in one line over the bottom bar where the
+ * picture is too low for them under the game (#3780). */
+@container (max-width: 48rem) {
+  [data-ways] {
     position: absolute;
-    bottom: 0;
-    left: 0.25rem;
-    padding-inline: 0.25rem;
-    font-size: 0.78125rem;
-  }
-  [data-way='language'] {
-    inset: 0.25rem 0.5rem auto auto;
-    max-width: 6rem;
-  }
-  [data-way='sources'] {
-    left: 4.25rem;
-    max-width: 4rem;
+    inset: auto 0 3.5rem;
+    flex-wrap: nowrap;
+    font-size: var(--text-caption);
   }
 }
 
 /* In the page, a small picture's bar sits on its foot and leaves the centre
  * to play (#3183); over the whole screen it clears the edge. */
-[data-player]:is(:fullscreen, [data-expanded]) [data-controls-bottom] {
+:is(:fullscreen, [data-expanded]) [data-controls-bottom] {
   padding-bottom: 0.75rem;
 }
 
@@ -230,23 +226,33 @@ dialog[data-shape='foot'] {
 }
 
 /* The expanded sheet has a persistent header of its own. */
-dialog[data-size='page'] [data-player]:not(:fullscreen) {
+dialog[data-size='page'] [data-player] {
   --player-room: calc(6rem + var(--tabs-room, 0px));
   scroll-margin-block: 0;
 }
-[data-player][data-expanded] {
+/* Over the whole screen (#3779): the box around the frames goes whole
+ * (whole-player.tsx), and the frame in it fills it. */
+[data-expanded] {
   position: fixed;
   inset: 0;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 0;
-  width: 100dvw;
-  height: 100dvh;
   max-width: none;
   max-height: none;
   z-index: 100;
 }
-body:has([data-player][data-expanded]) {
+[data-expanded],
+:is(:fullscreen, [data-expanded]) [data-player] {
+  width: 100dvw;
+  height: 100dvh;
+  max-width: none;
+  border-radius: 0;
+}
+/* The middle of the loading screen's top is free; its title is under it. */
+[data-whole]:has([data-cut-area]) > [data-whole-pill] {
+  top: 0.75rem;
+}
+body:has([data-expanded]) {
   overflow: hidden;
 }

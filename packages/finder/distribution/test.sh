@@ -58,8 +58,11 @@ stage 1087
 grep -q "Busca mais rápida" "$root/teste/versions.json"
 cmp "$work/1086.apk" "$root/estavel/Finder.apk"
 cmp "$work/1087.apk" "$root/teste/Finder.apk"
-grep -q '1086/source.tar.gz' "$root/teste/index.html"
 grep -q '1087/Finder.apk' "$root/teste/index.html"
+grep -q '1087/source.tar.gz' "$root/teste/index.html"
+# An earlier version stays in the history with no download: the server may have deleted it.
+grep -q 'v1086 · 1086' "$root/teste/index.html"
+if grep -q 'android/1086/' "$root/teste/index.html"; then exit 1; fi
 fixture 1088 other
 if stage 1088 2>/dev/null; then exit 1; fi
 # Any other *.pem, and any other content under the certificate's name, stops.

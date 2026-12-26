@@ -33,7 +33,7 @@ const SHOW_SEASONS = {
     [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
   /** Where she is: the next episode, or the first before she starts. */
   next: (code: string | null, title: string) =>
-    `A seguir: ${code ?? 'próximo episódio'} · ${title}`,
+    `A seguir: ${[code ?? 'próximo episódio', title].filter(Boolean).join(' · ')}`,
   stopped: (code: string) => `Você parou em ${code}.`,
   notStarted: 'Você ainda não começou esta série.',
   /** A show whose episodes the Catálogo lacks (#1042): no place to say. */

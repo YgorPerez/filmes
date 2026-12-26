@@ -1056,6 +1056,140 @@ test('a release marked in a language of its own never passes for English, and on
   ])
 })
 
+const untagged = [
+  { name: '720p', title: 'Film 🇩🇪 👤 90', file: 'de-720.mkv' },
+  { name: '2160p', title: 'Film 🇬🇧 👤 90', file: 'en-2160.mkv' },
+  { name: '1080p', title: 'Film 👤 90', file: 'unsaid-1080.mkv' },
+  { name: '1080p', title: 'Film 🇩🇪 👤 9', file: 'de-1080.mkv' },
+  { name: '2160p', title: 'Film 👤 90', file: 'unsaid-2160.mkv' },
+  { name: '2160p', title: 'Film 🇩🇪 👤 9', file: 'de-2160.mkv' },
+]
+
+test('on a title that is not in English, a release that names no language comes after the ones in hers of the same height, and before the lower ones (#3778)', async () => {
+  const german = { language: 'de', original: ['de'] }
+  const unsaidByHeight = [
+    'de-2160.mkv',
+    'unsaid-2160.mkv',
+    'de-1080.mkv',
+    'unsaid-1080.mkv',
+    'de-720.mkv',
+    'en-2160.mkv',
+  ]
+  expect(await ranking(untagged, german)).toEqual(unsaidByHeight)
+  // The language she picked, too.
+  expect(
+    await ranking(untagged, {
+      ...german,
+      language: 'en',
+      requestedAudio: 'de',
+    }),
+  ).toEqual(unsaidByHeight)
+})
+
+test('an unstated file the debrid holds goes ahead of a lower one it holds in her language, and not of one in it of its height or above, held or not (#3778)', async () => {
+  const heldHere = (...names: string[]) =>
+    untagged.flatMap(({ file }, i) => (names.includes(file) ? [hashOf(i)] : []))
+  const without = (name: string) =>
+    untagged.map((one) =>
+      one.file === name ? { ...one, title: 'Film 🇬🇧 👤 9' } : one,
+    )
+  // It opens a 4K by itself.
+  const page = {
+    browser: true,
+    capabilities: {
+      video: ['H.264'],
+      audio: ['AAC'],
+      nativeContainers: ['mkv'],
+      repackage: ['mkv'],
+    },
+  }
+  for (const device of [{}, page]) {
+    const german = { language: 'de', original: ['de'], ...device }
+    const both = heldHere('unsaid-2160.mkv', 'de-1080.mkv')
+    forgetAddonAnswers()
+    const lower = await ranking(without('de-2160.mkv'), german, both)
+    expect(lower.slice(0, 2)).toEqual(['unsaid-2160.mkv', 'de-1080.mkv'])
+    // The 4K in her language is not held: only the held one in it leads.
+    forgetAddonAnswers()
+    const same = await ranking(untagged, german, both)
+    expect(same.slice(0, 3)).toEqual([
+      'de-1080.mkv',
+      'de-2160.mkv',
+      'unsaid-2160.mkv',
+    ])
+    const lone = await ranking(untagged, german, heldHere('unsaid-2160.mkv'))
+    expect(lone.slice(0, 2)).toEqual(['de-2160.mkv', 'unsaid-2160.mkv'])
+  }
+})
+
+test('an unstated release waits behind every file in her language when nobody can read it first (#3778)', async () => {
+  const list = async (more: object) => {
+    const streams = untagged.map(({ name, title, file }, i) => ({
+      name,
+      title,
+      infoHash: hashOf(i),
+      behaviorHints: { filename: file },
+    }))
+    stub({ torrentio: () => Response.json({ streams }) })
+    const { choices = [] } = await torrentSources(
+      film,
+      { language: 'de', original: ['de'], torrents: true, ...more },
+      [stremioAddon('torrentio', 'https://torrentio.test/')],
+    )
+    return choices.map((c) => [c.filename, c.audio.join()])
+  }
+  const told = [
+    ['de-2160.mkv', 'de'],
+    ['de-1080.mkv', 'de'],
+    ['de-720.mkv', 'de'],
+  ]
+  expect(await list({})).toEqual([
+    ...told,
+    ['en-2160.mkv', 'en'],
+    ['unsaid-2160.mkv', ''],
+    ['unsaid-1080.mkv', ''],
+  ])
+})
+
+test('a quality kept from another play takes an unstated release of that height before a lower one in her language (#3778)', async () => {
+  const kept = { language: 'de', original: ['de'], exactQuality: 2160 }
+  expect(await ranking(untagged.slice(0, 5), kept)).toEqual([
+    'unsaid-2160.mkv',
+    'de-1080.mkv',
+    'unsaid-1080.mkv',
+    'de-720.mkv',
+    'en-2160.mkv',
+  ])
+})
+
+test('a release that names no language is still English where the title is, where nobody knows, and where English is asked for (#3778)', async () => {
+  const plays = [
+    { language: 'de', original: ['en'] },
+    { language: 'de', original: ['de', 'en'] },
+    { language: 'de', original: [] },
+    { language: 'de', original: ['mul'] },
+    { language: 'de' },
+    { language: 'en', original: ['de'] },
+    { language: 'de', requestedAudio: 'en', original: ['de'] },
+  ]
+  for (const play of plays) {
+    const streams = untagged.map(({ name, title }, i) => ({
+      name,
+      title,
+      infoHash: hashOf(i),
+    }))
+    stub({ torrentio: () => Response.json({ streams }) })
+    const { choices = [] } = await torrentSources(film, play, [
+      stremioAddon('torrentio', 'https://torrentio.test/'),
+    ])
+    const unsaid = choices.find(({ hash }) => hash === hashOf(4))
+    expect([play, unsaid]).toMatchObject([
+      play,
+      { audio: ['en'], ambiguousAudio: true, assumedAudio: true },
+    ])
+  }
+})
+
 const dolby = [
   { name: '1080p', title: 'Film 🇩🇪 DD5.1 👤 40', file: 'de-1080-ac3.mkv' },
   { name: '720p', title: 'Film 🇩🇪 AAC 👤 40', file: 'de-720.mp4' },

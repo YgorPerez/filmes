@@ -187,6 +187,11 @@ class PersonalAccountTest {
         assertEquals(200, account.read("feed", mapOf("blocos" to "1")).first)
         assertEquals("1", site.urls.last().queryParameter("blocos"))
         assertEquals(200, account.read("bloco", mapOf("de" to "ana", "id" to "semana-2026-11-16")).first)
+        // Para ver, with every word of its address (#3684).
+        site.routes["/api/pessoal/para-ver"] = mutableListOf(200 to """{"films":[],"total":0,"next":null}""")
+        val asked = mapOf("situacao" to "comecados", "ordem" to "curtos", "tipo" to "serie", "sem-tipo" to "anime", "cursor" to "two")
+        assertEquals(200, account.read("para-ver", asked).first)
+        for ((word, value) in asked) assertEquals(value, site.urls.last().queryParameter(word))
         assertThrows(IllegalArgumentException::class.java) { account.read("seguir") }
     }
 

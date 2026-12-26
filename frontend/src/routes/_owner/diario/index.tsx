@@ -5,7 +5,8 @@ import { isHistoryNotice } from '#/content/person-action'
 import { FILM_RATING_ID } from '#/content/paths'
 import { DiaryScreen } from '#/ui/diary'
 import { diaryOf } from '#/ui/diary-view'
-import { useKeptListPages, myHistoryQuery } from '#/ui/social-queries'
+import { useKeptListPages } from '#/ui/cursor-list'
+import { myHistoryQuery } from '#/ui/social-queries'
 import { pendingShape } from '#/ui/page-pending'
 
 // Her Diário (#2983, map #2937 D31): every watch, newest first by the day, from every source, a page of the engine's

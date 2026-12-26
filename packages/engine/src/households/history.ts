@@ -1,7 +1,8 @@
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
-import { cachedBackdrops, seasonDetails } from '../catalog/same-work.ts'
+import { cachedBackdrops } from '../catalog/same-work.ts'
+import { labelOfEpisode, seasonWithNames } from '../catalog/episode-names.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -53,7 +54,7 @@ import {
 } from '../recommendation/shelves.ts'
 import { releases } from '../catalog/availability.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
-import { engineError, Environment } from '../runtime/EngineError.ts'
+import { dayThere, engineError, Environment } from '../runtime/EngineError.ts'
 import {
   AccountAccess,
   ownSignIn,
@@ -921,6 +922,14 @@ export const unambiguousEpisodes = (episodes: readonly EpisodeJson[]) => {
 }
 
 type Position = NonNullable<Person['playbackPositions']>[number]
+/** Where she stopped; `day` for a series known by her episodes alone. */
+type Stop = Position & { day?: string }
+
+/** When she stopped, as text that sorts: the day, then the instant. */
+const stoppedOn = ({ at, day }: Stop) =>
+  at === undefined
+    ? {}
+    : { stopped: { day: day ?? dayThere(at), at: day ? 0 : at } }
 
 const yearAndRuntime = Effect.fnUntraced(function* (
   db: Connection,
@@ -953,7 +962,7 @@ function cardProgress(p: Position, row: Row | undefined) {
 const addWatchedShows = Effect.fnUntraced(function* (
   person: Person,
   household: string,
-  positions: Position[],
+  positions: Stop[],
 ) {
   const { shows } = yield* episodeProgress({ person: person.slug })
   const { same } = yield* otherReleases
@@ -967,6 +976,7 @@ const addWatchedShows = Effect.fnUntraced(function* (
       position: 0,
       revision: 0,
       at: Date.parse(show.date),
+      day: show.date,
     })
   }
   positions.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
@@ -996,6 +1006,8 @@ interface Unfinished {
   dismissed?: boolean
   kind?: 'show'
   episode?: EpisodeJson & { code: string }
+  /** The last time she played it, or marked an episode: `at` is 0 where only the day is known. */
+  stopped?: { day: string; at: number }
 }
 
 const unfinished = Effect.fnUntraced(function* (
@@ -1012,7 +1024,9 @@ const unfinished = Effect.fnUntraced(function* (
   const playing = new Map(
     paused.toReversed().map((p) => [shown(p.film), p.film]),
   )
-  const positions = paused.filter((p) => playing.get(shown(p.film)) === p.film)
+  const positions: Stop[] = paused.filter(
+    (p) => playing.get(shown(p.film)) === p.film,
+  )
   if (finderHousehold)
     yield* addWatchedShows(person, finderHousehold, positions)
   if (!positions.length) return []
@@ -1035,7 +1049,10 @@ const unfinished = Effect.fnUntraced(function* (
           title,
           position,
           household,
-          ...(finderHousehold && cardProgress(p, byId.get(id))),
+          ...(finderHousehold && {
+            ...cardProgress(p, byId.get(id)),
+            ...stoppedOn(p),
+          }),
         }
         if (!p.episode) return [card]
         const list = unambiguousEpisodes(read(id))
@@ -1055,14 +1072,33 @@ const unfinished = Effect.fnUntraced(function* (
   )
 })
 
-/** Her Continuar assistindo on the signed-in home (#2027): what the
- * Finder's home lists in each Casa she is in (`finderProgress`), the Casa
- * she played in last first, each title once. */
-export const unfinishedFilms = Effect.fnUntraced(function* (
+/** What she stopped in the middle of in the Casa, within what the youngest child of `attendees` may see. */
+const startedIn = Effect.fnUntraced(function* (
+  viewer: Person,
+  household: string,
+  available?: Availability,
+  attendees: ReadonlyArray<string> = [viewer.slug],
+) {
+  return yield* forChildren(
+    attendees,
+    yield* unfinished(viewer, new Set([household]), available, household),
+  )
+})
+
+const withTiles = Effect.fnUntraced(function* (entries: readonly Unfinished[]) {
+  const tiles = yield* filmTileMeta(entries.map((e) => e.id))
+  return entries.map((entry) => {
+    const { stopped: _, ...shown } = entry
+    return { ...shown, poster: tiles.find((t) => t.id === entry.id)?.poster }
+  })
+})
+
+/** What she stopped in the middle of in each Casa she is in, the Casa she
+ * played in last first, each title once. */
+const startedEverywhere = Effect.fnUntraced(function* (
+  person: Person,
   available?: Availability,
 ) {
-  yield* signedIn
-  const person = yield* reader
   const played = (person.playbackPositions ?? [])
     .toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0))
     .map((p) => p.household)
@@ -1070,15 +1106,20 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
     .filter((h) => h.members.includes(person.slug))
     .map((h) => h.slug)
     .toSorted((a, b) => rankOf(played, a) - rankOf(played, b))
-  const seen = new Set<string>()
-  const entries = []
+  const entries = new Map<string, Unfinished>()
   for (const slug of houses)
-    for (const entry of yield* finderProgress(person, slug, available))
-      if (!seen.has(entry.id)) {
-        seen.add(entry.id)
-        entries.push(entry)
-      }
-  return entries
+    for (const entry of yield* startedIn(person, slug, available))
+      if (!entries.has(entry.id)) entries.set(entry.id, entry)
+  return [...entries.values()]
+})
+
+/** Her Continuar assistindo on the signed-in home (#2027): what the
+ * Finder's home lists in each Casa she is in. */
+export const unfinishedFilms = Effect.fnUntraced(function* (
+  available?: Availability,
+) {
+  yield* signedIn
+  return yield* withTiles(yield* startedEverywhere(yield* reader, available))
 })
 
 const rankOf = (order: readonly string[], slug: string) => {
@@ -1090,17 +1131,40 @@ const finderProgress = Effect.fnUntraced(function* (
   viewer: Person,
   household: string,
   available?: Availability,
-  attendees: ReadonlyArray<string> = [viewer.slug],
+  attendees?: ReadonlyArray<string>,
 ) {
-  const entries = yield* forChildren(
-    attendees,
-    yield* unfinished(viewer, new Set([household]), available, household),
+  return yield* withTiles(
+    yield* startedIn(viewer, household, available, attendees),
   )
-  const tiles = yield* filmTileMeta(entries.map((e) => e.id))
-  return entries.map((entry) => ({
-    ...entry,
-    poster: tiles.find((t) => t.id === entry.id)?.poster,
-  }))
+})
+
+/** Whose titles a device or the Casa's browser asks for: a profile of the
+ * Casa and, in a group, who is with her (`attendees`). */
+export interface ProfileAsked {
+  readonly access: GroupAccess
+  readonly person: string
+  readonly attendees?: readonly string[]
+}
+
+/** The Pessoa who asks and what she stopped in the middle of: the one whose
+ * profile is in use (`reader`) in all her Casas, or a profile in the Casa of its access. */
+export const startedTitles = Effect.fnUntraced(function* (
+  profile: ProfileAsked | null,
+  available?: Availability,
+) {
+  if (profile === null) {
+    yield* signedIn
+    const viewer = yield* reader
+    const started = yield* startedEverywhere(viewer, available)
+    return { viewer, attendees: [viewer.slug], started }
+  }
+  const { access, person, attendees = [person] } = profile
+  const { h, members } = yield* playbackGroup(access, [person], '')
+  if (!attendees.includes(person) || !includesAll(members, attendees))
+    return yield* invalid()
+  const viewer = members.find((m) => m.slug === person)!
+  const started = yield* startedIn(viewer, h.slug, available, attendees)
+  return { viewer, attendees, started }
 })
 
 export const sharedProgress = Effect.fnUntraced(function* (
@@ -1845,7 +1909,7 @@ const recordEpisode = Effect.fnUntraced(function* (
   if (!item) return null
   const showLabel = yield* targetLabel(db, show)
   date ??= yield* requestToday
-  const episodeLabel = item.code + ' ' + item.title
+  const episodeLabel = labelOfEpisode(item)
   const { episode } = item
   const line = { date, show, showLabel, episode, episodeLabel, rating }
   let added = false
@@ -1893,22 +1957,11 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   show: string,
   season: number,
 ) {
+  // First the names, which the list then has.
+  const { details, failure } = yield* seasonWithNames(show, season)
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
-  const { details, broke } = yield* seasonDetails(show, season, episodes).pipe(
-    Effect.map((read) => ({ details: read, broke: undefined })),
-    Effect.catch((error) =>
-      Effect.succeed({
-        details: undefined,
-        broke: 'code' in error ? error.code : error._tag,
-      }),
-    ),
-  )
-  // A source that did not answer breaks nothing here: the request says it.
-  const failure = (yield* (yield* Run).failure) ?? broke
-  // The kind alone: the season keeps the Catálogo's titles.
-  if (failure) yield* Effect.logWarning(`season details: ${failure}`)
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
       'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
@@ -1924,9 +1977,9 @@ export const seasonPreviews = Effect.fnUntraced(function* (
     /** Something of it did not come, and may at another try. */
     ...(failure && { sourceFailed: true }),
     episodes: episodes.map((item) => ({
+      ...(item.number === null ? undefined : details?.get(item.number)),
       ...item,
       runtime: runtimes.get(item.episode) ?? null,
-      ...(item.number === null ? undefined : details?.get(item.number)),
     })),
   }
 })

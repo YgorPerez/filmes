@@ -1,7 +1,13 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { describe, expect, it } from 'vite-plus/test'
+
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 import {
   holds,
   junitCases,
+  nodeTest,
   playwrightFailures,
   settle,
   shortError,
@@ -106,6 +112,31 @@ describe('settle', () => {
     const result = await settled(six, {})
     expect(result.holds).toBe(true)
     expect(result.asked).toEqual([])
+  })
+})
+
+describe('a `node --test` alone', () => {
+  /** A checkout whose `app/a.test.ts` is this. */
+  const checkout = (source: string | null) => {
+    const root = tempFolder('run-tests-')
+    mkdirSync(join(root, 'app'))
+    if (source !== null) writeFileSync(join(root, 'app/a.test.ts'), source)
+    return root
+  }
+  const passes = `import { test } from 'node:test'\ntest('one', () => {})\n`
+  const crashes = `import './not-there'\n${passes}`
+
+  it('is the test of the checkout it is asked for, not the change’s', async () => {
+    const root = checkout(crashes)
+    const { alone } = nodeTest({ root, folder: 'app' })
+    // What the report names when the file itself breaks.
+    const broken = failure('a.test.ts', 'app/a.test.ts')
+    expect(await alone(broken, 1, root)).toBe('failed')
+    expect(await alone(broken, 1, checkout(crashes))).toBe('failed')
+    expect(await alone(broken, 1, checkout(passes))).not.toBe('failed')
+    expect(await alone(broken, 1, checkout(null))).toBe('missing')
+    const one = failure('one', 'app/a.test.ts')
+    expect(await alone(one, 1, checkout(passes))).toBe('passed')
   })
 })
 
