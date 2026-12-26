@@ -392,7 +392,8 @@ test(
   },
 )
 
-/** Opens `pessoa`'s profile in this browser, as the switch will (#3678). */
+/** Opens `pessoa`'s profile in this browser, without its menu
+ * (`profile-menu.e2e.ts`). */
 const openProfile = (page: Page, pessoa: string) =>
   page.evaluate(
     async (body) => {
@@ -436,7 +437,7 @@ test(
     await page.goto('/voce')
     await expect(page.getByText('bruno@example.org')).toBeVisible()
     await snap(page, info, 'voce-own')
-    // This tab stays behind, on Bruno's page.
+    // Another tab, on Bruno's page: it follows (#3678).
     const behind = await page.context().newPage()
     await behind.goto('/filme/tt9000104')
     await reactHydrated(behind.getByRole('button').first())
@@ -464,7 +465,7 @@ test(
       await expect(page.getByRole('main').first(), path).toBeVisible()
       await expect(
         page.getByRole('heading', {
-          name: /não abriu|login próprio|Outro perfil|perfil fechou/,
+          name: /não abriu|login próprio|Outro perfil|Quem vai assistir/,
         }),
         path,
       ).toHaveCount(0)
@@ -501,7 +502,8 @@ test(
     await expect(page.getByText(/Os ajustes desta Casa só abrem/)).toBeVisible()
     await snap(page, info, 'casa-closed')
 
-    // What the tab behind asks is for Bruno, and Iara is open.
+    await expect(behind.locator('html')).toHaveAttribute('data-profile', 'iara')
+    // What a page of Bruno still asks is for him, and Iara is open.
     const wrote = await behind.evaluate(async () => {
       const answer = await fetch('/api/tv/controle', {
         method: 'POST',
@@ -511,8 +513,6 @@ test(
       return answer.status
     })
     expect(wrote).toBe(409)
-    await behind.getByRole('button', { name: /Já vi/ }).first().click()
-    await snap(behind, info, 'stale-tab')
 
     // A child's profile opens no title over her limit.
     const age = childBirthYearSet({ person: 'teo', birthYear: 2016 })

@@ -690,12 +690,25 @@ export const sharedProfiles = Effect.fnUntraced(function* (
 
 type Roster = Effect.Success<ReturnType<typeof roster>>
 
+/** A profile as every picker and menu draws it. */
+export const faceOf = (member: Person, today: string) => ({
+  person: member.slug,
+  name: member.name,
+  avatar: {
+    initial: member.name.slice(0, 1).toUpperCase(),
+    color: personColors([member.slug]).get(member.slug),
+    // Her Avatar from the gallery (#1951); without it, the initial.
+    ...(member.avatar !== undefined && { id: member.avatar }),
+  },
+  // "Infantil" on the picker, and what the Finder shows her (#1957).
+  ...childOf(member, today),
+})
+
 function profileList(
   { h, all, locked, pins }: Pick<Roster, 'h' | 'all' | 'locked' | 'pins'>,
   today: string,
   device?: string,
 ) {
-  const colors = personColors(h.members)
   return {
     household: h.slug,
     name: h.name,
@@ -707,17 +720,8 @@ function profileList(
         locked: true,
         ...(device && { recovery: localKey(device, locked.get(member.slug)!) }),
       }),
-      person: member.slug,
       membership: membershipOf(h, member.slug),
-      name: member.name,
-      avatar: {
-        initial: member.name.slice(0, 1).toUpperCase(),
-        color: colors.get(member.slug),
-        // Her Avatar from the gallery (#1951); without it, the initial.
-        ...(member.avatar !== undefined && { id: member.avatar }),
-      },
-      // "Infantil" on the picker, and what the Finder shows her (#1957).
-      ...childOf(member, today),
+      ...faceOf(member, today),
       // Her audio and subtitle choices (#1811); the TV picks the tracks.
       playbackProfile: member.audioProfile ?? DEFAULT_AUDIO_PROFILE,
     })),

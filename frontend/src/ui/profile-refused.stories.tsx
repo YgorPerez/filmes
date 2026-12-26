@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import {
   BORROWED_PROFILE,
   CHILD_LIMIT,
-  CHOOSE_PROFILE,
   OTHER_PROFILE,
 } from '#/content/profile-reasons'
 import { onScreen } from './screens/screen.fixture'
@@ -22,7 +21,6 @@ type Story = StoryObj<typeof RefusedPage>
 export const OwnSignIn: Story = {}
 export const OverTheLimit: Story = { args: { reason: CHILD_LIMIT } }
 export const AnotherProfile: Story = { args: { reason: OTHER_PROFILE } }
-export const Closed: Story = { args: { reason: CHOOSE_PROFILE } }
 
 export const NothingWritten: Story = {
   render: () => <ProfileRefused line={{ reason: OTHER_PROFILE }} />,

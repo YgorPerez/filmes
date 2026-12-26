@@ -15,6 +15,16 @@ import { PreferenceSelect, PreferencesForm } from './preferences-form'
 import { SettingsScreen } from './settings-head'
 import { Input } from './shadcn/input'
 
+const DONE = {
+  pin: 'PIN atualizado.',
+  removido: 'PIN removido.',
+  /** Back from "Esqueci o PIN" (#3678). */
+  google: 'O Google confirmou que é você. Escolha um PIN novo.',
+}
+export type ProfileDone = keyof typeof DONE
+export const isProfileDone = (value: unknown): value is ProfileDone =>
+  typeof value === 'string' && Object.hasOwn(DONE, value)
+
 /** `/voce/perfil`: what is hers and not of the playback (#2961): her Avatar,
  * the PIN that guards her profile in the Casa and the theme. */
 export function MyProfile({
@@ -26,7 +36,7 @@ export function MyProfile({
   profile: PlaybackProfileJson | null
   other: boolean
   /** What the address says of the PIN she just sent. */
-  done?: 'pin' | 'removido'
+  done?: ProfileDone
   refusal?: boolean
 }) {
   return (
@@ -120,7 +130,7 @@ function PinSection({
   refusal,
 }: {
   profile: PlaybackProfileJson
-  done?: string
+  done?: ProfileDone
   refusal?: boolean
 }) {
   return (
@@ -134,8 +144,7 @@ function PinSection({
       }
     >
       <p className="text-body-m text-fg-2">{SETTINGS.pinAccess}</p>
-      {done === 'pin' && <PlainNotice>PIN atualizado.</PlainNotice>}
-      {done === 'removido' && <PlainNotice>PIN removido.</PlainNotice>}
+      {done && <PlainNotice>{DONE[done]}</PlainNotice>}
       {refusal && <Alert>Não deu para salvar o PIN. Use quatro números.</Alert>}
       <PinForm profile={profile} />
     </Panel>

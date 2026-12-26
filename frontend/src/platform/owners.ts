@@ -40,7 +40,9 @@ import {
   type SignIn,
   type SignInOptions,
   listHouseholds,
+  openableProfiles,
   pairTv,
+  type PersonLogin,
 } from '@filmes/engine'
 import {
   CLAIM_PATH,
@@ -50,7 +52,6 @@ import {
   ACCOUNT_DELETION_PAGE,
   CONFIRM_PATH,
   confirmPath,
-  type ConfirmRefusal,
   CONSENT_DELETION_PAGE,
   isClaimKey,
   loginBack,
@@ -95,6 +96,7 @@ import {
 } from './server-env'
 import { withinChild } from './child-profile'
 import { signingKey } from './signing-key'
+import { ownProfilePath } from '#/content/own-profile-path'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
 import { SIGN_IN_RETURN } from '@filmes/finder/app-links'
 import {
@@ -186,6 +188,9 @@ export const claimsFromEngine = (engine: Engine, database: string) => ({
     claimWithLink(chave, identity, engine, database),
 })
 
+/** Where she sets another PIN, back from Google (#3678). */
+const NEW_PIN_PAGE = '/voce/perfil?feito=google#pin'
+
 /** Where the login goes after a claim: her own page, with the invite to
  * bring her taste (#1295), signed in as the
  * account (`account`), or back to the link's page with the reason. A link
@@ -194,7 +199,7 @@ function claimLanding(
   chave: string,
   done: ClaimByLink | null,
 ):
-  | { location: string; account: string; email: string }
+  | { location: string; account: string; login: PersonLogin }
   | { location: string; account: null } {
   if (done === null)
     return { location: '/entrar?recusa=indisponivel', account: null }
@@ -202,7 +207,7 @@ function claimLanding(
     return {
       location: CLAIMED_HOME,
       account: done.account,
-      email: done.login.email,
+      login: done.login,
     }
   const refusal =
     done.reason === 'has_ratings'
@@ -1838,6 +1843,8 @@ export const adminOf = (authInfo: AuthInfo | undefined): boolean =>
 //   POST /auth/perfil    opens the profile of `pessoa`, in the Casa `casa`
 //                        with her, or her own again; `pin` when she has one
 //                        (#3676). JSON: the page loads whole after it
+//   POST /auth/pin       she forgot her own PIN (#3678): to Google, and the
+//                        callback opens her profile to set another
 //   GET  /auth/app       a site link the phone asked for (#2173,
 //                        `site-sign-in.ts`): her session, then the page
 // A refusal goes back to `/entrar?recusa=<code>` (`LoginRefusal`).
@@ -2174,7 +2181,9 @@ export class Auth {
     const opened = this.withDatabase((db) =>
       keptProfile(db, session, { proof, now: this.now() }),
     )
-    if (opened === 'own') return own
+    // Her own with a PIN keeps the proof too: a login that has none is from
+    // before the PIN, or was opened again since.
+    if (opened === 'own') return signed.owner.pinned ? choose : own
     if (opened === 'closed') return choose
     const found = await this.options.profiles?.inUse(signed.account, opened)
     if (found?.exitCode !== 0) {
@@ -2272,6 +2281,10 @@ export class Auth {
       request.headers.get('origin') === this.options.origin
         ? this.openProfile(request)
         : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
+    'POST /auth/pin': (request) =>
+      request.headers.get('origin') === this.options.origin
+        ? this.forgotPin(request)
+        : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
     'POST /auth/confirmar': (request) =>
       request.headers.get('origin') === this.options.origin
         ? this.confirmWithGoogle(request)
@@ -2326,6 +2339,69 @@ export class Auth {
     return answer
   }
 
+  /** Opens her own profile in `session` for who has just proved to be her: by
+   * Google, or by setting the PIN itself (#3678). The cookie of the proof. */
+  private async openOwn(session: string, account: string, person: string) {
+    const { profiles } = this.options
+    const opened = await profiles?.open(account, { person, fromGoogle: true })
+    // The browser then chooses, and she types the PIN.
+    if (opened && opened.exitCode !== 0) logEngineError(opened)
+    return this.proofCookie(
+      opened?.exitCode === 0
+        ? this.withDatabase((db) =>
+            keepProfile(db, session, opened.output, {
+              own: true,
+              now: this.now(),
+            }),
+          )
+        : null,
+    )
+  }
+
+  /** Google has just said who she is: what asks for that again does not, for a
+   * while. */
+  private noteConfirmed(session: string) {
+    this.withDatabase((db) =>
+      db
+        .prepare(
+          'UPDATE web_sessions SET confirmed_until = ? WHERE token_hash = ?',
+        )
+        .run(this.now() + CONFIRMATION_MS, session),
+    )
+  }
+
+  /** Her own profile goes on open here after she set or removed its PIN,
+   * which closes it in every other browser. */
+  async keepOwnOpen(request: Request) {
+    const signed = await this.holder(request, false)
+    const session = signed && this.verifiedSession(request)
+    return session
+      ? this.openOwn(session.hash, signed.account, signed.owner.person)
+      : null
+  }
+
+  /** "Esqueci o PIN" (#3678), whatever profile is in use: Google again. */
+  private async forgotPin(request: Request) {
+    const signed = await this.holder(request, false)
+    const session = signed && this.verifiedSession(request)
+    if (!this.google || !session) return redirect('/entrar')
+    return this.google.start('pin', session.hash)
+  }
+
+  /** Back from Google: the same Conta is in her own profile, where she sets
+   * another PIN. Anyone else changes nothing. */
+  private async afterForgotPin(
+    request: Request,
+    result: GoogleIdentity & { payload: string },
+    clear: string,
+  ) {
+    const refusal = await this.notHers(request, result.payload, result.sub)
+    if (refusal) return redirect(ownProfilePath('/', refusal), [clear])
+    const proof = await this.keepOwnOpen(request)
+    this.noteConfirmed(result.payload)
+    return redirect(NEW_PIN_PAGE, [clear, ...(proof ? [proof] : [])])
+  }
+
   /** `/aceite`'s form (#2534): every choice it asks records the step and goes
    * on to the page she came for; one missing comes back to the page. */
   private async consent(request: Request) {
@@ -2376,13 +2452,13 @@ export class Auth {
       siteLinkGuesses.wrong(ip, now)
       return refused('expirou')
     }
-    if (!(await this.options.accounts.login(taken.account)))
-      return refused('expirou')
+    const login = await this.options.accounts.login(taken.account)
+    if (!login) return refused('expirou')
     // Not one with someone else's profile open: the page is hers.
     const same = (await this.ownHolder(request))?.account === taken.account
     const page = redirect(
       taken.path,
-      same ? [] : [this.createSession(request, taken.email, taken.account)],
+      same ? [] : await this.createSession(request, taken.account, login),
     )
     page.headers.set('referrer-policy', 'no-referrer')
     return page
@@ -2488,7 +2564,7 @@ export class Auth {
     request: Request,
     key: string,
     sub: string,
-  ): Promise<ConfirmRefusal | null> {
+  ): Promise<'expirou' | 'conta' | null> {
     const session = this.verifiedSession(request)
     if (!session?.account || session.hash !== key) return 'expirou'
     const account = await this.options.accounts.idBySubject(sub)
@@ -2511,6 +2587,8 @@ export class Auth {
     result: Extract<GoogleResult, { ok: false }>,
     clear: string,
   ) {
+    if (result.reason === 'google' && result.purpose === 'pin')
+      return redirect(ownProfilePath('/', 'google'), [clear])
     if (result.reason === 'google')
       return result.purpose === 'confirm'
         ? redirect(confirmPath('google'), [clear])
@@ -2547,6 +2625,8 @@ export class Auth {
     if (result.purpose === 'claim') return this.claim(request, result, clear)
     if (result.purpose === 'confirm')
       return this.finishAsked(request, result, clear)
+    if (result.purpose === 'pin')
+      return this.afterForgotPin(request, result, clear)
     if (result.purpose !== 'web') return refused('expirou', [clear])
     const back = loginBack(result.payload)
     const signed = await signIn(result)
@@ -2555,7 +2635,12 @@ export class Auth {
     if (signed.kind === 'limited')
       return refused('muitas-contas', [clear], back)
     return redirect(signed.consentPending ? consentPath(back) : (back ?? '/'), [
-      this.createSession(request, signed.login.email, signed.account, true),
+      ...(await this.createSession(
+        request,
+        signed.account,
+        signed.login,
+        true,
+      )),
       clear,
     ])
   }
@@ -2573,7 +2658,11 @@ export class Auth {
     return landing.account === null
       ? redirect(landing.location, [clear])
       : redirect(landing.location, [
-          this.createSession(request, landing.email, landing.account),
+          ...(await this.createSession(
+            request,
+            landing.account,
+            landing.login,
+          )),
           clear,
         ])
   }
@@ -2635,10 +2724,11 @@ export class Auth {
     }
   }
 
-  private createSession(
+  /** A new login, in her own profile: its cookies. */
+  private async createSession(
     request: Request,
-    email: string,
     account: string,
+    { email, person }: PersonLogin,
     confirmed = false,
   ) {
     const token = randomBytes(32).toString('base64url')
@@ -2653,18 +2743,15 @@ export class Auth {
           hash(previous),
         )
       db.prepare(
-        'INSERT INTO web_sessions (token_hash, email, expires_at, account, confirmed_until) VALUES (?, ?, ?, ?, ?)',
-      ).run(
-        hash(token),
-        email,
-        this.now() + SESSION_SECONDS * 1000,
-        account,
-        confirmed ? this.now() + CONFIRMATION_MS : null,
-      )
+        'INSERT INTO web_sessions (token_hash, email, expires_at, account) VALUES (?, ?, ?, ?)',
+      ).run(hash(token), email, this.now() + SESSION_SECONDS * 1000, account)
     } finally {
       db.close()
     }
-    return this.cookie(token, SESSION_SECONDS)
+    const proof = await this.openOwn(hash(token), account, person)
+    // After the profile, whose opening forgets a confirmation.
+    if (confirmed) this.noteConfirmed(hash(token))
+    return [this.cookie(token, SESSION_SECONDS), proof]
   }
 
   /** A deleted Conta (#606): every login of it, its MCP grants and their
@@ -2804,6 +2891,18 @@ export const withinProfile = <A>(
 /** Who signed in and whose profile is in use, for what shows or changes it:
  * the only answer with a login whose profile closed. */
 export const currentProfile = (request: Request) => sessionOf(request)
+
+/** The faces the menu and the picker offer (#3678), of whoever signed in, in
+ * whatever profile: never those of the one in use. Null with no login. */
+export async function openableFaces(request: Request) {
+  const session = await currentProfile(request)
+  if (session.state === 'none') return null
+  const { account } = session.signed
+  const found = await appSignedEngine().run(openableProfiles, { account })
+  if (found.exitCode === 0) return found.output
+  logEngineError(found)
+  throw new Error('unavailable')
+}
 
 /** The sign-up step this request's session still has to give (#2534). */
 export const currentConsent = (request: Request) =>

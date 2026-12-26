@@ -5,15 +5,17 @@ import {
 } from '@filmes/finder/profile-menu-words'
 import { changeRefusal } from '@filmes/finder/pin-wait'
 import { CHILD_BADGE } from '@filmes/finder/words'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AppLink, BusyLabel, Button } from './button'
 import { buttonClass, MENU_ROW } from './button-class'
 import { cx } from './cx'
 import { RequiredField } from '../household-field'
 import { Alert } from './notice'
-import type { MenuFace, ProfileMenuProps } from './profile-menu-props'
+import type { MenuFace, MenuRead, ProfileMenuProps } from './profile-menu-props'
 import SheetDialog from './sheet-dialog'
 import { WatcherFace } from './watcher-face'
+import { ShadcnSkeleton as Skeleton } from '../shadcn/skeleton'
 
 // What the face's menu holds (#3674), loaded on its first press: the faces, or the PIN of the one she tapped. Nothing
 // of the page behind changes until a profile opens, and then the page is another.
@@ -24,41 +26,98 @@ type PanelProps = ProfileMenuProps & {
   focus: boolean
 }
 
-/** Asks for the change, and says why it did not happen. */
-function useChange(change: ProfileMenuProps['change']) {
-  const [busy, setBusy] = useState<string>()
+/** Asks for the change, and says why it did not happen. `locked`: she has a
+ * PIN after all, set since the faces came. */
+function useChange(
+  change: ProfileMenuProps['change'],
+  locked: (face: MenuFace) => void,
+) {
+  const [busy, setBusy] = useState<MenuFace>()
   const [error, setError] = useState<ProfileRefusal>()
   const ask = async (face: MenuFace, pin?: string) => {
     if (busy) return
-    setBusy(face.person)
+    setBusy(face)
     setError(undefined)
     const answer = await change(face, pin)
     // Still busy on the way out: the new page takes this one's place.
     if ('href' in answer) return window.location.assign(answer.href)
     setBusy(undefined)
-    setError(answer)
+    if (answer.error === 'pin' && pin === undefined) locked(face)
+    else setError(answer)
   }
   return { busy, error, ask, forget: () => setError(undefined) }
 }
 
-export function ProfileMenuPanel({
+/** The faces, read on the way in when the page did not bring them (`load`).
+ * Read again at each opening, over the last ones. */
+export function ProfileMenuPanel({ load, ...menu }: PanelProps) {
+  return load ? <ReadPanel load={load} {...menu} /> : <Faces {...menu} />
+}
+
+function ReadPanel({
+  load,
+  readAs = 'menu',
+  ...menu
+}: PanelProps & { load: () => Promise<MenuRead> }) {
+  const { data, isPending, refetch, isFetching } = useQuery({
+    queryKey: ['profile-faces', readAs],
+    queryFn: load,
+    staleTime: 0,
+  })
+  if (data) return <Faces {...menu} {...data} />
+  if (isPending) return <FacesComing />
+  return (
+    <div className="flex flex-col gap-3">
+      <Alert>{PROFILE_MENU.unread}</Alert>
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={isFetching}
+        onClick={() => void refetch()}
+      >
+        {PROFILE_MENU.again}
+      </Button>
+    </div>
+  )
+}
+
+function FacesComing() {
+  return (
+    <div role="status" className="flex">
+      <span className="sr-only">{PROFILE_MENU.reading}</span>
+      {[1, 2, 3].map((n) => (
+        <span
+          key={n}
+          className="flex w-1/3 flex-col items-center gap-3 px-1 py-3"
+        >
+          <Skeleton shape="full" className="size-14" />
+          <Skeleton className="h-4 w-3/4" />
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function Faces({
   households,
   viewers,
   change,
   pickerHref,
   groupHref,
   inviteHref,
+  createHref,
+  forgotHref,
   children,
   close,
   focus,
-}: PanelProps) {
+}: Omit<PanelProps, 'load' | 'readAs'>) {
   const [asked, setAsked] = useState<MenuFace>()
   /** Whose face takes the focus: hers in use, then the one whose PIN she
    * gave up on. */
   const [focused, setFocused] = useState(() =>
     focus ? firstFocus(households, viewers) : undefined,
   )
-  const { busy, error, ask, forget } = useChange(change)
+  const { busy, error, ask, forget } = useChange(change, setAsked)
   if (asked)
     return (
       <PinForm
@@ -66,20 +125,29 @@ export function ProfileMenuPanel({
         busy={busy !== undefined}
         error={error}
         pickerHref={pickerHref}
+        forgotHref={asked.own ? forgotHref : undefined}
         submit={(pin) => ask(asked, pin)}
         back={() => {
           forget()
-          setFocused(asked.person)
+          setFocused(asked)
           setAsked(undefined)
         }}
       />
     )
   const menu = profileMenu({
-    profiles: households.flatMap(({ faces }) => faces),
+    profiles: people(households),
     viewers,
-    casa: true,
+    casa: households.length > 0 || !createHref,
   })
-  const hrefs = { group: groupHref, add: inviteHref, create: '', connect: '' }
+  const hrefs = {
+    group: groupHref,
+    add: inviteHref,
+    create: createHref,
+    connect: undefined,
+  }
+  const rows = menu.rows.filter((row) => hrefs[row.id])
+  const inUse = ({ person }: MenuFace) =>
+    viewers.some((viewer) => viewer.person === person)
   const press = (face: MenuFace) => {
     const next = pressedFace({ ...face, locked: face.pin }, viewers)
     // Alone in it already: there is nothing to change.
@@ -98,44 +166,41 @@ export function ProfileMenuPanel({
             <h3 className="px-1 text-title-s text-fg">{name}</h3>
           )}
           <ul className="flex flex-wrap gap-y-2">
-            {menu.faces.map(
-              ({ profile: face, inUse }) =>
-                faces.includes(face) && (
-                  <li key={face.person} className="flex w-1/3">
-                    <Face
-                      face={face}
-                      inUse={inUse}
-                      busy={busy === face.person}
-                      focus={focused === face.person}
-                      press={() => press(face)}
-                    />
-                  </li>
-                ),
-            )}
+            {faces.map((face) => (
+              <li key={face.person} className="flex w-1/3">
+                <Face
+                  face={face}
+                  inUse={inUse(face)}
+                  busy={busy === face}
+                  focus={focused === face}
+                  press={() => press(face)}
+                />
+              </li>
+            ))}
           </ul>
         </section>
       ))}
-      <Rows first={menu.faces.length === 0}>
-        {menu.rows.map(
-          (row) =>
-            hrefs[row.id] && (
-              <AppLink
-                key={row.id}
-                data-reload
-                href={hrefs[row.id]}
-                className={MENU_ROW}
-              >
-                <span className="flex flex-col">
-                  {row.label}
-                  {'detail' in row && (
-                    <span className="text-caption text-fg-2">{row.detail}</span>
-                  )}
-                </span>
-              </AppLink>
-            ),
-        )}
-        {children}
-      </Rows>
+      {(rows.length > 0 || children) && (
+        <Rows first={menu.faces.length === 0}>
+          {rows.map((row) => (
+            <AppLink
+              key={row.id}
+              data-reload
+              href={hrefs[row.id]}
+              className={MENU_ROW}
+            >
+              <span className="flex flex-col">
+                {row.label}
+                {/* She is in the browser already. */}
+                {'detail' in row && row.id !== 'create' && (
+                  <span className="text-caption text-fg-2">{row.detail}</span>
+                )}
+              </span>
+            </AppLink>
+          ))}
+          {children}
+        </Rows>
+      )}
     </div>
   )
 }
@@ -165,8 +230,15 @@ const firstFocus = (
   const faces = households.flatMap((household) => household.faces)
   const inUse = ({ person }: MenuFace) =>
     viewers.some((viewer) => viewer.person === person)
-  return (faces.find(inUse) ?? faces[0])?.person
+  return faces.find(inUse) ?? faces[0]
 }
+
+/** Each of them once: she may be in more than one Casa. */
+const people = (households: ProfileMenuProps['households']) => [
+  ...new Map(
+    households.flatMap(({ faces }) => faces.map((face) => [face.person, face])),
+  ).values(),
+]
 
 /** The rows under the faces, apart from them by a line. */
 function Rows({
@@ -245,6 +317,7 @@ function PinForm({
   busy,
   error,
   pickerHref,
+  forgotHref,
   submit,
   back,
 }: {
@@ -252,12 +325,16 @@ function PinForm({
   busy: boolean
   error: ProfileRefusal | undefined
   pickerHref: string | undefined
+  forgotHref: string | undefined
   submit: (pin: string) => Promise<void>
   back: () => void
 }) {
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => field.current?.focus(), [])
-  const send = async (event: FormEvent) => {
+  const send = async (event: FormEvent<HTMLFormElement>) => {
+    const { submitter } = event.nativeEvent as SubmitEvent
+    // "Esqueci o PIN" leaves the page.
+    if (submitter?.hasAttribute('formaction')) return
     event.preventDefault()
     await submit(field.current?.value ?? '')
     if (!field.current) return
@@ -286,6 +363,7 @@ function PinForm({
       <PinActions
         busy={busy}
         pickerHref={error?.error === 'pin' ? pickerHref : undefined}
+        forgotHref={forgotHref}
         back={back}
       />
     </form>
@@ -297,10 +375,12 @@ function PinForm({
 function PinActions({
   busy,
   pickerHref,
+  forgotHref,
   back,
 }: {
   busy: boolean
   pickerHref: string | undefined
+  forgotHref: string | undefined
   back: () => void
 }) {
   return (
@@ -320,6 +400,17 @@ function PinActions({
         >
           {PROFILE_MENU.everyone}
         </AppLink>
+      )}
+      {forgotHref && (
+        <Button
+          type="submit"
+          variant="quiet"
+          formAction={forgotHref}
+          formMethod="post"
+          formNoValidate
+        >
+          {PROFILE_MENU.forgot}
+        </Button>
       )}
       <Button type="button" variant="quiet" onClick={back}>
         {PROFILE_MENU.back}

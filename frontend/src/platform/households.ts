@@ -6363,7 +6363,7 @@ async function profileAction(
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
   if (action === 'pin') {
     if (!owner) return forbidden()
-    return savePin(owner, person, form)
+    return savePin(request, owner, person, form)
   }
   if (owner) return forbidden()
   return unlockSharedProfile(request, form, person, previous)
@@ -6476,7 +6476,12 @@ function profilePath(
   return '/perfis?' + params.toString()
 }
 
-async function savePin(owner: Owner, person: string, form: FormData) {
+async function savePin(
+  request: Request,
+  owner: Owner,
+  person: string,
+  form: FormData,
+) {
   const remove = form.get('remover') === 'sim'
   const value = remove ? null : (form.get('pin') ?? '')
   if (value !== null && typeof value !== 'string') return invalid()
@@ -6485,7 +6490,13 @@ async function savePin(owner: Owner, person: string, form: FormData) {
   const done = remove ? 'feito=removido' : 'feito=pin'
   const query = person === owner.person ? '' : 'pessoa=' + person + '&'
   const status = saved.exitCode === 0 ? done : 'erro=pin'
-  return sharedRedirect(MY_PROFILE_PATH + '?' + query + status + '#pin')
+  const page = sharedRedirect(MY_PROFILE_PATH + '?' + query + status + '#pin')
+  // A new PIN closes her profile everywhere but here (#3678).
+  if (saved.exitCode === 0 && person === owner.person) {
+    const proof = await authFromEnvironment().keepOwnOpen(request)
+    if (proof) page.headers.append('set-cookie', proof)
+  }
+  return page
 }
 
 function validLookupQuery(query: unknown): query is string {

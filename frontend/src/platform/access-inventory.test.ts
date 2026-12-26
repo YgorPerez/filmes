@@ -26,9 +26,12 @@ const WAYS = {
     'deleteAccount',
     'readConsentStep',
     'readGoogleWait',
+    // The faces of who signed in, to go on or to change: `currentProfile` alone.
+    'readProfileFaces',
     'POST /auth/confirmar',
     'POST /auth/aceite',
     'POST /auth/perfil',
+    'POST /auth/pin',
     // Outside apps: codes, connections, Trakt (its three addresses), a device.
     'GET /oauth/authorize',
     'POST /oauth/authorize',

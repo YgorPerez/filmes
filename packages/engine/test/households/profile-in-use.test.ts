@@ -2,6 +2,7 @@ import type { Effect } from 'effect'
 import { expect, test } from 'vite-plus/test'
 import {
   accountDeletion,
+  accountLogin,
   addHouseholdMember,
   addToHouseholdList,
   blocking,
@@ -21,6 +22,7 @@ import {
   householdProgress,
   householdTvs,
   listHouseholds,
+  openableProfiles,
   openProfile,
   orderHouseholdDebrid,
   pageSpeeds,
@@ -71,6 +73,7 @@ import {
   type OpenedProfile,
   type Run,
 } from '../../src/index.ts'
+import { signedUp } from '../consent.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 import { AS_BRUNO, casa, CASA, errorOf, signUp } from './support.ts'
 
@@ -474,4 +477,96 @@ test('wrong PINs on her own Conta wait apart, never in her opened profile', asyn
     'rate_limited',
   )
   await f.ok(openProfile({ person: 'vera', pin: PIN }), {}, vera)
+})
+
+test('fresh from Google, her own opens without its PIN, and no other does', async () => {
+  const f = useFixture()
+  const { bruno, vera } = await household(f)
+  await f.ok(setProfilePin('vera', PIN), {}, vera)
+  await f.ok(setProfilePin('bruno', PIN), {}, bruno)
+  const opened = await f.ok(
+    openProfile({ person: 'vera', fromGoogle: true }),
+    {},
+    vera,
+  )
+  expect(await stands(f, opened, vera)).toBe('vera')
+  expect(
+    (
+      await errorOf(
+        f.run(
+          openProfile({ person: 'bruno', ...casa, fromGoogle: true }),
+          {},
+          vera,
+        ),
+      )
+    )?.reason,
+  ).toBe('profile_locked')
+  // The PIN set again closes it, as any other.
+  await f.ok(setProfilePin('vera', PIN), {}, vera)
+  expect(await stands(f, opened, vera)).toBeNull()
+})
+
+test('the faces she may open are those of every Casa of hers, and hers without one', async () => {
+  const f = useFixture()
+  const { bruno, vera } = await household(f)
+  await f.ok(setProfilePin('bruno', PIN), {}, bruno)
+  await f.ok(childBirthYearSet({ person: 'teo', birthYear: 2016 }), {}, bruno)
+  await f.ok(createHousehold({ name: 'Casa da Vera' }), {}, { owner: 'vera' })
+  const { own, households } = await f.ok(openableProfiles, {}, vera)
+  expect(own).toEqual({
+    person: 'vera',
+    name: 'Vera',
+    avatar: { initial: 'V', color: expect.any(Number) },
+  })
+  expect(households.map(({ name }) => name)).toEqual([
+    'Casa da Vera',
+    'Casa do Bruno',
+  ])
+  const faces = households[1]!.faces
+  expect(faces.map(({ person }) => person).toSorted()).toEqual([
+    'bruno',
+    'iara',
+    'teo',
+    'vera',
+  ])
+  expect(faces.find(({ person }) => person === 'bruno')).toMatchObject({
+    pin: true,
+  })
+  expect(faces.find(({ person }) => person === 'teo')).toMatchObject({
+    child: { age: 9 },
+  })
+  // Out of them all, only hers is left; nobody else reads her list.
+  await f.ok(
+    deleteHousehold({ household: households[0]!.id }),
+    {},
+    { owner: 'vera' },
+  )
+  await f.ok(
+    removeHouseholdMember({ household: households[1]!.id, person: 'vera' }),
+    {},
+    vera,
+  )
+  expect(await f.ok(openableProfiles, {}, vera)).toMatchObject({
+    own: { person: 'vera' },
+    households: [],
+  })
+  for (const as of [borrowed('vera'), {}])
+    expect((await f.run(openableProfiles, {}, as)).exitCode).not.toBe(0)
+})
+
+test('her login says that she has a PIN, as soon as she has one', async () => {
+  const f = useFixture()
+  const { vera } = await household(f)
+  await f.ok(signedUp({ sub: 'vera', email: 'vera@example.org', name: 'Vera' }))
+  const pinned = async () => {
+    const login = await f.ok(accountLogin(vera.account))
+    expect(login?.person).toBe('vera')
+    return login?.pinned
+  }
+  expect(await pinned()).toBeUndefined()
+  await f.ok(setProfilePin('vera', PIN), {}, vera)
+  expect(await pinned()).toBe(true)
+  expect(await pinned()).toBe(true)
+  await f.ok(setProfilePin('vera', null), {}, vera)
+  expect(await pinned()).toBeUndefined()
 })
