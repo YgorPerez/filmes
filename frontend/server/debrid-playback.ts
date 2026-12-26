@@ -49,6 +49,7 @@ import {
   debridWays,
   discoverUntil,
   goodEnough,
+  opensLink,
   playsAsItIs,
   rank,
   type Ranking,
@@ -948,9 +949,11 @@ const linkedFile = (
     direct,
     skipped,
   }: { link: OpenLink; direct: Candidate; skipped: number },
-  { failedFiles }: SourceOptions,
+  { failedFiles, capabilities }: SourceOptions,
 ) => ({
   link,
+  /** A browser opens it as it is; otherwise the page reads it (#3619). */
+  native: opensLink(direct, capabilities),
   fileId: failedFiles && playbackFile(direct),
   next: direct.next,
   skipped,
