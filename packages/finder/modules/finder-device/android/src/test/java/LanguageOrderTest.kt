@@ -11,6 +11,7 @@ import androidx.core.view.allViews
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
+import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -370,9 +371,12 @@ class LanguageOrderTest {
         ready()
         viewing.screen().allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
         viewing.screen().allViews.single { it.isShown && it.tag == "menu:Fonte" }.performClick()
-        val choice = viewing.screen().allViews.filterIsInstance<Button>().first { it.isShown && it.text.lines().first() == "Fonte 2" }
+        val choice = viewing.screen().allViews.filterIsInstance<SourceCardView>().first { it.isShown && it.contentDescription.startsWith("Fonte 2") }
         if (tv) {
-            choice.requestFocus()
+            // The remote moves a focus, a finger does not; the row takes keys once it is laid out.
+            InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(choice.requestFocus())
             for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
                 choice.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_CENTER))
         } else choice.performClick()
