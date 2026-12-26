@@ -582,7 +582,15 @@ Um Lançamento com ID do IMDb que entrou no Catálogo quando a lista foi lida, a
 **Prateleira** [shelf, `Shelf`, `shelves`]:
 Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomendação com ela sozinha como Presente e sem o que ela já viu. "Para você" é a ordem da Regra; há uma por Clima (os 3 mais pedidos nas últimas Sessões dela), "Da sua lista" (a Watchlist dela) e "Aposta" (as 5 melhores Apostas). Os Vetos dela valem, Restrição de Sessão nenhuma. Calculada uma vez por dia e guardada em memória; nada é gravado.
 **Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
-O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, fotografia, produção, música, Montagem, Figurino e Direção de arte), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
+O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, Autoria original, fotografia, Montagem, música, produção, Produção de elenco, Direção de arte e Figurino), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
+
+**Autoria original** [original author, `originalAuthor`]:
+Quem escreveu a obra de que o filme saiu: o livro, o conto, a peça, o quadrinho. Vem só do TMDB, está na Ficha técnica e não é Elo.
+_Evitar_: roteiro (quem escreveu o filme), autor original
+
+**Produção de elenco** [casting, `casting`]:
+Quem escolheu o elenco do filme. Vem só do TMDB, está na Ficha técnica e não é Elo.
+_Evitar_: casting, elenco (quem atua)
 
 **Montagem** [editor, `editor`]:
 Quem montou o filme: o `film editor` do Wikidata (P1040). No banco, o predicado `montador` de `arestas`. Está na Ficha técnica e não é Elo.

@@ -1,11 +1,11 @@
 // When a film opens, in Brazil and elsewhere (#3812), from the dates of
 // every country TMDB has.
 
-import { writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from 'vite-plus/test'
-import { filmReleases, releases } from '../src/index.ts'
+import { filmDetails, filmReleases, releases } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
 import { RECORDED, recordingsCopy } from './sources/support.ts'
 
@@ -189,4 +189,29 @@ test('a film whose prefetched extras kept no dates asks TMDB for them', async ()
   )
 
   expect(brazil).toEqual({ cinema: '2019-08-01', digital: null })
+})
+
+test('one TMDB answer gives the Ficha its crew and studios, and the dates', async () => {
+  const fixture = useFixture()
+  const dir = recordingsCopy(fixture)
+  const vars = { ...RECORDED, FILMES_GRAVACOES: dir }
+  // The film Wikidata has no crew nor studio for gets a whole answer.
+  const answer = join(dir, 'tmdb', 'extras-9055802.json')
+  const whole = join(dir, 'tmdb', 'extras-9055801.json')
+  writeFileSync(answer, readFileSync(whole))
+
+  const [details] = await fixture.ok(
+    filmDetails({ films: [FICHA_VAZIA] }),
+    vars,
+  )
+  // A second request would find nothing.
+  rmSync(answer)
+  const out = await fixture.ok(filmReleases({ film: FICHA_VAZIA }), vars)
+
+  expect(details!.crew.director).toEqual([{ id: null, name: 'Irene Faria' }])
+  expect(details!.studios).toEqual([{ id: null, name: 'Estúdio Ficha' }])
+  expect(out.brazil).toEqual({ cinema: '2019-08-01', digital: null })
+  expect(out.elsewhere).toMatchObject([
+    { country: 'Estados Unidos', date: '2019-06-01', rating: 'R' },
+  ])
 })

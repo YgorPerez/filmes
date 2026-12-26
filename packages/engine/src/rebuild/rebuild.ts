@@ -99,7 +99,8 @@ export const schemaHash = (schema = SCHEMA): number => {
   for (const folder of [schema, join(schema, 'compact')])
     for (const name of sqlFiles(folder)) {
       const file = join(folder, name)
-      hash.update(`${relative(schema, file)}\0`)
+      // With `/` on Windows too: the number is the same on every system.
+      hash.update(`${relative(schema, file).replaceAll('\\', '/')}\0`)
       hash.update(readFileSync(file))
       hash.update('\0')
     }
@@ -684,6 +685,13 @@ const titles: Step = {
       yield* db.run(
         'UPDATE titulos SET chave = search_key(titulo) WHERE chave IS NULL',
       )
+      yield* db.run(
+        `UPDATE titulos_de_paises SET chave = (
+           SELECT k FROM (SELECT search_key(titulos_de_paises.titulo) AS k)
+           WHERE k <> '' AND NOT EXISTS (
+             SELECT 1 FROM titulos t
+             WHERE t.filme_id = titulos_de_paises.filme_id AND t.chave = k))`,
+      )
       const priority = BR_TITLE_SOURCES.map((_, i) => `WHEN ? THEN ${i}`).join(
         ' ',
       )
@@ -701,7 +709,8 @@ const titles: Step = {
 
 // `23_busca` (#469): the Catálogo search's tables. Each distinct key of a film's titles in `titulos` (with its
 // votes and year, for the order) and each entity label's key, by search kind with how many films it links, each
-// under a trigram index. It runs after `22_titulos`, so every title source a step put there is searched.
+// under a trigram index. It runs after `22_titulos`, so every title source a step put there is searched. The titles
+// of other countries (`titulos_de_paises`, #3816) have an index of their own, which the search reads after this one.
 
 const searchIndex: Step = {
   name: '23_busca',
@@ -723,7 +732,11 @@ const searchIndex: Step = {
           kind,
           JSON.stringify(links.map((link) => LINK_PREDICATE[link])),
         )
-      for (const fts of ['titulos_busca_fts', 'rotulos_busca_fts'])
+      for (const fts of [
+        'titulos_busca_fts',
+        'titulos_de_paises_fts',
+        'rotulos_busca_fts',
+      ])
         yield* db.run(`INSERT INTO ${fts} (${fts}) VALUES ('rebuild')`)
     }),
 }

@@ -54,6 +54,24 @@ export async function titledCatalog(
   return vars
 }
 
+/** 30 films with "Alecrim" in their own title, the most voted first, and
+ * Maré Baixa (tt9000102), with fewer votes, whose title in Portugal is that
+ * word alone (#3816). */
+export async function crowdedCatalog(fixture: Fixture) {
+  const partial = Array.from({ length: 30 }, (_, i) => `tt93816${10 + i}`)
+  const vars = await titledCatalog(fixture, {
+    files: {
+      'filmes.csv':
+        readFileSync(join(ROOT, 'tests/fixture/catalogo/filmes.csv'), 'utf8') +
+        partial
+          .map((id, i) => `${id},Alecrim ${i},2000,90,${90000 - i},,film,\n`)
+          .join(''),
+      'titulos_de_paises.csv': 'filme_id,titulo,paises\ntt9000102,Alecrim,PT\n',
+    },
+  })
+  return { vars, partial }
+}
+
 export function awardCatalog(fixture: Fixture) {
   return titledCatalog(fixture, {
     files: {

@@ -235,6 +235,15 @@ const filmOption = (film: FoundTitle): ComboOption<FoundTitle> => ({
   exact: film.exact,
 })
 
+/** Another country's title is no second whole title beside a film's own
+ * (#3816): Enter still takes the first. */
+const ownExact = (films: readonly FoundTitle[]) =>
+  films.some((film) => !film.otherCountry)
+    ? films.map((film) =>
+        film.otherCountry ? { ...film, exact: false } : film,
+      )
+    : films
+
 /** The films of an answer as the combobox's options. */
 export const filmOptions = (answer: SearchAnswer) =>
-  'found' in answer ? answer.found.films.map(filmOption) : []
+  'found' in answer ? ownExact(answer.found.films).map(filmOption) : []

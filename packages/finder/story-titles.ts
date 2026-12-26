@@ -291,6 +291,27 @@ export const LONG_PROGRESS = {
   next: 'T1:E250',
 }
 
+/** A film whose Ficha has the ten roles (#3813). */
+export const WHOLE_CREW_PAGE: TitlePage = {
+  ...FILM_PAGE,
+  about: {
+    ...FILM_PAGE.about,
+    ficha: [
+      { label: 'Direção', value: 'Helena Prates' },
+      { label: 'Roteiro', value: 'Helena Prates, Caio Vilela' },
+      { label: 'Autoria original', value: 'Célia Marinho' },
+      { label: 'Fotografia', value: 'Davi Rocha' },
+      { label: 'Montagem', value: 'Noemi Prado' },
+      { label: 'Música', value: 'Fábio Nunes' },
+      { label: 'Produção', value: 'Gil Porto, Marta Reis' },
+      { label: 'Produção de elenco', value: 'Hugo Alencar' },
+      { label: 'Direção de arte', value: 'Olga Serra' },
+      { label: 'Figurino', value: 'Tito Vidal' },
+      { label: 'Estúdios', value: 'Maré Filmes, Estúdio Azul' },
+    ],
+  },
+}
+
 export const LONG_PAGE: TitlePage = {
   ...SHOW_PAGE,
   id: LONG_SHOW.id,

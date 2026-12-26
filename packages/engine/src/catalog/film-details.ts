@@ -10,9 +10,11 @@ import {
 import { Run } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import {
+  CREW_ROLES,
   Tmdb,
   TMDB_NAME,
   type CountryRelease,
+  type CrewRole,
   type Extras,
   type TmdbMovie,
   type TmdbCollection,
@@ -244,6 +246,9 @@ interface ExtrasLine {
     readonly character: string | null
     readonly photo: string | null
   }>
+  /** Absent, as the studios, in a dump from before #3813. */
+  readonly crew?: Extras['crew']
+  readonly studios?: Extras['studios']
   readonly backdrop: string | null
   /** Absent in a dump from before #3812. */
   readonly releases?: ReadonlyArray<ReleaseLine>
@@ -261,11 +266,13 @@ interface CollectionLine extends TmdbCollection {
   readonly films?: ReadonlyArray<string>
 }
 
-/** What the Ficha técnica reads of the extras (#563). */
+/** What the Ficha técnica reads of the extras (#563); the crew and the
+ * studios are absent in a line from before #3813. */
 type FilmDetailsExtras = Pick<
   Extras,
   'cast' | 'certificationBr' | 'backdrop' | 'alternativeTitlesBr'
->
+> &
+  Partial<Pick<Extras, 'crew' | 'studios'>>
 
 /** What `tmdb_extras` keeps of a line. */
 type StoredExtras = FilmDetailsExtras & {
@@ -288,6 +295,8 @@ const lineOf = (
     character: actor.character,
     photo: actor.photo,
   })),
+  crew: extras.crew,
+  studios: extras.studios,
   backdrop: extras.backdrop,
   releases: extras.releases.map((release) => [
     release.country,
@@ -307,6 +316,8 @@ const extrasOf = (line: ExtrasLine): StoredExtras => ({
     ...actor,
     tmdbId: tmdb_id,
   })),
+  ...(line.crew && { crew: line.crew }),
+  ...(line.studios && { studios: line.studios }),
   certificationBr: line.certification_br,
   backdrop: line.backdrop,
   ...(line.releases && { releases: line.releases }),
@@ -623,9 +634,10 @@ export const storedReleases = (db: Connection, film: string) =>
 
 // The Ficha técnica of a film (#558): runtime, countries, original languages, studios, distributors, crew by role,
 // cast and the ClassInd rating, read from the rebuilt SQLite, and from TMDB's extras (#563) the cast with photos
-// and characters, the BR certification when Wikidata has no ClassInd, and the backdrop, and its top own tags in
-// Portuguese (#565). The extras `update` prefetched for the Candidatos (#568) are read from `tmdb_extras`; only the
-// other films ask TMDB. Computed when a screen asks, never saved in a Session.
+// and characters, the crew roles and the studios Wikidata has none for (#3813), the BR certification when Wikidata
+// has no ClassInd, and the backdrop, and its top own tags in Portuguese (#565). The extras `update` prefetched for
+// the Candidatos (#568) are read from `tmdb_extras`; only the other films ask TMDB. Computed when a screen asks,
+// never saved in a Session.
 
 /** A Wikidata entity as the Ficha names it. */
 export interface DetailEntity {
@@ -645,16 +657,9 @@ export interface CastMember {
   readonly character: string | null
 }
 
-export interface FilmCrew {
-  readonly director: ReadonlyArray<DetailEntity>
-  readonly writer: ReadonlyArray<DetailEntity>
-  readonly cinematography: ReadonlyArray<DetailEntity>
-  readonly producer: ReadonlyArray<DetailEntity>
-  readonly music: ReadonlyArray<DetailEntity>
-  readonly editor: ReadonlyArray<DetailEntity>
-  readonly costumeDesigner: ReadonlyArray<DetailEntity>
-  readonly productionDesigner: ReadonlyArray<DetailEntity>
-}
+/** The main crew by role: Wikidata's, or TMDB's for a role it has nobody
+ * in (the original author and the casting are always TMDB's). */
+export type FilmCrew = Readonly<Record<CrewRole, ReadonlyArray<DetailEntity>>>
 
 /** One own tag of the film: the tag as its source has it, for a link, and
  * its label from `config/tag_labels.toml`. */
@@ -938,10 +943,12 @@ const catalogDetails = (
           crew: {
             director: role('director'),
             writer: role('writer'),
+            originalAuthor: [],
             cinematography: role('cinematography'),
             producer: role('producer'),
             music: role('music'),
             editor: role('editor'),
+            casting: [],
             costumeDesigner: role('costumeDesigner'),
             productionDesigner: role('productionDesigner'),
           },
@@ -991,6 +998,32 @@ const catalogCast = (
     .slice(0, CAST_MAX)
     .map((member) => ({ ...member, photo: null, character: null }))
 
+/** The Catálogo's crew and studios, with TMDB's where it has none. */
+const filledCredits = (
+  { crew, studios }: CatalogDetails,
+  extras: FilmDetailsExtras | null,
+) => {
+  let filled = false
+  const orTmdb = (
+    own: ReadonlyArray<DetailEntity>,
+    found: ReadonlyArray<{ readonly name: string }> = [],
+  ) => {
+    if (own.length > 0 || found.length === 0) return own
+    filled = true
+    return found.map(({ name }) => unlinked(name))
+  }
+  const credits = {
+    crew: Object.fromEntries(
+      CREW_ROLES.map((role) => [
+        role,
+        orTmdb(crew[role], extras?.crew?.[role]),
+      ]),
+    ) as FilmCrew,
+    studios: orTmdb(studios, extras?.studios),
+  }
+  return { credits, filled }
+}
+
 /** The Catálogo's Ficha with TMDB's extras over it. */
 const withExtras = (
   details: CatalogDetails,
@@ -1006,12 +1039,15 @@ const withExtras = (
   const backdrop = extras?.backdrop ?? borrowed
   // TMDB's BR certification is ClassInd: no converted one beside it.
   const { convertedRating: _converted, ...withoutConverted } = details
+  const { credits, filled } = filledCredits(details, extras)
   const fromTmdb =
+    filled ||
     cast.some((member) => member.photo !== null || member.character !== null) ||
     certification !== null ||
     backdrop !== null
   return {
     ...(certification === null ? details : withoutConverted),
+    ...credits,
     cast,
     ...(certification === null
       ? {}
