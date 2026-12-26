@@ -18,6 +18,7 @@ import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { similarCards } from './similar-titles'
+import { newsOf } from './title-news'
 import {
   personalShowProgress,
   titlePage,
@@ -93,7 +94,7 @@ function pageReply<T extends object>(
 /** `titulo` with `part: 'similar'` (#2978): the titles most like it, which
  * the app asks for apart. Under `titulo`, an action every APK out there may
  * send. */
-export async function appSimilarTitles(
+async function appSimilarTitles(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -106,8 +107,23 @@ export async function appSimilarTitles(
   return pageReply(cards, refused, (titles) => ({ titles }))
 }
 
+/** `titulo` with `part: 'news'` (#3850): the Notícias of a film, which the
+ * phone asks for once the section opens. */
+async function appNews(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, (allowed) =>
+    newsOf(engine, film, person, { log, allowed }),
+  )
+  return pageReply(found, refused, (news) => ({ news }))
+}
+
 /** `titulo`: the title page as the profile sees it. */
-export async function appTitle(
+async function appTitle(
   engine: Engine,
   token: string,
   asked: Asked,
@@ -115,6 +131,12 @@ export async function appTitle(
   refused: (outcome: Outcome<never>) => Response,
 ) {
   return pageReply(await pageFor(engine, token, asked, log), refused)
+}
+
+/** What reads a `titulo`, by the part of the page it asks for. */
+export function titleRead(part: unknown) {
+  if (part === 'similar') return appSimilarTitles
+  return part === 'news' ? appNews : appTitle
 }
 
 /** Vi sem nota, from a card's menu and Dar notas (#2841). */

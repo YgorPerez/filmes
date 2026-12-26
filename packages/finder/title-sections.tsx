@@ -35,6 +35,7 @@ import {
   useSimilarTitles,
   type SimilarClient,
 } from './title-similar'
+import { TitleNews, type NewsClient } from './title-news'
 import {
   TitleWriteups,
   useTitleWriteups,
@@ -63,6 +64,7 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
+  NewsClient &
   SimilarClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
@@ -263,6 +265,18 @@ export function TitleSections({
                 />
               )
             }
+            news={
+              page?.news &&
+              !television && (
+                <TitleNews
+                  key={film}
+                  client={client}
+                  person={person}
+                  film={film}
+                  unfolded={unfolded}
+                />
+              )
+            }
           />
         )
       case 'cast':
@@ -325,7 +339,8 @@ export function TitleSections({
 }
 
 /** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the
- * friends, the Resenhas, the prizes, what it goes with, the Ficha, and it elsewhere. */
+ * friends, the Resenhas, the Notícias, the prizes, what it goes with, the Ficha,
+ * and it elsewhere. */
 function AboutPart({
   synopsis,
   page,
@@ -333,6 +348,7 @@ function AboutPart({
   open,
   unfolded,
   writeups,
+  news,
 }: {
   synopsis?: string | null
   page?: TitlePage
@@ -341,6 +357,8 @@ function AboutPart({
   unfolded: Unfolded
   /** The Finder's Resenhas (#3832); none, no section. */
   writeups: ReactNode
+  /** The Guardian's headlines (#3850), a film's on the phone. */
+  news: ReactNode
 }) {
   return (
     <View className="gap-section">
@@ -376,6 +394,7 @@ function AboutPart({
         <Friends page={page} television={television} />
       )}
       {writeups}
+      {news}
       {page && (
         <>
           <Lines

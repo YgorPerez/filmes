@@ -24,6 +24,8 @@ export const Web: StoryObj<typeof FilmScreen> = {
   play: async ({ canvas }) => {
     // Nobody wrote of it here (#3832).
     await expect(canvas.queryByRole('region', { name: 'Resenhas' })).toBeNull()
+    // Nor has the Guardian (#3850).
+    await expect(canvas.queryByText('Notícias')).toBeNull()
     // The still runs from edge to edge, at every width.
     const still = canvas.getByTestId('film-backdrop')
     await expect(still.offsetWidth).toBe(still.parentElement!.offsetWidth)
@@ -86,6 +88,27 @@ export const Resenhas: StoryObj<typeof FilmScreen> = {
       canvasElement
         .querySelector('#onde-assistir')!
         .compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  },
+}
+
+/** Notícias (#3850), closed, after the Resenhas. */
+export const Noticias: StoryObj<typeof FilmScreen> = {
+  args: {
+    view: {
+      id: FILM_PAGE.id,
+      about: { imdbUrl: `https://www.imdb.com/title/${FILM_PAGE.id}/` },
+      writeups: { total: 3, canReact: true, items: ALL.slice(0, 3) },
+      news: true,
+    },
+  },
+  play: async ({ canvas }) => {
+    const fold = canvas.getByText('Notícias')
+    await expect(fold.closest('details')).not.toHaveAttribute('open')
+    await expect(
+      canvas
+        .getByRole('region', { name: 'Resenhas' })
+        .compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   },
 }

@@ -119,6 +119,7 @@
     "./feed-words": "./feed-words.ts",
     "./excerpt": "./excerpt.ts",
     "./writeup-pages": "./writeup-pages.ts",
+    "./news-headlines": "./news-headlines.ts",
     "./social-views": "./social-views.ts",
     "./player-options": "./player-options.ts",
     "./stats-words": "./stats-words.ts",

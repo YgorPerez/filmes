@@ -28,6 +28,7 @@ import {
   TraktAccess,
   type TraktConnection,
 } from '../sources/Source.ts'
+import { Guardian, guardianExpiryLayer } from '../sources/Guardian.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
@@ -83,6 +84,7 @@ export type EngineServices =
   | SourceCache
   | Omdb
   | DoesTheDogDie
+  | Guardian
   | Tmdb
   | Transport
   | ShelfCache
@@ -94,6 +96,7 @@ export type EngineServices =
 const sourcesLayer = Layer.mergeAll(
   Omdb.layer,
   DoesTheDogDie.layer,
+  Guardian.layer,
   Tmdb.layer,
 ).pipe(
   Layer.provideMerge(Transport.layer),
@@ -131,7 +134,12 @@ export const engineLayer = (
 ): Layer.Layer<EngineServices, EngineError> =>
   Layer.mergeAll(
     nightly
-      ? Layer.mergeAll(nightlyLayer, reportExpiryLayer, speedExpiryLayer)
+      ? Layer.mergeAll(
+          nightlyLayer,
+          reportExpiryLayer,
+          speedExpiryLayer,
+          guardianExpiryLayer,
+        )
       : Layer.empty,
     restoreLayer,
   ).pipe(

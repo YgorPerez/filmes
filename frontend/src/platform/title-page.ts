@@ -36,6 +36,7 @@ import { FILM_ACTIONS } from '#/ui/film-declared'
 import { FILM_DETAILS, foreignRating, ratingCountry } from '#/ui/ficha-words'
 import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
 import { titleCards, type CardSource } from './title-cards'
+import { newsOffered } from './title-news'
 
 // The title page's view model (#2153, ADR 0017): the one place the server
 // says what the page of a film or a series shows beside its header. The
@@ -471,7 +472,7 @@ export async function titlePageOf(
   { friends, log, allowed, owner }: Options,
 ): Promise<TitlePage> {
   const person = page.viewer?.person ?? null
-  const [about, watch, social, watched, writeups, breakdown] =
+  const [about, watch, social, watched, writeups, news, breakdown] =
     await Promise.all([
       aboutOf(engine, page, person, allowed),
       watchOf(engine, page.id, log),
@@ -480,6 +481,7 @@ export async function titlePageOf(
         ? friendsOf(engine, page.id, person, log)
         : null,
       firstWriteups(engine, page.id, person, log),
+      page.kind === 'film' ? newsOffered(engine, page.id, person, log) : null,
       person !== null && page.viewer?.predicted
         ? breakdownOf(engine, person, page.id, log)
         : null,
@@ -496,6 +498,7 @@ export async function titlePageOf(
       social,
       friends: watched,
       writeups,
+      news,
       viewerProgress: projectProgress(page),
       progress: owner && progressOf(page, owner),
     }),

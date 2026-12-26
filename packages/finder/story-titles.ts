@@ -8,6 +8,7 @@ import { personalClient } from './personal'
 import type { Film } from './screens'
 import { FILMS } from './story-films'
 import type { TitlePage, TitleWriteupView } from './title-page'
+import type { NewsHeadline } from './news-headlines.ts'
 import type { WriteupsReader } from './title-writeups'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
@@ -402,11 +403,30 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
+  titleNews: async () => NEWS,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),
   titleAction: async () => ({ notice: '', page }),
 })
+
+/** Notícias (#3850), invented: the Guardian's terms let nobody keep a real
+ * headline for a day. */
+const NEWS: readonly NewsHeadline[] = [
+  {
+    headline:
+      '‘Nobody told us the lamp was real’: the cast of The Sand Lighthouse on nine weeks alone on an island',
+    byline: 'Ada Vale and Ben Ode',
+    date: '2012-11-20',
+    url: 'https://www.theguardian.com/film/2012/invented-1',
+  },
+  {
+    headline: 'The Sand Lighthouse review – a slow burn',
+    byline: null,
+    date: '2012-10-05',
+    url: 'https://www.theguardian.com/film/2012/invented-2',
+  },
+]
 
 const writeup = (
   name: string,
