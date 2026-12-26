@@ -21,6 +21,12 @@ import { resolvePerson } from '../people/people.ts'
 import { searchKey } from './search-key.ts'
 import { genreFilms, passing } from './tag-films.ts'
 import {
+  companyTitles,
+  filmsClause,
+  orCredited,
+  studioOf,
+} from './tmdb-credits.ts'
+import {
   backsAny,
   groupedTags,
   readTagGroups,
@@ -1081,15 +1087,23 @@ const peopleOf = (q: string | undefined) =>
     return { people: yield* browsePeople(q) }
   })
 
-/** The clause of the page the titles are of, by the rule of its filter. */
+/** The clause of the page the titles are of, by the rule of its filter; a
+ * studio's page has TMDB's credits too (#3819), which no filter reads. */
 const withinClauses = (within: FacetRef | undefined) =>
   Effect.gen(function* () {
     if (within === undefined) return []
-    const include = { [FACET_FIELD[within.kind]]: [within.id] }
-    const { clauses } = yield* (yield* Sqlite).read((db) =>
-      listFilterClauses(db, { include }),
+    const { id, tmdbId } = yield* studioOf(within)
+    if (tmdbId !== undefined)
+      return [filmsClause((yield* companyTitles(tmdbId)).films)]
+    const include = { [FACET_FIELD[within.kind]]: [id] }
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.gen(function* () {
+        const { clauses } = yield* listFilterClauses(db, { include })
+        return within.kind === 'studio'
+          ? yield* orCredited(db, id, clauses)
+          : clauses
+      }),
     )
-    return clauses
   })
 
 /** The WHERE of the request's filters, with its parameters, and the
@@ -1284,7 +1298,7 @@ const computeBrowseCount = (
 ): Effect.Effect<
   { readonly total: number },
   EngineError | SqliteError,
-  Sqlite | DataStore | Environment | Run
+  Sqlite | DataStore | Environment | Tmdb | Run
 > =>
   Effect.gen(function* () {
     const { where, params } = yield* countedWhere(request, sort, person)

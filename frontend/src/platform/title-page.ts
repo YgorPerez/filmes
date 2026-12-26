@@ -16,6 +16,7 @@ import {
   type Outcome,
 } from '@filmes/engine'
 import { evidenceInStars } from '@filmes/engine/star-wording'
+import type { FacetKind } from '@filmes/finder/facet-page'
 import type {
   FichaRow,
   FriendsWatchedView,
@@ -212,6 +213,23 @@ const withNames = (
     ? rows.map((r) => ({ ...r, names: list.map(({ name }) => name) }))
     : rows
 
+/** Countries, languages or studios, each with its page, which the app opens
+ * (#3818). */
+const facetRow = (
+  kind: FacetKind,
+  words: readonly [string, string],
+  list: FilmDetails['studios'],
+): FichaRow[] =>
+  row(words, list).map((r) => ({
+    ...r,
+    ...(list.some(({ id }) => id !== null) && {
+      links: list.map(({ id, name }) => ({
+        name,
+        ...(id !== null && { facet: { kind, id } }),
+      })),
+    }),
+  }))
+
 /** The Ficha técnica in words, as the web's lays it out, the cast and
  * the rating apart. */
 function fichaOf(details: FilmDetails): FichaRow[] {
@@ -219,8 +237,8 @@ function fichaOf(details: FilmDetails): FichaRow[] {
     ...(details.runtime
       ? [{ label: FILM_DETAILS.runtime, value: details.runtime }]
       : []),
-    ...row(FILM_DETAILS.countries, details.countries),
-    ...row(FILM_DETAILS.languages, details.originalLanguages),
+    ...facetRow('country', FILM_DETAILS.countries, details.countries),
+    ...facetRow('language', FILM_DETAILS.languages, details.originalLanguages),
     ...CREW_ROLES.flatMap((role) =>
       withNames(
         row(
@@ -230,7 +248,7 @@ function fichaOf(details: FilmDetails): FichaRow[] {
         details.crew[role],
       ),
     ),
-    ...row(FILM_DETAILS.studios, details.studios),
+    ...facetRow('studio', FILM_DETAILS.studios, details.studios),
     ...row(FILM_DETAILS.distributors, details.distributors),
   ]
 }

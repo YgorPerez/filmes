@@ -15,6 +15,16 @@ test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
   ).toBeVisible()
 })
 
+// Rita Lobo is 77001 on TMDB, which gives her IMDb id, the Catálogo's (#3819).
+test("TMDB's address of someone the Catálogo has goes to her page", async ({
+  page,
+}) => {
+  await page.goto('/nome/tmdb-person-77001?ordem=votos')
+
+  await expect(page).toHaveURL('/nome/Q9001902?ordem=votos')
+  await expect(page.getByRole('heading', { name: 'Rita Lobo' })).toBeVisible()
+})
+
 // Helena Prado (Q9000001) directs nine of the fixture's films (#3179).
 test('the grid keeps its order in the address, and Back finds it', async ({
   page,

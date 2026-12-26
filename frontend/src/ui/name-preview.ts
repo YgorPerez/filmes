@@ -1,6 +1,7 @@
 import type { NameFilm, NamePage, NameRole } from '@filmes/engine'
 import { linkPreview, type CardImage } from './link-preview'
 import { listed } from './dates'
+import { NAME_PAGE } from './name-words'
 
 // The name page's link preview (#1996, map #1993): what WhatsApp shows of `/nome/<QID>`. Her photo from TMDB (her
 // initials without one), her name, her main role (the one with most films) and that role's three most-voted films,
@@ -12,14 +13,9 @@ import { listed } from './dates'
 /** How many films the card shows as posters. */
 const CARD_FILMS = 3
 
-/** Each role as the card says it, and as the description opens it. */
-const ROLES = {
-  director: { label: 'Direção', of: 'Direção de' },
-  writer: { label: 'Roteiro', of: 'Roteiro de' },
-  cast: { label: 'Elenco', of: 'No elenco de' },
-  cinematography: { label: 'Fotografia', of: 'Fotografia de' },
-  producer: { label: 'Produção', of: 'Produção de' },
-} as const satisfies Record<NameRole, { label: string; of: string }>
+/** How the description opens for a role: "Direção de". */
+const openingOf = (role: NameRole) =>
+  role === 'cast' ? 'No elenco de' : `${NAME_PAGE.roles[role]} de`
 
 /** The role with most films; on a tie, the first in the page's order. */
 const mainRole = (page: NamePage) =>
@@ -90,14 +86,14 @@ export const namePreview = (
     description:
       role === null
         ? `${page.name} no Catálogo do Finder`
-        : `${ROLES[role.role].of} ${listed(films.map((f) => f.title))} · ${count}`,
+        : `${openingOf(role.role)} ${listed(films.map((f) => f.title))} · ${count}`,
     card: {
       path: `/cartao/nome/${encodeURIComponent(page.id)}.jpg`,
       shows: {
         revision: 1,
         name: page.name,
         photo: page.person?.photo ? cardPhoto(page.person.photo) : null,
-        role: role === null ? null : `${ROLES[role.role].label} · ${count}`,
+        role: role === null ? null : `${NAME_PAGE.roles[role.role]} · ${count}`,
         films: films.map((film) => ({
           id: film.id,
           title: film.title,

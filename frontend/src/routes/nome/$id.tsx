@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from '@tanstack/react-router'
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import {
   TITLE_HEADERS,
@@ -15,16 +15,22 @@ import { noindexPreviewHead } from '#/ui/route-head'
 import { OpenShell } from '#/ui/shell'
 
 // A director's, actor's or writer's page (#474), by the Wikidata id. An id
-// out of the Catálogo is a 404. Outside `_owner` (#1633), as the film's
+// out of the Catálogo is a 404. TMDB's id of someone (#3819) opens the page too, and once the Catálogo has her it goes to
+// hers. Outside `_owner` (#1633), as the film's
 // page (#1175): a guest of the Link da Sessão who taps a name in a film's
 // sheet reads the Catálogo's part in the outside shell, with no Dono data
 // and no Dono action; a Dono reads it in the app shell, as before. Never
 // indexed (`noindex`, in the head and the header).
 export const Route = createFileRoute('/nome/$id')({
   validateSearch: nameGridSearch,
-  loader: async ({ params, context: { origin } }) => {
+  loader: async ({ params, location, context: { origin } }) => {
     const read = await readNamePage({ data: params.id })
     if (read === 'unknown') throw notFound()
+    if (read.page && read.page.id !== params.id)
+      throw redirect({
+        href: `/nome/${read.page.id}${location.searchStr}`,
+        replace: true,
+      })
     // Its link preview (#1996): only the Catálogo's part and TMDB's.
     const meta = read.preview ? namePreviewMeta(origin, read.preview) : []
     return { ...read, meta }

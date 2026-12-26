@@ -31,7 +31,7 @@ export const WholeCrew: Story = {
       ...details,
       crew: {
         ...details.crew,
-        originalAuthor: [{ id: null, name: 'Célia Marinho' }],
+        originalAuthor: [{ id: 'tmdb-person-2', name: 'Célia Marinho' }],
         cinematography: [{ id: 'Q9000301', name: 'Davi Rocha' }],
         editor: [{ id: 'Q9000302', name: 'Noemi Prado' }],
         music: [{ id: null, name: 'Fábio Nunes' }],
@@ -80,21 +80,18 @@ export const LinkedStudio: Story = {
   },
 }
 
-/** The studios only TMDB has are plain names: they have no page. */
+/** The studios only TMDB has open their pages by its ids (#3819). */
 export const TmdbStudios: Story = {
   args: {
     details: {
       ...details,
-      studios: [
-        { id: null, name: 'Estúdio Azul' },
-        { id: null, name: 'Estúdio Verde' },
-      ],
+      studios: [{ id: 'tmdb-company-601', name: 'Estúdio Azul' }],
     },
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText(/Estúdio Azul/)).toBeVisible()
-    await expect(canvas.getByText(/Estúdio Verde/)).toBeVisible()
-    await expect(canvas.queryByRole('link', { name: /Estúdio/ })).toBeNull()
+    await expect(
+      canvas.getByRole('link', { name: 'Estúdio Azul' }),
+    ).toHaveAttribute('href', '/estudio/tmdb-company-601')
   },
 }
 

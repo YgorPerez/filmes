@@ -41,6 +41,34 @@ export const Web: Story = {
   },
 }
 
+/** Someone only TMDB has (#3819): her photo, and her titles by its credits.
+ * The Recomendação does not take her, so no Sessão starts from here. */
+export const OnlyOnTmdb: Story = {
+  args: {
+    page: {
+      ...NAME_PAGE,
+      id: 'tmdb-person-502',
+      name: 'Dana Whitfield',
+      roles: [
+        ...NAME_PAGE.roles,
+        { role: 'editor', films: NAME_PAGE.roles[0]!.films.slice(0, 1) },
+        { role: 'crew', films: NAME_PAGE.roles[0]!.films.slice(1) },
+      ],
+      viewer: { person: 'bruno', links: [], statements: [] },
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('heading', { name: 'Dana Whitfield' }),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('link', { name: /^O que assistir com/ }),
+    ).toBeNull()
+    await userEvent.click(canvas.getByRole('link', { name: 'Montagem' }))
+    await expect(await canvas.findByText('1 título')).toBeVisible()
+  },
+}
+
 /** The titles the grid draws, in its order. */
 const titles = (canvas: HTMLElement) =>
   within(within(canvas).getByRole('list', { name: 'Títulos' }))

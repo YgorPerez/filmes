@@ -81,7 +81,15 @@ const CREW = [
   {
     title: 'Outras funções',
     // No word for it: as TMDB has it.
-    people: [{ key: 2, name: 'Lara Dias', jobs: 'Pigeon Wrangler' }],
+    people: [
+      {
+        key: 2,
+        // Only TMDB knows her (#3819).
+        id: 'tmdb-person-2',
+        name: 'Lara Dias',
+        jobs: 'Pigeon Wrangler',
+      },
+    ],
   },
 ]
 

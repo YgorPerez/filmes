@@ -1,6 +1,7 @@
 // The ordinary pages, forms and routes in a profile someone else opened, and what stays closed there (#3677), through
 // the app's own handlers. Which entries are which is in access-inventory.test.ts.
 
+import { DatabaseSync } from 'node:sqlite'
 import { expect, test, vi } from 'vite-plus/test'
 
 // The sqlite store: the git store refuses to delete a Conta (research #590).
@@ -442,8 +443,34 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   const counted = () => read(null, (owner) => appFacetPage(studio, owner))
   expect(await counted()).toMatchObject({ total: 0, seen: 0 })
 
+  // So does the page of a studio or a person only TMDB has (#3819).
+  const db = new DatabaseSync(fixture.database)
+  for (const [n, film] of [free!, twelve!].entries())
+    for (const [kind, id, role] of [
+      ['person', 502, 'director'],
+      ['company', 601, 'studio'],
+    ] as const)
+      db.prepare(
+        "INSERT INTO creditos_tmdb VALUES (?, ?, ?, ?, ?, 'Alguém', 'TMDB', '2026-11-20')",
+      ).run(`creditos_tmdb:${kind}${n}`, film, kind, id, role)
+  db.close()
+  const { appNamePage } = await import('./film-page')
+  const named = async () => {
+    const page = await read(null, (owner) =>
+      appNamePage('tmdb-person-502', owner),
+    )
+    if (page === 'unknown') throw new Error('no page')
+    return page.page!.roles.flatMap(({ films }) => films.map(({ id }) => id))
+  }
+  const northlight = { kind: 'studio', id: 'tmdb-company-601' } as const
+  const credited = () => read(null, (owner) => appFacetPage(northlight, owner))
+  expect(await named()).toEqual([free])
+  expect(await credited()).toMatchObject({ total: 1 })
+
   // A grown-up's profile has no limit.
   await vera.open('iara')
+  expect(await named()).toHaveLength(2)
+  expect(await credited()).toMatchObject({ total: 2 })
   expect(await counted()).toMatchObject({ total: 1 })
   expect(await read(twelve, async () => answer())).toEqual(answer())
 })

@@ -208,8 +208,12 @@ test('one TMDB answer gives the Ficha its crew and studios, and the dates', asyn
   rmSync(answer)
   const out = await fixture.ok(filmReleases({ film: FICHA_VAZIA }), vars)
 
-  expect(details!.crew.director).toEqual([{ id: null, name: 'Irene Faria' }])
-  expect(details!.studios).toEqual([{ id: null, name: 'Estúdio Ficha' }])
+  expect(details!.crew.director).toEqual([
+    { id: 'tmdb-person-9055911', name: 'Irene Faria' },
+  ])
+  expect(details!.studios).toEqual([
+    { id: 'tmdb-company-9055807', name: 'Estúdio Ficha' },
+  ])
   expect(out.brazil).toEqual({ cinema: '2019-08-01', digital: null })
   expect(out.elsewhere).toMatchObject([
     { country: 'Estados Unidos', date: '2019-06-01', rating: 'R' },

@@ -158,7 +158,8 @@ function NameHead({
           />
         )}
       </PersonPart>
-      {!visitor && (
+      {/* The Recomendação does not take someone only TMDB has (#3819). */}
+      {!visitor && page.id.startsWith('Q') && (
         <AppLink
           href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
           className={buttonClass({ size: 'lg', className: PAGE_ACTION })}

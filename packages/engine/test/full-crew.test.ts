@@ -40,7 +40,7 @@ const film = (...crew: ReturnType<typeof credit>[]) => ({
 /** TMDB's answer when it knows someone's id: hers there is `id`. */
 const found = (id: number) => ({ person_results: [{ id }] })
 
-/** A row of someone with no page. */
+/** A row of someone only TMDB has (#3819). */
 const row = (
   tmdbId: number,
   name: string,
@@ -48,7 +48,7 @@ const row = (
   photo?: string,
 ) => ({
   tmdbId,
-  id: null,
+  id: `tmdb-person-${tmdbId}`,
   name,
   photo: photo ? `https://image.tmdb.org/t/p/w185/${photo}` : null,
   jobs,
@@ -127,8 +127,8 @@ test('a person the Catálogo has on the title is linked by her ids, whatever TMD
     [11, 'Q9055801', 'Irene Faria'],
     [13, 'Q9055802', 'Paulo Sena'],
     [14, 'Q9055809', 'Bruna Leal'],
-    [15, null, 'Joana Brito'],
-    [12, null, 'Paulo Sena'],
+    [15, 'tmdb-person-15', 'Joana Brito'],
+    [12, 'tmdb-person-12', 'Paulo Sena'],
   ])
 })
 
