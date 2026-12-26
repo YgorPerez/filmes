@@ -699,6 +699,32 @@ const COUNTRY_TITLES_SQL = `
  * and the Fonte. */
 type Aka = readonly [string, number, number, string, string]
 
+/** A batch's rows of the Catálogo's films: the Brazilian and original
+ * titles, and the ones of other countries, as `country_titles` takes them. */
+const akasOf = (
+  rows: ReadonlyArray<ReadonlyArray<string | undefined>>,
+  films: ReadonlyMap<string, string>,
+) => {
+  const mine: Aka[] = []
+  const elsewhere: Array<[string, string, string]> = []
+  for (const [id, ordering, title, region, types, original] of rows) {
+    const film = films.get(id!)
+    if (film === undefined) continue
+    if (region === 'BR')
+      mine.push([
+        film,
+        typeRank(types!),
+        int(ordering!),
+        own(title!),
+        IMDB_BR_TITLE,
+      ])
+    else if (original === '1')
+      mine.push([film, 0, int(ordering!), own(title!), IMDB_ORIGINAL_TITLE])
+    else elsewhere.push([film, title!, region === NULL ? '' : region!])
+  }
+  return { own: mine, elsewhere }
+}
+
 export const loadAkas = (
   db: Connection,
   catalog: string,
@@ -728,28 +754,8 @@ export const loadAkas = (
       ]),
       (rows) =>
         Effect.suspend(() => {
-          const elsewhere: Array<[string, string, string]> = []
-          for (const [id, ordering, title, region, types, original] of rows) {
-            const film = films.get(id!)
-            if (film === undefined) continue
-            if (region === 'BR')
-              kept.push([
-                film,
-                typeRank(types!),
-                int(ordering!),
-                own(title!),
-                IMDB_BR_TITLE,
-              ])
-            else if (original === '1')
-              kept.push([
-                film,
-                0,
-                int(ordering!),
-                own(title!),
-                IMDB_ORIGINAL_TITLE,
-              ])
-            else elsewhere.push([film, title!, region === NULL ? '' : region!])
-          }
+          const { own, elsewhere } = akasOf(rows, films)
+          for (const aka of own) kept.push(aka)
           return db.runMany(
             'INSERT INTO temp.country_titles (filme_id, titulo, pais) VALUES (?, ?, ?)',
             elsewhere,

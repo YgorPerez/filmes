@@ -99,7 +99,8 @@ export const schemaHash = (schema = SCHEMA): number => {
   for (const folder of [schema, join(schema, 'compact')])
     for (const name of sqlFiles(folder)) {
       const file = join(folder, name)
-      hash.update(`${relative(schema, file)}\0`)
+      // With `/` on Windows too: the number is the same on every system.
+      hash.update(`${relative(schema, file).replaceAll('\\', '/')}\0`)
       hash.update(readFileSync(file))
       hash.update('\0')
     }

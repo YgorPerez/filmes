@@ -13,7 +13,10 @@ import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { makeAnime } from '../../../packages/engine/test/make-anime.ts'
-import { titledCatalog } from '../../../packages/engine/test/titled-catalog.ts'
+import {
+  crowdedCatalog,
+  titledCatalog,
+} from '../../../packages/engine/test/titled-catalog.ts'
 import { ROOT, useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   tvCasa,
@@ -73,6 +76,30 @@ test('a title of another country finds the film on the site, the phone and the T
   expect(
     await (await api('buscar', deviceToken, { person: 'bruno', query })).json(),
   ).toMatchObject({ films: shown })
+})
+
+test('a whole title of another country keeps a place on the site, the phone and the TV (#3816)', async () => {
+  const f = useFixture()
+  const { partial } = await crowdedCatalog(f)
+  const { engine, explore, api, deviceToken } = await pairedDevice(f)
+  const query = 'alecrim'
+  const ids = (films: readonly { id: string }[]) => films.map((t) => t.id)
+  const eight = [...partial.slice(0, 7), 'tt9000102']
+  const page = [...partial.slice(0, 23), 'tt9000102']
+
+  expect(
+    ids((await galleryPage(engine, 'bruno', { q: query }))!.films),
+  ).toEqual(page)
+  const phone = (await (await explore({ q: query })).json()) as {
+    films: { id: string }[]
+  }
+  expect(ids(phone.films)).toEqual(page)
+  const answer = await catalogSearch(engine.run, query, 'titles')
+  expect('found' in answer && ids(answer.found.films)).toEqual(eight)
+  const tv = (await (
+    await api('buscar', deviceToken, { person: 'bruno', query })
+  ).json()) as { films: { id: string }[] }
+  expect(ids(tv.films)).toEqual(eight)
 })
 
 test('Finder discovery matches Explorar for genres, exclusions and empty results', async () => {

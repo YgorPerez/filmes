@@ -513,7 +513,8 @@ export const searchCatalogTool = defineTool({
     '({id tt..., title, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
     'os dois com `anime: true` só num anime, `people` (diretor, roteirista, ator), ' +
     '`genres` e `series`, as séries de filmes ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
-    'O filme ou a série que só o título de outro país achou vem depois dos outros, com `otherCountry: true`. ' +
+    'O filme ou a série que só o título de outro país achou vem depois dos outros, com `otherCountry: true`; ' +
+    'se os outros enchem a lista, um título de outro país igual à busca fica com o último lugar. ' +
     '`exact` diz que o nome inteiro (num filme, um dos títulos) é a busca (num gênero, o nome dele no IMDb também vale: "Terror"). O nome inteiro ' +
     'vem antes, depois o começo do nome, depois o começo de uma palavra; entre iguais, o mais votado. "Título (ano)" ' +
     'filtra pelo ano; um tt... ou Q... acha esse ID. Serve a qualquer Pessoa: o tt... vai no `similar` da ' +

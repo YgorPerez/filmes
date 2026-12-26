@@ -596,6 +596,33 @@ const ownTitlesFirst =
       return [...rows, ...rest]
     })
 
+/** The pages of a title query by votes. A film whose title in another
+ * country is the whole query, the most voted of them, is always on the first
+ * one: partial matches of the films' own titles do not push it out. Under
+ * the streaming filter (`walked`) the walk alone says what a page has. */
+const titlePager = (
+  title: NonNullable<ReturnType<typeof titleClause>>,
+  untitled: { readonly where: ReadonlyArray<string>; readonly params: Params },
+  { limit, after }: Pick<BrowseWindow, 'limit' | 'after'>,
+  walked: boolean,
+) =>
+  Effect.gen(function* () {
+    const { where, params } = untitled
+    const [pinned] =
+      walked || limit < 2
+        ? []
+        : yield* rowsAfter(
+            'votes',
+            [...where, title.whole.sql],
+            [...params, ...title.whole.params],
+          )(null, 1)
+    const rest =
+      pinned === undefined || after === null
+        ? untitled
+        : { where: [...where, 'f.id <> ?'], params: [...params, pinned.id] }
+    return { fetch: ownTitlesFirst(title, rest), pinned }
+  })
+
 /** The filtered films in the order, after `after`, up to `n`. */
 const rowsAfter =
   (
@@ -886,16 +913,27 @@ interface Pager {
   readonly cursorOf: (at: Position, looked?: number) => string
   readonly limit: number
   readonly after: Cursor | null
+  /** The film the first page must have, in its last place when the order
+   * leaves it to a later one. The later pages' `fetch` leaves it out. */
+  readonly pinned?: Row | undefined
 }
 
 /** A page of the plain order: the next `limit` films. */
-const plainPage = ({ fetch, cursorOf, limit, after }: Pager) =>
+const plainPage = ({ fetch, cursorOf, limit, after, pinned }: Pager) =>
   Effect.gen(function* () {
     const rows = yield* fetch(positionOf(after), limit + 1)
-    const shown = rows.slice(0, limit)
-    const last = shown.at(-1)
+    const page = rows.slice(0, limit)
+    const added =
+      pinned !== undefined &&
+      after === null &&
+      rows.length > limit &&
+      !page.some((row) => row.id === pinned.id)
+        ? [pinned]
+        : []
+    const inOrder = page.slice(0, limit - added.length)
+    const last = inOrder.at(-1)
     return {
-      films: yield* filmsOf(shown),
+      films: yield* filmsOf([...inOrder, ...added]),
       next:
         rows.length > limit && last !== undefined
           ? cursorOf(last.position)
@@ -1090,6 +1128,43 @@ const ratingFloor = (
     params.push((yield* Environment).weights.stats.top_rated_min_votes)
   })
 
+/** A page's filters, whole and without the title query. */
+const pageWhere = (
+  request: BrowseRequest,
+  sort: BrowseSort,
+  person: string | null,
+) =>
+  Effect.gen(function* () {
+    const { where, params, services } = yield* whereOf(request, person)
+    yield* ratingFloor(sort, request, where, params)
+    const untitled = { where: [...where], params: [...params] }
+    withTitle(request, where, params)
+    return { where, params, services, title: titleOf(request), untitled }
+  })
+
+/** A page under the streaming filter, with what it warns of. */
+const streamedPage = (services: ServiceFilter, pager: Pager) =>
+  Effect.gen(function* () {
+    const page = (yield* streamingOn)
+      ? yield* servicesPage(services, pager)
+      : yield* plainPage(pager)
+    return { ...page, warnings: yield* (yield* Run).warnings }
+  })
+
+/** Writes the cursors of an order. */
+const cursorsOf =
+  (walked: BrowseSort): Pager['cursorOf'] =>
+  (at, looked) =>
+    encodeCursor(
+      TIED.includes(walked)
+        ? looked === undefined
+          ? [walked, at.key, at.id, at.tie ?? 0]
+          : [walked, at.key, at.id, at.tie ?? 0, looked]
+        : looked === undefined
+          ? [walked, at.key, at.id]
+          : [walked, at.key, at.id, looked],
+    )
+
 /** One page of the Galeria. Fails `invalid_usage` on a limit out of range,
  * a negative minimum, a Clima or a tag outside the vocabulary, a curated
  * list or an award outside the config, a value of the wrong shape (a
@@ -1106,11 +1181,11 @@ const computeBrowseCatalog = (
   Sqlite | DataStore | Environment | Tmdb | Run | ResultCache | PredictionStore
 > =>
   Effect.gen(function* () {
-    const { where, params, services } = yield* whereOf(request, person)
-    yield* ratingFloor(sort, request, where, params)
-    const title = titleOf(request)
-    const untitled = { where: [...where], params: [...params] }
-    withTitle(request, where, params)
+    const { where, params, services, title, untitled } = yield* pageWhere(
+      request,
+      sort,
+      person,
+    )
     const viewer =
       sort === 'predicted'
         ? (person ?? (yield* resolvePerson(request.person ?? 'dono')).slug)
@@ -1128,21 +1203,17 @@ const computeBrowseCatalog = (
       sort === 'predicted' && ranked === null ? 'votes' : sort
     const total = ranked?.total ?? (yield* countOf(where, params))
     const pager: Pager = {
-      fetch:
-        ranked?.fetch ??
-        (title && walked === 'votes'
-          ? ownTitlesFirst(title, untitled)
-          : rowsAfter(sortKeyed(walked), where, params)),
-      cursorOf: (at, looked) =>
-        encodeCursor(
-          TIED.includes(walked)
-            ? looked === undefined
-              ? [walked, at.key, at.id, at.tie ?? 0]
-              : [walked, at.key, at.id, at.tie ?? 0, looked]
-            : looked === undefined
-              ? [walked, at.key, at.id]
-              : [walked, at.key, at.id, looked],
-        ),
+      ...(ranked === null && title !== null && walked === 'votes'
+        ? yield* titlePager(
+            title,
+            untitled,
+            { limit, after },
+            services !== null,
+          )
+        : {
+            fetch: ranked?.fetch ?? rowsAfter(sortKeyed(walked), where, params),
+          }),
+      cursorOf: cursorsOf(walked),
       limit,
       after,
     }
@@ -1150,17 +1221,11 @@ const computeBrowseCatalog = (
       ...(yield* peopleOf(request.q)),
       ...(viewer !== null && { predicted: { computing: ranked === null } }),
     }
-    if (services === null)
-      return { ...(yield* plainPage(pager)), total, ...people }
-    const page = (yield* streamingOn)
-      ? yield* servicesPage(services, pager)
-      : yield* plainPage(pager)
-    return {
-      ...page,
-      total,
-      warnings: yield* (yield* Run).warnings,
-      ...people,
-    }
+    const page =
+      services === null
+        ? yield* plainPage(pager)
+        : yield* streamedPage(services, pager)
+    return { ...page, total, ...people }
   })
 
 export interface BrowseCountRequest extends Omit<

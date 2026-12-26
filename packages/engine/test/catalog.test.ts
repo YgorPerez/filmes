@@ -68,7 +68,11 @@ import {
   film,
 } from './recommendation/support.ts'
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
-import { awardCatalog, titledCatalog } from './titled-catalog.ts'
+import {
+  awardCatalog,
+  crowdedCatalog,
+  titledCatalog,
+} from './titled-catalog.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { zipOf } from './imports/zip.ts'
 
@@ -1309,7 +1313,7 @@ describe('catalog search', () => {
         titles.map((t) => [t.id, t.title, t.exact, t.otherCountry]),
       ).toEqual([
         ['tt9000102', 'Maré Baixa', false, undefined],
-        ['tt9000103', 'Cidade de Vidro', false, true],
+        ['tt9000103', 'Cidade de Vidro', true, true],
       ])
       expect(ids(await fixture.ok(titleSuggestions([], query), vars))).toEqual(
         order,
@@ -1335,6 +1339,37 @@ describe('catalog search', () => {
         vars,
       )
       expect(request.similar).toEqual(['tt9000102'])
+    })
+
+    test('partial matches that fill the list leave its last place to a whole title of another country', async () => {
+      const fixture = useFixture()
+      const { vars, partial } = await crowdedCatalog(fixture)
+      const query = 'alecrim'
+      const ids = (films: ReadonlyArray<{ readonly id: string }>) =>
+        films.map((f) => f.id)
+      const eight = [...partial.slice(0, 7), 'tt9000102']
+
+      const { films } = await fixture.ok(searchCatalog({ query }), vars)
+      const { titles } = await fixture.ok(searchTitles({ query }), vars)
+      expect(ids(films)).toEqual(eight)
+      expect(ids(titles)).toEqual(eight)
+      expect(ids(await fixture.ok(titleSuggestions([], query), vars))).toEqual(
+        eight,
+      )
+
+      // Explorar: on the first page, and on no other.
+      const first = await fixture.ok(browseCatalog({ q: query }), vars)
+      expect(ids(first.films)).toEqual([...partial.slice(0, 23), 'tt9000102'])
+      const second = await fixture.ok(
+        browseCatalog({ q: query, cursor: first.next! }),
+        vars,
+      )
+      expect(ids(second.films)).toEqual(partial.slice(23))
+      expect([second.next, first.total]).toEqual([null, 31])
+
+      // One place goes to the film's own title, and so does a whole one.
+      const one = await fixture.ok(searchTitles({ query, limit: 1 }), vars)
+      expect(ids(one.titles)).toEqual([partial[0]])
     })
   })
 
