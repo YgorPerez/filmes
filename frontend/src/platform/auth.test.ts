@@ -81,6 +81,7 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture'
 import { claimKeeperAction, claimKeeperPage } from './push'
+import { hasConnector } from './sessions'
 import { peopleDirectory } from './people-directory'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -2878,7 +2879,7 @@ describe('oauth-server', () => {
     const html = await page!.text()
     expect(html).toContain('Finder no celular')
     expect(html).toContain(
-      'ver o seu Perfil, o seu Diário, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.',
+      'ver e mudar o seu Perfil, o seu Diário, as suas Listas e as suas Notas, agir por você em Amigos e nas Sessões, e abrir o site já com a sua Conta.',
     )
     expect(html).not.toContain('Sessões e o gosto das Pessoas')
     await deviceLogin(server, device.user_code!)
@@ -3003,6 +3004,28 @@ describe('oauth-server', () => {
         lastUsed: day(server.clock),
       })
       expect(phone.scope).toBe('finder')
+    })
+
+    it('a grant whose tokens all expired is not listed (#2180)', async () => {
+      const server = new Server()
+      await brunoPhone(server)
+      server.clock += 60 * 24 * 60 * 60_000
+      await server.tokens()
+      expect(connections(server.oauth, BRUNO)).toHaveLength(2)
+      server.clock += 60 * 24 * 60 * 60_000
+      expect(connections(server.oauth, BRUNO).map((c) => c.kind)).toEqual([
+        'connector',
+      ])
+    })
+
+    it('her phone is not the Claude connector (#2180)', async () => {
+      const server = new Server()
+      const connected = () =>
+        server.sql((db) => hasConnector(db, 'bruno@example.org'))
+      await brunoPhone(server)
+      expect(connected()).toBe(false)
+      await server.tokens()
+      expect(connected()).toBe(true)
     })
 
     it('disconnecting a grant kills its access and refresh tokens at once', async () => {
