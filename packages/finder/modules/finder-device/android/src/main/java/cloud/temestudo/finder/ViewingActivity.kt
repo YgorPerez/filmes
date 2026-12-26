@@ -429,6 +429,9 @@ open class ViewingActivity : Activity() {
     }
     /** She chose the source on its way, or its quality: its notice says so (#2097). */
     private var chosenSource = false
+    /** She chose it in a phone's remote, which shows it: the TV says nothing over the film once it opens. */
+    private var chosenOnPhone = false
+    private val quietChoice get() = chosenSource && chosenOnPhone
     /** A source failed since the last one played or she chose: the one on its way replaces it. */
     private var fellBack = false
     /** Why the player left the source that the one in play took the place of, for Detalhes. */
@@ -436,6 +439,7 @@ open class ViewingActivity : Activity() {
 
     /** What failed before her choice is not what it replaces. */
     private fun chose() {
+        chosenOnPhone = fromPhone
         chosenSource = true
         fellBack = false
         changed(PlaybackRecovery.SourceChange())
@@ -843,22 +847,25 @@ open class ViewingActivity : Activity() {
         lookForTvs()
         val pages = toTv ?: return
         pictureHere = true
-        pages.here(title) { keepPlace(title) }
+        pages.here(title) { answered ->
+            if (!answered) trace.note("from_tv", "no_answer")
+            keepPlace(title)
+        }
     }
 
     /** The TV let go, or did not answer: the server refuses what a player that stayed behind writes after this. */
-    private fun keepPlace(title: JSONObject) {
+    private fun keepPlace(title: JSONObject, again: Boolean = false) {
         val body = comingPlace ?: return
         if (ended || coming !== title) return
         worker.execute {
             val saved = runCatching {
                 check(!revoked)
                 requests.position(requireNotNull(token), body)
-            }.getOrNull()
+            }.onFailure { if (!again) trace.note("from_tv", it.kind(), "status" to it.status()) }.getOrNull()
             main.post {
                 if (ended || coming !== title) return@post
                 if (saved == null) {
-                    main.postDelayed({ keepPlace(title) }, CONFIRM_AGAIN_MS)
+                    main.postDelayed({ keepPlace(title, again = true) }, CONFIRM_AGAIN_MS)
                     return@post
                 }
                 coming = null
@@ -906,20 +913,25 @@ open class ViewingActivity : Activity() {
                 val (title, name) = sent
                 if (offline) {
                     saveDownload(false)
+                    val item = download ?: return failed()
                     // The TV reads where she stopped before this phone would say it by itself.
                     worker.execute {
-                        runCatching { requests.refreshDownloads() }
-                        main.post { if (!ended) done(title, name) }
+                        val unsent = runCatching {
+                            requests.refreshDownloads()
+                            store.unsent(item)
+                        }.onFailure { trace.note("to_tv", it.kind()) }.getOrDefault(true)
+                        main.post { if (!ended) if (unsent) failed() else done(title, name) }
                     }
                 } else checkpointPosition(false) { saved -> if (saved) done(title, name) else failed() }
             }
 
-            override fun goOn() {
+            override fun goOn(reason: String?) {
+                reason?.let { trace.note("to_tv", it) }
                 if (playing) titleView?.player?.playWhenReady = true
                 refreshControls()
             }
 
-            override fun handedOver() {
+            override fun accepted() {
                 elsewhere = true
                 finish()
             }
@@ -1038,7 +1050,8 @@ open class ViewingActivity : Activity() {
         titleView?.let { view -> { picture().section(view, overlay.panel.isOpen) } }, media?.volume) {
         val reports = requests.failures
         RemoteReport(problemNow(), torrentWorker, { reports.words(it.bearer(), it.people) },
-            { reports.ask(it.bearer(), it.people, it.report, null, null) }, remotePanels::follow)
+            { reports.ask(it.bearer(), it.people, it.report, null, null) },
+            { kind, status -> trace.note("report", kind, "status" to status) }, remotePanels::follow)
     }
 
     /** A phone's row is being taken: its remote shows what changed, and the TV says nothing over the film. */
@@ -2160,7 +2173,10 @@ open class ViewingActivity : Activity() {
         val key = replayKey
         worker.execute {
             if (revoked) return@execute
-            val saved = saving.save(body, done) { requests.position(requireNotNull(token), it) }
+            val saved = saving.save(body, done) { sample ->
+                runCatching { requests.position(requireNotNull(token), sample) }
+                    .onFailure { trace.note("place", it.kind(), "status" to it.status()) }.getOrThrow()
+            }
             // A finished title starts over: it plays as a new one.
             if (done) key?.let(lastPlays::forget) else place?.invoke()
             if (!saved || after != null) main.post {
@@ -2968,7 +2984,7 @@ open class ViewingActivity : Activity() {
                 exact = before.exact
                 media?.speak(before.audio)
             }
-            tell("Nenhuma fonte com áudio em $picked.")
+            if (!quietChoice) tell("Nenhuma fonte com áudio em $picked.")
             sourceAction(failed = false)
             prepared?.let { seekLanguage(it, code) }
             return
@@ -3772,6 +3788,10 @@ open class ViewingActivity : Activity() {
         missedLanguage = null
         // Once for a pick: each file after it is told as any other.
         if (missed != null) toldLanguage = missed
+        if (quietChoice && !fellBack) {
+            chosenSource = false
+            return
+        }
         val notices = listOfNotNull(missed?.let { PlaybackRecovery.missedNote(it, source.audioTag) }, qualityTold(source))
         if (notices.isNotEmpty()) {
             chosenSource = false

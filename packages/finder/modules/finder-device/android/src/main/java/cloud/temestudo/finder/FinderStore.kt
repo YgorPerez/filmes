@@ -639,6 +639,14 @@ class FinderStore internal constructor(
         preferences.write(DeviceRecord.PLAYBACK_EVENTS, events().put(id, entry).toString())
     }
 
+    /** Whether the server still lacks what was [record]ed of [item]. */
+    fun unsent(item: Download) = synchronized(DownloadStore.lock) {
+        val events = events()
+        events.keys().asSequence().map(events::getJSONObject).any {
+            it.getString("person") == item.person && it.optString("episodeId").ifEmpty { it.getString("film") } == item.id
+        }
+    }
+
     // Acknowledge only the submitted event. The player may append while the request is in flight.
     fun sync(token: String, post: (JSONObject) -> Int) {
         val batch = synchronized(DownloadStore.lock) { events() }

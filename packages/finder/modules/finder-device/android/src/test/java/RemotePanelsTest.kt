@@ -50,11 +50,13 @@ class RemotePanelsTest {
     /** What went out as a report, and what the server answers to it. */
     private val reported = mutableListOf<JSONObject>()
     private var answer = 204
+    private val lost = mutableListOf<Pair<String, Int?>>()
     private val waiting = ArrayDeque<Runnable>()
     private val report by lazy {
         RemoteReport(Problem(JSONObject("""{"operation":"playback","code":"reported","film":"tt9000101","file":{"name":"Estacao.mkv"},
             "steps":[{"ago":1500,"step":"start"}]}"""), "Estação Norte", listOf("iara")) { "token" },
-            waiting::add, { true }, { problem -> reported += problem.report; answer }) { panels.follow() }
+            waiting::add, { true }, { problem -> reported += problem.report; if (answer == 0) throw java.net.SocketTimeoutException("private"); answer },
+            { kind, status -> lost += kind to status }) { panels.follow() }
     }
     private fun work() {
         while (waiting.isNotEmpty()) waiting.removeFirst().run()
@@ -325,10 +327,15 @@ class RemotePanelsTest {
         panels.first()
         work()
         assertTrue("${sent.last()}", sent.last().toString().contains("Não deu para enviar"))
+        answer = 0
+        take("Enviar")
+        work()
+        // The kind of each failure, and nothing of its words.
+        assertEquals(listOf("refused" to 500, "socket_timeout_exception" to null), lost)
         answer = 204
         take("Enviar")
         work()
-        assertEquals(2, reported.size)
+        assertEquals(3, reported.size)
         assertEquals("Problema enviado. Obrigado!", sections().single().getString("note"))
     }
 }

@@ -349,7 +349,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         val (status, source) = request(action, token, body.toString(), trace)
         if (action == "resolver" && status !in 200..299)
             throw PlaybackFailure(PlaybackRecovery.httpFailure(status), status = status)
-        check(status in 200..299)
+        if (status !in 200..299) throw Refusal(status)
         return JSONObject(source)
     }
 
