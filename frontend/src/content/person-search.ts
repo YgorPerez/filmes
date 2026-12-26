@@ -1,7 +1,7 @@
 import { oneOf, within } from './form-fields'
 
 // A Pessoa's page and Meu gosto: what it reads from its query. The route's `validateSearch` reads this, so it loads on every page
-// (AGENTS.md, "Peso do JavaScript"): keep forms, their parsers and server functions out of here.
+// (docs/agents/frontend.md): keep forms, their parsers and server functions out of here.
 
 /** What is wrong with one field of a form, for the page to mark it before the post (#268): `required`, empty; `id`, not a
  * tt… or Q…; `film`, not a tt…; `rating`, off the scale; `target`, a Veto with neither an id nor a tag group; `both`, a Veto

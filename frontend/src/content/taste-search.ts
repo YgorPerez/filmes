@@ -1,7 +1,7 @@
 import { within } from './form-fields'
 
 // Como o app escolhe, and the restore of Meu gosto,: what it reads from its query. The route's `validateSearch` reads this, so it loads on every page
-// (AGENTS.md, "Peso do JavaScript"): keep forms, their parsers and server functions out of here.
+// (docs/agents/frontend.md): keep forms, their parsers and server functions out of here.
 
 /** What the post says back, in `?feito=`. */
 const CHOICE_DONE = ['salvo', 'padrao'] as const
