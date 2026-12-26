@@ -11,9 +11,10 @@ import {
   client,
   account,
   accountOf,
+  openWeb,
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
-import { type ShelfScreen } from './app-screens'
+import { facetScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
@@ -34,7 +35,7 @@ import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
-import { filledFilm } from './title-page'
+import { filledFilm, themeFilters } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { type Pages } from './use-app'
@@ -55,7 +56,7 @@ function Title({
     askPlaybackTerms,
     askSimilar,
     back,
-    exploreTheme,
+    exploreFrom,
     household,
     goHome,
     library,
@@ -232,8 +233,14 @@ function Title({
             fromSession: undefined,
           })
         }
+        openFacet={
+          device.television
+            ? undefined
+            : (facet, name) => setScreen(facetScreen(screen, facet, { name }))
+        }
         askSimilar={() => askSimilar(screen, film)}
-        explore={(tags) => exploreTheme(screen, tags)}
+        openWeb={openWeb}
+        explore={(tags) => exploreFrom(screen, themeFilters(tags))}
       >
         {({ page, actions, more, draw, openTab, cutSynopsis }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.

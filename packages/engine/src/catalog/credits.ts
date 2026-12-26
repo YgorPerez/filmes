@@ -35,6 +35,7 @@ import {
   qid,
   RATING_PROPERTIES,
   sparqlRows,
+  TMDB_NUMBERS,
   type Binding,
   IMDB_PRINCIPALS,
 } from './dumps.ts'
@@ -1189,6 +1190,30 @@ export const loadCast = (
       ),
     )
   })
+
+/** TMDB's number of the people and studios of the graph (#3819), which must
+ * be loaded: an item out of it is no page. The dump is optional. */
+export const loadTmdbNumbers = (
+  db: Connection,
+  catalog: string,
+  dumps: Dumps,
+): Effect.Effect<void, SqliteError> =>
+  forEachRow(catalog, dumps, 'wikidata-tmdb', (rows) =>
+    db.runMany(
+      `INSERT OR IGNORE INTO itens_tmdb (tipo, tmdb_id, item)
+       SELECT ?, ?, id FROM entidades WHERE id = ?`,
+      rows.flatMap((row) => {
+        const kind = TMDB_NUMBERS.get(lastSegment(row['p']))
+        const number = row['valor']?.value ?? ''
+        const item = qid(row['item'])
+        return kind !== undefined &&
+          item !== undefined &&
+          /^[1-9]\d{0,8}$/.test(number)
+          ? [[kind, Number(number), item]]
+          : []
+      }),
+    ),
+  )
 
 // `catalogo/subgeneros.py`: the Wikidata genre hierarchy (P279), so a Veto on a genre reaches its subgenres. The
 // dump is optional in the manifest; without it the table stays empty and the Veto acts only on the vetoed genre and

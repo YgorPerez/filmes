@@ -9,9 +9,10 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
-import { Tmdb, type TmdbMovie } from '../sources/Tmdb.ts'
+import { type Extras, Tmdb, type TmdbMovie } from '../sources/Tmdb.ts'
 import { insertAgeRating } from './credits.ts'
 import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
+import { writeTmdbCredits } from './tmdb-credits.ts'
 
 // The Filmes acrescentados (#2459, ADR 0018): a Lançamento with a tconst that the Catálogo lacks joins it when the
 // releases list is read, under the dumps' vote floor. One transaction writes its row into the served database,
@@ -21,34 +22,48 @@ import { TMDB_PT_BR_TITLE, tmdbCertification } from './film-details.ts'
 // `[catalog]` votes), kind film; TMDB's details come when its page opens. It is searchable at once. Its BR
 // certification in TMDB's details goes in with it (#2496), as `rebuild` loads a Candidato's (`21_extras_tmdb`), so
 // a child profile's limit applies to it like any film; a film TMDB gives none stays out of her rows, as any film
-// with no rating.
+// with no rating. The same answer has its cast, crew and studios, which put it on their pages (#3819).
 
-/** TMDB's BR certification of the film, null with none or with no answer
- * (TMDB out, no key): the film then joins unrated. */
-const certificationOf = (tconst: string) =>
+/** TMDB's extras of the film, null with no answer (TMDB out, no key): the
+ * film then joins unrated and with no credits. */
+const extrasOf = (tconst: string) =>
   Effect.flatMap(Tmdb, (tmdb) => tmdb.extras(tconst)).pipe(
-    Effect.map((extras) => extras?.certificationBr ?? null),
     Effect.catch((error) =>
       Effect.as(
-        Effect.logWarning(`TMDB: no age rating for ${tconst}`, error),
+        Effect.logWarning(
+          `TMDB: no age rating nor credits for ${tconst}`,
+          error,
+        ),
         null,
       ),
     ),
   )
 
-const certificationsOf = (tconsts: ReadonlyArray<string>) =>
+const extrasOfAll = (tconsts: ReadonlyArray<string>) =>
   Effect.map(
     Effect.forEach(
       tconsts,
       (tconst) =>
-        Effect.map(
-          certificationOf(tconst),
-          (rating) => [tconst, rating] as const,
-        ),
+        Effect.map(extrasOf(tconst), (extras) => [tconst, extras] as const),
       { concurrency: ON_DEMAND_CONCURRENCY },
     ),
     (pairs) => new Map(pairs),
   )
+
+/** Writes what TMDB's extras say of the film, dated `day`: its BR
+ * certification and its credits (#3819). The Fato of the certification, or
+ * null when none was written. */
+const writeExtras = (
+  db: Connection,
+  tconst: string,
+  extras: Extras | null | undefined,
+  day: string,
+) =>
+  Effect.gen(function* () {
+    if (!extras) return null
+    yield* writeTmdbCredits(db, tconst, extras, day)
+    return yield* tmdbCertification(db, tconst, extras.certificationBr, day)
+  })
 
 /** The Fonte of the original title TMDB gives a Filme acrescentado. */
 const TMDB_ORIGINAL_TITLE = 'TMDB original'
@@ -114,18 +129,18 @@ const indexTitles = (db: Connection, tconst: string, year: number | null) =>
   })
 
 /** Writes a Filme acrescentado into the served database: its row, its
- * search keys and its age rating, dated `day`. False when the Catálogo
+ * search keys, its credits and its age rating, dated `day`. False when the Catálogo
  * already had it. */
 const serveAddedFilm = (
   db: Connection,
   film: FilmToAdd,
-  rating: string | null,
+  extras: Extras | null | undefined,
   day: string,
 ) =>
   Effect.gen(function* () {
     if (!(yield* writeAddedFilm(db, { ...film, runtime: null }))) return false
     yield* indexTitles(db, film.tconst, film.year)
-    const fact = yield* tmdbCertification(db, film.tconst, rating, day)
+    const fact = yield* writeExtras(db, film.tconst, extras, day)
     if (fact) yield* insertAgeRating(db, fact)
     return true
   })
@@ -155,7 +170,7 @@ const restoreFrom = (listed: ReadonlyArray<CatalogAddition>) =>
     const sqlite = yield* Sqlite
     const missing = yield* sqlite.read((db) => missingFrom(db, listed))
     if (missing.length === 0) return
-    const ratings = yield* certificationsOf(missing.map((film) => film.tconst))
+    const extras = yield* extrasOfAll(missing.map((film) => film.tconst))
     // The list's path, so the Catálogo's memo and cached reads start over
     // as when a film joins.
     yield* sqlite.writeScoped(
@@ -166,7 +181,7 @@ const restoreFrom = (listed: ReadonlyArray<CatalogAddition>) =>
             yield* serveAddedFilm(
               db,
               film,
-              ratings.get(film.tconst) ?? null,
+              extras.get(film.tconst),
               film.addedOn,
             )
         }),
@@ -217,7 +232,7 @@ export const joinCatalog = (
     if (fresh.length === 0) return
     const missing = yield* (yield* Sqlite).read((db) => missingFrom(db, fresh))
     if (missing.length === 0) return
-    const ratings = yield* certificationsOf(missing.map((film) => film.tconst))
+    const extras = yield* extrasOfAll(missing.map((film) => film.tconst))
     const { today } = yield* Run
     yield* store
       .transaction(
@@ -230,12 +245,7 @@ export const joinCatalog = (
             const added: CatalogAddition[] = []
             for (const film of yield* missingFrom(db, missing))
               if (
-                yield* serveAddedFilm(
-                  db,
-                  film,
-                  ratings.get(film.tconst) ?? null,
-                  today,
-                )
+                yield* serveAddedFilm(db, film, extras.get(film.tconst), today)
               )
                 added.push({ ...film, addedOn: today })
             yield* store.addToCatalog(added)
@@ -302,7 +312,7 @@ const keptRow = (
 
 /** Loads into a rebuild's database the Filmes acrescentados the dumps did
  * not bring, and TMDB's pt-BR title of every one, with their BR
- * certification dated the day each joined. */
+ * certification and their credits dated the day each joined. */
 export const keepAddedFilms = (
   db: Connection,
 ): Effect.Effect<void, EngineError | SqliteError, DataStore | Tmdb | Run> =>
@@ -312,14 +322,14 @@ export const keepAddedFilms = (
     const sheets = yield* tmdbSheets(additions)
     for (const addition of additions)
       yield* writeAddedFilm(db, keptRow(addition, sheets.get(addition.tconst)))
-    const ratings = yield* certificationsOf(
+    const extras = yield* extrasOfAll(
       additions.map((addition) => addition.tconst),
     )
     for (const addition of additions)
-      yield* tmdbCertification(
+      yield* writeExtras(
         db,
         addition.tconst,
-        ratings.get(addition.tconst) ?? null,
+        extras.get(addition.tconst),
         addition.addedOn,
       )
   })

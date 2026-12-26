@@ -154,10 +154,34 @@ function nextStep<S extends BackScreen>(
     case 'session':
     case 'ask':
       return show(screen.list ?? screen.back)
+    // The page of a studio, a country or a language (#3818), over the title
+    // that opened it.
+    case 'facet':
+      return screen.search?.editing
+        ? show({ ...screen, search: outOfFilters(screen.search) })
+        : show(screen.back)
     case 'shelf':
       return shelfStep(screen)
     default:
       return { step: 'system' }
+  }
+}
+
+/** One level up from the filters' two screens (#2770, spec #2709 D7): from a
+ * facet to the facets, from the facets out, leaving what she chose there. A
+ * facet a chip of the row opened goes back to the page under them. */
+function outOfFilters(search: Search): Search {
+  const level = search.straight
+    ? ({ level: 'closed' } as const)
+    : filterBack(filterLevel(search))
+  if (level.level === 'facets') return { ...search, facet: undefined }
+  return {
+    ...search,
+    editing: false,
+    facet: undefined,
+    straight: undefined,
+    draft: undefined,
+    returned: (search.straight && search.facet) || 'filters',
   }
 }
 
@@ -170,31 +194,8 @@ function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
     return { step: 'show', to: { ...screen, film: undefined } }
   }
   const { search } = screen
-  // The filters' two screens (#2770, spec #2709 D7): one level up, from a
-  // facet to the facets, from the facets out, leaving what she chose there.
-  // A facet a chip of Explorar's row opened goes back to Explorar.
-  if (search?.editing) {
-    const level = search.straight
-      ? ({ level: 'closed' } as const)
-      : filterBack(filterLevel(search))
-    return {
-      step: 'show',
-      to: {
-        ...screen,
-        search:
-          level.level === 'facets'
-            ? { ...search, facet: undefined }
-            : {
-                ...search,
-                editing: false,
-                facet: undefined,
-                straight: undefined,
-                draft: undefined,
-                returned: (search.straight && search.facet) || 'filters',
-              },
-      },
-    }
-  }
+  if (search?.editing)
+    return { step: 'show', to: { ...screen, search: outOfFilters(search) } }
   if (search?.rating)
     return {
       step: 'show',

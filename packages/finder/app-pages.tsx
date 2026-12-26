@@ -12,6 +12,7 @@ import { ConnectPage } from './connect-screen'
 import { DevicePage } from './device-screen'
 import { DownloadsPage, LibraryPage, UnlockPage } from './downloads-screen'
 import { ErrorPage } from './error-screen'
+import { FacetPage } from './facet-screen'
 import { ExplorePage } from './explore-screen'
 import { editsFilters, FilterPage } from './filter-route'
 import { homePage } from './home-screen'
@@ -61,6 +62,7 @@ const views: Views = {
   ),
   error: (pages, screen) => <ErrorPage {...pages.error} screen={screen} />,
   shelf: shelfPage,
+  facet: (pages, screen) => <FacetPage {...pages.facet} screen={screen} />,
   menu: menuPage,
   you: (pages, screen) => <PersonalPage {...pages.personal} screen={screen} />,
   friends: (pages, screen) => (

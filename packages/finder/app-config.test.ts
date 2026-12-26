@@ -56,6 +56,9 @@ await test('a finder:// link to a site page opens the app on its route (#2755)',
     'finder://filme/tt9000102',
     'finder://serie/tt9000301',
     'finder://nome/Q42',
+    'finder://estudio/Q1',
+    'finder://pais/Q17',
+    'finder://idioma/Q5287',
     'finder://explorar',
     'finder://buscar',
     'finder://sessoes',
@@ -302,11 +305,14 @@ const verified = (link: string) => {
   )
 }
 
-await test("a link to the site's film, série, name, Sessão and Explorar opens the app (#2756)", () => {
+await test("a link to the site's film, série, name, studio, country, language, Sessão and Explorar opens the app (#2756)", () => {
   for (const path of [
     '/filme/tt9000102',
     '/serie/tt9000301',
     '/nome/Q42',
+    '/estudio/Q1',
+    '/pais/Q17',
+    '/idioma/Q5287',
     '/explorar',
     '/buscar',
     '/sessoes',

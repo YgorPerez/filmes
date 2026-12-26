@@ -7,6 +7,7 @@
 // way.
 
 import { ALL_TAGS_PARAM } from './filter-fields.ts'
+import type { Facet } from './facet-page.ts'
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
@@ -111,6 +112,8 @@ export type FichaRow = {
   readonly value: string
   /** The names of `value`, when there are more of them than the row shows. */
   readonly names?: readonly string[]
+  /** Each country, language or studio, with its page (#3818). */
+  readonly links?: readonly { readonly name: string; readonly facet?: Facet }[]
 }
 
 /** Someone of the cast: her `/nome` id when the Catálogo has one. */
@@ -140,6 +143,8 @@ export type TitleAbout = {
    * when she opens their section. */
   readonly otherTitles?: true
   readonly ficha?: readonly FichaRow[]
+  /** Someone is on the Ficha's crew: she may open the whole of it (#3814). */
+  readonly fullCrew?: true
   readonly cast?: readonly CastEntry[]
   /** A film series or TMDB collection: "Série: …", "Da coleção …". */
   readonly related?: readonly {

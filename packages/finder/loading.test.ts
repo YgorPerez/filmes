@@ -93,6 +93,11 @@ void test('a title lights the tab of the page it was opened from (#3202)', () =>
     'sessions',
   )
   assert.equal(screenTab({ kind: 'shelf', film }), 'today')
+  // The page of a country over it, and a title of that page (#3818).
+  const back = { kind: 'shelf', film, search: {} }
+  const country = { kind: 'facet', back }
+  assert.equal(screenTab(country), 'explore')
+  assert.equal(screenTab({ kind: 'shelf', film, from: country }), 'explore')
   assert.equal(screenTab({ kind: 'shelf', film, search: {} }), 'explore')
 })
 
