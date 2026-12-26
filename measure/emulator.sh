@@ -31,6 +31,8 @@ if [ "$kind" = tv ]; then
   adb root > /dev/null; sleep 2; adb wait-for-device; adb remount
   echo '<permissions><feature name="android.hardware.type.television"/><feature name="android.software.leanback"/></permissions>' > /tmp/tv.xml
   adb push /tmp/tv.xml /system/etc/permissions/tv.xml; adb shell 'chmod 644 /system/etc/permissions/tv.xml'
+  # The phone's system bars and lock screen do not run on a television: they stopped over and over and the screen stayed black.
+  adb shell 'locksettings set-disabled true; pm disable-user --user 0 com.android.systemui'
   adb reboot; sleep 5; timeout 200 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
   adb root > /dev/null; sleep 2; adb wait-for-device
   adb shell 'pm list features | grep -E "television|leanback"; dumpsys uimode | head -12'
