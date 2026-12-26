@@ -1,3 +1,5 @@
+import { BORROWED_PROFILE } from '#/content/profile-reasons'
+import { RefusedRoute } from './profile-refusals'
 import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { Input } from './shadcn/input'
 import { pairedPhoneLink, returnToPhone } from '@filmes/finder/handoff'
@@ -1374,7 +1376,6 @@ function Members({
   /** Its form came back refused. */
   refused: boolean
 }) {
-  const { access } = household
   const colors = personColors(household.members.map((m) => m.person))
   const colorOf = (person: string) => colors.get(person) ?? 1
   return (
@@ -1387,6 +1388,26 @@ function Members({
         <MemberFaces household={household} self={self} colorOf={colorOf} />
       }
     >
+      {household.closed ? null : (
+        <MemberEditing household={household} self={self} colorOf={colorOf} />
+      )}
+    </EditablePart>
+  )
+}
+
+/** Each one's "Tirar", and who else may come in. */
+function MemberEditing({
+  household,
+  self,
+  colorOf,
+}: {
+  household: HouseholdPage
+  self: string
+  colorOf: (person: string) => number
+}) {
+  const { access } = household
+  return (
+    <>
       <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
         Estas pessoas aparecem nos aparelhos da Casa. Tirar alguém daqui mantém
         o perfil e o histórico.
@@ -1412,7 +1433,7 @@ function Members({
       ) : (
         <AddMember household={household} />
       )}
-    </EditablePart>
+    </>
   )
 }
 
@@ -1633,7 +1654,9 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
       </Screen>
     )
   if (props.technical || approval)
-    return (
+    return household.closed ? (
+      <RefusedRoute reason={BORROWED_PROFILE} />
+    ) : (
       <TechnicalScreen
         household={household}
         self={self}
@@ -1653,7 +1676,9 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
         shortDate(household.createdOn),
       )}
       back={HOUSEHOLDS_BACK}
-      actions={<Manage household={household} refusal={refusal} />}
+      actions={
+        !household.closed && <Manage household={household} refusal={refusal} />
+      }
     >
       <HouseholdHead notice={notice} refusal={refusal} />
       <div className="flex flex-col gap-section">
@@ -1693,11 +1718,13 @@ function HouseholdParts({
           self={self}
           refused={refusedBy('pessoa', 'quem', 'fora', 'ultimo-dono')}
         />
-        <HouseholdServicesSection
-          household={slug}
-          services={household.services}
-          refused={refusedBy('servico', 'servicos-fora')}
-        />
+        {!household.closed && (
+          <HouseholdServicesSection
+            household={slug}
+            services={household.services}
+            refused={refusedBy('servico', 'servicos-fora')}
+          />
+        )}
         <HouseholdCollectionSection
           household={slug}
           films={household.collection}
@@ -1709,7 +1736,7 @@ function HouseholdParts({
           {...list}
         />
       </div>
-      {defaults && (
+      {defaults && !household.closed && (
         <HouseholdDefaultsSection
           slug={slug}
           defaults={household.defaults}
@@ -1735,15 +1762,22 @@ function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
       {stats !== undefined && (
         <HouseholdStatsSection stats={stats} year={year} />
       )}
-      <LinkList
-        items={[
-          {
-            href: householdTechnicalPath(household.household),
-            label: HOUSEHOLD_PAGE.technical,
-            hint: technicalLine(household.technical),
-          },
-        ]}
-      />
+      {household.closed ? (
+        <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+          Os ajustes desta Casa só abrem para quem está nela e entra com a
+          própria conta.
+        </p>
+      ) : (
+        <LinkList
+          items={[
+            {
+              href: householdTechnicalPath(household.household),
+              label: HOUSEHOLD_PAGE.technical,
+              hint: technicalLine(household.technical),
+            },
+          ]}
+        />
+      )}
     </>
   )
 }

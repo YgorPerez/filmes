@@ -1,5 +1,6 @@
 import { useState, type ComponentProps } from 'react'
 import { forgetLinks } from '@filmes/finder/kept-links'
+import { changeRefusal, waitSeconds } from '@filmes/finder/pin-wait'
 import { browserStorage } from '@filmes/finder/settings'
 import {
   createWebDiscovery,
@@ -54,6 +55,7 @@ type SharedHouseholdSearch = {
   filme?: string
   continuar?: string
   erro?: string
+  espera?: string | number | undefined
   ajustes?: SettingsArea
   /** The picker, ready to choose several (#3674). */
   grupo?: 'sim'
@@ -299,7 +301,7 @@ function settingsPath(
 ) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries({ ...search, ajustes: area }))
-    if (value) params.set(key, value)
+    if (value) params.set(key, String(value))
   const query = params.toString()
   return '/perfis' + (query ? '?' + query : '')
 }
@@ -370,7 +372,7 @@ function Picker({
 function Unlock({
   person,
   name,
-  search: { erro, pessoa, explorar, sessao, escolha },
+  search: { erro, espera, pessoa, explorar, sessao, escolha },
 }: {
   person: string
   name: string
@@ -381,7 +383,14 @@ function Unlock({
       <h1 className="text-display font-stretch-condensed">
         Desbloquear perfil
       </h1>
-      {accessError(erro, PROFILE_MENU.errors.pin)}
+      {erro && (
+        <Alert>
+          {changeRefusal({
+            error: erro === 'limite' ? erro : 'pin',
+            wait: waitSeconds(espera),
+          })}
+        </Alert>
+      )}
       {Object.entries({
         pessoa: person,
         principal: pessoa,

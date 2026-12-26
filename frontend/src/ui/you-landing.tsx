@@ -92,7 +92,8 @@ export function YouLanding({
   /** Whether she has a Perfil: without a Conta there is none to open. */
   profile: boolean
   name: string
-  email: string
+  /** None in a profile someone else opened (#3677). */
+  email: string | undefined
   /** Her Perfil's handle (her slug). */
   handle: string
   /** Her Estatísticas' address. */
@@ -123,10 +124,12 @@ export function YouLanding({
         <h1 className="text-display wrap-anywhere font-stretch-condensed min-[900px]:text-display-wide">
           {name}
         </h1>
-        <p className="mt-1 text-body-m wrap-anywhere text-fg-2">
-          <span className="sr-only">{you.signedInAs} </span>
-          {email}
-        </p>
+        {email && (
+          <p className="mt-1 text-body-m wrap-anywhere text-fg-2">
+            <span className="sr-only">{you.signedInAs} </span>
+            {email}
+          </p>
+        )}
       </div>
     </>
   )

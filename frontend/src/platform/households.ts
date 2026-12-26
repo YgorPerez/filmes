@@ -116,15 +116,16 @@ import {
 } from '../../server/fingerprints'
 import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { viewerFilters } from '@filmes/finder/filter-fields'
-import {
-  discoverySearch,
-  type GalleryAgeRating,
-} from '@filmes/finder/filter-query'
+import { discoverySearch } from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { groupAnime, groupKind, singleKind } from '@filmes/finder/kind-choices'
-import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
+import {
+  type GallerySearch,
+  badgeOf,
+  browseRequestOf,
+} from '#/content/gallery-search'
 import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
@@ -137,11 +138,14 @@ import type {
 import {
   type Result,
   authorize,
+  actingIdentity,
   identity,
   isResult,
   destination,
   failureOf,
 } from './form-post'
+import { serverEnv } from './server-env'
+import { ownSignInOf } from './profile-session'
 import {
   AUDIO_LANGUAGES,
   setHouseholdLogin,
@@ -262,7 +266,6 @@ import {
   forChildren,
   householdArrivals,
   releases,
-  stricterRating,
   sessionRequestEditDraft,
   type BrowseOptions,
   type Mood,
@@ -300,10 +303,13 @@ import {
   isHouseholdShareAction,
   type HouseholdShareAction,
 } from '#/content/household-share'
+import { waitSeconds } from '@filmes/finder/pin-wait'
+import { searchWithin } from './child-profile'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
+import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
 import { sessionTelling, tellsWhole } from './session-tell'
 import { TV_SOCIAL } from './finder-tv-social'
@@ -752,7 +758,7 @@ export const serveHouseholdCollection = async (
   request: HouseholdCollectionCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdCollectionAction(request, household, owner, appPort(), origin)
 }
 
@@ -880,7 +886,7 @@ export const serveHouseholdDefaults = async (
   request: HouseholdDefaultsCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdDefaultsAction(
     request,
     household,
@@ -958,6 +964,9 @@ export type HouseholdPage = HouseholdHome & {
   createdBy: string
   /** `YYYY-MM-DD`. */
   createdOn: string
+  /** How it is set up, below, was not read: someone else opened this profile
+   * (#3677), and either she is not in this Casa or its Pessoa manages none. */
+  closed?: true
   /** The Pessoas not in it, who the Dono can put in. */
   others: HouseholdPerson[]
   /** What a Session started from it takes (#489). */
@@ -979,7 +988,7 @@ export type HouseholdPage = HouseholdHome & {
 }
 
 /** Who reads a Casa: a Dono in it. */
-type Reader = Pick<Owner, 'person'>
+type Reader = Pick<Owner, 'person' | 'borrowed'>
 
 /** What the pages and the forms need from the engine, as the Dono. */
 interface Households {
@@ -1407,6 +1416,7 @@ type HouseholdReads = {
   people: readonly HouseholdPerson[]
   services: HouseholdServices
   home: HouseholdHome
+  closed?: true
   debrid: readonly HouseholdDebridStatus[]
   deepl: HouseholdDeeplStatus | null
   openSubtitles: HouseholdOpenSubtitlesStatus | null
@@ -1443,6 +1453,8 @@ async function readHome(
     household: found.output,
     people: people.output,
     services,
+    ...(owner.borrowed &&
+      technical[0].exitCode !== 0 && { closed: true as const }),
     ...technicalReads(technical),
   }
   return {
@@ -1745,7 +1757,7 @@ export const appHouseholdServiceStatus = (household: string, owner: Owner) =>
   appHouseholds().serviceStatus(household, owner)
 
 export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdCreateAction(request, owner, appHouseholds(), origin)
 }
 
@@ -1753,11 +1765,12 @@ export const serveHouseholdAction = async (
   request: HouseholdActionCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const action = parseHouseholdAction(request.data)
   if (typeof action !== 'string' && action.kind === 'delete') {
+    ownSignInOf(poster)
     const prompt = confirmation(request.http, {
       action: 'casa',
       target: household,
@@ -5179,7 +5192,7 @@ export async function serveTv(request: Request, action: string) {
   if (action === 'administrar')
     return tvRequest(request, action, appEngine(), pairing, undefined)
   if (action === 'controle') {
-    const { owner, origin } = await identity(request)
+    const { owner, origin } = await actingIdentity(request)
     const id = owner && authFromEnvironment().browserRemote(request)
     if (
       !origin ||
@@ -5210,11 +5223,12 @@ export async function serveTv(request: Request, action: string) {
       personalAction(action)) &&
     !request.headers.has('authorization')
   ) {
-    const { owner, origin } = await identity(request)
+    // A device gets what outlives the profile: from her own sign-in.
+    const who = action === 'aprovar' ? identity : actingIdentity
+    const { owner, origin } = await who(request)
     return tvRequest(request, action, appEngine(), pairing, origin, owner)
   }
-  const origin =
-    action === 'codigo' ? (await identity(request)).origin : undefined
+  const origin = action === 'codigo' ? serverEnv().APP_ORIGIN : undefined
   return tvRequest(request, action, appLinkEngine(), pairing, origin)
 }
 
@@ -5357,8 +5371,20 @@ function sharedRedirect(location: string, token?: string, secure = false) {
 const browserCookie = (token: string, secure: boolean) =>
   `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`
 
+/** The actions of `/api/casa/` that take her own sign-in (#3677): what they
+ * set outlives the profile. The others are a shared browser's, or anyone's by
+ * the link: they only ask whether someone is signed in. */
+const OWN_HOUSEHOLD_ACTIONS: ReadonlySet<string> = new Set([
+  'pin',
+  'salvar',
+  'senha',
+  'compartilhar',
+  'cancelar',
+])
+
 export async function serveHouseholdLogin(request: Request, action: string) {
-  const { owner, origin } = await identity(request)
+  const who = OWN_HOUSEHOLD_ACTIONS.has(action) ? identity : actingIdentity
+  const { owner, origin } = await who(request)
   if (
     !origin ||
     request.headers.get('origin') !== origin ||
@@ -6311,9 +6337,6 @@ async function resolveShared(
 }
 
 const forbidden = () => new Response(null, { status: 403 })
-const pinAttempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
-/** Whether `client` waits before another PIN, on the site and on a device. */
-const pinWaits = (client: string) => pinAttempts.waiting(client, Date.now())
 async function checkPin(
   engine: Engine,
   access: HouseholdAccess | string,
@@ -6322,15 +6345,11 @@ async function checkPin(
   request: Request,
 ) {
   if (typeof person !== 'string' || typeof pin !== 'string') return invalid()
-  const client = clientNetworkHash(request)
-  if (pinWaits(client)) return response({ error: 'busy' }, 429)
-  const checked = await engine.run(unlockProfile(access, person, pin))
-  // As in `signInBrowser`: checked again, and no await until it is counted.
-  if (pinWaits(client)) return response({ error: 'busy' }, 429)
-  if (checked.exitCode === 0) return checked.output.unlock
-  if (checked.output.error.code === 'invalid_usage')
-    pinAttempts.wrong(client, Date.now())
-  return result(checked)
+  const checked = await triedPin(clientNetworkHash(request), () =>
+    engine.run(unlockProfile(access, person, pin)),
+  )
+  if (checked instanceof Response) return checked
+  return checked.exitCode === 0 ? checked.output.unlock : result(checked)
 }
 
 async function profileAction(
@@ -6358,13 +6377,16 @@ async function unlockSharedProfile(
 ) {
   const entered = await enterPin(request, previous, form, person)
   if (!entered) return forbidden()
-  const { entry, proof, status } = entered
+  const { entry, proof, status, wait } = entered
   const target = unlockTarget(entry, form, person)
   if (!target) return forbidden()
   const { primary, session, chooser, people } = target
   const path = profilePath(primary, form.get('explorar'), session, chooser)
-  if (proof === undefined)
-    return sharedRedirect(path + '&erro=' + (PIN_REFUSALS[status] ?? 'pin'))
+  if (proof === undefined) {
+    const query = new URLSearchParams({ erro: PIN_REFUSALS[status] ?? 'pin' })
+    if (wait) query.set('espera', String(wait))
+    return sharedRedirect(path + '&' + query.toString())
+  }
   entry.access.proofs.set(person, proof)
   if (chooser) return filteredGroup(entry, people, form, chooser)
   return sharedRedirect(path)
@@ -6382,9 +6404,12 @@ async function changeProfile(
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
   const entered = await enterPin(request, previous, form, person)
   if (!entered) return response({ error: 'unauthorized' }, 401)
-  const { entry, proof, status } = entered
+  const { entry, proof, status, wait } = entered
   if (proof === undefined)
-    return response({ error: PIN_REFUSALS[status] }, status)
+    return response(
+      { error: PIN_REFUSALS[status], ...(wait && { wait }) },
+      status,
+    )
   selectProfiles(entry, person)
   entry.access.proofs.set(person, proof)
   return response({ href: profilePath(person, null, null, null) })
@@ -6397,7 +6422,7 @@ const PIN_REFUSALS: Partial<Record<number, string>> = {
 }
 
 /** The PIN of `person` as this Casa browser sent it: her proof, or the
- * status of the refusal. Null when the browser is in no Casa. */
+ * status of the refusal, with the seconds until another is taken (#3675). Null when the browser is in no Casa. */
 async function enterPin(
   request: Request,
   previous: string | null | undefined,
@@ -6415,7 +6440,11 @@ async function enterPin(
   )
   return typeof checked === 'string'
     ? { entry, proof: checked, status: 200 }
-    : { entry, status: checked.status }
+    : {
+        entry,
+        status: checked.status,
+        wait: waitSeconds(checked.headers.get('retry-after')),
+      }
 }
 
 function unlockTarget(entry: SharedSession, form: FormData, person: string) {
@@ -6559,7 +6588,7 @@ async function releaseDiscovery(
     engine.run(
       releases({
         viewer: person,
-        ...(rating !== undefined && { maxAgeRating: badge(rating) }),
+        ...(rating !== undefined && { maxAgeRating: badgeOf(rating) }),
       }),
       { owner: person },
     ),
@@ -6753,15 +6782,8 @@ async function childSearch(
   const child =
     limit.exitCode === 0 ? limit.output : { maxRating: 'L' as const }
   if (!child) return search
-  const { classificacao } = search
-  const current = classificacao === undefined ? undefined : badge(classificacao)
-  const rating = stricterRating(current, child.maxRating)
-  const value = (rating === 'L' ? 'L' : Number(rating)) as GalleryAgeRating
-  return { ...search, classificacao: value }
+  return searchWithin(search, child.maxRating)
 }
-
-const badge = (rating: GalleryAgeRating) =>
-  String(rating) as Parameters<typeof stricterRating>[1]
 
 function discoveryResponse(page: Awaited<ReturnType<typeof discovery>>) {
   if (page === false) return invalid()

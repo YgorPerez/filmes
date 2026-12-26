@@ -15,9 +15,9 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import type { HouseholdShareAction } from '#/content/household-share'
 import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import { signedInAs } from '../../test/signed-in'
 import * as engines from './engine'
 import { householdView, serveHouseholdLogin, serveTv } from './households'
-import * as owners from './owners'
 
 // Entrar na Casa over HTTP (#3205): who the password and the link's address
 // are given to, and what a browser gets by opening the link. What they are
@@ -34,13 +34,13 @@ async function site(vars: Fixture['vars'], ip = '192.0.2.10') {
   onTestFinished(engine.dispose)
   const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   const appLink = vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
-  const currentOwner = vi.spyOn(owners, 'currentOwner')
+  const signOut = signedInAs(null)
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     app.mockRestore()
     appLink.mockRestore()
-    currentOwner.mockRestore()
+    signOut()
     log.mockRestore()
     vi.unstubAllEnvs()
   })
@@ -54,7 +54,7 @@ async function site(vars: Fixture['vars'], ip = '192.0.2.10') {
     body: object,
     { owner, headers }: Asked = {},
   ) => {
-    currentOwner.mockResolvedValueOnce(owner ?? null)
+    signedInAs(owner ?? null)
     return serveHouseholdLogin(
       new Request(`${tvOrigin}/api/casa/${action}`, {
         method: 'POST',

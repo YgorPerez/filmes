@@ -60,7 +60,7 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
   onTestFinished(engine.dispose)
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
-  const currentOwner = vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
+  const currentActor = vi.spyOn(owners, 'currentActor').mockResolvedValue(null)
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.restoreAllMocks()
@@ -101,7 +101,7 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
   const fromMenu = menuOver(post)
   /** The cookie of a session the server no longer has. */
   const forgotten = () => void (cookie = cookie.replace(/=.*/, '=gone'))
-  return { engine, post, page, change, currentOwner, fromMenu, forgotten }
+  return { engine, post, page, change, currentActor, fromMenu, forgotten }
 }
 
 test('a right PIN opens her profile, and leaving it closes it again', async () => {
@@ -147,32 +147,32 @@ test('the PINs of the menu and of the page count for one limit', async () => {
 })
 
 test('only a browser inside the Casa changes, and never from another site or with a Conta', async () => {
-  const { post, currentOwner } = await casaBrowser(useFixture(), '192.0.2.34')
+  const { post, currentActor } = await casaBrowser(useFixture(), '192.0.2.34')
   const right = { pessoa: 'iara', pin: '0482' }
   expect((await post('trocar', right, 'https://other.example')).status).toBe(
     403,
   )
   const outsider = await post('trocar', { pessoa: 'vera', pin: '0482' })
   expect(outsider.status).toBe(403)
-  currentOwner.mockResolvedValue(tvOwner)
+  currentActor.mockResolvedValue(tvOwner)
   expect((await post('trocar', right)).status).toBe(403)
 })
 
 test('a browser the Casa no longer knows goes to the login, and its refusal is told by its status (#3671)', async () => {
   const casa = await casaBrowser(useFixture(), '192.0.2.35')
-  const { engine, page, fromMenu, currentOwner, forgotten } = casa
+  const { engine, page, fromMenu, currentActor, forgotten } = casa
   expect(await fromMenu('iara', '0000')).toEqual({
     answer: { error: 'pin' },
     told: [],
   })
   const login = { href: '/perfis' }
   // Another tab signed in with a Conta.
-  currentOwner.mockResolvedValue(tvOwner)
+  currentActor.mockResolvedValue(tvOwner)
   expect(await fromMenu('iara', '0482')).toEqual({
     answer: login,
     told: ['refused_403'],
   })
-  currentOwner.mockResolvedValue(null)
+  currentActor.mockResolvedValue(null)
   // The Casa's password changed.
   await engine.run(setHouseholdLogin(tvCasa, 'sala-bruno', 'outra senha 1'), {
     owner: 'bruno',
@@ -188,4 +188,16 @@ test('a browser the Casa no longer knows goes to the login, and its refusal is t
     answer: login,
     told: ['refused_401'],
   })
+})
+
+test('the face says how long the wait of the profile is (#3675)', async () => {
+  const { fromMenu } = await casaBrowser(useFixture(), '192.0.2.36')
+  for (const _ of Array(4))
+    expect((await fromMenu('iara', '0000')).answer).toEqual({ error: 'pin' })
+  // The fifth starts the wait, and the right one is not taken before its end.
+  for (const pin of ['0000', '0482'])
+    expect(await fromMenu('iara', pin)).toEqual({
+      answer: { error: 'limite', wait: expect.closeTo(60, -1) },
+      told: [],
+    })
 })

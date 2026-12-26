@@ -299,9 +299,11 @@ export default defineConfig({
                 { name: 'startup', tags: ['$initial'], priority: 10 },
                 // These small server function references, the mark that follows one on a poster
                 // and what was typed before a page was ready: most screens read them, each a few lines.
+                // So are the head of a sheet and how it closes, which a screen with the rating strip reads before
+                // any sheet opens: one file of them all, since the entry names each file once for each page.
                 {
                   name: 'reads',
-                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark)|ui\/(?:gallery-stamp|ds\/typed-early))\.ts$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons)|ui\/(?:gallery-stamp|profile-refused|ds\/(?:typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
@@ -389,14 +391,6 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The head of a sheet and how it closes: a screen with the rating
-                // strip reads them before any sheet opens.
-                {
-                  name: 'sheet-parts',
-                  test: /\/ui\/ds\/sheet-(?:header\.tsx|behaviour\.ts)$/,
-                  minSize: 0,
-                  priority: 7,
-                },
                 // What Base UI's sheets (the Dialog, in the Friends screen) and the
                 // popovers, menus and comboboxes that load on demand (#2745) share:
                 // a chunk of its own, so a first popover on Início never fetches
@@ -457,7 +451,7 @@ export default defineConfig({
                   // The Casa's fields are built on the ones here, and
                   // `service-ids` names the services they toggle.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|new-list-form|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

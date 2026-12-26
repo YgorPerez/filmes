@@ -28,8 +28,8 @@ const IARA = face('iara', 'Iara', 2, { pin: true })
 const CAIO = face('caio', 'Caio', 3, { child: { age: 9, maxRating: '10' } })
 /** No story leaves its page: every change is refused, and the e2e
  * (`shared.e2e.ts`) opens the profiles. */
-const refuses = (error: ProfileChangeError) =>
-  fn<ProfileMenuProps['change']>(async () => ({ error }))
+const refuses = (error: ProfileChangeError, wait?: number) =>
+  fn<ProfileMenuProps['change']>(async () => ({ error, wait }))
 const casa = (faces: readonly MenuFace[], name = 'Casa do Bruno') => ({
   id: name,
   name,
@@ -172,16 +172,24 @@ export const PinOnItsWay: Story = {
   },
 }
 
-/** Too many PINs: what to do, in words. */
+/** Too many PINs: how long, and what ends the wait (#3675). */
 export const PinRefused: Story = {
-  args: { change: refuses('limite') },
+  args: { change: refuses('limite', 3601) },
   play: async ({ canvasElement }) => {
     const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
     await userEvent.click(await menu.findByRole('button', { name: /^Iara/ }))
     await userEvent.type(menu.getByLabelText('PIN de Iara'), '0000{Enter}')
     await expect(
-      await menu.findByText('Muitas tentativas. Tente de novo em um minuto.'),
+      await menu.findByText(
+        'Muitas tentativas. Tente de novo em 2 horas. Para abrir antes, troque o PIN no site, com a sua Conta.',
+      ),
     ).toBeVisible()
+    // Hers is still there: only the wait opens it.
+    await expect(
+      menu.queryByRole('link', { name: 'Ver todos os perfis' }),
+    ).toBeNull()
+    const alert = menu.getByRole('alert')
+    await expect(alert.scrollWidth).toBeLessThanOrEqual(alert.clientWidth)
   },
 }
 

@@ -79,6 +79,12 @@ const householdFiles = (slug: string): readonly string[] => [
 /** The key in `rest` that tells this membership from an earlier one. */
 export const membership = (person: string) => 'membership_' + person
 
+/** Which membership hers is now: '' for who created the Casa. */
+export const membershipOf = (h: Household, person: string) => {
+  const value = h.rest.get(membership(person))
+  return typeof value === 'string' ? value : ''
+}
+
 /** A film on the Lista da Casa: who put it there, and when. */
 interface HouseholdListEntry {
   /** The IMDb id. */

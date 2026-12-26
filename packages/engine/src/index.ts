@@ -730,6 +730,11 @@ export {
   type SpeedTimes,
 } from './speed/speed.ts'
 export * from './households/history.ts'
+export {
+  openProfile,
+  profileInUse,
+  type OpenedProfile,
+} from './households/profile-in-use.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'
 export { originalLanguages } from './catalog/original-languages.ts'
@@ -738,6 +743,7 @@ export {
   forChildren,
   groupLimit,
   stricterRating,
+  titlesOverLimit,
   type ChildLimit,
 } from './households/child-limit.ts'
 export {

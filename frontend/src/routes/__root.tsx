@@ -7,6 +7,7 @@ import {
   useTags,
   Outlet,
   Scripts,
+  redirect,
   useLocation,
 } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -16,6 +17,7 @@ import icon from '../../public/favicon.svg?inline'
 import { POSTER_SIZE_SCRIPT } from '#/ui/poster-size-script'
 import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
+import { ProfileRefusals } from '#/ui/profile-refusals'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
 import { OutsideShell, VisitorNotFound } from '#/ui/outside-shell'
@@ -82,11 +84,18 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   // navigation does not wait for the server to say it again (#995). The
   // site's address is every page's, for its link preview (#1994): a page's
   // `head` reads it as `match.context.origin`.
-  beforeLoad: async ({ context: { queryClient } }) => {
+  beforeLoad: async ({ context: { queryClient }, location, preload }) => {
     const [owner, origin] = await Promise.all([
       queryClient.ensureQueryData(ownerQuery),
       siteOrigin(),
     ])
+    // Another tab opened another profile (#3677): nothing on this page is of
+    // it, so the next one starts from nothing.
+    if (!import.meta.env.SSR && !preload) {
+      const { profile } = document.documentElement.dataset
+      if (profile && profile !== owner?.person)
+        throw redirect({ href: location.href, reloadDocument: true })
+    }
     return { owner, origin }
   },
   // Each page's title, from the deepest match (`ui/page-title.ts`); an
@@ -149,14 +158,16 @@ function ContentFirstHead() {
   )
 }
 
+/** On Explore, title pages and a visitor's Início. */
+const readsFirst = (pathname: string, visitor: boolean) =>
+  (visitor && pathname === '/') ||
+  /^\/(explorar$|filme\/|serie\/)/.test(pathname)
+
 function Root() {
   const { owner } = Route.useRouteContext()
   const { pathname } = useLocation()
   const staticLogin = import.meta.env.SSR && pathname === '/entrar'
-  const contentFirst =
-    staticLogin ||
-    (!owner && pathname === '/') ||
-    /^\/(explorar$|filme\/|serie\/)/.test(pathname)
+  const contentFirst = staticLogin || readsFirst(pathname, !owner)
   useServiceWorker()
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])
@@ -168,6 +179,8 @@ function Root() {
     <html
       lang="pt-BR"
       data-build={import.meta.env.FINDER_BUILD}
+      // Whose page this is (`@filmes/finder/web-profile`).
+      data-profile={owner?.person}
       data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
       suppressHydrationWarning
     >
@@ -178,6 +191,7 @@ function Root() {
         <Intro />
         <Outlet />
         <NavigationRecovery />
+        <ProfileRefusals />
         <AppInvite />
         {import.meta.env.DEV && (
           <ClientOnly>

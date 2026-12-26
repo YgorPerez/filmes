@@ -1474,13 +1474,13 @@ export function pinAttempt(person: string) {
       unlock: (person: string, pin: string) => Promise<void>,
       pin: string,
       done: () => void,
-      failed: () => void,
+      failed: (error: unknown) => void,
     ) {
       const current = navigation.begin()
       try {
         await unlock(person, pin)
-      } catch {
-        if (current()) failed()
+      } catch (error) {
+        if (current()) failed(error)
         return
       }
       if (current()) done()

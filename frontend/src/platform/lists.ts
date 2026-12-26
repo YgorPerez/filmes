@@ -18,7 +18,7 @@ import {
 import {
   type Result,
   authorize,
-  identity,
+  actingIdentity,
   isResult,
   destination,
   failureOf,
@@ -444,12 +444,12 @@ const serve =
     ) => Promise<Result>,
   ) =>
   async (request: Command<T>) => {
-    const { owner, origin } = await identity(request.http)
+    const { owner, origin } = await actingIdentity(request.http)
     return action(request, owner, appEngine(), origin)
   }
 
 export async function editCaller(http: Request) {
-  const { owner, origin } = await identity(http)
+  const { owner, origin } = await actingIdentity(http)
   if (!owner || isResult(authorize(http, owner, origin))) return null
   return {
     owner,
@@ -550,7 +550,7 @@ async function followAction(
 
 /** The button's route for the app. */
 export const serveFollow = async (request: FollowCommand, handle: string) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return followAction(request, owner, appEngine(), origin, handle)
 }
 
@@ -822,7 +822,7 @@ const appModeration = () => moderationFromEngine(appEngine())
 export const serveModerationAction = async (
   request: ModerationActionCommand,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return moderationAction(request, owner, appModeration(), origin)
 }
 
@@ -1177,13 +1177,13 @@ async function showHistoryAction(
 
 /** The watched switch's route for the app. */
 export const serveShowHistory = async (request: ShowHistoryCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return showHistoryAction(request, owner, appEngine(), origin)
 }
 
 /** The switch's route for the app. */
 export const serveProfileSwitch = async (request: ProfileSwitchCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return profileAction(request, owner, appEngine(), origin)
 }
 
@@ -1668,7 +1668,7 @@ export const appHistoryPage = (
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
 export const serveHistory = async (request: HistoryCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const engine = appEngine()
   return historyAction(
     request,
@@ -1895,7 +1895,7 @@ export const appReactions = (target: string, viewer: string | null) =>
 
 /** The form route for the app: the logged-in Pessoa, the process's engine. */
 export const serveReactions = async (request: ReactionsCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return reactionAction(request, owner, appEngine(), origin)
 }
 
@@ -2037,7 +2037,7 @@ export const serveHouseholdList = async (
   request: HouseholdListCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdListAction(request, household, owner, appEngine(), origin)
 }
 
@@ -2084,7 +2084,7 @@ export async function linkListAction(
 
 /** The route's, for the app. */
 export const serveLinkList = async (request: LinkListCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return linkListAction(
     request,
     appEngine(),
@@ -2263,7 +2263,7 @@ export const serveHouseholdShows = async (
   request: HouseholdShowsCommand,
   household: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return householdShowAction(
     request,
     household,

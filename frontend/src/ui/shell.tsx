@@ -118,12 +118,14 @@ function PushStrip({ status }: { status: PushStatus }) {
 }
 
 /** The Dono logged in: her name, her slug (her own pages are Você's) and
- * the e-mail she entered with, which Você shows. */
+ * the e-mail she entered with, which Você shows her alone: none in a profile
+ * someone else opened (#3677). */
 export type ShellOwner = {
   name: string
   person: string
   admin: boolean
-  email: string
+  email?: string | undefined
+  borrowed?: boolean | undefined
   /** The strip about the Relatórios de falha she still has (#2925). */
   failureNotice?: 'new' | 'shown' | undefined
 }

@@ -30,7 +30,12 @@ import {
   type FavoriteJson,
   resolvePerson,
 } from '../people/people.ts'
-import { AccountAccess, Run, type ResultCache } from '../runtime/Run.ts'
+import {
+  AccountAccess,
+  accountBehind,
+  Run,
+  type ResultCache,
+} from '../runtime/Run.ts'
 import {
   type Environment,
   engineError,
@@ -187,7 +192,7 @@ export interface FollowResult {
 
 /** Her own Pessoa: only a Conta follows. */
 const follower = Effect.gen(function* () {
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   if (access === null)
     return yield* engineError(
       'invalid_usage',

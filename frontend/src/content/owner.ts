@@ -1,4 +1,5 @@
 import { ADMIN_REQUIRED, OWNER_REQUIRED } from './required'
+import { CHOOSE_PROFILE } from './profile-reasons'
 import type { ThemePreference } from '@filmes/finder/viewer-theme'
 import { within } from './form-fields'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
@@ -67,6 +68,9 @@ export const isNoteToken = (value: unknown): value is string =>
  *
  *   createServerFn().middleware([ownerMiddleware]).handler(({ context }) => …)
  *
+ * Strict (#3676): in a profile someone else opened, the call fails. An
+ * ordinary page or write takes `profileMiddleware` instead.
+ *
  * The import is inside the handler, so the browser bundle never sees
  * `node:sqlite` nor filmes-dados. */
 export const ownerMiddleware = createMiddleware({ type: 'function' }).server(
@@ -77,12 +81,40 @@ export const ownerMiddleware = createMiddleware({ type: 'function' }).server(
   },
 )
 
-/** What the pages may know of the Dono: the name, her Pessoa (Meu gosto),
- * whether admin, and the Google e-mail she entered with, which her account
- * menu shows her (#268). The session stays on the server. */
-const readOwner = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .handler(({ context }) => ownerView(context.owner))
+/** As `ownerMiddleware`, for an ordinary page or write (#3676): `owner` is the
+ * Pessoa whose profile is in use, also when someone else opened it. Never for
+ * what takes her own sign-in (`platform/access-inventory.test.ts`). A child's
+ * answers come without what is over her limit (#3677). */
+export const profileMiddleware = createMiddleware({ type: 'function' }).server(
+  async ({ next, data }) => {
+    const { currentActor, withinProfile } = await import('#/platform/owners')
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const owner = await currentActor(getRequest())
+    if (!owner?.borrowed) return next({ context: { owner } })
+    let done: Awaited<ReturnType<typeof next<{ owner: typeof owner }>>>
+    const result = await withinProfile(owner, data, async () => {
+      done = await next({ context: { owner } })
+      return (done as { result?: unknown }).result
+    })
+    return { ...done!, result }
+  },
+)
+
+/** What the pages may know of the profile in use: the name, her Pessoa (Meu
+ * gosto), whether admin, and the Google e-mail she entered with, which her
+ * account menu shows her (#268) and nobody else (#3677). The session stays on
+ * the server. Whatever page asks: this is how it learns that the profile
+ * changed. */
+const readOwner = createServerFn({ method: 'GET' }).handler(async () => {
+  const [{ currentProfile }, { ProfileRefused }] = await Promise.all([
+    import('#/platform/owners'),
+    import('#/platform/profile-session'),
+  ])
+  setResponseHeader('Cache-Control', 'private, no-store')
+  const session = await currentProfile(getRequest())
+  if (session.state === 'choose') throw new ProfileRefused(CHOOSE_PROFILE)
+  return ownerView(session.state === 'none' ? null : session.actor)
+})
 
 /** Who is logged in, in the router's TanStack Query client (#995): the
  * server reads it for the page it renders and hands it over with the page;
@@ -97,23 +129,36 @@ export const ownerQuery = {
   revalidateIfStale: true,
 }
 
-/** `readOwner`'s answer: the Dono's public fields, or null without one. */
+/** `readOwner`'s answer. */
+type OwnerView = {
+  name: string
+  person: string
+  admin: boolean
+  /** Hers alone: absent when someone else opened her profile (`borrowed`). */
+  email?: string
+  borrowed?: true
+  theme?: ThemePreference
+  failureNotice?: 'new' | 'shown'
+}
+
+/** The Dono's public fields, or null without one. */
 export const ownerView = (
   owner: {
     name: string
     person: string
     admin: boolean
     email: string
+    borrowed?: true
     theme?: ThemePreference
     failureNotice?: 'new' | 'shown'
   } | null,
-) =>
+): OwnerView | null =>
   owner
     ? {
         name: owner.name,
         person: owner.person,
         admin: owner.admin,
-        email: owner.email,
+        ...(owner.borrowed ? { borrowed: true } : { email: owner.email }),
         ...(owner.theme && { theme: owner.theme }),
         // The strip about the Relatórios de falha (#2925).
         ...(owner.failureNotice && { failureNotice: owner.failureNotice }),
@@ -163,7 +208,7 @@ export const profileQueryText = (value: unknown): string =>
 
 /** What a text finds, or the suggestions without one. */
 export const readPeopleSearch = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(profileQueryText)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -173,7 +218,7 @@ export const readPeopleSearch = createServerFn({ method: 'GET' })
 
 // Only fetch missing first pages: a visit must preserve scrolled lists.
 export const readFriendsLanding = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const data = (value ?? {}) as Record<string, unknown>
     return {
@@ -248,7 +293,7 @@ const viewOf = (
 
 /** What `/u/<handle>` shows, as the logged-in Pessoa (or nobody) sees it. */
 export const readProfilePage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(profileRead)
   .handler(async ({ context, data }) => {
     const { appProfilePage } = await import('#/platform/lists')
@@ -270,7 +315,7 @@ export const blockBefore = (value: unknown): string | undefined =>
 /** One watch of her Histórico, or a page of many (a Feed block, #2960; an import day, #1747), with its Curtidas and comments (#602, #1743), as the logged-in
  * Pessoa (or nobody) sees it. */
 export const readHistoryWatchPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => {
     const { handle, id, before } = (data ?? {}) as Record<string, unknown>
     return {
@@ -296,7 +341,7 @@ export const readHistoryWatchPage = createServerFn({ method: 'GET' })
   })
 
 export const readYou = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appYou } = await import('#/platform/lists')
@@ -305,7 +350,7 @@ export const readYou = createServerFn({ method: 'GET' })
 
 /** Meu gosto's switch: whether her Perfil is open; null without a Conta. */
 export const readProfileSwitch = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appProfileSwitch } = await import('#/platform/lists')
@@ -326,7 +371,7 @@ export const followNotice = (value: unknown): FollowNotice | undefined =>
 
 /** Whether the logged-in Pessoa follows the Perfil; null without a button. */
 export const readFollowState = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => ({
     handle: pathSlug((data as { handle?: unknown } | null)?.handle),
   }))
@@ -337,7 +382,7 @@ export const readFollowState = createServerFn({ method: 'GET' })
 
 /** A page of `/u/<handle>/seguidores` or `/seguindo`. */
 export const readFollowList = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: unknown) => {
     const { handle, side, page } = (data ?? {}) as {
       handle?: unknown
@@ -375,7 +420,7 @@ export const readFlagsQueue = createServerFn({ method: 'GET' })
 
 /** Her Bloqueados, and the notice of her own Perfil when an admin hid it. */
 export const readMyModeration = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appBlocked, appProfile } = await import('#/platform/lists')

@@ -162,9 +162,20 @@ A Dono can remove one installation by its public id. Replacing Casa credentials 
 
 A personal Conta can set, replace or remove a four-digit PIN on its own Pessoa or one it keeps. Check the live person_access row inside the write. The salt and scrypt verifier stay in users.sqlite, outside documents, exports and anonymous copies. Removing the last access deletes the verifier. Personal playback already requires that Conta and its own Pessoa.
 
-A shared login or QR grant lists protected members with `locked: true`. POST `/api/tv/desbloquear` with the device bearer and JSON fields `person` and `pin` for each locked attendee. Append each returned `unlock` to the bearer with a dot, including for the live socket. Five failed attempts from one client in a minute block further attempts for a minute. A proof authenticates the device, current random PIN salt and six-hour expiry with a server-process HMAC key. Restarting the server or resetting the PIN invalidates proofs. The shared browser keeps proofs server-side for the active profile and its group, bound to a random session. Each discovery request checks the primary profile and every selected attendee. Returning to the picker or switching the primary profile clears the proofs. Controlling a TV grants no proof.
+A shared login or QR grant lists protected members with `locked: true`. POST `/api/tv/desbloquear` with the device bearer and JSON fields `person` and `pin` for each locked attendee. Append each returned `unlock` to the bearer with a dot, including for the live socket. Five failed attempts from one client in a minute block further attempts for a minute, and each profile has its own limit (below). A proof authenticates the device, current random PIN salt and six-hour expiry with a server-process HMAC key. Restarting the server or resetting the PIN invalidates proofs. The shared browser keeps proofs server-side for the active profile and its group, bound to a random session. Each discovery request checks the primary profile and every selected attendee. Returning to the picker or switching the primary profile clears the proofs. Controlling a TV grants no proof.
 
 Android keeps server proofs in memory across activities and clears them at the picker. Delivery acknowledges each viewer separately so a locked viewer keeps their own pending entries in order.
+
+### The limit of the profile (#3675)
+
+A network limit alone let one address try every PIN in under two days. `users.sqlite` therefore counts the wrong PINs of each profile (`profile_pin_attempts`), whoever types and from wherever, the recovery credential of Downloads included. The first four wait for nothing; from the fifth on, the profile waits 1, 5, 15 and 60 minutes and then 6 hours each time. While it waits, no PIN is looked at, and trying does not stretch the wait. Nothing decays: the right PIN, a new PIN and its removal clear the count.
+
+- **Counted before it is checked.** `tryPin` counts the attempt as wrong in the transaction that read the count, and `rightPin` clears it after. Checking first would let PINs sent together all through.
+- **Her own sign-in has its own wait.** Whoever is on a device of the Casa can make a profile wait, so a run whose Conta is the Pessoa (`AccountAccess.self`) waits only for the wrong PINs typed that way. They also count for everyone else. A caller that unlocks for a signed-in browser must run as the Conta that signed in, never as the profile in use. `setProfilePin` never waits.
+- **The answer.** A refusal for waiting is `429` with `{"error":"busy","wait":<seconds>}` and `Retry-After`. The wrong PIN that starts a wait answers the same way.
+- **A table of its own.** During a deploy the image before still writes `profile_pins` by position. The new table hangs on it with `ON DELETE CASCADE`, so a PIN that either image replaces takes the count along.
+
+The offline PIN of Downloads keeps the limit of the device: five wrong ones block it for a minute.
 
 ## Temporary Conta and Casa administration (#1877)
 

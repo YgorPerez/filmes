@@ -16,13 +16,23 @@ export const PROFILE_MENU = {
   /** Why a profile did not open. */
   errors: {
     pin: 'Confira o PIN e tente de novo.',
+    /** With no wait told: `pin-wait.ts` says how long (#3675). */
     limite: 'Muitas tentativas. Tente de novo em um minuto.',
     falha: 'Não deu para trocar de perfil agora. Tente de novo.',
   },
+  /** The same, when an old app or a download cannot say which it was. */
+  unsure:
+    'Confira o PIN. Depois de muitas tentativas, é preciso esperar um pouco.',
 } as const
 
 export type ProfileChangeError = keyof typeof PROFILE_MENU.errors
 
 /** What a change answers: where the profile it opened starts, or why it did
  * not open. */
-export type ProfileChange = { href: string } | { error: ProfileChangeError }
+export type ProfileChange = { href: string } | ProfileRefusal
+
+/** `wait`: the seconds until another PIN is taken (#3675). */
+export type ProfileRefusal = {
+  error: ProfileChangeError
+  wait?: number | undefined
+}

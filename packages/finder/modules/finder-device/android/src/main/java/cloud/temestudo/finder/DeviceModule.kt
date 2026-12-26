@@ -833,6 +833,11 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     promise.reject("refused", runCatching { JSONObject(data).optString("error") }.getOrDefault(""))
                     return@execute
                 }
+                if (action == "desbloquear" && status == 429) {
+                    // How long the profile waits (#3675), for the PIN's page to say.
+                    promise.reject("wait", pinWait(status, data).toString())
+                    return@execute
+                }
                 if (status !in 200..299) {
                     val rejected = status == 401 || status == 410
                     if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) forgetCasa()

@@ -20,6 +20,7 @@ import {
 import { appUnseenSends } from '#/platform/film-page'
 import {
   requestTimings,
+  withProfileRefusal,
   withRequestScope,
   withServerTiming,
   loggedPath,
@@ -28,6 +29,7 @@ import {
 } from '#/platform/server-env'
 import { receiveServerFailures, serverFailed } from '#/platform/server-failures'
 import { previewForBot } from '#/platform/preview-bot'
+import { profileRefusal } from '#/platform/profile-session'
 import { handleTraktRequest } from '#/platform/imports'
 import { openPageResponse } from '#/platform/open-page'
 
@@ -111,6 +113,8 @@ async function answer(
       serverEnv().APP_ORIGIN,
     )
   } catch (error) {
+    const refusal = profileRefusal(error)
+    if (refusal) return refusal
     serverFailed(error)
     throw error
   }
@@ -131,7 +135,9 @@ export default createServerEntry({
       await ready
       return withRequestScope(
         async () =>
-          withServerTiming(await answer(request, ...rest), requestTimings()),
+          withProfileRefusal(
+            withServerTiming(await answer(request, ...rest), requestTimings()),
+          ),
         `${request.method} ${loggedPath(request.url)}`,
         request.signal,
       )

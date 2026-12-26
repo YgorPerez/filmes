@@ -6,7 +6,7 @@ import {
   streamVideo,
   videoOf,
 } from '../../server/video-proxy'
-import { clientNetworkHash, currentOwner } from './owners'
+import { clientNetworkHash, currentActor } from './owners'
 import { openHousehold } from './shared-browsers'
 
 /** No session, somebody else's video, or one that is over or never was. */
@@ -19,7 +19,7 @@ function refused(status: 401 | 403 | 404) {
 }
 
 async function viewerOf(request: Request) {
-  const owner = await currentOwner(request)
+  const owner = await currentActor(request)
   if (owner) return personViewer(owner.person)
   const household = openHousehold(request)
   return household === undefined ? null : householdViewer(household)

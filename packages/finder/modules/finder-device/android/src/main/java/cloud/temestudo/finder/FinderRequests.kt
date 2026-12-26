@@ -14,7 +14,19 @@ internal class PlaybackFailure(val reason: String, val tried: Int = 0, val statu
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
 /** The server did not take a profile's PIN; `wait`: too many wrong ones, for a minute. It never says which PIN. */
-internal class PinRefused(val wait: Boolean) : IllegalStateException("PIN refused")
+internal class PinRefused(val wait: Int?) : IllegalStateException("PIN refused")
+
+/** The seconds until the site takes another PIN of the profile (#3675): null when it was only wrong. */
+internal fun pinWait(status: Int, data: String): Int? = if (status != 429) null
+else runCatching { JSONObject(data).getInt("wait") }.getOrDefault(60)
+
+/** The words of pin-wait.ts, rounded up. */
+internal fun pinWaitWords(seconds: Int): String {
+    val minutes = (seconds + 59) / 60
+    val hours = (minutes + 59) / 60
+    val wait = if (minutes < 60) "$minutes minuto${if (minutes == 1) "" else "s"}" else "$hours hora${if (hours == 1) "" else "s"}"
+    return "Muitas tentativas. Tente de novo em $wait."
+}
 
 /** The link of a Download answered with no file (#2935). */
 internal const val FILE_REFUSED = "file_refused"
@@ -142,7 +154,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     fun castPin(token: String, person: String, pin: String): String {
         val body = JSONObject().put("person", person).put("pin", pin)
         val (status, data) = send("desbloquear", token, token, body.toString())
-        if (status == 403 || status == 429) throw PinRefused(wait = status == 429)
+        if (status == 403 || status == 429) throw PinRefused(pinWait(status, data))
         check(status == 200)
         return JSONObject(data).getString("unlock")
     }
@@ -272,7 +284,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return transport.newCall(builder.build()).execute().use {
             trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
-            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar")
+            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar") ||
+                (it.code == 429 && action == "desbloquear")
             if (readable && action != "sair" && !store.authorized(token, input)) return 403 to ""
             if (action == "resolver" && !it.isSuccessful) {
                 val header = it.header("X-Finder-Error")

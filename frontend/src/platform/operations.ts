@@ -82,6 +82,7 @@ import {
   type Mutation,
   type Result,
   authorize,
+  actingIdentity,
   identity,
   isResult,
   destination,
@@ -1882,7 +1883,7 @@ export const appMyPrograms = (viewer: string) => {
 
 /** Meu gosto's Programas route for the app. */
 export const servePrograms = async (request: ProgramsCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return programsAction(request, owner, appPrograms(), origin)
 }
 

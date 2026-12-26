@@ -2,7 +2,12 @@ import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 import { readPeople, readPersonBySlug } from '../people/people.ts'
-import { AccountAccess, type ResultCache, Run } from '../runtime/Run.ts'
+import {
+  accountBehind,
+  ownSignIn,
+  type ResultCache,
+  Run,
+} from '../runtime/Run.ts'
 import {
   type Environment,
   engineError,
@@ -78,7 +83,7 @@ const notFound = (what: string) =>
 
 /** Her own Pessoa: only a Conta blocks, reports or moderates. */
 const self = Effect.gen(function* () {
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   if (access === null)
     return yield* engineError(
       'invalid_usage',
@@ -90,6 +95,7 @@ const self = Effect.gen(function* () {
 
 /** Her own Pessoa, an admin. */
 const admin = Effect.gen(function* () {
+  yield* ownSignIn
   const slug = yield* self
   const person = yield* readPersonBySlug(slug)
   if (!person.admin)
@@ -722,7 +728,7 @@ export const blocking: Effect.Effect<
   EngineError,
   DataStore
 > = Effect.gen(function* () {
-  const access = yield* AccountAccess
+  const access = yield* accountBehind
   if (access === null)
     return yield* engineError(
       'invalid_usage',

@@ -19,7 +19,7 @@ import type {
 } from '#/content/session-mutations'
 import {
   authorize,
-  identity,
+  actingIdentity,
   isResult,
   destination,
   type Result,
@@ -162,7 +162,7 @@ export async function serveAttendeeEdit(
   request: AttendeeEditCommand,
   session: string,
 ) {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const form = request.data
@@ -1093,7 +1093,7 @@ export const appRequestOptions = (viewer: string) =>
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
 export const serveSessionRequest = async (request: RequestCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return sessionRequestAction(
     request,
     owner,
@@ -1105,7 +1105,7 @@ export const serveSessionRequest = async (request: RequestCommand) => {
 
 /** The Resumo's preparation for the app (#1583). */
 export const serveSessionPrepare = async (request: RequestCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return sessionPrepareAction(
     request,
     owner,
@@ -1166,7 +1166,7 @@ async function repeatAction(
 
 /** The Refazer's route for the app. */
 export async function serveRepeat(http: Request, id: string) {
-  const { owner, origin } = await identity(http)
+  const { owner, origin } = await actingIdentity(http)
   return repeatAction(
     http,
     owner,
@@ -1230,7 +1230,7 @@ export async function sessionEditAction(
 
 /** The edit form's route for the app. */
 export const serveSessionEdit = async (request: RequestCommand, id: string) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return sessionEditAction(request, id, owner, appEdits(), appNotes(), origin)
 }
 
@@ -1678,7 +1678,7 @@ export const serveFeedbackAction = async (
   request: FeedbackActionCommand,
   session: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return feedbackAction(
     request,
     session,
@@ -1769,7 +1769,7 @@ async function sessionCountAction(
 
 /** The count for the app: the logged-in Dono, the process's engine. */
 export const serveSessionCount = async (request: RequestCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return sessionCountAction(
     request,
     owner,
@@ -1791,7 +1791,7 @@ export async function serveSessionDeletion(
   request: SessionDeletionCommand,
   id: string,
 ) {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
 
@@ -1855,7 +1855,7 @@ export const serveSessionEditCount = async (
   request: RequestCommand,
   id: string,
 ) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   const engine = appEngine()
   return sessionEditCountAction(
     request,
@@ -1964,13 +1964,13 @@ function tonightRefusalOf(outcome: { output: ErrorOutput }): ReplyRefusal {
 
 /** The Confirmar's route for the app. */
 export const serveTonight = async (request: TonightCommand, id: string) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return tonightAction(request, owner, id, appEngine(), origin)
 }
 
 /** The undo's route for the app. */
 export const serveReopen = async (request: ReopenCommand, id: string) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return reopenAction(request, owner, id, appEngine(), origin)
 }
 
@@ -2133,7 +2133,7 @@ export const appMyStart = (owner: SetupGuideOwner) =>
 
 /** The skip form's route for the app. */
 export const serveSetupSkip = async (request: SetupSkipCommand) => {
-  const { owner, origin } = await identity(request.http)
+  const { owner, origin } = await actingIdentity(request.http)
   return setupSkipAction(request, owner, appSetupGuide(appConnected), origin)
 }
 

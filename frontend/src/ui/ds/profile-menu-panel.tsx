@@ -1,8 +1,9 @@
 import { pressedFace, profileMenu } from '@filmes/finder/profile-menu'
 import {
   PROFILE_MENU,
-  type ProfileChangeError,
+  type ProfileRefusal,
 } from '@filmes/finder/profile-menu-words'
+import { changeRefusal } from '@filmes/finder/pin-wait'
 import { CHILD_BADGE } from '@filmes/finder/words'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AppLink, BusyLabel, Button } from './button'
@@ -26,7 +27,7 @@ type PanelProps = ProfileMenuProps & {
 /** Asks for the change, and says why it did not happen. */
 function useChange(change: ProfileMenuProps['change']) {
   const [busy, setBusy] = useState<string>()
-  const [error, setError] = useState<ProfileChangeError>()
+  const [error, setError] = useState<ProfileRefusal>()
   const ask = async (face: MenuFace, pin?: string) => {
     if (busy) return
     setBusy(face.person)
@@ -35,7 +36,7 @@ function useChange(change: ProfileMenuProps['change']) {
     // Still busy on the way out: the new page takes this one's place.
     if ('href' in answer) return window.location.assign(answer.href)
     setBusy(undefined)
-    setError(answer.error)
+    setError(answer)
   }
   return { busy, error, ask, forget: () => setError(undefined) }
 }
@@ -90,7 +91,7 @@ export function ProfileMenuPanel({
   }
   return (
     <div className="flex flex-col gap-3">
-      {error && <Alert>{PROFILE_MENU.errors[error]}</Alert>}
+      {error && <Alert>{changeRefusal(error)}</Alert>}
       {households.map(({ id, name, faces }) => (
         <section key={id} aria-label={name} className="flex flex-col gap-2">
           {households.length > 1 && (
@@ -249,7 +250,7 @@ function PinForm({
 }: {
   face: MenuFace
   busy: boolean
-  error: ProfileChangeError | undefined
+  error: ProfileRefusal | undefined
   pickerHref: string | undefined
   submit: (pin: string) => Promise<void>
   back: () => void
@@ -281,10 +282,10 @@ function PinForm({
         pattern="[0-9]{4}"
         maxLength={4}
       />
-      {error && <Alert>{PROFILE_MENU.errors[error]}</Alert>}
+      {error && <Alert>{changeRefusal(error)}</Alert>}
       <PinActions
         busy={busy}
-        pickerHref={error === 'pin' ? pickerHref : undefined}
+        pickerHref={error?.error === 'pin' ? pickerHref : undefined}
         back={back}
       />
     </form>

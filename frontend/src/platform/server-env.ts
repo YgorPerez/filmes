@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { DatabasePool, connectionCache } from '@filmes/engine/sqlite-pool'
 import { observer } from '@filmes/engine/sqlite-observer'
+import { PROFILE_REFUSED } from '@filmes/finder/web-profile'
 import {
   failedRequestId,
   serverFailed,
@@ -76,6 +77,12 @@ export type EngineTiming = {
 
 type Scope = {
   account: string | null
+  /** The profile in use that is not the Conta's own (#3676), by its slug. */
+  borrowed?: string
+  /** Who opened it (#3677), by slug. */
+  openedBy?: string
+  /** Why the profile in use did not let the request through. */
+  refused?: string
   readonly timings: EngineTiming[]
   /** `GET /sessoes/nova`: the method and the path, never the query. */
   readonly label: string
@@ -103,6 +110,30 @@ export const withRequestScope = <A>(
 export function setRequestAccount(account: string): void {
   const current = scope.getStore()
   if (current) current.account = account
+}
+
+/** The rest of the request runs in the profile of `person`, whom another
+ * Conta, `openedBy`'s, opened: as her, without what takes her own sign-in. */
+export function setBorrowedProfile(person: string, openedBy: string): void {
+  const current = scope.getStore()
+  if (!current) return
+  current.account = null
+  current.borrowed = person
+  current.openedBy = openedBy
+}
+
+/** What `setBorrowedProfile` kept for the request, if anything. */
+export function borrowedProfile() {
+  const { borrowed, openedBy } = scope.getStore() ?? {}
+  return borrowed === undefined || openedBy === undefined
+    ? undefined
+    : { borrowed, openedBy }
+}
+
+/** The answer of the request says that the profile in use refused it. */
+export function noteRefusal(reason: string): void {
+  const current = scope.getStore()
+  if (current) current.refused = reason
 }
 
 /** The request's Conta, if the login found one. */
@@ -302,14 +333,38 @@ export function withServerTiming(
   response: Response,
   timings: readonly EngineTiming[],
 ): Response {
-  const header = serverTimingHeader(timings)
-  if (header === undefined) return response
+  return withHeader(response, 'Server-Timing', serverTimingHeader(timings))
+}
+
+/** `response`, saying what the profile in use refused (`noteRefusal`). That is
+ * no failure of the site: neither the page drawn in its place nor the error of
+ * a server function, which a page would ask again (`ui/page-reads.ts`). */
+export function withProfileRefusal(response: Response): Response {
+  const refused = scope.getStore()?.refused
+  return withHeader(
+    refused && response.status === 500
+      ? new Response(response.body, {
+          status: 403,
+          headers: response.headers,
+        })
+      : response,
+    PROFILE_REFUSED,
+    refused,
+  )
+}
+
+function withHeader(
+  response: Response,
+  name: string,
+  value: string | undefined,
+) {
+  if (value === undefined) return response
   try {
-    response.headers.append('Server-Timing', header)
+    response.headers.append(name, value)
     return response
   } catch {
     const copy = new Response(response.body, response)
-    copy.headers.append('Server-Timing', header)
+    copy.headers.append(name, value)
     return copy
   }
 }
@@ -405,7 +460,26 @@ const migrations: readonly string[] = [
   // The Casa her confirmation connects the phone to (#3199); none for a code
   // that connects no phone.
   `ALTER TABLE oauth_codes ADD COLUMN household TEXT;`,
+  // Whose profile a signed-in browser has open (#3676). Only
+  // `profile-session.ts` reads and writes them; a session without `profile`
+  // is in its own Conta's, as before.
+  `ALTER TABLE web_sessions ADD COLUMN profile TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_household TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_membership TEXT;
+   ALTER TABLE web_sessions ADD COLUMN signed_membership TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_pin_salt TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_proof_hash TEXT;
+   ALTER TABLE web_sessions ADD COLUMN profile_until INTEGER;`,
+  // When a login with a `profile` ends (#3676). Its `expires_at` is then 0:
+  // the image before profiles, which a rollback brings back, reads it as
+  // signed out, and not as the Conta that signed in.
+  `ALTER TABLE web_sessions ADD COLUMN login_expires_at INTEGER;`,
 ]
+
+/** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the
+ * login has a profile. */
+export const LOGIN_ENDS =
+  'coalesce(web_sessions.login_expires_at, web_sessions.expires_at)'
 
 export const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('base64url')
@@ -467,14 +541,14 @@ function session(db: DatabaseSync, hash: string, now: number) {
   if (hit) return hit.expires > now ? hit : null
   const row = db
     .prepare(
-      'SELECT email, account, expires_at FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
+      `SELECT email, account, ${LOGIN_ENDS} AS ends FROM web_sessions WHERE token_hash = ? AND ${LOGIN_ENDS} > ?`,
     )
     .get(hash, now)
   if (typeof row?.email !== 'string') return null
   const value = {
     email: row.email,
     account: typeof row.account === 'string' ? row.account : null,
-    expires: Number(row.expires_at),
+    expires: Number(row.ends),
   }
   cache.set(hash, version, value)
   return value

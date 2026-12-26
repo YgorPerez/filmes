@@ -63,11 +63,24 @@ import type {
 } from '#/content/people-mutations'
 import {
   appLinkEngine,
+  appSignedEngine,
   logEngineError,
   normalizeEmail,
   appEngine,
 } from './engine'
 import type { PersonIdentity } from './people-directory'
+import { triedPin } from './pin-tries'
+import {
+  closeProfile,
+  keepProfile,
+  keptProfile,
+  openedFor,
+  ownOwner,
+  profilesFromEngine,
+  type ProfileDirectory,
+  type ProfileSession,
+  type SignedConta,
+} from './profile-session'
 import {
   fromThisSite,
   serverEnv,
@@ -75,9 +88,12 @@ import {
   type AuthDatabase,
   openAuthDatabase,
   requestMemo,
+  setBorrowedProfile,
   setRequestAccount,
   installationOf,
+  LOGIN_ENDS,
 } from './server-env'
+import { withinChild } from './child-profile'
 import { signingKey } from './signing-key'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
 import { SIGN_IN_RETURN } from '@filmes/finder/app-links'
@@ -208,7 +224,10 @@ export const appClaimPage = (chave: string | undefined) =>
 
 /** The Dono of the request: whoever is logged in. Server only: the email
  * never goes to the browser. */
-export type Owner = PersonIdentity
+export type Owner = PersonIdentity & {
+  /** Someone else opened her profile (#3676). */
+  readonly borrowed?: true
+}
 
 /** The web login's accounts. Each answer is null when the engine cannot
  * give one (that goes to the log: no one gets in). */
@@ -1816,6 +1835,9 @@ export const adminOf = (authInfo: AuthInfo | undefined): boolean =>
 //   POST /auth/confirmar the page `/confirmar`'s button (#3203): to Google,
 //                        for what waits on the server; the callback runs it
 //   POST /auth/logout    ends the session
+//   POST /auth/perfil    opens the profile of `pessoa`, in the Casa `casa`
+//                        with her, or her own again; `pin` when she has one
+//                        (#3676). JSON: the page loads whole after it
 //   GET  /auth/app       a site link the phone asked for (#2173,
 //                        `site-sign-in.ts`): her session, then the page
 // A refusal goes back to `/entrar?recusa=<code>` (`LoginRefusal`).
@@ -1835,6 +1857,8 @@ export type AuthOptions = {
   claims?: {
     claim(chave: string, identity: GoogleIdentity): Promise<ClaimByLink | null>
   }
+  /** The profiles a signed-in Conta opens (#3676); without it, only its own. */
+  profiles?: ProfileDirectory
   /** Runs what waited for Google (#3203); without it, nothing does. */
   finishAsked?: FinishAsked
   endpoints?: GoogleEndpoints
@@ -1961,12 +1985,25 @@ const authPlain = (status: number, message: string) =>
     },
   })
 
+/** Why a profile did not open: its PIN, a Casa that is not of both, or an
+ * engine that could not say. */
+function profileNotOpened(
+  outcome: Extract<Outcome<never>, { exitCode: 1 | 2 }>,
+) {
+  const { code, reason } = outcome.output.error
+  if (reason === 'profile_locked') return json({ error: 'pin' }, 403)
+  if (code === 'unknown_person') return json({ error: 'not_found' }, 404)
+  logEngineError(outcome)
+  return json({ error: 'unavailable' }, 503)
+}
+
 /** Server only. Never send the email or a token to the browser. */
 export class Auth {
   private readonly options: AuthOptions
   private readonly now: () => number
   private readonly secure: boolean
   private readonly sessionName: string
+  private readonly proofName: string
   readonly google: GoogleLogin | null
   /** The MCP connector's authorization server (#120): on with the login. */
   readonly oauth: OAuthServer | null
@@ -1976,6 +2013,7 @@ export class Auth {
     this.now = options.now ?? Date.now
     this.secure = options.origin?.startsWith('https://') ?? true
     this.sessionName = this.secure ? '__Host-session' : 'local-session'
+    this.proofName = this.secure ? '__Host-profile' : 'local-profile'
     const { origin, clientId, clientSecret } = options
     this.google =
       origin &&
@@ -2000,7 +2038,9 @@ export class Auth {
             google: this.google,
             database: () => this.database(),
             accounts: options.accounts,
-            onSite: (request) => this.holder(request, false),
+            // A code of hers is for her alone: in someone else's profile,
+            // Google asks who it is first.
+            onSite: (request) => this.ownHolder(request),
             households: options.households ?? NO_HOUSEHOLDS,
             now: this.now,
           })
@@ -2014,6 +2054,12 @@ export class Auth {
 
   private cookie(value: string, seconds: number) {
     return `${this.sessionName}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${this.secure ? '; Secure' : ''}`
+  }
+
+  /** The proof of the PIN typed for the profile in use; no Max-Age, so it
+   * ends with the browser. Null clears it. */
+  private proofCookie(proof: string | null) {
+    return `${this.proofName}=${proof ?? ''}; Path=/; HttpOnly; SameSite=Lax${proof === null ? '; Max-Age=0' : ''}${this.secure ? '; Secure' : ''}`
   }
 
   /** The live login cookie's account (null for a session from before
@@ -2044,7 +2090,7 @@ export class Auth {
     return Boolean(
       db
         .prepare(
-          'SELECT 1 FROM web_sessions WHERE substr(token_hash, 1, ?) = ? AND expires_at > ?',
+          `SELECT 1 FROM web_sessions WHERE substr(token_hash, 1, ?) = ? AND ${LOGIN_ENDS} > ?`,
         )
         .get(login.length, login, this.now()),
     )
@@ -2069,16 +2115,106 @@ export class Auth {
   }
 
   /** The Dono of this request: the session's account and its own Pessoa,
-   * or null. */
-  current(request: Request): Promise<Owner | null> {
-    return this.sessionOwner(request, false)
+   * or null. Strict (#3676): in someone else's profile, or with none open,
+   * it fails with `ProfileRefused`. */
+  async current(
+    request: Request,
+    session?: ProfileSession,
+  ): Promise<Owner | null> {
+    return ownOwner(request, session ?? (await this.profileSession(request)))
+  }
+
+  /** As `current`, for an ordinary page or write: the Pessoa whose profile
+   * is in use, also when someone else opened it. With none open, it fails. */
+  async acting(
+    request: Request,
+    session?: ProfileSession,
+  ): Promise<Owner | null> {
+    const opened = openedFor(
+      request,
+      session ?? (await this.profileSession(request)),
+    )
+    return opened && opened.actor
+  }
+
+  /** Who signed in and whose profile is in use (#3676), the only reader of
+   * what the session keeps of it. What the engine cannot confirm now is not
+   * open; what it says is over is closed for good. The rest of the request
+   * runs as the answer (#516). */
+  async profileSession(
+    request: Request,
+    beforeConsent = false,
+  ): Promise<ProfileSession> {
+    const signed = await this.holder(request, beforeConsent)
+    const login = signed && this.verifiedSession(request)
+    if (!login) return { state: 'none' }
+    const session = await this.openedIn(request, login.hash, signed)
+    if (session.state === 'active') {
+      if (session.borrowed)
+        setBorrowedProfile(session.actor.person, signed.owner.person)
+      else setRequestAccount(signed.account)
+    }
+    return session
+  }
+
+  private async openedIn(
+    request: Request,
+    session: string,
+    signed: SignedConta,
+  ): Promise<Exclude<ProfileSession, { state: 'none' }>> {
+    const own = {
+      state: 'active',
+      signed,
+      actor: signed.owner,
+      borrowed: false,
+      household: null,
+    } as const
+    const choose = { state: 'choose', signed } as const
+    const proof = readCookie(request, this.proofName)
+    const opened = this.withDatabase((db) =>
+      keptProfile(db, session, { proof, now: this.now() }),
+    )
+    if (opened === 'own') return own
+    if (opened === 'closed') return choose
+    const found = await this.options.profiles?.inUse(signed.account, opened)
+    if (found?.exitCode !== 0) {
+      if (found) logEngineError(found)
+      return choose
+    }
+    const profile = found.output
+    if (profile === null) {
+      this.withDatabase((db) => closeProfile(db, session, opened))
+      return choose
+    }
+    if (profile.own) return own
+    const { person, name, theme } = profile
+    return {
+      state: 'active',
+      signed,
+      // Neither her e-mail nor what she is as an admin goes to who opened it.
+      actor: {
+        person,
+        name,
+        email: '',
+        admin: false,
+        borrowed: true,
+        ...(theme && { theme }),
+      },
+      borrowed: true,
+      household: opened.household,
+    }
+  }
+
+  private withDatabase<A>(task: (db: AuthDatabase) => A): A {
+    using db = this.database()
+    return task(db)
   }
 
   /** The Conta of this request for her data-subject rights (LGPD art. 18):
    * the Dono, even before she gave the sign-up step (#2534). Downloading
    * and deleting her data never wait for the Termos. */
-  rightsHolder(request: Request): Promise<Owner | null> {
-    return this.sessionOwner(request, true)
+  async rightsHolder(request: Request): Promise<Owner | null> {
+    return ownOwner(request, await this.profileSession(request, true))
   }
 
   /** A session's Conta: its own, or the one of its e-mail for a session
@@ -2100,12 +2236,12 @@ export class Auth {
     return owner && { account, owner }
   }
 
-  private async sessionOwner(request: Request, beforeConsent: boolean) {
-    const holder = await this.holder(request, beforeConsent)
-    if (!holder) return null
-    // The rest of the request runs as her Conta (#516).
-    setRequestAccount(holder.account)
-    return holder.owner
+  /** The signed-in Conta while its own profile is the one in use, or null. */
+  private async ownHolder(request: Request, beforeConsent = false) {
+    const session = await this.profileSession(request, beforeConsent)
+    return session.state === 'active' && !session.borrowed
+      ? session.signed
+      : null
   }
 
   /** The answer for a `/auth/*` request, or null for any other path. */
@@ -2132,6 +2268,10 @@ export class Auth {
       request.headers.get('origin') === this.options.origin
         ? this.logout(request)
         : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
+    'POST /auth/perfil': (request) =>
+      request.headers.get('origin') === this.options.origin
+        ? this.openProfile(request)
+        : authPlain(403, 'Abra o Finder neste site e tente de novo.'),
     'POST /auth/confirmar': (request) =>
       request.headers.get('origin') === this.options.origin
         ? this.confirmWithGoogle(request)
@@ -2153,6 +2293,39 @@ export class Auth {
     return consent && consent.missing.length > 0 ? consent : null
   }
 
+  /** Opens another profile in this session (#3676), as the Conta that signed
+   * in, whatever profile is in use. A refusal leaves the one there was. */
+  private async openProfile(request: Request) {
+    const form = new URLSearchParams((await readBody(request)) ?? '')
+    const signed = await this.holder(request, false)
+    const session = signed && this.verifiedSession(request)
+    const { profiles } = this.options
+    if (!session || !profiles) return json({ error: 'unauthorized' }, 401)
+    const pin = form.get('pin') ?? undefined
+    const open = () =>
+      profiles.open(signed.account, {
+        person: form.get('pessoa') ?? '',
+        household: form.get('casa') ?? undefined,
+        pin,
+      })
+    // Asking without a PIN is no try of one.
+    const opened = await (pin === undefined
+      ? open()
+      : triedPin(clientNetworkHash(request), open))
+    if (opened instanceof Response) return opened
+    if (opened.exitCode !== 0) return profileNotOpened(opened)
+    const { person } = opened.output
+    const proof = this.withDatabase((db) =>
+      keepProfile(db, session.hash, opened.output, {
+        own: person === signed.owner.person,
+        now: this.now(),
+      }),
+    )
+    const answer = json({ person })
+    answer.headers.append('set-cookie', this.proofCookie(proof))
+    return answer
+  }
+
   /** `/aceite`'s form (#2534): every choice it asks records the step and goes
    * on to the page she came for; one missing comes back to the page. */
   private async consent(request: Request) {
@@ -2160,6 +2333,10 @@ export class Auth {
     if (!session) return redirect('/entrar')
     const account = await this.accountOf(session)
     if (!account) return redirect('/entrar')
+    // Only she accepts the Termos: not whoever has another profile open.
+    const { state } = await this.profileSession(request, true)
+    if (state !== 'none' && !(await this.ownHolder(request, true)))
+      return refused('expirou')
     const text = await readBody(request)
     const form = new URLSearchParams(text ?? '')
     const back = loginBack(form.get('voltar'))
@@ -2201,7 +2378,8 @@ export class Auth {
     }
     if (!(await this.options.accounts.login(taken.account)))
       return refused('expirou')
-    const same = this.verifiedSession(request)?.account === taken.account
+    // Not one with someone else's profile open: the page is hers.
+    const same = (await this.ownHolder(request))?.account === taken.account
     const page = redirect(
       taken.path,
       same ? [] : [this.createSession(request, taken.email, taken.account)],
@@ -2267,7 +2445,7 @@ export class Auth {
   private async confirmWithGoogle(request: Request) {
     const form = new URLSearchParams((await readBody(request)) ?? '')
     const session = this.verifiedSession(request)
-    const waiting = this.asked(request)
+    const waiting = (await this.ownHolder(request, true)) && this.asked(request)
     if (!this.google || !session || waiting?.id !== form.get('pedido'))
       return redirect(confirmPath('expirou'))
     return this.google.start('confirm', `${session.hash}|${waiting.id}`)
@@ -2283,17 +2461,19 @@ export class Auth {
     const [key = '', id = ''] = result.payload.split('|')
     const refusal = await this.notHers(request, key, result.sub)
     if (refusal) return redirect(confirmPath(refusal), [clear])
-    // Deleting her Conta is one of her rights: no sign-up step first.
-    const owner = await (this.asked(request)?.action === 'conta'
-      ? this.rightsHolder(request)
-      : this.current(request))
-    const waiting = owner && this.takeAsked(key, id)
+    // Asked in her own profile, and finished only there. Deleting her Conta
+    // is one of her rights: no sign-up step first.
+    const signed = await this.ownHolder(
+      request,
+      this.asked(request)?.action === 'conta',
+    )
+    const waiting = signed && this.takeAsked(key, id)
     if (!waiting || !this.options.finishAsked)
       return redirect(confirmPath('expirou'), [clear])
     this.confirm(key, scopeOf(waiting))
     const { to, cookie } = await this.options.finishAsked(
       waiting,
-      owner,
+      signed.owner,
       request,
     )
     return redirect(to ?? confirmPath('falha'), [
@@ -2465,7 +2645,7 @@ export class Auth {
     const previous = readCookie(request, this.sessionName)
     const db = this.database()
     try {
-      db.prepare('DELETE FROM web_sessions WHERE expires_at <= ?').run(
+      db.prepare(`DELETE FROM web_sessions WHERE ${LOGIN_ENDS} <= ?`).run(
         this.now(),
       )
       if (previous)
@@ -2534,7 +2714,7 @@ export class Auth {
         db.close()
       }
     }
-    return redirect('/entrar', [this.cookie('', 0)])
+    return redirect('/entrar', [this.cookie('', 0), this.proofCookie(null)])
   }
 }
 
@@ -2560,6 +2740,7 @@ export function authFromEnvironment(
     databasePath: env.AUTH_DATABASE_PATH,
     accounts: accountsFromEngine(appEngine()),
     households: ownHouseholds(appEngine()),
+    profiles: profilesFromEngine(appSignedEngine()),
     claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     finishAsked,
     endpoints: stub,
@@ -2593,8 +2774,36 @@ export const handleAuthRequest = (request: Request, finishAsked: FinishAsked) =>
 export const currentlyAsked = async (request: Request) =>
   authFromEnvironment().asked(request)
 
+/** One reading of the session for all the request asks of it. */
+const sessionOf = (request: Request) =>
+  requestMemo('profile', () => authFromEnvironment().profileSession(request))
+
+/** The Dono of this request, in her own profile: what every route asks unless
+ * it opts in. In someone else's, it fails with a 403 (`ProfileRefused`). */
 export const currentOwner = (request: Request) =>
-  requestMemo('owner', () => authFromEnvironment().current(request))
+  requestMemo('owner', async () =>
+    authFromEnvironment().current(request, await sessionOf(request)),
+  )
+
+/** The Pessoa whose profile is in use, for an ordinary page or write (#3676):
+ * hers are the pages, and hers what is written. What takes her own sign-in
+ * asks `currentOwner`. */
+export const currentActor = (request: Request) =>
+  requestMemo('actor', async () =>
+    authFromEnvironment().acting(request, await sessionOf(request)),
+  )
+
+/** `read` of an ordinary page or write, within the limit of the child whose
+ * profile is in use (#3677). `asked` is what it was asked for. */
+export const withinProfile = <A>(
+  owner: Owner,
+  asked: unknown,
+  read: () => Promise<A>,
+) => withinChild(appEngine(), owner, asked, read)
+
+/** Who signed in and whose profile is in use, for what shows or changes it:
+ * the only answer with a login whose profile closed. */
+export const currentProfile = (request: Request) => sessionOf(request)
 
 /** The sign-up step this request's session still has to give (#2534). */
 export const currentConsent = (request: Request) =>
@@ -2620,7 +2829,8 @@ export async function consentGate(request: Request): Promise<Response | null> {
   if (!(request.headers.get('accept') ?? '').includes('text/html')) return null
   const url = new URL(request.url)
   if (OPEN_BEFORE_CONSENT.test(url.pathname)) return null
-  if (await currentOwner(request)) return null
+  // Whose profile is in use is the page's to ask.
+  if ((await currentProfile(request)).state !== 'none') return null
   if (!(await currentConsent(request))) return null
   // Excluir minha conta, back from its Google confirmation, is the step's.
   if (url.pathname === ACCOUNT_DELETION_PAGE)

@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import {
   isNoteToken,
   noteToken,
-  ownerMiddleware,
+  profileMiddleware,
   pathSlug,
   requireOwner,
 } from './owner'
@@ -13,7 +13,7 @@ import { correctionAttendees } from './session-request'
 /** What `/sessoes` lists (`sessionList`). A request with no Dono is
  * refused: the page gate does not protect a server function. */
 export const readSessions = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => value === true)
   .handler(async ({ context, data: pendingOnly }) => {
     requireOwner(context.owner)
@@ -50,7 +50,7 @@ export function toldSession(
 /** What the told Session `id` saw, for the way in to Contar como foi that
  * comes late (#272). */
 export const readToldSession = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data: id }) => {
     requireOwner(context.owner)
@@ -61,7 +61,7 @@ export const readToldSession = createServerFn({ method: 'GET' })
 /** What `/` shows (`homeData`): the setup guide, the latest Sessão and the
  * MCP address. A request with no Dono is refused, as above. */
 export const readHomeLanding = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const [
@@ -93,7 +93,7 @@ export const repeatSession = createServerFn({ method: 'POST' })
 /** Her open Sessões from before today, which Nova Sessão asks about
  * first (#546), and today, to name their day. */
 export const readStaleSessions = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appStale } = await import('#/platform/sessions')
@@ -102,7 +102,7 @@ export const readStaleSessions = createServerFn({ method: 'GET' })
 
 /** What the "Nova Sessão" form offers (`requestOptions`). */
 export const readRequestOptions = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appRequestOptions } = await import('#/platform/sessions')
@@ -112,7 +112,7 @@ export const readRequestOptions = createServerFn({ method: 'GET' })
 /** Nova Sessão as "Ler" left it, in the note `/sessoes/nova?nota=` names
  * (`newSessionDraft`). */
 const readNewSessionDraft = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(noteToken)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -123,7 +123,7 @@ const readNewSessionDraft = createServerFn({ method: 'GET' })
 /** Nova Sessão as Sessão `id` was asked (`repeatDraft`): the home's
  * "Pedir de novo". */
 const readRepeatDraft = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -134,7 +134,7 @@ const readRepeatDraft = createServerFn({ method: 'GET' })
 /** Nova Sessão filled from the Casa `slug` (`householdDraft`): the Casa
  * page's "Abrir uma Sessão pela Casa" (#973). */
 const readHouseholdDraft = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -160,7 +160,7 @@ export const draftFor = (
 /** What `/sessoes/<id>` shows (`cartazPage`): the Session, its Cartaz,
  * and the note `nota` names (warnings, the acrescentar). */
 export const readSessionPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(sessionPageInput)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -173,7 +173,7 @@ export const readSessionPage = createServerFn({ method: 'GET' })
  * it; null once the process forgot it. Apart from the page, so a post
  * that lands on the page it was on only reads this (#1041). */
 export const readSessionNote = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(noteToken)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -191,7 +191,7 @@ export const readSessionNote = createServerFn({ method: 'GET' })
 /** Surpreenda-me (#652): a film drawn from the open Session's list for
  * the logged-in Dono, without the films of `after`. */
 export const readSurprise = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(surpriseInput)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -242,7 +242,7 @@ export const filterWords = (value: unknown): string[] | undefined => {
  * filled with the new Session's choices "Continuar nela" kept (#548);
  * with `?filtro=`, the current request and those list filters (#1221). */
 export const readSessionEdit = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => ({
     ...sessionPageInput(value),
     filters: filterWords((value as { filters?: unknown } | null)?.filters),
@@ -297,7 +297,7 @@ function dealInput(value: unknown): PhoneDealInput {
  * logged-in Dono's phone: null when she is not among its Presentes or it
  * is closed. */
 export const readPhoneDeal = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(dealInput)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -327,7 +327,7 @@ export const checkFilms = (value: unknown): string[] =>
 
 /** The check of the Link da Sessão's search, for its chosen Presente. */
 export const readNominateCheck = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const given = (value ?? {}) as Record<string, unknown>
     return { ...sessionLinkSearch(given), filmes: checkFilms(given.filmes) }
@@ -340,7 +340,7 @@ export const readNominateCheck = createServerFn({ method: 'GET' })
 
 /** The check of the Cartaz's sheet, for the logged-in Dono. */
 export const readOwnerNominateCheck = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const { sessao, filmes } = (value ?? {}) as Record<string, unknown>
     if (typeof sessao !== 'string' || !/^[\w-]{1,80}$/.test(sessao))
@@ -356,7 +356,7 @@ export const readOwnerNominateCheck = createServerFn({ method: 'GET' })
 /** What a Sessão's Feedback form shows (`feedbackPage`). A request with
  * no Dono is refused: the page gate does not protect a server function. */
 export const readFeedbackPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -367,7 +367,7 @@ export const readFeedbackPage = createServerFn({ method: 'GET' })
 /** A told Session's form, filled with what was told
  * (`feedbackCorrection`, #344). */
 export const readFeedbackCorrection = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: { session: string; attendees?: string[] }) => ({
     session: pathSlug(data.session),
     attendees: correctionAttendees(data.attendees),

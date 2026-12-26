@@ -1,3 +1,4 @@
+import { siteFetch } from '@filmes/finder/web-profile'
 import {
   phoneVotesMutation,
   tonightMutation,
@@ -209,7 +210,8 @@ async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
         moods: post.moods ?? [],
       },
     },
-    fetch: (input, init) => fetch(input, { ...init, keepalive: true }),
+    fetch: (input, init) =>
+      siteFetch(input as string, { ...init, keepalive: true }),
   }).catch(() => null)
   return sent !== null && 'status' in sent && sent.status === 204
 }

@@ -354,6 +354,19 @@ const USERS_MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE platform_key_opens ADD COLUMN checks INTEGER NOT NULL DEFAULT 0;
   `,
+  // The wrong PINs of each profile and when it takes another (#3675), and
+  // apart the ones typed with her own Conta. A table of its own, since the
+  // image before it still writes `profile_pins` by position; a new PIN, or
+  // none, takes the row with it.
+  `
+  CREATE TABLE profile_pin_attempts (
+    person TEXT PRIMARY KEY REFERENCES profile_pins (person) ON DELETE CASCADE,
+    wrong INTEGER NOT NULL,
+    waits_until INTEGER NOT NULL,
+    own_wrong INTEGER NOT NULL,
+    own_waits_until INTEGER NOT NULL
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
