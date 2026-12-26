@@ -8,7 +8,9 @@ import {
   dueNotifications,
   removeHouseholdMember,
   sendNewcomers,
+  pushSubscriptions,
   setProfilePin,
+  setPushKinds,
   subscribePush,
   type Notification,
   type NotificationSend,
@@ -31,17 +33,17 @@ async function told(f: Fixture) {
   }))
 }
 
+const browser = (person: string) => ({
+  endpoint: `https://push/${person}`,
+  keys: { p256dh: 'key', auth: 'auth' },
+  device: 'Chrome no Android',
+})
+
 async function people(f: Fixture) {
   await signUp(f, 'bruno', 'Bruno')
   const { account } = await signUp(f, 'vera', 'Vera')
   for (const person of ['bruno', 'vera', 'rosa'])
-    await f.ok(
-      subscribePush(person, {
-        endpoint: `https://push/${person}`,
-        keys: { p256dh: 'key', auth: 'auth' },
-        device: 'Chrome no Android',
-      }),
-    )
+    await f.ok(subscribePush(person, browser(person)))
   return { account }
 }
 
@@ -81,6 +83,48 @@ test('a new Casa tells whom it brings, not who made it, and one with a PIN is to
       target: 'pin',
     },
   ])
+})
+
+test('whoever gets her Conta or her browser later is told then', async () => {
+  const f = useFixture()
+  await signUp(f, 'bruno', 'Bruno')
+  await f.ok(addHouseholdMember({ ...casa, person: 'vera' }), {}, AS_BRUNO)
+  expect(await told(f)).toEqual([])
+  await signUp(f, 'vera', 'Vera')
+  expect(await told(f)).toEqual([])
+  await f.ok(subscribePush('vera', browser('vera')))
+  expect(await told(f)).toMatchObject([
+    { person: 'vera', title: 'Bruno pôs você na Casa "Casa do Bruno"' },
+  ])
+  expect(await told(f)).toEqual([])
+})
+
+test('a browser that chose its kinds before this one takes it, until she turns it off', async () => {
+  const f = useFixture()
+  await people(f)
+  const file = 'push/vera.json'
+  const chose = (more: object) =>
+    f.docs.write(
+      file,
+      JSON.stringify([
+        { ...browser('vera'), created_on: '2026-11-01', ...more },
+      ]),
+    )
+  const kinds = async () =>
+    (await f.ok(pushSubscriptions('vera'))).map((one) => one.kinds)
+  chose({ kinds: ['reminder'] })
+  expect(await kinds()).toEqual([['reminder', 'newcomer']])
+  // All off is all off.
+  chose({ kinds: [] })
+  expect(await kinds()).toEqual([[]])
+  const { endpoint } = browser('vera')
+  await f.ok(setPushKinds('vera', endpoint, ['reminder']))
+  expect(await kinds()).toEqual([['reminder']])
+  // The browser that subscribes again keeps what she chose.
+  await f.ok(subscribePush('vera', browser('vera')))
+  expect(await kinds()).toEqual([['reminder']])
+  await f.ok(addHouseholdMember({ ...casa, person: 'vera' }), {}, AS_BRUNO)
+  expect(await told(f)).toEqual([])
 })
 
 test('what was not sent goes the next day, unless she has left by then', async () => {

@@ -8,6 +8,7 @@ import {
   writeHousehold,
   type Household,
 } from '../../households/Household.ts'
+import { claimedPeople } from '../../social/visibility.ts'
 import { pinnedAmong } from '../../households/profile-in-use.ts'
 import {
   readHouseholdOffers,
@@ -505,14 +506,29 @@ const failureNotification = (
 // The newcomer (#3671): whoever has a Conta of her own and was put in a Casa by someone else learns it, since its
 // members then open her whole profile and only a PIN of hers closes it. Nothing waits for her answer. The Casa keeps
 // who was not told (`newcomers:`), and this takes them out as it finds them, so each is told once. The app sends it
-// right after the change (`sendNewcomers`), and the daily run sends what was left, as after a crash. Like the
-// Convite, one that reached no browser is not tried again.
+// right after the change (`sendNewcomers`), and the daily run sends what was left: after a crash, or once she has a
+// Conta and a browser that takes it. Like the Convite, one whose push failed is not tried again.
 
 const NewcomerNAME = 'newcomer'
 
-/** Takes who was not told out of a Casa, those still in it with who put them
+/** Who can be told now: she has a Conta, and a browser that takes the kind. */
+const reachable = (people: Iterable<string>) =>
+  Effect.gen(function* () {
+    const claimed = new Set(yield* claimedPeople)
+    return new Set(
+      yield* Effect.filter([...people], (person) =>
+        claimed.has(person)
+          ? Effect.map(readFile(pushFile(person)), (browsers) =>
+              browsers.some((browser) => takesKind(browser, NewcomerNAME)),
+            )
+          : Effect.succeed(false),
+      ),
+    )
+  })
+
+/** Takes out of a Casa who is told now, those still in it with who put them
  * there. */
-const takeNewcomers = (slug: string) =>
+const takeNewcomers = (slug: string, told: ReadonlySet<string>) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     return yield* store.transactionFiles(
@@ -522,9 +538,11 @@ const takeNewcomers = (slug: string) =>
           const now = yield* readHouseholdFile(slug)
           if (now === null) return []
           const untold = [...newcomersOf(now)]
-          if (untold.length === 0) return []
-          yield* writeHousehold(withNewcomers(now, new Map()))
-          return untold
+          const telling = untold.filter(([person]) => told.has(person))
+          if (telling.length === 0) return []
+          const waiting = untold.filter(([person]) => !told.has(person))
+          yield* writeHousehold(withNewcomers(now, new Map(waiting)))
+          return telling
             .filter(([person]) => now.members.includes(person))
             .map(([person, by]) => ({ person, by, name: now.name }))
         }),
@@ -535,8 +553,9 @@ const dueNewcomers = Effect.gen(function* () {
   const due: Notification[] = []
   const names = new Map((yield* readPeople).map((p) => [p.slug, p.name]))
   for (const household of yield* readHouseholds) {
-    if (newcomersOf(household).size === 0) continue
-    const told = yield* takeNewcomers(household.slug)
+    const ready = yield* reachable(newcomersOf(household).keys())
+    if (ready.size === 0) continue
+    const told = yield* takeNewcomers(household.slug, ready)
     const pinned = yield* pinnedAmong(told.map(({ person }) => person))
     for (const { person, by, name } of told)
       due.push({
@@ -658,9 +677,12 @@ const unmarkNotified = (request: Omit<MarkNotifiedRequest, 'date'>) =>
 //
 //     [{"endpoint": "https://...", "keys": {"p256dh": "...", "auth": "..."},
 //       "created_on": "2026-11-20", "device": "Chrome no Android",
-//       "kinds": ["reminder"]}]
+//       "kinds": ["reminder"], "offered": ["reminder", "invite"]}]
 //
-// `kinds` are the Aviso kinds the browser takes; without it, every kind, also one a later map adds. An endpoint
+// `kinds` are the Aviso kinds the browser takes; without it, every kind, also one a later map adds. `offered` are the
+// kinds there were when she chose (#3671): one added since is not one she turned off, so the browser takes it, unless
+// she had turned all of them off. An entry from before the field, or written by an image without it, chose among
+// `FIRST_OFFERED`. An endpoint
 // belongs to one Pessoa at a time: subscribing it for another moves it (a shared phone). Subscribing the same
 // endpoint again for her replaces the keys and the device and keeps the date and the kinds. A file left empty is
 // removed. Each write is one store transaction, signed by the caller: `author` when given (a link write signs as
@@ -716,6 +738,21 @@ const invalid = (path: string) =>
 
 const isText = (value: unknown): value is string => typeof value === 'string'
 
+/** The kinds there were before `offered` was kept. */
+const FIRST_OFFERED = ['reminder', 'invite', 'arrival', 'failure']
+
+/** What she chose, with the kinds that came after. */
+const withLater = (kinds: ReadonlyArray<string>, offered: unknown) => {
+  if (kinds.length === 0) return kinds
+  const seen: ReadonlyArray<unknown> = Array.isArray(offered)
+    ? offered
+    : FIRST_OFFERED
+  const later = NOTIFICATION_KINDS.map(({ name }) => name).filter(
+    (name) => !seen.includes(name) && !kinds.includes(name),
+  )
+  return [...kinds, ...later]
+}
+
 const decodeEntry = (entry: unknown): PushSubscription | null => {
   if (typeof entry !== 'object' || entry === null) return null
   const e = entry as Record<string, unknown>
@@ -735,7 +772,7 @@ const decodeEntry = (entry: unknown): PushSubscription | null => {
     keys: { p256dh: keys['p256dh'], auth: keys['auth'] },
     created_on: e['created_on'],
     device: e['device'],
-    kinds,
+    kinds: kinds && withLater(kinds, e['offered']),
   }
 }
 
@@ -766,7 +803,13 @@ const encodeEntry = (s: PushSubscription) => ({
   keys: { p256dh: s.keys.p256dh, auth: s.keys.auth },
   created_on: s.created_on,
   device: s.device,
-  ...(s.kinds === null ? {} : { kinds: s.kinds }),
+  // Read back, `kinds` has every later one already.
+  ...(s.kinds === null
+    ? {}
+    : {
+        kinds: s.kinds,
+        offered: NOTIFICATION_KINDS.map(({ name }) => name),
+      }),
 })
 
 const writeFile = (path: string, list: ReadonlyArray<PushSubscription>) =>

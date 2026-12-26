@@ -265,16 +265,12 @@ export interface CreateHouseholdInput {
   readonly members?: readonly string[]
 }
 
-/** Of `people`, who was not asked and must be told: she has a Conta of her
- * own, and `by` is someone else. */
-const untold = (
-  people: readonly Person[],
-  by: Person,
-  claimed: ReadonlySet<string>,
-) =>
+/** Of `people`, whom someone else put there: each is told once she has a
+ * Conta of her own, which may come later. */
+const untold = (people: readonly Person[], by: Person) =>
   new Map(
     people
-      .filter(({ slug }) => slug !== by.slug && claimed.has(slug))
+      .filter(({ slug }) => slug !== by.slug)
       .map(({ slug }) => [slug, by.slug]),
   )
 
@@ -309,9 +305,7 @@ export const createHousehold = Effect.fnUntraced(function* (
           rest: new Map(),
         }
         yield* removeHousehold(household.slug)
-        yield* writeHousehold(
-          withNewcomers(household, untold(others, dono, claimed)),
-        )
+        yield* writeHousehold(withNewcomers(household, untold(others, dono)))
         yield* followAcross(db, claimed, members, members, today)
         return toJson(household)
       }),
@@ -587,7 +581,7 @@ export const addHouseholdMember = Effect.fnUntraced(function* (
         rest.set(membership(person.slug), randomBytes(16).toString('hex'))
         const added = withNewcomers(
           { ...h, rest, members: [...h.members, person.slug] },
-          new Map([...newcomersOf(h), ...untold([person], dono, claimed)]),
+          new Map([...newcomersOf(h), ...untold([person], dono)]),
         )
         yield* writeHousehold(added)
         yield* followAcross(db, claimed, [person.slug], added.members, today)

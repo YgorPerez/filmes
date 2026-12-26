@@ -1,4 +1,4 @@
-import { accessChanged } from './access-changes'
+import { accessChanged, newcomerAdded } from './access-changes'
 import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip, personCsv } from './account-zip'
 import { approvedLink, lastLinkDay, mayShowLink } from './household-link'
@@ -774,6 +774,7 @@ async function directTransfer(
 function tellAccess(saved: boolean, action: unknown, household: string) {
   if (saved && (action === 'disconnect' || action === 'login'))
     accessChanged(household)
+  if (saved && action === 'por') newcomerAdded()
 }
 
 async function execute(
