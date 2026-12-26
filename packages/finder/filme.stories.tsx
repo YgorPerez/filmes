@@ -361,6 +361,12 @@ export const PhoneOutrosTitulos = {
     const arabic = await canvas.findByText('منارة الرمال (الجزء 1)')
     if (getComputedStyle(arabic).direction !== 'rtl')
       throw new Error('The Arabic title does not read from the right')
+    const german = await canvas.findByText('Der Sandleuchtturm')
+    if (
+      arabic.getBoundingClientRect().left !==
+      german.getBoundingClientRect().left
+    )
+      throw new Error('The Arabic title is away from its countries')
     button(NAMES).scrollIntoView()
   },
 }

@@ -41,7 +41,9 @@ export function OtherTitles({
             <View
               key={other.title}
               accessible
-              className="border-b border-line py-2"
+              // Each as wide as its words: a title in Arabic reads from the
+              // right, and starts where the others do.
+              className="items-start border-b border-line py-2"
             >
               {/* React Native has no way to tell TalkBack its language. */}
               <Text className="text-body-m text-fg">{other.title}</Text>
