@@ -370,7 +370,7 @@ const signalLines = (
   '',
   'Cada sinal sai sozinho do motor. O número é a medida com ele menos a medida sem ele, em pontos de 0 a 100, com a margem de erro de 95%.',
   'O Lugar diz se os filmes retidos de nota 4 ou mais estão no topo da ordem dos filmes que ela não viu (NDCG). Na Parecença, menos é mais variado.',
-  'Há ganho quando o Lugar melhora mais que a margem e nenhuma outra medida piora mais que a dela.',
+  'Há ganho quando o Lugar melhora mais que a margem e nenhuma das outras medidas que decidem (Recall@50, cobertura no top 5, Força na ordem) piora mais que a dela. A Parecença aparece e não decide.',
   `Um sinal que fala das Notas retidas de menos de ${MIN_PEOPLE} pessoas fica como não medido. O erro da Nota prevista não lê os sinais e não muda.`,
   ...(['movielens', 'people'] as const).flatMap((sample) => [
     '',

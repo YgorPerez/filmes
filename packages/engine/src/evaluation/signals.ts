@@ -1,13 +1,6 @@
 import { Effect } from 'effect'
-import {
-  contribution,
-  HIGH_RATING,
-  STRENGTHS,
-  type Evidence,
-} from '../evidence/ruler.ts'
 import type { MeasuredFilm, SignalOrders } from '../recommendation/ranking.ts'
 import { IMDB_RATING_TABLE } from '../recommendation/signals/index.ts'
-import type { Weights } from '../runtime/EngineError.ts'
 import type { MeasuredPerson } from './movielens.ts'
 
 // What each signal adds (#3822, spec #3809): every measure of the whole engine less the same measure with that one
@@ -15,8 +8,9 @@ import type { MeasuredPerson } from './movielens.ts'
 //
 // The margin is 1.96 standard errors of the mean of the paired differences: how much the mean would move with
 // another draw of as many Pessoas. A signal gains when the high Notas held out get a better place by more than the
-// margin, and no other measure gets worse by more than its own. One that spoke of the held-out films of fewer than
-// `MIN_PEOPLE` Pessoas is not measured, which is not the same as no gain, and gives no number: with a sample that
+// margin, and no other measure that decides gets worse by more than its own. The top 5's Parecença is shown and never
+// decides: a signal that knows her taste makes the top 5 more alike, and the order seeks no variety (#998). One that
+// spoke of the held-out films of fewer than `MIN_PEOPLE` Pessoas is not measured, which is not the same as no gain, and gives no number: with a sample that
 // small, a number could say who it is.
 
 /** Pessoas whose held-out Notas a signal must speak of to be measured. */
@@ -25,7 +19,7 @@ export const MIN_PEOPLE = 30
 /** Standard errors in a margin: 95% of a normal error. */
 const MARGIN_ERRORS = 1.96
 
-/** The measures, the one that decides first, and which way is better. */
+/** The measures, the one a gain needs first, and which way is better. */
 const MEASURES = {
   /** The place of the held-out films rated high, in the order of every film
    * she has not seen, what a Sessão shows by default: the normalized
@@ -43,6 +37,9 @@ const MEASURES = {
 } as const
 
 export type SignalMeasure = keyof typeof MEASURES
+
+/** Shown in the report, never a reason for a signal to leave. */
+const ONLY_SHOWN = new Set<SignalMeasure>(['similarityTop5'])
 const NAMES = Object.keys(MEASURES) as ReadonlyArray<SignalMeasure>
 
 /** One Pessoa's measures; null when she has nothing to measure it on. */
@@ -69,7 +66,8 @@ export type SignalResult =
       /** The Pessoas whose held-out Notas it speaks of. */
       readonly people: number
       readonly changes: Readonly<Record<SignalMeasure, Change>>
-      /** The measures it makes worse by more than the margin. */
+      /** The measures that decide and that it makes worse by more than the
+       * margin. */
       readonly worse: ReadonlyArray<SignalMeasure>
     }
 
@@ -121,17 +119,9 @@ const isBacked = (film: MeasuredFilm): boolean =>
       !(e.factId ?? '').startsWith(`${IMDB_RATING_TABLE}:`),
   )
 
-/** The strongest Força in favour, -1 with none. */
-const strengthInFavour = (
-  evidence: ReadonlyArray<Evidence>,
-  weights: Weights,
-): number =>
-  Math.max(
-    -1,
-    ...evidence
-      .filter((e) => e.kind !== 'guess' && contribution(e, weights) > 0)
-      .map((e) => STRENGTHS.indexOf(e.strength)),
-  )
+/** The strongest Força in favour among a film's Evidence, as a number that
+ * rises with it; -1 with none. */
+type StrengthInFavour = (evidence: MeasuredFilm['evidence']) => number
 
 /** The share of (high, not high) pairs the values put in order. */
 const pairsInOrder = (
@@ -158,7 +148,7 @@ interface Counts {
 const measuresOf = <E, R>(
   person: MeasuredPerson,
   order: ReadonlyArray<MeasuredFilm>,
-  weights: Weights,
+  strengthInFavour: StrengthInFavour,
   similarity: (
     films: ReadonlyArray<string>,
   ) => Effect.Effect<number | null, E, R>,
@@ -174,8 +164,8 @@ const measuresOf = <E, R>(
       if (!film.evidence.some((e) => e.seen)) unseen += 1
       const rating = person.heldOutRatings.get(film.id)
       if (rating === undefined) continue
-      const strength = strengthInFavour(film.evidence, weights)
-      if (rating < HIGH_RATING) {
+      const strength = strengthInFavour(film.evidence)
+      if (!person.targets.has(film.id)) {
         others.push(strength)
         continue
       }
@@ -232,7 +222,9 @@ const resultOf = (signal: string, tally?: SignalTally): SignalResult => {
     NAMES.map((name) => [name, changeOf(tally.differences[name])]),
   ) as Record<SignalMeasure, Change>
   const worse = NAMES.filter(
-    (name) => MEASURES[name] * changes[name].change < -changes[name].margin,
+    (name) =>
+      !ONLY_SHOWN.has(name) &&
+      MEASURES[name] * changes[name].change < -changes[name].margin,
   )
   const better = changes.place.change > changes.place.margin
   return {
@@ -245,7 +237,7 @@ const resultOf = (signal: string, tally?: SignalTally): SignalResult => {
 }
 
 /** Adds up the Pessoas of one sample; `result` gives every signal. */
-export const signalTally = (weights: Weights) => {
+export const signalTally = (strengthInFavour: StrengthInFavour) => {
   const tallies = new Map(
     TAKEN_OUT.map((signal): [string, SignalTally] => [
       signal,
@@ -262,7 +254,12 @@ export const signalTally = (weights: Weights) => {
     ) => Effect.Effect<number | null, E, R>,
   ): Effect.Effect<void, E, R> =>
     Effect.gen(function* () {
-      const full = yield* measuresOf(person, orders.whole, weights, similarity)
+      const full = yield* measuresOf(
+        person,
+        orders.whole,
+        strengthInFavour,
+        similarity,
+      )
       whole.retrieved += full.counts.retrieved
       whole.filmsTop5 += full.counts.filmsTop5
       whole.withEvidence += full.counts.withEvidence
@@ -280,7 +277,7 @@ export const signalTally = (weights: Weights) => {
             : yield* measuresOf(
                 person,
                 orders.without(signal),
-                weights,
+                strengthInFavour,
                 similarity,
               )
         for (const name of NAMES) {

@@ -19,8 +19,10 @@ import {
   STRENGTHS as strengthSTRENGTHS,
   type Strength,
   HIGH_RATING,
+  contribution,
 } from '../evidence/ruler.ts'
 import {
+  type MeasuredFilm,
   type RecommendedFilm,
   rank,
   type RankOptions,
@@ -817,6 +819,18 @@ export interface SignalEvaluation {
   }
 }
 
+/** The strongest Força in favour among a film's Evidence, by its place in
+ * the Forças; -1 with none. */
+const strengthInFavour =
+  (weights: Weights) =>
+  (evidence: MeasuredFilm['evidence']): number =>
+    Math.max(
+      -1,
+      ...evidence
+        .filter((e) => e.kind !== 'guess' && contribution(e, weights) > 0)
+        .map((e) => strengthSTRENGTHS.indexOf(e.strength)),
+    )
+
 /** Each signal taken out alone, over each sample (#3822). */
 const measureSignals = <R>(
   db: Connection,
@@ -832,7 +846,7 @@ const measureSignals = <R>(
 ) => {
   const over = (people: ReadonlyArray<MeasuredPerson>) =>
     Effect.gen(function* () {
-      const tally = signalTally(weights)
+      const tally = signalTally(strengthInFavour(weights))
       for (const person of people) {
         const orders = yield* onTheCut(person, weights, (attendees) =>
           signalOrders(db, { attendees, count: 50, selection }),

@@ -1030,13 +1030,20 @@ describe('movielens', () => {
 
     test('a signal that moves no held-out film up is no gain, over the order the Recomendação gives', async () => {
       const result = await measured(useFixture(), manyRatings(150))
-      expect(
-        result.signals!.movielens.find((s) => s.signal === 'director'),
-      ).toMatchObject({
+      const director = result.signals!.movielens.find(
+        (s) => s.signal === 'director',
+      )
+      if (director === undefined || director.status === 'not_measured')
+        throw new Error('director was not measured')
+      expect(director).toMatchObject({
         status: 'no_gain',
         changes: { place: { change: 0 } },
-        worse: ['similarityTop5'],
       })
+      // He makes the top 5 more alike by more than the margin: the number is
+      // shown, and never counts against him (the Owner, 2026-12-26).
+      const { similarityTop5 } = director.changes
+      expect(similarityTop5.change).toBeGreaterThan(similarityTop5.margin)
+      expect(director.worse).toEqual([])
       const { retrieved, filmsTop5, withEvidence } = result.offline.movielens
       expect(result.signals!.whole).toMatchObject({
         retrieved,
