@@ -1,0 +1,351 @@
+{
+  "cases": [
+    {
+      "name": "the film first, then what plays as a card, then the technical lines",
+      "film": {
+        "title": "Vila Serena",
+        "episode": "T1E2 · A volta",
+        "year": 2019,
+        "duration": "45min",
+        "genres": ["Drama", "Mistério"],
+        "ageRating": "14",
+        "synopsis": "A chegada de uma família muda o verão.",
+        "score": { "predicted": true, "text": "8" },
+        "imdbRating": 7.9,
+        "directors": [{ "name": "Ana Souza" }],
+        "cast": [
+          { "name": "Bia Lima" },
+          { "name": "Caio Reis" },
+          { "name": "Davi Sá" },
+          { "name": "Eva Luz" },
+          { "name": "Fábio Mar" },
+          { "name": "Gil Prado" }
+        ]
+      },
+      "playing": {
+        "detail": {
+          "next": 2,
+          "resolution": 2160,
+          "release": "Vila.Serena.S01E02.2160p.WEB-DL.DV.HEVC-LUA",
+          "codec": "HEVC",
+          "hdr": ["DV", "HDR10"],
+          "size": 95100000000,
+          "audio": ["en", "it", "de", "pt-BR"],
+          "channels": "5.1",
+          "addons": ["torrentio", "mediafusion"]
+        },
+        "listener": { "languages": ["pt-BR", "en"], "original": ["en"] },
+        "track": "Faixa 1 · Inglês · 5.1 · AC-3",
+        "subtitle": {
+          "label": "Português 1",
+          "note": "deste arquivo · OpenSubtitles",
+          "delay": 500
+        }
+      },
+      "sections": [
+        {
+          "is": "film",
+          "lines": [
+            { "is": "title", "text": "Vila Serena" },
+            { "is": "episode", "text": "T1E2 · A volta" },
+            {
+              "is": "facts",
+              "text": "2019 · 45min · Drama · Mistério",
+              "ageRating": "14"
+            },
+            {
+              "is": "synopsis",
+              "text": "A chegada de uma família muda o verão."
+            },
+            {
+              "is": "ratings",
+              "ratings": [
+                { "text": "Nota prevista: 4 de 5 estrelas", "predicted": true },
+                { "text": "IMDb 7,9" }
+              ]
+            },
+            { "is": "people", "label": "Direção", "text": "Ana Souza" },
+            {
+              "is": "people",
+              "label": "Elenco",
+              "text": "Bia Lima, Caio Reis, Davi Sá, Eva Luz, Fábio Mar"
+            }
+          ]
+        },
+        {
+          "is": "playing",
+          "title": "Em reprodução",
+          "card": {
+            "quality": "4K",
+            "hdr": "Dolby Vision",
+            "size": "88,6 GB",
+            "languages": [
+              { "code": "PT", "flag": "BR" },
+              { "code": "EN", "flag": "US" },
+              { "code": "IT" }
+            ],
+            "more": 1,
+            "dubbed": true,
+            "channels": "5.1",
+            "notes": [],
+            "spoken": "4K, Dolby Vision, 88,6 GB, áudio em português, inglês, italiano e mais 1, dublado, 5.1"
+          }
+        },
+        {
+          "is": "technical",
+          "title": "Dados técnicos",
+          "facts": [
+            { "label": "Fonte", "value": "Fonte 2", "notes": [] },
+            {
+              "label": "Arquivo",
+              "value": "Vila.Serena.S01E02.2160p.WEB-DL.DV.HEVC-LUA",
+              "notes": []
+            },
+            {
+              "label": "Add-ons",
+              "value": "Torrentio + MediaFusion",
+              "notes": []
+            },
+            { "label": "Vídeo", "value": "HEVC · DV · HDR10", "notes": [] },
+            {
+              "label": "Idiomas",
+              "value": "Português, inglês, italiano e alemão",
+              "notes": []
+            },
+            {
+              "label": "Voz",
+              "value": "Faixa 1 · Inglês · 5.1 · AC-3",
+              "notes": []
+            },
+            {
+              "label": "Legenda",
+              "value": "Português 1",
+              "notes": ["deste arquivo · OpenSubtitles", "Atraso de +0,5 s"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "while the title opens, only the film",
+      "film": {
+        "title": "O Farol de Areia",
+        "year": 2010,
+        "duration": "1h52",
+        "score": { "predicted": false, "text": "9" }
+      },
+      "sections": [
+        {
+          "is": "film",
+          "lines": [
+            { "is": "title", "text": "O Farol de Areia" },
+            { "is": "facts", "text": "2010 · 1h52" },
+            {
+              "is": "ratings",
+              "ratings": [{ "text": "Sua nota: 4,5 de 5 estrelas" }]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a film known only by its name",
+      "film": { "title": "Sal e Ferrugem" },
+      "sections": [
+        {
+          "is": "film",
+          "lines": [{ "is": "title", "text": "Sal e Ferrugem" }]
+        }
+      ]
+    },
+    {
+      "name": "twenty-five languages are three and a count on the card, and all of them in the technical lines",
+      "playing": {
+        "detail": {
+          "next": 1,
+          "resolution": 1080,
+          "audio": [
+            "en",
+            "fr",
+            "de",
+            "it",
+            "es-ES",
+            "es-419",
+            "pt-BR",
+            "pt-PT",
+            "ja",
+            "ko",
+            "zh",
+            "ru",
+            "pl",
+            "cs",
+            "hu",
+            "ro",
+            "tr",
+            "ar",
+            "he",
+            "hi",
+            "th",
+            "vi",
+            "sv",
+            "da",
+            "fi"
+          ]
+        },
+        "listener": { "languages": ["pt-BR"] }
+      },
+      "sections": [
+        {
+          "is": "playing",
+          "title": "Em reprodução",
+          "card": {
+            "quality": "1080p",
+            "languages": [
+              { "code": "PT", "flag": "BR" },
+              { "code": "PT-PT", "flag": "PT" },
+              { "code": "EN", "flag": "US" }
+            ],
+            "more": 22,
+            "notes": [],
+            "spoken": "1080p, áudio em português, português de Portugal, inglês e mais 22"
+          }
+        },
+        {
+          "is": "technical",
+          "title": "Dados técnicos",
+          "facts": [
+            { "label": "Fonte", "value": "Fonte 1", "notes": [] },
+            {
+              "label": "Idiomas",
+              "value": "Português, português de Portugal, inglês, francês, alemão, italiano, espanhol, espanhol latino, japonês, coreano, chinês, russo, polonês, tcheco, húngaro, romeno, turco, árabe, hebraico, hindi, tailandês, vietnamita, sueco, dinamarquês e finlandês",
+              "notes": []
+            },
+            { "label": "Legenda", "value": "Sem legendas", "notes": [] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a source that took over from one that did not open, whose language is a guess; no delay without a subtitle",
+      "playing": {
+        "detail": {
+          "next": 3,
+          "resolution": 720,
+          "audio": ["en"],
+          "assumedAudio": true
+        },
+        "listener": { "languages": ["pt-BR"] },
+        "replaced": true
+      },
+      "sections": [
+        {
+          "is": "playing",
+          "title": "Em reprodução",
+          "card": {
+            "quality": "720p",
+            "languages": [{ "code": "EN", "flag": "US" }],
+            "guessed": true,
+            "notes": [],
+            "spoken": "720p, talvez áudio em inglês"
+          }
+        },
+        {
+          "is": "technical",
+          "title": "Dados técnicos",
+          "facts": [
+            {
+              "label": "Fonte",
+              "value": "Fonte 3",
+              "notes": ["no lugar de uma fonte que não abriu"]
+            },
+            { "label": "Idiomas", "value": "Talvez inglês", "notes": [] },
+            { "label": "Legenda", "value": "Sem legendas", "notes": [] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "her own file has a card of its own, and no number",
+      "playing": {
+        "own": "file",
+        "track": "Faixa 1 · Inglês"
+      },
+      "sections": [
+        {
+          "is": "playing",
+          "title": "Em reprodução",
+          "card": {
+            "quality": "Seu arquivo",
+            "languages": [],
+            "notes": [],
+            "spoken": "Seu arquivo"
+          }
+        },
+        {
+          "is": "technical",
+          "title": "Dados técnicos",
+          "facts": [
+            { "label": "Voz", "value": "Faixa 1 · Inglês", "notes": [] },
+            { "label": "Legenda", "value": "Sem legendas", "notes": [] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "her own link",
+      "playing": { "own": "link" },
+      "sections": [
+        {
+          "is": "playing",
+          "title": "Em reprodução",
+          "card": {
+            "quality": "Seu link",
+            "languages": [],
+            "notes": [],
+            "spoken": "Seu link"
+          }
+        },
+        {
+          "is": "technical",
+          "title": "Dados técnicos",
+          "facts": [
+            { "label": "Legenda", "value": "Sem legendas", "notes": [] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a download says what is known of it, and that it is on this device",
+      "playing": {
+        "own": "download",
+        "detail": { "next": 0, "resolution": 1080, "size": 3006477107 },
+        "track": "Faixa 1 · Português · estéreo · AAC"
+      },
+      "sections": [
+        {
+          "is": "playing",
+          "title": "Em reprodução",
+          "card": {
+            "quality": "1080p",
+            "size": "2,8 GB",
+            "languages": [],
+            "notes": ["baixado neste aparelho"],
+            "spoken": "1080p, 2,8 GB, baixado neste aparelho"
+          }
+        },
+        {
+          "is": "technical",
+          "title": "Dados técnicos",
+          "facts": [
+            {
+              "label": "Voz",
+              "value": "Faixa 1 · Português · estéreo · AAC",
+              "notes": []
+            },
+            { "label": "Legenda", "value": "Sem legendas", "notes": [] }
+          ]
+        }
+      ]
+    }
+  ]
+}
