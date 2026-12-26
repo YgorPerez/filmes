@@ -5,7 +5,7 @@ import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query
 import { arrive } from './ui/came-from'
 import { OutsideShell, VisitorNotFound } from './ui/outside-shell'
 import { LoadFailed } from './ui/lost-page'
-import { refusedStays } from './ui/profile-refusals'
+import { refusedStays } from './ui/refused-stays'
 import { pageFailed, watchPage } from './ui/page-failures'
 import { watchOpeningsOf } from './ui/page-openings'
 import { PageSkeleton } from './ui/page-skeleton'
