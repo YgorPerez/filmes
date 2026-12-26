@@ -116,7 +116,42 @@ export function YouLanding({
   menu: ProfileMenuProps
 }) {
   useRowFocus(handle)
-  const perfil = `/u/${encodeURIComponent(handle)}`
+  const perfil = profile ? `/u/${encodeURIComponent(handle)}` : undefined
+  return (
+    <Landing
+      head={
+        <YouHead
+          avatar={avatar}
+          perfil={perfil}
+          name={name}
+          email={email}
+          handle={handle}
+          menu={menu}
+        />
+      }
+      notice={<WaitingUpdate />}
+    >
+      <YouRows perfil={perfil} stats={stats} />
+      <div className="flex flex-col gap-group">
+        {email && (
+          <p className="text-body-m wrap-anywhere text-fg-2 min-[900px]:hidden">
+            {you.signedInAs} {email}
+          </p>
+        )}
+        {casa ? <CasaDevice href={casa + '&ajustes=aparelho'} /> : <Logout />}
+      </div>
+    </Landing>
+  )
+}
+
+/** A row for each of her pages. */
+function YouRows({
+  perfil,
+  stats,
+}: {
+  perfil: string | undefined
+  stats: string
+}) {
   const pages: Partial<Record<YouRow, Omit<LinkListItem, 'label'>>> = {
     taste: { href: MY_TASTE },
     history: { href: HISTORY_PATH },
@@ -127,36 +162,14 @@ export function YouLanding({
     about: { href: ABOUT_PATH, aside: ABOUT.version(SITE_VERSION) },
   }
   return (
-    <Landing
-      head={
-        <YouHead
-          avatar={avatar}
-          perfil={profile ? perfil : undefined}
-          name={name}
-          email={email}
-          handle={handle}
-          menu={menu}
-        />
-      }
-      notice={<WaitingUpdate />}
-    >
-      <LinkList
-        items={linksOf(YOU_ROWS, pages).flatMap((item) =>
-          // As on the app; from 900px her face and name open it.
-          profile && item.href === SETTINGS_BACK.href
-            ? [item, { href: perfil, label: you.profile, phone: true }]
-            : [item],
-        )}
-      />
-      <div className="flex flex-col gap-group">
-        {email && (
-          <p className="text-body-m wrap-anywhere text-fg-2 min-[900px]:hidden">
-            {you.signedInAs} {email}
-          </p>
-        )}
-        {casa ? <CasaDevice href={casa + '&ajustes=aparelho'} /> : <Logout />}
-      </div>
-    </Landing>
+    <LinkList
+      items={linksOf(YOU_ROWS, pages).flatMap((item) =>
+        // As on the app; from 900px her face and name open it.
+        perfil && item.href === SETTINGS_BACK.href
+          ? [item, { href: perfil, label: you.profile, phone: true }]
+          : [item],
+      )}
+    />
   )
 }
 
