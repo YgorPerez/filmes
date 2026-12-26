@@ -14,8 +14,7 @@ import {
   sourceNumber,
   type SourceDetail,
 } from './source-details.ts'
-import { languageBase } from './subtitles.ts'
-import { namesLanguage } from './voice-labels.ts'
+import { languageBase, namesLanguage } from './subtitles.ts'
 
 /** Whom the card is for. */
 export type Listener = {

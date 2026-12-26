@@ -8,8 +8,7 @@ import {
   sizeLabel,
   type SourceDetail,
 } from './source-details.ts'
-import { languageBase } from './subtitles.ts'
-import { namesLanguage } from './voice-labels.ts'
+import { languageBase, namesLanguage } from './subtitles.ts'
 
 export type QualityLine = {
   /** The height it asks for; none is Automática. */

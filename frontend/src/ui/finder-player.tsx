@@ -124,15 +124,12 @@ import {
   type SourceDetail,
   spokenLabel,
   languageBase,
+  namesLanguage,
   playingDetails,
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
-import {
-  namesLanguage,
-  voiceName,
-  voiceRows,
-} from '@filmes/finder/voice-labels'
+import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
