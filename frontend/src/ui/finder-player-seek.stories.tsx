@@ -29,6 +29,21 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** What the page asked the device to vibrate, in one story. */
+let buzzes: unknown[] = []
+function hearBuzzes() {
+  buzzes = []
+  const own = Object.getOwnPropertyDescriptor(navigator, 'vibrate')
+  Object.defineProperty(navigator, 'vibrate', {
+    configurable: true,
+    value: (pattern: unknown) => buzzes.push(pattern) > 0,
+  })
+  return () => {
+    if (own) Object.defineProperty(navigator, 'vibrate', own)
+    else Reflect.deleteProperty(navigator, 'vibrate')
+  }
+}
+
 /** The bar with the film at the mark, and a pointer that goes to a second of
  * the film, some pixels beside it. */
 async function atTheMark(canvas: HTMLElement, pointerType = 'mouse') {
@@ -55,14 +70,19 @@ async function atTheMark(canvas: HTMLElement, pointerType = 'mouse') {
     const time = second === MARK ? second : second + 0.5
     return left + (time / video.duration) * width + beside
   }
-  const send = (type: string, clientX: number, buttons: number) => {
+  const send = (
+    type: string,
+    clientX: number,
+    buttons: number,
+    // The browser's own mouse, the one pointer a page may capture here.
+    pointerId = 1,
+  ) => {
     const { top, height } = bar.getBoundingClientRect()
     bar.dispatchEvent(
       new PointerEvent(type, {
         bubbles: true,
         cancelable: true,
-        // The browser's own mouse, the one pointer a page may capture here.
-        pointerId: 1,
+        pointerId,
         pointerType,
         clientX,
         clientY: top + height / 2,
@@ -88,6 +108,17 @@ async function atTheMark(canvas: HTMLElement, pointerType = 'mouse') {
     release: () => {
       send('pointerup', last, 0)
       send('lostpointercapture', last, 0)
+    },
+    /** Lets go at another place than the last move's. */
+    releaseAt: (second: number, beside = 0) => {
+      last = x(second, beside)
+      send('pointerup', last, 0)
+      send('lostpointercapture', last, 0)
+    },
+    /** Another finger that comes to the bar and leaves it. */
+    otherFinger: () => {
+      send('pointermove', x(2000), 1, 2)
+      send('pointerout', x(2000), 0, 2)
     },
     cancel: () => {
       send('pointercancel', last, 0)
@@ -117,24 +148,89 @@ export const Dragging: Story = {
     await bar.says('7:00 (−8:37)')
     await expect(bar.center(bar.mark()!)).toBeCloseTo(bar.x(MARK), 0)
     await expect(bar.center(bar.slider)).toBeCloseTo(bar.x(420), 0)
-    await expect(bar.slider).toHaveAttribute('aria-valuetext', '7:00 de 42:00')
+    const spoken = bar.slider.getAttribute('aria-valuetext')
+    await expect(spoken).toBe('7 minutos de 42 minutos')
     await stays(bar)
     bar.release()
     await waitFor(() => expect(bar.video.currentTime).toBeCloseTo(420.5, 0))
     await expect(bar.seeks).toHaveLength(1)
     await waitFor(() => expect(bar.mark()).toBeNull())
+    // Video.js's own words for the same place.
+    await waitFor(() =>
+      expect(bar.slider).toHaveAttribute('aria-valuetext', spoken),
+    )
+    bar.press(420)
+    bar.move(63)
+    await waitFor(() =>
+      expect(bar.slider).toHaveAttribute(
+        'aria-valuetext',
+        '1 minuto e 3 segundos de 42 minutos',
+      ),
+    )
+    bar.cancel()
+  },
+}
+
+/** Where she lets go counts, also with no move there. */
+export const LettingGo: Story = {
+  play: async ({ canvasElement }) => {
+    const bar = await atTheMark(canvasElement)
+    bar.press(MARK)
+    bar.releaseAt(MARK, 10)
+    await stays(bar)
+    bar.press(MARK)
+    bar.move(1500)
+    bar.move(MARK)
+    await bar.says(/^15:37$/)
+    const to = MARK + (40 / bar.bar.clientWidth) * bar.video.duration
+    bar.releaseAt(MARK, 40)
+    await waitFor(() => expect(bar.video.currentTime).toBeCloseTo(to, 0))
+    await expect(bar.seeks).toHaveLength(1)
+  },
+}
+
+/** Another finger on the bar changes nothing of the drag. */
+export const SecondFinger: Story = {
+  play: async ({ canvasElement }) => {
+    const bar = await atTheMark(canvasElement, 'touch')
+    bar.press(MARK)
+    bar.move(420)
+    await bar.says('7:00 (−8:37)')
+    bar.otherFinger()
+    await new Promise(requestAnimationFrame)
+    await bar.says('7:00 (−8:37)')
+    await expect(bar.bar).toHaveAttribute('data-pointing')
+    bar.cancel()
+    await waitFor(() => expect(bar.bar).not.toHaveAttribute('data-pointing'))
+  },
+}
+
+/** The file opens again under the finger, as after a failure: the drag was of
+ * the film that went away, and letting go does not move the one that came. */
+export const OpenedAgain: Story = {
+  play: async ({ canvasElement }) => {
+    const bar = await atTheMark(canvasElement)
+    bar.press(MARK)
+    bar.move(420)
+    await bar.says('7:00 (−8:37)')
+    bar.video.load()
+    await waitFor(() => expect(bar.mark()).toBeNull())
+    await waitFor(() => expect(bar.video.duration).toBeGreaterThan(MARK), {
+      timeout: 10_000,
+    })
+    await waitFor(() => expect(bar.slider).not.toHaveAttribute('aria-disabled'))
+    bar.move(500)
+    await expect(bar.mark()).toBeNull()
+    bar.release()
+    await stays(bar)
   },
 }
 
 /** Back at the mark the thumb holds, the device vibrates once, and letting go
  * there does not seek. */
 export const Holding: Story = {
+  beforeEach: hearBuzzes,
   play: async ({ canvasElement }) => {
-    const buzzes: unknown[] = []
-    Object.defineProperty(navigator, 'vibrate', {
-      configurable: true,
-      value: (pattern: unknown) => buzzes.push(pattern) > 0,
-    })
     const bar = await atTheMark(canvasElement, 'touch')
     bar.press(MARK)
     bar.move(1500)
@@ -148,19 +244,14 @@ export const Holding: Story = {
     bar.release()
     await waitFor(() => expect(bar.mark()).toBeNull())
     await stays(bar)
-    Reflect.deleteProperty(navigator, 'vibrate')
   },
 }
 
 /** She takes the thumb, moves a little and lets go: the film stays, and
  * nothing vibrates. Farther, the thumb follows the finger. */
 export const SmallSlip: Story = {
+  beforeEach: hearBuzzes,
   play: async ({ canvasElement }) => {
-    const buzzes: unknown[] = []
-    Object.defineProperty(navigator, 'vibrate', {
-      configurable: true,
-      value: (pattern: unknown) => buzzes.push(pattern) > 0,
-    })
     const bar = await atTheMark(canvasElement, 'touch')
     bar.press(MARK)
     bar.move(MARK, 6)
@@ -178,7 +269,6 @@ export const SmallSlip: Story = {
     )
     bar.release()
     await waitFor(() => expect(bar.seeks).toHaveLength(1))
-    Reflect.deleteProperty(navigator, 'vibrate')
   },
 }
 

@@ -30,7 +30,7 @@ import {
   type PanelKind,
 } from './player-choices'
 import { openStorage } from './billboard-marks'
-import { useSeekDrag, type BarDrag } from './seek-drag'
+import { spokenPlace, useSeekDrag, type BarDrag } from './seek-drag'
 import {
   lazy,
   Suspense,
@@ -108,7 +108,7 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
-import { barClock, seekText } from '@filmes/finder/seek-drag'
+import { seekText } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
@@ -1641,7 +1641,7 @@ function SeekPreview({
 /** While she drags, the thumb is where she goes and a mark stays where she
  * was; the film goes there when she lets go (#3762). */
 function Progress(frames: SeekFrames) {
-  const { drag, bar } = useSeekDrag()
+  const { drag, bar } = useSeekDrag(useMediaStore((s) => s.duration))
   const time = 'min-w-12 text-caption tabular-nums'
   return (
     <div data-dpad className="flex items-center gap-3">
@@ -1666,7 +1666,7 @@ function Progress(frames: SeekFrames) {
         <TimeSlider.Thumb
           {...(drag && {
             'aria-valuenow': drag.to,
-            'aria-valuetext': `${barClock(drag.to * 1000)} de ${barClock(drag.duration * 1000)}`,
+            'aria-valuetext': spokenPlace(drag),
           })}
           className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 group-data-dragging:left-(--media-slider-pointer) group-data-dragging:scale-100 focus-visible:scale-100"
         />

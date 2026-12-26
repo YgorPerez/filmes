@@ -14,10 +14,9 @@ export type SeekDrag = {
   /** More than a click, for the rest of the press. Letting go of a click
    * always seeks. */
   dragging: boolean
-  /** The finger is at the mark. */
+  /** The finger is at the mark. In a drag, the thumb holds there, and letting
+   * go does not seek. */
   near: boolean
-  /** The thumb is at the mark, and letting go does not seek. */
-  held: boolean
   /** The thumb came back to the mark just now: the device vibrates. */
   back: boolean
 }
@@ -34,16 +33,15 @@ export function seekDrag(
   const press = before ?? {
     dragging: false,
     near: far <= HOLD,
-    held: false,
     back: false,
   }
   if (!press.dragging && moved < CLICK) return press
   const near = far <= (press.near ? LEAVE : HOLD)
-  return { dragging: true, near, held: near, back: near && !press.near }
+  return { dragging: true, near, back: near && !press.near }
 }
 
 /** "15:23", and "1:02:03" from the first hour on. */
-export function barClock(milliseconds: number) {
+function barClock(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000)
   const two = (value: number) => String(value % 60).padStart(2, '0')
   const minutes = Math.floor(seconds / 60)
