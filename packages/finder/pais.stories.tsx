@@ -153,9 +153,7 @@ export const Phone = {
     asked('explore')
     await userEvent.click(canvas.getByLabelText('Filtros'))
     asked('edit')
-    await userEvent.click(
-      canvas.getByLabelText('Ordenar e exibir: Mais novos'),
-    )
+    await userEvent.click(canvas.getByLabelText('Ordenar e exibir: Mais novos'))
     asked('edit', 'ordem')
     await userEvent.click(canvas.getByLabelText('Voltar'))
     asked('back')
@@ -182,9 +180,7 @@ export const PhoneFiltered = {
 /** Filters that leave nothing: the way back keeps the order. */
 export const PhoneNothingLeft = {
   ...phone,
-  render: () => (
-    <Pais filters={{ genero: 'Drama', ordem: 'ano' }} films={[]} />
-  ),
+  render: () => <Pais filters={{ genero: 'Drama', ordem: 'ano' }} films={[]} />,
   play: async ({ canvas, userEvent }: Play) => {
     canvas.getByText('Tire um filtro, ou todos para ver a página inteira.')
     await userEvent.click(canvas.getByText('Limpar filtros'))
@@ -195,9 +191,7 @@ export const PhoneNothingLeft = {
 /** A country that is no title's main one: no filter to offer. */
 export const PhoneEmpty = {
   ...phone,
-  render: () => (
-    <Pais page={{ ...BRASIL, total: 0, seen: 0 }} films={[]} />
-  ),
+  render: () => <Pais page={{ ...BRASIL, total: 0, seen: 0 }} films={[]} />,
   play: ({ canvas }: Play) => {
     canvas.getByText('Nenhum título aqui ainda')
     if (canvas.queryByLabelText('Filtros'))
@@ -208,7 +202,9 @@ export const PhoneEmpty = {
 /** From the Ficha the name is there while the titles are read. */
 export const PhoneOpening = {
   ...phone,
-  render: () => <Pais name="Brasil" read={{ titles: undefined, last: undefined }} />,
+  render: () => (
+    <Pais name="Brasil" read={{ titles: undefined, last: undefined }} />
+  ),
 }
 
 /** From a link nothing is known yet. */

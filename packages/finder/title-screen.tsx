@@ -55,6 +55,7 @@ function Title({
     askPlaybackTerms,
     askSimilar,
     back,
+    exploreFrom,
     household,
     goHome,
     library,
@@ -237,6 +238,7 @@ function Title({
             : (facet, name) => setScreen(facetScreen(screen, facet, { name }))
         }
         askSimilar={() => askSimilar(screen, film)}
+        explore={(tag) => exploreFrom(screen, { tag })}
       >
         {({ page, actions, more, draw, openTab, cutSynopsis }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.

@@ -139,6 +139,9 @@ export type TitleAbout = {
   /** TMDB has its dates in other countries, which the page reads when she
    * opens their section. */
   readonly foreignReleases?: true
+  /** It has other names in other countries (#3815), which the page reads
+   * when she opens their section. */
+  readonly otherTitles?: true
   readonly ficha?: readonly FichaRow[]
   readonly cast?: readonly CastEntry[]
   /** A film series or TMDB collection: "Série: …", "Da coleção …". */
@@ -386,6 +389,25 @@ export const TITLE_TABS: Readonly<Record<TitleTab, string>> = {
   about: 'Sobre',
   cast: 'Elenco',
   similar: 'Parecidos',
+}
+
+/** The two views of the Parecidos (#3842): every title in one grid, and the
+ * same ones in rows by theme. */
+export type SimilarView = 'all' | 'themes'
+
+export const SIMILAR_VIEWS: Readonly<Record<SimilarView, string>> = {
+  all: 'Todos',
+  themes: 'Por tema',
+}
+
+export const SIMILAR_VIEW_LABEL = 'Ver os parecidos'
+
+/** A row of "Por tema": its name opens Explorar with `tag`. */
+export type SimilarThemeRow = {
+  tag: string
+  /** In Portuguese, in lower case. */
+  label: string
+  titles: readonly TitleCard[]
 }
 
 /** The tabs a title has, in order; it opens on the first. One with nothing

@@ -43,10 +43,7 @@ export function extended(titles: FacetTitles, more: Discovery): FacetTitles {
  * order waits, so no card moves under her finger. */
 export function refreshed(titles: FacetTitles, now: FacetAnswer): FacetTitles {
   const shown = titles.films.slice(0, titles.first.films.length)
-  const { offered } = predictionOrder(
-    { ...titles.first, films: shown },
-    now,
-  )
+  const { offered } = predictionOrder({ ...titles.first, films: shown }, now)
   if (offered)
     return {
       ...titles,

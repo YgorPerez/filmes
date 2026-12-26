@@ -251,6 +251,21 @@ void test('her other pages go back to where they opened, else to Início', () =>
     backStep({ kind: 'shelf', film: { id: 'tt2' }, from: title }, true),
     { step: 'show', to: title },
   )
+  // Explorar opened by a theme of its Parecidos (#3842): out of the search,
+  // the title again; a film of the results goes back to them first.
+  const search = { query: '', filters: { tag: 'christmas' } }
+  const explored = { kind: 'shelf', search, exploredFrom: title }
+  assert.deepEqual(backStep(explored, true), { step: 'show', to: title })
+  assert.deepEqual(backStep({ ...explored, film: { id: 'tt3' } }, true), {
+    step: 'show',
+    to: { ...explored, film: undefined },
+  })
+  // And from the page of a country (#3818).
+  const country = { kind: 'facet', back: title }
+  assert.deepEqual(backStep({ ...explored, exploredFrom: country }, true), {
+    step: 'show',
+    to: country,
+  })
   assert.deepEqual(backStep({ kind: 'ask', back: home }, true), {
     step: 'show',
     to: home,

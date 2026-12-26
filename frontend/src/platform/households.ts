@@ -336,6 +336,8 @@ import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
 import {
   appForeignReleases,
+  appOtherTitles,
+  appSimilarThemes,
   appSimilarTitles,
   appTitle,
   appTitleAction,
@@ -4406,9 +4408,7 @@ const PLAY: Readonly<Record<string, Play>> = {
       })
     if (within) {
       const titles = await facetDiscovery(engine, person, within, filters)
-      return titles
-        ? response(titles)
-        : response({ error: 'unavailable' }, 503)
+      return titles ? response(titles) : response({ error: 'unavailable' }, 503)
     }
     const page = await discovery(engine, person, filters, access.output)
     return discoveryResponse(page)
@@ -4421,9 +4421,13 @@ const PLAY: Readonly<Record<string, Play>> = {
     const read =
       body.part === 'similar'
         ? appSimilarTitles
-        : body.part === 'releases'
-          ? appForeignReleases
-          : appTitle
+        : body.part === 'themes'
+          ? appSimilarThemes
+          : body.part === 'releases'
+            ? appForeignReleases
+            : body.part === 'titles'
+              ? appOtherTitles
+              : appTitle
     return read(engine, token, asked, logEngineError, result)
   },
   acao: async (engine, token, body) => {

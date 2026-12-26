@@ -33,6 +33,7 @@ import {
 } from './title-actions'
 import { TitleScroll } from './title-scroll'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
+import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import {
   SimilarTitles,
   useSimilarTitles,
@@ -49,6 +50,7 @@ import {
   breakdownLines,
   type CastEntry,
   type FichaRow,
+  type SimilarView,
   type TitlePage,
   type TitleTab,
   type TitleYou,
@@ -61,7 +63,8 @@ const small = 'text-caption text-fg-2'
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
   SimilarClient &
-  ReleasesClient & {
+  ReleasesClient &
+  OtherTitlesClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -88,6 +91,7 @@ export function TitleSections({
   open,
   openFacet,
   askSimilar,
+  explore,
 }: {
   group: boolean
   title: string
@@ -133,7 +137,10 @@ export function TitleSections({
   openFacet?: (facet: Facet, name: string) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
+  /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
+  explore: (tag: string) => void
 }) {
+  const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
   const [personal, setPersonal] = useState(false)
   useEffect(() => {
@@ -232,7 +239,7 @@ export function TitleSections({
   const tabs = titleTabs({
     kind: show || page?.kind === 'show' ? 'show' : 'film',
     cast: page?.about.cast?.length ?? 0,
-    similar: similar.length,
+    similar: similar.titles.length,
   })
   const drawRow = (row: TitleRow, episodes?: EpisodesPart) => {
     switch (row.kind) {
@@ -252,7 +259,7 @@ export function TitleSections({
             open={open}
             openFacet={openFacet}
             unfolded={unfolded}
-            releases={{ client, person, film }}
+            reads={{ client, person, film }}
           />
         )
       case 'cast':
@@ -260,10 +267,13 @@ export function TitleSections({
       case 'similar':
         return (
           <SimilarTitles
-            titles={similar}
+            {...similar}
+            view={similarView}
+            choose={chooseView}
             kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
+            explore={explore}
             open={open}
           />
         )
@@ -340,7 +350,7 @@ function AboutPart({
   open,
   openFacet,
   unfolded,
-  releases,
+  reads,
 }: {
   synopsis?: string | null
   page?: TitlePage
@@ -348,8 +358,13 @@ function AboutPart({
   open: (card: TitleCard) => void
   openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
-  /** What reads the dates in other countries. */
-  releases: { client: ReleasesClient; person: string; film: string }
+  /** What reads the closed lists: the dates and the names in other
+   * countries. */
+  reads: {
+    client: ReleasesClient & OtherTitlesClient
+    person: string
+    film: string
+  }
 }) {
   return (
     <View className="gap-section">
@@ -401,9 +416,16 @@ function AboutPart({
           />
           {!television && page.about.foreignReleases && (
             <ForeignReleases
-              {...releases}
+              {...reads}
               open={unfolded.has('releases')}
               turn={() => unfolded.turn('releases')}
+            />
+          )}
+          {!television && page.about.otherTitles && (
+            <OtherTitles
+              {...reads}
+              open={unfolded.has('titles')}
+              turn={() => unfolded.turn('titles')}
             />
           )}
           {!television && <Links page={page} />}

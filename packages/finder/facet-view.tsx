@@ -15,7 +15,7 @@ import { NotOpened } from './not-opened'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import { PageSkeleton, ResultsSkeleton } from './page-skeleton'
 import { HeldGrid } from './held-grid'
-import { Shelf, type Film } from './screens'
+import type { Film } from './screens'
 import { Busy, Failed } from './social-parts'
 import { clearGallery } from './title-search'
 import { useNearEnd } from './use-near-end'
@@ -137,7 +137,11 @@ function Grid({
 }: FacetViewProps & { titles: FacetTitles }) {
   const { more, reading, stopped } = read
   const end = useNearEnd(reading || stopped ? undefined : more)
-  const status = discoveryStatus({ ...first, films, next: more ? 'more' : null })
+  const status = discoveryStatus({
+    ...first,
+    films,
+    next: more ? 'more' : null,
+  })
   const cleared = clearGallery({ ordem: filters.ordem })
   return (
     <>
@@ -168,11 +172,7 @@ function Grid({
         </>
       )}
       <HeldGrid columns={posters.columns} count={films.length}>
-        <Shelf
-          films={films}
-          grid={(items, render) => items.map(render)}
-          card={card}
-        />
+        <View className="flex-row flex-wrap gap-3">{films.map(card)}</View>
       </HeldGrid>
       <View {...end} />
       {reading && <Busy />}

@@ -175,7 +175,14 @@ export type Screen =
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** What opened this title: the Histórico with it in a row (#2885), or
        * the page of another (#2978). */
-      from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' | 'shelf' | 'facet' }>
+      from?: Extract<
+        Screen,
+        { kind: 'you' | 'friends' | 'social' | 'shelf' | 'facet' }
+      >
+      /** The title whose theme opened this Explorar (#3842), or the page of a
+       * studio, a country or a language (#3818): Back out of the search
+       * returns to it. */
+      exploredFrom?: Extract<Screen, { kind: 'shelf' | 'facet' }>
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
       viewers: Profile[]

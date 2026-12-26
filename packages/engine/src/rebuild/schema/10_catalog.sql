@@ -186,11 +186,13 @@ CREATE VIRTUAL TABLE titulos_busca_fts USING fts5(
 -- `titulos_busca`, e por isso eles ficam fora dela e de `titulos`. `paises` são
 -- os códigos do IMDb em ordem, com vírgula ("AT,DE"), vazio quando ele não diz.
 -- `chave` é a search_key(titulo), da etapa, nula quando o filme já a tem em
--- `titulos`.
+-- `titulos`. `idioma` é o idioma que o IMDb diz (#3815), como o `lang` o
+-- aceita: nulo quando ele não diz ou quando não vale em todos os países.
 CREATE TABLE titulos_de_paises (
     filme_id TEXT NOT NULL REFERENCES filmes(id),
     titulo   TEXT NOT NULL,
     paises   TEXT NOT NULL,
+    idioma   TEXT,
     chave    TEXT
 );
 CREATE INDEX titulos_de_paises_por_filme ON titulos_de_paises(filme_id);

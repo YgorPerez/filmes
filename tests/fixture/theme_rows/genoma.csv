@@ -1,0 +1,72 @@
+filme_id,tag,relevancia,fonte,data
+tt9384200,christmas,0.99,Tag Genome 2021,2021-12-30
+tt9384201,christmas,0.9,Tag Genome 2021,2021-12-30
+tt9384202,christmas,0.9,Tag Genome 2021,2021-12-30
+tt9384203,christmas,0.9,Tag Genome 2021,2021-12-30
+tt9384204,christmas,0.9,Tag Genome 2021,2021-12-30
+tt9384205,christmas,0.9,Tag Genome 2021,2021-12-30
+tt9384200,holiday,0.98,Tag Genome 2021,2021-12-30
+tt9384201,holiday,0.9,Tag Genome 2021,2021-12-30
+tt9384202,holiday,0.9,Tag Genome 2021,2021-12-30
+tt9384203,holiday,0.9,Tag Genome 2021,2021-12-30
+tt9384204,holiday,0.9,Tag Genome 2021,2021-12-30
+tt9384205,holiday,0.9,Tag Genome 2021,2021-12-30
+tt9384200,santa claus,0.97,Tag Genome 2021,2021-12-30
+tt9384201,santa claus,0.9,Tag Genome 2021,2021-12-30
+tt9384202,santa claus,0.9,Tag Genome 2021,2021-12-30
+tt9384203,santa claus,0.9,Tag Genome 2021,2021-12-30
+tt9384206,santa claus,0.9,Tag Genome 2021,2021-12-30
+tt9384207,santa claus,0.9,Tag Genome 2021,2021-12-30
+tt9384200,family,0.96,Tag Genome 2021,2021-12-30
+tt9384204,family,0.9,Tag Genome 2021,2021-12-30
+tt9384205,family,0.9,Tag Genome 2021,2021-12-30
+tt9384206,family,0.9,Tag Genome 2021,2021-12-30
+tt9384207,family,0.9,Tag Genome 2021,2021-12-30
+tt9384208,family,0.9,Tag Genome 2021,2021-12-30
+tt9384209,family,0.9,Tag Genome 2021,2021-12-30
+tt9384200,cinematography,0.95,Tag Genome 2021,2021-12-30
+tt9384201,cinematography,0.9,Tag Genome 2021,2021-12-30
+tt9384203,cinematography,0.9,Tag Genome 2021,2021-12-30
+tt9384206,cinematography,0.9,Tag Genome 2021,2021-12-30
+tt9384208,cinematography,0.9,Tag Genome 2021,2021-12-30
+tt9384210,cinematography,0.9,Tag Genome 2021,2021-12-30
+tt9384200,great,0.95,Tag Genome 2021,2021-12-30
+tt9384201,great,0.9,Tag Genome 2021,2021-12-30
+tt9384203,great,0.9,Tag Genome 2021,2021-12-30
+tt9384206,great,0.9,Tag Genome 2021,2021-12-30
+tt9384208,great,0.9,Tag Genome 2021,2021-12-30
+tt9384210,great,0.9,Tag Genome 2021,2021-12-30
+tt9384200,criterion,0.95,Tag Genome 2021,2021-12-30
+tt9384201,criterion,0.9,Tag Genome 2021,2021-12-30
+tt9384203,criterion,0.9,Tag Genome 2021,2021-12-30
+tt9384206,criterion,0.9,Tag Genome 2021,2021-12-30
+tt9384208,criterion,0.9,Tag Genome 2021,2021-12-30
+tt9384210,criterion,0.9,Tag Genome 2021,2021-12-30
+tt9384200,small town,0.94,Tag Genome 2021,2021-12-30
+tt9384207,small town,0.9,Tag Genome 2021,2021-12-30
+tt9384208,small town,0.9,Tag Genome 2021,2021-12-30
+tt9384209,small town,0.9,Tag Genome 2021,2021-12-30
+tt9384210,small town,0.9,Tag Genome 2021,2021-12-30
+tt9384200,snow,0.93,Tag Genome 2021,2021-12-30
+tt9384201,snow,0.9,Tag Genome 2021,2021-12-30
+tt9384202,snow,0.9,Tag Genome 2021,2021-12-30
+tt9384203,snow,0.9,Tag Genome 2021,2021-12-30
+tt9384210,family,0.5,Tag Genome 2021,2021-12-30
+tt9384200,spielberg,0.99,Tag Genome 2021,2021-12-30
+tt9384201,spielberg,0.99,Tag Genome 2021,2021-12-30
+tt9384202,spielberg,0.99,Tag Genome 2021,2021-12-30
+tt9384206,spielberg,0.99,Tag Genome 2021,2021-12-30
+tt9384207,spielberg,0.99,Tag Genome 2021,2021-12-30
+tt9384208,spielberg,0.99,Tag Genome 2021,2021-12-30
+tt9384200,casino,0.95,Tag Genome 2021,2021-12-30
+tt9384203,casino,0.7,Tag Genome 2021,2021-12-30
+tt9384204,casino,0.7,Tag Genome 2021,2021-12-30
+tt9384209,casino,0.7,Tag Genome 2021,2021-12-30
+tt9384210,casino,0.7,Tag Genome 2021,2021-12-30
+tt9384202,casino,0.7,Tag Genome 2021,2021-12-30
+tt9384200,visceral,0.97,Tag Genome 2021,2021-12-30
+tt9384201,visceral,0.97,Tag Genome 2021,2021-12-30
+tt9384203,visceral,0.97,Tag Genome 2021,2021-12-30
+tt9384205,visceral,0.97,Tag Genome 2021,2021-12-30
+tt9384207,visceral,0.97,Tag Genome 2021,2021-12-30
+tt9384209,visceral,0.97,Tag Genome 2021,2021-12-30

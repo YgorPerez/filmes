@@ -185,9 +185,7 @@ test('the Ficha técnica leads to the three pages, but for a studio only TMDB kn
     return ((await read.json()) as TitlePage).about.ficha!
   }
 
-  expect(
-    (await ficha('tt9055801')).flatMap((row) => row.links ?? []),
-  ).toEqual([
+  expect((await ficha('tt9055801')).flatMap((row) => row.links ?? [])).toEqual([
     { name: 'Terra Firme', facet: { kind: 'country', id: 'Q9055806' } },
     { name: 'inglês', facet: { kind: 'language', id: 'Q1860' } },
     { name: 'português', facet: { kind: 'language', id: 'Q5146' } },

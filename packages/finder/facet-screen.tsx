@@ -33,7 +33,7 @@ export const FacetPage = memo(function FacetPage(props: Props) {
 const chooserOf = ({ back }: FacetScreen) => back.chooser.person
 
 function FacetTitlesPage({ screen, ...app }: Props) {
-  const { back, marks, openPlace, posterSize, setScreen, width } = app
+  const { back, exploreFrom, marks, posterSize, setScreen, width } = app
   const { facet, name, search } = screen
   const shell = returnToShelf(screen.back)
   const read = useFacetTitles(facet, chooserOf(screen), search.filters)
@@ -89,10 +89,7 @@ function FacetTitlesPage({ screen, ...app }: Props) {
         )
       }
       explore={() =>
-        openPlace({
-          page: 'explore',
-          filters: { [FACET_PARAM[facet.kind]]: facet.id },
-        })
+        exploreFrom(screen, { [FACET_PARAM[facet.kind]]: facet.id })
       }
       edit={(facet) =>
         results &&

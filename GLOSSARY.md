@@ -515,6 +515,10 @@ _Evitar_: desejo, mood, preferência
 Uma tag que está entre as que mais distinguem o filme: no Tag Genome, pela relevância acima da média da tag; no MovieLens, pelos usuários que a deram ao filme. Só uma tag própria sustenta um Clima. A relevância sozinha não basta, porque quase todo filme muito votado tem relevância alta em quase tudo.
 _Evitar_: tag forte, tag principal
 
+**Linha por tema** [similar theme, `SimilarTheme`]:
+Os Parecidos de um título que têm em comum com ele uma Tag própria, na ordem do Parecido, sob o rótulo da tag em português ("Cidade pequena"). As linhas são a escolha "Por tema" da aba Parecidos.
+_Evitar_: categoria, prateleira, coleção
+
 **Tags do modelo** [model tags, `model_tags`, `tags_do_modelo`]:
 O tom de um filme que não tem genoma, lido do enredo da Wikipedia ou da sinopse do TMDB por subagentes do Claude Code, com a rubrica do #388. Cada tag traz uma confiança de 0 a 1. Entram no Clima e na Parecença como o genoma e tiram filme só com confiança alta (Veto por grupo, Nada de um Clima). Não são Fato nem Evidência: nenhuma linha do filme as cita. O motor nunca chama um modelo; o arquivo é gerado fora dele.
 _Evitar_: tags da IA, tags geradas
@@ -575,6 +579,9 @@ Um filme com estreia no Brasil de 30 dias antes de Hoje a 90 depois, das listas 
 
 **Estreias** [film releases, `FilmReleases`, `filmReleases`]:
 Os dias em que um filme estreia: no Brasil, nos cinemas e em digital, e em cada outro país, por tipo (pré-estreia, limitada, cinema, digital, física, TV), com a classificação daquele país. As datas são do TMDB, e a do Brasil nos cinemas é a mesma do Lançamento. Uma Série de TV não tem (#3812).
+
+**Outros títulos** [other titles, `OtherTitle`, `otherTitles`]:
+Os títulos de um filme ou de uma Série de TV nos outros países, do `title.akas` do IMDb, cada um com os países que o usam. O Título brasileiro e o original não entram (#3815).
 
 **Filme acrescentado** [catalog addition, `CatalogAddition`, `catalogAdditions`]:
 Um Lançamento com ID do IMDb que entrou no Catálogo quando a lista foi lida, abaixo do mínimo de votos dos dumps, com o título, o título original e o ano que o TMDB deu e sem votos. Fica para sempre na lista dos Filmes acrescentados, no users.sqlite pelo `DataStore` (ADR 0018), e é um filme como outro qualquer: Já vi, Watchlist, Nota, Galeria, busca. Só vira Candidato quando um `rebuild` lhe dá os votos e a nota de `[catalog]`.

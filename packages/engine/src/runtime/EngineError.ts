@@ -483,6 +483,16 @@ const Weights = Schema.Struct({
     /** By similarity source, in file order. */
     weight: Schema.Record(Schema.String, Weight),
   }),
+  /** The Parecidos of a title in rows by theme (#3842): the fewest titles of
+   * a row, the most it shows, the most rows, and from what share of titles in
+   * common, of all in either, two rows are one. */
+  similar_themes: Schema.Struct({
+    min_relevance: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    min_titles: Count.check(Schema.isGreaterThan(0)),
+    titles: Count.check(Schema.isGreaterThan(0)),
+    rows: Count,
+    same_titles: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  }),
   /** The Listas (#595): the most films one takes. */
   film_lists: Schema.Struct({
     max_films: Count.check(Schema.isGreaterThan(0)),
@@ -613,6 +623,7 @@ export type ConfigName =
   | 'panel'
   | 'content_notes'
   | 'popular_tags'
+  | 'theme_rows'
   | 'official_languages'
   | 'origins'
   | 'other_releases'

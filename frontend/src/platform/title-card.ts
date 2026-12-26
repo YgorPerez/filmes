@@ -11,6 +11,7 @@ import { childRating, type Who } from './child-profile'
 import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
+import { titlesElsewhere } from './other-titles'
 import { foreignReleases } from './title-page'
 
 // The link preview of a film's and a series' page (#1995, map #1993, ADR 0015): its title, description and card,
@@ -177,4 +178,11 @@ export const previewTags = (
 export async function appForeignReleases(id: string) {
   const releases = await foreignReleases(appEngine(), id, logEngineError)
   return releases === 'unknown' ? null : releases
+}
+
+/** The names of title `id` in other countries (#3815), for its page on the
+ * site. Null when they cannot be read. */
+export async function appOtherTitles(id: string) {
+  const titles = await titlesElsewhere(appEngine(), id, logEngineError)
+  return titles === 'unknown' ? null : titles
 }

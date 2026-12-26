@@ -1,7 +1,14 @@
 import type { Facet } from './facet-page'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
-import { account, ANA, FILM, FILM_PAGE, listen, titleClient } from './story-titles'
+import {
+  account,
+  ANA,
+  FILM,
+  FILM_PAGE,
+  listen,
+  titleClient,
+} from './story-titles'
 import type { TitlePage } from './title-page'
 import { TitleSections } from './title-sections'
 import { pageRoom, pageWidth } from './viewport'
@@ -75,9 +82,7 @@ function Ficha({ television }: { television: boolean }) {
         client={client}
         television={television}
         open={press}
-        openFacet={
-          television ? undefined : (...facet) => void (opened = facet)
-        }
+        openFacet={television ? undefined : (...facet) => void (opened = facet)}
         askSimilar={press}
         room={pageRoom(pageWidth(width, television), television, 'film')}
       >

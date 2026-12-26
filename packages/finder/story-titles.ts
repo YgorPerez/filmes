@@ -8,6 +8,7 @@ import { personalClient } from './personal'
 import { brazilLine } from './release-dates'
 import type { Film } from './screens'
 import { FILMS } from './story-films'
+import { MANY_TITLES } from './story-other-titles'
 import { MANY_RELEASES } from './story-releases'
 import type { TitlePage } from './title-page'
 
@@ -74,6 +75,12 @@ const SIMILAR = [
   { id: 'tt9000403', title: 'A Volta do Mar', year: 2011, imdbRating: 6.9 },
 ]
 
+/** Their rows by theme (#3842). */
+const THEMES = [
+  { tag: 'small town', label: 'cidade pequena', titles: SIMILAR },
+  { tag: 'family', label: 'família', titles: [...SIMILAR].reverse() },
+]
+
 export const FILM_PAGE: TitlePage = {
   id: FILM.id,
   about: {
@@ -82,6 +89,7 @@ export const FILM_PAGE: TitlePage = {
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
     brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
     foreignReleases: true,
+    otherTitles: true,
     ficha: [
       { label: 'Direção', value: 'Helena Prates' },
       {
@@ -426,7 +434,9 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
+  similarThemes: async () => THEMES,
   foreignReleases: async () => MANY_RELEASES,
+  otherTitles: async () => MANY_TITLES,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),

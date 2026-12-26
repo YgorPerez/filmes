@@ -1,12 +1,6 @@
 // Reads the page of a studio, a country or a language on the phone (#3818): the first titles from what the device keeps
 // and from the site, the next as she scrolls, and the first again when she comes back to it.
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useIsFocused } from 'expo-router'
 import { listRead } from './app-openings'
 import { pages, request } from './app-device'
@@ -67,7 +61,13 @@ export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
     [read],
   )
   const ask = useCallback(
-    ({ cursor, from = 'kept' }: { cursor?: string; from?: 'kept' | 'live' }) => {
+    ({
+      cursor,
+      from = 'kept',
+    }: {
+      cursor?: string
+      from?: 'kept' | 'live'
+    }) => {
       const body = JSON.parse(read) as { person: string; filters: Filters }
       return facetReads({ kind, id })[from].explore(body.person, {
         ...body.filters,
@@ -144,8 +144,6 @@ export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
       retry((n) => n + 1)
     },
     reorder: () =>
-      change((titles) =>
-        titles.offered ? opened(titles.offered) : titles,
-      ),
+      change((titles) => (titles.offered ? opened(titles.offered) : titles)),
   }
 }

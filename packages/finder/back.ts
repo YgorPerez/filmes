@@ -30,6 +30,8 @@ export type BackScreen = {
   fromSession?: unknown
   /** What opened this title: a Histórico (#2885), or another title (#2978). */
   from?: unknown
+  /** The title whose theme opened this Explorar (#3842). */
+  exploredFrom?: unknown
   pending?: unknown
   search?: Search
   back?: unknown
@@ -199,6 +201,8 @@ function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
       step: 'show',
       to: { ...screen, search: { ...search, rating: undefined } },
     }
+  if (search && !search.back && screen.exploredFrom)
+    return { step: 'show', to: screen.exploredFrom as S }
   if (search) {
     if (screen.pending && !search.back)
       return { step: 'home', clearSelection: true }
