@@ -374,7 +374,6 @@ async function expectTouchVolume(page: Page, info: TestInfo, video: Locator) {
   await expect.poll(heard).toEqual([true, 0.5])
   await row.getByRole('button', { name: 'Ativar o som' }).tap()
   await expect.poll(heard).toEqual([false, 0.5])
-  await snap(page, info, 'volume-landscape', undefined)
 
   await page.clock.runFor(6000)
   await expect(page.locator('[data-controls-content][data-idle]')).toHaveCount(
@@ -396,6 +395,12 @@ async function expectTouchVolume(page: Page, info: TestInfo, video: Locator) {
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeCloseTo(5, 0)
   expect(await heard()).toEqual([false, 0.5])
+  await page.touchscreen.tap(at.x, 120)
+  await expect(page.locator('[data-controls-content]')).toHaveCSS(
+    'opacity',
+    '1',
+  )
+  await snap(page, info, 'volume-landscape', video.locator('..'))
 }
 
 /** Each panel of the bar opens over the page's foot, under the picture,
