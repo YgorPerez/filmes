@@ -14,8 +14,8 @@ import type { Preview } from './season-previews'
 // series' page, in its sheet and in the Casa's `/perfis`: the picture as wide
 // as the column, and under it the name, the facts, two lines of the synopsis.
 // Play turns the picture into the player, in its place and at its size, so
-// nothing around it moves; what fails is said there too (`FilmPlayer`'s
-// `still`). What is said once it plays goes on lines the card already has,
+// nothing around it moves; what fails is said there too
+// (`player-failure.tsx`). What is said once it plays goes on lines the card already has,
 // and everything else she may do is behind the ⋯ (`episode-menu.tsx`).
 
 /** On a desktop's page the words stand beside the picture, so more than one

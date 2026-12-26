@@ -99,9 +99,15 @@ export const LevelOutOfReach: Story = {
   },
 }
 
-/** Every button of an episode's bar fits a 360 px phone (#3652). */
+/** Every button of an episode's bar fits a 320 px phone (#3652, #3780). */
 export const NarrowestPhone: Story = {
-  decorators: [width('w-[360px]')],
+  decorators: [
+    (Story) => (
+      <div style={{ width: 320 }}>
+        <Story />
+      </div>
+    ),
+  ],
   args: {
     advance: () => undefined,
     episode: { episodeId: 'tt9000601', season: 1, episode: 2, code: 'T1E2' },
@@ -122,8 +128,8 @@ export const NarrowestPhone: Story = {
     const boxes = row
       .getAllByRole('button')
       .map((button) => button.getBoundingClientRect())
-    await expect(boxes).toHaveLength(8)
-    await waitFor(() => expect(frame.width).toBe(360))
+    await expect(boxes).toHaveLength(7)
+    await waitFor(() => expect(frame.width).toBe(320))
     for (const box of boxes) {
       await expect(box.width).toBeGreaterThanOrEqual(44)
       await expect(box.left).toBeGreaterThanOrEqual(frame.left)

@@ -27,6 +27,7 @@ import {
   continuationPlace,
   finderLinks,
   playbackLinks,
+  type PlayerLink,
   playbackTarget,
   type PlaybackResume,
 } from './handoff'
@@ -86,7 +87,12 @@ import {
   type KeptSource,
 } from './kept-links'
 import { keepQuality, keptQuality } from './kept-quality'
-import { fallbackTiers, qualityNotice } from './quality-list'
+import {
+  fallbackTiers,
+  namesNone,
+  qualityHas,
+  qualityNotice,
+} from './quality-list'
 import { browserTimers, Exhausted, raceSources } from './source-race'
 import {
   CHECKED_BESIDE,
@@ -790,6 +796,9 @@ export type FilmPlayerProps = {
     /** Her strongest Evidência for the film, as the ficha words it: the
      * pause screen's one line under the synopsis (#2052). */
     evidence?: string | null
+    /** The languages it was made in, for Voz while it opens; `code` when the
+     * server can look for one. */
+    originalLanguages?: readonly { code?: string }[]
   }
   advance?: (id: string) => void
   shared?: {
@@ -1521,7 +1530,7 @@ type Failure = {
    * "Começar do início" (#2092). */
   position?: boolean
   resume?: PlaybackResume
-  links?: ReturnType<typeof playbackLinks>
+  links?: PlayerLink[]
   /** Abrir no Finder with her place (#2571): the link to open once the
    * server holds it, else [plain], the title's own link. */
   continueInApp?: (plain: string) => Promise<string>
@@ -2221,13 +2230,11 @@ function useSource(
     const wanted = exact.current?.anyAudio
       ? undefined
       : automaticLanguage(props, chosen)
-    const files = chosen.sourceDetails!.filter((d) => d.resolution === picked)
-    const hers = files.some((d) => !wanted || speaks(d.audio, wanted))
-    return qualityNotice(
+    const has = qualityHas(chosen.sourceDetails!, {
       picked,
-      detail.resolution,
-      hers ? 'hers' : files.length ? 'other' : 'none',
-    )
+      languages: wanted ? [wanted] : [],
+    })
+    return qualityNotice(picked, detail.resolution, has)
   }
   /** The list, fetched again while `shown` plays: a file keeps what was
    * found out about it, and the playing one its place. None when it came
@@ -2501,7 +2508,7 @@ function useSource(
   ) {
     const cap = capOf(maxResolution)
     const seen = new Set([first.fileId])
-    return tiersOf(files ?? [], wanted)
+    const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
         if (!d.fileId || seen.has(d.fileId)) return false
@@ -2516,6 +2523,9 @@ function useSource(
           keepsLanguage(d, first, wanted)
         )
       })
+    // Nobody reads one prepared here: what names no language waits for hers.
+    const hers = left.some((d) => wanted && speaks(d.audio, wanted))
+    return hers ? left.filter((d) => !namesNone(d)) : left
   }
   /** No answer from the converter yet: the next source in the same language
    * is prepared beside this one, and the first with a picture plays. One she
@@ -3516,35 +3526,51 @@ function useSource(
           (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
         )
       }
-      function automaticFiles(wanted?: string) {
+      function automaticFiles() {
         const seen = new Set<string>()
         return details.filter(
           (d) =>
             automaticAlternative(d) &&
-            (!wanted || speaks(d.audio, wanted)) &&
             !seen.has(d.fileId!) &&
             seen.add(d.fileId!),
         )
       }
+      /** The ones of `files` to prepare here: those before the first that names
+       * no language, when this play looks for one. That one, and what comes
+       * after it, is left to the server's own step, which reads it before it
+       * plays (#3778). */
+      function untilUnstated(files: SourceDetail[], wanted?: string) {
+        const at = wanted ? files.findIndex(namesNone) : -1
+        return at < 0
+          ? { known: files, unstated: false }
+          : { known: files.slice(0, at), unstated: true }
+      }
       if (mediaFailed && automatic && exact.current) {
         // The whole of a quality fails before another one plays (#3652).
-        for (const tier of tiersOf(automaticFiles(), preferredLanguage())) {
-          const prepared = await prepareAlternatives(tier, undefined, 1)
+        const wanted = preferredLanguage()
+        for (const tier of tiersOf(automaticFiles(), wanted)) {
+          const { known, unstated } = untilUnstated(tier, wanted)
+          const prepared = await prepareAlternatives(known, undefined, 1)
           if (prepared) return prepared
           // It ended before every file did: the server's own step goes on.
-          if (tier.some((d) => !recovery.failedFiles.includes(d.fileId!))) break
+          if (
+            unstated ||
+            known.some((d) => !recovery.failedFiles.includes(d.fileId!))
+          )
+            break
         }
       } else if (mediaFailed && automatic) {
         // Every file in her language, then the others (#2703).
         const wanted = preferredLanguage()
+        const { known, unstated } = untilUnstated(
+          automaticFiles().filter(
+            (d) => wanted && (speaks(d.audio, wanted) || namesNone(d)),
+          ),
+          wanted,
+        )
         const prepared =
-          (wanted &&
-            (await prepareAlternatives(
-              automaticFiles(wanted),
-              undefined,
-              1,
-            ))) ||
-          (await prepareAlternatives(automaticFiles()))
+          (await prepareAlternatives(known, undefined, 1)) ||
+          (!unstated && (await prepareAlternatives(automaticFiles())))
         if (prepared) return prepared
       }
       const skip =
@@ -5626,6 +5652,9 @@ export function usePlayer(
         void document.exitFullscreen()
     },
     seeking: () => setEnded(false),
+    /** Whether the film plays once its source is there: not one she paused
+     * before another source took its place. */
+    resumes: () => resume.current,
     started: () => {
       setEnded(false)
       resume.current = true
