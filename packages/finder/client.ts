@@ -14,7 +14,12 @@ import type { SeedTiles } from './seed-tiles'
 import type { OtherVideo } from './other-videos.ts'
 import type { ForeignRelease } from './release-dates.ts'
 import type { TitleCard } from './title-card.ts'
-import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
+import type {
+  SimilarThemeRow,
+  TitleAction,
+  TitleActionDone,
+  TitlePage,
+} from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import type { ReadTags, TagMenu } from './tag-menu'
@@ -1300,6 +1305,15 @@ export function finderClient(request: Request) {
         titles?: TitleCard[]
       }
       return titles
+    },
+    /** The same Parecidos in rows by theme (#3842); none from a server from
+     * before them. */
+    async similarThemes(person: string, film: string) {
+      const body = { person, film, part: 'themes' }
+      const { themes = [] } = (await request('titulo', body)) as {
+        themes?: SimilarThemeRow[]
+      }
+      return themes
     },
     /** Its videos besides the trailer (#3838), read as the releases are. */
     async otherVideos(person: string, film: string) {
