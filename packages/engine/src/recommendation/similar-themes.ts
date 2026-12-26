@@ -28,7 +28,7 @@ import {
 // The Parecidos of a title in rows by theme (#3842, spec #3808): each row is one of its Tags próprias with a pt-BR
 // label, over the titles the Parecido already found that have the tag as their own too, in the Parecido's order. After them
 // come the rows of two or three themes together (#3843, `combined-themes.ts`).
-// `config/theme_rows.toml` says which labels are no theme and which say the same; `[similar_themes]` of
+// `config/theme_rows.toml` says which labels are no theme, which are none to browse by and which say the same; `[similar_themes]` of
 // `config/weights.toml`, how many titles and rows.
 
 export interface SimilarTheme {
@@ -44,6 +44,7 @@ const ThemeRowsToml = Schema.Struct({
   left_out_groups: Schema.Array(Schema.String),
   kept: Schema.Array(Schema.String),
   left_out: Schema.Array(Schema.String),
+  not_to_browse_by: Schema.Array(Schema.String),
   same: Schema.Array(Schema.Array(Schema.String)),
   within: Schema.Array(Schema.Array(Schema.String)),
 })
@@ -56,7 +57,7 @@ const labelKey = (label: string): string =>
 /** What each label is about: one key for the labels that say the same,
  * undefined for one that is no theme; and whether one says the other. */
 const readMeanings = Effect.gen(function* () {
-  const { left_out_groups, kept, left_out, same, within } =
+  const { left_out_groups, kept, left_out, not_to_browse_by, same, within } =
     yield* (yield* Environment).readConfig('theme_rows', ThemeRowsToml)
   const ofAList = yield* namesAList
   const grouped = (yield* readTagGroups)
@@ -65,7 +66,7 @@ const readMeanings = Effect.gen(function* () {
   const stays = new Set(kept.map(labelKey))
   const out = new Set([
     ...grouped.map(labelKey).filter((key) => !stays.has(key)),
-    ...left_out.map(labelKey),
+    ...[...left_out, ...not_to_browse_by].map(labelKey),
   ])
   const groups = new Map(
     same.flatMap((labels) =>

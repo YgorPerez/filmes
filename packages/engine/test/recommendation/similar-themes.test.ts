@@ -134,6 +134,20 @@ test('the rows by theme are followed by the ones of two or three together', asyn
   ])
 })
 
+test('a painful subject makes no row, alone or with another, and Explorar still finds it', async () => {
+  // "suicide" is as much this title's own as "friendship", and seven
+  // titles like it have it: enough for a row, and for one with "música".
+  const fixture = themed()
+  const labels = (await rowsOf(fixture, YARD)).map(([label]) => label)
+  expect(labels.filter((label) => label!.includes('suicídio'))).toEqual([])
+  const { films } = await fixture.ok(
+    browseCatalog({ include: { tags: ['suicide'] } }),
+  )
+  expect(films.map(({ id }) => id)).toEqual(
+    expect.arrayContaining([YARD, 'tt9384221', 'tt9384230']),
+  )
+})
+
 test('a combination takes no theme that another of its own already says', async () => {
   const fixture = await withThemes(useFixture())
   const file = join(fixture.config, 'theme_rows.toml')
