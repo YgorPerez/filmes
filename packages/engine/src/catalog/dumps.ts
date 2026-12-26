@@ -378,13 +378,22 @@ export const EDGES: ReadonlyMap<string, string> = new Map([
   ['P166', 'premio'],
   ['P1411', 'indicacao'],
   ['P750', 'distribuidora'],
-  ['P915', 'montagem'],
   ['P170', 'criador'],
+  ['P1040', 'montador'],
+  ['P2515', 'figurinista'],
+  ['P2554', 'diretor_de_arte'],
 ])
 
 /** A Série de TV's creator (#509): an edge of `EDGES` asked in a group of
  * its own, so a manifest from before it still rebuilds. */
 const CREATOR = 'P170'
+
+/** The film editor, the costume designer and the production designer
+ * (#3811), in a group of their own for the same reason. */
+const CREW = ['P1040', 'P2515', 'P2554']
+
+/** The properties of `EDGES` that other groups ask for. */
+const OWN_GROUP: ReadonlySet<string> = new Set(['P161', CREATOR, ...CREW])
 
 /** The Criterion Collection (#411), the target of the `colecao` edge. */
 const CRITERION = 'Q1204187'
@@ -440,7 +449,7 @@ export const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   [
     'conteudo',
     [
-      ...[...EDGES.keys()].filter((p) => p !== 'P161' && p !== CREATOR),
+      ...[...EDGES.keys()].filter((p) => !OWN_GROUP.has(p)),
       ...RATING_PROPERTIES,
     ],
   ],
@@ -449,16 +458,19 @@ export const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['subgeneros', ['P279']],
   ['colecao', [...LIST_EDGES.keys()]],
   ['criador', [CREATOR]],
+  ['equipe', CREW],
 ]
 
 /** Groups a manifest from before #35 (atores), #48 (subgeneros), #49
- * (series), #411 (colecao) or #509 (criador) does not have. */
+ * (series), #411 (colecao), #509 (criador) or #3811 (equipe) does not
+ * have. */
 const OPTIONAL_GROUPS: ReadonlySet<string> = new Set([
   'atores',
   'series',
   'subgeneros',
   'colecao',
   'criador',
+  'equipe',
 ])
 
 /** A SPARQL term: `{ type, value, ... }`. */

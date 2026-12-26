@@ -216,12 +216,76 @@
                     "value": "The Matrix",
                     "xml:lang": "en"
                 }
+            },
+            {
+                "valor": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q692550"
+                },
+                "pt": {
+                    "type": "literal",
+                    "value": "Michael Kahn",
+                    "xml:lang": "pt"
+                },
+                "en": {
+                    "type": "literal",
+                    "value": "Michael Kahn",
+                    "xml:lang": "en"
+                }
+            },
+            {
+                "valor": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q585823"
+                },
+                "pt": {
+                    "type": "literal",
+                    "value": "Anna B. Sheppard",
+                    "xml:lang": "pt"
+                },
+                "en": {
+                    "type": "literal",
+                    "value": "Anna B. Sheppard",
+                    "xml:lang": "en"
+                }
+            },
+            {
+                "valor": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q513625"
+                },
+                "pt": {
+                    "type": "literal",
+                    "value": "Ewa Braun",
+                    "xml:lang": "pt"
+                },
+                "en": {
+                    "type": "literal",
+                    "value": "Ewa Braun",
+                    "xml:lang": "en"
+                }
+            },
+            {
+                "valor": {
+                    "type": "uri",
+                    "value": "http://www.wikidata.org/entity/Q31487"
+                },
+                "pt": {
+                    "type": "literal",
+                    "value": "Cracóvia",
+                    "xml:lang": "pt"
+                },
+                "en": {
+                    "type": "literal",
+                    "value": "Kraków",
+                    "xml:lang": "en"
+                }
             }
         ]
     },
     "meta": {
         "query-time-ms": 17,
-        "result-size-total": 12,
+        "result-size-total": 16,
         "warnings": []
     }
 }

@@ -75,18 +75,18 @@ describe('setup-guide', () => {
       const first = await galleryPage(engine, 'bruno', {})
       const all = await pagesOf(engine, {})
 
-      // Every kind (#2713): the fixture's 122 films and its 6 Séries de TV.
-      expect(first?.total).toBe(128)
+      // Every kind (#2713): the fixture's 123 films and its 6 Séries de TV.
+      expect(first?.total).toBe(129)
       expect(first?.films).toHaveLength(24)
       expect(first?.next).not.toBeNull()
       expect(first?.options).toBeDefined()
       expect(all[0]?.films).toEqual(first?.films)
       // The filters' choices come on the first page only.
       expect(all[1]?.options).toBeUndefined()
-      expect(all[1]?.total).toBe(128)
+      expect(all[1]?.total).toBe(129)
       expect(all).toHaveLength(6)
-      expect(filmsOf(all)).toHaveLength(128)
-      expect(new Set(filmsOf(all).map((f) => f.id)).size).toBe(128)
+      expect(filmsOf(all)).toHaveLength(129)
+      expect(new Set(filmsOf(all).map((f) => f.id)).size).toBe(129)
       expect(all.at(-1)?.next).toBeNull()
       // Each card says its own kind, so it opens its own page.
       expect(
