@@ -18,6 +18,7 @@ import {
   useCallback,
   useMemo,
   useRef,
+  useLayoutEffect,
   useState,
 } from 'react'
 import {
@@ -4959,6 +4960,17 @@ export function useAudioMarkers(
   return source?.markers ?? detected
 }
 
+function useWhy(name: string, now: Record<string, unknown>) {
+  const before = useRef<Record<string, unknown>>(null)
+  useLayoutEffect(() => {
+    const log = (globalThis as unknown as { log?: string[] }).log
+    const was = before.current
+    if (was && log) for (const k in now) if (!Object.is(was[k], now[k])) log.push('WHY ' + name + ' ' + k + ' ' + (JSON.stringify(was[k]) === JSON.stringify(now[k]) ? 'same words' : JSON.stringify(was[k]) + ' -> ' + JSON.stringify(now[k])))
+    if (!was && log) log.push('MOUNT ' + name)
+    before.current = now
+  })
+}
+
 export function usePlayer(
   given: FilmPlayerProps,
   progress: (video: HTMLVideoElement) => void,
@@ -5311,6 +5323,7 @@ export function usePlayer(
       setOpened,
     ],
   )
+  useWhy('attach', { profile, save, key, fileId, selfSufficient, initialTracks, reached, setOpened })
   const original = shown?.originalAudio?.join()
   /** The file has her language and only another of its tracks plays here:
    * Real-Debrid's converter is down (#2904). */

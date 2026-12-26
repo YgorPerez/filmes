@@ -2105,6 +2105,7 @@ function useCommittedSource(
   note: PlayerControls['note'],
   unreadable: boolean,
 ) {
+  useWhy('committed', { attach, url, fileId, scope, torrent, fileStart, others, note, unreadable })
   return useCallback(
     (video: HTMLVideoElement | null) => {
       const attached = attach(video)
@@ -2222,6 +2223,17 @@ function catchUp(
   if (video.error) void player.play(next, true)
   else if (video.readyState >= HTMLMediaElement.HAVE_METADATA)
     player.loaded(video)
+}
+
+function useWhy(name: string, now: Record<string, unknown>) {
+  const before = useRef<Record<string, unknown>>(null)
+  useEffect(() => {
+    const log = (globalThis as unknown as { log?: string[] }).log
+    const was = before.current
+    if (was && log) for (const k in now) if (!Object.is(was[k], now[k])) log.push('WHY ' + name + ' ' + k)
+    if (!was && log) log.push('MOUNT ' + name)
+    before.current = now
+  })
 }
 
 /** The rendered element, handed to the player as it enters the page. */
