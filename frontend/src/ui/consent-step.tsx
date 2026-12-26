@@ -70,7 +70,7 @@ const VISIBILITIES = [
   [
     'privado',
     'Perfil privado',
-    'Só você abre o seu Perfil. Ninguém segue você nem vê nele o que você viu.',
+    'Os outros não abrem o seu Perfil nem seguem você. Quem é da sua Casa ainda pode entrar como você e ver o que você viu.',
   ],
 ] as const
 

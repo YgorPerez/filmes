@@ -5,7 +5,7 @@ import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
 export const SETTINGS = {
   menu: 'Configurações',
   withoutPin:
-    'Sem PIN, qualquer pessoa da Casa pode abrir este perfil, dar notas e mudar as listas dele.',
+    'Sem PIN, qualquer pessoa da Casa abre este perfil inteiro, vê o que é privado e grava nele.',
   pinAccess: 'Para mudar o PIN, confirme a sua Conta.',
 
   profile: {

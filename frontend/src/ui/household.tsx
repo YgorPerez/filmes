@@ -2305,9 +2305,9 @@ function TvPairingForm({
           </div>
           <HouseholdPicker households={households} />
           <p className="text-body-m text-fg-2">
-            Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
-            sugestões de cada pessoa da Casa e registrar títulos e notas em nome
-            dela. Dá para desconectar nos Ajustes técnicos da Casa.
+            Quem usar {phone ? 'este celular' : 'esta TV'} poderá abrir o perfil
+            de cada pessoa da Casa, ver o que é privado e gravar nele. Um PIN
+            fecha o perfil. Dá para desconectar nos Ajustes técnicos da Casa.
           </p>
           <Button type="submit" disabled={busy}>
             <BusyLabel

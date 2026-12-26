@@ -18,7 +18,8 @@ import {
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
 // filmes), the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
 // #2971), the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
-// covers whole) and the pages' speed (`page-speed.ts`, `packages/engine/src/speed/`, #3484). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
+// covers whole) and the pages' speed (`page-speed.ts`, `packages/engine/src/speed/`, #3484), and who opens a profile
+// (`profile-session.ts`, `shared-browsers.ts`, `finder-personal.ts`, `pin-limit.ts`, ADR 0021, #3681). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
 
 function Controller() {
   return (
@@ -89,7 +90,9 @@ function DataWeKeep() {
         identificação que o Android dá ao app nele, para o mesmo aparelho não
         aparecer duas vezes; saem quando ele é desconectado. Se um perfil tem
         PIN, guardamos só um verificador derivado dele, do qual não dá para
-        voltar ao PIN.
+        voltar ao PIN, e quantos PINs errados seguidos ele recebeu. De cada
+        navegador em que você está com a conta aberta, guardamos também qual
+        perfil está em uso.
       </p>
       <p>
         <strong>Da rede.</strong> O servidor anota cada acesso com o endereço
@@ -100,6 +103,68 @@ function DataWeKeep() {
       </p>
       <Speed />
       <FailureReports />
+    </>
+  )
+}
+
+/** Who opens a profile whole, what takes her own sign-in, and what a PIN does
+ * and does not do (#3681, ADR 0021). */
+function InTheHousehold() {
+  return (
+    <>
+      <p>
+        Numa Casa, o perfil de cada pessoa abre inteiro para as outras, como se
+        ela mesma tivesse entrado. Quem pode abrir o seu:
+      </p>
+      <List>
+        <li>quem divide uma Casa com você, no site, com a própria conta;</li>
+        <li>quem entrou na Casa pelo navegador, com a senha ou o link dela;</li>
+        <li>quem usa um celular ou uma TV conectados à Casa.</li>
+      </List>
+      <p>
+        Essa pessoa vê também o que é privado: o que você marcou como só seu no
+        Diário, as Listas privadas, as notas e, no site, o Meu gosto, com os
+        Vetos e o que você declarou. O que ela grava fica como seu: uma nota,
+        uma Lista, um comentário, seguir alguém e, no site, abrir ou fechar o
+        Perfil público. Não anotamos quem gravou. No celular e na TV, abrem as
+        páginas que o aplicativo tem.
+      </p>
+      <p>
+        Algumas coisas pedem sempre a sua própria conta Google: baixar, exportar
+        ou restaurar os seus dados, excluir a conta, mudar o seu PIN, conectar o
+        Trakt, um aparelho ou outro aplicativo, entregar a alguém um perfil de
+        que você cuida e, em seu nome, ver ou trocar a senha e o link da Casa. O
+        seu e-mail não aparece para quem abriu o seu perfil.
+      </p>
+      <p>
+        <strong>Um PIN fecha o seu perfil.</strong> Você o cria em Meu perfil, e
+        o Finder o pede a cada troca para o seu perfil. Num perfil sem conta,
+        quem cuida dele cria o PIN. Sem PIN, o perfil abre num toque, e o
+        navegador ou o celular pode reabrir direto nele. O PIN tem limites:
+      </p>
+      <List>
+        <li>
+          depois de digitado, o perfil fica aberto ali até alguém trocar de
+          perfil, por no máximo 6 horas;
+        </li>
+        <li>
+          fechar o aplicativo, ou o navegador em que alguém entrou com a própria
+          conta, também o fecha. No navegador que entrou com a senha ou o link
+          da Casa, não: troque de perfil ou saia da Casa ali;
+        </li>
+        <li>
+          ele fecha antes disso se o PIN mudar, se você sair da Casa ou, para
+          quem entrou com a senha ou o link, se a senha da Casa mudar;
+        </li>
+        <li>
+          a partir do quinto PIN errado seguido, o perfil espera para aceitar
+          outro, de 1 minuto até 6 horas;
+        </li>
+        <li>
+          o PIN não esconde o seu Perfil público nem o que a Casa vê junto, como
+          as Sessões e as Estatísticas da Casa.
+        </li>
+      </List>
     </>
   )
 }
@@ -437,7 +502,14 @@ function Cookies() {
       <List>
         <li>o da sessão, que mantém você na conta por até 30 dias;</li>
         <li>o do login com o Google, que dura 10 minutos;</li>
-        <li>o do acesso compartilhado de uma Casa, na TV, que dura 1 dia.</li>
+        <li>
+          o do navegador que entrou numa Casa com a senha ou o link dela, que
+          dura 1 dia;
+        </li>
+        <li>
+          o que diz que o PIN de um perfil foi digitado, que acaba quando o
+          navegador fecha e vale por no máximo 6 horas.
+        </li>
       </List>
       <p>
         O navegador também guarda no aparelho as suas preferências e as páginas
@@ -539,6 +611,12 @@ function Changes() {
         de página leva para aparecer e para responder, sem dizer de quem é a
         medida.
       </p>
+      <p>
+        <strong>Versão 9:</strong> quem é da sua Casa, e quem tem a senha dela,
+        passou a abrir o seu perfil inteiro no site, no celular e na TV, com o
+        que é privado. Um PIN o fecha. Passamos a guardar também quantos PINs
+        errados um perfil recebeu e qual perfil está em uso em cada navegador.
+      </p>
     </>
   )
 }
@@ -547,6 +625,7 @@ const SECTIONS: LegalSections = [
   ['Quem cuida dos seus dados', Controller],
   ['Que dados guardamos', DataWeKeep],
   ['Dados de outras pessoas que você nos passa', OthersData],
+  ['Quem abre o seu perfil na Casa', InTheHousehold],
   ['Para que usamos, e com que base na lei', Purposes],
   ['Com quem compartilhamos', Sharing],
   ['Por quanto tempo guardamos', Retention],

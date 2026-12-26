@@ -30,6 +30,8 @@ A phone or a TV has no session row. It has the token of its Casa and the proofs 
 
 ## Consequences
 
+- The Política de privacidade says who opens a profile, what stays closed and what a PIN does (version 9, #3681). A change to any of the three, or to how long an opened profile lasts, changes that text.
+- "Só eu" and "privada" keep something off her Perfil and away from her followers, not from who opens her profile. So no text says "só você vê" of them.
 - The previous image does not know the columns, and would read a browser in someone else's profile as the Conta that signed in, without its PIN. So while a session has a profile, `expires_at` is 0 and `login_expires_at` keeps the real one: after a rollback, that image sees a login that ended, and asks for Google. The same goes for a closed profile and for one's own opened with a PIN. Every query on when a login ends uses `LOGIN_ENDS`. During a deploy, a sign-in on the old image may sweep such a session, which signs that browser out.
 - What a session asked and waits for Google (`asked_actions`) is dropped when the profile changes, and is finished only in the profile of who signed in.
 - `/oauth/authorize` treats a browser in someone else's profile as one with no login, and sends it to Google. A code is never for the profile in use.

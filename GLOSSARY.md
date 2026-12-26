@@ -72,11 +72,11 @@ _Evitar_: anônimo
 ## Lado público
 
 **Perfil** [profile, `Profile`]:
-A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no Finder, o Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Com o interruptor dela ligado (o padrão), mostra também tudo o que ela viu, com a Nota: o Já viu (#1677). Nunca mostra o e-mail, os Vetos, os Relatos, os números de Como o app escolhe, os Declarados, os Presentes de uma Sessão nem a Nota prevista. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
+A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no Finder, o Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Ela escolhe no cadastro se é público, e pode mudar em Meu gosto. Com o interruptor dela ligado (o padrão), mostra também tudo o que ela viu, com a Nota: o Já viu (#1677). Nunca mostra o e-mail, os Vetos, os Relatos, os números de Como o app escolhe, os Declarados, os Presentes de uma Sessão nem a Nota prevista. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
 _Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
 
 **Visibilidade** [visibility, `canSee`; item social [social item, `SocialItem`]; quem olha [viewer, `Viewer`]]:
-A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma vez do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
+A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma vez do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603). Quem abre o perfil dela na Casa olha como ela (#3671).
 _Evitar_: permissão, privacidade
 
 **Diário** [history; entrada do Diário, ou uma vez [history item, `HistoryItem`]]:
@@ -262,7 +262,7 @@ Um endereço do próprio site que o Finder põe num QR: o do Pareamento da TV (`
 Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
 
 **Entrada pessoal** [personal sign-in, `personal`: `personalRequest`, `personalClient`, os tipos `Personal*`; `FINDER_SCOPE`]:
-O celular Android entrando com a Conta da própria Pessoa, pelo mesmo Google do site, ao lado do pareamento com a Casa. Dá ao app o Perfil, o Diário e as outras partes pessoais do site, com as mesmas regras de quem vê o quê, e nada além disso: não é o MCP nem a sessão do navegador. A TV nunca entra assim (#2102).
+O celular Android entrando com a Conta da própria Pessoa, pelo mesmo Google do site, ao lado do pareamento com a Casa. Dá ao app o Perfil, o Diário e as outras partes pessoais do site, com as mesmas regras de quem vê o quê, e nada além disso: não é o MCP nem a sessão do navegador. Os outros perfis da Casa abrem as mesmas páginas sem ela, com o acesso da Casa; ela é o que abre a Conta, os dados e a senha da Casa (#3671). A TV nunca entra assim (#2102).
 _Evitar_: login do aparelho, conta do celular
 
 **Serviço** [streaming service, `StreamingService`]:
@@ -525,7 +525,7 @@ Pedir uma Recomendação, e a tela em que se pede (`/sessoes/nova`): quem vai as
 _Evitar_: Pedir filme, Nova Sessão (na tela)
 
 **Programa** [preset, `Preset`]:
-Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só ela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Um dela com o nome de um fixo é a versão dela, que fica no lugar do fixo só para ela, e ela esconde um fixo que não quer; "Restaurar padrões" desfaz os dois (#1154). Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
+Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só o perfil dela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Um dela com o nome de um fixo é a versão dela, que fica no lugar do fixo só para ela, e ela esconde um fixo que não quer; "Restaurar padrões" desfaz os dois (#1154). Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
 _Evitar_: preset, modelo, atalho
 
 **Painel** [panel, `Panel`, `panelSliders`]:
@@ -1011,14 +1011,14 @@ O Presente que levou a Sessão ao Filme escolhido: o que pôs o filme em primeir
 _Evitar_: quem escolheu, vencedor, culpado
 
 **Acesso compartilhado** [household login, `HouseholdAccess`]:
-O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e vê suas Prateleiras. Trocar o acesso encerra as entradas anteriores. Os Donos membros veem de volta o identificador e, com a própria Conta, no site ou no próprio perfil no celular, a senha. Nas telas, a parte se chama Entrar na Casa.
+O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e abre o perfil inteiro de quem escolheu, com o que é privado (#3671). Trocar o acesso encerra as entradas anteriores. Os Donos membros veem de volta o identificador e, com a própria Conta, no site ou no próprio perfil no celular, a senha. Nas telas, a parte se chama Entrar na Casa.
 
 **Link da Casa** [household link, `HouseholdLink`]:
 O endereço, também em QR, que um Dono membro dá para entrar na Casa, no navegador ou no app, sem digitar o identificador e a senha. Dá o mesmo que o Acesso compartilhado, vale 7 dias para quantas pessoas quiserem, e acaba quando é cancelado ou a senha é salva de novo. A Casa tem um por vez.
 _Evitar_: convite, Link da Sessão (é de uma Sessão)
 
 **PIN do perfil** [profile PIN, `profilePin`]:
-Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. No acesso compartilhado, cada Pessoa protegida precisa desbloquear o próprio perfil antes de assistir, inclusive em grupo.
+Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. É o que protege o perfil: sem ele, quem é da Casa, ou tem a senha dela, abre o perfil inteiro (#3671). É pedido a cada troca e vale por no máximo 6 horas; em grupo, cada Pessoa protegida digita o seu.
 
 **Espera do PIN** [PIN wait, `pinWait`]:
 O tempo em que um perfil não aceita PIN, nem o certo, depois de muitos errados. Cresce a cada erro e acaba sozinha, com o PIN certo da própria Conta ou com um PIN novo. A do perfil vale em qualquer aparelho; a da rede é outra, de um minuto.
