@@ -4,7 +4,10 @@ import {
   type InviteRefusal,
 } from '@filmes/finder/household-link-flow'
 import { householdIntent } from '@filmes/finder/handoff'
+import { readFailed } from '@filmes/finder/failure-report'
 import { INVITE_WORDS as WORDS } from '@filmes/finder/household-page'
+import { deadline, PAGE_LIMIT_MS } from '@filmes/finder/page-read'
+import { OPENING } from '@filmes/finder/page-shape'
 import { useQuery } from '@tanstack/react-query'
 import { askHousehold, type HouseholdInvite } from '#/content/household-share'
 import { CardPage } from './card-page'
@@ -12,6 +15,7 @@ import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Alert } from './ds/notice'
 import { ApkLink, useStableApk } from './finder-apk'
+import { ShadcnSkeleton } from './shadcn/skeleton'
 
 // `/entrar-na-casa#<token>`, the page a Link da Casa opens (#3205): the
 // Casa's name and one button. The token comes after the `#`, which no browser
@@ -41,9 +45,13 @@ export function HouseholdInvitePage() {
   const [refused, setRefused] = useState<InviteRefusal>()
   const [busy, setBusy] = useState(false)
   // In memory only, and forgotten with the page.
-  const { data, refetch } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ['convite-da-casa', token],
-    queryFn: () => askHousehold('convite', { chave: token ?? '' }),
+    queryFn: () =>
+      deadline(
+        askHousehold('convite', { chave: token ?? '' }),
+        PAGE_LIMIT_MS,
+      ).catch(readFailed),
     enabled: !!token,
     retry: false,
     gcTime: 0,
@@ -63,7 +71,9 @@ export function HouseholdInvitePage() {
       ? 'closed'
       : data && 'refused' in data
         ? inviteRefusal(data.refused)
-        : undefined)
+        : isError
+          ? 'failed'
+          : undefined)
   return (
     <HouseholdInviteScreen
       invite={data && 'ok' in data ? data.ok : null}
@@ -101,17 +111,29 @@ export function HouseholdInviteScreen({
     <CardPage title="convite" busy={!invite && !refused}>
       {refused ? (
         <Closed why={refused} retry={retry} />
+      ) : invite ? (
+        <>
+          <Invite invite={invite} busy={busy} enter={enter} />
+          {app && <InApp href={app} />}
+        </>
       ) : (
-        invite && (
-          <>
-            <Invite invite={invite} busy={busy} enter={enter} />
-            {app && <InApp href={app} />}
-          </>
-        )
+        <Opening />
       )}
     </CardPage>
   )
 }
+
+/** The card's shapes while the link is read. */
+const Opening = () => (
+  <>
+    <p role="status" className="sr-only">
+      {OPENING}
+    </p>
+    <ShadcnSkeleton className="h-16" />
+    <ShadcnSkeleton className="h-12" />
+    <ShadcnSkeleton shape="md" className="h-11" />
+  </>
+)
 
 const Title = ({ children }: { children: string }) => (
   <h1
