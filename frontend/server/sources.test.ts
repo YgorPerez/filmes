@@ -273,7 +273,7 @@ test('Latin American Spanish is told apart when the release says so, and still r
   ).toBe(true)
 })
 
-test('a browser on Real-Debrid plays a German release the account holds before uncached ones over HTTP (#2638)', async () => {
+test('a browser on Real-Debrid plays a held 1080p German release before uncached ones, but not a held 720p ahead of 1080p (#2638, #3735)', async () => {
   const titles = [clarao, gerEng, russian('Eng'), filmesDuna]
   const streams = titles.map((title, i) => ({
     name: 'Torrentio\n' + (title === filmesDuna ? '720p' : '1080p'),
@@ -281,7 +281,7 @@ test('a browser on Real-Debrid plays a German release the account holds before u
     infoHash: (i + 1).toString(16).repeat(40),
     fileIdx: 1,
   }))
-  const [german, , english, heldGerman] = streams.map((s) => s.infoHash)
+  const [german, held1080, english, held720] = streams.map((s) => s.infoHash)
   const media = { film: 'tt9050703', season: 1, episode: 2, from: 0 }
   const browser = {
     language: 'de',
@@ -300,17 +300,26 @@ test('a browser on Real-Debrid plays a German release the account holds before u
       throw new Error(JSON.stringify(resolved))
     return resolved
   }
-  const opened = await resolve(browser, [heldGerman, english])
+  // A held 1080p German file leads an uncached 1080p with more seeds.
+  const opened = await resolve(browser, [held1080, english])
   expect(opened.choices?.map((c) => c.hash).slice(0, 2)).toEqual([
-    heldGerman,
+    held1080,
     german,
   ])
-  expect(opened).toMatchObject({ audio: ['en', 'de'], resolution: 720 })
+  expect(opened).toMatchObject({ audio: ['de'], resolution: 1080 })
   expect(opened.url).toMatch(/^https:\/\//)
+  // A held 720p German file does not jump ahead of uncached 1080p files.
+  const withHeld720 = await resolve(browser, [held720, english])
+  expect(withHeld720.choices?.map((c) => c.hash).slice(0, 3)).toEqual([
+    german,
+    held1080,
+    held720,
+  ])
+  expect(withHeld720.resolution).toBe(1080)
   // Nothing held, or a device that is no browser: quality still leads.
   expect((await resolve(browser, [])).resolution).toBe(1080)
   expect(
-    (await resolve({ language: 'de' }, [heldGerman])).choices?.[0]?.hash,
+    (await resolve({ language: 'de' }, [held720])).choices?.[0]?.hash,
   ).toBe(german)
 })
 
@@ -1228,29 +1237,121 @@ test('A file Real-Debrid holds from 1080p up comes before a 4K torrent, and belo
   expect((await ranking(heights, gaveUp, [hashOf(2)]))[0]).toBe('de-1080.mkv')
 })
 
-test('A phone gets 1080p before 4K, in the wanted language; a TV, a tablet and a client that does not say get 4K', async () => {
-  for (const device of ['tv', 'tablet', 'desktop', undefined] as const)
+test('A phone with 4K allowed gets 4K before 1080p and 720p without pickedQuality, like TV, tablet and desktop (#3735)', async () => {
+  for (const device of ['phone', 'tv', 'tablet', 'desktop', undefined] as const)
     expect((await ranking(heights, { ...app, device }))[0]).toBe('de-2160.mkv')
   const phone = { ...app, device: 'phone' as const }
   expect(await ranking(heights, phone)).toEqual([
-    'de-1080.mkv',
     'de-2160.mkv',
+    'de-1080.mkv',
     'de-720.mkv',
     'en-1080.mkv',
   ])
-  // A 4K file Real-Debrid holds starts sooner than a torrent, not than a
-  // 1080p file it holds too.
+  // On a phone browser as well, 4K leads when allowed.
+  const phoneBrowser = {
+    ...pt,
+    requestedAudio: 'de',
+    browser: true,
+    device: 'phone' as const,
+    capabilities: { repackage: ['mkv'] },
+  }
+  expect(await ranking(heights, phoneBrowser)).toEqual([
+    'de-2160.mkv',
+    'de-1080.mkv',
+    'de-720.mkv',
+    'en-1080.mkv',
+  ])
+  // When both 4K and 1080p are held in Real-Debrid, 4K leads on a phone too.
   expect((await ranking(heights, phone, [hashOf(0)]))[0]).toBe('de-2160.mkv')
   expect((await ranking(heights, phone, [hashOf(0), hashOf(2)]))[0]).toBe(
-    'de-1080.mkv',
+    'de-2160.mkv',
   )
-  // Under her limit, the highest it allows.
-  expect((await ranking(heights, { ...phone, cap: 720 }))[0]).toBe('de-720.mkv')
+  // Sources above the configured cap remain excluded.
+  expect(await ranking(heights, { ...phone, cap: 1080 })).toEqual([
+    'de-1080.mkv',
+    'de-720.mkv',
+    'en-1080.mkv',
+  ])
+  expect(await ranking(heights, { ...phone, cap: 720 })).toEqual(['de-720.mkv'])
 })
 
 test('A quality above 1080p she picked in the player comes first, whatever starts sooner', async () => {
   const picked = { ...app, device: 'phone' as const, pickedQuality: true }
   expect((await ranking(heights, picked, [hashOf(2)]))[0]).toBe('de-2160.mkv')
+})
+
+test('In a browser, a held 720p never outranks 1080p or 4K, and a held 1080p yields to pickedQuality (#3735)', async () => {
+  const browser = {
+    ...pt,
+    requestedAudio: 'de',
+    browser: true,
+    capabilities: { repackage: ['mkv'] },
+  }
+  const withTwo720s = [
+    ...heights,
+    { name: '720p', title: 'Film 🇩🇪 👤 5', file: 'de-720-low.mkv' },
+  ]
+  // Held 720p does not beat 1080p or 4K (whether pickedQuality is set or not),
+  // and only breaks ties within 720p.
+  expect(await ranking(withTwo720s, browser, [hashOf(4)])).toEqual([
+    'de-2160.mkv',
+    'de-1080.mkv',
+    'de-720-low.mkv',
+    'de-720.mkv',
+    'en-1080.mkv',
+  ])
+  expect(
+    await ranking(withTwo720s, { ...browser, pickedQuality: true }, [
+      hashOf(4),
+    ]),
+  ).toEqual([
+    'de-2160.mkv',
+    'de-1080.mkv',
+    'de-720-low.mkv',
+    'de-720.mkv',
+    'en-1080.mkv',
+  ])
+  // Held 1080p leads uncached 4K when !pickedQuality, and yields when pickedQuality is true.
+  forgetAddonAnswers()
+  expect(await ranking(heights, browser, [hashOf(2)])).toEqual([
+    'de-1080.mkv',
+    'de-2160.mkv',
+    'de-720.mkv',
+    'en-1080.mkv',
+  ])
+  expect(
+    await ranking(heights, { ...browser, pickedQuality: true }, [hashOf(2)]),
+  ).toEqual(['de-2160.mkv', 'de-1080.mkv', 'de-720.mkv', 'en-1080.mkv'])
+})
+
+test('In a browser, avoidAudio prevents a held file in the avoided language from being boosted (#3735)', async () => {
+  const avoidFiles = [
+    { name: '2160p', title: 'Film 🇩🇪 👤 90', file: 'de-2160.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 10', file: 'de-1080.mkv' },
+    { name: '2160p', title: 'Film 🇬🇧 👤 90', file: 'en-2160.mkv' },
+    { name: '1080p', title: 'Film 🇬🇧 👤 10', file: 'en-1080.mkv' },
+  ]
+  const avoidingDe = {
+    ...pt,
+    language: 'de',
+    avoidAudio: 'de',
+    browser: true,
+    capabilities: { repackage: ['mkv'] },
+  }
+  // Held German 1080p is NOT boosted over German 4K or English files.
+  expect(await ranking(avoidFiles, avoidingDe, [hashOf(1)])).toEqual([
+    'en-2160.mkv',
+    'en-1080.mkv',
+    'de-2160.mkv',
+    'de-1080.mkv',
+  ])
+  // Held English 1080p (not avoided) leads uncached English 4K when !pickedQuality.
+  expect(await ranking(avoidFiles, avoidingDe, [hashOf(3)])).toEqual([
+    'en-1080.mkv',
+    'en-2160.mkv',
+    'de-2160.mkv',
+    'de-1080.mkv',
+  ])
 })
 
 // Her exact quality leads, then the next ones down, then what is above it
@@ -1315,12 +1416,8 @@ test('An app that knows only the ceiling gets the order it always got', async ()
   expect(await ranking(everyHeight, { ...app, cap: 1080 })).toEqual(underFullHd)
   const to4K = { ...app, cap: 2160, device: 'phone' as const }
   expect(await ranking(everyHeight, to4K, [hashOf(3)])).toEqual([
-    'de-1080.mkv',
     'de-2160.mkv',
-    'de-720.mkv',
-    'de-480.mkv',
-    'en-1080.mkv',
-    'en-720.mkv',
+    ...underFullHd,
   ])
   expect(
     await ranking(everyHeight, { ...to4K, pickedQuality: true }, [hashOf(1)]),
