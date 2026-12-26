@@ -337,13 +337,16 @@ export async function expectSignedInAs(page: Page, name: string) {
  * page, by its tab (#3685); from 900px, and on "Quem vai assistir?", which has
  * no tabs, the menu that the face in the bar opens. */
 export async function openFaces(page: Page): Promise<Locator> {
-  if (isPhone(page) && (await tab(page, 'Você').isVisible())) {
+  const face = page.getByRole('button', { name: /(trocar|Escolher) perfil$/ })
+  const you = tab(page, 'Você')
+  // The page may still be on its way: whichever of the two it has says which.
+  if (isPhone(page)) await expect(you.or(face).first()).toBeVisible()
+  if (isPhone(page) && (await you.isVisible())) {
     await youTab(page)
     const main = page.getByRole('main')
     await reactHydrated(main.locator('button[aria-current="true"]').first())
     return main
   }
-  const face = page.getByRole('button', { name: /(trocar|Escolher) perfil$/ })
   await reactHydrated(face)
   await face.click()
   return page.getByRole('dialog', { name: /assistindo$|^Quem vai assistir\?$/ })

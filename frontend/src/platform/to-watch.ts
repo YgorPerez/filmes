@@ -14,8 +14,8 @@ import {
 } from '@filmes/finder/to-watch'
 import { titleCards } from './title-cards'
 
-// The Biblioteca's builder (#3682, ADR 0017): the one place the server fills `ToWatchView`. The site's server function,
-// the phone's `/api/pessoal/biblioteca` and the TV's `/api/tv/biblioteca` answer what this builds. Server only.
+// Para ver's builder (#3682, ADR 0017): the one place the server fills `ToWatchView`. The site's server function,
+// the phone's `/api/pessoal/para-ver` and the TV's `/api/tv/para-ver` answer what this builds. Server only.
 
 const SITUATION = {
   comecados: 'started',
@@ -34,7 +34,7 @@ const SORT = {
   ToWatchRequest['sort']
 >
 
-/** Whose Biblioteca: the profile in use, in all her Casas, or in the one Casa of a device or a browser. */
+/** Whose Para ver: the profile in use, in all her Casas, or in the one Casa of a device or a browser. */
 type Whose = { readonly person: string } | ProfileAsked
 
 /** The page `asked` names, by an address's words and the `cursor` of the page before; `available` says whether an

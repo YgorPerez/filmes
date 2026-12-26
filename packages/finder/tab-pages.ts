@@ -2,6 +2,9 @@
 // she sees (`tabMove`, routes.ts), and what each one showed stays here, so
 // that her next tap on it shows the page at once and reads it again behind.
 
+import type { AccountPage } from './administration'
+import type { ProfilesHome } from './app-screens.ts'
+
 type Page = {
   kind: string
   viewers?: readonly { person: string }[]
@@ -45,6 +48,10 @@ type KeptHome = {
   profiles?: readonly { locked?: boolean; pin?: boolean }[]
 }
 
+/** Whether someone has a PIN, which reading the profiles again would close. */
+const hasPin = (home: KeptHome) =>
+  !!home.profiles?.some((p) => p.locked || p.pin)
+
 /** What Você opens with: the last answer of the Casa's profiles, asked again
  * once it is older than `fresh` ms. Not where someone has a PIN: asking closes
  * every PIN on the device, the one that opened this profile and the one being
@@ -59,6 +66,10 @@ export function homeMemory<H extends KeptHome>(
   }
   return {
     keep,
+    /** What has just changed in them, with no new reading. */
+    change(update: (home: H) => H) {
+      if (last) last = { ...last, home: update(last.home) }
+    },
     /** Every answer of the server passes by here, on its way to the screen:
      * the profiles among them are the newest there are (#3671). */
     passed<S extends { kind: string }>(answer: S) {
@@ -69,13 +80,63 @@ export function homeMemory<H extends KeptHome>(
       last?.home.household === household
         ? {
             home: last.home,
-            stale:
-              now() - last.at >= fresh &&
-              !last.home.profiles?.some((p) => p.locked || p.pin),
+            stale: now() - last.at >= fresh && !hasPin(last.home),
           }
         : undefined,
   }
 }
+
+type EditedHome = Pick<ProfilesHome, 'household' | 'profiles'>
+/** Her page of Editar perfil or Reprodução; `keeper`'s has only the PIN. */
+type ProfilePage = Exclude<AccountPage, { keeper: string }>
+
+/** The Casa's profiles with hers as `page`, the server's last word on it. */
+export const withProfile = <H extends EditedHome>(
+  home: H,
+  { person, name, avatar, playback }: ProfilePage,
+): H => ({
+  ...home,
+  profiles: home.profiles.map((profile) => {
+    if (profile.person !== person) return profile
+    const { id: _, ...face } = profile.avatar ?? { initial: '' }
+    return {
+      ...profile,
+      name,
+      avatar: {
+        ...face,
+        initial: name.slice(0, 1).toUpperCase(),
+        ...(avatar && { id: avatar }),
+      },
+      playbackProfile: playback,
+    }
+  }),
+})
+
+/** One visit to Editar perfil or Reprodução (#3686), and what the way back
+ * shows of it. `changed` hears each page of hers. */
+export function profileVisit(changed: (page: ProfilePage) => void) {
+  let page: ProfilePage | undefined
+  let pin = false
+  return {
+    /** Before the answer: one that never comes may have changed it too. */
+    sent(command: { action?: unknown }) {
+      if (command.action === 'pin') pin = true
+    },
+    answered(next: AccountPage) {
+      if ('keeper' in next) return
+      page = next
+      changed(next)
+    },
+    /** The `home` she left, with what she changed. Undefined where the
+     * profiles are to be read again: nobody has a PIN to lose, or she sent
+     * another one for hers, and the one she had typed opens nothing now. */
+    home: <H extends EditedHome>(home: H): H | undefined => {
+      if (pin || !hasPin(home)) return undefined
+      return page ? withProfile(home, page) : home
+    },
+  }
+}
+export type ProfileVisit = ReturnType<typeof profileVisit>
 
 /** Whether a page that comes back shows what it showed: only where she came
  * from and her visit to it may differ. */

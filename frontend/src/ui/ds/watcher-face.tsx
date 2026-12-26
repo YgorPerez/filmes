@@ -1,5 +1,4 @@
 import { Avatar } from './avatar'
-import { cx } from './cx'
 import type { MenuFace } from './profile-menu-props'
 
 // Whoever watches, as her Avatar (#3674): `tab`, the 24px face in the phone's Você tab (#3685); `bar`, the 32px one at
@@ -31,11 +30,10 @@ export function WatcherFace({
 /** Up to three of who watches, one over the other. */
 export function WatcherFaces({
   viewers,
-  className,
   ...size
-}: FaceSize & { viewers: readonly MenuFace[]; className?: string }) {
+}: FaceSize & { viewers: readonly MenuFace[] }) {
   return (
-    <span className={cx('flex -space-x-1.5', className)}>
+    <span className="flex -space-x-1.5">
       {viewers.slice(0, 3).map((viewer) => (
         <WatcherFace key={viewer.person} {...size} face={viewer} />
       ))}

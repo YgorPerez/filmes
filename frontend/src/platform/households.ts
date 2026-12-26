@@ -2285,7 +2285,7 @@ export async function episodeHouseholds(
   return available
 }
 
-/** A page of the Biblioteca (#3682), for each of its routes: with what plays
+/** A page of Para ver (#3682), for each of its routes: with what plays
  * here, and the engine's refusal in the log. */
 export const ownToWatch = (
   engine: Engine,
@@ -4438,9 +4438,9 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof person === 'string' && typeof film === 'string'
       ? result(await engine.run(dismissPlayback(token, person, film)))
       : invalid(),
-  // The Biblioteca (#3682) of the profile the device has open, narrowed by
+  // Para ver (#3682) of the profile the device has open, narrowed by
   // `attendees` as the shelves below are.
-  biblioteca: forProfile(
+  'para-ver': forProfile(
     async ({ as, owner: { person } }, body, _engine, token) => {
       const { attendees } = body
       if (attendees !== undefined && !strings(attendees)) return invalid()

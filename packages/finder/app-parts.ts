@@ -123,6 +123,7 @@ const PARTS = {
   administration: [
     'leaveAdministration',
     'open',
+    'profileChanged',
     'setPlayback',
     'setSavedThemes',
   ],
@@ -254,6 +255,7 @@ export const ACTIONS = [
   'openPlace',
   'openSearch',
   'openTitleFrom',
+  'profileChanged',
   'profileSettings',
   'report',
   'scanQr',

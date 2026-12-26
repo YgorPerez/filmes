@@ -436,7 +436,7 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   expect(ids).not.toContain(twelve)
   expect(gallery!.total).toBe(ids.length)
 
-  // So is her Biblioteca, whatever is on her list.
+  // So is her Para ver, whatever is on her list.
   const unseen = 'tt9000102'
   for (const film of [unseen, twelve!])
     await fixture.ok(watchlistAdd({ person: 'teo', film }))

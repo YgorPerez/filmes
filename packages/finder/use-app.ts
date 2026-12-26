@@ -96,7 +96,13 @@ import { placePath, screenPath, type Place } from './routes'
 import { useArrived, useFollowPage } from './follow-page'
 import { casaSessions } from './session-access'
 import { beginChange, changeProfile, openedAs } from './profile-change'
-import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
+import {
+  exploreMemory,
+  homeMemory,
+  pageOwner,
+  type ProfileVisit,
+  withProfile,
+} from './tab-pages'
 import { nextLaunch } from './launch-shell'
 import { FRESH_MS } from './page-cache'
 import type { ProfileMenuSource } from './profile-menu-view'
@@ -457,7 +463,7 @@ export function useApp() {
   const { width } = useViewport()
   /** The Sessão whose vote has the whole page (#3313). */
   const [stage, setStage] = useState<string>()
-  // Her header and tabs stay on every page of the shell, a page on its way
+  // Her tabs stay on every page of the shell, a page on its way
   // included (#2148); the TV keeps its rail while a page opens.
   const tab =
     shelfShell &&
@@ -789,7 +795,11 @@ export function useApp() {
       'FinderPlaybackSettings',
       (person: string) =>
         void open(async () => {
-          const next = await readHome()
+          // As the app has them: she is in her profile, and reading them again
+          // would close its PIN.
+          const shelf = lastShelf.last()
+          const known = shelf && lastHome.last(shelf.household)?.home
+          const next = known?.id ? known : await readHome()
           if (next.kind !== 'profiles' || !next.id) return next
           if (!next.profiles.some((p) => p.person === person))
             return {
@@ -806,7 +816,7 @@ export function useApp() {
           }
         }),
     )
-  }, [open, lastShelf, readHome])
+  }, [open, lastShelf, lastHome, readHome])
   // The next step of a failed play (#2171), as the web's link: "Abrir a
   // Casa" opens its Ajustes técnicos here (#2988), "Entrar de novo" reads the start again,
   // which asks for the login when this device left the account. "Ver os
@@ -890,20 +900,42 @@ export function useApp() {
       return administer(id, { personal: own, menu, section })
     setScreen({ kind: 'accounts', id, profiles, section, menu })
   }
+  /** Her face, in every place that has it, as she has just left it. */
+  const profileChanged = (page: Parameters<typeof withProfile>[1]) =>
+    lastHome.change((home) => withProfile(home, page))
   // Leaving the site's settings returns to Você, not the picker (#2170), and
-  // the Casa's to the page she opened them from (#2988).
-  function leaveAdministration({
-    household,
-    menu,
-    personal,
-    section = 'profile',
-  }: Extract<Screen, { kind: 'administration' }>) {
+  // the Casa's to the page she opened them from (#2988). From her profile
+  // nobody's PIN closes on the way (#3686).
+  function leaveAdministration(
+    {
+      household,
+      menu,
+      personal,
+      section = 'profile',
+    }: Extract<Screen, { kind: 'administration' }>,
+    visit?: ProfileVisit,
+  ) {
     const left = network('administrar', { action: 'exit' }).catch(() => {})
     if (household)
       return void left.then(() =>
         openHousehold(household.from.menu, household.from),
       )
-    settings(menu?.back, personal ? section : 'household')
+    const back = menu?.back
+    const kept = personal && back && visit?.home(menu.home)
+    if (!kept) return settings(back, personal ? section : 'household')
+    interrupt()
+    // Her pages kept here say the name and the Avatar she had.
+    pages.invalidate()
+    // It has the device read how she plays, for its own player, and closes no
+    // PIN. Unanswered, the next reading of the profiles brings it.
+    void left.then(() => client.library(personal)).catch(() => undefined)
+    setScreen({
+      kind: 'menu',
+      home: kept,
+      back,
+      focus: section,
+      ...(inSettings(section) && { settings: true }),
+    })
   }
   /** A shelf screen again; one still on its way opens (#2170). */
   function showShelf(shelf: ShelfScreen) {
@@ -1479,6 +1511,7 @@ export function useApp() {
         .find((item) => item.id === id)
         ?.go(),
     leaveAdministration,
+    profileChanged,
     library,
     liveSearch,
     openHousehold,

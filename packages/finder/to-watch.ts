@@ -1,7 +1,7 @@
 import { kindFieldsOf, kindStateOf, type KindFields } from './kind-choices.ts'
 import type { CardProgress, TitleCard } from './title-card.ts'
 
-// The Biblioteca's view model [to watch] (#3682, ADR 0017): what a Pessoa still has to watch, the same on the site, the
+// Para ver's view model [to watch] (#3682, ADR 0017): what a Pessoa still has to watch, the same on the site, the
 // phone and the TV. The server builds it once (frontend/src/platform/to-watch.ts). Client-safe.
 
 /** What an address and a request say of the page; a field left out is every title, the latest touched first. */

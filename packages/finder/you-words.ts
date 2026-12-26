@@ -6,6 +6,9 @@
  * a row of its own elsewhere. */
 export const EDIT_PROFILE = { id: 'profile', label: 'Editar perfil' } as const
 
+/** Her Perfil, as others see it. */
+export const OWN_PROFILE = { id: 'preview', label: 'Seu Perfil' } as const
+
 export const YOU_ROWS = [
   EDIT_PROFILE,
   { id: 'history', label: 'Diário' },
@@ -18,6 +21,8 @@ export const YOU_ROWS = [
   /** The phone's: the site and the TV read no QR (#3038). */
   { id: 'scan', label: 'Ler QR' },
   { id: 'settings', label: 'Ajustes' },
+  /** The phone's: elsewhere her face opens it. */
+  OWN_PROFILE,
   { id: 'about', label: 'Sobre o Finder' },
   /** The app's: the site has it at the foot of every page (#2931). */
   { id: 'report', label: 'Relatar problema' },
