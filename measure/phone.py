@@ -210,7 +210,7 @@ def queue(look):
     """A title's page is held by the network for 8 s; she goes back and opens Explorar. When does its request leave?"""
     home(); at = find('^Explorar$')
     if look: site('/__asked')
-    site('/__hold?ms=8000&path=' + 'tt9000601'); site('/__asked')
+    site('/__hold?ms=8000&path=/api/tv/titulo'); site('/__asked')
     adb(f'am start -a android.intent.action.VIEW -d finder://filme/tt9000601 {PKG}'); time.sleep(1.5)
     adb('input keyevent 4'); time.sleep(.8)
     start = time.time() * 1000; adb(f'input tap {at[0]} {at[1]}'); time.sleep(1.2)
@@ -219,7 +219,7 @@ def queue(look):
     if look: shot('explorar-late'); show('Explorar')
     asked = json.loads(site('/__asked')); site('/__hold')
     if look: print('ASKED', [(round(t - start), p) for t, p in asked], flush=True)
-    after = [round(t - start) for t, p in asked if t > start and 'tt9000601' not in p]
+    after = [round(t - start) for t, p in asked if t > start and '/titulo' not in p and '/ao-vivo' not in p]
     return {'Explorar': {'first request after the tap': min(after, default=99999), 'requests in the first 3 s': sum(a < 3000 for a in after)}}
 
 def vote(look):
