@@ -5,7 +5,7 @@ import type { Profile } from './client'
 import type { ProfileMenuRow } from './profile-menu'
 import { HOUSEHOLD, householdOf, LONG_NAMES } from './story-household'
 import { find, press as pressOn, settles, type Play } from './story-press'
-import { framed, framedLight, framedLargeText, phone } from './story-rooms'
+import { framed, framedLargeText, phone } from './story-rooms'
 import { ORIGIN } from './story-you'
 import { Text } from './ui/text'
 import { useViewport } from './viewport-root'
@@ -118,7 +118,6 @@ export const Several = story({}, async () => {
   says('Assistir em grupo')
   atTheMargin()
 })
-export const Light = { ...Several, decorators: [framedLight] }
 export const LargeText = {
   ...story({ profiles: LONG_NAMES }),
   decorators: [framedLargeText],
