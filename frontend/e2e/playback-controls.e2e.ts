@@ -892,6 +892,8 @@ test('on an upright phone the subtitle keeps the picture’s width with a panel 
   await expectWhole('inline')
   await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   await expect.poll(() => inFullscreen(page)).toBe(true)
+  // The whole bar takes the place of the small one a moment later.
+  await expect(playerChoices(page)).toHaveCount(0)
   await expectWhole('fullscreen')
 })
 
