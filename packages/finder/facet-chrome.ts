@@ -46,6 +46,15 @@ export function facetChrome(
   }
 }
 
+/** The Parecidos of a title (#3841) have one kind and one order. */
+export function similarChrome(
+  search: GallerySearch,
+  options: Options,
+): ExploreChrome {
+  const { sort: _order, ...chrome } = exploreChrome(search, options)
+  return { ...chrome, kinds: [], highlights: [], shelves: [] }
+}
+
 export const facetGroups = (options: Options, { kind, id }: Facet): Group[] =>
   discoveryGroups(options, []).map((group) => {
     if (group.key === 'ordem')

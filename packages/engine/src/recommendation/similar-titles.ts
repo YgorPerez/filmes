@@ -7,7 +7,7 @@ import {
   type EngineError,
 } from '../runtime/EngineError.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { cachedRead } from '../runtime/Run.ts'
+import { cachedRead, Owner } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   catalogFilm,
@@ -24,6 +24,9 @@ import { applyVetoes } from './vetoes.ts'
 
 /** How many the page shows: whole lines in 2, 3, 4, 6 and 8 columns. */
 const SHOWN = 24
+
+/** How many the list reads on to, and its filters narrow (#3841). */
+const LISTED = 100
 
 /** How many of a title's are kept while the file is the same: the page's,
  * with room for what her Vetos remove. */
@@ -116,4 +119,19 @@ export const similarTitles = (request: SimilarTitlesRequest) =>
     request,
     { perViewer: true, scope: { viewer: true } },
     Effect.map(keptSimilar(request), (titles) => titles.slice(0, SHOWN)),
+  )
+
+/** The ids of the `LISTED` titles most like `film`, in the Parecido's order,
+ * without what a Veto of whoever is logged in removes: the title's own list
+ * in Explorar's reads (`browseCatalog`, `within`). */
+export const similarList = (film: string) =>
+  Effect.flatMap(Owner, (owner) =>
+    cachedRead(
+      'similarList',
+      film,
+      { perViewer: true, scope: { viewer: true } },
+      Effect.map(keptSimilar({ film, viewer: owner ?? undefined }), (titles) =>
+        titles.slice(0, LISTED).map(({ id }) => id),
+      ),
+    ),
   )

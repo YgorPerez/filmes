@@ -54,6 +54,7 @@
     "./facet-chrome": "./facet-chrome.ts",
     "./facet-page": "./facet-page.ts",
     "./facet-search": "./facet-search.ts",
+    "./similar-list": "./similar-list.ts",
     "./filter-facets": "./filter-facets.ts",
     "./filter-query": "./filter-query.ts",
     "./filter-fields": "./filter-fields.ts",

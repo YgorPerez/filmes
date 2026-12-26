@@ -40,6 +40,7 @@ import {
   tagsNamed,
   type TagMatch,
 } from '../recommendation/preferences.ts'
+import { similarList } from '../recommendation/similar-titles.ts'
 import { titleKindOf, titleKindSql, type TitleKindMark } from './title-kind.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import type { DataStore } from '../data/DataStore.ts'
@@ -176,12 +177,22 @@ export const BROWSE_LIMIT_MAX = 60
 export const BROWSE_KINDS = ['film', 'show', 'all', 'anime'] as const
 export type BrowseKind = (typeof BROWSE_KINDS)[number]
 
+/** The titles most like `id`, a title's (`similarList`), without what a Veto
+ * of whoever is logged in removes. */
+export interface SimilarRef {
+  readonly kind: 'similar'
+  readonly id: string
+}
+
+export type BrowseWithin = FacetRef | SimilarRef
+
 export interface BrowseRequest extends ShelfRequest {
   readonly requiredCuratedList?: string
   /** Only the titles of a studio, a country or an original language, whose
    * page this is (#3817). It narrows whatever the filters ask, one of its
-   * own field too, which `include` would join. */
-  readonly within?: FacetRef
+   * own field too, which `include` would join. Or only the titles most
+   * like one (#3841), always in the Parecido's order, whatever `sort` says. */
+  readonly within?: BrowseWithin | undefined
   /** Films, Séries de TV (#531), every Título (`all`) or the Anime
    * (#2713); each title on the page says its kind. It joins the kinds of
    * `include` (#3172). With no kind here, in `include` or in `exclude`, a
@@ -522,7 +533,8 @@ const checked = (
   request: BrowseRequest,
 ): Effect.Effect<BrowseWindow, EngineError> =>
   Effect.gen(function* () {
-    const sort = request.sort ?? 'votes'
+    const sort =
+      request.within?.kind === 'similar' ? 'votes' : (request.sort ?? 'votes')
     if (!BROWSE_SORTS.includes(sort))
       return yield* invalid(`a ordem é uma de: ${BROWSE_SORTS.join(', ')}`)
     if (request.kind !== undefined && !BROWSE_KINDS.includes(request.kind))
@@ -919,6 +931,42 @@ const predictedPager = (
     }
   })
 
+/** The pages of the titles most like one (#3841), in the Parecido's order.
+ * The cursor's key is the place on the list, which a Veto since the page
+ * before moves: the film it names says where to go on, while it is there. */
+const similarPager = (
+  film: string,
+  where: ReadonlyArray<string>,
+  params: Params,
+) =>
+  Effect.gen(function* () {
+    const list = yield* similarList(film)
+    const place = new Map(list.map((id, at) => [id, at]))
+    const rows = (yield* (yield* Sqlite).read((db) =>
+      db.all(
+        `SELECT ${PAGE_COLUMNS} FROM filmes f WHERE ${where.join(' AND ')}`,
+        ...params,
+      ),
+    ))
+      .map((row) => {
+        const id = text(row, 'id')
+        return { row, id, position: { key: place.get(id)!, id } }
+      })
+      .sort((a, b) => a.position.key - b.position.key)
+    const fetch: Pager['fetch'] = (after, n) => {
+      const from =
+        after === null
+          ? 0
+          : place.has(after.id)
+            ? place.get(after.id)! + 1
+            : Number(after.key)
+      return Effect.succeed(
+        rows.filter(({ position }) => position.key >= from).slice(0, n),
+      )
+    }
+    return { fetch, total: rows.length }
+  })
+
 /** How a page of one order is fetched and its cursor written. */
 interface Pager {
   readonly fetch: (
@@ -1093,9 +1141,11 @@ const peopleOf = (q: string | undefined) =>
 
 /** The clause of the page the titles are of, by the rule of its filter; a
  * studio's page has TMDB's credits too (#3819), which no filter reads. */
-const withinClauses = (within: FacetRef | undefined) =>
+const withinClauses = (within: BrowseWithin | undefined) =>
   Effect.gen(function* () {
     if (within === undefined) return []
+    if (within.kind === 'similar')
+      return [filmsClause(yield* similarList(within.id))]
     const { id, tmdbId } = yield* studioOf(within)
     if (tmdbId !== undefined)
       return [filmsClause((yield* companyTitles(tmdbId)).films)]
@@ -1234,7 +1284,9 @@ const computeBrowseCatalog = (
     const ranked =
       viewer !== null && set !== undefined
         ? yield* predictedPager(where, params, viewer, set)
-        : null
+        : request.within?.kind === 'similar'
+          ? yield* similarPager(request.within.id, where, params)
+          : null
     const walked: BrowseSort =
       sort === 'predicted' && ranked === null ? 'votes' : sort
     const total = ranked?.total ?? (yield* countOf(where, params))
@@ -1390,12 +1442,15 @@ const browseRead = <A, R>(
     if (name === 'browseCatalog' && page.sort === 'predicted')
       return yield* read
     const social = request.filmList !== undefined
+    // Her Vetos are off the titles most like one (#3841).
+    const similar = request.within?.kind === 'similar'
     return yield* cachedRead(
       name,
       asked === null ? request : [request, asked],
       {
-        perViewer: social || person !== null,
+        perViewer: social || similar || person !== null,
         scope: {
+          viewer: similar,
           catalog: true,
           social,
           people: person === null ? [] : [person],
