@@ -1,0 +1,23 @@
+// What the site's menu of the face says besides `profile-menu.ts` (#3674, spec #3671): the PIN typed in it, and why a
+// profile did not open. A narrow file: the shell every page loads imports it.
+
+export const PROFILE_MENU = {
+  /** After the name of a profile in use. */
+  inUse: 'em uso',
+  hasPin: 'PIN',
+  pin: (name: string) => `PIN de ${name}`,
+  open: 'Abrir perfil',
+  back: 'Voltar',
+  /** Why a profile did not open. */
+  errors: {
+    pin: 'Confira o PIN e tente de novo.',
+    limite: 'Muitas tentativas. Tente de novo em um minuto.',
+    falha: 'Não deu para trocar de perfil agora. Tente de novo.',
+  },
+} as const
+
+export type ProfileChangeError = keyof typeof PROFILE_MENU.errors
+
+/** What a change answers: where the profile it opened starts, or why it did
+ * not open. */
+export type ProfileChange = { href: string } | { error: ProfileChangeError }

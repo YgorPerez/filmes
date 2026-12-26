@@ -12,6 +12,7 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  reactHydrated,
   openVia,
   snap,
   test,
@@ -270,8 +271,10 @@ test('a keeper protects a profile and switching viewers locks it again', async (
     page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
   ).toBeVisible()
   await page.getByRole('link', { name: 'Início', exact: true }).click()
-  await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await expect(page.getByText('Prateleiras de Iara')).toBeVisible()
+  // The page has remembered who watches once it is alive.
+  await reactHydrated(page.getByLabel('trocar perfil'))
+  await page.goto('/perfis')
   await checkCancelledSwitch(page)
   await checkGroupUnlock(page, submit)
   await resetGroupPin(page, personal, settings, submit)

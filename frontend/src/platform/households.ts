@@ -35,6 +35,7 @@ import {
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
+import { linkAudio } from '../../server/direct-tracks'
 import {
   householdViewer,
   issueVideo,
@@ -3858,6 +3859,21 @@ type Choice = {
   selfSufficient?: true
 } & Partial<Omit<Stream, 'resolution'>>
 
+/** A listing names audio it advertises; only the device confirms a track, or
+ * the server in the header or the playlist of a link (#3661, #3662), whose
+ * audio is then no guess. */
+function audioDetail(stream: Omit<Choice, 'next' | 'resolution'>) {
+  const confirmed = linkAudio(stream)
+  if (confirmed)
+    return { audio: confirmed, audioEvidence: 'confirmed' as const }
+  const { audio, ambiguousAudio } = stream
+  return {
+    audio,
+    audioEvidence: audio?.length ? ('advertised' as const) : undefined,
+    ambiguousAudio,
+  }
+}
+
 /** What each source is, for the player's list of them (#2046). */
 const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
   ({
@@ -3870,10 +3886,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     codec: stream.codec,
     hdr: stream.hdr,
     size: stream.size,
-    audio: stream.audio,
-    // A listing names audio it advertises; only the device confirms a track.
-    audioEvidence: stream.audio?.length ? ('advertised' as const) : undefined,
-    ambiguousAudio: stream.ambiguousAudio,
+    ...audioDetail(stream),
     channels: stream.channels,
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
@@ -5388,6 +5401,7 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   if (!owner && (action === 'sessao-contar' || personalAction(action)))
     return sharedPlayback(request, action)
   if (!owner && action === 'escolher') return chooseProfiles(request)
+  if (!owner && action === 'trocar') return changeProfile(request, previous)
   if (action === 'pin' || action === 'desbloquear')
     return profileAction(request, action, owner, previous)
   if (action === 'salvar' ? !owner : action !== 'entrar' || owner)
@@ -6382,6 +6396,38 @@ async function unlockSharedProfile(
   entry.access.proofs.set(person, checked)
   if (chooser) return filteredGroup(entry, people, form, chooser)
   return sharedRedirect(path)
+}
+
+/** The face's menu (#3674) sends a PIN and stays on its page: the address of
+ * the profile it opened, or why it did not. Nothing of the profile in use is
+ * dropped before the PIN is right. */
+async function changeProfile(
+  request: Request,
+  previous: string | null | undefined,
+) {
+  const entry = currentSession(previous)
+  if (!entry) return forbidden()
+  const form = await request.formData().catch(() => new FormData())
+  const person = form.get('pessoa')
+  if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
+  const checked = await checkPin(
+    appLinkEngine(),
+    entry.access,
+    person,
+    form.get('pin'),
+    request,
+  )
+  if (typeof checked !== 'string')
+    return response({ error: CHANGE_ERRORS[checked.status] }, checked.status)
+  selectProfiles(entry, person)
+  entry.access.proofs.set(person, checked)
+  return response({ href: profilePath(person, null, null, null) })
+}
+
+/** The menu's word for each refusal of `checkPin`; none is a failure. */
+const CHANGE_ERRORS: Partial<Record<number, string>> = {
+  403: 'pin',
+  429: 'limite',
 }
 
 function unlockTarget(entry: SharedSession, form: FormData, person: string) {

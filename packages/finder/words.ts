@@ -2,6 +2,9 @@
 // TV: a count, a list of names, and what a save that failed says. A narrow
 // file: the site's entry loads it.
 
+/** The badge a child profile carries on the picker (#1957). */
+export const CHILD_BADGE = 'Infantil'
+
 /** "1.234 filmes" or "1 filme": the count as pt-BR writes it, then the word. */
 export const plural = (n: number, one: string, many: string) =>
   `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`

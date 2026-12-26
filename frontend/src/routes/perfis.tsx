@@ -17,6 +17,7 @@ export const Route = createFileRoute('/perfis')({
     ),
     /** The seconds until another PIN is taken (#3675). */
     espera: waitSeconds(search.espera),
+    grupo: search.grupo === 'sim' ? ('sim' as const) : undefined,
     ajustes: (['perfil', 'aparelho', 'casa'] as const).find(
       (area) => area === search.ajustes,
     ),

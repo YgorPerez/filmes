@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { finderClient } from './client.ts'
-import { faceLabel, profileMenu, pressedFace } from './profile-menu.ts'
+import {
+  faceLabel,
+  menuTitle,
+  profileMenu,
+  pressedFace,
+} from './profile-menu.ts'
 
 const ana = { person: 'ana', name: 'Ana' }
 const iara = { person: 'iara', name: 'Iara' }
@@ -108,4 +113,9 @@ void test('with no other PIN in the Casa the change asks the device for nothing'
   const { asked, client } = device()
   await client.closeOthers(CASA, 'teo', '1234')
   assert.deepEqual(asked, [])
+})
+
+void test('with nobody in, the face and its menu ask who watches (#3674)', () => {
+  assert.equal(faceLabel([]), 'Escolher perfil')
+  assert.equal(menuTitle([]), 'Quem vai assistir?')
 })

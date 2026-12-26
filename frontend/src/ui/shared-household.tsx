@@ -12,6 +12,8 @@ import {
 import { viewerTheme } from '@filmes/finder/viewer-theme'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
+import { changeCasaProfile } from '#/content/profile-change'
+import { householdPath } from '#/content/session-request'
 import type {
   SharedHouseholdAsk,
   SharedHouseholdView as View,
@@ -19,12 +21,9 @@ import type {
 import { Avatar } from './ds/avatar'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import {
-  FINDER_MENU_ITEM,
-  FinderBarActions,
-  FinderHome,
-} from './ds/finder-home'
+import { FinderHome } from './ds/finder-home'
 import { Alert, EmptyState } from './ds/notice'
+import { ProfileMenu } from './ds/profile-menu'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { TabBar } from './ds/tab-bar'
 import {
@@ -57,6 +56,8 @@ type SharedHouseholdSearch = {
   erro?: string
   espera?: number
   ajustes?: SettingsArea
+  /** The picker, ready to choose several (#3674). */
+  grupo?: 'sim'
 }
 
 function profileFrame(
@@ -189,7 +190,12 @@ function Entry({
   return locked ? (
     <Unlock person={locked.person} name={locked.name} search={search} />
   ) : (
-    <Picker household={household} profiles={profiles} erro={search.erro} />
+    <Picker
+      household={household}
+      profiles={profiles}
+      erro={search.erro}
+      group={search.grupo === 'sim'}
+    />
   )
 }
 
@@ -206,6 +212,22 @@ const FRAME = {
     page: 'flex w-full flex-col',
     settings: 'flex flex-col gap-4 px-gutter pb-4 min-[900px]:px-gutter-wide',
   },
+}
+
+/** The Casa's faces for the menu, whoever watches now marked. */
+function casaFaces(
+  { household, name, profiles }: View,
+  viewers: readonly { person: string }[],
+) {
+  const inUse = new Set(viewers.map(({ person }) => person))
+  return {
+    id: household,
+    name,
+    faces: profiles.map((profile) => ({
+      ...profile,
+      current: inUse.has(profile.person),
+    })),
+  }
 }
 
 /** A Casa session opens only the shared catalog and settings. */
@@ -229,18 +251,17 @@ function Bar({ data, search }: { data: View; search: SharedHouseholdSearch }) {
           }}
         />
       )}
-      <FinderBarActions viewers={selected?.viewers ?? []}>
-        <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
-        {selected && (
-          <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
-            Trocar perfil
-          </AppLink>
-        )}
+      <ProfileMenu
+        households={selected ? [casaFaces(data, selected.viewers)] : []}
+        change={changeCasaProfile}
+        groupHref="/perfis?grupo=sim"
+        inviteHref={householdPath(data.household)}
+      >
         <SettingsMenu
           current={search.ajustes}
           href={(area) => settingsPath(search, area)}
         />
-      </FinderBarActions>
+      </ProfileMenu>
     </>
   )
 }
@@ -337,15 +358,18 @@ function Picker({
   household,
   profiles,
   erro,
+  group,
 }: {
   household: string
   profiles: View['profiles']
   erro?: string
+  group: boolean
 }) {
   return (
     <WebProfilePicker
       household={household}
       profiles={profiles}
+      group={group}
       Button={Button}
       tile={TILE}
       tileLink={buttonClass({ variant: 'quiet', className: TILE })}

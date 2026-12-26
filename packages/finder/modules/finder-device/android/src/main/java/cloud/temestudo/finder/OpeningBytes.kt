@@ -46,7 +46,7 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
     private fun askEnd(size: Long) {
         val last = maxOf(0, size - EDGE)
         ask(edge, last, size - last)
-        val rest = maxOf(HEAD, size - END)
+        val rest = maxOf(HEAD, size - endOf(size))
         if (rest < last) ask(index, rest, last - rest) else end(index)
     }
 
@@ -142,7 +142,7 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
         val part = when {
             position < HEAD -> head
             position >= size - EDGE -> edge
-            position >= size - END -> index
+            position >= size - endOf(size) -> index
             else -> return 0
         }
         fun here() = if (part.from < 0) 0 else part.from + part.filled - position
@@ -174,7 +174,7 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
             val length = if (spec.length == C.LENGTH_UNSET.toLong()) left else minOf(spec.length, left)
             end = position + length
             // Far from both ends it opens now, for its errors to come from the opening.
-            if (position >= HEAD && position < size - END) rest()
+            if (position >= HEAD && position < size - endOf(size)) rest()
             return length
         }
 
@@ -213,6 +213,8 @@ internal class OpeningBytes(private val client: OkHttpClient, internal val link:
         const val EDGE = 64L * 1024
         /** Where a Matroska file's index, or an MP4's that was not moved to the start, usually is. */
         const val END = 1024L * 1024
+        /** A long film in 4K has a longer index: in one of 82 GB it began before the last 1 MB (#3687). */
+        fun endOf(size: Long) = (size / 20_000).coerceIn(END, 4 * END)
         val RANGE = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
         val STRONG = Regex("\"[^\"]+\"")
     }
