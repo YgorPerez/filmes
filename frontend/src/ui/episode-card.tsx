@@ -26,12 +26,14 @@ const BESIDE =
 /** No wider than the player goes (`fit` in `finder-player.tsx`), so the
  * picture and the video that takes its place are one size on a low window. */
 const CARD =
-  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] in-[dialog[data-size=page]]:[--player-room:calc(6rem+var(--tabs-room,0px))] w-full max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] scroll-mt-4 outline-none'
+  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] in-[dialog[data-size=page]]:[--player-room:calc(6rem+var(--tabs-room,0px))] w-full max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] outline-none'
 
 /** Off screen it keeps its place, and the browser does not lay it out. The room
  * around it is for the focus rings, which its box would cut. */
 const SKIPPED =
   '-m-1 box-content p-1 [contain-intrinsic-height:auto_21rem] [content-visibility:auto]'
+
+const WHOLE = { contentVisibility: 'visible' } as const
 
 export type EpisodePlay = Omit<FilmPlayerProps, 'episode' | 'position'> & {
   episode: NonNullable<FilmPlayerProps['episode']>
@@ -72,7 +74,7 @@ export function EpisodeCard({
   play,
   mark,
 }: EpisodeCardProps) {
-  const many = use(ManyCards)
+  const { many, whole, away } = use(ManyCards)
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState<HTMLElement | null>(null)
   const [cut, measure] = useState(false)
@@ -92,9 +94,11 @@ export function EpisodeCard({
   return (
     <li
       id={item.episode}
+      hidden={away === item.episode}
       tabIndex={-1}
       // A player's menus go over the card's edge, and a skipped card cuts them.
       className={cx(CARD, BESIDE, many && !player && SKIPPED)}
+      style={whole ? WHOLE : undefined}
     >
       <Scene
         {...{ item, settled, art, fraction, play, extras, outcome }}

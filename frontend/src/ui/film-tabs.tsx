@@ -1,5 +1,11 @@
 import { TITLE_TABS, type TitleTab } from '@filmes/finder/title-page'
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { cx } from './ds/cx'
 import { FILM_PAGE } from './film-declared'
 import { TAB_IDS } from './film-sections'
@@ -12,8 +18,10 @@ import type { useTitleTabs } from './title-tabs'
 type Tabs = ReturnType<typeof useTitleTabs>
 
 /** What a link, a scroll or the keyboard's focus reaches inside a part stops
- * clear of the tabs over it. */
-const CLEAR = '[&_*]:scroll-mt-[calc(var(--page-top,0px)+4rem)]'
+ * clear of the tabs over it, and of the selectors of a long Temporada
+ * (`--clear`, `season-list.tsx`). */
+export const CLEAR =
+  '[&_*]:scroll-mt-[calc(var(--page-top,0px)+var(--clear,4rem))]'
 
 const step = (key: string, at: number, count: number) => {
   if (key === 'ArrowRight') return (at + 1) % count
@@ -152,11 +160,11 @@ export function FilmTabPanel({
   name,
   tabs,
   tab,
-  className,
+  style,
   children,
 }: Pick<Tabs, 'tabs' | 'tab'> & {
   name: TitleTab
-  className?: string
+  style?: CSSProperties
   children: ReactNode
 }) {
   const open = name === tab
@@ -171,11 +179,8 @@ export function FilmTabPanel({
         role: 'tabpanel',
         'aria-labelledby': tabId(name),
       })}
-      className={cx(
-        'scroll-mt-[calc(var(--page-top,0px)+3rem)] pt-6',
-        CLEAR,
-        className,
-      )}
+      className={cx('pt-6', CLEAR)}
+      style={{ scrollMarginTop: 'calc(var(--page-top, 0px) + 3rem)', ...style }}
     >
       {children}
     </div>

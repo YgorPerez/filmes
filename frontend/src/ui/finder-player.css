@@ -211,12 +211,15 @@ dialog[data-shape='foot'] {
 [data-stuck] [data-player] {
   border-radius: 0;
 }
-/* It stays while she looks at another range of episodes than its own. */
-[data-closed-range]:has([data-stuck]) {
-  display: block;
-  visibility: hidden;
-  height: 0;
-  overflow: clip;
+/* It stays while she looks at another season or range than its own. The app's
+ * `[hidden]` is important in its base layer: only an earlier layer beats it. */
+@layer theme {
+  [data-seasons] [hidden]:has([data-stuck]) {
+    display: block !important;
+    visibility: hidden;
+    height: 0;
+    overflow: clip;
+  }
 }
 
 /* The expanded sheet has a persistent header of its own. */

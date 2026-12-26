@@ -19,7 +19,11 @@ export const frameClass =
 const openerOf = (kind: string) =>
   Array.from(
     document.querySelectorAll<HTMLElement>(`[data-opens="${kind}"]`),
-  ).find((button) => !button.closest('[hidden]'))
+  ).find((button) => {
+    const away = button.closest('[hidden]')
+    // At the top of the screen it shows from a season that is not open.
+    return !away || away.querySelector('[data-stuck]')
+  })
 
 /** On the small player one button opens them all (#3654); turned sideways,
  * the panel it opened is Opções'. */

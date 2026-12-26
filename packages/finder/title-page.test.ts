@@ -136,6 +136,10 @@ await test('a page a link opens takes from the page what its card lacks, and a c
     filledFilm({ ...linked, poster: 'hers.jpg' }, { header }).poster,
     'hers.jpg',
   )
+  // The player gives a name alone (#3709).
+  const played = { id: linked.id, title: linked.title }
+  assert.equal(filledFilm<Film>(played, { header, year: 1989 }).year, 1989)
+  assert.equal(filledFilm(linked, { header, year: 1990 }).year, 1989)
   // Before the page comes, and one kept from before it had a header.
   assert.deepEqual(filledFilm(linked), linked)
   assert.deepEqual(filledFilm(linked, {}), linked)

@@ -368,6 +368,84 @@ test('a link to a far Episódio opens at it, in its range', async ({
   await snap(page, info, 'serie-episodio-distante')
 })
 
+test(
+  'a long Temporada goes on by itself, with its selector at hand, and Back finds the same place',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginInsideMilMares(page, `rola-${info.project.name}`)
+    await page.goto('/serie/' + MIL_MARES + '#tt93470095')
+    const episode = (number: number) =>
+      page.locator(`[id="tt9347${String(number).padStart(4, '0')}"]`)
+    const heading = (number: number) => episode(number).getByRole('heading')
+    await expect(heading(95)).toBeInViewport()
+    const range = page.getByRole('button', { name: /^Escolher faixa/ })
+    await reactHydrated(range)
+    await expect(range).toHaveText('1–100')
+
+    // Past the 100th with nothing pressed.
+    await episode(105).evaluate((card) => card.scrollIntoView())
+    await expect(range).toHaveText('101–200')
+    await expect(range).toBeInViewport({ ratio: 1 })
+    // The card stops under the selectors, not behind them.
+    const [bar, card] = await Promise.all([
+      range.boundingBox(),
+      episode(105).boundingBox(),
+    ])
+    expect(card!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height)
+    await page.screenshot({ path: info.outputPath('rolando.png') })
+
+    // From there she jumps, and lands on it.
+    await range.click()
+    const wanted = page.getByRole('button', {
+      name: 'Episódios 301 a 400',
+      exact: true,
+    })
+    await expect(
+      page.getByRole('button', { name: 'Episódios 101 a 200', exact: true }),
+    ).toBeFocused()
+    if (info.project.name === 'mobile')
+      await expect(
+        page.getByRole('dialog', { name: 'Faixa de episódios' }),
+      ).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(wanted).toBeHidden()
+    await expect(range).toBeFocused()
+    await range.click()
+    await wanted.click()
+    await expect(range).toHaveText('301–400')
+    await expect(heading(301)).toBeInViewport()
+    await expect(
+      page.getByRole('button', { name: 'Ver os 100 episódios anteriores' }),
+    ).toBeVisible()
+
+    // Another page of the site, and back to the card she was at.
+    await episode(320).evaluate((at) => at.scrollIntoView())
+    await episode(330).evaluate((at) => at.scrollIntoView())
+    await expect(heading(330)).toBeInViewport()
+    await tab(page, 'Amigos').click()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Amigos' }),
+    ).toBeVisible()
+    await page.goBack()
+    await expect(heading(330)).toBeInViewport()
+    await expect(range).toHaveText('301–400')
+  },
+)
+
+test('after its last Episódio, a Temporada leads to the next', async ({
+  page,
+}) => {
+  await page.goto('/serie/' + MIL_MARES + '#tt93471175')
+  const next = page.getByRole('button', { name: 'Ir para a Temporada 2' })
+  await reactHydrated(next)
+  await next.click()
+  const first = page.locator('[id="tt93480001"]')
+  await expect(first).toBeFocused()
+  await expect(first).toBeInViewport()
+  // It is the last: nothing goes on from it.
+  await expect(page.getByRole('button', { name: /^Ir para/ })).toHaveCount(0)
+})
+
 /** The Temporadas `page` asks the server for (#3486), by the names of what a
  * read sends. */
 function seasonReads(page: Page) {
@@ -404,12 +482,13 @@ test('the next Temporada is read as she reaches for the selector, and none twice
   await tab(page, 'Amigos').click()
   await expect(page).toHaveURL(/\/amigos$/u)
   // The address changes first: until Amigos is there, Back finds the Série as
-  // it was, on Temporada 2.
+  // it was.
   await expect(
     page.getByRole('heading', { level: 1, name: 'Amigos' }),
   ).toBeVisible()
   await page.goBack()
-  await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
+  // The Temporada she had open, whichever of the two it finds.
+  await expect(page.getByRole('list', { name: 'Temporada 2' })).toBeVisible()
   expect(reads).toHaveLength(2)
 })
 

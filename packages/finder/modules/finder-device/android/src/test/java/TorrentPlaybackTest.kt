@@ -386,7 +386,7 @@ class TorrentPlaybackTest {
         val host = okhttp3.mockwebserver.MockWebServer()
         host.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
-                asked += request.path.orEmpty()
+                asked += request.getHeader("Range").orEmpty()
                 return okhttp3.mockwebserver.MockResponse().setResponseCode(206)
                     .setHeader("Content-Range", "bytes 0-7/8").setBody("abcdefgh")
             }
@@ -416,7 +416,8 @@ class TorrentPlaybackTest {
             // The subtitles are looked up again, from the same bytes.
             phone.worker.runAll()
             idle()
-            assertEquals(emptyList<String>(), asked)
+            // One byte opens the way to what the device lacks (#3687).
+            assertEquals(emptyList<String>(), asked.filter { it != "bytes=0-0" })
             val kept = JSONObject(file().readText())
             assertEquals(under, kept.getString("keptUnder"))
             assertEquals(host.url("/second.mkv").toString(), kept.getString("url"))

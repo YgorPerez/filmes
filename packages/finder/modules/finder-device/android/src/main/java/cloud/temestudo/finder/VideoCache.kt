@@ -33,6 +33,7 @@ internal fun linkHeaders(source: JSONObject): Map<String, String>? = source.optJ
 /** One disk budget for torrent files and validated progressive media. */
 internal object VideoCache {
     private const val MB = 1024L * 1024
+    private const val FRAGMENT = 2 * MB
     private val file = Regex("http://127[.]0[.]0[.]1:[0-9]+/([a-f0-9]{40}/[0-9]+)")
     internal fun identity(url: String) = file.matchEntire(url)?.groupValues?.get(1)
     internal fun budget(available: Long, limit: Int) =
@@ -127,7 +128,7 @@ internal object VideoCache {
 
     /** What the app's death loses is the part being written: Media3's own 5 MB may be 40 s of video. */
     private fun kept(cache: Cache) = CacheDataSource.Factory().setCache(cache)
-        .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache).setFragmentSize(2 * MB))
+        .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache).setFragmentSize(FRAGMENT))
 
     private fun checked(app: Context, bytes: Long, key: String) =
         kept(CheckedRanges(shared(app, bytes)))
@@ -190,17 +191,58 @@ internal object VideoCache {
         val size = keptUnder?.substringBefore('/')?.toLongOrNull()
             ?: opening?.file()?.takeIf { it.keeps }?.size ?: return null
         val key = keptUnder ?: "$size/${digest(JSONArray(listOf("link", scope, fileId)).toString())}"
-        val http = LinkSource.factory
-        val origin = DataSource.Factory { SizedLink(http.createDataSource(), size, link) }
-        return Triple(key, size, checked(app, bytes, key).setUpstreamDataSourceFactory(opening?.over(origin) ?: origin))
+        val landing = Landing(opening)
+        // What the device kept lasts a few seconds: the way to the rest opens meanwhile.
+        if (keptUnder != null && opening == null) landing.ahead(link())
+        val origin = DataSource.Factory { SizedLink(LinkSource.factory.createDataSource(), size, link, landing) }
+        val disk = CheckedRanges(shared(app, bytes))
+        val kept = checked(app, bytes, key).setCache(disk)
+            .setCacheWriteDataSinkFactory { LateWrites(CacheDataSink(disk, FRAGMENT)) }
+        return Triple(key, size, kept.setUpstreamDataSourceFactory(opening?.over(origin) ?: origin))
+    }
+
+    /** Where a link led: Real-Debrid sends a device to a host near it, and each read asked the far one first. */
+    private class Landing(private val opening: OpeningBytes?) {
+        @Volatile private var last: Pair<String, String>? = null
+        fun of(link: String) = last?.takeIf { it.first == link }?.second ?: opening?.landed?.takeIf { opening.link == link && !dropped }
+        @Volatile private var dropped = false
+        fun forget() {
+            dropped = true
+            last = null
+        }
+        fun learn(link: String, address: String) {
+            last = link to address
+        }
+        /** Finds where [link] leads and leaves the connection open: one byte. */
+        fun ahead(link: String) = LinkSource.client.newCall(Request.Builder().url(link)
+            .header("Range", "bytes=0-0").header("Accept-Encoding", "identity").build()).enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = Unit
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) = response.use {
+                    if (it.code != 206) return@use
+                    learn(link, it.request.url.toString())
+                    // Read to its end, the connection serves the next read.
+                    if (it.body?.contentLength() == 1L) runCatching { it.body?.bytes() }
+                }
+            })
     }
 
     /** Reads the file behind [link] as long as it has [size] bytes; the cache never learns where it redirected. */
-    private class SizedLink(private val http: DataSource, private val size: Long, private val link: () -> String) : DataSource by http {
+    private class SizedLink(private val http: DataSource, private val size: Long, private val link: () -> String,
+                            private val landing: Landing) : DataSource by http {
         private var asked: android.net.Uri? = null
         override fun open(spec: DataSpec): Long {
             asked = spec.uri
-            val length = http.open(spec.buildUpon().setUri(link()).build())
+            val from = link()
+            fun at(address: String) = http.open(spec.buildUpon().setUri(address).build())
+            val known = landing.of(from)
+            val length = if (known == null) at(from) else try {
+                at(known)
+            } catch (_: androidx.media3.datasource.HttpDataSource.HttpDataSourceException) {
+                // That address may not last as long as the link.
+                landing.forget()
+                at(from)
+            }
+            http.uri?.let { landing.learn(from, it.toString()) }
             fun header(name: String) = http.responseHeaders.entries.firstOrNull { it.key.equals(name, true) }?.value?.firstOrNull()
             val total = (header("Content-Range")?.substringAfterLast('/') ?: header("Content-Length"))?.toLongOrNull()
             if (total != null && total != size) throw java.io.IOException("Another file behind the link")

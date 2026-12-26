@@ -10,6 +10,7 @@ import {
   openPlayerPanel,
   shownSubtitle,
   stubAudioTracks,
+  wholePlayer,
 } from './playback-support'
 
 /** Opens Voz or Legenda; a tap on its button while the other is open would
@@ -544,6 +545,12 @@ test('an episode of a giant Temporada plays on while she looks at another range'
     'visible',
   )
 
+  // Closing the menu does not read the page again, which would take the video
+  // back to its last kept place.
+  await video.evaluate((v) =>
+    v.addEventListener('seeking', () => v.setAttribute('data-sought', '')),
+  )
+
   await open('Episódios 1 a 100')
   // An upright phone has it at the top, whatever range she reads (#3654).
   await expect(video).toBeVisible({ visible: isMobile })
@@ -552,12 +559,14 @@ test('an episode of a giant Temporada plays on while she looks at another range'
 
   await open('Episódios 101 a 200')
   await expect(video).toBeVisible()
-  expect(await time()).toBeGreaterThan(left)
+  const back = await time()
+  expect(back).toBeGreaterThan(left)
+  await expect.poll(time).toBeGreaterThan(back + 0.5)
+  await expect(video).not.toHaveAttribute('data-sought')
 })
 
 test('the episode menu keeps touch targets and returns focus after browsing seasons @layout', async ({
   page,
-  isMobile,
 }, info) => {
   await loginAsBruno(page)
   await page.goto('/serie/tt9050703')
@@ -565,8 +574,7 @@ test('the episode menu keeps touch targets and returns focus after browsing seas
   await reactHydrated(start)
   await start.click()
   // The small player leaves it to the page under it; full screen has it.
-  if (isMobile)
-    await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await wholePlayer(page)
   const opener = page.getByRole('button', { name: 'Episódios', exact: true })
   await opener.click()
   const menu = page.getByRole('dialog', { name: 'Episódios' })

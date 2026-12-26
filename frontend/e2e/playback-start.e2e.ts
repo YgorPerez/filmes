@@ -6,6 +6,7 @@ import {
   watchForGaps,
   openPlayerPanel,
   playerChoices,
+  wholePlayer,
 } from './playback-support'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, TestInfo } from '@playwright/test'
@@ -600,7 +601,6 @@ const buttonPlaces = async (page: Page) =>
 
 test('the player’s buttons answer while the title opens and stay in place as the film shows, and Ver mais detalhes goes back to its page @layout', async ({
   page,
-  isMobile,
 }, info) => {
   const answer = await heldLoading(page)
   const media = Promise.withResolvers<void>()
@@ -628,8 +628,7 @@ test('the player’s buttons answer while the title opens and stay in place as t
   expect(await buttonPlaces(page)).toEqual(before)
 
   // An upright phone has Detalhes in full screen alone.
-  if (isMobile)
-    await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await wholePlayer(page)
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   await snap(page, info, 'details')
   await page

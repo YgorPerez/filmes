@@ -12,6 +12,13 @@ export const shownSubtitle = (video: Locator) =>
 export const playerChoices = (page: Page) =>
   page.getByRole('button', { name: 'Qualidade, voz e legenda', exact: true })
 
+/** Puts the small player in full screen, which has what it leaves out:
+ * Detalhes, Episódios and next (#3654). Any other player stays as it is. */
+export async function wholePlayer(page: Page) {
+  if (await playerChoices(page).isVisible())
+    await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+}
+
 /** Opens a panel of the player: by its own button, or, on the small player of
  * an upright phone, from the sheet of its one button. */
 export async function openPlayerPanel(

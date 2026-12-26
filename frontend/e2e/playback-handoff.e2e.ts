@@ -4,6 +4,7 @@ import {
   keepPositionsInPage,
   stubAudioTracks,
   openPlayerPanel,
+  wholePlayer,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
@@ -839,6 +840,7 @@ test('a gap requires a deliberate skip even with autoplay enabled @layout', asyn
   await snap(page, info, 'episode-gap', video.locator('..'))
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(skip).toBeHidden()
+  await wholePlayer(page)
   const next = page.getByRole('button', { name: 'Próximo episódio' })
   if (info.project.name === 'mobile') await next.tap()
   else {

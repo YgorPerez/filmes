@@ -3,8 +3,10 @@
 // addon sees the catalog id, and only an account's client (`DebridClient`)
 // sees its service.
 import { languageBase } from '@filmes/finder/source-details'
+import { FileLanguages, OtherLanguage } from './debrid-tracks'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
+import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
 import { withLiveSeeds } from './live-seeds'
 import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
@@ -54,6 +56,7 @@ import {
   rank,
   type Ranking,
 } from './sources'
+import { heardFirst } from './self-sufficient'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
 // Older clients cannot consume a continuation and expect a bounded batch.
@@ -89,6 +92,15 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
    * nothing the debrid would have to fetch stays in the account. */
   readyDebrid?: boolean
 }
+
+/** Whether the file may have the language she picked in the player: its listing
+ * names it, or the server found it in the link. A link that says "Multi" is
+ * read before it plays (`direct-probe.ts`). */
+const mayHaveAudio = (source: Stream, wanted: string) =>
+  source.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
+  (isDirect(source) && source.saysMulti === true) ||
+  speaksAny(linkAudio(source) ?? [], [wanted])
+
 export function compatibleTorrent(
   source: Stream & { next: number },
   media: Media,
@@ -109,10 +121,7 @@ export function compatibleTorrent(
       untried(source.next, media.from, failedFiles, playbackFile(source))
   return (
     chosen &&
-    (!requestedAudio ||
-      source.audio.some(
-        (tag) => languageBase(tag) === languageBase(requestedAudio),
-      )) &&
+    (!requestedAudio || mayHaveAudio(source, requestedAudio)) &&
     (!resolution || source.resolution === resolution) &&
     (!media.quality || media.quality === source.resolution)
   )
@@ -259,6 +268,14 @@ type Opening = {
   cachedOnly: boolean
   /** Which accounts a check leaves alone meanwhile. */
   turn: PlayTurn
+  /** Which files turn out to lack her language (#3660). */
+  languages: FileLanguages<Candidate, OpenedThrough>
+}
+
+/** A file that a debrid opened, and the key it opened through. */
+type OpenedThrough = Awaited<ReturnType<typeof openReady>> & {
+  selected: Candidate
+  client: DebridClient
 }
 
 function advanceFile(
@@ -307,19 +324,25 @@ async function openFile(
   })
 }
 
-/** Opens the file through the first of `ways` that does. */
+/** Opens the file through the first of `ways` that does. Throws
+ * `OtherLanguage` when it turns out to lack her language. */
 async function openThrough(
   selected: Candidate,
   ways: Ways,
-  { signal, turn }: Pick<Opening, 'signal' | 'turn'>,
+  opening: Opening,
   open: (way: Way) => ReturnType<typeof openReady>,
-) {
+): Promise<OpenedThrough> {
+  const { signal, turn } = opening
+  const before = opening.languages.opened(selected)
+  if (before) return before
   const { way, got } = await throughWays(ways, signal, (one) =>
     turn.through(one.client.account, () =>
       unlessRefused(one.client, selected, () => open(one)),
     ),
   )
-  return { ...got, selected, client: way.client }
+  const opened = { ...got, selected, client: way.client }
+  await opening.languages.check(selected, opened, signal)
+  return opened
 }
 
 /** Opens the file that was looked at through `way`; the keys after it look at
@@ -490,6 +513,10 @@ async function firstOpening(
       )
       return { ...opened, skipped, rejected }
     } catch (error) {
+      if (error instanceof OtherLanguage) {
+        error.failed = candidates.slice(0, skipped)
+        error.rejected = rejected
+      }
       failure = candidateFailure(error, selected, rejected, failure)
       const fetching = isFetching(error, ways)
       const answer = afterFailure(error, failure, selected, options, {
@@ -688,6 +715,37 @@ type OpenedRanked = {
 )
 type Advanced = ReturnType<typeof advanceFile>
 
+/** Opens the first of `compatible` that plays (`openRanked`). One that turns
+ * out to lack her language goes behind, and the rest go on (#3660). */
+async function openInLanguage(
+  media: Media,
+  opening: Opening,
+  compatible: Candidate[],
+): Promise<OpenedRanked | Advanced> {
+  const failed = new Set<Candidate>()
+  const rejected = new Set<string>()
+  for (;;) {
+    const files = opening.languages.arrange(
+      compatible.filter((c) => !failed.has(c)),
+    )
+    if (!files.length) throw new Tried(compatible.length, false)
+    try {
+      const opened = await openRanked(media, opening, files)
+      if ('advance' in opened) return opened
+      return {
+        ...opened,
+        skipped: opened.skipped + failed.size,
+        rejected: new Set([...rejected, ...opened.rejected]),
+      }
+    } catch (error) {
+      if (!(error instanceof OtherLanguage)) throw error
+      for (const file of (error as OtherLanguage<Candidate>).failed)
+        failed.add(file)
+      for (const id of error.rejected) rejected.add(id)
+    }
+  }
+}
+
 /** Opens the first of `compatible` that plays: the debrid opens what ranks
  * ahead of the first link (#3602) and of the first file the device's own
  * peers play better (#2578); that file goes to the device. */
@@ -725,7 +783,11 @@ async function linkBeforePeers(
   const links = compatible.filter(
     (c) => isDirect(c) && beatsPeers(c, opened.independent, options),
   )
-  const { file, link, failed } = await firstAnswering(links, options)
+  const { file, link, failed } = await firstAnswering(
+    // A link that turns out not to have her language leaves the peers first.
+    [...links, opened.independent],
+    options,
+  )
   const skipped = opened.skipped + failed.length
   const rejected = new Set([...opened.rejected, ...failed.map(playbackFile)])
   return file && link
@@ -739,7 +801,7 @@ async function openAfterLinks(
   opening: Opening,
   compatible: Candidate[],
 ): Promise<OpenedRanked | Advanced> {
-  const { file, link, failed } = await firstAnswering(
+  const { file, link, failed, behind } = await firstAnswering(
     compatible,
     opening.options,
   )
@@ -747,7 +809,7 @@ async function openAfterLinks(
   const rejected = new Set(failed.map(playbackFile))
   const skipped = failed.length
   if (link) return { link, direct: file, skipped, rejected }
-  const rest = compatible.slice(compatible.indexOf(file))
+  const rest = [...compatible.slice(compatible.indexOf(file)), ...behind]
   const opened = await openRanked(media, opening, rest)
   if ('advance' in opened) return opened
   return {
@@ -942,6 +1004,18 @@ function playedFile(
   }
 }
 
+/** Whether the browser, which plays the first track, would play another
+ * language than the one the file has for her: then the page reads it. */
+function startsElsewhere({ tracks }: OpenLink, options: SourceOptions) {
+  const languages = askedLanguages(options)
+  return (
+    tracks !== undefined &&
+    languages !== undefined &&
+    speaksAny(heardIn(tracks), languages) &&
+    !heardFirst(tracks.audio, languages)
+  )
+}
+
 /** What the answer says of a link that answered (#3602). */
 const linkedFile = (
   {
@@ -949,16 +1023,19 @@ const linkedFile = (
     direct,
     skipped,
   }: { link: OpenLink; direct: Candidate; skipped: number },
-  { failedFiles, capabilities }: SourceOptions,
+  options: SourceOptions,
 ) => ({
   link,
   /** A browser opens it as it is; otherwise the page reads it (#3619). */
-  native: opensLink(direct, capabilities),
-  fileId: failedFiles && playbackFile(direct),
+  native:
+    opensLink(direct, options.capabilities) && !startsElsewhere(link, options),
+  fileId: options.failedFiles && playbackFile(direct),
   next: direct.next,
   skipped,
   resolution: direct.resolution,
-  audio: direct.audio,
+  /** The Faixas do arquivo, when its header or its playlist was read (#3661). */
+  tracks: link.tracks?.audio,
+  audio: linkAudio(direct) ?? direct.audio,
 })
 
 /** The first of `files` a Casa without a debrid plays: a link that answers, or
@@ -1010,10 +1087,11 @@ async function resolveThrough(
   if (denied) return denied
   signal.throwIfAborted()
   const cachedOnly = clients.every((client) => client.cachedOnly)
-  const opening = { waysOf, signal, options, cachedOnly, turn }
+  const languages: Opening['languages'] = new FileLanguages(compatible, options)
+  const opening = { waysOf, signal, options, cachedOnly, turn, languages }
   const opened = options.readyDebrid
     ? await openBeside(opening, first)
-    : await openRanked(media, opening, compatible)
+    : await openInLanguage(media, opening, compatible)
   if ('advance' in opened)
     return { advance: advancing(opened.advance, waiting), choices: allowed }
   const left = whatIsLeft(

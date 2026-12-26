@@ -1,5 +1,5 @@
 // What more than one of the `playback-*.e2e.ts` files does with the player.
-import { shownSubtitle, openPlayerPanel } from './playback-support'
+import { shownSubtitle, openPlayerPanel, wholePlayer } from './playback-support'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { setHouseholdLogin } from '@filmes/engine'
 import { engineRun, expect, reactHydrated } from './support'
@@ -95,6 +95,7 @@ export async function expectPlaying(
   facts: Record<string, (string | RegExp)[]>,
 ) {
   await page.keyboard.press('Escape')
+  await wholePlayer(page)
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   const playing = page
     .getByRole('dialog', { name: 'Detalhes' })

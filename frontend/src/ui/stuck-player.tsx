@@ -24,8 +24,10 @@ function roomOf(scroller: HTMLElement, padded: HTMLElement) {
       padded.style.paddingTop = height ? `${own + height}px` : ''
       // What the keyboard, a link or a script scrolls to stops under it.
       scroller.style.scrollPaddingTop = height ? `${height}px` : ''
-      // Where the page's own tabs stick (film-tabs.tsx).
-      scroller.style.setProperty('--player-top', height ? `${height}px` : '')
+      // What sticks in the page does under it (film-tabs.tsx); in a sheet, the
+      // padding already moves it.
+      if (padded !== scroller)
+        scroller.style.setProperty('--player-top', height ? `${height}px` : '')
       scroller.scrollTo({ top, behavior: 'instant' })
     },
   }
