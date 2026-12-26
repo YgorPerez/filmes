@@ -83,7 +83,7 @@ export function DeviceLogin({
       <p className="text-pretty break-words">
         <strong>{device.client}</strong>{' '}
         {device.personal
-          ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, o seu Diário, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.'
+          ? 'quer entrar com a sua Conta, como no site: ver e mudar o seu Perfil, o seu Diário, as suas Listas e as suas Notas, agir por você em Amigos e nas Sessões, e abrir o site já com a sua Conta.'
           : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}
       </p>
       <p className="text-pretty">
