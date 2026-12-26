@@ -121,11 +121,7 @@ export function Countdown({ steps }: { steps: Step[] }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-3">
       {[...steps].reverse().map(({ icon, label, run }) => (
-        <Button
-          key={icon}
-          variant="secondary"
-          onClick={run}
-        >
+        <Button key={icon} variant="secondary" onClick={run}>
           {label}
         </Button>
       ))}
