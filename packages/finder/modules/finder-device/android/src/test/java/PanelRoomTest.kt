@@ -45,7 +45,7 @@ private const val TV = "w960dp-h540dp-land-mdpi"
 
 /** The whole player with a panel open (#3648): the film whole beside it, or over it on an upright phone. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class], qualifiers = SIDEWAYS)
+@Config(sdk = [35], application = Application::class, shadows = [InitiallyPausedTitle::class], qualifiers = SIDEWAYS)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PanelRoomTest {
     class Screen : ViewingActivity() {
@@ -91,6 +91,7 @@ class PanelRoomTest {
 
         init {
             settle()
+            playByTheTestsClock()
             controls.update(5000, 60000, playing = true, active = true)
             settle()
         }
@@ -246,7 +247,6 @@ class PanelRoomTest {
         val holder = surface.parent
         val said = mutableListOf<String>()
         var left = 0
-        playByTheTestsClock()
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) { said += "state $state" }
             override fun onPlayWhenReadyChanged(play: Boolean, reason: Int) { said += "play $play" }
@@ -277,8 +277,8 @@ class PanelRoomTest {
         assertEquals(emptyList<String>(), said)
     }
 
-    @Test @Config(shadows = [InitiallyPausedTitle::class]) fun openingAndClosingAPanelLeavesThePlayerAndItsSurfaceAlone() = uninterrupted()
-    @Test @Config(qualifiers = TV, shadows = [InitiallyPausedTitle::class]) fun onTheTvAPanelLeavesThePlayerAndItsSurfaceAlone() = uninterrupted(tv = true)
+    @Test fun openingAndClosingAPanelLeavesThePlayerAndItsSurfaceAlone() = uninterrupted()
+    @Test @Config(qualifiers = TV) fun onTheTvAPanelLeavesThePlayerAndItsSurfaceAlone() = uninterrupted(tv = true)
 
     @Test @Config(qualifiers = TV) fun onTheTvBackClosesThePanelOnItsButton() = viewing(tv = true) {
         for (name in listOf("Voz", "Legenda", "Opções", "Detalhes")) {
