@@ -98,7 +98,7 @@ import {
   tmdbNumberOf,
   tmdbNumbersOf,
 } from './tmdb-credits.ts'
-import { takesPerson } from '../recommendation/constraints/filters.ts'
+import { TAKES_PERSON } from '../recommendation/constraints/filters.ts'
 import { addedPoster } from './additions.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import {
@@ -1539,6 +1539,8 @@ interface KnownName {
   readonly imdb: string | null
   /** TMDB's numbers of her that the database has. */
   readonly tmdbIds: ReadonlyArray<number>
+  /** `NamePage.withPeople`. */
+  readonly withPeople: boolean
 }
 
 type Credited = ReadonlyArray<readonly [role: string, film: string]>
@@ -1556,7 +1558,7 @@ const filmsOf = (
 const entityNamed = (db: Connection, id: string) =>
   Effect.gen(function* () {
     const entity = yield* db.get(
-      'SELECT rotulo FROM entidades WHERE id = ?',
+      `SELECT e.rotulo, ${TAKES_PERSON} AS com FROM entidades e WHERE e.id = ?`,
       id,
     )
     if (entity === undefined) return undefined
@@ -1568,6 +1570,7 @@ const entityNamed = (db: Connection, id: string) =>
       name: text(entity, 'rotulo'),
       imdb: yield* nconstOf(db, id),
       tmdbIds,
+      withPeople: num(entity, 'com') === 1,
     }
     return name
   })
@@ -1617,9 +1620,16 @@ const nameOf = (id: string) =>
       Effect.gen(function* () {
         const match = entry === null ? undefined : yield* entityOf(db, entry)
         if (match !== undefined) return { known: match, entry }
-        const name = entry?.name ?? (yield* creditedName(db, 'person', tmdbId))
+        const credited = yield* creditedName(db, 'person', tmdbId)
         if (entry?.adult === true) return yield* outOfCatalog(id)
-        return { known: { id, name, imdb: null, tmdbIds: [tmdbId] }, entry }
+        const known = {
+          id,
+          name: entry?.name ?? credited,
+          imdb: null,
+          tmdbIds: [tmdbId],
+          withPeople: credited !== undefined,
+        }
+        return { known, entry }
       }),
     )
   })
@@ -1674,7 +1684,7 @@ const computeNamePage = ({
           id,
           name,
           roles,
-          withPeople: yield* takesPerson(db, id),
+          withPeople: known.withPeople,
           viewer:
             viewer === undefined
               ? null

@@ -131,16 +131,13 @@ const scopeOf = (within: string | undefined): Scope =>
         params: [within],
       }
 
-/** The films of a Veto to a film or an entity, by path, among `scope`; of
- * one only TMDB has, by its credits and its match (#3820). */
+/** The films of a Veto to a film or an entity, by path, among `scope`. */
 const entityPaths = (
   db: Connection,
   target: string,
   scope: Scope,
 ): Effect.Effect<Paths, SqliteError> =>
   Effect.gen(function* () {
-    if (isTmdbEntry(target))
-      return [['direct', yield* entryFilms(db, [target])]] as const
     const direct = yield* column(
       db,
       'filme_id',
@@ -169,6 +166,17 @@ const entityPaths = (
       ['imdbGenre', ofImdbGenre],
     ] as const
   })
+
+/** The same, with the films of the `entries` only TMDB has already read. */
+const targetPaths = (
+  db: Connection,
+  target: string,
+  entries: ReadonlyMap<string, ReadonlySet<string>>,
+  scope: Scope,
+): Effect.Effect<Paths, SqliteError> =>
+  isTmdbEntry(target)
+    ? Effect.succeed([['direct', entries.get(target) ?? new Set()]])
+    : entityPaths(db, target, scope)
 
 /** The minimums for a tag to remove a film: `[tag_vetoes]`, and
  * `[model_tags] min_removal` for a Tag do modelo (#390). */
@@ -277,6 +285,11 @@ export const applyVetoes = <A>(
     const removedByTag = new Map<string, TagRemoval>()
     // Only the Candidates can be removed, so SQL looks at no other film.
     const within = JSON.stringify([...candidates.keys()])
+    // Those only TMDB has, by their credits and their match (#3820).
+    const entries = yield* entryFilms(
+      db,
+      vetoes.map((veto) => text(veto, 'alvo')),
+    )
     for (const veto of vetoes) {
       const target = targetOf(text(veto, 'alvo'))
       if (lifted.has(target)) {
@@ -292,7 +305,7 @@ export const applyVetoes = <A>(
         : new Map<string, string>()
       const paths: Paths = isTagGroup(target)
         ? [['tags', new Set(tagged.keys())]]
-        : yield* entityPaths(db, target, scopeOf(within))
+        : yield* targetPaths(db, target, entries, scopeOf(within))
       const { byPath, removed } = removedBy(paths, candidates)
       for (const film of removed) {
         remaining.delete(film)

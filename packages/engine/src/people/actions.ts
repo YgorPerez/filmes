@@ -94,7 +94,7 @@ import {
   titlesOfRow,
   imdbGenresOf,
 } from '../catalog/title.ts'
-import { entityOfEntry } from '../catalog/tmdb-choices.ts'
+import { entitiesOf } from '../catalog/tmdb-choices.ts'
 import { sagaLabel } from '../catalog/list-filters.ts'
 import type { FilmRef } from '../catalog/search.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
@@ -882,14 +882,15 @@ export interface NeverAgainVeto {
 export const vetoOn = (db: Connection | null, person: Person, target: string) =>
   Effect.gen(function* () {
     const { same } = releasesIn(db)
-    const wanted = yield* entityOfEntry(db, target)
-    for (const veto of person.vetoes)
-      if (
-        same(veto.target, target) ||
-        (yield* entityOfEntry(db, veto.target)) === wanted
-      )
-        return veto
-    return undefined
+    const entities = yield* entitiesOf(db, [
+      target,
+      ...person.vetoes.map((veto) => veto.target),
+    ])
+    const wanted = entities.get(target)
+    return person.vetoes.find(
+      (veto) =>
+        same(veto.target, target) || entities.get(veto.target) === wanted,
+    )
   })
 
 /** Adds the Veto, one per target: the first is kept. */

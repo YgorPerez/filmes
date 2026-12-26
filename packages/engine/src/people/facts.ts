@@ -47,7 +47,7 @@ import {
   childAgeOn,
 } from './Person.ts'
 import { displayTitleSql } from '../catalog/title.ts'
-import { entryName, isTmdbEntry } from '../catalog/tmdb-choices.ts'
+import { entryNames, isTmdbEntry } from '../catalog/tmdb-choices.ts'
 import { requestToday, type Run } from '../runtime/Run.ts'
 
 // The Escala da Pessoa [rating scale] the ruler reads her Notas on (#172): her own Notas (Tipo nota, the current
@@ -302,9 +302,10 @@ export const targetLabel = (
 ): Effect.Effect<string, EngineError | SqliteError> =>
   Effect.flatMap(
     isTmdbEntry(target)
-      ? Effect.map(entryName(db, target), (label) =>
-          label === undefined ? undefined : { label },
-        )
+      ? Effect.map(entryNames(db, [target]), (names) => {
+          const label = names.get(target)
+          return label === undefined ? undefined : { label }
+        })
       : target.startsWith('tt')
         ? db.get(
             `SELECT ${displayTitleSql('filmes')} AS label FROM filmes WHERE id = ?`,
