@@ -8,9 +8,9 @@ import { use, useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import {
   Animated,
   AppState,
+  DeviceEventEmitter,
   Easing,
   StyleSheet,
-  useTVEventHandler,
   type ViewStyle,
 } from 'react-native'
 import { LeavingContext } from './page-modal'
@@ -19,8 +19,6 @@ import { pictureArrival, PictureArrival } from './picture-arrival'
 const DISSOLVE_MS = 250
 /** A page that comes sooner than this comes with no skeleton before it. */
 const PATIENCE_MS = 150
-
-const ARROWS = new Set(['up', 'down', 'left', 'right'])
 
 const fade = (value: Animated.Value, toValue: number, delay = 0) =>
   Animated.timing(value, {
@@ -35,16 +33,18 @@ const fade = (value: Animated.Value, toValue: number, delay = 0) =>
 /** What ends the dissolve before its time: an arrow, or the player over the
  * app, where it would wait for her to come back. */
 function CutShort({ cut }: { cut: () => void }) {
-  useTVEventHandler(({ eventType, eventKeyAction }) => {
-    // 1 is the key going up: the one that brought her here.
-    if (ARROWS.has(eventType) && eventKeyAction !== 1) cut()
-  })
-  const away = useEffectEvent(cut)
+  const now = useEffectEvent(cut)
   useEffect(() => {
-    const listener = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') away()
+    // The app's window tells it as the key goes down (FinderHost.kt). React
+    // Native tells a tap only at its release, and a held key 300 ms later.
+    const arrow = DeviceEventEmitter.addListener('FinderArrow', () => now())
+    const away = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') now()
     })
-    return () => listener.remove()
+    return () => {
+      arrow.remove()
+      away.remove()
+    }
   }, [])
   return null
 }

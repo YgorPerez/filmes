@@ -99,7 +99,7 @@ internal class FinderActivity : ReactActivityLifecycleListener {
             return
         }
         FocusOutline(activity).follow(root)
-        val rail = RailFocus(root)
+        val rail = RailFocus(root, { FinderHost.reactContext(activity)?.emitDeviceEvent("FinderArrow", null) })
         // The rails see a key before the activity, as MainActivity.dispatchKeyEvent did.
         val window = activity.window
         val callback = window.callback
@@ -124,7 +124,12 @@ private fun tellFocus(on: View, key: String) {
     (on.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
 }
 
-internal class RailFocus(private val root: View, private val tell: (View, String) -> Unit = ::tellFocus) {
+internal class RailFocus(
+    private val root: View,
+    /** An arrow went down: what still moves on the page ends (#3958). */
+    private val pressed: () -> Unit,
+    private val tell: (View, String) -> Unit = ::tellFocus,
+) {
     // Keep the row and film across untagged focus guides. React can remount the card
     // while the rail is open, so look it up in the current screen when she returns.
     private var posterKey: String? = null
@@ -158,6 +163,7 @@ internal class RailFocus(private val root: View, private val tell: (View, String
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
+        if (event.keyCode in ARROWS && event.repeatCount == 0) pressed()
         val focused = root.findFocus()?.tag as? String ?: return false
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focused.startsWith("keyboard/edge/")) {
             keyboardKey = focused
@@ -192,5 +198,6 @@ internal class RailFocus(private val root: View, private val tell: (View, String
     private companion object {
         /** An item of the closed menu, in dp (`Navigation` in cinema.tsx). */
         const val CLOSED_ITEM = 52
+        val ARROWS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
 }
