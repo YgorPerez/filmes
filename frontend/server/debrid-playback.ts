@@ -7,7 +7,7 @@ import { FileLanguages, OtherLanguage } from './debrid-tracks'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
-import { audioOf, isUntold, knownAudio } from './heard-audio'
+import { audioOf, isUnclear, isUntold, knownAudio } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
@@ -105,8 +105,7 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
  * (#3778). */
 const mayHaveAudio = (source: Stream, wanted: string) =>
   source.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
-  isUntold(source) ||
-  (isDirect(source) && source.saysMulti === true) ||
+  (isDirect(source) ? isUnclear(source) : isUntold(source)) ||
   speaksAny(linkAudio(source) ?? source.heard ?? [], [wanted])
 
 export function compatibleTorrent(
@@ -334,6 +333,21 @@ async function openFile(
   })
 }
 
+/** `error`, or that the untold file goes behind for it: the time to read such
+ * files was over, or only the device's own peers have it. */
+function orLeftUnread(
+  error: unknown,
+  selected: Candidate,
+  opening: Opening,
+  limit: AbortSignal | undefined,
+) {
+  if (error instanceof OtherLanguage) return error
+  if (limit?.aborted && !opening.signal.aborted)
+    return opening.languages.leave(selected)
+  const peers = forPeers(error, selected, opening.options)
+  return (peers && opening.languages.leaveToPeers(selected)) || error
+}
+
 /** Opens the file through the first of `ways` that does. Throws
  * `OtherLanguage` when it turns out to lack her language, or to be untold and
  * not read in time. */
@@ -343,7 +357,7 @@ async function openThrough(
   opening: Opening,
   open: (way: Way, signal: AbortSignal) => ReturnType<typeof openReady>,
 ): Promise<OpenedThrough> {
-  const { signal, turn, languages, options } = opening
+  const { signal, turn, languages } = opening
   const before = languages.opened(selected)
   if (before) return before
   const limit = languages.limit(selected)
@@ -359,13 +373,7 @@ async function openThrough(
     await languages.check(selected, opened, work)
     return opened
   } catch (error) {
-    if (error instanceof OtherLanguage) throw error
-    if (limit?.aborted && !signal.aborted) throw languages.leave(selected)
-    throw (
-      (forPeers(error, selected, options) &&
-        languages.leaveToPeers(selected)) ||
-      error
-    )
+    throw orLeftUnread(error, selected, opening, limit)
   }
 }
 
@@ -689,7 +697,7 @@ function leadsAnyway(
   if (!first || !playsNow(first)) return false
   if (
     !isDirect(first) &&
-    (first.saysMulti === true || isUntold(first)) &&
+    isUnclear(first) &&
     askedLanguages(options) !== undefined
   )
     return false

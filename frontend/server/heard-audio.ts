@@ -3,7 +3,6 @@
 // names none is taken for English, but not on a title made in another
 // language: there it says nothing until someone reads the file.
 import { languageBase, namesLanguage } from '@filmes/finder/source-details'
-import type { Stream } from './addons/stremio'
 import { heardIn, type AskedAudio } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
 import { mayBeDefinite, playbackFile } from './playback-file'
@@ -66,24 +65,31 @@ function namesNothing({ original = [], language, requestedAudio }: Asked) {
   )
 }
 
+type Told = {
+  audio: string[]
+  assumedEnglish?: boolean
+  heard?: string[]
+  unstatedAudio?: true
+}
+
 /** `streams` with what is known of the audio of each. `reads`: whether the
  * server reads the file before it plays. */
-export function withHeardAudio(
-  streams: readonly Stream[],
+export function withHeardAudio<S extends Listed & Told>(
+  streams: readonly S[],
   asked: Asked,
-  reads: (stream: Stream) => boolean,
-): Stream[] {
+  reads: (stream: S) => boolean,
+): S[] {
   const known = knownAudio(streams)
   const unstated = namesNothing(asked)
   return streams.map((stream) => {
     const heard = known.get(stream)
     const untold = unstated && !stream.audio.length
     if (!heard && !untold) return stream
-    const { assumedEnglish: _, ...told } = stream
     // Once she stopped waiting for a language, any other will do.
     const asks = untold && asked.avoidAudio === undefined && reads(stream)
     return {
-      ...told,
+      ...stream,
+      assumedEnglish: undefined,
       ...(heard && { heard }),
       ...(asks && { unstatedAudio: true as const }),
     }
@@ -91,11 +97,15 @@ export function withHeardAudio(
 }
 
 /** Whether only reading the file says which language it has. */
-export const isUntold = (file: Pick<Stream, 'unstatedAudio' | 'heard'>) =>
+export const isUntold = (file: Pick<Told, 'unstatedAudio' | 'heard'>) =>
   file.unstatedAudio === true && !file.heard
 
+/** Whether its listing leaves the languages open: it says "Multi", or
+ * nothing. */
+export const isUnclear = (
+  file: Pick<Told, 'unstatedAudio' | 'heard'> & { saysMulti?: boolean },
+) => file.saysMulti === true || isUntold(file)
+
 /** The languages the file has, as far as anyone knows. */
-export const audioOf = <T extends Pick<Stream, 'audio' | 'heard'>>({
-  audio,
-  heard,
-}: T) => heard ?? audio
+export const audioOf = ({ audio, heard }: Pick<Told, 'audio' | 'heard'>) =>
+  heard ?? audio

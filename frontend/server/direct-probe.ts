@@ -15,7 +15,7 @@ import {
   type AskedAudio,
   type LinkTracks,
 } from './direct-tracks'
-import { audioOf, isUntold } from './heard-audio'
+import { audioOf, isUnclear, isUntold } from './heard-audio'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 
 /** What is read here of a file of a play, link or not. */
@@ -232,8 +232,7 @@ function mayHave(file: Stream, languages: readonly string[]) {
   if (heard) return speaksAny(heard, languages)
   return (
     speaksAny(audioOf(file), languages) ||
-    isUntold(file) ||
-    (isDirect(file) && file.saysMulti === true)
+    (isDirect(file) ? isUnclear(file) : isUntold(file))
   )
 }
 

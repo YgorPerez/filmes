@@ -916,6 +916,9 @@ const debridPlays = (s: Ranked, asked: Ranking) =>
   s.route !== 'torrent' ||
   delivery(s, throughKey(s, asked), 'debrid') !== undefined
 
+/** Whether a link is read for any language: it says "Multi", or nothing. */
+const mayHaveAny = (s: Stream) => s.ambiguousAudio === true || isUntold(s)
+
 /** Whether a Direct HTTP link has, or may have, the wanted language: its
  * learned tracks settle it; before they are read, a "Multi" link may have any
  * language (#3660), and so may an untold one (#3778). */
@@ -935,7 +938,7 @@ function linkWanted(s: Stream, asked: Omit<Ranking, 'debrid'>) {
     const heard = linkAudio(s)
     if (heard) return speaksAny(heard, languages)
   }
-  return wanted(s, target, asked) || s.ambiguousAudio === true || isUntold(s)
+  return wanted(s, target, asked) || mayHaveAny(s)
 }
 
 /** How far the audio and the picture are from what was asked: 0 is in the
@@ -1105,7 +1108,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
   const target = asked.requestedAudio ?? asked.language
   const unconfirmed = (s: Stream) =>
     !asked.avoidAudio &&
-    (s.ambiguousAudio === true || isUntold(s)) &&
+    mayHaveAny(s) &&
     !linkAudio(s) &&
     !wanted(s, target, asked)
   return links
