@@ -7,6 +7,13 @@ import { hdrFormats } from './addons/release'
 import { asKnown, knownSufficient } from './known-sufficient'
 import { isDirect } from './direct-http'
 import { withLinks, type Place } from './direct-rank'
+import {
+  askedLanguages,
+  lacksAudio,
+  linkAudio,
+  linkTracks,
+  speaksAny,
+} from './direct-tracks'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { readsLinks } from './self-sufficient'
@@ -832,6 +839,11 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
     !s.camera &&
     (s.resolution ?? 0) >= Math.min(leastHeight(ranking), limit) &&
     wanted(s, requestedAudio ?? language, ranking) &&
+    !(
+      !isDirect(s) &&
+      s.ambiguousAudio === true &&
+      askedLanguages(ranking) !== undefined
+    ) &&
     // A debrid may have ready what another addon still lists.
     (isDirect(s)
       ? !ranking.debrid
@@ -893,10 +905,37 @@ const debridPlays = (s: Ranked, asked: Ranking) =>
   s.route !== 'torrent' ||
   delivery(s, throughKey(s, asked), 'debrid') !== undefined
 
+/** Whether a Direct HTTP link has, or may have, the wanted language: its
+ * learned tracks settle it; before they are read, a "Multi" link may have any
+ * language (#3660). */
+function linkWanted(s: Stream, asked: Omit<Ranking, 'debrid'>) {
+  const target = asked.requestedAudio ?? asked.language
+  if (asked.avoidAudio) {
+    const heard = linkAudio(s)
+    return heard
+      ? !speaksAny(heard, [asked.avoidAudio])
+      : wanted(s, target, asked)
+  }
+  const languages = [target].flat()
+  const tracks = linkTracks(s.hash)
+  if (tracks) {
+    if (lacksAudio(tracks, languages, s.saysMulti ?? s.ambiguousAudio))
+      return false
+    const heard = linkAudio(s)
+    if (heard) return speaksAny(heard, languages)
+  }
+  return wanted(s, target, asked) || s.ambiguousAudio === true
+}
+
 /** How far the audio and the picture are from what was asked: 0 is in the
  * wanted language, and no recording of a screen. */
 const missesOf = (s: Stream, asked: Omit<Ranking, 'debrid'>) =>
-  2 * last(!wanted(s, asked.requestedAudio ?? asked.language, asked)) +
+  2 *
+    last(
+      !(isDirect(s)
+        ? linkWanted(s, asked)
+        : wanted(s, asked.requestedAudio ?? asked.language, asked)),
+    ) +
   last(s.camera === true)
 
 /** Whether the link goes ahead of the device's own peers for the file. */
@@ -1030,9 +1069,22 @@ const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
 /** The links the device plays, best first. */
 function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
   const placeOf = placeIn(asked)
+  const target = asked.requestedAudio ?? asked.language
+  const unconfirmedMulti = (s: Stream) =>
+    !asked.avoidAudio &&
+    s.ambiguousAudio === true &&
+    !linkAudio(s) &&
+    !wanted(s, target, asked)
   return links
     .filter((s) => withinCap(s, asked) && takesLink(s, asked))
-    .map((s) => ({ s, key: [placeOf(s).misses, qualityOrder(s, asked)] }))
+    .map((s) => ({
+      s,
+      key: [
+        placeOf(s).misses,
+        qualityOrder(s, asked),
+        last(unconfirmedMulti(s)),
+      ],
+    }))
     .sort((a, b) => before(a.key, b.key))
     .map(({ s: { assumedEnglish, ...stream } }) =>
       heardAs({ ...stream, saysMulti: stream.ambiguousAudio }, assumedEnglish),

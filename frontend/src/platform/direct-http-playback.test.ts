@@ -1505,3 +1505,43 @@ test("Real-Debrid's own list of tracks proves it too, when the start of the file
   )
   expect(await device()).toMatchObject({ url: at('one.mp4') })
 })
+
+test('a 1080p "Multi" link goes ahead of a 720p "Dual" debrid file that claims her language (#3660)', async () => {
+  const { site, rd } = await casa(useFixture(), [multi('hdhub.mkv')], {
+    held: [
+      ['a', { name: 'Filme Dublado Dual', quality: '720p', language: 'hin' }],
+    ],
+    probe: mkvs({ 'hdhub.mkv': inMkv('hin', 'eng', 'por') }),
+  })
+  holds(rd!, 'a')
+  const first = await site({ capabilities: reader, audio: 'pt-BR' })
+  expect(first).toMatchObject({ status: 200, url: at('hdhub.mkv'), next: 1 })
+  expect(opensOf(rd!)).toBe(0)
+  // Once its tracks are learned, it still ranks ahead of the 720p torrent.
+  const second = await site({ capabilities: reader, audio: 'pt-BR' })
+  expect(second).toMatchObject({ status: 200, url: at('hdhub.mkv'), next: 1 })
+})
+
+test('a "Dual" debrid file without fileIdx still has its tracks checked before playing (#3660)', async () => {
+  const { device, rd } = await casa(useFixture(), [multi('pt.mkv')], {
+    held: [['b', { ...dual, language: 'hin' }]],
+    probe: mkvs({ 'pt.mkv': inMkv('por') }),
+  })
+  const inner = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    const reply = await inner(input, init)
+    if (new URL(input).host !== 'torrentio.test') return reply
+    const data = (await reply.json()) as { streams: Record<string, unknown>[] }
+    return Response.json({
+      streams: data.streams.map((stream) => ({
+        ...stream,
+        fileIdx: undefined,
+      })),
+    })
+  })
+  holds(rd!, 'b')
+  expect(await device({ audio: 'pt-BR' })).toMatchObject({
+    status: 200,
+    url: at('pt.mkv'),
+  })
+})
