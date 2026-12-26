@@ -88,11 +88,10 @@ export function shellAfter<S extends Screen>(
   return shell
 }
 
-/** What a page on its way stands over: the `page` she is on, or, on the way to
- * another `profile` or to the picker, nothing of whoever was in (#3671). */
-export function waitsFor(screen: Screen): 'page' | 'profile' | undefined {
-  if (screen.kind !== 'start') return undefined
-  return screen.entering || screen.switching ? 'profile' : 'page'
+/** On the way to another profile or to the picker: whoever was in has left, and
+ * nothing of theirs stays under the wait (#3671). */
+export function nobodyIn(screen: Screen): boolean {
+  return screen.kind === 'start' && !!(screen.entering || screen.switching)
 }
 
 /** The screen she is on, with the shell behind it. */

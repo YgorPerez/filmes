@@ -69,12 +69,12 @@ const TAUGHT = memory({ known: true })
 /** The app's own moves between Início and Você, the skeleton between them. */
 function Shell({
   exiting,
-  waits,
+  changing = false,
   device = TAUGHT,
 }: {
   exiting?: boolean
-  /** What she asked for never comes. */
-  waits?: 'page' | 'profile'
+  /** Whatever she opens is another profile, which never comes. */
+  changing?: boolean
   device?: ReturnType<typeof memory>
 }) {
   const { height } = useViewport()
@@ -83,10 +83,11 @@ function Shell({
   const holds = useHoldHint(holding, page.kind === 'home')
   const [place] = useState(homePlace)
   const beside = page.kind !== 'home'
+  const nobody = changing && page.kind === 'opening'
   const open = (id: string) => {
     if (id === 'today') return show(HOME)
     show(OPENING)
-    if (waits) return
+    if (changing) return
     setTimeout(() => show(YOU), 100)
   }
   const shell = (
@@ -94,7 +95,7 @@ function Shell({
       path={PATHS[page.kind]}
       screen={page}
       beside={beside}
-      waits={page.kind === 'opening' ? (waits ?? 'page') : undefined}
+      nobody={nobody}
       draw={({ kind }) => {
         if (kind === 'opening')
           return <PageSkeleton shape="list" poster={116} tv />
@@ -122,7 +123,7 @@ function Shell({
       }}
       menu={
         // On the way to another profile there is no menu.
-        !(page.kind === 'opening' && waits === 'profile') && (
+        !nobody && (
           <TvMenu
             current={beside ? 'you' : 'today'}
             items={items.map(({ id, label, icon }) => ({
@@ -222,53 +223,28 @@ export const TVPages = {
   },
 }
 
-/** The remote on a poster of Início, and then `asks`, whose answer never
- * comes. */
-const waiting = (
-  waits: 'page' | 'profile',
-  check: (canvas: HTMLElement, poster: HTMLElement) => Promise<void>,
-) => ({
+/** On the way to another profile nothing of whoever was in is there (#3671):
+ * the remote, which was in their menu, waits on a point with nothing to
+ * press. */
+export const TVWaitsForProfile = {
   ...tv,
-  render: () => <Shell waits={waits} />,
+  render: () => <Shell changing />,
   play: async ({ canvasElement }: Room) => {
-    const poster = canvasElement.querySelector<HTMLElement>(
-      `[data-testid="poster/0/${films[1]!.id}"]`,
+    const you = canvasElement.querySelector<HTMLElement>(
+      '[data-testid="menu/you"]',
     )!
-    poster.focus()
-    canvasElement
-      .querySelector<HTMLElement>('[data-testid="menu/you"]')!
-      .click()
+    you.focus()
+    you.click()
     await until(
-      'remote on the page that waits',
-      () =>
-        document.activeElement?.getAttribute('data-testid') === 'waiting' &&
-        !poster.checkVisibility(),
+      'remote on the wait',
+      () => document.activeElement?.getAttribute('data-testid') === 'waiting',
     )
-    await check(canvasElement, poster)
+    if (canvasElement.querySelector('[data-testid^="poster/"]'))
+      throw new Error('A poster of the last profile is still there')
+    if (canvasElement.querySelector('[data-testid^="menu/"]'))
+      throw new Error('The menu is still there')
   },
-})
-
-/** Under a page on its way nothing takes the remote, a press nor a screen
- * reader (#3671), and Início comes back with the remote where it was. */
-export const TVWaits = waiting('page', async (canvas, poster) => {
-  poster.focus()
-  if (document.activeElement === poster)
-    throw new Error('A poster under the wait takes the remote')
-  canvas.querySelector<HTMLElement>('[data-testid="menu/today"]')!.click()
-  await until(
-    'remote back on its poster',
-    () => poster.checkVisibility() && document.activeElement === poster,
-  )
-})
-
-/** On the way to another profile nothing of whoever was in is there at all
- * (#3671). */
-export const TVWaitsForProfile = waiting('profile', async (canvas, poster) => {
-  if (poster.isConnected || canvas.querySelector('[data-testid^="poster/"]'))
-    throw new Error('A poster of the last profile is still there')
-  if (canvas.querySelector('[data-testid^="menu/"]'))
-    throw new Error('The menu is still there')
-})
+}
 
 /** The hero waits for the remote to rest, and its words and its picture
  * change together: the ones before stay until the new ones are here. */

@@ -11,7 +11,7 @@ import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
 import { friendsExpected, phoneShell } from './launch-shell'
-import { waitsFor } from './loading'
+import { nobodyIn } from './loading'
 import { leaveByLink } from './household-leave'
 import { leavingAs } from './household-link-flow'
 import { HouseholdLinkScreen } from './household-link-screen'
@@ -188,7 +188,7 @@ function Finder({ children }: { children: ReactNode }) {
     onItsWay: taken,
     framed: (screen: Screen, frame) => framed(pages, screen, frame),
     transient: transient || undefined,
-    nobody: waitsFor(screen) === 'profile',
+    nobody: nobodyIn(screen),
     inShell,
     chrome: {
       tabs: tabBar && (
@@ -290,7 +290,7 @@ function Finder({ children }: { children: ReactNode }) {
                 path={shownPath}
                 screen={screen}
                 beside={beside}
-                waits={waitsFor(screen)}
+                nobody={nobodyIn(screen)}
                 draw={(screen, frame) => framed(pages, screen, frame)}
                 menu={rail && menu}
                 offline={note}

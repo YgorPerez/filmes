@@ -13,7 +13,7 @@ import {
   pageOpening,
   homeReturn,
   keptAnswer,
-  waitsFor,
+  nobodyIn,
 } from './loading.ts'
 
 const shelf: { kind: string; id?: string; back?: unknown } = {
@@ -144,14 +144,14 @@ void test('a page on its way lights the tab she tapped', () => {
   assert.equal(screenTab(next), 'you')
 })
 
-void test('a change of profile and the picker wait over nothing of whoever was in, and any other page over the one she is on (#3671)', () => {
+void test('on the way to another profile or to the picker nobody is in, and on the way to any other page she still is (#3671)', () => {
   const from = { kind: 'shelf' }
-  assert.equal(waitsFor(opening(from, { shape: 'film' })), 'page')
-  assert.equal(waitsFor(opening(from, { shelves: true })), 'page')
-  assert.equal(waitsFor(opening(from, { entering: true })), 'profile')
-  assert.equal(waitsFor(opening(from, { switching: true })), 'profile')
-  assert.equal(waitsFor(from), undefined)
-  assert.equal(waitsFor({ kind: 'error' }), undefined)
+  assert.equal(nobodyIn(opening(from, { entering: true })), true)
+  assert.equal(nobodyIn(opening(from, { switching: true })), true)
+  assert.equal(nobodyIn(opening(from, { shape: 'film' })), false)
+  assert.equal(nobodyIn(opening(from, { shelves: true })), false)
+  assert.equal(nobodyIn(from), false)
+  assert.equal(nobodyIn({ kind: 'error' }), false)
 })
 
 void test('a page on its way keeps the tab of where she was by default', () => {
