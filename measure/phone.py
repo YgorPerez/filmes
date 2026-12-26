@@ -107,14 +107,16 @@ def sign_in(first):
     install(first); launch(15); show('first screen'); shot('first')
     # The Casa's login, then Bruno's profile. What each screen said is in the log.
     if find('^Bruno'): return  # the login of an earlier walk is still there
-    if find('^Entrar com senha'): tap('^Entrar com senha'); time.sleep(4); show('with the password')  # the television opens on a QR
-    for want, word in (('dentificador', 'salabruno'), ('enha', 'medida1234')):
-        for _ in range(10):  # on the television it may be under the screen
-            if find(want, 'Edit'): break
-            adb('input keyevent 20'); time.sleep(.7)
-        tap(want, 10, cls='Edit'); time.sleep(2); adb(f'input text {word}'); time.sleep(1); adb('input keyevent 111'); time.sleep(1)
+    television = bool(find('^Entrar com senha'))
+    if television:  # it opens on a QR, and a field is a choice that opens the keyboard
+        tap('^Entrar com senha'); time.sleep(4)
+        for want, word in (('^Identificador', 'salabruno'), ('^Senha da Casa', 'medida1234')):
+            tap(want); time.sleep(3); shot('typing'); adb(f'input text {word}'); time.sleep(1); adb('input keyevent 66'); time.sleep(3); show('typed')
+    else:
+        for want, word in (('dentificador', 'salabruno'), ('enha', 'medida1234')):
+            tap(want, 10, cls='Edit'); time.sleep(2); adb(f'input text {word}'); time.sleep(1); adb('input keyevent 111'); time.sleep(1)
     show('filled'); shot('filled')
-    tap(r'^Entrar( na Casa)?$'); time.sleep(8); show('after the login'); shot('login')
+    if find(r'^Entrar( na Casa)?$'): tap(r'^Entrar( na Casa)?$'); time.sleep(8); show('after the login'); shot('login')
     if find('^Bruno'): tap('^Bruno'); time.sleep(10); show('after the profile'); shot('profile')
     launch(12); show('the app again'); shot('home')
 
