@@ -17,6 +17,7 @@ import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
+import { videosBesides } from './other-videos'
 import { similarCards } from './similar-titles'
 import {
   foreignReleases,
@@ -105,6 +106,23 @@ export async function appSimilarTitles(
     similarCards(engine, film, person, { log, allowed }),
   )
   return pageReply(cards, refused, (titles) => ({ titles }))
+}
+
+/** `titulo` with `part: 'videos'` (#3838): its videos besides the trailer,
+ * which the app asks for when she opens the section. */
+export async function appOtherVideos(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? videosBesides(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (videos) => ({ videos }))
 }
 
 /** `titulo` with `part: 'releases'` (#3812): when the film opens out of

@@ -811,6 +811,38 @@ test('the dates of Brazil are on the page, and the other countries come apart (#
   expect((await ask('teo', FICHA_COMPLETA, 'releases')).status).toBe(404)
 })
 
+test('the videos besides the trailer come apart from the page, and keep to the age of a child (#3838)', async () => {
+  const fixture = useFixture()
+  const recorded = { ...fixture, vars: { ...fixture.vars, ...RECORDED } }
+  const { engine, api, deviceToken } = await pairedDevice(recorded)
+  const ask = (person: string, film: string, part?: string) =>
+    api('titulo', deviceToken, { person, film, ...(part && { part }) })
+  // Vila Serena, a series.
+  const page = (await (await ask('bruno', 'tt9050701')).json()) as TitlePage
+  expect(page.about).toMatchObject({
+    trailer: 'https://www.youtube.com/watch?v=vIlAsErEnA1',
+    otherVideos: true,
+  })
+  const read = await ask('bruno', 'tt9050701', 'videos')
+  expect(await read.json()).toEqual({
+    videos: [
+      {
+        link: 'https://www.youtube.com/watch?v=vIlAeNuS001',
+        name: 'Serene Village | Official Trailer',
+        type: 'trailer',
+        language: 'en',
+      },
+    ],
+  })
+  const none = (await (await ask('bruno', FICHA_COMPLETA)).json()) as TitlePage
+  expect(none.about).not.toHaveProperty('otherVideos')
+
+  // Out of a child's reach, its videos too.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  expect((await ask('teo', FICHA_COMPLETA, 'videos')).status).toBe(404)
+})
+
 test('Parecidos keeps to what the age of a child allows', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
   const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })

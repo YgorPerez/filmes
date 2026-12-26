@@ -30,6 +30,7 @@ import {
   type RareActions,
 } from './title-actions'
 import { TitleScroll } from './title-scroll'
+import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
 import {
   SimilarTitles,
@@ -58,6 +59,7 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
+  OtherVideosClient &
   SimilarClient &
   ReleasesClient & {
     title(person: string, film: string): Promise<TitlePage>
@@ -339,8 +341,12 @@ function AboutPart({
   television: boolean
   open: (card: TitleCard) => void
   unfolded: Unfolded
-  /** What reads the dates in other countries. */
-  releases: { client: ReleasesClient; person: string; film: string }
+  /** What reads the dates in other countries, and the videos. */
+  releases: {
+    client: ReleasesClient & OtherVideosClient
+    person: string
+    film: string
+  }
 }) {
   return (
     <View className="gap-section">
@@ -390,6 +396,13 @@ function AboutPart({
               {...releases}
               open={unfolded.has('releases')}
               turn={() => unfolded.turn('releases')}
+            />
+          )}
+          {!television && page.about.otherVideos && (
+            <OtherVideos
+              {...releases}
+              open={unfolded.has('videos')}
+              turn={() => unfolded.turn('videos')}
             />
           )}
           {!television && <Links page={page} />}

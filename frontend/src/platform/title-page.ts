@@ -345,6 +345,7 @@ async function aboutOf(
       ...catalogDetails(details),
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
+      otherVideos: page.otherVideos,
       ...releases,
       related,
       otherRelease: await otherReleaseOf(engine, page, person, allowed),

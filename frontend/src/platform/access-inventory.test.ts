@@ -90,6 +90,8 @@ const WAYS = {
     'readFavoriteTitles',
     // content/film-releases.ts
     'readForeignReleases',
+    // content/other-videos.ts
+    'readOtherVideos',
     // content/film-page.ts
     'readContentNotes',
     'readSearchCovers',

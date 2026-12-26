@@ -191,6 +191,13 @@ export {
   type ReleaseType,
 } from './catalog/film-releases.ts'
 export {
+  otherVideos,
+  type OtherVideos,
+  type OtherVideosRequest,
+  type TitleVideo,
+  type VideoType,
+} from './catalog/other-videos.ts'
+export {
   filmDetails,
   type CastMember,
   type DetailEntity,

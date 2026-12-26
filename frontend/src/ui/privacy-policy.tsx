@@ -362,7 +362,8 @@ function OutsideServices() {
           destaque, depois de alguns segundos. Num celular, com pouca memória ou
           com o aparelho pedindo menos movimento ou economia de dados, ele não
           carrega sozinho. Na página de um filme, ele só carrega quando você
-          toca em &quot;Ver o trailer&quot;.
+          toca em &quot;Ver o trailer&quot;, e cada um dos outros vídeos, quando
+          você toca nele.
         </li>
       </List>
     </>

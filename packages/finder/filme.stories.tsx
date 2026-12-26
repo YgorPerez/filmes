@@ -319,6 +319,23 @@ export const PhoneEstreias = {
   },
 }
 
+const VIDEOS = 'Vídeos'
+
+/** Vídeos (#3838), closed until she opens it: each with its type. */
+export const PhoneVideos = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    if (play.canvas.queryByText('O Farol de Areia | Teaser'))
+      throw new Error('It is open')
+    await play.userEvent.click(button(VIDEOS))
+    await play.canvas.findByText('O Farol de Areia | Teaser')
+    await play.canvas.findByText('Bastidores')
+    button(VIDEOS).scrollIntoView()
+  },
+}
+
 /** The dates did not come: she asks again. */
 export const PhoneEstreiasFailed = {
   ...phone,
@@ -346,9 +363,14 @@ function failsOnce() {
   }
 }
 
-const { brazil: _dates, foreignReleases: _others, ...undated } = FILM_PAGE.about
+const {
+  brazil: _dates,
+  foreignReleases: _others,
+  otherVideos: _videos,
+  ...undated
+} = FILM_PAGE.about
 
-/** TMDB has no date of it. */
+/** TMDB has no date of it, nor other videos (#3838). */
 export const PhoneNoDates = {
   ...phone,
   render: () => (
@@ -361,9 +383,10 @@ export const PhoneNoDates = {
     await sections(play)
     if (
       play.canvas.queryByText(/No Brasil/) ||
-      play.canvas.queryByText(FOREIGN)
+      play.canvas.queryByText(FOREIGN) ||
+      play.canvas.queryByText(VIDEOS)
     )
-      throw new Error('It has dates')
+      throw new Error('It has dates or videos')
   },
 }
 
@@ -559,6 +582,9 @@ export const TV = {
     await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
     if (play.canvas.queryByText(FOREIGN))
       throw new Error('The TV lists the other countries')
+    // The trailer alone (#3838).
+    if (play.canvas.queryByText(VIDEOS))
+      throw new Error('The TV lists the videos')
     // It fits: Sobre does not say it again.
     await shownIn(FILM.synopsis!, [true])
   },
