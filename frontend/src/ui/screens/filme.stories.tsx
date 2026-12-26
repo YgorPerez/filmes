@@ -1,10 +1,10 @@
 import { brazilLine } from '@filmes/finder/release-dates'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
-import { withReleases, withSimilar } from './similar.fixture'
+import { withOtherTitles, withReleases, withSimilar } from './similar.fixture'
 import { FILM_PAGE, playable } from './title-samples.fixture'
 
 // `/filme/$id`, a film's page (#472) as a Dono reads it in the app shell:
@@ -110,12 +110,39 @@ export const Estreias: StoryObj<typeof FilmScreen> = {
   },
 }
 
-/** TMDB has no date of it: the page says nothing of releases. */
-export const SemEstreias: StoryObj<typeof FilmScreen> = {
+/** Its names in other countries (#3815), closed: one row a title, and one in
+ * another script reads in its own direction. */
+export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
+  args: {
+    view: { id: FILM_PAGE.id, about: { ...ABOUT, otherTitles: true } },
+  },
+  decorators: [withOtherTitles(FILM_PAGE.id)],
+  play: async ({ canvas, userEvent }) => {
+    const fold = canvas.getByText('Outros títulos')
+    await expect(canvas.queryByText('Der Sandleuchtturm')).not.toBeVisible()
+    await userEvent.click(fold)
+    await expect(canvas.getByText('Der Sandleuchtturm')).toBeVisible()
+    await expect(canvas.getByText('Alemanha, Áustria, Suíça')).toBeVisible()
+    const arabic = canvas.getByText('منارة الرمال (الجزء 1)')
+    await expect(arabic).toHaveAttribute('lang', 'ar')
+    await expect(getComputedStyle(arabic).direction).toBe('rtl')
+    // It starts at the row's left, where the others do.
+    await expect(arabic.getBoundingClientRect().left).toBe(
+      canvas.getByText('Der Sandleuchtturm').getBoundingClientRect().left,
+    )
+    await expect(canvas.getByText('Zandvuurtoren')).not.toHaveAttribute('lang')
+    await expect(canvas.getByText('País não informado')).toBeVisible()
+  },
+}
+
+/** TMDB has no date of it: the page says nothing of releases, and
+ * nothing of other names (#3815) where IMDb has none. */
+export const SemEstreiasNemTitulos: StoryObj<typeof FilmScreen> = {
   args: { view: { id: FILM_PAGE.id, about: ABOUT } },
   play: async ({ canvas }) => {
     await expect(canvas.queryByText(/No Brasil/)).toBeNull()
     await expect(canvas.queryByText('Estreias em outros países')).toBeNull()
+    await expect(canvas.queryByText('Outros títulos')).toBeNull()
   },
 }
 
@@ -132,5 +159,36 @@ export const Parecidos: StoryObj<typeof FilmScreen> = {
     await expect(
       canvas.getByRole('link', { name: /^Cidade de Deus/ }),
     ).toHaveAccessibleName(/Já vi/)
+  },
+}
+
+/** "Por tema" (#3842): a row per theme, whose name opens Explorar. */
+export const ParecidosPorTema: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(FILM_PAGE)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    await userEvent.click(
+      await canvas.findByRole('radio', { name: 'Por tema' }),
+    )
+    const row = canvas.getByRole('region', { name: 'Cidade pequena' })
+    await expect(
+      within(row).getByRole('link', { name: 'Cidade pequena' }),
+    ).toHaveAttribute('href', '/explorar?tag=small+town')
+    await expect(
+      within(row).getByRole('link', { name: /^Central do Brasil/ }),
+    ).toBeVisible()
+    await expect(canvas.getByRole('region', { name: 'Família' })).toBeVisible()
+  },
+}
+
+/** No theme has enough titles: the grid alone, with nothing to choose. */
+export const ParecidosSemTema: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(FILM_PAGE, [])],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    await expect(
+      canvas.getByRole('link', { name: /^Central do Brasil/ }),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('radio')).toBeNull()
   },
 }

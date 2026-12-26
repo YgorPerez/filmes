@@ -182,6 +182,22 @@ await test('the app asks for the whole crew under titulo, and a server from befo
   await assert.rejects(client.fullCrew('bruno', 'tt9055801'))
 })
 
+await test('the Parecidos by theme are read under titulo, and a server from before them has none', async () => {
+  const row = { tag: 'christmas', label: 'Natal', titles: [] }
+  const asked: unknown[] = []
+  let answer: unknown = { themes: [row] }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return answer
+  })
+  assert.deepEqual(await client.similarThemes('bruno', 'tt9006701'), [row])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'bruno', film: 'tt9006701', part: 'themes' }],
+  ])
+  answer = { id: 'tt9006701', about: {} }
+  assert.deepEqual(await client.similarThemes('bruno', 'tt9006701'), [])
+})
+
 await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {
   assert.deepEqual(titleTabs({ kind: 'film', cast: 3, similar: 0 }), [
     'about',

@@ -14,6 +14,7 @@ import { hasCrew } from './ficha-words'
 import { WhyLines } from './film-reasons'
 import { fichaOf, hasWhy } from './film-sections'
 import { FilmReleases } from './film-releases'
+import { FilmOtherTitles } from './film-other-titles'
 import { FilmSocial, FriendsWatched } from './film-social'
 
 // Sobre, on a title's page (#2975): the synopsis, why it suits each person (hers, and in a Session each Presente's,
@@ -63,6 +64,7 @@ export function FilmAboutTab({
             {hasCrew(page.details) && <FullCrew film={page.id} />}
           </FilmViewDetails>
           {view?.about.foreignReleases && <FilmReleases film={page.id} />}
+          {view?.about.otherTitles && <FilmOtherTitles film={page.id} />}
           <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
           <OtherRelease page={page} />
         </div>

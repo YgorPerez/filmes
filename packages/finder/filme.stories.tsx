@@ -131,6 +131,7 @@ function Filme({
         open={press}
         askSimilar={press}
         openWeb={openWeb}
+        explore={press}
         room={pageRoom(pageWidth(width, television), television, 'film')}
         synopsis={film.synopsis}
       >
@@ -292,7 +293,28 @@ export const PhoneParecidos = {
   },
 }
 
+/** "Por tema" (#3842), a row per theme with its name over it. */
+export const PhoneParecidosPorTema = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.canvas.findByText('Parecidos')
+    await play.userEvent.click(
+      play.canvas.getByRole('tab', { name: 'Parecidos' }),
+    )
+    await play.canvas.findByText('Por tema')
+    await play.userEvent.click(
+      play.canvas.getByRole('tab', { name: 'Por tema' }),
+    )
+    button('Cidade pequena')
+    button('Família')
+    similar()
+  },
+}
+
 const FOREIGN = 'Estreias em outros países'
+const NAMES = 'Outros títulos'
 
 /** Estreias em outros países (#3812), closed until she opens it: by type and
  * date, or by country. */
@@ -349,9 +371,38 @@ function failsOnce() {
   }
 }
 
-const { brazil: _dates, foreignReleases: _others, ...undated } = FILM_PAGE.about
+/** Outros títulos (#3815), closed until she opens it. */
+export const PhoneOutrosTitulos = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    const { canvas, userEvent } = play
+    await sections(play)
+    if (canvas.queryByText('Der Sandleuchtturm')) throw new Error('It is open')
+    await userEvent.click(button(NAMES))
+    await canvas.findByText('Der Sandleuchtturm')
+    await canvas.findByText('Alemanha, Áustria, Suíça')
+    const arabic = await canvas.findByText('منارة الرمال (الجزء 1)')
+    if (getComputedStyle(arabic).direction !== 'rtl')
+      throw new Error('The Arabic title does not read from the right')
+    const german = await canvas.findByText('Der Sandleuchtturm')
+    if (
+      arabic.getBoundingClientRect().left !==
+      german.getBoundingClientRect().left
+    )
+      throw new Error('The Arabic title is away from its countries')
+    button(NAMES).scrollIntoView()
+  },
+}
 
-/** TMDB has no date of it. */
+const {
+  brazil: _dates,
+  foreignReleases: _others,
+  otherTitles: _names,
+  ...undated
+} = FILM_PAGE.about
+
+/** TMDB has no date of it, nor IMDb another name (#3815). */
 export const PhoneNoDates = {
   ...phone,
   render: () => (
@@ -364,9 +415,10 @@ export const PhoneNoDates = {
     await sections(play)
     if (
       play.canvas.queryByText(/No Brasil/) ||
-      play.canvas.queryByText(FOREIGN)
+      play.canvas.queryByText(FOREIGN) ||
+      play.canvas.queryByText(NAMES)
     )
-      throw new Error('It has dates')
+      throw new Error('It has dates or names')
   },
 }
 
@@ -560,7 +612,7 @@ export const TV = {
     readable(play.canvasElement)
     // Brazil's dates alone (#3812).
     await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
-    if (play.canvas.queryByText(FOREIGN))
+    if (play.canvas.queryByText(FOREIGN) || play.canvas.queryByText(NAMES))
       throw new Error('The TV lists the other countries')
     // It fits: Sobre does not say it again.
     await shownIn(FILM.synopsis!, [true])
@@ -692,6 +744,27 @@ export const TVParecidos = {
     play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
     await play.userEvent.keyboard('{Enter}')
     similar()
+  },
+}
+
+/** The remote opens "Por tema" and stays on it. */
+export const TVParecidosPorTema = {
+  ...tv,
+  render: () => <Filme television />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.canvas.findByText('Parecidos')
+    play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
+    await play.userEvent.keyboard('{Enter}')
+    await play.canvas.findByText('Por tema')
+    const tab = play.canvas.getByRole('tab', { name: 'Por tema' })
+    tab.focus()
+    await play.userEvent.keyboard('{Enter}')
+    button('Cidade pequena')
+    button('Família')
+    similar()
+    if (!document.activeElement?.textContent.includes('Por tema'))
+      throw new Error('The focus left Por tema')
   },
 }
 

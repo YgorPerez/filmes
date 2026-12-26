@@ -30,6 +30,7 @@ import type {
 import type { WatchOffers } from '@filmes/finder/watch-offers'
 import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
 import { brazilLine } from '@filmes/finder/release-dates'
+import { titlesElsewhere } from './other-titles'
 import { ownSourceText } from '#/ui/account-labels'
 import { FILM_ACTIONS } from '#/ui/film-declared'
 import {
@@ -336,8 +337,9 @@ async function aboutOf(
   log: Log,
 ): Promise<TitleAbout> {
   const { details } = page
-  const [releases, related] = await Promise.all([
+  const [releases, titles, related] = await Promise.all([
     releasesOf(engine, page, log),
+    titlesElsewhere(engine, page.id, log),
     relatedOf(engine, page, person, allowed),
   ])
   return {
@@ -347,6 +349,8 @@ async function aboutOf(
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
       ...releases,
+      otherTitles:
+        Array.isArray(titles) && titles.length > 0 ? (true as const) : null,
       related,
       otherRelease: await otherReleaseOf(engine, page, person, allowed),
       distinctions: [...page.awards, ...page.curatedLists],

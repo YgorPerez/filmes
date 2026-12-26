@@ -21,9 +21,7 @@ export type CrewSection = {
 export const FULL_CREW = {
   open: 'Ver toda a equipe',
   title: 'Toda a equipe',
-  loading: 'Carregando…',
   failed: 'Não deu para carregar a equipe.',
-  again: 'Tentar de novo',
   none: 'O TMDB não tem a equipe deste título.',
   close: 'Fechar',
 } as const

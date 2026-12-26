@@ -201,6 +201,12 @@ export {
   type ReleaseType,
 } from './catalog/film-releases.ts'
 export {
+  otherTitles,
+  type OtherTitle,
+  type OtherTitles,
+  type OtherTitlesRequest,
+} from './catalog/other-titles.ts'
+export {
   filmDetails,
   type CastMember,
   type DetailEntity,
@@ -259,6 +265,10 @@ export {
   type SimilarTitle,
   type SimilarTitlesRequest,
 } from './recommendation/similar-titles.ts'
+export {
+  similarThemes,
+  type SimilarTheme,
+} from './recommendation/similar-themes.ts'
 export {
   type Attribution,
   TRAKT_ATTRIBUTION,

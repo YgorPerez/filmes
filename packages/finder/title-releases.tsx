@@ -1,17 +1,15 @@
 // "Estreias em outros países" on the phone (#3812), as the site's: closed, its
 // dates read when it opens, by type of release and date or by country. The TV
 // says Brazil's alone, in the header (title-header.tsx).
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Text, View } from 'react-native'
-import { Choice, label } from './access'
-import { readFailed } from './failure-report'
-import { ListRow, RowGroup } from './page-parts'
 import {
   RELEASES,
   releaseSections,
   type ForeignRelease,
   type ReleaseOrder,
 } from './release-dates'
+import { FoldRead } from './title-fold-read'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 import { Text as Words } from './ui/text'
 
@@ -22,63 +20,35 @@ export type ReleasesClient = {
   ): Promise<readonly ForeignRelease[]>
 }
 
-type Asked = { client: ReleasesClient; person: string; film: string }
-
 export function ForeignReleases({
+  client,
+  person,
+  film,
   open,
   turn,
-  ...asked
-}: Asked & {
+}: {
+  client: ReleasesClient
+  person: string
+  film: string
   open: boolean
   /** Opens it, or closes it. */
   turn: () => void
 }) {
-  // Each try is a new read, from nothing.
-  const [attempt, setAttempt] = useState(0)
-  return (
-    <View className="gap-3">
-      <RowGroup>
-        <ListRow title={RELEASES.title} expanded={open} onPress={turn} />
-      </RowGroup>
-      {open && (
-        <Dates
-          key={attempt}
-          {...asked}
-          again={() => setAttempt((n) => n + 1)}
-        />
-      )}
-    </View>
+  const read = useCallback(
+    () => client.foreignReleases(person, film),
+    [client, person, film],
   )
-}
-
-function Dates({ client, person, film, again }: Asked & { again: () => void }) {
-  const [read, setRead] = useState<readonly ForeignRelease[] | 'failed'>()
-  useEffect(() => {
-    let active = true
-    void client
-      .foreignReleases(person, film)
-      .catch(readFailed)
-      .then(
-        (releases) => active && setRead(releases),
-        // `readFailed` said why.
-        () => active && setRead('failed'),
-      )
-    return () => {
-      active = false
-    }
-  }, [client, person, film])
-  if (read === 'failed')
-    return (
-      <View accessibilityRole="alert" className="items-start gap-2">
-        <Text className="text-body-m text-fg">{RELEASES.failed}</Text>
-        <Choice onPress={again}>
-          <Text className={label}>{RELEASES.again}</Text>
-        </Choice>
-      </View>
-    )
-  if (!read)
-    return <Text className="text-body-m text-fg-2">{RELEASES.loading}</Text>
-  return <Lists releases={read} />
+  return (
+    <FoldRead
+      title={RELEASES.title}
+      failed={RELEASES.failed}
+      open={open}
+      turn={turn}
+      read={read}
+    >
+      {(releases) => <Lists releases={releases} />}
+    </FoldRead>
+  )
 }
 
 function Lists({ releases }: { releases: readonly ForeignRelease[] }) {

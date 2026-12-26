@@ -5,10 +5,11 @@ import {
 } from '@filmes/finder/full-crew'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { AppLink, Button, PendingLine } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { Sheet } from './ds/sheet'
 import { personHref } from './ficha-words'
 import { Face } from './film-details'
+import { ReadBody } from './film-fold-read'
 import { fullCrewQuery } from './full-crew-query'
 import { usePageClient } from './page-client'
 
@@ -17,7 +18,7 @@ import { usePageClient } from './page-client'
 
 export function FullCrew({ film }: { film: string }) {
   const [open, setOpen] = useState(false)
-  const { data, isError, refetch } = useQuery(
+  const read = useQuery(
     { ...fullCrewQuery(film), enabled: open },
     usePageClient(),
   )
@@ -36,20 +37,9 @@ export function FullCrew({ film }: { film: string }) {
         title={FULL_CREW.title}
         size="tall"
       >
-        {data ? (
-          <Departments sections={data} />
-        ) : isError ? (
-          <div role="alert" className="flex flex-col items-start gap-2">
-            <p className="text-body-m">{FULL_CREW.failed}</p>
-            <Button variant="secondary" onClick={() => void refetch()}>
-              {FULL_CREW.again}
-            </Button>
-          </div>
-        ) : (
-          <p role="status" className="text-caption text-fg-2">
-            <PendingLine label={FULL_CREW.loading} />
-          </p>
-        )}
+        <ReadBody failed={FULL_CREW.failed} read={read}>
+          {(sections) => <Departments sections={sections} />}
+        </ReadBody>
       </Sheet>
     </>
   )

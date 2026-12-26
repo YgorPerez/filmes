@@ -2,12 +2,12 @@
 // técnica, a sheet with everyone who worked on the title, by department, read
 // when it opens. The list draws the rows near what she sees: a big film has
 // hundreds. The TV has the Ficha's ten roles alone.
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { SectionList, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { readFailed } from './failure-report'
 import { FULL_CREW, type CrewPerson, type CrewSection } from './full-crew'
 import { Image } from './image'
+import { ReadBody } from './title-fold-read'
 import { Dialog, DialogContent } from './ui/dialog'
 import { initialsOf } from './words'
 
@@ -21,10 +21,12 @@ export type CrewReader = {
   openWeb: (path: string) => void
 }
 
-export function FullCrew(reader: CrewReader) {
+export function FullCrew({ client, person, film, openWeb }: CrewReader) {
   const [open, setOpen] = useState(false)
-  // Each try is a new read, from nothing.
-  const [attempt, setAttempt] = useState(0)
+  const read = useCallback(
+    () => client.fullCrew(person, film),
+    [client, person, film],
+  )
   return (
     <View className="flex-row pt-4">
       <Choice onPress={() => setOpen(true)}>
@@ -43,11 +45,11 @@ export function FullCrew(reader: CrewReader) {
               <Text className={label}>{FULL_CREW.close}</Text>
             </Choice>
           </View>
-          <Crew
-            key={attempt}
-            {...reader}
-            again={() => setAttempt((n) => n + 1)}
-          />
+          <View className="shrink px-4 pb-4">
+            <ReadBody failed={FULL_CREW.failed} read={read}>
+              {(sections) => <Crew sections={sections} openWeb={openWeb} />}
+            </ReadBody>
+          </View>
         </DialogContent>
       </Dialog>
     </View>
@@ -55,47 +57,15 @@ export function FullCrew(reader: CrewReader) {
 }
 
 function Crew({
-  client,
-  person,
-  film,
+  sections,
   openWeb,
-  again,
-}: CrewReader & { again: () => void }) {
-  const [read, setRead] = useState<readonly CrewSection[] | 'failed'>()
-  useEffect(() => {
-    let active = true
-    void client
-      .fullCrew(person, film)
-      .catch(readFailed)
-      .then(
-        (crew) => active && setRead(crew),
-        // `readFailed` said why.
-        () => active && setRead('failed'),
-      )
-    return () => {
-      active = false
-    }
-  }, [client, person, film])
-  if (read === 'failed')
-    return (
-      <View accessibilityRole="alert" className="items-start gap-2 p-4">
-        <Text className="text-body-m text-fg">{FULL_CREW.failed}</Text>
-        <Choice onPress={again}>
-          <Text className={label}>{FULL_CREW.again}</Text>
-        </Choice>
-      </View>
-    )
-  if (!read?.length)
-    return (
-      <Text className="p-4 text-body-m text-fg-2">
-        {read ? FULL_CREW.none : FULL_CREW.loading}
-      </Text>
-    )
+}: { sections: readonly CrewSection[] } & Pick<CrewReader, 'openWeb'>) {
+  if (sections.length === 0)
+    return <Text className="text-body-m text-fg-2">{FULL_CREW.none}</Text>
   return (
     <SectionList
       className="grow-0"
-      contentContainerClassName="px-4 pb-4"
-      sections={read.map(({ title, people }) => ({ title, data: people }))}
+      sections={sections.map(({ title, people }) => ({ title, data: people }))}
       keyExtractor={({ key }) => String(key)}
       stickySectionHeadersEnabled={false}
       renderSectionHeader={({ section: { title } }) => (

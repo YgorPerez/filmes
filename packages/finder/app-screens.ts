@@ -174,6 +174,9 @@ export type Screen =
       /** What opened this title: the Histórico with it in a row (#2885), or
        * the page of another (#2978). */
       from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' | 'shelf' }>
+      /** The title whose theme opened this Explorar (#3842): Back out of the
+       * search returns to it. */
+      exploredFrom?: Extract<Screen, { kind: 'shelf' }>
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
       viewers: Profile[]

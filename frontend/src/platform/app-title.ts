@@ -18,7 +18,8 @@ import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
 import { fullCrewView } from './full-crew'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
-import { similarCards } from './similar-titles'
+import { titlesElsewhere } from './other-titles'
+import { similarCards, similarThemeCards } from './similar-titles'
 import {
   foreignReleases,
   personalShowProgress,
@@ -125,6 +126,20 @@ export async function appTitleCrew(
   return pageReply(found, refused, (crew) => ({ crew }))
 }
 
+/** `titulo` with `part: 'themes'` (#3842): the same titles in rows by theme. */
+export async function appSimilarThemes(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const rows = await granted(engine, token, person, (allowed) =>
+    similarThemeCards(engine, film, person, { log, allowed }),
+  )
+  return pageReply(rows, refused, (themes) => ({ themes }))
+}
+
 /** `titulo` with `part: 'releases'` (#3812): when the film opens out of
  * Brazil, which the app asks for when she opens the section. */
 export async function appForeignReleases(
@@ -140,6 +155,23 @@ export async function appForeignReleases(
       : 'unknown',
   )
   return pageReply(found, refused, (releases) => ({ releases }))
+}
+
+/** `titulo` with `part: 'titles'` (#3815): its names in other countries,
+ * which the app asks for when she opens the section. */
+export async function appOtherTitles(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? titlesElsewhere(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (titles) => ({ titles }))
 }
 
 /** `titulo`: the title page as the profile sees it. */

@@ -32,6 +32,7 @@ import {
 import { FullCrew, type CrewReader } from './title-crew'
 import { TitleScroll } from './title-scroll'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
+import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import {
   SimilarTitles,
   useSimilarTitles,
@@ -48,6 +49,7 @@ import {
   breakdownLines,
   type CastEntry,
   type FichaRow,
+  type SimilarView,
   type TitlePage,
   type TitleTab,
   type TitleYou,
@@ -61,7 +63,8 @@ const small = 'text-caption text-fg-2'
 type TitleClient = ActionClient &
   SimilarClient &
   CrewReader['client'] &
-  ReleasesClient & {
+  ReleasesClient &
+  OtherTitlesClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -88,6 +91,7 @@ export function TitleSections({
   open,
   askSimilar,
   openWeb,
+  explore,
 }: {
   group: boolean
   title: string
@@ -132,7 +136,10 @@ export function TitleSections({
   askSimilar: () => void
   /** Opens a page of the site the app has none for: a person's. */
   openWeb: (path: string) => void
+  /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
+  explore: (tag: string) => void
 }) {
+  const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
   const [personal, setPersonal] = useState(false)
   useEffect(() => {
@@ -231,7 +238,7 @@ export function TitleSections({
   const tabs = titleTabs({
     kind: show || page?.kind === 'show' ? 'show' : 'film',
     cast: page?.about.cast?.length ?? 0,
-    similar: similar.length,
+    similar: similar.titles.length,
   })
   const drawRow = (row: TitleRow, episodes?: EpisodesPart) => {
     switch (row.kind) {
@@ -250,8 +257,8 @@ export function TitleSections({
             television={television}
             open={open}
             unfolded={unfolded}
-            crew={{ client, person, film, openWeb }}
-            releases={{ client, person, film }}
+            openWeb={openWeb}
+            reads={{ client, person, film }}
           />
         )
       case 'cast':
@@ -259,10 +266,13 @@ export function TitleSections({
       case 'similar':
         return (
           <SimilarTitles
-            titles={similar}
+            {...similar}
+            view={similarView}
+            choose={chooseView}
             kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
+            explore={explore}
             open={open}
           />
         )
@@ -338,17 +348,22 @@ function AboutPart({
   television,
   open,
   unfolded,
-  crew,
-  releases,
+  openWeb,
+  reads,
 }: {
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
   unfolded: Unfolded
-  crew: CrewReader
-  /** What reads the dates in other countries. */
-  releases: { client: ReleasesClient; person: string; film: string }
+  openWeb: (path: string) => void
+  /** What reads the closed lists: the crew, the dates and the names in other
+   * countries. */
+  reads: {
+    client: ReleasesClient & OtherTitlesClient & CrewReader['client']
+    person: string
+    film: string
+  }
 }) {
   return (
     <View className="gap-section">
@@ -393,13 +408,22 @@ function AboutPart({
           <Related page={page} television={television} open={open} />
           <Social page={page} />
           <Ficha page={page} television={television} unfolded={unfolded}>
-            {!television && page.about.fullCrew && <FullCrew {...crew} />}
+            {!television && page.about.fullCrew && (
+              <FullCrew {...reads} openWeb={openWeb} />
+            )}
           </Ficha>
           {!television && page.about.foreignReleases && (
             <ForeignReleases
-              {...releases}
+              {...reads}
               open={unfolded.has('releases')}
               turn={() => unfolded.turn('releases')}
+            />
+          )}
+          {!television && page.about.otherTitles && (
+            <OtherTitles
+              {...reads}
+              open={unfolded.has('titles')}
+              turn={() => unfolded.turn('titles')}
             />
           )}
           {!television && <Links page={page} />}

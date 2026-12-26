@@ -387,6 +387,7 @@ export function Serie({
         open={press}
         askSimilar={press}
         openWeb={press}
+        explore={press}
         show
         synopsis={show.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}
