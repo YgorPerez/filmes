@@ -10,7 +10,8 @@ import { tvLink, useFollowTvs, useTvLink, useTvNotice } from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
-import { phoneShell } from './launch-shell'
+import { friendsExpected, phoneShell } from './launch-shell'
+import { nobodyIn } from './loading'
 import { leaveByLink } from './household-leave'
 import { leavingAs } from './household-link-flow'
 import { HouseholdLinkScreen } from './household-link-screen'
@@ -22,15 +23,16 @@ import { EXIT_HINT } from './last-viewers'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
 import { PhoneHeader } from './phone-header'
+import { RailFace } from './profile-menu-view'
 import { launchTabs, PhoneTabs } from './phone-tabs'
 import { PlaybackTermsScreen } from './playback-terms-screen'
 import { Questions } from './questions'
 import { Routes, type FinderRoutes } from './phone-page'
-import { Transient } from './route-page'
+import { Transient, UnderPage } from './route-page'
 import { inShellPath } from './routes'
 import { TvBar } from './tv-bar'
 import { TvShell } from './tv-shell'
-import { useApp } from './use-app'
+import { useApp, watching } from './use-app'
 import { HoldHintContext, useHoldHint } from './use-hold-hint'
 import { useLaunchShell } from './use-launch-shell'
 import { viewerTheme, viewingScreen } from './viewer-theme'
@@ -90,6 +92,7 @@ function Finder({ children }: { children: ReactNode }) {
     phone,
     playbackTerms,
     preference,
+    profileMenu,
     rail,
     report,
     screen,
@@ -121,6 +124,18 @@ function Finder({ children }: { children: ReactNode }) {
       still={screen.kind === 'start' && !!screen.shell}
       current={tvSearch ? 'search' : tab}
       items={navigation(shelfShell)}
+      face={
+        rail
+          ? (item) => (
+              <RailFace
+                {...item}
+                origin={device.origin}
+                viewers={watching(shelfShell)}
+                menu={profileMenu(shelfShell)}
+              />
+            )
+          : undefined
+      }
     />
   )
   // A page on its way or one that failed has no path of its own: it stands
@@ -173,6 +188,7 @@ function Finder({ children }: { children: ReactNode }) {
     onItsWay: taken,
     framed: (screen: Screen, frame) => framed(pages, screen, frame),
     transient: transient || undefined,
+    nobody: nobodyIn(screen),
     inShell,
     chrome: {
       tabs: tabBar && (
@@ -182,7 +198,15 @@ function Finder({ children }: { children: ReactNode }) {
           items={
             shelfShell
               ? navigation(shelfShell)
-              : launchTabs(launching ?? {}, device.online())
+              : launchTabs(
+                  launching ?? {},
+                  friendsExpected({
+                    screen,
+                    launching,
+                    online: device.online(),
+                  }),
+                  device.origin,
+                )
           }
         >
           <OpenTvs openRemote={openRemote} />
@@ -244,7 +268,18 @@ function Finder({ children }: { children: ReactNode }) {
           decline={playbackTerms.decline}
         />
       )}
-      {tabBar && <PhoneHeader onHome={goHome} />}
+      {tabBar && (
+        <PhoneHeader
+          onHome={goHome}
+          origin={device.origin}
+          viewers={
+            shelfShell
+              ? watching(shelfShell)
+              : launching?.face && [launching.face]
+          }
+          menu={shelfShell && profileMenu(shelfShell)}
+        />
+      )}
       <WaysOut value={{ home: leaveUnopened, downloads }}>
         {/* An absolute page ignores the padding that keeps clear of the
          * system bars: this box is already inside it (#3170). */}
@@ -255,6 +290,7 @@ function Finder({ children }: { children: ReactNode }) {
                 path={shownPath}
                 screen={screen}
                 beside={beside}
+                nobody={nobodyIn(screen)}
                 draw={(screen, frame) => framed(pages, screen, frame)}
                 menu={rail && menu}
                 offline={note}
@@ -262,7 +298,9 @@ function Finder({ children }: { children: ReactNode }) {
               />
             </HoldHintContext>
           )}
-          <Routes value={routes}>{children}</Routes>
+          <Routes value={routes}>
+            <UnderPage covered={!!transient && !inShell}>{children}</UnderPage>
+          </Routes>
           {transient && !inShell && <Transient>{transient}</Transient>}
         </View>
       </WaysOut>

@@ -14,6 +14,7 @@ export const Route = createFileRoute('/perfis')({
     erro: ['perfis', 'limite', 'pin', 'entrada'].find(
       (error) => error === search.erro,
     ),
+    grupo: search.grupo === 'sim' ? ('sim' as const) : undefined,
     ajustes: (['perfil', 'aparelho', 'casa'] as const).find(
       (area) => area === search.ajustes,
     ),

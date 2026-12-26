@@ -828,7 +828,7 @@ function Tile({ solo, ...props }: TileProps & { solo: boolean }) {
     <CarouselItem className="w-[30%] max-w-32 min-w-24">
       <div className="flex flex-col gap-1.5">
         <TileButton {...props} sizes="128px">
-          <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
+          <span className="text-caption leading-tight font-semibold wrap-anywhere">
             {tileLabel(tile)}
           </span>
         </TileButton>
@@ -1104,7 +1104,7 @@ function Chosen({ chip, chips }: { chip: TagChip; chips: TagChips }) {
       ref={controlValues({ tags: chip.name })}
       className="inline-flex max-w-full items-center gap-2 rounded-full border-(length:--border-width-stroke) border-brand bg-brand-tint py-1.5 pl-3 font-bold text-fg"
     >
-      <span className="min-w-0 [overflow-wrap:anywhere]">{chip.label}</span>
+      <span className="min-w-0 wrap-anywhere">{chip.label}</span>
       <button
         type="button"
         aria-label={TAG_PICKER.remove(chip.label)}

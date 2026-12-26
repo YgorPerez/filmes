@@ -13,6 +13,9 @@ _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 **Avatar** [avatar, `Avatar`]:
 A figura da galeria do Finder que uma Pessoa escolhe em Meu perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
 
+**Menu do rosto** [profile menu, `profileMenu`]:
+O que abre no rosto de quem assiste, no topo do celular (#3672) e do site (#3674) e no primeiro item do menu da TV (#3673): os rostos da Casa, para trocar de perfil ali mesmo, com o PIN digitado no próprio menu, e "Assistir em grupo". No site, vêm depois as linhas da página. As palavras e a ordem são as mesmas em todo cliente (`packages/finder/profile-menu.ts`).
+
 **Meu perfil** [my profile, `MyProfile`]:
 A página de Ajustes com o que é da Pessoa e não da reprodução: o Avatar, o PIN do perfil e o tema. O Perfil é outra coisa: a página pública dela.
 
@@ -280,6 +283,9 @@ Uma cópia local de um título para uma Pessoa assistir sem internet em um apare
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
+**Cartão da Fonte** [source card, `SourceCard`]:
+O que a lista de Fontes de reprodução mostra de cada uma, em duas linhas: qualidade, HDR e tamanho; depois idiomas, "Dublado" e canais. O número, o codec, os add-ons e o nome do arquivo ficam em Detalhes (#3645).
+
 **Direct HTTP** [Direct HTTP, `DirectHttp`, `direct`]:
 Uma Fonte de reprodução que um add-on já entrega como endereço `https://`, sem torrent nem debrid. O servidor confere o link antes de entregá-lo ao aparelho (#3602).
 _Evitar_: link direto (na interface), HTTP stream
@@ -288,8 +294,8 @@ _Evitar_: link direto (na interface), HTTP stream
 O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, só depois que a leitura direta é recusada (#3619), e para o Real-Debrid, só depois que o conversor dele também falha (#3620).
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
-**Qualidade escolhida** [picked quality, `pickedQuality`]:
-A Qualidade acima de 1080p que a Pessoa escolheu no player, naquela reprodução: a maior vem primeiro. A Qualidade do perfil é só um limite e não conta como escolhida (#3240).
+**Qualidade escolhida** [picked quality, `exactQuality`]:
+A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
 
 **Via** [route, `PlaybackRoute`: debrid `debrid`, pares do aparelho `torrent`]:

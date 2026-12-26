@@ -10,6 +10,8 @@ export type Tab = Destination
 
 type Screen = {
   switching?: boolean
+  entering?: boolean
+  own?: boolean
   kind: string
   search?: unknown
   tab?: Tab
@@ -31,6 +33,11 @@ export type Opening = {
   /** At a cold launch, her shell once the phone knows whose Início is on
    * its way (#2170). */
   shell?: unknown
+  /** Another profile, which the server has not taken yet (#3671): the shell
+   * keeps its place, with nobody in it. */
+  entering?: boolean
+  /** Whether that one is whose Conta is on this device, who has Amigos. */
+  own?: boolean
 }
 
 const TABS: Readonly<Record<string, Tab>> = {
@@ -76,8 +83,15 @@ export function shellAfter<S extends Screen>(
   if (screen.kind === 'shelf') return screen
   if (screen.kind === 'start' && screen.switching) return undefined
   if (screen.kind === 'start' && screen.shell) return screen.shell as S
+  if (screen.kind === 'start' && screen.entering) return undefined
   if (['profiles', 'login', 'pair'].includes(screen.kind)) return undefined
   return shell
+}
+
+/** On the way to another profile or to the picker: whoever was in has left, and
+ * nothing of theirs stays under the wait (#3671). */
+export function nobodyIn(screen: Screen): boolean {
+  return screen.kind === 'start' && !!(screen.entering || screen.switching)
 }
 
 /** The screen she is on, with the shell behind it. */
@@ -121,15 +135,25 @@ export function opening(
   current: Screen,
   {
     switching = false,
+    entering = false,
+    own = false,
     shelves = false,
     shape,
     tab,
-  }: { switching?: boolean; shelves?: boolean; shape?: PageShape; tab?: Tab },
+  }: {
+    switching?: boolean
+    entering?: boolean
+    own?: boolean
+    shelves?: boolean
+    shape?: PageShape
+    tab?: Tab
+  },
 ): Opening {
   return {
     kind: 'start',
     shape: shape ?? (shelves ? 'home' : 'text'),
     shelves,
+    ...(entering && { entering, own }),
     ...(switching ? { switching } : { tab: tab ?? screenTab(current) }),
   }
 }

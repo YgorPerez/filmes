@@ -92,8 +92,6 @@ const PATHS = {
       <path d="M7 11.5V8.5h3M17 12.5v3h-3" />
     </>
   ),
-  // Aparência da legenda: a large T beside a small one.
-  textSize: <path d="M9.5 6h11M15 6v12.5M3.5 11h7M7 11v7.5" />,
   // A Curtida: filled once she hearted it.
   heart: (
     <path d="M12 19s-7.25-4.4-7.25-9.5A3.75 3.75 0 0 1 12 7.6a3.75 3.75 0 0 1 7.25 1.9C19.25 14.6 12 19 12 19z" />
