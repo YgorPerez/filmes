@@ -2,7 +2,6 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  playingDetails,
   sourceLabel,
   sourceSummary,
   spokenLabel,
@@ -24,7 +23,6 @@ const golden = JSON.parse(
     detail: SourceDetail
     summary: string
     label: string
-    playing: object
   }[]
   spoken: { audio: string[]; channels?: string; label: string }[]
   audioTracks: { track: Parameters<typeof audioTrackLabel>[0]; label: string }[]
@@ -32,14 +30,9 @@ const golden = JSON.parse(
 }
 
 void test('each source is numbered, with its picture, size and provider', () => {
-  for (const { detail, summary, label, playing } of golden.sources) {
+  for (const { detail, summary, label } of golden.sources) {
     assert.equal(sourceSummary(detail), summary)
     assert.equal(sourceLabel(detail), label)
-    const listed = { next: detail.next, sources: [detail.next] }
-    assert.deepEqual(
-      playingDetails({ ...listed, sourceDetails: [detail] }),
-      playing,
-    )
   }
 })
 

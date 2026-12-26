@@ -71,7 +71,7 @@ export function sizeLabel(bytes: number) {
   )
 }
 
-function providerLabel({ addons = [] }: SourceDetail) {
+export function providerLabel({ addons = [] }: SourceDetail) {
   return addons.map((name) => ADDONS[name] ?? name).join(' + ') || undefined
 }
 
@@ -181,36 +181,4 @@ export function audioSources(
           next: detail.next,
         })
   return { current, others: [...others.values()] }
-}
-
-/** The source playing, as Detalhes tells it (#2055): its number, picture and
- * size, who lists it, its release name and its audio, by language (#2097). */
-export type PlayingDetails = {
-  picture: string
-  provider?: string
-  release?: string
-  audio?: string
-}
-
-export function playingDetails(source: ListedSources): PlayingDetails {
-  const detail = playingDetail(source)
-  const { size, release, channels } = detail
-  const picture = [
-    sourceNumber(detail.next),
-    detail.resolution === undefined
-      ? undefined
-      : resolutionLabel(detail.resolution),
-    detail.codec,
-    ...(detail.hdr ?? []),
-    size === undefined ? undefined : sizeLabel(size),
-  ].filter(Boolean)
-  const said = {
-    picture: picture.join(' · '),
-    provider: providerLabel(detail),
-    release,
-    audio: spokenLabel(detail.audio ?? source.audio, channels),
-  }
-  return Object.fromEntries(
-    Object.entries(said).filter(([, value]) => value !== undefined),
-  ) as PlayingDetails
 }
