@@ -350,6 +350,7 @@ export const PhoneParecidosPorTema = {
     )
     button('Cidade pequena')
     button('Família')
+    button('Cidade pequena, família, aconchegante')
     similar()
   },
 }
@@ -826,6 +827,7 @@ export const TVParecidosPorTema = {
     await play.userEvent.keyboard('{Enter}')
     button('Cidade pequena')
     button('Família')
+    button('Cidade pequena, família, aconchegante')
     similar()
     if (!document.activeElement?.textContent.includes('Por tema'))
       throw new Error('The focus left Por tema')

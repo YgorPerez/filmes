@@ -12,6 +12,7 @@ import {
   filledFilm,
   firstNames,
   moreNames,
+  themeFilters,
 } from './title-page.ts'
 import { titleFacts } from './title-facts.ts'
 import type { Film } from './screens.tsx'
@@ -183,7 +184,7 @@ await test('the app asks for the whole crew under titulo, and a server from befo
 })
 
 await test('the Parecidos by theme are read under titulo, and a server from before them has none', async () => {
-  const row = { tag: 'christmas', label: 'Natal', titles: [] }
+  const row = { tags: ['christmas'], label: 'Natal', titles: [] }
   const asked: unknown[] = []
   let answer: unknown = { themes: [row] }
   const client = finderClient(async (path, body) => {
@@ -196,6 +197,14 @@ await test('the Parecidos by theme are read under titulo, and a server from befo
   ])
   answer = { id: 'tt9006701', about: {} }
   assert.deepEqual(await client.similarThemes('bruno', 'tt9006701'), [])
+})
+
+await test('a theme opens Explorar with its tag, and themes together with all of theirs', () => {
+  assert.deepEqual(themeFilters(['christmas']), { tag: 'christmas' })
+  assert.deepEqual(themeFilters(['christmas', 'romance']), {
+    tag: 'christmas,romance',
+    todas_tags: 'sim',
+  })
 })
 
 await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {

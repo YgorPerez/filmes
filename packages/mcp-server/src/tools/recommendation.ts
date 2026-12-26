@@ -504,6 +504,12 @@ export const recommendTool = defineTool({
         exclude: listFilterInput
           .optional()
           .describe('os valores a excluir: sai o filme com qualquer um deles'),
+        allTags: z
+          .boolean()
+          .optional()
+          .describe(
+            'true: só o filme com todas as tags de `include` ("de Natal e com romance"); sem isto, uma delas basta',
+          ),
       })
       .optional()
       .describe(

@@ -2,6 +2,7 @@ import type { Group, Option } from './discovery'
 import { EXPLORE_WORDS } from './explore-words.ts'
 import {
   AGE_RATING_PARAM,
+  ALL_TAGS_PARAM,
   GALLERY_AGE_RATINGS,
   GALLERY_PARAMS,
   KIND_PARAM,
@@ -102,6 +103,11 @@ export function discoveryGroups(
       })),
     },
     ...listGroups(options),
+    {
+      key: ALL_TAGS_PARAM,
+      title: words.allTagsTitle,
+      options: yes(words.allTags),
+    },
     limit(
       RATING_PARAM,
       words.rating,
