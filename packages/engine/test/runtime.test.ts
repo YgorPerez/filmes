@@ -937,6 +937,26 @@ describe('movielens', () => {
     })
   })
 
+  test('another seed draws other users, and the report says which', async () => {
+    const fixture = useFixture()
+    const vars = {
+      FILMES_CATALOGO: catalogWith(fixture, {
+        'links.csv': links,
+        'ratings.csv': manyRatings(150),
+      }),
+      FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
+    }
+    const usual = await fixture.ok(evaluate(), vars)
+    const other = await fixture.ok(evaluate({ seed: 28 }), vars)
+
+    expect(usual.movielensSample).toEqual({ seed: 27, users: 1000 })
+    expect(other.movielensSample).toEqual({ seed: 28, users: 1000 })
+    expect(other.offline.movielens).not.toEqual(usual.offline.movielens)
+    expect(readFileSync(other.file, 'utf8')).toContain(
+      'usou a semente 28 e sorteou 1000 usuários',
+    )
+  })
+
   describe('evaluate: each signal taken out (#3822)', () => {
     /** 5,000 users, 1,000 of them on films of the fixture, so about 200 of
      * the sample. Half dislike one director's films. The others like them:

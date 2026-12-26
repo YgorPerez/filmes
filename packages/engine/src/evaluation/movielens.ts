@@ -385,7 +385,7 @@ const sampledPerson = (
 const RATING_COLUMNS = ['userId', 'movieId', 'rating', 'timestamp'] as const
 
 /** links.csv's movieId → tconst, and the users drawn from ratings.csv. */
-const drawUsers = (linksCsv: string, ratingsCsv: string) => {
+const drawUsers = (linksCsv: string, ratingsCsv: string, seed: number) => {
   const films = new Map<number, string>()
   for (const [movieId, imdbId] of csvColumns(linksCsv, ['movieId', 'imdbId']))
     if (imdbId) films.set(int(movieId), `tt${imdbId}`)
@@ -396,7 +396,7 @@ const drawUsers = (linksCsv: string, ratingsCsv: string) => {
   // Partial Fisher-Yates with xorshift32 keeps the holdout reproducible
   // across runs and independent of the order of the ratings CSV.
   const count = Math.min(SAMPLE_SIZE, sorted.length)
-  let state = SEED
+  let state = seed
   for (let i = 0; i < count; i++) {
     state ^= state << 13
     state ^= state >>> 17
@@ -513,6 +513,7 @@ const splitRatings = (
 export const readSample = (
   folder: string,
   manifest: string,
+  seed: number,
   progress: Progress,
 ): Effect.Effect<Sample | null, EngineError> =>
   Effect.gen(function* () {
@@ -530,7 +531,7 @@ export const readSample = (
     const fail = (error: unknown) =>
       engineError('invalid_data', `${folder}: ${reason(error)}`)
     const drawing = yield* Effect.try({
-      try: () => drawUsers(linksCsv, ratingsCsv),
+      try: () => drawUsers(linksCsv, ratingsCsv, seed),
       catch: fail,
     })
     yield* progress(14, 'Separando as Notas de treino e da amostra')

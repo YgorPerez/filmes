@@ -924,6 +924,9 @@ export interface EvaluateRequest {
   readonly grid?: boolean
   /** Also takes each signal out alone and says what it adds (#3822). */
   readonly signals?: boolean
+  /** Draws other MovieLens users, to check a signal close to its margin
+   * (#3822): a positive integer, `SEED` when left out. */
+  readonly seed?: number
   /** Called with each progress event (`--progresso`; the MCP's progress
    * notifications). */
   readonly onProgress?: (event: EvaluationProgress) => Effect.Effect<void>
@@ -1203,6 +1206,7 @@ const measureInRead = (
     readonly manifest: string
     readonly grid: boolean
     readonly signals: boolean
+    readonly seed: number
     readonly progress: Progress
   },
 ) =>
@@ -1215,6 +1219,7 @@ const measureInRead = (
     const sample = yield* readSample(
       movielensFolder,
       options.manifest,
+      options.seed,
       progress,
     )
     const sampled = sample?.measured ?? []
@@ -1271,6 +1276,7 @@ export const evaluate = (
     const sqlite = yield* Sqlite
     const run = yield* Run
     const progress = progressOf(request)
+    const seed = request.seed ?? SEED
     yield* progress(0, 'Lendo o Feedback e os diários')
     const catalog = yield* env.path('catalog')
     const manifest = yield* env.path('versions')
@@ -1289,6 +1295,7 @@ export const evaluate = (
             manifest,
             grid: request.grid ?? false,
             signals: request.signals ?? false,
+            seed,
             progress,
           }),
         // The cut's TEMP tables die with a connection of its own.
@@ -1307,7 +1314,7 @@ export const evaluate = (
       weights: camelKeys(env.weights),
       versions: dataVersions(catalog, manifest),
       warnings: warningsOf(sample, current),
-      movielensSample: { seed: SEED, users: sample ? sample.users.size : 0 },
+      movielensSample: { seed, users: sample ? sample.users.size : 0 },
       ...(grid ? { grid } : {}),
       ...(signals ? { signals } : {}),
     }
