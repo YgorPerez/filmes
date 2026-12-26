@@ -3,14 +3,12 @@ import { AppLink } from './ds/button'
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
-import { SlimHeader } from './ds/slim-header'
 import type { MenuFace } from './ds/profile-menu-props'
-import { SiteProfileMenu } from './site-profile-menu'
+import { SiteProfileMenu, viewersOf } from './site-profile-menu'
 import { useProfileFollow } from './profile-follow'
 import { Icon } from './ds/icons'
 import { FRAME } from './ds/page-title'
 import {
-  Brand,
   OutsideShell,
   SkipLink,
   SkipTarget,
@@ -24,7 +22,7 @@ import { reportFailure } from '@filmes/finder/failure-report'
 
 // The signed-in shell uses the same destinations on wide and narrow screens,
 // fixed at the bottom on the phone and a bar at the top from 900px, with the Finder mark beside them. Her face
-// (`site-profile-menu.tsx`, #3678) ends that bar, and the slim one a phone has at the top. There is no other menu: every screen is under one tab (`tab-of.ts`), at most two taps from it, and the tab's landing lists what lives
+// (`site-profile-menu.tsx`, #3678) ends that bar; on a phone it is the icon of Você, whose page changes profile, and there is no header (#3685). There is no other menu: every screen is under one tab (`tab-of.ts`), at most two taps from it, and the tab's landing lists what lives
 // there; the Dono's name, Sair and Operações are under Você. A screen with its own action bar (the Cartaz's Enviar,
 // Contar, Dar notas, the Galeria's, Nova Sessão), marked `data-action-bar`, hides the bottom tabs on the phone while
 // the bar is on the page: one fixed bar at the bottom, never two. An admin also sees, over the page, the strip of a
@@ -183,13 +181,10 @@ export function AppShell({
         <TabBar
           current={tab}
           hrefs={TAB_HREFS}
+          viewers={viewersOf(owner)}
           end={<SiteProfileMenu owner={owner} />}
         />
       </div>
-      <SlimHeader phone>
-        <Brand />
-        <SiteProfileMenu owner={owner} />
-      </SlimHeader>
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
       {owner.failureNotice && (

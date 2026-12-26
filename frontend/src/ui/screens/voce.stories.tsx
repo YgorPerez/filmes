@@ -1,11 +1,34 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
+import type { ProfileMenuProps } from '../ds/profile-menu-props'
 import { SettingsLanding, YouLanding } from '../you-landing'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 
-// `/voce`, Você's landing (#987): Bruno's face and name, a row for each of
-// his pages and Sair, under the Você tab; and Ajustes (#2972), as an admin
+// `/voce`, Você's landing (#987): on a phone, the faces of the Casa to change
+// profile (#3685); from 900px, Bruno's face and name; then a row for each of
+// his pages and Sair, under the Você tab. And Ajustes (#2972), as an admin
 // sees it.
+
+const watcher = (person: string, name: string, color: number) => ({
+  person,
+  name,
+  avatar: { initial: name[0]!, color },
+})
+const BRUNO = watcher('bruno', 'Bruno', 1)
+const IARA = watcher('iara', 'Iara', 2)
+const CASA = {
+  id: 'casa-do-bruno',
+  name: 'Casa do Bruno',
+  faces: [BRUNO, { ...IARA, pin: true }, watcher('teo', 'Teo', 3)],
+}
+/** No story leaves its page: every change is refused. */
+const MENU: ProfileMenuProps = {
+  viewers: [BRUNO],
+  households: [CASA],
+  change: async () => ({ error: 'falha' }),
+  createHref: '/casas/nova',
+}
+const isPhone = () => !window.matchMedia('(min-width: 900px)').matches
 
 export default {
   title: 'Screens/Voce',
@@ -18,10 +41,51 @@ export default {
     email: STORY_OWNER.email,
     handle: STORY_OWNER.person,
     stats: '/pessoas/bruno/estatisticas',
+    menu: MENU,
   },
 } satisfies Meta<typeof YouLanding>
 
-export const Web: StoryObj<typeof YouLanding> = {}
+export const Web: StoryObj<typeof YouLanding> = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.querySelector('main')!)
+    await expect(page.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    await expect(
+      page.getByRole('heading', {
+        level: 1,
+        name: isPhone() ? 'Quem está assistindo' : 'Bruno',
+      }),
+    ).toBeVisible()
+    // The bar has the faces from 900px.
+    await expect(
+      page.queryAllByRole('button', { name: /^(Bruno|Iara|Teo)/ }),
+    ).toHaveLength(isPhone() ? 3 : 0)
+    await expect(
+      page.getByRole('link', { name: 'Editar perfil' }),
+    ).toHaveAttribute('href', '/voce/perfil')
+    await expect(
+      page.getByRole('link', { name: /Seu Perfil$/ }),
+    ).toHaveAttribute('href', '/u/bruno')
+    await expect(canvasElement.querySelector('header [href="/"]')).toBeNull()
+    await expect(
+      within(canvasElement).getByRole('link', { name: 'Você' }),
+    ).toHaveAttribute('aria-current', 'page')
+  },
+}
+
+/** In no Casa: her face, and the way to create one. */
+export const NoHousehold: StoryObj<typeof YouLanding> = {
+  args: { menu: { ...MENU, households: [] } },
+}
+
+/** More than one Casa: each under its name. */
+export const SeveralHouseholds: StoryObj<typeof YouLanding> = {
+  args: {
+    menu: {
+      ...MENU,
+      households: [CASA, { id: 'praia', name: 'Praia', faces: [BRUNO, IARA] }],
+    },
+  },
+}
 
 /** Iara's profile, opened by Bruno (#3677): no e-mail. */
 export const Borrowed: StoryObj<typeof YouLanding> = {
@@ -30,11 +94,12 @@ export const Borrowed: StoryObj<typeof YouLanding> = {
     email: undefined,
     handle: 'iara',
     stats: '/pessoas/iara/estatisticas',
+    menu: { ...MENU, viewers: [IARA] },
   },
 }
 
 /** On a browser that entered with the Casa's password (#3679): nobody is
- * signed in, and leaving is in the settings of this browser. */
+ * signed in, and leaving is in the settings of this browser. A group watches. */
 export const CasaBrowser: StoryObj<typeof YouLanding> = {
   args: {
     name: 'Iara',
@@ -42,6 +107,11 @@ export const CasaBrowser: StoryObj<typeof YouLanding> = {
     handle: 'iara',
     stats: '/pessoas/iara/estatisticas',
     casa: '/perfis?pessoa=iara',
+    menu: {
+      ...MENU,
+      viewers: [BRUNO, IARA],
+      groupHref: '/perfis?grupo=sim',
+    },
   },
 }
 
@@ -63,6 +133,6 @@ export const BorrowedSettings: StoryObj<typeof YouLanding> = {
     const rows = within(canvasElement.querySelector('main')!)
       .getAllByRole('link')
       .map((row) => row.getAttribute('href'))
-    await expect(rows).toEqual(['/voce', '/voce/perfil', '/reproducao'])
+    await expect(rows).toEqual(['/voce', '/reproducao'])
   },
 }

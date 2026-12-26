@@ -6,12 +6,11 @@ import { MENU_ROW } from './button-class'
 import { ProfileMenu } from './profile-menu'
 import { ProfileMenuPanel } from './profile-menu-panel'
 import type { MenuFace, ProfileMenuProps } from './profile-menu-props'
-import { SlimHeader } from './slim-header'
 import { light } from './theme-decorators'
 import { WatcherFace } from './watcher-face'
 
-// Her face in the bar and the menu it opens (#3674): a sheet on the phone, a popover on a wide screen. Each story
-// opens it, as she does.
+// Her face in the bar and the menu it opens (#3674), and the same faces in a page, as a phone's Você has them (#3685).
+// Each story opens the menu, as she does.
 
 const face = (
   person: string,
@@ -44,10 +43,10 @@ const meta = {
   decorators: [
     (Story) => (
       <div className="min-h-110">
-        <SlimHeader column="max-w-page">
+        <header className="flex min-h-14 items-center justify-between bg-raised px-gutter font-ui text-fg">
           <span className="text-title-s">Finder</span>
           <Story />
-        </SlimHeader>
+        </header>
       </div>
     ),
     light,
@@ -97,9 +96,7 @@ export const Several: Story = {
       menu.queryByRole('link', { name: /^Adicionar alguém à Casa/ }),
     ).toBeNull()
     await expect(menu.queryByText('Casa do Bruno')).toBeNull()
-    // Esc on a sheet is the browser's own cancel, which only a real key gives.
-    const x = menu.queryByRole('button', { name: 'Fechar' })
-    await (x ? userEvent.click(x) : userEvent.keyboard('{Escape}'))
+    await userEvent.keyboard('{Escape}')
     const trigger = within(canvasElement).getByRole('button', { name: label })
     await waitFor(() => expect(trigger).toHaveFocus())
     const again = await open(canvasElement, label)
@@ -382,10 +379,103 @@ export const Panel: Story = {
   },
 }
 
-/** Her face in both sizes, and one with no Avatar. */
+/** What the page shows with "Quem está assistindo" (#3685): the faces of a
+ * Casa in one line that scrolls sideways. */
+const inPage = {
+  render: (args) => (
+    <main className="bg-canvas px-gutter py-6 font-ui text-fg">
+      <ProfileMenuPanel across {...args} close={() => {}} focus={false} />
+    </main>
+  ),
+  args: { children: undefined },
+} satisfies Story
+
+/** Whoever watches is in sight from the start; a PIN is typed in the page,
+ * and giving up brings the faces back. */
+export const InAPage: Story = {
+  ...inPage,
+  args: {
+    ...inPage.args,
+    viewers: [CAIO],
+    households: [
+      casa([
+        BRUNO,
+        IARA,
+        face('vera', 'Maria Aparecida Conceição', 4),
+        face('teo', 'Teo', 5),
+        face('nina', 'Nina', 6),
+        CAIO,
+      ]),
+    ],
+    change: refuses('pin'),
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const caio = page.getByRole('button', { name: /^Caio.*em uso/ })
+    const line = caio.closest('ul')!
+    await expect(caio.getBoundingClientRect().right).toBeLessThanOrEqual(
+      Math.ceil(line.getBoundingClientRect().right),
+    )
+    const tops = Array.from(line.children, (item) =>
+      Math.round(item.getBoundingClientRect().top),
+    )
+    await expect(new Set(tops).size).toBe(1)
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      window.innerWidth,
+    )
+    await expect(
+      page.getByRole('link', { name: 'Assistir em grupo' }),
+    ).toHaveAttribute('href', '#grupo')
+
+    await userEvent.click(page.getByRole('button', { name: /^Iara/ }))
+    const field = page.getByLabelText('PIN de Iara')
+    await waitFor(() => expect(field).toHaveFocus())
+    await userEvent.type(field, '0000{Enter}')
+    await expect(
+      await page.findByText('Confira o PIN e tente de novo.'),
+    ).toBeVisible()
+    await userEvent.click(page.getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() =>
+      expect(page.getByRole('button', { name: /^Iara/ })).toHaveFocus(),
+    )
+  },
+}
+
+/** A group: each one is marked. */
+export const InAPageGroup: Story = {
+  ...inPage,
+  args: { ...inPage.args, viewers: [BRUNO, CAIO] },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getAllByRole('button', { name: /em uso/ }),
+    ).toHaveLength(2)
+  },
+}
+
+/** In no Casa: hers alone, and the way to create one. */
+export const InAPageNoHousehold: Story = {
+  ...inPage,
+  args: {
+    ...inPage.args,
+    households: [],
+    groupHref: undefined,
+    inviteHref: undefined,
+    createHref: '#nova',
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByRole('button', { name: /^Bruno/ })).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Criar uma Casa' }),
+    ).toHaveAttribute('href', '#nova')
+  },
+}
+
+/** Her face in each size, and one with no Avatar. */
 export const Faces: Story = {
   render: () => (
     <div className="flex items-center gap-3">
+      <WatcherFace tab face={BRUNO} />
       <WatcherFace bar face={BRUNO} />
       <WatcherFace face={BRUNO} />
       <WatcherFace face={{ person: 'teo', name: 'Teo' }} />
