@@ -1670,10 +1670,11 @@ function Progress(frames: SeekFrames) {
   )
 }
 
-/** Mute in every frame, and the level beside it in a wide frame under a mouse
- * or in full screen on a phone held sideways (finder-player.css). A browser
- * that keeps the level to itself has no slider: Video.js finds out on a video
- * of its own, out of the page (#3651). */
+/** Mute in every frame, and the level beside it under a mouse, in a frame that
+ * has room for it by an episode's eleven buttons, or in full screen on a phone
+ * held sideways (finder-player.css). A browser that keeps the level to itself
+ * has no slider: Video.js finds out on a video of its own, out of the page
+ * (#3651). */
 function Volume() {
   return (
     <div data-volume className="flex items-center">
@@ -1687,7 +1688,7 @@ function Volume() {
       />
       <VolumeSlider.Root
         data-volume-slider
-        className="relative hidden h-6 w-20 cursor-pointer items-center pointer-fine:@lg:flex"
+        className="relative hidden h-6 w-20 cursor-pointer items-center pointer-fine:@min-[41rem]:flex"
       >
         <VolumeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30">
           <VolumeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-fg" />
@@ -1758,7 +1759,7 @@ function Row({ title, ...actions }: BarActionsProps & { title: string }) {
     <Controls.Group
       aria-label="Controles"
       data-dpad
-      className="-mx-2 flex items-center @lg:mx-0 @lg:gap-1"
+      className="-mx-2 flex items-center @lg:mx-0"
     >
       <div className="flex items-center gap-1">
         <span className="hidden pointer-fine:@lg:contents">
@@ -1810,9 +1811,10 @@ function BarActions({ open, next, quality }: BarActionsProps) {
           {nextIcon}
         </button>
       )}
-      {/* With a mouse, as the volume: one click to Velocidade. On a touch
-            screen and on a TV it is only in Opções (#2098). */}
-      <span className="hidden pointer-fine:@lg:contents">
+      {/* With a mouse, one click to Velocidade, where an episode's bar has
+            room for it. On a touch screen and on a TV it is only in Opções
+            (#2098). */}
+      <span className="hidden pointer-fine:@min-[36rem]:contents">
         <PanelButton kind="speed" open={open} />
       </span>
       <PanelButton kind="options" open={open} />
