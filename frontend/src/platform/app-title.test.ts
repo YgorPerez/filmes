@@ -759,8 +759,12 @@ test('Parecidos on the app: the Parecido in its order, with what she saw marked 
 
 test('the Parecidos by theme are rows of cards, for who may open the title', async () => {
   const fixture = useFixture()
-  // Three titles of the fixture share "family" with it.
-  const vars = weightsWith(fixture, 'min_titles = 4', 'min_titles = 3')
+  // Three titles of the fixture share "family" with it, one at 0.6.
+  const vars = weightsWith(
+    fixture,
+    'min_relevance = 0.8\nmin_titles = 4',
+    'min_relevance = 0.6\nmin_titles = 3',
+  )
   const { engine, api, deviceToken } = await pairedDevice({
     ...fixture,
     vars: { ...fixture.vars, ...vars },
