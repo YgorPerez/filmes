@@ -118,7 +118,8 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     find-<tconst>-pt-BR          GET /find/<tconst>?external_source=imdb_id&language=pt-BR,
 //                                  for the poster, the Portuguese title and the synopsis
 //     videos-<id>                  GET /movie/<id>/videos?language=pt-BR&include_video_language=pt,en,
-//                                  for the trailer, with the TMDB id the /find gave
+//                                  for the trailer and the other videos (#3838), with
+//                                  the TMDB id the /find gave
 //     sinopse-<id>-en-US           GET /movie/<id>?language=en-US, for the English synopsis
 //                                  of a film with no pt-BR one, with the same id
 //     lancamentos-<list>-BR        GET /movie/<now_playing|upcoming>?region=BR&language=pt-BR,
@@ -440,20 +441,86 @@ const isPtBr = (video: unknown) =>
   field(video, 'iso_639_1') === 'pt' && field(video, 'iso_3166_1') === 'BR'
 const isEnglish = (video: unknown) => field(video, 'iso_639_1') === 'en'
 
-/** The official YouTube trailer's link, pt-BR first, then English, in
- * TMDB's order; `null` with none. */
-const trailerOf = (answer: CachedAnswer | undefined): string | null => {
-  const trailers = list(field(answer?.body, 'results')).filter(
+/** The types of video, in the order they are listed; `other` is one TMDB
+ * made up since. */
+const VIDEO_TYPES = [
+  'trailer',
+  'teaser',
+  'clip',
+  'featurette',
+  'behindTheScenes',
+  'bloopers',
+  'openingCredits',
+  'recap',
+  'other',
+] as const
+export type VideoType = (typeof VIDEO_TYPES)[number]
+
+const TMDB_VIDEO_TYPES: ReadonlyMap<string, VideoType> = new Map([
+  ['Trailer', 'trailer'],
+  ['Teaser', 'teaser'],
+  ['Clip', 'clip'],
+  ['Featurette', 'featurette'],
+  ['Behind the Scenes', 'behindTheScenes'],
+  ['Bloopers', 'bloopers'],
+  ['Opening Credits', 'openingCredits'],
+  ['Recap', 'recap'],
+])
+
+/** A video of a title besides its trailer (#3838). */
+export interface TitleVideo {
+  /** Its YouTube link, as the trailer's. */
+  readonly link: string
+  readonly name: string
+  readonly type: VideoType
+  readonly language: 'pt' | 'en'
+}
+
+/** What TMDB's one answer of videos gives a title. */
+interface TitleVideos {
+  /** The trailer's link, pt-BR first, then English, in TMDB's order;
+   * `null` with none. */
+  readonly trailer: string | null
+  /** The rest, each once: Portuguese, then English, by type. */
+  readonly others: ReadonlyArray<TitleVideo>
+}
+
+const youtubeLink = (video: unknown) =>
+  `${YOUTUBE}${jsonText(field(video, 'key'))}`
+
+/** Only the official ones on YouTube count. */
+const videosOf = (answer: CachedAnswer | undefined): TitleVideos => {
+  const videos = list(field(answer?.body, 'results')).filter(
     (video) =>
       field(video, 'site') === 'YouTube' &&
-      field(video, 'type') === 'Trailer' &&
       field(video, 'official') === true &&
       YOUTUBE_KEY.test(jsonText(field(video, 'key'))),
   )
+  const trailers = videos.filter((video) => field(video, 'type') === 'Trailer')
   const chosen = trailers.find(isPtBr) ?? trailers.find(isEnglish)
-  return chosen === undefined
-    ? null
-    : `${YOUTUBE}${jsonText(field(chosen, 'key'))}`
+  const trailer = chosen === undefined ? null : youtubeLink(chosen)
+  return { trailer, others: otherVideosOf(videos, trailer) }
+}
+
+const otherVideosOf = (
+  videos: ReadonlyArray<unknown>,
+  trailer: string | null,
+): TitleVideo[] => {
+  const byLink = new Map<string, TitleVideo>()
+  for (const video of videos) {
+    const link = youtubeLink(video)
+    const name = pyStrip(jsonText(field(video, 'name')))
+    const language = field(video, 'iso_639_1')
+    if (link === trailer || name === '') continue
+    if (language !== 'pt' && language !== 'en') continue
+    const type = TMDB_VIDEO_TYPES.get(jsonText(field(video, 'type')))
+    byLink.set(link, { link, name, type: type ?? 'other', language })
+  }
+  return [...byLink.values()].toSorted(
+    (a, b) =>
+      Number(a.language === 'en') - Number(b.language === 'en') ||
+      VIDEO_TYPES.indexOf(a.type) - VIDEO_TYPES.indexOf(b.type),
+  )
 }
 
 /** The titles of a film in TMDB's pt-BR lookup. */
@@ -1044,6 +1111,11 @@ export class Tmdb extends Context.Service<
     readonly trailer: (
       tconst: string,
     ) => Effect.Effect<string | null, SourceError, Run>
+    /** That trailer and the title's other videos, from the same answer
+     * (#3838); neither with no answer. */
+    readonly videos: (
+      tconst: string,
+    ) => Effect.Effect<TitleVideos, SourceError, Run>
     /** A show's content rating, BR first, then US; `undefined` for a
      * film, with no answer or with neither. */
     readonly contentRating: (
@@ -1176,6 +1248,25 @@ export class Tmdb extends Context.Service<
           return undefined
         })
 
+      const videos = (tconst: string) =>
+        Effect.gen(function* () {
+          const found = foundOf(yield* find(tconst))
+          const id = idOf(found)
+          if (found === undefined || id === undefined)
+            return videosOf(undefined)
+          return videosOf(
+            yield* ask(
+              POSTERS,
+              `videos-${found.prefix}${id}`,
+              `${found.path}/${id}/videos`,
+              {
+                language: 'pt-BR',
+                include_video_language: 'pt,en',
+              },
+            ),
+          )
+        })
+
       return Tmdb.of({
         movies: search('filme', '/search/movie', 'primary_release_year'),
         series: search('serie', '/search/tv', 'first_air_date_year'),
@@ -1285,23 +1376,8 @@ export class Tmdb extends Context.Service<
             return out
           }),
         titles: (tconst) => Effect.map(find(tconst), titlesOf),
-        trailer: (tconst) =>
-          Effect.gen(function* () {
-            const found = foundOf(yield* find(tconst))
-            const id = idOf(found)
-            if (found === undefined || id === undefined) return null
-            return trailerOf(
-              yield* ask(
-                POSTERS,
-                `videos-${found.prefix}${id}`,
-                `${found.path}/${id}/videos`,
-                {
-                  language: 'pt-BR',
-                  include_video_language: 'pt,en',
-                },
-              ),
-            )
-          }),
+        videos,
+        trailer: (tconst) => Effect.map(videos(tconst), (v) => v.trailer),
         season: (show, season, language = 'pt-BR') =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(show))

@@ -11,6 +11,7 @@ import {
 import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
+import type { OtherVideo } from './other-videos.ts'
 import type { ForeignRelease } from './release-dates.ts'
 import type { OtherTitle } from './other-titles.ts'
 import type { TitleCard } from './title-card.ts'
@@ -1314,6 +1315,15 @@ export function finderClient(request: Request) {
         themes?: SimilarThemeRow[]
       }
       return themes
+    },
+    /** Its videos besides the trailer (#3838), read as the releases are. */
+    async otherVideos(person: string, film: string) {
+      const body = { person, film, part: 'videos' }
+      const { videos } = (await request('titulo', body)) as {
+        videos?: OtherVideo[]
+      }
+      if (!videos) throw new Error('Invalid videos response')
+      return videos
     },
     /** When it opens out of Brazil (#3812), read once she opens the
      * section: under `titulo`, as the Parecidos. */

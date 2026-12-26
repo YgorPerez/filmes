@@ -30,6 +30,7 @@ import {
   type RareActions,
 } from './title-actions'
 import { TitleScroll } from './title-scroll'
+import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
 import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import {
@@ -60,6 +61,7 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
+  OtherVideosClient &
   SimilarClient &
   ReleasesClient &
   OtherTitlesClient & {
@@ -350,9 +352,9 @@ function AboutPart({
   open: (card: TitleCard) => void
   unfolded: Unfolded
   /** What reads the closed lists: the dates and the names in other
-   * countries. */
+   * countries, and the videos. */
   reads: {
-    client: ReleasesClient & OtherTitlesClient
+    client: ReleasesClient & OtherTitlesClient & OtherVideosClient
     person: string
     film: string
   }
@@ -412,6 +414,13 @@ function AboutPart({
               {...reads}
               open={unfolded.has('titles')}
               turn={() => unfolded.turn('titles')}
+            />
+          )}
+          {!television && page.about.otherVideos && (
+            <OtherVideos
+              {...reads}
+              open={unfolded.has('videos')}
+              turn={() => unfolded.turn('videos')}
             />
           )}
           {!television && <Links page={page} />}

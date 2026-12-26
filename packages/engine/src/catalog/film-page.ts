@@ -788,6 +788,8 @@ export interface FilmPage extends TitleKindMark {
   readonly synopsisLanguage: 'pt' | 'en' | null
   /** The official trailer on YouTube, or null. */
   readonly trailer: string | null
+  /** It has videos besides the trailer (#3838), which `otherVideos` gives. */
+  readonly otherVideos?: true
   /** The Ficha técnica, with the backdrop (#570). */
   readonly details: FilmDetails
   /** The critics' score from OMDb: "93% no Rotten Tomatoes", "nota 81 no
@@ -1167,6 +1169,16 @@ const linesOf = (signal: typeof awards, round: Round) =>
     ...new Set(lines.map((e) => e.text)),
   ])
 
+/** The trailer, and whether TMDB has other videos (#3838). */
+const videosPart = (film: string) =>
+  Effect.gen(function* () {
+    const { trailer, others } = yield* (yield* Tmdb).videos(film)
+    return {
+      trailer,
+      ...(others.length > 0 && { otherVideos: true as const }),
+    }
+  })
+
 const catalogPage = (
   request: FilmPageRequest,
 ): PageEffect<Omit<FilmPage, 'details' | 'critics'>> =>
@@ -1182,7 +1194,7 @@ const catalogPage = (
             `${request.id} não está no Catálogo`,
           )
         const header = yield* filmHeader(db, film)
-        const trailer = yield* tmdb.trailer(film.id)
+        const videos = yield* videosPart(film.id)
         const synopsis = yield* tmdb.synopsis(film.id)
         // Her marks and what they say of the work are the entry shown's; the episodes are this page's.
         const round = yield* roundOf(
@@ -1195,7 +1207,7 @@ const catalogPage = (
           header.poster !== null ||
           header.title !== film.title ||
           synopsis !== null ||
-          trailer !== null ||
+          videos.trailer !== null ||
           tmdbCollection !== null
         return {
           id: film.id,
@@ -1217,7 +1229,7 @@ const catalogPage = (
           poster: header.poster?.replace('/w185/', '/w500/') ?? null,
           synopsis: synopsis?.text ?? null,
           synopsisLanguage: synopsis?.language ?? null,
-          trailer,
+          ...videos,
           attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
           viewer:
             request.viewer === undefined

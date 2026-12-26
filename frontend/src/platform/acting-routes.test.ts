@@ -481,6 +481,34 @@ test('the names of a title in other countries keep to what its page gives (#3815
   expect(await names(over)).toEqual([])
 })
 
+test('the videos of a title keep to what its page gives (#3838)', async () => {
+  vi.stubEnv('FILMES_GRAVACOES', RECORDED.FILMES_GRAVACOES)
+  vi.stubEnv('FILMES_TMDB_CHAVE', RECORDED.FILMES_TMDB_CHAVE)
+  const { read, vera, scope } = await site('teo', useFixture())
+  const { appTitleBundle } = await import('./film-page')
+  const { appOtherVideos } = await import('./title-card')
+  const { appEngine } = await import('./engine')
+  const limited = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  expect((await appEngine().run(limited, AS_BRUNO)).exitCode).toBe(0)
+  const videos = (id: string) => read(id, () => appOtherVideos(id))
+
+  // Ficha Completa is 14, over Teo's limit.
+  await expect(videos('tt9055801')).rejects.toThrow('child_limit')
+  // As Horas Lentas: whoever may open it has its videos, a visitor too.
+  const film = 'tt9000104'
+  const visitor = await scope.withRequestScope(async () => ({
+    bundle: await appTitleBundle(film, null, false),
+    videos: await appOtherVideos(film),
+  }))
+  expect(visitor.bundle.page).toMatchObject({
+    trailer: 'https://www.youtube.com/watch?v=hOrAsPtBr01',
+    otherVideos: true,
+  })
+  expect(visitor.videos?.map(({ type }) => type)).toEqual(['teaser', 'trailer'])
+  await vera.open('iara')
+  expect(await videos(film)).toEqual(visitor.videos)
+})
+
 test('the dates of a film in other countries keep to what its page gives (#3812)', async () => {
   vi.stubEnv('FILMES_GRAVACOES', RECORDED.FILMES_GRAVACOES)
   vi.stubEnv('FILMES_TMDB_CHAVE', RECORDED.FILMES_TMDB_CHAVE)

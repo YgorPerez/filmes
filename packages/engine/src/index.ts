@@ -200,6 +200,13 @@ export {
   type OtherTitlesRequest,
 } from './catalog/other-titles.ts'
 export {
+  otherVideos,
+  type OtherVideos,
+  type OtherVideosRequest,
+  type TitleVideo,
+  type VideoType,
+} from './catalog/other-videos.ts'
+export {
   filmDetails,
   type CastMember,
   type DetailEntity,

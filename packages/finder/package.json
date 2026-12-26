@@ -94,6 +94,7 @@
     "./title-page": "./title-page.ts",
     "./release-dates": "./release-dates.ts",
     "./other-titles": "./other-titles.ts",
+    "./other-videos": "./other-videos.ts",
     "./navigation": "./navigation.ts",
     "./home-link": "./home-link.ts",
     "./title-facts": "./title-facts.ts",

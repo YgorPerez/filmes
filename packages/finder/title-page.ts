@@ -130,6 +130,9 @@ export type TitleAbout = {
   readonly votes?: string
   readonly imdbUrl: string
   readonly trailer?: string
+  /** It has videos besides the trailer (#3838), which the page reads when she
+   * opens their section. */
+  readonly otherVideos?: true
   /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
   readonly brazil?: string
   /** TMDB has its dates in other countries, which the page reads when she

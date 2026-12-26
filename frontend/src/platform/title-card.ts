@@ -12,6 +12,7 @@ import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
 import { titlesElsewhere } from './other-titles'
+import { videosBesides } from './other-videos'
 import { foreignReleases } from './title-page'
 
 // The link preview of a film's and a series' page (#1995, map #1993, ADR 0015): its title, description and card,
@@ -172,6 +173,13 @@ export const previewTags = (
   preview: Omit<Parameters<typeof linkPreview>[0], 'origin' | 'path'> | null,
 ): readonly Meta[] =>
   preview === null ? [] : linkPreview({ origin, path, ...preview })
+
+/** The videos of title `id` besides its trailer (#3838), for its page on the
+ * site. Null when they cannot be read. */
+export async function appOtherVideos(id: string) {
+  const videos = await videosBesides(appEngine(), id, logEngineError)
+  return videos === 'unknown' ? null : videos
+}
 
 /** When film `id` opens out of Brazil (#3812), for its page on the site: also
  * the Catálogo's part alone. Null when it cannot be read. */
