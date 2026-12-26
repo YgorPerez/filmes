@@ -93,7 +93,7 @@ FROM dias;`,
   },
   {
     // The titles of other countries (#3816). The tables come empty: a search finds what it found before until
-    // `pnpm db:publish --build` reads them from title.akas.
+    // `pnpm db:publish --build --force` reads them from title.akas.
     from: 144262024,
     to: 62803699,
     sql: `CREATE TABLE titulos_de_paises (
