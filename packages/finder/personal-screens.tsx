@@ -4,7 +4,7 @@ import { BlockScreen } from './feed-block'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
-import { AccountSignIn, type SignInState } from './account-sign-in'
+import { AccountSignIn, UNPAIRED, type SignInState } from './account-sign-in'
 import { AccountFaces } from './account-faces'
 import { AccountZip } from './account-zip'
 import {
@@ -364,7 +364,8 @@ export function PersonalArea({
     async (pairing: PersonalPairing) => {
       try {
         const status = await account.poll()
-        if (status === 'done') {
+        if (status === 'unpaired') toast(UNPAIRED)
+        if (status === 'done' || status === 'unpaired') {
           accountChanged()
           return
         }
