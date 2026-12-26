@@ -100,6 +100,8 @@ import { withinChild } from './child-profile'
 import {
   casaFaces,
   casaProfile,
+  closePages,
+  type GroupFace,
   openHousehold,
   reopenPath,
 } from './shared-browsers'
@@ -243,6 +245,8 @@ export type Owner = PersonIdentity & {
   /** On a browser that entered with the Casa's password (#3679), where nobody
    * signed in: the address of the Casa's own page of who watches. */
   readonly casa?: string
+  /** There too: the group that watches, whose pages are of who chooses. */
+  readonly group?: readonly GroupFace[]
 }
 
 /** The web login's accounts. Each answer is null when the engine cannot
@@ -2192,12 +2196,16 @@ export class Auth {
       ? null
       : await this.options.casa?.(request)
     if (!found) return { state: 'none' }
-    const { home, household, ...profile } = found
+    const { home, household, group, ...profile } = found
     setBorrowedProfile(profile.person)
     return {
       state: 'active',
       signed: null,
-      actor: { ...borrowedActor(profile), casa: home },
+      actor: {
+        ...borrowedActor(profile),
+        casa: home,
+        ...(group && { group }),
+      },
       borrowed: true,
       household,
     }
@@ -2773,6 +2781,7 @@ export class Auth {
   ) {
     const token = randomBytes(32).toString('base64url')
     const previous = readCookie(request, this.sessionName)
+    closePages(request)
     const db = this.database()
     try {
       db.prepare(`DELETE FROM web_sessions WHERE ${LOGIN_ENDS} <= ?`).run(

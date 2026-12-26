@@ -5,6 +5,7 @@ import {
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { setFinderPin, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import { cookiesOf } from '../../test/cookies'
 import { signedInAs } from '../../test/signed-in'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { changeCasaProfile } from '#/content/profile-change'
@@ -96,7 +97,7 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
     identificador: 'sala-bruno',
     senha: PASSWORD,
   })
-  cookie = entered.headers.get('set-cookie')!.split(';')[0]!
+  cookie = cookiesOf(entered)
   const page = (person: string, mode?: 'refresh') =>
     shownTo(cookie, person, mode)
   const change = async (pessoa: string, pin: string) => {

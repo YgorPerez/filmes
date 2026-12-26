@@ -1,5 +1,6 @@
 import { ADMIN_REQUIRED, OWNER_REQUIRED } from './required'
 import { CHOOSE_PROFILE } from './profile-reasons'
+import type { GroupFace } from '#/platform/shared-browsers'
 import type { ThemePreference } from '@filmes/finder/viewer-theme'
 import { within } from './form-fields'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
@@ -139,6 +140,8 @@ type OwnerView = {
   borrowed?: true
   /** On a Casa's browser (#3679): the Casa's own page of who watches. */
   casa?: string
+  /** There too: the faces of the group that watches, hers among them. */
+  group?: readonly GroupFace[]
   /** Her Avatar of the gallery, for the face in the bar (#3678). */
   avatar?: string
   theme?: ThemePreference
@@ -154,6 +157,7 @@ export const ownerView = (
     email: string
     borrowed?: true
     casa?: string
+    group?: readonly GroupFace[]
     avatar?: string
     theme?: ThemePreference
     failureNotice?: 'new' | 'shown'
@@ -166,6 +170,7 @@ export const ownerView = (
         admin: owner.admin,
         ...(owner.borrowed ? { borrowed: true } : { email: owner.email }),
         ...(owner.casa && { casa: owner.casa }),
+        ...(owner.group && { group: owner.group }),
         ...(owner.avatar && { avatar: owner.avatar }),
         ...(owner.theme && { theme: owner.theme }),
         // The strip about the Relatórios de falha (#2925).

@@ -3,10 +3,15 @@ import { accessChanged } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import {
+  browserOf,
+  type GroupFace,
   browserSessions,
   HOUSEHOLD_COOKIE as cookie,
   makeRoom,
+  newOpening,
+  openingCookie,
   openPages,
+  provenHere,
   type CasaPages,
 } from './shared-browsers'
 import { downloadExchange } from './paired-download'
@@ -5299,14 +5304,14 @@ type SharedSession = {
   primary?: string
   discovery?: { attendees: string[]; session: string }
   expires: number
+  opening: string
   playing: Map<string, string>
   groups: Map<string, StoredGroup>
 }
 const sessions = browserSessions<SharedSession>()
 
-function sharedSession(request: Request) {
-  return currentSession(readCookie(request, cookie))
-}
+const sharedSession = (request: Request) =>
+  (browserOf(request) as SharedSession | undefined) ?? null
 
 async function openGroup(
   access: BrowserAccess,
@@ -5411,9 +5416,15 @@ function sharedRedirect(location: string, token?: string, secure = false) {
     location,
     'cache-control': 'private, no-store',
   })
-  if (token !== undefined)
-    headers.set('set-cookie', browserCookie(token, secure))
+  if (token !== undefined) giveCookies(headers, token, secure)
   return new Response(null, { status: 303, headers })
+}
+
+/** The Casa's cookie, and the one of this opening of the browser. */
+function giveCookies(headers: Headers, token: string, secure: boolean) {
+  headers.append('set-cookie', browserCookie(token, secure))
+  const entry = sessions.get(token)
+  if (entry) headers.append('set-cookie', openingCookie(entry, secure))
 }
 
 const browserCookie = (token: string, secure: boolean) =>
@@ -5458,9 +5469,12 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   if (!owner && (action === 'sessao-contar' || personalAction(action)))
     return sharedPlayback(request, action)
   if (!owner && action === 'escolher') return chooseProfiles(request)
-  if (!owner && action === 'trocar') return changeProfile(request, previous)
+  if (!owner && action === 'trocar')
+    return provenHere(request, await changeProfile(request), { secure })
   if (action === 'pin' || action === 'desbloquear')
-    return profileAction(request, action, owner, previous)
+    return provenHere(request, await profileAction(request, action, owner), {
+      secure,
+    })
   if (action === 'salvar' ? !owner : action !== 'entrar' || owner)
     return forbidden()
   const form = await request.formData().catch(() => null)
@@ -5551,10 +5565,7 @@ async function serveShare(
   }
   const previous = readCookie(request, cookie)
   if (previous) sessions.delete(previous)
-  answered.headers.set(
-    'set-cookie',
-    browserCookie(token, origin.startsWith('https:')),
-  )
+  giveCookies(answered.headers, token, origin.startsWith('https:'))
   return answered
 }
 
@@ -5569,13 +5580,9 @@ function startSession(access: HouseholdAccess) {
     groups: new Map(),
     playing: new Map(),
     expires: now + sharedLifetime * 1000,
+    opening: newOpening(),
   })
   return token
-}
-
-function currentSession(id?: string | null) {
-  const entry = sessions.get(id ?? '')
-  return entry && entry.expires > Date.now() ? entry : null
 }
 
 function selectedProfiles<T extends { person: string }>(
@@ -5849,8 +5856,7 @@ export async function goToProfiles(request: Request, ask: ViewAsk) {
     mode,
   )
   // A refresh is the page she has open: it opens nobody.
-  if (mode !== 'refresh')
-    await openWatched(request, ask, view?.selected?.chooser)
+  if (mode !== 'refresh') await openWatched(request, ask, view?.selected)
   return view
 }
 
@@ -5858,7 +5864,10 @@ export async function goToProfiles(request: Request, ask: ViewAsk) {
 async function openWatched(
   request: Request,
   { person, session }: ViewAsk,
-  chooser: string | undefined,
+  selected:
+    | { readonly chooser: string; readonly viewers: readonly GroupFace[] }
+    | null
+    | undefined,
 ) {
   const entry = sharedSession(request)
   if (!entry) return
@@ -5866,16 +5875,25 @@ async function openWatched(
   const watching = attendeesOf(group, person).join(',')
   const still = () =>
     sharedSession(request) === entry && entry.primary === watching
-  if (chooser !== undefined)
+  if (selected)
     await openPages(
       appSignedEngine(),
       entry,
-      chooser,
-      group ? groupPath(group) : profilePath(chooser, null, null, null),
+      selected.chooser,
+      group
+        ? { home: groupPath(group), group: selected.viewers.map(groupFace) }
+        : { home: profilePath(selected.chooser, null, null, null) },
       still,
     )
   else if (still()) delete entry.pages
 }
+
+/** Only what a face draws: every page of the chooser carries it. */
+const groupFace = ({ person, name, avatar }: GroupFace) => ({
+  person,
+  name,
+  avatar,
+})
 
 const attendeesOf = (group: StoredGroup | undefined, person: string) =>
   group?.attendees ?? person.split(',')
@@ -6465,7 +6483,6 @@ async function profileAction(
   request: Request,
   action: string,
   owner: Owner | null,
-  previous: string | null | undefined,
 ) {
   const form = await request.formData().catch(() => new FormData())
   const person = form.get('pessoa')
@@ -6475,16 +6492,15 @@ async function profileAction(
     return savePin(request, owner, person, form)
   }
   if (owner) return forbidden()
-  return unlockSharedProfile(request, form, person, previous)
+  return unlockSharedProfile(request, form, person)
 }
 
 async function unlockSharedProfile(
   request: Request,
   form: FormData,
   person: string,
-  previous: string | null | undefined,
 ) {
-  const entered = await enterPin(request, previous, form, person)
+  const entered = await enterPin(request, form, person)
   if (!entered) return forbidden()
   const { entry, proof, status, wait } = entered
   const target = unlockTarget(entry, form, person)
@@ -6504,14 +6520,11 @@ async function unlockSharedProfile(
 /** The face's menu (#3674) sends a PIN and stays on its page: the address of
  * the profile it opened, or why it did not. Nothing of the profile in use is
  * dropped before the PIN is right. */
-async function changeProfile(
-  request: Request,
-  previous: string | null | undefined,
-) {
+async function changeProfile(request: Request) {
   const form = await request.formData().catch(() => new FormData())
   const person = form.get('pessoa')
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
-  const entered = await enterPin(request, previous, form, person)
+  const entered = await enterPin(request, form, person)
   if (!entered) return response({ error: 'unauthorized' }, 401)
   const { entry, proof, status, wait } = entered
   if (proof === undefined)
@@ -6532,13 +6545,8 @@ const PIN_REFUSALS: Partial<Record<number, string>> = {
 
 /** The PIN of `person` as this Casa browser sent it: her proof, or the
  * status of the refusal, with the seconds until another is taken (#3675). Null when the browser is in no Casa. */
-async function enterPin(
-  request: Request,
-  previous: string | null | undefined,
-  form: FormData,
-  person: string,
-) {
-  const entry = currentSession(previous)
+async function enterPin(request: Request, form: FormData, person: string) {
+  const entry = sharedSession(request)
   if (!entry) return null
   const checked = await checkPin(
     appLinkEngine(),
