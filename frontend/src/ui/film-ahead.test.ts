@@ -195,7 +195,7 @@ async function plays(converted: boolean) {
   const playback = await file!.start(element, 1, 0, lost)
   return {
     lost,
-    stop() {
+    stop: () => {
       playback.stop()
       file!.dispose()
     },

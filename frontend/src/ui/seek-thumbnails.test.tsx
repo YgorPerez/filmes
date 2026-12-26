@@ -1,10 +1,7 @@
 // @vitest-environment happy-dom
 // The seek bar's frames, which the Motor on this computer makes (#1948): only
 // once the film can spare the network, and kept across sources (#3726).
-import {
-  useKeptThumbnails,
-  useSeekThumbnails,
-} from '@filmes/finder/web-player'
+import { useKeptThumbnails, useSeekThumbnails } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 

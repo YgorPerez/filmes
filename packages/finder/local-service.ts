@@ -168,6 +168,30 @@ export function closeLocal(
   )
 }
 
+/** A torrent's file in the engine on this computer. */
+const ENGINE_TORRENT = /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{40}(?=\/\d+$)/
+
+/** Bytes a second the engine gets of the torrent played at `src`; none of
+ * anything else. */
+export async function torrentSpeed(src: string, fetcher: Fetch = fetch) {
+  const torrent = ENGINE_TORRENT.exec(src)?.[0]
+  if (!torrent) return 0
+  try {
+    const response = await fetcher(torrent + '/stats.json', {
+      cache: 'no-store',
+    })
+    if (!response.ok) return 0
+    const { downloadSpeed } = (await response.json()) as {
+      downloadSpeed?: unknown
+    }
+    return typeof downloadSpeed === 'number' ? downloadSpeed : 0
+  } catch {
+    // An engine that stopped answering gives the film nothing either: the
+    // stall it leads to is what gets reported.
+    return 0
+  }
+}
+
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
 
 const MOTOR_KEY = 'finder-motor'
@@ -218,7 +242,12 @@ export async function seekThumbnails(
   src: string,
   duration: number,
   fetcher: Fetch = fetch,
-): Promise<{ frames: SeekThumbnail[]; done: boolean } | null> {
+): Promise<{
+  frames: SeekThumbnail[]
+  /** Seconds between two frames. */
+  interval: number
+  done: boolean
+} | null> {
   if (service.kind !== 'motor') return null
   const root = service.base + 'filmes/thumbnails'
   const query = new URLSearchParams({ src, duration: String(duration) })
@@ -239,7 +268,7 @@ export async function seekThumbnails(
         url: `${root}/${sheet.key}/${i}.jpg`,
         startTime: i * sheet.interval,
       }))
-    return { frames, done: sheet.done }
+    return { frames, interval: sheet.interval, done: sheet.done }
   } catch {
     return null
   }

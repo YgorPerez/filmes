@@ -3,7 +3,13 @@ import { createServer, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { CDPSession, Locator, Page, TestInfo } from '@playwright/test'
 import { MARK_SECONDS, MARKS } from './sustained-clip'
-import { expect, loginAsBruno, reactHydrated, test } from './support'
+import {
+  expect,
+  loginAsBruno,
+  onMobileData,
+  reactHydrated,
+  test,
+} from './support'
 
 // Sustained playback (#2579, map #2567): a film plays a marked clip
 // (sustained-clip.ts) from a server of the test's own, standing for the
@@ -663,14 +669,15 @@ for (const mode of ['direct', 'processing'] as const)
     const clip = await clipServer(CLIP, duration)
     try {
       const elsewhere = mediaElsewhere(page, clip)
+      await onMobileData(page)
       await instrument(page, new URL(clip.url).origin)
       await markSubtitles(page, duration)
       await loginAsBruno(page)
       const seen = await viewing(page, clip, mode)
       await leave(page, clip)
       expect(elsewhere).toEqual([])
-      // The page's own buffer holds 30 s ahead and 15 s behind while she
-      // watches (embedded-audio-stream.ts), however long the file.
+      // The page's own buffer holds 30 s ahead on mobile data and 15 s
+      // behind while she watches (film-ahead.ts), however long the file.
       if (mode === 'processing')
         for (const sample of seen.samples)
           expect(sample.buffered).toBeLessThan(50)
@@ -686,6 +693,7 @@ test('a seek while the connection is down plays the chosen track at her seek onc
   test.setTimeout(180_000)
   const clip = await clipServer(CLIP, await clipSeconds(CLIP))
   try {
+    await onMobileData(page)
     await instrument(page, new URL(clip.url).origin)
     await markSubtitles(page, COMMITTED_SECONDS)
     await loginAsBruno(page)
@@ -728,6 +736,7 @@ test('a second seek while the file opens again keeps the chosen track, at the la
   test.setTimeout(120_000)
   const clip = await clipServer(CLIP, await clipSeconds(CLIP))
   try {
+    await onMobileData(page)
     await instrument(page, new URL(clip.url).origin)
     await markSubtitles(page, COMMITTED_SECONDS)
     await loginAsBruno(page)

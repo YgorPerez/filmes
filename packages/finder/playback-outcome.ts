@@ -126,6 +126,20 @@ const connected = () =>
 export const onWifi = () =>
   ['wifi', 'wired'].includes(NETWORKS[connected()?.type ?? ''] ?? '')
 
+/** Seconds of film the page holds ahead of what plays, where it is the page
+ * that decides: about two minutes on Wi-Fi or a cable, as the app (#3722), and
+ * fewer on mobile data. A computer that does not say counts as on a cable, a
+ * phone as on mobile data. */
+export function secondsAhead() {
+  const { device, network } = browserContext() ?? {}
+  const unmetered =
+    network === 'wifi' ||
+    network === 'wired' ||
+    (network === 'unknown' && device === 'desktop')
+  return unmetered ? 120 : SHORT_AHEAD
+}
+export const SHORT_AHEAD = 30
+
 /** Runs `change` as the connection changes; returns how to stop. */
 export function watchConnection(change: () => void) {
   const connection = connected()

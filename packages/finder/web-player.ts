@@ -47,7 +47,7 @@ import {
   attemptNote,
   languageNote,
   missedNote,
-  stallWatch,
+  watchStalls,
   type RecoveryAction,
 } from './playback-recovery'
 import {
@@ -110,13 +110,12 @@ import {
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
+  torrentSpeed,
   audioFingerprint,
-  seekThumbnails,
   TorrentUnavailable,
   type LocalService,
   type LocalSource,
   type LocalTorrent,
-  type SeekThumbnail,
 } from './local-service'
 import {
   browserTorrents,
@@ -135,6 +134,11 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel, NUDGE_STEP, steppedDelay } from './subtitle-delay'
+export {
+  useKeptThumbnails,
+  useSeekThumbnails,
+  type KeptThumbnails,
+} from './seek-thumbnails'
 export {
   languageName,
   subtitleCredit,
@@ -3860,6 +3864,7 @@ function useSource(
     found,
     maxResolution,
     stalledVideo,
+    receiving: async () => (source ? engine.receiving(source) : 0),
     /** Whether the page waits for the server's converter to give the film of
      * `file`. */
     converting: (file: string, on: boolean) =>
@@ -4845,6 +4850,14 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     confirm,
     peerless,
     activate: engine.activate,
+    /** Bytes a second of the torrent that plays `source`: through this page's
+     * peers, or the engine on this computer. A link shows what it brings in
+     * the element's buffer. */
+    receiving: async ({ local, fileId = '', file, url }: Source) =>
+      local
+        ? (observations.current.get(fileId)?.().throughput ??
+          torrentSpeed(file ?? url))
+        : 0,
   }
 }
 
@@ -4887,41 +4900,6 @@ export function useEarlySources(
       left.abort()
     }
   }, [title])
-}
-
-/** How long the player waits before asking the Motor again for the frames
- * it is still making. */
-const THUMBNAIL_POLL = 5_000
-
-/** The seek-bar thumbnails of the file at `url` (#1948), from the Motor on
- * this computer, when this browser found it before (a torrent played through
- * it): for that torrent or a Real-Debrid link. More come as the Motor makes
- * them. None without the Motor: the bar shows only the time. */
-export function useSeekThumbnails(
-  url: string | undefined,
-  duration: number,
-): SeekThumbnail[] {
-  const length = Number.isFinite(duration) ? Math.floor(duration) : 0
-  const key = url && length > 0 ? `${length} ${url}` : ''
-  const [found, setFound] = useState({ key: '', frames: [] as SeekThumbnail[] })
-  useEffect(() => {
-    if (!url || length <= 0) return
-    const stop = new AbortController()
-    async function poll(service: LocalService) {
-      for (;;) {
-        const sheet = await seekThumbnails(service, url as string, length)
-        if (stop.signal.aborted || !sheet) return
-        setFound({ key: `${length} ${url}`, frames: sheet.frames })
-        if (sheet.done) return
-        await pause(THUMBNAIL_POLL, stop.signal)
-      }
-    }
-    void knownLocalService(browserStorage()).then((service) => {
-      if (service && !stop.signal.aborted) void poll(service)
-    })
-    return () => stop.abort()
-  }, [url, length])
-  return found.key === key ? found.frames : []
 }
 
 /** How long the player waits before asking the Motor again whether it has
@@ -5071,6 +5049,7 @@ export function usePlayer(
     close,
     found,
     stalledVideo,
+    receiving,
     languageInApp,
     tell,
     wantedAudio,
@@ -5097,21 +5076,14 @@ export function usePlayer(
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const recover = useEffectEvent(stalledVideo)
+  const speed = useEffectEvent(receiving)
   useEffect(() => {
-    if (!video) return
-    const check = stallWatch()
-    const timer = window.setInterval(() => {
-      const ranges = video.buffered
-      const end = ranges.length ? ranges.end(ranges.length - 1) : 0
-      const waiting =
-        !video.paused &&
-        !video.ended &&
-        !video.error &&
-        video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
-      if (check(performance.now(), video.currentTime, end, waiting))
-        recover(video)
-    }, 500)
-    return () => window.clearInterval(timer)
+    if (video)
+      return watchStalls(
+        video,
+        () => speed(),
+        () => recover(video),
+      )
   }, [video])
   const ready = useEffectEvent(pictured)
   useEffect(() => {

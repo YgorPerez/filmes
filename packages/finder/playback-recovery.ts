@@ -435,17 +435,73 @@ export const POSITION_FAILURE = {
   fromStart: 'Começando do início. Esta vez não muda o progresso salvo.',
 } as const
 
-/** A source is stalled only while neither playback nor its buffer advances. */
+/** Where the film held around `at` ends: of the stretches that begin by then,
+ * the end of the last one. A jump back leaves others further on, which say
+ * nothing of what arrives at the new place (#3726). */
+export function heldUntil(held: TimeRanges, at: number) {
+  let until = 0
+  for (let index = 0; index < held.length; index++)
+    if (held.start(index) <= at + 0.5) until = held.end(index)
+  return until
+}
+
+const QUIET_MS = 15_000
+/** The longest wait without the video moving, however much still arrives. */
+const STUCK_MS = 40_000
+
+/** A source is stalled only while neither playback nor its buffer advances.
+ * Bytes of a torrent that `arrived`, by the same clock, buy it time: a part of
+ * it shows only once it is whole (#2794, #3726). */
 export function stallWatch() {
   let last = 0
   let position = -1
   let buffered = -1
-  return (now: number, at: number, end: number, waiting: boolean) => {
+  return (
+    now: number,
+    at: number,
+    end: number,
+    waiting: boolean,
+    arrived = 0,
+  ) => {
     if (!waiting || at !== position || end > buffered) last = now
     position = at
     buffered = end
-    if (now - last < 15000) return false
+    if (now - last < STUCK_MS && now - Math.max(last, arrived) < QUIET_MS)
+      return false
     last = now
     return true
   }
+}
+
+/** Bytes a second from which a torrent still brings the film. */
+const ARRIVING = 64 * 1024
+
+/** Looks at `video` twice a second, and says each time it is `stalled`;
+ * `speed` gives the bytes a second its torrent gets. Returns how to stop. */
+export function watchStalls(
+  video: HTMLVideoElement,
+  speed: () => Promise<number>,
+  stalled: () => void,
+) {
+  const check = stallWatch()
+  let arrived = 0
+  let asking = false
+  const ask = async () => {
+    if (asking) return
+    asking = true
+    if ((await speed()) >= ARRIVING) arrived = performance.now()
+    asking = false
+  }
+  const timer = window.setInterval(() => {
+    const at = video.currentTime
+    const end = heldUntil(video.buffered, at)
+    const waiting =
+      !video.paused &&
+      !video.ended &&
+      !video.error &&
+      video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+    if (waiting) void ask()
+    if (check(performance.now(), at, end, waiting, arrived)) stalled()
+  }, 500)
+  return () => window.clearInterval(timer)
 }
