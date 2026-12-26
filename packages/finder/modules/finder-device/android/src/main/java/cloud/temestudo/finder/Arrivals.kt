@@ -28,6 +28,12 @@ internal class Arrivals : TransferListener {
         countedAt = now
     }
 
+    /** What came for the place she left does not count for this one, however much was read ahead there (#3722). */
+    fun jumped(now: Long) {
+        counted = bytes.get()
+        countedAt = now
+    }
+
     /** [meter], which the player asks for its listener, also counting here. */
     fun over(meter: BandwidthMeter): BandwidthMeter = object : BandwidthMeter by meter {
         // Kotlin's delegation leaves out a Java interface's default methods.

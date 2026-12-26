@@ -3587,13 +3587,14 @@ open class ViewingActivity : Activity() {
     }
 
     /**
-     * The film has [THUMBNAILS_AHEAD_MS] ahead, or all it can hold: near its end, or with a file so heavy that
-     * the player's memory is full before that (#3723). A jump empties the player: then the film comes first.
+     * The film has [THUMBNAILS_AHEAD_MS] ahead, in memory and on the disk (#3722), or all it can hold: near its end, or with a file so heavy that
+     * the player's memory is full before that and the disk takes no more (#3723). A jump empties the player: then the film comes first.
      */
     private fun networkToSpare(): Boolean {
         val player = titleView?.player ?: return false
-        val full = !player.isLoading && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED)
-        return full || player.totalBufferedDuration >= THUMBNAILS_AHEAD_MS
+        val disk = media?.ahead
+        val full = !player.isLoading && disk?.more != true && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED)
+        return full || player.totalBufferedDuration + (disk?.heldMs(player.duration) ?: 0) >= THUMBNAILS_AHEAD_MS
     }
 
     private fun releaseTitle() {
@@ -3694,8 +3695,11 @@ open class ViewingActivity : Activity() {
                 if (ended || titleView !== view) return
                 watching.moved(new.positionMs, reason)
                 // The same place again is a new try of the file, and before the picture nobody jumped.
-                if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs)
-                    stallWatch.jumped(android.os.SystemClock.elapsedRealtime())
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    stallWatch.jumped(now)
+                    playback.arrivals.jumped(now)
+                }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                     playback.speechSync?.seek()
                     nextEpisode.clear()
