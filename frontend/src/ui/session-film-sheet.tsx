@@ -1,11 +1,8 @@
 import type { BillboardPerson } from '@filmes/engine'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
 import { type ReactNode, useEffect, useId, useState } from 'react'
-import {
-  type FilmViewData,
-  filmViewQuery,
-  usePageClient,
-} from './my-taste-queries'
+import { type FilmViewData, filmViewQuery } from './my-taste-queries'
+import { usePageClient } from './page-client'
 import { useQuery } from '@tanstack/react-query'
 import { type After, useFilmAnswer, TitleSheet, NoFilm } from './film-sheet'
 import { PostAnswers } from './post-form'

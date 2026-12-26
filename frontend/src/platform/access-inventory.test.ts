@@ -90,6 +90,8 @@ const WAYS = {
     'readFacetPage',
     // content/favorites.ts
     'readFavoriteTitles',
+    // content/film-releases.ts
+    'readForeignReleases',
     // content/film-page.ts
     'readContentNotes',
     'readSearchCovers',
@@ -281,6 +283,7 @@ const WAYS = {
     'readCredits',
     'readTitlePreview',
     'readNamePosters',
+    'readNameBiography',
     'readFilterItems',
     'readTagSearch',
     'readReleasesPreview',

@@ -357,6 +357,7 @@ export const NAME_PAGE: NamePage = {
     biography: {
       text: 'Diretora e roteirista cearense, conhecida pelos filmes que se passam no litoral do Nordeste.',
       language: 'pt',
+      more: false,
     },
   },
   attributions: [],

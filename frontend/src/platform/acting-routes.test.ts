@@ -19,6 +19,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
 import {
   AS_BRUNO,
   CASA,
@@ -445,4 +446,39 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   await vera.open('iara')
   expect(await counted()).toMatchObject({ total: 1 })
   expect(await read(twelve, async () => answer())).toEqual(answer())
+})
+
+test('the dates of a film in other countries keep to what its page gives (#3812)', async () => {
+  vi.stubEnv('FILMES_GRAVACOES', RECORDED.FILMES_GRAVACOES)
+  vi.stubEnv('FILMES_TMDB_CHAVE', RECORDED.FILMES_TMDB_CHAVE)
+  const { read, vera, scope } = await site('teo', useFixture())
+  const { appTitleBundle } = await import('./film-page')
+  const { appForeignReleases } = await import('./title-card')
+  const { appEngine } = await import('./engine')
+  const limited = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  expect((await appEngine().run(limited, AS_BRUNO)).exitCode).toBe(0)
+  // Ficha Completa is 14, over Teo's limit; O Farol de Areia is L.
+  const [over, free] = ['tt9055801', 'tt9000101']
+  const dates = (id: string) => read(id, () => appForeignReleases(id))
+  const page = (id: string) =>
+    read({ id, includeFriends: false }, (owner) =>
+      appTitleBundle(id, owner, false),
+    )
+
+  await expect(page(over)).rejects.toThrow('child_limit')
+  await expect(dates(over)).rejects.toThrow('child_limit')
+  expect((await page(free)).page).toMatchObject({ id: free })
+  expect(await dates(free)).toEqual([])
+
+  // A visitor's page says there are some, and gives them, as Iara's does.
+  const visitor = await scope.withRequestScope(async () => ({
+    bundle: await appTitleBundle(over, null, false),
+    dates: await appForeignReleases(over),
+  }))
+  expect(visitor.bundle.view?.about.foreignReleases).toBe(true)
+  expect(visitor.dates).toMatchObject([
+    { country: 'Estados Unidos', date: '2019-06-01', rating: 'R' },
+  ])
+  await vera.open('iara')
+  expect(await dates(over)).toEqual(visitor.dates)
 })

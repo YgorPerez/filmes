@@ -39,12 +39,15 @@ export interface TmdbPerson {
   readonly birthday: string | null
   /** "Lisboa, Portugal", as TMDB writes it; null with none. */
   readonly placeOfBirth: string | null
-  /** The first lines of the biography, in pt-BR when TMDB has one,
-   * otherwise in English; null with neither. */
-  readonly biography: {
-    readonly text: string
-    readonly language: 'pt' | 'en'
-  } | null
+  /** The whole biography, in pt-BR when TMDB has one, otherwise in
+   * English; null with neither. */
+  readonly biography: Biography | null
+}
+
+/** A biography's paragraphs, never none, and the language they are in. */
+export interface Biography {
+  readonly paragraphs: ReadonlyArray<string>
+  readonly language: 'pt' | 'en'
 }
 
 /** The TMDB id of the first person a /find answered; undefined with none. */
@@ -63,13 +66,9 @@ const foundPhoto = (body: unknown): string | null => {
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** The biography's first paragraph, cut at a sentence (or a word) when it
- * runs past `SUMMARY_MAX`; null when it is empty. */
-const firstLines = (biography: string): string | null => {
-  const paragraph = biography
-    .split(/\n+/)
-    .map((p) => pyStrip(p))
-    .find((p) => p !== '')
-  if (paragraph === undefined) return null
+ * runs past `SUMMARY_MAX`. */
+export const firstLines = ({ paragraphs }: Biography): string => {
+  const paragraph = paragraphs[0]!
   if (paragraph.length <= SUMMARY_MAX) return paragraph
   const head = paragraph.slice(0, SUMMARY_MAX)
   const sentence = head.lastIndexOf('. ')
@@ -78,25 +77,29 @@ const firstLines = (biography: string): string | null => {
   return `${head.slice(0, word > 0 ? word : SUMMARY_MAX)}…`
 }
 
+/** The biography of a /person answer; null when it is empty. */
+const biographyOf = (
+  body: unknown,
+  language: Biography['language'],
+): Biography | null => {
+  const paragraphs = jsonText(field(body, 'biography'))
+    .split(/\n+/)
+    .map((p) => pyStrip(p))
+    .filter((p) => p !== '')
+  return paragraphs.length === 0 ? null : { paragraphs, language }
+}
+
 /** The person of a /person answer in pt-BR, with the English biography
  * when the pt-BR one is empty. */
 const personOf = (pt: unknown, en: unknown): TmdbPerson => {
   const birthday = jsonText(field(pt, 'birthday'))
   const place = pyStrip(jsonText(field(pt, 'place_of_birth')))
-  const ptBio = firstLines(jsonText(field(pt, 'biography')))
-  const enBio =
-    ptBio === null ? firstLines(jsonText(field(en, 'biography'))) : null
   const photo = field(pt, 'profile_path')
   return {
     photo: truthy(photo) ? `${PHOTOS}${String(photo)}` : null,
     birthday: DATE.test(birthday) ? birthday : null,
     placeOfBirth: place === '' ? null : place,
-    biography:
-      ptBio !== null
-        ? { text: ptBio, language: 'pt' }
-        : enBio !== null
-          ? { text: enBio, language: 'en' }
-          : null,
+    biography: biographyOf(pt, 'pt') ?? biographyOf(en, 'en'),
   }
 }
 
@@ -131,7 +134,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //                                  release_dates,images,alternative_titles,keywords,
 //                                  recommendations&include_image_language=pt,null,en, for
 //                                  the Ficha técnica's cast photos, BR certification and
-//                                  backdrop (#563) and the similarity data of recent
+//                                  backdrop (#563), the dates of every country (#3812) and the similarity data of recent
 //                                  films (#1403: keywords, recommendations, collection),
 //                                  with the id the /find gave; an entry cached before
 //                                  #1403, with no `keywords`, is asked again
@@ -543,6 +546,8 @@ export interface Extras {
   /** The production companies, in TMDB's order. */
   readonly studios: ReadonlyArray<TmdbCredit>
   readonly certificationBr: ClassIndRating | null
+  /** When it opens in each country (#3812). */
+  readonly releases: ReadonlyArray<CountryRelease>
   /** The backdrop's URL, at w1280. */
   readonly backdrop: string | null
   readonly alternativeTitlesBr: ReadonlyArray<string>
@@ -551,6 +556,19 @@ export interface Extras {
   readonly recommendations: ReadonlyArray<number>
   /** `belongs_to_collection`. */
   readonly collection: TmdbCollection | null
+}
+
+/** One dated release of a film in a country. */
+export interface CountryRelease {
+  /** ISO 3166-1. */
+  readonly country: string
+  /** TMDB's: 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical,
+   * 6 TV. */
+  readonly type: number
+  /** `YYYY-MM-DD`. */
+  readonly date: string
+  /** The country's own label ("PG-13"), or empty. */
+  readonly certification: string
 }
 
 /** A person or a company, by TMDB's id. */
@@ -621,9 +639,9 @@ const idAndName = (entry: unknown): TmdbCredit | null => {
 }
 
 const EXTRAS_CAST = 10
-/** The BR release types whose certification counts, the first preferred:
+/** The release types whose certification counts, the first preferred:
  * theatrical, digital, physical, premiere, limited, TV. */
-const RELEASE_TYPES = [3, 4, 5, 1, 2, 6]
+export const RELEASE_TYPES: ReadonlyArray<number> = [3, 4, 5, 1, 2, 6]
 /** The backdrop's languages, the first preferred. */
 const BACKDROP_LANGUAGES = [null, 'pt', 'en']
 
@@ -644,6 +662,27 @@ const castOf = (body: unknown): ReadonlyArray<ExtrasCastMember> =>
         photo: photo === null ? null : `${IMAGES}${photo}`,
       }
     })
+
+/** The dated releases of TMDB's `results`, one entry per country. */
+const countryReleases = (countries: unknown): CountryRelease[] =>
+  list(countries).flatMap((entry) => {
+    const country = jsonText(field(entry, 'iso_3166_1'))
+    if (!/^[A-Z]{2}$/.test(country)) return []
+    return list(field(entry, 'release_dates')).flatMap((release) => {
+      const date = jsonText(field(release, 'release_date')).slice(0, 10)
+      const type = Number(field(release, 'type'))
+      return /^\d{4}-\d{2}-\d{2}$/.test(date) && RELEASE_TYPES.includes(type)
+        ? [
+            {
+              country,
+              type,
+              date,
+              certification: pyStrip(jsonText(field(release, 'certification'))),
+            },
+          ]
+        : []
+    })
+  })
 
 /** The most people a role takes from TMDB: a series credits everyone who
  * directed or wrote an episode. */
@@ -740,6 +779,7 @@ const extrasOf = (
       .map(idAndName)
       .filter((studio) => studio !== null),
     certificationBr: certificationOf(body),
+    releases: countryReleases(field(field(body, 'release_dates'), 'results')),
     backdrop: backdropOf(body),
     alternativeTitlesBr: list(
       field(field(body, 'alternative_titles'), 'titles'),
@@ -759,20 +799,13 @@ const extrasOf = (
 
 /** The BR theatrical date (type 3), else the earliest premiere, limited
  * or theatrical one (#1971); `null` with neither. */
-const brReleaseDateOf = (answer: CachedAnswer | undefined): string | null => {
-  const dates = list(field(answer?.body, 'results'))
-    .filter(isBr)
-    .flatMap((country) => list(field(country, 'release_dates')))
-    .flatMap((release) => {
-      const day = jsonText(field(release, 'release_date')).slice(0, 10)
-      const type = field(release, 'type')
-      return /^\d{4}-\d{2}-\d{2}$/.test(day) &&
-        (type === 1 || type === 2 || type === 3)
-        ? [{ day, type }]
-        : []
-    })
-    .toSorted((a, b) => a.day.localeCompare(b.day))
-  return (dates.find((d) => d.type === 3) ?? dates[0])?.day ?? null
+export const brCinemaDate = (
+  releases: ReadonlyArray<CountryRelease>,
+): string | null => {
+  const dates = releases
+    .filter(({ country, type }) => country === 'BR' && type <= 3)
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+  return (dates.find((d) => d.type === 3) ?? dates[0])?.date ?? null
 }
 
 /** The `extras-<id>` request (#563, #1403): one page, asked again when
@@ -965,6 +998,15 @@ export class Tmdb extends Context.Service<
     readonly releaseDateBr: (
       tmdbId: number,
     ) => Effect.Effect<string | null, SourceError, Run>
+    /** The dates of every country the Lançamentos read for the film, when
+     * the cache has them (#3812); never asks TMDB nor creates the cache. */
+    readonly cachedReleases: (
+      tconst: string,
+    ) => Effect.Effect<
+      ReadonlyArray<CountryRelease> | undefined,
+      SourceError,
+      Run
+    >
     /** `imdbId` for the Lançamentos, which warn as their own. */
     readonly releaseImdbId: (
       tmdbId: string | number,
@@ -1030,7 +1072,7 @@ export class Tmdb extends Context.Service<
       SourceError,
       Run
     >
-    /** A name's photo, birth and short biography (#1536), found by her
+    /** A name's photo, birth and biography (#1536), found by her
      * IMDb id (nm...), else by her Wikidata id; `null` when TMDB does not
      * know her or is out. */
     readonly person: (ids: {
@@ -1180,9 +1222,21 @@ export class Tmdb extends Context.Service<
               `estreia-${id}-BR`,
               `/movie/${id}/release_dates`,
             ),
-            brReleaseDateOf,
+            (answer) =>
+              brCinemaDate(countryReleases(field(answer?.body, 'results'))),
           )
         },
+        cachedReleases: (tconst) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const peek = (profile: SourceProfile, key: string) =>
+              cache.peek(profile.folder, key, today)
+            const found = foundOf(yield* peek(POSTERS, `find-${tconst}-pt-BR`))
+            const id = idOf(found)
+            if (found?.path !== '/movie' || id === undefined) return undefined
+            const answer = yield* peek(RELEASE_DATES, `estreia-${id}-BR`)
+            return answer && countryReleases(field(answer.body, 'results'))
+          }),
         releaseImdbId: imdbIdWith(ask, RELEASES),
         runtime: (tmdbId) => {
           const id = String(tmdbId)

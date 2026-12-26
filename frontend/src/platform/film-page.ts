@@ -29,6 +29,8 @@ import {
   type ListsWithFilm,
   namePage,
   type NamePage,
+  nameBiography,
+  type NameBiography,
   predictionBreakdown,
   type PredictionBreakdown,
   ADDITION_FIELDS,
@@ -565,6 +567,18 @@ export async function appNameCovers(
   if (films.length === 0) return {}
   const read = await run(filmCovers({ films }))
   return read.exitCode === 0 ? read.output : {}
+}
+
+/** The whole biography of the name `id` (#3837), for whoever looks; null
+ * with none, on an id out of the Catálogo and when the engine failed
+ * (logged). */
+export async function appNameBiography(
+  id: string,
+): Promise<NameBiography | null> {
+  const outcome = await appEngine().run(nameBiography({ id }))
+  if (outcome.exitCode === 0) return outcome.output
+  if (outcome.output.error.code !== 'unknown_target') logEngineError(outcome)
+  return null
 }
 
 // How a Nota prevista came about (#651), for the panel its line opens on the Cartaz and in the film sheet. Server

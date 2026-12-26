@@ -11,6 +11,7 @@ import { childRating, type Who } from './child-profile'
 import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
+import { foreignReleases } from './title-page'
 
 // The link preview of a film's and a series' page (#1995, map #1993, ADR 0015): its title, description and card,
 // from the Catálogo's part of `filmPage` alone. The page's `head` builds it from what its loader read, and the card's
@@ -170,3 +171,10 @@ export const previewTags = (
   preview: Omit<Parameters<typeof linkPreview>[0], 'origin' | 'path'> | null,
 ): readonly Meta[] =>
   preview === null ? [] : linkPreview({ origin, path, ...preview })
+
+/** When film `id` opens out of Brazil (#3812), for its page on the site: also
+ * the Catálogo's part alone. Null when it cannot be read. */
+export async function appForeignReleases(id: string) {
+  const releases = await foreignReleases(appEngine(), id, logEngineError)
+  return releases === 'unknown' ? null : releases
+}
