@@ -1,0 +1,34 @@
+# Throwaway: the e2e of the screens of PR #3641, in the Chrome of GitHub's machines. It publishes nothing, has no
+# secret and is never merged.
+name: Series list e2e
+'on':
+  push:
+    branches: ['measure/series-list-base']
+permissions:
+  contents: read
+concurrency:
+  group: series-list-base
+  cancel-in-progress: true
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: back, mobile: '1', args: popovers global-search home name-page billboard profile follow-feed }
+          - { name: pwa, mobile: '', args: "pwa -g 'a waiting version holds' --repeat-each 10" }
+    name: e2e ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env: { FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key, FINDER_EXTENSION: e2e-extension }
+      - run: pnpm exec playwright test ${{ matrix.args }}
+        working-directory: frontend
+        env: { E2E_BUILT: '1', E2E_ALL_MOBILE: '${{ matrix.mobile }}' }
