@@ -24,7 +24,7 @@ import * as engines from './engine'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import { OWNER_REQUIRED } from '#/content/required'
-import { readToWatch } from '#/content/film-page'
+import { readToWatch } from '#/content/to-watch'
 
 // What the compiler and the router do around a server function: check what the browser sent, then run it for whose profile is
 // in use (`profileMiddleware`).
@@ -121,7 +121,7 @@ const phoneOf = (
     },
   )
 
-test('the site, the phone and the TV answer the same Biblioteca, of the Pessoa who asks', async () => {
+test('the site, the phone and the TV answer the same Para ver, of the Pessoa who asks', async () => {
   const { engine, device, phone } = await biblioteca(useFixture())
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   const page = await site('bruno')

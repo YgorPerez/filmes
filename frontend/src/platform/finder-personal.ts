@@ -204,7 +204,7 @@ async function changeProgress(
   return changeEpisodes(body, engine, owner, account, key)
 }
 
-/** Her Biblioteca (#3682), by the words of the site's address. */
+/** Her Para ver (#3682), by the words of the site's address. */
 async function readToWatch(url: URL, engine: Engine, { owner }: SocialCaller) {
   const page = await ownToWatch(
     engine,

@@ -1,0 +1,426 @@
+import { useEffect, useRef, useState } from 'react'
+import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
+import {
+  toWatchFields,
+  type ToWatchCard,
+  type ToWatchFields,
+  type ToWatchView,
+} from '@filmes/finder/to-watch'
+import {
+  afterSheet,
+  situationChoices,
+  TO_WATCH,
+  toWatchFiltered,
+  toWatchSorts,
+  withoutFilters,
+} from '@filmes/finder/to-watch-words'
+import type { TitleKindName } from '@filmes/engine/title-word'
+import {
+  resumeHref,
+  toWatchHref,
+  toWatchLink,
+} from '#/content/continue-watching'
+import { titlePath } from '#/content/paths'
+import {
+  sameRead,
+  useCardMarks,
+  type CardMarks,
+  type CardSends,
+} from './card-marks'
+import { YOU_BACK } from './dates'
+import { AppLink, Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
+import { CardMenu } from './ds/card-menu'
+import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
+import { Icon } from './ds/icons'
+import { EmptyState } from './ds/notice'
+import { SegmentedLinks } from './ds/segmented-links'
+import { LoadMore, VirtualGrid } from './ds/virtual-grid'
+import { DisplayButton } from './explore-header'
+import { SocialPage, type MorePages } from './feed'
+import { KindRow } from './kind-row'
+import { usePosterGrid, usePosterImage } from './poster-grid'
+
+// `/para-ver`, Para ver (#3683, #3539): what she still has to watch, her Minha lista and what she started, in Explorar's
+// grid with the page's own filters over it, all in the address. A started title resumes at a press, another opens its
+// page, and the ⋯ opens the sheet of every card. A title that is no longer to watch leaves as its sheet closes, never
+// before: while it is open, the same button takes it back. So Remover de Continuar assistindo, which the server cannot
+// undo, is only sent then.
+
+type ToWatchProps = {
+  page: ToWatchView
+  fields: ToWatchFields
+  /** The filters changed and their page is on its way. */
+  pending?: boolean
+  onFields: (next: ToWatchFields) => void
+  more?: MorePages
+  sends?: CardSends
+  /** `film` is no longer to watch. */
+  onLeave: (film: ToWatchCard) => void
+  /** `film` stays, and is no longer a started one. */
+  onReadAgain: () => void
+  /** Takes it out of Continuar assistindo; true once it did. */
+  onRemove: (film: ToWatchCard) => Promise<boolean>
+}
+
+export function ToWatchScreen(props: ToWatchProps) {
+  const { page, fields, pending = false, onFields } = props
+  if (page.total === 0 && !pending && !toWatchFiltered(fields))
+    return <NothingToWatch />
+  return (
+    <SocialPage
+      title={TO_WATCH.title}
+      back={YOU_BACK}
+      wide
+      lead={
+        // As tall as the count while the next one comes.
+        <span aria-live="polite">
+          {pending ? '\u00a0' : TO_WATCH.count(page.total)}
+        </span>
+      }
+      aside={
+        <DisplayButton
+          choices={toWatchSorts(fields)}
+          hrefOf={toWatchHref}
+          go={onFields}
+        />
+      }
+    >
+      <Filters fields={fields} onFields={onFields} />
+      {page.computing && (
+        <p role="status" className="text-caption text-fg-2">
+          {TO_WATCH.computing}
+        </p>
+      )}
+      {pending ? <PendingGrid /> : <Results {...props} />}
+    </SocialPage>
+  )
+}
+
+/** Nothing saved nor started: no filter to choose, and the way to find some. */
+function NothingToWatch() {
+  const { title, body, explore } = TO_WATCH.empty
+  return (
+    <SocialPage title={TO_WATCH.title} back={YOU_BACK} wide>
+      <EmptyState
+        icon="film"
+        title={title}
+        action={
+          <AppLink
+            href="/explorar"
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {explore}
+          </AppLink>
+        }
+      >
+        {body}
+      </EmptyState>
+    </SocialPage>
+  )
+}
+
+const KINDS: readonly TitleKindName[] = ['film', 'show', 'anime']
+
+function Filters({
+  fields,
+  onFields,
+}: Pick<ToWatchProps, 'fields' | 'onFields'>) {
+  const { tipo, 'sem-tipo': without, ...rest } = fields
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="w-full max-w-md">
+        <SegmentedLinks
+          label={TO_WATCH.situation}
+          options={situationChoices(fields).map(({ label, on, next }) => ({
+            href: toWatchHref(next),
+            label,
+            current: on,
+          }))}
+          go={(href) =>
+            onFields(
+              toWatchFields(
+                Object.fromEntries(new URLSearchParams(href.split('?')[1])),
+              ),
+            )
+          }
+        />
+      </div>
+      <KindRow
+        kinds={{
+          ...(tipo && { tipo }),
+          ...(without && { 'sem-tipo': without }),
+        }}
+        held={KINDS}
+        hrefOf={(kinds) => toWatchHref({ ...rest, ...kinds })}
+        onKinds={(kinds) => onFields({ ...rest, ...kinds })}
+      />
+    </div>
+  )
+}
+
+function PendingGrid() {
+  return (
+    <div aria-busy="true" className="poster-grid">
+      {Array.from({ length: 9 }, (_, i) => (
+        <FinderCardSkeleton key={i} />
+      ))}
+    </div>
+  )
+}
+
+const itemId = (index: number) => `para-ver-${index}`
+
+/** The focus goes to the card that took the place of the one that left, or
+ * to the last; to the way out when none is left. */
+function useFocusAfter(films: readonly ToWatchCard[]) {
+  const results = useRef<HTMLDivElement>(null)
+  const left = useRef<{ id: string; index: number } | null>(null)
+  useEffect(() => {
+    if (!left.current) return
+    const { id, index } = left.current
+    if (films.some((film) => film.id === id)) return
+    left.current = null
+    const place = Math.min(index, films.length - 1)
+    const target =
+      results.current?.querySelector<HTMLElement>(`#${itemId(place)} a`) ??
+      results.current?.querySelector<HTMLElement>('a')
+    target?.focus({ preventScroll: true })
+  }, [films])
+  return {
+    results,
+    leaving: ({ id }: ToWatchCard) => {
+      left.current = { id, index: films.findIndex((film) => film.id === id) }
+    },
+  }
+}
+
+function Results(props: ToWatchProps) {
+  const { page, fields, onFields, more, onLeave, onReadAgain, onRemove } = props
+  const { results, leaving } = useFocusAfter(page.films)
+  const [failed, setFailed] = useState(false)
+  function handleGone(film: ToWatchCard, then: 'leaves' | 'read') {
+    if (then === 'read') return onReadAgain()
+    leaving(film)
+    onLeave(film)
+  }
+  async function handleRemove(film: ToWatchCard) {
+    const done = await onRemove(film)
+    setFailed(!done)
+    return done
+  }
+  return (
+    <div ref={results} className="flex flex-col gap-4">
+      {failed && (
+        <p role="alert" className="text-body-m text-fg">
+          {REMOVE_CONTINUE.failed}
+        </p>
+      )}
+      {page.total === 0 ? (
+        <NoneLeft fields={fields} onFields={onFields} />
+      ) : (
+        <Posters {...props} onGone={handleGone} onRemove={handleRemove} />
+      )}
+      {page.next && more && (
+        <LoadMore
+          loading={more.loading}
+          failed={more.failed}
+          words={TO_WATCH.pages}
+          onMore={more.more}
+        />
+      )}
+    </div>
+  )
+}
+
+function Posters({
+  page,
+  fields,
+  more,
+  sends,
+  onGone,
+  onRemove,
+}: Pick<ToWatchProps, 'page' | 'fields' | 'more' | 'sends'> &
+  Pick<PosterProps, 'onGone' | 'onRemove'>) {
+  const marks = useCardMarks(sends, sameRead)
+  const grid = usePosterGrid()
+  return (
+    <VirtualGrid
+      items={page.films}
+      keyOf={(film) => film.id}
+      {...grid}
+      onEnd={page.next && !more?.failed ? more?.more : undefined}
+      label={TO_WATCH.title}
+      className="poster-grid relative"
+      itemId={itemId}
+      renderItem={(film, i) => (
+        <ToWatchPoster
+          film={film}
+          fields={fields}
+          priority={i < 3}
+          marks={marks}
+          onGone={onGone}
+          onRemove={onRemove}
+        />
+      )}
+    />
+  )
+}
+
+function NoneLeft({
+  fields,
+  onFields,
+}: Pick<ToWatchProps, 'fields' | 'onFields'>) {
+  const { title, body, clear } = TO_WATCH.filtered
+  const every = withoutFilters(fields)
+  return (
+    <EmptyState
+      icon="filter"
+      title={title}
+      action={
+        <AppLink
+          href={toWatchHref(every)}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return
+            event.preventDefault()
+            onFields(every)
+          }}
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {clear}
+        </AppLink>
+      }
+    >
+      {body}
+    </EmptyState>
+  )
+}
+
+type PosterProps = {
+  film: ToWatchCard
+  fields: ToWatchFields
+  priority: boolean
+  marks: CardMarks | undefined
+  onGone: (film: ToWatchCard, then: 'leaves' | 'read') => void
+  onRemove: (film: ToWatchCard) => Promise<boolean>
+}
+
+/** Whether she asked, in the open sheet of `film`, to take it out of Continuar
+ * assistindo. It is sent as the sheet closes, or as the page goes with the
+ * sheet open: Back, or a link in it. */
+function useRemoval(film: ToWatchCard, onRemove: PosterProps['onRemove']) {
+  const [asked, setAsked] = useState(false)
+  const waiting = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    const leave = () => {
+      waiting.current?.()
+      waiting.current = null
+    }
+    addEventListener('pagehide', leave)
+    return () => {
+      removeEventListener('pagehide', leave)
+      leave()
+    }
+  }, [])
+  return {
+    asked,
+    toggle: () => {
+      waiting.current = asked ? null : () => void onRemove(film)
+      setAsked(!asked)
+    },
+    /** True once the server took it out. */
+    send: () => {
+      waiting.current = null
+      setAsked(false)
+      return onRemove(film)
+    },
+  }
+}
+
+/** The sheet of `film`, and what becomes of the card once it closes. */
+function useCardSheet({
+  film,
+  fields,
+  marks,
+  onGone,
+  onRemove,
+}: Omit<PosterProps, 'priority'>) {
+  const [open, setOpen] = useState(false)
+  const card = marks?.film(film) ?? film
+  const menu = marks?.menu(film)
+  const next = (removed: boolean) =>
+    afterSheet(
+      film,
+      {
+        seen: menu?.onUndo !== undefined && card.seen != null,
+        watchlist: card.watchlist,
+        removed,
+      },
+      fields,
+    )
+  const told = useRef(false)
+  const { asked, toggle, send } = useRemoval(film, onRemove)
+  async function handleRemoval() {
+    if (!(await send())) return
+    const then = next(true)
+    if (then === 'stays' || told.current) return
+    told.current = then === 'leaves'
+    onGone(film, then)
+  }
+  // Said in the sheet, or by an answer that came once it was closed.
+  const leaves = !open && !asked && next(false) === 'leaves'
+  useEffect(() => {
+    if (!leaves || told.current) return
+    told.current = true
+    onGone(film, 'leaves')
+  }, [leaves, film, onGone])
+  return {
+    card,
+    menu,
+    asked,
+    toggle,
+    onOpenChange: (now: boolean) => {
+      setOpen(now)
+      if (!now && asked) void handleRemoval()
+    },
+  }
+}
+
+function ToWatchPoster(props: PosterProps) {
+  const { film, priority } = props
+  const sizes = usePosterImage()
+  const { card, menu, asked, toggle, onOpenChange } = useCardSheet(props)
+  return (
+    <CardMenu
+      film={card}
+      row={film.started ? 'continuar' : 'explorar'}
+      href={titlePath(film.id, film.kind ?? 'film')}
+      playHref={resumeHref(film)}
+      marks={menu}
+      onOpenChange={onOpenChange}
+      actions={
+        film.started &&
+        (() => (
+          <Button
+            type="button"
+            variant="choice"
+            className="min-h-12"
+            aria-pressed={asked}
+            onClick={toggle}
+          >
+            {asked && <Icon name="check" size={18} />}
+            {REMOVE_CONTINUE.remove}
+          </Button>
+        ))
+      }
+    >
+      <AppLink
+        {...toWatchLink(card)}
+        data-card-title={film.title}
+        className={CARD_LINK}
+      >
+        <FinderCard menu film={card} priority={priority} sizes={sizes} />
+      </AppLink>
+    </CardMenu>
+  )
+}

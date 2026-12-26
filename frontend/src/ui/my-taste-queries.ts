@@ -25,7 +25,7 @@ import {
   readShelfPage,
 } from '#/content/gallery'
 import type { ShelfPageView } from '#/platform/sessions'
-import { cursorListQuery } from './social-queries'
+import { cursorListQuery } from './cursor-list'
 import { useContext } from 'react'
 import type { FilmPage } from '@filmes/engine'
 import { readShowDone, type ShowDone } from '#/content/person-action'

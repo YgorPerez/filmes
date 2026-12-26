@@ -50,7 +50,7 @@ import type {
   RatingModeView,
 } from '#/platform/people'
 import { queryOptions } from '@tanstack/react-query'
-import { cursorListQuery } from './social-queries'
+import { cursorListQuery } from './cursor-list'
 import type { TitleKind } from './billboard-lines'
 import type {
   SeenCheckFilm,
