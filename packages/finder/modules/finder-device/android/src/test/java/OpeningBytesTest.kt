@@ -236,6 +236,7 @@ class OpeningBytesTest {
         VideoCache.release()
         asked.clear()
 
+        LinkSource.client.connectionPool.evictAll()
         val again = VideoCache.phone(app, link, "", 64L * MB, keptUnder = first.key)
         assertTrue(VideoCache.keeps(app, first.key!!))
         assertBytes(0, 3 * MB, part(again, 0, 3 * MB))
@@ -244,7 +245,8 @@ class OpeningBytesTest {
         // One byte, for the connection to be open when the kept ones end.
         val ahead = "GET bytes=0-0"
         val until = System.currentTimeMillis() + 5000
-        while (asked.isEmpty() && System.currentTimeMillis() < until) Thread.yield()
+        fun waiting() = asked.isEmpty() || LinkSource.client.connectionPool.idleConnectionCount() == 0
+        while (waiting() && System.currentTimeMillis() < until) Thread.yield()
         assertEquals(listOf(ahead), asked)
         // Only what it lacks is asked for, of the newest link.
         again.link = host.url("/d/NEWER/film.mkv").toString()
