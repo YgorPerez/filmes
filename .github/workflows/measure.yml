@@ -92,9 +92,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - of: series
-            sites: before=5ac28e9a0^ after=d750644a9
-            what: scroll:/serie/tt9347401
           - of: poster
             sites: after=d750644a9
             what: poster:/filme/tt9000601

@@ -95,6 +95,7 @@ const SCENARIOS = {
       }
       look()
     }))
+    await page.waitForFunction(() => { const b = document.querySelector('button[aria-label^="Ampliar o pôster de"]'); return b && Object.keys(b).some((k) => k.startsWith('__reactProps')) })
     const first = await tap(); await wait(800); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('[role="dialog"]')); await wait(800)
     return { 'first tap to the poster': first, 'second tap to the poster': await tap() }
   },
