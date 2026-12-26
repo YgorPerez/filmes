@@ -403,6 +403,11 @@ test('the next Temporada is read as she reaches for the selector, and none twice
   // Another page of the site, and back.
   await tab(page, 'Amigos').click()
   await expect(page).toHaveURL(/\/amigos$/u)
+  // The address changes first: until Amigos is there, Back finds the Série as
+  // it was, on Temporada 2.
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Amigos' }),
+  ).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
   expect(reads).toHaveLength(2)

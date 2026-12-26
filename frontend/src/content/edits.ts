@@ -1,4 +1,4 @@
-import { openStorage } from '#/ui/billboard-marks'
+import { openStorage } from '#/ui/open-storage'
 import type { QueryClient } from '@tanstack/react-query'
 import { ownerQuery } from './owner'
 import { editQueue, type Edit, type Answer } from '@filmes/finder/edits'

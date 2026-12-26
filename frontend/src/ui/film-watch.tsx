@@ -879,8 +879,8 @@ function SourceFailure({
 
 const blockedLine = (count: number) =>
   count === 1
-    ? 'O Real-Debrid bloqueou 1 fonte deste título.'
-    : `O Real-Debrid bloqueou ${count} fontes deste título.`
+    ? 'O serviço de debrid bloqueou 1 fonte deste título.'
+    : `O serviço de debrid bloqueou ${count} fontes deste título.`
 
 /** The next steps that leave the player: a refused account is fixed in the
  * Casa (#2092), and a browser that left the account signs in again, back on

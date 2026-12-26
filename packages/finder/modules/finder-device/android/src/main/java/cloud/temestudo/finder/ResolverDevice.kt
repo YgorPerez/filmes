@@ -38,7 +38,8 @@ internal fun mediaCapabilities(): JSONObject {
     }.getOrDefault(emptySet())
     return deviceCapabilities { mime ->
         mime in platform || (MimeTypes.isAudio(mime) && runCatching { FfmpegLibrary.supportsFormat(mime) }.getOrDefault(false))
-    }
+        // A link's own headers go with it, and a list of pieces plays (#3602).
+    }.put("linkHeaders", true)
 }
 
 /** Peers the engine held and the bytes a second it received from them. */

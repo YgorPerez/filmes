@@ -232,7 +232,7 @@ export default defineConfig({
                 // they read: an admin's pages cost nobody else a byte.
                 {
                   name: 'operations-pages',
-                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$|\/failures\/words\.ts$/,
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-(?:playback|keys|speed|addons))\.tsx$|\/content\/(?:operations-page|platform-keys)\.ts$|\/failures\/words\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -339,7 +339,7 @@ export default defineConfig({
                 // The APK's link is in the invite (`app-invite.tsx`), in Sobre o Finder
                 // and in the player. It stays out of the other screens' chunks: from
                 // there, it brought 1.2 MB of their code to the first page (#2864).
-                // The `useQuery` it reads is in Início's (#3487), which every screen loads.
+                // It takes along the `useQuery` it reads: in Início's (#3487), every screen would load it.
                 {
                   name: 'finder-apk',
                   test: /\/ui\/finder-apk\.tsx$/,
@@ -350,10 +350,11 @@ export default defineConfig({
                 // Widely used by editors and detail screens, but not by Home. How she
                 // watches is here too: Você and Reprodução read it without the player.
                 // It reads `shared`, so nothing Explore loads goes here: `shared` reads Explore,
-                // and that loop breaks initialization.
+                // and that loop breaks initialization. `watch-form`, the words that `watch-labels` spreads,
+                // comes along: among the profiles, a film opened first read them before they existed.
                 {
                   name: 'film-labels',
-                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff|watch-form))\.ts$/,
                   priority: 7,
                 },
                 // The credits page and the frame it shares with the libraries' notices,

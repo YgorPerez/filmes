@@ -4,7 +4,9 @@ import {
   accountShelves,
   castVotes,
   choiceSettingsSet,
+  createHousehold,
   makeAdminJobs,
+  markEpisodes,
   recommendSession,
   tvPosition,
   watchlistAdd,
@@ -13,7 +15,7 @@ import {
 import { useFixture } from '../fixture.ts'
 import { tasteWeights } from '../recommendation/support.ts'
 import { homeEngine, manyNotas, workerHome } from './home-engine.ts'
-import { viewingFixture } from './support.ts'
+import { VILA, viewingFixture } from './support.ts'
 
 // The home's shelves (#2632): one computation per Pessoa while her taste
 // data stays the same, shared by the loads that ask meanwhile.
@@ -83,6 +85,30 @@ test('a Session of others costs no computation, and each change in hers does', a
   await swipeNo(hers)
   await home.load('bruno')
   expect(home.computed()).toBe(3)
+})
+
+test("a change to a Casa costs no computation, nor does another Pessoa's episode, and hers does (Falha 10)", async () => {
+  const home = homeEngine(useFixture().vars)
+  const mark = async (person: string) => {
+    const marked = await home.engine.run(
+      markEpisodes({ person, show: VILA, episodes: ['tt9050711'] }),
+      { owner: person },
+    )
+    expect(marked.exitCode).toBe(0)
+  }
+  const before = await home.load('bruno')
+  const made = await home.engine.run(createHousehold({ name: 'Nova' }), {
+    owner: 'bruno',
+  })
+  expect(made.exitCode).toBe(0)
+  expect(await home.load('bruno')).toEqual(before)
+  expect(home.computed()).toBe(1)
+  await mark('iara')
+  expect(await home.load('bruno')).toEqual(before)
+  expect(home.computed()).toBe(1)
+  await mark('bruno')
+  await home.load('bruno')
+  expect(home.computed()).toBe(2)
 })
 
 test('new settings show at once, even when they land while the old home is computed', async () => {

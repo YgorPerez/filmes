@@ -122,6 +122,8 @@ export const ADDONS = {
 /** The addon settings a deploy brings from its secrets (#2613), so the code
  * names no addon address and no indexer, by their variable's name: the
  * public addons' addresses the app asks (an http(s) address ending in `/`),
+ * the addons beside them (`FILMES_ADDONS`, a JSON array the app checks entry
+ * by entry, #3601; `[]` takes them off),
  * Prowlarr's starting indexers (definition names, separated by spaces), and
  * the settings of Comet's and our MediaFusion's searches (`NAME=value`
  * lines of their env files). Each one given replaces the VPS's, and each
@@ -131,6 +133,7 @@ export const ADDON_SETTINGS = {
   FILMES_TORRENTIO_URL: 'url',
   FILMES_BRAZUCA_URL: 'url',
   FILMES_MEDIAFUSION_PUBLIC_URL: 'url',
+  FILMES_ADDONS: 'json',
   FILMES_PROWLARR_INDEXERS: 'indexers',
   FILMES_COMET_SETTINGS: 'lines',
   FILMES_MEDIAFUSION_SETTINGS: 'lines',
@@ -141,6 +144,7 @@ export type AddonSettings = Partial<Record<keyof typeof ADDON_SETTINGS, string>>
  * backslash or space beyond its separators. */
 const SETTING_LINE = String.raw`[A-Z][A-Z0-9_]*=[^\s'"\\]*`
 const SETTING_KINDS = {
+  json: [/^\[[^\r\n'\\]*\]$/, "a JSON array without ' or \\"],
   url: [
     /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?\/(?:[^\s'"\\?#]*\/)?$/,
     'an http(s) address ending in /',
@@ -365,7 +369,8 @@ echo "Image ${container}:sha-${sha} pulled."
 
 /** Replaces the variables' lines in `app.env`, adds `set`'s and drops
  * `unset`'s, keeping every other line. The values come from this file or
- * from checked input (`REMOTE`): no quote, no space. */
+ * from checked input (`REMOTE`, `ADDON_SETTINGS`): one line, no single
+ * quote. */
 function setAppEnv(
   set: Readonly<Record<string, string>>,
   unset: readonly string[] = [],
@@ -412,7 +417,10 @@ const SETTING_FILES = {
   FILMES_MEDIAFUSION_SETTINGS: 'mediafusion.settings',
 } as const
 
-/** The settings the deploy brings: the addresses in `app.env`, the rest in
+/** The kinds of setting the app itself reads, in `app.env`. */
+const APP_KINDS: readonly string[] = ['url', 'json']
+
+/** The settings the deploy brings: the app's own in `app.env`, the rest in
  * files only root reads, each kept when the deploy does not bring it. The
  * app asks Comet while the VPS has Prowlarr's indexers and Comet's
  * settings. The values reach the VPS inside the script, through ssh's
@@ -429,13 +437,13 @@ FILMES_ADDON
 mv -f "${folder}/${file}.new" "${folder}/${file}"
 `
   })
-  const urls = Object.fromEntries(
-    Object.entries(settings).filter(
-      ([name]) => ADDON_SETTINGS[name as keyof AddonSettings] === 'url',
+  const own = Object.fromEntries(
+    Object.entries(settings).filter(([name]) =>
+      APP_KINDS.includes(ADDON_SETTINGS[name as keyof AddonSettings]),
     ),
   )
   return String.raw`install -d -m 700 ${folder}
-${files.join('')}${Object.keys(urls).length ? `${setAppEnv(urls)}\n` : ''}if [ -s "${folder}/${SETTING_FILES.FILMES_PROWLARR_INDEXERS}" ] && [ -s "${folder}/${SETTING_FILES.FILMES_COMET_SETTINGS}" ]; then
+${files.join('')}${Object.keys(own).length ? `${setAppEnv(own)}\n` : ''}if [ -s "${folder}/${SETTING_FILES.FILMES_PROWLARR_INDEXERS}" ] && [ -s "${folder}/${SETTING_FILES.FILMES_COMET_SETTINGS}" ]; then
 ${setAppEnv({ FILMES_COMET_URL: ADDONS.comet.url })}
 else
 ${setAppEnv({}, ['FILMES_COMET_URL'])}

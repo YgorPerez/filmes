@@ -16,6 +16,7 @@ import { PLAYBACK_TERMS } from '#/content/terms'
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -1138,14 +1139,18 @@ async function savesWith(save: () => Response, shared: boolean) {
   const video = document.createElement('video')
   Object.defineProperties(video, {
     readyState: { value: 4 },
-    currentTime: { value: 90, writable: true },
+    currentTime: { value: 0, writable: true },
     duration: { value: 6000 },
   })
   let detach: (() => void) | undefined
   await act(async () => {
     detach = result.current.attach(video)
   })
-  await act(async () => video.dispatchEvent(new Event('loadedmetadata')))
+  await act(async () => {
+    video.dispatchEvent(new Event('loadedmetadata'))
+    result.current.loaded(video)
+    video.currentTime = 90
+  })
   // One of the moments that save, as a pause does.
   await act(async () => window.dispatchEvent(new Event('online')))
   expect(writes).toBe(1)
@@ -1216,11 +1221,13 @@ it.each(['showing', 'disabled'])(
     Object.defineProperties(video, {
       textTracks: { value: tracks },
       readyState: { value: 4 },
-      currentTime: { value: 2220 },
+      currentTime: { value: 0, writable: true },
     })
     let detach: (() => void) | undefined
     await act(async () => {
       detach = result.current.attach(video)
+      result.current.loaded(video)
+      video.pause()
     })
     await act(async () => {
       track.mode = 'showing'

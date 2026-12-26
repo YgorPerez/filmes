@@ -28,7 +28,9 @@ class FinderPackage : Package {
         override fun onCreate(application: Application) {
             AppCrashes.watch(application)
             DownloadStore(application).discardInterrupted()
-            application.registerActivityLifecycleCallbacks(OnScreen { shown ->
+            application.registerActivityLifecycleCallbacks(OnScreen(
+                closed = { FinderHost.reactContext(application)?.emitDeviceEvent("FinderClosed", null) },
+            ) { shown ->
                 TorrentEngine.onScreen(shown)
                 LiveHost.of(application)?.onScreen(shown)
             })
