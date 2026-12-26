@@ -1267,6 +1267,23 @@ const progressOf =
   (progress, message) =>
     onProgress ? onProgress({ progress, total: 100, message }) : Effect.void
 
+/** Writes the report in the evaluations folder and gives its path. */
+const writtenReport = (result: Omit<Evaluation, 'file'>) =>
+  Effect.gen(function* () {
+    const env = yield* Environment
+    const folder = yield* env.path('evaluations')
+    const { grid } = result
+    return yield* Effect.sync(() =>
+      writeReport(folder, {
+        ...result,
+        versions: result.versions as ReportValue,
+        ...(grid
+          ? { grid: { combinations: grid.combinations, best: grid.best } }
+          : {}),
+      }),
+    )
+  })
+
 /** `avaliar`. */
 export const evaluate = (
   request: EvaluateRequest = {},
@@ -1318,17 +1335,7 @@ export const evaluate = (
       ...(grid ? { grid } : {}),
       ...(signals ? { signals } : {}),
     }
-    const folder = yield* env.path('evaluations')
-    const file = yield* Effect.sync(() =>
-      writeReport(folder, {
-        ...result,
-        versions: result.versions as ReportValue,
-        offline: current,
-        ...(grid
-          ? { grid: { combinations: grid.combinations, best: grid.best } }
-          : {}),
-      }),
-    )
+    const file = yield* writtenReport(result)
     yield* progress(100, 'Relatório gravado')
     return { ...result, file }
   })
