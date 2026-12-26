@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
-import { InlineIcon as Icon, Icon as RowMenuIcon } from './icons'
+import { Icon as RowMenuIcon, InlineIcon as Icon } from './icons'
 import { MENU_DOTS, MENU_PANEL } from './button-class'
 import { Popover } from './popover'
 

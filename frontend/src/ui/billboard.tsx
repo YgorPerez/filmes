@@ -61,7 +61,7 @@ import { Segmented } from './ds/segmented'
 import { Button, AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
-import { InlineIcon, Icon } from './ds/icons'
+import { Icon, InlineIcon } from './ds/icons'
 import {
   groupReasons,
   groupWhy,

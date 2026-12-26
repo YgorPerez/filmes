@@ -26,6 +26,7 @@ import {
   type PressableProps,
 } from 'react-native'
 import type { ScrollNode, ViewNode } from './native-refs'
+import { focusOn as remoteOn } from './question'
 import { useInsets, useViewport } from './viewport-root'
 import { shelfCardWidth } from './viewport'
 import { cardsKept, cardsNear, shelfNear } from './shelf-window'
@@ -718,6 +719,7 @@ function ShelfCard({
       onFocus={(event) => {
         // The title she finished left Continuar assistindo with its row: the
         // card that took the focus may be out of sight (#2709).
+        if (tv) remoteOn(node.current)
         bring()
         focused()
         reachCard()

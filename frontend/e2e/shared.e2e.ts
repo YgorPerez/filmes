@@ -182,10 +182,17 @@ async function configureCasa(
   })
   expect(signIn.status()).toBe(403)
 
-  // Leave real admin forms open. Each will post with only the shared cookie.
+  // Leave real admin forms open. Each will post with only the shared cookie:
+  // these tabs do not follow the profile open in another (#3678), so what
+  // refuses them is the server.
   const [members, services, devices] = await Promise.all(
     [1, 2, 3].map(async () => {
       const tab = await context.newPage()
+      await tab.addInitScript(() => {
+        const unheard = (event: Event) => event.stopImmediatePropagation()
+        for (const change of ['storage', 'visibilitychange', 'pageshow'])
+          window.addEventListener(change, unheard, { capture: true })
+      })
       await tab.goto(casa)
       return tab
     }),
@@ -747,6 +754,8 @@ async function exploreTitles(page: Page, info: TestInfo) {
     page.getByRole('button', { name, exact: true }).click()
   await page.getByRole('link', { name: 'Explorar' }).click()
   const covers = page.locator('ol').getByRole('link')
+  // The arrows move once the page is alive.
+  await reactHydrated(covers.first())
   await covers.first().focus()
   await page.keyboard.press('ArrowRight')
   await expect(covers.nth(1)).toBeFocused()

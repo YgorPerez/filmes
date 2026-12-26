@@ -1,4 +1,5 @@
 import {
+  filmCovers,
   filmPage,
   firstSentence,
   titleWord,
@@ -141,3 +142,13 @@ export const previewTags = (
   preview: Omit<Parameters<typeof linkPreview>[0], 'origin' | 'path'> | null,
 ): readonly Meta[] =>
   preview === null ? [] : linkPreview({ origin, path, ...preview })
+
+// The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.
+
+/** The posters of `films` by id; none where TMDB has none or fails. */
+export async function appSearchCovers(
+  films: readonly string[],
+): Promise<Readonly<Record<string, string | null>>> {
+  const covers = await appEngine().run(filmCovers({ films }))
+  return covers.exitCode === 0 ? covers.output : {}
+}

@@ -9,19 +9,11 @@ import {
   SpeechIcon,
   SpeedIcon,
 } from '@videojs/react/icons'
-import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
+import type { usePlayer } from '@filmes/finder/web-player'
 import { LANGUAGES } from '@filmes/finder/settings'
-import { starsLabel } from '@filmes/finder/stars'
 import { titleVoices } from '@filmes/finder/title-voices'
 import { Icon, InlineIcon } from './ds/icons'
-import {
-  FilmFacts,
-  outlined,
-  PlayerPanel,
-  PlayingFacts,
-  type PanelGroup,
-  type PlayingFact,
-} from './finder-player-panel'
+import { PlayerPanel, type PanelGroup } from './finder-player-panel'
 import {
   chosen,
   choicesLabel,
@@ -36,7 +28,8 @@ import {
   voiceLabel,
   type PanelKind,
 } from './player-choices'
-import { episodeLine, type Wait } from './player-loading'
+import { DetailsBody, type About } from './player-details'
+import type { Wait } from './player-loading'
 
 // The player's panel buttons, and the panels it has before its film (#3466):
 // the loading screen draws these same buttons where the player has them, so
@@ -100,67 +93,6 @@ export function PanelButton({
     >
       {ICONS[kind]}
     </button>
-  )
-}
-
-export type About = Pick<FilmPlayerProps, 'details' | 'episode'> & {
-  /** Leaves the player for the title's page. */
-  onDetails?: () => void
-}
-
-/** Detalhes (#2055): the way to the title's page (#3466), what is playing,
- * where the panel opens (#2097), then the film. */
-export function DetailsBody({
-  details,
-  episode,
-  onDetails,
-  playing,
-}: About & { playing?: PlayingFact[] }) {
-  return (
-    <div className="flex flex-col gap-6">
-      {onDetails && (
-        <button
-          type="button"
-          className={outlined + ' self-start'}
-          onClick={onDetails}
-        >
-          Ver mais detalhes
-        </button>
-      )}
-      {playing && <PlayingFacts facts={playing} />}
-      {details && (
-        <FilmFacts
-          title={details.title}
-          episode={episodeLine({ details, episode })}
-          facts={[details.year, details.duration, ...(details.genres ?? [])]}
-          ageRating={details.ageRating}
-          ratings={ratingsOf(details)}
-          synopsis={details.synopsis}
-          directors={details.directors}
-          cast={details.cast}
-        />
-      )}
-    </div>
-  )
-}
-
-function ratingsOf({ score, imdbRating }: NonNullable<About['details']>) {
-  const imdb = imdbRating?.toLocaleString('pt-BR', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  })
-  return [
-    // As the pause screen and the page say it: "Sua nota: 5 de 5 estrelas".
-    score && {
-      text:
-        (score.predicted ? 'Nota prevista: ' : 'Sua nota: ') +
-        starsLabel(Number(score.text.replace(',', '.'))),
-      predicted: score.predicted,
-    },
-    imdb && { text: 'IMDb ' + imdb },
-  ].filter(
-    (rating): rating is { text: string; predicted?: boolean } =>
-      Boolean(rating) && typeof rating === 'object',
   )
 }
 

@@ -11,6 +11,8 @@
 // - Fails if any metric exceeds `ceiling * 1.03` (3% noise margin).
 // - Fails if any non-tiny metric drops below `ceiling * 0.90` without
 //   tightening `.github/bundle-budget.json`.
+// - Fails if the loading screen's chunk reaches the player's (#3777): it is
+//   read first, and would run the player's code before its own exists.
 // - Appends a markdown diff table to `$GITHUB_STEP_SUMMARY` when set.
 //
 // Runs on plain Node 24 (erasable TypeScript, zero external dependencies):
@@ -256,6 +258,34 @@ export function formatBundleReport(
   return lines.join('\n')
 }
 
+const chunkOf = (file: string) => file.replace(/-[\w-]{8}\.js$/, '')
+
+/** The chunks from `start` to `end` through static imports, or `undefined`
+ * when `start` never reaches it. */
+export function importPath(
+  assetsDir: string,
+  start: string,
+  end: string,
+): string[] | undefined {
+  const files = readdirSync(assetsDir).filter((file) => file.endsWith('.js'))
+  const from = files.find((file) => chunkOf(file) === start)
+  const paths = from ? [[from]] : []
+  const seen = new Set(paths.flat())
+  for (const path of paths) {
+    const last = path.at(-1)!
+    if (chunkOf(last) === end) return path.map(chunkOf)
+    const code = readFileSync(join(assetsDir, last), 'utf8')
+    for (const [, file] of code.matchAll(
+      /(?:from|import)\s*["']\.\/([^"']+\.js)["']/g,
+    ))
+      if (file && files.includes(file) && !seen.has(file)) {
+        seen.add(file)
+        paths.push([...path, file])
+      }
+  }
+  return undefined
+}
+
 export function runBundleBudget({
   assetsDir,
   budgetPath,
@@ -283,6 +313,13 @@ export function runBundleBudget({
   const report = formatBundleReport(measured, ceiling, verdict)
   console.log(report)
   if (summaryPath) appendFileSync(summaryPath, `${report}\n\n`)
+  const loop = importPath(assetsDir, 'player-loading-screen', 'finder-player')
+  if (loop) {
+    console.error(
+      `[bundle-budget] the loading screen runs before the player it imports: ${loop.join(' > ')}.`,
+    )
+    return 1
+  }
   return verdict.passes ? 0 : 1
 }
 

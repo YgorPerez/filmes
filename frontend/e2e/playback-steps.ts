@@ -88,22 +88,32 @@ export async function pauseWithSubtitles(video: Locator, position = 56) {
   await expect.poll(() => shownSubtitle(video)).toBe('pt-BR')
 }
 
-/** Detalhes (#2055), from the top bar: each line of Em reprodução, as
- * Opções, Voz and Legenda name it. */
+/** Detalhes (#2055), from the top bar, with "Dados técnicos" opened by the
+ * keyboard (#3760): Space is not the player's pause there. */
+export async function openTechnical(page: Page) {
+  await wholePlayer(page)
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Detalhes' })
+  const paused = () =>
+    page.evaluate(() => document.querySelector('video')?.paused)
+  const before = await paused()
+  await panel.locator('summary').press('Space')
+  await expect(panel.locator('details')).toHaveAttribute('open')
+  expect(await paused()).toBe(before)
+  return panel
+}
+
+/** Lines of "Dados técnicos", by name. */
 export async function expectPlaying(
   page: Page,
   facts: Record<string, (string | RegExp)[]>,
 ) {
   await page.keyboard.press('Escape')
-  await wholePlayer(page)
-  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
-  const playing = page
-    .getByRole('dialog', { name: 'Detalhes' })
-    .getByRole('region', { name: 'Em reprodução' })
+  const panel = await openTechnical(page)
   for (const [label, lines] of Object.entries(facts))
     await expect(
-      playing
-        .locator('div')
+      panel
+        .locator('dl > div')
         .filter({
           has: page.getByRole('term').getByText(label, { exact: true }),
         })

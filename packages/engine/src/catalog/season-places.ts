@@ -35,6 +35,8 @@ interface Candidate {
 
 type Listed = ReadonlyMap<number, ListedEpisode>
 
+type Language = 'pt-BR' | 'en-US'
+
 /** A name that only counts the episode says nothing of which one it is. */
 const COUNTED = /^((episode|episodio|chapter|capitulo) )?[\d ]*$/
 
@@ -226,6 +228,7 @@ const placed = (
   sizes: SeasonSizes,
   season: number,
   numbers: ReadonlySet<number>,
+  language: Language,
 ): Effect.Effect<Listed, EngineError | SqliteError, Tmdb | Run> =>
   Effect.gen(function* () {
     const byPlace = total(sizes) === run.length
@@ -273,11 +276,11 @@ const placed = (
     return new Map(
       episodes.flatMap((episode, n) => {
         const candidate = candidates[n]!
-        const { pt } = candidate
-        if (pt === undefined || !numbers.has(episode.number)) return []
-        return (certain && sameYear(episode, pt)) ||
+        const listed = language === 'pt-BR' ? candidate.pt : candidate.en
+        if (listed === undefined || !numbers.has(episode.number)) return []
+        return (certain && sameYear(episode, listed)) ||
           sameName(episode, candidate)
-          ? [[episode.number, pt] as const]
+          ? [[episode.number, listed] as const]
           : []
       }),
     )
@@ -290,6 +293,7 @@ export const seasonByPlace = (
   show: string,
   season: number,
   numbers: ReadonlySet<number>,
+  language: Language = 'pt-BR',
 ): Effect.Effect<
   ReadonlyMap<number, EpisodeDetails>,
   EngineError | SqliteError,
@@ -299,7 +303,7 @@ export const seasonByPlace = (
     const tmdb = yield* Tmdb
     const run = yield* wholeRun(show)
     const own = sizesOf(run)
-    const asIs = tmdb.season(show, season)
+    const asIs = tmdb.season(show, season, language)
     const cached = yield* tmdb.cachedSeasonSizes(show)
     if (cached === undefined) {
       const list = yield* asIs
@@ -308,7 +312,7 @@ export const seasonByPlace = (
     const sizes = cached ?? (yield* tmdb.seasonSizes(show))
     return sizes !== undefined && sameSplit(own, sizes)
       ? yield* asIs
-      : yield* placed(show, run, sizes ?? new Map(), season, numbers)
+      : yield* placed(show, run, sizes ?? new Map(), season, numbers, language)
   }).pipe(
     Effect.map(
       (list) =>

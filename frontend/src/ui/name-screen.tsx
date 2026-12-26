@@ -9,7 +9,7 @@ import type {
 import { SORT_LABELS } from '@filmes/finder/filter-options'
 import type { ExploreChoice } from '@filmes/finder/explore-chrome'
 import { type SeenMark, cardLabel } from '@filmes/finder/title-card'
-import { CHOICE_PATH } from '#/content/person-action'
+import { CHOICE_PATH } from '#/content/choice-form'
 import { titlePath } from '#/content/paths'
 import { kindsHeld } from '@filmes/engine/title-word'
 import { NONE_OF_KINDS } from '@filmes/finder/kind-choices'

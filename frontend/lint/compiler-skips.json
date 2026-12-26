@@ -32,9 +32,6 @@
     "packages/finder/downloads.tsx": {
       "DownloadAction": "One button and its options, which change on a press"
     },
-    "packages/finder/grid-rating.tsx": {
-      "useRating": "The open scale of one title, which changes on a press"
-    },
     "packages/finder/phone-inbox.tsx": {
       "PhoneInbox": "The downloads sent to the phone: nothing on screen without one"
     },

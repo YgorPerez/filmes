@@ -30,6 +30,7 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'O aviso de troca de fonte diz se a anterior parou de carregar, e não conta mais as que nem chegaram a abrir.',
       'Ao arrastar a barra do player, o filme só pula quando você solta. Uma marca mostra onde você estava, e o tempo diz quanto você avança ou volta.',
       'Se você solta a barra perto dessa marca, o filme fica onde estava. Um toque na barra sempre vai para lá.',
+      'Em Detalhes, o filme vem primeiro: sinopse, notas, direção e elenco. O que está tocando fica num cartão curto, e o resto abre em Dados técnicos.',
       'Em “O que assistir?”, o nome da Casa aparece inteiro no celular, e os títulos que você escolhe aparecem pelo nome, com pôster.',
     ],
   },
