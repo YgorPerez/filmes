@@ -235,7 +235,7 @@
           "assumedAudio": true
         },
         "listener": { "languages": ["pt-BR"] },
-        "replaced": true
+        "previous": "unopened"
       },
       "sections": [
         {
@@ -259,6 +259,37 @@
               "notes": ["no lugar de uma fonte que não abriu"]
             },
             { "label": "Idiomas", "value": "Talvez inglês", "notes": [] },
+            { "label": "Legenda", "value": "Sem legendas", "notes": [] }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a source that took over from one that stopped loading",
+      "playing": {
+        "detail": { "next": 2, "resolution": 1080 },
+        "previous": "stopped"
+      },
+      "sections": [
+        {
+          "is": "playing",
+          "title": "Em reprodução",
+          "card": {
+            "quality": "1080p",
+            "languages": [],
+            "notes": [],
+            "spoken": "1080p"
+          }
+        },
+        {
+          "is": "technical",
+          "title": "Dados técnicos",
+          "facts": [
+            {
+              "label": "Fonte",
+              "value": "Fonte 2",
+              "notes": ["no lugar de uma fonte que parou de carregar"]
+            },
             { "label": "Legenda", "value": "Sem legendas", "notes": [] }
           ]
         }

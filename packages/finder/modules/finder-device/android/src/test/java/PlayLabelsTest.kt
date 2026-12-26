@@ -36,7 +36,7 @@ class PlayLabelsTest {
 
     @Test fun aSourceSpeaksItsLanguagesByName() {
         for (case in golden.getJSONArray("spoken").objects())
-            assertEquals(case.getString("label"), spokenLabel(case.getJSONArray("audio").texts(), case.text("channels")))
+            assertEquals(case.getString("label"), spokenLabel(case.getJSONArray("audio").texts()))
     }
 
     @Test fun anAudioTrackSaysItsNumberLanguageChannelsAndCodec() {
@@ -61,7 +61,8 @@ class PlayLabelsTest {
         for (case in golden.getJSONArray("notices").objects()) {
             val change = case.getJSONObject("change")
             val switch = when (change.getString("kind")) {
-                "source" -> Switch.Source(change.getString("label"), change.optBoolean("automatic"))
+                "source" -> Switch.Source(change.getString("label"), 
+                    change.text("previous")?.let { PlaybackRecovery.LeftSource.valueOf(it.uppercase()) })
                 "audio" -> Switch.Audio(change.getString("label"))
                 else -> Switch.Subtitle(change.text("label"))
             }

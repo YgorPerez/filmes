@@ -14,8 +14,8 @@ internal class NowPlaying(
     val listener: Listener,
     /** A Download, on this device: no source of a list. */
     val downloaded: Boolean = false,
-    /** Played in place of a source that would not open. */
-    val replaced: Boolean = false,
+    /** Why the player left by itself the source this one took the place of. */
+    val previous: PlaybackRecovery.LeftSource? = null,
     /** The audio track in play, by its technical name ([audioTrackLabel]). */
     val track: String? = null,
     /** None: the subtitles are off. */
@@ -35,7 +35,11 @@ internal fun technicalFacts(playing: NowPlaying): List<PanelFact> {
         value?.ifBlank { null }?.let { PanelFact(it, label, notes.filterNotNull(), kind) }
     return listOfNotNull(
         fact("Fonte", if (playing.downloaded) null else sourceNumber(detail.next),
-            if (playing.replaced) "no lugar de uma fonte que não abriu" else null),
+            when (playing.previous) {
+                PlaybackRecovery.LeftSource.UNOPENED -> "no lugar de uma fonte que não abriu"
+                PlaybackRecovery.LeftSource.STOPPED -> "no lugar de uma fonte que parou de carregar"
+                null -> null
+            }),
         fact("Arquivo", detail.release, kind = PanelFact.Kind.FILE),
         fact("Add-ons", providerLabel(detail)),
         fact("Vídeo", (listOfNotNull(detail.codec) + detail.hdr).joinToString(" · ")),

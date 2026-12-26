@@ -76,8 +76,19 @@ class InitiallyPausedTitle {
 /** Drive the activity's Media3 listener without waiting for a decoder or a wall clock. */
 @Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
 class PlayerEvents {
-    companion object { lateinit var listener: Player.Listener }
+    companion object {
+        lateinit var listener: Player.Listener
+        /** What the player says it holds, in place of what the simulated source gave it. */
+        var held: Held? = null
+    }
+    class Held(val aheadMs: Long, val loading: Boolean = true, val state: Int = Player.STATE_READY)
+    @RealObject lateinit var real: ExoPlayer
     @Implementation fun addListener(value: Player.Listener) { listener = value }
+    @Implementation fun getTotalBufferedDuration(): Long = held?.aheadMs ?: itself("getTotalBufferedDuration")
+    @Implementation fun isLoading(): Boolean = held?.loading ?: itself("isLoading")
+    @Implementation fun getPlaybackState(): Int = held?.state ?: itself("getPlaybackState")
+    private fun <T> itself(method: String): T =
+        org.robolectric.shadow.api.Shadow.directlyOn(real, "androidx.media3.exoplayer.ExoPlayerImpl", method)
 }
 
 /** Reports the end when told to: the simulated audio decides when a playing title reaches its own. */

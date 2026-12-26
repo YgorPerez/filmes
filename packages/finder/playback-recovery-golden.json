@@ -43,20 +43,44 @@
   },
   "switched": [
     {
-      "skipped": 0,
+      "unopened": 0,
+      "stopped": false,
       "note": null
     },
     {
-      "skipped": 1,
+      "unopened": 1,
+      "stopped": false,
       "note": "Trocamos de fonte: a anterior não abriu"
     },
     {
-      "skipped": 2,
+      "unopened": 2,
+      "stopped": false,
       "note": "Trocamos de fonte: 2 fontes não abriram"
     },
     {
-      "skipped": 3,
+      "unopened": 3,
+      "stopped": false,
       "note": "Trocamos de fonte: 3 fontes não abriram"
+    },
+    {
+      "unopened": 0,
+      "stopped": true,
+      "note": "Trocamos de fonte: a anterior parou de carregar"
+    },
+    {
+      "unopened": 1,
+      "stopped": true,
+      "note": "Trocamos de fonte: a anterior parou de carregar e outra não abriu"
+    },
+    {
+      "unopened": 2,
+      "stopped": true,
+      "note": "Trocamos de fonte: a anterior parou de carregar e outras 2 não abriram"
+    },
+    {
+      "unopened": 3,
+      "stopped": true,
+      "note": "Trocamos de fonte: a anterior parou de carregar e outras 3 não abriram"
     }
   ],
   "http": [
