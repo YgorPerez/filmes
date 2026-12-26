@@ -18,8 +18,7 @@ import { Segmented } from './ds/segmented'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { useKeptChoice } from './kept-choice'
 import { galleryHref, similarPath } from '#/content/gallery-search'
-import { FilmCard, MarkedCards } from './home'
-import { usePosterImage } from './poster-grid'
+import { FilmCard, FilmGrid, MarkedCards } from './home'
 
 // Parecidos, the last tab of a title's page (#2978, map #2937 D25): what the Parecido finds from it, in its order, and
 // on top the Nova Sessão parecida that filters by it. "Todos" is the grid; "Por tema" (#3842) has the same titles in a
@@ -27,7 +26,7 @@ import { usePosterImage } from './poster-grid'
 // goes on to 100 titles, with Explorar's filters (#3841): `similar-list.tsx`, which loads then.
 
 /** The room of the list's filters until they come. */
-export const FILTERS_ROOM = 'h-26'
+const FILTERS_ROOM = <div className="h-26" />
 
 const SimilarList = lazy(async () => ({
   default: (await import('./similar-list')).SimilarList,
@@ -58,8 +57,8 @@ export function SimilarTitles({
   if (open && !opened) setOpened(true)
   const first = (
     <>
-      <div className={FILTERS_ROOM} />
-      <SimilarGrid titles={titles} />
+      {FILTERS_ROOM}
+      <FilmGrid films={titles} />
     </>
   )
   return (
@@ -88,7 +87,12 @@ export function SimilarTitles({
           <Themes themes={themes} />
         ) : opened ? (
           <Suspense fallback={first}>
-            <SimilarList page={page} opening={titles} paged={paged} />
+            <SimilarList
+              page={page}
+              opening={titles}
+              room={FILTERS_ROOM}
+              paged={paged}
+            />
           </Suspense>
         ) : (
           first
@@ -102,19 +106,6 @@ const VIEWS = (['all', 'themes'] as const).map((value) => ({
   value,
   label: SIMILAR_VIEWS[value],
 }))
-
-export function SimilarGrid({ titles }: { titles: readonly TitleCard[] }) {
-  const sizes = usePosterImage()
-  return (
-    <ol className="poster-grid w-full">
-      {titles.map((film) => (
-        <li key={film.id}>
-          <FilmCard film={film} sizes={sizes} heading="h3" />
-        </li>
-      ))}
-    </ol>
-  )
-}
 
 /** A row per theme, or per themes together; its name opens Explorar with its
  * tags. */

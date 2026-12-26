@@ -1429,6 +1429,22 @@ const readsPerson = (request: BrowseRequest) =>
   request.onWatchlist === true ||
   request.notOnWatchlist === true
 
+/** What a read of the Galeria is kept by, and dropped with. */
+const keptBy = (request: BrowseRequest, person: string | null) => {
+  const social = request.filmList !== undefined
+  // Her Vetos are off the titles most like one (#3841).
+  const similar = request.within?.kind === 'similar'
+  return {
+    perViewer: social || similar || person !== null,
+    scope: {
+      viewer: similar,
+      catalog: true,
+      social,
+      people: person === null ? [] : [person],
+    },
+  }
+}
+
 // Resolve the filter once so the SQL and the cache follow the same Pessoa, including aliases and the default Dono
 // when there is no login.
 const browseRead = <A, R>(
@@ -1450,21 +1466,10 @@ const browseRead = <A, R>(
     // The prediction store has its own generation key (#1703).
     if (name === 'browseCatalog' && page.sort === 'predicted')
       return yield* read
-    const social = request.filmList !== undefined
-    // Her Vetos are off the titles most like one (#3841).
-    const similar = request.within?.kind === 'similar'
     return yield* cachedRead(
       name,
       asked === null ? request : [request, asked],
-      {
-        perViewer: social || similar || person !== null,
-        scope: {
-          viewer: similar,
-          catalog: true,
-          social,
-          people: person === null ? [] : [person],
-        },
-      },
+      keptBy(request, person),
       read,
     )
   })

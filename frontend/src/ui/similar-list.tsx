@@ -7,7 +7,7 @@ import {
 import type { TitleCard } from '@filmes/finder/title-card'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   filtersOn,
   galleryHref,
@@ -22,14 +22,14 @@ import { LoadMore } from './ds/virtual-grid'
 import { FilterRows, FiltersButton } from './explore-header'
 import type { MorePages } from './feed'
 import { TAB_IDS } from './film-sections'
-import { FILTERS_ROOM, SimilarGrid } from './film-similar'
+import { FilmGrid } from './home'
 import {
   GalleryFilters,
   GalleryQuickFilters,
   PendingResults,
   ResultsHeader,
   Warnings,
-} from './gallery'
+} from './gallery-filters'
 import { GALLERY, galleryQuery, galleryViewOf } from './gallery-query'
 import { useKeptChoice } from './kept-choice'
 import { usePageClient } from './page-client'
@@ -74,6 +74,8 @@ type ListProps = {
   page: FilmPage
   /** The first titles, which the tab opened with. */
   opening: readonly TitleCard[]
+  /** What stands in the filters' place until they come. */
+  room: ReactNode
   /** It is the title's own page, not a sheet. */
   paged: boolean
 }
@@ -86,37 +88,7 @@ export function SimilarList(props: ListProps) {
   )
 }
 
-function Listed({ page, opening, paged }: ListProps) {
-  const [filters, go] = useFilters(page, paged)
-  const { list, failed } = useKeptListPages(
-    galleryQuery(filters, page.viewer?.person, {
-      kind: 'similar',
-      id: page.id,
-    }),
-  )
-  const gallery = list && galleryViewOf(list.pages)
-  return (
-    <SimilarListView
-      page={page}
-      opening={opening}
-      gallery={gallery}
-      pending={list ? list.pending : !failed}
-      more={list ?? undefined}
-      filters={filters}
-      onFilters={go}
-    />
-  )
-}
-
-export function SimilarListView({
-  page,
-  opening,
-  gallery,
-  pending,
-  more,
-  filters,
-  onFilters,
-}: Pick<ListProps, 'page' | 'opening'> & {
+type ViewProps = {
   /** None while they come, and when they do not. */
   gallery: GalleryView | null
   /** `gallery` is of the filters before these, or on its way. */
@@ -124,46 +96,63 @@ export function SimilarListView({
   more?: MorePages
   filters: GallerySearch
   onFilters: (next: GallerySearch) => void
-}) {
-  const narrowed = filtersOn(filters) > 0
+}
+
+function Listed({ page, opening, room, paged }: ListProps) {
+  const [filters, go] = useFilters(page, paged)
+  const { list, failed } = useKeptListPages(
+    galleryQuery(filters, page.viewer?.person, {
+      kind: 'similar',
+      id: page.id,
+    }),
+  )
+  const view: ViewProps = {
+    gallery: list && galleryViewOf(list.pages),
+    pending: list ? list.pending : !failed,
+    more: list ?? undefined,
+    filters,
+    onFilters: go,
+  }
   return (
     <div className="flex w-full min-w-0 flex-col gap-group">
-      <Filters
-        page={page}
-        gallery={gallery}
-        filters={filters}
-        onFilters={onFilters}
-      />
-      {narrowed && pending ? (
-        <PendingResults label={SIMILAR_LIST.label} />
-      ) : narrowed && !gallery ? (
-        <EmptyState
-          icon="alert"
-          title={GALLERY.unavailable}
-          action={<Clear onClick={() => onFilters({})} />}
-        >
-          {GALLERY.unavailableHint}
-        </EmptyState>
+      <Filters page={page} room={room} {...view} />
+      {filtersOn(filters) > 0 ? (
+        <Narrowed {...view} />
       ) : (
-        <>
-          {narrowed && gallery && (
-            <ResultsHeader gallery={gallery} search={filters} />
-          )}
-          {gallery && <Warnings warnings={gallery.warnings ?? []} />}
-          {narrowed && gallery?.films.length === 0 ? (
-            <Empty clear={() => onFilters({})} />
-          ) : (
-            <Grown
-              // With no filter the first ones stay as they are while the rest
-              // comes, and are all there is when it does not.
-              titles={(!pending && gallery?.films) || opening}
-              more={gallery?.more && !pending ? more : undefined}
-              stopped={gallery?.streaming?.stopped === true}
-            />
-          )}
-        </>
+        // The first ones stay as they are while the rest comes, and are all
+        // there is when it does not.
+        <Grown
+          titles={(!view.pending && view.gallery?.films) || opening}
+          {...view}
+        />
       )}
     </div>
+  )
+}
+
+/** What the filters leave of them, or why there is nothing. */
+function Narrowed(view: ViewProps) {
+  const { gallery, pending, filters, onFilters } = view
+  const clear = <Clear onClick={() => onFilters({})} />
+  if (pending) return <PendingResults label={SIMILAR_LIST.label} />
+  if (!gallery)
+    return (
+      <EmptyState icon="alert" title={GALLERY.unavailable} action={clear}>
+        {GALLERY.unavailableHint}
+      </EmptyState>
+    )
+  return (
+    <>
+      <ResultsHeader gallery={gallery} search={filters} />
+      <Warnings warnings={gallery.warnings ?? []} />
+      {gallery.films.length === 0 ? (
+        <EmptyState icon="filter" title={SIMILAR_LIST.empty} action={clear}>
+          {SIMILAR_LIST.emptyHint}
+        </EmptyState>
+      ) : (
+        <Grown titles={gallery.films} {...view} />
+      )}
+    </>
   )
 }
 
@@ -171,18 +160,17 @@ export function SimilarListView({
  * so it has neither. */
 function Filters({
   page,
+  room,
   gallery,
   filters,
   onFilters,
-}: Pick<
-  Parameters<typeof SimilarListView>[0],
-  'page' | 'gallery' | 'filters' | 'onFilters'
->) {
+}: Pick<ListProps, 'page' | 'room'> &
+  Pick<ViewProps, 'gallery' | 'filters' | 'onFilters'>) {
   const within: OfTitle = { kind: 'similar', id: page.id }
   const hrefOf = (next: GallerySearch) =>
     `${titlePath(page.id, page.kind)}${queryOf(similarSearch(next))}#${TAB_IDS.similar}`
   // The choices come with the list: the room they take is kept.
-  if (!gallery) return <div className={FILTERS_ROOM} />
+  if (!gallery) return room
   return (
     // Its chips do not stick: the page's tabs are there.
     <div>
@@ -216,18 +204,6 @@ function Filters({
   )
 }
 
-function Empty({ clear }: { clear: () => void }) {
-  return (
-    <EmptyState
-      icon="filter"
-      title={SIMILAR_LIST.empty}
-      action={<Clear onClick={clear} />}
-    >
-      {SIMILAR_LIST.emptyHint}
-    </EmptyState>
-  )
-}
-
 const Clear = ({ onClick }: { onClick: () => void }) => (
   <Button variant="secondary" onClick={onClick}>
     {SIMILAR_LIST.clear}
@@ -241,14 +217,15 @@ const AHEAD = '300px'
  * sheet it is in; after a page that failed, by the button. */
 function Grown({
   titles,
-  more,
-  stopped,
-}: {
+  gallery,
+  pending,
+  more: pages,
+}: Pick<ViewProps, 'gallery' | 'pending' | 'more'> & {
   titles: readonly TitleCard[]
-  more?: MorePages
-  /** A streaming service: the walk stopped at its reach. */
-  stopped: boolean
 }) {
+  const more = gallery?.more && !pending ? pages : undefined
+  // A streaming service: the walk stopped at its reach.
+  const stopped = gallery?.streaming?.stopped === true
   const grid = useRef<HTMLDivElement>(null)
   const focusOn = useRef<number>(undefined)
   const auto = more && !more.failed && !stopped ? more.more : undefined
@@ -264,7 +241,7 @@ function Grown({
   }, [shown])
   return (
     <div ref={grid} className="flex flex-col gap-group">
-      <SimilarGrid titles={titles} />
+      <FilmGrid films={titles} />
       {auto && <End key={shown} reach={auto} />}
       {more && (
         <LoadMore

@@ -59,8 +59,10 @@ export function DialogContent({
           data-theme={theme}
           className={cx(
             'fixed z-50 flex flex-col bg-raised font-ui text-fg outline-none transition-opacity duration-(--duration-state) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none',
-            'inset-0 h-dvh w-full',
-            'min-[900px]:m-auto min-[900px]:h-[min(90dvh,860px)] min-[900px]:w-180 min-[900px]:overflow-hidden min-[900px]:rounded-lg',
+            // A sheet moves, so `fixed` is of its box there: it fills it.
+            sheet
+              ? 'inset-0 h-full w-full'
+              : 'inset-0 h-dvh w-full min-[900px]:m-auto min-[900px]:h-[min(90dvh,860px)] min-[900px]:w-180 min-[900px]:overflow-hidden min-[900px]:rounded-lg',
             String(className ?? ''),
           )}
           {...props}

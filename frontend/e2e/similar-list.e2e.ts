@@ -16,7 +16,7 @@ import {
 
 const LETTERS = '/filme/tt9006701'
 
-/** Titles more alike to it than the fixture's three: one in ten is for the family too. */
+/** Titles more alike to it than the fixture's three. */
 function inventAlike() {
   const db = new DatabaseSync(join(engineRoot(), 'filmes.sqlite'), {
     timeout: 5000,
@@ -26,7 +26,7 @@ function inventAlike() {
      VALUES (?, ?, 2015, 100, ?, 7, 'film')`,
   )
   const genre = db.prepare(
-    'INSERT OR IGNORE INTO generos_imdb (filme_id, ordem, genero) VALUES (?, ?, ?)',
+    "INSERT OR IGNORE INTO generos_imdb (filme_id, ordem, genero) VALUES (?, 1, 'Drama')",
   )
   const neighbour = db.prepare(
     `INSERT OR IGNORE INTO vizinhos (filme_id, vizinho_id, base, ambos, fonte, data, fato_id)
@@ -35,9 +35,8 @@ function inventAlike() {
   db.exec('BEGIN IMMEDIATE')
   for (let n = 1; n <= 110; n++) {
     const id = `tt93841${String(n).padStart(3, '0')}`
-    film.run(id, `Carta ${n}`, 2000 + n)
-    genre.run(id, 1, 'Drama')
-    if (n % 10 === 0) genre.run(id, 2, 'Family')
+    film.run(id, `Carta ${n}`, 60_000 + n)
+    genre.run(id)
     neighbour.run(id, 450 - n, `carta-${n}`)
   }
   db.exec('COMMIT')
@@ -103,10 +102,12 @@ test(
 test('a shared link opens with its filters, for a visitor too', async ({
   page,
 }) => {
-  inventAlike()
   await page.goto(`${LETTERS}?genero=Family#parecidos`)
-  await expect(card(page, 10)).toBeVisible()
-  await expect(card(page, 1)).toHaveCount(0)
+  // The third of the fixture, Rascunho, has another genre.
+  await expect(listIn(page).getByRole('listitem')).toHaveText([
+    /Tinta e Papel/,
+    /Mesa de Domingo/,
+  ])
 })
 
 test(
