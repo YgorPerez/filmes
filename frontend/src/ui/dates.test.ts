@@ -33,6 +33,18 @@ it('a push records the page she left, by its name and its tab', () => {
   })
 })
 
+it.each([
+  ['/filme/tt1#continuar', '/filme/tt1'],
+  ['/serie/tt1#tt2', '/serie/tt1'],
+  ['/serie/tt1#elenco', '/serie/tt1#elenco'],
+])('the way back to %s starts no film', (from, back) => {
+  const entry = entryFor(at(from, 'a', 1), at('/nome/Q1', 'b', 2), new Map(), {
+    ...HERE,
+    title: 'Um filme · Finder',
+  })
+  expect(entry?.href).toBe(back)
+})
+
 it('a move to an entry it knows finds what it recorded', () => {
   const known: CameFrom = {
     href: '/',
