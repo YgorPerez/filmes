@@ -1,4 +1,11 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type {
   NameBiography,
@@ -173,6 +180,54 @@ const birthday = (date: string) =>
     timeZone: 'UTC',
   })
 
+type BiographyLines = NonNullable<NamePerson['biography']>
+
+/** The whole biography, read once she opens it. What the page has whole is
+ * not read. */
+function useWholeBiography(
+  id: string,
+  lines: BiographyLines,
+  load: LoadBiography,
+) {
+  const [open, setOpen] = useState(false)
+  const { data, isError, isFetching, refetch } = useQuery({
+    queryKey: ['name-biography', id],
+    queryFn: async () => {
+      const read = await load()
+      if (read === null) throw new Error('The biography was not read')
+      return read
+    },
+    enabled: open && lines.more,
+    staleTime: Infinity,
+    retry: false,
+  })
+  const first = { paragraphs: [lines.text], language: lines.language }
+  const all = lines.more ? data : first
+  const whole = open && all !== undefined
+  return {
+    whole,
+    shown: whole ? all : first,
+    reading: isFetching,
+    failed: isError && !isFetching,
+    toggle: () => (isError ? void refetch() : setOpen(!whole)),
+  }
+}
+
+/** Whether the screen cuts the text of `ref`, while it is not `whole`. */
+function useCut(ref: RefObject<HTMLElement | null>, whole: boolean) {
+  const [cut, setCut] = useState(false)
+  useEffect(() => {
+    const node = ref.current
+    if (!node || whole) return
+    const observer = new ResizeObserver(() =>
+      setCut(node.scrollHeight > node.clientHeight),
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [ref, whole])
+  return cut
+}
+
 /** The first lines of the biography. "Ler mais" is there when they leave something out, or the screen cuts them, and
  * opens the whole in their place, read on the tap (#3837). */
 function Biography({
@@ -181,64 +236,50 @@ function Biography({
   load,
 }: {
   id: string
-  lines: NonNullable<NamePerson['biography']>
+  lines: BiographyLines
   load: LoadBiography
 }) {
   const text = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
-  const [cut, setCut] = useState(false)
-  const { data, isError, isFetching, refetch } = useQuery({
-    queryKey: ['name-biography', id],
-    queryFn: async () => {
-      const whole = await load()
-      if (whole === null) throw new Error('The biography was not read')
-      return whole
-    },
-    enabled: open && lines.more,
-    staleTime: Infinity,
-    retry: false,
-  })
-  const whole = open && (!lines.more || data !== undefined)
-  useEffect(() => {
-    const node = text.current
-    if (!node || whole) return
-    const observer = new ResizeObserver(() =>
-      setCut(node.scrollHeight > node.clientHeight),
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [whole])
-  const { paragraphs, language } =
-    whole && data
-      ? data
-      : { paragraphs: [lines.text], language: lines.language }
+  const { shown, ...reading } = useWholeBiography(id, lines, load)
+  const cut = useCut(text, reading.whole)
   return (
     <>
       <div
         ref={text}
-        lang={language}
-        className={`max-w-[60ch] text-body-m text-pretty text-fg-2 ${whole ? 'flex flex-col gap-3' : 'line-clamp-5'}`}
+        lang={shown.language}
+        className={`max-w-[60ch] text-body-m text-pretty text-fg-2 ${reading.whole ? 'flex flex-col gap-3' : 'line-clamp-5'}`}
       >
-        {paragraphs.map((paragraph) => (
+        {shown.paragraphs.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
       </div>
-      {isError && !isFetching && (
+      {(lines.more || cut) && <BiographyToggle {...reading} />}
+    </>
+  )
+}
+
+function BiographyToggle({
+  whole,
+  reading,
+  failed,
+  toggle,
+}: Omit<ReturnType<typeof useWholeBiography>, 'shown'>) {
+  return (
+    <>
+      {failed && (
         <p role="alert" className="text-body-m text-fg">
           {NAME_PAGE.biographyFailed}
         </p>
       )}
-      {(lines.more || cut) && (
-        <Button
-          variant="quiet"
-          aria-expanded={whole}
-          aria-busy={isFetching}
-          className="-ml-2 self-start"
-          onClick={() => (isError ? void refetch() : setOpen(!whole))}
-        >
-          {whole ? NAME_PAGE.less : NAME_PAGE.more}
-        </Button>
-      )}
+      <Button
+        variant="quiet"
+        aria-expanded={whole}
+        aria-busy={reading}
+        className="-ml-2 self-start"
+        onClick={toggle}
+      >
+        {whole ? NAME_PAGE.less : NAME_PAGE.more}
+      </Button>
     </>
   )
 }
