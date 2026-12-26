@@ -8,6 +8,7 @@ import { QR } from './story-qr'
 // story calls a native operation, but Sua Conta clears her ZIP as it closes and
 // the Convite de amizade draws its QR (#3201).
 export const FinderDevice: (typeof NativeModules)[string] = {
+  tick: () => {},
   accountZip: async () => null,
   call: async (action: string) => {
     if (action !== 'site-qr') throw new Error('No story answer for ' + action)

@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { test } from 'node:test'
 import { compileFunction } from 'node:vm'
-import { seekDrag, seekText, type SeekDrag } from './seek-drag.ts'
+import { reached, seekDrag, seekText, type SeekDrag } from './seek-drag.ts'
 
 // The examples every player's bar and remote follow (#3762).
 const golden = JSON.parse(
@@ -44,10 +44,23 @@ for (const { name, steps } of golden.drags)
     )
   })
 
+void test('the thumb waits where she let go until the TV reports that place', () => {
+  const asked = { to: 3_150_000, from: 1_520_000 }
+  // A report from before the TV went there.
+  assert.equal(reached(asked, 1_520_000), false)
+  assert.equal(reached(asked, 1_520_500), false)
+  assert.equal(reached(asked, 3_150_000), true)
+  // A frame before it, or after playing on for a moment.
+  assert.equal(reached(asked, 3_149_200), true)
+  assert.equal(reached(asked, 3_152_400), true)
+  // A step back whose old place is near the new one.
+  assert.equal(reached({ to: 60_000, from: 63_000 }, 63_000), false)
+})
+
 /** The remote's bar as the phone runs it: compiled as Metro compiles it, on
  * React Native's own files for Android, over a native side that only
- * `buzzes`. Its views are plain tags. */
-function phoneBar(buzzes: number[]) {
+ * `buzzes` and, in the app's own module, `tick`s. Its views are plain tags. */
+function phoneBar(buzzes: number[], tick: () => void) {
   const native: Record<string, object> = {
     Vibration: { vibrate: (length: number) => void buzzes.push(length) },
     PlatformConstants: { getConstants: () => ({ uiMode: 'normal' }) },
@@ -82,6 +95,7 @@ function phoneBar(buzzes: number[]) {
     const from = createRequire(file)
     const need = (name: string): unknown => {
       if (name === './ui/text') return { Text: View }
+      if (name === './device') return { FinderDevice: { tick } }
       if (name === 'react-native')
         return Object.create(load(here.resolve(name)), {
           View: { value: View },
@@ -116,11 +130,16 @@ function phoneBar(buzzes: number[]) {
   }
 }
 
-// The app has no VIBRATE permission: Android refuses the module's call (#3769).
-void test("the thumb back at the mark of the TV's remote asks the phone for no buzz, and the drag goes on", () => {
+// The app has no VIBRATE permission: Android refuses React Native's call, and
+// takes the touch feedback of its own module (#3769).
+void test("the thumb back at the mark of the TV's remote ticks once with no buzz, and the drag goes on", () => {
   const buzzes: number[] = []
   const seeks: number[] = []
-  const send = phoneBar(buzzes)({
+  let ticks = 0
+  const send = phoneBar(
+    buzzes,
+    () => (ticks += 1),
+  )({
     position: 50_000,
     duration: 100_000,
     seek: (to: number) => seeks.push(to),
@@ -133,5 +152,6 @@ void test("the thumb back at the mark of the TV's remote asks the phone for no b
   send('onResponderMove', finger(90))
   send('onResponderRelease', finger(90))
   assert.deepEqual(buzzes, [])
+  assert.equal(ticks, 1)
   assert.deepEqual(seeks, [90_000])
 })

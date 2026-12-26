@@ -14,7 +14,7 @@ import { tvPanels } from './story-panels'
 import { find, press as presses, settles, type Play } from './story-press'
 import { framed, framedLargeText, framedLight, phone } from './story-rooms'
 import { TvPicker } from './tv-picker'
-import { useViewport, ViewportRoot } from './viewport-root'
+import { BarRoom, useViewport, ViewportRoot } from './viewport-root'
 import type { WholeTvState } from './whole-tv'
 import { WholeTvPart, WholeTvSetup } from './whole-tv-view'
 
@@ -265,9 +265,86 @@ export const Dragging = {
     same(said(), [])
     mouse('mouseup', left + width / 2)
     same(said(), [{ type: 'seek', nonce: 'a', position: 3_150_000 }])
-    // Left on the screen for the picture: the drag, on its way.
-    mouse('mousedown', mark)
-    mouse('mousemove', left + width / 2)
+    // Left on the screen for the picture: another drag, from where the thumb
+    // waits for the TV.
+    mouse('mousedown', left + width / 2)
+    mouse('mousemove', left + (width * 3) / 4)
+  },
+}
+
+const bar = () => find('[aria-label="Posição"]', 'Posição')
+const reads = (words: string) =>
+  settles(() => {
+    if (!document.body.textContent.includes(words))
+      throw new Error('No ' + words)
+  })
+
+/** The thumb stays where she let go: the TV here says the old place once
+ * more, and never the new one. */
+export const LetGo = {
+  ...phone,
+  render: () => <Live frame={playing} />,
+  play: async () => {
+    await onFace('player')
+    const { left, top, width, height } = (await bar()).getBoundingClientRect()
+    const mouse = async (type: string, x: number) =>
+      (await bar()).dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          button: 0,
+          buttons: type === 'mouseup' ? 0 : 1,
+          clientX: x,
+          clientY: top + height / 2,
+        }),
+      )
+    await mouse('mousedown', left + width / 4)
+    await mouse('mousemove', left + width / 2)
+    await mouse('mouseup', left + width / 2)
+    await reads('−52:30')
+    await new Promise((later) => setTimeout(later, 500))
+    await reads('−52:30')
+  },
+}
+
+const LOADING = {
+  type: 'idle',
+  loading: {
+    film: episode.film,
+    episodeId: 'tt9050712',
+    season: 1,
+    episode: 2,
+  },
+} as const
+
+/** The TV looks for the title, or changes its source: the picture and the
+ * name stay, with nothing to control yet. */
+export const Loading = {
+  ...phone,
+  render: () => <Page screen={player} frame={LOADING} title={show} />,
+  play: async ({ userEvent }: Play) => {
+    await reads('Carregando na TV da sala…')
+    if (shows('Para cima')) throw new Error('The arrows')
+    await presses(userEvent)('Controle completo')
+    await find('[role=button]', 'Para cima')
+    await reads('Carregando na TV da sala…')
+    await presses(userEvent)('Voltar ao player')
+    await reads('T1E2 · Plataforma 2')
+  },
+}
+
+export const LoadingSideways = {
+  ...phone,
+  render: () => <Sideways screen={player} frame={LOADING} title={show} />,
+  play: () => reads('Carregando na TV da sala…'),
+}
+
+/** The picture stopped for its file: it still plays, and can be paused. */
+export const Buffering = {
+  ...phone,
+  render: () => <Live frame={{ ...episode, buffering: true }} title={show} />,
+  play: async () => {
+    await onFace('player')
+    await reads('Carregando na TV da sala…')
   },
 }
 
@@ -678,9 +755,49 @@ export const KeysSideways = {
   ...phone,
   render: () => <Sideways screen={player} frame={episode} title={show} />,
   play: async ({ userEvent }: Play) => {
+    // Drawn upright until its size is measured, with the button at the foot.
+    await settles(() => {
+      const button = [...document.querySelectorAll('[role=button]')].find(
+        (node) => node.textContent === 'Controle completo',
+      )
+      if (!button || button.getBoundingClientRect().top > 60)
+        throw new Error('Still upright')
+    })
     await presses(userEvent)('Controle completo')
     await onFace('keys')
   },
+}
+
+const BARS = { top: 24, bottom: 24, left: 0, right: 0 }
+
+/** The lowest phone lying down, with the system's bars: every key is whole
+ * over the gesture bar. */
+export const KeysSidewaysLow = {
+  ...phone,
+  render: () => (
+    <View style={{ width: 740, height: 360 }}>
+      <ViewportRoot insets={BARS}>
+        <BarRoom className="bg-canvas">
+          <Page screen={app} />
+        </BarRoom>
+      </ViewportRoot>
+    </View>
+  ),
+  play: () =>
+    settles(() => {
+      const names = ['OK', 'Voltar, na TV', 'Início, na TV', 'Vol +']
+      const keys = [...document.querySelectorAll('[role=button]')].filter(
+        (node) =>
+          names.includes(node.getAttribute('aria-label') ?? '') ||
+          node.textContent === 'Vol +',
+      )
+      if (keys.length < names.length) throw new Error('Not every key')
+      for (const key of keys) {
+        const { bottom, height } = key.getBoundingClientRect()
+        const said = `${key.textContent}: ${height} high, down to ${bottom}`
+        if (bottom > 360 - BARS.bottom || height < 48) throw new Error(said)
+      }
+    }),
 }
 
 export const NextEpisode = {

@@ -96,7 +96,10 @@ export function QrFirst({
     >
       <Image
         source={{ uri: qr }}
-        accessible
+        // Android gives the TV's focus to what is `accessible`, and the QR
+        // has nothing to press (#3769): there it is only read out.
+        accessible={!television}
+        importantForAccessibility="yes"
         accessibilityLabel={label}
         className="self-center"
         style={{ width: size, height: size }}
