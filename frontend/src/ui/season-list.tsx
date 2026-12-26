@@ -59,6 +59,18 @@ function placeAsked(
   return range.start
 }
 
+type Asked = Pick<ListProps, 'jump' | 'recalls' | 'playing'>
+
+const same = (a: Asked, b: Asked) =>
+  a.jump === b.jump && a.recalls === b.recalls && a.playing === b.playing
+
+/** The place she asked for since what was `seen`, if any. */
+function askedSince(seen: Asked, props: ListProps) {
+  const { jump, recalls } = props
+  if (seen.recalls !== recalls) return placeAsked(props, undefined)
+  return jump && seen.jump !== jump ? placeAsked(props, jump.range) : undefined
+}
+
 /** The cards drawn. Where they start holds while the season is open, until
  * she asks for another place: a card must not leave from over the one
  * playing. Back finds the page as long as she left it. */
@@ -71,17 +83,12 @@ function useSeasonWindow(props: ListProps) {
   const [window, set] = useState(
     () => kept ?? openAt(season, placeAsked(props, jump?.range)),
   )
-  const [seen, see] = useState({ jump, recalls, playing })
-  if (
-    seen.jump !== jump ||
-    seen.recalls !== recalls ||
-    seen.playing !== playing
-  ) {
-    see({ jump, recalls, playing })
-    if (seen.recalls !== recalls)
-      set(openAt(season, placeAsked(props, undefined)))
-    else if (jump && seen.jump !== jump)
-      set(openAt(season, placeAsked(props, jump.range)))
+  const now = { jump, recalls, playing }
+  const [seen, see] = useState(now)
+  if (!same(seen, now)) {
+    see(now)
+    const place = askedSince(seen, props)
+    if (place !== undefined) set(openAt(season, place))
     else if (seen.playing !== playing && playing >= 0)
       set(reach(season, window))
   }
