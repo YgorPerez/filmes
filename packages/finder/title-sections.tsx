@@ -33,6 +33,7 @@ import {
 } from './title-actions'
 import { FullCrew, type CrewReader } from './title-crew'
 import { TitleScroll } from './title-scroll'
+import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
 import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
 import {
@@ -63,6 +64,7 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
+  OtherVideosClient &
   SimilarClient &
   CrewReader['client'] &
   ReleasesClient &
@@ -367,9 +369,12 @@ function AboutPart({
   unfolded: Unfolded
   openWeb: (path: string) => void
   /** What reads the closed lists: the crew, the dates and the names in other
-   * countries. */
+   * countries, and the videos. */
   reads: {
-    client: ReleasesClient & OtherTitlesClient & CrewReader['client']
+    client: ReleasesClient &
+      OtherTitlesClient &
+      OtherVideosClient &
+      CrewReader['client']
     person: string
     film: string
   }
@@ -438,6 +443,13 @@ function AboutPart({
               {...reads}
               open={unfolded.has('titles')}
               turn={() => unfolded.turn('titles')}
+            />
+          )}
+          {!television && page.about.otherVideos && (
+            <OtherVideos
+              {...reads}
+              open={unfolded.has('videos')}
+              turn={() => unfolded.turn('videos')}
             />
           )}
           {!television && <Links page={page} />}
