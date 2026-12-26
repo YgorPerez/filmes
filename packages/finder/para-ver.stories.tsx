@@ -13,6 +13,7 @@ import {
 } from './story-press'
 import { PersonalArea } from './personal-screens'
 import { ACCOUNT } from './story-you'
+import { REMOVE_CONTINUE } from './remove-continue'
 import { hardwareBack } from './story-react-native'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
@@ -313,9 +314,29 @@ export const PhoneRemoved = {
     await drawn({ canvasElement: room })
     const click = pressOn(userEvent)
     await click('Opções: ' + milagres.title)
-    await click('Remover de Continuar assistindo')
+    await click(REMOVE_CONTINUE.remove)
+    await until('asked', () => !!inSheet('✓ ' + REMOVE_CONTINUE.remove))
+    if (!cardOf(room, milagres.title!)) throw new Error('It left too soon')
+    await click('Fechar')
     await until('card gone', () => !cardOf(room, milagres.title!))
     await says(room, TO_WATCH.count(3))
+  },
+}
+
+/** Pressed again with the sheet open, Remover takes nothing out. */
+export const PhoneRemovalUndone = {
+  ...phone,
+  render: () => <ParaVer />,
+  play: async ({ canvasElement: room, userEvent }: Room & Play) => {
+    await drawn({ canvasElement: room })
+    const click = pressOn(userEvent)
+    await click('Opções: ' + milagres.title)
+    await click(REMOVE_CONTINUE.remove)
+    await click('✓ ' + REMOVE_CONTINUE.remove)
+    await until('taken back', () => !!inSheet(REMOVE_CONTINUE.remove))
+    await click('Fechar')
+    await until('closed sheet', () => !document.querySelector('[role=dialog]'))
+    await drawn({ canvasElement: room })
   },
 }
 

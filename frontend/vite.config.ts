@@ -179,7 +179,7 @@ export default defineConfig({
                 // what the two read of it stays here: with the list controls, Amigos would load it.
                 {
                   name: 'you-pages',
-                  test: /\/ui\/(?:about-page|you-landing|to-watch-row|updates)\.tsx$|\/ui\/to-watch-queries\.ts$|\/packages\/finder\/(?:release-notes|about-words|to-watch-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
+                  test: /\/ui\/(?:about-page|you-landing|to-watch-row|updates)\.tsx$|\/ui\/to-watch-queries\.ts$|\/content\/to-watch-link\.ts$|\/packages\/finder\/(?:release-notes|about-words|to-watch-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },

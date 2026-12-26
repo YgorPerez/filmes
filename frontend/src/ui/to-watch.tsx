@@ -10,17 +10,14 @@ import {
   afterSheet,
   situationChoices,
   TO_WATCH,
+  TO_WATCH_KINDS,
   toWatchFiltered,
   toWatchSorts,
   withoutFilters,
 } from '@filmes/finder/to-watch-words'
-import type { TitleKindName } from '@filmes/engine/title-word'
-import {
-  resumeHref,
-  toWatchHref,
-  toWatchLink,
-} from '#/content/continue-watching'
+import { resumeHref } from '#/content/continue-watching'
 import { titlePath } from '#/content/paths'
+import { toWatchHref, toWatchLink } from '#/content/to-watch-link'
 import {
   sameRead,
   useCardMarks,
@@ -120,8 +117,6 @@ function NothingToWatch() {
   )
 }
 
-const KINDS: readonly TitleKindName[] = ['film', 'show', 'anime']
-
 function Filters({
   fields,
   onFields,
@@ -151,7 +146,7 @@ function Filters({
           ...(tipo && { tipo }),
           ...(without && { 'sem-tipo': without }),
         }}
-        held={KINDS}
+        held={TO_WATCH_KINDS}
         hrefOf={(kinds) => toWatchHref({ ...rest, ...kinds })}
         onKinds={(kinds) => onFields({ ...rest, ...kinds })}
       />
@@ -244,9 +239,12 @@ function Posters({
   Pick<PosterProps, 'onGone' | 'onRemove'>) {
   const marks = useCardMarks(sends, sameRead)
   const grid = usePosterGrid()
+  // The page is read again while the Notas previstas are computed: with a sheet
+  // open, its card stays (Desfazer is in it).
+  const [held, setHeld] = useState<readonly ToWatchCard[]>()
   return (
     <VirtualGrid
-      items={page.films}
+      items={held ?? page.films}
       keyOf={(film) => film.id}
       {...grid}
       onEnd={page.next && !more?.failed ? more?.more : undefined}
@@ -261,6 +259,7 @@ function Posters({
           marks={marks}
           onGone={onGone}
           onRemove={onRemove}
+          onSheet={(open) => setHeld(open ? page.films : undefined)}
         />
       )}
     />
@@ -303,6 +302,7 @@ type PosterProps = {
   marks: CardMarks | undefined
   onGone: (film: ToWatchCard, then: 'leaves' | 'read') => void
   onRemove: (film: ToWatchCard) => Promise<boolean>
+  onSheet: (open: boolean) => void
 }
 
 /** Whether she asked, in the open sheet of `film`, to take it out of Continuar
@@ -315,6 +315,8 @@ function useRemoval(film: ToWatchCard, onRemove: PosterProps['onRemove']) {
     const leave = () => {
       waiting.current?.()
       waiting.current = null
+      // The browser may bring this page back from its memory.
+      setAsked(false)
     }
     addEventListener('pagehide', leave)
     return () => {
@@ -344,6 +346,7 @@ function useCardSheet({
   marks,
   onGone,
   onRemove,
+  onSheet,
 }: Omit<PosterProps, 'priority'>) {
   const [open, setOpen] = useState(false)
   const card = marks?.film(film) ?? film
@@ -381,6 +384,7 @@ function useCardSheet({
     toggle,
     onOpenChange: (now: boolean) => {
       setOpen(now)
+      onSheet(now)
       if (!now && asked) void handleRemoval()
     },
   }

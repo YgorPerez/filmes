@@ -1,4 +1,5 @@
-import { expect, test } from 'vite-plus/test'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
 import {
   afterSheet,
   situationChoices,
@@ -9,65 +10,73 @@ import {
 
 const NOTHING = { seen: false, watchlist: 'filmes', removed: false }
 
-test('one situation is on, and another keeps the kinds and the order', () => {
+void test('one situation is on, and another keeps the kinds and the order', () => {
   const choices = situationChoices({
     situacao: 'comecados',
     tipo: 'serie',
     ordem: 'curtos',
   })
-  expect(choices.map(({ label, on }) => [label, on])).toEqual([
-    ['Todos', false],
-    ['Começados', true],
-    ['Minha lista', false],
-  ])
-  expect(choices.map(({ next }) => next)).toEqual([
-    { tipo: 'serie', ordem: 'curtos' },
-    { tipo: 'serie', ordem: 'curtos', situacao: 'comecados' },
-    { tipo: 'serie', ordem: 'curtos', situacao: 'minha-lista' },
-  ])
+  assert.deepEqual(
+    choices.map(({ label, on }) => [label, on]),
+    [
+      ['Todos', false],
+      ['Começados', true],
+      ['Minha lista', false],
+    ],
+  )
+  assert.deepEqual(
+    choices.map(({ next }) => next),
+    [
+      { tipo: 'serie', ordem: 'curtos' },
+      { tipo: 'serie', ordem: 'curtos', situacao: 'comecados' },
+      { tipo: 'serie', ordem: 'curtos', situacao: 'minha-lista' },
+    ],
+  )
 })
 
-test('the latest touched is the first order, and is never written', () => {
+void test('the latest touched is the first order, and is never written', () => {
   const [recent, predicted] = toWatchSorts({ situacao: 'comecados' })
-  expect(recent).toMatchObject({
+  assert.partialDeepStrictEqual(recent, {
     label: 'Mais recentes',
     on: true,
     next: { situacao: 'comecados' },
   })
-  expect(predicted).toMatchObject({
+  assert.partialDeepStrictEqual(predicted, {
     label: 'Nota prevista',
     on: false,
     next: { situacao: 'comecados', ordem: 'prevista' },
   })
 })
 
-test('an order is no filter, and stays when the filters go', () => {
-  expect(toWatchFiltered({ ordem: 'titulo' })).toBe(false)
-  expect(toWatchFiltered({ 'sem-tipo': 'anime' })).toBe(true)
-  expect(withoutFilters({ situacao: 'comecados', ordem: 'titulo' })).toEqual({
+void test('an order is no filter, and stays when the filters go', () => {
+  assert.equal(toWatchFiltered({ ordem: 'titulo' }), false)
+  assert.equal(toWatchFiltered({ 'sem-tipo': 'anime' }), true)
+  assert.deepEqual(withoutFilters({ situacao: 'comecados', ordem: 'titulo' }), {
     ordem: 'titulo',
   })
 })
 
-test('a card of her list leaves with a Já vi, or off the list', () => {
+void test('a card of her list leaves with a Já vi, or off the list', () => {
   const card = { watchlist: 'filmes' }
-  expect(afterSheet(card, NOTHING)).toBe('stays')
-  expect(afterSheet(card, { ...NOTHING, seen: true })).toBe('leaves')
-  expect(afterSheet(card, { ...NOTHING, watchlist: null })).toBe('leaves')
+  assert.equal(afterSheet(card, NOTHING), 'stays')
+  assert.equal(afterSheet(card, { ...NOTHING, seen: true }), 'leaves')
+  assert.equal(afterSheet(card, { ...NOTHING, watchlist: null }), 'leaves')
   // Off her own list, an import's still has it.
-  expect(afterSheet(card, { ...NOTHING, watchlist: 'letterboxd' })).toBe(
+  assert.equal(
+    afterSheet(card, { ...NOTHING, watchlist: 'letterboxd' }),
     'stays',
   )
 })
 
-test('a started card stays off the list, and out of Continuar assistindo stays on it', () => {
+void test('a started card stays off the list, and out of Continuar assistindo stays on it', () => {
   const card = { started: true, watchlist: 'filmes' } as const
   const removed = { ...NOTHING, removed: true }
-  expect(afterSheet(card, { ...NOTHING, watchlist: null })).toBe('stays')
-  expect(afterSheet(card, removed)).toBe('read')
-  expect(afterSheet(card, removed, { situacao: 'comecados' })).toBe('leaves')
-  expect(afterSheet(card, { ...removed, watchlist: null })).toBe('leaves')
-  expect(afterSheet({ started: true }, { seen: false, removed: true })).toBe(
+  assert.equal(afterSheet(card, { ...NOTHING, watchlist: null }), 'stays')
+  assert.equal(afterSheet(card, removed), 'read')
+  assert.equal(afterSheet(card, removed, { situacao: 'comecados' }), 'leaves')
+  assert.equal(afterSheet(card, { ...removed, watchlist: null }), 'leaves')
+  assert.equal(
+    afterSheet({ started: true }, { seen: false, removed: true }),
     'leaves',
   )
 })

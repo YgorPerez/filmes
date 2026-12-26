@@ -1,4 +1,5 @@
 import type { ExploreChoice } from './explore-chrome.ts'
+import type { TitleKindName } from '@filmes/engine/title-word'
 import { EXPLORE_WORDS } from './explore-words.ts'
 import { SORT_LABELS } from './filter-options.ts'
 import { anyKind } from './kind-choices.ts'
@@ -91,6 +92,13 @@ export function toWatchSorts(
     ),
   )
 }
+
+/** The kinds its filter offers. */
+export const TO_WATCH_KINDS: readonly TitleKindName[] = [
+  'film',
+  'show',
+  'anime',
+]
 
 /** Whether a situation or a kind is on; the order leaves nothing out. */
 export const toWatchFiltered = (fields: ToWatchFields) =>

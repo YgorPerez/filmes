@@ -8,6 +8,7 @@ import {
   letPlay,
   loginAs,
   ownCasa,
+  reactHydrated,
   snap,
   test,
 } from './support'
@@ -91,12 +92,9 @@ test('a started film resumes from Para ver, and leaves it as its sheet closes', 
   const remove = page.getByRole('button', {
     name: 'Remover de Continuar assistindo',
   })
-  await expect(async () => {
-    await cards(page)
-      .getByRole('button', { name: /^Opções: / })
-      .click()
-    await expect(remove).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  const options = cards(page).getByRole('button', { name: /^Opções: / })
+  await reactHydrated(options)
+  await options.click()
   await remove.click()
   await expect(remove).toHaveAttribute('aria-pressed', 'true')
   // Until the sheet closes, it is there and nothing was sent.

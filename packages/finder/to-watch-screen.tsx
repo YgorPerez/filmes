@@ -15,14 +15,22 @@ import { ToWatchRow } from './to-watch-row'
 import { type Pages } from './use-app'
 import { useFreshToWatch } from './use-fresh-to-watch'
 
-/** The titles of whoever chooses: on the TV in its Casa, with who watches too;
- * on the phone in all her Casas, by her own Conta when it is on this phone and
- * by the Casa for anyone else's profile. */
+/** Whether the Casa answers for the whole group: on the TV, and on a phone in a
+ * group with a child, whose limit her own Conta does not know (#1957). */
+const byCasa = ({ viewers }: ShelfScreen) =>
+  device.television ||
+  (viewers.length > 1 && viewers.some(({ child }) => child))
+
+/** The titles of whoever chooses: by the Casa, with who watches too (`byCasa`);
+ * else in all her Casas, by her own Conta when it is on this phone and by the
+ * Casa for anyone else's profile. */
 function readsOf(
-  { chooser: { person }, viewers }: ShelfScreen,
+  shelf: ShelfScreen,
   verified: string | undefined,
 ): ReadToWatch {
-  if (!device.television) return accountOf(person, verified).toWatch
+  const { chooser, viewers } = shelf
+  const { person } = chooser
+  if (!byCasa(shelf)) return accountOf(person, verified).toWatch
   const attendees =
     viewers.length > 1 ? viewers.map((viewer) => viewer.person) : undefined
   return (fields, cursor) => client.toWatch(person, fields, cursor, attendees)
@@ -71,7 +79,7 @@ export const ToWatchPage = memo(function ToWatchPage({
         shell.household,
         chooser.person,
         verifiedPerson,
-        device.television && viewers.map((viewer) => viewer.person),
+        byCasa(shell) && viewers.map((viewer) => viewer.person),
       ])}
       read={read}
       visit={screen.visit}
@@ -99,10 +107,9 @@ export const YouToWatch = memo(function YouToWatch({
   Pages['you'],
   'household' | 'playback' | 'setScreen' | 'verifiedPerson' | 'watch'
 > & { screen: Menu; shelf: ShelfScreen }) {
-  const { person } = shelf.chooser
   const read = useCallback(
-    () => accountOf(person, verifiedPerson).toWatch({}),
-    [person, verifiedPerson],
+    () => readsOf(shelf, verifiedPerson)({}),
+    [shelf, verifiedPerson],
   )
   const { value, revisit } = useRead(read)
   useVisit(screen.visit, revisit)

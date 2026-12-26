@@ -43,6 +43,7 @@ import {
   toWatchFiltered,
   toWatchSorts,
   withoutFilters,
+  TO_WATCH_KINDS,
 } from './to-watch-words'
 import { landFocus } from './tv-focus'
 import { Button } from './ui/button'
@@ -54,8 +55,6 @@ import { posterGrid } from './viewport'
 const LINES = 3
 /** The room of a card's words under its poster. */
 const CAPTION = 60
-
-const ALL_KINDS = ['film', 'show', 'anime'] as const
 
 type Sheet = {
   open: (film: ToWatchCard) => void
@@ -80,6 +79,31 @@ function offered(film: ToWatchCard, resumes: boolean): ToWatchCard {
   if (resumes) return film
   const { position: _, episode: __, progress: ___, ...rest } = film
   return rest
+}
+
+/** Whether she asked, in the open sheet of a card, to take it out of Continuar
+ * assistindo. The server cannot undo it, so it goes as the sheet closes, or as
+ * the page goes with it open, and until then the same button takes it back. */
+function useRemoval(remove: () => void) {
+  const [asked, setAsked] = useState(false)
+  const waiting = useRef<(() => void) | undefined>(undefined)
+  const send = useCallback(() => {
+    const go = waiting.current
+    waiting.current = undefined
+    go?.()
+  }, [])
+  useEffect(() => send, [send])
+  return {
+    asked,
+    toggle: () => {
+      waiting.current = asked ? undefined : remove
+      setAsked(!asked)
+    },
+    closed: () => {
+      setAsked(false)
+      send()
+    },
+  }
 }
 
 const Card = memo(function Card({
@@ -122,6 +146,7 @@ const Card = memo(function Card({
     </Choice>
   )
   const { sheet } = actions
+  const removal = useRemoval(() => sheet?.remove(film))
   if (!sheet) return card()
   const resumes = sheet.resumes(film)
   return (
@@ -133,8 +158,12 @@ const Card = memo(function Card({
       dots={caption}
       select={() => sheet.open(film)}
       resume={() => sheet.play(film)}
-      remove={resumes ? () => sheet.remove(film) : undefined}
-      sheet={(open) => list.sheet(open ? film.id : undefined)}
+      remove={resumes ? removal.toggle : undefined}
+      removing={removal.asked}
+      sheet={(open) => {
+        list.sheet(open ? film.id : undefined)
+        if (!open) removal.closed()
+      }}
     >
       {card}
     </CardMenu>
@@ -316,7 +345,7 @@ function Filters({
       <View className="flex-row flex-wrap items-center gap-2">
         <KindSeats
           kinds={kinds}
-          held={ALL_KINDS}
+          held={TO_WATCH_KINDS}
           go={(next) =>
             choose({
               ...next,
@@ -406,7 +435,7 @@ export function ToWatchArea({
   useVisit(visit, () => void list.renew())
   // The server says how the page is after what she did in a sheet.
   useEffect(() => {
-    if (changed) void list.renew()
+    if (changed) void list.renew(changed.split(' '))
   }, [changed, list])
   const renew = useCallback(() => list.renew(), [list])
   usePredictionRetry(!!view?.computing, renew)

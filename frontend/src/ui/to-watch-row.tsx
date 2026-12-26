@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import type { ToWatchCard } from '@filmes/finder/to-watch'
 import { TO_WATCH } from '@filmes/finder/to-watch-words'
-import { toWatchHref, toWatchLink } from '#/content/continue-watching'
+import { toWatchHref, toWatchLink } from '#/content/to-watch-link'
 import { AppLink } from './ds/button'
 import { CARD_LINK, FinderCard } from './ds/finder-card'
 import { LinkList } from './ds/link-list'

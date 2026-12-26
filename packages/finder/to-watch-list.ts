@@ -1,8 +1,10 @@
 // Para ver on the phone and the TV (#3684): the titles as far as she read them, under her filters and order. It stays
 // while the app is open, out of the page, which the TV draws anew each time she comes back from a title. One owner at a
 // time: another profile, Casa or Conta starts over.
+import { actionFailed } from './app-failure-report.ts'
 import { OWN_LIST } from './card-menu-words.ts'
 import type { CardMarks } from './card-marks.ts'
+import { isOnline } from './connection.ts'
 import { afterSheet } from './to-watch-words.ts'
 import type { ToWatchCard, ToWatchFields, ToWatchView } from './to-watch.ts'
 
@@ -10,6 +12,12 @@ export type ReadToWatch = (
   fields: ToWatchFields,
   cursor?: string,
 ) => Promise<ToWatchView>
+
+type Touched = {
+  removed: boolean
+  /** The card left with what she did, and the server may not have it yet. */
+  left?: true
+}
 
 export type ToWatchState = {
   /** Whose titles these are. */
@@ -21,8 +29,9 @@ export type ToWatchState = {
   /** The page after the last one: on its way, or it did not come. */
   more?: 'busy' | 'failed'
   /** The cards whose sheet she opened, and whether she took each one out of
-   * Continuar assistindo. The next answer of the server settles them. */
-  touched: Readonly<Record<string, { removed: boolean }>>
+   * Continuar assistindo. The next answer of the server settles them; for one
+   * that `left`, the first that no longer has the card as it was. */
+  touched: Readonly<Record<string, Touched>>
   /** The card whose sheet is open: it stays, whatever she says there. */
   open?: string
   /** Where the remote is about to land: on the card named, or on the first
@@ -43,6 +52,22 @@ function joined(a: ToWatchView, b: ToWatchView): ToWatchView {
   }
 }
 
+/** Whether the server's `next` still has the card as `before`: what she said
+ * of it had not arrived. */
+const asItWas = (before?: ToWatchCard, next?: ToWatchCard) =>
+  !!before &&
+  !!next &&
+  before.seen === next.seen &&
+  before.watchlist === next.watchlist &&
+  before.started === next.started &&
+  before.position === next.position
+
+/** Her page says that a read failed, or keeps what it had; the report says
+ * why. With no connection there is nothing to say. */
+function readFailed(step: string, error: unknown) {
+  if (isOnline()) actionFailed(step, error, [])
+}
+
 export function toWatchList() {
   let state = OPENING
   let read: ReadToWatch | undefined
@@ -60,11 +85,23 @@ export function toWatchList() {
   }
 
   /** The first pages again, as many titles as she had. What is on the page
-   * stays until they come, and stays when they do not. */
-  async function renew() {
+   * stays until they come, and stays when they do not. The cards of `left`
+   * are out of it by what she did: her Já vi shows before the server has it,
+   * so an answer from before it does not bring the card back. */
+  async function renew(left: readonly string[] = []) {
     const mine = ++turn
     const ask = read
     if (!ask) return
+    if (left.length)
+      set({
+        ...state,
+        touched: Object.fromEntries(
+          Object.entries(state.touched).map(([id, said]) => [
+            id,
+            left.includes(id) ? { ...said, left: true as const } : said,
+          ]),
+        ),
+      })
     const { fields, touched, view } = state
     const count = view?.films.length ?? 0
     try {
@@ -74,6 +111,8 @@ export function toWatchList() {
       if (mine !== turn) return
       if (state.open !== undefined) return void (late = true)
       const same = JSON.stringify(next) === JSON.stringify(state.view)
+      const cardIn = (page: ToWatchView | undefined, id: string) =>
+        page?.films.find((film) => film.id === id)
       set({
         owner: state.owner,
         fields,
@@ -82,14 +121,17 @@ export function toWatchList() {
         // What she did in a sheet since is newer than this answer.
         touched: Object.fromEntries(
           Object.entries(state.touched).filter(
-            ([id, now]) => touched[id] !== now,
+            ([id, now]) =>
+              touched[id] !== now ||
+              (now.left && asItWas(cardIn(state.view, id), cardIn(next, id))),
           ),
         ),
       })
-    } catch {
+    } catch (error) {
       // The page says that it did not open, or, with titles on it, the shell
       // says that there is no connection.
       if (mine !== turn) return
+      readFailed('renew_to_watch', error)
       const { more: _, ...rest } = state
       set(view ? rest : { ...rest, failed: true })
     }
@@ -139,9 +181,11 @@ export function toWatchList() {
         if (mine !== turn) return
         const { more: _, ...rest } = state
         set({ ...rest, view: joined(view, page) })
-      } catch {
+      } catch (error) {
+        if (mine !== turn) return
         // The foot says so, with the way to ask again.
-        if (mine === turn) set({ ...state, more: 'failed' })
+        set({ ...state, more: 'failed' })
+        readFailed('next_to_watch', error)
       }
     },
     /** The sheet of `id` opened, or, with none, the open one closed. */

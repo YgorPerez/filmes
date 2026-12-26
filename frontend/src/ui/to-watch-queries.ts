@@ -37,9 +37,11 @@ export const toWatchQuery = (fields: ToWatchFields = {}) => ({
 })
 
 /** Reads the start of Para ver into its query; the engine that cannot run is
- * the page that did not open, with nothing kept. */
+ * the page that did not open, with nothing kept: Você may have left one. */
 export async function loadToWatch(client: QueryClient, fields: ToWatchFields) {
   const query = toWatchQuery(fields)
+  if (client.getQueryData(query.queryKey)?.pages[0] === null)
+    client.removeQueries({ queryKey: query.queryKey })
   const { pages } = await client.ensureInfiniteQueryData(query)
   if (pages[0]) return
   client.removeQueries({ queryKey: query.queryKey })

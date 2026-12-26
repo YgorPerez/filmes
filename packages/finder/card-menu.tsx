@@ -58,6 +58,9 @@ type CardMenuProps = {
   resume: () => void
   /** Takes it out of Continuar assistindo, on that shelf alone (#3464). */
   remove?: () => void
+  /** On a page that takes it out as the sheet closes, whether she asked it:
+   * the same button takes it back. Without it, a press closes the sheet. */
+  removing?: boolean
   /** None for a profile that cannot mark. */
   marks?: CardMarks
   /** The trailer in the TV's hero, which has no button (#3421). */
@@ -204,6 +207,7 @@ function Options({
   select,
   resume,
   remove,
+  removing,
   marks,
   trailers,
   close,
@@ -305,8 +309,13 @@ function Options({
         <Text>{actions.details}</Text>
       </Button>
       {remove && (
-        <Button focusable onPress={leave(remove)}>
-          <Text>{REMOVE_CONTINUE.remove}</Text>
+        <Button
+          focusable
+          selected={removing}
+          accessibilityState={{ selected: removing }}
+          onPress={removing === undefined ? leave(remove) : remove}
+        >
+          <Text>{(removing ? '✓ ' : '') + REMOVE_CONTINUE.remove}</Text>
         </Button>
       )}
       {/* The last: it may come with the sheet open, and moves nothing. */}

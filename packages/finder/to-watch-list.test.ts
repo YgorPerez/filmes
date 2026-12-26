@@ -174,6 +174,25 @@ await test("the server's next answer settles what she did, and not what she does
   assert.equal(shownIds(shownToWatch(list.now(), said)), 'acd')
 })
 
+await test('a card that left does not come back with an answer from before her mark', async () => {
+  const list = toWatchList()
+  let titles = page('abc')
+  await list.open('ana', async () => titles)
+  list.sheet('a')
+  list.sheet()
+  const said = marks({ a: { seen: 8 } })
+  assert.equal(shownToWatch(list.now(), said).changed, 'a')
+  // The server does not have the mark yet.
+  await list.renew(['a'])
+  assert.equal(shownIds(shownToWatch(list.now(), said)), 'bc')
+  // It has it now, and a later read is the server's word again.
+  titles = page('bc')
+  await list.renew()
+  titles = page('abc')
+  await list.renew()
+  assert.equal(shownIds(shownToWatch(list.now(), marks({}))), 'abc')
+})
+
 await test('an answer that comes with a sheet open waits for it to close', async () => {
   const list = toWatchList()
   let titles = 'ab'
@@ -182,8 +201,11 @@ await test('an answer that comes with a sheet open waits for it to close', async
   titles = 'b'
   await list.renew()
   assert.equal(idsOf(list), 'ab')
+  const renewed = new Promise<void>((resolve) => {
+    list.listen(() => idsOf(list) === 'b' && resolve())
+  })
   list.sheet()
-  await new Promise((resolve) => setImmediate(resolve))
+  await renewed
   assert.equal(idsOf(list), 'b')
 })
 
