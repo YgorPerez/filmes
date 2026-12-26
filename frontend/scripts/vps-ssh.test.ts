@@ -498,6 +498,26 @@ describe('scp upload retries (#1835)', () => {
   )
 })
 
+it('receives a file by its name, in its own folder: rsync reads `C:` as a host', () => {
+  const { calls, exec } = scriptedRunner([{ status: 0 }])
+  const folder = tempFolder('receive')
+  const ranIn: (string | undefined)[] = []
+  const vps = overSsh(TARGET, {
+    exec: (command, args, opts) => {
+      ranIn.push(opts.cwd)
+      return exec(command, args, opts)
+    },
+  })
+
+  vps.receive('/opt/filmes/data/db/v1.sqlite', join(folder, 'local.sqlite'))
+
+  expect(calls[0]?.args.slice(-2)).toEqual([
+    `${TARGET.user}@${TARGET.host}:/opt/filmes/data/db/v1.sqlite`,
+    './local.sqlite',
+  ])
+  expect(ranIn).toEqual([folder])
+})
+
 describe('rsync transfer retries and ssh options (#1835)', () => {
   it('retries rsync send and receive on pre-connect ssh failure and never on mid-transfer drop', () => {
     const { vps, calls, waits } = scriptedVps([
