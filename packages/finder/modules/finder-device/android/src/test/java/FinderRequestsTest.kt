@@ -790,6 +790,23 @@ class FinderRequestsTest {
         FinderRequests(client, store).request("desbloquear", token, """{"person":"iara","pin":"0042"}""")
     }
 
+    @Test fun aProfileThatWaitsSaysForHowLong() {
+        store.pair(token)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(429).message("Busy").body("{\"error\":\"busy\",\"wait\":300}".toResponseBody()).build()
+        }.build()
+        val api = FinderRequests(client, store)
+        val (status, data) = api.request("desbloquear", token, "{\"person\":\"iara\",\"pin\":\"0042\"}")
+        assertEquals(300, pinWait(status, data))
+        val refused = runCatching { api.castPin(token, "iara", "0042") }.exceptionOrNull() as PinRefused
+        assertEquals("Muitas tentativas. Tente de novo em 5 minutos.", pinWaitWords(refused.wait!!))
+        assertEquals("Muitas tentativas. Tente de novo em 1 minuto.", pinWaitWords(1))
+        assertEquals("Muitas tentativas. Tente de novo em 6 horas.", pinWaitWords(21600))
+        assertNull(pinWait(403, ""))
+        assertEquals(60, pinWait(429, ""))
+    }
+
     @Test fun unlockIsOnlySentToFinderUntilThePickerReopens() {
         store.pair(token)
         val headers = mutableListOf<String?>()

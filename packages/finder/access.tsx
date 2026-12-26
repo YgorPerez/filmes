@@ -30,6 +30,7 @@ import {
 import type { ViewNode } from './native-refs'
 import { HouseholdSignIn, ViewerRating } from './screens'
 import { pinAttempt, chooseViewer, type Profile } from './client'
+import { pinRefusal } from './pin-wait'
 import { avatarImage } from './avatars'
 import { cn } from './cn'
 import { personFill } from './person-mark'
@@ -372,7 +373,9 @@ export function PinPrompt({
   const attempt = useMemo(() => pinAttempt(profile.person), [profile.person])
   useEffect(() => attempt.cancel, [attempt])
   const [pin, setPin] = useState('')
-  const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
+  const [status, setStatus] = useState<'idle' | 'busy' | { failed: string }>(
+    'idle',
+  )
   useEffect(() => {
     if (!backToPicker) return
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -384,9 +387,9 @@ export function PinPrompt({
   return (
     <>
       <PageTitle>PIN de {profile.name}</PageTitle>
-      {status === 'failed' && (
+      {typeof status === 'object' && (
         <Text accessibilityRole="alert" className={alert}>
-          Confira o PIN ou tente de novo em um minuto.
+          {status.failed}
         </Text>
       )}
       <Credential
@@ -404,7 +407,9 @@ export function PinPrompt({
             onPress={() => {
               setPin('')
               setStatus('busy')
-              void attempt.submit(unlock, pin, done, () => setStatus('failed'))
+              void attempt.submit(unlock, pin, done, (error) =>
+                setStatus({ failed: pinRefusal(error) }),
+              )
             }}
           >
             <Text className={primaryLabel}>Desbloquear</Text>

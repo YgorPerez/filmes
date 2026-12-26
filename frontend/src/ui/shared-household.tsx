@@ -1,5 +1,6 @@
 import { useState, type ComponentProps } from 'react'
 import { forgetLinks } from '@filmes/finder/kept-links'
+import { pinWaitWords } from '@filmes/finder/pin-wait'
 import { browserStorage } from '@filmes/finder/settings'
 import {
   createWebDiscovery,
@@ -54,6 +55,7 @@ type SharedHouseholdSearch = {
   filme?: string
   continuar?: string
   erro?: string
+  espera?: number
   ajustes?: SettingsArea
 }
 
@@ -287,7 +289,7 @@ function settingsPath(
 ) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries({ ...search, ajustes: area }))
-    if (value) params.set(key, value)
+    if (value) params.set(key, String(value))
   const query = params.toString()
   return '/perfis' + (query ? '?' + query : '')
 }
@@ -359,7 +361,7 @@ function Picker({
 function Unlock({
   person,
   name,
-  search: { erro, pessoa, explorar, sessao, escolha },
+  search: { erro, espera, pessoa, explorar, sessao, escolha },
 }: {
   person: string
   name: string
@@ -370,7 +372,11 @@ function Unlock({
       <h1 className="text-display font-stretch-condensed">
         Desbloquear perfil
       </h1>
-      {accessError(erro, 'Confira o PIN e tente de novo.')}
+      {erro === 'limite' && espera !== undefined ? (
+        <Alert>{pinWaitWords(espera)}</Alert>
+      ) : (
+        accessError(erro, 'Confira o PIN e tente de novo.')
+      )}
       {Object.entries({
         pessoa: person,
         principal: pessoa,

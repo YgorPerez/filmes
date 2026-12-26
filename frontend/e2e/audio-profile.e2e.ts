@@ -280,12 +280,31 @@ test('a keeper protects a profile and switching viewers locks it again', async (
     form: { pessoa: 'iara', remover: 'sim' },
   })
   expect(denied.status()).toBe(403)
+  await checkPinWait(page, info, submit)
   await context.clearCookies()
   await loginAsBruno(page)
   await page.goto(settings)
   await page.getByRole('button', { name: 'Remover PIN' }).click()
   await expect(page.getByText('PIN removido.')).toBeVisible()
 })
+
+/** After many wrong PINs, the page says how long until another (#3675). */
+async function checkPinWait(
+  page: Page,
+  info: TestInfo,
+  submit: (pin: string) => Promise<void>,
+) {
+  await page.goto('/perfis?pessoa=iara')
+  const alert = page.getByRole('alert')
+  for (let wrong = 0; wrong < 5; wrong++) await submit('0000')
+  await submit('0482')
+  await expect(alert).toHaveText(
+    'Muitas tentativas. Tente de novo em 1 minuto.',
+  )
+  await page.goto('/perfis?pessoa=iara&erro=limite&espera=290')
+  await expect(alert).toContainText('Tente de novo em 5 minutos.')
+  await snap(page, info, 'unlock-waits')
+}
 
 async function checkCancelledSwitch(page: Page) {
   const iara = page.getByRole('link', { name: /Iara.*PIN/ })

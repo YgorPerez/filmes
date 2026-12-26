@@ -32,11 +32,13 @@ function Perfis({
   profiles = HOUSEHOLD,
   last = ALONE,
   target = false,
+  unlock = async () => undefined,
 }: {
   television: boolean
   profiles?: Profile[]
   last?: LastViewers
   target?: boolean
+  unlock?: () => Promise<void>
 }) {
   const { width } = useViewport()
   const [frame] = useState(pageFrame)
@@ -45,7 +47,7 @@ function Perfis({
       <ProfilesView
         frame={frame}
         room={pageRoom(width, television, television ? 'wide' : 'compact')}
-        unlock={async () => undefined}
+        unlock={unlock}
         television={television}
         origin="https://finder.temestudo.cloud"
         profiles={profiles}
@@ -153,3 +155,20 @@ export const TVSeven = onTV({ profiles: householdOf(7) })
 export const TVLongNames = onTV({ profiles: LONG_NAMES })
 export const TVGroup = onTV({ last: TOGETHER })
 export const TVLocked = { ...onTV(), play: askPin }
+
+/** After many wrong PINs, the page says how long the profile waits (#3675). */
+const waits = {
+  unlock: () =>
+    Promise.reject<undefined>(
+      Object.assign(new Error('300'), { code: 'wait' }),
+    ),
+}
+const tooMany = async (play: Play) => {
+  await askPin(play)
+  await play.userEvent.click(await play.canvas.findByText('Desbloquear'))
+  await play.canvas.findByText(
+    'Muitas tentativas. Tente de novo em 5 minutos. Para abrir antes, troque o PIN no site, com a sua Conta.',
+  )
+}
+export const PhoneWaits = { ...onPhone(waits), play: tooMany }
+export const TVWaits = { ...onTV(waits), play: tooMany }

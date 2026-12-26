@@ -155,6 +155,8 @@ export interface ErrorOutput {
     readonly message: string
     /** Only on the errors that have one (`ERROR_REASONS`). */
     readonly reason?: ErrorReason
+    /** The seconds until another try is taken: only on a PIN (#3675). */
+    readonly retryAfter?: number
   }
 }
 
@@ -175,6 +177,9 @@ export const errorOutcome = (cause: Cause.Cause<unknown>): Outcome<never> => {
           code: error.code,
           message: error.message,
           ...(error.reason !== undefined && { reason: error.reason }),
+          ...(error.retryAfter !== undefined && {
+            retryAfter: error.retryAfter,
+          }),
         },
       },
     }

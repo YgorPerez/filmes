@@ -252,6 +252,8 @@ export class EngineError extends Schema.TaggedError<
   /** PT-BR, shown as is. */
   message: Schema.String,
   reason: Schema.optionalKey(Schema.Literals(ERROR_REASONS)),
+  /** The seconds until another try is taken (#3675): only on a PIN. */
+  retryAfter: Schema.optionalKey(Schema.Finite),
 }) {}
 
 /** Shorthand for `new EngineError({ code, message, reason })`. */

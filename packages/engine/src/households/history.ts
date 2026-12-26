@@ -107,6 +107,7 @@ import {
   writeHousehold,
 } from './Household.ts'
 import { linked } from './household-link.ts'
+import { invalidPin, rightPin, tryPin } from './pin-limit.ts'
 import { change, readHousehold, requester, visible } from './households.ts'
 import { playingCredentialOf } from './platform-keys.ts'
 import {
@@ -1927,9 +1928,6 @@ export const tvTitles = Effect.fnUntraced(function* (
   return kept.map((title) => title.id)
 })
 
-const invalidPin = () =>
-  engineError('invalid_usage', 'Confira o PIN do perfil.', 'profile_locked')
-
 export const setProfilePin = Effect.fnUntraced(function* (
   person: string,
   pin: string | null,
@@ -2007,15 +2005,17 @@ export const unlockProfile = Effect.fnUntraced(function* (
         : yield* currentMembers(yield* sharedHousehold(access))
     if (!includesAll(members, [person])) return yield* invalidPin()
   }
-  const sql = 'SELECT salt,verifier FROM profile_pins WHERE person = ?'
-  const row = yield* readAccounts((db) => db.prepare(sql).get(person))
-  if (typeof row?.salt !== 'string' || typeof row.verifier !== 'string')
-    return yield* invalidPin()
-  if (device && access !== localKey(device, row.salt))
-    return yield* invalidPin()
+  const row = yield* tryPin(
+    person,
+    (salt) => !device || access === localKey(device, salt),
+  )
   const actual = yield* derive(pin, row.salt)
-  if (!crypto.timingSafeEqual(actual, Buffer.from(row.verifier, 'hex')))
-    return yield* invalidPin()
+  if (!crypto.timingSafeEqual(actual, Buffer.from(row.verifier, 'hex'))) {
+    if (row.wait > 0)
+      yield* Effect.logWarning(`profile PIN: waits ${row.wait / 1000} s`)
+    return yield* invalidPin(row.wait)
+  }
+  yield* rightPin(person, row.salt)
   if (device) return { unlock: '' }
   const expires = String((yield* Clock.currentTimeMillis) + 6 * 60 * 60 * 1000)
   const binding =

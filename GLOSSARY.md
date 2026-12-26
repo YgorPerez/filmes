@@ -1013,6 +1013,9 @@ _Evitar_: convite, Link da Sessão (é de uma Sessão)
 **PIN do perfil** [profile PIN, `profilePin`]:
 Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. No acesso compartilhado, cada Pessoa protegida precisa desbloquear o próprio perfil antes de assistir, inclusive em grupo.
 
+**Espera do PIN** [PIN wait, `pinWait`]:
+O tempo em que um perfil não aceita PIN, nem o certo, depois de muitos errados. Cresce a cada erro e acaba sozinha, com o PIN certo da própria Conta ou com um PIN novo. A do perfil vale em qualquer aparelho; a da rede é outra, de um minuto.
+
 **Baralho da votação compartilhada [votingDeck]** — Filmes oferecidos a quem começa, na ordem do Cartaz e depois com opções extras. A **meta de aceites [goal]** sugere quantos filmes deixar para os próximos Presentes.
 
 **Relatório da votação compartilhada [votingReport, voting_metrics]** — Contagem operacional das Sessões iniciadas com cinco ou mais Presentes no mesmo aparelho. A primeira passagem termina com os Matches ou quando acabam as opções. O abandono é inferido pela inatividade (#2232).

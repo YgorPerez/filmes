@@ -144,7 +144,13 @@ function deviceApi(
   engine: ReturnType<typeof makeEngine>,
   pairing: ReturnType<typeof tvPairing>,
 ) {
-  return (action: string, token?: string, body?: object, delivery = false) => {
+  return (
+    action: string,
+    token?: string,
+    body?: object,
+    delivery = false,
+    network?: string,
+  ) => {
     const req = new Request(tvOrigin + '/api/tv/' + action, {
       method: action === 'perfis' || action === 'debrid' ? 'GET' : 'POST',
       headers: {
@@ -153,6 +159,7 @@ function deviceApi(
           : { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: 'Bearer ' + token }),
         ...(delivery && { 'x-finder-delivery': '1' }),
+        ...(network && { 'x-forwarded-for': network }),
       },
       ...(body && {
         body: body instanceof FormData ? body : JSON.stringify(body),

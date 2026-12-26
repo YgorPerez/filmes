@@ -6298,8 +6298,18 @@ async function resolveShared(
 
 const forbidden = () => new Response(null, { status: 403 })
 const pinAttempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
-/** Whether `client` waits before another PIN, on the site and on a device. */
-const pinWaits = (client: string) => pinAttempts.waiting(client, Date.now())
+/** The refusal while `client` waits before another PIN, on the site and on a
+ * device. The engine keeps the limit of the profile (#3675). */
+function networkWait(client: string) {
+  const left = pinAttempts.waitLeft(client, Date.now())
+  return left > 0 ? pinWait(Math.ceil(left / 1000)) : null
+}
+/** `wait`, in seconds, for the screen to say. */
+function pinWait(wait: number) {
+  const refused = response({ error: 'busy', wait }, 429)
+  refused.headers.set('retry-after', String(wait))
+  return refused
+}
 async function checkPin(
   engine: Engine,
   access: HouseholdAccess | string,
@@ -6309,14 +6319,16 @@ async function checkPin(
 ) {
   if (typeof person !== 'string' || typeof pin !== 'string') return invalid()
   const client = clientNetworkHash(request)
-  if (pinWaits(client)) return response({ error: 'busy' }, 429)
+  const early = networkWait(client)
+  if (early) return early
   const checked = await engine.run(unlockProfile(access, person, pin))
   // As in `signInBrowser`: checked again, and no await until it is counted.
-  if (pinWaits(client)) return response({ error: 'busy' }, 429)
+  const late = networkWait(client)
+  if (late) return late
   if (checked.exitCode === 0) return checked.output.unlock
-  if (checked.output.error.code === 'invalid_usage')
-    pinAttempts.wrong(client, Date.now())
-  return result(checked)
+  const { code, retryAfter } = checked.output.error
+  if (code === 'invalid_usage') pinAttempts.wrong(client, Date.now())
+  return retryAfter === undefined ? result(checked) : pinWait(retryAfter)
 }
 
 async function profileAction(
@@ -6356,8 +6368,10 @@ async function unlockSharedProfile(
   const { primary, session, chooser, people } = target
   const path = profilePath(primary, form.get('explorar'), session, chooser)
   if (typeof checked !== 'string') {
-    const error = checked.status === 429 ? 'limite' : 'pin'
-    return sharedRedirect(path + '&erro=' + error)
+    const wait = checked.headers.get('retry-after')
+    return sharedRedirect(
+      path + (wait ? '&erro=limite&espera=' + wait : '&erro=pin'),
+    )
   }
   entry.access.proofs.set(person, checked)
   if (chooser) return filteredGroup(entry, people, form, chooser)
