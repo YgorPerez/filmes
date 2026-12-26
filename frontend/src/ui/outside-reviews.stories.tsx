@@ -2,7 +2,12 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn } from 'storybook/test'
 import { dark } from './ds/theme-decorators'
 import { OutsideReviews, type LoadOutsideReviews } from './outside-reviews'
-import { LONG_REVIEW, OUTSIDE, SPOILER_REVIEW } from './outside-reviews.fixture'
+import {
+  ARABIC_REVIEW,
+  LONG_REVIEW,
+  OUTSIDE,
+  SPOILER_REVIEW,
+} from './outside-reviews.fixture'
 
 // The reviews from Trakt on a title's page (#3833): closed, several, a long
 // one, a spoiler, none, slow and failed.
@@ -86,6 +91,18 @@ export const Spoiler: Story = {
     await expect(canvasElement.innerHTML).not.toContain('Nobody lives')
     await userEvent.click(show)
     await expect(canvas.getByText(/Nobody lives/)).toBeVisible()
+  },
+}
+
+export const RightToLeft: Story = {
+  args: { load: async () => [ARABIC_REVIEW, LONG_REVIEW] },
+  play: async (play) => {
+    const { canvas } = play
+    await open(play)
+    const side = async (words: RegExp) =>
+      getComputedStyle(await canvas.findByText(words)).direction
+    await expect(await side(/^Sand Lighthouse/)).toBe('rtl')
+    await expect(await side(/^The lighthouse/)).toBe('ltr')
   },
 }
 

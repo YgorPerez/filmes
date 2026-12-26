@@ -114,7 +114,7 @@ function Review({
   take: () => void
   television: boolean
 }) {
-  const { next, blocks } = reading(review, taken)
+  const { next, dir, blocks } = reading(review, taken)
   // Its button may go with the press: the remote stands on what it opened.
   const [pressed, press] = useState(false)
   return (
@@ -133,6 +133,7 @@ function Review({
             key={block.at}
             block={block}
             language={review.language}
+            fromRight={dir === 'rtl'}
             television={television}
           />
         ))}
@@ -174,16 +175,35 @@ const LOOKS = {
   item: 'pl-3 text-body-m text-fg',
 } as const
 
+/** The looks of a text read from the right. */
+const FROM_RIGHT = {
+  text: '',
+  heading: '',
+  quote: 'border-l-0 border-r pl-0 pr-3',
+  item: 'pl-0 pr-3',
+} as const
+/** Android takes the direction from the first letter, which may be of the
+ * film's name in English: this mark, which nobody sees or hears, is one from
+ * the right. */
+const RIGHT_MARK = '\u200f'
+
 const Block = ({
   block: { kind, runs },
   language,
+  fromRight,
   television,
 }: {
   block: PlacedBlock
   language: string
+  fromRight: boolean
   television: boolean
 }) => (
-  <Text accessibilityLanguage={language} className={LOOKS[kind]}>
+  <Text
+    accessibilityLanguage={language}
+    className={cn(LOOKS[kind], fromRight && FROM_RIGHT[kind])}
+    style={fromRight && { textAlign: 'right', writingDirection: 'rtl' }}
+  >
+    {fromRight && RIGHT_MARK}
     {kind === 'item' && '• '}
     {runs.map((run) => (
       <Run key={run.at} run={run} television={television} />

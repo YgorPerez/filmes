@@ -68,8 +68,9 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   sessao: () => true,
   episodios: () => true,
   // A title page she opened (#2153); never its Notícias (#3850), which the
-  // Guardian's terms let nobody keep for a day.
-  titulo: (body) => body?.part !== 'news',
+  // Guardian's terms let nobody keep for a day, nor the reviews from Trakt
+  // (#3833), which the server keeps for a week and no later.
+  titulo: (body) => body?.part !== 'news' && body?.part !== 'outside',
   conta: personalPage,
   pessoal: personalPage,
 }

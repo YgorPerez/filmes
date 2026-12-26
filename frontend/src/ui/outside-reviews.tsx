@@ -78,19 +78,22 @@ export function OutsideReviews({
 
 function Review({ review }: { review: OutsideReviewView }) {
   const [taken, setTaken] = useState(0)
-  const { next, blocks } = reading(review, taken)
+  const { next, dir, blocks } = reading(review, taken)
   // The button may go with its press: the focus goes on to what it opened.
   const text = useRef<HTMLDivElement>(null)
   return (
     <li className="flex flex-col gap-1 border-t border-line py-3 first:border-t-0 first:pt-1">
       <p className="text-caption text-fg-2">
-        <span className="text-control-m text-fg">{review.author}</span>{' '}
+        <span className="text-control-m text-fg">
+          <bdi>{review.author}</bdi>
+        </span>{' '}
         <span className="tabular-nums">{WORDS.when(review)}</span>
       </p>
       <div
         ref={text}
         tabIndex={-1}
         lang={review.language}
+        dir={dir}
         className="flex max-w-[65ch] flex-col gap-2 text-body-m text-pretty break-words whitespace-pre-line outline-none"
       >
         {blocks.map((block) => (
@@ -126,8 +129,8 @@ function Review({ review }: { review: OutsideReviewView }) {
 const LOOKS = {
   text: '',
   heading: 'text-title-s',
-  quote: 'border-l border-line-strong pl-3 text-fg-2',
-  item: 'list-item ml-5 list-disc',
+  quote: 'border-s border-line-strong ps-3 text-fg-2',
+  item: 'list-item ms-5 list-disc',
 } as const
 
 /** A heading of hers is a line in bold: the page's outline is not hers. */

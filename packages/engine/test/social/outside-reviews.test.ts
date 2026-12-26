@@ -1,8 +1,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { Effect } from 'effect'
 import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
   childBirthYearSet,
+  Fetch,
   makeEngine,
   outsideReviews,
   outsideReviewsOffered,
@@ -52,7 +54,7 @@ const recorded = (...pages: ReadonlyArray<ReadonlyArray<object>>) => {
   pages.forEach((page, i) =>
     writeFileSync(
       join(recordings, 'trakt', `comments-${FILM}-${i + 1}.json`),
-      JSON.stringify(page),
+      JSON.stringify({ pages: pages.length, items: page }),
     ),
   )
   return recordings
@@ -129,6 +131,70 @@ test('a review past the first page of comments still comes first', async () => {
   expect((await read())?.map(({ id }) => id)).toEqual([900, 1, 2, 3, 4])
 })
 
+/** Trakt over a fake network. Like the real one, it leaves comments out after
+ * it cuts a page: `pages` may be short, and the headers count them all. */
+const overNetwork = (
+  fixture: Fixture,
+  pages: ReadonlyArray<ReadonlyArray<object>>,
+) => {
+  const engine = makeEngine(
+    { ...fixture.vars, FILMES_GRAVACOES: undefined },
+    { trakt: { clientId: 'fixture', accessToken: async () => null } },
+  )
+  onTestFinished(() => engine.dispose())
+  const asked: number[] = []
+  const answer: typeof fetch = async (input) => {
+    const url = input instanceof Request ? input.url : input.toString()
+    const page = Number(new URL(url).searchParams.get('page'))
+    asked.push(page)
+    return Response.json(pages[page - 1] ?? [], {
+      headers: {
+        'x-pagination-page-count': String(pages.length),
+        'x-pagination-item-count': String(pages.length * 100),
+      },
+    })
+  }
+  const ids = async () => {
+    const done = await engine.run(
+      outsideReviews({ film: FILM, viewer: null }).pipe(
+        Effect.provideService(Fetch, answer),
+      ),
+    )
+    if (done.exitCode !== 0) throw new Error(done.output.error.code)
+    return done.output?.map(({ id }) => id)
+  }
+  return { asked, ids }
+}
+
+test('a page with comments left out is not the last one', async () => {
+  const short = Array.from({ length: 91 }, (_, i) =>
+    comment(i + 1, { likes: 200 - i }),
+  )
+  const { asked, ids } = overNetwork(useFixture(), [
+    short,
+    // Even one with all of them left out.
+    [],
+    [comment(900, { likes: 4, review: true })],
+  ])
+  expect(await ids()).toEqual([900, 1, 2, 3, 4])
+  expect(asked).toEqual([1, 2, 3])
+})
+
+test('a title with one page of comments costs one request', async () => {
+  const { asked, ids } = overNetwork(useFixture(), [[comment(1)]])
+  expect(await ids()).toEqual([1])
+  expect(asked).toEqual([1])
+})
+
+test('five reviews with more likes than the rest cost one request', async () => {
+  const liked = Array.from({ length: 6 }, (_, i) =>
+    comment(i + 1, { likes: 50 - i, review: true }),
+  )
+  const { asked, ids } = overNetwork(useFixture(), [liked, [comment(900)]])
+  expect(await ids()).toEqual([1, 2, 3, 4, 5])
+  expect(asked).toEqual([1])
+})
+
 test("a child's profile gets none and is offered none", async () => {
   const fixture = useFixture()
   await fixture.ok(
@@ -170,7 +236,7 @@ test('what Trakt answered is kept: it is not asked again, and a title with none 
   expect(await read()).toHaveLength(1)
   writeFileSync(
     join(recordings, 'trakt', `comments-${FILM}-1.json`),
-    JSON.stringify([]),
+    JSON.stringify({ pages: 0, items: [] }),
   )
   expect(await read()).toHaveLength(1)
 

@@ -470,6 +470,22 @@ export const OUTSIDE = [
     { language: 'pt', rating: 9 },
   ),
 ] as const
+
+/** Read from the right, though it starts with the film's name. */
+export const ARABIC = outsideReview(4, 'sample_arabic', '', {
+  language: 'ar',
+  blocks: [
+    {
+      kind: 'text',
+      runs: [
+        {
+          text: 'Sand Lighthouse فيلم بطيء عن رجل يحرس الضوء، ولا أحد يأتي ليراه.',
+        },
+      ],
+    },
+    { kind: 'quote', runs: [{ text: 'الضوء لا ينام.' }] },
+  ],
+})
 /** Notícias (#3850), invented: the Guardian's terms let nobody keep a real
  * headline for a day. */
 const NEWS: readonly NewsHeadline[] = [

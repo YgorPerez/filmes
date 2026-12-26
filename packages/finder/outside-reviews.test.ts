@@ -69,6 +69,21 @@ void test('each press opens the next closed thing, and nothing closed is given',
   )
 })
 
+void test('a text in Arabic or Hebrew is read from the right, whatever it starts with', () => {
+  const dirOf = (...texts: string[]) =>
+    reading(
+      review({
+        blocks: [{ kind: 'text', runs: texts.map((text) => ({ text })) }],
+      }),
+      0,
+    ).dir
+  assert.equal(dirOf('Sand Lighthouse ', 'فيلم بطيء عن رجل يحرس الضوء'), 'rtl')
+  assert.equal(dirOf('סרט איטי על שומר אור'), 'rtl')
+  assert.equal(dirOf('They call it ', 'المنارة', ', the lighthouse.'), 'ltr')
+  assert.equal(dirOf('Медленный фильм'), 'ltr')
+  assert.equal(dirOf('10/10'), 'ltr')
+})
+
 void test('a review that is only a spoiler of its own says so', () => {
   assert.deepEqual(
     withoutSpoilers([{ kind: 'text', runs: [{ text: 'x', spoiler: 1 }] }]),

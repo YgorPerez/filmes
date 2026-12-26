@@ -2,7 +2,7 @@ import type { OutsideReviewView } from './outside-reviews'
 import { find, type Play } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
-import { OUTSIDE } from './story-titles'
+import { ARABIC, OUTSIDE } from './story-titles'
 import { OutsideReviews, useOutsideReviews } from './title-outside'
 
 // The reviews from Trakt on a title's page (#3833), on the phone and the TV:
@@ -80,6 +80,16 @@ export const PhoneSeveral = {
   },
 }
 export const PhoneReads = { ...PhoneSeveral, play: reads }
+/** In Arabic: from the right, though it starts with the film's name. */
+const fromRight = async (play: Play) => {
+  await open(play)
+  await find('[dir="rtl"]', 'Sand Lighthouse')
+}
+export const PhoneRightToLeft = {
+  ...phone,
+  render: () => <Trakt outsideReviews={async () => [ARABIC, ...OUTSIDE]} />,
+  play: fromRight,
+}
 export const PhoneNone = {
   ...phone,
   render: () => <Trakt outsideReviews={async () => []} />,

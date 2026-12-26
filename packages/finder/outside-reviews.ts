@@ -73,6 +73,20 @@ function placed(blocks: readonly ReviewBlockView[]): PlacedBlock[] {
   }))
 }
 
+const LEFT_TO_RIGHT = /[a-z\u00c0-\u058f\u0900-\u1fff\u2c00-\ufb1c]/gi
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/g
+
+/** Which side the text is read from, by most of its letters: a review in
+ * Arabic may start with the film's name in English, and Trakt may not say
+ * its language. */
+function directionOf(blocks: readonly ReviewBlockView[]): 'ltr' | 'rtl' {
+  const text = blocks
+    .flatMap(({ runs }) => runs.map((run) => run.text))
+    .join('')
+  const count = (letters: RegExp) => text.match(letters)?.length ?? 0
+  return count(RIGHT_TO_LEFT) > count(LEFT_TO_RIGHT) ? 'rtl' : 'ltr'
+}
+
 /** What a press on a review's button opens. */
 export type ReviewStep = 'spoiler' | 'more' | 'inline'
 
@@ -95,5 +109,5 @@ export function reading(review: OutsideReviewView, taken: number) {
         : next === 'inline'
           ? withoutSpoilers(blocks)
           : blocks
-  return { next, blocks: placed(shown) }
+  return { next, dir: directionOf(blocks), blocks: placed(shown) }
 }

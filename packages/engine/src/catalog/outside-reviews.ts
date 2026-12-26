@@ -5,7 +5,7 @@ import { Run } from '../runtime/Run.ts'
 import {
   failureKind,
   field,
-  getJson,
+  getPage,
   jsonText,
   list,
   SourceFailure,
@@ -132,29 +132,30 @@ const settled = (comments: readonly Comment[]) => {
 }
 
 /** The comments of the title Trakt lists under `path`, the most liked
- * first, a page at a time and only as far as the first five need. One try
- * a page: she is waiting, and Trakt asks for a pause after a 429. */
+ * first, a page at a time and only as far as the first five need. Trakt
+ * leaves comments out after it cuts a page, so a short one, or an empty one,
+ * is not the last: its headers say how many there are. One try a page: she is
+ * waiting, and Trakt asks for a pause after a 429. */
 const readComments = (path: string, film: string, clientId: string) =>
   Effect.gen(function* () {
     const transport = yield* Transport
     const comments: Comment[] = []
     for (let page = 1; page <= PAGES; page++) {
-      const found = list(
-        yield* transport.answer(
-          PROFILE,
-          `comments-${film}-${page}`,
-          getJson(
-            `https://api.trakt.tv/${path}/${film}/comments/likes?page=${page}&limit=${PAGE}`,
-            { 'trakt-api-key': clientId, 'trakt-api-version': '2' },
-          ).pipe(
-            Effect.mapError(
-              ({ reason }) => new SourceFailure({ reason, transient: false }),
-            ),
+      const answer = yield* transport.answer(
+        PROFILE,
+        `comments-${film}-${page}`,
+        getPage(
+          `https://api.trakt.tv/${path}/${film}/comments/likes?page=${page}&limit=${PAGE}`,
+          { 'trakt-api-key': clientId, 'trakt-api-version': '2' },
+        ).pipe(
+          Effect.mapError(
+            ({ reason }) => new SourceFailure({ reason, transient: false }),
           ),
         ),
       )
-      comments.push(...found.flatMap(commentOf))
-      if (found.length < PAGE || settled(comments)) break
+      comments.push(...list(field(answer, 'items')).flatMap(commentOf))
+      const pages = Number(field(answer, 'pages')) || 1
+      if (page >= pages || settled(comments)) break
     }
     return inOrder(comments)
       .slice(0, SHOWN)

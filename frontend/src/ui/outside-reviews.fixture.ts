@@ -63,6 +63,22 @@ export const SPOILER_REVIEW = said(
   { spoiler: true },
 )
 
+/** Read from the right, though it starts with the film's name. */
+export const ARABIC_REVIEW = said(4, 'sample_arabic', '', {
+  language: 'ar',
+  blocks: [
+    {
+      kind: 'text',
+      runs: [
+        {
+          text: 'Sand Lighthouse فيلم بطيء عن رجل يحرس الضوء، ولا أحد يأتي ليراه.',
+        },
+      ],
+    },
+    { kind: 'quote', runs: [{ text: 'الضوء لا ينام.' }] },
+  ],
+})
+
 export const OUTSIDE: readonly OutsideReviewView[] = [
   LONG_REVIEW,
   SPOILER_REVIEW,

@@ -195,7 +195,7 @@ const sections = async ({ canvas }: Play) => {
 
 /** The Finder's Resenhas (#3832), under Onde assistir; with none, no
  * section, as on the pages below. */
-const written = titleClient({
+const WRITTEN_PAGE = {
   ...FILM_PAGE,
   outside: true,
   writeups: {
@@ -203,7 +203,8 @@ const written = titleClient({
     canReact: true,
     items: WRITTEN.slice(0, 3),
   },
-})
+}
+const written = titleClient(WRITTEN_PAGE)
 const writeups = async (play: Play) => {
   await sections(play)
   const heading = await play.canvas.findByText('Resenhas')
@@ -211,10 +212,20 @@ const writeups = async (play: Play) => {
   heading.scrollIntoView()
 }
 
-/** Notícias (#3850): closed, then the headlines under the warning. */
-const reported = titleClient({ ...FILM_PAGE, news: true })
+/** Notícias (#3850), after the Resenhas and the ones from Trakt (#3833):
+ * closed, then the headlines under the warning. */
+const reported = titleClient({ ...WRITTEN_PAGE, news: true })
+const follows = (before: Node, after: Node) =>
+  before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
 const news = async (play: Play) => {
   await sections(play)
+  const order = await Promise.all(
+    ['Resenhas', 'Resenhas do Trakt', 'Notícias'].map((title) =>
+      play.canvas.findByText(title),
+    ),
+  )
+  if (order.some((section, i) => i && !follows(order[i - 1]!, section)))
+    throw new Error('Out of order')
   await play.userEvent.click(button('Notícias'))
   await play.canvas.findByText('The Sand Lighthouse review – a slow burn')
   play.canvas.getByLabelText('Powered by The Guardian')
