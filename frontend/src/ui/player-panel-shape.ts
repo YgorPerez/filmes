@@ -112,7 +112,7 @@ function holdWindow(
  * than 60% of the screen, so a short page still leaves the sheet room. */
 function holdSheet(dialog: HTMLElement, frame: HTMLElement) {
   const { style } = dialog
-  // In a title's sheet it is fixed to that (stuck-player.tsx), not the screen.
+  // A title's sheet holds it (stuck-player.tsx), not the screen.
   const around = dialog.parentElement?.closest('dialog')
   const { top, bottom } = frame.getBoundingClientRect()
   if (!frame.closest('[data-stuck]') && (top < 0 || bottom > innerHeight / 2))

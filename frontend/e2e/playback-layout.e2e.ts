@@ -234,6 +234,9 @@ test(
           li.querySelector('h3')!.getBoundingClientRect().top - at.top,
           at.height,
           li.closest('ul')!.getBoundingClientRect().height,
+          // Its place in the page: the player's stylesheet took the bar over
+          // it out of the page once (#3753).
+          at.top + scrollY,
         ].map(Math.round)
       })
     const before = await around()
