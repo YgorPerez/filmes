@@ -271,7 +271,8 @@ function FaceList({
       ref={list}
       className={
         across
-          ? 'scrollbar-pointer -mx-gutter flex overflow-x-auto px-gutter'
+          ? // `relative` keeps the faces' hidden words in the line: outside it they would widen the page.
+            'scrollbar-pointer relative -mx-gutter flex overflow-x-auto px-gutter'
           : 'flex flex-wrap gap-y-2'
       }
     >
