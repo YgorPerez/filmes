@@ -17,6 +17,7 @@ import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
+import { outsideReviewViews } from './outside-reviews'
 import { similarCards } from './similar-titles'
 import { newsOf } from './title-news'
 import {
@@ -107,6 +108,21 @@ async function appSimilarTitles(
   return pageReply(cards, refused, (titles) => ({ titles }))
 }
 
+/** `titulo` with `part: 'outside'` (#3833): the reviews from Trakt, which
+ * the app asks for when the section opens. */
+async function appOutsideReviews(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, (allowed) =>
+    outsideReviewViews(engine, film, person, { log, allowed }),
+  )
+  return pageReply(found, refused, (reviews) => ({ reviews }))
+}
+
 /** `titulo` with `part: 'news'` (#3850): the Notícias of a film, which the
  * phone asks for once the section opens. */
 async function appNews(
@@ -136,6 +152,7 @@ async function appTitle(
 /** What reads a `titulo`, by the part of the page it asks for. */
 export function titleRead(part: unknown) {
   if (part === 'similar') return appSimilarTitles
+  if (part === 'outside') return appOutsideReviews
   return part === 'news' ? appNews : appTitle
 }
 

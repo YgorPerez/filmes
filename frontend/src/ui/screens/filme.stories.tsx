@@ -80,6 +80,7 @@ export const Resenhas: StoryObj<typeof FilmScreen> = {
       id: FILM_PAGE.id,
       about: { imdbUrl: `https://www.imdb.com/title/${FILM_PAGE.id}/` },
       writeups: { total: 6, canReact: true, items: ALL.slice(0, 3) },
+      outside: true,
     },
   },
   play: async ({ canvas, canvasElement }) => {
@@ -92,24 +93,31 @@ export const Resenhas: StoryObj<typeof FilmScreen> = {
   },
 }
 
-/** Notícias (#3850), closed, after the Resenhas. */
+/** Notícias (#3850), closed, after the Resenhas and the ones from Trakt
+ * (#3833). */
 export const Noticias: StoryObj<typeof FilmScreen> = {
   args: {
     view: {
       id: FILM_PAGE.id,
       about: { imdbUrl: `https://www.imdb.com/title/${FILM_PAGE.id}/` },
       writeups: { total: 3, canReact: true, items: ALL.slice(0, 3) },
+      outside: true,
       news: true,
     },
   },
   play: async ({ canvas }) => {
     const fold = canvas.getByText('Notícias')
     await expect(fold.closest('details')).not.toHaveAttribute('open')
-    await expect(
-      canvas
-        .getByRole('region', { name: 'Resenhas' })
-        .compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    const order = [
+      canvas.getByRole('region', { name: 'Resenhas' }),
+      canvas.getByText('Resenhas do Trakt'),
+      fold,
+    ]
+    for (const [i, section] of order.slice(1).entries())
+      await expect(
+        order[i]!.compareDocumentPosition(section) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
   },
 }
 

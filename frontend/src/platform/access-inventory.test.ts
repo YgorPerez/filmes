@@ -260,6 +260,8 @@ const WAYS = {
     'readTitleNews',
     // content/title-writeups.ts
     'readTitleWriteups',
+    // content/outside-reviews.ts
+    'readOutsideReviews',
     // Routes of their own
     '/api/video/$token',
     '/u/$handle/retrospectiva/$ano/imagem.png',
