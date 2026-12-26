@@ -110,16 +110,21 @@ export default {
 
 type Story = StoryObj<typeof Page>
 
+/** The links of the cards alone: a sheet is drawn inside its card, and its own
+ * links are there until it has wholly closed. */
 const cards = (canvas: HTMLElement) =>
-  within(within(canvas).getByRole('list', { name: 'Para ver' })).getAllByRole(
-    'link',
-  )
+  within(within(canvas).getByRole('list', { name: 'Para ver' }))
+    .getAllByRole('link')
+    .filter((link) => link.dataset.cardTitle !== undefined)
 const titles = (canvas: HTMLElement) =>
   cards(canvas).map((card) => card.dataset.cardTitle)
 
+/** The sheet with what it holds, which loads apart from it the first time. */
 async function openSheet(canvas: HTMLElement, title: string) {
   await userEvent.click(within(canvas).getByLabelText('Opções: ' + title))
-  return within(await within(document.body).findByRole('dialog'))
+  const sheet = within(await within(document.body).findByRole('dialog'))
+  await sheet.findAllByRole('link')
+  return sheet
 }
 type Sheet = Awaited<ReturnType<typeof openSheet>>
 const closeSheet = (sheet: Sheet) =>
@@ -136,10 +141,15 @@ export const Web: Story = {
     await expect(show).toHaveAttribute('href', '/serie/tt9050701#tt9050725')
     await expect(show).toHaveAccessibleName(/T2E5, continuar assistindo$/)
     await expect(listed).toHaveAttribute('href', '/filme/tt9000101')
-    await expect(canvas.getByRole('link', { name: 'Você' })).toHaveAttribute(
+    // The way back has the same name.
+    const tabs = within(canvas.getByRole('navigation', { name: 'Principal' }))
+    await expect(tabs.getByRole('link', { name: 'Você' })).toHaveAttribute(
       'aria-current',
       'page',
     )
+    await expect(
+      within(canvas.getByRole('main')).getByRole('link', { name: 'Você' }),
+    ).toHaveAttribute('href', '/voce')
   },
 }
 
