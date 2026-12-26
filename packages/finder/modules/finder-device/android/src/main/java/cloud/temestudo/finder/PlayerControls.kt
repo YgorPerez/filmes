@@ -190,14 +190,10 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
         visibility = GONE
     }
-    /** The buttons in the middle step aside for it, as for the [preview]: on a narrow phone they reach the sides. */
-    private val hideJump = Runnable {
-        jump.visibility = GONE
-        transport.alpha = 1f
-    }
+    private val hideJump = Runnable { jump.visibility = GONE }
     /** Where the title was before the taps. */
     private var jumpFrom = 0
-    private val taps = SideTaps(this, ::sideAt, { performClick() }, ::jumpTo, ::settle)
+    private val taps = SideTaps(this, ::sideAt, ::onControl, { performClick() }, ::jumpTo, ::settle)
     lateinit var toggle: Button
         private set
     /** −10 s, play and +10 s, which on TV stand in [actions]. */
@@ -546,8 +542,16 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         onJump(at)
     }
 
-    /** The side of a tap on the picture, a third of the player each, clear of the controls on screen. */
-    private fun sideAt(x: Float, y: Float): Int {
+    /** The side of a tap, a third of the player each, while there is a title to move. */
+    private fun sideAt(x: Float) = when {
+        television || floating || !bar.isEnabled -> 0
+        x < width / 3f -> -1
+        x >= width * 2 / 3f -> 1
+        else -> 0
+    }
+
+    /** Between two buttons too, where she missed one. The bands' gradients are the picture's. */
+    private fun onControl(x: Float, y: Float): Boolean {
         val at = IntArray(2)
         getLocationInWindow(at)
         val left = at[0]
@@ -556,14 +560,23 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             getLocationInWindow(at)
             return x + left >= at[0] && x + left < at[0] + width && y + above >= at[1] + over && y + above < at[1] + height - under
         }
-        return when {
-            television || floating || !bar.isEnabled -> 0
-            // Between two buttons too, where she missed one. The bands' gradients are the picture's.
-            shown && (transport.holds() || top.holds(under = top.paddingBottom) || bottom.holds(over = bottom.paddingTop)) -> 0
-            x < width / 3f -> -1
-            x >= width * 2 / 3f -> 1
-            else -> 0
-        }
+        return shown && (transport.holds() || top.holds(under = top.paddingBottom) || bottom.holds(over = bottom.paddingTop))
+    }
+
+    /** The controls the first tap brought up go softly, and leave the circle of the jump alone. */
+    private fun fade() {
+        if (!shown || fading) return
+        fading = true
+        chrome.animate().alpha(0f).setDuration(FADE_MS).withEndAction { hide() }
+    }
+
+    private var fading = false
+
+    private fun endFade() {
+        if (!fading) return
+        fading = false
+        chrome.animate().cancel()
+        chrome.alpha = 1f
     }
 
     /** One more tap at a [side]: the bar, the time and the words follow at once, and the title goes there when they stop. */
@@ -586,7 +599,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         jump.setCompoundDrawables(null, icon, null, null)
         jump.translationX = side * width / 3f
         jump.visibility = VISIBLE
-        transport.alpha = 0f
+        fade()
         removeCallbacks(hideJump)
         postDelayed(hideJump, 1000)
     }
@@ -675,8 +688,13 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         else -> taps.touch(event) || super.onTouchEvent(event)
     }
 
-    /** With the panel open, a tap anywhere outside it only closes it, over a button too. */
-    override fun onInterceptTouchEvent(event: MotionEvent) = panel.isOpen && (event.x < panel.left || event.y < panel.top)
+    /**
+     * With the panel open, a tap anywhere outside it only closes it, over a button too. The second tap at a side is
+     * the pair's, over whatever control the first one brought up there (#3650).
+     */
+    override fun onInterceptTouchEvent(event: MotionEvent) =
+        if (panel.isOpen) event.x < panel.left || event.y < panel.top
+        else prepared && event.actionMasked == MotionEvent.ACTION_DOWN && taps.goesOn(event)
 
     /** A touch on the bar or a button keeps the controls up for another while. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -688,6 +706,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     fun show(onBar: Boolean = false) {
         if (floating) return
         val was = shown
+        endFade()
         rested = false
         removeCallbacks(rest)
         chrome.visibility = VISIBLE
@@ -752,6 +771,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         hidePreview.run()
         val was = shown
         chrome.visibility = INVISIBLE
+        endFade()
         rested = idle
         removeCallbacks(rest)
         if (!idle) postDelayed(rest, 2000)
@@ -826,6 +846,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         private const val PLAY_DISC_DP = 64
         /** How tall the film's room is at least on an upright phone: play in its middle clears the bars. */
         private const val CONTROLS_DP = 288
+        private const val FADE_MS = 200L
         /** How near the end counts as the end: the last frame may stop a moment short. */
         private const val END_MS = 500
         /** How long after the last arrow the title goes to its point: presses closer than this are one jump. */

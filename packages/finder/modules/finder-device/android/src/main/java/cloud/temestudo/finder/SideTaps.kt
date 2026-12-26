@@ -7,22 +7,28 @@ import kotlin.math.hypot
 
 /**
  * Two taps at a side of the phone's player move the title (#3650), and each one after them moves it further, until they
- * stop. A tap alone is [single], once no other can follow it, so the first of a pair does not flash the controls.
+ * stop. The first acts at once, as a tap alone does ([single]). It may bring controls up under the finger, so the
+ * second is still the pair's over any of them: [goesOn] takes it before they do.
  */
 internal class SideTaps(
     private val view: View,
-    /** The side of a point: −1 at the left, 1 at the right, 0 where a tap is only a tap. */
-    private val sideAt: (x: Float, y: Float) -> Int,
+    /** The side of a point: −1 at the left, 1 at the right, 0 in the middle. */
+    private val sideAt: (x: Float) -> Int,
+    /** Whether a control on screen is at the point: no pair begins there. */
+    private val onControl: (x: Float, y: Float) -> Boolean,
     private val single: () -> Unit,
     /** The second tap at a side, and each one after it. */
     private val move: (side: Int) -> Unit,
     /** No other tap came: the title goes where they left it. */
     private val stopped: () -> Unit,
 ) {
-    /** The side of the taps so far; 0 with none waiting. */
+    /** The side of the taps so far; 0 with none. */
     private var side = 0
     private var moving = false
+    private var lastUp = 0L
     private var pressed = 0
+    /** The touch goes on from a tap before it. */
+    private var next = false
     private var smeared = false
     private var downX = 0f
     private var downY = 0f
@@ -30,56 +36,60 @@ internal class SideTaps(
     private var heard = -1L
     private val over = Runnable(::finish)
 
+    /** Whether the touch [down] is one more of the taps so far: at their side, and soon enough. */
+    fun goesOn(down: MotionEvent) =
+        side != 0 && sideAt(down.x) == side && down.eventTime - lastUp <= if (moving) MORE_MS else PAIR_MS
+
     /** Whether the touch is a side's; any other is the view's own. */
     fun touch(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 heard = event.downTime
-                pressed = sideAt(event.x, event.y)
+                next = goesOn(event)
+                if (next) view.removeCallbacks(over) else end()
+                pressed = if (next || !onControl(event.x, event.y)) sideAt(event.x) else 0
                 smeared = false
                 downX = event.x
                 downY = event.y
-                if (pressed != side) finish() else view.removeCallbacks(over)
             }
             MotionEvent.ACTION_MOVE ->
                 if (hypot(event.x - downX, event.y - downY) > ViewConfiguration.get(view.context).scaledTouchSlop) smeared = true
             MotionEvent.ACTION_POINTER_DOWN -> smeared = true
-            MotionEvent.ACTION_UP -> if (pressed != 0) return true.also { up() }
+            MotionEvent.ACTION_UP -> if (pressed != 0) return true.also { up(event.eventTime) }
             MotionEvent.ACTION_CANCEL -> if (pressed != 0) return true.also {
                 pressed = 0
-                finish()
+                end()
             }
         }
         return pressed != 0
     }
 
-    private fun up() {
-        val at = pressed
+    private fun up(at: Long) {
+        val tapped = pressed
         pressed = 0
         when {
             // A slide is no part of a pair, and alone still shows or hides the controls.
-            smeared && moving -> finish()
             smeared -> {
-                drop()
-                single()
+                end()
+                if (!next) single()
             }
-            side == 0 -> {
-                side = at
-                view.postDelayed(over, PAIR_MS)
-            }
-            else -> {
+            next -> {
                 moving = true
+                lastUp = at
                 move(side)
                 view.postDelayed(over, MORE_MS)
+            }
+            else -> {
+                side = tapped
+                lastUp = at
+                single()
             }
         }
     }
 
     private fun finish() {
-        val waiting = side != 0
-        val moved = moving
         drop()
-        if (moved) stopped() else if (waiting) single()
+        stopped()
     }
 
     /** After each touch down in the player: one on a button, the bar, the panel or an offer ends the taps before it. */
@@ -87,7 +97,7 @@ internal class SideTaps(
         if (down.downTime != heard) end()
     }
 
-    /** No tap goes on from these: the title goes where they left it, and one alone is forgotten. */
+    /** No tap goes on from these: the title goes where they left it. */
     fun end() = if (moving) finish() else drop()
 
     /** Forgets the taps so far, and any jump. */
@@ -98,7 +108,7 @@ internal class SideTaps(
     }
 
     private companion object {
-        /** How long a tap waits for its pair. */
+        /** How soon the second tap comes. */
         val PAIR_MS = ViewConfiguration.getDoubleTapTimeout().toLong()
         /** How long after a tap the next one still adds to the jump. */
         const val MORE_MS = 500L

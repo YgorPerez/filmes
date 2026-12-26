@@ -114,22 +114,118 @@ class SideTapsTest {
         assertEquals(20_000L, viewing.at)
     }
 
-    @Test fun twoTapsNeverFlashTheControlsNorHideThem() {
+    @Test fun aTapAtASideActsAtOnce() {
         val viewing = phone()
         viewing.playFrom(20_000)
-        val controls = viewing.screen.allViews.filterIsInstance<PlayerControls>().single()
-        val changes = mutableListOf<Boolean>()
+        for (shown in listOf(true, false)) {
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP))
+                viewing.window.decorView.dispatchTouchEvent(MotionEvent.obtain(now, now, action, 100f, 100f, 0))
+            assertEquals(shown, viewing.bar.isShown)
+            later(400)
+        }
+    }
+
+    private val ArrowsViewing.controls get() = screen.allViews.filterIsInstance<PlayerControls>().single()
+
+    /** Every time the controls come or go. */
+    private fun ArrowsViewing.changes() = mutableListOf<Boolean>().also { changes ->
         val shown = controls.onShown
         controls.onShown = { changes += it; shown(it) }
-        viewing.right(2)
-        later(1_000)
-        assertEquals(emptyList<Boolean>(), changes)
-        viewing.middle()
+    }
+
+    @Test fun aPairLeavesOnlyTheCircleWhetherTheControlsWereUpOrNot() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        val changes = viewing.changes()
         viewing.right(3)
+        later(250)
+        assertFalse(viewing.bar.isShown)
+        assertTrue("${viewing.texts()}", "+20 s" in viewing.texts())
         later(1_000)
-        assertEquals(listOf(true), changes)
+        assertEquals(listOf(true, false), changes)
+        assertEquals(40_000L, viewing.at)
+        viewing.middle()
+        changes.clear()
+        viewing.left(2)
+        assertFalse(viewing.bar.isShown)
+        assertTrue("${viewing.texts()}", "−10 s" in viewing.texts())
+        later(1_000)
+        assertEquals(listOf(false), changes)
+        assertEquals(30_000L, viewing.at)
+        // The next tap brings them back whole.
+        viewing.right()
         assertTrue(viewing.bar.isShown)
-        assertEquals(50_000L, viewing.at)
+        later(1_000)
+        assertTrue(viewing.bar.isShown)
+        assertEquals(1f, generateSequence(viewing.bar as View) { it.parent as? View }.minOf { it.alpha })
+    }
+
+    @Test fun theControlsFadeInsteadOfBlinking() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        viewing.right()
+        // Frames as a phone draws them.
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        viewing.right()
+        val seen = mutableListOf<Float>()
+        while (viewing.bar.isShown && seen.size < 30) {
+            seen += generateSequence(viewing.bar as View) { it.parent as? View }.minOf { it.alpha }
+            later(16)
+        }
+        assertTrue("$seen", seen.size in 5..15)
+        assertEquals(seen.sortedDescending(), seen)
+        assertTrue("$seen", seen.last() < .3f)
+    }
+
+    /** The first tap brings a control up and the next, [wait] ms later, is over it. */
+    private fun over(wait: Long, x: Float, y: Float, then: (ArrowsViewing) -> Unit): Long {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        var presses = 0
+        viewing.button("Opções").setOnClickListener { presses++ }
+        viewing.tap(x, 100f)
+        assertTrue(viewing.bar.isShown)
+        later(wait)
+        viewing.tap(x, y)
+        later(1_000)
+        assertEquals(if (wait == 0L) 0 else 1, presses)
+        then(viewing)
+        return viewing.at
+    }
+
+    private fun place(label: String) = phone().let { viewing ->
+        viewing.playFrom(20_000)
+        viewing.middle()
+        Rect().also { viewing.button(label).getGlobalVisibleRect(it) }.also { screens.close(viewing) }
+    }
+
+    @Test fun theSecondTapOverAButtonTheFirstBroughtUpIsStillThePairs() {
+        val at = place("Opções")
+        assertEquals(30_000L, over(0, at.exactCenterX(), at.exactCenterY()) { assertFalse(it.bar.isShown) })
+    }
+
+    @Test fun aSlowSecondTapPressesTheButton() {
+        val at = place("Opções")
+        assertEquals(20_000L, over(400, at.exactCenterX(), at.exactCenterY()) { assertTrue(it.bar.isShown) })
+    }
+
+    @Test fun theSecondTapOverTheSeekBarIsStillThePairs() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        viewing.left()
+        val bar = Rect().also { viewing.bar.getGlobalVisibleRect(it) }
+        viewing.tap(200f, bar.exactCenterY())
+        later(1_000)
+        assertEquals(10_000L, viewing.at)
+        // Slowly, the bar has it.
+        viewing.left()
+        later(400)
+        viewing.tap(200f, bar.exactCenterY())
+        later(1_000)
+        assertNotEquals(10_000L, viewing.at)
+        assertNotEquals(0L, viewing.at)
     }
 
     @Test fun aTapAtEachSideIsNotAPair() {
@@ -161,14 +257,14 @@ class SideTapsTest {
         repeat(2) { viewing.tap(bar.left - 20f, bar.exactCenterY()) }
         later(1_000)
         assertEquals(20_000L, viewing.at)
-        viewing.middle(2)
-        assertTrue(viewing.bar.isShown)
-        // Between two taps at a side, one on a button.
+        viewing.middle()
+        assertFalse(viewing.bar.isShown)
+        // Between two taps at a side, one on a button away from it.
         var pressed = 0
         viewing.button("Opções").setOnClickListener { pressed++ }
-        viewing.right()
+        viewing.left()
         viewing.tap(viewing.button("Opções"))
-        viewing.right()
+        viewing.left()
         later(1_000)
         assertEquals(1, pressed)
         assertEquals(20_000L, viewing.at)
