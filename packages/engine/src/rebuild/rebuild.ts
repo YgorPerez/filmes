@@ -26,6 +26,7 @@ import { SCHEMA_VERSION } from './schema-version.ts'
 import {
   loadAkas,
   loadCast,
+  loadTmdbNumbers,
   loadGraph,
   loadImdb,
   loadSubgenres,
@@ -177,6 +178,10 @@ const realCatalog: Step = {
       )
       yield* timedPart('11_catalogo_real:graph', loadGraph(db, catalog, dumps))
       yield* timedPart('11_catalogo_real:cast', loadCast(db, catalog, dumps))
+      yield* timedPart(
+        '11_catalogo_real:tmdb',
+        loadTmdbNumbers(db, catalog, dumps),
+      )
       yield* timedPart('11_catalogo_real:akas', loadAkas(db, catalog, dumps))
       yield* timedPart(
         '11_catalogo_real:review',

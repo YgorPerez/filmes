@@ -15,6 +15,7 @@ import type { OtherVideo } from './other-videos.ts'
 import type { ForeignRelease } from './release-dates.ts'
 import type { OtherTitle } from './other-titles.ts'
 import type { TitleCard } from './title-card.ts'
+import type { CrewSection } from './full-crew.ts'
 import type {
   SimilarThemeRow,
   TitleAction,
@@ -1306,6 +1307,16 @@ export function finderClient(request: Request) {
         titles?: TitleCard[]
       }
       return titles
+    },
+    /** Everyone who worked on it (#3814), read once she opens the list:
+     * under `titulo`, as the Parecidos. */
+    async fullCrew(person: string, film: string) {
+      const body = { person, film, part: 'crew' }
+      const { crew } = (await request('titulo', body)) as {
+        crew?: CrewSection[]
+      }
+      if (!crew) throw new Error('Invalid crew response')
+      return crew
     },
     /** The same Parecidos in rows by theme (#3842); none from a server from
      * before them. */

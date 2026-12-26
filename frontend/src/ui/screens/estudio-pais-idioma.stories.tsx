@@ -26,6 +26,16 @@ const BRASIL: FacetPage = {
   seen: 15,
 }
 
+/** A studio only TMDB has (#3819). */
+const NORTHLIGHT: FacetPage = {
+  kind: 'studio',
+  id: 'tmdb-company-601',
+  name: 'Northlight',
+  total: 2,
+  shows: 0,
+  seen: 0,
+}
+
 /** The screen with the address' search kept here. */
 function Screen({
   search: first,
@@ -160,6 +170,21 @@ export const Visitor: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('126 filmes')).toBeVisible()
     await expect(canvas.queryByText(/visto/)).toBeNull()
+  },
+}
+
+/** A studio only TMDB has: no filter of Explorar takes it, so nothing leads
+ * there. */
+export const OnlyOnTmdb: Story = {
+  ...onScreen('/estudio/tmdb-company-601'),
+  args: { page: NORTHLIGHT },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('heading', { name: 'Northlight' }),
+    ).toBeVisible()
+    await expect(
+      canvas.queryByRole('link', { name: 'Ver no Explorar' }),
+    ).toBeNull()
   },
 }
 

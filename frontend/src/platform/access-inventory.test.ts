@@ -90,6 +90,8 @@ const WAYS = {
     'readFacetPage',
     // content/favorites.ts
     'readFavoriteTitles',
+    // content/full-crew.ts
+    'readFullCrew',
     // content/film-releases.ts
     'readForeignReleases',
     // content/other-titles.ts

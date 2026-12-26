@@ -1,11 +1,11 @@
 import type { NameRole } from '@filmes/engine'
+import { FILM_DETAILS } from './ficha-words'
 
 const ROLES = {
-  director: 'Direção',
-  writer: 'Roteiro',
-  cast: 'Elenco',
-  cinematography: 'Fotografia',
-  producer: 'Produção',
+  ...FILM_DETAILS.crew,
+  cast: FILM_DETAILS.cast,
+  /** Any other job. */
+  crew: 'Equipe',
 } satisfies Record<NameRole, string>
 
 export const NAME_PAGE = {

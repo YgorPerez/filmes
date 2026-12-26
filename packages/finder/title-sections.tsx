@@ -13,6 +13,8 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
+import type { Facet } from './facet-page.ts'
+import { FichaNames } from './ficha-names'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
@@ -29,6 +31,7 @@ import {
   type ActionClient,
   type RareActions,
 } from './title-actions'
+import { FullCrew, type CrewReader } from './title-crew'
 import { TitleScroll } from './title-scroll'
 import { OtherVideos, type OtherVideosClient } from './title-other-videos'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
@@ -63,6 +66,7 @@ const small = 'text-caption text-fg-2'
 type TitleClient = ActionClient &
   OtherVideosClient &
   SimilarClient &
+  CrewReader['client'] &
   ReleasesClient &
   OtherTitlesClient & {
     title(person: string, film: string): Promise<TitlePage>
@@ -89,7 +93,9 @@ export function TitleSections({
   listen,
   television,
   open,
+  openFacet,
   askSimilar,
+  openWeb,
   explore,
 }: {
   group: boolean
@@ -131,8 +137,13 @@ export function TitleSections({
   television: boolean
   /** Opens the page of another title, from a card on this one. */
   open: (card: TitleCard) => void
+  /** Opens the page of a country, a language or a studio (#3818); the TV has
+   * none of them. */
+  openFacet?: (facet: Facet, name: string) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
+  /** Opens a page of the site the app has none for: a person's. */
+  openWeb: (path: string) => void
   /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
   explore: (tag: string) => void
 }) {
@@ -253,7 +264,9 @@ export function TitleSections({
             page={page}
             television={television}
             open={open}
+            openFacet={openFacet}
             unfolded={unfolded}
+            openWeb={openWeb}
             reads={{ client, person, film }}
           />
         )
@@ -343,18 +356,25 @@ function AboutPart({
   page,
   television,
   open,
+  openFacet,
   unfolded,
+  openWeb,
   reads,
 }: {
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
+  openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
-  /** What reads the closed lists: the dates and the names in other
+  openWeb: (path: string) => void
+  /** What reads the closed lists: the crew, the dates and the names in other
    * countries, and the videos. */
   reads: {
-    client: ReleasesClient & OtherTitlesClient & OtherVideosClient
+    client: ReleasesClient &
+      OtherTitlesClient &
+      OtherVideosClient &
+      CrewReader['client']
     person: string
     film: string
   }
@@ -401,7 +421,16 @@ function AboutPart({
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
           <Related page={page} television={television} open={open} />
           <Social page={page} />
-          <Ficha page={page} television={television} unfolded={unfolded} />
+          <Ficha
+            page={page}
+            television={television}
+            unfolded={unfolded}
+            open={openFacet}
+          >
+            {!television && page.about.fullCrew && (
+              <FullCrew {...reads} openWeb={openWeb} />
+            )}
+          </Ficha>
           {!television && page.about.foreignReleases && (
             <ForeignReleases
               {...reads}
@@ -745,7 +774,14 @@ function Ficha({
   page,
   television,
   unfolded,
-}: SectionProps & { unfolded: Unfolded }) {
+  open,
+  children,
+}: SectionProps & {
+  unfolded: Unfolded
+  open?: (facet: Facet, name: string) => void
+  /** Under its rows: the way to the whole crew. */
+  children?: ReactNode
+}) {
   const rows = page.about.ficha
   if (!rows) return null
   return (
@@ -758,25 +794,30 @@ function Ficha({
             television={television}
             all={unfolded.has('ficha ' + row.label)}
             show={() => unfolded.open('ficha ' + row.label)}
+            open={open}
           />
         ))}
       </View>
+      {children}
     </Section>
   )
 }
 
 function FichaLine({
-  row: { label: role, value, names = [] },
+  row: { label: role, value, names = [], links },
   television,
   all,
   show,
+  open,
 }: {
   row: FichaRow
   television: boolean
   /** Every name, not the first three. */
   all: boolean
   show: () => void
+  open?: (facet: Facet, name: string) => void
 }) {
+  if (open && links) return <FichaNames role={role} links={links} open={open} />
   const { shown, more } = firstNames(names)
   const folded = more > 0 && !all
   return (

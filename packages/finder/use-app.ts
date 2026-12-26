@@ -39,6 +39,8 @@ import {
 import { ACTIONS, latestActions, pageParts } from './app-parts'
 import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
+  facetScreen,
+  type FacetScreen,
   pageOf,
   type ProfilesHome,
   type ShelfScreen,
@@ -70,7 +72,7 @@ import {
   type Profile,
   screenNavigation,
 } from './client'
-import { usePredictionRetry } from './discovery'
+import { usePredictionRetry, type Filters } from './discovery'
 import { exploreSearch } from './explore-search'
 import { launchPhoneViewing, listenHandoff, type readHandoff } from './handoff'
 import { returnToShelf, shelfRows } from './home'
@@ -1319,14 +1321,14 @@ export function useApp() {
   /** O que assistir? for more like the title of `screen`. */
   const askSimilar = (screen: ShelfScreen, film: Film) =>
     ask(screen, similarDraft(film))
-  /** Explorar with the tag of a theme of the Parecidos of `screen` (#3842);
-   * Back returns to the title. Hers alone, as a link's filters. */
-  const exploreTheme = (screen: ShelfScreen, tag: string) => {
+  /** Explorar with `filters`, from a theme of the Parecidos of a title (#3842)
+   * or the page of a studio, a country or a language (#3818); Back returns to
+   * it. Hers alone, as a link's filters. */
+  const exploreFrom = (screen: ShelfScreen | FacetScreen, filters: Filters) => {
     interrupt()
-    const filters = { tag }
     discoverFilms(
       {
-        ...returnToShelf(screen),
+        ...returnToShelf(screen.kind === 'facet' ? screen.back : screen),
         exploredFrom: screen,
         search: { query: '', filters },
       },
@@ -1358,14 +1360,19 @@ export function useApp() {
   function openPlace(place: Place) {
     // The TV shows this QR, it never opens one.
     if (place.page === 'control' && device.television) return
-    if (place.page === 'site') {
+    if (
+      place.page === 'site' ||
+      // The TV has none of these pages (#3818).
+      (place.page === 'facet' && device.television)
+    ) {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
       openWeb(placePath(place))
       return
     }
-    const filters = place.page === 'explore' ? place.filters : undefined
-    if (!filters && placePath(place) === shownPath) return
+    const asked = 'filters' in place ? place.filters : undefined
+    const filters = place.page === 'explore' ? asked : undefined
+    if (!asked && placePath(place) === shownPath) return
     if (place.page === 'downloads') return downloads()
     const shell = shelfShell
     // Início is where her launch lands anyway.
@@ -1390,6 +1397,11 @@ export function useApp() {
     switch (place.page) {
       case 'title':
         return openTitle(shell, place.id)
+      case 'facet':
+        interrupt()
+        return setScreen(
+          facetScreen(returnToShelf(shell), place.facet, { filters: asked }),
+        )
       case 'control':
         // The remote says how it went.
         claimRemote(place.code)
@@ -1504,7 +1516,7 @@ export function useApp() {
     downloadsFrom,
     /** Tenho um código de Sessão. */
     enterSession: invitation.enter,
-    exploreTheme,
+    exploreFrom,
     goHome,
     /** The page of a tab, as its button in the menu opens it. */
     goTo: (shell: ShelfScreen, id: Destination) =>

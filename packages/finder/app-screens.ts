@@ -9,8 +9,10 @@ import {
   type ShelfData,
 } from './client'
 import { type HouseholdHome } from './household-page'
+import { type Filters } from './discovery'
 import { type opening, type Opening, type Tab } from './loading'
 import { type AskDraft } from './request-guide'
+import { type Facet } from './facet-page'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
 import { type ProfileSection } from './profile-sections'
@@ -173,10 +175,14 @@ export type Screen =
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** What opened this title: the Histórico with it in a row (#2885), or
        * the page of another (#2978). */
-      from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' | 'shelf' }>
-      /** The title whose theme opened this Explorar (#3842): Back out of the
-       * search returns to it. */
-      exploredFrom?: Extract<Screen, { kind: 'shelf' }>
+      from?: Extract<
+        Screen,
+        { kind: 'you' | 'friends' | 'social' | 'shelf' | 'facet' }
+      >
+      /** The title whose theme opened this Explorar (#3842), or the page of a
+       * studio, a country or a language (#3818): Back out of the search
+       * returns to it. */
+      exploredFrom?: Extract<Screen, { kind: 'shelf' | 'facet' }>
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
       viewers: Profile[]
@@ -187,6 +193,34 @@ export type Screen =
        * opens them (#2170). */
       pending?: ScreenLoader
     }
+  | FacetScreen
+
+/** The page of a studio, a country or a language on the phone (#3818), over the
+ * title or the shelves that opened it. */
+export type FacetScreen = {
+  kind: 'facet'
+  facet: Facet
+  /** Its name, when what opened it says it: the header waits for nothing. */
+  name?: string
+  back: ShelfScreen
+  search: Search & { filters: Filters }
+}
+
+/** The page as it opens, the newest first unless `filters` says so. */
+export const facetScreen = (
+  back: ShelfScreen,
+  facet: Facet,
+  {
+    name,
+    filters = { ordem: 'ano' },
+  }: { name?: string; filters?: Filters } = {},
+): FacetScreen => ({
+  kind: 'facet',
+  facet,
+  name,
+  back,
+  search: { query: '', filters },
+})
 
 export type ScreenLoader = (isCurrent: () => boolean) => Promise<Screen>
 
@@ -197,6 +231,7 @@ export type OpenOptions = Parameters<typeof opening>[1] & {
 
 /** Which page a screen shows, for its frame and its chrome. */
 export function pageOf(screen: Screen) {
+  if (screen.kind === 'facet' && screen.search.editing) return 'filters'
   if (screen.kind !== 'shelf') return screen.kind
   if (screen.film) return 'film'
   if (screen.search?.editing && screen.search.filters) return 'filters'
@@ -206,6 +241,8 @@ export function pageOf(screen: Screen) {
 /** The width a page takes: one on its way takes that of the page it stands
  * for. */
 export function layoutOf(screen: Screen) {
+  // Explorar's grid.
+  if (screen.kind === 'facet') return 'search'
   if (screen.kind !== 'start') return pageOf(screen)
   if (screen.shape === 'film') return 'film'
   return screen.shape === 'home' || screen.shape === 'grid' ? 'search' : 'start'

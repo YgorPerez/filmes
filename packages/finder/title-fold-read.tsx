@@ -26,21 +26,22 @@ export function FoldRead<T>({
   /** Opens it, or closes it. */
   turn: () => void
 }) {
-  // Each try is a new read, from nothing.
-  const [attempt, setAttempt] = useState(0)
   return (
     <View className="gap-3">
       <RowGroup>
         <ListRow title={title} expanded={open} onPress={turn} />
       </RowGroup>
-      {open && (
-        <Read
-          key={attempt}
-          {...reading}
-          again={() => setAttempt((n) => n + 1)}
-        />
-      )}
+      {open && <ReadBody {...reading} />}
     </View>
+  )
+}
+
+/** Reads as it appears, and again when she asks after a failure. */
+export function ReadBody<T>(reading: Reading<T>) {
+  // Each try is a new read, from nothing.
+  const [attempt, setAttempt] = useState(0)
+  return (
+    <Read key={attempt} {...reading} again={() => setAttempt((n) => n + 1)} />
   )
 }
 

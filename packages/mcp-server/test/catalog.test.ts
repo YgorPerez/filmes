@@ -266,7 +266,7 @@ describe('film details', () => {
       assert.equal(answer.error.code, 'unknown_target')
     })
 
-    test('gives the ten roles, a name only TMDB has with no id (#3813)', async () => {
+    test('gives the ten roles, and who only TMDB has by its id (#3819)', async () => {
       const fixture = useFixture()
       const recordings = recordingsCopy(fixture)
       writeFileSync(
@@ -304,7 +304,7 @@ describe('film details', () => {
       ])
       assert.equal(films[0].crew.director[0].name, 'Irene Faria')
       assert.deepEqual(films[0].crew.originalAuthor, [
-        { id: null, name: 'Célia Marinho' },
+        { id: 'tmdb-person-2', name: 'Célia Marinho' },
       ])
       assert.equal(attributions[0].source, 'TMDB')
     })

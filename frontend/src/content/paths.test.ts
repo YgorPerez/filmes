@@ -149,6 +149,8 @@ describe('paths', () => {
     expect(loginBack('/filme/tt9000101')).toBe('/filme/tt9000101')
     expect(loginBack('/serie/tt9050701')).toBe('/serie/tt9050701')
     expect(loginBack('/nome/Q9000001')).toBe('/nome/Q9000001')
+    for (const path of ['/nome/tmdb-person-502', '/estudio/tmdb-company-601'])
+      expect(loginBack(path)).toBe(path)
     expect(loginBack('/pais/Q17')).toBe('/pais/Q17')
     for (const other of [
       undefined,
