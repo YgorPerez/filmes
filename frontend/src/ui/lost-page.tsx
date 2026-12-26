@@ -10,7 +10,7 @@ import { OFFLINE } from '#/content/offline-path'
 import { buttonClass } from './ds/button-class'
 import { PAGE_TITLE } from './ds/page-title'
 import { PROFILE_REFUSALS } from '#/content/required'
-import { RefusedRoute } from './profile-refused'
+import { RefusedRoute } from './profile-refusals'
 
 // The frame of a page for an address that leads nowhere (`outside-shell.tsx`'s 404) and the error of a page that did
 // not open (#3169), apart from the shells so that the open pages (`open-page.tsx`) draw the error in theirs (#2710).

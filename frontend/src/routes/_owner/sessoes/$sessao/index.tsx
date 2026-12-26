@@ -211,7 +211,7 @@ async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
       },
     },
     fetch: (input, init) =>
-      siteFetch(String(input), { ...init, keepalive: true }),
+      siteFetch(input as string, { ...init, keepalive: true }),
   }).catch(() => null)
   return sent !== null && 'status' in sent && sent.status === 204
 }

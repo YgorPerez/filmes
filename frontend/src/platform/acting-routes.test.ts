@@ -15,7 +15,10 @@ import {
   readHousehold,
 } from '@filmes/engine'
 import type { setResponseHeader } from '@tanstack/react-start/server'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
 import {
   AS_BRUNO,
   CASA,
@@ -36,9 +39,9 @@ vi.mock('@tanstack/react-start/server', async (original) => ({
 type Site = Awaited<ReturnType<typeof anySite>>
 
 /** The site with Vera in `person`'s profile, and what a page of hers sends. */
-async function site(person: string) {
+async function site(person: string, fixture: Fixture) {
   outsideLog()
-  const found = await anySite(useFixture())
+  const found = await anySite(fixture)
   if (person !== 'vera') await found.vera.open(person)
   return { ...found, ...pageOf(found, person) }
 }
@@ -108,16 +111,18 @@ async function closedOf(
   ask: (action: string) => Promise<Response>,
 ) {
   const closed: string[] = []
+  const broken: string[] = []
   for (const action of actions) {
     const { status, error } = await said(await ask(action))
     if (error === CLOSED.error) closed.push(action)
-    expect(status, action).not.toBe(500)
+    if (status === 500) broken.push(action)
   }
+  expect(broken).toEqual([])
   return closed
 }
 
 test('of the phone and the player, only a device is approved by her own sign-in', async () => {
-  const { route, post } = await site('teo')
+  const { route, post } = await site('teo', useFixture())
   const { serveTv } = await import('./households')
   const ask = (action: string) => route(() => serveTv(post({}), action))
   expect(
@@ -153,7 +158,7 @@ test('of the phone and the player, only a device is approved by her own sign-in'
 })
 
 test('what the player keeps is of the profile in use', async () => {
-  const { route, post, fixture } = await site('iara')
+  const { route, post, fixture } = await site('iara', useFixture())
   const { serveTv } = await import('./households')
   const save = (body: object) =>
     route(() => serveTv(post(body), 'aparencia')).then(said)
@@ -167,7 +172,7 @@ test('what the player keeps is of the profile in use', async () => {
 })
 
 test("of a Casa's own addresses, what outlives the profile is closed", async () => {
-  const { route, post } = await site('teo')
+  const { route, post } = await site('teo', useFixture())
   const { serveHouseholdLogin } = await import('./households')
   expect(
     await closedOf(
@@ -191,7 +196,7 @@ test("of a Casa's own addresses, what outlives the profile is closed", async () 
 })
 
 test('a form writes for the profile in use, and a stale page writes nothing', async () => {
-  const { route, form, vera, fixture, scope } = await site('teo')
+  const { route, form, vera, fixture, scope } = await site('teo', useFixture())
   const { serveRate } = await import('./imports')
   const rate = form({ ratings: { 'nota.tt9000101': ['8'] } })
   await scope.withRequestScope(() => serveRate(rate))
@@ -221,7 +226,7 @@ test('a form writes for the profile in use, and a stale page writes nothing', as
 })
 
 test('what of an ordinary form needs Google is refused before Google', async () => {
-  const { route, form, fixture } = await site('bruno')
+  const { route, form, fixture } = await site('bruno', useFixture())
   const [people, households] = await Promise.all([
     import('./people'),
     import('./households'),
@@ -252,7 +257,7 @@ test('what of an ordinary form needs Google is refused before Google', async () 
 })
 
 test('her page and her imports keep back who has Acesso, her Trakt and her files', async () => {
-  const borrowed = await site('bruno')
+  const borrowed = await site('bruno', useFixture())
   const [{ appPersonPage }, { appImportsPage }] = await Promise.all([
     import('./people'),
     import('./imports'),
@@ -272,7 +277,7 @@ test('her page and her imports keep back who has Acesso, her Trakt and her files
 })
 
 test("the account's e-mail stays with who entered with it", async () => {
-  const { vera, owners } = await site('vera')
+  const { vera, owners } = await site('vera', useFixture())
   const { ownerView } = await import('#/content/owner')
   const shown = async () => ownerView(await vera.asks(owners.currentActor))
   expect(await shown()).toMatchObject({ email: 'vera@example.org' })
@@ -283,7 +288,7 @@ test("the account's e-mail stays with who entered with it", async () => {
 })
 
 test('how a Casa is set up opens only to who is in it by her own sign-in', async () => {
-  const { read, fixture, vera } = await site('bruno')
+  const { read, fixture, vera } = await site('bruno', useFixture())
   const { appHouseholdPage, appHouseholdServiceStatus } =
     await import('./households')
   const shared = await read(null, (owner) => appHouseholdPage(CASA, owner))
@@ -312,7 +317,7 @@ test('how a Casa is set up opens only to who is in it by her own sign-in', async
 })
 
 test('a video and the image of the year open by the profile in use', async () => {
-  const { route, vera, pin } = await site('teo')
+  const { route, vera, pin } = await site('teo', useFixture())
   const [{ serveVideo }, { serveYearInReviewImage }] = await Promise.all([
     import('./video-proxy'),
     import('./year-in-review-image'),
@@ -336,7 +341,7 @@ test('a video and the image of the year open by the profile in use', async () =>
 })
 
 test("a child's profile shows and opens nothing over her limit", async () => {
-  const { read, fixture, vera } = await site('teo')
+  const { read, fixture, vera } = await site('teo', useFixture())
   const child = childBirthYearSet({ person: 'teo', birthYear: 2016 })
   await fixture.ok(child, {}, AS_BRUNO)
   // L, 12, and one with no rating.

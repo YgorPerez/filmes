@@ -1,5 +1,5 @@
 import { BORROWED_PROFILE } from '#/content/required'
-import { RefusedRoute } from './profile-refused'
+import { RefusedRoute } from './profile-refusals'
 import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { Input } from './shadcn/input'
 import { pairedPhoneLink, returnToPhone } from '@filmes/finder/handoff'

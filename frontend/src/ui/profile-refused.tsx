@@ -1,7 +1,5 @@
 import { useRouteContext } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { onProfileRefused } from '@filmes/finder/web-profile'
+import { useEffect } from 'react'
 import {
   BORROWED_PROFILE,
   CHILD_LIMIT,
@@ -12,7 +10,7 @@ import { buttonClass } from './ds/button-class'
 import { Page } from './lost-page'
 
 // What the profile in use does not open (#3677): the page in its place, and the line over the page for what she did
-// there. In the entry, with the error of every page.
+// there. `profile-refusals.tsx` loads it when the site refuses something.
 
 const reload = () => window.location.reload()
 
@@ -101,8 +99,20 @@ const LINES: Readonly<Record<string, string>> = {
 /** The page still shows whose profile is open: the line goes by itself. */
 const PASSING = [BORROWED_PROFILE, CHILD_LIMIT]
 
-/** The line over the page. */
-export function RefusedLine({ reason }: { reason: string }) {
+/** The line over the page, for a moment, or until she reloads a page that no
+ * longer shows whose profile is open. */
+export function RefusedLine({
+  reason,
+  gone,
+}: {
+  reason: string
+  gone?: () => void
+}) {
+  useEffect(() => {
+    if (!gone || !PASSING.includes(reason)) return
+    const timer = window.setTimeout(gone, 8000)
+    return () => window.clearTimeout(timer)
+  }, [gone, reason])
   const line = LINES[reason]
   return (
     line && (
@@ -115,31 +125,4 @@ export function RefusedLine({ reason }: { reason: string }) {
       </div>
     )
   )
-}
-
-/** Says each refusal of what the page asked: for a moment, or until she
- * reloads a page that no longer shows whose profile is open. */
-export function ProfileRefusals() {
-  const [refused, setRefused] = useState({ reason: '', times: 0 })
-  useEffect(
-    () =>
-      onProfileRefused((reason) =>
-        setRefused(({ times }) => ({ reason, times: times + 1 })),
-      ),
-    [],
-  )
-  const { reason, times } = refused
-  useEffect(() => {
-    if (!PASSING.includes(reason)) return
-    const timer = window.setTimeout(
-      () => setRefused({ reason: '', times: 0 }),
-      8000,
-    )
-    return () => window.clearTimeout(timer)
-  }, [reason, times])
-  if (!reason) return null
-  // Over the top layer when a dialog is open.
-  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
-  const line = <RefusedLine key={times} reason={reason} />
-  return dialog ? createPortal(line, dialog) : line
 }
