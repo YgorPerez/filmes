@@ -227,7 +227,7 @@ await test('a search finds a language by the name of a variant', () => {
   assert.deepEqual(labelsOf(pageSections(page, {}, asked)[0]), ['inglês'])
 })
 
-test('two a search finds under one name say a title of theirs, and the chip only the name (#3820)', () => {
+await test('two a search finds under one name say a title of theirs, and the chip only the name (#3820)', () => {
   const named = (id: string, label: string, title: string) => ({
     id,
     label,

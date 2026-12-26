@@ -114,12 +114,11 @@ const NILOS_CREDITS = [
   ),
 ]
 
-export const useCredits = async (answers: Record<string, object> = {}) => {
+export const useCredits = async () => {
   const tmdb = useTmdb({
     'estudio-950': { id: 950, name: 'Casa Nove' },
     'estudio-950-movie': { results: [] },
     'estudio-950-tv': { results: [] },
-    ...answers,
   })
   const [head, ...rows] = NILOS_CREDITS
   await tmdb.rebuildWith('creditos_tmdb', head!, ...rows)
