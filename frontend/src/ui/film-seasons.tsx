@@ -21,6 +21,7 @@ import { type Preview, useSeason } from './season-previews'
 import { runtimeText } from '@filmes/finder/title-card'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
+import { useDropPlayNow } from './play-now'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
 import { useEarlySources } from '@filmes/finder/web-player'
 
@@ -367,7 +368,7 @@ type ShowSeasonsProps = {
 function usePageSeason(
   page: ShowSeasonsProps['page'],
   show: ShowSeasonsProps['show'],
-  resume: ReturnType<typeof useEpisodeHash>,
+  resume: ReturnType<typeof useLinkedEpisode>,
   returns: boolean,
 ) {
   useMainEpisode(page, show, resume)
@@ -414,7 +415,7 @@ export function ShowSeasons({
 }: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
-  const resume = useEpisodeHash()
+  const resume = useLinkedEpisode(page)
   const browse = usePageSeason(page, show, resume, returns)
   const marking = episodeMarking(page, watched, done, browse.stay)
   const nextTitle = progress?.next && browse.preview(progress.next).title
@@ -482,4 +483,20 @@ function useEpisodeHash() {
     () => /^#(tt\d+)$/.exec(window.location.hash)?.[1] ?? '',
     () => '',
   )
+}
+
+/** The episode the address links to. One her Casa plays starts, and the
+ * address drops it (#3912): the page keeps it until she leaves. */
+function useLinkedEpisode(page: FilmPage) {
+  const linked = useEpisodeHash()
+  const episode = page.seasons
+    .flatMap((s) => s.episodes)
+    .find((e) => e.episode === linked)
+  const plays =
+    episode !== undefined &&
+    playerOf(page, episode, episode.title) !== undefined
+  const [playing, play] = useState('')
+  if (plays && playing !== linked) play(linked)
+  useDropPlayNow(plays)
+  return linked || playing
 }
