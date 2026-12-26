@@ -7,13 +7,14 @@ import java.util.concurrent.Executor
 /**
  * "Relatar problema" on a phone's remote (#3766): what the TV's own sheet ([ReportSheet]) shows and sends, as it was
  * when she opened the page, with no text and no picture. The film goes on. [takesWords] and [send], which gives back the
- * answer's status, ask the server off the main thread.
+ * answer's status, ask the server off the main thread. What fails there goes to [lost], only its kind and status.
  */
 internal class RemoteReport(
     private val problem: Problem,
     private val worker: Executor,
     private val takesWords: (Problem) -> Boolean,
     private val send: (Problem) -> Int,
+    private val lost: (kind: String, status: Int?) -> Unit,
     /** The page says something else now. */
     private val changed: () -> Unit
 ) {
@@ -26,7 +27,7 @@ internal class RemoteReport(
 
     init {
         // Without an answer it goes with no name, as from the sheet.
-        answer({ runCatching { takesWords(problem) }.getOrDefault(false) }) { hers ->
+        answer({ runCatching { takesWords(problem) }.onFailure { lost(it.kind(), null) }.getOrDefault(false) }) { hers ->
             note = if (hers) ReportWords.HERS else ReportWords.NAMELESS
             step = Step.READY
         }
@@ -43,7 +44,8 @@ internal class RemoteReport(
     private fun go() {
         if (step != Step.READY) return
         step = Step.SENDING
-        answer({ runCatching { send(problem) }.getOrDefault(0) }) { status ->
+        answer({ runCatching { send(problem) }.onFailure { lost(it.kind(), null) }.getOrDefault(0) }) { status ->
+            if (status != 204 && status != 0) lost("refused", status)
             step = if (status == 204) Step.SENT else Step.READY
             note = ReportWords.refused(status)
         }

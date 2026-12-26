@@ -1238,6 +1238,10 @@ class FinderRequestsTest {
         drain()
         assertEquals(asked + 1, resolutions().size)
         assertFalse(panel.isOpen)
+        // Her remote shows what she chose: the TV says nothing once it opens either.
+        settledMedia()
+        drain()
+        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     /** Episódios, Detalhes and Opções of the remote (#3766), and the skip while the player offers it. */

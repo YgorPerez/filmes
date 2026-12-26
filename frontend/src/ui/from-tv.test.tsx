@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Ver aqui (#3767) in the site's player: it opens at the TV's place, and
 // saves nothing until the TV let go of its own.
+import { playingNow } from '@filmes/finder/failure-report'
 import { usePlayer } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -44,12 +45,12 @@ afterEach(() => {
 
 /** The title's page as she arrives from the remote. */
 async function arriving() {
-  let letGo!: () => void
+  let letGo!: (answered: boolean) => void
   const place = [754_000]
   const fromTv = {
     take: vi.fn<() => number | undefined>(() => place.shift()),
-    shown: vi.fn<() => Promise<void>>(
-      () => new Promise<void>((resolve) => (letGo = resolve)),
+    shown: vi.fn<() => Promise<boolean>>(
+      () => new Promise<boolean>((resolve) => (letGo = resolve)),
     ),
     gaveUp: vi.fn<() => void>(),
   }
@@ -67,7 +68,7 @@ async function arriving() {
     video,
     unmount,
     player: () => result.current,
-    letGo: () => act(async () => letGo()),
+    letGo: (answered = true) => act(async () => letGo(answered)),
     show: () =>
       act(async () => {
         result.current.attach(video)
@@ -134,4 +135,47 @@ it('leaving the page before the picture is giving up too', async () => {
   unmount()
   expect(fromTv.gaveUp).toHaveBeenCalledOnce()
   expect(places).toEqual([])
+})
+
+/** What this play would say of `step` in a Relatório de falha. */
+const reasons = (step: string) =>
+  playingNow()?.[0]
+    .steps?.filter((each) => each.step === step)
+    .map((each) => each.reason)
+
+it('a TV that never answered, and a place not read, leave their kind once', async () => {
+  const { show, letGo } = await arriving()
+  await show()
+  vi.useFakeTimers()
+  down = true
+  await letGo(false)
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(reasons('from_tv')).toEqual(['no_answer', 'http_503'])
+})
+
+it('a film the browser does not play again after a refusal waits for her, and says why', async () => {
+  const { show, letGo, player, video } = await arriving()
+  await show()
+  await letGo()
+  Object.defineProperty(video, 'paused', { value: false, writable: true })
+  video.pause = () => Object.assign(video, { paused: true })
+  const focus = vi.spyOn(video, 'focus')
+  let kept: number | undefined
+  await act(async () => {
+    kept = await player().toTv.hold()
+  })
+  expect(kept).toBe(754_000)
+  video.play = () => Promise.reject(new DOMException('', 'NotAllowedError'))
+  await act(async () => player().toTv.goOn('declined'))
+  expect(focus).toHaveBeenCalledOnce()
+  expect(reasons('to_tv')).toEqual(['declined'])
+  expect(reasons('play')).toEqual(['not_allowed_error'])
+  // The place it could not keep is another reason.
+  down = true
+  Object.assign(video, { currentTime: 800 })
+  await act(async () => {
+    kept = await player().toTv.hold()
+  })
+  expect(kept).toBeUndefined()
+  expect(reasons('to_tv')).toEqual(['declined', 'http_503'])
 })

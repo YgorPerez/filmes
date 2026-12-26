@@ -259,8 +259,12 @@ _Evitar_: modo do controle, aba
 Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
 _Evitar_: lista do controle, menu remoto
 
+**Ver na TV** [`handToTv`, `HandToTv`, `toTv`]:
+O título que toca neste aparelho continua numa TV, do ponto em que está. O filme para aqui enquanto a TV decide, e este player só fecha quando ela aceita [accepted, `accepted`] (#3768).
+_Evitar_: transmitir, espelhar
+
 **Ver aqui** [`here`, `watchHere`, `fromTv`]:
-O título que toca na TV continua no player do aparelho que a controla, do mesmo ponto. A TV toca até a imagem aparecer no aparelho; então guarda o ponto e larga o título [let go, `letGo`] (#3767). O caminho contrário é Ver na TV [`handToTv`] (#3768).
+O título que toca na TV continua no player do aparelho que a controla, do mesmo ponto. A TV toca até a imagem aparecer no aparelho; então guarda o ponto e larga o título [let go, `letGo`] (#3767). É o contrário de Ver na TV.
 _Evitar_: puxar da TV, transferir para o celular
 
 **Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { liveController, type Playback, type TvAccepts } from './live.ts'
+import {
+  liveController,
+  TV_ACCEPTS,
+  type Playback,
+  type TvAccepts,
+} from './live.ts'
 import {
   aimedWords,
   openPanel,
@@ -30,6 +36,19 @@ const buttons = (state: Playback, accepts?: TvAccepts[]) => {
   )
   return { ask, lists: lists.map(({ label }) => label) }
 }
+
+void test('the TV says the names this side knows, and has each panel it asks for', () => {
+  const golden = JSON.parse(
+    readFileSync(new URL('tv-accepts-golden.json', import.meta.url), 'utf8'),
+  ) as unknown
+  const { ask } = buttons({ ...playing, episodeId: 'tt9000103' }, [
+    ...TV_ACCEPTS,
+  ])
+  assert.deepEqual(golden, {
+    accepts: TV_ACCEPTS,
+    panels: ask.map(({ name }) => name),
+  })
+})
 
 void test('the buttons are the panels the TV says it has, and an older TV keeps its lists', () => {
   assert.deepEqual(

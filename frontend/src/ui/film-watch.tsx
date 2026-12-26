@@ -15,7 +15,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import {
   PairedDownload,
   type DownloadPreview,
@@ -520,6 +520,7 @@ function useOnTv(
   { comeAndPlay }: Pick<ReturnType<typeof usePlayer>, 'comeAndPlay'>,
   opened: boolean,
   [onTv, setOnTv]: RemoteHere,
+  root: RefObject<HTMLDivElement | null>,
 ) {
   const handed = useMemo(
     () => ({ viewer: { household, person }, accepted: setOnTv }),
@@ -542,7 +543,11 @@ function useOnTv(
       {...handed.viewer}
       connection={onTv}
       here={here}
-      close={() => setOnTv(undefined)}
+      close={() => {
+        flushSync(() => setOnTv(undefined))
+        // Fechar was under the focus: the play button takes it.
+        root.current?.querySelector('button')?.focus()
+      }}
     />
   )
   return { handed, remote }
@@ -573,7 +578,7 @@ export function FilmPlayer({
   const { profile } = player.viewing
   const { opened, stuck, root } = usePlace(player)
   const inPicture = !opened && still
-  const { handed, remote } = useOnTv(props, player, opened, onTv)
+  const { handed, remote } = useOnTv(props, player, opened, onTv, root)
   const actions = (
     <SourceActions
       fullWidth={fullWidth}

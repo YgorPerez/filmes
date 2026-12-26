@@ -494,6 +494,7 @@ test('a panel is asked of the TV by who asks, and its answer goes to that remote
 })
 
 test('a panel can be long, a row that says nothing known is left out, and no other frame grows', async () => {
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const { tv, phone } = await controlled()
   const rows = Array.from({ length: 60 }, (_, row) => ({
     row,
@@ -512,6 +513,9 @@ test('a panel can be long, a row that says nothing known is left out, and no oth
   tv.say({ type: 'screen', at: 'app' })
   await phone.next('screen')
   expect(phone.heard().filter((type) => type === 'panel')).toHaveLength(1)
+  expect(warned.mock.calls).toEqual([
+    ['Live control dropped:', 'panel malformed'],
+  ])
   tv.say({ type: 'screen', at: 'app', more: 'x'.repeat(3000) })
   expect(await tv.closed()).toBe(LIVE_CLOSE.revoked)
   phone.say({
@@ -521,6 +525,12 @@ test('a panel can be long, a row that says nothing known is left out, and no oth
     more: 'x'.repeat(3000),
   })
   expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  // Only the kind of each, never the frame.
+  expect(warned.mock.calls.slice(1)).toEqual([
+    ['Live control dropped:', 'frame too long'],
+    ['Live control dropped:', 'frame too long'],
+  ])
+  warned.mockRestore()
 })
 
 test('Detalhes goes with all it says, and a page of every episode', async () => {

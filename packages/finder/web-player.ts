@@ -6,6 +6,7 @@ import {
 } from './playback-trace'
 import {
   describePlaying,
+  errorCode,
   reportFailure,
   reportsLeave,
   type FailureFile,
@@ -803,8 +804,9 @@ export type FilmPlayerProps = {
   fromTv?: {
     /** The TV's place, in ms, once, when this is the title. */
     take: () => number | undefined
-    /** Its picture is here. Ends when this player may save. */
-    shown: () => Promise<unknown>
+    /** Its picture is here. Ends when this player may save, and says whether
+     * the TV answered. */
+    shown: () => Promise<boolean>
     /** She closed the player before that. */
     gaveUp: () => void
   }
@@ -1357,6 +1359,8 @@ function checkpointWriter(
   let pending: (Sample & { checkpoint: string }) | undefined
   let queued: Sample | undefined
   let failed: typeof pending
+  /** Why the last save did not get there. */
+  let why: string | undefined
 
   async function send(sample: Sample, previous?: string) {
     const checkpoint =
@@ -1383,6 +1387,7 @@ function checkpointWriter(
       if (error instanceof LeftHousehold) return left()
       if (pending !== writing) return
       failed = writing
+      why = kindOf(error)
     }
     pending = undefined
     const next = queued
@@ -1409,13 +1414,20 @@ function checkpointWriter(
   }
   return {
     write,
-    /** Saves it, and says whether the server has it. */
+    /** Saves it, and says why the server does not have it. */
     async keep(sample: Sample) {
       write(sample, false)
       await sending
-      return samePoint(sample, saved)
+      return samePoint(sample, saved) ? undefined : (why ?? 'not_saved')
     },
   }
+}
+
+/** The kind of `error`, the one thing told of it: `post` keeps the status of
+ * a refusal as its cause. */
+function kindOf(error: unknown) {
+  const { name, cause } = error as Error
+  return typeof cause === 'number' ? `http_${cause}` : errorCode(name)
 }
 
 function sampleOf(video: HTMLVideoElement): Sample {
@@ -1469,11 +1481,16 @@ function useCheckpoint(props: FilmPlayerProps) {
     position.current = at / 1000
   }
   /** The picture is here: once the TV let go, this play saves. */
-  async function arrived(left: () => void) {
+  async function arrived(
+    left: () => void,
+    note: (said: { step: string; reason: string }) => void,
+  ) {
     const mine = coming.current
     if (!mine || mine.shown) return
     mine.shown = true
-    await fromTv?.shown()
+    const step = 'from_tv'
+    if (!(await fromTv?.shown())) note({ step, reason: 'no_answer' })
+    let told = false
     while (coming.current === mine)
       try {
         const saved = (await (
@@ -1484,6 +1501,8 @@ function useCheckpoint(props: FilmPlayerProps) {
         coming.current = undefined
       } catch (error) {
         if (error instanceof LeftHousehold) return left()
+        if (!told) note({ step, reason: kindOf(error) })
+        told = true
         // The film goes on, and the place is kept once the server answers.
         await new Promise((again) => setTimeout(again, SAVES_AGAIN_MS))
       }
@@ -1535,16 +1554,16 @@ function useCheckpoint(props: FilmPlayerProps) {
     },
     [isOpen],
   )
-  /** Ver na TV (#3768): saves where `video` stopped and gives it, in ms;
-   * none when the server does not have it. */
+  /** Ver na TV (#3768): saves where `video` stopped and gives it, in ms, or
+   * why the server does not have it. */
   async function keep(video: HTMLVideoElement) {
     if (video.seeking)
       await new Promise((ended) =>
         video.addEventListener('seeked', ended, { once: true }),
       )
-    if (!isOpen(video)) return
-    const kept = await write.current?.keep(sampleOf(video))
-    return kept ? Math.round(video.currentTime * 1000) : undefined
+    if (!isOpen(video) || !write.current) return 'not_open'
+    const lost = await write.current.keep(sampleOf(video))
+    return lost ?? Math.round(video.currentTime * 1000)
   }
   /** The place is another player's now: this one saves no more, and reads it
    * again before it plays. */
@@ -4072,7 +4091,7 @@ function useSource(
       if (attempt.current?.fileId === source?.fileId) report(true)
       endPlay('firstFrame')
       if (!pending) seekPreferred()
-      void checkpoint.arrived(leftCasa)
+      void checkpoint.arrived(leftCasa, trace.note)
     },
   }
 }
@@ -5547,6 +5566,16 @@ export function usePlayer(
     },
     [position, profile, original, fileId, note],
   )
+  /** Plays `video`. When the browser refuses, it waits paused for her tap,
+   * with the focus. */
+  function playNow(video: HTMLVideoElement) {
+    void video.play().catch((error: unknown) => {
+      note({ step: 'play', reason: kindOf(error) })
+      video.focus()
+      if ((error as Error).name === 'NotAllowedError')
+        whenReady(video, controls.awaitingTap)
+    })
+  }
   /** The track of the file she turned to by hand, or why it did not play
    * and another one goes on. */
   function audioChosen(language?: string, failed?: string, reader?: string) {
@@ -5648,10 +5677,14 @@ export function usePlayer(
         if (!video) return
         held.current = !video.paused
         video.pause()
-        return checkpoint.keep(video)
+        const kept = await checkpoint.keep(video)
+        if (typeof kept === 'number') return kept
+        note({ step: 'to_tv', reason: kept })
       },
-      goOn: () => {
-        if (held.current) void current.current?.play().catch(() => undefined)
+      /** `reason`: why the film stays here; none when she gave up. */
+      goOn: (reason?: string) => {
+        if (reason) note({ step: 'to_tv', reason })
+        if (held.current && current.current) playNow(current.current)
       },
       handOver: () => {
         checkpoint.handOver()
@@ -5737,11 +5770,7 @@ export function usePlayer(
       resuming.current = position.current
       video.currentTime = position.current
       if (!resume.current) return
-      void video.play().catch((error: unknown) => {
-        video.focus()
-        if ((error as Error).name === 'NotAllowedError')
-          whenReady(video, controls.awaitingTap)
-      })
+      playNow(video)
     },
     ended,
     end(video: HTMLVideoElement) {
