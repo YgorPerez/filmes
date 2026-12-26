@@ -1087,6 +1087,19 @@ const needsAllTags = (filters: ListFilters) =>
   filters.allTags === true &&
   new Set(valuesOf(filters.include, 'tags')).size > 1
 
+/** The values of a field a film needs one of, in as many lists as it has to
+ * pass: one of every value, or one each when it needs them all. */
+const eachAsked = <T>(
+  filters: ListFilters,
+  field: ListFilterField,
+  values: ReadonlyArray<T>,
+): ReadonlyArray<ReadonlyArray<T>> => {
+  if (values.length === 0) return []
+  return field === 'tags' && needsAllTags(filters)
+    ? values.map((value) => [value])
+    : [values]
+}
+
 /** The filters with each list once and the empty ones left out, as a
  * Session stores them. */
 export const normalListFilters = (filters: ListFilters): ListFilters => {
@@ -1430,10 +1443,8 @@ export const listFilterClauses = (
       if (field === 'services' || isYearField(field)) continue
       const include = [...new Set(valuesOf(filters.include, field))]
       const exclude = [...new Set(valuesOf(filters.exclude, field))]
-      const together = field === 'tags' && needsAllTags(filters)
-      for (const values of together ? include.map((tag) => [tag]) : [include])
-        if (values.length > 0)
-          clauses.push(yield* fieldClause(db, field, values, awardStatus, kind))
+      for (const values of eachAsked(filters, field, include))
+        clauses.push(yield* fieldClause(db, field, values, awardStatus, kind))
       if (exclude.length > 0) {
         const clause = yield* fieldClause(db, field, exclude, awardStatus, kind)
         clauses.push(without(clause))

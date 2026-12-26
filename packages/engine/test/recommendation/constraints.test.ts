@@ -1034,6 +1034,10 @@ describe('list filters', () => {
         await browsed(fixture, genres),
       )
     })
+  })
+
+  describe('every tag asked, in a Session (#3843)', () => {
+    const tags = ['feel-good', 'suspense']
 
     test('a Session keeps it, and says it; one kept without it says "ou"', async () => {
       const labelOf = async (filters: ListFilters) => {

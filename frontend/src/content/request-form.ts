@@ -312,6 +312,16 @@ function allTagsOf(form: Filters): string[] | undefined {
     : undefined
 }
 
+/** The include side, with those tags on it. */
+function includedOf(
+  include: ListFilter | undefined,
+  form: Filters,
+): ListFilters {
+  const tags = allTagsOf(form)
+  if (tags) return { include: { ...include, tags }, allTags: true }
+  return include ? { include } : {}
+}
+
 /** The sheet's list filters that are no other Restrição: the groups of
  * `FILTER_GROUPS`, the tags and people turned away (the ones kept are
  * Só de a tag and Com fulano), and the Galeria's filters of the steps. */
@@ -319,20 +329,14 @@ function filtersOf(state: ListState, form: Filters): ListFilters | undefined {
   const lists = listFiltersOf(state, FILTER_GROUPS)
   const tags = sideOf(state, 'tags', 'exclude')
   const people = sideOf(state, 'people', 'exclude')
-  const together = allTagsOf(form)
-  const include = {
-    ...lists?.include,
-    ...(together && { tags: together }),
-  }
   const exclude = {
     ...lists?.exclude,
     ...(tags && { tags }),
     ...(people && { people }),
   }
   const filters = {
-    ...(Object.keys(include).length > 0 && { include }),
+    ...includedOf(lists?.include, form),
     ...(Object.keys(exclude).length > 0 && { exclude }),
-    ...(together && { allTags: true }),
     ...galleryFiltersOf(form, state),
   }
   return Object.keys(filters).length > 0 ? filters : undefined

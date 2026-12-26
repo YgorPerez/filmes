@@ -220,7 +220,7 @@ describe('the preview’s words', () => {
   })
 })
 
-describe('the preview’s description', () => {
+describe('the preview’s tags', () => {
   it('says when every tag is asked (#3843)', () => {
     const { options } = page()
     const tags = [
@@ -238,7 +238,9 @@ describe('the preview’s description', () => {
       '1.234 títulos no Catálogo do Finder, tag: assalto e amor, dos mais votados.',
     )
   })
+})
 
+describe('the preview’s description', () => {
   it('says the search, the other filters, what is out and the order', () => {
     expect(words({ q: 'farol' }, { total: 1 })).toEqual({
       title: 'Busca por “farol” no Finder',
