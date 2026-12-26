@@ -77,6 +77,25 @@
   }
 }
 
+/* Volume on a touch screen (#3651): the level only in full screen held
+ * sideways, as tall as a finger. Hidden with the controls, volume hears no
+ * tap, nor the second of the pair that brings it back: two taps at a side
+ * never change the sound. */
+@media (pointer: coarse) {
+  [data-volume] {
+    transition: pointer-events 0s 0.25s allow-discrete;
+  }
+  [data-idle] [data-volume] {
+    pointer-events: none;
+  }
+  @media (orientation: landscape) {
+    [data-player]:is(:fullscreen, [data-expanded]) [data-volume-slider] {
+      display: flex;
+      height: 2.75rem;
+    }
+  }
+}
+
 /* A side panel covers the picture's right: the controls move beside it, so
  * the bar's buttons and the time stay in reach (#2052). Under 32rem the
  * panel covers the whole frame. */

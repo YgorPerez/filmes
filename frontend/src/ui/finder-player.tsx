@@ -1429,7 +1429,7 @@ function Playing(props: Pick<Props, 'details' | 'episode'>) {
   return (
     <>
       {props.episode && (
-        <span className="@lg:hidden">{props.episode.code}</span>
+        <span className="@max-sm:hidden @lg:hidden">{props.episode.code}</span>
       )}
       <span className={props.episode ? 'hidden @lg:inline' : undefined}>
         {props.details?.title}
@@ -1541,9 +1541,13 @@ function Progress({ src }: { src?: string }) {
   )
 }
 
+/** Mute in every frame, and the level beside it in a wide frame under a mouse
+ * or in full screen on a phone held sideways (finder-player.css). A browser
+ * that keeps the level to itself has no slider: Video.js finds out on a video
+ * of its own, out of the page (#3651). */
 function Volume() {
   return (
-    <div className="group/volume hidden items-center pointer-fine:@lg:flex">
+    <div data-volume className="flex items-center">
       <MuteButton
         className={control}
         render={(attrs, state) => (
@@ -1552,7 +1556,10 @@ function Volume() {
           </button>
         )}
       />
-      <VolumeSlider.Root className="relative flex h-6 w-20 cursor-pointer items-center">
+      <VolumeSlider.Root
+        data-volume-slider
+        className="relative hidden h-6 w-20 cursor-pointer items-center pointer-fine:@lg:flex"
+      >
         <VolumeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30">
           <VolumeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-fg" />
         </VolumeSlider.Track>
@@ -1612,23 +1619,26 @@ function Transport() {
 /** The bottom row as a streaming service's (#2043): play, the jumps and the
  * volume at the left, what is playing in the middle, and at the right the
  * panels and Tela cheia. In a narrow frame or on a touch screen the middle
- * of the picture holds play and the jumps, there is no volume, and
- * Velocidade is in Opções alone, as on Android's phone and TV (#2098). */
+ * of the picture holds play and the jumps, and Velocidade is in Opções alone,
+ * as on Android's phone and TV (#2098). A 360 px phone fits eight buttons:
+ * there they touch, and an episode's code leaves the bar (#3651). */
 function Row({ title, ...actions }: BarActionsProps & { title?: ReactNode }) {
   return (
     <Controls.Group
       aria-label="Controles"
       data-dpad
-      className="flex items-center gap-1"
+      className="-mx-2 flex items-center @lg:mx-0 @lg:gap-1"
     >
-      <div className="hidden items-center gap-1 pointer-fine:@lg:flex pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
-        <Transport />
+      <div className="flex items-center gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
+        <span className="hidden pointer-fine:@lg:contents">
+          <Transport />
+        </span>
         <Volume />
       </div>
       <p className="min-w-0 flex-1 truncate text-title-s pointer-fine:@lg:flex-initial pointer-fine:@lg:px-2 pointer-fine:@lg:text-center">
         {title}
       </p>
-      <div className="flex items-center justify-end gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
+      <div className="flex items-center justify-end @lg:gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
         <BarActions {...actions} />
       </div>
     </Controls.Group>

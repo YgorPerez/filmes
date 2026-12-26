@@ -30,12 +30,13 @@ export function fadeControls(
   const point = (event: PointerEvent) => {
     if (event.pointerType !== 'touch') wake()
   }
-  // A tap on a faded control only brings the controls back, as on a phone.
+  // A tap on a faded control only brings the controls back, as on a phone. The
+  // volume's level is one whole, not only its thumb.
   let swallow = false
   const tapped = (event: PointerEvent) => {
     if (event.pointerType !== 'touch') return
     const control = (event.target as Element).closest(
-      'button,[role=slider],dialog',
+      'button,[role=slider],[data-volume-slider],dialog',
     )
     swallow = !release && Boolean(control?.closest('[data-idle]'))
     if (release && !control) hide()

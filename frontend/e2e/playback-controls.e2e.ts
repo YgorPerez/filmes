@@ -343,10 +343,58 @@ async function expectTargets(frame: Locator) {
   expect(small).toEqual([])
 }
 
-/** No volume and no Velocidade on a phone's bar: speed is in Opções. */
+/** Mute alone and no Velocidade on a phone's bar, out of full screen: speed is
+ * in Opções. */
 async function expectPhoneBar(row: Locator) {
   await expect(row.getByRole('button', { name: 'Velocidade' })).toBeHidden()
+  await expect(row.getByRole('button', { name: 'Silenciar' })).toBeVisible()
   await expect(row.getByRole('slider', { name: /volume/i })).toBeHidden()
+}
+
+/** In full screen sideways (#3651): the level under the finger, mute in one
+ * tap each way, and two taps at that side leave the volume alone. */
+async function expectTouchVolume(page: Page, info: TestInfo, video: Locator) {
+  const row = page.getByRole('group', { name: 'Controles' })
+  const heard = () =>
+    video.evaluate((v: HTMLVideoElement) => [v.muted, v.volume])
+  const level = row.locator('[data-volume-slider]')
+  await expect(level).toBeVisible()
+  const at = (await level.boundingBox())!
+  expect(at.height).toBeGreaterThanOrEqual(44)
+  const tapLevel = () =>
+    page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2)
+  await tapLevel()
+  await expect.poll(heard).toEqual([false, 0.5])
+  // The tap on it leaves the controls up.
+  await expect(page.locator('[data-controls-content][data-idle]')).toHaveCount(
+    0,
+  )
+  await row.getByRole('button', { name: 'Silenciar' }).tap()
+  await expect.poll(heard).toEqual([true, 0.5])
+  await row.getByRole('button', { name: 'Ativar o som' }).tap()
+  await expect.poll(heard).toEqual([false, 0.5])
+  await snap(page, info, 'volume-landscape', undefined)
+
+  await page.clock.runFor(6000)
+  await expect(page.locator('[data-controls-content][data-idle]')).toHaveCount(
+    1,
+  )
+  // Hidden, volume hears neither tap of a pair over it.
+  const mute = (await level.locator('..').boundingBox())!
+  for (const x of [at.x + at.width - 8, mute.x + 22]) {
+    await page.touchscreen.tap(x, at.y + at.height / 2)
+    await page.touchscreen.tap(x, at.y + at.height / 2)
+    await page.clock.runFor(6000)
+    expect(await heard()).toEqual([false, 0.5])
+  }
+  // Two taps at the picture's left still go back 10 s.
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 15))
+  await page.touchscreen.tap(at.x, 120)
+  await page.touchscreen.tap(at.x, 120)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeCloseTo(5, 0)
+  expect(await heard()).toEqual([false, 0.5])
 }
 
 /** Each panel of the bar opens over the page's foot, under the picture,
@@ -443,10 +491,10 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectPhoneBar(row)
   await expectTargets(frame)
   await snap(page, info, 'bar-portrait', undefined)
-  // The bar's six buttons fit the narrowest phone too (#2949).
+  // The bar's buttons fit the narrowest phone too (#2949).
   await page.setViewportSize({ width: 360, height: 780 })
   const narrow = (await frame.boundingBox())!
-  for (const name of ['Voz', 'Legenda', 'Opções', 'Tela cheia']) {
+  for (const name of ['Silenciar', 'Voz', 'Legenda', 'Opções', 'Tela cheia']) {
     const at = (await row
       .getByRole('button', { name, exact: true })
       .boundingBox())!
@@ -457,7 +505,7 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expectSheets(page, info, frame)
 
   // Sideways, the picture fits over the tabs, and the bar is still the
-  // phone's: play in the middle, no volume (#2052).
+  // phone's: play in the middle, mute alone (#2052).
   await page.setViewportSize({ width: 844, height: 390 })
   expect((await frame.boundingBox())!.height).toBeLessThanOrEqual(390 - 88)
   await expectPhoneBar(row)
@@ -469,6 +517,7 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   await expect
     .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
     .toBe(true)
+  await expectTouchVolume(page, info, video)
   await expectSidePanel(page, info, frame)
 })
 
