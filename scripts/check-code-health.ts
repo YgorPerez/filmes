@@ -41,6 +41,10 @@ const WORKSPACE_NODE_MODULES = [
   'packages/mcp-server/node_modules',
 ]
 
+// On Windows the tools in `.bin` are `.cmd` files, which only a shell starts,
+// and a folder link other than a junction needs admin rights.
+const WINDOWS = process.platform === 'win32'
+
 function git(...args: string[]): string {
   const result = spawnSync('git', args, {
     cwd: ROOT,
@@ -58,6 +62,7 @@ function jsonOf(pkgDir: string, tool: string, toolArgs: string[]) {
     cwd: pkgDir,
     encoding: 'utf8',
     maxBuffer: 128 * 1024 * 1024,
+    shell: WINDOWS,
   })
   if (!result.stdout.trim())
     throw new Error(
@@ -87,7 +92,12 @@ function measurePackage(
           '-y',
           '.',
         ],
-        { cwd: pkgDir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+        {
+          cwd: pkgDir,
+          encoding: 'utf8',
+          maxBuffer: 64 * 1024 * 1024,
+          shell: WINDOWS,
+        },
       )
       if (!existsSync(doctorReport))
         throw new Error(`react-doctor did not write ${doctorReport}`)
@@ -153,7 +163,8 @@ function measureSide(
     for (const nm of WORKSPACE_NODE_MODULES) {
       const src = join(ROOT, nm)
       const dst = join(tree, nm)
-      if (existsSync(src) && !existsSync(dst)) symlinkSync(src, dst)
+      if (existsSync(src) && !existsSync(dst))
+        symlinkSync(src, dst, WINDOWS ? 'junction' : undefined)
     }
     return {
       frontend: targets.frontend ? measurePackage(tree, 'frontend') : undefined,
