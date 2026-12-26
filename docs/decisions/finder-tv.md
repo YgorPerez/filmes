@@ -418,3 +418,10 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - O controle completo diz o que toca e em que ponto, e mostra as ações da contagem.
   - "Tocando na <TV>" continua quando o filme está em pausa.
   - No site, as teclas ficam à esquerda do player, para não mudarem de lugar quando um filme começa.
+- **Ver na TV leva o que toca aqui para a TV, do ponto em que está.** Em Opções do player do celular e do site, "Ver na TV" aparece só com o Finder aberto numa TV que lembra este aparelho; com várias, pergunta em qual. O filme continua na TV do ponto daqui, este player fecha e o controle abre. Valem as regras de "Assistir na TV" (#3037): o que já toca lá, outro perfil, o PIN e ninguém escolhido. Este aparelho guarda o ponto e só fecha o player quando a TV aceita; uma recusa, a demora ou a queda da conexão deixam o filme tocando aqui, e uma frase diz por quê. Uma TV com o app de antes recebe o título sem o ponto e retoma de onde o servidor sabe. Não aparece num filme baixado sem conexão nem num arquivo ou link dela. Decisão do Dono de 2026-12-26 (#3768, spec #3758). Do agente:
+  - O filme para aqui enquanto a TV decide, para o ponto ser um só, e volta a tocar se tocava. "Cancelar" desiste, e a TV larga a pergunta que ainda mostrava.
+  - Se o ponto não pôde ser guardado, nada vai para a TV.
+  - A TV tem 15 segundos para responder, e 2 minutos quando pergunta quem assiste ou pede o PIN.
+  - Uma TV com o app de antes não diz que recusou a troca de perfil: aqui, só o prazo ou "Cancelar" acabam com a espera.
+  - Também não aparece enquanto o título abre, nem numa reprodução que não guarda o ponto.
+  - No site, que não tem "Assistir na TV" na página do título, o controle abre no lugar do player.

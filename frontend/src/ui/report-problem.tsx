@@ -7,13 +7,18 @@ import {
 } from '@filmes/finder/web-failure-report'
 import { useRouter } from '@tanstack/react-router'
 import { REPORT_SPOT } from '#/content/terms'
-import { useEffect, useRef, useState } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextArea } from './ds/text-area'
 import { Notice } from './ds/notice'
 import SheetDialog from './ds/sheet-dialog'
-import { useOwnInput } from './own-input'
 import { Facts, FileFacts, Steps } from './report-facts'
 import { REPORT, type ReportSheetProps } from './report-sheet'
 import { whatFacts, whereFacts } from './report-values'
@@ -82,6 +87,34 @@ async function jpegOf(file: File) {
       return image
   }
   throw new Error('no JPEG that fits')
+}
+
+/** Keeps her keys and taps from the player, which hears every one inside
+ * it: a tap on the sheet would play the film. Esc closes here, on its way in:
+ * once a turned phone draws the player's panel again, Chrome gives the
+ * dialog's own `cancel` to that newer one. */
+function useOwnInput(
+  box: RefObject<HTMLDivElement | null>,
+  onClose: () => void,
+) {
+  const close = useEffectEvent(onClose)
+  useEffect(() => {
+    const element = box.current
+    const over = new AbortController()
+    const { signal } = over
+    const stop = (event: Event) => event.stopPropagation()
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+    }
+    element?.addEventListener('keydown', escape, { capture: true, signal })
+    element?.addEventListener('keydown', stop, { signal })
+    element?.addEventListener('pointerdown', stop, { signal })
+    element?.addEventListener('pointerup', stop, { signal })
+    return () => over.abort()
+  }, [box])
 }
 
 /** The title as the page names it, for her to read; the report says its id. */

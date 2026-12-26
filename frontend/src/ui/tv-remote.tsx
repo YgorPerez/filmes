@@ -8,6 +8,9 @@ import { readRemoteTitle } from '#/content/remote-title'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
 import { TvRemoteView } from './tv-remote-view'
 
+// In the remote's chunk: the player reaches for a TV before it is the remote.
+export { handing } from './handing'
+
 const readTitle = (film: string) => readRemoteTitle({ data: film })
 
 export default function TvRemote({

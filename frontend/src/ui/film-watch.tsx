@@ -522,14 +522,14 @@ const TvRemote = lazy(() => import('./tv-remote'))
 /** The remote of the TV the film went on on (#3768), where the player was. A
  * small player was at the top of the screen, and its place may be off it. */
 const RemoteInPlace = (props: ComponentProps<typeof TvRemote>) => (
-  <div
-    className="w-full"
-    ref={(place) => place?.scrollIntoView({ block: 'nearest' })}
-  >
-    <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
+  <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
+    <div
+      className="w-full scroll-mt-22"
+      ref={(place) => place?.scrollIntoView({ block: 'nearest' })}
+    >
       <TvRemote {...props} />
-    </Suspense>
-  </div>
+    </div>
+  </Suspense>
 )
 
 export function FilmPlayer({

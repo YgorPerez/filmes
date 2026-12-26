@@ -1,0 +1,62 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, fn, userEvent, within } from 'storybook/test'
+import { HandDialog } from './hand-to-tv'
+import { dark } from './ds/theme-decorators'
+
+// Ver na TV (#3768): what stands over the stopped film while a TV decides.
+
+const meta = {
+  title: 'Finder/Ver na TV',
+  component: HandDialog,
+  decorators: [dark],
+  parameters: { axe: true },
+  args: {
+    shown: { step: 'wait', words: 'Esperando TV da sala…' },
+    answer: fn(),
+    cancel: fn(),
+  },
+} satisfies Meta<typeof HandDialog>
+export default meta
+type Story = StoryObj<typeof meta>
+
+const dialog = async (name: string) =>
+  within(await within(document.body).findByRole('dialog', { name }))
+
+export const Waiting: Story = {
+  play: async ({ args }) => {
+    const wait = await dialog('Esperando TV da sala…')
+    await userEvent.click(wait.getByRole('button', { name: 'Cancelar' }))
+    await expect(args.cancel).toHaveBeenCalledOnce()
+  },
+}
+
+export const WhichTv: Story = {
+  args: {
+    shown: {
+      step: 'ask',
+      title: 'Ver em qual TV?',
+      answers: ['TV da sala', 'TV do quarto'],
+    },
+  },
+  play: async ({ args }) => {
+    const which = await dialog('Ver em qual TV?')
+    await userEvent.click(which.getByRole('button', { name: 'TV do quarto' }))
+    await expect(args.answer).toHaveBeenLastCalledWith(1)
+  },
+}
+
+export const Replaces: Story = {
+  args: {
+    shown: {
+      step: 'ask',
+      title: 'Substituir o que está passando na TV?',
+      text: 'Maré Baixa entra no lugar.',
+      answers: ['Substituir na TV'],
+    },
+  },
+  play: async ({ args }) => {
+    await dialog('Substituir o que está passando na TV?')
+    await userEvent.keyboard('{Escape}')
+    await expect(args.cancel).toHaveBeenCalled()
+  },
+}
