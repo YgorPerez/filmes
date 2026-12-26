@@ -3,7 +3,7 @@ import {
   useQueries,
   type UseQueryResult,
 } from '@tanstack/react-query'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import {
   episodeRanges,
@@ -17,7 +17,7 @@ import { readSeason, type SeasonSelection } from '#/content/season-previews'
 import { Button } from './ds/button'
 import { useKeptEntry } from './kept-choice'
 import { usePageClient } from './my-taste-queries'
-import { SeasonList } from './season-list'
+import { type Jump, SeasonList } from './season-list'
 import { createReading } from './season-reading'
 import { SeasonSelectors } from './season-selectors'
 
@@ -107,31 +107,39 @@ const placeOf = (
 ) => episodes.findIndex((e) => e.episode === episode)
 
 /** What she chose to look at. */
-type Browse = Pick<ShowPlace, 'selection' | 'resume' | 'recalls'> & {
+type Chosen = {
   number: number
-  /** The range, by its first number, when she asked to go to one: another
-   * object each time, so asking again goes there again. */
-  jump?: { readonly range?: number }
+  /** Another object each time, so asking for the same place goes there
+   * again. */
+  jump?: Jump
 }
 
 /** The season she chose to look at, until another episode is played or
  * linked, or she asks for hers. Back finds it open. */
-function useBrowse(show: string, { selection, resume, recalls }: ShowPlace) {
-  const [kept, keep] = useKeptEntry<Browse>(`temporada ${show}`)
-  const [browse, setBrowse] = useState(kept)
+function useBrowse(
+  show: string,
+  { selection, resume, recalls, returns }: ShowPlace,
+) {
+  const [kept, keep] = useKeptEntry<Chosen>(`temporada ${show}`)
+  const [first] = useState(() =>
+    returns && kept ? { ...kept, selection, resume, recalls } : undefined,
+  )
+  const [returned] = useState(returns)
+  const [browse, setBrowse] = useState(first)
   const current =
     browse?.selection === selection &&
     browse?.resume === resume &&
     browse?.recalls === recalls
       ? browse
       : undefined
-  const change = (number: number, jump: Browse['jump']) => {
-    const next = { number, jump, selection, resume, recalls }
-    keep(next)
-    setBrowse(next)
-  }
+  useEffect(
+    () => keep(current && { number: current.number, jump: current.jump }),
+    [keep, current],
+  )
+  const change = (number: number, jump: Jump | undefined) =>
+    setBrowse({ number, jump, selection, resume, recalls })
   // The page as she left it, until she goes anywhere in it.
-  const asLeft = current === kept && !selection && recalls === 0
+  const asLeft = returned && current === first && !selection && recalls === 0
   return { current, change, asLeft }
 }
 
@@ -146,6 +154,8 @@ type ShowPlace = {
   next?: string | null
   /** How many times she asked to be taken to it (Escolher episódio). */
   recalls: number
+  /** Back may have brought her here: a page, or a sheet it opened again. */
+  returns: boolean
 }
 
 /** The episode she is at, of the ones of the season open. */
@@ -192,13 +202,13 @@ export function useSeason<E extends Listed>({
   // What has the one playing stays mounted while she browses another season.
   const held = seasons.find((s) => placeOf(s.episodes, playing) >= 0)
   /** Opens a season, or one of its ranges, drawn before anything scrolls. */
-  function choose(number: number, range?: number) {
-    flushSync(() => change(number, { range }))
+  function choose(number: number, range?: number, atStart = false) {
+    flushSync(() => change(number, { range, atStart }))
     showTop(list.current)
   }
   /** The same from under the last card, whose button goes away. */
   function goOn(number: number, range?: number) {
-    choose(number, range)
+    choose(number, range, true)
     list.current
       ?.querySelector<HTMLElement>('li:not([hidden])')
       ?.focus({ preventScroll: true })
@@ -255,6 +265,7 @@ export function useSeason<E extends Listed>({
           ranges={season === open ? ranges : episodeRanges(season.episodes)}
           jump={season === open ? current?.jump : undefined}
           recalls={place.recalls}
+          selection={place.selection}
           asLeft={asLeft}
           start={startOf(season)}
           playing={placeOf(season.episodes, playing)}

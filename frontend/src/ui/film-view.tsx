@@ -11,6 +11,7 @@ import { FilmAboutTab } from './film-about-tab'
 import { PageCast } from './film-cast'
 import { playerOf } from './episode-player'
 import { ShowSeasons } from './film-seasons'
+import { isRestored } from './kept-sheet'
 import { SimilarTitles } from './film-similar'
 import { useSimilarTitles } from './similar-titles'
 import { FilmTabPanel, FilmTabs } from './film-tabs'
@@ -159,6 +160,7 @@ export function FilmView({
               page={page}
               done={done}
               viewerProgress={view?.progress}
+              returns={paged || isRestored(page.id)}
             />
           </FilmTabPanel>
           <FilmTabPanel {...parts} name="about">

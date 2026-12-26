@@ -419,6 +419,7 @@ function CasaEpisodePicker({
       interrupted,
       next: viewerProgress?.next,
       recalls,
+      returns: true,
     },
   })
   return (
