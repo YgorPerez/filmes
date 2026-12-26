@@ -226,6 +226,18 @@ export const Removed: Story = {
   },
 }
 
+/** Leaving the page with the sheet open sends it too. */
+export const RemovedOnTheWayOut: Story = {
+  play: async ({ args, canvasElement }) => {
+    const sheet = await openSheet(canvasElement, 'Milagres de Domingo')
+    await userEvent.click(
+      sheet.getByRole('button', { name: REMOVE_CONTINUE.remove }),
+    )
+    dispatchEvent(new Event('pagehide'))
+    await expect(args.onRemove).toHaveBeenCalledTimes(1)
+  },
+}
+
 /** On her list too, it stays, and the page is read again. */
 export const RemovedFromStarted: Story = {
   play: async ({ args, canvasElement }) => {

@@ -8,6 +8,8 @@ import { cx } from './cx'
 import { AppLink } from './button'
 import { Icon } from './icons'
 import { Logo } from './logo'
+import type { MenuFace } from './profile-menu-props'
+import { WatcherFaces } from './watcher-face'
 
 // The tab bar, apart from the segmented control (#2747): the shell every
 // page loads imports it, and the segmented control brings Base UI's radio
@@ -31,9 +33,12 @@ type TabBarProps = {
   shared?: boolean
   /** At the bar's end from 900px: her face (#3678). */
   end?: ReactNode
+  /** Who watches: on a phone, Você's icon (#3685). */
+  viewers?: readonly MenuFace[] | undefined
 }
 
-export function TabBar({ current, hrefs, shared, end }: TabBarProps) {
+export function TabBar({ end, ...tabs }: TabBarProps) {
+  const { shared } = tabs
   return (
     <nav
       aria-label="Principal"
@@ -53,7 +58,7 @@ export function TabBar({ current, hrefs, shared, end }: TabBarProps) {
           </AppLink>
         )}
         <ul className="flex flex-1 min-[900px]:flex-none min-[900px]:gap-1">
-          <TabLinks current={current} hrefs={hrefs} shared={shared} />
+          <TabLinks {...tabs} />
         </ul>
         {end && <div className="ml-auto hidden min-[900px]:block">{end}</div>}
       </div>
@@ -61,11 +66,12 @@ export function TabBar({ current, hrefs, shared, end }: TabBarProps) {
   )
 }
 
-function TabLinks({ current, hrefs, shared }: TabBarProps) {
+function TabLinks({ current, hrefs, shared, viewers = [] }: TabBarProps) {
   return DESTINATIONS.map((tab) => {
     const href = hrefs[tab.id]
     if (!href) return null
     const here = tab.id === current
+    const faces = tab.id === 'you' && viewers.length > 0
     return (
       <li key={tab.id} className="flex-1 min-[900px]:flex-none">
         <AppLink
@@ -91,7 +97,16 @@ function TabLinks({ current, hrefs, shared }: TabBarProps) {
               className="absolute top-0 h-[3px] w-8 rounded-b-full bg-brand-ink min-[900px]:hidden"
             />
           )}
-          <Icon name={tab.icon} size={24} className="min-[900px]:size-5" />
+          {faces && (
+            <span aria-hidden="true" className="min-[900px]:hidden">
+              <WatcherFaces tab viewers={viewers} />
+            </span>
+          )}
+          <Icon
+            name={tab.icon}
+            size={24}
+            className={cx('min-[900px]:size-5', faces && 'max-[899px]:hidden')}
+          />
           {tab.label}
         </AppLink>
       </li>

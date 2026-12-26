@@ -29,9 +29,9 @@ const savedProfile = async () =>
     )
   ).profile
 
-/** Meu perfil (#2961), one row above Reprodução in Ajustes. */
+/** Editar perfil (#2961), a row of Você. */
 async function chooseAvatarAndTheme(page: Page, info: TestInfo) {
-  await openVia(page, 'Você', 'Meu perfil')
+  await openVia(page, 'Você', 'Editar perfil')
   await expect(page).toHaveURL(/\/voce\/perfil$/u)
   await page.getByText('Trocar avatar').click()
   await page.getByText('Raposa', { exact: true }).click()
@@ -112,7 +112,9 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     await expect(browserQuality(second)).toHaveValue('2160')
     await expect(second.getByLabel('Novo PIN')).toHaveCount(0)
     await second.goto('/voce/perfil')
-    await expect(second.locator('img[src="/avatares/fox.svg"]')).toHaveCount(2)
+    await expect(
+      second.getByRole('main').locator('img[src="/avatares/fox.svg"]').first(),
+    ).toBeVisible()
     await second.getByText('Trocar avatar').click()
     await expect(second.getByRole('radio', { name: 'Raposa' })).toBeChecked()
   } finally {

@@ -8,7 +8,7 @@ import type {
   ToWatchFields,
   ToWatchView,
 } from '@filmes/finder/to-watch'
-import { readToWatch } from '#/content/film-page'
+import { readToWatch } from '#/content/to-watch'
 import { cursorListQuery, useKeptListPages } from './cursor-list'
 
 // Para ver (#3683) as TanStack Query holds it, which the page and the row of Você both read. Client-safe.

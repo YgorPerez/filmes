@@ -24,7 +24,7 @@ import * as engines from './engine'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import { OWNER_REQUIRED } from '#/content/required'
-import { readToWatch } from '#/content/film-page'
+import { readToWatch } from '#/content/to-watch'
 
 // What the compiler and the router do around a server function: check what the browser sent, then run it for whose profile is
 // in use (`profileMiddleware`).

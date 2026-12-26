@@ -3,7 +3,13 @@
 import { setHouseholdLogin, setProfilePin } from '@filmes/engine'
 import type { Page } from '@playwright/test'
 import { expect, test } from './server-test'
-import { engineRun, loginAsBruno, reactHydrated, snap } from './support'
+import {
+  engineRun,
+  loginAsBruno,
+  openFaces,
+  reactHydrated,
+  snap,
+} from './support'
 
 const PIN = '0482'
 const as = { owner: 'bruno' }
@@ -16,14 +22,13 @@ const isOf = (page: Page, person: string) =>
 const picker = (page: Page) =>
   page.getByRole('heading', { name: 'Quem vai assistir?', level: 1 })
 
-/** Opens the menu of `name`'s face; what is in it. */
+/** Opens the faces while `name` watches; what holds them. */
 async function openMenu(page: Page, name: string) {
-  const face = page.getByRole('button', {
-    name: `Perfil de ${name}, trocar perfil`,
-  })
-  await reactHydrated(face)
-  await face.click()
-  return page.getByRole('dialog', { name: `${name} está assistindo` })
+  const menu = await openFaces(page)
+  await expect(
+    menu.getByRole('button', { name: new RegExp(`^${name}\\b.*em uso`) }),
+  ).toBeVisible()
+  return menu
 }
 
 test.beforeEach(async () => {

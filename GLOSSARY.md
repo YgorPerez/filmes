@@ -11,13 +11,14 @@ Alguém cujo gosto o sistema guarda: o Dono ou qualquer pessoa que assiste com e
 _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 
 **Avatar** [avatar, `Avatar`]:
-A figura da galeria do Finder que uma Pessoa escolhe em Meu perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
+A figura da galeria do Finder que uma Pessoa escolhe em Editar perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
 
 **Menu do rosto** [profile menu, `profileMenu`]:
-O que abre no rosto de quem assiste, no topo do celular (#3672) e do site (#3674) e no primeiro item do menu da TV (#3673): os rostos da Casa, para trocar de perfil ali mesmo, com o PIN digitado no próprio menu, e "Assistir em grupo". No site em que uma Conta entrou, são os rostos de todas as Casas dela (#3678), sem "Assistir em grupo", porque ali o perfil em uso é sempre o de uma Pessoa só. No site, vêm depois as linhas da página. As palavras e a ordem são as mesmas em todo cliente (`packages/finder/profile-menu.ts`).
+O que abre no rosto de quem assiste, no topo do site a partir de 900px (#3674) e no primeiro item do menu da TV (#3673), e que no celular, no site (#3685) e no aplicativo (#3686), fica aberto no alto de Você, em "Quem está assistindo": os rostos da Casa, para trocar de perfil ali mesmo, com o PIN digitado no próprio menu, e "Assistir em grupo". No site em que uma Conta entrou, são os rostos de todas as Casas dela (#3678), sem "Assistir em grupo", porque ali o perfil em uso é sempre o de uma Pessoa só. No site, vêm depois as linhas da página. As palavras e a ordem são as mesmas em todo cliente (`packages/finder/profile-menu.ts`).
 
-**Meu perfil** [my profile, `MyProfile`]:
-A página de Ajustes com o que é da Pessoa e não da reprodução: o Avatar, o PIN do perfil e o tema. O Perfil é outra coisa: a página pública dela.
+**Editar perfil** [my profile, `MyProfile`]:
+A página, aberta por Você, com o que é da Pessoa e não da reprodução: o Avatar, o PIN do perfil e o tema. O Perfil é outra coisa: a página pública dela.
+_Evitar_: Meu perfil, o nome dela até o #3671
 
 **Reprodução** [playback settings, `PlaybackSettings`]:
 A página de Ajustes onde a Pessoa ajusta seu Perfil de reprodução. Com a opção de pular automaticamente [`autoSkip`] ligada, o player pula o resumo e a abertura pelos Marcadores do episódio.
@@ -816,7 +817,7 @@ _Evitar_: revisto, rever (são do Já vi, mas reveria)
 ## Avisos
 
 **Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `failure`]]:
-Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou ou o Pôs você na Casa. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Meu perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou ou o Pôs você na Casa. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Editar perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
 _Evitar_: notificação, alerta, push
 
 **Lembrete** [reminder, `reminder`, `reminded`]:
@@ -832,7 +833,7 @@ O Aviso de que um filme da Watchlist de alguém da Casa, ou da Lista da Casa (#1
 _Evitar_: alerta de chegada, disponível
 
 **Pôs você na Casa** [newcomer, `newcomer`, `newcomers`]:
-O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem pôs, em qual Casa, que os membros dela abrem o perfil inteiro e que um PIN o fecha. Leva ao PIN, em Meu perfil. Quem ainda não foi avisado fica em `newcomers:` no arquivo da Casa, com quem a pôs, e sai de lá no envio, que espera ela ter Conta e um navegador que o receba (#3671).
+O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem pôs, em qual Casa, que os membros dela abrem o perfil inteiro e que um PIN o fecha. Leva ao PIN, em Editar perfil. Quem ainda não foi avisado fica em `newcomers:` no arquivo da Casa, com quem a pôs, e sai de lá no envio, que espera ela ter Conta e um navegador que o receba (#3671).
 _Evitar_: convite (é da Sessão), aceite
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:

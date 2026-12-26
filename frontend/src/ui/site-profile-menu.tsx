@@ -2,7 +2,11 @@ import { personColors } from '@filmes/engine/person-colors'
 import { changeCasaProfile, changeSiteProfile } from '#/content/profile-change'
 import { loadFaces } from '#/content/profile-faces'
 import { ProfileMenu } from './ds/profile-menu'
-import type { MenuFace } from './ds/profile-menu-props'
+import {
+  facesKey,
+  type MenuFace,
+  type ProfileMenuProps,
+} from './ds/profile-menu-props'
 import { leaving } from './profile-follow'
 
 // Her face at the end of the bar, signed in with a Conta (#3678): the profiles of all her Casas, one tap away. On a
@@ -19,17 +23,25 @@ const CASA = {
   groupHref: '/perfis?grupo=sim',
 }
 
-export function SiteProfileMenu({
-  owner: { person, name, avatar, casa, group },
-}: {
-  owner: {
-    person: string
-    name: string
-    avatar?: string | undefined
-    casa?: string | undefined
-    group?: readonly MenuFace[] | undefined
-  }
-}) {
+type Watcher = {
+  person: string
+  name: string
+  avatar?: string | undefined
+  casa?: string | undefined
+  group?: readonly MenuFace[] | undefined
+}
+
+/** What the menu keeps the faces as, for Você to read them with its page. */
+export const facesQuery = { queryKey: facesKey(), queryFn: loadFaces }
+
+/** Who watches: her, or the whole group. */
+export function viewersOf({
+  person,
+  name,
+  avatar,
+  group,
+}: Watcher): readonly MenuFace[] {
+  if (group) return group
   const face = {
     person,
     name,
@@ -39,12 +51,17 @@ export function SiteProfileMenu({
       ...(avatar && { id: avatar }),
     },
   }
-  return (
-    <ProfileMenu
-      viewers={group ?? [face]}
-      households={[]}
-      load={loadFaces}
-      {...(casa ? CASA : SIGNED)}
-    />
-  )
+  return [face]
+}
+
+/** Her menu, for the bar and for a phone's Você (#3685). */
+export const siteMenu = (owner: Watcher): ProfileMenuProps => ({
+  viewers: viewersOf(owner),
+  households: [],
+  load: loadFaces,
+  ...(owner.casa ? CASA : SIGNED),
+})
+
+export function SiteProfileMenu({ owner }: { owner: Watcher }) {
+  return <ProfileMenu {...siteMenu(owner)} />
 }

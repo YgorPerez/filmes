@@ -642,7 +642,8 @@ test(
       'Explorar',
       'Sessões',
       'Amigos',
-      'Você',
+      // On a phone, after the face of who watches.
+      /Você$/,
     ])
     const sessions = tab(page, 'Sessões')
     if (info.project.name === 'mobile') await sessions.tap()

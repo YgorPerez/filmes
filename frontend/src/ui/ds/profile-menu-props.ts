@@ -2,7 +2,10 @@ import type { ProfileChange } from '@filmes/finder/profile-menu-words'
 import type { ReactNode } from 'react'
 
 // What the menu of the face is given (#3674): the half every page carries (`profile-menu.tsx`) and the one the first
-// press loads (`profile-menu-panel.tsx`) both read it.
+// press loads (`profile-menu-panel.tsx`), also drawn in a phone's Você (#3685), both read it.
+
+/** What Query keeps the faces read as; `readAs`: which choice of them. */
+export const facesKey = (readAs = 'menu') => ['profile-faces', readAs] as const
 
 /** A profile the menu offers. */
 export type MenuFace = {

@@ -4,7 +4,6 @@ import { type ReactNode, type ComponentProps } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
-import { SlimHeader } from './ds/slim-header'
 import { Page } from './lost-page-frame'
 import { ReportProblem } from './report-button'
 import { SHELL, goesBack } from './came-from'
@@ -131,7 +130,7 @@ export function SkipTarget({ children }: { children: ReactNode }) {
 
 /** The Finder mark, leading home, in the 44px link of the bar: the design
  * system's word mark (#993), as the tab bar writes it from 900px. */
-export function Brand() {
+function Brand() {
   return (
     <AppLink
       href={homeLink.href}
@@ -158,7 +157,8 @@ type OutsideShellProps = {
    * screens they share. */
   column?: string
   /** The tab bar is on the page (the Casa's): the end of the page clears it,
-   * and the bar at the top stays in sight, with the face in it (#3674). */
+   * and the bar at the top stays in sight, with the face in it (#3674). A
+   * phone has no bar at the top then, only the tabs of `aside` (#3685). */
   tabs?: boolean
   /** What sits at the bar's right instead of "Entrar": the home's search
    * and profiles. */
@@ -200,10 +200,24 @@ export function OutsideShell({
     >
       <SkipLink />
       {tabs ? (
-        <SlimHeader wide={wide} column={column}>
-          <Brand />
-          {aside}
-        </SlimHeader>
+        <header
+          className={cx(
+            'sticky top-0 z-10 flex h-16 items-center font-ui text-fg max-[899px]:contents',
+            wide ? 'bg-canvas' : 'border-b border-line bg-raised',
+          )}
+        >
+          <div
+            className={cx(
+              'flex w-full items-center justify-between max-[899px]:contents',
+              wide ? 'px-gutter-wide' : cx('mx-auto px-gutter', column),
+            )}
+          >
+            <div className="max-[899px]:hidden">
+              <Brand />
+            </div>
+            {aside}
+          </div>
+        </header>
       ) : (
         <header className="border-b border-line bg-raised font-ui text-fg">
           <div

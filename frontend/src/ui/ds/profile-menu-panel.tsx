@@ -6,24 +6,38 @@ import {
 import { changeRefusal } from '@filmes/finder/pin-wait'
 import { CHILD_BADGE } from '@filmes/finder/words'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { AppLink, BusyLabel, Button } from './button'
 import { buttonClass, MENU_ROW } from './button-class'
 import { cx } from './cx'
 import { RequiredField } from '../household-field'
 import { Alert } from './notice'
-import type { MenuFace, MenuRead, ProfileMenuProps } from './profile-menu-props'
-import SheetDialog from './sheet-dialog'
+import {
+  facesKey,
+  type MenuFace,
+  type MenuRead,
+  type ProfileMenuProps,
+} from './profile-menu-props'
 import { WatcherFace } from './watcher-face'
 import { ShadcnSkeleton as Skeleton } from '../shadcn/skeleton'
 
 // What the face's menu holds (#3674), loaded on its first press: the faces, or the PIN of the one she tapped. Nothing
-// of the page behind changes until a profile opens, and then the page is another.
+// of the page behind changes until a profile opens, and then the page is another. A phone has it in Você (#3685).
 
 type PanelProps = ProfileMenuProps & {
   close: () => void
   /** The profile in use takes the focus as the faces come. */
   focus: boolean
+  /** In a page: the faces of a Casa in one line that scrolls sideways, and
+   * hers alone while she is in none (#3685). */
+  across?: boolean
 }
 
 /** Asks for the change, and says why it did not happen. `locked`: she has a
@@ -56,13 +70,14 @@ export function ProfileMenuPanel({ load, ...menu }: PanelProps) {
 
 function ReadPanel({
   load,
-  readAs = 'menu',
+  readAs,
   ...menu
 }: PanelProps & { load: () => Promise<MenuRead> }) {
   const { data, isPending, refetch, isFetching } = useQuery({
-    queryKey: ['profile-faces', readAs],
+    queryKey: facesKey(readAs),
     queryFn: load,
-    staleTime: 0,
+    // Você brings them with the page.
+    staleTime: 10_000,
   })
   if (data) return <Faces {...menu} {...data} />
   if (isPending) return <FacesComing />
@@ -110,6 +125,7 @@ function Faces({
   children,
   close,
   focus,
+  across = false,
 }: Omit<PanelProps, 'load' | 'readAs'>) {
   const [asked, setAsked] = useState<MenuFace>()
   /** Whose face takes the focus: hers in use, then the one whose PIN she
@@ -157,17 +173,26 @@ function Faces({
       setAsked(face)
     } else void ask(face)
   }
+  const alone = across && !households.length
+  const shown = alone ? [{ id: '', name: '', faces: viewers }] : households
   return (
     <div className="flex flex-col gap-3">
       {error && <Alert>{changeRefusal(error)}</Alert>}
-      {households.map(({ id, name, faces }) => (
-        <section key={id} aria-label={name} className="flex flex-col gap-2">
+      {shown.map(({ id, name, faces }) => (
+        <section
+          key={id}
+          aria-label={name || undefined}
+          className="flex flex-col gap-2"
+        >
           {households.length > 1 && (
             <h3 className="px-1 text-title-s text-fg">{name}</h3>
           )}
-          <ul className="flex flex-wrap gap-y-2">
+          <FaceList across={across}>
             {faces.map((face) => (
-              <li key={face.person} className="flex w-1/3">
+              <li
+                key={face.person}
+                className={across ? 'flex w-24 shrink-0' : 'flex w-1/3'}
+              >
                 <Face
                   face={face}
                   inUse={inUse(face)}
@@ -177,11 +202,11 @@ function Faces({
                 />
               </li>
             ))}
-          </ul>
+          </FaceList>
         </section>
       ))}
       {(rows.length > 0 || children) && (
-        <Rows first={menu.faces.length === 0}>
+        <Rows first={menu.faces.length === 0} across={across}>
           {rows.map((row) => (
             <AppLink
               key={row.id}
@@ -205,24 +230,6 @@ function Faces({
   )
 }
 
-/** The same on a phone, in its sheet. */
-export function ProfileMenuSheet({
-  open,
-  visit,
-  title,
-  ...menu
-}: Omit<PanelProps, 'focus'> & {
-  open: boolean
-  visit: number
-  title: string
-}) {
-  return (
-    <SheetDialog open={open} onClose={menu.close} title={title}>
-      <ProfileMenuPanel key={visit} {...menu} focus={false} />
-    </SheetDialog>
-  )
-}
-
 const firstFocus = (
   households: ProfileMenuProps['households'],
   viewers: ProfileMenuProps['viewers'],
@@ -240,16 +247,59 @@ const people = (households: ProfileMenuProps['households']) => [
   ).values(),
 ]
 
-/** The rows under the faces, apart from them by a line. */
+/** The faces of a Casa. In one line (`across`), it opens with whoever watches
+ * in sight. */
+function FaceList({
+  across,
+  children,
+}: {
+  across: boolean
+  children: ReactNode
+}) {
+  const list = useRef<HTMLUListElement>(null)
+  // Before a face takes the focus, which brings that one into sight.
+  useLayoutEffect(() => {
+    const line = list.current
+    const inUse = line?.querySelector('[aria-current]')
+    if (!line || !inUse) return
+    const { left, width } = inUse.getBoundingClientRect()
+    const around = line.getBoundingClientRect()
+    line.scrollLeft += left + width / 2 - around.left - around.width / 2
+  }, [])
+  return (
+    <ul
+      ref={list}
+      className={
+        across
+          ? 'scrollbar-pointer -mx-gutter flex overflow-x-auto px-gutter'
+          : 'flex flex-wrap gap-y-2'
+      }
+    >
+      {children}
+    </ul>
+  )
+}
+
+/** The rows under the faces, apart from them by a line; in a page, a box of
+ * their own. */
 function Rows({
   first,
+  across,
   children,
 }: {
   first: boolean
-  children: ProfileMenuProps['children']
+  across: boolean
+  children: ReactNode
 }) {
   return (
-    <div className={cx('flex flex-col', !first && 'border-t border-line pt-2')}>
+    <div
+      className={cx(
+        'flex flex-col',
+        across
+          ? 'rounded-md border border-line bg-raised'
+          : !first && 'border-t border-line pt-2',
+      )}
+    >
       {children}
     </div>
   )

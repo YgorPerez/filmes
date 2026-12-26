@@ -5,7 +5,9 @@ import {
   MY_PROFILE_PATH,
   SETTINGS,
 } from '@filmes/finder/settings'
+import { pageTitle } from '@filmes/finder/profile-menu'
 import {
+  EDIT_PROFILE,
   SETTINGS_ROWS,
   YOU_ROWS,
   type SettingsRow,
@@ -36,6 +38,8 @@ import { PageHeader } from './ds/page-header'
 import { BESIDE, LEVEL } from './ds/page-title'
 import { cx } from './ds/cx'
 import { Landing } from './landing'
+import { ProfileMenuPanel } from './ds/profile-menu-panel'
+import type { ProfileMenuProps } from './ds/profile-menu-props'
 
 // Você's landing (#1419) and Ajustes under it (#2972), apart from `feed.tsx`
 // so Amigos' Feed does not carry them (#1976).
@@ -54,10 +58,9 @@ function useRowFocus(page: string) {
     if (!entry) return
     const key = `${page} ${entry}`
     const href = opened.get(key)
-    if (href)
-      Array.from(document.querySelectorAll<HTMLAnchorElement>('main a'))
-        .find((a) => a.href === href)
-        ?.focus()
+    // A hidden one takes no focus: Você has two of some, one per width.
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('main a'))
+      if (href && link.href === href) link.focus()
     const remember = (event: MouseEvent) => {
       const link =
         event.target instanceof Element
@@ -80,9 +83,11 @@ const linksOf = <Row extends string>(
     return page ? [{ ...page, label }] : []
   })
 
-/** Você, the one menu of her own places (#1419, #2972): her face and name,
- * which open her Perfil, a row for each of her pages, and last Sair; a
- * notice on top while an update waits. What a page holds is reached from it:
+/** Você, the one menu of her own places (#1419, #2972): who watches, a
+ * notice while an update waits, a row for each of her pages, and last Sair.
+ * On a phone it opens with the faces of the Casa, to change profile (#3685);
+ * from 900px, where the bar has them, with hers and her name, which open her
+ * Perfil. What a page holds is reached from it:
  * the Retrospectiva from Estatísticas, Importar from Meu gosto, her follows
  * and the Pessoas from Amigos. */
 export function YouLanding({
@@ -94,6 +99,7 @@ export function YouLanding({
   stats,
   toWatch,
   casa,
+  menu,
 }: {
   avatar: string | undefined
   /** Whether she has a Perfil: without a Conta there is none to open. */
@@ -109,8 +115,11 @@ export function YouLanding({
   toWatch: ReactNode
   /** On a Casa's browser (#3679): the Casa's own page of who watches. */
   casa?: string | undefined
+  /** The faces she may change to, as in the bar's menu. */
+  menu: ProfileMenuProps
 }) {
   useRowFocus(handle)
+  const perfil = `/u/${encodeURIComponent(handle)}`
   const pages: Partial<Record<YouRow, Omit<LinkListItem, 'label'>>> = {
     taste: { href: MY_TASTE },
     history: { href: HISTORY_PATH },
@@ -147,33 +156,66 @@ export function YouLanding({
   return (
     <Landing
       head={
-        profile ? (
-          <AppLink
-            href={`/u/${encodeURIComponent(handle)}`}
-            className="flex items-center gap-4 rounded-md pr-4 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-          >
-            {face}
-            <span className="sr-only">{you.profile}</span>
-            <Icon
-              name="chevronRight"
-              size={20}
-              className="shrink-0 text-fg-2"
+        <>
+          <div className="flex flex-col items-start gap-6 max-[899px]:hidden">
+            {profile ? (
+              <AppLink
+                href={perfil}
+                className="flex w-full items-center gap-4 rounded-md pr-4 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
+              >
+                {face}
+                <span className="sr-only">{you.profile}</span>
+                <Icon
+                  name="chevronRight"
+                  size={20}
+                  className="shrink-0 text-fg-2"
+                />
+              </AppLink>
+            ) : (
+              <div className="flex items-center gap-4">{face}</div>
+            )}
+            <EditProfile variant="secondary" />
+          </div>
+          <div className="flex flex-col gap-group min-[900px]:hidden">
+            <PageHeader
+              title={pageTitle(menu.viewers)}
+              aside={<EditProfile variant="quiet" />}
             />
-          </AppLink>
-        ) : (
-          <div className="flex items-center gap-4">{face}</div>
-        )
+            <ProfileMenuPanel across {...menu} close={() => {}} focus={false} />
+          </div>
+        </>
       }
       notice={<WaitingUpdate />}
     >
       {toWatch}
-      <LinkList items={linksOf(YOU_ROWS, pages)} />
-      {casa ? <CasaDevice href={casa + '&ajustes=aparelho'} /> : <Logout />}
+      <LinkList
+        items={linksOf(YOU_ROWS, pages).flatMap((item) =>
+          // As on the app; from 900px her face and name open it.
+          profile && item.href === SETTINGS_BACK.href
+            ? [item, { href: perfil, label: you.profile, phone: true }]
+            : [item],
+        )}
+      />
+      <div className="flex flex-col gap-group">
+        {email && (
+          <p className="text-body-m wrap-anywhere text-fg-2 min-[900px]:hidden">
+            {you.signedInAs} {email}
+          </p>
+        )}
+        {casa ? <CasaDevice href={casa + '&ajustes=aparelho'} /> : <Logout />}
+      </div>
     </Landing>
   )
 }
 
-/** Ajustes (#2972): her Avatar and PIN (#2961), how she watches, her notices, her Conta and her data,
+/** To the profile of whoever watches: her Avatar, her PIN and the theme. */
+const EditProfile = ({ variant }: { variant: 'secondary' | 'quiet' }) => (
+  <AppLink href={MY_PROFILE_PATH} className={buttonClass({ variant })}>
+    {EDIT_PROFILE.label}
+  </AppLink>
+)
+
+/** Ajustes (#2972): how she watches, her notices, her Conta and her data,
  * and Operações for an admin, saying so while the push keeps failing. In a
  * profile someone else opened, only what opens there, as on the app. */
 export function SettingsLanding({
@@ -189,7 +231,6 @@ export function SettingsLanding({
 }) {
   useRowFocus(handle)
   const pages: Partial<Record<SettingsRow, Omit<LinkListItem, 'label'>>> = {
-    profile: { href: MY_PROFILE_PATH },
     playback: { href: AUDIO_PROFILE_PATH },
     ...(!borrowed && {
       notifications: { href: `${ACCOUNT_PAGE}#avisos` },

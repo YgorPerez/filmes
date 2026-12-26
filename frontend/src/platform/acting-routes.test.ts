@@ -440,7 +440,7 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   const unseen = 'tt9000102'
   for (const film of [unseen, twelve!])
     await fixture.ok(watchlistAdd({ person: 'teo', film }))
-  const { appToWatch } = await import('./film-page')
+  const { appToWatch } = await import('./app-to-watch')
   const left = await read(null, async (owner) => appToWatch(owner.person, {}))
   expect(left).toMatchObject({ films: [{ id: unseen }], total: 1, next: null })
 
