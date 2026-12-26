@@ -268,7 +268,7 @@ export type Ranking = {
   avoidAudio?: string
   /** The device's maximum height; none prefers the highest. */
   cap?: number
-  /** What asks, when it says (#2594): a phone prefers 1080p (#3240). */
+  /** What asks, when it says (#2594). */
   device?: PlaybackContext['device']
   /** She picked a quality above 1080p in the player for this play: the
    * highest leads, whatever would start sooner (#3240). */
@@ -749,15 +749,14 @@ function sharedOrder(
   return [last(assumed || seeds === 0), -seeds]
 }
 
-/** Outside a browser, a file Real-Debrid already holds leads a torrent of
- * higher quality from 1080p up (#3240). */
+/** A file Real-Debrid already holds leads a torrent of higher quality from
+ * 1080p up, unless she picked a quality above it (#3240, #3735). */
 const heldInFullHd = (
   s: Stream,
   route: PlaybackRoute,
   language: string | readonly string[],
   ranking: Ranking,
 ) =>
-  !ranking.browser &&
   !ranking.pickedQuality &&
   route === 'debrid' &&
   (s.resolution ?? 0) >= 1080 &&
@@ -771,29 +770,23 @@ const leadsAlone = (
   { pickedQuality, cap = Infinity }: Ranking,
 ) => !pickedQuality || resolution >= cap
 
-/** The highest first; on a phone 1080p leads, then the highest (#3240). */
-const qualityOrder = (
-  { resolution = 0 }: Stream,
-  { device, pickedQuality }: Ranking,
-) =>
-  device === 'phone' && !pickedQuality && resolution === 1080
-    ? -Infinity
-    : -resolution
+/** The highest first (#3735). */
+const qualityOrder = ({ resolution = 0 }: Stream) => -resolution
 
 /** A browser reaches the BitTorrent peers of few releases (#2638): in the
- * requested language, one that arrives at once leads the rest, a file
- * Real-Debrid already holds over HTTP, or one the device already received.
- * Between those, what the device saw still decides. */
+ * wanted language, a file the device already received leads the rest, unless
+ * she picked a quality above it (#3735). A held Real-Debrid file leads only
+ * from 1080p up (`heldInFullHd`). */
 const readyInBrowser = (
   s: Stream,
-  route: PlaybackRoute,
   language: string | readonly string[],
   ranking: Ranking,
   seen?: Observation,
 ) =>
   ranking.browser === true &&
-  speaks(s, language) &&
-  ((route === 'debrid' && held(s, ranking)) || (seen?.throughput ?? 0) > 0)
+  !ranking.pickedQuality &&
+  wanted(s, language, ranking) &&
+  (seen?.throughput ?? 0) > 0
 
 /** More throughput, then more peers, the device saw first. */
 const seenOrder = (seen?: Observation) => [
@@ -974,9 +967,8 @@ type Ranked = Stream & {
  * the requested language, else the profile's > no camera recording
  * (#3598) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
- * saw > held by Real-Debrid from 1080p up (#3240); for a browser, held at any
- * quality or already received (#2638) > quality, 1080p first on a phone
- * (#3240) > nothing to convert > the throughput and peers the device
+ * saw > held by Real-Debrid from 1080p up (#3240, #3735); for a browser, also
+ * already received (#2638) > highest quality (#3735) > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
  * devices (#2576) > already cached in Real-Debrid, below 1080p a tie-break only (#2567) >
  * a language the listing states, with someone sharing it, over one it leaves
@@ -1007,9 +999,9 @@ function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
       last(!sustainable(s, seen)),
       last(
         !heldInFullHd(s, route, language, ranking) &&
-          !readyInBrowser(s, route, language, ranking, seen),
+          !readyInBrowser(s, language, ranking, seen),
       ),
-      qualityOrder(s, ranking),
+      qualityOrder(s),
       last(!alone),
       last(way === 'converted'),
       ...seenOrder(seen),
@@ -1079,11 +1071,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
     .filter((s) => withinCap(s, asked) && takesLink(s, asked))
     .map((s) => ({
       s,
-      key: [
-        placeOf(s).misses,
-        qualityOrder(s, asked),
-        last(unconfirmedMulti(s)),
-      ],
+      key: [placeOf(s).misses, qualityOrder(s), last(unconfirmedMulti(s))],
     }))
     .sort((a, b) => before(a.key, b.key))
     .map(({ s: { assumedEnglish, ...stream } }) =>

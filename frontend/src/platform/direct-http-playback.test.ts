@@ -1371,7 +1371,7 @@ const cdn = (letter: string) => `https://cdn.example/${letter}1.mkv`
 // torrents of its own.
 const dual = { name: 'Filme Dublado Dual' }
 
-test('a 1080p link goes ahead of a 720p the debrid holds, even with a 1080p of the debrid after it (#3660)', async () => {
+test('a 1080p debrid file and a 1080p link both go ahead of a 720p the debrid holds in a browser (#3660, #3735)', async () => {
   const { site, rd } = await casa(useFixture(), [link('one.mp4')], {
     held: [
       ['1', { name: 'Filme Dublado', quality: '720p' }],
@@ -1386,7 +1386,7 @@ test('a 1080p link goes ahead of a 720p the debrid holds, even with a 1080p of t
     order.push(url!)
     failedFiles.push(fileId)
   }
-  expect(order).toEqual([at('one.mp4'), cdn('1'), cdn('2')])
+  expect(order).toEqual([cdn('2'), at('one.mp4'), cdn('1')])
 })
 
 test('a "Dual" file of the debrid without her language gives way to a link that has it, and is not opened again (#3660)', async () => {
