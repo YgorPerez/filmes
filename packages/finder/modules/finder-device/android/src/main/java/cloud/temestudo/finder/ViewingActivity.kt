@@ -560,7 +560,7 @@ open class ViewingActivity : Activity() {
                 if (titleView !== view) return
                 when (state) {
                     Player.STATE_READY -> {
-                        if (!localReady) readThumbnails(thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
+                        if (!localReady) readThumbnails(current.id, thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
                         localReady = true
                         refreshControls()
                         localEnded = false
@@ -3247,7 +3247,8 @@ open class ViewingActivity : Activity() {
             showTransport()
             // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
             val identity = shown.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(shown.torrent, shown.url)
-            whenOpen { url -> readThumbnails(identity, url, current.duration.toLong()) { controls.prepared === current } }
+            val film = playedTitle(id)
+            whenOpen { url -> readThumbnails(film, identity, url, current.duration.toLong()) { controls.prepared === current } }
             var credits = false
             var ticks = 0
             var kept = false
@@ -3579,20 +3580,21 @@ open class ViewingActivity : Activity() {
         return media?.positionMs?.toInt()
     }
 
-    /** Starts the seek-bar thumbnails of what plays; [still] says the title is still the one on screen. */
-    private fun readThumbnails(identity: String, url: String, durationMs: Long, still: () -> Boolean) {
+    /** Starts the seek-bar thumbnails of what plays, a file of [film] (a film or an episode); [still] says the title is still the one on screen. */
+    private fun readThumbnails(film: String, identity: String, url: String, durationMs: Long, still: () -> Boolean) {
         thumbnails.stop()
-        if (!ended && still()) thumbnails.start(identity, url, durationMs)
+        if (!ended && still()) thumbnails.start(film, identity, url, durationMs)
     }
 
     /**
-     * The film has [THUMBNAILS_AHEAD_MS] ahead, or all it can hold: near its end, or with a file so heavy that
-     * the player's memory is full before that (#3723). A jump empties the player: then the film comes first.
+     * The film has [THUMBNAILS_AHEAD_MS] ahead, in memory and on the disk (#3722), or all it can hold: near its end, or with a file so heavy that
+     * the player's memory is full before that and the disk takes no more (#3723). A jump empties the player: then the film comes first.
      */
     private fun networkToSpare(): Boolean {
         val player = titleView?.player ?: return false
-        val full = !player.isLoading && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED)
-        return full || player.totalBufferedDuration >= THUMBNAILS_AHEAD_MS
+        val disk = media?.ahead
+        val full = !player.isLoading && disk?.more != true && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED)
+        return full || player.totalBufferedDuration + (disk?.heldMs(player.duration) ?: 0) >= THUMBNAILS_AHEAD_MS
     }
 
     private fun releaseTitle() {
@@ -3693,8 +3695,11 @@ open class ViewingActivity : Activity() {
                 if (ended || titleView !== view) return
                 watching.moved(new.positionMs, reason)
                 // The same place again is a new try of the file, and before the picture nobody jumped.
-                if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs)
-                    stallWatch.jumped(android.os.SystemClock.elapsedRealtime())
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    stallWatch.jumped(now)
+                    playback.arrivals.jumped(now)
+                }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                     playback.speechSync?.seek()
                     nextEpisode.clear()

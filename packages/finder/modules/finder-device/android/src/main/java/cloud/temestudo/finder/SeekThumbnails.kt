@@ -23,10 +23,12 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.util.TreeMap
 import java.util.concurrent.ConcurrentSkipListSet
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -191,14 +193,21 @@ internal class SeekThumbnails(
     private val worker: Executor,
     private val keep: Int = 20,
 ) {
-    private val ready = ConcurrentSkipListSet<Int>()
     @Volatile private var current: Plan? = null
+    private var title: String? = null
+    /** The frames of the files [title] played before this one: in each place, the latest file's (#3724). */
+    private val earlier = TreeMap<Int, Earlier>()
     @Volatile private var reading: Reading? = null
     @Volatile private var spare = false
     @Volatile private var nowMs = 0L
     private val decoded = LruCache<String, Bitmap>(8)
 
-    private class Plan(val dir: File, val intervalMs: Long, val count: Int)
+    private class Plan(val dir: File, val durationMs: Long, val intervalMs: Long, val count: Int) {
+        val ready = ConcurrentSkipListSet<Int>()
+        fun file(index: Int) = File(dir, "$index.jpg")
+    }
+
+    private class Earlier(val file: File, val durationMs: Long)
 
     /** The frames of [plan] still to read, the next one first. */
     private class Reading(val plan: Plan, val url: String, val left: ArrayDeque<Int>) {
@@ -215,20 +224,26 @@ internal class SeekThumbnails(
         }
     }
 
-    /** The file named [identity] is on screen, its frames to be read from [url] as [pace] allows; stops any other. */
-    fun start(identity: String, url: String, durationMs: Long) {
+    /**
+     * The file named [identity] is on screen, its frames to be read from [url] as [pace] allows; stops any other.
+     * Until they come, it shows those of [title]'s earlier files, if it lasts as long as they do: another duration is another cut.
+     */
+    fun start(title: String, identity: String, url: String, durationMs: Long) {
         if (durationMs <= 0) return
         stop()
+        if (title != this.title) earlier.clear()
+        this.title = title
+        earlier.values.removeAll { abs(it.durationMs - durationMs) > SAME_CUT_MS }
         val intervalMs = maxOf(MIN_INTERVAL_MS, ceilDiv(durationMs, FRAMES))
         val count = maxOf(1, (durationMs / intervalMs).toInt())
         val dir = File(folder, key(identity, durationMs / 1000))
-        val plan = Plan(dir, intervalMs, count)
+        val plan = Plan(dir, durationMs, intervalMs, count)
         current = plan
         dir.mkdirs()
         dir.setLastModified(System.currentTimeMillis())
         evict(dir)
-        (0 until count).filterTo(ready) { File(dir, "$it.jpg").isFile }
-        val left = coarseFirst(count).filterNotTo(ArrayDeque()) { it in ready }
+        (0 until count).filterTo(plan.ready) { plan.file(it).isFile }
+        val left = coarseFirst(count).filterNotTo(ArrayDeque()) { it in plan.ready }
         if (left.isNotEmpty()) reading = Reading(plan, url, left)
     }
 
@@ -247,28 +262,32 @@ internal class SeekThumbnails(
         }
     }
 
-    /** Stops reading; the frames on disk stay for the next viewing. */
+    /** Stops reading; the frames on disk stay for the next viewing, and for the title's next file. */
     fun stop() {
+        current?.let { plan -> plan.ready.forEach { earlier[it] = Earlier(plan.file(it), plan.durationMs) } }
         reading?.let { run -> worker.execute(run::close) }
         reading = null
         spare = false
         current = null
-        ready.clear()
         decoded.evictAll()
     }
 
-    /** The frame at or before [positionMs], once read. */
+    /** The frame at or before [positionMs], once read: this file's own, unless an earlier file has a closer one. */
     fun frameAt(positionMs: Long): Bitmap? {
         val plan = current ?: return null
-        val index = ready.floor((positionMs / plan.intervalMs).toInt()) ?: return null
-        val file = File(plan.dir, "$index.jpg")
+        // The last place runs to the end: an earlier file may have one more.
+        val place = (positionMs / plan.intervalMs).toInt().coerceAtMost(plan.count - 1)
+        val own = plan.ready.floor(place)
+        // Files of the same cut have nearly the same places.
+        val kept = earlier.floorEntry(place)
+        val file = if (kept != null && (own == null || kept.key > own)) kept.value.file else plan.file(own ?: return null)
         return decoded.get(file.path) ?: BitmapFactory.decodeFile(file.path)?.also { decoded.put(file.path, it) }
     }
 
     private fun read(run: Reading) {
         while (reading === run && spare) {
             val index = run.left.first()
-            val file = File(run.plan.dir, "$index.jpg")
+            val file = run.plan.file(index)
             val saved = runCatching {
                 val reader = run.reader ?: readers.open(run.url) { reading !== run }.also { run.reader = it }
                 val frame = reader.frame(index * run.plan.intervalMs + run.plan.intervalMs / 2, WIDTH)
@@ -276,7 +295,7 @@ internal class SeekThumbnails(
             }.getOrDefault(false)
             if (reading !== run) return run.close()
             if (!saved) return rest(run)
-            ready += index
+            run.plan.ready += index
             run.failures = 0
             run.left.removeFirst()
             if (run.left.isEmpty()) {
@@ -317,6 +336,8 @@ internal class SeekThumbnails(
         private const val LONGEST_REST_MS = 120_000L
         private const val OVER = Long.MAX_VALUE
         private const val WIDTH = 320
+        /** Durations this close are the same cut. */
+        private const val SAME_CUT_MS = 2_000L
 
         private fun ceilDiv(a: Long, b: Long) = (a + b - 1) / b
 
