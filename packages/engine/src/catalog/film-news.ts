@@ -105,7 +105,7 @@ const namesakesOf = (db: Connection, film: string, titles: readonly string[]) =>
 
 /** What tells the film in a headline; null with no year or no director, by
  * which nothing could be told, and for a Série de TV. */
-export const filmNames = (db: Connection, film: string) =>
+const filmNames = (db: Connection, film: string) =>
   Effect.gen(function* () {
     const named = yield* titlesOf(db, film)
     const directors = yield* directorsOf(db, film)
@@ -126,11 +126,7 @@ export const filmNames = (db: Connection, film: string) =>
   })
 
 /** Those of `keys` that are the title of another film. */
-export const knownTitles = (
-  db: Connection,
-  film: string,
-  keys: readonly string[],
-) =>
+const knownTitles = (db: Connection, film: string, keys: readonly string[]) =>
   Effect.map(
     db.all(
       `SELECT DISTINCT chave FROM titulos_busca

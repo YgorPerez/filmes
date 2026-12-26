@@ -67,7 +67,7 @@ export type GuardianHeadline = Pick<
   'headline' | 'byline' | 'date' | 'url'
 >
 
-export interface GuardianSearch {
+interface GuardianSearch {
   readonly titles: readonly string[]
   readonly directors: readonly string[]
   /** `YYYY-MM-DD`: none from before it. */
@@ -78,7 +78,7 @@ export interface GuardianSearch {
 const plain = (html: unknown) =>
   decodeHTML(jsonText(html).replace(/<[^>]*>/g, '')).trim()
 
-export const articleOf = (result: unknown): GuardianArticle | undefined => {
+const articleOf = (result: unknown): GuardianArticle | undefined => {
   const fields = field(result, 'fields')
   const headline = plain(field(fields, 'headline'))
   const url = jsonText(field(result, 'webUrl'))
@@ -106,7 +106,7 @@ const anyOf = (names: readonly string[]) =>
     .map((name) => `"${name}"`)
     .join(' OR ')})`
 
-export const addressOf = ({ titles, directors, from }: GuardianSearch) =>
+const addressOf = ({ titles, directors, from }: GuardianSearch) =>
   `${API}?${new URLSearchParams({
     section: 'film',
     q: `${anyOf(titles)} AND ${anyOf(directors)}`,
