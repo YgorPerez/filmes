@@ -101,7 +101,7 @@ export const cardWithPoster = (db: Connection, id: string) =>
 
 /** The id TMDB may know the same work by; undefined for a title it knows,
  * with no answer and in doubt. */
-const originalOf = (id: string) =>
+export const originalOf = (id: string) =>
   Effect.gen(function* () {
     if (!(yield* (yield* Tmdb).card(id)).unknown) return undefined
     return (yield* readSameWork([id])).get(id)
@@ -236,6 +236,7 @@ export const seasonDetails = (
   show: string,
   season: number,
   episodes: ReadonlyArray<SeasonEpisode>,
+  language: 'pt-BR' | 'en-US' = 'pt-BR',
 ): Effect.Effect<Pictures, EngineError | SqliteError, Sqlite | Tmdb | Run> =>
   Effect.gen(function* () {
     const original = yield* originalOf(show)
@@ -244,6 +245,7 @@ export const seasonDetails = (
         show,
         season,
         new Set(episodes.flatMap(({ number }) => number ?? [])),
+        language,
       )
     const places = yield* matchedPlaces(show, episodes)
     return yield* places === null

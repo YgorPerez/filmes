@@ -21,7 +21,7 @@ import type {
 } from '#/platform/sessions'
 import { buttonClass, CARD_ACTION, PAGE_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
-import { HOME, SHELF_PAGE, SHELVES, isFirstVisit } from './session-actions'
+import { HOME, SHELVES, isFirstVisit } from './home-setup'
 
 import { Icon as DsIcon } from './ds/icons'
 
@@ -52,7 +52,7 @@ import {
   orderedShelves,
 } from '@filmes/finder/home'
 
-import { removeFromContinue } from '#/content/continue-watching'
+import { continueHref, removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { VisitorActions } from './open-page'
 import { useVisitorSignIn } from './visitor-sign-in'
@@ -353,10 +353,10 @@ function Row({
       {failed && (
         <ShelfItem>
           <button type="button" onClick={more} className={END_CARD}>
-            <EndWords title={RETRY}>{SHELF_PAGE.pages.failed}</EndWords>
+            <EndWords title={RETRY}>{SHELVES.moreFailed}</EndWords>
           </button>
           <span role="status" className="sr-only">
-            {SHELF_PAGE.pages.failed}
+            {SHELVES.moreFailed}
           </span>
         </ShelfItem>
       )}
@@ -612,13 +612,6 @@ function HomeShows({
     </Suspense>
   )
 }
-
-/** A card's page: a series' at the episode to watch. */
-const continueHref = (film: HomeFilm) =>
-  film.kind === 'show'
-    ? titlePath(film.id, 'show') +
-      (film.episode?.episode ? '#' + film.episode.episode : '')
-    : filmPath(film.id)
 
 /** Continuar assistindo, the Finder's row (#2027). */
 function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {

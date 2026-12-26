@@ -2,11 +2,11 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { PROFILE_HEADERS } from '#/content/owner'
 import { FollowListPage, FollowListPending } from '#/ui/profile'
 import { PublicNotFound } from '#/ui/shell'
+import { useListPages } from '#/ui/cursor-list'
 import {
   followListQuery,
   followListView,
   loadFollowList,
-  useListPages,
 } from '#/ui/social-queries'
 import { noindexHead } from '#/ui/route-head'
 

@@ -194,8 +194,8 @@ const BOTH: Service[] = ['real-debrid', 'torbox']
 
 test('a better file only the second key holds beats a worse one the first holds', async () => {
   const { rd, device } = await casa(useFixture(), BOTH, [
-    ['a', { name: 'Filme 720p', held: true }],
-    ['b', { name: 'Filme 1080p', cached: true }],
+    ['a', { name: 'Filme Dublado 720p', held: true }],
+    ['b', { name: 'Filme Dublado 1080p', cached: true }],
   ])
   expect(await device()).toMatchObject({
     fileId: idOf('b'),
@@ -207,7 +207,7 @@ test('a better file only the second key holds beats a worse one the first holds'
 test('a file both hold opens through the first in the order; one nobody holds is fetched by the first', async () => {
   const { box, rd, device, reorder } = await casa(useFixture(), BOTH, [
     ['a', { held: true, cached: true }],
-    ['b', { name: 'Filme 720p' }],
+    ['b', { name: 'Filme Dublado 720p' }],
   ])
   const nobodyHolds = { step: true, failedFiles: [idOf('a')] }
   const added = () => rd.log.filter((path) => path === 'torrents/addMagnet')
@@ -225,7 +225,7 @@ test('TorBox, first in the order, fetches what nobody holds, and only once nothi
     ['torbox', 'real-debrid'],
     [
       ['a', {}],
-      ['b', { name: 'Filme 720p', held: true }],
+      ['b', { name: 'Filme Dublado 720p', held: true }],
     ],
   )
   // A worse file that Real-Debrid holds plays now.
@@ -245,8 +245,8 @@ test('after a failure, a file TorBox would have to fetch is still fetched once t
     ['torbox', 'real-debrid'],
     [
       ['a', {}],
-      ['b', { name: 'Filme 720p', held: true }],
-      ['c', { name: 'Filme 720p', held: true }],
+      ['b', { name: 'Filme Dublado 720p', held: true }],
+      ['c', { name: 'Filme Dublado 720p', held: true }],
     ],
   )
   // Real-Debrid holds the torrent, without the film.
@@ -306,7 +306,7 @@ test('when TorBox has no room to fetch, the other key fetches at once, and TorBo
 test('a file the key that fetches refuses is not fetched by one that does not hold it', async () => {
   const { box, rd, device } = await casa(useFixture(), BOTH, [
     ['a', {}],
-    ['b', { name: 'Filme 720p', cached: true }],
+    ['b', { name: 'Filme Dublado 720p', cached: true }],
   ])
   rd.hooks.set('torrents/addMagnet', () => rejected(451, 35))
   expect(await device()).toMatchObject({
@@ -319,7 +319,7 @@ test('a file the key that fetches refuses is not fetched by one that does not ho
 test('a file the first key refuses opens through the other that holds it, and is not asked for again for 6 hours', async () => {
   const { rd, device } = await casa(useFixture(), BOTH, [
     ['a', { held: true, cached: true }],
-    ['b', { name: 'Filme 720p', held: true }],
+    ['b', { name: 'Filme Dublado 720p', held: true }],
   ])
   rd.hooks.set('unrestrict/link', () => rejected(451, 35))
   const asked = () => rd.log.filter((path) => path === 'unrestrict/link').length
@@ -390,7 +390,7 @@ test.each([
   async (_, fails, rest) => {
     const { rd, keys, device, asking } = await casa(useFixture(), BOTH, [
       ['a', { cached: true }],
-      ['b', { held: true, cached: true, name: 'Filme 720p' }],
+      ['b', { held: true, cached: true, name: 'Filme Dublado 720p' }],
     ])
     const both = [keys['real-debrid'], keys.torbox]
     // Wherever in the play it fails.
@@ -526,8 +526,8 @@ test('when every key fails, the answer is what the first in the order met', asyn
 
 test("the device's own peers play the better file, unless one of the keys holds it", async () => {
   const files = (cached: boolean): [string, File][] => [
-    ['a', { name: 'Filme 1080p', cached }],
-    ['b', { name: 'Filme 720p', held: true }],
+    ['a', { name: 'Filme Dublado 1080p', cached }],
+    ['b', { name: 'Filme Dublado 720p', held: true }],
   ]
   const peers = { ...stepped, torrents: true }
   const apart = await casa(useFixture(), BOTH, files(false))
@@ -555,7 +555,10 @@ test('on the website, a file both hold opens through the one whose link the page
     ['torbox', 'real-debrid'],
     [
       ['a', { held: true, cached: true }],
-      ['b', { cached: true, name: 'Filme 720p', filename: 'b.720p.mp4' }],
+      [
+        'b',
+        { cached: true, name: 'Filme Dublado 720p', filename: 'b.720p.mp4' },
+      ],
     ],
   )
   const played = await site({ ...stepped, ...page })

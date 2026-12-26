@@ -315,6 +315,13 @@ class SourceTest {
         assertEquals(listOf("posicao"), phone.posts.map { it.first })
         assertEquals(phone.store.localFile("bruno", film.id)!!.absolutePath, player.url)
         assertEquals(17000L, player.currentPosition)
+        // Detalhes tells of the file on this device, which is no source of the list.
+        ready()
+        bar("Detalhes").performClick()
+        fun shown() = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        assertTrue(shown().toString(), shown().containsAll(listOf("Em reprodução", "720p", "0 MB", "baixado neste aparelho")))
+        shownButton("Dados técnicos").performClick()
+        assertTrue(shown().toString(), "Legenda" in shown() && shown().none { it.startsWith("Fonte") })
     }
 
     // Stay before the credits. This fixture rejects completion saves, which would block replacement.
@@ -1082,9 +1089,12 @@ class SourceTest {
         assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52", "L", "Drama", "Sua nota: 5 de 5 estrelas",
             "Uma noite no mar.", "dirigido por Helena Prado", "Direção: Helena Prado")))
         bar("Detalhes").performClick()
-        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama · Livre", "Sua nota: 5 de 5 estrelas",
-            "Em reprodução", "Fonte", "Fonte 1 · 4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
-            "Voz", "Legenda", "Sem legendas")))
+        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama", "L", "Sua nota: 5 de 5 estrelas",
+            "Em reprodução", "4K", "Dolby Vision", "88,6 GB", "Dados técnicos")))
+        assertFalse(shown().contains("Farol.2012.2160p.REMUX"))
+        screen.allViews.filterIsInstance<android.widget.Button>().single { it.text.toString() == "Dados técnicos" }.performClick()
+        assertTrue(shown().toString(), shown().containsAll(listOf("Fonte", "Fonte 1", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
+            "HEVC · DV · HDR10", "Legenda", "Sem legendas")))
         // Only the first resolve asks for the film.
         closePanel()
         switch()

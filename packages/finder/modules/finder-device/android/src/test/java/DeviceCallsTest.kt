@@ -110,7 +110,7 @@ class DeviceCallsTest {
 
     @Test fun twoPagesAreReadAtTheSameTime() {
         val phone = phone()
-        for ((slow, other) in listOf("lista" to "episodios", "prateleiras" to "sessao")) {
+        for ((slow, other) in listOf("lista" to "episodios", "para-ver" to "titulo", "prateleiras" to "sessao")) {
             site.hold(slow)
             val waiting = phone.ask(slow)
             assertEquals(slow, site.next())

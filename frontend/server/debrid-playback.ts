@@ -7,6 +7,7 @@ import { FileLanguages, OtherLanguage } from './debrid-tracks'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
+import { audioOf, isUnclear, isUnstated, knownAudio } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
@@ -27,6 +28,7 @@ import {
 } from './addons/stremio'
 import {
   DebridFailure,
+  debridKind,
   Failure,
   fail,
   notReady,
@@ -45,7 +47,13 @@ import {
   unlessRefused,
 } from './debrid-files'
 import { asRanked, heldByKeys, type PlayKey } from './held-files'
-import { throughPool, throughWays, type Way, type Ways } from './key-pool'
+import {
+  KeyFailed,
+  throughPool,
+  throughWays,
+  type Way,
+  type Ways,
+} from './key-pool'
 import {
   beatsPeers,
   debridWays,
@@ -64,6 +72,10 @@ const LEGACY_BATCH = 2
 /** The same through a Chave do Finder: a file it does not have ready is no
  * failure, and takes about a second. */
 const CACHED_BATCH = 5
+/** How long a play searches, and how much of that may go to files whose listing
+ * names no language: the rest is for the ones that name hers (#3778). */
+const SEARCH_MS = 15_000
+const UNSTATED_MS = 9000
 
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   signal?: AbortSignal
@@ -94,12 +106,14 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
 }
 
 /** Whether the file may have the language she picked in the player: its listing
- * names it, or the server found it in the link. A link that says "Multi" is
- * read before it plays (`direct-probe.ts`). */
+ * names it, or the server found it in the file. A link that says "Multi" is
+ * read before it plays (`direct-probe.ts`), and so is a file whose listing
+ * names no language, which the app asks for in every play of its own
+ * (#3778). */
 const mayHaveAudio = (source: Stream, wanted: string) =>
   source.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
-  (isDirect(source) && source.saysMulti === true) ||
-  speaksAny(linkAudio(source) ?? [], [wanted])
+  (isDirect(source) ? isUnclear(source) : isUnstated(source)) ||
+  speaksAny(linkAudio(source) ?? source.heard ?? [], [wanted])
 
 export function compatibleTorrent(
   source: Stream & { next: number },
@@ -203,7 +217,7 @@ export async function torrentSources(
 ) {
   try {
     const ranking = { ...options, debrid: false as const }
-    const signal = AbortSignal.timeout(15000)
+    const signal = AbortSignal.timeout(SEARCH_MS)
     const list = await numberedList(media, ranking, from, signal, whole)
     const streams = await withLiveSeeds(list.streams)
     const choices = list.choices(rank(streams, ranking))
@@ -263,6 +277,8 @@ type Candidate = ReturnType<typeof rank>[number] & { next: number }
 type Opening = {
   waysOf: (file: Candidate) => Ways
   signal: AbortSignal
+  /** The time for files whose listing names no language is over. */
+  enough: AbortSignal
   options: SourceOptions
   /** The keys open only what is cached: they are Chaves do Finder. */
   cachedOnly: boolean
@@ -324,25 +340,61 @@ async function openFile(
   })
 }
 
+/** Why a file did not open before the time to read it was over, for the log. */
+function whyUnopened(error: unknown) {
+  const failure = error instanceof KeyFailed ? error.failure : error
+  if (notReady(failure)) return 'not ready'
+  // Any other error is the search's own, cut by the time.
+  if (!(failure instanceof Failure)) return 'time over'
+  const how =
+    failure instanceof DebridFailure ? debridKind(failure) : failure.message
+  return how === 'timeout' ? 'time over' : `refused, ${how}`
+}
+
+/** `error`, or that the unstated file goes behind for it: the time to read such
+ * files was over, or only the device's own peers have it. */
+function orLeftUnread(
+  error: unknown,
+  selected: Candidate,
+  opening: Opening,
+  limit: AbortSignal | undefined,
+) {
+  if (error instanceof OtherLanguage) return error
+  opening.languages.unopened(selected)
+  if (limit?.aborted && !opening.signal.aborted)
+    return opening.languages.leave(selected, whyUnopened(error))
+  const peers = forPeers(error, selected, opening.options)
+  return (peers && opening.languages.leaveToPeers(selected)) || error
+}
+
 /** Opens the file through the first of `ways` that does. Throws
- * `OtherLanguage` when it turns out to lack her language. */
+ * `OtherLanguage` when it turns out to lack her language, or to be unstated and
+ * not read in time. */
 async function openThrough(
   selected: Candidate,
   ways: Ways,
   opening: Opening,
-  open: (way: Way) => ReturnType<typeof openReady>,
+  open: (way: Way, signal: AbortSignal) => ReturnType<typeof openReady>,
 ): Promise<OpenedThrough> {
-  const { signal, turn } = opening
-  const before = opening.languages.opened(selected)
+  const { signal, turn, languages } = opening
+  const before = languages.opened(selected)
   if (before) return before
-  const { way, got } = await throughWays(ways, signal, (one) =>
-    turn.through(one.client.account, () =>
-      unlessRefused(one.client, selected, () => open(one)),
-    ),
-  )
-  const opened = { ...got, selected, client: way.client }
-  await opening.languages.check(selected, opened, signal)
-  return opened
+  const passed = languages.passes(selected)
+  if (passed) throw languages.leave(selected, passed)
+  const limit = languages.hurries(selected) ? opening.enough : undefined
+  const work = limit ? AbortSignal.any([signal, limit]) : signal
+  try {
+    const { way, got } = await throughWays(ways, work, (one) =>
+      turn.through(one.client.account, () =>
+        unlessRefused(one.client, selected, () => open(one, work)),
+      ),
+    )
+    const opened = { ...got, selected, client: way.client }
+    await languages.check(selected, opened, work)
+    return opened
+  } catch (error) {
+    throw orLeftUnread(error, selected, opening, limit)
+  }
 }
 
 /** Opens the file that was looked at through `way`; the keys after it look at
@@ -353,11 +405,10 @@ async function openInspected(
   opening: Opening,
   attempted: Set<string>,
 ) {
-  const { waysOf, signal } = opening
-  const { now, later } = waysOf(selected)
+  const { now, later } = opening.waysOf(selected)
   const others = now.filter(({ client }) => client !== way.client)
   const ways = { now: [way, ...others], later }
-  return openThrough(selected, ways, opening, async (one) => {
+  return openThrough(selected, ways, opening, async (one, signal) => {
     const { client, id, patient } = one
     if (client !== way.client) return openFile(selected, one, signal, attempted)
     const held = await heldForPlay(got, id)
@@ -498,7 +549,7 @@ async function firstOpening(
   opening: Opening,
   all: Candidate[],
 ) {
-  const { waysOf, signal, options } = opening
+  const { waysOf, options } = opening
   const attempted = new Set<string>(options.links)
   const rejected = new Set<string>()
   let failure = 'no_source'
@@ -508,8 +559,8 @@ async function firstOpening(
       return { independent: selected, skipped, rejected }
     const ways = waysOf(selected)
     try {
-      const opened = await openThrough(selected, ways, opening, (way) =>
-        openFile(selected, way, signal, attempted),
+      const opened = await openThrough(selected, ways, opening, (way, until) =>
+        openFile(selected, way, until, attempted),
       )
       return { ...opened, skipped, rejected }
     } catch (error) {
@@ -539,7 +590,8 @@ async function rankedCandidates(
   from: readonly Addon[],
   whole = false,
 ) {
-  const deadline = AbortSignal.timeout(15000)
+  const deadline = AbortSignal.timeout(SEARCH_MS)
+  const enough = AbortSignal.timeout(UNSTATED_MS)
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
     : deadline
@@ -592,6 +644,7 @@ async function rankedCandidates(
       compatible,
       keys,
       signal,
+      enough,
       waysOf,
       playsNow,
       waiting,
@@ -664,7 +717,7 @@ function leadsAnyway(
   if (!first || !playsNow(first)) return false
   if (
     !isDirect(first) &&
-    first.saysMulti === true &&
+    isUnclear(first) &&
     askedLanguages(options) !== undefined
   )
     return false
@@ -807,10 +860,10 @@ async function openAfterLinks(
   opening: Opening,
   compatible: Candidate[],
 ): Promise<OpenedRanked | Advanced> {
-  const { file, link, failed, behind } = await firstAnswering(
-    compatible,
-    opening.options,
-  )
+  const { file, link, failed, behind } = await firstAnswering(compatible, {
+    ...opening.options,
+    enough: opening.enough,
+  })
   if (!file) throw new Tried(failed.length, false)
   const rejected = new Set(failed.map(playbackFile))
   const skipped = failed.length
@@ -857,7 +910,7 @@ function openWithDebrid(
  * (#3245), through the keys any play of it would use. Its time counts apart
  * from the plays that wait for the debrid. */
 function openBeside(opening: Opening, selected: Candidate) {
-  const { waysOf, signal, options } = opening
+  const { waysOf, options } = opening
   const rejected = new Set<string>()
   const attempted = new Set(options.links)
   return timed('debrid-beside', async () => {
@@ -865,7 +918,7 @@ function openBeside(opening: Opening, selected: Candidate) {
       selected,
       waysOf(selected),
       opening,
-      (way) => openFile(selected, way, signal, attempted, true),
+      (way, until) => openFile(selected, way, until, attempted, true),
     )
     return { ...opened, skipped: 0, rejected }
   })
@@ -972,6 +1025,11 @@ export async function resolveAddon(
 
 type Opened = Awaited<ReturnType<typeof openThrough>> & { skipped: number }
 
+/** The languages of the file that opened: the ones its tracks have, which this
+ * request may have read, when the listing says which file it is. */
+const playedAudio = (selected: Candidate, definite: boolean) =>
+  (definite && knownAudio([selected]).get(selected)) || audioOf(selected)
+
 /** What the answer says of the file that opened, and of the key it opened
  * through. */
 function playedFile(
@@ -1004,7 +1062,7 @@ function playedFile(
     /** Sources before it that did not open (#2092). */
     skipped,
     resolution: selected.resolution,
-    audio: selected.audio,
+    audio: playedAudio(selected, tracksId !== undefined),
     /** A browser opens it as it is; otherwise it goes through the remux. */
     native: alone || playsAsItIs(selected, capabilities),
   }
@@ -1083,7 +1141,7 @@ async function resolveThrough(
   authorize: Authorize,
   from: readonly Addon[],
 ) {
-  const { allowed, compatible, signal, waysOf, waiting } =
+  const { allowed, compatible, signal, enough, waysOf, waiting } =
     await rankedCandidates(media, clients, options, from)
   const [first] = compatible
   // Only a file the debrid opens is asked of it beside the device's peers.
@@ -1093,8 +1151,20 @@ async function resolveThrough(
   if (denied) return denied
   signal.throwIfAborted()
   const cachedOnly = clients.every((client) => client.cachedOnly)
-  const languages: Opening['languages'] = new FileLanguages(compatible, options)
-  const opening = { waysOf, signal, options, cachedOnly, turn, languages }
+  const languages: Opening['languages'] = new FileLanguages(
+    compatible,
+    options,
+    enough,
+  )
+  const opening = {
+    waysOf,
+    signal,
+    enough,
+    options,
+    cachedOnly,
+    turn,
+    languages,
+  }
   const opened = options.readyDebrid
     ? await openBeside(opening, first)
     : await openInLanguage(media, opening, compatible)

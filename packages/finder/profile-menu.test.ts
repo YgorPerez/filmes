@@ -4,6 +4,7 @@ import { finderClient } from './client.ts'
 import {
   faceLabel,
   menuTitle,
+  pageTitle,
   profileMenu,
   pressedFace,
 } from './profile-menu.ts'
@@ -60,6 +61,12 @@ void test('alone in the Casa it offers who else is there, and in none a Casa', (
       rows: ['Criar uma Casa', 'Conectar este celular a uma Casa'],
     },
   )
+})
+
+void test('Você says who is watching, and Sua Conta its name while hers has not come (#3686)', () => {
+  assert.equal(pageTitle([ana]), 'Quem está assistindo')
+  assert.equal(pageTitle([ana], false), 'Quem está assistindo')
+  assert.equal(pageTitle([], false), 'Sua Conta')
 })
 
 void test('a tap changes profile, asks the PIN first, or stays on the one in use', () => {

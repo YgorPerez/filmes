@@ -1,5 +1,6 @@
 import type { ThemePreference } from './viewer-theme'
 import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
+import { EDIT_PROFILE } from './you-words.ts'
 
 /** Shared scopes for the web, phone and TV. */
 export const SETTINGS = {
@@ -12,7 +13,7 @@ export const SETTINGS = {
   pinOwner: 'O PIN só muda com o login do Google de quem é dono do perfil.',
 
   profile: {
-    title: 'Meu perfil',
+    title: EDIT_PROFILE.label,
     lead: 'Avatar, áudio, legendas e reprodução acompanham este perfil em todos os aparelhos.',
   },
   /** Only a phone signs in as a person (#2102). */
@@ -63,7 +64,7 @@ export type PlaybackPreferences = {
   subtitlePosition: string
 }
 
-/** Meu perfil on the site (#2961): her Avatar, her PIN and the theme, or
+/** Editar perfil on the site (#2961): her Avatar, her PIN and the theme, or
  * those of a Pessoa she keeps. Here, and not in the site's `paths.ts`,
  * which every page loads. */
 export const MY_PROFILE_PATH = '/voce/perfil'

@@ -197,14 +197,20 @@ export function lacksAudio(
   )
 }
 
-/** Whether a link is in the play only for its "Multi", and its tracks do not
- * prove that it has the language she picked in the player (#3660). */
+/** Whether a link is in the play only for its "Multi", or for naming no
+ * language (#3778), and its tracks do not prove that it has the language she
+ * picked in the player (#3660). */
 export function unproven(
-  { audio, saysMulti }: { audio: readonly string[]; saysMulti?: boolean },
+  {
+    audio,
+    saysMulti,
+    unstatedAudio,
+  }: { audio: readonly string[]; saysMulti?: boolean; unstatedAudio?: true },
   tracks: LinkTracks | undefined,
   requestedAudio: string | undefined,
 ) {
-  if (!saysMulti || requestedAudio === undefined) return false
+  if ((!saysMulti && !unstatedAudio) || requestedAudio === undefined)
+    return false
   const heard = tracks ? heardIn(tracks) : []
   return !speaksAny([...audio, ...heard], [requestedAudio])
 }

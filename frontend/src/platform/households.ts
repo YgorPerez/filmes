@@ -43,6 +43,7 @@ import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
 import { linkAudio } from '../../server/direct-tracks'
+import { audioOf, knownAudio } from '../../server/heard-audio'
 import {
   householdViewer,
   issueVideo,
@@ -215,6 +216,7 @@ import {
   playbackGate,
   castTitles,
   filmTileMeta,
+  nameEpisodes,
   showEpisodes,
   unambiguousEpisodes,
   markEpisodes,
@@ -325,7 +327,8 @@ import { reply as response } from './app-reply'
 import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
 import { sessionTelling, tellsWhole } from './session-tell'
-import { TV_SOCIAL } from './finder-tv-social'
+import { forProfile, TV_SOCIAL } from './finder-tv-social'
+import { toWatchPage } from './to-watch'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
 import type { TitlePage } from '@filmes/finder/title-page'
@@ -2284,6 +2287,14 @@ export async function episodeHouseholds(
   return available
 }
 
+/** A page of Para ver (#3682), for each of its routes: with what plays
+ * here, and the engine's refusal in the log. */
+export const ownToWatch = (
+  engine: Engine,
+  whose: Parameters<typeof toWatchPage>[1],
+  asked: Readonly<Record<string, unknown>>,
+) => toWatchPage(engine, whose, asked, episodeAvailability(), logEngineError)
+
 export function episodeAvailability() {
   const key = (...parts: unknown[]) => JSON.stringify(parts)
   const sources = Map.groupBy(configuredSources() ?? [], (s) =>
@@ -2816,6 +2827,7 @@ function sourceOptions(body: Record<string, unknown>) {
       audio === 'original'
         ? originalOf(body)
         : (AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR'),
+    original: strings(body.originalAudio) ? body.originalAudio : undefined,
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     device: playbackContextOf(body.context)?.device,
     pickedQuality: qualityPicked(body),
@@ -3002,7 +3014,7 @@ function torrentDetails(
         ? true
         : undefined,
     next: selected.next,
-    audio: selected.audio,
+    audio: audioOf(selected),
     title,
   }
 }
@@ -3100,7 +3112,7 @@ function torrentList(
     next: c.next,
     magnet: magnet(c),
     resolution: c.resolution,
-    audio: c.audio,
+    audio: audioOf(c),
     filename: c.filename,
     // Only a browser shows it; an older client gets the list as it was.
     reason: options.browser ? browserReason(c, options) : undefined,
@@ -3124,7 +3136,7 @@ function spokenIn(
     : undefined
 }
 const spoken = (c: Stream, wanted: readonly string[]) =>
-  c.audio.some((tag) =>
+  audioOf(c).some((tag) =>
     wanted.some((l) => languageBase(tag) === languageBase(l)),
   )
 const magnet = ({ hash, trackers = [] }: Stream) =>
@@ -3225,6 +3237,11 @@ async function playbackEpisodes(
 ) {
   const { film, household, season, episode } = request
   if (!positive(season) || !positive(episode)) return {}
+  // For the next screen: playback waits for no name (#3790).
+  void engine.run(nameEpisodes(film, { first: season })).then((named) => {
+    if (named.exitCode !== 0)
+      console.error(`engine: episode names: ${named.output.error.code}`)
+  })
   const result = await engine.run(showEpisodes({ show: film }))
   if (result.exitCode !== 0) return {}
   const available = episodeAvailability()
@@ -3907,10 +3924,13 @@ type Choice = {
 } & Partial<Omit<Stream, 'resolution'>>
 
 /** A listing names audio it advertises; only the device confirms a track, or
- * the server in the header or the playlist of a link (#3661, #3662), whose
- * audio is then no guess. */
-function audioDetail(stream: Omit<Choice, 'next' | 'resolution'>) {
-  const confirmed = linkAudio(stream)
+ * the server in the header or the playlist of a link (#3661, #3662), or in what
+ * it `heard` of a debrid's file (#3778), whose audio is then no guess. */
+function audioDetail(
+  stream: Omit<Choice, 'next' | 'resolution'>,
+  heard?: string[],
+) {
+  const confirmed = linkAudio(stream) ?? heard
   if (confirmed)
     return { audio: confirmed, audioEvidence: 'confirmed' as const }
   const { audio, ambiguousAudio, assumedAudio } = stream
@@ -3922,8 +3942,15 @@ function audioDetail(stream: Omit<Choice, 'next' | 'resolution'>) {
   }
 }
 
+/** Whether an addon listed the source, and the hash names it. */
+const isListed = (choice: Choice): choice is Choice & { hash: string } =>
+  choice.hash !== undefined
+
 /** What each source is, for the player's list of them (#2046). */
-const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
+const sourceDetail = (
+  { next, resolution, ...stream }: Choice,
+  heard?: string[],
+) =>
   ({
     next,
     resolution: validResolution(resolution) ? resolution : undefined,
@@ -3934,7 +3961,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     codec: stream.codec,
     hdr: stream.hdr,
     size: stream.size,
-    ...audioDetail(stream),
+    ...audioDetail(stream, heard),
     channels: stream.channels,
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
@@ -3958,8 +3985,13 @@ function playbackOptions(
 ) {
   const listed = body.sources === true
   const sources = listed ? choices.map((c) => c.next) : undefined
-  const sourceDetails = listed
-    ? choices.map((c) => ({ ...sourceDetail(c), torrent: checked(c, body) }))
+  // Read now: this play may have learned them after it ranked the files.
+  const heard = listed ? knownAudio(choices.filter(isListed)) : undefined
+  const sourceDetails = heard
+    ? choices.map((c) => ({
+        ...sourceDetail(c, isListed(c) ? heard.get(c) : undefined),
+        torrent: checked(c, body),
+      }))
     : undefined
   // The language "Áudio original" stands for, for the player's tracks (#2702),
   // and what the list of sources says "Dublado" by (#3645).
@@ -4429,6 +4461,17 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof person === 'string' && typeof film === 'string'
       ? result(await engine.run(dismissPlayback(token, person, film)))
       : invalid(),
+  // Para ver (#3682) of the profile the device has open, narrowed by
+  // `attendees` as the shelves below are.
+  'para-ver': forProfile(
+    async ({ as, owner: { person } }, body, _engine, token) => {
+      const { attendees } = body
+      if (attendees !== undefined && !strings(attendees)) return invalid()
+      return result(
+        await ownToWatch(as, { access: token, person, attendees }, body),
+      )
+    },
+  ),
   // In a group's home, `attendees` narrows the chooser's rows to the
   // youngest child among them (#1957).
   prateleiras: async (engine, token, { person, attendees }) =>
@@ -6845,6 +6888,7 @@ async function discoveryResults(
   if (!stored && !group.length)
     return galleryPage(engine, person, search, {
       cursor: discoveryCursor(filters.cursor),
+      app: true,
     })
   const kind = GROUP_KINDS[groupKind(search)]
   const unseen = filters.visto !== 'todos'

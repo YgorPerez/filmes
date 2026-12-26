@@ -280,21 +280,6 @@ export const serveFilmAction = async (
   return filmAction(request, film, owner, appPeople(), origin, appUnseenSends())
 }
 
-// The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.
-
-/** The posters of `films` by id; none where TMDB has none or fails. */
-const searchCovers = async (
-  run: Engine['run'],
-  films: readonly string[],
-): Promise<Readonly<Record<string, string | null>>> => {
-  const covers = await run(filmCovers({ films }))
-  return covers.exitCode === 0 ? covers.output : {}
-}
-
-/** `searchCovers` on the app's engine. */
-export const appSearchCovers = (films: readonly string[]) =>
-  searchCovers(appEngine().run, films)
-
 // The film page (#472): what `/filme/<id>` shows, from the engine's `filmPage`, with the logged-in Dono's own Fatos
 // and Nota prevista (nobody logged in reads the Catálogo's part alone, #1175), and "Amigos que viram"
 // (`friendsWatched`, #600), and Onde assistir (`watchProviders`, #990), and the Listas the film is in with who has it

@@ -445,6 +445,41 @@ class EpisodeDownloadTest {
     }
 
     @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
+    @Test fun detalhesOfADownloadHasItsOwnCardAndThePageOnlyWithAConnection() {
+        OfflinePreferences.slots.clear()
+        pair(token)
+        phone().enqueue(season, token)
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        val intent = android.content.Intent(app, ViewingActivity::class.java)
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9050714"}""")
+        val controller = org.robolectric.Robolectric.buildActivity(FinderRequestsTest.QueuedPlayer::class.java, intent)
+        controller.get().store = FinderStore(app)
+        val content = controller.setup().get().findViewById<android.view.ViewGroup>(android.R.id.content)
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        fun button(label: String) = content.allViews.filterIsInstance<Button>().single { it.contentDescription == label }
+        fun details(): List<String> {
+            button("Detalhes").performClick()
+            return content.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        }
+        PlaybackSettingsLink.details = {}
+        try {
+            assertTrue("Ver mais detalhes" in details())
+            button("Fechar").performClick()
+            val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+            org.robolectric.Shadows.shadowOf(connectivity).setActiveNetworkInfo(null)
+            val shown = details()
+            assertFalse("Ver mais detalhes" in shown)
+            assertTrue("$shown", shown.containsAll(listOf("Vila Serena", "T2E2 · O Farol", "Em reprodução", "720p", "baixado neste aparelho")))
+            content.allViews.filterIsInstance<Button>().single { it.text.toString() == "Dados técnicos" }.performClick()
+            // It is no source of a list: it has no number.
+            assertFalse(content.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.toString() == "Fonte" })
+        } finally {
+            PlaybackSettingsLink.details = null
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Config(shadows = [OfflinePreferences::class, SilentTitle::class, PlayerEvents::class])
     @Test fun theOfflinePlayerCanReturnToAnEarlierDownloadWithoutNetworkWork() {
         OfflinePreferences.slots.clear()
         pair(token)
