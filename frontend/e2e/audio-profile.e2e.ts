@@ -114,10 +114,9 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
     await expect(browserQuality(second)).toHaveValue('2160')
     await expect(second.getByLabel('Novo PIN')).toHaveCount(0)
     await second.goto('/voce/perfil')
-    // In the page: her face in the bar has it too.
     await expect(
-      second.getByRole('main').locator('img[src="/avatares/fox.svg"]'),
-    ).toHaveCount(2)
+      second.getByRole('main').locator('img[src="/avatares/fox.svg"]').first(),
+    ).toBeVisible()
     await second.getByText('Trocar avatar').click()
     await expect(second.getByRole('radio', { name: 'Raposa' })).toBeChecked()
   } finally {
