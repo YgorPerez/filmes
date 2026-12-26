@@ -526,10 +526,12 @@ class PersonalAccountTest {
     }
 
     @Test fun theCodeConnectsHerCasaTooAndOnlyWhenThePhoneAsked() {
-        val site = site()
+        var site = site()
         val store = FinderStore(app, key = { key })
-        val account = PersonalAccount(site.client, records)
         fun byCode(casa: Boolean, connect: (JSONObject) -> Unit): String {
+            // Each answer of the fake site is good once.
+            site = site()
+            val account = PersonalAccount(site.client, records)
             site.routes["/oauth/token"] = mutableListOf(200 to connected())
             account.start(casa)
             assertEquals(casa, site.seen.last().third.contains("casa=sim"))
@@ -540,6 +542,7 @@ class PersonalAccountTest {
         // The Casa could not be kept: she is in, and the access leaves the Casa's list.
         assertEquals("unpaired", byCode(true) { error("Not kept") })
         assertEquals(Triple("/api/tv/sair", "Bearer hers.secret", "{}"), site.seen.last())
+        val account = PersonalAccount(site.client, records)
         assertTrue(account.signedIn())
         assertEquals("done", byCode(store.canPair()) { store.acceptGrant(it) })
         assertEquals("hers.secret", store.deviceToken())
