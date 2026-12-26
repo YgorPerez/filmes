@@ -1,6 +1,6 @@
 // The phone's shell at a cold launch (#3416): whose Início is on its way is
-// known only some hundred milliseconds in, and the header and the tab bar that
-// came then pushed the skeleton down. The device keeps that the last launch
+// known only some hundred milliseconds in, and the tab bar that came then
+// changed the page under it. The device keeps that the last launch
 // opened in her shell, and the next one draws it from its first frame.
 import { AVATARS } from './avatars.ts'
 import type { Profile } from './client.ts'
@@ -10,8 +10,8 @@ import { HERS, type PageStore } from './page-cache.ts'
 /** Whose Sessões Início shows, and whether as her own Conta. */
 export type SessionsViewer = { person: string; asOwn: boolean }
 
-/** What the last launch says of this one: her face, for the header and Você's
- * tab, and whose Início it was. */
+/** What the last launch says of this one: her face, for Você's tab, and
+ * whose Início it was. */
 export type LaunchShell = {
   face?: Pick<Profile, 'name' | 'avatar'>
   viewer?: SessionsViewer

@@ -8,12 +8,11 @@ import { diaryOf } from './diary-view'
 import { wholeDiaryPath } from './profile-top'
 import type { KindCut } from '#/content/kinds-address'
 import { Screen } from './ds/page-head'
+import { useKeptListPages, useListPages } from './cursor-list'
 import {
   profileHistoryQuery,
   profileQuery,
   profileView,
-  useKeptListPages,
-  useListPages,
 } from './social-queries'
 
 /** A Perfil's whole Diário (#2984, map #2937 D31), where "Ver tudo" and the number of films lead: by month, growing as

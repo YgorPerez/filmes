@@ -127,8 +127,10 @@ jobs:
         with:
           go-version: '1.27.5'
           cache: false
-      # React Native's C++, which Gradle's own cache does not keep.
-      - uses: actions/cache@v4
+      # React Native's C++, which Gradle's own cache does not keep. Only a
+      # push to master saves it, below: a PR's copy serves no other branch.
+      - uses: actions/cache/restore@v4
+        id: ccache
         if: steps.green.outputs.cache-hit != 'true'
         with:
           path: ~/.cache/ccache
@@ -162,6 +164,13 @@ jobs:
         run: |
           node .github/scripts/run-tests.ts android --base "$TEST_BASE" --out settled/android.json
           ccache --show-stats
+      - uses: actions/cache/save@v4
+        if: >-
+          github.event_name == 'push' && steps.green.outputs.cache-hit != 'true'
+          && steps.ccache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
       - uses: actions/cache/save@v4
         if: steps.green.outputs.cache-hit != 'true'
         with:
@@ -210,32 +219,22 @@ jobs:
           SHA: ${{ github.sha }}
           SUITE: ${{ needs.client.result == 'success' && needs.android.result || needs.client.result }}
         run: node .github/scripts/nightly-issue.ts
-  # Pictures for the reviewer, before and after. They hold no PR: the e2e runs
-  # after the merge (#3001).
-  screens:
-    if: github.event_name == 'pull_request'
+  # Each push to master that builds the APK saves another 600 MB of Gradle's
+  # `transforms`, and ten of them filled the repository's 10 GB, so GitHub threw
+  # out the caches the other jobs read (#3863). The newest two stay: a run that
+  # started before this push may still be reading the older one.
+  old-caches:
+    needs: android
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      matrix:
-        revision: [before, after]
+    timeout-minutes: 5
+    permissions:
+      actions: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.revision == 'before' && github.event.pull_request.base.sha || github.sha }}
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: pnpm install --frozen-lockfile
-      - name: Capture the shelf, film and TV controls on fixture data
-        continue-on-error: true
-        env:
-          E2E_SCREENSHOTS: ${{ runner.temp }}/screens
-          E2E_SPECS: home.e2e.ts film-page.e2e.ts households.e2e.ts live.e2e.ts remotes.e2e.ts
-        run: pnpm --filter frontend exec playwright test --project desktop -g 'Ver todos|opened from a Cartaz|QR survives|a computer connects by the code|read by the camera|Dono connects a TV'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: finder-${{ matrix.revision }}
-          path: ${{ runner.temp }}/screens
-          if-no-files-found: warn
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --key gradle-transforms-v1- --ref refs/heads/master \
+            --sort created_at --order desc --limit 100 --json id --jq '.[2:][].id' |
+            while read -r id; do gh cache delete "$id" || true; done

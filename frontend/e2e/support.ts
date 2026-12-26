@@ -310,10 +310,46 @@ export async function youTab(page: Page): Promise<Locator> {
   return page.locator('body')
 }
 
-/** Who is logged in: Você's landing is titled with her name. */
+/** Below 900px the tabs are at the bottom and Você has the faces; from there
+ * on, the bar at the top has them (#3685). */
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 900
+
+/** Whose Você is open: from 900px its title is her name, and on a phone hers
+ * is the marked face under "Quem está assistindo". */
+export async function expectYouOf(page: Page, name: string) {
+  const main = page.getByRole('main')
+  await expect(
+    isPhone(page)
+      ? main.getByRole('button', {
+          name: new RegExp(`^${name}\\b.*em uso`, 'u'),
+        })
+      : main.getByRole('heading', { level: 1, name }),
+  ).toBeVisible()
+}
+
+/** Who is logged in, by her Você. */
 export async function expectSignedInAs(page: Page, name: string) {
-  const you = await youTab(page)
-  await expect(you.getByRole('heading', { level: 1, name })).toBeVisible()
+  await youTab(page)
+  await expectYouOf(page, name)
+}
+
+/** The faces, to change profile, and what holds them: on a phone the Você
+ * page, by its tab (#3685); from 900px, and on "Quem vai assistir?", which has
+ * no tabs, the menu that the face in the bar opens. */
+export async function openFaces(page: Page): Promise<Locator> {
+  const face = page.getByRole('button', { name: /(trocar|Escolher) perfil$/ })
+  const you = tab(page, 'Você')
+  // The page may still be on its way: whichever of the two it has says which.
+  if (isPhone(page)) await expect(you.or(face).first()).toBeVisible()
+  if (isPhone(page) && (await you.isVisible())) {
+    await youTab(page)
+    const main = page.getByRole('main')
+    await reactHydrated(main.locator('button[aria-current="true"]').first())
+    return main
+  }
+  await reactHydrated(face)
+  await face.click()
+  return page.getByRole('dialog', { name: /assistindo$|^Quem vai assistir\?$/ })
 }
 
 /** A row of a tab's landing (`ds/link-list.tsx`), by the screen's name:
@@ -331,7 +367,6 @@ const FRIENDS_ROWS = new Set([
 
 /** Você's rows inside Ajustes (#2972). */
 const SETTINGS_ROWS = new Set([
-  'Meu perfil',
   'Reprodução',
   'Avisos',
   'Conta',
@@ -343,7 +378,7 @@ const SETTINGS_ROWS = new Set([
 /** Opens the ⋯ of Amigos; from 900px its rows are open beside the Feed
  * (#2962). */
 export async function openFriendsMenu(page: Page) {
-  if ((page.viewportSize()?.width ?? 0) >= 900) return
+  if (!isPhone(page)) return
   const more = page.getByRole('button', { name: 'Mais em Amigos' })
   await reactHydrated(more)
   await more.click()

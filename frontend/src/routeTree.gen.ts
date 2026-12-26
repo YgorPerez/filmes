@@ -34,6 +34,7 @@ import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
+import { Route as OwnerParaVerRouteImport } from './routes/_owner/para-ver'
 import { Route as OwnerReproducaoRouteImport } from './routes/_owner/reproducao'
 import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
@@ -263,6 +264,11 @@ const OwnerFeedRoute = OwnerFeedRouteImport.update({
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
   id: '/operacoes',
   path: '/operacoes',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerParaVerRoute = OwnerParaVerRouteImport.update({
+  id: '/para-ver',
+  path: '/para-ver',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerReproducaoRoute = OwnerReproducaoRouteImport.update({
@@ -843,6 +849,7 @@ export interface FileRoutesByFullPath {
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
@@ -973,6 +980,7 @@ export interface FileRoutesByTo {
   '/dica': typeof OwnerDicaRoute
   '/feed': typeof OwnerFeedRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/para-ver': typeof OwnerParaVerRoute
   '/reproducao': typeof OwnerReproducaoRoute
   '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
@@ -1106,6 +1114,7 @@ export interface FileRoutesById {
   '/_owner/dica': typeof OwnerDicaRoute
   '/_owner/feed': typeof OwnerFeedRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
+  '/_owner/para-ver': typeof OwnerParaVerRoute
   '/_owner/reproducao': typeof OwnerReproducaoRoute
   '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
@@ -1239,6 +1248,7 @@ export interface FileRouteTypes {
     | '/dica'
     | '/feed'
     | '/operacoes'
+    | '/para-ver'
     | '/reproducao'
     | '/tv'
     | '/voce'
@@ -1369,6 +1379,7 @@ export interface FileRouteTypes {
     | '/dica'
     | '/feed'
     | '/operacoes'
+    | '/para-ver'
     | '/reproducao'
     | '/tv'
     | '/voce'
@@ -1501,6 +1512,7 @@ export interface FileRouteTypes {
     | '/_owner/dica'
     | '/_owner/feed'
     | '/_owner/operacoes'
+    | '/_owner/para-ver'
     | '/_owner/reproducao'
     | '/_owner/tv'
     | '/_owner/voce'
@@ -1860,6 +1872,13 @@ declare module '@tanstack/react-router' {
       path: '/operacoes'
       fullPath: '/operacoes'
       preLoaderRoute: typeof OwnerOperacoesRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/para-ver': {
+      id: '/_owner/para-ver'
+      path: '/para-ver'
+      fullPath: '/para-ver'
+      preLoaderRoute: typeof OwnerParaVerRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/reproducao': {
@@ -2605,6 +2624,7 @@ interface OwnerRouteChildren {
   OwnerDicaRoute: typeof OwnerDicaRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
+  OwnerParaVerRoute: typeof OwnerParaVerRoute
   OwnerReproducaoRoute: typeof OwnerReproducaoRoute
   OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
@@ -2657,6 +2677,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerDicaRoute: OwnerDicaRoute,
   OwnerFeedRoute: OwnerFeedRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
+  OwnerParaVerRoute: OwnerParaVerRoute,
   OwnerReproducaoRoute: OwnerReproducaoRoute,
   OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,

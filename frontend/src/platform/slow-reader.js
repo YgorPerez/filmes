@@ -3,7 +3,7 @@
 // one request of this tab: wait for it, never load the address beside it.
 const SHAPES = [
   [/^\/$/u, 'home'],
-  [/^\/(?:explorar|diario|lancamentos)(?:\/|$)/u, 'grid'],
+  [/^\/(?:explorar|para-ver|diario|lancamentos)(?:\/|$)/u, 'grid'],
   [/^\/(?:filme|serie)\//u, 'film'],
   [/^\/(?:sessoes|listas|casas|amigos|nome)(?:\/|$)/u, 'list'],
   [/estatisticas|retrospectiva/u, 'stats'],

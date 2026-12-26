@@ -1,6 +1,5 @@
 // Where a file may live, from pesquisa-relacionamentos'
-// `frontend/lint/folders.ts`. Each folder has a role (AGENTS.md, "Onde um
-// arquivo mora"), and no linter looks at the tree, so this script does: it
+// `frontend/lint/folders.ts`. Each folder has a role (docs/agents/file-map.md), and no linter looks at the tree, so this script does: it
 // lists what is out of place and exits with an error.
 //
 // Runs in `pnpm check`, right after `vp check`:
@@ -32,7 +31,7 @@ const APP_LOOSE_FILES = [
   'routeTree.gen.ts',
 ]
 
-/** The engine's areas (AGENTS.md): `src/<area>/`, one folder each. */
+/** The engine's areas (docs/agents/file-map.md): `src/<area>/`, one folder each. */
 const ENGINE_AREAS = [
   'billboard',
   'catalog',
@@ -65,7 +64,7 @@ const ENGINE_AREAS = [
 const ENGINE_LOOSE_FILES = ['index.ts', 'reset.d.ts']
 
 const NEW_FOLDER =
-  'a new folder needs a line in `frontend/lint/folders.ts` and in "Onde um arquivo mora" of AGENTS.md.'
+  'a new folder needs a line in `frontend/lint/folders.ts` and in docs/agents/file-map.md.'
 
 const RULES: Rule[] = [
   {

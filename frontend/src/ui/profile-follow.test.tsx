@@ -17,6 +17,9 @@ function PageOf({ person }: { person: string }) {
 const hidden = () => document.documentElement.style.display === 'none'
 const hears = (event: string, on: EventTarget = window) =>
   on.dispatchEvent(new Event(event))
+/** Another tab wrote `key`. */
+const written = (key: string) =>
+  window.dispatchEvent(new StorageEvent('storage', { key }))
 /** What her pages keep on the device. */
 function keep() {
   localStorage.setItem(PAGES, 'hers')
@@ -46,7 +49,7 @@ afterEach(() => {
 })
 
 it.each([
-  ['another tab changes', () => hears('storage')],
+  ['another tab changes', () => written(OPEN)],
   ['Back brings the page as it was', () => hears('pageshow')],
   ['she comes back to the tab', () => hears('visibilitychange', document)],
 ])('hides her page and loads it again when %s', (_, happens) => {
@@ -66,20 +69,20 @@ it.each([
 it('closes the other tabs with the profile, and opens the picker with the next one', () => {
   const page = render(<PageOf person="vera" />)
   localStorage.setItem(OPEN, '')
-  hears('storage')
+  written(OPEN)
   expect(reload).toHaveBeenCalledOnce()
   page.unmount()
 
   render(<PageOf person="" />)
   localStorage.setItem(OPEN, 'vera')
-  hears('storage')
+  written(OPEN)
   expect(reload).toHaveBeenCalledTimes(2)
 })
 
 it('stays after Sair, which /entrar follows, and keeps what she came to sign in for', () => {
   const page = render(<PageOf person="vera" />)
   localStorage.removeItem(OPEN)
-  hears('storage')
+  written(OPEN)
   expect(reload).not.toHaveBeenCalled()
   page.unmount()
   keep()
@@ -113,6 +116,15 @@ it('a change leaves nothing behind, and one refused leaves the page as it is', a
   expect(hidden()).toBe(true)
   hears('pageshow')
   expect(reload).toHaveBeenCalledOnce()
+})
+
+it('goes on to the page of the profile she opened while the other tabs clean up', async () => {
+  render(<PageOf person="vera" />)
+  await leaving(async () => ({ href: '/' }))({ person: 'iara' })
+  written(PAGES)
+  written('finder:links')
+  expect(reload).not.toHaveBeenCalled()
+  expect(hidden()).toBe(false)
 })
 
 it('on a Casa’s browser the page that opens the profile is the one that tells the others (#3679)', async () => {

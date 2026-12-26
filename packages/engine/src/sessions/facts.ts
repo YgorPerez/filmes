@@ -1,3 +1,4 @@
+import { labelOfEpisode } from '../catalog/episode-names.ts'
 import { Effect, Schema } from 'effect'
 import { factId, pyFloat, pyParseFloat, pythonError } from '../compat/text.ts'
 import {
@@ -820,7 +821,7 @@ const lineOf = (
   show: night.show.id,
   showLabel: night.show.title,
   episode: e.episode,
-  episodeLabel: e.code === null ? e.title : `${e.code} ${e.title}`,
+  episodeLabel: labelOfEpisode(e),
   rating,
 })
 

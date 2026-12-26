@@ -3,11 +3,14 @@
 // as the profile that chooses. Nothing is read to open a sheet: a card brings
 // her Já vi and the list of hers it is on (#2841).
 import { useEffect, useMemo, useState } from 'react'
+import { NOT_SAVED, type Told } from './announce'
 import { CARD_MENU, importedFrom } from './card-menu-words'
 import { NEW_LIST } from './list-card'
 import type { finderClient, Profile } from './client'
+import { optimisticWrites } from './optimistic'
 import type { Film } from './screens'
 import type { SeenMark } from './title-card'
+import { UNDO_MS, type TitleActionDone } from './title-page'
 
 /** The row of the titles on her list, whose cards a page saved before
  * #2841 left without it. */
@@ -18,16 +21,21 @@ type Client = Pick<
   'rateTitle' | 'seenTitle' | 'unseeTitle' | 'titleAction' | 'createList'
 >
 
-/** What she marked (`seen: null` is Não vi), and what the card said before
+/** Her Já vi as a card says it: `null` is Não vi. */
+type Said = {
+  seen: SeenMark | null
+  /** Until when the site can bring back what a Não vi took (`before`). */
+  undoUntil?: number
+  before?: SeenMark
+}
+
+/** What she marked, and what the card said before
  * it (`over`, `from`): a card that comes back saying something else is newer
  * than the mark. */
-type Mark = {
-  seen?: SeenMark | null
+type Mark = Partial<Said> & {
   over?: readonly (SeenMark | null)[]
   listed?: boolean
   from?: string | null
-  /** Until when the site can bring back what a Não vi took. */
-  undoUntil?: number
 }
 
 export type CardMarks = {
@@ -40,10 +48,64 @@ export type CardMarks = {
   /** Puts it in a new Lista of hers (#2986); none for a child, who has no
    * Conta to keep it. Answers with what it did. */
   newList?: (film: Film, title: string) => Promise<string>
-  /** A Nota, Já vi without one, or Não vi (null). */
-  see: (film: Film, said: SeenMark | null) => Promise<string>
-  /** Brings back what a Não vi took; none once it cannot. */
-  undo: (film: Film) => (() => Promise<string>) | undefined
+  /** A Nota, Já vi without one, or Não vi (null). The card says it at once,
+   * and goes back if it is not saved (#3789). */
+  see: (film: Film, said: SeenMark | null) => Promise<Told>
+  /** Brings back what a Não vi took (`before`). */
+  restore: (film: Film, before: SeenMark) => Promise<Told>
+  /** `restore`, while the site can still do it. */
+  undo: (film: Film) => (() => Promise<Told>) | undefined
+}
+
+type Writes = ReturnType<typeof optimisticWrites<Said>>
+
+/** Marks a film: the card has it at once, and then what the site says. */
+function sayer(
+  write: Writes,
+  key: (id: string) => string,
+  mark: (id: string, next: (mark?: Mark) => Mark) => void,
+) {
+  /** Has the card say `wanted` at once, then what her page says after it. */
+  async function say(
+    film: Film,
+    now: Said,
+    wanted: SeenMark | null,
+    ask: () => Promise<TitleActionDone>,
+  ): Promise<Told> {
+    // A second mark still covers what the server's card said before the
+    // first, and the first itself.
+    mark(film.id, (kept) => ({
+      over: [...(kept?.over ?? []), film.seen ?? null],
+    }))
+    const before = wanted === null ? (now.seen ?? undefined) : undefined
+    const undoing = (ms?: number) =>
+      ms && before !== undefined
+        ? { undoUntil: Date.now() + ms, before }
+        : undefined
+    const next = { seen: wanted, ...undoing(UNDO_MS) }
+    let answer: { notice: string; seen: SeenMark | null } | undefined
+    const { saved, passed, sure } = await write(
+      key(film.id),
+      now,
+      next,
+      async () => {
+        const { page, notice, undoMs } = await ask()
+        const { you } = page
+        if (!you) return next
+        const seen = you.rating ?? (you.watched ? 'seen' : null)
+        answer = { notice, seen }
+        return { seen, ...undoing(undoMs) }
+      },
+    )
+    if (passed) return { notice: '' }
+    if (!saved)
+      return { notice: NOT_SAVED, retry: () => say(film, sure, wanted, ask) }
+    return {
+      notice: answer?.notice ?? '',
+      refused: !!answer && answer.seen !== wanted,
+    }
+  }
+  return say
 }
 
 /** None without a profile, or with one still locked by its PIN. */
@@ -52,6 +114,14 @@ export function useCardMarks(
   profile?: Profile,
 ): CardMarks | undefined {
   const [all, setAll] = useState<Record<string, Mark>>({})
+  const [write] = useState(() =>
+    optimisticWrites<Said>((at, { seen, undoUntil, before }) =>
+      setAll((marks) => ({
+        ...marks,
+        [at]: { ...marks[at], seen, undoUntil, before },
+      })),
+    ),
+  )
   // Desfazer goes when the site lets the removal go.
   useEffect(() => {
     const held = Object.entries(all).filter(([, mark]) => mark.undoUntil)
@@ -78,23 +148,11 @@ export function useCardMarks(
         [at]: { ...marks[at], ...next(marks[at]) },
       }))
     }
-    /** Asks the site, and has the card say what her page says after it. */
-    const ask = async (
-      film: Film,
-      send: () => ReturnType<Client['seenTitle']>,
-    ) => {
-      const { page, notice, undoMs } = await send()
-      const { you } = page
-      if (you)
-        mark(film.id, (kept) => ({
-          seen: you.rating ?? (you.watched ? 'seen' : null),
-          // A second mark still covers what the server's card said before the
-          // first, and the first itself.
-          over: [...(kept?.over ?? []), film.seen ?? null],
-          undoUntil: undoMs ? Date.now() + undoMs : undefined,
-        }))
-      return notice
-    }
+    const say = sayer(write, key, mark)
+    const restore = (film: Film, before: SeenMark) =>
+      say(film, { seen: null }, before, () =>
+        client.unseeTitle(person, film.id, true),
+      )
     return {
       film: (film) => {
         const kept = all[key(film.id)]
@@ -132,17 +190,20 @@ export function useCardMarks(
         },
       }),
       see: (film, said) =>
-        ask(film, () =>
+        say(film, { seen: film.seen ?? null }, said, () =>
           said === null
             ? client.unseeTitle(person, film.id)
             : said === 'seen'
               ? client.seenTitle(person, film.id)
               : client.rateTitle(person, film.id, said),
         ),
-      undo: (film) =>
-        all[key(film.id)]?.undoUntil
-          ? () => ask(film, () => client.unseeTitle(person, film.id, true))
-          : undefined,
+      restore,
+      undo: (film) => {
+        const { undoUntil, before } = all[key(film.id)] ?? {}
+        return undoUntil && before !== undefined
+          ? () => restore(film, before)
+          : undefined
+      },
     }
-  }, [all, client, profile])
+  }, [all, client, profile, write])
 }

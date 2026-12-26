@@ -53,7 +53,7 @@ import {
 import { SegmentedLinks } from './ds/segmented-links'
 import { RowMenu } from './ds/fold-row'
 import { LinkList } from './ds/link-list'
-import type { ListPages } from './social-queries'
+import type { ListPages } from './cursor-list'
 import {
   LoadMore,
   type LoadMoreWords,

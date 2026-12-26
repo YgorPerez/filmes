@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { useListPages } from '#/ui/social-queries'
+import { useListPages } from '#/ui/cursor-list'
 import { shelfQuery } from '#/ui/my-taste-queries'
 import { homeSends } from '#/ui/last-shelves'
 import { ShelfScreen, ShelfSkeleton, UnknownShelf } from '#/ui/shelf-page'

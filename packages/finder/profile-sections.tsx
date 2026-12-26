@@ -1,4 +1,4 @@
-// Meu perfil and Reprodução (#2961): her Avatar and who sees her on one page,
+// Editar perfil and Reprodução (#2961): her Avatar and who sees her on one page,
 // with her PIN and her files once her Conta authorized them, and how she plays
 // on the other. The site's are `my-profile-page.tsx` and `audio-profile-page.tsx`.
 import type { ReactNode } from 'react'

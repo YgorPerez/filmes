@@ -29,7 +29,8 @@ import {
   releasesAskForAPessoa,
   visitorReleasesSearch,
 } from '#/content/paths'
-import { arrivalsQuery, useListPages } from '#/ui/social-queries'
+import { useKeptListPages, useListPages } from '#/ui/cursor-list'
+import { arrivalsQuery } from '#/ui/social-queries'
 import {
   galleryHref,
   gallerySearch,
@@ -50,7 +51,6 @@ import {
   postNominate,
   cardSends,
 } from '#/ui/gallery-query'
-import { useKeptListPages } from '#/ui/social-queries'
 import {
   GridRate,
   NO_MARKS,
