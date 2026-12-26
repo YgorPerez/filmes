@@ -114,6 +114,7 @@ interface RequestWho {
   readonly owner?: string | null
   /** The profile someone else opened, which says it all. */
   readonly borrowed?: string
+  readonly openedBy?: string
 }
 
 const accessCache = connectionCache<Access>()
@@ -122,7 +123,7 @@ const accessCache = connectionCache<Access>()
  * herself when she has none. Never `null`, which sees everything. */
 const borrowedAccess = Effect.fnUntraced(function* (
   person: string,
-  { account, owner }: RequestWho,
+  { account, owner, openedBy }: RequestWho,
 ) {
   if (
     person === '' ||
@@ -138,6 +139,7 @@ const borrowedAccess = Effect.fnUntraced(function* (
   return {
     ...(own ?? { account: '', self: person, people: new Set([person]) }),
     borrowed: true,
+    ...(openedBy && { openedBy }),
   } satisfies Access
 })
 

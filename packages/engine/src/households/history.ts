@@ -110,7 +110,15 @@ import {
 } from './Household.ts'
 import { linked } from './household-link.ts'
 import { checkPin, invalidPin } from './pin-limit.ts'
-import { change, readHousehold, requester, visible } from './households.ts'
+import {
+  change,
+  changeSettings,
+  reader,
+  readHousehold,
+  requester,
+  visible,
+  visibleSettings,
+} from './households.ts'
 import { playingCredentialOf } from './platform-keys.ts'
 import {
   playbackTermsOf,
@@ -247,7 +255,7 @@ export function pairedDevices(h: Household, today?: string) {
 
 export const householdTvs = Effect.fnUntraced(function* (household: string) {
   yield* signedIn
-  const h = yield* visible(household, yield* requester)
+  const h = yield* visibleSettings(household, yield* requester)
   return pairedDevices(h, yield* requestToday)
 })
 
@@ -315,6 +323,7 @@ export const pairTv = Effect.fnUntraced(function* (
   target = false,
   installation?: string,
 ) {
+  yield* ownSignIn
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
@@ -327,7 +336,7 @@ export const revokeTv = Effect.fnUntraced(function* (
   id: string,
 ) {
   yield* signedIn
-  yield* change(household, 'revoke TV', (h) => removeGrant(h, id))
+  yield* changeSettings(household, 'revoke TV', (h) => removeGrant(h, id))
 })
 
 /** Limpar (#3204): disconnects the devices she was shown, but for one used
@@ -338,7 +347,7 @@ export const disconnectUnused = Effect.fnUntraced(function* (
 ) {
   yield* signedIn
   const today = yield* requestToday
-  return yield* change(household, 'disconnect unused devices', (h) =>
+  return yield* changeSettings(household, 'disconnect unused devices', (h) =>
     Effect.gen(function* () {
       const grants = tvGrants(h)
       const before = grants.size
@@ -571,6 +580,7 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
     password.length > 128
   )
     return yield* loginDenied()
+  yield* ownSignIn
   yield* visible(household, yield* requester)
   const id = identifierHash(identifier)
   const salt = newSalt()
@@ -1039,7 +1049,7 @@ export const unfinishedFilms = Effect.fnUntraced(function* (
   available?: Availability,
 ) {
   yield* signedIn
-  const person = yield* requester
+  const person = yield* reader
   const played = (person.playbackPositions ?? [])
     .toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0))
     .map((p) => p.household)
@@ -1599,7 +1609,7 @@ const playbackGroup = Effect.fnUntraced(function* (
     return group
   }
   yield* signedIn
-  const owner = yield* requester
+  const owner = yield* reader
   const h = yield* visible(access.household, owner)
   if (!includesAll([owner], attendees)) return yield* denied()
   return { h, members: [owner] }
@@ -1771,7 +1781,7 @@ export const tvPosition = Effect.fnUntraced(function* (
  * poster shows one. */
 export const playbackPositions = Effect.fnUntraced(function* (film?: string) {
   yield* signedIn
-  const person = yield* requester
+  const person = yield* reader
   // Saves are prepended. A newer zero must hide an older pause too.
   const latest = new Map<string, Position>()
   for (const point of person.playbackPositions ?? []) {

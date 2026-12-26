@@ -202,6 +202,9 @@ export interface RunOptions {
    * (`ownSignIn`). It says who the run is alone: an `account`, or another
    * `owner`, is refused. */
   readonly borrowed?: string
+  /** With `borrowed`: the slug of who opened it (#3677). The settings of a
+   * Casa she is not in stay closed, and of every Casa without it. */
+  readonly openedBy?: string
   /** Hears how long each named part of the call took (`timedPart`, #1085),
    * for the app's `Server-Timing`. */
   readonly onTiming?: (name: string, ms: number) => void

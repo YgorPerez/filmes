@@ -3,40 +3,66 @@ import { expect, test } from 'vite-plus/test'
 import {
   accountDeletion,
   addHouseholdMember,
+  addToHouseholdList,
   blocking,
   claimLinkState,
   createClaimLink,
   createHousehold,
   deleteHousehold,
   deleteMyAccount,
+  disconnectUnused,
   exportMyData,
   exportRatings,
   failures,
   flags,
   follow,
   grantAccess,
+  householdProgress,
+  householdTvs,
   listHouseholds,
   openProfile,
+  orderHouseholdDebrid,
   pageSpeeds,
+  pairTv,
   personCreate,
   personDelete,
   personKeepers,
   personView,
   platformKeys,
   playbackHouseholds,
+  playbackPositions,
   profileHide,
   profileInUse,
   readHousehold,
+  readHouseholdAccess,
+  readHouseholdDebrid,
+  readHouseholdDeepl,
+  readHouseholdList,
+  readHouseholdOpenSubtitles,
+  readHouseholdPassword,
   readVisiblePeople,
+  removeHouseholdDebrid,
+  removeHouseholdDeepl,
   removeHouseholdMember,
+  removeHouseholdOpenSubtitles,
   removeKeeper,
+  renameHousehold,
   restoreMyData,
   revokeAccess,
   revokeClaimLinks,
+  revokeTv,
   sendAllToTrakt,
+  setHouseholdDebrid,
+  setHouseholdDeepl,
+  setHouseholdDefaults,
+  setHouseholdLogin,
+  setHouseholdOpenSubtitles,
   setHouseholdPlayback,
+  setHouseholdServices,
   setPlatformKey,
   setProfilePin,
+  tvWatched,
+  unfinishedFilms,
   visibilityFor,
   type EngineServices,
   type OpenedProfile,
@@ -212,6 +238,99 @@ test('a profile with no Conta is only herself and her Casas, never everything', 
   expect(
     (await f.ok(readVisiblePeople, {}, bruno)).map((p) => p.name),
   ).not.toContain('Nina')
+})
+
+test('how a Casa is set up stays closed to who opened the profile and is not in it', async () => {
+  const f = useFixture()
+  await household(f)
+  await f.ok(createHousehold({ name: 'Casa da Vera' }), {}, { owner: 'vera' })
+  const vera = { household: 'casa-da-vera' }
+  const settings = (of: { household: string }) => {
+    const { household } = of
+    return {
+      'mudar o nome': renameHousehold({ ...of, name: 'Outra' }),
+      'pôr alguém': addHouseholdMember({ ...of, person: 'vera' }),
+      'tirar alguém': removeHouseholdMember({ ...of, person: 'vera' }),
+      'mudar os Padrões': setHouseholdDefaults({ ...of, defaults: {} }),
+      'mudar os Serviços': setHouseholdServices({ ...of, services: [] }),
+      'ver as chaves': readHouseholdDebrid(of),
+      'pôr uma chave': setHouseholdDebrid({
+        ...of,
+        service: 'real-debrid',
+        key: 'segredo',
+      }),
+      'ordenar as chaves': orderHouseholdDebrid({ ...of, services: [] }),
+      'tirar uma chave': removeHouseholdDebrid(of),
+      'ver o DeepL': readHouseholdDeepl(of),
+      'pôr o DeepL': setHouseholdDeepl({ ...of, key: 'segredo' }),
+      'tirar o DeepL': removeHouseholdDeepl(of),
+      'ver o OpenSubtitles': readHouseholdOpenSubtitles(of),
+      'pôr o OpenSubtitles': setHouseholdOpenSubtitles({
+        ...of,
+        username: 'casa',
+        password: 'segredo',
+      }),
+      'tirar o OpenSubtitles': removeHouseholdOpenSubtitles(of),
+      'ver o acesso': readHouseholdAccess(of),
+      'ver os aparelhos': householdTvs(household),
+      'desligar um aparelho': revokeTv(household, 'a'),
+      'limpar os aparelhos': disconnectUnused(household, []),
+    }
+  }
+  const refusals = async (
+    of: { household: string },
+    options: { borrowed: string; openedBy?: string },
+  ) => {
+    const reasons: Record<string, string | undefined> = {}
+    for (const [what, run] of Object.entries(settings(of))) {
+      const done = await f.run<unknown, unknown>(run, {}, options)
+      if (done.exitCode !== 0) reasons[what] = done.output.error.reason
+    }
+    return reasons
+  }
+  const all = Object.fromEntries(
+    Object.keys(settings(vera)).map((what) => [what, 'borrowed_profile']),
+  )
+  // Bruno opened Vera's: her own Casa is not his. Nor is any without saying who.
+  const byBruno = { borrowed: 'vera', openedBy: 'bruno' }
+  expect(await refusals(vera, byBruno)).toEqual(all)
+  expect(await refusals(casa, borrowed('vera'))).toEqual(all)
+  // What is on it is still hers to see and to change.
+  const film = 'tt9000301'
+  expect(await f.ok(readHousehold(vera), {}, byBruno)).toMatchObject({
+    name: 'Casa da Vera',
+    members: ['vera'],
+  })
+  await f.ok(addToHouseholdList({ ...vera, film }), {}, byBruno)
+  // In the Casa of both, the settings open; not its password nor another device.
+  expect(await f.ok(householdTvs(CASA), {}, byBruno)).toEqual([])
+  await f.ok(renameHousehold({ ...casa, name: 'Casa nossa' }), {}, byBruno)
+  const reason = async <A, E>(run: Effect.Effect<A, E, EngineServices | Run>) =>
+    (await errorOf(f.run(run, {}, byBruno)))?.reason
+  expect(await reason(pairTv(CASA))).toBe('borrowed_profile')
+  expect(await reason(setHouseholdLogin(CASA, 'nossa-casa', 'senha'))).toBe(
+    'borrowed_profile',
+  )
+  expect(await reason(readHouseholdPassword(casa))).toBe('borrowed_profile')
+})
+
+test("a child's profile reads her Casas and watches in them", async () => {
+  const f = useFixture()
+  await household(f)
+  const as = { borrowed: 'teo', openedBy: 'vera' }
+  await f.ok(readHouseholdList(casa), {}, as)
+  await f.ok(householdProgress(casa), {}, as)
+  await f.ok(playbackPositions(), {}, as)
+  await f.ok(unfinishedFilms(), {}, as)
+  await f.ok(tvWatched(casa, 'tt9000301', [{ person: 'teo' }]), {}, as)
+  expect((await f.ok(personView('teo'), {}, as)).seen).toMatchObject([
+    { film: 'tt9000301' },
+  ])
+  // As herself alone.
+  expect(
+    (await f.run(tvWatched(casa, 'tt9000301', [{ person: 'iara' }]), {}, as))
+      .exitCode,
+  ).not.toBe(0)
 })
 
 test('nothing of an admin comes with the profile, nor of a Conta with one that has none', async () => {

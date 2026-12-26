@@ -28,6 +28,8 @@ export interface Access {
   readonly people: Set<string>
   /** Someone else opened her profile (`RunOptions.borrowed`, #3676). */
   readonly borrowed?: true
+  /** Who did (`RunOptions.openedBy`), by her slug. */
+  readonly openedBy?: string
 }
 
 /** The request's Acesso, or `null` when it sees everything. */
