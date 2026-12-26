@@ -7,6 +7,7 @@ import { ListRow } from './page-parts'
 import { ProfilesView } from './profiles-view'
 import { HOUSEHOLD, householdOf, LONG_NAMES } from './story-household'
 import { FontScale } from './story-react-native'
+import { onTv, press as pressOn, settles } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { pageRoom } from './viewport'
@@ -32,11 +33,14 @@ function Perfis({
   profiles = HOUSEHOLD,
   last = ALONE,
   target = false,
+  group,
 }: {
   television: boolean
   profiles?: Profile[]
   last?: LastViewers
   target?: boolean
+  /** She came to put a group together. */
+  group?: boolean
 }) {
   const { width } = useViewport()
   const [frame] = useState(pageFrame)
@@ -50,6 +54,7 @@ function Perfis({
         origin="https://finder.temestudo.cloud"
         profiles={profiles}
         last={last}
+        group={group}
         choose={press}
         cancelTarget={target ? press : undefined}
         report={press}
@@ -153,3 +158,28 @@ export const TVSeven = onTV({ profiles: householdOf(7) })
 export const TVLongNames = onTV({ profiles: LONG_NAMES })
 export const TVGroup = onTV({ last: TOGETHER })
 export const TVLocked = { ...onTV(), play: askPin }
+
+/** From "Assistir em grupo" in the menu of the face (#3673). */
+function FromMenu() {
+  const [open, setOpen] = useState(false)
+  if (open) return <Perfis television group />
+  return <ListRow title="Assistir em grupo" onPress={() => setOpen(true)} />
+}
+
+/** The remote starts on the first face, and stays on the one she chose. */
+export const TVFromMenu = {
+  ...tv,
+  render: () => <FromMenu />,
+  play: ({ userEvent }: Play) =>
+    onTv(async () => {
+      const onFace = (name: string) => () => {
+        const on = document.activeElement?.getAttribute('aria-label')
+        if (on !== name) throw new Error('The remote is on ' + on)
+      }
+      const choose = pressOn(userEvent)
+      await choose('Assistir em grupo')
+      await settles(onFace('Ana'))
+      await choose('Iara')
+      await settles(onFace('Iara, escolhe o título'))
+    }),
+}

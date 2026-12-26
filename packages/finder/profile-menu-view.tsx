@@ -189,12 +189,13 @@ export function RailFace({
         onPress={open}
       >
         {/* As wide as an icon, so her name starts where the others do. */}
-        <View className="w-6 flex-row justify-center">
+        <View className="w-6 flex-row items-center justify-center">
           <Faces
             faces={viewers}
             size={viewers.length > 1 ? 24 : 32}
             origin={origin}
-            over="-ml-4 border-canvas"
+            // Three stay inside the closed menu.
+            over={cn('border-canvas', viewers.length > 2 ? '-ml-4' : '-ml-2.5')}
           />
         </View>
         {named && (

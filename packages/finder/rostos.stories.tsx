@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BackHandler, Platform, View } from 'react-native'
+import { BackHandler, View } from 'react-native'
 import { PhoneHeader } from './phone-header'
 import type { Profile } from './client'
 import type { ProfileMenuRow } from './profile-menu'
@@ -8,6 +8,7 @@ import { Button } from './ui/button'
 import { HOUSEHOLD, householdOf, LONG_NAMES } from './story-household'
 import {
   find,
+  onTv,
   pinnedLogo,
   press as pressOn,
   settles,
@@ -259,11 +260,8 @@ const tvStory = (
 ) => ({
   ...tv,
   render: () => <Television {...look} />,
-  play: async (room: Play) => {
-    // The remote starts and lands where the app says only on a TV.
-    const platform = Platform as { isTV?: boolean }
-    platform.isTV = true
-    try {
+  play: (room: Play) =>
+    onTv(async () => {
       const press = pressOn(room.userEvent)
       railFace().focus()
       await press(faceOf(look))
@@ -271,10 +269,7 @@ const tvStory = (
         if (!sheet()) throw new Error('No panel')
       })
       await play?.(press, room)
-    } finally {
-      delete platform.isTV
-    }
-  },
+    }),
 })
 
 /** The panel has the focus from the start, on that face. */

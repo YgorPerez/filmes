@@ -26,9 +26,9 @@ export function useViewerChoice<T extends Person>(
     several ? { ids: [], focus: undefined } : pickerStart(profiles, last),
   )
   const [ids, setIds] = useState(start.ids)
-  const [restored, setRestored] = useState(!!start.ids?.length)
+  const [touched, setTouched] = useState(false)
   function change(next: string[] | undefined) {
-    setRestored(false)
+    setTouched(true)
     setIds(next)
   }
   // Keep the chooser first for PIN prompts and group shelves.
@@ -41,9 +41,10 @@ export function useViewerChoice<T extends Person>(
     /** The group, whoever chooses first; none while she watches alone. */
     group,
     /** Whether this device's last group is still as it came back. */
-    restored,
-    /** Where the focus starts, alone. */
-    focus: ids ? undefined : start.focus,
+    restored: !touched && !!start.ids?.length,
+    /** Where the focus starts, alone or with a group to put together. */
+    focus:
+      several && !touched ? profiles[0]?.person : ids ? undefined : start.focus,
     /** In or out of the group. */
     toggle: ({ person }: Person) =>
       ids &&
