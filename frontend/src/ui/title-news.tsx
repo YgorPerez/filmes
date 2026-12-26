@@ -19,6 +19,18 @@ type Read =
   | { state: 'closed' | 'loading' | 'failed' }
   | { state: 'done'; news: readonly NewsHeadline[] }
 
+/** Outside the component: the React Compiler skips a function with a choice
+ * inside a `try`. */
+async function readOnce(load: LoadNews, id: string): Promise<Read> {
+  try {
+    const news = await load(id)
+    return news ? { state: 'done', news } : { state: 'failed' }
+  } catch (error) {
+    reportFailure({ operation: 'page', error })
+    return { state: 'failed' }
+  }
+}
+
 export function TitleNews({
   id,
   load = readNews,
@@ -31,13 +43,7 @@ export function TitleNews({
   const open = async () => {
     if (read.state === 'loading' || read.state === 'done') return
     setRead({ state: 'loading' })
-    try {
-      const news = await load(id)
-      setRead(news ? { state: 'done', news } : { state: 'failed' })
-    } catch (error) {
-      reportFailure({ operation: 'page', error })
-      setRead({ state: 'failed' })
-    }
+    setRead(await readOnce(load, id))
   }
   return (
     <FoldRow
