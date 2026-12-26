@@ -266,6 +266,13 @@ export type Ranking = {
   /** She picked a quality above 1080p in the player for this play: the
    * highest leads, whatever would start sooner (#3240). */
   pickedQuality?: boolean
+  /** The one height she picked for this title (#3652): its files lead, then
+   * the next heights down, then the ones above it, up to `cap`. */
+  exactQuality?: number
+  /** She picked `exactQuality` for this very play, whatever language it has:
+   * every file of it goes before the next height down. A height kept from
+   * another play goes down before it leaves her language. */
+  anyAudio?: boolean
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
   browser?: boolean
   /** The browser's computer runs the Motor do filmes with ffmpeg, which
@@ -827,9 +834,10 @@ function playsHere(s: Stream, asked: Ranking) {
  * or at the quality she picked above it for this play (#3240), or at what she
  * limits the play to when that is less. */
 export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
-  const { requestedAudio, language } = ranking
+  const { requestedAudio, language, exactQuality } = ranking
   return (
     !s.camera &&
+    (exactQuality === undefined || s.resolution === exactQuality) &&
     (s.resolution ?? 0) >= Math.min(leastHeight(ranking), limit) &&
     wanted(s, requestedAudio ?? language, ranking) &&
     // A debrid may have ready what another addon still lists.
@@ -840,8 +848,10 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
 }
 
 /** The height that is all she asked for. */
-const leastHeight = ({ pickedQuality, cap = 2160 }: Ranking) =>
-  pickedQuality ? cap : Math.min(1080, cap)
+const leastHeight = ({ pickedQuality, exactQuality, cap = 2160 }: Ranking) => {
+  if (exactQuality !== undefined) return exactQuality
+  return pickedQuality ? cap : Math.min(1080, cap)
+}
 
 /** Whether a page plays the link. It sends no headers: this server does, for
  * one that reads through it (#3619). */
@@ -904,7 +914,9 @@ export const beatsPeers = (
   link: Stream,
   file: Stream,
   asked: Omit<Ranking, 'debrid'>,
-) => missesOf(link, asked) <= missesOf(file, asked)
+) =>
+  before(exactPlace(link, asked), exactPlace(file, asked)) <= 0 &&
+  missesOf(link, asked) <= missesOf(file, asked)
 
 /** Where a file or a link stands for the links to find their place. */
 function placeIn(asked: Ranking) {
@@ -1040,10 +1052,61 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
     )
 }
 
+/** The place of a height beside the one she picked: that one, then the next
+ * ones down; the ones above it are one group, in the usual order. */
+export const groupOf = (
+  { resolution = 0 }: Pick<Stream, 'resolution'>,
+  exact: number,
+) => (resolution > exact ? Infinity : exact - resolution)
+
+/** Which group of `rankExact` the file is in: none without a quality. */
+const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
+  const { exactQuality: exact, anyAudio, requestedAudio, language } = asked
+  if (exact === undefined) return [0, 0]
+  const other = !anyAudio && !wanted(s, requestedAudio ?? language, asked)
+  return [last(other), groupOf(s, exact)]
+}
+
+/** The files at the exact quality she picked, then the next ones down, then
+ * the rest (#3652), each group in the usual order. As in any play, what the
+ * debrid has to fetch first and what does not play here go to the end. */
+function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
+  const { exactQuality: exact = 0, ...asked } = picked
+  const groups = new Map<string, { place: number[]; streams: Stream[] }>()
+  for (const s of streams) {
+    const place = exactPlace(s, picked)
+    const key = place.join()
+    const group = groups.get(key) ?? { place, streams: [] }
+    group.streams.push(s)
+    groups.set(key, group)
+  }
+  const { cap = Infinity } = asked
+  const ranked = [...groups.values()]
+    .filter(({ place: [, down] }) => down === Infinity || exact - down! <= cap)
+    .sort((a, b) => before(a.place, b.place))
+    .flatMap(({ place: [, down], streams }) =>
+      rankEvery(streams, {
+        ...asked,
+        // All that is asked of a group is its own height.
+        cap: down === Infinity ? asked.cap : exact - down!,
+      }),
+    )
+  const late = (s: Ranked) => {
+    if (arrivalOf(s, asked) === 'never') return 2
+    return last(!isDirect(s) && mustWait(s, throughKey(s, asked), 'debrid'))
+  }
+  return [0, 1, 2].flatMap((n) => ranked.filter((s) => late(s) === n))
+}
+
+export const rank = (streams: readonly Stream[], asked: Ranking) =>
+  asked.exactQuality === undefined
+    ? rankEvery(streams, asked)
+    : rankExact(streams, asked)
+
 /** The files and the links of a play, best first (`rankFiles`), with the links
  * of the addons after what a debrid has ready in the wanted language and
  * quality, and before the device's own peers (`direct-rank.ts`, #3602). */
-export function rank(streams: readonly Stream[], asked: Ranking): Ranked[] {
+function rankEvery(streams: readonly Stream[], asked: Ranking): Ranked[] {
   const links = streams.filter(isDirect)
   if (!links.length) return rankFiles(streams, asked)
   const files = rankFiles(

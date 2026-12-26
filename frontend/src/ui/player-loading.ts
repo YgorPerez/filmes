@@ -19,12 +19,17 @@ export const CUT_RECORD: CutRecord = {
 
 /** The panel over the picture. */
 export type OpenPanel = {
-  kind: 'episodes' | 'voice' | 'subtitles' | 'details' | 'options' | 'speed'
+  kind:
+    | 'quality'
+    | 'episodes'
+    | 'voice'
+    | 'subtitles'
+    | 'details'
+    | 'options'
+    | 'speed'
   /** Opened on the loading screen (#3466): it outlives the search and each
    * source that starts. */
   opening?: boolean
-  /** The submenu of Opções that is open. */
-  view?: string
   /** She picked something in it. */
   picked?: boolean
 }
@@ -58,7 +63,7 @@ export function useWait(): Wait {
       },
       over() {
         setCut(undefined)
-        setPanel((open) => open && { kind: open.kind, view: open.view })
+        setPanel((open) => open && { kind: open.kind })
       },
       leave: () => setPanel((open) => (open?.opening ? open : undefined)),
     }),

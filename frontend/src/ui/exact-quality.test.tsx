@@ -1,0 +1,256 @@
+// @vitest-environment happy-dom
+// The exact quality she picks for a title (#3652): what the play asks for,
+// what it goes on to when that quality fails, and what is kept of it.
+import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { film } from './film-props.fixture'
+
+type Body = Record<string, unknown>
+type File = {
+  next: number
+  fileId: string
+  resolution: number
+  audio: string[]
+}
+
+const id = (letter: string) => letter.repeat(64)
+const file = (
+  next: number,
+  letter: string,
+  resolution: number,
+  audio = ['pt-BR'],
+): File => ({ next, fileId: id(letter), resolution, audio })
+
+let files: File[]
+/** What the server gives for an automatic play. */
+let first: string
+let broken: Set<string>
+let asked: Body[]
+let held: Promise<void> | undefined
+
+beforeEach(() => {
+  localStorage.clear()
+  files = [
+    file(1, 'a', 1080),
+    file(2, 'b', 1080),
+    file(3, 'c', 720),
+    file(4, 'd', 720),
+    file(5, 'e', 2160, ['en']),
+  ]
+  first = id('a')
+  broken = new Set()
+  asked = []
+  held = undefined
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [1] })
+    const body = JSON.parse(init.body as string) as Body
+    asked.push(body)
+    await held
+    const wanted = (body.expectedFile as string | undefined) ?? first
+    const found = files.find((f) => f.fileId === wanted)!
+    if (broken.has(wanted))
+      return Response.json({ error: 'no_source' }, { status: 404 })
+    return Response.json({
+      ...found,
+      url: 'https://link.example/' + found.fileId[0],
+      sources: files.map((f) => f.next),
+      sourceDetails: files,
+    })
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const at = (episode: number): FilmPlayerProps => ({
+  ...film,
+  film: 'tt9000600',
+  profile: { ...film.profile, maxResolution: 2160 },
+  episode: {
+    episodeId: 'tt900060' + episode,
+    season: 1,
+    episode,
+    code: 'T1E' + episode,
+  },
+  idle: true,
+})
+const open = (props = at(1)) =>
+  renderHook(() => usePlayer(props, () => {})).result
+const letters = (bodies: Body[]) =>
+  bodies.map((b) => (b.expectedFile as string | undefined)?.[0])
+
+it('asks for the quality she picks beside her ceiling, and for no other file first', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
+  await act(async () => player.current.recovered())
+  first = id('c')
+  await act(() => player.current.chooseQuality(720))
+  expect(asked.at(-1)).toMatchObject({
+    maxResolution: 2160,
+    exactQuality: 720,
+    anyAudio: true,
+    pickedQuality: false,
+  })
+  expect(asked.at(-1)).not.toHaveProperty('preferredFile')
+  expect(player.current).toMatchObject({
+    pickedQuality: 720,
+    source: { fileId: id('c') },
+  })
+})
+
+it('keeps it for the episodes of the séries, in her language, until Automática', async () => {
+  const player = open()
+  first = id('c')
+  await act(() => player.current.play(0))
+  await act(() => player.current.chooseQuality(1080))
+  const next = open(at(2))
+  await act(() => next.current.play(0))
+  expect(asked.at(-1)).toMatchObject({ exactQuality: 1080 })
+  expect(asked.at(-1)).not.toHaveProperty('anyAudio')
+  expect(next.current.pickedQuality).toBe(1080)
+  // Another title, or another profile, has its own.
+  const other = open({ ...at(1), film: 'tt9000700' })
+  await act(() => other.current.play(0))
+  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
+  const person = open({ ...at(1), person: 'ana' })
+  await act(() => person.current.play(0))
+  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
+
+  await act(() => next.current.chooseQuality())
+  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
+  const third = open(at(3))
+  await act(() => third.current.play(0))
+  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
+})
+
+it('goes on to the next quality down when all of it fails, says so once and goes back to no failed file', async () => {
+  const player = open()
+  first = id('c')
+  await act(() => player.current.play(0))
+  first = id('a')
+  await act(() => player.current.chooseQuality(1080))
+  expect(player.current.source).toMatchObject({ fileId: id('a') })
+  expect(player.current.source?.otherQuality).toBeUndefined()
+  asked = []
+  broken = new Set([id('b')])
+  await act(() => player.current.play(1, true))
+  expect(player.current.source).toMatchObject({
+    fileId: id('c'),
+    otherQuality: 'Nenhuma fonte em 1080p abriu. Tocando em 720p.',
+  })
+  expect(letters(asked)[0]).toBe('b')
+  expect(letters(asked)).not.toContain('a')
+  // Neither is offered again, and the choice holds.
+  expect(player.current.source?.failed?.toSorted()).toEqual([id('a'), id('b')])
+  expect(player.current.pickedQuality).toBe(1080)
+  await act(() => player.current.play(3, true))
+  expect(player.current.source).toMatchObject({ fileId: id('d') })
+  expect(player.current.source?.otherQuality).toBeUndefined()
+})
+
+it('says that the title has none of the quality kept', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  first = id('e')
+  await act(() => player.current.chooseQuality(2160))
+  files = files.slice(0, 4)
+  first = id('a')
+  const next = open(at(2))
+  await act(() => next.current.play(0))
+  expect(next.current.source?.otherQuality).toBe(
+    'Sem fonte em 4K aqui. Tocando em 1080p.',
+  )
+})
+
+it('a quality only in another language plays it without looking for hers', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  first = id('e')
+  await act(() => player.current.chooseQuality(2160, true))
+  await act(async () => player.current.recovered())
+  expect(player.current.source).toMatchObject({ fileId: id('e') })
+  expect(player.current.source?.missed).toBeUndefined()
+  expect(asked).toHaveLength(2)
+  expect(player.current.languageOffer).toBeUndefined()
+})
+
+it('the quality already on the screen is kept without starting it again', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  const before = player.current.source?.url
+  await act(async () => void player.current.chooseQuality(1080))
+  expect(player.current.pending).toBe(false)
+  expect(player.current.source?.url).toBe(before)
+  // Only the order of its list is asked for.
+  expect(asked.slice(1)).toMatchObject([{ list: true, exactQuality: 1080 }])
+  expect(player.current.pickedQuality).toBe(1080)
+})
+
+it('one picked while the title opens is what the play asks for', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  held = promise
+  const player = open()
+  act(() => void player.current.play(0))
+  first = id('c')
+  await act(async () => player.current.viewing.pickQuality(720))
+  await act(async () => resolve())
+  expect(asked.at(-1)).toMatchObject({ exactQuality: 720, anyAudio: true })
+  expect(player.current.source).toMatchObject({ fileId: id('c') })
+})
+
+it('one picked while another is being looked for takes its place', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  const { promise, resolve } = Promise.withResolvers<void>()
+  held = promise
+  act(() => void player.current.chooseQuality(2160))
+  first = id('c')
+  act(() => void player.current.chooseQuality(720))
+  await act(async () => resolve())
+  expect(asked.at(-1)).toMatchObject({ exactQuality: 720 })
+  expect(player.current.source).toMatchObject({ fileId: id('c') })
+})
+
+it('the next time starts from the last link only when it is of the quality kept', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  first = id('c')
+  await act(() => player.current.chooseQuality(720))
+  await act(async () => player.current.recovered())
+  cleanup()
+  const again = open()
+  await act(async () => void again.current.play(0))
+  expect(again.current.source?.fileId).toBe(id('c'))
+  // The fallback of another quality is no reason to stay in it.
+  localStorage.setItem(
+    'finder:quality:' + JSON.stringify(['home', 'bruno', 'tt9000600']),
+    '1080',
+  )
+  cleanup()
+  asked = []
+  first = id('a')
+  const higher = open()
+  await act(async () => void higher.current.play(0))
+  expect(asked[0]).toMatchObject({ exactQuality: 1080 })
+  expect(asked[0]).not.toHaveProperty('preferredFile')
+  expect(higher.current.source?.fileId).toBe(id('a'))
+})
+
+it('a quality kept above what Ajustes allows now is not asked for', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  await act(() => player.current.chooseQuality(2160))
+  const lower = open(film)
+  await act(() => lower.current.play(0))
+  const limited = open({
+    ...at(2),
+    profile: { ...film.profile, maxResolution: 1080 },
+  })
+  await act(() => limited.current.play(0))
+  expect(asked.at(-1)).toMatchObject({ maxResolution: 1080 })
+  expect(asked.at(-1)).not.toHaveProperty('exactQuality')
+})

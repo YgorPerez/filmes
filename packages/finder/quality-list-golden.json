@@ -1,0 +1,526 @@
+{
+  "opening": [
+    {
+      "name": "before the list arrives, what she can ask for up to her ceiling, without sizes",
+      "ceiling": 2160,
+      "lines": [
+        {
+          "label": "Automática"
+        },
+        {
+          "quality": 2160,
+          "label": "4K"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p"
+        },
+        {
+          "quality": 720,
+          "label": "720p"
+        }
+      ]
+    },
+    {
+      "name": "her ceiling of 1080p leaves 4K out",
+      "ceiling": 1080,
+      "lines": [
+        {
+          "label": "Automática"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p"
+        },
+        {
+          "quality": 720,
+          "label": "720p"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "name": "each quality once, the highest first, with the size of the source it would open: hers first, then the best ranked",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 1080,
+          "size": 8589934592,
+          "audio": ["en"]
+        },
+        {
+          "next": 2,
+          "resolution": 1080,
+          "size": 3221225472,
+          "audio": ["pt-BR", "en"]
+        },
+        {
+          "next": 3,
+          "resolution": 2160,
+          "size": 21474836480,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 4,
+          "resolution": 720,
+          "size": 1073741824,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 5,
+          "resolution": 720,
+          "size": 524288000,
+          "audio": ["pt-BR"]
+        }
+      ],
+      "playing": 2,
+      "ceiling": 2160,
+      "languages": ["pt-BR"],
+      "lines": [
+        {
+          "label": "Automática",
+          "note": "agora em 1080p"
+        },
+        {
+          "quality": 2160,
+          "label": "4K",
+          "size": "20 GB"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p",
+          "size": "3 GB"
+        },
+        {
+          "quality": 720,
+          "label": "720p",
+          "size": "1 GB"
+        }
+      ]
+    },
+    {
+      "name": "with a quality picked, Automática says nothing of what plays",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 720,
+          "size": 1073741824,
+          "audio": ["pt-BR"]
+        }
+      ],
+      "playing": 1,
+      "picked": 720,
+      "ceiling": 2160,
+      "languages": ["pt-BR"],
+      "lines": [
+        {
+          "label": "Automática"
+        },
+        {
+          "quality": 720,
+          "label": "720p",
+          "size": "1 GB"
+        }
+      ]
+    },
+    {
+      "name": "above the ceiling, blocked here, failed or without a known height is not offered",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 720,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 3,
+          "resolution": 1080,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 4,
+          "audio": ["pt-BR"]
+        }
+      ],
+      "playing": 1,
+      "blocked": [3],
+      "ceiling": 1080,
+      "languages": ["pt-BR"],
+      "lines": [
+        {
+          "label": "Automática",
+          "note": "agora em 720p"
+        },
+        {
+          "quality": 720,
+          "label": "720p"
+        }
+      ]
+    },
+    {
+      "name": "a quality only in another language says which",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 720,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 2160,
+          "size": 21474836480,
+          "audio": ["en"]
+        },
+        {
+          "next": 3,
+          "resolution": 1080,
+          "audio": ["es-419"]
+        }
+      ],
+      "playing": 1,
+      "ceiling": 2160,
+      "languages": ["pt-BR"],
+      "lines": [
+        {
+          "label": "Automática",
+          "note": "agora em 720p"
+        },
+        {
+          "quality": 2160,
+          "label": "4K",
+          "size": "20 GB",
+          "note": "só em inglês"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p",
+          "note": "só em espanhol latino"
+        },
+        {
+          "quality": 720,
+          "label": "720p"
+        }
+      ]
+    },
+    {
+      "name": "a language nobody named is not called another one",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 1080
+        },
+        {
+          "next": 2,
+          "resolution": 720,
+          "audio": ["und"]
+        }
+      ],
+      "ceiling": 2160,
+      "languages": ["pt-BR"],
+      "lines": [
+        {
+          "label": "Automática"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p"
+        },
+        {
+          "quality": 720,
+          "label": "720p"
+        }
+      ]
+    },
+    {
+      "name": "the title's own language, when she asks for it",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 1080,
+          "audio": ["ja"]
+        },
+        {
+          "next": 2,
+          "resolution": 720,
+          "audio": ["en"]
+        }
+      ],
+      "playing": 1,
+      "ceiling": 2160,
+      "languages": ["original"],
+      "original": ["ja"],
+      "lines": [
+        {
+          "label": "Automática",
+          "note": "agora em 1080p"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p"
+        },
+        {
+          "quality": 720,
+          "label": "720p",
+          "note": "só em inglês"
+        }
+      ]
+    },
+    {
+      "name": "what plays keeps its line when nothing else of its quality can",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 1080,
+          "size": 3221225472,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 720,
+          "size": 1073741824,
+          "audio": ["pt-BR"]
+        }
+      ],
+      "playing": 1,
+      "blocked": [1],
+      "ceiling": 2160,
+      "languages": ["pt-BR"],
+      "lines": [
+        {
+          "label": "Automática",
+          "note": "agora em 1080p"
+        },
+        {
+          "quality": 1080,
+          "label": "1080p",
+          "size": "3 GB"
+        },
+        {
+          "quality": 720,
+          "label": "720p",
+          "size": "1 GB"
+        }
+      ]
+    }
+  ],
+  "fallbacks": [
+    {
+      "name": "the quality she picked says nothing",
+      "picked": 1080,
+      "playing": 1080,
+      "had": true
+    },
+    {
+      "name": "Automática says nothing",
+      "playing": 720,
+      "had": true
+    },
+    {
+      "name": "no source of it opened",
+      "picked": 1080,
+      "playing": 720,
+      "had": true,
+      "notice": "Nenhuma fonte em 1080p abriu. Tocando em 720p."
+    },
+    {
+      "name": "the title has none of it",
+      "picked": 2160,
+      "playing": 1080,
+      "had": false,
+      "notice": "Sem fonte em 4K aqui. Tocando em 1080p."
+    },
+    {
+      "name": "a file of unknown height",
+      "picked": 1080,
+      "had": true,
+      "notice": "Nenhuma fonte em 1080p abriu. Tocando em outra qualidade."
+    }
+  ],
+  "orders": [
+    {
+      "name": "Automática keeps the server’s order, after what is known to play by itself",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 1080,
+          "audio": ["en"]
+        },
+        {
+          "next": 3,
+          "resolution": 1080,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 4,
+          "resolution": 720,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 5,
+          "resolution": 720,
+          "audio": ["en"]
+        },
+        {
+          "next": 6,
+          "resolution": 480,
+          "audio": ["en"]
+        },
+        {
+          "next": 7,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 8,
+          "resolution": 1080,
+          "audio": ["pt-BR"],
+          "selfSufficient": true
+        }
+      ],
+      "languages": ["pt-BR"],
+      "tiers": [[8, 1, 2, 3, 4, 5, 6, 7]]
+    },
+    {
+      "name": "picked for this play: all of it, hers first, then each quality down, then above it",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 1080,
+          "audio": ["en"]
+        },
+        {
+          "next": 3,
+          "resolution": 1080,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 4,
+          "resolution": 720,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 5,
+          "resolution": 720,
+          "audio": ["en"]
+        },
+        {
+          "next": 6,
+          "resolution": 480,
+          "audio": ["en"]
+        },
+        {
+          "next": 7,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 8,
+          "resolution": 1080,
+          "audio": ["pt-BR"],
+          "selfSufficient": true
+        }
+      ],
+      "picked": 1080,
+      "anyAudio": true,
+      "languages": ["pt-BR"],
+      "tiers": [[8, 3], [2], [4], [5], [6], [7], [1]]
+    },
+    {
+      "name": "kept from another play: down in her language before leaving it",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 1080,
+          "audio": ["en"]
+        },
+        {
+          "next": 3,
+          "resolution": 1080,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 4,
+          "resolution": 720,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 5,
+          "resolution": 720,
+          "audio": ["en"]
+        },
+        {
+          "next": 6,
+          "resolution": 480,
+          "audio": ["en"]
+        },
+        {
+          "next": 7,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 8,
+          "resolution": 1080,
+          "audio": ["pt-BR"],
+          "selfSufficient": true
+        }
+      ],
+      "picked": 1080,
+      "languages": ["pt-BR"],
+      "tiers": [[8, 3], [4], [7], [1], [2], [5], [6]]
+    },
+    {
+      "name": "no language asked for",
+      "details": [
+        {
+          "next": 1,
+          "resolution": 2160,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 2,
+          "resolution": 1080,
+          "audio": ["en"]
+        },
+        {
+          "next": 3,
+          "resolution": 1080,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 4,
+          "resolution": 720,
+          "audio": ["pt-BR"]
+        },
+        {
+          "next": 5,
+          "resolution": 720,
+          "audio": ["en"]
+        }
+      ],
+      "picked": 720,
+      "languages": [],
+      "tiers": [
+        [4, 5],
+        [1, 2, 3]
+      ]
+    }
+  ]
+}

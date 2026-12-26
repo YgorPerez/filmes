@@ -359,7 +359,7 @@ test('switching sources keeps a paused film, its subtitles and one viewing', asy
   await snap(page, info, 'switched', video.locator('..'))
 })
 
-/** Opções › Fonte, its resolution groups in order, and their radios. */
+/** Qualidade › Ver todas as fontes, its resolution groups in order, and their radios. */
 async function sourceGroups(page: Page) {
   const panel = await openSources(page)
   const groups = panel.getByRole('group')
@@ -372,7 +372,7 @@ async function sourceGroups(page: Page) {
   }
 }
 
-test('Opções › Fonte groups the sources by resolution and says what each one is', async ({
+test('Ver todas as fontes groups the sources by resolution and says what each one is', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
@@ -575,14 +575,14 @@ test('Space starts the game of the loading screen, and it goes on when the sourc
   await expect(page.getByText(CUT_PROMPT)).toHaveCount(0)
 })
 
-const OPENING_BUTTONS = ['Detalhes', 'Voz', 'Legenda', 'Opções']
+const OPENING_BUTTONS = [/^Detalhes$/, /^Qualidade: /, /^Voz$/, /^Legenda$/]
 
 /** Where each button of the loading screen, or of the player, is in the
  * picture: a phone's sheet scrolls the page. */
 const buttonPlaces = (page: Page) =>
   Promise.all(
     OPENING_BUTTONS.map((name) =>
-      page.getByRole('button', { name, exact: true }).evaluate((button) => {
+      page.getByRole('button', { name }).evaluate((button) => {
         const frame = button.closest('[data-theme]')!.getBoundingClientRect()
         const { x, y } = button.getBoundingClientRect()
         return [Math.round(x - frame.x), Math.round(y - frame.y)]

@@ -114,12 +114,12 @@ export const CUT_PROMPT = /^Acertar o corte · Toque ou Espaço/
 export const inFullscreen = (page: Page) =>
   page.evaluate(() => Boolean(document.fullscreenElement))
 
-/** Opções › Fonte, the list of the other sources (#1939, #2043). */
+/** Qualidade › Ver todas as fontes, the list of the other sources (#3652). */
 export async function openSources(page: Page) {
-  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await page.getByRole('button', { name: /^Qualidade: / }).click()
   await page
-    .getByRole('dialog', { name: 'Opções' })
-    .getByRole('button', { name: /^Fonte/ })
+    .getByRole('dialog', { name: 'Qualidade' })
+    .getByRole('button', { name: /^Ver todas as fontes/ })
     .click()
   return page.getByRole('dialog', { name: 'Fonte' })
 }

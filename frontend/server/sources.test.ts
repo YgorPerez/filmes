@@ -1253,6 +1253,101 @@ test('A quality above 1080p she picked in the player comes first, whatever start
   expect((await ranking(heights, picked, [hashOf(2)]))[0]).toBe('de-2160.mkv')
 })
 
+// Her exact quality leads, then the next ones down, then what is above it
+// (#3652).
+const everyHeight = [
+  { name: '4k', title: 'Film 2160p 🇩🇪 👤 900', file: 'de-2160.mkv' },
+  { name: '1080p', title: 'Film 🇩🇪 👤 90', file: 'de-1080.mkv' },
+  { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'en-1080.mkv' },
+  { name: '720p', title: 'Film 🇩🇪 👤 50', file: 'de-720.mkv' },
+  { name: '720p', title: 'Film 🇬🇧 👤 500', file: 'en-720.mkv' },
+  { name: '480p', title: 'Film 🇩🇪 👤 5', file: 'de-480.mkv' },
+]
+
+test('The exact quality she picks leads in every language, hers first, then the next one down, and the higher ones last', async () => {
+  const picked = { ...app, exactQuality: 1080, anyAudio: true }
+  const expected = [
+    'de-1080.mkv',
+    'en-1080.mkv',
+    'de-720.mkv',
+    'en-720.mkv',
+    'de-480.mkv',
+    'de-2160.mkv',
+  ]
+  expect(await ranking(everyHeight, picked)).toEqual(expected)
+  // Neither what the debrid holds nor a phone's taste for 1080p passes it.
+  expect(await ranking(everyHeight, picked, [hashOf(0)])).toEqual(expected)
+  const phone = { ...picked, device: 'phone' as const, exactQuality: 720 }
+  expect(await ranking(everyHeight, phone, [hashOf(1)])).toEqual([
+    'de-720.mkv',
+    'en-720.mkv',
+    'de-480.mkv',
+    'de-1080.mkv',
+    'de-2160.mkv',
+    'en-1080.mkv',
+  ])
+  // Never above her ceiling.
+  expect(
+    await ranking(everyHeight, { ...picked, exactQuality: 720, cap: 720 }),
+  ).toEqual(['de-720.mkv', 'en-720.mkv', 'de-480.mkv'])
+})
+
+test('An app that knows only the ceiling gets the order it always got', async () => {
+  const underFullHd = [
+    'de-1080.mkv',
+    'de-720.mkv',
+    'de-480.mkv',
+    'en-1080.mkv',
+    'en-720.mkv',
+  ]
+  expect(await ranking(everyHeight, { ...app, cap: 1080 })).toEqual(underFullHd)
+  const to4K = { ...app, cap: 2160, device: 'phone' as const }
+  expect(await ranking(everyHeight, to4K, [hashOf(3)])).toEqual([
+    'de-1080.mkv',
+    'de-2160.mkv',
+    'de-720.mkv',
+    'de-480.mkv',
+    'en-1080.mkv',
+    'en-720.mkv',
+  ])
+  expect(
+    await ranking(everyHeight, { ...to4K, pickedQuality: true }, [hashOf(1)]),
+  ).toEqual(['de-2160.mkv', ...underFullHd])
+})
+
+test('A quality kept from another play gives way to her language: it goes down before it plays another one', async () => {
+  const kept = { ...app, exactQuality: 1080 }
+  expect(await ranking(everyHeight, kept)).toEqual([
+    'de-1080.mkv',
+    'de-720.mkv',
+    'de-480.mkv',
+    'de-2160.mkv',
+    'en-1080.mkv',
+    'en-720.mkv',
+  ])
+})
+
+test('Inside the exact quality the order is the usual one, and a file the device does not decode is no source of it', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 👤 900', file: 'hevc.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 👤 90', file: 'shared.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 👤 9', file: 'held.mkv' },
+    { name: '720p', title: 'Film 🇩🇪 x264 👤 9', file: 'lower.mkv' },
+  ]
+  const picked = {
+    ...app,
+    exactQuality: 1080,
+    anyAudio: true,
+    capabilities: { video: ['H.264'] },
+  }
+  expect(await ranking(streams, picked, [hashOf(2)])).toEqual([
+    'held.mkv',
+    'shared.mkv',
+    'lower.mkv',
+    'hevc.mkv',
+  ])
+})
+
 test('A 1080p the device cannot sustain gives way to 720p; a faster file wins a tie', async () => {
   const streams = [
     { name: '1080p', title: 'Film 🇩🇪 👤 300', file: 'slow-1080.mp4' },

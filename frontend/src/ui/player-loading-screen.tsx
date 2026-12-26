@@ -76,7 +76,12 @@ export function PlayerLoading({
       >
         {player.recovering && <RecoveryActions player={player} />}
       </LoadingScreen>
-      <OpeningBar player={player} wait={wait} details={details} />
+      <OpeningBar
+        player={player}
+        wait={wait}
+        details={details}
+        episode={about.episode}
+      />
       <OpeningPanel player={player} wait={wait} {...about} />
     </>
   )

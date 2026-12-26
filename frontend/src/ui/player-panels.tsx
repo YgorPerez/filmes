@@ -17,14 +17,13 @@ import {
   type PanelGroup,
   type PlayingFact,
 } from './finder-player-panel'
-import { PlayerMenu } from './finder-player-menu'
 import {
   control,
   focusOpener,
-  optionsLabel,
   panelTitle,
   qualityGroup,
-  qualityRow,
+  qualityLabel,
+  qualityNow,
   subtitlesLabel,
   usePanel,
   voiceLabel,
@@ -37,7 +36,7 @@ import { episodeLine, type Wait } from './player-loading'
 // nothing moves as the first frame comes. In the small chunk of
 // player-loading-screen.tsx.
 
-const ICONS: Record<PanelKind, ReactNode> = {
+const ICONS: Record<Exclude<PanelKind, 'quality'>, ReactNode> = {
   episodes: <Icon name="list" />,
   voice: <SpeechIcon />,
   subtitles: <CaptionsOnIcon />,
@@ -46,12 +45,37 @@ const ICONS: Record<PanelKind, ReactNode> = {
   speed: <SpeedIcon />,
 }
 
+/** Qualidade says in the bar which one plays now, in its icon's place. */
+export function QualityButton({
+  now,
+  open,
+  className = '',
+}: {
+  now: string
+  open: (kind: PanelKind) => void
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={qualityLabel + ': ' + now}
+      data-hint={qualityLabel}
+      data-opens="quality"
+      onClick={() => open('quality')}
+      className={control + ' text-caption font-semibold' + className}
+    >
+      {now}
+    </button>
+  )
+}
+
 /** A button that opens a panel. */
 export function PanelButton({
   kind,
   open,
 }: {
-  kind: PanelKind
+  kind: keyof typeof ICONS
   open: (kind: PanelKind) => void
 }) {
   const label = panelTitle(kind)
@@ -143,7 +167,8 @@ export function OpeningBar({
   player,
   wait,
   details,
-}: Pick<Opening, 'player' | 'wait' | 'details'>) {
+  episode,
+}: Pick<Opening, 'player' | 'wait' | 'details' | 'episode'>) {
   const { open } = usePanel(wait, true)
   const focused = useRef<PanelKind>(undefined)
   useEffect(
@@ -176,12 +201,21 @@ export function OpeningBar({
           data-controls-bottom
           className="mt-auto flex justify-end gap-1 px-3 @lg:px-5 @lg:pb-3 [&>button]:pointer-events-auto"
         >
+          <QualityButton now={qualityNow(player, player.source)} open={open} />
           <PanelButton kind="voice" open={open} />
           <PanelButton kind="subtitles" open={open} />
           <span className="hidden pointer-fine:@lg:contents">
             <span className="size-11" />
           </span>
-          <PanelButton kind="options" open={open} />
+          {/* Episódios and next, then Opções, which has nothing to pick yet,
+              and Tela cheia. */}
+          {episode && (
+            <>
+              <span className="size-11" />
+              <span className="size-11" />
+            </>
+          )}
+          <span className="size-11" />
           <span className="size-11" />
         </div>
       )}
@@ -240,30 +274,21 @@ export function OpeningPanel({ player, wait, ...about }: Opening) {
       group.choose(value)
     },
   })
-  if (kind === 'options')
-    return (
-      <PlayerMenu
-        title={optionsLabel}
-        kind={kind}
-        rows={[
-          qualityRow(
-            kept(qualityGroup(player, (q) => player.viewing.pickQuality(q))),
-          ),
-        ]}
-        view={panel.view}
-        onView={(view) => show({ ...panel, view })}
-        onClose={close}
-      />
-    )
-  const picks = kind === 'voice' || kind === 'subtitles'
+  const { source, viewing } = player
+  const groups = {
+    quality: () => qualityGroup(player, source, viewing.pickQuality),
+    voice: () => languageGroup('voice', player),
+    subtitles: () => languageGroup('subtitles', player),
+  }
+  const group = kind in groups && groups[kind as keyof typeof groups]()
   return (
     <PlayerPanel
       key={kind}
       title={panelTitle(kind)}
       kind={kind}
-      groups={picks ? [kept(languageGroup(kind, player))] : []}
+      groups={group ? [kept(group)] : []}
       onClose={close}
-      footer={!picks && <DetailsBody {...about} />}
+      footer={!group && <DetailsBody {...about} />}
     />
   )
 }
