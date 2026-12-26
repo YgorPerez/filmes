@@ -191,6 +191,13 @@ export {
   type FullCrewRequest,
 } from './catalog/full-crew.ts'
 export {
+  filmReleases,
+  type FilmReleases,
+  type FilmReleasesRequest,
+  type ForeignRelease,
+  type ReleaseType,
+} from './catalog/film-releases.ts'
+export {
   filmDetails,
   type CastMember,
   type DetailEntity,

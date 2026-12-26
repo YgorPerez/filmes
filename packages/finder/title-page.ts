@@ -130,6 +130,11 @@ export type TitleAbout = {
   readonly votes?: string
   readonly imdbUrl: string
   readonly trailer?: string
+  /** When it opens in Brazil (#3812): "No Brasil: 1 ago 2019 nos cinemas". */
+  readonly brazil?: string
+  /** TMDB has its dates in other countries, which the page reads when she
+   * opens their section. */
+  readonly foreignReleases?: true
   readonly ficha?: readonly FichaRow[]
   /** Someone is on the Ficha's crew: she may open the whole of it (#3814). */
   readonly fullCrew?: true

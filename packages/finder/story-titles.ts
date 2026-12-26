@@ -5,9 +5,11 @@
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
 import type { Episode, Profile, Season, ShelfData } from './client'
 import { personalClient } from './personal'
+import { brazilLine } from './release-dates'
 import type { Film } from './screens'
 import { MANY_CREW } from './story-crew'
 import { FILMS } from './story-films'
+import { MANY_RELEASES } from './story-releases'
 import type { TitlePage } from './title-page'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
@@ -80,6 +82,8 @@ export const FILM_PAGE: TitlePage = {
     votes: '81 mil votos',
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
     fullCrew: true,
+    brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
+    foreignReleases: true,
     ficha: [
       { label: 'Direção', value: 'Helena Prates' },
       {
@@ -425,6 +429,7 @@ export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
   fullCrew: async () => MANY_CREW,
+  foreignReleases: async () => MANY_RELEASES,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),

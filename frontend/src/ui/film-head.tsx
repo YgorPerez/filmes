@@ -88,10 +88,11 @@ const factsOf = (page: FilmPage) =>
   ].join(' · ')
 
 /** What the page's header shows of the film. */
-const headerFilm = (page: FilmPage) => ({
+const headerFilm = (page: FilmPage, brazil?: string) => ({
   title: page.title,
   originalTitle: page.originalTitle,
   facts: factsOf(page),
+  brazil,
   posterUrl: page.poster,
   fraction: page.viewer?.playbackFraction,
   backdropUrl: page.details.backdrop,
@@ -109,12 +110,15 @@ const headerFilm = (page: FilmPage) => ({
  * two Notas, then Assistir, her marks and her stars. */
 export function FilmHead({
   page,
+  brazil,
   heading,
   top,
   column,
   children,
 }: {
   page: FilmPage
+  /** When it opens in Brazil (#3812), in words. */
+  brazil?: string
   /** The title's: `h1` on the page, `h2` in the sheet. */
   heading: 'h1' | 'h2'
   /** The page's top row. */
@@ -142,7 +146,7 @@ export function FilmHead({
             )
           : undefined
       }
-      film={headerFilm(page)}
+      film={headerFilm(page, brazil)}
       badge={<FactsAgeRating details={page.details} />}
     >
       {children}

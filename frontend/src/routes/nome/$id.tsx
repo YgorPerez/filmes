@@ -1,6 +1,10 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useCallback } from 'react'
-import { TITLE_HEADERS, readNamePage } from '#/content/film-page'
+import {
+  TITLE_HEADERS,
+  readNameBiography,
+  readNamePage,
+} from '#/content/film-page'
 import { loadNameCovers } from '#/content/name-covers'
 import { nameGridSearch } from '#/content/name-search'
 import { signInPath } from '#/content/paths'
@@ -73,6 +77,7 @@ function NameRoute() {
         page={page}
         covers={covers}
         loadCovers={loadCovers}
+        loadBiography={() => readNameBiography({ data: id })}
         search={search}
         onSearch={(next) =>
           void navigate({ search: next, replace: true, resetScroll: false })

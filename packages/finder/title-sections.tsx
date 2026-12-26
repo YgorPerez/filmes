@@ -31,6 +31,7 @@ import {
 } from './title-actions'
 import { FullCrew, type CrewReader } from './title-crew'
 import { TitleScroll } from './title-scroll'
+import { ForeignReleases, type ReleasesClient } from './title-releases'
 import {
   SimilarTitles,
   useSimilarTitles,
@@ -59,7 +60,8 @@ const small = 'text-caption text-fg-2'
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
   SimilarClient &
-  CrewReader['client'] & {
+  CrewReader['client'] &
+  ReleasesClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -249,6 +251,7 @@ export function TitleSections({
             open={open}
             unfolded={unfolded}
             crew={{ client, person, film, openWeb }}
+            releases={{ client, person, film }}
           />
         )
       case 'cast':
@@ -336,6 +339,7 @@ function AboutPart({
   open,
   unfolded,
   crew,
+  releases,
 }: {
   synopsis?: string | null
   page?: TitlePage
@@ -343,6 +347,8 @@ function AboutPart({
   open: (card: TitleCard) => void
   unfolded: Unfolded
   crew: CrewReader
+  /** What reads the dates in other countries. */
+  releases: { client: ReleasesClient; person: string; film: string }
 }) {
   return (
     <View className="gap-section">
@@ -389,6 +395,13 @@ function AboutPart({
           <Ficha page={page} television={television} unfolded={unfolded}>
             {!television && page.about.fullCrew && <FullCrew {...crew} />}
           </Ficha>
+          {!television && page.about.foreignReleases && (
+            <ForeignReleases
+              {...releases}
+              open={unfolded.has('releases')}
+              turn={() => unfolded.turn('releases')}
+            />
+          )}
           {!television && <Links page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
