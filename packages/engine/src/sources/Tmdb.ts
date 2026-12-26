@@ -653,33 +653,42 @@ const ROLE_OF_JOB: ReadonlyMap<string, CrewRole> = new Map(
   CREW_ROLES.flatMap((role) => CREW_JOBS[role].map((job) => [job, role])),
 )
 
-/** The main crew, each person once in a role: a film's in TMDB's order, a
- * series' by how many episodes she did it in. */
+/** A person in one role, and in how many episodes. */
+type Held = TmdbCredit & { readonly role: CrewRole; readonly times: number }
+
+/** The roles of the ten one entry of TMDB's crew gives its person:
+ * `aggregate_credits` has a list of jobs, `credits` one job an entry. */
+const heldBy = (entry: unknown): Held[] => {
+  const person = idAndName(entry)
+  if (person === null) return []
+  const jobs = list(field(entry, 'jobs'))
+  return (jobs.length > 0 ? jobs : [entry]).flatMap((job) => {
+    const role = ROLE_OF_JOB.get(jsonText(field(job, 'job')))
+    const times = Number(field(job, 'episode_count') ?? 0)
+    return role === undefined ? [] : [{ ...person, role, times }]
+  })
+}
+
+/** Who held a role, each person once: a film's in TMDB's order, a series'
+ * by how many episodes she did it in. */
+const peopleOf = (held: ReadonlyArray<Held>): TmdbCredit[] =>
+  [...Map.groupBy(held, ({ id }) => id).values()]
+    .map((own) => ({
+      person: own[0]!,
+      times: own.reduce((sum, { times }) => sum + times, 0),
+    }))
+    .toSorted((a, b) => b.times - a.times)
+    .slice(0, EXTRAS_ROLE)
+    .map(({ person: { id, name } }) => ({ id, name }))
+
+/** The main crew: a series' of every season, a film's. */
 const crewOf = (body: unknown): TmdbCrew => {
-  const roles = new Map<CrewRole, Map<number, TmdbCredit & { times: number }>>()
   const credits = field(body, 'aggregate_credits') ?? field(body, 'credits')
-  for (const entry of list(field(credits, 'crew'))) {
-    const person = idAndName(entry)
-    if (person === null) continue
-    // `aggregate_credits` has a list of jobs, `credits` one job an entry.
-    const jobs = list(field(entry, 'jobs'))
-    for (const held of jobs.length > 0 ? jobs : [entry]) {
-      const role = ROLE_OF_JOB.get(jsonText(field(held, 'job')))
-      if (role === undefined) continue
-      const people = roles.get(role) ?? new Map()
-      const times =
-        (people.get(person.id)?.times ?? 0) +
-        Number(field(held, 'episode_count') ?? 0)
-      roles.set(role, people.set(person.id, { ...person, times }))
-    }
-  }
+  const held = list(field(credits, 'crew')).flatMap(heldBy)
   return Object.fromEntries(
-    [...roles].map(([role, people]) => [
+    [...Map.groupBy(held, ({ role }) => role)].map(([role, own]) => [
       role,
-      [...people.values()]
-        .toSorted((a, b) => b.times - a.times)
-        .slice(0, EXTRAS_ROLE)
-        .map(({ id, name }) => ({ id, name })),
+      peopleOf(own),
     ]),
   )
 }
