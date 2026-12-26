@@ -88,6 +88,12 @@
   }
 }
 
+/* A drag on the bar says more than fits beside play in a small picture: the
+ * middle waits for its end (#3762). */
+[data-controls-content]:has([data-seek-mark]) [data-controls-middle] {
+  visibility: hidden;
+}
+
 /* Volume on a touch screen (#3651): the level only in full screen held
  * sideways, as tall as a finger. Hidden with the controls, volume hears no
  * tap, nor the second of the pair that brings it back: two taps at a side

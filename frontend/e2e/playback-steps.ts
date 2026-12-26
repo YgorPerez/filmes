@@ -390,3 +390,37 @@ export async function filmPage(page: Page) {
   await reactHydrated(start)
   return start
 }
+
+/** A finger or the mouse on the player's bar (#3762), at seconds of the film.
+ * `cancel` is the browser taking the finger away, not she letting go. */
+export async function barPointer(page: Page, video: Locator, finger: boolean) {
+  const touch = finger ? await page.context().newCDPSession(page) : undefined
+  // The slider itself has no size.
+  const bar = page.getByRole('slider', { name: 'Buscar' }).locator('xpath=..')
+  if (!finger) await bar.hover()
+  const at = async (second: number, beside = 0) => {
+    const { x, y, width, height } = (await bar.boundingBox())!
+    const duration = await video.evaluate((v: HTMLVideoElement) => v.duration)
+    return { x: x + (second / duration) * width + beside, y: y + height / 2 }
+  }
+  const send = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+    touchPoints: { x: number; y: number }[] = [],
+  ) => touch!.send('Input.dispatchTouchEvent', { type, touchPoints })
+  return {
+    bar,
+    async press(second: number) {
+      const point = await at(second)
+      if (touch) return send('touchStart', [point])
+      await page.mouse.move(point.x, point.y)
+      await page.mouse.down()
+    },
+    async move(second: number, beside = 0) {
+      const point = await at(second, beside)
+      if (touch) return send('touchMove', [point])
+      await page.mouse.move(point.x, point.y, { steps: 4 })
+    },
+    release: () => (touch ? send('touchEnd') : page.mouse.up()),
+    cancel: () => send('touchCancel'),
+  }
+}
