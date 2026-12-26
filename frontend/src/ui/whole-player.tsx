@@ -9,7 +9,8 @@ import { fullscreenPill } from './player-frame'
 import { isOpening, toggleWhole, watchTurns } from './player-whole'
 
 const PILL_MS = 5000
-const FADE_MS = 300
+/** The `sheet` duration of DESIGN.md, as in `fullscreenPill`. */
+const FADE_MS = 200
 
 /** After a turn the browser refused: the one tap it wants. */
 function Pill({ hidden, gone }: { hidden: boolean; gone: () => void }) {
