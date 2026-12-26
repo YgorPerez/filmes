@@ -261,9 +261,8 @@ const tvStory = (
   render: () => <Television {...look} />,
   play: async (room: Play) => {
     // The remote starts and lands where the app says only on a TV.
-    const platform = Platform as { isTV: boolean }
-    const own = Object.getOwnPropertyDescriptor(platform, 'isTV')!
-    Object.defineProperty(platform, 'isTV', { ...own, get: () => true })
+    const platform = Platform as { isTV?: boolean }
+    platform.isTV = true
     try {
       const press = pressOn(room.userEvent)
       railFace().focus()
@@ -273,7 +272,7 @@ const tvStory = (
       })
       await play?.(press, room)
     } finally {
-      Object.defineProperty(platform, 'isTV', own)
+      delete platform.isTV
     }
   },
 })
@@ -336,14 +335,17 @@ const pinField = () =>
     '[data-testid="field/secret-numeric/PIN de 4 dígitos"]',
   )
 
+const remoteOnPin = () => {
+  if (!pinField() || document.activeElement !== pinField())
+    throw new Error('The remote is not on the PIN')
+}
+
 async function typeOnTv(
   press: ReturnType<typeof pressOn>,
   room: Play,
   pin: string,
 ) {
-  await settles(() => {
-    if (!pinField()) throw new Error('No field for the PIN')
-  })
+  await settles(remoteOnPin)
   await room.userEvent.click(pinField()!)
   await settles(() => {
     if (!sheet()?.querySelector('input')) throw new Error('No keyboard')
@@ -352,11 +354,13 @@ async function typeOnTv(
   await press('Desbloquear')
 }
 
-/** It says so, and the page and the profile are as they were. */
+/** It says so, with the remote back on the field, and the page and the profile
+ * are as they were. */
 export const TVWrongPin = tvStory({}, async (press, room) => {
   await press(TEO_LABEL)
   await typeOnTv(press, room, '9999')
   await settles(() => says('Confira o PIN ou tente de novo'))
+  await settles(remoteOnPin)
   pageSays('Início de Ana')
 })
 export const TVRightPin = tvStory({}, async (press, room) => {

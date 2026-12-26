@@ -126,10 +126,15 @@ export function TVFocusGuideView({
   return <View {...props} {...says} className={undefined} />
 }
 
+/** What took the focus behind an open Modal. Each Android window keeps a focus
+ * of its own; react-native-web's Modal holds the page's one until it is gone. */
+let behind: HTMLElement | undefined
+
 /** What react-native-tvos gives every View to take the remote's focus. */
 Object.assign(HTMLElement.prototype, {
   requestTVFocus(this: HTMLElement) {
     this.focus()
+    if (document.activeElement !== this) behind = this
   },
 })
 
@@ -188,7 +193,16 @@ export function Modal(props: ComponentProps<typeof WebModal>) {
     openModals.push(close)
     return () => void openModals.splice(openModals.indexOf(close), 1)
   }, [visible])
-  return <WebModal {...props} />
+  return (
+    <WebModal
+      {...props}
+      onDismiss={() => {
+        props.onDismiss?.()
+        behind?.focus()
+        behind = undefined
+      }}
+    />
+  )
 }
 
 /** The device's Back, by Android's route: the window of the Modal on top
