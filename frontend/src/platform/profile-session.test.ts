@@ -3,7 +3,14 @@
 
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vite-plus/test'
 
 // The sqlite store: the git store refuses to delete a Conta (research #590).
 vi.hoisted(() => {
@@ -597,4 +604,173 @@ test('each kind of route opts in by its own door, and answers 403 until then', a
   expect(refusal?.headers.get('cache-control')).toBe('no-store')
   expect(await refusal?.json()).toEqual({ error: 'borrowed_profile' })
   expect(session.profileRefusal(new Error('borrowed_profile'))).toBeNull()
+})
+
+/** What the image before profiles asks of the file, copied from it. A rollback
+ * brings it back over what this one wrote, and a deploy runs both. */
+const BEFORE = {
+  session:
+    'SELECT email, account, expires_at FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
+  remote:
+    'SELECT 1 FROM web_sessions WHERE substr(token_hash, 1, ?) = ? AND expires_at > ?',
+  trakt: `SELECT a.person, ?, ?, ? FROM trakt_attempts a
+       JOIN web_sessions w ON w.token_hash = a.session_hash
+       WHERE a.person = ? AND a.state_hash = ? AND a.claimed = 1 AND a.expires_at > ? AND w.expires_at > ?`,
+  sweep: 'DELETE FROM web_sessions WHERE expires_at <= ?',
+}
+
+/** The file as that image sees it, for the login of `browser`. */
+function before(
+  databasePath: string,
+  browser: { jar: Map<string, string> },
+  tokenHash: (token: string) => string,
+) {
+  const db = new DatabaseSync(databasePath)
+  onTestFinished(() => db.close())
+  const hash = tokenHash(browser.jar.get('local-session')!)
+  db.prepare(
+    `INSERT OR REPLACE INTO trakt_attempts (person, state_hash, session_hash, verifier, expires_at, claimed)
+     VALUES ('vera', 'state', ?, 'verifier', ?, 1)`,
+  ).run(hash, Date.now() + 90 * 24 * HOUR)
+  const now = () => Date.now()
+  return {
+    /** Which of its questions find the login. */
+    finds: () => ({
+      session: db.prepare(BEFORE.session).get(hash, now()) !== undefined,
+      remote:
+        db.prepare(BEFORE.remote).get(16, hash.slice(0, 16), now()) !==
+        undefined,
+      trakt:
+        db
+          .prepare(BEFORE.trakt)
+          .get('i', 't', 1, 'vera', 'state', now(), now()) !== undefined,
+    }),
+    expiry: () =>
+      db.prepare(BEFORE.session).get(hash, now())?.['expires_at'] ?? null,
+    sweep: () => db.prepare(BEFORE.sweep).run(now()),
+  }
+}
+const IN = { session: true, remote: true, trakt: true }
+const OUT = { session: false, remote: false, trakt: false }
+
+test('the image before profiles reads a login with a profile as signed out', async () => {
+  const {
+    vera,
+    databasePath,
+    scope,
+    leave,
+    join: enter,
+    pin,
+    pass,
+  } = await site(useFixture())
+  const old = before(databasePath, vera, scope.tokenHash)
+  expect(old.finds()).toEqual(IN)
+  const expiry = old.expiry()
+
+  // Someone else's, without a PIN and with one.
+  await vera.open('iara')
+  expect(old.finds()).toEqual(OUT)
+  await pin('bruno', PIN)
+  await vera.open('bruno', { pin: PIN })
+  expect(old.finds()).toEqual(OUT)
+  expect(await vera.inUse()).toBe('bruno')
+  // Her own again, a session as any other, that ends when it always would.
+  pass(HOUR)
+  await vera.open('vera')
+  expect(old.finds()).toEqual(IN)
+  expect(old.expiry()).toBe(expiry)
+
+  // One that closed, and stays so.
+  await vera.open('iara')
+  await leave('iara')
+  expect(await vera.inUse()).toBe('choose')
+  expect(old.finds()).toEqual(OUT)
+  await enter('iara')
+
+  // Her own with a PIN: that image would not ask for it.
+  await pin('vera', PIN)
+  await vera.open('vera', { pin: PIN })
+  expect(await vera.inUse()).toBe('vera')
+  expect(old.finds()).toEqual(OUT)
+  vera.jar.delete('local-profile')
+  expect(await vera.inUse()).toBe('choose')
+  expect(old.finds()).toEqual(OUT)
+
+  // Without the PIN again, all of it is back as it was.
+  await pin('vera', null)
+  await vera.open('vera')
+  expect(old.finds()).toEqual(IN)
+  expect(old.expiry()).toBe(expiry)
+})
+
+test('a login with a profile lasts its thirty days, whoever else signs in', async () => {
+  const { vera, browser, databasePath, scope, owners, pass } =
+    await site(useFixture())
+  const left = () => {
+    using db = new DatabaseSync(databasePath)
+    return db
+      .prepare('SELECT 1 FROM web_sessions WHERE token_hash = ?')
+      .all(scope.tokenHash(vera.jar.get('local-session')!)).length
+  }
+  await vera.open('iara')
+  const remote = owners.authFromEnvironment().browserRemote(vera.request('/'))!
+  pass(30 * 24 * HOUR - 1000)
+  // Each sign-in sweeps the ones that ended.
+  await browser().signIn()
+  expect(await vera.inUse()).toBe('iara')
+  expect(owners.authFromEnvironment().hasBrowserRemote(remote)).toBe(true)
+  pass(1000)
+  expect(await vera.inUse()).toBe('none')
+  expect(owners.authFromEnvironment().hasBrowserRemote(remote)).toBe(false)
+  expect(left()).toBe(1)
+  await browser().signIn()
+  expect(left()).toBe(0)
+})
+
+test('the old image beside the new one signs out a login with a profile at worst', async () => {
+  const { vera, browser, databasePath, scope } = await site(useFixture())
+  const other = browser()
+  await other.signIn()
+  await vera.open('iara')
+  before(databasePath, vera, scope.tokenHash).sweep()
+  expect(await vera.inUse()).toBe('none')
+  expect((await vera.open('iara')).status).toBe(401)
+  expect(await other.inUse()).toBe('vera')
+})
+
+test('Trakt connects from her own profile with a PIN', async () => {
+  const { vera, pin, owners, databasePath } = await site(useFixture())
+  const { Trakt } = await import('./trakt')
+  await pin('vera', PIN)
+  await vera.open('vera', { pin: PIN })
+  const session = owners
+    .authFromEnvironment()
+    .verifiedSession(vera.request('/'))!
+  const trakt = new Trakt({
+    origin: ORIGIN,
+    clientId: 'public-test',
+    tokenKey: Buffer.alloc(32, 42),
+    databasePath,
+    fetch: async () =>
+      Response.json({
+        access_token: 'access',
+        refresh_token: 'refresh',
+        expires_in: 3600,
+      }),
+  })
+  const her = {
+    person: 'vera',
+    email: mail('vera'),
+    sessionHash: session.hash,
+  }
+  const sent = await trakt.handle(
+    vera.request('/trakt/conectar', { consentir: 'sim' }),
+    her,
+  )
+  const state = new URL(sent.headers.get('location')!).searchParams.get('state')
+  await trakt.handle(
+    vera.request(`/trakt/retorno?code=trakt-code&state=${state}`),
+    her,
+  )
+  expect(await trakt.connected(her)).toBe(true)
 })
