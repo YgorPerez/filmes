@@ -397,12 +397,21 @@ async function savePassword(page: Page, info: TestInfo) {
   return access
 }
 
+/** Opens a Link da Casa and waits for what the page asks about it. The page
+ * asks once its scripts run: on a busy machine they start after more than an
+ * `expect` waits (#3737). */
+async function openLink(page: Page, url: string) {
+  const answer = page.waitForResponse('**/api/casa/convite')
+  await page.goto(url)
+  await answer
+}
+
 /** Her own browser opens the link and keeps its Conta. */
 async function openSignedIn(page: Page, info: TestInfo, url: string) {
   const own = await page.context().newPage()
   // No Finder intro over the page.
   await own.emulateMedia({ reducedMotion: 'reduce' })
-  await own.goto(url)
+  await openLink(own, url)
   await expect(own.locator('body')).toContainText(
     'Você já entrou com a sua Conta',
   )
@@ -417,7 +426,7 @@ async function openSignedIn(page: Page, info: TestInfo, url: string) {
 async function enterByLink(guest: Page, info: TestInfo, url: string) {
   const asked: string[] = []
   guest.on('request', (request) => asked.push(request.url()))
-  await guest.goto(url)
+  await openLink(guest, url)
   await expect(guest.getByRole('heading', { level: 1 })).toContainText(
     'Casa do link',
   )
@@ -461,7 +470,7 @@ test(
     await access.getByRole('button', { name: 'Cancelar link' }).click()
     await expect(access.getByText(/^Link cancelado/)).toBeVisible()
     await other.clearCookies()
-    await guest.goto(url)
+    await openLink(guest, url)
     await expect(guest.getByRole('heading', { level: 1 })).toHaveText(
       'Este link não abre a Casa',
     )
