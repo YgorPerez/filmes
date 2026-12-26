@@ -141,6 +141,55 @@ it('Tela cheia on the loading screen is kept as the source arrives', async () =>
   expect(whole?.contains(video)).toBe(true)
 })
 
+/** Real-Debrid blocked the title's one file: the search ends there. */
+const BLOCKED = {
+  advance: {
+    next: 1,
+    fileId: SOURCE.fileId,
+    remaining: 0,
+    reason: 'file_restricted',
+  },
+}
+
+it('a search that fails in full screen is told there, and looks again there (#3777)', async () => {
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Tela cheia' }))
+  await answer(BLOCKED)
+  const again = await screen.findByRole('button', {
+    name: 'Buscar novas fontes',
+  })
+  expect(whole?.isConnected).toBe(true)
+  expect(whole?.contains(screen.getByRole('alert'))).toBe(true)
+  fireEvent.click(again)
+  await screen.findByText('Buscando novas fontes')
+  expect(whole?.contains(document.querySelector('[data-cut-area]'))).toBe(true)
+  await answer({ sources: [2], sourceDetails: [{ next: 2, fileId: 'new' }] })
+  await answer({ ...SOURCE, next: 2, fileId: 'new', sources: [2] })
+  expect(whole?.contains(await picture())).toBe(true)
+})
+
+it('Mais opções leaves the whole screen for the list in the page (#3777)', async () => {
+  refuses = true
+  await open()
+  await turn(true)
+  await answer(SOURCE)
+  const video = await show(false)
+  expect(expanded()).not.toBeNull()
+  await act(async () => fireEvent(video, new Event('error')))
+  const more = await screen.findByRole('button', { name: 'Mais opções' })
+  expect(expanded()?.contains(more)).toBe(true)
+  // Nothing covers what failed.
+  expect(pill()).toBeNull()
+  await act(async () => fireEvent.click(more))
+  expect(expanded()).toBeNull()
+  expect(
+    document.activeElement?.contains(
+      screen.getByRole('button', { name: 'Fonte 1' }),
+    ),
+  ).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Mais opções' })).toBeNull()
+})
+
 it('the focus on Tela cheia goes on to the film’s', async () => {
   await open()
   const button = screen.getByRole('button', { name: 'Tela cheia' })
