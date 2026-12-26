@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { similarGroups, type Within } from '@filmes/finder/similar-list'
-import { clearAll } from '@filmes/finder/filter-facets'
+import type { Within } from '@filmes/finder/similar-list'
+import { clearAll, similarGroups } from '@filmes/finder/filter-facets'
 import {
   excludeOf,
   type Filters,

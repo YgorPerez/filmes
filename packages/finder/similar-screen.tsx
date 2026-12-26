@@ -6,7 +6,7 @@ import type { ShelfScreen, SimilarSearch } from './app-screens'
 import type { Discovery, Filters } from './discovery'
 import { editsFilters, FilterRoute } from './filter-route'
 import type { SimilarFiltering, SimilarList } from './similar-all'
-import { similarGroups, similarOn } from './similar-list'
+import { similarOn } from './similar-list'
 import type { Pages } from './use-app'
 import { facetReads, useFacetTitles } from './use-facet-titles'
 import { posterGrid } from './viewport'
@@ -87,7 +87,7 @@ export function SimilarFilters({
       page={results}
       applied={filters}
       opened={filters}
-      groups={similarGroups(results.groups)}
+      groups={results.groups}
       draft={draft}
       facet={search.facet}
       change={(filters, found, last) =>

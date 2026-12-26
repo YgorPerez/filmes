@@ -161,11 +161,12 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The release calendar, named shelves and the pages of a studio, a
-                // country and a language (#3817) share the catalog grid.
+                // The release calendar, named shelves, the pages of a studio, a
+                // country and a language (#3817) and the Parecidos past the first
+                // ones (#3841) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/ui\/facet-(?:load|route|screen)\.tsx?$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
+                  test: /\/ui\/(?:facet-(?:load|route|screen)|similar-list)\.tsx?$|\/content\/facet-page\.ts$|\/finder\/similar-list\.ts$|\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -465,8 +466,7 @@ export default defineConfig({
                 },
                 {
                   name: 'explore',
-                  // The Parecidos past the first ones have its filters (#3841).
-                  test: /\/routes\/explorar\.tsx\?|\/ui\/similar-list\.tsx$/,
+                  test: /\/routes\/explorar\.tsx\?/,
                   priority: 5,
                   includeDependenciesRecursively: true,
                 },

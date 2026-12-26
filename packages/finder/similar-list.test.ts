@@ -1,12 +1,8 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { opened } from './facet-titles.ts'
-import {
-  similarGroups,
-  similarOn,
-  similarSearch,
-  withinOf,
-} from './similar-list.ts'
+import { similarGroups } from './filter-facets.ts'
+import { similarOn, similarSearch, withinOf } from './similar-list.ts'
 
 // The Parecidos of a title past its first ones (#3841), as both apps ask for them.
 

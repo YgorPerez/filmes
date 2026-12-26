@@ -249,32 +249,23 @@ function Grown({
   /** A streaming service: the walk stopped at its reach. */
   stopped: boolean
 }) {
-  const end = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
-  const [focusOn, setFocusOn] = useState<number>()
+  const focusOn = useRef<number>(undefined)
   const auto = more && !more.failed && !stopped ? more.more : undefined
   const shown = titles.length
-  useEffect(() => {
-    if (!auto || !end.current) return
-    const near = new IntersectionObserver(
-      ([entry]) => entry?.isIntersecting && auto(),
-      { rootMargin: `0px 0px ${AHEAD}` },
-    )
-    near.observe(end.current)
-    return () => near.disconnect()
-  }, [auto, shown])
   // By the keyboard, she goes on from the first one the button brought.
   useEffect(() => {
-    if (focusOn === undefined || focusOn >= shown) return
+    const at = focusOn.current
+    if (at === undefined || at >= shown) return
     grid.current
-      ?.querySelector<HTMLElement>(`li:nth-child(${focusOn + 1}) a`)
+      ?.querySelector<HTMLElement>(`li:nth-child(${at + 1}) a`)
       ?.focus()
-    setFocusOn(undefined)
-  }, [focusOn, shown])
+    focusOn.current = undefined
+  }, [shown])
   return (
     <div ref={grid} className="flex flex-col gap-group">
       <SimilarGrid titles={titles} />
-      <div ref={end} />
+      {auto && <End key={shown} reach={auto} />}
       {more && (
         <LoadMore
           loading={more.loading}
@@ -286,11 +277,27 @@ function Grown({
             failed: GALLERY.moreFailed,
           }}
           onMore={() => {
-            setFocusOn(shown)
+            focusOn.current = shown
             more.more()
           }}
         />
       )}
     </div>
   )
+}
+
+/** Reads on when it nears the screen: another one after each page, which may
+ * leave it in sight. */
+function End({ reach }: { reach: () => void }) {
+  const end = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!end.current) return
+    const near = new IntersectionObserver(
+      ([entry]) => entry?.isIntersecting && reach(),
+      { rootMargin: `0px 0px ${AHEAD}` },
+    )
+    near.observe(end.current)
+    return () => near.disconnect()
+  }, [reach])
+  return <div ref={end} />
 }

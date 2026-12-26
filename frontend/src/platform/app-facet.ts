@@ -5,12 +5,9 @@ import {
   facetQuery,
   similarChrome,
 } from '@filmes/finder/facet-chrome'
+import { similarGroups } from '@filmes/finder/filter-facets'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
-import {
-  similarGroups,
-  similarSearch,
-  type Within,
-} from '@filmes/finder/similar-list'
+import { similarSearch, type Within } from '@filmes/finder/similar-list'
 import { childLimit } from './child-search'
 import { searchWithin } from './child-profile'
 import { facetHeader } from './facet-header'

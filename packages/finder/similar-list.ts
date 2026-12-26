@@ -1,6 +1,5 @@
 import type { Facet } from './facet-page.ts'
 import { facetOf } from './facet-page.ts'
-import { KIND_PARAM } from './filter-fields.ts'
 import { gallerySearch, type GallerySearch } from './filter-query.ts'
 
 // The Parecidos of a title past the first 24 of its tab (#3841): the 100 most like it, read as Explorar's titles are
@@ -34,11 +33,6 @@ export function similarSearch(search: Record<string, unknown>): GallerySearch {
   } = gallerySearch(search)
   return filters
 }
-
-/** Filtros without what every title of the list has alike. */
-export const similarGroups = <G extends { readonly key: string }>(
-  groups: readonly G[],
-) => groups.filter(({ key }) => key !== 'ordem' && key !== KIND_PARAM.include)
 
 export const SIMILAR_LIST = {
   label: 'Parecidos',

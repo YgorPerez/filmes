@@ -17,8 +17,8 @@ const WITHIN = { kind: 'similar', id: WRITING_LETTERS } as const
 const ids = ({ films }: { films: readonly { id: string }[] }) =>
   films.map(({ id }) => id)
 
-async function phone() {
-  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+async function phone(fixture: ReturnType<typeof useFixture>) {
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
   const ask = (body: object) => api('explorar', deviceToken, body)
   const open = async (filters: object = {}, person = 'bruno') => {
     const response = await ask({ person, within: WITHIN, filters })
@@ -39,7 +39,7 @@ async function phone() {
 }
 
 test('the app and the site list the titles of the tab, in its order, under any filter', async () => {
-  const { engine, open, opening } = await phone()
+  const { engine, open, opening } = await phone(useFixture())
   expect(ids(await open())).toEqual(await opening())
   for (const search of [{}, { ordem: 'nota' }, { sem: 'Family' }] as const) {
     const app = await open(search)
@@ -54,7 +54,7 @@ test('the app and the site list the titles of the tab, in its order, under any f
 })
 
 test('it offers Explorar’s filters, but no kind, no order and no group', async () => {
-  const { chrome, groups } = await (await phone()).open()
+  const { chrome, groups } = await (await phone(useFixture())).open()
   expect(chrome).toMatchObject({ kinds: [], highlights: [], shelves: [] })
   expect(chrome!.sort).toBeUndefined()
   expect(chrome!.quick.length).toBeGreaterThan(0)
@@ -64,7 +64,7 @@ test('it offers Explorar’s filters, but no kind, no order and no group', async
 })
 
 test('what she vetoed is not on it, and a visitor of the site reads it', async () => {
-  const { engine, open, opening } = await phone()
+  const { engine, open, opening } = await phone(useFixture())
   const veto = personVeto({
     person: 'bruno',
     text: 'nunca mais',
@@ -81,7 +81,7 @@ test('what she vetoed is not on it, and a visitor of the site reads it', async (
 })
 
 test('a child reads, counts and is offered only what her age allows', async () => {
-  const { engine, open, ask } = await phone()
+  const { engine, open, ask } = await phone(useFixture())
   const set = childBirthYearSet({ person: 'teo', birthYear: 2016 })
   expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
   // None of the titles like it has an age rating.
@@ -99,7 +99,7 @@ test('a child reads, counts and is offered only what her age allows', async () =
 })
 
 test('an id that is no title’s is refused', async () => {
-  const { ask } = await phone()
+  const { ask } = await phone(useFixture())
   const wrong = await ask({
     person: 'bruno',
     within: { kind: 'similar', id: 'Q1' },
