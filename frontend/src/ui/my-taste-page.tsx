@@ -13,7 +13,7 @@ import {
   stepValue,
   VOTE_STEPS,
   WEIGHT_STEPS,
-} from '#/content/person-action'
+} from '#/content/choice-form'
 import { readProblemParam } from '#/content/person-search'
 import { type ChoiceDone, type ChoiceRefusal } from '#/content/taste-search'
 import {

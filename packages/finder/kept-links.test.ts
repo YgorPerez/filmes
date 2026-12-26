@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import {
-  forgetLink,
-  forgetLinks,
-  keepBetter,
-  keepLink,
-  resumeLink,
-} from './kept-links.ts'
+import { forgetLink, keepBetter, keepLink, resumeLink } from './kept-links.ts'
+import { forgetLinks } from './forget-links.ts'
 
 /** What a resume of the title whose last file was `fileId` starts from. */
 const keptLink = (
