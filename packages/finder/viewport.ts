@@ -152,17 +152,35 @@ export function pageRoom(
 
 /** A shelf card's poster width, as the web's shelf lays it out (#2771):
  * 7.25rem under 600px and 9rem from there (`shelf-row.tsx`); the TV's
- * eighth of the screen, up to 180. */
+ * sixth of the screen, up to 240, so a row and its words leave the start of
+ * the next one in sight (#3955). */
 export function shelfCardWidth(width: number, television: boolean) {
-  if (television) return Math.min(width * 0.125, 180)
+  if (television) return Math.min(width / 6, 240)
   return width < 600 ? 116 : 144
 }
 
+/** body-m's line, at the system's own font size. */
+const WORDS_LINE = theme.text.bodyM.lineHeight
+
+/** The card the TV's remote is on (#3955), 16:9 and as tall as the posters
+ * beside it, and the room of its words: the facts, on two lines in a large
+ * font, and three of synopsis. Every row keeps that room, so none moves as a
+ * card opens. */
+export function openCard(poster: number, fontScale: number) {
+  const height = poster * 1.5
+  const factLines = fontScale < 1.3 ? 1 : 2
+  return {
+    width: Math.round((height * 16) / 9),
+    height,
+    factLines,
+    words: 6 + Math.ceil((factLines + 3) * WORDS_LINE * fontScale),
+  }
+}
+
 /** Início's hero (#2943). On a phone, a 2:3 poster inside the margin, never
- * past the tab bar; on the TV, just under half the screen, so the first row
- * stands whole under it; on a wide phone, a band across it. */
-export function heroBox({ width, height }: Size, television: boolean) {
-  if (television) return { wide: true, height: Math.round(height * 0.48) }
+ * past the tab bar; on a wide phone, a band across it. The TV has none
+ * (#3955). */
+export function heroBox({ width, height }: Size) {
   if (width >= 600)
     return { wide: true, height: Math.max(320, Math.round(height * 0.6)) }
   const poster = (width - 2 * theme.spacing.gutter) * 1.5

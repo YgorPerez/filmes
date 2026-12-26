@@ -4,8 +4,11 @@ import {
   useMemo,
   useState,
   useEffect,
+  useLayoutEffect,
+  useSyncExternalStore,
   useEffectEvent,
   useRef,
+  type ComponentProps,
   type ReactNode,
 } from 'react'
 import { Image } from './image'
@@ -25,10 +28,10 @@ import {
   findNodeHandle,
   type PressableProps,
 } from 'react-native'
-import type { ScrollNode, ViewNode } from './native-refs'
+import type { FocusGuide, ScrollNode, ViewNode } from './native-refs'
 import { focusOn as remoteOn } from './question'
 import { useInsets, useViewport } from './viewport-root'
-import { shelfCardWidth } from './viewport'
+import { openCard, shelfCardWidth } from './viewport'
 import { cardsKept, cardsNear, shelfNear } from './shelf-window'
 import { Separator } from './ui/separator'
 import { PosterArt, CinemaRow } from './posters'
@@ -45,17 +48,12 @@ import {
   behindHero,
   homeFeature,
   openingTitle,
+  openTitle,
   shelfRows,
-  shownCard,
   START_TASTE,
   type HomeRow,
 } from './home'
-import {
-  followRest,
-  restsOn,
-  type HomeCard,
-  type HomePlace,
-} from './home-place'
+import type { HomePlace } from './home-place'
 import { RING } from './focus-ring'
 import { startsFocus } from './tv-focus'
 import { HoldHintContext } from './use-hold-hint'
@@ -72,7 +70,8 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
-import { Hero, heroPicture } from './home-hero'
+import { Hero } from './home-hero'
+import { WideCard, WideWords } from './wide-card'
 import { trailerSwitch, type TrailerSwitch } from './hero-trailer'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the
@@ -322,8 +321,7 @@ export function Navigation({
       <View
         testID="menu"
         // Over the page and what covers it, which stay where they are as it
-        // opens (#3552). Closed, it lets Início's hero run under it, to the
-        // screen's edge.
+        // opens (#3552).
         className={
           // Between the logo and the safe area's foot: seven items fit.
           'absolute inset-y-0 left-0 z-20 justify-center pt-[72px] pb-[27px] ' +
@@ -444,6 +442,12 @@ export function ProgressBar({ percent }: { percent: number }) {
   )
 }
 
+/** Its bar, once she saw some of it. */
+function SeenSoFar({ film }: { film: Film }) {
+  const { percent } = cardInfo(film)
+  return percent > 0 && <ProgressBar percent={percent} />
+}
+
 /** A Lançamento's caption (#1971): its date where the year goes and the
  * original title under the title. */
 type ReleaseCaption = { date: string; originalTitle?: string | null }
@@ -480,7 +484,7 @@ function CardFacts({
             size={13}
           />
           <Text
-            className={`-ml-1 ${factsType} font-strong text-mark-ink`}
+            className={`-ml-1 tv:ml-0 ${factsType} font-strong text-mark-ink`}
             // A whole star counts the ",5" it lacks, so the cards of a shelf
             // all have these words or none has.
             style={{ marginRight: half ? 0 : 10 * fontScale }}
@@ -516,6 +520,28 @@ export function SeenSeal({ mark }: { mark: SeenMark }) {
   )
 }
 
+/** What stands over a title's picture: the episode she is on and her Já vi. */
+function PictureMarks({ film, className }: { film: Film; className?: string }) {
+  if (!film.episode && film.seen == null) return null
+  return (
+    <View
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      className={cn('items-start gap-1', className)}
+    >
+      {film.episode && (
+        <Text
+          maxFontSizeMultiplier={1.2}
+          className="overflow-hidden rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums"
+        >
+          {film.episode.code}
+        </Text>
+      )}
+      {film.seen != null && <SeenSeal mark={film.seen} />}
+    </View>
+  )
+}
+
 /** The Finder's one title card (#1973), as the web's FinderCard draws it
  * (#2718, #2771): the poster with the md radius, a thin bar along its
  * bottom edge for what she saw, the episode tag of a series and her Já vi
@@ -540,13 +566,12 @@ export function TitleCard({
   seal?: string
   onNoPicture?: () => void
 }) {
-  const { percent } = cardInfo(film)
   /** It leaves them their room. */
   const dots = use(DotsBeside)
   return (
     <View className="gap-1.5">
       <Artwork film={film} lettering={lettering} onNoPicture={onNoPicture}>
-        {percent > 0 && <ProgressBar percent={percent} />}
+        <SeenSoFar film={film} />
         {!!seal && (
           <Badge
             importantForAccessibility="no-hide-descendants"
@@ -556,21 +581,7 @@ export function TitleCard({
             <Words maxFontSizeMultiplier={1.2}>{seal}</Words>
           </Badge>
         )}
-        <View
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-          className="absolute bottom-1.5 left-1.5 items-start gap-1"
-        >
-          {film.episode && (
-            <Text
-              maxFontSizeMultiplier={1.2}
-              className="overflow-hidden rounded-xs bg-canvas px-1.5 text-caption text-fg tabular-nums"
-            >
-              {film.episode.code}
-            </Text>
-          )}
-          {film.seen != null && <SeenSeal mark={film.seen} />}
-        </View>
+        <PictureMarks film={film} className="absolute bottom-1.5 left-1.5" />
       </Artwork>
       {caption && (
         <View className="gap-0.5">
@@ -592,53 +603,6 @@ export function TitleCard({
   )
 }
 
-/** A title of a row of Início. */
-type HomeTitle = { film: Film; row: string }
-
-/** The TV's hero: the title the remote rested on (#3327), with its picture.
- * Until the first, the card the page opens on. It follows the remote by
- * itself: a step draws none of the rows. */
-function TvHero({
-  place,
-  rows,
-  first,
-  marks,
-  trailers,
-}: {
-  place: HomePlace
-  rows: readonly HomeRow<Film>[]
-  /** None while her Sessão takes the hero's place. */
-  first?: HomeTitle
-  marks?: CardMarks
-  trailers: TrailerSwitch
-}) {
-  const [walked, walk] = useState<HomeCard>()
-  useEffect(() => followRest(place, walk), [place])
-  const wanted = shownCard(rows, walked) ?? first
-  const [kept, keep] = useState<{ id: string; row: string }>()
-  const take = ({ film, row }: HomeTitle) => keep({ id: film.id, row })
-  if (!kept && wanted) take(wanted)
-  const before = shownCard(rows, kept)
-  // The one before stays until the new one's picture is here.
-  const waits =
-    wanted && before && heroPicture(wanted.film) !== heroPicture(before.film)
-  const shown = waits ? before : wanted
-  if (!shown) return null
-  const { film } = shown
-  return (
-    <View className="-mt-[22px] -mr-7 -ml-[78px]">
-      <Hero
-        tv
-        film={marks?.film(film) ?? film}
-        next={waits ? wanted.film : undefined}
-        arrived={() => wanted && take(wanted)}
-        trailers={trailers}
-        rested={(done, ms) => restsOn(place, film.id, ms, done)}
-      />
-    </View>
-  )
-}
-
 type ShelfProps = {
   place: HomePlace
   page: PageFrame
@@ -649,6 +613,8 @@ type ShelfProps = {
   /** Remover de Continuar assistindo, from the sheet of its cards. */
   remove?: (item: Film) => void
   trailers?: TrailerSwitch
+  /** Whether that card of that row is the open one, on the TV (#3955). */
+  isOpen: (row: string, id: string) => boolean
 }
 
 type TrackProps = ShelfProps & {
@@ -660,17 +626,39 @@ type TrackProps = ShelfProps & {
   focusFilm?: Film
   /** Another each time the focus has to land. */
   aim: number
-  /** Up from its cards stays on them: over them there is only the hero, and
-   * Android would go to the menu beside it (#3421). */
+  /** Up from its cards stays on them: there is nothing over them, and
+   * Android would go to the menu beside them (#3421). */
   highest?: boolean
 }
 
+/** Nothing of the phone's cards follows the remote. */
+const never = () => () => undefined
+
+/** Whether the TV's remote is on that card, which draws again only as that
+ * changes: a step draws two cards, not the shelf. */
+function useOpen(
+  { place, tv, isOpen }: Pick<ShelfProps, 'place' | 'tv' | 'isOpen'>,
+  row: string,
+  id: string,
+) {
+  return useSyncExternalStore(
+    tv ? place.onStep : never,
+    () => tv && isOpen(row, id),
+  )
+}
+
 /** A card of a shelf. On the TV the native ring alone marks the one the
- * remote is on (`FocusOutline`), in the frame it gets there (#3327). */
+ * remote is on (`FocusOutline`), in the frame it gets there (#3327), and it
+ * opens: the wide picture in the ring, and its words under it (#3955). */
 function ShelfCard({
   hold,
   film,
   testID,
+  open,
+  index,
+  attach,
+  opened,
+  passing,
   play,
   wantsFocus,
   focused,
@@ -682,6 +670,14 @@ function ShelfCard({
   hold: Hold
   film: Film
   testID: string
+  open: boolean
+  /** Where it is in the shelf. */
+  index: number
+  /** Takes its node, for the focus to come back to; none as it leaves. */
+  attach: (node: ViewNode | null) => void
+  /** It opened, or is open in another place of the shelf. */
+  opened: (index: number) => void
+  passing: () => boolean
   /** Its OK plays it. */
   play?: string | null
   /** The TV's focus has to land on it. */
@@ -697,7 +693,19 @@ function ShelfCard({
   // around it, the page moved each time she came back.
   const [node, bring] = useLanding(wantsFocus, hold.ref, 0)
   const { reachCard } = use(HoldHintContext)
-  return (
+  const { fontScale } = useWindowDimensions()
+  const box = openCard(width - CARD_EDGE, fontScale)
+  const across = open ? box.width + CARD_EDGE : width
+  const take = useEffectEvent(attach)
+  useLayoutEffect(() => {
+    take(node.current)
+    return () => take(null)
+  }, [node])
+  const tell = useEffectEvent(opened)
+  useLayoutEffect(() => {
+    if (open) tell(index)
+  }, [open, index])
+  const card = (
     <Pressable
       testID={testID}
       onLongPress={hold.onLongPress}
@@ -725,11 +733,52 @@ function ShelfCard({
         'rounded-[11px] p-[3px] focus:bg-brand-tint active:opacity-74 tv:focus:bg-transparent',
         RING,
       )}
-      style={{ width }}
+      style={{ width: across }}
     >
-      <TitleCard film={film} />
+      {open ? (
+        <WideCard
+          film={film}
+          box={box}
+          passing={passing}
+          marks={<PictureMarks film={film} />}
+        >
+          <SeenSoFar film={film} />
+        </WideCard>
+      ) : (
+        <TitleCard film={film} />
+      )}
     </Pressable>
   )
+  if (!tv) return card
+  return (
+    <View style={{ width: across }}>
+      {card}
+      {open && <WideWords film={film} box={box} />}
+    </View>
+  )
+}
+
+/** The card, open while the remote is on it. */
+function OpenableCard({
+  place,
+  isOpen,
+  row,
+  id,
+  ...card
+}: Omit<ComponentProps<typeof ShelfCard>, 'open' | 'passing'> &
+  Pick<ShelfProps, 'place' | 'isOpen'> & { row: string; id: string }) {
+  const open = useOpen({ place, isOpen, tv: card.tv }, row, id)
+  return <ShelfCard {...card} open={open} passing={place.passing} />
+}
+
+/** A card's ring and the room in it, on both sides. */
+const CARD_EDGE = 12
+
+/** The TV's shelf under its heading: the cards, and the room of the open one's
+ * words. */
+function trackHeight(poster: number, fontScale: number) {
+  const { height, words } = openCard(poster, fontScale)
+  return height + CARD_EDGE + words
 }
 
 /** A shelf of Início. Far from what she sees it keeps its place on the page,
@@ -744,11 +793,15 @@ function Shelf({
 }) {
   const { place, page, tv, focusFilm } = track
   const { height: view, width } = useViewport()
+  const { fontScale } = useWindowDimensions()
   // The height it keeps without its cards; none with them.
   const [away, setAway] = useState(() =>
     starts
       ? undefined
-      : (place.tall(row.key) ?? shelfCardWidth(width, tv) * 1.5 + SHELF_WORDS),
+      : (place.tall(row.key) ??
+        (tv
+          ? shelfHeight(width, fontScale)
+          : shelfCardWidth(width, tv) * 1.5 + SHELF_WORDS)),
   )
   const spot = useRef<{ y: number; height: number }>(undefined)
   const whole = useRef<ViewNode>(null)
@@ -768,6 +821,9 @@ function Shelf({
   return (
     <View
       ref={whole}
+      // On the TV its top is the page's while the remote is on it, in the frame
+      // it gets there (#3955).
+      scrollSnapAlign={tv ? 'start' : undefined}
       className="gap-1.5"
       style={!shown && { height: away }}
       onLayout={({ nativeEvent: { layout } }) => {
@@ -794,9 +850,9 @@ function Shelf({
             row={row}
             {...track}
             bring={() => {
-              // With its heading: Android brings the card alone, and on the
-              // way up the heading stayed above the page (#3373).
-              if (tv && whole.current) page.bring(whole.current, 0)
+              // Android scrolled to it already, unless the page had no layout
+              // yet as the focus came.
+              if (tv && whole.current) page.keep(whole.current, (_, top) => top)
             }}
           />
         )}
@@ -807,6 +863,15 @@ function Shelf({
 
 /** A shelf's words, over and under its posters, until one was drawn. */
 const SHELF_WORDS = 90
+
+/** The TV's shelf with its heading, all of one height (#3955). */
+const shelfHeight = (width: number, fontScale: number) =>
+  theme.text.titleM.lineHeight * fontScale +
+  6 +
+  trackHeight(shelfCardWidth(width, true), fontScale)
+
+/** Over the TV's Início: the safe area. */
+const TV_TOP = 27
 
 /** The cards of a shelf, scrolled to where she left it: those near what she
  * sees, in the room of all of them (#3416). */
@@ -825,22 +890,29 @@ function ShelfTrack({
   resume,
   remove,
   trailers,
+  isOpen,
   bring,
 }: TrackProps & {
   /** Brings the whole shelf onto the page. */
   bring: () => void
 }) {
   const { width } = useViewport()
-  const [along] = useState(() => place.along(row.key))
+  const { fontScale } = useWindowDimensions()
   // Once the card has had the focus it asks for it no more: a new order of the
   // shelf attaches it again, and so does the way back to it (#3416).
   const [metAim, meetAim] = useState<number>()
   const focusIndex = focusFilm && metAim !== aim ? films.indexOf(focusFilm) : -1
-  const card = shelfCardWidth(width, tv) + 12
+  const poster = shelfCardWidth(width, tv)
+  const card = poster + CARD_EDGE
   // The TV's cards have a gap between them, and the phone's row its margins.
   const step = card + (tv ? 6 : 0)
   const margin = tv ? 0 : 10
   const size = { view: width, step, count: films.length }
+  // The TV's shelf starts at the open card.
+  const [along] = useState(() => {
+    const at = tv ? films.findIndex(({ id }) => isOpen(row.key, id)) : -1
+    return at < 0 ? place.along(row.key) : at * step
+  })
   const [last, setLast] = useState(() =>
     cardsNear({
       ...size,
@@ -871,8 +943,26 @@ function ShelfTrack({
   useEffect(() => {
     if (aim) landAgain()
   }, [aim])
+  const scroll = useRef<ScrollNode>(null)
+  const guide = useRef<FocusGuide>(null)
+  const nodes = useRef(new Map<string, ViewNode>())
+  /** From another shelf the remote comes to the card in the fixed spot, not to
+   * the one nearest to where it was. */
+  const aimAt = (index: number, titles: readonly Film[]) => {
+    const spot = nodes.current.get(
+      titles[Math.min(index, titles.length - 1)]!.id,
+    )
+    if (spot) guide.current?.setDestinations([spot])
+  }
+  const aimAtSpot = useEffectEvent((titles: readonly Film[]) =>
+    aimAt(Math.round(place.along(row.key) / step), titles),
+  )
+  useEffect(() => {
+    if (tv) aimAtSpot(films)
+  }, [tv, films])
   const line = (
     <ScrollView
+      ref={scroll}
       horizontal
       contentOffset={{ x: along, y: 0 }}
       onScroll={(event) => {
@@ -886,7 +976,12 @@ function ShelfTrack({
       contentContainerStyle={{
         // A card's ring and room take 6 of the phone's 16.
         paddingLeft: margin + cards.from * step,
-        paddingRight: margin + (films.length - cards.to) * step,
+        paddingRight:
+          margin +
+          (films.length - cards.to) * step +
+          // The last card reaches the start of the row too.
+          (tv ? width - step : 0),
+        minHeight: tv ? trackHeight(poster, fontScale) : undefined,
       }}
       // Nor is it the shelf's room under the cards.
       className={tv ? undefined : '-mb-2.5'}
@@ -917,7 +1012,21 @@ function ShelfTrack({
             }
           >
             {(hold) => (
-              <ShelfCard
+              <OpenableCard
+                {...{ place, isOpen }}
+                row={row.key}
+                id={item.id}
+                index={index}
+                attach={(node) => {
+                  if (node) nodes.current.set(item.id, node)
+                  else nodes.current.delete(item.id)
+                }}
+                opened={(index) => {
+                  const x = index * step
+                  place.scrolledAlong(row.key, x)
+                  scroll.current?.scrollTo({ x, animated: false })
+                  aimAt(index, films)
+                }}
                 hold={hold}
                 film={film}
                 testID={'poster/' + number + '/' + item.id}
@@ -947,7 +1056,7 @@ function ShelfTrack({
   // is further to the side (#3373).
   if (!tv) return line
   return (
-    <TVFocusGuideView trapFocusRight trapFocusUp={highest}>
+    <TVFocusGuideView ref={guide} trapFocusRight trapFocusUp={highest}>
       {line}
     </TVFocusGuideView>
   )
@@ -1010,6 +1119,8 @@ export function Catalog({
   const { attach, scrolled } = page
   const { lastCard, aim, takesFocus } = useHomeFocus(tv, place, rows)
   const [down] = useState(place.down)
+  const { width, height } = useViewport()
+  const { fontScale } = useWindowDimensions()
   // Her Sessões come from the last answer, so Início does not move when the
   // new one comes (#2711).
   const [read, setRead] = useState(() => sessions?.last())
@@ -1044,6 +1155,11 @@ export function Catalog({
   // Tonight's Sessão has the button the TV opens on, until she has been on a
   // card.
   const focusOn = takesFocus && (!active || lastCard) ? opens : undefined
+  const first = active && !lastCard ? undefined : opens
+  const isOpen = (row: string, id: string) => {
+    const open = openTitle(rows, place.last(), first)
+    return open?.row === row && open.film.id === id
+  }
   const edge = tv ? 'px-1.5' : 'px-gutter'
   // The shelf she was on, or the first: where the page opens.
   const [from] = useState(() =>
@@ -1067,6 +1183,7 @@ export function Catalog({
     resume: watch,
     remove,
     trailers,
+    isOpen,
   }
   const invited = useRef<ViewNode>(null)
   const invitation = dismissInvitation && (
@@ -1099,20 +1216,12 @@ export function Catalog({
     <View
       className={cn(
         'flex-1 bg-canvas',
-        tv && 'pt-[22px] pr-7',
+        // Início starts at the safe area.
+        tv && 'pt-[27px] pr-7',
         // Clear of the closed menu, which with no titles is beside the page.
         tv && (rows.length ? 'pl-[78px]' : 'pl-3.5'),
       )}
     >
-      {tv && (
-        <TvHero
-          place={place}
-          rows={rows}
-          first={active && !lastCard ? undefined : opens}
-          marks={marks}
-          trailers={trailers}
-        />
-      )}
       {notice && <View className={edge + ' items-start gap-2'}>{notice}</View>}
       {!rows.length && !active && (
         <View className={edge + ' gap-2.5 py-4'}>
@@ -1144,10 +1253,25 @@ export function Catalog({
             scrolled(event)
             place.scrolledDown(event.nativeEvent.contentOffset.y)
           }}
+          // On the TV each shelf stops at the page's top (`scrollSnapAlign`),
+          // at once.
+          snapToAlignment={tv ? 'item' : undefined}
+          scrollAnimationEnabled={!tv}
           className="flex-1"
           // The poster keeps the page's margin over it too.
           contentContainerClassName={
-            'gap-section pb-section ' + (tv ? 'pt-group' : 'pt-gutter')
+            'gap-section pb-section' + (tv ? '' : ' pt-gutter')
+          }
+          contentContainerStyle={
+            // The last shelf reaches the top too.
+            tv && rows.length > 0 && !hers?.last
+              ? {
+                  paddingBottom: Math.max(
+                    theme.spacing.section,
+                    height - TV_TOP - shelfHeight(width, fontScale),
+                  ),
+                }
+              : undefined
           }
         >
           {active && session && (
