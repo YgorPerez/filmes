@@ -332,14 +332,17 @@ class HandToTvTest {
         readyWhileTheTvDecides()
         pages("""{"step":"refused","words":"A TV não aceitou o título.","reason":"declined"}""")
         assertEquals("https://fixture.test/2", viewing.player().url)
-        assertTrue(viewing.player().playWhenReady)
+        assertTrue(openedPlayback!!.playWhenReady)
         assertEquals(42_000L, viewing.player().currentPosition)
     }
 
     private fun readyWhileTheTvDecides(): List<Int> {
         val ready = changing()
         pages("""{"step":"tvs","open":true}""")
+        // The source opens paused in a test.
+        viewing.player().playWhenReady = true
         viewing.send()
+        assertFalse(viewing.player().playWhenReady)
         val saved = viewing.saved.toList()
         assertEquals(42_000, saved.last())
         ready()

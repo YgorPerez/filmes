@@ -2696,10 +2696,8 @@ function useSwitchNotice(
   const [seen, setSeen] = useState(key)
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
-  const [said, say] = useState<{ source: true } | { text: string } | null>(() =>
-    source.previous || source.chosen || source.missed || source.otherQuality
-      ? { source: true }
-      : null,
+  const [said, say] = useState<Announced>(() =>
+    cameBySwitch(source) ? { source: true } : null,
   )
   if (seen !== key) {
     setSeen(key)
@@ -2717,15 +2715,27 @@ function useSwitchNotice(
     return () => clearTimeout(timer)
   }, [said, loading])
   const tell = useCallback((text: string) => say({ text }), [])
-  const now = said
-    ? 'source' in said
-      ? sourceNotice(source)
-      : said.text
-    : told?.changing
-      ? told.notice
-      : null
-  return { text: loading ? null : now, tell }
+  return { text: loading ? null : saidNow(said, source, told), tell }
 }
+
+type Announced = { source: true } | { text: string } | null
+
+/** The last thing said, for as long as it stays, comes before the pick under
+ * way. */
+function saidNow(
+  said: Announced,
+  source: Source,
+  told: NonNullable<PlayerControls['pick']>['told'] | undefined,
+) {
+  if (said) return 'source' in said ? sourceNotice(source) : said.text
+  return told?.changing ? told.notice : null
+}
+
+/** This play came by a switch, which the notice says as it opens. */
+const cameBySwitch = (source: Source) =>
+  Boolean(
+    source.previous || source.chosen || source.missed || source.otherQuality,
+  )
 
 /** The place of a notice over the picture: under the top bar, or in it on the
  * small player, whose bar has room. */
