@@ -159,16 +159,16 @@ class PlayerControlsTest {
         var speed = 1f
         var floated = false
         controls.openMenu("Opções") {
-            optionRows(speed = speedSection(speed) { speed = it }, quality = qualitySection(0) {}, float = { floated = true })
+            optionRows(speed = speedSection(speed) { speed = it }, picture = PanelSection("picture", "Imagem", listOf(PanelChoice("Ajustar", true) {})), float = { floated = true })
         }
-        assertTrue(controls.texts().containsAll(listOf("Opções", "Velocidade", "Normal", "Qualidade", "Auto", "Janela flutuante")))
+        assertTrue(controls.texts().containsAll(listOf("Opções", "Velocidade", "Normal", "Imagem", "Ajustar", "Janela flutuante")))
         assertTrue(controls.allViews.none { it.isShown && it.contentDescription == "Voltar ao menu" })
         assertSame(controls.row("Velocidade"), controls.panel.findFocus())
         assertEquals("Velocidade, Normal", controls.row("Velocidade").contentDescription)
         // → opens the row on the D-pad, as a tap does.
         controls.key(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertTrue(controls.allViews.any { it.isShown && it.contentDescription == "Voltar ao menu" })
-        assertFalse(controls.texts().contains("Qualidade"))
+        assertFalse(controls.texts().contains("Imagem"))
         assertEquals("✓  Normal", (controls.panel.findFocus() as Button).text.toString())
         controls.button("1,5×").performClick()
         assertEquals(1.5f, speed)
@@ -177,10 +177,10 @@ class PlayerControlsTest {
         controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
         assertSame(controls.row("Velocidade"), controls.panel.findFocus())
         assertTrue(controls.texts().contains("1,5×"))
-        controls.row("Qualidade").performClick()
+        controls.row("Imagem").performClick()
         assertTrue(controls.back())
         assertTrue(controls.panel.isOpen)
-        assertSame(controls.row("Qualidade"), controls.panel.findFocus())
+        assertSame(controls.row("Imagem"), controls.panel.findFocus())
         // A row that acts closes the panel.
         controls.row("Janela flutuante").performClick()
         assertTrue(floated)
@@ -227,8 +227,7 @@ class PlayerControlsTest {
         val controls = controls(true)
         controls.update(0, 60000, playing = true, active = true)
         controls.openMenu("Opções") {
-            optionRows(source = PanelSection("source", "Fonte", listOf(PanelChoice("Fonte 1", true) {})),
-                speed = speedSection(1f) {}, quality = qualitySection(0) {}, float = {}, settings = {})
+            optionRows(speed = speedSection(1f) {}, picture = PanelSection("picture", "Imagem"), float = {}, settings = {})
         }
         shadowOf(Looper.getMainLooper()).idle()
         val reached = mutableListOf<Any?>()
@@ -237,8 +236,8 @@ class PlayerControlsTest {
             reached += at.tag
             at = at.focusSearch(View.FOCUS_DOWN)?.takeIf { it !== at && it.tag !in reached } ?: break
         }
-        assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Janela flutuante", "menu:Você › Reprodução"), reached)
-        val first = controls.row("Fonte")
+        assertEquals(listOf("menu:Velocidade", "menu:Imagem", "menu:Janela flutuante", "menu:Você › Reprodução"), reached)
+        val first = controls.row("Velocidade")
         assertSame(first, first.focusSearch(View.FOCUS_LEFT) ?: first)
         assertTrue(generateSequence(first.focusSearch(View.FOCUS_UP)?.parent) { it.parent }.any { it === controls.panel })
     }
@@ -247,10 +246,12 @@ class PlayerControlsTest {
 
     /** The bar's panels as ViewingActivity adds them, in [PlayerOptions.bar]'s order: no Velocidade, which is in Opções. */
     private fun PlayerControls.panels(television: Boolean) {
-        action("Voz", R.drawable.player_speech) {}
-        action("Legenda", R.drawable.player_tracks) {}
         // The phone has mute and the level at the left (#3649).
         if (television) action("Volume", R.drawable.player_volume) {}
+        attachQuality {}
+        showQuality("1080p")
+        action("Voz", R.drawable.player_speech) {}
+        action("Legenda", R.drawable.player_tracks) {}
         action("Opções", R.drawable.player_options) {}
     }
 
@@ -260,7 +261,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), "T1E2 · A Ponte")
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Voz", "Legenda", "Volume", "Opções"),
+        assertEquals(listOf("Voltar 10 segundos", "Pausar", "Avançar 10 segundos", null, "Volume", "Qualidade: 1080p", "Voz", "Legenda", "Opções"),
             bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa · T1E2 · A Ponte", (bar[3] as TextView).text.toString())
         // Detalhes is the ⓘ beside Voltar, at the top.
@@ -276,7 +277,7 @@ class PlayerControlsTest {
         controls.describe(FilmFacts("Maré Baixa"), null)
         controls.update(0, 60000, playing = true, active = true)
         val bar = (0 until controls.actions.childCount).map { controls.actions.getChildAt(it) }
-        assertEquals(listOf(null, "Voz", "Legenda", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
+        assertEquals(listOf(null, "Qualidade: 1080p", "Voz", "Legenda", "Opções"), bar.map { (it as? Button)?.contentDescription?.toString() })
         assertEquals("Maré Baixa", (bar[0] as TextView).text.toString())
         assertNotSame(controls.actions, controls.toggle.parent)
         assertTrue(controls.described("Detalhes").isShown)

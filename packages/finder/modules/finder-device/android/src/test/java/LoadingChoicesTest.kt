@@ -202,13 +202,15 @@ class LoadingChoicesTest {
         val viewing = open(false)
         viewing.reply(JSONObject("""{"advance":{"next":2,"fileId":"${"1".repeat(64)}","reason":"no_source","remaining":4}}"""))
         val before = viewing.asked.size
-        viewing.bar("Opções").press()
-        assertTrue(viewing.panel.allViews.none { it.tag == "menu:Fonte" })
-        viewing.panel.allViews.single { it.tag == "menu:Qualidade" }.press()
-        viewing.row("Até 720p").press()
+        viewing.bar("Qualidade: Auto").press()
+        // Nobody knows yet what the title has.
+        assertEquals(listOf("✓  Automática", "4K", "1080p", "720p"),
+            viewing.panel.allViews.filterIsInstance<Button>().filter { it.isShown && (it.tag as? String)?.startsWith("quality:") == true }.map { it.text.toString() }.toList())
+        viewing.row("720p").press()
         assertEquals(before + 1, viewing.asked.size)
         val asked = viewing.asked.last()
-        assertEquals(720, asked.getInt("maxResolution"))
+        assertEquals(720, asked.getInt("exactQuality"))
+        assertTrue(viewing.bar("Qualidade: 720p").isShown)
         assertEquals("1".repeat(64), asked.getJSONArray("failedFiles").getString(0))
         assertFalse(viewing.panel.isOpen)
         assertTrue("Procurando fonte" in viewing.texts())
@@ -291,11 +293,20 @@ class LoadingChoicesTest {
         viewing.key(KeyEvent.KEYCODE_DPAD_DOWN)
         val loading = viewing.screen.allViews.filterIsInstance<PlayerLoading>().single()
         assertTrue(loading.action.hasFocus())
-        repeat(2) { if (!viewing.bar("Voz").hasFocus()) viewing.key(KeyEvent.KEYCODE_DPAD_DOWN) }
-        assertTrue(viewing.bar("Voz").hasFocus())
+        repeat(2) { if (!viewing.bar("Volume").hasFocus()) viewing.key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertTrue(viewing.bar("Volume").hasFocus())
         // Sideways is Android's own search, which the window runs when the player does not take the key.
         assertFalse(viewing.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
-        assertSame(viewing.bar("Legenda"), viewing.bar("Voz").focusSearch(View.FOCUS_RIGHT))
+        val row = listOf("Volume", "Qualidade: Auto", "Voz", "Legenda").map { viewing.bar(it) }
+        for ((from, to) in row.zipWithNext()) assertSame(to, from.focusSearch(View.FOCUS_RIGHT))
+        // Qualidade opens on the choice in use, and Back returns to its button (#3653).
+        assertTrue(row[1].requestFocus())
+        viewing.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("✓  Automática", (viewing.panel.findFocus() as Button).text.toString())
+        viewing.key(KeyEvent.KEYCODE_BACK)
+        assertFalse(viewing.panel.isOpen)
+        assertTrue(row[1].hasFocus())
+        assertTrue(viewing.bar("Voz").requestFocus())
         viewing.key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTrue(viewing.panel.isOpen)
         // The steps under the panel leave the focus in it.

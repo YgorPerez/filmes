@@ -27,6 +27,8 @@ class FinderStore internal constructor(
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
     private val forgetVolumes = { TitleVolume.forget(context) }
+    /** The quality she picked for each title (#3653). */
+    internal val qualities = KeptQualities(context)
     private var activeViewer: String? = null
     /** Who the screens are in, once it opened: reading the profiles again locks them all, and she is still in hers.
      * It ends with the [proof] of the PIN that opened it or, opened with none, with the profile having no PIN. The proof
@@ -207,6 +209,12 @@ class FinderStore internal constructor(
     fun saveLastFile(person: String, title: String, file: String, picked: Boolean) =
         keepLast(person, title, if (picked) file + PICKED else file)
 
+    /** The next play of [title] starts from nothing of the last one. */
+    fun forgetLastFile(person: String, title: String) = synchronized(DownloadStore.lock) {
+        val all = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject) ?: return@synchronized
+        if (all.optJSONObject(person)?.remove(title) != null) preferences.write(DeviceRecord.LAST_FILES, all.toString())
+    }
+
     private fun keepLast(person: String, title: String, value: String) = synchronized(DownloadStore.lock) {
         if (!member(person) || deviceToken() == null) return@synchronized
         val all = preferences.read(DeviceRecord.LAST_FILES)?.let(::JSONObject) ?: JSONObject()
@@ -310,6 +318,7 @@ class FinderStore internal constructor(
             preferences.write(DeviceRecord.PLAYBACK_EVENTS, null)
             preferences.write(DeviceRecord.LOCAL_APPEARANCE, null)
             preferences.write(DeviceRecord.LAST_FILES, null)
+            qualities.forget()
             forgetWholeTvs()
             preferences.write(DeviceRecord.GRANT, null)
             stopRevoked()
@@ -337,6 +346,7 @@ class FinderStore internal constructor(
         forgetWholeTvs()
         stopRevoked()
         forgetVolumes()
+        qualities.forget()
         downloads.clear()
     }
 

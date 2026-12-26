@@ -1,6 +1,6 @@
 // What the player says of each Fonte de reprodução (#2046, map #2041): the
 // server reads it from the addons (`frontend/server/addons/release.ts`) and
-// sends it beside the sources' numbers; Opções › Fonte lists it as cards
+// sends it beside the sources' numbers; Qualidade › Fonte lists it as cards
 // (source-card.ts). Every label here is numbered ("Fonte 2 · 1080p · HEVC · 2,8 GB",
 // #2097), and the Android port (SourceDetails.kt) says the same:
 // play-labels-golden.json holds the examples both tests read.

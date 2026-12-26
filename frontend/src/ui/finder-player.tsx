@@ -101,6 +101,7 @@ import {
 import {
   CONTROLS_IDLE_MS,
   PLAYER_OPTION_ROWS,
+  SOURCES_LABEL,
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
@@ -926,7 +927,7 @@ function QualityMenu({
           label: 'Ver todas as fontes',
           // Its own field: more of them come while the page is open.
           count: source.sources.length,
-          heading: optionRowLabel('source'),
+          heading: SOURCES_LABEL,
           icon: <Icon name="list" size={20} />,
           page: (
             <SourceList
@@ -946,16 +947,9 @@ function QualityMenu({
   )
 }
 
-/** Rows the web's Opções leaves out: Fonte and Qualidade are in the quality
- * button's panel (#3652), Conectar celular and Controles conectados are a
- * TV's, and Baixar the phone app's. */
-const ELSEWHERE = [
-  'source',
-  'quality',
-  'connect',
-  'remote',
-  'download',
-] as const
+/** Rows the web's Opções leaves out: Conectar celular and Controles
+ * conectados are a TV's, and Baixar the phone app's. */
+const ELSEWHERE = ['connect', 'remote', 'download'] as const
 const isElsewhere = (key: PlayerOptionKey): key is (typeof ELSEWHERE)[number] =>
   (ELSEWHERE as readonly PlayerOptionKey[]).includes(key)
 

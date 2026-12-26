@@ -1,16 +1,8 @@
 {
   "rows": [
     {
-      "key": "source",
-      "label": "Fonte"
-    },
-    {
       "key": "speed",
       "label": "Velocidade"
-    },
-    {
-      "key": "quality",
-      "label": "Qualidade"
     },
     {
       "key": "picture",
@@ -45,5 +37,13 @@
       "label": "Relatar problema"
     }
   ],
-  "bar": ["Próximo episódio", "Episódios", "Voz", "Legenda", "Volume", "Opções"]
+  "bar": [
+    "Volume",
+    "Qualidade",
+    "Voz",
+    "Legenda",
+    "Episódios",
+    "Próximo episódio",
+    "Opções"
+  ]
 }

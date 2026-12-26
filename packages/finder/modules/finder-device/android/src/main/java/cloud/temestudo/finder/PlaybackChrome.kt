@@ -14,8 +14,11 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.widget.*
+import androidx.core.widget.TextViewCompat
 import kotlin.math.roundToInt
 
 internal fun View.dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
@@ -108,6 +111,19 @@ internal fun Button.setIcon(icon: Int, number: String? = null) {
     setCompoundDrawables(drawable, null, null, null)
     compoundDrawableTintList = textColors
     setPadding(((layoutParams?.width ?: dp(56)) - side) / 2, 0, 0, 0)
+}
+
+/** A round button of the bar with a word for an icon, such as "1080p": in smaller letters where it does not fit. */
+internal fun Button.wordStyle(size: Int) {
+    iconStyle(R.drawable.player_quality, size, "")
+    setCompoundDrawables(null, null, null, null)
+    setPadding(0, 0, 0, 0)
+    isAllCaps = false
+    gravity = Gravity.CENTER
+    typeface = cinemaFont("archivo-strong")
+    maxLines = 1
+    val largest = resources.getDimensionPixelSize(R.dimen.finder_text_caption)
+    TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, minOf(dp(6), largest - 1), largest, 1, TypedValue.COMPLEX_UNIT_PX)
 }
 
 /** The button of Volume says when the film is [silent]. */

@@ -26,7 +26,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Opções › Fonte drawn on the phone and the TV, with the fonts measured for real (#3646). */
+/** Qualidade › Fonte drawn on the phone and the TV, with the fonts measured for real (#3646). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w640dp-h360dp-land-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

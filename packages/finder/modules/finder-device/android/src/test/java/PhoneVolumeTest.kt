@@ -39,7 +39,7 @@ class PhoneVolumeTest {
     private val seeks = mutableListOf<Int>()
     private val volume by lazy { TitleVolume(app, "bruno", "serena") }
 
-    /** The phone's controls with every button an episode can have, and one more for the quality (#3653). */
+    /** The phone's controls with every button an episode can have. */
     private fun controls(width: Int = 640, height: Int = 360): PlayerControls {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val controls = PlayerControls(activity, false)
@@ -47,8 +47,9 @@ class PhoneVolumeTest {
         controls.attachTransport(Button(activity), Button(activity), Button(activity))
         controls.attachVolume { volume }
         volume.changed = controls::showVolume
-        for (label in PlayerOptions.bar - TitleVolume.LABEL + "Avaliar episódio anterior" + "Qualidade")
-            controls.action(label, R.drawable.player_options) {}
+        for (label in PlayerOptions.bar - TitleVolume.LABEL + "Avaliar episódio anterior")
+            if (label == PlayerOptions.QUALITY) controls.attachQuality {} else controls.action(label, R.drawable.player_options) {}
+        controls.showQuality("1080p")
         activity.setContentView(controls)
         controls.update(5000, 60000, playing = true, active = true)
         controls.lay(width, height)
