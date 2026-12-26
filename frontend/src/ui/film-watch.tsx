@@ -524,6 +524,32 @@ function usePlace(player: ReturnType<typeof usePlayer>) {
   return { opened, ended, stuck, root, close }
 }
 
+/** A change of source that failed while the film goes on (#3777): `over` it,
+ * and `under` it in the page once the picture, or Voz, has said it. */
+function useRefused(
+  player: ReturnType<typeof usePlayer>,
+  opened: boolean,
+  { household, episode }: FilmPlayerProps,
+) {
+  const refused = opened ? refusedSwitch(player) : undefined
+  const [heard, setHeard] = useState<Failure>()
+  if (!refused || refused === heard)
+    return { under: refused, over: undefined, hear: () => undefined }
+  return {
+    under: undefined,
+    over: (
+      <RefusedOverFilm
+        player={player}
+        failure={refused}
+        household={household}
+        episode={episode?.code}
+        gone={setHeard}
+      />
+    ),
+    hear: () => setHeard(refused),
+  }
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -547,9 +573,7 @@ export function FilmPlayer({
   const { profile } = player.viewing
   const { opened, ended, stuck, root, close } = usePlace(player)
   const episode = props.episode?.code
-  const refused = opened ? refusedSwitch(player) : undefined
-  /** The one the picture, or Voz, said already: now the page keeps it. */
-  const [heard, setHeard] = useState<Failure>()
+  const refused = useRefused(player, opened, props)
   return (
     <div
       ref={root}
@@ -572,19 +596,8 @@ export function FilmPlayer({
             ended={player.ended}
             markers={markers}
             overlay={nextOffer(source, profile.autoplay, props.advance)}
-            onRefused={() => setHeard(refused)}
-            refused={
-              refused &&
-              refused !== heard && (
-                <RefusedOverFilm
-                  player={player}
-                  failure={refused}
-                  household={props.household}
-                  episode={episode}
-                  gone={setHeard}
-                />
-              )
-            }
+            onRefused={refused.hear}
+            refused={refused.over}
             failed={
               ended && (
                 <FailedPlayer
@@ -609,7 +622,7 @@ export function FilmPlayer({
           fullWidth={fullWidth}
           player={player}
           ended={ended}
-          refused={refused === heard ? refused : undefined}
+          refused={refused.under}
           household={props.household}
           episode={episode}
           anime={props.details?.anime}

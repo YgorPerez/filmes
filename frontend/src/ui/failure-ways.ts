@@ -6,15 +6,11 @@ import type { usePlayer } from '@filmes/finder/web-player'
 export type Player = ReturnType<typeof usePlayer>
 export type Failure = NonNullable<Player['failure']>
 
-/** The failure the play tells: the terms (#2611) are asked in their own
- * dialog instead. */
-export const toldFailure = ({ failure }: Player) =>
-  failure?.terms ? undefined : failure
-
 /** What failed while the film goes on, unless the torrents' list in the page
- * says it of the Fonte she tried from there (#2639). */
-export const refusedSwitch = (player: Player) =>
-  player.source && !player.torrents ? toldFailure(player) : undefined
+ * says it of the Fonte she tried from there (#2639). The terms (#2611) are asked
+ * in their own dialog instead. */
+export const refusedSwitch = ({ source, torrents, failure }: Player) =>
+  source && !torrents && !failure?.terms ? failure : undefined
 
 /** The failure that ended the play, once nothing plays or opens. A Fonte she
  * tries from the torrents' list says under it why it did not play (#2639):

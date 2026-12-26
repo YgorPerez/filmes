@@ -28,6 +28,7 @@ import {
 } from './addons/stremio'
 import {
   DebridFailure,
+  debridKind,
   Failure,
   fail,
   notReady,
@@ -66,7 +67,6 @@ import {
 import { heardFirst } from './self-sufficient'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
-import { kindOf } from './outside-failure'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 /** The same through a Chave do Finder: a file it does not have ready is no
@@ -342,8 +342,12 @@ async function openFile(
 
 /** Why a file did not open before the time to read it was over, for the log. */
 function whyUnopened(error: unknown) {
-  if (notReady(error)) return 'not ready'
-  const how = kindOf(error instanceof KeyFailed ? error.failure : error)
+  const failure = error instanceof KeyFailed ? error.failure : error
+  if (notReady(failure)) return 'not ready'
+  // Any other error is the search's own, cut by the time.
+  if (!(failure instanceof Failure)) return 'time over'
+  const how =
+    failure instanceof DebridFailure ? debridKind(failure) : failure.message
   return how === 'timeout' ? 'time over' : `refused, ${how}`
 }
 
