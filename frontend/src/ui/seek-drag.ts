@@ -62,12 +62,13 @@ function dragged(press: Press, event: Pointer, duration: number) {
     : { to, clientX: event.clientX }
 }
 
-const unit = (value: number, unit: 'hour' | 'minute' | 'second') =>
-  new Intl.NumberFormat('pt-BR', {
-    style: 'unit',
-    unit,
-    unitDisplay: 'long',
-  }).format(value)
+const inUnit = (unit: 'hour' | 'minute' | 'second') =>
+  new Intl.NumberFormat('pt-BR', { style: 'unit', unit, unitDisplay: 'long' })
+
+const inHours = inUnit('hour')
+const inMinutes = inUnit('minute')
+const inSeconds = inUnit('second')
+const asOne = new Intl.ListFormat('pt-BR', { type: 'unit', style: 'long' })
 
 /** "7 minutos e 3 segundos", as Video.js says a time; it keeps its own
  * function to itself. */
@@ -75,10 +76,10 @@ function phrase(time: number) {
   const hours = Math.floor(time / 3600)
   const minutes = Math.floor((time % 3600) / 60)
   const seconds = Math.floor(time % 60)
-  return new Intl.ListFormat('pt-BR', { type: 'unit', style: 'long' }).format([
-    ...(hours ? [unit(hours, 'hour')] : []),
-    ...(minutes ? [unit(minutes, 'minute')] : []),
-    ...(seconds || time < 1 ? [unit(seconds, 'second')] : []),
+  return asOne.format([
+    ...(hours ? [inHours.format(hours)] : []),
+    ...(minutes ? [inMinutes.format(minutes)] : []),
+    ...(seconds || time < 1 ? [inSeconds.format(seconds)] : []),
   ])
 }
 
