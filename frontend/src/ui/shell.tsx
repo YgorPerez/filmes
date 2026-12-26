@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { SlimHeader } from './ds/slim-header'
+import type { MenuFace } from './ds/profile-menu-props'
 import { SiteProfileMenu } from './site-profile-menu'
 import { useProfileFollow } from './profile-follow'
 import { Icon } from './ds/icons'
@@ -132,6 +133,8 @@ export type ShellOwner = {
   borrowed?: boolean | undefined
   /** On a Casa's browser (#3679): the Casa's own page of who watches. */
   casa?: string | undefined
+  /** There too: the group that watches. */
+  group?: readonly MenuFace[] | undefined
   /** Her Avatar of the gallery. */
   avatar?: string | undefined
   /** The strip about the Relatórios de falha she still has (#2925). */

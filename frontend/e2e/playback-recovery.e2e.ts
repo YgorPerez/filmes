@@ -1,5 +1,9 @@
 // A playback that fails or stops, and what brings it back at its place.
-import { browseSeason, stubAudioTracks } from './playback-support'
+import {
+  browseSeason,
+  stubAudioTracks,
+  openPlayerPanel,
+} from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
 import type { Locator, Page, TestInfo } from '@playwright/test'
@@ -1424,8 +1428,8 @@ async function listKeysOverPanel(film: PausedFilm, info: TestInfo) {
 }
 
 /** Types the player's keys in the report's field, which keeps them. */
-async function typeKeysInReport({ page, frame }: PausedFilm) {
-  await frame.getByRole('button', { name: 'Opções', exact: true }).click()
+async function typeKeysInReport({ page }: PausedFilm) {
+  await openPlayerPanel(page, 'Opções')
   await page
     .getByRole('dialog', { name: 'Opções' })
     .getByRole('button', { name: 'Relatar problema' })

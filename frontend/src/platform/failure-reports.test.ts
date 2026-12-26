@@ -23,6 +23,7 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { jpeg } from '../../../packages/engine/test/failures/jpeg.ts'
 import { playbackFile, rememberListing } from '../../server/playback-file'
+import { cookiesOf } from '../../test/cookies'
 import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import type { Stream } from '../../server/addons/stremio'
 import * as engines from './engine'
@@ -119,7 +120,7 @@ async function site(fixture: Fixture, reports = 'on') {
         }),
         'entrar',
       )
-      const cookie = answer.headers.get('set-cookie')?.split(';')[0]
+      const cookie = cookiesOf(answer)
       if (!cookie) throw new Error('no Casa session')
       return { cookie }
     },
@@ -589,5 +590,10 @@ test('only an admin is offered the notice of failures', async () => {
   const kinds = async (admin: boolean) =>
     (await appPushSettings({ person: 'bruno', admin }))!.kinds
   expect(await kinds(true)).toContain('failure')
-  expect(await kinds(false)).toEqual(['reminder', 'invite', 'arrival'])
+  expect(await kinds(false)).toEqual([
+    'reminder',
+    'invite',
+    'arrival',
+    'newcomer',
+  ])
 })

@@ -24,6 +24,7 @@ import {
   type RunOptions,
 } from '@filmes/engine'
 import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
+import { cookiesOf } from './cookies.ts'
 import { signedInAs } from './signed-in.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
 import { asAdmin } from '../../packages/engine/test/data/accounts.ts'
@@ -816,7 +817,7 @@ export async function casaBrowser(engine: Engine) {
     }),
     'entrar',
   )
-  const cookie = entered.headers.get('set-cookie')?.split(';')[0] ?? ''
+  const cookie = cookiesOf(entered)
   expect(cookie).toMatch(/^finder_casa=./)
   const casa = (action: string, body: object) =>
     serveHouseholdLogin(

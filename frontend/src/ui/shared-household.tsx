@@ -325,8 +325,8 @@ function SharedLogin({ erro }: { erro?: string }) {
         Entrar com uma Casa
       </h1>
       <p>
-        Use o acesso que um Dono criou em Casas para escolher perfis e ver as
-        Prateleiras.
+        Use o acesso que um Dono criou em Casas para escolher um perfil e abrir
+        as páginas dele.
       </p>
       {accessError(erro, 'Confira o identificador e a senha da Casa.')}
       <HouseholdLoginForm />

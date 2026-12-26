@@ -415,15 +415,19 @@ No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/qu
 
 ### Barra de abas: `tab-bar.tsx`
 
-Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
+Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda, as quatro abas lado a lado, a atual com fundo brand-tint, e no fim o rosto de quem está em uso, para quem entrou com a Conta ou com a senha da Casa.
 
 ### Topo do site: `slim-header.tsx`
 
-No navegador da Casa, a marca à esquerda e o rosto de quem assiste à direita, presos no alto: 57px no celular, com o fio, e 64px a partir de 900px, onde as abas ficam na mesma barra (#3674). O que prende no alto da página usa `--page-top` e fica embaixo dela; no celular, âncora e foco param abaixo dela pelo `scroll-padding` do `base.css`, e a seção não soma essa altura de novo. Com barra de ação na página, o topo some no celular junto com as abas.
+Para quem entrou com a Conta e no navegador da Casa, a marca à esquerda e o rosto de quem está em uso à direita, presos no alto: 57px no celular, com o fio, e 64px a partir de 900px, onde as abas ficam na mesma barra (#3674). O que prende no alto da página usa `--page-top` e fica embaixo dela; no celular, âncora e foco param abaixo dela pelo `scroll-padding` do `base.css`, e a seção não soma essa altura de novo. Com barra de ação na página, o topo some no celular junto com as abas.
 
 ### Rosto e o menu dele: `profile-menu.tsx` (site)
 
-O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 288px a partir daí, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Desbloquear e Cancelar, as palavras do app, e "Ver todos os perfis" depois de um PIN errado. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma. Enquanto o servidor confere o PIN, ele fica no campo e o botão mostra que trabalha: no site, a linha que pulsa embaixo das palavras (`BusyLabel`); no app, a forma do texto no lugar dele, como no botão dos Filtros enquanto conta (`busy` do `Choice`). O leitor de tela ouve "Desbloqueando…".
+O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 288px a partir daí, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Desbloquear e Cancelar, as palavras do app, e "Ver todos os perfis" depois de um PIN errado. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma. Com a Conta, os rostos são lidos no toque: até lá, três círculos e três linhas de esqueleto no lugar deles, e, se não vêm, um aviso com "Tentar de novo". No PIN de quem entrou, "Esqueci o PIN" em texto, depois de Desbloquear. Enquanto o servidor confere o PIN, ele fica no campo e o botão mostra que trabalha: no site, a linha que pulsa embaixo das palavras (`BusyLabel`); no app, a forma do texto no lugar dele, como no botão dos Filtros enquanto conta (`busy` do `Choice`). O leitor de tela ouve "Desbloqueando…".
+
+### O que o perfil em uso não abre: `profile-refused.tsx` (site)
+
+No lugar de uma página recusada, a mesma forma da página que não abriu: o porquê no título ("Esta página pede o login próprio"), de quem é o perfil na linha de baixo e um botão que sai dali. Numa página que continua valendo, uma faixa em raised no alto, com fio embaixo, diz o que não foi gravado e some em 8 segundos; se a página já não mostra o perfil aberto, a faixa fica, com "Recarregar a página". Quando é preciso escolher de novo, "Quem vai assistir?" é desenhado no lugar da página, no mesmo endereço.
 
 ### Lista de lugares: `link-list.tsx`
 
@@ -610,6 +614,10 @@ A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como fo
 ### Ícones: `icons.tsx`
 
 Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; a aba atual preenche o ícone. Nenhum pacote de ícones.
+
+### Bandeiras: `language-flag.tsx`
+
+O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao lado (PT, PT-PT, EN, ES, LAT); sem bandeira própria, só o código. As bandeiras são desenhos nossos, em `packages/finder/language-flags.json`, nunca emoji, que o Windows mostra como duas letras. As cores são as da bandeira e não contam na regra das duas luzes. Um idioma que é só palpite fica apagado, com "?" (#3645).
 
 ## Browser surfaces
 

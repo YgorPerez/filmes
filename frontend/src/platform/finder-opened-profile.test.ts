@@ -135,6 +135,7 @@ test('a profile without a Conta opens too, and writes as herself', async () => {
   // Only a Conta has a Perfil: hers is closed, says no day and has her Listas.
   const profile = await ask('perfil', deviceToken, 'iara')
   expect(await profile.json()).toMatchObject({
+    noConta: true,
     profile: { handle: 'iara', memberSince: '', public: false },
     lists: [],
   })

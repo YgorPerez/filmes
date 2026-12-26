@@ -173,7 +173,8 @@ export const PinOnItsWay: Story = {
   },
 }
 
-/** Too many PINs: how long, and what ends the wait (#3675). */
+/** Too many PINs: how long (#3675), and nothing of a
+ * Conta that is not hers. */
 export const PinRefused: Story = {
   args: { change: refuses('limite', 3601) },
   play: async ({ canvasElement }) => {
@@ -181,9 +182,7 @@ export const PinRefused: Story = {
     await userEvent.click(await menu.findByRole('button', { name: /^Iara/ }))
     await userEvent.type(menu.getByLabelText('PIN de Iara'), '0000{Enter}')
     await expect(
-      await menu.findByText(
-        'Muitas tentativas. Tente de novo em 2 horas. Para abrir antes, troque o PIN no site, com a sua Conta.',
-      ),
+      await menu.findByText('Muitas tentativas. Tente de novo em 2 horas.'),
     ).toBeVisible()
     // Hers is still there: only the wait opens it.
     await expect(

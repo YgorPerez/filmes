@@ -2,10 +2,11 @@ import { personColors } from '@filmes/engine/person-colors'
 import { changeCasaProfile, changeSiteProfile } from '#/content/profile-change'
 import { loadFaces } from '#/content/profile-faces'
 import { ProfileMenu } from './ds/profile-menu'
+import type { MenuFace } from './ds/profile-menu-props'
 import { leaving } from './profile-follow'
 
 // Her face at the end of the bar, signed in with a Conta (#3678): the profiles of all her Casas, one tap away. On a
-// Casa's browser (#3679), those of that Casa, and what its own page offers.
+// Casa's browser (#3679), those of that Casa, and what its own page offers; a group is there with all its faces (#3671).
 
 const SIGNED = {
   change: leaving(changeSiteProfile()),
@@ -19,13 +20,14 @@ const CASA = {
 }
 
 export function SiteProfileMenu({
-  owner: { person, name, avatar, casa },
+  owner: { person, name, avatar, casa, group },
 }: {
   owner: {
     person: string
     name: string
     avatar?: string | undefined
     casa?: string | undefined
+    group?: readonly MenuFace[] | undefined
   }
 }) {
   const face = {
@@ -39,7 +41,7 @@ export function SiteProfileMenu({
   }
   return (
     <ProfileMenu
-      viewers={[face]}
+      viewers={group ?? [face]}
       households={[]}
       load={loadFaces}
       {...(casa ? CASA : SIGNED)}

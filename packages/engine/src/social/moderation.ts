@@ -51,6 +51,8 @@ import { DELETED_SLUG } from '../sessions/history.ts'
 import {
   closeHousehold,
   membership,
+  newcomersOf,
+  withNewcomers,
   householdsAround,
   tvGrants,
   withTvGrants,
@@ -551,6 +553,7 @@ const namesIn = (casa: Household) => [
   casa.createdBy,
   ...casa.list.map((entry) => entry.addedBy),
   ...casa.episodes.map((episode) => episode.by ?? ''),
+  ...[...newcomersOf(casa)].flat(),
   ...[...tvGrants(casa).values()].flatMap((grant) =>
     [...grant.remotes.values()].map((remote) => remote.person),
   ),
@@ -587,7 +590,14 @@ const leaveHouseholds = (slugs: ReadonlySet<string>) =>
         })),
       }
       // The remotes a TV remembers go with who brought them.
-      const left = withTvGrants(seated, tvGrants(seated))
+      const left = withNewcomers(
+        withTvGrants(seated, tvGrants(seated)),
+        new Map(
+          [...newcomersOf(seated)].flatMap(([slug, by]) =>
+            slugs.has(slug) ? [] : [[slug, anonymous(by, slugs)]],
+          ),
+        ),
+      )
       yield* owned(left) ? writeHousehold(left) : closeHousehold(left)
     }
     return removed

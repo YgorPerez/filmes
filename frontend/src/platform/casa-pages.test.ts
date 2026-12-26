@@ -246,6 +246,54 @@ test('her PIN opens her, and closes her again after six hours or with another', 
   expect(await casa.inUse()).toBe('none')
 })
 
+test('closing the browser ends the proof of a PIN, and not the Casa', async () => {
+  const { casa, pin, owners } = await casaSite(useFixture())
+  await pin('bruno', PIN)
+  const types = async () => {
+    expect(
+      (await casa.post('trocar', { pessoa: 'bruno', pin: PIN })).status,
+    ).toBe(200)
+    await casa.page('bruno')
+    expect(await casa.inUse()).toBe('bruno')
+  }
+  await casa.page('teo')
+  await types()
+  // What the browser keeps when it closes: only cookies with an age.
+  const closes = () => casa.jar.delete('finder_casa_aberta')
+  closes()
+  expect(await casa.inUse()).toBe('none')
+  // The Casa is open, and asks for the PIN.
+  expect((await casa.asks(owners.openableFaces))?.households).toHaveLength(1)
+  expect(await casa.login()).toBe('/perfis?pessoa=bruno')
+  expect((await casa.page('bruno'))?.locked).toMatchObject({ person: 'bruno' })
+  // Typed again, it stands until she closes it again.
+  await types()
+  expect(await casa.inUse()).toBe('bruno')
+  closes()
+  expect(await casa.inUse()).toBe('none')
+
+  // One without a PIN is as she left it.
+  await casa.page('teo')
+  closes()
+  expect(await casa.inUse()).toBe('teo')
+})
+
+test('who signs in there and out again finds nobody open', async () => {
+  const { casa, pin, owners } = await casaSite(useFixture())
+  await pin('bruno', PIN)
+  await casa.page('teo')
+  await casa.post('trocar', { pessoa: 'bruno', pin: PIN })
+  await casa.page('bruno')
+  await casa.signIn()
+  expect(await casa.inUse()).toBe('vera')
+  await casa.send(casa.request('/auth/logout', {}))
+  expect(await casa.inUse()).toBe('none')
+  // Still in the Casa, on who is watching, and the PIN is asked again.
+  expect(await casa.login()).toBe('/perfis')
+  expect((await casa.asks(owners.openableFaces))?.households).toHaveLength(1)
+  expect((await casa.page('bruno'))?.locked).toMatchObject({ person: 'bruno' })
+})
+
 test('a PIN she creates closes what was open without one', async () => {
   const { casa, pin } = await casaSite(useFixture())
   await casa.page('vera')
@@ -305,12 +353,22 @@ test('in a group the pages are of who chooses, and the Casa goes back to the gro
   expect(await casa.inUse()).toBe('none')
   expect((await casa.page('', session))?.selected?.viewers).toHaveLength(2)
   expect(await casa.actor()).toMatchObject({ person: 'iara', casa: home })
+  // Every page's menu has them all.
+  const { ownerView } = await import('#/content/owner')
+  const shown = ownerView(await casa.actor())?.group
+  expect(shown?.map(({ person }) => person)).toEqual(['bruno', 'iara'])
+  expect(Object.keys(shown![0]!).toSorted()).toEqual([
+    'avatar',
+    'name',
+    'person',
+  ])
   // One of them alone again.
   await casa.page('bruno')
   expect(await casa.actor()).toMatchObject({
     person: 'bruno',
     casa: '/perfis?pessoa=bruno',
   })
+  expect(await casa.actor()).not.toHaveProperty('group')
 })
 
 test('the Casa’s page shows whom it is asked for while another profile is open', async () => {

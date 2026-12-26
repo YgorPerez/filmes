@@ -5,6 +5,8 @@ import {
   SETTINGS,
   THEME_OPTIONS,
 } from '@filmes/finder/settings'
+import { lazy, Suspense } from 'react'
+import type { ProfileNotice } from '#/content/owner'
 import { AvatarGallery, GalleryAvatar } from './ds/avatar-gallery'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -17,6 +19,11 @@ import { PreferenceSelect, PreferencesForm } from './preferences-form'
 import { SettingsScreen } from './settings-head'
 import { Input } from './shadcn/input'
 
+/** Apart: only a profile someone else opened draws it here. */
+const ProfileSwitch = lazy(() =>
+  import('./profile').then((parts) => ({ default: parts.ProfileSwitch })),
+)
+
 const DONE: Readonly<Record<string, string>> = {
   pin: 'PIN atualizado.',
   removido: 'PIN removido.',
@@ -25,15 +32,26 @@ const DONE: Readonly<Record<string, string>> = {
 }
 
 /** `/voce/perfil`: what is hers and not of the playback (#2961): her Avatar,
- * the PIN that guards her profile in the Casa and the theme. */
+ * the PIN that guards her profile in the Casa and the theme. In a profile
+ * someone else opened, also whether its Perfil is open: Conta, which has it
+ * otherwise, takes her own sign-in (#3671). */
 export function MyProfile({
   profile,
   other,
+  borrowed = false,
+  visibility,
+  notice,
   done,
   refusal,
 }: {
   profile: PlaybackProfileJson | null
   other: boolean
+  /** Someone else opened this profile. */
+  borrowed?: boolean | undefined
+  /** Her Perfil's switches; null without a Perfil. */
+  visibility?: Visibility | null
+  /** What they did. */
+  notice?: ProfileNotice | undefined
   /** What the address says of the PIN she just sent. */
   done?: string | undefined
   refusal?: boolean
@@ -46,10 +64,28 @@ export function MyProfile({
     >
       {(read) => (
         <Halves
-          left={<AvatarSection profile={read} />}
+          left={
+            <>
+              <AvatarSection profile={read} />
+              {visibility && (
+                <Suspense fallback={null}>
+                  <ProfileSwitch
+                    handle={visibility.handle}
+                    open={visibility.public}
+                    showHistory={visibility.showHistory}
+                    notice={notice}
+                  />
+                </Suspense>
+              )}
+            </>
+          }
           right={
             <>
-              <PinSection profile={read} done={done} refusal={refusal} />
+              {borrowed ? (
+                <ClosedPin profile={read} />
+              ) : (
+                <PinSection profile={read} done={done} refusal={refusal} />
+              )}
               <ThemeSection profile={read} />
             </>
           }
@@ -58,6 +94,8 @@ export function MyProfile({
     </SettingsScreen>
   )
 }
+
+type Visibility = { handle: string; public: boolean; showHistory: boolean }
 
 /** Her face and name, and the gallery under them (#1951). */
 function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
@@ -121,6 +159,9 @@ function ThemeSection({ profile }: { profile: PlaybackProfileJson }) {
   )
 }
 
+const pinLead = (profile: PlaybackProfileJson) =>
+  profile.protected ? SETTINGS.withPin : SETTINGS.withoutPin
+
 /** The PIN of her profile. The server asks her to confirm her Conta before
  * it takes a new one or removes it. */
 function PinSection({
@@ -132,27 +173,26 @@ function PinSection({
   done?: string | undefined
   refusal?: boolean
 }) {
-  const signIn = useCasaSignIn()
   return (
-    <Panel
-      id="pin"
-      title="PIN do perfil"
-      lead={
-        profile.protected
-          ? 'Este perfil pede um PIN de quatro dígitos para abrir na Casa.'
-          : SETTINGS.withoutPin
-      }
-    >
-      <p className="text-body-m text-fg-2">
-        {signIn
-          ? 'O PIN só muda com o login do Google de quem é dono do perfil.'
-          : SETTINGS.pinAccess}
-      </p>
+    <Panel id="pin" title="PIN do perfil" lead={pinLead(profile)}>
+      <p className="text-body-m text-fg-2">{SETTINGS.pinAccess}</p>
       {done && Object.hasOwn(DONE, done) && (
         <PlainNotice>{DONE[done]}</PlainNotice>
       )}
       {refusal && <Alert>Não deu para salvar o PIN. Use quatro números.</Alert>}
-      {signIn ? (
+      <PinForm profile={profile} />
+    </Panel>
+  )
+}
+
+/** The PIN of a profile someone else opened: why it does not change here, and
+ * the way to the login on a Casa's browser, where nobody is signed in. */
+function ClosedPin({ profile }: { profile: PlaybackProfileJson }) {
+  const signIn = useCasaSignIn()
+  return (
+    <Panel id="pin" title="PIN do perfil" lead={pinLead(profile)}>
+      <p className="text-body-m text-fg-2">{SETTINGS.pinOwner}</p>
+      {signIn && (
         <AppLink
           href={signIn}
           className={buttonClass({
@@ -162,8 +202,6 @@ function PinSection({
         >
           Entrar
         </AppLink>
-      ) : (
-        <PinForm profile={profile} />
       )}
     </Panel>
   )

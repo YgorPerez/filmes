@@ -1,12 +1,17 @@
 import { installationOf } from './server-env'
-import { accessChanged } from '../../server/access-changes'
+import { accessChanged, newcomerAdded } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import {
+  browserOf,
+  type GroupFace,
   browserSessions,
   HOUSEHOLD_COOKIE as cookie,
   makeRoom,
+  newOpening,
+  openingCookie,
   openPages,
+  provenHere,
   type CasaPages,
 } from './shared-browsers'
 import { downloadExchange } from './paired-download'
@@ -57,6 +62,7 @@ import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
   capabilitiesOf,
+  groupOf,
   observedOf,
   playsAsItIs,
 } from '../../server/sources'
@@ -974,8 +980,9 @@ export type HouseholdPage = HouseholdHome & {
   /** How it is set up, below, was not read: someone else opened this profile
    * (#3677), and either she is not in this Casa or its Pessoa manages none. */
   closed?: true
-  /** The Pessoas not in it, who the Dono can put in. */
-  others: HouseholdPerson[]
+  /** The Pessoas not in it, who the Dono can put in; null in a profile someone
+   * else opened, which puts nobody in a Casa (#3671). */
+  others: HouseholdPerson[] | null
   /** What a Session started from it takes (#489). */
   defaults: HouseholdDefaults
   services: HouseholdServices
@@ -1535,7 +1542,9 @@ async function householdPage(
       new Map(people.map((p) => [p.person, p.name])),
     ),
     createdOn: h.createdOn,
-    others: pickable.output.filter((p) => !members.has(p.person)),
+    others: owner.borrowed
+      ? null
+      : pickable.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,
     services,
     history: await historyOf(households, history, people),
@@ -1677,6 +1686,7 @@ async function householdCreateAction(
   if (typeof input === 'string') return refused(input)
   const made = await households.create(input, poster)
   if (made.exitCode !== 0) return refused(refusalOf(made))
+  newcomerAdded()
   return destination(`${householdPath(made.output)}?feito=criada`)
 }
 
@@ -1732,6 +1742,7 @@ async function householdAction(
     return done.output.error.code === 'unknown_household'
       ? goneTo()
       : back(`erro=${refusalOf(done)}`)
+  if (action.kind === 'add') newcomerAdded()
   if (action.kind === 'delete')
     return destination(`${HOUSEHOLDS_PATH}?feito=excluida`)
   if (action.kind === 'remove' && action.person === poster.person)
@@ -1764,7 +1775,7 @@ export const appHouseholdServiceStatus = (household: string, owner: Owner) =>
   appHouseholds().serviceStatus(household, owner)
 
 export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
-  const { owner, origin } = await actingIdentity(request.http)
+  const { owner, origin } = await identity(request.http)
   return householdCreateAction(request, owner, appHouseholds(), origin)
 }
 
@@ -1776,6 +1787,7 @@ export const serveHouseholdAction = async (
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const action = parseHouseholdAction(request.data)
+  if (typeof action !== 'string' && action.kind === 'add') ownSignInOf(poster)
   if (typeof action !== 'string' && action.kind === 'delete') {
     ownSignInOf(poster)
     const prompt = confirmation(request.http, {
@@ -2705,7 +2717,7 @@ function addonSource(
   }
 }
 
-/** The title's original languages, which `sourceAnswer` read for a profile
+/** The title's original languages, which `sourceAnswer` read, for a profile
  * that asks for the original (#2702); `original` alone when nobody knows. */
 const originalOf = ({ originalAudio: known }: Record<string, unknown>) =>
   strings(known) && known.length ? known : 'original'
@@ -2724,12 +2736,14 @@ const listing = (body: Record<string, unknown>) =>
 function playOf(body: Record<string, unknown>) {
   const title = playedTitle(body)
   if (title === undefined) return undefined
-  const { avoidAudio, maxResolution, pickedQuality } = body
+  const { avoidAudio, maxResolution, pickedQuality, exactQuality } = body
   return JSON.stringify([
     title,
     avoidAudio,
     maxResolution,
     Boolean(pickedQuality),
+    exactQuality,
+    Boolean(body.anyAudio),
   ])
 }
 
@@ -2768,7 +2782,7 @@ const asksReadyDebrid = (body: Record<string, unknown>) =>
   typeof body.expectedFile === 'string'
 
 function sourceOptions(body: Record<string, unknown>) {
-  const { audio, maxResolution } = body
+  const { audio, maxResolution, exactQuality } = body
   return {
     preferredFile:
       body.manual !== true &&
@@ -2805,6 +2819,8 @@ function sourceOptions(body: Record<string, unknown>) {
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     device: playbackContextOf(body.context)?.device,
     pickedQuality: qualityPicked(body),
+    exactQuality: validResolution(exactQuality) ? exactQuality : undefined,
+    anyAudio: body.anyAudio === true,
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,
@@ -3025,6 +3041,12 @@ function besideTorrents(
     .slice(0, link < 0 ? undefined : link)
     .filter((c): c is Stream & Choice => Boolean(c.hash))
     .filter((c) => webReachable(c) && compatibleTorrent(c, request, options))
+    // A lower quality does not race the one she picked (#3652).
+    .filter(
+      (c) =>
+        options.exactQuality === undefined ||
+        c.resolution === selected.resolution,
+    )
   // One torrent holds several files: it is opened once.
   const first = new Map([[selected.hash, selected]])
   for (const c of torrents) if (!first.has(c.hash)) first.set(c.hash, c)
@@ -3532,10 +3554,11 @@ async function sourceAnswer(
     recovery,
   )
 }
-/** The original languages of the title a play in the original asks for; none
- * when the Catálogo does not know them, and the order stays as it was. */
+/** The title's original languages, for any play: only one that asks for the
+ * original is ordered by them, and the card of a Fonte says "Dublado" by them
+ * (#3645). None when the Catálogo does not know them. */
 async function originals(engine: Engine, body: Record<string, unknown>) {
-  if (body.audio !== 'original' || typeof body.film !== 'string') return
+  if (typeof body.film !== 'string') return
   const read = await engine.run(originalLanguages(body.film))
   return read.exitCode === 0 && read.output.length ? read.output : undefined
 }
@@ -3796,6 +3819,22 @@ function curatedAuthorization(
   }
 }
 
+/** The choices of the quality she picked first, then the next ones down
+ * (`groupOf`); as they came when she picked none. */
+function byQuality<T extends { resolution?: unknown }>(
+  choices: readonly T[],
+  exactQuality: number | undefined,
+): T[] {
+  if (exactQuality === undefined) return [...choices]
+  const place = ({ resolution }: T) =>
+    groupOf(
+      { resolution: validResolution(resolution) ? resolution : undefined },
+      exactQuality,
+    )
+  // Two above it are Infinity both, whose difference is no number.
+  return choices.toSorted((a, b) => place(a) - place(b) || 0)
+}
+
 async function curatedPlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -3807,7 +3846,7 @@ async function curatedPlayback(
   recovery: PlaybackRecovery,
 ) {
   const { from } = request
-  const { cap, failedFiles, step, preparingOnly, preferredFile } =
+  const { cap, failedFiles, step, preparingOnly, preferredFile, exactQuality } =
     sourceOptions(body)
   const choices = playbackChoices(options, credential).filter(
     ({ resolution }) =>
@@ -3816,7 +3855,7 @@ async function curatedPlayback(
       (validResolution(resolution) && resolution <= cap),
   )
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
-  const ranked = [...choices]
+  const ranked = byQuality(choices, exactQuality)
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
@@ -3874,11 +3913,12 @@ function audioDetail(stream: Omit<Choice, 'next' | 'resolution'>) {
   const confirmed = linkAudio(stream)
   if (confirmed)
     return { audio: confirmed, audioEvidence: 'confirmed' as const }
-  const { audio, ambiguousAudio } = stream
+  const { audio, ambiguousAudio, assumedAudio } = stream
   return {
     audio,
     audioEvidence: audio?.length ? ('advertised' as const) : undefined,
     ambiguousAudio,
+    assumedAudio,
   }
 }
 
@@ -3898,6 +3938,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     channels: stream.channels,
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
+    unplayable: stream.unplayable,
   }) satisfies SourceDetail
 
 /** The torrent behind a file the device plays by its own peers, for it to
@@ -3920,8 +3961,10 @@ function playbackOptions(
   const sourceDetails = listed
     ? choices.map((c) => ({ ...sourceDetail(c), torrent: checked(c, body) }))
     : undefined
-  // The language "Áudio original" stands for, for the player's tracks (#2702).
-  const { originalAudio } = body
+  // The language "Áudio original" stands for, for the player's tracks (#2702),
+  // and what the list of sources says "Dublado" by (#3645).
+  const originalAudio =
+    listed || body.audio === 'original' ? body.originalAudio : undefined
   if (body.qualities !== true) return { sources, sourceDetails, originalAudio }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {
@@ -5263,14 +5306,14 @@ type SharedSession = {
   primary?: string
   discovery?: { attendees: string[]; session: string }
   expires: number
+  opening: string
   playing: Map<string, string>
   groups: Map<string, StoredGroup>
 }
 const sessions = browserSessions<SharedSession>()
 
-function sharedSession(request: Request) {
-  return currentSession(readCookie(request, cookie))
-}
+const sharedSession = (request: Request) =>
+  (browserOf(request) as SharedSession | undefined) ?? null
 
 async function openGroup(
   access: BrowserAccess,
@@ -5375,9 +5418,15 @@ function sharedRedirect(location: string, token?: string, secure = false) {
     location,
     'cache-control': 'private, no-store',
   })
-  if (token !== undefined)
-    headers.set('set-cookie', browserCookie(token, secure))
+  if (token !== undefined) giveCookies(headers, token, secure)
   return new Response(null, { status: 303, headers })
+}
+
+/** The Casa's cookie, and the one of this opening of the browser. */
+function giveCookies(headers: Headers, token: string, secure: boolean) {
+  headers.append('set-cookie', browserCookie(token, secure))
+  const entry = sessions.get(token)
+  if (entry) headers.append('set-cookie', openingCookie(entry, secure))
 }
 
 const browserCookie = (token: string, secure: boolean) =>
@@ -5422,9 +5471,12 @@ export async function serveHouseholdLogin(request: Request, action: string) {
   if (!owner && (action === 'sessao-contar' || personalAction(action)))
     return sharedPlayback(request, action)
   if (!owner && action === 'escolher') return chooseProfiles(request)
-  if (!owner && action === 'trocar') return changeProfile(request, previous)
+  if (!owner && action === 'trocar')
+    return provenHere(request, await changeProfile(request), { secure })
   if (action === 'pin' || action === 'desbloquear')
-    return profileAction(request, action, owner, previous)
+    return provenHere(request, await profileAction(request, action, owner), {
+      secure,
+    })
   if (action === 'salvar' ? !owner : action !== 'entrar' || owner)
     return forbidden()
   const form = await request.formData().catch(() => null)
@@ -5515,10 +5567,7 @@ async function serveShare(
   }
   const previous = readCookie(request, cookie)
   if (previous) sessions.delete(previous)
-  answered.headers.set(
-    'set-cookie',
-    browserCookie(token, origin.startsWith('https:')),
-  )
+  giveCookies(answered.headers, token, origin.startsWith('https:'))
   return answered
 }
 
@@ -5533,13 +5582,9 @@ function startSession(access: HouseholdAccess) {
     groups: new Map(),
     playing: new Map(),
     expires: now + sharedLifetime * 1000,
+    opening: newOpening(),
   })
   return token
-}
-
-function currentSession(id?: string | null) {
-  const entry = sessions.get(id ?? '')
-  return entry && entry.expires > Date.now() ? entry : null
 }
 
 function selectedProfiles<T extends { person: string }>(
@@ -5813,8 +5858,7 @@ export async function goToProfiles(request: Request, ask: ViewAsk) {
     mode,
   )
   // A refresh is the page she has open: it opens nobody.
-  if (mode !== 'refresh')
-    await openWatched(request, ask, view?.selected?.chooser)
+  if (mode !== 'refresh') await openWatched(request, ask, view?.selected)
   return view
 }
 
@@ -5822,7 +5866,10 @@ export async function goToProfiles(request: Request, ask: ViewAsk) {
 async function openWatched(
   request: Request,
   { person, session }: ViewAsk,
-  chooser: string | undefined,
+  selected:
+    | { readonly chooser: string; readonly viewers: readonly GroupFace[] }
+    | null
+    | undefined,
 ) {
   const entry = sharedSession(request)
   if (!entry) return
@@ -5830,16 +5877,25 @@ async function openWatched(
   const watching = attendeesOf(group, person).join(',')
   const still = () =>
     sharedSession(request) === entry && entry.primary === watching
-  if (chooser !== undefined)
+  if (selected)
     await openPages(
       appSignedEngine(),
       entry,
-      chooser,
-      group ? groupPath(group) : profilePath(chooser, null, null, null),
+      selected.chooser,
+      group
+        ? { home: groupPath(group), group: selected.viewers.map(groupFace) }
+        : { home: profilePath(selected.chooser, null, null, null) },
       still,
     )
   else if (still()) delete entry.pages
 }
+
+/** Only what a face draws: every page of the chooser carries it. */
+const groupFace = ({ person, name, avatar }: GroupFace) => ({
+  person,
+  name,
+  avatar,
+})
 
 const attendeesOf = (group: StoredGroup | undefined, person: string) =>
   group?.attendees ?? person.split(',')
@@ -6429,7 +6485,6 @@ async function profileAction(
   request: Request,
   action: string,
   owner: Owner | null,
-  previous: string | null | undefined,
 ) {
   const form = await request.formData().catch(() => new FormData())
   const person = form.get('pessoa')
@@ -6439,16 +6494,15 @@ async function profileAction(
     return savePin(request, owner, person, form)
   }
   if (owner) return forbidden()
-  return unlockSharedProfile(request, form, person, previous)
+  return unlockSharedProfile(request, form, person)
 }
 
 async function unlockSharedProfile(
   request: Request,
   form: FormData,
   person: string,
-  previous: string | null | undefined,
 ) {
-  const entered = await enterPin(request, previous, form, person)
+  const entered = await enterPin(request, form, person)
   if (!entered) return forbidden()
   const { entry, proof, status, wait } = entered
   const target = unlockTarget(entry, form, person)
@@ -6468,14 +6522,11 @@ async function unlockSharedProfile(
 /** The face's menu (#3674) sends a PIN and stays on its page: the address of
  * the profile it opened, or why it did not. Nothing of the profile in use is
  * dropped before the PIN is right. */
-async function changeProfile(
-  request: Request,
-  previous: string | null | undefined,
-) {
+async function changeProfile(request: Request) {
   const form = await request.formData().catch(() => new FormData())
   const person = form.get('pessoa')
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
-  const entered = await enterPin(request, previous, form, person)
+  const entered = await enterPin(request, form, person)
   if (!entered) return response({ error: 'unauthorized' }, 401)
   const { entry, proof, status, wait } = entered
   if (proof === undefined)
@@ -6496,13 +6547,8 @@ const PIN_REFUSALS: Partial<Record<number, string>> = {
 
 /** The PIN of `person` as this Casa browser sent it: her proof, or the
  * status of the refusal, with the seconds until another is taken (#3675). Null when the browser is in no Casa. */
-async function enterPin(
-  request: Request,
-  previous: string | null | undefined,
-  form: FormData,
-  person: string,
-) {
-  const entry = currentSession(previous)
+async function enterPin(request: Request, form: FormData, person: string) {
+  const entry = sharedSession(request)
   if (!entry) return null
   const checked = await checkPin(
     appLinkEngine(),

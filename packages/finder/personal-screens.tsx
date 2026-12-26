@@ -598,7 +598,7 @@ function SignedIn({
       page
     )
   }
-  if (friendsOnly && !state.profile.profile.memberSince)
+  if (friendsOnly && state.profile.noConta)
     return (
       <>
         <PageTitle>Amigos</PageTitle>

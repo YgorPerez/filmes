@@ -170,6 +170,9 @@ export function FilmHeader({
     <header
       className={cx(
         '@container/head relative isolate font-ui text-fg',
+        // The player at the top of an upright phone (#3654) is fixed to the
+        // screen, not to a container, and over what scrolls under it.
+        'has-[[data-stuck]]:z-10 has-[[data-stuck]]:[container-type:normal]',
         bleed && '-mx-4 px-4',
       )}
     >

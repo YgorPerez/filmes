@@ -1,4 +1,5 @@
 import {
+  PIN_PROOF_MS,
   openProfile,
   profileInUse,
   type Engine,
@@ -22,7 +23,7 @@ import {
 
 // Whose profile a signed-in browser has open (#3676, spec #3671), kept with its session in `auth.sqlite`. A session
 // with none is in its own Conta's. The cookie of the session names nobody; a profile with a PIN also needs the proof
-// of having typed it, a second cookie that ends with the browser, and closes after `PROOF_MS` all the same, since a
+// of having typed it, a second cookie that ends with the browser, and closes after `PIN_PROOF_MS` all the same, since a
 // browser that brings its tabs back keeps such cookies.
 //
 // Only `Auth.profileSession` reads this. Server only.
@@ -67,7 +68,6 @@ export const profilesFromEngine = (engine: Engine): ProfileDirectory => ({
   inUse: (account, opened) => inUseFrom(engine, account, opened),
 })
 
-const PROOF_MS = 6 * 60 * 60 * 1000
 /** `profile` of a session whose profile closed: no Pessoa's slug. */
 const CLOSED = ''
 
@@ -141,7 +141,7 @@ export function keepProfile(
     opened.signedMembership,
     opened.pin,
     proof && tokenHash(proof),
-    proof && now + PROOF_MS,
+    proof && now + PIN_PROOF_MS,
     session,
   )
   return proof

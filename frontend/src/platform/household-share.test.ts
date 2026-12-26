@@ -15,6 +15,7 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import type { HouseholdShareAction } from '#/content/household-share'
 import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import { cookiesOf } from '../../test/cookies'
 import { signedInAs } from '../../test/signed-in'
 import * as engines from './engine'
 import { householdView, serveHouseholdLogin, serveTv } from './households'
@@ -180,7 +181,7 @@ test('a cancelled link and a made-up one are the same 404, and many of them make
 
 /** What the browser's own cookie is after it entered. */
 const cookieOf = (entered: Response) => ({
-  cookie: entered.headers.get('set-cookie')!.split(';')[0]!,
+  cookie: cookiesOf(entered),
 })
 const seesProfiles = async (headers: { cookie: string }) =>
   (await householdView(new Request(tvOrigin + '/perfis', { headers }), '', ''))

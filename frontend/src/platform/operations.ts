@@ -10,6 +10,7 @@ import {
   type KeyObject,
   randomUUID,
 } from 'node:crypto'
+import { onNewcomer } from '../../server/access-changes'
 import { torrentOfFile } from '../../server/playback-file'
 import { OAuthError } from '@modelcontextprotocol/server'
 import appVersion from '../../../packages/finder/app-version.json'
@@ -27,6 +28,7 @@ import {
   keepFailureReport,
   keepPageSpeed,
   sendFailureNews,
+  sendNewcomers,
   type FailureNews,
   pageSpeeds,
   playbackHouseholds,
@@ -74,6 +76,7 @@ import {
   watchedMark,
   type WatchedMarkPage,
 } from '@filmes/engine'
+import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { failurePath, filmPath, feedbackPath } from '#/content/paths'
 import { appEngine, engineWarmed, logEngineError, appAdminJobs } from './engine'
 import { quickReactionLink } from './imports'
@@ -371,6 +374,8 @@ async function addressOf(
   if (!origin) return null
   if (notification.target === 'failure')
     return new URL(failurePath(notification.failure), origin).href
+  if (notification.target === 'pin')
+    return new URL(MY_PROFILE_PATH + '#pin', origin).href
   if (notification.target === 'film')
     return new URL(filmPath(notification.film), origin).href
   if (notification.target === 'sessionLink')
@@ -434,6 +439,7 @@ export function startNotificationSender(
     return
   }
   started = true
+  onNewcomer(() => void tellNewcomers(engine, env))
   const send = notificationSender({
     engine,
     database: AUTH_DATABASE_PATH,
@@ -481,6 +487,13 @@ export const inviteAttendees = (
     env,
     pushFetch,
   )
+
+/** Tells who was just put in a Casa by someone else (#3671). */
+export const tellNewcomers = (
+  engine: Engine = appEngine(),
+  env: NodeJS.ProcessEnv = process.env,
+  pushFetch: typeof fetch = globalThis.fetch,
+) => sendNow(sendNewcomers, undefined, engine, env, pushFetch)
 
 /** Tells the admins of a Falha that is news (#2927). */
 export const tellAdmins = (news: FailureNews) =>

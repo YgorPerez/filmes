@@ -337,6 +337,7 @@ export type TasteView = {
 type Request = (
   action:
     | 'administrar'
+    | 'meu-perfil'
     | 'explorar'
     | 'sessao'
     | 'sessoes'
@@ -742,6 +743,18 @@ export function finderClient(request: Request) {
         | AdminPage
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
+    },
+    /** Meu perfil and Reprodução of a profile this device opens (#3671):
+     * what takes no approval of hers. */
+    async openedProfile(
+      this: void,
+      person: string,
+      command: Record<string, unknown>,
+    ) {
+      return (await request('meu-perfil', {
+        ...command,
+        person,
+      })) as AccountPage
     },
     /** The Casa's page (#2988): what anyone on the device may see. */
     household: async () =>

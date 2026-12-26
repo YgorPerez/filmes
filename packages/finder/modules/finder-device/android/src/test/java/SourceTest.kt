@@ -163,7 +163,8 @@ class SourceTest {
         start()
         val controls = screen.allViews.filterIsInstance<PlayerControls>().single()
         val actions = (0 until controls.actions.childCount).mapNotNull { (controls.actions.getChildAt(it) as? Button)?.contentDescription?.toString() }
-        assertEquals(PlayerOptions.bar, actions)
+        // Mute is at the left, where the TV has its panel (#3649), and the quality says itself (#3653).
+        assertEquals(PlayerOptions.bar, actions.map { it.substringBefore(": ") })
         assertTrue(screen.allViews.none { it.contentDescription == "Bloquear tela" || it.contentDescription == "Desbloquear tela" })
     }
 
@@ -183,18 +184,20 @@ class SourceTest {
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
         closePanel()
         bar("Legenda").performClick()
-        shownButton("+0,1 s").performClick()
+        entry("Legenda fora de tempo?, abre outra página").performClick()
+        shownButton("+").performClick()
         assertEquals(100L, openedPlayback!!.subtitleDelayMs)
-        // As on the TV, the time comes first; between it and the tracks, the phone's Aparência da legenda.
+        entry("Voltar a Legenda").performClick()
+        // As on the TV, the subtitles come first, then the pages of their time and look (#3655).
         val lines = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
-        val places = listOf("Atraso da legenda", "Aparência da legenda", "Sem legendas").map { name -> lines.indexOfFirst { it.startsWith(name) } }
+        val places = listOf("Desligada", "Legenda fora de tempo?", "Aparência").map { name -> lines.indexOfFirst { it.startsWith(name) } }
         assertTrue("$lines", places.first() >= 0)
         assertEquals(places.sorted(), places)
-        entry("Aparência da legenda, Padrão, abre outra página").performClick()
+        entry("Aparência, Padrão, abre outra página").performClick()
         entry("Voltar a Legenda").performClick()
         entry("Português 1, embutida").performClick()
         assertEquals(2, player.trackSelectionParameters.overrides.size)
-        shownButton("Sem legendas").performClick()
+        shownButton("Desligada").performClick()
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
     }
@@ -351,10 +354,21 @@ class SourceTest {
         player.seekTo(13000)
     }
 
-    /** Opções › Fonte lists the sources; the first source not on screen is picked. */
+    private fun sourceCards() = screen.allViews.filterIsInstance<SourceCardView>().filter { it.isShown }
+
+    private fun quality() = screen.allViews.filterIsInstance<Button>().single { it.contentDescription?.startsWith("Qualidade: ") == true }
+
+    /** Every source of the title, a page of Qualidade. */
+    private fun openSources() {
+        closePanel()
+        quality().performClick()
+        screen.allViews.single { it.isShown && it.contentDescription?.startsWith("Ver todas as fontes") == true }.performClick()
+    }
+
+    /** The first source not on screen is picked. */
     private fun switch() {
-        option("Fonte", "Fechar")
-        screen.allViews.filterIsInstance<Button>().first { it.isShown && it.text.lines().first().matches(Regex("Fonte \\d+")) }.performClick()
+        openSources()
+        sourceCards().first { !it.isSelected }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -375,11 +389,11 @@ class SourceTest {
     }
 
     private fun closePanel() {
-        screen.allViews.filterIsInstance<Button>().singleOrNull { it.isShown && it.text == "Fechar" }?.performClick()
+        screen.allViews.filterIsInstance<Button>().singleOrNull { it.isShown && it.contentDescription == "Fechar" }?.performClick()
     }
 
     private fun shownButton(label: String) =
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && (it.text == label || it.text == "✓  $label") }
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && (it.text == label || it.text == "✓  $label" || it.tag == "close" && it.contentDescription == label) }
 
     /** Opções' [row], opened; then its choice [label]. */
     private fun option(row: String, label: String): Button {
@@ -389,8 +403,10 @@ class SourceTest {
         return shownButton(label)
     }
 
-    private fun pickQuality(cap: Int) {
-        option("Qualidade", PLAYBACK_QUALITIES.single { it.first == cap }.second).performClick()
+    private fun pickQuality(label: String) {
+        closePanel()
+        quality().performClick()
+        shownButton(label).performClick()
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -403,14 +419,14 @@ class SourceTest {
         return value
     }
 
-    private fun qualityOnScreen() = optionValue("Qualidade")
+    private fun qualityOnScreen() = quality().contentDescription.toString().removePrefix("Qualidade: ")
 
-    /** The source Opções › Fonte marks as on screen; the panel is closed again after. */
+    /** The source Qualidade › Fonte marks as on screen; the panel is closed again after. */
     private fun sourceOnScreen(): String {
-        option("Fonte", "Fechar")
-        val row = screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.lines().first().matches(Regex("✓  Fonte \\d+")) }
+        openSources()
+        val card = sourceCards().single { it.isSelected }
         closePanel()
-        return row.text.lines().first().removePrefix("✓  ")
+        return card.contentDescription.toString().substringBefore(",")
     }
 
     private fun error(events: Player.Listener = PlayerEvents.listener) {
@@ -517,10 +533,14 @@ class SourceTest {
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
         bar("Legenda").performClick()
         fun pick(name: String) {
-            val choice = screen.allViews.filterIsInstance<Button>().single {
-                it.isShown && it.contentDescription?.toString()?.substringBefore(",") == name
+            val choice = screen.allViews.single {
+                it.isShown && it.isClickable && it.contentDescription?.toString()?.substringBefore(",") == name
             }
             if (television) {
+                // The panel opened after the last layout, and a row with no size takes no key.
+                screen.measure(android.view.View.MeasureSpec.makeMeasureSpec(960, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(540, android.view.View.MeasureSpec.EXACTLY))
+                screen.layout(0, 0, 960, 540)
                 choice.requestFocus()
                 for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
                     choice.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
@@ -529,7 +549,7 @@ class SourceTest {
         pick("Português 1")
         update("pt", full, forced)
         assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
-        pick("Sem legendas")
+        pick("Desligada")
         update("en", full)
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
         assertTrue(player.playWhenReady)
@@ -805,7 +825,6 @@ class SourceTest {
         // Volume goes with it, muted or not (#3556).
         closePanel()
         bar("Volume").performClick()
-        shownButton("Mudo").performClick()
         switch()
         phone.answer(source(2))
         ready()
@@ -826,7 +845,7 @@ class SourceTest {
             intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara","details":{"title":"Farol"}}""")
             start()
             bar("Opções").performClick()
-            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Imagem", "menu:Baixar", "menu:Você › Reprodução", "menu:Relatar problema"),
+            assertEquals(listOf("menu:Velocidade", "menu:Imagem", "menu:Baixar", "menu:Você › Reprodução", "menu:Relatar problema"),
                 screen.allViews.filter { it.isShown && (it.tag as? String)?.startsWith("menu:") == true }.map { it.tag }.toList())
             // On the phone: Velocidade is only in Opções, Detalhes at the top.
             assertTrue(screen.allViews.none { it.contentDescription == "Velocidade" })
@@ -840,24 +859,22 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun opcoesFonteGroupsTheSourcesByResolutionAndSaysWhatEachOneIs() {
-        phone.answer(source(1).put("sources", org.json.JSONArray(listOf(1, 2))).put("sourceDetails", org.json.JSONArray("""[
+    @Test fun qualidadeLeadsToTheSourcesByResolutionAndSaysWhatEachOneIs() {
+        phone.answer(source(1).put("sources", org.json.JSONArray(listOf(1, 2))).put("originalAudio", org.json.JSONArray("""["en"]""")).put("sourceDetails", org.json.JSONArray("""[
             {"next":1,"resolution":1080,"release":"A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay","codec":"H.264","size":2995739771,
              "audio":["pt-BR","en"],"channels":"5.1","addons":["torrentio"]},
             {"next":2,"resolution":2160,"codec":"HEVC","hdr":["DV","HDR10"],"addons":["torrentio","mediafusion"]}]""")))
         ready()
-        assertEquals("Fonte 1 · 1080p · H.264 · 2,8 GB", optionValue("Fonte"))
-        option("Fonte", "Fechar")
-        val shown = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString().replace("\u200B", "") }.toList()
-        // The web's groups and order: 4K, then 1080p.
-        assertTrue(shown.indexOf("4K") in 0 until shown.indexOf("1080p"))
+        assertEquals("1080p", qualityOnScreen())
+        openSources()
+        // The web's groups and order: 4K, then 1080p. What tells one file from another by name is in Detalhes.
+        assertEquals(listOf("4K, Dolby Vision", "1080p, 2,8 GB, áudio em português e inglês, dublado, 5.1, recomendada, em reprodução"),
+            sourceCards().map { it.contentDescription }.toList())
         // A group reads as the rest of the player, "1080p", not in the panel's caps (#2189).
-        val group = screen.allViews.filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.toString() == "1080p" }
+        val group = screen.allViews.filterIsInstance<PlayerPanel>().single().allViews.filterIsInstance<android.widget.TextView>()
+            .first { it.isShown && it.text.toString() == "1080p" }
         assertEquals("1080p", (group.transformationMethod?.getTransformation(group.text, group) ?: group.text).toString())
-        assertEquals(listOf("Fonte 2 · HEVC · DV · HDR10 · Torrentio + MediaFusion"), shown.filter { it.contains("HEVC") })
-        assertEquals(listOf("✓  Fonte 1 · H.264 · 2,8 GB · PT-BR · EN 5.1 · Torrentio\nA.Noite.dos.Mortos.Vivos.1968.1080p.BluRay\nrecomendada · em reprodução"),
-            shown.filter { it.contains("H.264") })
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.startsWith("Fonte 2 · HEVC") }.performClick()
+        sourceCards().single { it.contentDescription.startsWith("4K") }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.request.getInt("from"))
     }
@@ -875,11 +892,11 @@ class SourceTest {
         assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
         // Voz and Legenda, each with its own (#2949).
         bar("Voz").performClick()
-        assertTrue(shown().containsAll(listOf("Fechar", "Voz")))
-        assertFalse("Aparência da legenda" in shown())
+        assertTrue(shown().containsAll(listOf("Voz")))
+        assertFalse("Aparência" in shown())
         closePanel()
         bar("Legenda").performClick()
-        assertTrue(shown().containsAll(listOf("Fechar", "Legenda", "Nenhuma legenda disponível nesta fonte.")))
+        assertTrue(shown().containsAll(listOf("Legenda", "Nenhuma legenda disponível nesta fonte.")))
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
     }
@@ -894,7 +911,7 @@ class SourceTest {
         fun appearance(value: String) = run {
             closePanel()
             bar("Legenda").performClick()
-            screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value, abre outra página" }
+            screen.allViews.single { it.isShown && it.contentDescription == "Aparência, $value, abre outra página" }
         }
         appearance("Com fundo").performClick()
         shownButton("Amarelo clássico").performClick()
@@ -930,7 +947,7 @@ class SourceTest {
     // Native graphics, to draw the line's own colour.
     @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun onTheTvAparenciaDaLegendaOpensFromLegendaAndFromOpcoesAndBackReturnsToEach() {
+    @Test fun onTheTvAparenciaOpensOnlyFromLegendaAndBackReturnsToItsLine() {
         startWith(subtitled(on = true), television = true)
         val panel = screen.allViews.filterIsInstance<PlayerPanel>().single()
         fun key(code: Int) = panel.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
@@ -947,7 +964,7 @@ class SourceTest {
             drawn.getPixels(pixels, 0, drawn.width, 0, 0, drawn.width, drawn.height)
             return pixels.count { it == 0xFFFFEB3B.toInt() }
         }
-        /** The page is the same from either way in: every field, and each choice on the film at once. */
+        /** Each choice is on the film at once. */
         fun choose(preset: String, yellow: Boolean) {
             shownButton(preset).performClick()
             assertEquals(yellow, yellow() > 0)
@@ -955,16 +972,16 @@ class SourceTest {
         }
 
         val lines = legendaLines()
-        val places = listOf("Atraso da legenda", "Aparência da legenda", "Sem legendas").map(lines::indexOf)
+        val places = listOf("Desligada", "Legenda fora de tempo?", "Aparência").map(lines::indexOf)
         assertTrue("$lines", places.first() >= 0)
         assertEquals(places.sorted(), places)
-        fun line(value: String) = screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value, abre outra página" }
+        fun line(value: String) = screen.allViews.single { it.isShown && it.contentDescription == "Aparência, $value, abre outra página" }
         // The panel opened after the last layout, and a line with no size takes no focus.
         screen.measure(exactly(960), exactly(540))
         screen.layout(0, 0, 960, 540)
         assertTrue(line("Padrão").requestFocus())
         key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals("Aparência da legenda", panel.page)
+        assertEquals("Aparência", panel.page)
         choose("Amarelo clássico", yellow = true)
         shownButton("Personalizar").performClick()
         val shown = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
@@ -977,14 +994,8 @@ class SourceTest {
 
         closePanel()
         bar("Opções").performClick()
-        fun row() = screen.allViews.single { it.isShown && it.tag == "menu:Aparência da legenda" }
-        assertEquals("Aparência da legenda, Amarelo clássico", row().contentDescription)
-        row().performClick()
-        choose("Padrão", yellow = false)
-        assertTrue(overlay().back())
-        assertSame(row(), panel.findFocus())
-        phone.worker.runAll()
-        assertEquals("white", phone.store.appearance("bruno")?.color)
+        val rows = panel.allViews.mapNotNull { it.tag as? String }.filter { it.startsWith("menu:") }.toList()
+        assertTrue("$rows", "menu:Velocidade" in rows && rows.none { "Aparência" in it })
     }
 
     private fun overlay() = screen.allViews.filterIsInstance<PlayerControls>().single()
@@ -998,12 +1009,12 @@ class SourceTest {
     private fun appearanceNeedsSubtitles(television: Boolean) {
         startWith(subtitled(on = false), television)
         val lines = legendaLines()
-        assertTrue("$lines", "Aparência da legenda" in lines)
-        assertFalse("Atraso da legenda" in lines)
+        assertTrue("$lines", "Aparência" in lines)
+        assertFalse("Legenda fora de tempo?" in lines)
         SimulatedTracks.tracks = Tracks.EMPTY
         val none = legendaLines()
         assertTrue("$none", "Nenhuma legenda disponível nesta fonte." in none)
-        assertFalse("Aparência da legenda" in none)
+        assertFalse("Aparência" in none)
     }
 
     // Never playing: the simulated audio could take the title to its end, which has no pause screen.
@@ -1166,9 +1177,10 @@ class SourceTest {
             main.idle()
         }
         assertFalse(media.playWhenReady)
-        assertEquals("Auto", qualityOnScreen())
-        pickQuality(720)
-        assertEquals(720, phone.request.getInt("maxResolution"))
+        assertEquals("720p", qualityOnScreen())
+        pickQuality("1080p")
+        assertEquals(1080, phone.request.getInt("exactQuality"))
+        assertEquals(2160, phone.request.getInt("maxResolution"))
         assertEquals("tt9050713", phone.request.getString("episodeId"))
         phone.answer(null)
         assertSame(media, view.player)
@@ -1209,7 +1221,7 @@ class SourceTest {
             return screen.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!
         }
         val first = prepare(1, 1080)
-        pickQuality(720)
+        pickQuality("720p")
         val current = prepare(2, 720)
         assertNotSame(first, current)
         assertFalse(current.playWhenReady)
@@ -1466,19 +1478,28 @@ class SourceTest {
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun aQualityPickedAbove1080pAsksForTheHighestAndNotForTheLastFile() {
+    @Test fun aQualityShePicksIsAskedForInPlaceOfTheLastFile() {
         val last = "a".repeat(64)
         phone.store.saveLastFile("bruno", "tt9000101", last, false)
+        // The player asked before the file was kept: its next request is the first to know of it.
         phone.answer(source(1).put("resolution", 1080))
         ready()
-        assertFalse(phone.request.getBoolean("pickedQuality"))
-        pickQuality(1080)
-        assertFalse(phone.request.getBoolean("pickedQuality"))
+        error()
         assertEquals(last, phone.request.getString("preferredFile"))
-        phone.answer(source(1).put("resolution", 1080))
+        assertFalse(phone.request.has("exactQuality"))
+        phone.answer(source(2).put("resolution", 1080))
         ready()
-        pickQuality(2160)
-        assertTrue(phone.request.getBoolean("pickedQuality"))
+        pickQuality("4K")
+        assertEquals(2160, phone.request.getInt("exactQuality"))
+        assertTrue(phone.request.getBoolean("anyAudio"))
+        // An older app's way of saying it stays unsaid.
+        assertFalse(phone.request.getBoolean("pickedQuality"))
+        assertFalse(phone.request.has("preferredFile"))
+        phone.answer(source(1).put("resolution", 2160))
+        ready()
+        pickQuality("Automática")
+        assertFalse(phone.request.has("exactQuality"))
+        assertFalse(phone.request.has("anyAudio"))
         assertFalse(phone.request.has("preferredFile"))
         phone.finish()
     }
@@ -1492,9 +1513,10 @@ class SourceTest {
         assertEquals(2160, phone.request.getInt("maxResolution"))
         phone.answer(clip(1, 1080))
         ready()
-        // Qualidade is a cap, as on the web (#2042): the source is asked again under it.
-        pickQuality(720)
-        assertEquals(720, phone.request.getInt("maxResolution"))
+        // The ceiling stays, and the quality is asked for beside it (#3653).
+        pickQuality("720p")
+        assertEquals(720, phone.request.getInt("exactQuality"))
+        assertEquals(2160, phone.request.getInt("maxResolution"))
         assertEquals(0, phone.request.getInt("from"))
         assertFalse(phone.request.has("resolution"))
         assertTrue(player.playWhenReady)
@@ -1504,13 +1526,13 @@ class SourceTest {
         assertEquals(17000L, player.currentPosition)
         ready()
         assertEquals("Fonte 2", sourceOnScreen())
-        assertEquals("Até 720p", qualityOnScreen())
+        assertEquals("720p", qualityOnScreen())
         switch()
         assertEquals(0, phone.request.getInt("from"))
-        assertEquals(720, phone.request.getInt("maxResolution"))
+        assertEquals(720, phone.request.getInt("exactQuality"))
         phone.answer(clip(1, 720))
         ready()
-        assertEquals("Até 720p", qualityOnScreen())
+        assertEquals("720p", qualityOnScreen())
         assertFalse(player.playWhenReady)
         phone.finish()
         val result = JSONObject(shadowOf(phone).resultIntent.getStringExtra("playback")!!)
@@ -1549,7 +1571,7 @@ class SourceTest {
         ready()
         player.seekTo(13000)
         player.pause()
-        pickQuality(720)
+        pickQuality("720p")
         phone.answer(clip(2, 720))
         // The replacement can still report zero before it is ready.
         player.seekTo(0)
@@ -1717,11 +1739,13 @@ class SourceTest {
         }
         if (exhausted) assertFalse(shownButtons().contains("Abrir no VLC"))
         assertEquals(2, phone.resolutions)
+        // With nothing to play the bar is away: Opções, behind the sources, still leads to the qualities and the report.
         shownButton("Trocar fonte").performClick()
+        screen.allViews.single { it.isShown && it.contentDescription == "Voltar ao menu" }.performClick()
+        for (row in listOf("Qualidade", "Relatar problema")) assertTrue(row, screen.allViews.any { it.isShown && it.tag == "menu:$row" })
+        screen.allViews.single { it.isShown && it.tag == "menu:Fonte" }.performClick()
         val n = if (exhausted) 1 else 2
-        screen.allViews.filterIsInstance<Button>().single {
-            it.isShown && it.text.lines().first() == "Fonte $n"
-        }.performClick()
+        sourceCards().single { it.contentDescription.startsWith("Fonte $n") }.performClick()
         assertTrue(phone.request.getBoolean("manual"))
         assertEquals(n - 1, phone.request.getInt("from"))
         phone.answer(source(n))
@@ -1821,7 +1845,7 @@ class SourceTest {
         error()
         phone.answer(JSONObject("""{"error":"no_source"}"""))
         shownButton("Trocar fonte").performClick()
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.lines().first() == "Fonte 2" }.performClick()
+        sourceCards().single { it.contentDescription.startsWith("Fonte 2") }.performClick()
         assertTrue(phone.request.getBoolean("manual"))
         phone.answer(answer(2, files))
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
@@ -1894,7 +1918,10 @@ class SourceTest {
         assertEquals(listOf(file(2), file(3), file(4)), phone.alternatives.map { it.first.getString("expectedFile") })
         assertTrue(phone.alternatives.all { it.first.getBoolean("manual") })
         assertEquals(1, phone.resolutions)
-        assertEquals(listOf("Cancelar"), shownButtons().filter { it.isNotBlank() })
+        // Of the bar, which waits over the loading screen, only the quality is a word.
+        assertEquals(listOf("Cancelar"), (screen.allViews.filterIsInstance<Button>().filter { it.isShown } - quality()).map { it.text.toString() }
+            .filter { it.isNotBlank() }.toList())
+        assertEquals("Auto", qualityOnScreen())
         if (tv) assertTrue(screen.allViews.filterIsInstance<CutGame>().single().hasFocus())
         // A file that will not open is replaced by the next.
         phone.alternatives[0].second(JSONObject("""{"error":"no_source"}"""))

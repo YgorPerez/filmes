@@ -41,6 +41,7 @@ import {
   type ProfileView,
 } from '#/ui/social-queries'
 import { DIARY } from '@filmes/finder/diary'
+import { BORROWED_SWITCHES } from '@filmes/finder/settings'
 import { LatestEntries } from '#/ui/diary-grid'
 import { myTastePath } from '#/content/paths'
 import { readProfilePreview } from '#/content/social-preview'
@@ -155,6 +156,10 @@ function ProfileRoute() {
   )
 }
 
+/** Where the switches of her Perfil are for whoever has it open. */
+const switchesFor = (owner: { borrowed?: unknown } | null) =>
+  owner?.borrowed ? BORROWED_SWITCHES : myTastePath('conta', 'perfil')
+
 /** The Perfil as its Dona or whoever visits sees it, with what each may do. */
 function OpenProfile({
   page,
@@ -171,18 +176,20 @@ function OpenProfile({
   const { profile } = page
   const own = owner?.person === profile.handle
   const other = own ? undefined : owner
+  const switches = switchesFor(owner)
   return (
     <ProfileScreen
       profile={profile}
       avatar={page.avatar}
       own={own}
+      switches={switches}
       back={back}
       latest={
         <Latest
           handle={profile.handle}
           today={page.today}
           own={own}
-          off={own && profile.showHistory === false}
+          {...(own && profile.showHistory === false && { off: switches })}
         />
       }
       favorites={
@@ -282,13 +289,13 @@ function Latest({
   today,
   own = false,
   asFollower = false,
-  off = false,
+  off,
 }: {
   handle: string
   today: string | null
   own?: boolean
   asFollower?: boolean
-  off?: boolean
+  off?: string
 }) {
   const { pages } = useListPages(profileHistoryQuery(handle, asFollower))
   return (
@@ -299,10 +306,7 @@ function Latest({
       all={own ? HISTORY_PATH : wholeDiaryPath(handle, asFollower)}
       {...(off && {
         note: (
-          <AppLink
-            href={myTastePath('conta', 'perfil')}
-            className="underline underline-offset-3"
-          >
+          <AppLink href={off} className="underline underline-offset-3">
             {DIARY.off}
           </AppLink>
         ),

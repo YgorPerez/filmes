@@ -78,18 +78,28 @@ internal class SourceWarmup(
         val body = if (viewing.has("episode")) EpisodePlayback(viewing).resolve(0)
             else JSONObject().put("film", viewing.getString("film")).put("household", viewing.getString("household"))
                 .put("attendees", viewing.getJSONArray("attendees")).put("from", 0)
+        kept(viewing, chooser)?.let { body.put("exactQuality", it) }
         return language.write(body, asking = true).put("chooser", chooser).put("list", true)
             .put("sources", true).put("torrents", true).put("check", true).put("failedFiles", JSONArray())
             .put("maxResolution", store.quality().maxResolution).put("pickedQuality", false).put("capabilities", mediaCapabilities())
             .put("context", context())
     }
 
+    /** The quality she keeps for the title, when Ajustes still allows it: the play asks for it too (#3653). */
+    private fun kept(viewing: JSONObject, chooser: String): Int? {
+        val profile = viewing.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0
+        return store.qualities.of(viewing.getString("household"), chooser, viewing.getString("film"))
+            ?.takeIf { it <= store.quality().limit(profile) }
+    }
+
     /** The torrents the play would try first; none when a file of Real-Debrid leads, which opens at once. */
     private fun torrents(viewing: JSONObject, chooser: String, language: PlaybackLanguage, list: JSONObject): List<JSONObject> {
         val title = viewing.getString("film")
         val episode = viewing.optJSONObject("episode")?.getString("episode")
-        val first = store.lastFile(chooser, episode ?: title)?.file
-            ?: episode?.let { fileOfShow(list, store.showTorrent(chooser, title)) }
+        val exact = kept(viewing, chooser) != null
+        // The server put the quality she keeps first: only a file she chose goes before it.
+        val first = store.lastFile(chooser, episode ?: title)?.takeIf { !exact || it.picked }?.file
+            ?: episode?.takeUnless { exact }?.let { fileOfShow(list, store.showTorrent(chooser, title)) }
         fun candidates(wanted: String?) = raceCandidates(list, null, emptySet(), store.quality().maxResolution, wanted, first)
         val ranked = candidates(language.requested).ifEmpty { candidates(null) }
         return ranked.takeWhile { it.has("torrent") }.map { it.getJSONObject("torrent") }

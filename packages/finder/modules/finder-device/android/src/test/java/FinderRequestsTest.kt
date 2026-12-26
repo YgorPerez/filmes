@@ -615,7 +615,9 @@ class FinderRequestsTest {
                 .code(if (input.getString("pin") == "0042") 200 else 403)
                 .message("result").body(response.toResponseBody()).build()
         }.build(), store)
-        assertFalse(api.unlockDownloads("iara", "0041"))
+        // The site says that it was wrong; about a device it no longer knows, it does not.
+        val wrong = runCatching { api.unlockDownloads("iara", "0041") }
+        if (revoked) assertFalse(wrong.getOrThrow()) else assertNull((wrong.exceptionOrNull() as PinRefused).wait)
         assertNull(store.localFile("iara", film.id))
         assertTrue(api.unlockDownloads("iara", "0042"))
         assertEquals(token, store.bearer(token))
@@ -798,13 +800,16 @@ class FinderRequestsTest {
         }.build()
         val api = FinderRequests(client, store)
         val (status, data) = api.request("desbloquear", token, "{\"person\":\"iara\",\"pin\":\"0042\"}")
-        assertEquals(300, pinWait(status, data))
+        assertEquals(300, pinRefused(status, data)!!.wait)
         val refused = runCatching { api.castPin(token, "iara", "0042") }.exceptionOrNull() as PinRefused
-        assertEquals("Muitas tentativas. Tente de novo em 5 minutos.", pinWaitWords(refused.wait!!))
-        assertEquals("Muitas tentativas. Tente de novo em 1 minuto.", pinWaitWords(1))
-        assertEquals("Muitas tentativas. Tente de novo em 6 horas.", pinWaitWords(21600))
-        assertNull(pinWait(403, ""))
-        assertEquals(60, pinWait(429, ""))
+        assertEquals("Muitas tentativas. Tente de novo em 5 minutos.", pinRefusalWords(refused))
+        assertEquals("Muitas tentativas. Tente de novo em 1 minuto.", pinRefusalWords(PinRefused(1)))
+        assertEquals("Muitas tentativas. Tente de novo em 6 horas.", pinRefusalWords(PinRefused(21600)))
+        assertEquals("Confira o PIN e tente de novo.", pinRefusalWords(pinRefused(403, "{}")!!))
+        assertEquals(60, pinRefused(429, "")!!.wait)
+        // Not the site's: nothing says whether the PIN was wrong.
+        assertNull(pinRefused(403, ""))
+        assertNull(pinRefused(503, "{}"))
     }
 
     @Test fun unlockIsOnlySentToFinderUntilThePickerReopens() {
@@ -1243,7 +1248,7 @@ class FinderRequestsTest {
         // A wrong PIN says so and leaves the question open for another try.
         assertTrue(question.isShowing)
         assertEquals("", pin.text.toString())
-        assertTrue(question.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && "PIN incorreto" in it.text })
+        assertTrue(question.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && "Confira o PIN e tente de novo." in it.text })
         pin.setText("0042")
         dialog().getButton(-1).performClick()
         repeat(4) { drain() }
@@ -1518,7 +1523,7 @@ class FinderRequestsTest {
         ready()
         activity.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!.seekTo(17000)
         val controls = activity.window.decorView.allViews
-        val seek = controls.filterIsInstance<android.widget.SeekBar>().single()
+        val seek = controls.filterIsInstance<android.widget.SeekBar>().single { it.contentDescription == "Posição de reprodução" }
         val toggle = controls.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Pausar" }
         assertTrue(toggle.isFocusable)
         assertEquals(60000, seek.max)

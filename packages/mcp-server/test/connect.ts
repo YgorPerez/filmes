@@ -52,7 +52,10 @@ export async function connect(
   {
     worker = false,
     ...edge
-  }: Pick<McpServerOptions, 'account' | 'admin' | 'sessionLink'> & {
+  }: Pick<
+    McpServerOptions,
+    'account' | 'admin' | 'sessionLink' | 'tellNewcomers'
+  > & {
     worker?: boolean
   } = {},
 ): Promise<Connected> {

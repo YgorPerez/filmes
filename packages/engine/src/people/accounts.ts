@@ -92,6 +92,7 @@ import {
 import { dropInvite } from '../social/friend-invite.ts'
 import { readPublicComments } from '../social/comments.ts'
 import { householdsAround } from '../households/Household.ts'
+import { pinSalt } from '../households/pin-salt.ts'
 import { addDays } from '../compat/days.ts'
 
 // What the app's Pessoas screens show beyond a Pessoa's own file (#273): how much the filmes knows of each one (her
@@ -1367,11 +1368,7 @@ const ownerCache = connectionCache<{
 const pinOf = (
   db: Parameters<typeof noticeOf>[0],
   whose: { readonly person: string | null } | null,
-) =>
-  whose &&
-  db
-    .prepare('SELECT 1 FROM profile_pins WHERE person = ?')
-    .get(whose.person) && { pinned: true as const }
+) => whose && pinSalt(db, whose.person) !== null && { pinned: true as const }
 
 /** The `self` Pessoa of a logged-in account, while she is Dono; null for an
  * account that is not there, whose Pessoa is gone or not Dono, or that has

@@ -110,6 +110,7 @@ import {
 } from './Household.ts'
 import { linked } from './household-link.ts'
 import { checkPin, invalidPin } from './pin-limit.ts'
+import { PIN_PROOF_MS, pinSalt } from './pin-salt.ts'
 import {
   change,
   changeSettings,
@@ -1994,12 +1995,11 @@ export const lockedProfiles = Effect.fnUntraced(function* (
 ) {
   const now = yield* Clock.currentTimeMillis
   return yield* readAccounts((db) => {
-    const lookup = db.prepare('SELECT salt FROM profile_pins WHERE person = ?')
     const locked = new Map<string, string>()
     const pins = new Set<string>()
     for (const { slug } of members) {
-      const salt = lookup.get(slug)?.salt
-      if (typeof salt !== 'string') continue
+      const salt = pinSalt(db, slug)
+      if (salt === null) continue
       pins.add(slug)
       const unlocked = proofs.some((value) => {
         const expires = value.slice(0, 13)
@@ -2035,7 +2035,7 @@ export const unlockProfile = Effect.fnUntraced(function* (
     (salt) => !device || access === localKey(device, salt),
   )
   if (device) return { unlock: '' }
-  const expires = String((yield* Clock.currentTimeMillis) + 6 * 60 * 60 * 1000)
+  const expires = String((yield* Clock.currentTimeMillis) + PIN_PROOF_MS)
   const binding =
     typeof access === 'string'
       ? access.split('.').slice(0, 2).join('.')

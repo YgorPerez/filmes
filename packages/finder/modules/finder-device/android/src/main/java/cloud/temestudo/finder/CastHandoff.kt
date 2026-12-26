@@ -149,7 +149,7 @@ internal class CastHandoff(
                     title(audience, proof)
                 }, refused = {
                     checking = false
-                    wrong.text = it.wait?.let(::pinWaitWords) ?: "PIN incorreto. Tente de novo."
+                    wrong.text = pinRefusalWords(it)
                     wrong.visibility = View.VISIBLE
                     pin?.text?.clear()
                     pin?.requestFocus()

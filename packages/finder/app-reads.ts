@@ -26,6 +26,7 @@ const READS: Readonly<
   conta: (body) => body.op === 'ler',
   pessoal: (body) => body.op === 'ler',
   amigos: (body) => body.op === 'ler',
+  'meu-perfil': (body) => body.action === 'open',
   administrar: (body) => body.action === 'home',
 }
 

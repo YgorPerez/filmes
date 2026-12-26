@@ -292,7 +292,8 @@ export const householdTool = defineTool({
         'collection_add: disc (DVD, Blu-ray) ou file (arquivo no computador)',
       ),
   }),
-  run: (i) => {
+  run: (i, { tellNewcomers }) => {
+    const told = Effect.tap(() => Effect.sync(() => tellNewcomers?.()))
     switch (i.action) {
       case 'list':
         return asRequestOwner(
@@ -312,7 +313,7 @@ export const householdTool = defineTool({
           ? invalidUsage('create precisa de name')
           : asRequestOwner(
               createHousehold({ name: i.name, members: i.members ?? [] }),
-            )
+            ).pipe(told)
       default: {
         if (i.household === undefined)
           return invalidUsage(`${i.action} precisa de household`)
@@ -336,7 +337,7 @@ export const householdTool = defineTool({
         const input = { household: i.household, person: i.person }
         return asRequestOwner(
           i.action === 'add_member'
-            ? addHouseholdMember(input)
+            ? addHouseholdMember(input).pipe(told)
             : removeHouseholdMember(input),
         )
       }

@@ -7,6 +7,7 @@ import {
   BLOCK_ROUTE,
   CLOSED_ACCOUNT,
   TV_CLIENT,
+  TV_WITHOUT_CONTA,
   WITHOUT_CONTA,
 } from './story-you'
 import { BlockScreen } from './feed-block'
@@ -41,12 +42,13 @@ const onPhone = (account: typeof ACCOUNT) => () => (
 export const Phone = { ...phone, render: onPhone(ACCOUNT) }
 
 /** A profile of the Casa without a Conta (#3680): no Feed to show. */
+const withoutConta = async ({ canvas }: Play) => {
+  await canvas.findByText(/^Este perfil não tem Conta/)
+}
 export const PhoneWithoutConta = {
   ...phone,
   render: onPhone(WITHOUT_CONTA),
-  play: async ({ canvas }: Play) => {
-    await canvas.findByText(/^Este perfil não tem Conta/)
-  },
+  play: withoutConta,
 }
 
 type Play = {
@@ -130,6 +132,11 @@ const onTv = (client: typeof TV_CLIENT) => () => (
 
 export const TV = { ...tv, render: onTv(TV_CLIENT) }
 
+export const TVWithoutConta = {
+  ...tv,
+  render: onTv(TV_WITHOUT_CONTA),
+  play: withoutConta,
+}
 export const TVAdd = { ...TV, play: adding }
 export const TVInvite = { ...TV, play: inviting }
 export const TVInviteClosed = {

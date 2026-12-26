@@ -161,6 +161,7 @@ import {
   type ModerationNotice,
   type ModerationRefusal,
 } from '#/content/moderation-search'
+import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { HISTORY_PATH } from '#/content/history-paths'
 import { type ReactionAnswer } from '#/content/reaction-search'
 import {
@@ -952,6 +953,8 @@ async function profileOf(
 
 /** What `/u/<handle>` shows: the Perfil and her Listas (#596); her Histórico comes on its own (`historyPage`). */
 export type ProfilePage = {
+  /** A profile of the Casa without a Conta: no Perfil of hers to see. */
+  noConta?: true
   profile: PublicProfile
   lists: readonly FilmListJson[]
   /** The posters of the Listas' cards, by film. */
@@ -1023,6 +1026,7 @@ export async function ownProfilePage(
   }
   if (lists === null || lists === 'unknown') return lists
   return {
+    noConta: true,
     profile: {
       handle: person,
       name: found.output.name,
@@ -1223,8 +1227,12 @@ async function profileSwitch(
   }
 }
 
-const profileBack = (notice: ProfileNotice) =>
-  destination(`${ACCOUNT_PAGE}?perfil=${notice}#perfil`)
+/** Back to the switches: her Conta's page, or Meu perfil in a profile someone
+ * else opened, where that page is closed. */
+const profileBack = (notice: ProfileNotice, { borrowed }: Owner) =>
+  destination(
+    `${borrowed ? MY_PROFILE_PATH : ACCOUNT_PAGE}?perfil=${notice}#perfil`,
+  )
 
 /** The switch's POST: `publico=sim` opens her Perfil, `publico=nao` closes
  * it. Only her own: the engine refuses anyone else's. */
@@ -1237,7 +1245,7 @@ async function profileAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const value = request.data.publicProfile
-  if (value !== 'sim' && value !== 'nao') return profileBack('falha')
+  if (value !== 'sim' && value !== 'nao') return profileBack('falha', poster)
   const outcome = await engine.run(
     setProfilePublic({
       person: poster.person,
@@ -1248,9 +1256,9 @@ async function profileAction(
   )
   if (outcome.exitCode !== 0) {
     logEngineError(outcome)
-    return profileBack('falha')
+    return profileBack('falha', poster)
   }
-  return profileBack(value === 'sim' ? 'aberto' : 'fechado')
+  return profileBack(value === 'sim' ? 'aberto' : 'fechado', poster)
 }
 
 /** The watched switch's POST (#1681): `mostrar=sim` shows her followers
@@ -1264,7 +1272,7 @@ async function showHistoryAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const value = request.data.show
-  if (value !== 'sim' && value !== 'nao') return profileBack('falha')
+  if (value !== 'sim' && value !== 'nao') return profileBack('falha', poster)
   const outcome = await engine.run(
     setShowHistory({
       person: poster.person,
@@ -1275,9 +1283,9 @@ async function showHistoryAction(
   )
   if (outcome.exitCode !== 0) {
     logEngineError(outcome)
-    return profileBack('falha')
+    return profileBack('falha', poster)
   }
-  return profileBack(value === 'sim' ? 'mostra' : 'esconde')
+  return profileBack(value === 'sim' ? 'mostra' : 'esconde', poster)
 }
 
 /** The watched switch's route for the app. */

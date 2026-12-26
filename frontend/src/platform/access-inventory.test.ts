@@ -50,6 +50,9 @@ const WAYS = {
     '/api/casa/senha',
     '/api/casa/compartilhar',
     '/api/casa/cancelar',
+    // A new Casa, which outlives the profile too.
+    'readNewHousehold',
+    'householdCreateMutation',
     // This browser's Avisos, and what it may report.
     'readPushSettings',
     '/avisos/inscricao',
@@ -130,7 +133,6 @@ const WAYS = {
     'readHouseholdStats',
     'readDefaultsChoices',
     'readHouseholdsList',
-    'readNewHousehold',
     'readHouseholdPage',
     'readHouseholdServiceStatus',
     'readReactions',
@@ -146,7 +148,6 @@ const WAYS = {
     'householdListMutation',
     'householdDefaultsMutation',
     'householdShowsMutation',
-    'householdCreateMutation',
     'linkListMutation',
     'cloneList',
     'historyMutation',
@@ -545,7 +546,7 @@ const OWN_ROUTES = {
   handlePageSpeed: () => ['/api/velocidade'],
 }
 
-test('every way in is listed once, as acting, signed or public', () => {
+test('every way in is listed once, as acting, signed, login or public', () => {
   // None is written in a way this does not read.
   const written = [...sources.values()].flatMap((text) =>
     every(text, /(createServerFn\()/g),
@@ -553,7 +554,7 @@ test('every way in is listed once, as acting, signed or public', () => {
   const functions = [...found.keys()].filter((name) => !name.startsWith('/'))
   expect(functions).toHaveLength(written.length)
   expect(
-    every(bodyOf('server.ts', 'ownRoute'), /=> (\w+)\(r|^ {4}(\w+),$/gm),
+    every(bodyOf('server.ts', 'ownRoute'), /=>\s+(\w+)\(r|^ {4}(\w+),$/gm),
   ).toEqual(Object.keys(OWN_ROUTES))
   expect(
     every(

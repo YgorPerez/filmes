@@ -48,6 +48,8 @@ import {
   writeHousehold,
   removeHousehold,
   membership,
+  newcomersOf,
+  withNewcomers,
   tvGrants,
   withTvGrants,
   type Household,
@@ -263,10 +265,21 @@ export interface CreateHouseholdInput {
   readonly members?: readonly string[]
 }
 
-/** A new Casa, with the Dono who creates it as its first member. */
+/** Of `people`, whom someone else put there: each is told once she has a
+ * Conta of her own, which may come later. */
+const untold = (people: readonly Person[], by: Person) =>
+  new Map(
+    people
+      .filter(({ slug }) => slug !== by.slug)
+      .map(({ slug }) => [slug, by.slug]),
+  )
+
+/** A new Casa, with the Dono who creates it as its first member. It takes her
+ * own sign-in, as `addHouseholdMember` does. */
 export const createHousehold = Effect.fnUntraced(function* (
   input: CreateHouseholdInput,
 ) {
+  yield* ownSignIn
   const dono = yield* requester
   const name = yield* nameOf(input.name)
   const others = yield* Effect.forEach(input.members ?? [], resolvePerson)
@@ -292,7 +305,7 @@ export const createHousehold = Effect.fnUntraced(function* (
           rest: new Map(),
         }
         yield* removeHousehold(household.slug)
-        yield* writeHousehold(household)
+        yield* writeHousehold(withNewcomers(household, untold(others, dono)))
         yield* followAcross(db, claimed, members, members, today)
         return toJson(household)
       }),
@@ -548,22 +561,28 @@ export interface MemberInput {
 }
 
 /** Puts the Pessoa in the Casa; one already in it changes nothing. She
- * and every other member with a Conta follow each other (#1153). */
+ * and every other member with a Conta follow each other (#1153). In a profile
+ * someone else opened it refuses: she would bring whom that profile sees into
+ * a Casa of hers, and open them there for good (#3671). */
 export const addHouseholdMember = Effect.fnUntraced(function* (
   input: MemberInput,
 ) {
+  yield* ownSignIn
   const today = (yield* Run).today
   const claimed = yield* claimedSet
   return yield* changeSettings(
     input.household,
     `pôr ${input.person} em`,
-    (h, _, db) =>
+    (h, dono, db) =>
       Effect.gen(function* () {
         const person = yield* resolvePerson(input.person)
         if (h.members.includes(person.slug)) return toJson(h)
         const rest = new Map(h.rest)
         rest.set(membership(person.slug), randomBytes(16).toString('hex'))
-        const added = { ...h, rest, members: [...h.members, person.slug] }
+        const added = withNewcomers(
+          { ...h, rest, members: [...h.members, person.slug] },
+          new Map([...newcomersOf(h), ...untold([person], dono)]),
+        )
         yield* writeHousehold(added)
         yield* followAcross(db, claimed, [person.slug], added.members, today)
         return toJson(added)
@@ -597,7 +616,12 @@ export const removeHouseholdMember = (
       const rest = new Map(h.rest)
       rest.delete(membership(person.slug))
       // The TVs forget the phones she brought (#3035).
-      const removed = withTvGrants({ ...h, members, rest }, tvGrants(h))
+      const newcomers = new Map(newcomersOf(h))
+      newcomers.delete(person.slug)
+      const removed = withNewcomers(
+        withTvGrants({ ...h, members, rest }, tvGrants(h)),
+        newcomers,
+      )
       yield* writeHousehold(removed)
       return toJson(removed)
     }),

@@ -16,13 +16,14 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
     date: '2026-12-26',
     title: 'Trocar de perfil num toque',
     notes: [
-      'No aplicativo do celular e no navegador que entrou com a senha da Casa, seu rosto fica no alto da página. Toque nele para ver quem é da Casa.',
+      'No site e no aplicativo do celular, seu rosto fica no alto da página. Toque nele para ver quem é da Casa.',
       'Na TV, seu rosto é o primeiro item do menu e abre a mesma lista.',
       'Toque em outro rosto e o Início dessa pessoa abre. Se ela tem PIN, você digita ali mesmo.',
       'Para ver com mais gente, escolha Assistir em grupo na mesma lista.',
       'No celular que ainda não está numa Casa, o rosto leva a criar uma ou a entrar em uma.',
       'No aplicativo do celular, Amigos, Diário, Listas e Estatísticas agora são de quem está assistindo, em qualquer perfil.',
-      'O aplicativo do celular reabre na última pessoa que usou. Se ela tem PIN, ele pergunta quem vai assistir.',
+      'Meu perfil e Reprodução também abrem no perfil em que você está. O PIN só muda com a conta de quem é dono dele.',
+      'No celular com a sua Conta, o aplicativo reabre na última pessoa que usou. Se ela tem PIN, ele pergunta quem vai assistir.',
     ],
   },
   {

@@ -237,10 +237,13 @@ export type FavoriteView = {
 
 /** A Perfil as the viewer sees it: the header, her Favoritos, her Listas and, for another's, whether she follows it. */
 export type ProfileView = {
+  /** A profile of the Casa without a Conta (#3680): it has Listas, and no
+   * Perfil nor Amigos. */
+  readonly noConta?: true
   readonly profile: {
     readonly handle: string
     readonly name: string
-    /** Empty for a profile of the Casa without a Conta (#3680). */
+    /** Empty while `noConta`. */
     readonly memberSince: string
     /** `false` only for her own closed Perfil. */
     readonly public: boolean

@@ -964,6 +964,7 @@ export const WITHOUT_CONTA: PersonalClient = {
     const page = await ACCOUNT.profile(...of)
     return {
       ...page,
+      noConta: true,
       profile: { ...page.profile, memberSince: '', public: false },
       favorites: [],
     }
@@ -1077,6 +1078,14 @@ export const TV_CLIENT: Pick<
   socialList: async () => LIST,
   favorites: () => ACCOUNT.favorites,
   friends: () => ACCOUNT,
+}
+
+export const TV_WITHOUT_CONTA: typeof TV_CLIENT = {
+  ...TV_CLIENT,
+  socialProfile: async () => ({
+    profile: await WITHOUT_CONTA.profile(),
+    history: await ACCOUNT.history(),
+  }),
 }
 
 /** The TV's Estatísticas reads, as `PersonalStatsArea` takes them. */

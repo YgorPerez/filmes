@@ -216,6 +216,16 @@ type AssLook = {
   MarginV: number
 }
 
+/** The Altura da legenda in the script's own units, no higher than three rows
+ * fit in the picture (#3551): libass lets the first ones out over the top. */
+const assMargin = (position: string, size: number, scriptHeight: number) =>
+  Math.round(
+    Math.min(
+      (scriptHeight * subtitleHeight(position)) / 100,
+      Math.max(0, scriptHeight * 0.97 - 3.25 * size),
+    ),
+  )
+
 const opaque = (percent: number) => Math.round(255 * (1 - percent / 100))
 
 /** The style an ASS subtitle is drawn with under this appearance, over
@@ -243,9 +253,7 @@ export function assStyle<T extends AssLook>(
     Shadow: edge === 'shadow' || edge === 'raised' ? size / 20 : 0,
     Alignment: appearance.subtitlePosition === 'top' ? 8 : 2,
     MarginV: appearance.subtitlePosition.endsWith('%')
-      ? Math.round(
-          (scriptHeight * subtitleHeight(appearance.subtitlePosition)) / 100,
-        )
+      ? assMargin(appearance.subtitlePosition, size, scriptHeight)
       : appearance.subtitlePosition === 'higher'
         ? file.MarginV + size * 3
         : file.MarginV,

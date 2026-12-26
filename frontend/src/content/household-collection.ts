@@ -130,9 +130,10 @@ export const readHouseholdsList = createServerFn({ method: 'GET' })
     return appHouseholdsList(context.owner)
   })
 
-/** `/casas/nova`: the Pessoas she can put in it (`newHouseholdPage`). */
+/** `/casas/nova`: the Pessoas she can put in it (`newHouseholdPage`). By her
+ * own sign-in: a Casa outlasts a profile someone else opened. */
 export const readNewHousehold = createServerFn({ method: 'GET' })
-  .middleware([profileMiddleware])
+  .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appNewHouseholdPage } = await import('#/platform/households')
