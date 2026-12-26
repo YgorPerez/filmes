@@ -20,6 +20,7 @@ import {
   nextLabel,
   optionsLabel,
   panelTitle,
+  pickNow,
   qualityGroup,
   qualityLabel,
   qualityNow,
@@ -27,6 +28,7 @@ import {
   usePanel,
   voiceLabel,
   type PanelKind,
+  type Said,
 } from './player-choices'
 import { openStorage } from './billboard-marks'
 import { spokenPlace, useSeekDrag, type BarDrag } from './seek-drag'
@@ -778,7 +780,9 @@ function useAudioGroup(
       if (other)
         return void player.chooseSource(other.first.next, other.language)
       player.vlc?.dismiss()
-      if (player.pending) player.stopRecovery(false)
+      // Her own track goes back to what plays; it is no word on a quality.
+      if (player.pick ? player.pick.kind === 'voice' : player.pending)
+        player.stopRecovery(false)
       chooseFileTrack(value, audio, video, embedded, player.audioChosen)
     },
   }
@@ -907,6 +911,10 @@ function useSpeedGroup(): PanelGroup {
   }
 }
 
+/** A source opens and there is no film meanwhile: the choices wait for it.
+ * They do not wait for a pick, whose film goes on (#3914). */
+const waitsForSource = ({ pending, pick }: PlayerControls) => pending && !pick
+
 /** Qualidade (#3652): the qualities, then every source (#2046). */
 function QualityMenu({
   source,
@@ -935,7 +943,9 @@ function QualityMenu({
             <SourceList
               source={source}
               languages={audioLanguages(profile)}
-              disabled={player.pending}
+              // Another pick takes the place of the one under way.
+              disabled={waitsForSource(player)}
+              picked={player.pick && player.selectedSource}
               choose={(next) => void player.chooseSource(next)}
             />
           ),
@@ -1115,7 +1125,7 @@ function OptionsMenu({
       kind="options"
       rows={rows}
       last={last && panelTitle(last)}
-      busy={player.pending}
+      busy={waitsForSource(player)}
       onClose={props.onClose}
     />
   )
@@ -1147,7 +1157,7 @@ function Panel(props: PanelProps) {
     return (
       <ChoicesMenu
         wait={props.wait}
-        quality={qualityNow(player, props.source)}
+        quality={qualityNow(player, props.source).now}
         voice={voice}
         subtitles={subtitles}
         options
@@ -1163,7 +1173,7 @@ function Panel(props: PanelProps) {
       />
     )
   if (kind === 'options') return <OptionsMenu {...props} speed={speed} />
-  const busy = player.pending && !player.selectedSource
+  const busy = waitsForSource(player)
   if (kind === 'subtitles')
     return (
       <SubtitlesMenu
@@ -1747,7 +1757,11 @@ function Row({ title, ...actions }: BarActionsProps & { title: string }) {
       <div className="flex items-center justify-end @lg:gap-1">
         {small ? (
           <>
-            <PanelButton kind="choices" open={actions.open} />
+            <PanelButton
+              kind="choices"
+              changing={actions.quality.changing || actions.voice?.changing}
+              open={actions.open}
+            />
             <Fullscreen />
           </>
         ) : (
@@ -1761,20 +1775,22 @@ function Row({ title, ...actions }: BarActionsProps & { title: string }) {
 type BarActionsProps = {
   open: (panel: PanelKind) => void
   next?: () => void
-  /** The quality playing now, as its button says it. */
-  quality: string
+  /** The quality playing now, or asked for, as its button says it. */
+  quality: ReturnType<typeof qualityNow>
+  /** The voice asked for, while its file opens. */
+  voice?: Said
 }
 
-function BarActions({ open, next, quality }: BarActionsProps) {
+function BarActions({ open, next, quality, voice }: BarActionsProps) {
   return (
     <>
       <QualityButton
-        now={quality}
+        {...quality}
         open={open}
         // Seven buttons do not fit an episode's card on a computer.
         className={next ? ' @max-[20rem]:hidden' : ''}
       />
-      <PanelButton kind="voice" open={open} />
+      <PanelButton kind="voice" {...voice} open={open} />
       <PanelButton kind="subtitles" open={open} />
       {next && (
         <button
@@ -2473,6 +2489,7 @@ function PlaybackControls({
         episode={episode}
         next={requestNext}
         quality={qualityNow(props.player, source)}
+        voice={pickNow(props.player, 'voice')}
         open={open}
         leave={props.player.leave}
       />
@@ -2536,13 +2553,16 @@ function Skin(
   const { step, drawing } = useLoading(video)
   const status = loadingStatus(player, source, step)
   useDrawnStart(video, drawing, player.recovered)
-  const notice = useSwitchNotice(source, Boolean(step || player.recovering))
+  const notice = useSwitchNotice(source, {
+    loading: Boolean(preview || status),
+    pick: preview ? undefined : player.pick,
+  })
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {
     way,
     seen: player.languageLine,
-    waits: Boolean(preview || step || player.recovering || notice.text),
+    waits: Boolean(preview || status || notice.text),
   })
   useEffect(() => {
     if (!preview) reveal(frame)
@@ -2598,7 +2618,8 @@ function Skin(
                 embedded={embedded}
                 way={way}
               />
-              <SwitchNotice text={notice.text} />
+              {/* The loading screen has its own. */}
+              {!status && <SwitchNotice text={notice.text} />}
               {line.over}
               <Shortcuts floats={!drawing} />
               <StatusAnnouncer />
@@ -2613,38 +2634,59 @@ function Skin(
 
 const NOTICE_MS = 4000
 
-/** The short notice after a switch (#2097): which source took over, made by
- * her or by the player when the last one did not open or stopped, or the
- * audio or the subtitle she chose. It waits for the picture, then stays a few seconds. */
-function useSwitchNotice(source: Source, loading: boolean) {
-  const sourceNotice = () =>
-    [source.otherQuality, source.missed].filter(Boolean).join(' ') ||
-    switchNotice({
-      kind: 'source',
-      label: playingSourceLabel(source),
-      // Why the play left the last one by itself (#2052, #2092, #3721).
-      previous: source.previous,
-    })
+/** What the notice says of the source that took over: made by her, or by the
+ * player when the last one did not open or stopped. */
+const sourceNotice = (source: Source) =>
+  [source.otherQuality, source.missed].filter(Boolean).join(' ') ||
+  source.told ||
+  switchNotice({
+    kind: 'source',
+    label: playingSourceLabel(source),
+    // Why the play left the last one by itself (#2052, #2092, #3721).
+    previous: source.previous,
+  })
+
+/** The short notice of a switch (#2097): the pick under way, for as long as it
+ * is (#3914), and how it ended; which source took over; or the audio or the
+ * subtitle she chose. It waits for the picture, then stays a few seconds. */
+function useSwitchNotice(
+  source: Source,
+  { loading, pick }: { loading: boolean; pick: PlayerControls['pick'] },
+) {
   // A list fetched again moves the file's number, not the file.
   const key = (source.fileId ?? source.next) + ' ' + source.url
   const [seen, setSeen] = useState(key)
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
-  const [text, setText] = useState(() =>
+  const [said, say] = useState<{ source: true } | { text: string } | null>(() =>
     source.previous || source.chosen || source.missed || source.otherQuality
-      ? sourceNotice()
+      ? { source: true }
       : null,
   )
   if (seen !== key) {
     setSeen(key)
-    setText(sourceNotice())
+    say({ source: true })
+  }
+  const told = pick?.told
+  const [heard, setHeard] = useState(told)
+  if (heard !== told) {
+    setHeard(told)
+    if (told) say(told.changing ? null : { text: told.notice })
   }
   useEffect(() => {
-    if (!text || loading) return
-    const timer = setTimeout(() => setText(null), NOTICE_MS)
+    if (!said || loading) return
+    const timer = setTimeout(() => say(null), NOTICE_MS)
     return () => clearTimeout(timer)
-  }, [text, loading])
-  return { text: loading ? null : text, tell: setText }
+  }, [said, loading])
+  const tell = useCallback((text: string) => say({ text }), [])
+  const now = said
+    ? 'source' in said
+      ? sourceNotice(source)
+      : said.text
+    : told?.changing
+      ? told.notice
+      : null
+  return { text: loading ? null : now, tell }
 }
 
 /** The place of a notice over the picture: under the top bar, or in it on the
@@ -2653,33 +2695,44 @@ function useNoticePlace() {
   const small = useSmallPlayer()
   return {
     style: small ? { insetInline: '4rem' } : undefined,
-    className:
-      'absolute inset-x-2 m-auto size-fit rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m ' +
+    look: 'rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m',
+    place:
+      'absolute inset-x-2 m-auto size-fit ' +
       (small ? 'top-3 group-has-[[data-skip]]/player:top-14' : 'top-14'),
   }
 }
 
+/** A screen reader hears what enters a region it knows, so the region is there
+ * before its first text. */
 function SwitchNotice({ text }: { text: string | null }) {
-  const { style, className } = useNoticePlace()
-  if (!text) return null
+  const { style, place, look } = useNoticePlace()
+  const [known, setKnown] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setKnown(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   return (
-    <p
+    <div
       role="status"
       style={style}
-      className={className + ' pointer-events-none z-30 line-clamp-2'}
+      className={place + ' pointer-events-none z-30'}
     >
-      {text}
-    </p>
+      {known && text && <p className={look + ' line-clamp-2'}>{text}</p>}
+    </div>
   )
 }
 
 /** The change of source that failed, in the same place, with its way on. It
  * shows over a loading screen too. */
 function RefusedSwitch({ children }: { children?: ReactNode }) {
-  const place = useNoticePlace()
+  const { style, place, look } = useNoticePlace()
   return (
     children && (
-      <div data-refused {...place} className={place.className + ' z-40 py-2'}>
+      <div
+        data-refused
+        style={style}
+        className={place + ' ' + look + ' z-40 py-2'}
+      >
         {children}
       </div>
     )
