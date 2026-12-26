@@ -9,16 +9,27 @@ import { OpeningBar, OpeningPanel, type About } from './player-panels'
 // What the player shows from the tap to the first frame (#3237), apart from the player: this small chunk is there while
 // the player's own arrives. The player draws the same screen in the same frame, so one takes the place of the other.
 
-const way = tap + ' min-h-11 px-4'
-
-/** The ways out of a recovery, under the game. A small frame has no room
- * there: they go to the corners the player's buttons leave free (#3466),
- * by `data-way` (finder-player.css). */
-function RecoveryActions({ player }: { player: ReturnType<typeof usePlayer> }) {
+/** The ways out of a recovery: under the game, or, on the small player, at the
+ * left of its one bottom row (#3780), where a long one takes two lines. */
+function RecoveryActions({
+  player,
+  small,
+}: {
+  player: ReturnType<typeof usePlayer>
+  small: boolean
+}) {
+  const way =
+    tap + ' min-h-11 ' + (small ? 'px-2 text-caption text-balance' : 'px-4')
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2">
+    <div
+      data-ways={!small || undefined}
+      className={
+        small
+          ? 'flex flex-1 [&>button]:pointer-events-auto'
+          : 'flex flex-wrap items-center justify-center gap-2'
+      }
+    >
       <button
-        data-way="cancel"
         className={way}
         type="button"
         onClick={() => player.stopRecovery(false)}
@@ -28,7 +39,6 @@ function RecoveryActions({ player }: { player: ReturnType<typeof usePlayer> }) {
       {player.watchAnotherLanguage && (
         <button
           type="button"
-          data-way="language"
           className={way}
           onClick={player.watchAnotherLanguage}
         >
@@ -38,7 +48,6 @@ function RecoveryActions({ player }: { player: ReturnType<typeof usePlayer> }) {
       {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
         <button
           type="button"
-          data-way="sources"
           className={way}
           onClick={() => player.stopRecovery(true)}
         >
@@ -65,6 +74,9 @@ export function PlayerLoading({
 }) {
   const { details } = about
   const small = useSmallPlayer()
+  const ways = player.recovering && (
+    <RecoveryActions player={player} small={small} />
+  )
   return (
     <>
       <LoadingScreen
@@ -76,14 +88,16 @@ export function PlayerLoading({
         onCut={wait.setCut}
         paused={wait.panel !== undefined}
         step={status}
+        recovering={Boolean(ways)}
       >
-        {player.recovering && <RecoveryActions player={player} />}
+        {!small && ways}
       </LoadingScreen>
       <OpeningBar
         player={player}
         wait={wait}
         details={details}
         episode={about.episode}
+        ways={small && ways}
       />
       <OpeningPanel player={player} wait={wait} {...about} />
     </>
