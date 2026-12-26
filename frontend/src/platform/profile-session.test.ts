@@ -772,5 +772,5 @@ test('Trakt connects from her own profile with a PIN', async () => {
     vera.request(`/trakt/retorno?code=trakt-code&state=${state}`),
     her,
   )
-  expect(await trakt.connected(her)).toBe(true)
+  expect(trakt.connected(her)).toBe(true)
 })
