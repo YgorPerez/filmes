@@ -17,6 +17,7 @@ import {
 } from './direct-tracks'
 import { audioOf, isUnclear, isUntold } from './heard-audio'
 import { playbackFile } from './playback-file'
+import { playCounter } from './play-counter'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 
 /** What is read here of a file of a play, link or not. */
@@ -44,12 +45,11 @@ const MOST_PROBES = 5
 /** Of them, how many may name no language, while something after them may have
  * the one asked for (#3778). */
 const MOST_UNTOLD = 3
-const MOST_PLAYS = 500
 
 /** When each link that failed is asked for again, by its hash. */
 const dead = new Map<string, number>()
-/** How many links each play asked for, the last one to ask at the end. */
-const plays = new Map<string, number>()
+/** How many links each play asked for. */
+const plays = playCounter()
 
 /** Forgets every link and play: for tests. */
 export function forgetDirectLinks() {
@@ -58,11 +58,12 @@ export function forgetDirectLinks() {
   forgetLinkTracks()
 }
 
-function keep<V>(map: Map<string, V>, key: string, value: V, most: number) {
-  map.delete(key)
-  map.set(key, value)
-  const oldest = map.keys().next().value
-  if (map.size > most && oldest !== undefined) map.delete(oldest)
+/** The link is not asked for again for a while. */
+function rest({ hash }: Stream) {
+  dead.delete(hash)
+  dead.set(hash, Date.now() + DEAD_MS)
+  const oldest = dead.keys().next().value
+  if (dead.size > MOST_DEAD && oldest !== undefined) dead.delete(oldest)
 }
 
 export type OpenLink = {
@@ -131,14 +132,13 @@ type Asked = Device &
 
 /** How many links the play asked for, with those of this request. */
 const askedSoFar = ({ play, manual }: Asked, inThis: number) =>
-  play === undefined || manual ? inThis : (plays.get(play) ?? 0)
+  play === undefined || manual ? inThis : plays.of(play)
 
 /** Counts one more link of the play; false once it had all of them. */
 function mayAsk(asked: Asked, inThis: number) {
   const { play, manual } = asked
-  const before = askedSoFar(asked, inThis)
-  if (before >= MOST_PROBES) return false
-  if (play !== undefined && !manual) keep(plays, play, before + 1, MOST_PLAYS)
+  if (askedSoFar(asked, inThis) >= MOST_PROBES) return false
+  if (!manual) plays.add(play)
   return true
 }
 
@@ -163,8 +163,7 @@ async function openLink(file: Stream, asked: Asked) {
     // Whoever asked is gone: it says nothing of the link.
     asked.signal?.throwIfAborted()
     const { kind, detail } = linkFailureOf(error, signal)
-    if (kind !== 'unplayable')
-      keep(dead, file.hash, Date.now() + DEAD_MS, MOST_DEAD)
+    if (kind !== 'unplayable') rest(file)
     console.warn(
       'Finder resolver direct',
       kind,

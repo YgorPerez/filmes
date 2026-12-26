@@ -19,13 +19,17 @@ import { knownTracks, type FileTracks } from './file-tracks'
 import { audioOf, isUntold } from './heard-audio'
 import { learnTracks } from './learn-tracks'
 import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
+import { playCounter } from './play-counter'
 import type { SourceKind } from './source-kind'
 
 /** How long a play waits for the tracks of one file. */
 const WAIT_MS = 2500
-/** The files whose tracks one request waits for, with the untold ones that the
- * debrid turned out not to have ready. */
+/** The files whose tracks one request waits for, with the untold ones that did
+ * not open to be read. */
 const MOST_READ = 6
+/** The untold files that each play tried, over all its requests: while one that
+ * names her language is left, no more than `MOST_READ` go ahead of it. */
+const untoldTries = playCounter()
 
 /** What is read here of a file of a play, link or not. */
 type Listed = {
@@ -46,6 +50,8 @@ type Listed = {
 type Asked = AskedAudio & {
   /** She picked the file by hand. */
   manual?: boolean
+  /** The play the request is part of, when the client names it. */
+  play?: string
   preferredFile?: string
   /** She picked `preferredFile` by hand in an earlier play. */
   pickedFile?: boolean
@@ -147,8 +153,30 @@ export class FileLanguages<F extends Listed, O extends Opened> {
 
   /** Whether nobody is to read the untold file any more. */
   #late(file: F) {
-    const over = this.#reads >= MOST_READ || this.enough.aborted
-    return over && this.#toRead(file)
+    return (
+      this.#toRead(file) &&
+      (this.#reads >= MOST_READ || this.enough.aborted || this.#triedEnough())
+    )
+  }
+
+  /** Whether the play tried all the untold files that may go ahead of one that
+   * names her language, which is still there. */
+  #triedEnough() {
+    return (
+      untoldTries.of(this.asked.play) >= MOST_READ &&
+      this.#files.some((file) => !isUntold(file) && this.#mayHave(file))
+    )
+  }
+
+  /** Counts a file that is read, or that took as long and did not open. */
+  #tried(file: F) {
+    this.#reads++
+    if (isUntold(file)) untoldTries.add(this.asked.play)
+  }
+
+  /** An untold file did not open to be read. */
+  unopened(file: F) {
+    if (this.#toRead(file)) this.#tried(file)
   }
 
   /** Whether the file may still have her language, for all that is known. */
@@ -183,6 +211,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
    * nobody read, after all that may have it, the untold first; without the
    * ones that lack it when she picked that language in the player. */
   arrange(files: readonly F[]) {
+    this.#files = files
     const lacks = (file: F) => this.#behind.has(file)
     const kept =
       this.asked.requestedAudio === undefined
@@ -203,10 +232,15 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     return this.#behind.get(file) ?? this.#unread.get(file)
   }
 
-  /** Until when an untold file is opened to be read, while another one may
-   * have her language. */
-  limit(file: F) {
-    return this.#toRead(file) && this.#othersMay(file) ? this.enough : undefined
+  /** Whether an untold file is opened to be read, while another one may have
+   * her language: only until `enough`. */
+  hurries(file: F) {
+    return this.#toRead(file) && this.#othersMay(file)
+  }
+
+  /** Whether that one is not even opened: nobody would read it. */
+  passes(file: F) {
+    return this.#late(file) && this.#othersMay(file)
   }
 
   /** Leaves an untold file behind, unread. */
@@ -224,8 +258,6 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     if (!this.#toRead(file)) return undefined
     if (this.asked.requestedAudio === undefined && !this.#givesWay(file))
       return undefined
-    // Asking the debrid for it took as long as a reading.
-    this.#reads++
     this.#forPeers.add(file)
     return this.leave(file)
   }
@@ -249,7 +281,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     const fileId = definiteFile(file, opened)
     const { url, download, client } = opened
     if (!url || !this.#reading(file)) return
-    this.#reads++
+    this.#tried(file)
     const limit = AbortSignal.timeout(WAIT_MS)
     const tracks = await learnTracks(
       { fileId, url, download },

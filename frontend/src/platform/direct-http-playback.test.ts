@@ -76,6 +76,7 @@ type Answer = {
   next?: number
   torrent?: { infoHash: string }
   rejectedFiles?: string[]
+  advance?: { fileId: string }
   sourceDetails: {
     fileId: string
     next: number
@@ -1868,6 +1869,35 @@ test('a play asks the debrid for no more than six untold files, ready or not (#3
   expect(await device()).toMatchObject({ url: cdn('9') })
   expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
     6,
+  )
+})
+
+test('the six untold files are those of the whole play, however many requests the browser makes of it (#3778)', async () => {
+  const unready = [1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, Listed] => [
+    String(n),
+    { ...untold('eng'), neverReady: true },
+  ])
+  const { site, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-untold-requests',
+    held: [...unready, ['9', lower]],
+  })
+  const failedFiles: string[] = []
+  const play = { play: 'untold-requests', capabilities: reader, failedFiles }
+  /** Goes on from each file that the debrid does not have ready. */
+  async function untilOneOpens() {
+    for (;;) {
+      const answer = await site(play)
+      if (!answer.advance) return answer
+      failedFiles.push(answer.advance.fileId)
+    }
+  }
+  expect(await untilOneOpens()).toMatchObject({ url: cdn('9') })
+  expect(failedFiles).toHaveLength(6)
+  // It failed in the browser: the ones left are tried all the same.
+  failedFiles.push((await site(play)).fileId)
+  expect(await untilOneOpens()).toMatchObject({ status: 404 })
+  expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
+    9,
   )
 })
 

@@ -342,6 +342,7 @@ function orLeftUnread(
   limit: AbortSignal | undefined,
 ) {
   if (error instanceof OtherLanguage) return error
+  opening.languages.unopened(selected)
   if (limit?.aborted && !opening.signal.aborted)
     return opening.languages.leave(selected)
   const peers = forPeers(error, selected, opening.options)
@@ -360,8 +361,8 @@ async function openThrough(
   const { signal, turn, languages } = opening
   const before = languages.opened(selected)
   if (before) return before
-  const limit = languages.limit(selected)
-  if (limit?.aborted) throw languages.leave(selected)
+  if (languages.passes(selected)) throw languages.leave(selected)
+  const limit = languages.hurries(selected) ? opening.enough : undefined
   const work = limit ? AbortSignal.any([signal, limit]) : signal
   try {
     const { way, got } = await throughWays(ways, work, (one) =>
