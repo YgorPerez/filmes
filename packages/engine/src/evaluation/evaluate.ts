@@ -805,27 +805,6 @@ const onTheCut = <A, E, R>(
     )
   })
 
-/** Each signal taken out alone, over one sample (#3822). */
-const measureSignals = <R>(
-  db: Connection,
-  weights: Weights,
-  people: ReadonlyArray<MeasuredPerson>,
-  selection: CandidateSelection,
-  advance: Effect.Effect<void, never, R>,
-  similarity: ListSimilarity,
-) =>
-  Effect.gen(function* () {
-    const tally = signalTally(weights)
-    for (const person of people) {
-      const orders = yield* onTheCut(person, weights, (attendees) =>
-        signalOrders(db, { attendees, count: 50, selection }),
-      )
-      yield* tally.add(person, orders, similarity)
-      yield* advance
-    }
-    return tally.result()
-  })
-
 /** What each signal adds, by sample, and the MovieLens sample's totals with
  * every signal. */
 export interface SignalEvaluation {
@@ -836,6 +815,38 @@ export interface SignalEvaluation {
     readonly filmsTop5: number
     readonly withEvidence: number
   }
+}
+
+/** Each signal taken out alone, over each sample (#3822). */
+const measureSignals = <R>(
+  db: Connection,
+  weights: Weights,
+  measured: Readonly<
+    Record<'people' | 'sample', ReadonlyArray<MeasuredPerson>>
+  >,
+  selection: CandidateSelection,
+  options: {
+    readonly advance: Effect.Effect<void, never, R>
+    readonly similarity: ListSimilarity
+  },
+) => {
+  const over = (people: ReadonlyArray<MeasuredPerson>) =>
+    Effect.gen(function* () {
+      const tally = signalTally(weights)
+      for (const person of people) {
+        const orders = yield* onTheCut(person, weights, (attendees) =>
+          signalOrders(db, { attendees, count: 50, selection }),
+        )
+        yield* tally.add(person, orders, options.similarity)
+        yield* options.advance
+      }
+      return tally.result()
+    })
+  return Effect.gen(function* () {
+    const { signals: movielens, whole } = yield* over(measured.sample)
+    const { signals: people } = yield* over(measured.people)
+    return { movielens, people, whole } satisfies SignalEvaluation
+  })
 }
 
 /** `medir`: each Pessoa's top 50 on the day of her cut, with `weights`,
@@ -1142,25 +1153,13 @@ const measureAll = (
       }).pipe(Effect.provideService(Environment, env))
 
     const current = yield* measureWith(weights)
-    let signals: SignalEvaluation | null = null
-    if (tries.signals) {
-      ticker.message = 'Medindo sem cada sinal'
-      const without = (measured: ReadonlyArray<MeasuredPerson>) =>
-        measureSignals(
-          db,
-          weights,
-          measured,
-          selection,
+    if (tries.signals) ticker.message = 'Medindo sem cada sinal'
+    const signals = tries.signals
+      ? yield* measureSignals(db, weights, { people, sample }, selection, {
           advance,
           similarity,
-        ).pipe(Effect.provideService(Environment, env))
-      const movielens = yield* without(sample)
-      signals = {
-        movielens: movielens.signals,
-        people: (yield* without(people)).signals,
-        whole: movielens.whole,
-      }
-    }
+        }).pipe(Effect.provideService(Environment, env))
+      : null
     if (space === null) return { current, grid: null, signals }
     ticker.message = 'Comparando as combinações de pesos'
     const results: Array<readonly [Weights, OfflineResult]> = []
@@ -1244,6 +1243,11 @@ const warningsOf = (sample: Sample | null, current: OfflineResult) => {
   return warnings
 }
 
+const progressOf =
+  ({ onProgress }: EvaluateRequest): Progress =>
+  (progress, message) =>
+    onProgress ? onProgress({ progress, total: 100, message }) : Effect.void
+
 /** `avaliar`. */
 export const evaluate = (
   request: EvaluateRequest = {},
@@ -1252,10 +1256,7 @@ export const evaluate = (
     const env = yield* Environment
     const sqlite = yield* Sqlite
     const run = yield* Run
-    const progress: Progress = (value, message) =>
-      request.onProgress
-        ? request.onProgress({ progress: value, total: 100, message })
-        : Effect.void
+    const progress = progressOf(request)
     yield* progress(0, 'Lendo o Feedback e os diários')
     const catalog = yield* env.path('catalog')
     const manifest = yield* env.path('versions')

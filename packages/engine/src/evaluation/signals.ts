@@ -214,10 +214,40 @@ const emptyDifferences = () =>
     number[]
   >
 
+interface SignalTally {
+  people: number
+  readonly differences: Record<SignalMeasure, number[]>
+}
+
+/** One signal's result from its tally; none when it is never taken out. */
+const resultOf = (signal: string, tally?: SignalTally): SignalResult => {
+  const reason = tally === undefined ? REPORTED[signal] : null
+  if (tally === undefined || tally.people < MIN_PEOPLE)
+    return {
+      signal,
+      status: 'not_measured',
+      reason: reason ?? 'few_people',
+    }
+  const changes = Object.fromEntries(
+    NAMES.map((name) => [name, changeOf(tally.differences[name])]),
+  ) as Record<SignalMeasure, Change>
+  const worse = NAMES.filter(
+    (name) => MEASURES[name] * changes[name].change < -changes[name].margin,
+  )
+  const better = changes.place.change > changes.place.margin
+  return {
+    signal,
+    status: better && worse.length === 0 ? 'gain' : 'no_gain',
+    people: tally.people,
+    changes,
+    worse,
+  }
+}
+
 /** Adds up the Pessoas of one sample; `result` gives every signal. */
 export const signalTally = (weights: Weights) => {
   const tallies = new Map(
-    TAKEN_OUT.map((signal) => [
+    TAKEN_OUT.map((signal): [string, SignalTally] => [
       signal,
       { people: 0, differences: emptyDifferences() },
     ]),
@@ -260,33 +290,11 @@ export const signalTally = (weights: Weights) => {
       }
     })
 
-  const resultOf = (signal: string): SignalResult => {
-    const tally = tallies.get(signal)
-    const reason = tally === undefined ? REPORTED[signal] : null
-    if (tally === undefined || tally.people < MIN_PEOPLE)
-      return {
-        signal,
-        status: 'not_measured',
-        reason: reason ?? 'few_people',
-      }
-    const changes = Object.fromEntries(
-      NAMES.map((name) => [name, changeOf(tally.differences[name])]),
-    ) as Record<SignalMeasure, Change>
-    const worse = NAMES.filter(
-      (name) => MEASURES[name] * changes[name].change < -changes[name].margin,
-    )
-    const better = changes.place.change > changes.place.margin
-    return {
-      signal,
-      status: better && worse.length === 0 ? 'gain' : 'no_gain',
-      people: tally.people,
-      changes,
-      worse,
-    }
-  }
-
   return {
     add,
-    result: () => ({ whole, signals: Object.keys(REPORTED).map(resultOf) }),
+    result: () => ({
+      whole,
+      signals: Object.keys(REPORTED).map((s) => resultOf(s, tallies.get(s))),
+    }),
   }
 }

@@ -1689,6 +1689,46 @@ export interface SignalOrders {
   readonly without: (signal: string) => ReadonlyArray<MeasuredFilm>
 }
 
+type LinesByFilm = Effect.Success<ReturnType<typeof linesBySignal>>
+
+/** One film's place from its signals' lines, all of them or all but one's. */
+const filmMeasurer =
+  (r: Ranking, parts: LinesByFilm, moods: MoodSupport | null) =>
+  (id: string, without?: string): MeasuredFilm => {
+    const left = (parts.get(id) ?? []).filter((p) => p.signal !== without)
+    const seeds = left.flatMap((p) => p.seeds)
+    const evidence = [
+      // In the order `rank` has them: the content path runs first.
+      ...left.flatMap((p) => p.nodes),
+      ...(seeds.length > 1 ? strongestSeeds(seeds, r.weights) : seeds),
+      ...left.flatMap((p) => p.person),
+    ]
+    const lines = left.flatMap((p) => p.film)
+    const { item } = orderedFilm(
+      r,
+      {
+        byFilm: new Map([[id, evidence]]),
+        ofFilm: new Map([[id, lines]]),
+        moods,
+        adjustment: new Map(),
+      },
+      id,
+    )
+    return { id, key: item.key, evidence, lines }
+  }
+
+const filmsSpokenOf = (r: Ranking, parts: LinesByFilm) => {
+  const spokenOf = new Map<string, Set<string>>()
+  for (const [id, lines] of parts)
+    if (r.round.candidates.has(id))
+      for (const { signal } of lines) {
+        const films = spokenOf.get(signal)
+        if (films === undefined) spokenOf.set(signal, new Set([id]))
+        else films.add(id)
+      }
+  return spokenOf
+}
+
 /** The order of every Candidate with every signal, and without each (#3822): the signals run once, and only the films a
  * signal spoke of are ordered again. Before the on-demand sources, so without the critics' score. */
 export const signalOrders = (
@@ -1704,39 +1744,11 @@ export const signalOrders = (
       const r = yield* prepare(db, { ...options, linkWeights })
       const parts = yield* linesBySignal(r.round)
       const moods = yield* moodSupport(r.round)
-      const measured = (id: string, without?: string): MeasuredFilm => {
-        const left = (parts.get(id) ?? []).filter((p) => p.signal !== without)
-        const seeds = left.flatMap((p) => p.seeds)
-        const evidence = [
-          // In the order `rank` has them: the content path runs first.
-          ...left.flatMap((p) => p.nodes),
-          ...(seeds.length > 1 ? strongestSeeds(seeds, weights) : seeds),
-          ...left.flatMap((p) => p.person),
-        ]
-        const lines = left.flatMap((p) => p.film)
-        const { item } = orderedFilm(
-          r,
-          {
-            byFilm: new Map([[id, evidence]]),
-            ofFilm: new Map([[id, lines]]),
-            moods,
-            adjustment: new Map(),
-          },
-          id,
-        )
-        return { id, key: item.key, evidence, lines }
-      }
+      const measured = filmMeasurer(r, parts, moods)
       const whole = [...r.round.candidates.keys()]
         .map((id) => measured(id))
         .sort(byKey)
-      const spokenOf = new Map<string, Set<string>>()
-      for (const [id, left] of parts)
-        if (r.round.candidates.has(id))
-          for (const { signal } of left) {
-            const films = spokenOf.get(signal)
-            if (films === undefined) spokenOf.set(signal, new Set([id]))
-            else films.add(id)
-          }
+      const spokenOf = filmsSpokenOf(r, parts)
       return {
         whole,
         spokenOf,
