@@ -1036,7 +1036,7 @@ function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
     .map((s) => ({ s, key: [placeOf(s).misses, qualityOrder(s, asked)] }))
     .sort((a, b) => before(a.key, b.key))
     .map(({ s: { assumedEnglish, ...stream } }) =>
-      heardAs(stream, assumedEnglish),
+      heardAs({ ...stream, saysMulti: stream.ambiguousAudio }, assumedEnglish),
     )
 }
 
