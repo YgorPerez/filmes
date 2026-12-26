@@ -28,6 +28,7 @@ import {
   holdClock,
   inFullscreen,
   openSources,
+  sourceRadio,
   playbackRequests,
   startFilm,
   subtitlesPanel,
@@ -1625,9 +1626,7 @@ test('a failed manual switch keeps the working source without handoff', async ({
     (route) => route.fulfill({ status: 404, json: { error: 'no_source' } }),
     { times: 1 },
   )
-  const choice = (await openSources(page)).getByRole('radio', {
-    name: /Fonte 2/,
-  })
+  const choice = sourceRadio(await openSources(page), 2)
   await choice.click()
   await expect(page.getByText(/^Não há outra fonte que combine/)).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)

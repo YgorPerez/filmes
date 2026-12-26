@@ -399,11 +399,14 @@ test('Opções › Fonte groups the sources by resolution and says what each one
   await snap(page, info, 'sources', video.locator('..'))
   await expect(best).toBeChecked()
   await expect(best).toHaveAccessibleName(
-    /^Fonte 1 H\.264 2,8 GB PT-BR · EN 5\.1 Torrentio.*recomendada · em reprodução$/,
+    '1080p, 2,8 GB, áudio em português e inglês, 5.1, recomendada, em reprodução',
   )
-  await expect(panel.getByText(SOURCE_DETAILS[0].release)).toBeVisible()
+  // The number, codec, addons and release name are only in Detalhes (#3645).
+  await expect(panel).not.toContainText(
+    /Fonte 1|H\.264|Torrentio|CINEFAROL|HEVC/,
+  )
   await expect(uhd).toHaveAccessibleName(
-    /^Fonte 2 HEVC DV · HDR10 88,6 GB EN · PT-BR 7\.1 Torrentio \+ MediaFusion/,
+    '4K, Dolby Vision, 88,6 GB, áudio em português e inglês, 7.1',
   )
   await uhd.click()
   // The switch is told over the picture (#2097).
