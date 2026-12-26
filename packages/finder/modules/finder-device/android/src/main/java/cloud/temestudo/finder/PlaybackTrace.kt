@@ -25,7 +25,7 @@ internal class PlaybackTrace {
         entries.addLast(SystemClock.elapsedRealtime() to entry)
     }
 
-    /** [cause] is Media3's own name for what failed ([mediaCode]). */
+    /** [cause] is Media3's own name for what failed ([mediaCode]), or whether a stall came after a jump. */
     fun media(stalled: Boolean = false, cause: String? = null) =
         record(Entry("media", if (stalled) "stalled" else "error", origin = cause))
 

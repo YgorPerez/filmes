@@ -10,7 +10,10 @@ import android.net.NetworkCapabilities.TRANSPORT_WIFI
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import java.io.File
@@ -21,7 +24,11 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.*
@@ -150,6 +157,48 @@ class FilmAheadTest {
         assertTrue(film.asked.none { it in 70L * FilmServer.SECOND..100L * FilmServer.SECOND })
     }
 
+    /** The stall rule (#3720) goes by the bytes that come, and the thumbnails (#3723) by whether more is still to be held. */
+    @Test fun whileThePlayerWaitsForWhatTheDiskLacksNothingElseIsRead() {
+        val network = AtomicLong()
+        val answers = CountDownLatch(1)
+        var opened = 0
+        val source = FilmAhead({ if (opened++ == 0) Stream(null) else Stream(answers) }, { 64L * MB }) { true }
+        val reader = source.createDataSource()
+        reader.addTransferListener(Counts(network))
+        reader.open(DataSpec(Uri.EMPTY))
+        val buffer = ByteArray(1000)
+        assertEquals(1000, reader.read(buffer, 0, 1000))
+        assertFalse(source.more)
+        source.hold(full = true, share = 0.05)
+        val deadline = System.nanoTime() + 10_000_000_000
+        while (network.get() < 6 * MB && System.nanoTime() < deadline) Thread.sleep(1)
+        assertTrue(source.more)
+        val waiting = CompletableFuture.supplyAsync { reader.read(buffer, 0, 1000) }
+        Thread.sleep(300)
+        val then = network.get()
+        Thread.sleep(500)
+        assertFalse(waiting.isDone)
+        assertEquals("read elsewhere meanwhile", then, network.get())
+        answers.countDown()
+        assertEquals(1000, waiting.get(5, TimeUnit.SECONDS))
+        while (source.more && System.nanoTime() < deadline) Thread.sleep(5)
+        assertFalse(source.more)
+        reader.close()
+    }
+
+    @Test fun whatCameForThePlaceSheLeftDoesNotCountForTheNext() {
+        val arrivals = Arrivals()
+        arrivals.look(10_000)
+        arrivals.onBytesTransferred(Stream(null), DataSpec(Uri.EMPTY), true, 10 * MB)
+        arrivals.jumped(11_500)
+        arrivals.look(12_100)
+        arrivals.look(13_600)
+        assertEquals(0, arrivals.at)
+        arrivals.onBytesTransferred(Stream(null), DataSpec(Uri.EMPTY), true, MB)
+        arrivals.look(15_700)
+        assertEquals(15_700, arrivals.at)
+    }
+
     @Test fun theBytesReadAheadAreTheFilms() {
         val source = FilmAhead(video(), { 64L * MB }) { true }
         val reader = source.createDataSource()
@@ -170,11 +219,37 @@ class FilmAheadTest {
         val deadline = System.nanoTime() + 20_000_000_000
         while (kept() < 80 && System.nanoTime() < deadline) Thread.sleep(20)
         assertTrue("${kept()} s", kept() >= 80)
+        assertTrue("${source.heldMs(300_000)} ms", source.heldMs(300_000) >= 80_000)
         source.hold(full = false, share = 0.0)
         take(FilmServer.SIZE)
         assertEquals(-1, reader.read(buffer, 0, buffer.size))
         reader.close()
         assertEquals("the film came once", 1, film.asked.size)
+    }
+}
+
+/** A gigabyte from the network, at 64 KB in 2 ms, which first waits for [answers]. */
+private class Stream(private val answers: CountDownLatch?) : BaseDataSource(true) {
+    override fun open(spec: DataSpec): Long {
+        transferInitializing(spec)
+        transferStarted(spec)
+        return 1024L * MB - spec.position
+    }
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (answers == null) Thread.sleep(2) else answers.await()
+        bytesTransferred(length)
+        return length
+    }
+    override fun getUri(): Uri = Uri.EMPTY
+    override fun close() = Unit
+}
+
+private class Counts(private val network: AtomicLong) : TransferListener {
+    override fun onTransferInitializing(source: DataSource, spec: DataSpec, isNetwork: Boolean) = Unit
+    override fun onTransferStart(source: DataSource, spec: DataSpec, isNetwork: Boolean) = Unit
+    override fun onTransferEnd(source: DataSource, spec: DataSpec, isNetwork: Boolean) = Unit
+    override fun onBytesTransferred(source: DataSource, spec: DataSpec, isNetwork: Boolean, count: Int) {
+        if (isNetwork) network.addAndGet(count.toLong())
     }
 }
 

@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.text.TextOutput
+import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 
@@ -44,6 +45,11 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     @Volatile internal var speech: HeardSpeech? = null
     /** Some audio of the source in play was decoded; [PlayWatch] starts it over with each. */
     @Volatile internal var sounded = false
+
+    /** What the player reads of its sources from the network. */
+    internal val arrivals = Arrivals()
+    /** What the disk holds of the film in play beyond the player's memory (#3722). */
+    internal var ahead: FilmAhead? = null
 
     @Volatile internal var fit: SpeechFit? = null
     internal var speechSync: SpeechSync? = null
@@ -400,9 +406,11 @@ fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = 
                                  video: androidx.media3.datasource.DataSource.Factory? = null): ExoPlayer {
     val file = video ?: runCatching { VideoCache.factory(context, url) }.getOrNull()
     val ahead = file?.let { FilmAhead(it, VideoCache::ahead) { it !is VideoCache.Phone || it.did == "answered" } }
+    playback?.ahead = ahead
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
         .setLoadControl(VideoAhead(context, ahead))
         .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
+        .apply { if (playback != null) setBandwidthMeter(playback.arrivals.over(DefaultBandwidthMeter.getSingletonInstance(context))) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media

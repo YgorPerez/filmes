@@ -89,6 +89,11 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
         playing?.hold(full, share)
     }
 
+    /** How much of a film of [durationMs] is held beyond the player's memory. */
+    fun heldMs(durationMs: Long): Long = playing?.heldMs(durationMs) ?: 0
+    /** It still reads on to hold more. */
+    val more get() = playing?.more == true
+
     /** The last bytes read, which the disk may still be writing; [count] grows as they come. */
     private class Block(var position: Long) {
         val bytes = ByteArray(BLOCK)
@@ -106,8 +111,10 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
         /** Where the player is, and where the file ends. */
         private var position = 0L
         private var end = 0L
-        private var run: Run? = null
+        @Volatile private var run: Run? = null
         private var fromDisk: DataSource? = null
+        /** The player waits for a byte behind the reading ahead. */
+        private var behind = false
 
         override fun addTransferListener(listener: TransferListener) {
             listeners += listener
@@ -147,6 +154,13 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
             }
         }
 
+        // The player's own reads hold the lock while the network answers, but only until there is a run.
+        fun heldMs(durationMs: Long): Long {
+            val run = run ?: return 0
+            return lock.withLock { if (end <= 0 || durationMs <= 0) 0 else (run.held.toDouble() / end * durationMs).toLong() }
+        }
+        val more get() = run?.let { lock.withLock { it.more } } == true
+
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
             if (length == 0) return 0
             while (true) {
@@ -157,22 +171,32 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
                         leaveDisk()
                         return run.take(buffer, offset, length)
                     }
+                    behind = true
                 }
-                val disk = fromDisk ?: source.createDataSource().also {
-                    fromDisk = it
-                    val spec = checkNotNull(spec)
-                    it.open(spec.subrange(position - spec.position))
+                val count = try {
+                    readBehind(buffer, offset, length)
+                } finally {
+                    lock.withLock {
+                        behind = false
+                        changed.signalAll()
+                    }
                 }
-                // What the disk did not keep comes from the source again.
-                val count = disk.read(buffer, offset, length)
                 if (count == 0) continue
                 if (count < 0) throw EOFException()
-                lock.withLock {
-                    position += count
-                    changed.signalAll()
-                }
+                lock.withLock { position += count }
                 return count
             }
+        }
+
+        /** What the disk did not keep comes from the source again, and counts as what the player waits for. */
+        private fun readBehind(buffer: ByteArray, offset: Int, length: Int): Int {
+            val disk = fromDisk ?: source.createDataSource().also {
+                fromDisk = it
+                listeners.forEach(it::addTransferListener)
+                val spec = checkNotNull(spec)
+                it.open(spec.subrange(position - spec.position))
+            }
+            return disk.read(buffer, offset, length)
         }
 
         private fun leaveDisk() {
@@ -206,6 +230,9 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
             private var done = false
             private var failure: IOException? = null
 
+            val held get() = frontier - position
+            val more get() = !done && held < wanted
+
             init {
                 thread(name = "finder-ahead", isDaemon = true) { read() }
             }
@@ -216,7 +243,8 @@ internal class FilmAhead(private val source: DataSource.Factory, private val roo
                 try {
                     while (true) {
                         val block = lock.withLock {
-                            while (!over && !waited && frontier - position >= maxOf(wanted, LEAST)) changed.await(500, TimeUnit.MILLISECONDS)
+                            // Her place comes first: bytes of another one would also say that hers still come (#3720).
+                            while (!over && !waited && (behind || held >= maxOf(wanted, LEAST))) changed.await(500, TimeUnit.MILLISECONDS)
                             if (over) return
                             blocks.lastOrNull()?.takeIf { it.count < BLOCK } ?: next()
                         }
