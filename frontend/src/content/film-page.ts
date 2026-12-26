@@ -276,7 +276,7 @@ export const readFeedPage = createServerFn({ method: 'GET' })
     return appFeedPage(context.owner.person, data.before)
   })
 
-/** A page of the Biblioteca (#3682) of the profile in use, or null when the engine cannot run or the cursor is of another
+/** A page of Para ver (#3682) of the profile in use, or null when the engine cannot run or the cursor is of another
  * order. Shared by the page and the server, so nothing here imports the engine outside the handler. */
 export const readToWatch = createServerFn({ method: 'GET' })
   .middleware([profileMiddleware])

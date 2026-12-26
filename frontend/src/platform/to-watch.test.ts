@@ -121,7 +121,7 @@ const phoneOf = (
     },
   )
 
-test('the site, the phone and the TV answer the same Biblioteca, of the Pessoa who asks', async () => {
+test('the site, the phone and the TV answer the same Para ver, of the Pessoa who asks', async () => {
   const { engine, device, phone } = await biblioteca(useFixture())
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   const page = await site('bruno')

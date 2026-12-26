@@ -1372,7 +1372,7 @@ export async function appUnfinishedFilms(owner: string) {
   return withMarks(engine, owner, films)
 }
 
-/** A page of the Biblioteca (#3682) of the profile in use, or null when the
+/** A page of Para ver (#3682) of the profile in use, or null when the
  * engine cannot run or the cursor is of another order. */
 export async function appToWatch(
   owner: string,

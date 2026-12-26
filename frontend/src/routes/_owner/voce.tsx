@@ -1,6 +1,8 @@
 import { readYou } from '#/content/profile-reads'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { statsPath, yearInReviewPath } from '#/content/paths'
+import { toWatchQuery } from '#/ui/to-watch-queries'
+import { OwnToWatchRow } from '#/ui/to-watch-row'
 import { YouLanding } from '#/ui/you-landing'
 import { pendingShape } from '#/ui/page-pending'
 
@@ -11,8 +13,13 @@ export const Route = createFileRoute('/_owner/voce')({
     abrir: search.abrir === 'retrospectiva' ? 'retrospectiva' : undefined,
   }),
   loaderDeps: ({ search }) => ({ review: !!search.abrir }),
-  loader: async ({ deps }) => {
-    const page = await readYou()
+  loader: async ({ context, deps }) => {
+    const [page] = await Promise.all([
+      readYou(),
+      // Without it Você opens all the same, with the way to Para ver alone;
+      // the page itself says why it did not come.
+      context.queryClient.prefetchInfiniteQuery(toWatchQuery()),
+    ])
     if (deps.review && page.year)
       throw redirect({
         href: yearInReviewPath(page.person, page.year),
@@ -36,6 +43,7 @@ function YouRoute() {
       email={me.email}
       handle={me.person}
       stats={statsPath(me.person)}
+      toWatch={<OwnToWatchRow />}
       casa={me.casa}
     />
   )

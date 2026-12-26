@@ -14,7 +14,7 @@ import {
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { useRouter } from '@tanstack/react-router'
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, type ReactNode } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
 import { WaitingUpdate } from './updates'
@@ -92,6 +92,7 @@ export function YouLanding({
   email,
   handle,
   stats,
+  toWatch,
   casa,
 }: {
   avatar: string | undefined
@@ -104,6 +105,8 @@ export function YouLanding({
   handle: string
   /** Her Estatísticas' address. */
   stats: string
+  /** Para ver: the row of its posters (#3683). */
+  toWatch: ReactNode
   /** On a Casa's browser (#3679): the Casa's own page of who watches. */
   casa?: string | undefined
 }) {
@@ -163,6 +166,7 @@ export function YouLanding({
       }
       notice={<WaitingUpdate />}
     >
+      {toWatch}
       <LinkList items={linksOf(YOU_ROWS, pages)} />
       {casa ? <CasaDevice href={casa + '&ajustes=aparelho'} /> : <Logout />}
     </Landing>

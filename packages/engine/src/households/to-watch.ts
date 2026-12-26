@@ -20,7 +20,7 @@ import { forChildren } from './child-limit.ts'
 import { continues } from './continuing.ts'
 import { startedTitles, type ProfileAsked } from './history.ts'
 
-// The Biblioteca [to watch] (#3539, #3682): what a Pessoa still has to watch, in one list. It joins two rules that live
+// Para ver [to watch] (#3539, #3682): what a Pessoa still has to watch, in one list. It joins two rules that live
 // elsewhere, her current Watchlist (what she has not Já visto of it, as Explorar's `ON_WATCHLIST`) and Continuar assistindo (`startedTitles` and `continues`), and a
 // title in both is a started one. It adds two things to them:
 //
@@ -321,7 +321,7 @@ const orderOf = Effect.fnUntraced(function* (
     : { walked: sort, films: set.films }
 })
 
-/** One page of the Biblioteca of the Pessoa who asks. `available` says whether an episode plays, as in Continuar
+/** One page of Para ver of the Pessoa who asks. `available` says whether an episode plays, as in Continuar
  * assistindo. Fails `invalid_usage` on a value out of its list, a cursor of another order, and a profile its access
  * may not open. */
 export const toWatch = Effect.fnUntraced(function* (

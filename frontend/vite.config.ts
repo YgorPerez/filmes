@@ -161,10 +161,10 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The release calendar and named shelves share the catalog grid.
+                // The release calendar, named shelves and Para ver share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
+                  test: /\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -178,7 +178,7 @@ export default defineConfig({
                 // Você, Ajustes and Sobre o Finder both read the version and its news.
                 {
                   name: 'you-pages',
-                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/(?:release-notes|about-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
+                  test: /\/ui\/(?:about-page|you-landing|to-watch-row|updates)\.tsx$|\/packages\/finder\/(?:release-notes|about-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -457,8 +457,9 @@ export default defineConfig({
                   // and the carousel, which the Histórico Feed no longer uses.
                   // The Casa's fields are built on the ones here, and
                   // `service-ids` names the services they toggle.
+                  // Você and Para ver both load this chunk, whose words `to-watch-words` repeats.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|new-list-form|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:(?:gallery-query|to-watch-queries)\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|new-list-form|searching|sheet)\.tsx)$)|\/finder\/(?:service-ids|to-watch-words)\.ts$/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },
