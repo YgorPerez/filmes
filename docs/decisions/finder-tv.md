@@ -411,3 +411,7 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - A ordem, as palavras e o cartão saem de uma regra só, `packages/finder/details-panel.ts`, com os exemplos em `details-panel-golden.json`, que o app também vai ler (#3761).
   - A faixa de áudio pelo nome técnico (#3185), a legenda com o atraso, o número da fonte e o aviso de que ela entrou no lugar de outra também ficam em "Dados técnicos".
   - O arquivo ou link da própria Pessoa tem o cartão "Seu arquivo" ou "Seu link", sem número de fonte.
+- **Detalhes fala primeiro do filme, no app.** No celular e na TV, a ordem, as palavras e o cartão são os do site (#3760): o filme, "Em reprodução" e "Dados técnicos". "Ver mais detalhes" continua no topo, e só falta num filme baixado sem conexão. Decisão do Dono de 2026-12-26 (#3761, spec #3758), que muda no app a ordem do #2097. Do agente:
+  - "Dados técnicos" abre como uma página do painel, com OK na TV, e Voltar retorna à linha dela.
+  - Um filme baixado tem o cartão com a qualidade, o tamanho e "baixado neste aparelho", sem número de fonte.
+  - A classificação indicativa aparece como o selo, no lugar de "14 anos"; o leitor de tela ainda ouve por extenso.

@@ -111,17 +111,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     private val pauseEpisode = text(R.dimen.finder_text_title_m, R.color.finder_brand_ink, "archivo-strong")
     private val pauseFacts = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular")
-    /** ClassInd's seal, in the room's own colours as the title cards draw it. */
-    private val pauseSeal = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-title").apply {
-        gravity = Gravity.CENTER
-        minWidth = dp(26)
-        setPadding(dp(4), 0, dp(4), 0)
-        background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dp(4).toFloat()
-            setColor(token(R.color.finder_raised))
-            setStroke(dp(2), token(R.color.finder_fg2))
-        }
-    }
+    private val pauseSeal = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-title").apply { sealStyle() }
     private val pauseGenres = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular")
     private val pauseScore = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular")
     private val pauseSynopsis = text(R.dimen.finder_text_body_m, R.color.finder_fg2, "archivo-regular").apply {
@@ -958,5 +948,17 @@ private class Row(context: Context, private val fits: Boolean = false) : LinearL
         val next = super.focusSearch(focused, direction)
         val sideways = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
         return if (sideways && focused != null && next != null && next.parent !== this) focused else next
+    }
+}
+
+/** ClassInd's seal, in the room's own colours as the title cards draw it. */
+internal fun TextView.sealStyle() {
+    gravity = Gravity.CENTER
+    minWidth = dp(26)
+    setPadding(dp(4), 0, dp(4), 0)
+    background = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = dp(4).toFloat()
+        setColor(token(R.color.finder_raised))
+        setStroke(dp(2), token(R.color.finder_fg2))
     }
 }

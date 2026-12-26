@@ -31,9 +31,6 @@ class PlayLabelsTest {
             val detail = SourceDetail.list(JSONArray().put(case.getJSONObject("detail"))).single()
             assertEquals(case.getString("summary"), sourceSummary(detail))
             assertEquals(case.getString("label"), sourceLabel(detail))
-            val playing = case.getJSONObject("playing")
-            assertEquals(PlayingDetails(playing.getString("picture"), playing.text("provider"), playing.text("release"),
-                playing.text("audio")), playingDetails(JSONArray().put(case.getJSONObject("detail")), detail.next))
         }
     }
 

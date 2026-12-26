@@ -420,6 +420,8 @@ open class ViewingActivity : Activity() {
     private var chosenSource = false
     /** The source on its way replaces one that did not open. */
     private var fellBack = false
+    /** The source in play took the place of one that did not open, for Detalhes. */
+    private var tookOver = false
     private var completedFilm = false
     /** The resolution of the last source that played, for the phone's result. */
     private var played: Int? = null
@@ -1185,15 +1187,13 @@ open class ViewingActivity : Activity() {
         loading.describe(line, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
     }
 
-    /** Detalhes (#2055, #2057): what is playing (the source, the audio, the subtitle), then the film. */
+    /** Detalhes (#2055, #3761): the way to the title's page, the film, then what plays. */
     private fun openDetails() {
         if (ended || replacing) return
         overlay.openPanel("Detalhes", {
             val (film, subtitle) = currentFilm()
-            // What plays first, where the panel opens (#2097), under the way to its page.
-            listOfNotNull(titlePage()?.let { PanelSection("page", "Detalhes", way = PanelWay("Ver mais detalhes", it)) },
-                if (arriving) null else PanelSection("playing", "Em reprodução", facts = playingFacts()),
-                PanelSection("film", "Detalhes", facts = filmFacts(film, subtitle)))
+            listOfNotNull(titlePage()?.let { PanelSection("page", "Detalhes", way = PanelWay("Ver mais detalhes", it)) }) +
+                detailsPanel(film, subtitle, if (arriving) null else ::playingNow)
         })
     }
 
@@ -1211,12 +1211,18 @@ open class ViewingActivity : Activity() {
         }
     }
 
-    /** Detalhes › Em reprodução of the source on screen, or of the download. */
-    private fun playingFacts(): List<PanelFact> {
-        val local = download
-        val playing = if (local != null) PlayingDetails(resolutionLabel(local.quality), "Baixado neste aparelho")
-            else playingDetails(prepared?.data?.optJSONArray("sourceDetails"), active)
-        return playingFacts(playing, shownMedia, media)
+    /** The source on screen, or the download, for Detalhes. */
+    private fun playingNow(): NowPlaying {
+        download?.let { local ->
+            val file = SourceDetail(0, local.quality, size = store.localFile(local.person, local.id)?.length()?.takeIf { it > 0 })
+            return nowPlaying(file, Listener(emptyList()), shownMedia, media, downloaded = true)
+        }
+        val data = prepared?.data
+        val listed = playingDetail(data?.optJSONArray("sourceDetails"), active)
+        // Without a description, the server may still have read its languages.
+        val spoken = data?.optJSONArray("audio")
+        val detail = if (listed.audio.isNotEmpty()) listed else listed.copy(audio = List(spoken?.length() ?: 0) { spoken!!.optString(it) })
+        return nowPlaying(detail, listener(), shownMedia, media, replaced = tookOver)
     }
 
     private fun seekTo(value: Int) {
@@ -3501,6 +3507,7 @@ open class ViewingActivity : Activity() {
      */
     private fun tellSource(source: Source) {
         val switched = active != 0 && active != source.next
+        if (active == 0 || switched || fellBack) tookOver = !chosenSource && (switched || fellBack)
         // A quality she picked for this play may leave her language, too.
         val left = language.preferred?.takeIf { it != toldLanguage && exact?.anyAudio == true && exact?.foreign != true && !source.manual && source.audioTag != null }
         val missed = (missedLanguage ?: left)?.takeIf { wanted -> source.audioTag?.let { speaksLanguage(JSONArray().put(it), wanted) } != true }
