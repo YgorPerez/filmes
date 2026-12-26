@@ -426,6 +426,15 @@ test('an episode of a giant Temporada plays on while she looks at another range'
       }
     }
     new ResizeObserver(() => say('resize ' + v.getBoundingClientRect().width)).observe(v)
+    const net = window.fetch
+    window.fetch = (...a) => {
+      log.push('FETCH ' + (a[0] instanceof Request ? a[0].url : String(a[0])).slice(0, 200) + ' ' + performance.now() + new Error().stack)
+      return net(...a)
+    }
+    window.addEventListener('popstate', () => log.push('POP reached the router ' + JSON.stringify(history.state)))
+    for (const e of ['focus', 'blur', 'visibilitychange', 'pageshow', 'hashchange']) window.addEventListener(e, (v) => v.target === window && log.push('WINDOW ' + e))
+    const back = history.back.bind(history)
+    history.back = () => { log.push('BACK ' + JSON.stringify(history.state)); back() }
     setInterval(() => say('tick'), 50)
   })
   await expect.poll(time).toBeGreaterThan(0)
