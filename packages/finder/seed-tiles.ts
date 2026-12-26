@@ -77,6 +77,11 @@ export const SEED_GRID = {
   loading: 'Carregando…',
   /** The panel's summary line. */
   summary: (labels: readonly string[]) => `parecidos com ${listed(labels)}`,
+  /** A pick whose title has not come, on its tile and to let it go. */
+  unnamed: 'Título escolhido',
+  /** The picks whose titles have not come, on the summary line. */
+  unnamedCount: (count: number) =>
+    count === 1 ? '1 título' : `${count} títulos`,
 } as const
 
 /** The tiles' words, by what the night is of. */
@@ -92,18 +97,36 @@ export const seedWords = ({
 export const tileLabel = ({ title, year }: Pick<SeedTile, 'title' | 'year'>) =>
   year === null ? title : `${title} (${year})`
 
+/** A film taken for Parecido com: its title once known, and its cover when
+ * what it was taken from had one. */
+export type SeedPick = {
+  readonly id: string
+  readonly label?: string
+  readonly poster?: string | null
+}
+
+/** A pick's title; never its code, while the title has not come (#3759). */
+export const pickLabel = ({ label }: SeedPick) => label ?? SEED_GRID.unnamed
+
+/** The picks as a line says them: the titles, and how many have none yet. */
+export function pickNames(picks: readonly SeedPick[]): string[] {
+  const names = picks.flatMap(({ label }) => label ?? [])
+  const unnamed = picks.length - names.length
+  return unnamed === 0 ? names : [...names, SEED_GRID.unnamedCount(unnamed)]
+}
+
 /** The picks the grid does not show, as tiles to lead it. */
 export const pickedTiles = (
-  chosen: readonly { readonly id: string; readonly label?: string }[],
+  chosen: readonly SeedPick[],
   tiles: readonly SeedTile[],
 ): SeedTile[] =>
   chosen
     .filter((film) => !tiles.some((tile) => tile.id === film.id))
     .map((film) => ({
       id: film.id,
-      title: film.label ?? film.id,
+      title: pickLabel(film),
       year: null,
-      poster: null,
+      poster: film.poster ?? null,
       newToThem: false,
     }))
 

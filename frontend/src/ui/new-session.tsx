@@ -131,6 +131,7 @@ import {
   withListSize,
   type NightExtras,
 } from '@filmes/finder/ask-lines'
+import { pickNames } from '@filmes/finder/seed-tiles'
 import {
   ADJUST,
   MIN_VOTES,
@@ -1781,7 +1782,7 @@ function useRequestForm(props: NewSessionFormProps) {
   // holds or the request already says an age (Ler, a Casa); else the
   // "por causa de" box.
   const childChips = childUp !== null || typeof asked.child === 'number'
-  const similarLabels = films.chosen.map((film) => film.label ?? film.id)
+  const similarLabels = pickNames(films.chosen)
   const filters = useRequestFilters({
     lists: options.lists,
     initial: sessionListState({
@@ -3486,7 +3487,7 @@ function useChanged(
   }))
   if (data === null || first === null) return ''
   const named = (ids: readonly string[]) =>
-    ids.map((id) => films.names[id] ?? id)
+    pickNames(ids.map((id) => ({ id, label: films.names[id] })))
   const said = (form: FormData, extras: NightExtras) =>
     askedOf(form, page.people, {
       ...extras,

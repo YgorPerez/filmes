@@ -263,7 +263,7 @@ function SimilarPage({ view }: PageProps) {
             (await access.search(chosen, text)).slice(0, 8)
           }
           taken={draft.filters.parecido?.split(',') ?? []}
-          pick={({ id }, label) => seed({ id, label })}
+          pick={({ id, poster }, label) => seed({ id, label, poster })}
         />
       </View>
       <SeedGrid view={view} />

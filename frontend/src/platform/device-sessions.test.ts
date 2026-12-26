@@ -781,6 +781,8 @@ test('Editar o pedido opened and saved with no change keeps every value (#2980)'
   const names = new Map(opened.draft.found.map((o) => [o.value, o.label]))
   expect(names.get('tt9000101')).not.toMatch(/^tt/u)
   expect(names.get('Q9000001')).not.toMatch(/^Q/u)
+  // With its cover, which the suggestions may not have (#3759).
+  expect(Object.keys(opened.form.posters ?? {})).toEqual(['tt9000101'])
   expect(await save(opened, opened.draft)).toEqual({ ok: true })
   expect(await draft()).toEqual(before)
 })

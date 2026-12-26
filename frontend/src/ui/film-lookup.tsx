@@ -14,9 +14,11 @@ import {
   nameItem,
   searchCatalog,
   searchFilms,
+  searchTitles,
   type CatalogScope,
   type SearchAnswer,
 } from './film-search'
+import { pickLabel } from '@filmes/finder/seed-tiles'
 import { starsLabel } from '@filmes/finder/stars'
 import { PERSON } from './account-labels'
 import { CHOSEN_PRESSED } from './ds/button-class'
@@ -432,7 +434,8 @@ export function SessionFilmLookup({
 /** A film "Parecido com" took: its id, and its title once known. */
 export type ChosenFilm = { readonly id: string; readonly label?: string }
 
-/** Looks up by id the titles of the films that came without one. */
+/** Looks up by id the titles of the picks that came without one: films,
+ * séries and anime. */
 function useFilmLabels(
   films: readonly ChosenFilm[],
   onLabel: (id: string, label: string) => void,
@@ -445,7 +448,7 @@ function useFilmLabels(
     if (unknown === '') return
     const stale = new AbortController()
     for (const id of unknown.split(','))
-      searchFilms(id).then(
+      searchTitles(id).then(
         (answer) => {
           const film =
             answer && 'found' in answer
@@ -467,7 +470,7 @@ function ChosenChip({
   film: ChosenFilm
   onRemove: (id: string) => void
 }) {
-  const label = film.label ?? film.id
+  const label = pickLabel(film)
   return (
     <li className="flex items-center gap-1.5 rounded-full border border-line bg-sunken py-1 pr-1 pl-3">
       <span>{label}</span>

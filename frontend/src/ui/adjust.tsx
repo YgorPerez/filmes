@@ -52,6 +52,7 @@ import {
   insertAfter,
   LINE_TILES,
   pickedTiles,
+  pickLabel,
   SEED_GRID,
   seedWords,
   tileLabel,
@@ -371,11 +372,11 @@ function rememberedGrid(
 }
 
 /** The covers of `films` not yet kept or asked for, `COVERS_PER_CALL` per
- * call; `came` hears of each call's covers as they come. */
+ * call; `came` hears of each cover as it comes. */
 function rememberCovers(
   loaders: SeedLoaders,
   films: readonly string[],
-  came: () => void,
+  came: (film: string, poster: string) => void,
 ) {
   const { covers } = memoryOf(loaders)
   const missing = films.filter((id) => !covers.has(id))
@@ -385,28 +386,54 @@ function rememberCovers(
     for (const id of chunk) {
       const entry: Kept<string | null> = {
         asked: asked.then((posters) => {
-          if (posters === null) covers.delete(id)
-          else entry.value = posters[id] ?? null
-          return entry.value ?? null
+          const poster = posters?.[id] ?? null
+          // None may be TMDB out of reach: the next time asks again.
+          if (poster === null) covers.delete(id)
+          else entry.value = poster
+          return poster
         }),
       }
       covers.set(id, entry)
     }
   }
-  for (const id of films) void covers.get(id)?.asked.then(came)
+  for (const id of films)
+    void covers.get(id)?.asked.then((poster) => {
+      if (poster !== null) came(id, poster)
+    })
 }
 
-/** A tile with the cover kept for it, when it came without one. */
-const withKeptCover = (memory: Memory, tile: GridTile): GridTile => {
-  const poster = tile.poster ?? memory.covers.get(tile.id)?.value ?? null
-  return poster === tile.poster ? tile : { ...tile, poster }
+type Covers = Readonly<Record<string, string>>
+
+const keptCovers = (loaders: SeedLoaders): Covers =>
+  Object.fromEntries(
+    [...memoryOf(loaders).covers].flatMap(([id, { value }]) =>
+      value ? [[id, value]] : [],
+    ),
+  )
+
+/** `tiles` with the covers of the ones that came without, each as it comes:
+ * the suggestions', and the pick's no suggestion has (#3759). They are in the
+ * state, since the React Compiler does not see the memory change. */
+function useCovers(loaders: SeedLoaders, tiles: readonly GridTile[]) {
+  const [covers, setCovers] = useState(() => keptCovers(loaders))
+  const bare = tiles
+    .filter((tile) => tile.poster === null)
+    .map((tile) => tile.id)
+    .join(',')
+  useEffect(() => {
+    if (bare === '') return
+    rememberCovers(loaders, bare.split(','), (id, poster) =>
+      setCovers((now) => (now[id] === poster ? now : { ...now, [id]: poster })),
+    )
+  }, [loaders, bare])
+  return tiles.map((tile) =>
+    tile.poster === null ? { ...tile, poster: covers[tile.id] ?? null } : tile,
+  )
 }
 
 /** The grid for the Presentes `attendees`, the picks `chosen` first,
  * loaded again when the Presentes or the filters change (null while it
- * loads), each
- * tile with its cover as it comes; and the tiles already opened, which
- * start again with each grid. */
+ * loads); and the tiles already opened, which start again with each grid. */
 function useLoaded(
   attendees: readonly string[],
   chosen: readonly ChosenFilm[],
@@ -415,7 +442,6 @@ function useLoaded(
   filters: SeedGridFilters,
 ) {
   const [answered, setAnswered] = useState<Answered | null>(null)
-  const [, coversCame] = useReducer((n: number) => n + 1, 0)
   const expanded = useRef(new Set<string>())
   const key = gridKey(attendees, kind, filters)
   const picks = useEffectEvent(() => chosen.slice(0, 5).map((film) => film.id))
@@ -432,28 +458,13 @@ function useLoaded(
       if (stale.signal.aborted) return
       expanded.current = new Set()
       setAnswered({ key, grid })
-      if (grid === 'refused') return
-      const bare = grid.tiles.filter((tile) => tile.poster === null)
-      rememberCovers(
-        loaders,
-        bare.map((tile) => tile.id),
-        () => !stale.signal.aborted && coversCame(),
-      )
     })
     return () => stale.abort()
   }, [key, loaders])
-  const memory = memoryOf(loaders)
-  const grid =
+  const loaded =
     answered?.key === key
       ? answered.grid
-      : (memory.grids.get(key)?.value ?? null)
-  const loaded =
-    grid === null || grid === 'refused'
-      ? grid
-      : {
-          ...grid,
-          tiles: grid.tiles.map((tile) => withKeptCover(memory, tile)),
-        }
+      : (memoryOf(loaders).grids.get(key)?.value ?? null)
   const setTiles = (tiles: (now: readonly GridTile[]) => GridTile[]) =>
     setAnswered((now) =>
       now && typeof now.grid === 'object'
@@ -543,15 +554,16 @@ export function useSeedGrid({
   }, [emptyStart, startKey])
   const tiles = typeof loaded === 'object' && loaded ? loaded.tiles : []
   const maxPicks = typeof loaded === 'object' && loaded ? loaded.maxPicks : 5
+  const shown = useCovers(loaders, [...pickedTiles(chosen, tiles), ...tiles])
   const open = (tile: GridTile) => {
     if (expanded.current.has(tile.id)) return
     expanded.current.add(tile.id)
-    const shown = tiles.map((t) => t.id)
+    const inGrid = tiles.map((t) => t.id)
     loaders
       .expand({
         attendees: [...attendees],
         filmId: tile.id,
-        shown,
+        shown: inGrid,
         ...kindParam(kind),
       })
       .then(
@@ -571,7 +583,7 @@ export function useSeedGrid({
   return {
     // The empty start is on its way to Todos: it waits, not "empty".
     state: emptyStart ? ('loading' as const) : gridState(key, loaded),
-    tiles: [...pickedTiles(chosen, tiles), ...tiles],
+    tiles: shown,
     maxPicks,
     kind,
     /** One Presente: her tiles say "novo pra você" (#966). */
@@ -751,7 +763,7 @@ function Picks({
         className="flex flex-wrap gap-2"
       >
         {chosen.map((film) => {
-          const label = film.label ?? film.id
+          const label = pickLabel(film)
           return (
             <li
               key={film.id}
@@ -870,7 +882,7 @@ function Waiting({
   return (
     <div
       aria-busy="true"
-      className="-mx-1 flex gap-2.5 overflow-hidden px-1 py-1.5"
+      className="-mx-1.5 flex gap-3 overflow-hidden px-1.5 py-1.5"
     >
       <p role="status" className="sr-only">
         {SEED_GRID.loading}

@@ -14,6 +14,7 @@ import {
   pressSeed,
   saidOf,
   similarDraft,
+  similarOf,
   withOnlyMoods,
   withoutTaste,
   withStep,
@@ -117,6 +118,37 @@ void test('the offers stay with the services of the request, and Só o que temos
   const ours = { servico: '8', 'so-o-que-temos': 'sim' }
   const off = flipped(ours, 'so-o-que-temos')
   assert.deepEqual(guideFields({ filters: off, found: [] }), {})
+})
+
+void test('a pick with no title yet is counted, never said by its code (#3759)', () => {
+  const said = (parecido: string) =>
+    saidOf(
+      GUIDE,
+      { filters: { parecido }, found: [{ value: 'tt1', label: 'Dark' }] },
+      '',
+    ).request
+  assert.deepEqual(said('tt1,tt2'), ['parecidos com Dark e 1 título'])
+  assert.deepEqual(said('tt2,tt3'), ['parecidos com 2 títulos'])
+  assert.deepEqual(similarOf({ filters: { parecido: 'tt2' }, found: [] }), [
+    { id: 'tt2' },
+  ])
+})
+
+void test('a pick keeps the cover of where it came from (#3759)', () => {
+  const dark = { id: 'tt1', label: 'Dark', poster: 'dark.jpg' }
+  const page = { id: 'tt1', title: 'Dark', poster: 'dark.jpg' }
+  const session = {
+    version: 1,
+    fields: { parecido: ['tt1'] },
+    labels: { tt1: 'Dark' },
+    posters: { tt1: 'dark.jpg' },
+  }
+  for (const draft of [
+    pressSeed(NONE, dark),
+    similarDraft(page),
+    draftOf(session),
+  ])
+    assert.deepEqual(similarOf(draft), [dark])
 })
 
 void test('Parecido com takes films up to its limit, and names them', () => {
