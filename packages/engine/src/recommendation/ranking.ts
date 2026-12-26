@@ -1729,6 +1729,20 @@ const filmsSpokenOf = (r: Ranking, parts: LinesByFilm) => {
   return spokenOf
 }
 
+/** Two orders in one. The key ends in the film's id, so no two are equal. */
+const merged = (
+  a: ReadonlyArray<MeasuredFilm>,
+  b: ReadonlyArray<MeasuredFilm>,
+): ReadonlyArray<MeasuredFilm> => {
+  const out: MeasuredFilm[] = []
+  let next = 0
+  for (const film of a) {
+    while (next < b.length && byKey(b[next]!, film) < 0) out.push(b[next++]!)
+    out.push(film)
+  }
+  return [...out, ...b.slice(next)]
+}
+
 /** The order of every Candidate with every signal, and without each (#3822): the signals run once, and only the films a
  * signal spoke of are ordered again. Before the on-demand sources, so without the critics' score. */
 export const signalOrders = (
@@ -1754,13 +1768,11 @@ export const signalOrders = (
         spokenOf,
         without: (signal: string) => {
           const spoken = spokenOf.get(signal)
-          return spoken === undefined
-            ? whole
-            : whole
-                .map((film) =>
-                  spoken.has(film.id) ? measured(film.id, signal) : film,
-                )
-                .sort(byKey)
+          if (spoken === undefined) return whole
+          return merged(
+            whole.filter((film) => !spoken.has(film.id)),
+            [...spoken].map((id) => measured(id, signal)).sort(byKey),
+          )
         },
       }
     }).pipe(Effect.provideService(Environment, { ...env, weights }))
