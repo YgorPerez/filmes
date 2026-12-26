@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
@@ -15,12 +16,16 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.allViews
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
 import org.json.JSONArray
 import org.json.JSONObject
@@ -91,6 +96,28 @@ class PanelRoomTest {
         }
 
         fun settle() = shadowOf(Looper.getMainLooper()).idle()
+
+        /** What the player's own thread has to do, done and told. */
+        fun drain() = repeat(6) {
+            val done = CountDownLatch(1)
+            Handler((player as ExoPlayer).playbackLooper).post { done.countDown() }
+            assertTrue(done.await(5, TimeUnit.SECONDS))
+            settle()
+        }
+
+        /**
+         * The title ready and playing, far from its end: without its audio the player counts by the test's clock,
+         * which only a frame drawn moves, and not by the simulated audio track, which runs to the end by itself.
+         */
+        fun playByTheTestsClock() {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+            drain()
+            player.play()
+            drain()
+            assertEquals(Player.STATE_READY, player.playbackState)
+            assertTrue(player.isPlaying)
+        }
 
         fun rect(of: View) = IntArray(2).let { at ->
             of.getLocationInWindow(at)
@@ -219,10 +246,13 @@ class PanelRoomTest {
         val holder = surface.parent
         val said = mutableListOf<String>()
         var left = 0
+        playByTheTestsClock()
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) { said += "state $state" }
             override fun onPlayWhenReadyChanged(play: Boolean, reason: Int) { said += "play $play" }
             override fun onMediaItemTransition(item: androidx.media3.common.MediaItem?, reason: Int) { said += "item" }
+            override fun onIsPlayingChanged(playing: Boolean) { said += "playing $playing" }
+            override fun onPositionDiscontinuity(from: Player.PositionInfo, to: Player.PositionInfo, reason: Int) { said += "seek" }
         })
         surface.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = Unit
@@ -231,9 +261,11 @@ class PanelRoomTest {
         val playing = player
         repeat(2) {
             open()
+            drain()
             assertTrue(rect(surface).width() in 1 until root.width)
             controls.panel.close()
             settle()
+            drain()
         }
         assertSame(playing, player)
         assertSame(surface, view.videoSurfaceView)
@@ -245,8 +277,8 @@ class PanelRoomTest {
         assertEquals(emptyList<String>(), said)
     }
 
-    @Test fun openingAndClosingAPanelLeavesThePlayerAndItsSurfaceAlone() = uninterrupted()
-    @Test @Config(qualifiers = TV) fun onTheTvAPanelLeavesThePlayerAndItsSurfaceAlone() = uninterrupted(tv = true)
+    @Test @Config(shadows = [InitiallyPausedTitle::class]) fun openingAndClosingAPanelLeavesThePlayerAndItsSurfaceAlone() = uninterrupted()
+    @Test @Config(qualifiers = TV, shadows = [InitiallyPausedTitle::class]) fun onTheTvAPanelLeavesThePlayerAndItsSurfaceAlone() = uninterrupted(tv = true)
 
     @Test @Config(qualifiers = TV) fun onTheTvBackClosesThePanelOnItsButton() = viewing(tv = true) {
         for (name in listOf("Voz", "Legenda", "Opções", "Detalhes")) {
