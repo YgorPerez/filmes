@@ -1481,10 +1481,14 @@ class SourceTest {
     @Test fun aQualityShePicksIsAskedForInPlaceOfTheLastFile() {
         val last = "a".repeat(64)
         phone.store.saveLastFile("bruno", "tt9000101", last, false)
+        // The player asked before the file was kept: its next request is the first to know of it.
         phone.answer(source(1).put("resolution", 1080))
         ready()
+        error()
         assertEquals(last, phone.request.getString("preferredFile"))
         assertFalse(phone.request.has("exactQuality"))
+        phone.answer(source(2).put("resolution", 1080))
+        ready()
         pickQuality("4K")
         assertEquals(2160, phone.request.getInt("exactQuality"))
         assertTrue(phone.request.getBoolean("anyAudio"))
@@ -1914,7 +1918,10 @@ class SourceTest {
         assertEquals(listOf(file(2), file(3), file(4)), phone.alternatives.map { it.first.getString("expectedFile") })
         assertTrue(phone.alternatives.all { it.first.getBoolean("manual") })
         assertEquals(1, phone.resolutions)
-        assertEquals(listOf("Cancelar"), shownButtons().filter { it.isNotBlank() })
+        // Of the bar, which waits over the loading screen, only the quality is a word.
+        assertEquals(listOf("Cancelar"), (screen.allViews.filterIsInstance<Button>().filter { it.isShown } - quality()).map { it.text.toString() }
+            .filter { it.isNotBlank() }.toList())
+        assertEquals("Auto", qualityOnScreen())
         if (tv) assertTrue(screen.allViews.filterIsInstance<CutGame>().single().hasFocus())
         // A file that will not open is replaced by the next.
         phone.alternatives[0].second(JSONObject("""{"error":"no_source"}"""))

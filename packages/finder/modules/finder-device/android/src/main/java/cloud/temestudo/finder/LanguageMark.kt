@@ -60,7 +60,7 @@ internal class FlagDrawable(flag: String, private val height: Int) : Drawable() 
         List(paths.length()) { i ->
             val path = paths.getJSONObject(i)
             PathParser.createPathFromPathData(path.getString("d")) to
-                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.parseColor(path.getString("fill")) }
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = path.getInt("fill") }
         }
     }
 

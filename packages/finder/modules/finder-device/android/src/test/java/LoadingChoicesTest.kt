@@ -205,7 +205,7 @@ class LoadingChoicesTest {
         viewing.bar("Qualidade: Auto").press()
         // Nobody knows yet what the title has.
         assertEquals(listOf("✓  Automática", "4K", "1080p", "720p"),
-            viewing.panel.allViews.filterIsInstance<Button>().filter { it.isShown && it.tag.toString().startsWith("quality:") }.map { it.text.toString() }.toList())
+            viewing.panel.allViews.filterIsInstance<Button>().filter { it.isShown && (it.tag as? String)?.startsWith("quality:") == true }.map { it.text.toString() }.toList())
         viewing.row("720p").press()
         assertEquals(before + 1, viewing.asked.size)
         val asked = viewing.asked.last()

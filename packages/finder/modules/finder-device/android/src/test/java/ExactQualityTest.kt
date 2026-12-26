@@ -60,7 +60,7 @@ class ExactQualityTest {
     private fun LanguageOrderTest.Viewing.pick(label: String) {
         button().performClick()
         idle()
-        tap { it is Button && it.tag.toString().startsWith("quality:") && it.text.lines().first().removePrefix("✓  ") == label }
+        tap { it is Button && (it.tag as? String)?.startsWith("quality:") == true && it.text.lines().first().removePrefix("✓  ") == label }
     }
     /** [file] is the resolver's answer, and shows its picture. */
     private fun LanguageOrderTest.Viewing.plays(file: File, listed: List<File> = files) {

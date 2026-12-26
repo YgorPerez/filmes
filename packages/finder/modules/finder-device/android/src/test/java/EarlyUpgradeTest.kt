@@ -155,7 +155,7 @@ class EarlyUpgradeTest {
     }
     private fun Viewing.quality(label: String) {
         openQuality()
-        tap { it is Button && it.tag.toString().startsWith("quality:") && it.text.lines().first().removePrefix("✓  ") == label }
+        tap { it is Button && (it.tag as? String)?.startsWith("quality:") == true && it.text.lines().first().removePrefix("✓  ") == label }
     }
     private fun Viewing.openQuality() = tap { it.contentDescription?.startsWith("Qualidade: ") == true }
     private fun Viewing.sources() {
