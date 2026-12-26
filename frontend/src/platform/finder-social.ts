@@ -19,6 +19,7 @@ import {
   runFollow,
   runListCreate,
   runListSave,
+  titleWriteupsAfter,
   writeDiary,
   watchesPage,
   writeupsPage,
@@ -56,6 +57,7 @@ import {
   makeInvite,
 } from './friend-invite'
 import { ownerAuthor } from './people'
+import type { TitleWriteupsPage } from '@filmes/finder/title-page'
 import type { Owner } from './owners'
 import { favoriteAsk, favoriteTitles } from './favorites'
 import type { DiaryDone, DiaryPost } from '@filmes/finder/diary'
@@ -261,7 +263,31 @@ async function readBlock(url: URL, engine: Engine, caller: SocialCaller) {
   )
 }
 
+const TITLE = /^tt\d{1,12}$/
+
+/** The Resenhas of one title (`id`, #3832), on its page. */
+async function readTitleWriteups(
+  id: string,
+  url: URL,
+  engine: Engine,
+  caller: SocialCaller,
+) {
+  const read = `resenhas:${id}`
+  const cursor = caller.openCursor(read, url.searchParams.get('antes'))
+  if (cursor === null) return invalid()
+  const page = await titleWriteupsAfter(engine, id, caller.owner.person, cursor)
+  if (page === null) return unavailable()
+  const view: TitleWriteupsPage = {
+    ...page,
+    next: caller.sealCursor(read, page.next),
+  }
+  return reply(view)
+}
+
 async function readWriteups(url: URL, engine: Engine, caller: SocialCaller) {
+  const id = queryOf(url, 'id', TITLE)
+  if (id === null) return invalid()
+  if (id !== undefined) return readTitleWriteups(id, url, engine, caller)
   const cursor = caller.openCursor('resenhas', url.searchParams.get('antes'))
   if (cursor === null) return invalid()
   const page = await writeupsPage(engine, caller.owner.person, cursor)

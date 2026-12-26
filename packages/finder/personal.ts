@@ -20,6 +20,7 @@ import {
   statsOf,
 } from './personal-stats.ts'
 import { statsReads } from './stats-reads.ts'
+import type { TitleWriteupsPage } from './title-page.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -422,6 +423,15 @@ export function personalClient(
         await read('resenhas', { antes: before }),
         'writeups',
         isPage,
+      )
+    },
+    /** A page of the Resenhas of one title, on its page (#3832). */
+    async titleWriteups(this: void, id: string, before?: string | null) {
+      return shaped<TitleWriteupsPage>(
+        await read('resenhas', { id, antes: before }),
+        'writeups',
+        // A site from before them answers with everyone's Resenhas.
+        (view) => isPage(view) && typeof view.canReact === 'boolean',
       )
     },
     /** Who follows the Perfil (`followers`) or whom it follows, a page at a time. */

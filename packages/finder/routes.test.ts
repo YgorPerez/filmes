@@ -94,6 +94,17 @@ void test('the QR of Conectar celular opens as the code it carries, and only tha
     assert.equal(linkPlace(link), null, link)
 })
 
+void test('what a Resenha opens stands over its title, which stays as it was (#3832)', () => {
+  const route = { kind: 'profile', handle: 'iara' }
+  const path = screenPath({ kind: 'friends', route }, false)!
+  const opened = tabMove(['/', '/filme/tt9000101'], path)
+  assert.equal(opened.move, 'push')
+  assert.deepEqual(tabMove(opened.stack, '/filme/tt9000101'), {
+    move: 'pop',
+    stack: ['/', '/filme/tt9000101'],
+  })
+})
+
 void test('every other page has a path, the site one when the site has it', () => {
   const paths = {
     sessions: '/sessoes',
