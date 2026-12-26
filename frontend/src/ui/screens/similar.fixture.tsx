@@ -2,9 +2,11 @@ import type { FilmPage } from '@filmes/engine'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { MANY_TITLES } from '../../../../packages/finder/story-other-titles'
+import { MANY_VIDEOS } from '../../../../packages/finder/story-other-videos'
 import { MANY_RELEASES } from '../../../../packages/finder/story-releases'
 import { releasesQuery } from '../film-releases-query'
 import { otherTitlesQuery } from '../other-titles-query'
+import { otherVideosQuery } from '../other-videos-query'
 import { similarQuery, similarThemesQuery } from '../similar-titles'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
@@ -39,6 +41,17 @@ export const withSimilar = ({ id, viewer }: FilmPage, themes = THEMES) =>
         themes,
       )
     })
+    return <Story />
+  }
+
+/** A decorator: the videos of `film` besides the trailer are read already
+ * (#3838). */
+export const withVideos = (film: string) =>
+  function Videos(Story: () => ReactNode) {
+    const client = useQueryClient()
+    useState(() =>
+      client.setQueryData(otherVideosQuery(film).queryKey, [...MANY_VIDEOS]),
+    )
     return <Story />
   }
 
