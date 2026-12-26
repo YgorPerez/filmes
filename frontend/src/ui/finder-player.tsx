@@ -1863,6 +1863,19 @@ function useTurnToFullscreen(frame: HTMLElement | null) {
   }, [store, frame])
 }
 
+type ChromeProps = Pick<Props, 'details' | 'episode'> &
+  Omit<Parameters<typeof Row>[0], 'title'> & {
+    frame: HTMLElement | null
+    /** A panel is open: it keeps the controls up and hides the pause screen. */
+    panel: boolean
+    /** A panel covers the picture itself: hide the centre play/pause controls. */
+    covered: boolean
+    /** The loading screen, with buttons of its own, is over them. */
+    opening: boolean
+    /** What the player reads, for the seek-bar thumbnails. */
+    src?: string
+  }
+
 /** The controls over the picture: back and title on top, play in the middle,
  * the progress and a row of named buttons at the bottom. */
 function Chrome({
@@ -1874,18 +1887,7 @@ function Chrome({
   opening,
   src,
   ...row
-}: Pick<Props, 'details' | 'episode'> &
-  Omit<Parameters<typeof Row>[0], 'title'> & {
-    frame: HTMLElement | null
-    /** A panel is open: it keeps the controls up and hides the pause screen. */
-    panel: boolean
-    /** A panel covers the picture itself: hide the centre play/pause controls. */
-    covered: boolean
-    /** The loading screen, with buttons of its own, is over them. */
-    opening: boolean
-    /** What the player reads, for the seek-bar thumbnails. */
-    src?: string
-  }) {
+}: ChromeProps) {
   const idle = useFade(frame, panel)
   useTurnToFullscreen(frame)
   const fade =
