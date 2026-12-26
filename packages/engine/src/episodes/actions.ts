@@ -38,6 +38,7 @@ import {
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
+import { episodeNameSql, labelOfEpisode } from '../catalog/episode-names.ts'
 import { displayTitleSql, displayTitlesOf } from '../catalog/title.ts'
 import type { OtherReleases } from '../catalog/shown-entry.ts'
 
@@ -165,7 +166,7 @@ export const episodeCatalog = Effect.fnUntraced(function* (
   shows: string[],
 ) {
   const rows = yield* db.all(
-    `SELECT serie_id, id, temporada, numero, titulo FROM episodios
+    `SELECT serie_id, id, temporada, numero, ${episodeNameSql('episodios')} AS titulo FROM episodios
      WHERE serie_id IN (SELECT value FROM json_each(?)) AND temporada > 0 AND numero > 0
      ORDER BY serie_id, temporada, numero, id`,
     JSON.stringify(shows),
@@ -282,7 +283,9 @@ function groupEpisodeHistory(rows: readonly Row[], ratings: readonly Row[]) {
               const episode = text(r, 'episodio_id')
               return {
                 episode,
-                title: String(r.episode_title ?? episode),
+                title: String(
+                  r.episode_title || (r.numero == null ? episode : ''),
+                ),
                 code: codeOf(season, numOrNull(r, 'numero')),
                 source,
                 editable: editableEpisode(source),
@@ -305,7 +308,7 @@ export const episodeHistory = (person: string) =>
       Effect.fnUntraced(function* (connection: Connection) {
         const rows = yield* connection.all(
           `SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
-                  e.temporada, e.numero, e.titulo AS episode_title, ${displayTitleSql('f')} AS title
+                  e.temporada, e.numero, ${episodeNameSql('e')} AS episode_title, ${displayTitleSql('f')} AS title
            FROM episodios_vistos v
            LEFT JOIN episodios e ON e.id = v.episodio_id
            LEFT JOIN filmes f ON f.id = v.serie_id
@@ -393,7 +396,7 @@ const showTitle = Effect.fnUntraced(function* (db: Connection, show: string) {
 const allEpisodes = (db: Connection, show: string) =>
   Effect.map(
     db.all(
-      'SELECT id, temporada, numero, titulo FROM episodios WHERE serie_id = ?',
+      `SELECT id, temporada, numero, ${episodeNameSql('episodios')} AS titulo FROM episodios WHERE serie_id = ?`,
       show,
     ),
     (rows) => new Map(rows.map((r) => [text(r, 'id'), episodeJson(r)])),
@@ -453,9 +456,6 @@ export const markEpisodes = (
 const changesRating = (line: WatchedEpisode, rating: number | null) =>
   rating !== null && rating !== line.rating
 
-const episodeLabel = (e: EpisodeJson) =>
-  e.code === null ? e.title : `${e.code} ${e.title}`
-
 // Keep receipts in the same document transaction as history. An empty entry
 // remains a completed request even after undo. Never persist device credentials.
 const receiptsFor = Effect.fnUntraced(function* (slug: string) {
@@ -499,7 +499,7 @@ function addMarks(
         ...entry,
         rating,
         episode: e.episode,
-        episodeLabel: episodeLabel(e),
+        episodeLabel: labelOfEpisode(e),
       }
       held.add(line)
       marked.push(e)

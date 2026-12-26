@@ -4,7 +4,6 @@ import { type ReactNode, type ComponentProps } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
-import { SlimHeader } from './ds/slim-header'
 import { Page } from './lost-page-frame'
 import { ReportProblem } from './report-button'
 import { SHELL, goesBack } from './came-from'
@@ -94,7 +93,7 @@ export function VisitorNotFound() {
 
 // "Pular para o conteúdo" (#1060): the first stop of the Tab key on every page, hidden until it has the focus, so the
 // keyboard skips the tab bar and lands on the page. The shells (`shell.tsx`, `outside-shell.tsx`) and the offline
-// page (`offline-page.tsx`) draw it first and wrap the page in `SkipTarget`. Small on purpose: the entry chunk carries it (AGENTS.md, "Peso do JavaScript").
+// page (`offline-page.tsx`) draw it first and wrap the page in `SkipTarget`. Small on purpose: the entry chunk carries it (docs/agents/frontend.md).
 
 const TARGET = 'conteudo'
 
@@ -131,7 +130,7 @@ export function SkipTarget({ children }: { children: ReactNode }) {
 
 /** The Finder mark, leading home, in the 44px link of the bar: the design
  * system's word mark (#993), as the tab bar writes it from 900px. */
-export function Brand() {
+function Brand() {
   return (
     <AppLink
       href={homeLink.href}
@@ -158,7 +157,8 @@ type OutsideShellProps = {
    * screens they share. */
   column?: string
   /** The tab bar is on the page (the Casa's): the end of the page clears it,
-   * and the bar at the top stays in sight, with the face in it (#3674). */
+   * and the bar at the top stays in sight, with the face in it (#3674). A
+   * phone has no bar at the top then, only the tabs of `aside` (#3685). */
   tabs?: boolean
   /** What sits at the bar's right instead of "Entrar": the home's search
    * and profiles. */
@@ -166,6 +166,39 @@ type OutsideShellProps = {
   /** The profiles in use, on a Casa's browser. */
   watchers?: readonly string[]
   children: ReactNode
+}
+
+/** The bar at the top of a page with tabs, from 900px. A phone keeps only what
+ * is in it: the tabs (#3685). */
+function TabsHeader({
+  wide,
+  column,
+  children,
+}: {
+  wide: boolean
+  column: string
+  children: ReactNode
+}) {
+  return (
+    <header
+      className={cx(
+        'sticky top-0 z-10 flex h-16 items-center font-ui text-fg max-[899px]:contents',
+        wide ? 'bg-canvas' : 'border-b border-line bg-raised',
+      )}
+    >
+      <div
+        className={cx(
+          'flex w-full items-center justify-between max-[899px]:contents',
+          wide ? 'px-gutter-wide' : cx('mx-auto px-gutter', column),
+        )}
+      >
+        <div className="max-[899px]:hidden">
+          <Brand />
+        </div>
+        {children}
+      </div>
+    </header>
+  )
 }
 
 /** A page with no Dono (the 404 and the error outside the shell,
@@ -200,10 +233,9 @@ export function OutsideShell({
     >
       <SkipLink />
       {tabs ? (
-        <SlimHeader wide={wide} column={column}>
-          <Brand />
+        <TabsHeader wide={wide} column={column}>
           {aside}
-        </SlimHeader>
+        </TabsHeader>
       ) : (
         <header className="border-b border-line bg-raised font-ui text-fg">
           <div

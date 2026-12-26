@@ -38,13 +38,18 @@ export type CardMenuProps = {
   playHref?: string
   label?: string
   marks?: CardMenuMarks
+  /** Hears the sheet open and close. */
+  onOpenChange?: (open: boolean) => void
   /** The row's own actions, after the film's. */
   actions?: (close: () => void) => ReactNode
   /** The card, a link. */
   children: ReactNode
 }
 
-export type CardOptionsProps = Omit<CardMenuProps, 'label' | 'children'> & {
+export type CardOptionsProps = Omit<
+  CardMenuProps,
+  'label' | 'children' | 'onOpenChange'
+> & {
   close: () => void
 }
 
@@ -80,15 +85,24 @@ export function OptionsSheet({
   )
 }
 
-export function CardMenu({ label, children, ...menu }: CardMenuProps) {
+export function CardMenu({
+  label,
+  children,
+  onOpenChange,
+  ...menu
+}: CardMenuProps) {
   const [open, setOpen] = useState(false)
   const dots = useRef<HTMLButtonElement>(null)
+  const turn = (next: boolean) => {
+    setOpen(next)
+    onOpenChange?.(next)
+  }
   const show = () => {
     // The sheet gives the focus back to what had it: always the ⋯.
     dots.current?.focus({ preventScroll: true })
-    setOpen(true)
+    turn(true)
   }
-  const close = () => setOpen(false)
+  const close = () => turn(false)
   const { film } = menu
   return (
     <div className="relative min-w-0">

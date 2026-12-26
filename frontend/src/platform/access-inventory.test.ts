@@ -262,6 +262,8 @@ const WAYS = {
     'readTitleWriteups',
     // content/outside-reviews.ts
     'readOutsideReviews',
+    // content/to-watch.ts
+    'readToWatch',
     // Routes of their own
     '/api/video/$token',
     '/u/$handle/retrospectiva/$ano/imagem.png',

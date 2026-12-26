@@ -3,29 +3,14 @@ import { detailsOf, type ListedSources } from '@filmes/finder/source-details'
 import {
   sourceGroups,
   type Listener,
-  type SourceCard,
   type SourceRow,
 } from '@filmes/finder/source-card'
 import { InlineIcon } from './ds/icons'
-import { LanguageMark } from './ds/language-flag'
+import { SourceCardFace } from './source-card-face'
 
 // Qualidade › Ver todas as fontes (#2046, #3645, #3652): the Fontes de reprodução by resolution, each a card of two lines: the picture and the
 // size, then the languages and the channels. The number, codec, addons and release name are in Detalhes. What a card
 // says is `sourceCard`'s, the same in the app.
-
-const badge =
-  'rounded-xs border border-line px-1.5 text-caption whitespace-nowrap'
-
-function Languages({ card }: { card: SourceCard }) {
-  return (
-    <>
-      {card.languages.map((mark) => (
-        <LanguageMark key={mark.code} mark={mark} unsure={card.guessed} />
-      ))}
-      {card.more && <span className="text-fg-2">+{card.more}</span>}
-    </>
-  )
-}
 
 function Row({
   row: { next, card },
@@ -54,30 +39,7 @@ function Row({
         className="mt-1 size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
       />
       {/* A screen reader hears the card once, in words, from the radio. */}
-      <span aria-hidden className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex items-baseline justify-between gap-2">
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span className="text-title-m">{card.quality}</span>
-            {card.hdr && <span className={badge}>{card.hdr}</span>}
-            {/* The check marks the one playing. The app's pick wears its light (DESIGN, Two Lights). */}
-            {card.notes.includes('recomendada') && (
-              <span className="text-caption font-semibold text-mark-ink">
-                recomendada
-              </span>
-            )}
-          </span>
-          {card.size && (
-            <span className="text-body-m whitespace-nowrap tabular-nums">
-              {card.size}
-            </span>
-          )}
-        </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption">
-          <Languages card={card} />
-          {card.dubbed && <span className={badge}>Dublado</span>}
-          {card.channels && <span className="text-fg-2">{card.channels}</span>}
-        </span>
-      </span>
+      <SourceCardFace card={card} />
     </label>
   )
 }

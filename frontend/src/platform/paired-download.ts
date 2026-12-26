@@ -131,7 +131,9 @@ function send(
     const id = item?.episode ?? film
     const payload = {
       id,
-      title: item ? [title, item.code, item.title].join(' · ') : title,
+      title: item
+        ? [title, item.code, item.title].filter(Boolean).join(' · ')
+        : title,
       ...(item && { show: film, season: item.season, number: item.number }),
     }
     if (typeof destination === 'string') {

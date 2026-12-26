@@ -142,16 +142,11 @@ import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import {
-  BLOCKED_PATH,
-  moderationBack,
-  parseModeration,
-  type ModerationAction,
   parseHistoryForm,
   type HistoryNotice,
   type HistoryPost,
   type HistoryRefusal,
   type HistoryWarning,
-  type PersonAction,
   parseReactionForm,
   reactionsHref,
   type ReactionPost,
@@ -160,6 +155,13 @@ import {
   type ShowDone,
   type ShowMarking,
 } from '#/content/person-action'
+import {
+  BLOCKED_PATH,
+  moderationBack,
+  parseModeration,
+  type ModerationAction,
+} from '#/content/moderation-form'
+import { type PersonAction } from '#/content/person-form'
 import {
   type ModerationNotice,
   type ModerationRefusal,
@@ -1230,7 +1232,7 @@ async function profileSwitch(
   }
 }
 
-/** Back to the switches: her Conta's page, or Meu perfil in a profile someone
+/** Back to the switches: her Conta's page, or Editar perfil in a profile someone
  * else opened, where that page is closed. */
 const profileBack = (notice: ProfileNotice, { borrowed }: Owner) =>
   destination(

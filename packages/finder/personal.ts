@@ -21,6 +21,7 @@ import {
 } from './personal-stats.ts'
 import { statsReads } from './stats-reads.ts'
 import type { TitleWriteupsPage } from './title-page.ts'
+import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -316,6 +317,10 @@ export function personalClient(
         (view) =>
           typeof view.profile?.handle === 'string' && Array.isArray(view.lists),
       )
+    },
+    /** A page of Para ver [to watch], in all her Casas (#3684). */
+    async toWatch(this: void, fields: ToWatchFields, cursor?: string) {
+      return toWatchView(await read('para-ver', { ...fields, cursor }))
     },
     async history(
       this: void,

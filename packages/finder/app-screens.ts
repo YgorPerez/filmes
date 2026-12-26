@@ -39,11 +39,28 @@ export type Menu = {
   focus?: MenuRow
   kind: 'menu'
   settings?: true
+  /** Another each time she is back on it (#3684): her row of Para ver is read
+   * again. */
+  visit?: number
   /** Her PIN is asked over Você, for what waits there (#3425). */
   unlock?: true
   home: ProfilesHome
   back?: ShelfScreen
 }
+
+/** Para ver [to watch] (#3684): over the phone's Você, which `menu` keeps, and
+ * a destination of the TV's menu. `back`: her shelves behind it. */
+export type ToWatchScreen = {
+  kind: 'toWatch'
+  back: ShelfScreen
+  menu?: Menu
+  /** Another each time she is back on it: it is read again. */
+  visit?: number
+}
+
+let visits = 0
+/** Tells one visit to Para ver, or to the row of it in Você, from another. */
+export const nextVisit = () => ++visits
 
 /** The Casa (#2988), back to Você, and its Ajustes técnicos, back to it. */
 export type HouseholdScreen = {
@@ -80,6 +97,7 @@ export type Screen =
       /** What a Resenha on a title's page opened (#3832), back to the title. */
       route?: SocialRoute
     }
+  | ToWatchScreen
   /** Conectar celular on the TV (#3035), back to its row of Você (#3424). */
   | { kind: 'connect'; back: Menu }
   /** The TV's remote on the phone (#3036), over the page she was on. */
@@ -105,7 +123,7 @@ export type Screen =
       list?: SessionsScreen
       originCard?: string
     }
-  /** `section`: what she came to change, Meu perfil or Reprodução (#2961). */
+  /** `section`: what she came to change, Editar perfil or Reprodução (#2961). */
   | {
       kind: 'accounts'
       id: string
@@ -179,8 +197,13 @@ export type Screen =
       film?: Film & { lookupCode?: string }
       fromSession?: Extract<Screen, { kind: 'session' }>
       /** What opened this title: the Histórico with it in a row (#2885), or
-       * the page of another (#2978). */
-      from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' | 'shelf' }>
+       * the page of another (#2978), or Para ver or its row in Você (#3684). */
+      from?: Extract<
+        Screen,
+        {
+          kind: 'you' | 'friends' | 'social' | 'shelf' | 'toWatch' | 'menu'
+        }
+      >
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
       viewers: Profile[]

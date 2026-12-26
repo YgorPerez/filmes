@@ -18,11 +18,8 @@ import {
 } from '#/content/terms'
 import { CREDITS_PATH } from '#/content/paths'
 import { publicListPath } from '#/content/session-request'
-import {
-  BLOCKED_PATH,
-  watchPagePath,
-  REACTIONS_SEND_PATH,
-} from '#/content/person-action'
+import { watchPagePath, REACTIONS_SEND_PATH } from '#/content/person-action'
+import { BLOCKED_PATH } from '#/content/moderation-form'
 import { historyWatchPath } from '#/content/history-paths'
 import { isReactionAnswer } from '#/content/reaction-search'
 import { reactionsSubmit } from '#/content/reactions'
@@ -56,7 +53,7 @@ import {
 import { SegmentedLinks } from './ds/segmented-links'
 import { RowMenu } from './ds/fold-row'
 import { LinkList } from './ds/link-list'
-import type { ListPages } from './social-queries'
+import type { ListPages } from './cursor-list'
 import {
   LoadMore,
   type LoadMoreWords,

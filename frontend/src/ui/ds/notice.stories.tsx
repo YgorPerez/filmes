@@ -11,7 +11,7 @@ import {
 import { dark, light } from './theme-decorators'
 import { Button, PendingLine } from './button'
 import { Skeleton, SkeletonText } from './skeleton'
-import { Breakable } from './avatar'
+import { Breakable } from './breakable'
 
 export default { title: 'Design system/Notice' } satisfies Meta
 
