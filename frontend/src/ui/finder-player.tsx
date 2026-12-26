@@ -8,7 +8,8 @@ import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
 import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching } from './player-loading-screen'
-import { back, toggleWhole, UPRIGHT, useNativeWhole } from './player-whole'
+import { toggleWhole, UPRIGHT, useNativeWhole } from './player-whole'
+import { TopBar } from './player-top-bar'
 import { WholeButton } from './player-whole-button'
 import {
   ChoicesMenu,
@@ -1091,6 +1092,46 @@ type PanelProps = Pick<
   onClose: () => void
 }
 
+/** Opções, with Episódios first on the web alone (#3780): the app has it in
+ * its bar. The small player has them in the page under it (#3654). */
+function OptionsMenu({
+  speed,
+  source,
+  advance,
+  video,
+  player,
+  wait,
+  ...props
+}: PanelProps & { speed: PanelGroup }) {
+  const small = useSmallPlayer()
+  const { enter } = usePanel(wait)
+  const rows = optionRows(
+    speed,
+    props.picture,
+    reportRow(video, props.report),
+    player.inApp,
+    !useDrawing(video),
+  )
+  const episodes = source.allEpisodes ?? source.seasonEpisodes
+  if (!small && advance && episodes?.length)
+    rows.unshift({
+      label: panelTitle('episodes'),
+      icon: <Icon name="list" size={20} />,
+      enter: () => enter('episodes'),
+    })
+  const last = wait.panel?.last
+  return (
+    <PlayerMenu
+      title={optionsLabel}
+      kind="options"
+      rows={rows}
+      last={last && panelTitle(last)}
+      busy={player.pending}
+      onClose={props.onClose}
+    />
+  )
+}
+
 function Panel(props: PanelProps) {
   const { kind, video, player, styled, look, tell, onClose } = props
   const store = useMediaStore()
@@ -1103,7 +1144,6 @@ function Panel(props: PanelProps) {
     tell,
   )
   const speed = useSpeedGroup()
-  const drawn = Boolean(useDrawing(video))
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
   if (kind === 'episodes')
@@ -1133,24 +1173,7 @@ function Panel(props: PanelProps) {
         onClose={onClose}
       />
     )
-  if (kind === 'options') {
-    const rows = optionRows(
-      speed,
-      props.picture,
-      reportRow(video, props.report),
-      player.inApp,
-      !drawn,
-    )
-    return (
-      <PlayerMenu
-        title={optionsLabel}
-        kind={kind}
-        rows={rows}
-        busy={player.pending}
-        onClose={onClose}
-      />
-    )
-  }
+  if (kind === 'options') return <OptionsMenu {...props} speed={speed} />
   const busy = player.pending && !player.selectedSource
   if (kind === 'subtitles')
     return (
@@ -1503,53 +1526,27 @@ function Pause({
   )
 }
 
-/** What is playing: the title and, for an episode, its code and name. */
-function Playing({
-  small,
-  ...props
-}: Pick<Props, 'details' | 'episode'> & { small: boolean }) {
-  if (!props.details) return null
-  const line = episodeLine(props)
-  if (small)
-    return [props.episode?.code, props.details?.title]
-      .filter(Boolean)
-      .join(' · ')
-  return (
+/** The top bar over the film: the title and, for an episode, its code and
+ * name. The page under the small player says them (#3654). */
+function FilmTop({
+  details,
+  episode,
+  open,
+  leave,
+}: Pick<ChromeProps, 'details' | 'episode' | 'open' | 'leave'>) {
+  const small = useSmallPlayer()
+  if (!details || small) return <TopBar leave={leave} />
+  const line = episodeLine({ details, episode })
+  const title = (
     <>
-      {props.episode && (
-        <span className="@max-sm:hidden @lg:hidden">{props.episode.code}</span>
-      )}
-      <span className={props.episode ? 'hidden @lg:inline' : undefined}>
-        {props.details?.title}
-        {line && <span className="text-fg-2">{' · ' + line}</span>}
-      </span>
+      {details.title}
+      {line && <span className="text-fg-2">{' · ' + line}</span>}
     </>
   )
-}
-
-/** At the top, the way back and Detalhes; what is playing is in the bar. */
-function TopBar({
-  open,
-}: {
-  /** Opens Detalhes, when there is something to tell. */
-  open?: BarActionsProps['open']
-}) {
   return (
-    <div
-      data-dpad
-      data-controls-top
-      className="pointer-events-auto flex items-center gap-1 px-3 pt-3 @lg:px-5"
-    >
-      <button
-        type="button"
-        aria-label="Voltar"
-        onClick={(event) => back(event.currentTarget)}
-        className={control}
-      >
-        <Icon name="back" />
-      </button>
-      {open && <PanelButton kind="details" open={open} />}
-    </div>
+    <TopBar leave={leave} title={title}>
+      <PanelButton kind="details" open={open} />
+    </TopBar>
   )
 }
 
@@ -1715,36 +1712,28 @@ function Transport() {
 }
 
 /** The bottom row as a streaming service's (#2043): play, the jumps and the
- * volume at the left, what is playing in the middle, and at the right the
- * panels and Tela cheia. In a narrow frame or on a touch screen the middle
- * of the picture holds play and the jumps, and Velocidade is in Opções alone,
- * as on Android's phone and TV (#2098). A 360 px phone fits eight buttons:
- * there they touch, and an episode's code leaves the bar (#3651). */
-function Row({
-  title,
-  small,
-  ...actions
-}: BarActionsProps & {
-  title?: ReactNode
-  /** The small player's (#3654): one button for the choices. */
-  small: boolean
-}) {
+ * volume at the left, and at the right the panels and Tela cheia; what is
+ * playing is at the top (#3780). In a narrow frame or on a touch screen the
+ * middle of the picture holds play and the jumps, and Velocidade is in Opções
+ * alone, as on Android's phone and TV (#2098). A 320 px phone fits its seven
+ * buttons. The small player (#3654) has the title here, and one button for the
+ * choices. */
+function Row({ title, ...actions }: BarActionsProps & { title: string }) {
+  const small = useSmallPlayer()
   return (
     <Controls.Group
       aria-label="Controles"
       data-dpad
       className="-mx-2 flex items-center @lg:mx-0 @lg:gap-1"
     >
-      <div className="flex items-center gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
+      <div className="flex items-center gap-1">
         <span className="hidden pointer-fine:@lg:contents">
           <Transport />
         </span>
         <Volume />
       </div>
-      <p className="min-w-0 flex-1 truncate text-title-s pointer-fine:@lg:flex-initial pointer-fine:@lg:px-2 pointer-fine:@lg:text-center">
-        {title}
-      </p>
-      <div className="flex items-center justify-end @lg:gap-1 pointer-fine:@lg:flex-1 pointer-fine:@lg:basis-0">
+      <p className="min-w-0 flex-1 truncate text-title-s">{small && title}</p>
+      <div className="flex items-center justify-end @lg:gap-1">
         {small ? (
           <>
             <PanelButton kind="choices" open={actions.open} />
@@ -1761,23 +1750,16 @@ function Row({
 type BarActionsProps = {
   open: (panel: PanelKind) => void
   next?: () => void
-  episodes: boolean
   /** The quality playing now, as its button says it. */
   quality: string
 }
 
-function BarActions({ open, next, episodes, quality }: BarActionsProps) {
+function BarActions({ open, next, quality }: BarActionsProps) {
   return (
     <>
-      <QualityButton
-        now={quality}
-        open={open}
-        // Eight buttons do not fit a 320 px phone in full screen.
-        className={next && episodes ? ' @max-[22rem]:hidden' : ''}
-      />
+      <QualityButton now={quality} open={open} />
       <PanelButton kind="voice" open={open} />
       <PanelButton kind="subtitles" open={open} />
-      {episodes && <PanelButton kind="episodes" open={open} />}
       {next && (
         <button
           type="button"
@@ -1868,7 +1850,8 @@ function withDpad(element: HTMLElement | null) {
 }
 
 type ChromeProps = Pick<Props, 'details' | 'episode'> &
-  Omit<Parameters<typeof Row>[0], 'title' | 'small'> & {
+  BarActionsProps &
+  Pick<Parameters<typeof TopBar>[0], 'leave'> & {
     frame: HTMLElement | null
     /** A panel is open: it keeps the controls up and hides the pause screen. */
     panel: boolean
@@ -1890,10 +1873,10 @@ function Chrome({
   covered,
   opening,
   frames,
+  leave,
   ...row
 }: ChromeProps) {
   const idle = useFade(frame, panel)
-  const small = useSmallPlayer()
   const fade =
     'transition-opacity duration-300 not-data-visible:opacity-0 data-idle:opacity-0'
   return (
@@ -1913,7 +1896,7 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        {!small && <TopBar open={details && row.open} />}
+        <FilmTop {...{ details, episode, leave }} open={row.open} />
         {!covered && <Center />}
         <div
           data-controls-bottom
@@ -1922,8 +1905,7 @@ function Chrome({
           <Progress {...frames} />
           <Row
             {...row}
-            small={small}
-            title={<Playing {...{ details, episode, small }} />}
+            title={[episode?.code, details?.title].filter(Boolean).join(' · ')}
           />
         </div>
       </Controls.Content>
@@ -2371,16 +2353,13 @@ function Loading({
 
 function useEpisodeActions(source: Source, advance: Props['advance']) {
   const next = source.nextEpisode
-  const episodes = Boolean(
-    advance && (source.allEpisodes ?? source.seasonEpisodes)?.length,
-  )
   const [gapRequest, setGapRequest] = useState(0)
-  if (!next || !advance) return { episodes, gapRequest }
+  if (!next || !advance) return { gapRequest }
   const requestNext = () => {
     if (next.missing) setGapRequest((request) => request + 1)
     else advance(next.episode)
   }
-  return { episodes, gapRequest, requestNext }
+  return { gapRequest, requestNext }
 }
 
 /** The list under ?, while it is open. */
@@ -2459,10 +2438,7 @@ function PlaybackControls({
     opening: boolean
   }) {
   const { source, video, details, episode, overlay, advance } = props
-  const { episodes, gapRequest, requestNext } = useEpisodeActions(
-    source,
-    advance,
-  )
+  const { gapRequest, requestNext } = useEpisodeActions(source, advance)
   const { panel, open, close, back } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   const keyList = useKeyList(video)
@@ -2479,9 +2455,9 @@ function PlaybackControls({
         details={details}
         episode={episode}
         next={requestNext}
-        episodes={episodes}
         quality={qualityNow(props.player, source)}
         open={open}
+        leave={props.player.leave}
       />
       <DelayKeys delay={props.player.subtitleDelay} tell={props.tell} />
       <TimedOffers
@@ -2654,13 +2630,19 @@ function useSwitchNotice(source: Source, loading: boolean) {
   return { text: loading ? null : text, tell: setText }
 }
 
-/** The notice over the picture, at the top. */
+/** The notice over the picture: under the top bar, or in it on the small
+ * player, whose bar has room. */
 function SwitchNotice({ text }: { text: string | null }) {
+  const small = useSmallPlayer()
   if (!text) return null
   return (
     <p
       role="status"
-      className="pointer-events-none absolute top-1 right-2 left-28 z-30 line-clamp-2 rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @max-lg:group-has-[[data-skip]]/player:right-36 @lg:top-4 @lg:right-auto @lg:left-1/2 @lg:max-w-[calc(100%-14rem)] @lg:-translate-x-1/2 @lg:px-3 @lg:py-2 @lg:text-body-m"
+      style={small ? { insetInline: '4rem' } : undefined}
+      className={
+        'pointer-events-none absolute inset-x-2 z-30 m-auto line-clamp-2 size-fit rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m ' +
+        (small ? 'top-3 group-has-[[data-skip]]/player:top-14' : 'top-14')
+      }
     >
       {text}
     </p>

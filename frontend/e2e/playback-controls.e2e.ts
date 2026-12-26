@@ -1,6 +1,7 @@
 // The player's bar, its panels, the phone's layout, and what the Casa's viewers record.
 import {
   browseSeason,
+  expectApart,
   keepPositionsInPage,
   openPlayerPanel,
   playerChoices,
@@ -49,15 +50,19 @@ test.beforeEach(({ isMobile }, info) =>
   ),
 )
 
-/** The bar (#2043): the title in the middle, Qualidade, Voz, Legenda, Velocidade,
- * Opções and Tela cheia on the right, Detalhes up top. */
+/** The bar (#2043): Qualidade, Voz, Legenda, Velocidade, Opções and Tela cheia
+ * on the right; up top, the way back, the title, Detalhes and the × (#3780). */
 async function expectBar(
   page: Page,
   info: TestInfo,
   row: Locator,
   video: Locator,
 ) {
-  await expect(row.getByText('O Farol de Areia')).toBeVisible()
+  const top = page.locator('[data-controls-top]')
+  await expect(top.getByText('O Farol de Areia')).toBeVisible()
+  await expect(row.getByText('O Farol de Areia')).toHaveCount(0)
+  for (const name of ['Voltar', 'Detalhes', 'Fechar o player'])
+    await expect(top.getByRole('button', { name, exact: true })).toBeVisible()
   const right = [
     'Qualidade: 48p',
     'Voz',
@@ -76,9 +81,6 @@ async function expectBar(
   expect(names.slice(-right.length)).toEqual(right)
   for (const moved of ['Janela flutuante', 'Transmitir', 'Detalhes'])
     await expect(row.getByRole('button', { name: moved })).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: 'Detalhes', exact: true }),
-  ).toBeVisible()
   await snap(page, info, 'bar', video.locator('..'))
 }
 
@@ -243,7 +245,7 @@ test('a quality picked in an episode is there in the next one, from the same pla
   await expect(kept.getByRole('radio', { name: '96p' })).toBeChecked()
 })
 
-test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
+test('the bar at the top has the title and Opções opens a menu whose rows show their value and open their own list', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
@@ -657,6 +659,9 @@ test('a tap outside a side panel only closes it and gives the focus back (#2891)
     ? [
         page.getByRole('button', { name: 'Voltar', exact: true }),
         page.getByRole('button', { name: 'Detalhes', exact: true }),
+        page
+          .locator('[data-player]')
+          .getByRole('button', { name: 'Fechar o player' }),
       ]
     : ['Voz', 'Legenda', 'Tela cheia', 'Opções'].map((name) =>
         row.getByRole('button', { name, exact: true }),
@@ -758,6 +763,36 @@ async function playUpright(page: Page) {
   const video = await startFilm(page, await filmPage(page))
   return { video, frame: video.locator('..') }
 }
+
+test('the × of the picture closes the film, upright, sideways and in full screen (#3780) @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  const start = await filmPage(page)
+  const frame = page.locator('[data-player]')
+  for (const held of isMobile ? ['upright', 'sideways', 'whole'] : ['whole']) {
+    if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+    const video = await startFilm(page, start)
+    if (held === 'whole') {
+      await frame.getByRole('button', { name: 'Tela cheia' }).click()
+      await expect.poll(() => inFullscreen(page)).toBe(true)
+    } else if (held === 'sideways') {
+      // Paused, it stays in the page.
+      await video.evaluate((v: HTMLVideoElement) => v.pause())
+      await page.setViewportSize({ width: 844, height: 390 })
+    }
+    await video.dispatchEvent('pointermove', { pointerType: 'mouse' })
+    await expectApart(frame)
+    await snap(page, info, 'close-' + held, frame)
+    await frame.getByRole('button', { name: 'Fechar o player' }).click()
+    await expect(page.locator('video')).toHaveCount(0)
+    await expect.poll(() => inFullscreen(page)).toBe(false)
+    await expect(start).toBeVisible()
+    await expect(page).toHaveURL(/\/filme\//)
+  }
+})
 
 test('Tela cheia turns the phone sideways and leaving lets it go; full screen by turning holds nothing @layout', async ({
   page,

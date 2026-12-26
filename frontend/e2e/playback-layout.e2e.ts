@@ -5,6 +5,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 import {
+  expectApart,
   holdResolver,
   keepPositionsInPage,
   openPlayerPanel,
@@ -63,6 +64,7 @@ test(
       const box = (await control.boundingBox())!
       expect(button.y + button.height).toBeLessThanOrEqual(box.y)
     }
+    await expectApart(video.locator('..'))
     await skip.click()
   },
 )
@@ -131,10 +133,10 @@ async function expectOtherEpisode(page: Page, video: Locator) {
   await expect(page.locator('video')).toHaveCount(1)
   expect(await pictureAt(next)).toEqual(top)
 
-  // Its own place closes it.
+  // Its own place closes it, as the × on the picture does.
   const other = page.locator('[id="tt9050733"]')
   const at = (await other.boundingBox())!
-  await other.getByRole('button', { name: 'Fechar o player' }).click()
+  await other.getByText('Fechar o player', { exact: true }).click()
   await expect(page.locator('video')).toHaveCount(0)
   await expect(
     other.getByRole('button', { name: /^Reproduzir T2E1\b/ }),
@@ -607,6 +609,15 @@ test('an episode of a giant Temporada plays on while she looks at another range'
   await expect(video).not.toHaveAttribute('data-sought')
 })
 
+/** Episódios is a row of Opções (#3780). */
+async function openEpisodes(page: Page) {
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Opções' })
+    .getByRole('button', { name: 'Episódios', exact: true })
+    .click()
+}
+
 test('the episode menu keeps touch targets and returns focus after browsing seasons @layout', async ({
   page,
 }, info) => {
@@ -617,8 +628,8 @@ test('the episode menu keeps touch targets and returns focus after browsing seas
   await start.click()
   // The small player leaves it to the page under it; full screen has it.
   await wholePlayer(page)
-  const opener = page.getByRole('button', { name: 'Episódios', exact: true })
-  await opener.click()
+  const opener = page.getByRole('button', { name: 'Opções', exact: true })
+  await openEpisodes(page)
   const menu = page.getByRole('dialog', { name: 'Episódios' })
   const season = menu.getByRole('combobox', { name: 'Temporada' })
   const current = menu.getByRole('button', { name: /T1E2/ })
@@ -643,6 +654,15 @@ test('the episode menu keeps touch targets and returns focus after browsing seas
   await season.selectOption('2')
   await expect(menu.getByRole('button', { name: /T2E1/ })).toBeVisible()
   await expect(season).toBeFocused()
+  // Back in Opções, on the row it came from.
+  await menu.getByRole('button', { name: 'Voltar ao menu' }).click()
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Opções' })
+      .getByRole('button', { name: 'Episódios', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(opener).toBeFocused()
@@ -657,7 +677,7 @@ test('turning the phone keeps the place in an open episode menu', async ({
   const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
   await reactHydrated(start)
   await start.click()
-  await page.getByRole('button', { name: 'Episódios', exact: true }).click()
+  await openEpisodes(page)
   const menu = page.getByRole('dialog', { name: 'Episódios' })
   const current = menu.getByRole('button', { name: /T1E2/ })
   await expect(current).toBeFocused()

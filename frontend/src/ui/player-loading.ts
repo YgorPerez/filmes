@@ -33,10 +33,10 @@ export type OpenPanel = {
   opening?: boolean
   /** She picked something in it. */
   picked?: boolean
-  /** Opened from the small player's one button (#3654), whose sheet is the
-   * way back. */
-  within?: boolean
-  /** On that sheet: the panel she came back from. */
+  /** The menu it was opened from, which is the way back: the sheet of the
+   * small player's one button (#3654), or Opções (#3780). */
+  within?: OpenPanel['kind']
+  /** On that menu: the panel she came back from. */
   last?: OpenPanel['kind']
 }
 

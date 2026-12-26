@@ -9,7 +9,7 @@ import { DetailsBody } from './player-panels'
 import { PlayerPanel } from './finder-player-panel'
 import { profile, storyPlayer } from './player.fixture'
 import { dark } from './ds/theme-decorators'
-import { wholeBar } from './player-device.fixture'
+import { hold, wholeBar } from './player-device.fixture'
 
 // The loading screen with the player's own buttons and panels over it
 // (#3466): each where the player has it.
@@ -108,7 +108,9 @@ export const Buttons: Story = {
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'))
     await expect(names).toEqual([
+      'Voltar',
       'Detalhes',
+      'Fechar o player',
       'Qualidade: Auto',
       'Voz',
       'Legenda',
@@ -124,7 +126,12 @@ export const OwnFile: Story = {
     const names = within(canvasElement)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'))
-    await expect(names).toEqual(['Detalhes', 'Tela cheia'])
+    await expect(names).toEqual([
+      'Voltar',
+      'Detalhes',
+      'Fechar o player',
+      'Tela cheia',
+    ])
   },
 }
 
@@ -135,7 +142,7 @@ export const Recovering: Story = {
     const boxes = within(canvasElement)
       .getAllByRole('button')
       .map((b) => [b.textContent, b.getBoundingClientRect()] as const)
-    await expect(boxes).toHaveLength(8)
+    await expect(boxes).toHaveLength(10)
     const together = boxes.flatMap(([name, a], i) =>
       boxes
         .slice(i + 1)
@@ -149,6 +156,44 @@ export const Recovering: Story = {
         .map(([other]) => [name, other]),
     )
     await expect(together).toEqual([])
+  },
+}
+
+/** Held sideways, an open panel leaves the loading screen what is beside it
+ * (#3780): the title, the step and the game are whole there. */
+export const BesideThePanel: Story = {
+  args: { recovering: 'Procurando em 6 fontes em alemão', other: true },
+  beforeEach: hold('sideways'),
+  decorators: [
+    (Story) => (
+      <div style={{ width: 640 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const title = canvas.getByText('O Farol de Areia')
+    await userEvent.click(title)
+    const game = canvas.getByText(/Toque ou Espaço/)
+    await userEvent.click(button(canvasElement, 'Legenda'))
+    const list = (await panel('Legenda')).getBoundingClientRect()
+    const frame = canvasElement
+      .querySelector('[data-player]')!
+      .getBoundingClientRect()
+    for (const part of [
+      title,
+      canvas.getByRole('status'),
+      game,
+      canvasElement.querySelector('[data-cut-marker]')!.parentElement!,
+      ...canvas.getAllByRole('button').filter((b) => !b.closest('dialog')),
+    ]) {
+      const box = part.getBoundingClientRect()
+      await expect(box.left).toBeGreaterThanOrEqual(frame.left)
+      await expect(box.right).toBeLessThanOrEqual(list.left)
+    }
+    await expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
+    await expect(title.scrollHeight).toBeLessThanOrEqual(title.clientHeight)
   },
 }
 

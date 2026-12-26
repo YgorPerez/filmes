@@ -163,7 +163,7 @@ const low = (width: number): Story => ({
       canvas.getByRole('button', { name: 'Reproduzir' }),
     ).toBeVisible()
     await expect(box('middle').bottom).toBeLessThanOrEqual(box('bottom').top)
-    for (const name of ['Voltar', 'Detalhes'])
+    for (const name of ['Voltar', 'Detalhes', 'Fechar o player'])
       await expect(under(canvasElement, name)).toEqual([])
   },
 })
