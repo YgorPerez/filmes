@@ -5,7 +5,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { PAGE_LIMIT_MS } from '@filmes/finder/page-read'
-import type { readHomeShelves } from '#/content/gallery'
+import type { readHomeShelves } from '#/content/home-shelves'
 import { ownerQuery } from '#/content/owner'
 import type { CardFacts, CardSends } from './card-marks'
 import { listOpening } from './page-openings'

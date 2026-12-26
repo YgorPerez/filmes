@@ -293,8 +293,9 @@ test.describe('blocked files (#2762)', () => {
       /^O serviço de debrid bloqueou todas as fontes deste título\./,
     )
     await expect(told).toBeVisible()
+    // In the page: the bar's brand is a link named Finder too.
     await expect(
-      page.getByRole('link', { name: /Finder|no app|VLC/ }),
+      page.getByRole('main').getByRole('link', { name: /Finder|no app|VLC/ }),
     ).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Fonte/ })).toHaveCount(0)
     await snap(page, info, 'all-blocked', told.locator('..'))

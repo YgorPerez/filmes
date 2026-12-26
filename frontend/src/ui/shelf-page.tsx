@@ -23,7 +23,7 @@ import { titleFacts } from '@filmes/finder/title-facts'
 import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { SkeletonText } from './ds/skeleton'
 import { type MorePages, SocialPage } from './feed'
-import { SHELF_PAGE } from './session-actions'
+import { SHELVES } from './home-setup'
 import type { ReleasesPage } from '#/platform/open-releases'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
@@ -64,6 +64,26 @@ type ShelfScreenPage = {
   readonly total: number
   readonly films: ReadonlyArray<ShelfFilm>
   readonly next: number | null
+}
+
+/** The shelf's own page (#1479). */
+const SHELF_PAGE = {
+  back: 'Início',
+  lead: (total: number) =>
+    total === 1
+      ? '1 título, na ordem do seu gosto.'
+      : `${total} títulos, na ordem do seu gosto.`,
+  grid: (title: string) => `Títulos de ${title}`,
+  pages: {
+    more: 'Mais títulos',
+    loading: 'Trazendo mais títulos…',
+    failed: SHELVES.moreFailed,
+  },
+  unknown: {
+    title: 'Esta Prateleira não está aqui hoje',
+    lead: 'As Prateleiras de Clima mudam com as suas Sessões. As de hoje estão no Início.',
+    home: 'Ver as Prateleiras',
+  },
 }
 
 const BACK = { href: '/', label: SHELF_PAGE.back }

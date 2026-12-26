@@ -10,10 +10,12 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
   PLAYBACK_TERMS,
+  createHousehold,
   history,
   makeEngine,
   personCreate,
   personSeen,
+  setProfilePin,
   signIn,
   type Engine,
   type Outcome,
@@ -198,6 +200,35 @@ export async function ownOwner(
   )
   return { person, name, email }
 }
+
+/** A Casa of this run of the test alone: Bruno, who has a Conta and logs in
+ * with his e-mail, and Iara and Teo, whom he keeps. For a test that sets a
+ * PIN (`pin`): it closes the profile in every browser it is open in, another
+ * test's and the other project's too. */
+export async function ownCasa() {
+  const bruno = await ownOwner('Bruno')
+  const { email } = bruno
+  // A PIN needs his Conta, before he logs in for the first time.
+  await engineRun((engine) =>
+    engine.run(signIn({ sub: email, email, name: null })),
+  )
+  const iara = await ownPerson('Iara', bruno.person)
+  const teo = await ownPerson('Teo', bruno.person)
+  const as = { owner: bruno.person }
+  const { household } = await engineRun((engine) =>
+    engine.run(
+      createHousehold({
+        name: `Casa de ${bruno.name}`,
+        members: [iara.person, teo.person],
+      }),
+      as,
+    ),
+  )
+  const pin = (person: string, value: string) =>
+    engineRun((engine) => engine.run(setProfilePin(person, value), as))
+  return { bruno, iara, teo, household, as, pin }
+}
+export type OwnCasa = Awaited<ReturnType<typeof ownCasa>>
 
 /** A Dono of one test alone, who logs in with `email`; on a retry she is
  * already there. */
