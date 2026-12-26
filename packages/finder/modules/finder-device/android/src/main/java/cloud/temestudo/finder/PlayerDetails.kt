@@ -75,6 +75,22 @@ internal data class FilmFacts(
 internal fun durationLabel(minutes: Int) =
     if (minutes >= 60) "${minutes / 60}h${(minutes % 60).toString().padStart(2, '0')}" else "${minutes}min"
 
+/** The minutes [durationLabel] wrote; null for anything else. */
+internal fun labelMinutes(label: String?): Int? {
+    val (hours, minutes, alone) = Regex("(\\d+)h(\\d{2})|(\\d+)min").matchEntire(label ?: return null)?.destructured ?: return null
+    return if (alone.isNotEmpty()) alone.toInt() else hours.toInt() * 60 + minutes.toInt()
+}
+
+/**
+ * Whether a video of [ms] is too short or too long to be the film of [duration] (#3607). Another cut or a catalog that
+ * is some minutes off is still the film; a length the player does not know says nothing.
+ */
+internal fun notAsLongAs(duration: String?, ms: Long): Boolean {
+    val minutes = labelMinutes(duration) ?: return false
+    val film = minutes * 60_000L
+    return ms > 0 && film > 0 && (ms < film * 6 / 10 || ms > film * 2)
+}
+
 private fun decimal(value: Double) = NumberFormat.getNumberInstance(portuguese).apply {
     minimumFractionDigits = 1
     maximumFractionDigits = 1

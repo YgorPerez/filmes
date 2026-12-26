@@ -26,6 +26,10 @@ import {
 import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
 import { asAdmin } from '../../packages/engine/test/data/accounts.ts'
+import {
+  aggregates,
+  forgetPlaybackAggregates,
+} from '../server/playback-aggregates'
 import * as engines from '#/platform/engine'
 import * as owners from '#/platform/owners'
 import {
@@ -838,5 +842,28 @@ export async function casaBrowser(engine: Engine) {
     session: '',
     attendees: ['bruno'],
   }
-  return { casa, playing, together }
+  return { casa, playing, together, cookie }
+}
+
+/** A phone where the debrid played better than the phone's own peers so far:
+ * it is asked first. What such a phone says in a request. */
+export function debridPlaysBetter() {
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (const [route, played] of [
+    ['debrid', 19],
+    ['torrent', 8],
+  ] as const)
+    // Nothing is compared with fewer than two providers.
+    for (const provider of ['torrentio', 'brazuca'])
+      for (let i = 0; i < 20; i++)
+        aggregates.record({
+          provider,
+          route,
+          context,
+          played: i < played,
+          firstFrame: i < played ? 1800 : undefined,
+        })
+  return { torrents: true, context }
 }

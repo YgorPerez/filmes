@@ -22,6 +22,8 @@ android {
         environment 'LC_ALL', 'C.UTF-8'
         systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
         systemProperty 'robolectric.dependency.repo.id', 'central-mirror'
+        // The JVM's HTTP client drops an `Origin` it is given; Android's sends it (#3602).
+        systemProperty 'sun.net.http.allowRestrictedHeaders', 'true'
         // A failure on CI shows its cause, not only the test's line.
         testLogging { exceptionFormat 'full'; events 'failed' }
     }

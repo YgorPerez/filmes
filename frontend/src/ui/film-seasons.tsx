@@ -2,6 +2,7 @@ import type { ShowPageProgress, PageEpisode, FilmPage } from '@filmes/engine'
 import { type ReactNode, useRef, useState, useSyncExternalStore } from 'react'
 import { showActionSubmit } from '#/content/gallery'
 import { CARD_ACTION } from './ds/button-class'
+import { cx } from './ds/cx'
 import { ValidatedForm } from './post-form'
 import { ShowDoneStatus, UndoMarked } from './stale-sessions'
 import { personTarget } from './show-form'
@@ -59,18 +60,31 @@ const SHOW_SEASONS = {
 function Where({
   progress,
   nextTitle,
+  apart,
   children,
 }: {
   progress: ShowPageProgress | null
+  /** The selectors take a row of their own, which stays as she scrolls. */
+  apart: boolean
   /** The next episode's title as its card says it. */
-  nextTitle: string | undefined
+  nextTitle: string | null | undefined
   /** The season's button. */
   children: ReactNode
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+    <div
+      className={
+        apart ? 'contents' : 'flex flex-wrap items-center gap-x-4 gap-y-3'
+      }
+    >
       {children}
-      {progress && <Place {...progress} nextTitle={nextTitle} />}
+      {progress && (
+        <Place
+          {...progress}
+          nextTitle={nextTitle}
+          className={apart ? undefined : 'flex-1 basis-36'}
+        />
+      )}
     </div>
   )
 }
@@ -79,13 +93,17 @@ function Place({
   last,
   next,
   nextTitle,
-}: ShowPageProgress & { nextTitle: string | undefined }) {
+  className,
+}: ShowPageProgress & {
+  nextTitle: string | null | undefined
+  className?: string
+}) {
   if (next === null && last === null)
     return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
   if (next === null)
     return <p className="text-title-s">{SHOW_SEASONS.finished(last)}</p>
   return (
-    <div className="flex min-w-0 flex-1 basis-36 flex-col">
+    <div className={cx('flex min-w-0 flex-col', className)}>
       <p className="text-caption text-fg-2">
         {last === null ? SHOW_SEASONS.notStarted : SHOW_SEASONS.stopped(last)}
       </p>
@@ -342,12 +360,15 @@ type ShowSeasonsProps = {
   page: FilmPage
   done?: ShowDone
   viewerProgress?: { name: string; watched: readonly string[] }
+  /** False in a sheet opened anew: not one that Back opened again. */
+  returns?: boolean
 }
 
 function usePageSeason(
   page: ShowSeasonsProps['page'],
   show: ShowSeasonsProps['show'],
   resume: ReturnType<typeof useEpisodeHash>,
+  returns: boolean,
 ) {
   useMainEpisode(page, show, resume)
   return useSeason({
@@ -360,6 +381,7 @@ function usePageSeason(
       interrupted: page.viewer?.episodePlayback?.interrupted,
       next: page.viewer?.progress?.next?.code,
       recalls: show.recalls,
+      returns,
     },
   })
 }
@@ -388,12 +410,14 @@ export function ShowSeasons({
   viewerProgress,
   page,
   done,
+  returns = true,
 }: ShowSeasonsProps) {
   const progress = page.viewer?.progress ?? null
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
-  const browse = usePageSeason(page, show, resume)
+  const browse = usePageSeason(page, show, resume, returns)
   const marking = episodeMarking(page, watched, done, browse.stay)
+  const nextTitle = progress?.next && browse.preview(progress.next).title
   return (
     <section
       data-seasons={show.seasons}
@@ -416,12 +440,7 @@ export function ShowSeasons({
       {page.seasons.length === 0 ? (
         <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
       ) : (
-        <Where
-          progress={progress}
-          nextTitle={
-            progress?.next ? browse.preview(progress.next).title : undefined
-          }
-        >
+        <Where progress={progress} nextTitle={nextTitle} apart={browse.long}>
           {browse.selector}
         </Where>
       )}

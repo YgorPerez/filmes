@@ -96,6 +96,7 @@ import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
 import { Route as ApiLegendasFileRouteImport } from './routes/api/legendas/$file'
 import { Route as ApiPessoalActionRouteImport } from './routes/api/pessoal/$action'
 import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
+import { Route as ApiVideoTokenRouteImport } from './routes/api/video/$token'
 import { Route as CartaoFilmeChar123idChar125DotjpgRouteImport } from './routes/cartao/filme/{$id}[.]jpg'
 import { Route as CartaoNomeChar123idChar125DotjpgRouteImport } from './routes/cartao/nome/{$id}[.]jpg'
 import { Route as CartaoPerfilChar123handleChar125DotjpgRouteImport } from './routes/cartao/perfil/{$handle}[.]jpg'
@@ -578,6 +579,11 @@ const ApiTvActionRoute = ApiTvActionRouteImport.update({
   path: '/api/tv/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiVideoTokenRoute = ApiVideoTokenRouteImport.update({
+  id: '/api/video/$token',
+  path: '/api/video/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CartaoFilmeChar123idChar125DotjpgRoute =
   CartaoFilmeChar123idChar125DotjpgRouteImport.update({
     id: '/cartao/filme/{$id}.jpg',
@@ -884,6 +890,7 @@ export interface FileRoutesByFullPath {
   '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/pessoal/$action': typeof ApiPessoalActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/api/video/$token': typeof ApiVideoTokenRoute
   '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
   '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
   '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
@@ -1012,6 +1019,7 @@ export interface FileRoutesByTo {
   '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/pessoal/$action': typeof ApiPessoalActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/api/video/$token': typeof ApiVideoTokenRoute
   '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
   '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
   '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
@@ -1143,6 +1151,7 @@ export interface FileRoutesById {
   '/api/legendas/$file': typeof ApiLegendasFileRoute
   '/api/pessoal/$action': typeof ApiPessoalActionRoute
   '/api/tv/$action': typeof ApiTvActionRoute
+  '/api/video/$token': typeof ApiVideoTokenRoute
   '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
   '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
   '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
@@ -1274,6 +1283,7 @@ export interface FileRouteTypes {
     | '/api/legendas/$file'
     | '/api/pessoal/$action'
     | '/api/tv/$action'
+    | '/api/video/$token'
     | '/cartao/filme/{$id}.jpg'
     | '/cartao/nome/{$id}.jpg'
     | '/cartao/perfil/{$handle}.jpg'
@@ -1402,6 +1412,7 @@ export interface FileRouteTypes {
     | '/api/legendas/$file'
     | '/api/pessoal/$action'
     | '/api/tv/$action'
+    | '/api/video/$token'
     | '/cartao/filme/{$id}.jpg'
     | '/cartao/nome/{$id}.jpg'
     | '/cartao/perfil/{$handle}.jpg'
@@ -1532,6 +1543,7 @@ export interface FileRouteTypes {
     | '/api/legendas/$file'
     | '/api/pessoal/$action'
     | '/api/tv/$action'
+    | '/api/video/$token'
     | '/cartao/filme/{$id}.jpg'
     | '/cartao/nome/{$id}.jpg'
     | '/cartao/perfil/{$handle}.jpg'
@@ -1635,6 +1647,7 @@ export interface RootRouteChildren {
   ApiLegendasFileRoute: typeof ApiLegendasFileRoute
   ApiPessoalActionRoute: typeof ApiPessoalActionRoute
   ApiTvActionRoute: typeof ApiTvActionRoute
+  ApiVideoTokenRoute: typeof ApiVideoTokenRoute
   CartaoFilmeChar123idChar125DotjpgRoute: typeof CartaoFilmeChar123idChar125DotjpgRoute
   CartaoNomeChar123idChar125DotjpgRoute: typeof CartaoNomeChar123idChar125DotjpgRoute
   CartaoPerfilChar123handleChar125DotjpgRoute: typeof CartaoPerfilChar123handleChar125DotjpgRoute
@@ -2270,6 +2283,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTvActionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/video/$token': {
+      id: '/api/video/$token'
+      path: '/api/video/$token'
+      fullPath: '/api/video/$token'
+      preLoaderRoute: typeof ApiVideoTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cartao/filme/{$id}.jpg': {
       id: '/cartao/filme/{$id}.jpg'
       path: '/cartao/filme/{$id}.jpg'
@@ -2754,6 +2774,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiLegendasFileRoute: ApiLegendasFileRoute,
   ApiPessoalActionRoute: ApiPessoalActionRoute,
   ApiTvActionRoute: ApiTvActionRoute,
+  ApiVideoTokenRoute: ApiVideoTokenRoute,
   CartaoFilmeChar123idChar125DotjpgRoute:
     CartaoFilmeChar123idChar125DotjpgRoute,
   CartaoNomeChar123idChar125DotjpgRoute: CartaoNomeChar123idChar125DotjpgRoute,

@@ -6,32 +6,20 @@ import { StoryFrame } from './story-frame'
 import { FontScale } from './story-react-native'
 import { phone, tv } from './story-rooms'
 import { ANA, longSynopsis } from './story-titles'
-import { FlashTitleList } from './title-list-flash'
-import { LegendTitleList } from './title-list-legend'
-import { OwnTitleList } from './title-list-own'
-import { TITLE_LISTS, TitleListContext } from './use-title-list'
 
-// The page of a Série de TV with one Temporada of 291 Episódios, on a list: the
-// phone's (#3472), each story once for each library behind it, and the TV's
-// (#3473), once on our own list and once on the one the phone has. What they
-// ask never names one. A list draws few cards, takes the views of one for
-// another and gives them in any order, so a play looks at where a card stands.
-// She is on T1:E250, and the page shows her range alone, 201 to 291 (#3475).
+// The page of a Série de TV with one Temporada of 291 Episódios, on the phone's
+// list (#3472) and on the TV's (#3473). What the plays ask never names one. A
+// list draws few cards, may take the views of one for another and gives them in
+// any order, so a play looks at where a card stands.
+// She is on T1:E250.
 
 export default {
   title: 'Screens/Temporada longa',
   parameters: { layout: 'fullscreen' },
 }
 
-const LISTS = {
-  flash: FlashTitleList,
-  legend: LegendTitleList,
-  own: OwnTitleList,
-  phones: TITLE_LISTS.phone,
-}
-
 /** The phone, and a button that turns it on its side. */
-function Turns({ children }: { children: ReactNode }) {
+function Phone({ children }: { children: ReactNode }) {
   const [side, turn] = useState(false)
   return (
     <View style={{ width: side ? 915 : 412 }}>
@@ -47,9 +35,8 @@ function Turns({ children }: { children: ReactNode }) {
   )
 }
 
-/** A story and its play, on one library. */
+/** A story and its play. */
 const on = (
-  list: keyof typeof LISTS,
   play: (page: Page) => Promise<void>,
   {
     series = LONG,
@@ -67,11 +54,9 @@ const on = (
   return {
     ...(television ? tv : phone),
     render: () => (
-      <TitleListContext value={{ phone: LISTS[list], tv: LISTS[list] }}>
-        <FontScale value={fontScale}>
-          {television ? <StoryFrame>{page}</StoryFrame> : <Turns>{page}</Turns>}
-        </FontScale>
-      </TitleListContext>
+      <FontScale value={fontScale}>
+        {television ? <StoryFrame>{page}</StoryFrame> : <Phone>{page}</Phone>}
+      </FontScale>
     ),
     play,
   }
@@ -82,7 +67,7 @@ type Page = Play & {
 }
 
 /** More than these is not few: the page before the list draws 42 as it opens
- * and 91 with the ones before. Some three are in sight, and each library
+ * and 291 with the ones before. Some three are in sight, and the list
  * draws some more past both ends. */
 const FEW = 20
 
@@ -493,29 +478,17 @@ const noPlay = { plays: false }
 const large = { fontScale: 2 }
 const lookedFor = { series: LOOKED_FOR }
 
-export const LegendOpens = on('legend', opens)
-export const LegendChooses = on('legend', chooses)
-export const LegendLooksFor = on('legend', looksFor, lookedFor)
-export const LegendRanges = on('legend', ranges)
-export const LegendMarksLast = on('legend', marksLast, lookedFor)
-export const LegendMarks = on('legend', marks)
-export const LegendChangesTabs = on('legend', changesTabs)
-export const LegendTurns = on('legend', turns)
-export const LegendLargeText = on('legend', largeText, large)
-export const LegendKeepsItsOwn = on('legend', keepsItsOwn, noPlay)
-export const LegendSynopsis = on('legend', synopsis, noPlay)
-
-export const FlashOpens = on('flash', opens)
-export const FlashChooses = on('flash', chooses)
-export const FlashLooksFor = on('flash', looksFor, lookedFor)
-export const FlashRanges = on('flash', ranges)
-export const FlashMarksLast = on('flash', marksLast, lookedFor)
-export const FlashMarks = on('flash', marks)
-export const FlashChangesTabs = on('flash', changesTabs)
-export const FlashTurns = on('flash', turns)
-export const FlashLargeText = on('flash', largeText, large)
-export const FlashKeepsItsOwn = on('flash', keepsItsOwn, noPlay)
-export const FlashSynopsis = on('flash', synopsis, noPlay)
+export const Opens = on(opens)
+export const Chooses = on(chooses)
+export const LooksFor = on(looksFor, lookedFor)
+export const Ranges = on(ranges)
+export const MarksLast = on(marksLast, lookedFor)
+export const Marks = on(marks)
+export const ChangesTabs = on(changesTabs)
+export const Turns = on(turns)
+export const LargeText = on(largeText, large)
+export const KeepsItsOwn = on(keepsItsOwn, noPlay)
+export const Synopsis = on(synopsis, noPlay)
 
 /** Escolher episódio, with its row far from what is drawn: it comes, whole. */
 async function tvChooses(page: Page) {
@@ -602,21 +575,12 @@ async function tvTabs(page: Page) {
 const onTv = { television: true }
 const tvNoPlay = { television: true, plays: false }
 
-export const TvOwnOpens = on('own', opens, onTv)
-export const TvOwnChooses = on('own', tvChooses, onTv)
-export const TvOwnRanges = on('own', ranges, onTv)
-export const TvOwnWalks = on('own', walks, onTv)
-export const TvOwnMarksLast = on('own', marksLast, {
-  ...lookedFor,
-  ...onTv,
-})
-export const TvOwnMarks = on('own', tvMarks, onTv)
-export const TvOwnChangesTabs = on('own', tvTabs, onTv)
-export const TvOwnKeepsItsOwn = on('own', keepsItsOwn, tvNoPlay)
-export const TvOwnSynopsis = on('own', synopsis, tvNoPlay)
-
-export const TvPhonesOpens = on('phones', opens, onTv)
-export const TvPhonesChooses = on('phones', tvChooses, onTv)
-export const TvPhonesRanges = on('phones', ranges, onTv)
-export const TvPhonesWalks = on('phones', walks, onTv)
-export const TvPhonesMarks = on('phones', tvMarks, onTv)
+export const TvOpens = on(opens, onTv)
+export const TvChooses = on(tvChooses, onTv)
+export const TvRanges = on(ranges, onTv)
+export const TvWalks = on(walks, onTv)
+export const TvMarksLast = on(marksLast, { ...lookedFor, ...onTv })
+export const TvMarks = on(tvMarks, onTv)
+export const TvChangesTabs = on(tvTabs, onTv)
+export const TvKeepsItsOwn = on(keepsItsOwn, tvNoPlay)
+export const TvSynopsis = on(synopsis, tvNoPlay)

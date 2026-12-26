@@ -8,17 +8,17 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { startOf } from './file-start'
-import type { Conversion } from '@filmes/finder/converted-file'
 import { switchNotice } from '@filmes/finder/play-labels'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import type { Source } from '@filmes/finder/web-player'
-import type {
-  EmbeddedFile,
-  EmbeddedPlayback,
-  SwitchFailure,
+import {
+  changeStream,
+  type EmbeddedFile,
+  type EmbeddedPlayback,
+  type SwitchFailure,
 } from './embedded-file'
-import { listTracks } from './open-file'
+import { listTracks, type OtherReaders } from './open-file'
 
 const HLS = /\.m3u8($|[?#])/i
 
@@ -58,8 +58,12 @@ type State = {
 }
 
 /** Hears what came of a track she chose (#2926): another one goes on when it
- * `failed`. */
-type Heard = (language?: string, failed?: SwitchFailure | 'restored') => void
+ * `failed`. `reader` is who read the file. */
+type Heard = (
+  language?: string,
+  failed?: SwitchFailure | 'restored',
+  reader?: EmbeddedFile['reader'],
+) => void
 
 export type EmbeddedAudio = State & {
   /** Reads the file's tracks, once. */
@@ -123,7 +127,7 @@ class EmbeddedSession {
     private readonly video: HTMLVideoElement | null,
     private readonly tell: (notice: string) => void,
     private readonly changed: (session: EmbeddedSession, state: State) => void,
-    private readonly converted?: Conversion,
+    private readonly others: OtherReaders,
   ) {}
 
   /** A session stopped says nothing: the page shows another one's state. */
@@ -151,12 +155,12 @@ class EmbeddedSession {
   request = () => {
     const { url } = this
     if (!url || this.file) return
-    const file = listTracks(url, this.converted).catch(() => undefined)
+    const file = listTracks(url, this.others).catch(() => undefined)
     this.file = file
     void file.then((read) => {
       if (this.file !== file) return read?.dispose()
       // The server may tell the tracks the next time she opens the list.
-      if (!read && this.converted) this.file = undefined
+      if (!read && this.others.converted) this.file = undefined
       if (read)
         this.set({
           tracks: read.tracks,
@@ -193,7 +197,7 @@ class EmbeddedSession {
     this.stopGuard = undefined
     const start = startOf(video)
     if (start) start.resume(video.currentTime)
-    else if (this.original) video.src = this.original
+    else if (this.original) changeStream(video, this.original)
     this.set({ playing: home(video, this.state.tracks) })
   }
 
@@ -215,10 +219,10 @@ class EmbeddedSession {
     if (this.original === undefined)
       this.original = video.currentSrc || video.getAttribute('src') || ''
     void this.attempt(video, file, id)
-      .then(() => {
+      .then((reader) => {
         const track = chosen()
         this.set({ playing: id })
-        if (!this.stopped) heard(track?.language)
+        if (!this.stopped) heard(track?.language, undefined, reader)
         if (track && this.file === file)
           this.tell(switchNotice({ kind: 'audio', label: this.nameOf(track) }))
       })
@@ -244,11 +248,14 @@ class EmbeddedSession {
   ) {
     const file = await reading
     if (!file) throw new Error('Unreadable file')
-    if (id === home(video, this.state.tracks)) return this.restore(video)
+    if (id === home(video, this.state.tracks)) {
+      this.restore(video)
+      return undefined
+    }
     const time = video.currentTime
     await trial(file, id, time)
     // Stopped meanwhile: the element is no longer ours.
-    if (this.file !== reading) return
+    if (this.file !== reading) return undefined
     // The element on screen leaves the file that played from here on.
     startOf(video)?.pause()
     this.playback?.stop()
@@ -260,6 +267,7 @@ class EmbeddedSession {
         this.lost()
         this.restore(video)
       })
+      return file.reader
     } catch {
       this.restore(video)
       throw new Restored('Embedded audio switch failed on screen')
@@ -290,7 +298,7 @@ export function useEmbeddedAudio(
   tell: (notice: string) => void,
 ): EmbeddedAudio {
   const url = readable(source)
-  const { converted } = source
+  const { converted, proxy } = source
   const [shown, show] = useState<{ session?: EmbeddedSession; state: State }>({
     state: EMPTY,
   })
@@ -301,9 +309,9 @@ export function useEmbeddedAudio(
         video,
         tell,
         (from, state) => show({ session: from, state }),
-        converted,
+        { converted, proxy },
       ),
-    [url, video, tell, converted],
+    [url, video, tell, converted, proxy],
   )
   useEffect(() => {
     session.resume()

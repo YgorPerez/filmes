@@ -380,6 +380,47 @@ it('with the Extension, the last file starts as it did', async () => {
   expect(next.player().source?.selfSufficient).toBeUndefined()
 })
 
+it('tells the server the key of the kept link that plays, and no list of files (#3620)', async () => {
+  resolver = () =>
+    Response.json({
+      ...answer('https://link.example/first'),
+      debridRef: 'opaque',
+    })
+  await watchedUntil(620)
+  const again = await resumed()
+  await again.respond({ ...answer('https://link.example/x'), more: true })
+  expect(asked.map(({ list, keptRef }) => [list, keptRef])).toEqual([
+    [undefined, 'opaque'],
+    [true, undefined],
+  ])
+})
+
+it('a kept Real-Debrid link the converter gives nothing of asks the server for its own path, and not her (#3620)', async () => {
+  const file = { download: 'DOWNLOAD1', debridRef: 'opaque' }
+  const path = (name: string) => ({
+    ...answer('https://link.example/' + name),
+    ...file,
+    proxy: '/api/video/' + name,
+  })
+  resolver = () => Response.json(path('first'))
+  await watchedUntil(620)
+  expect(JSON.stringify(localStorage)).not.toContain('/api/video/')
+  resolver = never
+  const again = open()
+  await again.play()
+  expect(again.player().source?.url).toBe('https://link.example/first')
+  expect(again.player().source?.proxy).toBeUndefined()
+  resolver = () => Response.json(path('second'))
+  await act(
+    async () => void (await again.player().fileStart().another('pt-BR')),
+  )
+  expect(again.player().source).toMatchObject({
+    url: 'https://link.example/second',
+    proxy: '/api/video/second',
+  })
+  expect(again.player().askedFirst).toBeUndefined()
+})
+
 it('asks the conversion with the reference the file came with, from the kept link too (#3450)', async () => {
   const conversions: Body[] = []
   const served = fetch

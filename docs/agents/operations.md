@@ -47,7 +47,7 @@ O que o servidor aprendeu das faixas de áudio de cada arquivo fica em `FILMES_F
 
 ## Conferência do arquivo (#3316)
 
-O que a conferência acrescentou à conta do Real-Debrid de uma Casa fica em `FILMES_CHECK_ENTRIES` (na imagem, `/data/check-entries.sqlite`) até ser removido: o número da entrada e um resumo da chave, nunca a chave. Apagar esse arquivo deixa na conta o que uma queda não removeu, porque a próxima conferência só remove o que está nele. Um `track check: entry left` no log é uma entrada que o Real-Debrid não removeu; ela sai na próxima conferência daquela Casa.
+O que a conferência acrescentou às contas de debrid de uma Casa, ou à da Chave do Finder, fica em `FILMES_CHECK_ENTRIES` (na imagem, `/data/check-entries.sqlite`) até ser removido: o número da entrada e um resumo da chave, nunca a chave. Apagar esse arquivo deixa na conta o que uma queda não removeu, porque a próxima conferência só remove o que está nele. Um `track check: entry left` no log é uma entrada que o serviço não removeu; ela sai na próxima conferência por aquela chave.
 
 ## SSH do deploy (#2397)
 

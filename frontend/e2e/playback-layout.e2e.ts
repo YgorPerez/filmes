@@ -413,6 +413,12 @@ test('an episode of a giant Temporada plays on while she looks at another range'
     'visible',
   )
 
+  // Closing the menu does not read the page again, which would take the video
+  // back to its last kept place.
+  await video.evaluate((v) =>
+    v.addEventListener('seeking', () => v.setAttribute('data-sought', '')),
+  )
+
   await open('Episódios 1 a 100')
   await expect(video).toBeHidden()
   const left = await time()
@@ -420,7 +426,10 @@ test('an episode of a giant Temporada plays on while she looks at another range'
 
   await open('Episódios 101 a 200')
   await expect(video).toBeVisible()
-  expect(await time()).toBeGreaterThan(left)
+  const back = await time()
+  expect(back).toBeGreaterThan(left)
+  await expect.poll(time).toBeGreaterThan(back + 0.5)
+  await expect(video).not.toHaveAttribute('data-sought')
 })
 
 test('the episode menu keeps touch targets and returns focus after browsing seasons @layout', async ({
@@ -596,6 +605,12 @@ for (const episode of [true, false])
       await video.evaluate(
         async (v: HTMLVideoElement, time) => {
           await v.play()
+          // The player may still be on its way to the saved 0:32: Chrome drops
+          // a second seek to the same place, and the clock stops past it.
+          if (v.seeking)
+            await new Promise((landed) =>
+              v.addEventListener('seeked', landed, { once: true }),
+            )
           v.pause()
           v.currentTime = time
           v.dataset.original = 'yes'

@@ -248,7 +248,6 @@ const BESIDE_FROM = 600
 export function PhoneEpisode({
   row,
   cards,
-  targetRef,
   preferred,
   landed,
   seriesImage,
@@ -261,7 +260,6 @@ export function PhoneEpisode({
   row: EpisodeRow
   /** What the page keeps of each card. */
   cards: KeptCards
-  targetRef?: React.RefObject<ViewNode | null>
   /** The remote is to land on it, and then it `landed`. */
   preferred: boolean
   landed?: () => void
@@ -325,7 +323,7 @@ export function PhoneEpisode({
     />
   )
   return (
-    <View ref={targetRef} collapsable={false} className="gap-1">
+    <View className="gap-1">
       <View className="flex-row items-start gap-2">
         {/* The ring's room is given back, so the picture keeps the margin. */}
         <View className="m-[-6px] shrink grow basis-0">

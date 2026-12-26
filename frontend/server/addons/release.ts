@@ -17,6 +17,8 @@ export type Release = {
   /** The audio codec the release names (#2575): a browser may need to
    * convert Dolby and DTS audio. */
   audioCodec?: AudioCodec
+  /** Recorded in a cinema: CAM, telesync or telecine (#3598). */
+  camera?: true
 }
 
 export type AudioCodec = 'TrueHD' | 'DTS' | 'E-AC-3' | 'AC-3' | 'Opus' | 'AAC'
@@ -85,6 +87,19 @@ function releaseOf(about: string, filename?: string) {
   return /^[\p{L}\p{N}[(]/u.test(first) ? first : filename
 }
 
+const CAMERA =
+  /\b(?:hd-?)?(?:cam(?:-?rip)?|ts(?:-?rip)?|tc(?:-?rip)?)\b|\btele-?(?:sync|cine)\b/i
+/** Whether the addon's label or the release says so. In a name, only what
+ * follows the year counts: `Cam (2018)` is a film. A file's `.ts` is its
+ * container. */
+function cameraOf(label: string, release = '', filename = '') {
+  const file = filename.replace(/\.ts$/i, '')
+  const said = [release === filename ? '' : release, file].map((name) =>
+    name.replace(/^.*?\b(?:19|20)\d\d\b|^.*/s, ''),
+  )
+  return [label, ...said].some((text) => CAMERA.test(text)) || undefined
+}
+
 /** What `about` (the stream's title or description) and its label say of a
  * torrent. */
 export function releaseInfo(
@@ -93,8 +108,10 @@ export function releaseInfo(
   filename?: string,
 ): Release {
   const all = [label, about, filename ?? ''].join('\n')
+  const release = releaseOf(about, filename)
   return {
-    release: releaseOf(about, filename),
+    release,
+    camera: cameraOf(label, release, filename),
     codec: codecOf(all),
     hdr: hdrOf(all),
     size: sizeOf(all),

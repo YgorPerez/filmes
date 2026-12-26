@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
+import './ui/ds/back-first'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { arrive } from './ui/came-from'
 import { OutsideShell, VisitorNotFound } from './ui/outside-shell'

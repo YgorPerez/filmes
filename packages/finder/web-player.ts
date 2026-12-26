@@ -11,7 +11,7 @@ import {
   type FailureStep,
 } from './failure-report'
 import { testLink } from './link-test'
-import { watchPlay } from './play-watch'
+import { STREAM_CHANGES, watchPlay } from './play-watch'
 import {
   useEffect,
   useEffectEvent,
@@ -62,7 +62,13 @@ import {
   type TitleCheck,
 } from './background-check'
 import { useAskFirst, type LanguageChoice } from './ask-first'
-import { extensionVersion, neutralLink, offersExtension } from './extension'
+import {
+  extensionVersion,
+  neutralLink,
+  offersExtension,
+  readsEveryLink,
+  rememberUnreadLinks,
+} from './extension'
 import { linkCapabilities } from './native-containers'
 import { convertedPictures, DOLBY_VISION } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
@@ -848,6 +854,9 @@ export type Source = {
   container?: 'remux' | 'direct'
   /** Real-Debrid's converted version of the file (#2879). */
   converted?: Conversion
+  /** The Finder's own path to the file, for what the page reads of it when its
+   * host lets no page read it (#3619). */
+  proxy?: string
   /** The browser plays the link by itself, in her language and at once: the
    * start asks neither the converter nor the Motor (#3315). */
   selfSufficient?: boolean
@@ -1384,6 +1393,19 @@ function useCheckpoint(props: FilmPlayerProps) {
   // Started from the beginning after the saved position could not be read
   // (#2092): this play reads and writes no position, so the saved one stays.
   const unsaved = useRef(false)
+  /** The element whose file the player heard open and sent to its place. The
+   * browser has the metadata a moment before that, at 0 and paused: neither
+   * is hers (#3535). */
+  const opened = useRef<HTMLVideoElement>(undefined)
+  const isOpen = useCallback(
+    (video: HTMLVideoElement | null) =>
+      Boolean(video?.readyState && !video.error && opened.current === video),
+    [],
+  )
+  /** The player hears `video` open, or that it changes stream. */
+  const setOpened = useCallback((video?: HTMLVideoElement) => {
+    opened.current = video
+  }, [])
   /** `left`: the Casa took her out, now or at a save of this play. */
   async function restore(left: () => void) {
     if (write.current || unsaved.current) return
@@ -1405,7 +1427,7 @@ function useCheckpoint(props: FilmPlayerProps) {
       if (write.current) return
       await restore(left)
       const video = live()
-      const now = video?.currentTime ?? at
+      const now = video && isOpen(video) ? video.currentTime : at
       const moved =
         Math.abs(position.current - at) >= 1 && Math.abs(now - at) < NEAR
       if (!moved) position.current = now
@@ -1416,30 +1438,35 @@ function useCheckpoint(props: FilmPlayerProps) {
     unsaved.current = true
     position.current = 0
   }
-  const save = useCallback((video: HTMLVideoElement, exiting = false) => {
-    if (!video.readyState || video.error || video.seeking) {
-      if (exiting) write.current?.(undefined, true)
-      return
-    }
-    const completed = video.ended || watched(video)
-    const ms = completed ? 0 : Math.round(video.currentTime * 1000)
-    const duration = Math.round(video.duration * 1000)
-    write.current?.(
-      {
-        position: ms,
-        completed,
-        duration:
-          Number.isSafeInteger(duration) && duration > 0 ? duration : undefined,
-      },
-      exiting,
-    )
-  }, [])
+  const save = useCallback(
+    (video: HTMLVideoElement, exiting = false) => {
+      if (!isOpen(video) || video.seeking) {
+        if (exiting) write.current?.(undefined, true)
+        return
+      }
+      const completed = video.ended || watched(video)
+      const ms = completed ? 0 : Math.round(video.currentTime * 1000)
+      const duration = Math.round(video.duration * 1000)
+      write.current?.(
+        {
+          position: ms,
+          completed,
+          duration:
+            Number.isSafeInteger(duration) && duration > 0
+              ? duration
+              : undefined,
+        },
+        exiting,
+      )
+    },
+    [isOpen],
+  )
   function rememberPosition(video: HTMLVideoElement) {
-    position.current = video.currentTime
+    if (isOpen(video)) position.current = video.currentTime
   }
   /** Saves the place as she leaves the player, and gives it, in ms. */
   function leave(video: HTMLVideoElement | null) {
-    if (video?.readyState && !video.error) {
+    if (video && isOpen(video)) {
       rememberPosition(video)
       if (video.ended || watched(video)) position.current = 0
       save(video, true)
@@ -1452,6 +1479,8 @@ function useCheckpoint(props: FilmPlayerProps) {
     restore,
     save,
     rememberPosition,
+    setOpened,
+    isOpen,
     finished,
     startOver,
     startHere,
@@ -1589,7 +1618,7 @@ function failedFile(
  * player opens them either. */
 const allBlocked = (blocked: number): Partial<Failure> => ({
   message:
-    'O Real-Debrid bloqueou todas as fontes deste título. Você pode buscar outras ou consultar “Onde assistir”.',
+    'O serviço de debrid bloqueou todas as fontes deste título. Você pode buscar outras ou consultar “Onde assistir”.',
   blocked: undefined,
   links: undefined,
   continueInApp: undefined,
@@ -1709,6 +1738,15 @@ function automaticLanguage(
 }
 const speaks = (audio: readonly string[] | undefined, wanted: string) =>
   Boolean(audio?.some((tag) => language(tag) === language(wanted)))
+
+/** Whether the source's language is only the server's guess: English alone,
+ * marked ambiguous, for a release that names none. It promises nothing. */
+function guessedAudio({ next, audio = [], sourceDetails }: Source) {
+  const detail = sourceDetails?.find((item) => item.next === next)
+  return Boolean(
+    detail?.ambiguousAudio && audio.every((tag) => language(tag) === 'en'),
+  )
+}
 
 /** The files in `wanted`, each once, and how many of them were `tried`. */
 function languageProgress(
@@ -2206,7 +2244,7 @@ function useSource(
       trace: trace.begin('selection'),
     }
     const whole = await engine
-      .confirm(cap, shown.fileId, asking, true)
+      .confirm(cap, shown.fileId, asking, { list: true })
       .catch(() => undefined)
     if (whole && version === revision.current)
       relist(shown, shown.sourceDetails ?? [], whole, shown.fileId)
@@ -2709,6 +2747,12 @@ function useSource(
     if (refuseBeside(file)) return undefined
     if (!(await asksFirst())) return 'another'
     if (preview?.unconverted && !preview.unconverted()) return undefined
+    // The server may still read the file for the page: it is asked for one
+    // before she is (#3620).
+    if (replaying.current && !preview && proxied.current) {
+      leaveReplay()
+      return undefined
+    }
     const picked = onlyThis.current || isPicked(file)
     return askFirst(wanted, picked)
   }
@@ -2716,6 +2760,8 @@ function useSource(
   const restartReplay = useRef<() => void>(undefined)
   /** Playing from the kept link (#2889), and no frame showed yet. */
   const replaying = useRef(false)
+  /** The kept link's file had the server's own path too (#3620). */
+  const proxied = useRef(false)
   /** Between a kept link that did not play and the search that follows. */
   const [again, setAgain] = useState(false)
   /** The kept link does not play: the title is searched for as if it had
@@ -2759,6 +2805,7 @@ function useSource(
     const { fileId } = kept
     const current = () => version === revision.current
     replaying.current = true
+    proxied.current = kept.proxied === true
     listed.current = kept
     const shown = engine.reopen(kept)
     const readPosition = startHere(live, leftCasa)
@@ -2793,11 +2840,16 @@ function useSource(
       fail(failureOf(error, props, { from: 0, mediaFailed: false }))
     }
     async function confirm() {
-      const answer = await engine.confirm(capOf(quality), fileId, {
-        ...recovery,
-        skipped: () => undefined,
-        trace: trace.begin('start'),
-      })
+      const answer = await engine.confirm(
+        capOf(quality),
+        fileId,
+        {
+          ...recovery,
+          skipped: () => undefined,
+          trace: trace.begin('start'),
+        },
+        { keptRef: kept.debridRef },
+      )
       if (!current()) return
       if (answer.selfSufficient && moveTo(shown, answer, quality))
         return void restOfList(answer, quality, version, recovery)
@@ -3666,6 +3718,7 @@ function useSource(
         note: 'Sem progresso. Tentando a mesma fonte novamente.',
       })
       setRecovering('Sem progresso. Tentando a mesma fonte novamente.')
+      video.dispatchEvent(new Event(STREAM_CHANGES))
       video.load()
     } else if (attempt === 1 && source.remaining !== 0) {
       setRecovering('Tentando outra fonte compatível.')
@@ -4091,6 +4144,8 @@ function browserCapabilities() {
     audio,
     // What the page reads and converts by itself (#2764, file-start.ts).
     repackage: ['mkv'],
+    // From the file's host, or through the Finder's server (#3619).
+    proxy: true,
     // Real-Debrid converts what it links to (#2879), and with the extension
     // the page does it (#3116).
     convertLinks: extensionVersion() !== undefined || !converterRests(),
@@ -4112,8 +4167,8 @@ type Note = (step: Omit<FailureStep, 'ago'>) => void
 type Reached = ReturnType<typeof playTimer>['mark']
 
 /** The Conferência do arquivo of what `props` would play (#3318), asked as the
- * play itself asks: nothing beside the Motor or the Extension, which read any
- * track of a file. */
+ * play itself asks: nothing beside the Motor or an Extension that reads the
+ * Casa's links, which read any track of a file. */
 function checkOf(
   props: FilmPlayerProps,
   requestedAudio?: string,
@@ -4124,12 +4179,13 @@ function checkOf(
   const storage = browserStorage()
   const device = readMaxQuality(storage)
   const maxResolution = Math.min(device, quality || device)
+  const everyLink = readsEveryLink(storage, props.household)
   return {
     title: JSON.stringify(playScope(props)),
-    about: JSON.stringify([audio, requestedAudio, maxResolution]),
+    about: JSON.stringify([audio, requestedAudio, maxResolution, everyLink]),
     async ask(signal) {
       if (
-        extensionVersion() !== undefined ||
+        everyLink ||
         rememberedRemux(storage) ||
         (await knownLocalService(storage))
       )
@@ -4419,13 +4475,21 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       }
     }
   }
-  /** The answer's Real-Debrid link, with its converted version. */
+  /** The answer's debrid link, with its converted version. */
   function linked({
     download,
+    converts,
     ...link
-  }: Source & { remux?: boolean; download?: string }): Source & {
+  }: Source & {
+    remux?: boolean
+    download?: string
+    /** False from a debrid that converts nothing, which no Extension reads. */
+    converts?: false
+  }): Source & {
     remux?: boolean
   } {
+    if (converts === false)
+      rememberUnreadLinks(browserStorage(), props.household)
     return {
       ...link,
       converted: download ? conversion(props, download, link, note) : undefined,
@@ -4701,12 +4765,13 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   /** What the server says of the title while it plays from the kept link:
    * the play's own request. A file ranked ahead of `playing` that does not
    * open leaves the question to the next one (#3317). With `list`, only its
-   * files, from every addon, and none is opened (#3239). */
+   * files, from every addon, and none is opened (#3239). `keptRef` names the
+   * debrid key the kept link plays on (#3620). */
   async function confirm(
     cap: number,
     playing: string | undefined,
     recovery: RecoveryOptions,
-    list = false,
+    more: { list?: true; keptRef?: string },
   ) {
     const local = await engine.known()
     if (local) {
@@ -4717,7 +4782,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       ...options(cap),
       from: 0,
       check: true,
-      list: list || undefined,
+      ...more,
       ...(motor.current ?? {
         browser: true,
         independent: true,
@@ -4752,7 +4817,9 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     /** Nothing beside the page reads a link for it: neither the Motor nor
      * the Extension (#3317). */
     alone: () =>
-      !remux && !torrentOnly.current && extensionVersion() === undefined,
+      !remux &&
+      !torrentOnly.current &&
+      !readsEveryLink(browserStorage(), props.household),
     linked,
     resolve,
     refresh,
@@ -4919,7 +4986,8 @@ export function usePlayer(
   /** Where she closed the player, in ms. */
   const [left, setLeft] = useState<{ position: number }>()
   const checkpoint = useCheckpoint(props)
-  const { position, save, rememberPosition, finished } = checkpoint
+  const { position, save, rememberPosition, setOpened, isOpen, finished } =
+    checkpoint
   const [ended, setEnded] = useState(false)
   const current = useRef<HTMLVideoElement | null>(null)
   const [initialTracks] = useState(() => previousPlay(given))
@@ -4930,7 +4998,7 @@ export function usePlayer(
   const { profile } = props
   function playbackResume(source: Source, nativeOnly = false): PlaybackResume {
     const video = current.current
-    const live = video && !video.error && video.readyState ? video : undefined
+    const live = video && isOpen(video) ? video : undefined
     const time = live?.currentTime ?? position.current
     // ASS cues are drawn outside the native TextTrackList.
     const styled = video?.dataset.styledLanguage
@@ -4959,7 +5027,7 @@ export function usePlayer(
     checkpoint,
     (language, switching) => {
       const video = current.current
-      if (video?.readyState && !video.error) {
+      if (video && isOpen(video)) {
         rememberPosition(video)
         resume.current = !video.paused
         rememberTracks(video, selection.current)
@@ -4969,6 +5037,8 @@ export function usePlayer(
     },
     key,
     () => {
+      // Whether the file arrived, which comes before the player hears it open
+      // (`isOpen`): its place is not to be trusted yet.
       const video = current.current
       return video && !video.error && video.readyState ? video : undefined
     },
@@ -5070,9 +5140,12 @@ export function usePlayer(
       controls.selectedLanguage ?? selection.current.audio ?? wantedAudio()
     if (
       spoken &&
+      // The track states no language, so nothing says it is the wrong one.
+      spoken !== 'und' &&
       audio &&
       !known?.hers &&
       speaks(playing.audio, audio) &&
+      !guessedAudio(playing) &&
       !speaks([spoken], audio)
     ) {
       note({ step: 'track', reason: 'audio', language: spoken })
@@ -5140,7 +5213,7 @@ export function usePlayer(
     if (!idle) startEpisode()
   }, [idle])
   function pause(video: HTMLVideoElement) {
-    if (!video.readyState || video.error) return
+    if (!isOpen(video)) return
     resume.current = !video.paused
     rememberPosition(video)
     save(video)
@@ -5148,7 +5221,7 @@ export function usePlayer(
   const silenced = useRef<Source>(undefined)
   const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
-    if (video.readyState) rememberPosition(video)
+    rememberPosition(video)
     if (watched(video)) save(video)
     if (!props.episode) progress(video)
     const playing = controls.source
@@ -5197,18 +5270,24 @@ export function usePlayer(
         persist()
       }
       const retry = () => save(video)
-      const opened = () => reached('firstBytes')
+      const metadata = () => reached('firstBytes')
       const ready = () => reached('playerReady')
-      video.addEventListener('loadedmetadata', opened)
+      const changes = () => {
+        if (!video.paused) resume.current = true
+        setOpened()
+      }
+      video.addEventListener(STREAM_CHANGES, changes)
+      video.addEventListener('loadedmetadata', metadata)
       video.addEventListener('canplay', ready)
       // One prepared beside another got there before it took its place.
-      if (video.readyState >= HTMLMediaElement.HAVE_METADATA) opened()
+      if (video.readyState >= HTMLMediaElement.HAVE_METADATA) metadata()
       if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) ready()
       window.addEventListener('beforeunload', exit)
       window.addEventListener('pagehide', exit)
       window.addEventListener('online', retry)
       return () => {
-        video.removeEventListener('loadedmetadata', opened)
+        video.removeEventListener(STREAM_CHANGES, changes)
+        video.removeEventListener('loadedmetadata', metadata)
         video.removeEventListener('canplay', ready)
         window.removeEventListener('beforeunload', exit)
         window.removeEventListener('pagehide', exit)
@@ -5221,7 +5300,16 @@ export function usePlayer(
         detach()
       }
     },
-    [profile, save, key, fileId, selfSufficient, initialTracks, reached],
+    [
+      profile,
+      save,
+      key,
+      fileId,
+      selfSufficient,
+      initialTracks,
+      reached,
+      setOpened,
+    ],
   )
   const original = shown?.originalAudio?.join()
   /** The file has her language and only another of its tracks plays here:
@@ -5276,12 +5364,13 @@ export function usePlayer(
   )
   /** The track of the file she turned to by hand, or why it did not play
    * and another one goes on. */
-  function audioChosen(language?: string, failed?: string) {
+  function audioChosen(language?: string, failed?: string, reader?: string) {
     note({
       step: 'track',
       reason: failed ? 'audio_failed' : 'audio',
       language,
       origin: failed,
+      ...(reader === 'proxy' && { format: reader }),
     })
     if (failed) tell('wrong_audio', { audio: language })
     else heard.current.set(fileId, { language, hers: true })
@@ -5430,6 +5519,7 @@ export function usePlayer(
     loaded(video: HTMLVideoElement, sought = 0) {
       note({ step: 'link', reason: 'opened' })
       jumped.current = playedSeconds(video)
+      setOpened(video)
       if (sought > MOMENT) rememberPosition(video)
       resuming.current = position.current
       video.currentTime = position.current

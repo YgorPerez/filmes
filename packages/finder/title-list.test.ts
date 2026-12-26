@@ -1,23 +1,21 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { flashScroller } from './flash-scroller.ts'
-import { legendScroller } from './legend-scroller.ts'
 import { ownScroller } from './own-scroller.ts'
 import type { Scroller } from './title-list.ts'
 
-// The same questions to each list. What answers for a library here has its
+// The same questions to each list. What answers for FlashList here has its
 // arithmetic, read in its source, and draws nothing: the stories prove the
 // page itself.
 
 const KEYS = ['e1', 'e2', 'e3', 'e4', 'e5']
 const TALL = [100, 300, 200, 300, 250]
 const top = (index: number) => TALL.slice(0, index).reduce((a, b) => a + b, 0)
-/** What is over the rows, and what she sees of the page. */
+/** What is over the rows. */
 const HEADER = 600
-const VIEW = 400
 
 type Page = { offset: number; rows: number }
-type ToIndex = { index: number; viewOffset?: number; viewPosition?: number }
+type ToIndex = { index: number; viewOffset?: number }
 
 /** `useRecyclerViewController.tsx` and `RecyclerViewManager.ts`, 2.3.3. */
 function flash(page: Page): Scroller {
@@ -45,46 +43,6 @@ function flash(page: Page): Scroller {
   )
 }
 
-/** `createImperativeHandle.ts` and `calculateOffsetWithOffsetPosition.ts`,
- * 3.10.0. */
-function legend(page: Page): Scroller {
-  return legendScroller(
-    () =>
-      ({
-        anchorVisibleContent: ({ hold = true } = {}) => {
-          assert.equal(hold, false, 'asking for the place holds the page')
-          const from = page.offset - HEADER
-          const index = KEYS.slice(0, page.rows).findIndex(
-            (_, at) => top(at) + TALL[at]! > from && top(at) < from + VIEW,
-          )
-          return index < 0
-            ? undefined
-            : { key: KEYS[index], offset: from - top(index) }
-        },
-        getState: () => ({
-          data: KEYS.slice(0, page.rows),
-          indexByKey: (key: string) => KEYS.indexOf(key),
-          positionAtIndex: top,
-          sizeAtIndex: (index: number) => TALL[index],
-        }),
-        scrollToIndex: async ({
-          index,
-          viewOffset = 0,
-          viewPosition = index === page.rows - 1 ? 1 : 0,
-        }: ToIndex) => {
-          page.offset =
-            top(index) -
-            viewOffset +
-            HEADER -
-            viewPosition * (VIEW - TALL[index]!)
-        },
-        scrollToOffset: async ({ offset }: { offset: number }) => {
-          page.offset = offset
-        },
-      }) as unknown as ReturnType<Parameters<typeof legendScroller>[0]>,
-  )
-}
-
 /** Our own (#3473), as `block-list.tsx` says where its rows stand. */
 const own = (page: Page): Scroller =>
   ownScroller(
@@ -101,7 +59,7 @@ const own = (page: Page): Scroller =>
 /** The tabs that cover the page's top. */
 const BAR = 50
 
-for (const [name, open] of Object.entries({ flash, legend, own })) {
+for (const [name, open] of Object.entries({ flash, own })) {
   const on = (offset: number, rows = KEYS.length) => {
     const page = { offset, rows }
     return { page, list: open(page) }

@@ -64,6 +64,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
     /** The frame at a point of the title (#1948), shown over the bar while scrubbing; none shows only the time. */
     var thumbnail: (Long) -> Bitmap? = { null }
+    /** The frame and its time come and go over the bar, where the subtitle is. */
+    var onPreview: (Boolean) -> Unit = {}
 
     /** The pause screen's gradient, as the web's `[data-pause-screen]`: dark at the left, clear at the right. */
     private val dim = View(context).apply {
@@ -164,6 +166,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private val hidePreview = Runnable {
         preview.visibility = GONE
         transport.alpha = 1f
+        onPreview(false)
     }
     /**
      * The bottom row, as the web's (#2043): on TV −10 s, play and +10 s at the left; the title in
@@ -606,6 +609,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         previewTime.text = time(at)
         preview.visibility = VISIBLE
         transport.alpha = 0f
+        onPreview(true)
         removeCallbacks(hidePreview)
         if (!bar.isPressed) postDelayed(hidePreview, 1200)
         preview.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)

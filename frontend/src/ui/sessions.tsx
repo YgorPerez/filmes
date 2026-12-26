@@ -83,7 +83,7 @@ import {
 } from '#/content/warnings'
 import { PairwiseAnswers } from './session-frame'
 import { PredictionBreakdownLoader } from './film-loaders'
-import { useSearchCovers } from './film-search'
+import { useSearchCovers } from './search-covers'
 import { RowCover } from './row-cover'
 import { NOMINATE } from './gallery-query'
 import { openVoting, useVotingKept } from './vote-sides'
