@@ -4,7 +4,8 @@ import { isMainThread } from 'node:worker_threads'
 import './finder-fixture.ts'
 
 if (isMainThread) {
-  const { makeEngine, recommendSession, setHouseholdLogin } = await import('@filmes/engine')
+  const { makeEngine, recommendSession, setHouseholdLogin } =
+    await import('@filmes/engine')
   const engine = makeEngine({
     FILMES_CONFIG: process.env.FILMES_CONFIG!,
     FILMES_DADOS: process.env.DATA_REPO_PATH!,
@@ -21,6 +22,7 @@ if (isMainThread) {
     recommendSession({ attendees: ['bruno', 'iara'], count: 10 }),
     { owner: 'bruno' },
   )
-  writeFileSync('/tmp/session', opened.session.id)
+  if (opened.exitCode !== 0) throw new Error(JSON.stringify(opened.output))
+  writeFileSync('/tmp/session', opened.output.session.id)
   await engine.dispose()
 }
