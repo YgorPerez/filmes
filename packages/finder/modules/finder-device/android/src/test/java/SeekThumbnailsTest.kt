@@ -414,6 +414,61 @@ class SeekThumbnailsTest {
         }
     }
 
+    /** #3725: Real-Debrid's host promises the whole range past the end of the file, where a film's index is, and closes each time. */
+    @Test fun theEndOfAFileIsReadFromAHostThatPromisesMore() {
+        val film = ByteArray(300_000) { (it % 251).toByte() }
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val (start, end) = request.getHeader("Range")!!.removePrefix("bytes=").split("-").map(String::toInt)
+                    return MockResponse().setResponseCode(206).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END)
+                        .setBody(Buffer().write(film.copyOfRange(start, minOf(end + 1, film.size))))
+                        .setHeader("Content-Length", end + 1 - start).setHeader("Content-Range", "bytes $start-$end/${film.size}")
+                }
+            }
+            val source = RangeSource(server.url("/film.mkv").toString(), OkHttpClient(), RaceCancel())
+            assertEquals(300_000L, source.size)
+            val end = ByteArray(1_000)
+            assertEquals(100, source.readAt(299_900, end, 0, 1_000))
+            assertArrayEquals(film.copyOfRange(299_900, 300_000), end.copyOf(100))
+            assertNull(source.lost)
+        }
+    }
+
+    /** #3725: a 4K key frame has megabytes, and each request costs that host a second or more. */
+    @Test fun aReadingThatGoesOnAsksForMoreAtOnce() {
+        val film = ByteArray(3_000_000) { (it % 251).toByte() }
+        MockWebServer().use { server ->
+            val source = RangeSource(serve(server, film), OkHttpClient(), RaceCancel())
+            source.size
+            val frame = ByteArray(2_000_000)
+            var read = 0
+            while (read < frame.size) read += source.readAt(500_000L + read, frame, read, frame.size - read)
+            assertArrayEquals(film.copyOfRange(500_000, 2_500_000), frame)
+            assertTrue("${server.requestCount} requests", server.requestCount <= 4)
+        }
+    }
+
+    /** #3725: the link leads to the same place each time; once that place refuses, the link leads to another. */
+    @Test fun aLinkIsFollowedOnceUntilThePlaceItLedToRefuses() {
+        val film = ByteArray(3_000_000) { (it % 251).toByte() }
+        MockWebServer().use { link -> MockWebServer().use { host ->
+            var gone = false
+            val place = serve(host, film) { gone.also { gone = false } }
+            link.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse().setResponseCode(302).setHeader("Location", place)
+            }
+            val source = RangeSource(link.url("/d/film").toString(), OkHttpClient(), RaceCancel())
+            fun byteAt(at: Int) = ByteArray(1).also { assertEquals(1, source.readAt(at.toLong(), it, 0, 1)) }[0]
+            for (at in listOf(0, 1_000_000, 2_000_000)) assertEquals(film[at], byteAt(at))
+            assertEquals(1, link.requestCount)
+            gone = true
+            assertEquals(film[2_900_000], byteAt(2_900_000))
+            assertEquals(2, link.requestCount)
+            assertNull(source.lost)
+        } }
+    }
+
     @Test fun aReplayIsReadFromTheEngineOnceItOpened() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(206).setBody("film").setHeader("Content-Range", "bytes 0-3/4"))
