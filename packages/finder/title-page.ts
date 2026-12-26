@@ -189,12 +189,13 @@ export type TitleHeaderFacts = {
   readonly synopsis?: string
 }
 
-/** `film` with what its card lacks taken from the page's header. */
+/** `film` with what its card lacks taken from the page. */
 export function filledFilm<F extends object>(
   film: F,
-  page?: Pick<TitlePage, 'header'>,
+  page?: Pick<TitlePage, 'header' | 'year'>,
 ): F & TitleHeaderFacts {
   return {
+    ...(page?.year != null && { year: page.year }),
     ...page?.header,
     ...(Object.fromEntries(
       Object.entries(film).filter(([, value]) => value != null),

@@ -33,6 +33,8 @@ class OpeningBytesTest {
     private var refuses: (String) -> Boolean = { false }
     /** As Real-Debrid answers (#3626): from where the range starts to the end of the file, and the end of a range is not read. */
     private var goesOn = false
+    /** The address the link led to answers no more. */
+    @Volatile private var gone = false
     /** How many requests the connection of the last one had served. */
     @Volatile private var connection = 0
     private val host = MockWebServer().apply {
@@ -41,6 +43,9 @@ class OpeningBytesTest {
                 val range = request.getHeader("Range")
                 asked += request.method + " " + range
                 paths += request.path.orEmpty()
+                if (request.path.orEmpty().startsWith("/moved"))
+                    return MockResponse().setResponseCode(302).setHeader("Location", if (gone) "/d/NEWER/film.mkv" else "/d/FILE/film.mkv")
+                if (gone && request.path == "/d/FILE/film.mkv") return MockResponse().setResponseCode(404)
                 connection = request.sequenceNumber
                 together.countDown()
                 if (!together.await(5, TimeUnit.SECONDS)) return MockResponse().setResponseCode(503)
@@ -123,6 +128,30 @@ class OpeningBytesTest {
         assertEquals(3, asked.size)
     }
 
+    /** #3687: the index of an 82 GB film starts before its last 1 MB. */
+    @Test fun theEndAskedForGrowsWithTheFile() {
+        val size = 82_000_000_000
+        val ranges = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        MockWebServer().use { far ->
+            far.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val (from, to) = Regex("bytes=(\\d+)-(\\d+)").matchEntire(request.getHeader("Range")!!)!!.destructured
+                    ranges += from.toLong()
+                    return MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes $from-$to/$size")
+                        .setBody(okio.Buffer().write(ByteArray((to.toLong() - from.toLong() + 1).toInt())))
+                }
+            }
+            far.start()
+            val address = far.url("/film.mkv").toString()
+            val video = VideoCache.phone(app, address, "viewer/far", 64L * MB, fileId = "far", opening = OpeningBytes(OkHttpClient(), address, size))
+            val source = video.createDataSource()
+            source.open(DataSpec(Uri.parse(address), size - 3L * MB, 1000))
+            try { assertEquals(1000, DataSourceUtil.readToEnd(source).size) } finally { source.close() }
+            assertFalse(ranges.contains(size - 3L * MB))
+            assertEquals(3, ranges.size)
+        }
+    }
+
     @Test fun aWrongSizeIsNotBelieved() {
         val expected = fileHash(OkHttpClient(), link)
         for (said in listOf(film.size - 1000L, film.size + 9L * MB)) {
@@ -164,6 +193,30 @@ class OpeningBytesTest {
         assertEquals(1, asked.count { it.startsWith("HEAD") })
     }
 
+    /** A link that sends the device to another address gives its ends and is kept as any other. */
+    @Test fun aLinkThatRedirectsGivesBothEndsAndIsKept() {
+        tag = null
+        val moved = host.url("/moved/film.mkv").toString()
+        val video = VideoCache.phone(app, moved, "viewer/film", 64L * MB, fileId = "file",
+            opening = OpeningBytes(LinkSource.client, moved, film.size.toLong()))
+        fun part(from: Int, size: Int): ByteArray {
+            val source = video.createDataSource()
+            source.open(DataSpec(Uri.parse(moved), from.toLong(), size.toLong()))
+            return try { DataSourceUtil.readToEnd(source) } finally { source.close() }
+        }
+        assertBytes(0, MB, part(0, MB))
+        assertBytes(film.size - MB, MB, part(film.size - MB, MB))
+        assertEquals("answered", video.did)
+        assertTrue(VideoCache.keeps(app, video.key!!))
+        // The next read goes straight to where the link led, and back to the link when that address ends.
+        assertEquals(3, paths.count { it.startsWith("/moved") })
+        assertBytes(3 * MB, 1000, part(3 * MB, 1000))
+        assertEquals(3, paths.count { it.startsWith("/moved") })
+        gone = true
+        assertBytes(3 * MB + 5000, 1000, part(3 * MB + 5000, 1000))
+        assertEquals(4, paths.count { it.startsWith("/moved") })
+    }
+
     @Test fun aLinkWithoutAStrongTagIsPlayedAndNotKept() {
         tag = null
         val video = phone()
@@ -183,16 +236,23 @@ class OpeningBytesTest {
         VideoCache.release()
         asked.clear()
 
+        LinkSource.client.connectionPool.evictAll()
         val again = VideoCache.phone(app, link, "", 64L * MB, keptUnder = first.key)
         assertTrue(VideoCache.keeps(app, first.key!!))
         assertBytes(0, 3 * MB, part(again, 0, 3 * MB))
         assertBytes(film.size - MB, MB, part(again, film.size - MB, MB))
         assertEquals(film.size.toLong(), again.length())
-        assertEquals(emptyList<String>(), asked)
+        // One byte, for the connection to be open when the kept ones end.
+        val ahead = "GET bytes=0-0"
+        val until = System.currentTimeMillis() + 5000
+        fun waiting() = asked.isEmpty() || LinkSource.client.connectionPool.idleConnectionCount() == 0
+        while (waiting() && System.currentTimeMillis() < until) Thread.yield()
+        assertEquals(listOf(ahead), asked)
         // Only what it lacks is asked for, of the newest link.
         again.link = host.url("/d/NEWER/film.mkv").toString()
         assertBytes(3 * MB, 1000, part(again, 3 * MB, 1000))
-        assertEquals(listOf("GET bytes=${3 * MB}-${3 * MB + 999}"), asked)
+        assertEquals(listOf(ahead, "GET bytes=${3 * MB}-${3 * MB + 999}"), asked)
+        assertTrue(connection > 0)
         assertEquals("/d/NEWER/film.mkv", paths.last())
     }
 
