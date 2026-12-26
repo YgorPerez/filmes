@@ -183,7 +183,7 @@ async function shelfOf(
   home: ProfilesHome,
   viewers: Profile[],
   chooser: Profile,
-  asOwn?: boolean,
+  how: Parameters<typeof shelfFor>[2] = {},
 ): Promise<ShelfScreen> {
   void client
     .remember(home.household, device.television ? viewers : [chooser], chooser)
@@ -199,10 +199,10 @@ async function shelfOf(
     chooser,
     profiles: home.profiles,
   }
-  // The TV's menu is there from her profile on (#3327).
+  // The TV's menu is there from her profile on (#3327), once she is in it.
   if (device.television)
     show.setScreen((current) =>
-      current.kind === 'start' && current.shelves
+      current.kind === 'start' && current.shelves && !current.entering
         ? {
             ...current,
             tab: 'today',
@@ -214,7 +214,7 @@ async function shelfOf(
           }
         : current,
     )
-  return { ...shell, shelf: await shelfFor(viewers, chooser, asOwn) }
+  return { ...shell, shelf: await shelfFor(viewers, chooser, how) }
 }
 
 /** Her screen, what she has chosen and every way from one page to another.
@@ -452,14 +452,14 @@ export function useApp() {
       home: ProfilesHome,
       viewers: Profile[],
       chooser: Profile,
-      asOwn?: boolean,
+      how?: Parameters<typeof shelfFor>[2],
     ) =>
       shelfOf(
         { knownTerms, setHousehold, setSelected, setScreen },
         home,
         viewers,
         chooser,
-        asOwn,
+        how,
       ),
     [knownTerms, setScreen, setHousehold, setSelected],
   )
@@ -527,7 +527,8 @@ export function useApp() {
       lastHome.keep(next)
       if (!start) return next
       const asOwn = 'verified' in next && next.verified === start.chooser.person
-      const load = () => openViewers(next, start.viewers, start.chooser, asOwn)
+      const load = () =>
+        openViewers(next, start.viewers, start.chooser, { asOwn })
       const shell: ShelfScreen = {
         kind: 'shelf',
         household: next.household,

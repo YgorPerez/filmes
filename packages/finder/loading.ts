@@ -10,6 +10,7 @@ export type Tab = Destination
 
 type Screen = {
   switching?: boolean
+  entering?: boolean
   kind: string
   search?: unknown
   tab?: Tab
@@ -31,6 +32,9 @@ export type Opening = {
   /** At a cold launch, her shell once the phone knows whose Início is on
    * its way (#2170). */
   shell?: unknown
+  /** Another profile, which the server has not taken yet (#3671): the shell
+   * keeps its place, with nobody in it. */
+  entering?: boolean
 }
 
 const TABS: Readonly<Record<string, Tab>> = {
@@ -76,6 +80,7 @@ export function shellAfter<S extends Screen>(
   if (screen.kind === 'shelf') return screen
   if (screen.kind === 'start' && screen.switching) return undefined
   if (screen.kind === 'start' && screen.shell) return screen.shell as S
+  if (screen.kind === 'start' && screen.entering) return undefined
   if (['profiles', 'login', 'pair'].includes(screen.kind)) return undefined
   return shell
 }
@@ -121,15 +126,23 @@ export function opening(
   current: Screen,
   {
     switching = false,
+    entering = false,
     shelves = false,
     shape,
     tab,
-  }: { switching?: boolean; shelves?: boolean; shape?: PageShape; tab?: Tab },
+  }: {
+    switching?: boolean
+    entering?: boolean
+    shelves?: boolean
+    shape?: PageShape
+    tab?: Tab
+  },
 ): Opening {
   return {
     kind: 'start',
     shape: shape ?? (shelves ? 'home' : 'text'),
     shelves,
+    ...(entering && { entering }),
     ...(switching ? { switching } : { tab: tab ?? screenTab(current) }),
   }
 }

@@ -84,7 +84,7 @@ type Screen = Parameters<typeof screenTab>[0]
 
 /** Her shell around the phone's page: `live` once it is known whose it is,
  * and `still`, drawn in its place and answering no tap, while a launch only
- * expects it. */
+ * expects it or another profile is on its way in. */
 export function phoneShell({
   screen,
   shell,
@@ -98,7 +98,6 @@ export function phoneShell({
   launching: LaunchShell | null | undefined
 }): 'live' | 'still' | undefined {
   if (shell && tab) return 'live'
-  return launching && !shell && screen.kind === 'start' && !screen.switching
-    ? 'still'
-    : undefined
+  if (shell || screen.kind !== 'start' || screen.switching) return undefined
+  return launching || screen.entering ? 'still' : undefined
 }

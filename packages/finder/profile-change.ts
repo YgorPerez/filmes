@@ -39,7 +39,7 @@ type App = {
     home: ProfilesHome,
     viewers: Profile[],
     chooser: Profile,
-    asOwn?: boolean,
+    how: { asOwn: boolean; live: boolean },
   ) => Promise<ShelfScreen>
   /** The shelves someone last saw in this run. */
   recall: (person: string) => ShelfData | undefined
@@ -76,7 +76,8 @@ export function beginChange({
 /** `home`: the profiles as the app has them, since reading them again locks
  * the one in use. They may be old, so a profile that is not there any more or
  * that the server refuses leads to "Quem vai assistir?", which reads them
- * again (#3671). `pin`: the one she has just typed. `account`: whose Conta is
+ * again (#3671): with a connection, nothing of hers is drawn until the server
+ * has taken the change. `pin`: the one she has just typed. `account`: whose Conta is
  * on this device. */
 export function changeProfile(
   app: App,
@@ -103,7 +104,10 @@ export function changeProfile(
       closed = true
       // Given up on the way: the device would remember who she did not choose.
       if (!isLast()) throw new Error('Another profile was chosen')
-      return await app.openViewers(home, viewers, chooser, account === person)
+      return await app.openViewers(home, viewers, chooser, {
+        asOwn: account === person,
+        live: isOnline(),
+      })
     } catch (error) {
       // Of a change she gave up, no one waits for the answer.
       if (!isLast()) throw error
@@ -124,8 +128,9 @@ export function changeProfile(
     profiles: home.profiles,
     pending: openOrPick,
   }
-  // Behind a PIN her last shelves wait for it to be given again.
-  const saved = pin ? undefined : app.recall(person)
+  // With a connection the server says first whether she is let in. Behind a
+  // PIN her last shelves wait for it to be given again.
+  const saved = pin || isOnline() ? undefined : app.recall(person)
   if (saved) {
     app.interrupt()
     app.setScreen({ ...next, shelf: saved, pending: undefined })
@@ -147,7 +152,7 @@ export function changeProfile(
   }
   void app.open(
     async (isCurrent) => {
-      if (isCurrent())
+      if (isCurrent() && !isOnline())
         app.setScreen((current) =>
           current.kind === 'start' ? { ...current, shell: next } : current,
         )
@@ -157,6 +162,6 @@ export function changeProfile(
       if (isCurrent()) app.place.clear()
       return opened
     },
-    { shelves: true, tab: 'today' },
+    { shelves: true, tab: 'today', entering: true },
   )
 }
