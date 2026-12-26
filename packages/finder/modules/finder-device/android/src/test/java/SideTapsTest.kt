@@ -270,6 +270,30 @@ class SideTapsTest {
         assertEquals(20_000L, viewing.at)
     }
 
+    /** Mute and the level (#3649) are at the left, under the side that goes back. */
+    @Test fun withTheControlsUpOneTapMutesAndADragMovesTheLevelAndNotTheFilm() {
+        val viewing = phone()
+        viewing.playFrom(20_000)
+        viewing.middle()
+        assertTrue(viewing.bar.isShown)
+        later(1_000)
+        val changes = viewing.changes()
+        viewing.tap(viewing.button("Volume"))
+        assertEquals(0f, viewing.media.volume)
+        viewing.tap(viewing.button("Volume, mudo"))
+        assertEquals(1f, viewing.media.volume)
+        val level = Rect().also { viewing.screen.allViews.filterIsInstance<LevelBar>().single().getGlobalVisibleRect(it) }
+        // From the mark to the start, right after the taps.
+        viewing.tap(level.exactCenterX(), level.exactCenterY(), drag = -200f)
+        assertEquals(0f, viewing.media.volume)
+        viewing.tap(level.exactCenterX(), level.exactCenterY(), drag = -level.width() / 4f)
+        assertTrue("${viewing.media.volume}", viewing.media.volume in .3f..0.8f)
+        later(1_000)
+        assertEquals(20_000L, viewing.at)
+        assertTrue(viewing.bar.isShown)
+        assertEquals(emptyList<Boolean>(), changes)
+    }
+
     @Test fun tapsOnThePanelAndTheOneThatClosesItDoNotCount() {
         val viewing = phone()
         viewing.playFrom(20_000)
