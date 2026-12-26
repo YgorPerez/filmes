@@ -11,7 +11,6 @@ import {
   listHouseholds,
   readVisiblePeople,
   setHouseholdLogin,
-  setProfilePin,
 } from '@filmes/engine'
 import {
   useFixture,
@@ -131,13 +130,6 @@ test('who watches has every page of hers there, and nobody is signed in', async 
   expect(await run({ owner: 'vera' })).toMatchObject({
     output: { error: { reason: 'borrowed_profile' } },
   })
-  const setsPin = await casa.asks(async (request) => {
-    await owners.currentActor(request)
-    return engine.run(setProfilePin('bruno', PIN), AS_BRUNO)
-  })
-  expect(setsPin).toMatchObject({
-    output: { error: { reason: 'borrowed_profile' } },
-  })
   // One with no Conta sees herself, and not everything.
   await casa.page('teo')
   const seen = await casa.asks(async (request) => {
@@ -148,16 +140,47 @@ test('who watches has every page of hers there, and nobody is signed in', async 
 })
 
 test('nothing of a login comes with it: no code for an app, no change of login, no action of her own', async () => {
-  const { casa } = await casaSite(useFixture())
+  const { casa, owners, engine, scope } = await casaSite(useFixture())
+  const { profileRefusal } = await import('./profile-session')
   await casa.page('bruno')
   const change = casa.request('/auth/perfil', { pessoa: 'bruno', casa: CASA })
   expect((await casa.send(change)).status).toBeGreaterThanOrEqual(400)
   const forgot = await casa.send(casa.request('/auth/pin', {}))
   expect(forgot.headers.get('location')).toBe('/entrar')
-  for (const action of ['pin', 'salvar', 'senha', 'compartilhar', 'cancelar'])
-    await expect(
-      casa.post(action, { pessoa: 'bruno', pin: PIN, casa: CASA }, 'bruno'),
-    ).rejects.toThrow('borrowed_profile')
+  for (const action of ['pin', 'salvar', 'senha', 'compartilhar', 'cancelar']) {
+    const form = { pessoa: 'bruno', pin: PIN, casa: CASA }
+    // As `server.ts` answers a refusal.
+    const answer = await casa
+      .post(action, form, 'bruno')
+      .catch((error: unknown) => profileRefusal(error))
+    expect({
+      action,
+      status: answer?.status,
+      said: await answer?.json(),
+    }).toEqual({ action, status: 403, said: { error: 'borrowed_profile' } })
+  }
+
+  // The engine refuses a route that would let it through, and the page is told
+  // why. The operation is the app's own copy: `site` loads the app anew, and
+  // the engine knows its errors by their class.
+  const { setProfilePin } = await import('@filmes/engine')
+  const past = await scope.withRequestScope(async () => {
+    await owners.currentActor(casa.request('/'))
+    const { output } = await engine.run(setProfilePin('bruno', PIN), AS_BRUNO)
+    const page = scope.withProfileRefusal(new Response(null, { status: 500 }))
+    return { output, page: page.status }
+  })
+  expect(past).toMatchObject({
+    output: { error: { reason: 'borrowed_profile' } },
+    page: 403,
+  })
+
+  // He has no PIN still: one set would have closed him, and shows on his face.
+  expect(await casa.inUse()).toBe('bruno')
+  const faces = await casa.asks(owners.openableFaces)
+  const his = faces?.households[0]?.faces.find((f) => f.person === 'bruno')
+  expect(his).toMatchObject({ person: 'bruno' })
+  expect(his).not.toHaveProperty('pin')
 })
 
 test('her PIN opens her, and closes her again after six hours or with another', async () => {
