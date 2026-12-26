@@ -18,6 +18,7 @@ Com Node 24 e pnpm, na raiz do repo:
 
 ```sh
 pnpm install
+node scripts/install-hooks.ts # os ganchos de commit e de push, uma vez por clone
 pnpm check                    # formato, lint, tipos, testes, fallow e React Doctor
 pnpm --filter frontend e2e    # o app no Chrome, sobre a fixture
 ```

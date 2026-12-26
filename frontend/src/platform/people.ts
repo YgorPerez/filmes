@@ -508,7 +508,8 @@ export async function firstPageOptions(
 /** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
  * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
  * cannot run here. A visitor (`person` null, #2061) reads the Catálogo alone: `visitorSearch`'s filters, and no mark,
- * progress nor Nota prevista of anyone. */
+ * progress nor Nota prevista of anyone. Only the app's cards (`app`) say why Não vi cannot take a Já vi off (#3789): the
+ * site's never show it, and it weighs on every page of Explorar. */
 export async function galleryPage(
   engine: Engine,
   person: string | null,
@@ -516,7 +517,8 @@ export async function galleryPage(
   {
     subject = person,
     cursor,
-  }: { subject?: string | null; cursor?: string } = {},
+    app = false,
+  }: { subject?: string | null; cursor?: string; app?: boolean } = {},
 ): Promise<GalleryPage | null> {
   const owner = lookerOf(person)
   const read = (request: GallerySearch) =>
@@ -544,8 +546,9 @@ export async function galleryPage(
   return {
     // "Já vi" and "Na minha lista" are about `subject`, who is not whoever looks in the rating mode (#569); none for a
     // visitor's.
-    films: cards.map((card) => {
-      if (!other) return card
+    films: cards.map((whole) => {
+      const { seenElsewhere: _seenElsewhere, ...card } = whole
+      if (!other) return app ? whole : card
       const { seen: _seen, watchlist: _watchlist, ...rest } = card
       const mark = seen?.[card.id]
       const list = lists?.[card.id]
