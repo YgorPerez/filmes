@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { of: tvseries, kind: androidtv, abi: -x86, js: 'gaps ranges own', natives: 'base' }
+          - { of: tvseries, kind: androidtv, abi: -x86, js: 'steady ranges', natives: 'base' }
     name: ${{ matrix.of }}
     env:
       JS: ${{ matrix.js }}
