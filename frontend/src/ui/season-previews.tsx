@@ -114,33 +114,38 @@ type Chosen = {
   jump?: Jump
 }
 
+/** What she had asked for when she chose. */
+type Asked = Pick<ShowPlace, 'selection' | 'resume' | 'recalls'>
+
+const same = (a: Asked, b: Asked) =>
+  a.selection === b.selection &&
+  a.resume === b.resume &&
+  a.recalls === b.recalls
+
 /** The season she chose to look at, until another episode is played or
  * linked, or she asks for hers. Back finds it open. */
-function useBrowse(
-  show: string,
-  { selection, resume, recalls, returns }: ShowPlace,
-) {
+function useBrowse(show: string, place: ShowPlace) {
   const [kept, keep] = useKeptEntry<Chosen>(`temporada ${show}`)
-  const [first] = useState(() =>
-    returns && kept ? { ...kept, selection, resume, recalls } : undefined,
-  )
-  const [returned] = useState(returns)
-  const [browse, setBrowse] = useState(first)
+  const [first] = useState({
+    returned: place.returns,
+    browse: place.returns && kept ? { chosen: kept, asked: place } : undefined,
+  })
+  const [browse, setBrowse] = useState(first.browse)
   const current =
-    browse?.selection === selection &&
-    browse?.resume === resume &&
-    browse?.recalls === recalls
-      ? browse
-      : undefined
-  useEffect(
-    () => keep(current && { number: current.number, jump: current.jump }),
-    [keep, current],
-  )
+    browse && same(browse.asked, place) ? browse.chosen : undefined
+  useEffect(() => keep(current), [keep, current])
   const change = (number: number, jump: Jump | undefined) =>
-    setBrowse({ number, jump, selection, resume, recalls })
-  // The page as she left it, until she goes anywhere in it.
-  const asLeft = returned && current === first && !selection && recalls === 0
-  return { current, change, asLeft }
+    setBrowse({ chosen: { number, jump }, asked: place })
+  return {
+    current,
+    change,
+    /** The page as she left it, until she goes anywhere in it. */
+    asLeft:
+      first.returned &&
+      current === first.browse?.chosen &&
+      !place.selection &&
+      place.recalls === 0,
+  }
 }
 
 /** Where she is in the show. */
