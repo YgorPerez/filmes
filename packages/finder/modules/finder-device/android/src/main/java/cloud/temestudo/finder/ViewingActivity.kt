@@ -3701,6 +3701,8 @@ open class ViewingActivity : Activity() {
             // The server may have answered since a play from the device began.
             val shown = playingSource ?: source
             val back = picking?.back
+            // Over the film the controls stay as she left them, hidden or not, with the focus where it was.
+            val overTheFilm = !loading.isShown && (back != null || picking?.taking == true)
             if (back == null) tellSource(shown)
             val hers = isPicked(shown)
             prepared = shown
@@ -3725,7 +3727,7 @@ open class ViewingActivity : Activity() {
             overlay.panel.refresh()
             loading.done()
             if (!shown.manual && !hers && exact?.anyAudio != true) language.preferred?.let { seekLanguage(shown, it) }
-            showTransport()
+            if (overTheFilm) refreshControls() else showTransport()
             if (back != null) main.post {
                 val now = picking?.takeIf { it.back === back && !ended } ?: return@post
                 now.back = null
