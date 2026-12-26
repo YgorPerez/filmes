@@ -16,6 +16,7 @@ import { FILM_ACTIONS } from '#/ui/film-declared'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
+import { fullCrewView } from './full-crew'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
 import { similarCards, similarThemeCards } from './similar-titles'
@@ -106,6 +107,23 @@ export async function appSimilarTitles(
     similarCards(engine, film, person, { log, allowed }),
   )
   return pageReply(cards, refused, (titles) => ({ titles }))
+}
+
+/** `titulo` with `part: 'crew'` (#3814): everyone who worked on the title,
+ * which the app asks for when she opens the list. */
+export async function appTitleCrew(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? fullCrewView(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (crew) => ({ crew }))
 }
 
 /** `titulo` with `part: 'themes'` (#3842): the same titles in rows by theme. */

@@ -881,8 +881,8 @@ test('Parecidos keeps to what the age of a child allows', async () => {
   const read = async (film: string, part = 'similar') =>
     api('titulo', deviceToken, { person: 'teo', film, part })
   // Fronteira is R: neither it nor what is like it, nor its rows by theme,
-  // its dates or its names in other countries.
-  for (const part of ['similar', 'themes', 'releases', 'titles'])
+  // its crew, its dates or its names in other countries.
+  for (const part of ['similar', 'themes', 'crew', 'releases', 'titles'])
     expect((await read('tt9000401', part)).status).toBe(404)
   const all = (await similarCards(engine, 'tt9000104', 'teo', {
     log: () => {},

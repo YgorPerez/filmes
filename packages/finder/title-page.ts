@@ -139,6 +139,8 @@ export type TitleAbout = {
    * when she opens their section. */
   readonly otherTitles?: true
   readonly ficha?: readonly FichaRow[]
+  /** Someone is on the Ficha's crew: she may open the whole of it (#3814). */
+  readonly fullCrew?: true
   readonly cast?: readonly CastEntry[]
   /** A film series or TMDB collection: "Série: …", "Da coleção …". */
   readonly related?: readonly {

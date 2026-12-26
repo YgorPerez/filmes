@@ -7,6 +7,7 @@ import type { Episode, Profile, Season, ShelfData } from './client'
 import { personalClient } from './personal'
 import { brazilLine } from './release-dates'
 import type { Film } from './screens'
+import { MANY_CREW } from './story-crew'
 import { FILMS } from './story-films'
 import { MANY_TITLES } from './story-other-titles'
 import { MANY_RELEASES } from './story-releases'
@@ -87,6 +88,7 @@ export const FILM_PAGE: TitlePage = {
     ageRating: '14 anos',
     votes: '81 mil votos',
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
+    fullCrew: true,
     brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
     foreignReleases: true,
     otherTitles: true,
@@ -434,6 +436,7 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
+  fullCrew: async () => MANY_CREW,
   similarThemes: async () => THEMES,
   foreignReleases: async () => MANY_RELEASES,
   otherTitles: async () => MANY_TITLES,

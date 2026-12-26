@@ -92,6 +92,7 @@
     "./session-list": "./session-list.ts",
     "./tell": "./tell.ts",
     "./title-page": "./title-page.ts",
+    "./full-crew": "./full-crew.ts",
     "./release-dates": "./release-dates.ts",
     "./other-titles": "./other-titles.ts",
     "./navigation": "./navigation.ts",

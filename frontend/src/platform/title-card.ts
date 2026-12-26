@@ -11,6 +11,7 @@ import { childRating, type Who } from './child-profile'
 import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
+import { fullCrewView } from './full-crew'
 import { titlesElsewhere } from './other-titles'
 import { foreignReleases } from './title-page'
 
@@ -172,6 +173,13 @@ export const previewTags = (
   preview: Omit<Parameters<typeof linkPreview>[0], 'origin' | 'path'> | null,
 ): readonly Meta[] =>
   preview === null ? [] : linkPreview({ origin, path, ...preview })
+
+/** Everyone who worked on title `id` (#3814), for its page on the site: also
+ * the Catálogo's part alone. Null when it cannot be read. */
+export async function appFullCrew(id: string) {
+  const crew = await fullCrewView(appEngine(), id, logEngineError)
+  return crew === 'unknown' ? null : crew
+}
 
 /** When film `id` opens out of Brazil (#3812), for its page on the site: also
  * the Catálogo's part alone. Null when it cannot be read. */

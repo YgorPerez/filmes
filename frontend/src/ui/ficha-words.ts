@@ -45,6 +45,11 @@ export const CREW_ROLES = Object.keys(FILM_DETAILS.crew) as ReadonlyArray<
   keyof FilmCrew
 >
 
+/** Whether the Ficha names anyone of the crew: then "Ver toda a equipe" is
+ * under it (#3814). */
+export const hasCrew = ({ crew }: Pick<FilmDetails, 'crew'>) =>
+  CREW_ROLES.some((role) => crew[role].length > 0)
+
 /** Whether the Ficha técnica has anything to show; the Elenco has a tab of
  * its own. */
 export const hasFicha = (details: FilmDetails) =>

@@ -22,6 +22,7 @@ import type { EngineError, Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { SourceCache, type CachedAnswer } from './SourceCache.ts'
+import { fullCrewOf, type TmdbCrewMember } from './tmdb-crew.ts'
 
 // A name's photo and short summary from TMDB (#1536): the person found by her IMDb id (nm...) or her Wikidata id
 // through /find, then /person/<id>. Nothing here is a Fato nor touches the Recomendação; TMDB is credited on
@@ -688,7 +689,8 @@ const countryReleases = (countries: unknown): CountryRelease[] =>
  * directed or wrote an episode. */
 const EXTRAS_ROLE = 10
 
-const ROLE_OF_JOB: ReadonlyMap<string, CrewRole> = new Map(
+/** The role of the ten a job of TMDB's is. */
+export const ROLE_OF_JOB: ReadonlyMap<string, CrewRole> = new Map(
   CREW_ROLES.flatMap((role) => CREW_JOBS[role].map((job) => [job, role])),
 )
 
@@ -1096,6 +1098,17 @@ export class Tmdb extends Context.Service<
     readonly showExtras: (
       tconst: string,
     ) => Effect.Effect<Extras | null, SourceError, Run>
+    /** Everyone behind the camera (#3814), from the same answer the extras
+     * and `showExtras` read; nobody with no answer. */
+    readonly fullCrew: (
+      tconst: string,
+    ) => Effect.Effect<ReadonlyArray<TmdbCrewMember>, SourceError, Run>
+    /** TMDB's id of a person, from the lookup of her page; `undefined` when
+     * it does not know her or is out. */
+    readonly personId: (ids: {
+      readonly imdb: string | null
+      readonly wikidata: string
+    }) => Effect.Effect<number | undefined, SourceError, Run>
     /** The backdrop of each Série de TV whose extras are cached; never asks
      * TMDB nor creates the cache. */
     readonly cachedShowBackdrops: (
@@ -1464,6 +1477,24 @@ export class Tmdb extends Context.Service<
               'TMDB demorou a responder; a série sai sem as fotos do elenco, sem a imagem larga e só com a equipe e os estúdios do Catálogo',
             )
             return null
+          }),
+        fullCrew: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found === undefined || id === undefined) return []
+            const answer = yield* found.path === '/tv'
+              ? ask(...showExtrasRequest(id), 1, isCurrentShowExtras)
+              : ask(...extrasRequest(id))
+            return fullCrewOf(answer?.body).map((person) => ({
+              ...person,
+              photo: person.photo && `${IMAGES}${person.photo}`,
+            }))
+          }),
+        personId: (ids) =>
+          Effect.map(findPerson(ids), (body) => {
+            const id = foundPersonId(body)
+            return id === undefined ? undefined : Number(id)
           }),
         cachedShowBackdrops: (tconsts) => showBackdropsIn(cache, tconsts),
         cachedUnknown: (tconsts) =>
