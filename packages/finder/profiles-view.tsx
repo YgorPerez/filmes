@@ -208,7 +208,7 @@ function Picker(props: Parts) {
                     ? 'in'
                     : 'out')
               }
-              preferred={!group && (left ?? picker.focus) === person}
+              preferred={((!group && left) || picker.focus) === person}
               onPress={() =>
                 group ? picker.toggle(profile) : start([profile], profile)
               }

@@ -22,6 +22,7 @@ import { EXIT_HINT } from './last-viewers'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
 import { PhoneHeader } from './phone-header'
+import { RailFace } from './profile-menu-view'
 import { launchTabs, PhoneTabs } from './phone-tabs'
 import { PlaybackTermsScreen } from './playback-terms-screen'
 import { Questions } from './questions'
@@ -122,6 +123,18 @@ function Finder({ children }: { children: ReactNode }) {
       still={screen.kind === 'start' && !!screen.shell}
       current={tvSearch ? 'search' : tab}
       items={navigation(shelfShell)}
+      face={
+        rail
+          ? (item) => (
+              <RailFace
+                {...item}
+                origin={device.origin}
+                viewers={watching(shelfShell)}
+                menu={profileMenu(shelfShell)}
+              />
+            )
+          : undefined
+      }
     />
   )
   // A page on its way or one that failed has no path of its own: it stands
