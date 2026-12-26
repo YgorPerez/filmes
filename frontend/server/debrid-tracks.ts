@@ -2,24 +2,29 @@
 // "Dual" without saying which two. A play that asks for a language learns the
 // tracks of one as it opens (`learn-tracks.ts`), and leaves the file behind
 // when they prove that it lacks the language, as `direct-probe.ts` does with a
-// link. A failure proves nothing against the file.
+// link. A failure proves nothing against the file: one whose listing names a
+// language plays all the same, and one that names none (#3778) waits behind the
+// files that may have hers.
 import type { DebridClient } from './debrid-client'
 import { isDirect, type DirectHttp } from './direct-http'
 import {
   askedLanguages,
+  heardIn,
   lacksAudio,
   linkAudio,
   speaksAny,
   type AskedAudio,
 } from './direct-tracks'
-import { knownTracks } from './file-tracks'
+import { knownTracks, type FileTracks } from './file-tracks'
+import { audioOf, isUntold } from './heard-audio'
 import { learnTracks } from './learn-tracks'
 import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
 import type { SourceKind } from './source-kind'
 
 /** How long a play waits for the tracks of one file. */
 const WAIT_MS = 2500
-/** The files whose tracks one request waits for. */
+/** The files whose tracks one request waits for, with the untold ones that the
+ * debrid turned out not to have ready. */
 const MOST_READ = 6
 
 /** What is read here of a file of a play, link or not. */
@@ -29,9 +34,13 @@ type Listed = {
   index?: number
   direct?: DirectHttp
   /** The languages its listing names. */
-  audio: readonly string[]
+  audio: string[]
+  /** The ones its tracks were found to have. */
+  heard?: string[]
   /** Its listing says "Multi" or "Dual". */
   saysMulti?: boolean
+  /** Its listing names no language, and it is no English for that. */
+  unstatedAudio?: true
 }
 
 type Asked = AskedAudio & {
@@ -50,33 +59,61 @@ type Opened = {
   client: DebridClient
 }
 
-/** The file opened, and its tracks prove that it lacks the language. */
+/** The file goes behind others that may have the language: its tracks prove
+ * that it lacks it, or nobody could tell. */
 export class OtherLanguage<F> extends Error {
   /** The files tried before it that did not open. */
   failed: readonly F[] = []
   rejected: ReadonlySet<string> = new Set()
 }
 
+/** `files` with those of the first `end` that `sinks` picks after them. */
+function sink<F>(
+  files: readonly F[],
+  end: number,
+  sinks: (file: F) => boolean,
+) {
+  const ahead = files.slice(0, end)
+  return [
+    ...ahead.filter((file) => !sinks(file)),
+    ...ahead.filter(sinks),
+    ...files.slice(end),
+  ]
+}
+
 /** What one request knows of the languages of its files. */
 export class FileLanguages<F extends Listed, O extends Opened> {
   /** The files without her language, with what opened of each. */
   readonly #behind = new Map<F, O | undefined>()
+  /** The untold files that nobody could read. */
+  readonly #unread = new Map<F, O | undefined>()
+  /** Those of them that only the device's own peers bring now. */
+  readonly #forPeers = new Set<F>()
+  /** The files whose tracks have her language. */
+  readonly #proven = new Set<F>()
   readonly #languages: readonly string[] | undefined
   #files: readonly F[]
   #reads = 0
 
+  /** `enough`: the time to look for her language in untold files is over, and
+   * what is left of the request is for the ones that name it. */
   constructor(
     files: readonly F[],
     private readonly asked: Asked,
+    private readonly enough: AbortSignal,
   ) {
     this.#files = files
     this.#languages = asked.manual ? undefined : askedLanguages(asked)
     const doubted = files.filter((f) => this.#doubts(f) && mayBeDefinite(f))
     if (!doubted.length) return
     const known = knownTracks(doubted.map(playbackFile))
-    for (const file of doubted)
-      if (lacksAudio(known.get(playbackFile(file)), this.#languages))
-        this.#behind.set(file, undefined)
+    for (const file of doubted) {
+      const tracks = known.get(playbackFile(file))
+      if (!tracks) continue
+      if (lacksAudio(tracks, this.#languages)) this.#behind.set(file, undefined)
+      else if (this.#proves(tracks)) this.#proven.add(file)
+      else if (this.#yields(file)) this.#unread.set(file, undefined)
+    }
   }
 
   /** Whether only the tracks of the file say if it has her language. */
@@ -85,60 +122,129 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     return (
       this.#languages !== undefined &&
       !isDirect(file) &&
-      file.saysMulti === true &&
+      (file.saysMulti === true || file.unstatedAudio === true) &&
+      !this.#proven.has(file) &&
       !(pickedFile && playbackFile(file) === preferredFile)
     )
   }
 
+  #proves(tracks: FileTracks | undefined) {
+    return (
+      tracks !== undefined && speaksAny(heardIn(tracks), this.#languages ?? [])
+    )
+  }
+
+  /** Whether the file is untold, and so gives way unread. Not the last one she
+   * watched of the title: that one waits only for proof (#2705). */
+  #yields(file: F) {
+    return isUntold(file) && playbackFile(file) !== this.asked.preferredFile
+  }
+
+  /** Whether the file is untold and was not read yet. */
+  #toRead(file: F) {
+    return this.#yields(file) && this.#doubts(file) && !this.#unread.has(file)
+  }
+
+  /** Whether nobody is to read the untold file any more. */
+  #late(file: F) {
+    const over = this.#reads >= MOST_READ || this.enough.aborted
+    return over && this.#toRead(file)
+  }
+
   /** Whether the file may still have her language, for all that is known. */
   #mayHave(file: F) {
-    if (!this.#languages || this.#behind.has(file)) return false
+    if (!this.#languages || this.#behind.has(file) || this.#unread.has(file))
+      return false
     const heard = linkAudio(file)
     if (heard) return speaksAny(heard, this.#languages)
     return (
-      speaksAny(file.audio, this.#languages) ||
+      speaksAny(audioOf(file), this.#languages) ||
+      (isUntold(file) && !this.#late(file)) ||
       (isDirect(file) && file.saysMulti === true)
     )
   }
 
-  /** `files` with the ones that lack her language after all that may have it;
-   * without them when she picked that language in the player. */
+  /** Whether another file after this one may have it. */
+  #othersMay(file: F) {
+    return this.#files
+      .slice(this.#files.indexOf(file) + 1)
+      .some((other) => this.#mayHave(other))
+  }
+
+  /** Whether an untold file that nobody can tell gives way: another one may have
+   * her language, or gave way for the same before it. */
+  #givesWay(file: F) {
+    return (
+      this.#yields(file) && (this.#unread.size > 0 || this.#othersMay(file))
+    )
+  }
+
+  /** `files` with the ones that lack her language, and the untold ones that
+   * nobody read, after all that may have it, the untold first; without the
+   * ones that lack it when she picked that language in the player. */
   arrange(files: readonly F[]) {
     const lacks = (file: F) => this.#behind.has(file)
-    const may = (file: F) => !lacks(file)
-    if (this.asked.requestedAudio !== undefined) this.#files = files.filter(may)
-    else {
-      const end = files.findLastIndex((file) => this.#mayHave(file)) + 1
-      const ahead = files.slice(0, end)
-      this.#files = [
-        ...ahead.filter(may),
-        ...ahead.filter(lacks),
-        ...files.slice(end),
-      ]
-    }
+    const kept =
+      this.asked.requestedAudio === undefined
+        ? files
+        : files.filter((file) => !lacks(file) && !this.#forPeers.has(file))
+    const sunk = sink(
+      kept,
+      kept.findLastIndex((file) => this.#mayHave(file)) + 1,
+      (file) => lacks(file) || this.#unread.has(file) || this.#late(file),
+    )
+    const end = sunk.findLastIndex((file) => this.#unread.has(file)) + 1
+    this.#files = sink(sunk, end, lacks)
     return [...this.#files]
   }
 
   /** What opened of a file that was then left behind. */
   opened(file: F) {
-    return this.#behind.get(file)
+    return this.#behind.get(file) ?? this.#unread.get(file)
+  }
+
+  /** Until when an untold file is opened to be read, while another one may
+   * have her language. */
+  limit(file: F) {
+    return this.#toRead(file) && this.#othersMay(file) ? this.enough : undefined
+  }
+
+  /** Leaves an untold file behind, unread. */
+  leave(file: F, opened?: O) {
+    console.info('Finder resolver debrid tracks unproven')
+    this.#unread.set(file, opened)
+    return new OtherLanguage<F>('unproven')
+  }
+
+  /** The same for one that the debrid does not have ready and the device's own
+   * peers bring, where nobody reads it; undefined when they are to play it, for
+   * nothing else may have her language. They play none for a language she
+   * asked for. */
+  leaveToPeers(file: F) {
+    if (!this.#toRead(file)) return undefined
+    if (this.asked.requestedAudio === undefined && !this.#givesWay(file))
+      return undefined
+    // Asking the debrid for it took as long as a reading.
+    this.#reads++
+    this.#forPeers.add(file)
+    return this.leave(file)
   }
 
   /** Whether to wait for the tracks: not when nothing after the file could
    * have her language, and it would play all the same. */
   #reading(file: F) {
     if (!this.#doubts(file) || this.#behind.has(file)) return false
+    if (this.#unread.has(file) || this.#late(file)) return false
     if (this.#reads >= MOST_READ) return false
     return (
       this.asked.requestedAudio !== undefined ||
-      this.#files
-        .slice(this.#files.indexOf(file) + 1)
-        .some((other) => this.#mayHave(other))
+      this.#othersMay(file) ||
+      this.#givesWay(file)
     )
   }
 
   /** Throws `OtherLanguage` for an opened file that is proven to lack her
-   * language. */
+   * language, or for an untold one not proven to have it while another may. */
   async check(file: F, opened: O, signal: AbortSignal) {
     const fileId = definiteFile(file, opened)
     const { url, download, client } = opened
@@ -152,9 +258,12 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     )
     if (!tracks && limit.aborted)
       console.warn('Finder resolver debrid tracks timeout')
-    if (!lacksAudio(tracks, this.#languages)) return
-    console.info('Finder resolver debrid tracks other language')
-    this.#behind.set(file, opened)
-    throw new OtherLanguage<F>('other language')
+    if (lacksAudio(tracks, this.#languages)) {
+      console.info('Finder resolver debrid tracks other language')
+      this.#behind.set(file, opened)
+      throw new OtherLanguage<F>('other language')
+    }
+    if (this.#proves(tracks)) this.#proven.add(file)
+    else if (this.#givesWay(file)) throw this.leave(file, opened)
   }
 }

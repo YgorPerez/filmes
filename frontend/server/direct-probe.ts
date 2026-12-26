@@ -8,12 +8,15 @@ import {
   forgetLinkTracks,
   lacksAudio,
   learnLinkTracks,
+  linkAudio,
   linkTracks,
   speaksAny,
   unproven,
   type AskedAudio,
   type LinkTracks,
 } from './direct-tracks'
+import { audioOf, isUnclear, isUntold } from './heard-audio'
+import { playbackFile } from './playback-file'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 
 /** What is read here of a file of a play, link or not. */
@@ -22,7 +25,11 @@ type Stream = {
   direct?: DirectHttp
   filename?: string
   /** The languages its listing names. */
-  audio: readonly string[]
+  audio: string[]
+  /** The ones its tracks were found to have, of a file that is no link. */
+  heard?: string[]
+  /** Its listing names no language, and it is no English for that. */
+  unstatedAudio?: true
   /** Its listing says it has several, and maybe not which. */
   saysMulti?: boolean
   /** The addons that list it, by name. */
@@ -34,6 +41,9 @@ const DEAD_MS = 15 * 60_000
 const MOST_DEAD = 5000
 /** The links one play asks for, over all its requests. */
 const MOST_PROBES = 5
+/** Of them, how many may name no language, while something after them may have
+ * the one asked for (#3778). */
+const MOST_UNTOLD = 3
 const MOST_PLAYS = 500
 
 /** When each link that failed is asked for again, by its hash. */
@@ -112,12 +122,21 @@ type Asked = Device &
     play?: string
     /** She picked the file by hand: that one is always asked for. */
     manual?: boolean
+    /** The last file she watched of the title. */
+    preferredFile?: string
     signal?: AbortSignal
+    /** The time for the ones that name no language is over (#3778). */
+    enough?: AbortSignal
   }
 
+/** How many links the play asked for, with those of this request. */
+const askedSoFar = ({ play, manual }: Asked, inThis: number) =>
+  play === undefined || manual ? inThis : (plays.get(play) ?? 0)
+
 /** Counts one more link of the play; false once it had all of them. */
-function mayAsk({ play, manual }: Asked, inThis: number) {
-  const before = play === undefined || manual ? inThis : (plays.get(play) ?? 0)
+function mayAsk(asked: Asked, inThis: number) {
+  const { play, manual } = asked
+  const before = askedSoFar(asked, inThis)
   if (before >= MOST_PROBES) return false
   if (play !== undefined && !manual) keep(plays, play, before + 1, MOST_PLAYS)
   return true
@@ -155,8 +174,9 @@ async function openLink(file: Stream, asked: Asked) {
   }
 }
 
-/** A link in another language than the one asked for, open once it was. */
-type Behind<F> = { file: F; link?: OpenLink }
+/** A link in another language than the one asked for, or one nobody could tell
+ * it of (`untold`), open once it was. */
+type Behind<F> = { file: F; link?: OpenLink; untold?: boolean }
 
 /** The links of one request: which it asks for, and which do not answer. */
 class Links<F extends Stream> {
@@ -180,7 +200,16 @@ class Links<F extends Stream> {
   /** Leaves the link for when nothing speaks her language; for good when she
    * asked for that one in this play. */
   putBehind(one: Behind<F>) {
-    if (this.asked.requestedAudio === undefined) this.behind.push(one)
+    if (this.asked.requestedAudio !== undefined) return
+    // One that may still have it goes before those that do not.
+    const at = one.untold ? this.behind.findIndex(({ untold }) => !untold) : -1
+    this.behind.splice(at < 0 ? this.behind.length : at, 0, one)
+  }
+
+  /** Whether the untold ones had their share of what the play asks for. */
+  untoldOver() {
+    const { enough } = this.asked
+    return enough?.aborted || askedSoFar(this.asked, this.count) >= MOST_UNTOLD
   }
 
   /** The best link in another language that answers. */
@@ -199,12 +228,47 @@ class Links<F extends Stream> {
   }
 }
 
+/** Whether the listing or the tracks of the file say that it may have one of
+ * the `languages`. */
+function mayHave(file: Stream, languages: readonly string[]) {
+  const heard = linkAudio(file)
+  if (heard) return speaksAny(heard, languages)
+  return (
+    speaksAny(audioOf(file), languages) ||
+    (isDirect(file) ? isUnclear(file) : isUntold(file))
+  )
+}
+
+/** What the tracks of an open link say of the language asked for. */
+function verdictOf(
+  file: Stream,
+  { tracks }: OpenLink,
+  { languages, picked, yields }: Wanted,
+) {
+  if (lacksAudio(tracks, languages, file.saysMulti)) return 'other language'
+  if (unproven(file, tracks, picked)) return 'unproven'
+  const proven = languages && speaksAny(linkAudio(file) ?? [], languages)
+  return proven || !yields ? undefined : 'unproven'
+}
+
+type Wanted = {
+  languages?: readonly string[]
+  /** The language she picked in the player. */
+  picked?: string
+  /** Whether the link names no language, and a file after it may have it. Not
+   * the last one she watched of the title: that one waits only for proof
+   * (#2705). */
+  yields: boolean
+}
+
 /** The first of `files` that is no link, or whose link answers, and the links
  * before it that do not. One left unasked, with the play's share spent, is
  * passed over too. A link whose own tracks lack the language asked for goes
  * after every link and every file that may have it (#3661): `behind` has the
- * ones passed over that way. One that only says "Multi" has to prove the
- * language she picked in the player. What she picked by hand plays as it is. */
+ * ones passed over that way. So does one whose listing and tracks say nothing, while
+ * something after it may have the language (#3778). One that only says "Multi",
+ * or nothing, has to prove the language she picked in the player. What she
+ * picked by hand plays as it is. */
 export async function firstAnswering<F extends Stream>(
   files: readonly F[],
   asked: Asked,
@@ -213,10 +277,10 @@ export async function firstAnswering<F extends Stream>(
   const { failed } = links
   const languages = asked.manual ? undefined : askedLanguages(asked)
   const picked = asked.manual ? undefined : asked.requestedAudio
-  for (const file of files) {
+  for (const [i, file] of files.entries()) {
     if (!isDirect(file)) {
       const sooner =
-        languages && !speaksAny(file.audio, languages)
+        languages && !mayHave(file, languages)
           ? await links.another()
           : undefined
       return { ...(sooner ?? { file }), failed, behind: links.left() }
@@ -225,16 +289,21 @@ export async function firstAnswering<F extends Stream>(
       links.putBehind({ file })
       continue
     }
+    const yields =
+      languages !== undefined &&
+      isUntold(file) &&
+      playbackFile(file) !== asked.preferredFile &&
+      files.slice(i + 1).some((other) => mayHave(other, languages))
+    if (yields && links.untoldOver()) {
+      links.putBehind({ file, untold: true })
+      continue
+    }
     const link = await links.open(file)
     if (!link) continue
-    const lacks = lacksAudio(link.tracks, languages, file.saysMulti)
-    if (!lacks && !unproven(file, link.tracks, picked))
-      return { file, link, failed, behind: [] }
-    console.info(
-      'Finder resolver direct tracks',
-      lacks ? 'other language' : 'unproven',
-    )
-    links.putBehind({ file, link })
+    const against = verdictOf(file, link, { languages, picked, yields })
+    if (!against) return { file, link, failed, behind: [] }
+    console.info('Finder resolver direct tracks', against)
+    links.putBehind({ file, link, untold: against === 'unproven' })
   }
   return { ...(await links.another()), failed, behind: [] }
 }

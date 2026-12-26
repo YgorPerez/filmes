@@ -45,6 +45,25 @@ for (const { name, lines, ...asked } of golden.lists)
     assert.deepEqual(plain(qualityLines(asked)), lines)
   })
 
+// The Android port does not have this one yet (#3778).
+void test('Qualidade: a quality is not only in another language while one of its sources names none, though a late addon numbered it last', () => {
+  const lines = qualityLines({
+    details: [
+      { next: 1, resolution: 2160, size: 4 * 1024 ** 3, audio: ['en'] },
+      { next: 2, resolution: 1080, audio: ['en'] },
+      { next: 3, resolution: 2160, size: 5 * 1024 ** 3, audio: [] },
+      { next: 4, resolution: 2160, size: 6 * 1024 ** 3 },
+    ],
+    ceiling: 2160,
+    languages: ['original'],
+    original: ['de'],
+  })
+  assert.deepEqual(plain(lines.slice(1)), [
+    { quality: 2160, label: '4K', size: '5 GB' },
+    { quality: 1080, label: '1080p', note: 'só em inglês' },
+  ])
+})
+
 for (const { name, picked, playing, has, notice } of golden.fallbacks)
   void test('the notice of another quality: ' + name, () => {
     assert.equal(qualityNotice(picked, playing, has), notice)

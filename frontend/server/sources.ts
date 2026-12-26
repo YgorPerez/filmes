@@ -14,6 +14,7 @@ import {
   linkTracks,
   speaksAny,
 } from './direct-tracks'
+import { isUntold, withHeardAudio } from './heard-audio'
 import { withPublicTrackers } from './live-seeds'
 import { asSearch } from './play-first'
 import { readsLinks } from './self-sufficient'
@@ -260,6 +261,10 @@ export type Ranking = {
   /** The profile's audio language (`pt-BR`, `en`...), or the title's original
    * ones when the profile asks for the original (#2702). */
   language: string | readonly string[]
+  /** The title's original languages, when they are known: on one that is not
+   * in English, a release that names no language is not taken for it
+   * (#3778). */
+  original?: readonly string[]
   /** The audio she picked for this play: it ranks in place of the profile's
    * language (#2575). */
   requestedAudio?: string
@@ -723,15 +728,17 @@ const held = (s: Stream, { debrid, cached }: Ranking) =>
 /** 1 sorts after 0. */
 const last = (yes: boolean) => (yes ? 1 : 0)
 
-/** Whether the stream has audio in `language`, or in one of them. */
-const speaks = (s: Stream, language: string | readonly string[]) =>
-  [language]
-    .flat()
-    .some(
-      (wanted) =>
-        s.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
-        (wanted === 'en' && s.assumedEnglish === true),
-    )
+/** Whether the stream has audio in `language`, or in one of them: by its
+ * tracks where they are known, else by its listing. */
+function speaks(s: Stream, language: string | readonly string[]) {
+  const languages = [language].flat()
+  if (s.heard) return speaksAny(s.heard, languages)
+  return languages.some(
+    (wanted) =>
+      s.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
+      (wanted === 'en' && s.assumedEnglish === true),
+  )
+}
 
 /** Whether it is in the language to play in: the requested one, or any but
  * the one she stopped waiting for. */
@@ -843,6 +850,7 @@ export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
     !(
       !isDirect(s) &&
       s.ambiguousAudio === true &&
+      !s.heard &&
       askedLanguages(ranking) !== undefined
     ) &&
     // A debrid may have ready what another addon still lists.
@@ -908,9 +916,12 @@ const debridPlays = (s: Ranked, asked: Ranking) =>
   s.route !== 'torrent' ||
   delivery(s, throughKey(s, asked), 'debrid') !== undefined
 
+/** Whether a link is read for any language: it says "Multi", or nothing. */
+const mayHaveAny = (s: Stream) => s.ambiguousAudio === true || isUntold(s)
+
 /** Whether a Direct HTTP link has, or may have, the wanted language: its
  * learned tracks settle it; before they are read, a "Multi" link may have any
- * language (#3660). */
+ * language (#3660), and so may an untold one (#3778). */
 function linkWanted(s: Stream, asked: Omit<Ranking, 'debrid'>) {
   const target = asked.requestedAudio ?? asked.language
   if (asked.avoidAudio) {
@@ -927,7 +938,7 @@ function linkWanted(s: Stream, asked: Omit<Ranking, 'debrid'>) {
     const heard = linkAudio(s)
     if (heard) return speaksAny(heard, languages)
   }
-  return wanted(s, target, asked) || s.ambiguousAudio === true
+  return wanted(s, target, asked) || mayHaveAny(s)
 }
 
 /** How far the audio and the picture are from what was asked: 0 is in the
@@ -937,7 +948,8 @@ const missesOf = (s: Stream, asked: Omit<Ranking, 'debrid'>) =>
     last(
       !(isDirect(s)
         ? linkWanted(s, asked)
-        : wanted(s, asked.requestedAudio ?? asked.language, asked)),
+        : isUntold(s) ||
+          wanted(s, asked.requestedAudio ?? asked.language, asked)),
     ) +
   last(s.camera === true)
 
@@ -957,7 +969,8 @@ function placeIn(asked: Ranking) {
     const arrives = arrivalOf(s, asked)
     const height = Math.min(s.resolution ?? 0, least)
     const misses = missesOf(s, asked)
-    return { arrives, height, misses }
+    const picture = s.resolution ?? 0
+    return { arrives, height, misses, picture, untold: isUntold(s) }
   }
 }
 
@@ -980,7 +993,8 @@ type Ranked = Stream & {
  * (#3598) > known to play by itself in it, on the website alone (#3315), below a quality she picked only between equal
  * pictures (#3240) > sustainable by what the device
  * saw > held by Real-Debrid from 1080p up (#3240, #3735); for a browser, also
- * already received (#2638) > highest quality (#3735) > nothing to convert > the throughput and peers the device
+ * already received (#2638) > highest quality (#3735) > a language it is known
+ * to have, over one the server still has to read (#3778) > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
  * devices (#2576) > already cached in Real-Debrid, below 1080p a tie-break only (#2567) >
  * a language the listing states, with someone sharing it, over one it leaves
@@ -988,8 +1002,13 @@ type Ranked = Stream & {
  * A stream the device can also play itself on a Casa with Real-Debrid ranks
  * by the better of the two routes, and says when that is its own peers
  * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
- * break it, goes by the device's peers, which need nothing fetched first. */
-function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
+ * break it, goes by the device's peers, which need nothing fetched first.
+ * `alone`: the play has nothing besides this one file. */
+function rankFiles(
+  streams: readonly Stream[],
+  asked: Ranking,
+  alone: boolean,
+): Ranked[] {
   const language = asked.requestedAudio ?? asked.language
   const standing = standingOf(asked)
   const known = asked.debrid ? knownSufficient(streams, asked) : undefined
@@ -1002,10 +1021,12 @@ function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
     const alone = opensAlone(s, ranking, route)
     const way = alone ? 'direct' : delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
+    // The device's own peers bring a file that nobody read.
+    const untold = isUntold(s) && route === 'debrid'
     return [
       last(way === undefined),
       last(mustWait(s, ranking, route)),
-      last(!wanted(s, language, ranking)),
+      last(!wanted(s, language, ranking) && !untold),
       last(s.camera === true),
       last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
@@ -1014,6 +1035,7 @@ function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
           !readyInBrowser(s, language, ranking, seen),
       ),
       qualityOrder(s),
+      last(untold),
       last(!alone),
       last(way === 'converted'),
       ...seenOrder(seen),
@@ -1045,10 +1067,13 @@ function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
     .filter((s) => reachable(s, asked) && withinCap(s, asked))
     .map((listed) => {
       const heard = known?.get(listed)
-      const alone: Ranked = heard ? asKnown(listed, heard) : listed
-      const ranking = throughKey(alone, asked)
-      const stream = readByPage(ranking) ? listed : alone
-      const route = routeOf(stream, ranking)
+      const sufficient: Ranked = heard ? asKnown(listed, heard) : listed
+      const ranking = throughKey(sufficient, asked)
+      const stream = readByPage(ranking) ? listed : sufficient
+      // The debrid lets the server read an untold file, which is of use only
+      // where there is another one to play instead.
+      const compared = alone ? { ...stream, unstatedAudio: undefined } : stream
+      const route = routeOf(compared, ranking)
       return { stream, route, key: key(stream, route, ranking) }
     })
   keyed.sort((a, b) => before(a.key, b.key))
@@ -1063,7 +1088,7 @@ function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
     }
     const routed =
       asked.debrid && route === 'torrent'
-        ? { ...stream, route: 'torrent' as const }
+        ? { ...stream, route: 'torrent' as const, unstatedAudio: undefined }
         : stream
     return heardAs(routed, assumedEnglish)
   })
@@ -1081,16 +1106,16 @@ const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
 function rankLinks(links: readonly Stream[], asked: Ranking): Ranked[] {
   const placeOf = placeIn(asked)
   const target = asked.requestedAudio ?? asked.language
-  const unconfirmedMulti = (s: Stream) =>
+  const unconfirmed = (s: Stream) =>
     !asked.avoidAudio &&
-    s.ambiguousAudio === true &&
+    mayHaveAny(s) &&
     !linkAudio(s) &&
     !wanted(s, target, asked)
   return links
     .filter((s) => withinCap(s, asked) && takesLink(s, asked))
     .map((s) => ({
       s,
-      key: [placeOf(s).misses, qualityOrder(s), last(unconfirmedMulti(s))],
+      key: [placeOf(s).misses, qualityOrder(s), last(unconfirmed(s))],
     }))
     .sort((a, b) => before(a.key, b.key))
     .map(({ s: { assumedEnglish, ...stream } }) =>
@@ -1109,7 +1134,8 @@ export const groupOf = (
 const exactPlace = (s: Stream, asked: Omit<Ranking, 'debrid'>) => {
   const { exactQuality: exact, anyAudio, requestedAudio, language } = asked
   if (exact === undefined) return [0, 0]
-  const other = !anyAudio && !wanted(s, requestedAudio ?? language, asked)
+  const other =
+    !anyAudio && !isUntold(s) && !wanted(s, requestedAudio ?? language, asked)
   return [last(other), groupOf(s, exact)]
 }
 
@@ -1130,12 +1156,16 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   const ranked = [...groups.values()]
     .filter(({ place: [, down] }) => down === Infinity || exact - down! <= cap)
     .sort((a, b) => before(a.place, b.place))
-    .flatMap(({ place: [, down], streams }) =>
-      rankEvery(streams, {
-        ...asked,
-        // All that is asked of a group is its own height.
-        cap: down === Infinity ? asked.cap : exact - down!,
-      }),
+    .flatMap(({ place: [, down], streams: group }) =>
+      rankEvery(
+        group,
+        {
+          ...asked,
+          // All that is asked of a group is its own height.
+          cap: down === Infinity ? asked.cap : exact - down!,
+        },
+        streams.length === 1,
+      ),
     )
   const late = (s: Ranked) => {
     if (arrivalOf(s, asked) === 'never') return 2
@@ -1144,20 +1174,31 @@ function rankExact(streams: readonly Stream[], picked: Ranking): Ranked[] {
   return [0, 1, 2].flatMap((n) => ranked.filter((s) => late(s) === n))
 }
 
-export const rank = (streams: readonly Stream[], asked: Ranking) =>
-  asked.exactQuality === undefined
-    ? rankEvery(streams, asked)
-    : rankExact(streams, asked)
+export function rank(streams: readonly Stream[], asked: Ranking) {
+  const told = withHeardAudio(
+    streams,
+    asked,
+    (s) => arrivalOf(s, asked) === 'ready',
+  )
+  return asked.exactQuality === undefined
+    ? rankEvery(told, asked, told.length === 1)
+    : rankExact(told, asked)
+}
 
 /** The files and the links of a play, best first (`rankFiles`), with the links
  * of the addons after what a debrid has ready in the wanted language and
  * quality, and before the device's own peers (`direct-rank.ts`, #3602). */
-function rankEvery(streams: readonly Stream[], asked: Ranking): Ranked[] {
+function rankEvery(
+  streams: readonly Stream[],
+  asked: Ranking,
+  alone: boolean,
+): Ranked[] {
   const links = streams.filter(isDirect)
-  if (!links.length) return rankFiles(streams, asked)
+  if (!links.length) return rankFiles(streams, asked, alone)
   const files = rankFiles(
     streams.filter((s) => !isDirect(s)),
     asked,
+    alone,
   )
   const placeOf = placeIn(asked)
   const placed = withLinks(files, rankLinks(links, asked), placeOf)
