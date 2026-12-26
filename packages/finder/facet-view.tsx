@@ -49,9 +49,7 @@ export type FacetViewProps = {
   card: (film: Film) => ReactNode
   back: () => void
   share: () => void
-  /** None for a studio only TMDB has: Explorar has no filter for it yet
-   * (#3819). */
-  explore?: () => void
+  explore: () => void
   /** Filtros, or a chip of the row straight into its page. */
   edit: (facet?: string) => void
   apply: (filters: Filters, picked?: string) => void
@@ -85,11 +83,9 @@ export function FacetView(props: FacetViewProps) {
         <Choice onPress={props.share}>
           <Text className={label}>Compartilhar</Text>
         </Choice>
-        {props.explore && (
-          <Choice onPress={props.explore}>
-            <Text className={label}>{FACET_WORDS.explore}</Text>
-          </Choice>
-        )}
+        <Choice onPress={props.explore}>
+          <Text className={label}>{FACET_WORDS.explore}</Text>
+        </Choice>
       </View>
       {page?.total === 0 ? (
         <Empty title={FACET_WORDS.empty}>

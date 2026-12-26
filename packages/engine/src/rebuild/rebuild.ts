@@ -72,6 +72,7 @@ import {
 import { ENTITY_LINKS } from '../catalog/search.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { keepAddedFilms } from '../catalog/additions.ts'
+import { indexEntryNames } from '../catalog/tmdb-choices.ts'
 import type { Run } from '../runtime/Run.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 
@@ -743,6 +744,7 @@ const searchIndex: Step = {
         'rotulos_busca_fts',
       ])
         yield* db.run(`INSERT INTO ${fts} (${fts}) VALUES ('rebuild')`)
+      yield* indexEntryNames(db)
     }),
 }
 

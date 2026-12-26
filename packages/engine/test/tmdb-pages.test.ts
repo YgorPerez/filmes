@@ -1,13 +1,9 @@
 // The pages of the people and the studios TMDB credits (#3819, ADR 0022).
 
-import { cpSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
   consult,
-  type EngineServices,
   facetPage,
   type FacetRef,
   filmDetails,
@@ -17,45 +13,19 @@ import {
   rebuild,
   recommend,
   releases,
-  type Run,
   TMDB_ATTRIBUTION,
 } from '../src/index.ts'
-import { ROOT, useFixture } from './fixture.ts'
-import { RECORDED, recordingsCopy } from './sources/support.ts'
+import {
+  CREDITS,
+  GUARDIOES,
+  RITA,
+  type Tmdb,
+  useTmdb,
+  wikidataSays,
+} from './tmdb-support.ts'
 
-const CATALOG = join(ROOT, 'tests/fixture/catalogo')
-
-/** A Lançamento that joins the Catálogo when the list is read. */
-const GUARDIOES = 'tt9200601'
-/** Rita Lobo, nm9001902 on IMDb and 77001 on TMDB. */
-const RITA = 'Q9001902'
 /** Estúdio Aurora. */
 const AURORA = 'Q9055807'
-
-/** Who TMDB says made Guardiões. */
-const CREDITS = {
-  keywords: { keywords: [] },
-  release_dates: {
-    results: [
-      { iso_3166_1: 'BR', release_dates: [{ type: 3, certification: '12' }] },
-    ],
-  },
-  credits: {
-    cast: [
-      { id: 77001, name: 'Rita Lobo', character: 'Eva', order: 0 },
-      { id: 501, name: 'Lia Cruz', character: 'Ada', order: 1 },
-    ],
-    crew: [
-      { id: 502, name: 'Dana Whitfield', job: 'Director' },
-      { id: 502, name: 'Dana Whitfield', job: 'Editor' },
-      { id: 503, name: 'Otto Lim', job: 'Stunts', department: 'Crew' },
-    ],
-  },
-  production_companies: [
-    { id: 601, name: 'Northlight' },
-    { id: 602, name: 'Aurora Pictures' },
-  ],
-}
 
 const person = (id: number, name: string, more: object = {}) => ({
   id,
@@ -64,41 +34,6 @@ const person = (id: number, name: string, more: object = {}) => ({
   external_ids: {},
   ...more,
 })
-
-/** TMDB as the test says, over the recordings, and the Catálogo's folder,
- * whose tables a rebuild reads. */
-const useTmdb = (answers: Record<string, object> = {}) => {
-  const fixture = useFixture()
-  const recordings = recordingsCopy(fixture)
-  const catalog = join(fixture.root, 'catalogo')
-  cpSync(CATALOG, catalog, { recursive: true })
-  for (const [key, body] of Object.entries({
-    'extras-64006': CREDITS,
-    ...answers,
-  }))
-    writeFileSync(join(recordings, 'tmdb', `${key}.json`), JSON.stringify(body))
-  const vars = {
-    ...RECORDED,
-    FILMES_GRAVACOES: recordings,
-    FILMES_CATALOGO: catalog,
-  }
-  return {
-    ok: <A, E>(action: Effect.Effect<A, E, EngineServices | Run>) =>
-      fixture.ok(action, vars),
-    run: <A, E>(action: Effect.Effect<A, E, EngineServices | Run>) =>
-      fixture.run(action, vars),
-    /** Rebuilds with `rows` in the Catálogo's `table`. */
-    rebuildWith: (table: string, ...rows: ReadonlyArray<string>) => {
-      writeFileSync(join(catalog, `${table}.csv`), `${rows.join('\n')}\n`)
-      return fixture.ok(rebuild, vars)
-    },
-  }
-}
-type Tmdb = ReturnType<typeof useTmdb>
-
-/** What Wikidata says of TMDB's numbers. */
-const wikidataSays = (tmdb: Tmdb, ...rows: ReadonlyArray<string>) =>
-  tmdb.rebuildWith('itens_tmdb', 'tipo,tmdb_id,item', ...rows)
 
 const rolesOf = async (tmdb: Tmdb, id: string) => {
   const page = await tmdb.ok(namePage({ id }))

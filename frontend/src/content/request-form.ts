@@ -9,6 +9,7 @@ import type {
   ListFilterField,
   ListFilters,
 } from '@filmes/engine'
+import { PERSON_ID } from '@filmes/finder/filter-query'
 import { kindOfFields } from '@filmes/finder/ask-words'
 import {
   DEFAULT_OFFERS,
@@ -477,9 +478,7 @@ function similar(form: Filters) {
   return ids
 }
 
-const QID = /^Q\d+$/
-
-/** The people of the Com fulano (#650): Wikidata ids, each once; one
+/** The people of the Com fulano (#650): their ids, each once; one
  * also turned away on the sheet is not. */
 function withPeople(form: Filters) {
   const ids = all(form, 'com').flatMap((value) =>
@@ -488,7 +487,7 @@ function withPeople(form: Filters) {
       .map((id) => id.trim())
       .filter((id) => id !== ''),
   )
-  if (ids.some((id) => !QID.test(id))) throw new Refused('com')
+  if (ids.some((id) => !PERSON_ID.test(id))) throw new Refused('com')
   return sideOf(sheetOf(form), 'people', 'include')
 }
 

@@ -8,6 +8,7 @@ import {
 } from '../runtime/EngineError.ts'
 import { text, targetOf } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { entryFilms, isTmdbEntry } from '../catalog/tmdb-choices.ts'
 import type { TagRemoval } from './constraints.ts'
 
 // The Presentes' Vetos: they remove films from the Candidates before any ordering (`recomendacao/vetos.py`).
@@ -65,10 +66,10 @@ export const readTagGroups: Effect.Effect<
   )
 })
 
-/** A Veto target that is neither a film (tt...) nor an entity (Q...) is a
- * tag group's key. */
+/** A Veto target that is neither a film (tt...) nor an entity (Q..., or
+ * TMDB's id) is a tag group's key. */
 export const isTagGroup = (target: string): boolean =>
-  !(target.startsWith('tt') || target.startsWith('Q'))
+  !(target.startsWith('tt') || target.startsWith('Q') || isTmdbEntry(target))
 
 export type VetoPath = 'direct' | 'subgenres' | 'imdbGenre' | 'tags'
 
@@ -165,6 +166,17 @@ const entityPaths = (
       ['imdbGenre', ofImdbGenre],
     ] as const
   })
+
+/** The same, with the films of the `entries` only TMDB has already read. */
+const targetPaths = (
+  db: Connection,
+  target: string,
+  entries: ReadonlyMap<string, ReadonlySet<string>>,
+  scope: Scope,
+): Effect.Effect<Paths, SqliteError> =>
+  isTmdbEntry(target)
+    ? Effect.succeed([['direct', entries.get(target) ?? new Set()]])
+    : entityPaths(db, target, scope)
 
 /** The minimums for a tag to remove a film: `[tag_vetoes]`, and
  * `[model_tags] min_removal` for a Tag do modelo (#390). */
@@ -273,6 +285,11 @@ export const applyVetoes = <A>(
     const removedByTag = new Map<string, TagRemoval>()
     // Only the Candidates can be removed, so SQL looks at no other film.
     const within = JSON.stringify([...candidates.keys()])
+    // Those only TMDB has, by their credits and their match (#3820).
+    const entries = yield* entryFilms(
+      db,
+      vetoes.map((veto) => text(veto, 'alvo')),
+    )
     for (const veto of vetoes) {
       const target = targetOf(text(veto, 'alvo'))
       if (lifted.has(target)) {
@@ -288,7 +305,7 @@ export const applyVetoes = <A>(
         : new Map<string, string>()
       const paths: Paths = isTagGroup(target)
         ? [['tags', new Set(tagged.keys())]]
-        : yield* entityPaths(db, target, scopeOf(within))
+        : yield* targetPaths(db, target, entries, scopeOf(within))
       const { byPath, removed } = removedBy(paths, candidates)
       for (const film of removed) {
         remaining.delete(film)

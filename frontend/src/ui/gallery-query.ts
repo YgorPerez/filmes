@@ -15,7 +15,12 @@ import {
   isOrigin,
   offered,
 } from '@filmes/finder/filter-options'
-import { asOn, matching, optionOf } from '@filmes/finder/option-names'
+import {
+  asOn,
+  matching,
+  namedOptions,
+  optionOf,
+} from '@filmes/finder/option-names'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import type { Filters } from '@filmes/finder/discovery'
 import type { Facet } from '@filmes/finder/facet-page'
@@ -85,15 +90,12 @@ const findTags = async (text: string): Promise<FilterOption[]> => {
 const findPeople = async (text: string): Promise<FilterOption[]> => {
   const answer = await searchFor(text, 'people')
   return answer && 'found' in answer
-    ? answer.found.people.map((p) => ({ value: p.id, label: p.label }))
+    ? namedOptions(answer.found.people)
     : nothing(answer)
 }
 
 const findItems = (field: FilterItemField) => async (query: string) =>
-  (await readFilterItems({ data: { field, query } })).map(({ id, label }) => ({
-    value: id,
-    label,
-  }))
+  namedOptions(await readFilterItems({ data: { field, query } }))
 
 /** The searches that can also name a QID in a link. */
 export const ITEM_SEARCHES: Readonly<

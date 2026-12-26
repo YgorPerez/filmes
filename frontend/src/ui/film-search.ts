@@ -213,6 +213,10 @@ export function filmItem(film: FoundTitle): SearchItem {
   }
 }
 
+/** What an entity is in the Catálogo: "direção, roteiro". */
+export const entityLinks = ({ links }: EntityMatch) =>
+  links.map((link) => CATALOG_SEARCH.links[link]).join(', ')
+
 export function nameItem(entity: EntityMatch): SearchItem {
   return {
     key: entity.id,
@@ -221,9 +225,13 @@ export function nameItem(entity: EntityMatch): SearchItem {
     year: null,
     original: null,
     meta: [
-      entity.links.map((link) => CATALOG_SEARCH.links[link]).join(', '),
+      entityLinks(entity),
       CATALOG_SEARCH.films(entity.filmCount),
-    ].join(' · '),
+      // Someone only TMDB has, told from another of the name (#3820).
+      entity.id.startsWith('tmdb-') && entity.knownFor[0]?.title,
+    ]
+      .filter(Boolean)
+      .join(' · '),
   }
 }
 

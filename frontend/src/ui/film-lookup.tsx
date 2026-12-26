@@ -11,6 +11,7 @@ import {
   filmItem,
   filmOptions,
   foundTitle,
+  entityLinks,
   nameItem,
   searchCatalog,
   searchFilms,
@@ -77,7 +78,7 @@ export function PickFilm({
 const entityText = (entity: EntityMatch) =>
   PERSON.targetChip(
     entity.label,
-    entity.links.map((link) => CATALOG_SEARCH.links[link]).join(', '),
+    entityLinks(entity) || (entity.knownFor[0]?.title ?? ''),
   )
 
 // --- the target of a Pessoa's form ------------------------------------------
