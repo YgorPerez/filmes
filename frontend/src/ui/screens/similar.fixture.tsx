@@ -7,7 +7,10 @@ import { MANY_RELEASES } from '../../../../packages/finder/story-releases'
 import { releasesQuery } from '../film-releases-query'
 import { otherTitlesQuery } from '../other-titles-query'
 import { otherVideosQuery } from '../other-videos-query'
+import { galleryQuery } from '../gallery-query'
+import type { GallerySearch } from '#/content/gallery-search'
 import { similarQuery, similarThemesQuery } from '../similar-titles'
+import type { TitleCard } from '@filmes/finder/title-card'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
 const titled = (...ids: string[]) =>
@@ -32,6 +35,46 @@ const THEMES = [
   },
 ]
 
+const option = (id: string, label: string, films: number) => ({
+  id,
+  label,
+  films,
+})
+
+/** A page of the list past the tab's first titles (#3841). */
+const listed = (films: readonly TitleCard[]) => ({
+  pages: [
+    {
+      films: [...films],
+      total: films.length,
+      next: null,
+      options: {
+        genres: [
+          option('Drama', 'Drama', 64),
+          option('Western', 'Faroeste', 9),
+        ],
+        countries: [option('Q155', 'Brasil', 12)],
+        languages: [option('Q5146', 'português', 33)],
+        moods: ['leve', 'tenso'],
+        services: [{ id: 8, name: 'Netflix' }],
+        curatedLists: [],
+        awards: [],
+        topRated: { size: 250, minVotes: 25_000 },
+        tags: [],
+        serviceRow: [],
+      },
+    },
+  ],
+  pageParams: [undefined],
+})
+
+/** What each filter of the stories leaves. */
+const NARROWED: readonly [GallerySearch, readonly TitleCard[]][] = [
+  [{}, SAMPLE_CARDS],
+  [{ visto: 'sim' }, SAMPLE_CARDS.slice(2, 5)],
+  [{ visto: 'nao' }, []],
+]
+
 /** A decorator: the Parecidos of `page` are read already (#2978). */
 export const withSimilar = ({ id, viewer }: FilmPage, themes = THEMES) =>
   function Similar(Story: () => ReactNode) {
@@ -45,6 +88,12 @@ export const withSimilar = ({ id, viewer }: FilmPage, themes = THEMES) =>
         similarThemesQuery(id, viewer?.person).queryKey,
         themes,
       )
+      for (const [search, films] of NARROWED)
+        client.setQueryData(
+          galleryQuery(search, viewer?.person, { kind: 'similar', id })
+            .queryKey,
+          listed(films.filter((card) => card.id !== id)),
+        )
     })
     return <Story />
   }

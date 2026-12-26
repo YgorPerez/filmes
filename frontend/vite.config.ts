@@ -465,7 +465,8 @@ export default defineConfig({
                 },
                 {
                   name: 'explore',
-                  test: /\/routes\/explorar\.tsx\?/,
+                  // The Parecidos past the first ones have its filters (#3841).
+                  test: /\/routes\/explorar\.tsx\?|\/ui\/similar-list\.tsx$/,
                   priority: 5,
                   includeDependenciesRecursively: true,
                 },

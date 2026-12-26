@@ -189,6 +189,31 @@ export const Parecidos: StoryObj<typeof FilmScreen> = {
   },
 }
 
+/** Explorar's filters over them (#3841): in the address, and a list they leave
+ * empty says so. */
+export const ParecidosComFiltros: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(FILM_PAGE)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    const panel = within(canvas.getByRole('tabpanel', { name: 'Parecidos' }))
+    const seen = await panel.findByRole('link', { name: 'Já vi' })
+    await expect(panel.queryByRole('link', { name: 'Séries' })).toBeNull()
+    await userEvent.click(seen)
+    await expect(window.location.search).toBe('?visto=sim')
+    await expect(window.location.hash).toBe('#parecidos')
+    await expect(panel.getByText('3 títulos')).toBeInTheDocument()
+    await userEvent.click(panel.getByRole('link', { name: /^Já vi/ }))
+    await expect(
+      panel.getByText('Nenhum parecido com esses filtros'),
+    ).toBeVisible()
+    await userEvent.click(panel.getByRole('button', { name: 'Limpar filtros' }))
+    await expect(window.location.search).toBe('')
+    await expect(
+      panel.getByRole('link', { name: /^Cidade de Deus/ }),
+    ).toBeVisible()
+  },
+}
+
 /** "Por tema" (#3842): a row per theme, whose name opens Explorar. */
 export const ParecidosPorTema: StoryObj<typeof FilmScreen> = {
   decorators: [withSimilar(FILM_PAGE)],

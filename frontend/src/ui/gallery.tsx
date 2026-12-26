@@ -1,7 +1,7 @@
 import { stateWord } from '@filmes/finder/filter-cycle'
 import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
-import type { Facet } from '@filmes/finder/facet-page'
+import type { Within } from '@filmes/finder/similar-list'
 import { titlePath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
@@ -1177,7 +1177,7 @@ export function GalleryFilters({
   onSearch: GoSearch
   rating?: Pick<NonNullable<CatalogFiltersProps['rating']>, 'person'>
   /** The page the filters narrow (#3817). */
-  within?: Facet
+  within?: Within
   opener: (open: (start?: string) => void, band: ReactNode) => ReactNode
 }) {
   const { learned, learn } = useLearned(galleryListState(search))

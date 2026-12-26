@@ -15,7 +15,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { isShownSql } from './shown-entry.ts'
 import { searchEntities, titleClause } from './search.ts'
-import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
+import { cachedRead, Run } from '../runtime/Run.ts'
 import { visibleFilmList } from '../social/lists.ts'
 import { resolvePerson } from '../people/people.ts'
 import { searchKey } from './search-key.ts'
@@ -40,10 +40,9 @@ import {
   tagsNamed,
   type TagMatch,
 } from '../recommendation/preferences.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
 import { similarList } from '../recommendation/similar-titles.ts'
 import { titleKindOf, titleKindSql, type TitleKindMark } from './title-kind.ts'
-import type { Tmdb } from '../sources/Tmdb.ts'
-import type { DataStore } from '../data/DataStore.ts'
 import {
   browseServices,
   OFFER_TYPES,
@@ -76,7 +75,6 @@ import {
 } from './credits.ts'
 import { genreInPortuguese, imdbGenresOf, displayTitleSql } from './title.ts'
 import {
-  type PredictionStore,
   type StoredPrediction,
   type StoredSet,
   storedPredictions,
@@ -1261,11 +1259,7 @@ const computeBrowseCatalog = (
   request: BrowseRequest,
   { sort, limit, after }: BrowseWindow,
   person: string | null,
-): Effect.Effect<
-  BrowsePage,
-  EngineError | SqliteError,
-  Sqlite | DataStore | Environment | Tmdb | Run | ResultCache | PredictionStore
-> =>
+): Effect.Effect<BrowsePage, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
     const { where, params, services, title, untitled } = yield* pageWhere(
       request,
@@ -1354,7 +1348,7 @@ const computeBrowseCount = (
 ): Effect.Effect<
   { readonly total: number },
   EngineError | SqliteError,
-  Sqlite | DataStore | Environment | Tmdb | Run
+  EngineServices | Run
 > =>
   Effect.gen(function* () {
     const { where, params } = yield* countedWhere(request, sort, person)

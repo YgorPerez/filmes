@@ -28,8 +28,8 @@ export function similarSearch(search: Record<string, unknown>): GallerySearch {
     q: _title,
     lista_id: _list,
     ordem: _order,
-    [KIND_PARAM.include]: _kind,
-    [KIND_PARAM.exclude]: _notKind,
+    tipo: _kind,
+    'sem-tipo': _notKind,
     ...filters
   } = gallerySearch(search)
   return filters
@@ -46,3 +46,13 @@ export const SIMILAR_LIST = {
   emptyHint: 'Os filtros valem para os 100 títulos mais parecidos.',
   clear: 'Limpar filtros',
 } as const
+
+/** The filters she put over the Parecidos of the title `screen` shows, in the
+ * app: a title opened from it has none. */
+export function similarOn<S extends { readonly film: string }>(screen: {
+  readonly film?: unknown
+  readonly similar?: S
+}): S | undefined {
+  const film = screen.film as { readonly id?: string } | undefined
+  return film && screen.similar?.film === film.id ? screen.similar : undefined
+}
