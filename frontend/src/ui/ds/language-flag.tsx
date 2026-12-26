@@ -25,7 +25,7 @@ export function LanguageMark({
           aria-hidden
           data-flag={flag}
           viewBox={`0 0 ${FLAG_SIZE.width} ${FLAG_SIZE.height}`}
-          className={`h-3.5 w-auto shrink-0 rounded-[2px] ${unsure ? 'opacity-50' : ''}`}
+          className={`h-3.5 w-auto shrink-0 ${unsure ? 'opacity-50' : ''}`}
         >
           {flagPaths(flag).map(({ fill, d }) => (
             <path key={d} fill={fill} d={d} />

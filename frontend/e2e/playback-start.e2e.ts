@@ -399,14 +399,14 @@ test('Opções › Fonte groups the sources by resolution and says what each one
   await snap(page, info, 'sources', video.locator('..'))
   await expect(best).toBeChecked()
   await expect(best).toHaveAccessibleName(
-    '1080p, 2,8 GB, áudio em português e inglês, 5.1, recomendada, em reprodução',
+    '1080p, 2,8 GB, áudio em inglês e português, 5.1, recomendada, em reprodução',
   )
   // The number, codec, addons and release name are only in Detalhes (#3645).
   await expect(panel).not.toContainText(
     /Fonte 1|H\.264|Torrentio|CINEFAROL|HEVC/,
   )
   await expect(uhd).toHaveAccessibleName(
-    '4K, Dolby Vision, 88,6 GB, áudio em português e inglês, 7.1',
+    '4K, Dolby Vision, 88,6 GB, áudio em inglês e português, 7.1',
   )
   await uhd.click()
   // The switch is told over the picture (#2097).
