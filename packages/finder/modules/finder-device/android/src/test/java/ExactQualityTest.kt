@@ -68,6 +68,8 @@ class ExactQualityTest {
         answer(source(file, listed))
         idle()
         ready()
+        // Got ready beside the film in play, it takes its place and then shows its own picture.
+        ready()
     }
     private fun ready() {
         PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
@@ -82,6 +84,8 @@ class ExactQualityTest {
         idle()
     }
     private fun notice() = ShadowToast.getTextOfLatestToast()
+    /** What is said of her pick, over the film. */
+    private fun LanguageOrderTest.Viewing.told() = screen().allViews.filterIsInstance<PickNotice>().single().text.toString()
 
     @Test fun thePhonePlaysWhatShePickedFromTheSamePoint() = samePoint(false)
 
@@ -118,8 +122,7 @@ class ExactQualityTest {
         assertEquals("""["${files[0].id}","${files[1].id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
         // The last one of 1080p is in English: it goes before any 720p, and she is told why.
         viewing.plays(files[2])
-        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", notice())
-        ShadowToast.reset()
+        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", viewing.told())
         fails()
         // Only now those of 720p, side by side.
         assertEquals(listOf(files[3].id, files[4].id), viewing.beside.map { it.first.getString("expectedFile") })
@@ -172,7 +175,7 @@ class ExactQualityTest {
         viewing.plays(files[2], listed)
         assertEquals(files[2].url, viewing.player().url)
         // She knew: nothing is said of the language, and hers is not looked for.
-        assertEquals("Tocando: Fonte 3 · 1080p", notice())
+        assertEquals("Tocando em 1080p.", viewing.told())
         assertTrue(viewing.beside.isEmpty())
     }
 
@@ -197,7 +200,7 @@ class ExactQualityTest {
         assertFalse(viewing.asked.last().has("anyAudio"))
         viewing.answer(JSONObject().put("error", "no_source"))
         idle()
-        assertEquals("Nenhuma fonte com áudio em Francês.", notice())
+        assertEquals("Francês não abriu. Continua em alemão.", viewing.told())
         assertEquals(files[0].url, viewing.player().url)
         viewing.tapLastSource()
         val asked = viewing.asked.last()
@@ -222,6 +225,7 @@ class ExactQualityTest {
         viewing.answer(source(files[4]).put("next", 2))
         idle()
         ready()
+        ready()
         assertEquals(files[4].url, viewing.player().url)
         // Another file is not the one she tapped.
         viewing.tapLastSource()
@@ -238,17 +242,13 @@ class ExactQualityTest {
         viewing.answer(source(listed[0], listed))
         idle()
         fails()
-        // Both in English get ready side by side: the first plays, and the other waits beside it.
-        assertEquals(listOf(listed[1].id, listed[2].id), viewing.beside.map { it.first.getString("expectedFile") })
-        viewing.beside[0].second(source(listed[1], listed))
-        idle()
-        ready()
-        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", notice())
-        viewing.beside[1].second(source(listed[2], listed))
-        idle()
+        // Those in English come after it, while the film goes on.
+        assertEquals(listed[3].url, viewing.player().url)
+        viewing.plays(listed[1], listed)
+        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", viewing.told())
         assertEquals(listed[1].url, viewing.player().url)
         fails()
-        ready()
+        viewing.plays(listed[2], listed)
         assertEquals(listed[2].url, viewing.player().url)
         assertEquals("A fonte anterior parou de carregar. Tocando: Fonte 3 · 1080p", notice())
         // Detalhes says it too, after the notice is gone.
@@ -269,7 +269,7 @@ class ExactQualityTest {
         reply(viewing, files[0])
         fails()
         viewing.plays(files[1])
-        assertEquals("A fonte anterior não abriu. Tocando: Fonte 2 · 1080p", notice())
+        assertEquals("Tocando em 1080p.", viewing.told())
         assertEquals("no lugar de uma fonte que não abriu", viewing.inPlaceOf())
     }
 
@@ -279,6 +279,7 @@ class ExactQualityTest {
         fails()
         viewing.pick("1080p")
         viewing.plays(files[0])
+        // The title was still opening: no film went on, and the switch is told as any other.
         assertEquals("Tocando: Fonte 1 · 1080p", notice())
         assertNull(viewing.inPlaceOf())
     }
