@@ -51,15 +51,19 @@ internal fun audioTrackLabel(position: Int, language: String? = null, label: Str
 
 /** A switch the player tells in a short notice: which source, audio or subtitle took over. */
 internal sealed class Switch {
-    data class Source(val label: String, val automatic: Boolean = false) : Switch()
+    data class Source(val label: String, val previous: PlaybackRecovery.LeftSource? = null) : Switch()
     data class Audio(val label: String) : Switch()
     /** [label] null: the subtitles went off. */
     data class Subtitle(val label: String?) : Switch()
 }
 
-/** The notice after a switch, made by her or by the player (a source that did not open). */
+/** The notice after a switch, made by her or by the player (a source that did not open, or that stopped). */
 internal fun switchNotice(change: Switch): String = when (change) {
-    is Switch.Source -> (if (change.automatic) "A fonte anterior não abriu. " else "") + "Tocando: " + change.label
+    is Switch.Source -> when (change.previous) {
+        PlaybackRecovery.LeftSource.UNOPENED -> "A fonte anterior não abriu. "
+        PlaybackRecovery.LeftSource.STOPPED -> "A fonte anterior parou de carregar. "
+        null -> ""
+    } + "Tocando: " + change.label
     is Switch.Audio -> "Áudio: " + change.label
     is Switch.Subtitle -> change.label?.let { "Legenda: $it" } ?: "Legendas desligadas"
 }

@@ -15,6 +15,7 @@ import {
   sourceNumber,
   type SourceDetail,
 } from './source-details.ts'
+import type { LeftSource } from './playback-recovery.ts'
 import { starsLabel } from './stars.ts'
 import { delayLabel } from './subtitle-delay.ts'
 
@@ -44,8 +45,8 @@ export type NowPlaying = {
   listener?: Listener
   /** Not a source of the list: her own file or link, or a download. */
   own?: 'file' | 'link' | 'download'
-  /** Played in place of a source that would not open. */
-  replaced?: boolean
+  /** Why the play left by itself the source this one took the place of. */
+  previous?: LeftSource
   /** The audio track in play, by its technical name (`audioTrackLabel`). */
   track?: string
   /** None: the subtitles are off. The delay is in ms. */
@@ -135,8 +136,13 @@ function everyLanguage(detail: SourceDetail, listener: Listener) {
   return names.charAt(0).toLocaleUpperCase('pt-BR') + names.slice(1)
 }
 
+const IN_PLACE_OF: Record<LeftSource, string> = {
+  unopened: 'no lugar de uma fonte que não abriu',
+  stopped: 'no lugar de uma fonte que parou de carregar',
+}
+
 function technicalFacts(playing: NowPlaying): TechnicalFact[] {
-  const { detail, listener = NOBODY, own, replaced, track, subtitle } = playing
+  const { detail, listener = NOBODY, own, previous, track, subtitle } = playing
   const fact = (
     label: string,
     value: string | undefined,
@@ -146,7 +152,7 @@ function technicalFacts(playing: NowPlaying): TechnicalFact[] {
     fact(
       'Fonte',
       own || !detail ? undefined : sourceNumber(detail.next),
-      replaced && 'no lugar de uma fonte que não abriu',
+      previous && IN_PLACE_OF[previous],
     ),
     ...(detail
       ? [

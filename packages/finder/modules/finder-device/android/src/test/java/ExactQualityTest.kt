@@ -250,15 +250,16 @@ class ExactQualityTest {
         fails()
         ready()
         assertEquals(listed[2].url, viewing.player().url)
-        assertEquals("A fonte anterior não abriu. Tocando: Fonte 3 · 1080p", notice())
+        assertEquals("A fonte anterior parou de carregar. Tocando: Fonte 3 · 1080p", notice())
         // Detalhes says it too, after the notice is gone.
-        assertTrue(viewing.tookOver())
+        assertEquals("no lugar de uma fonte que parou de carregar", viewing.inPlaceOf())
     }
 
-    private fun LanguageOrderTest.Viewing.tookOver(): Boolean {
+    private fun LanguageOrderTest.Viewing.inPlaceOf(): String? {
         tap { it.contentDescription == "Detalhes" }
         tap { it is Button && it.text.toString() == "Dados técnicos" }
-        return screen().allViews.filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "no lugar de uma fonte que não abriu" }
+        return screen().allViews.filterIsInstance<TextView>()
+            .firstOrNull { it.isShown && it.text.startsWith("no lugar de") }?.text?.toString()
     }
 
     @Test fun aFileOfTheQualityShePickedThatDoesNotOpenIsToldByTheOneInItsPlace() {
@@ -269,7 +270,7 @@ class ExactQualityTest {
         fails()
         viewing.plays(files[1])
         assertEquals("A fonte anterior não abriu. Tocando: Fonte 2 · 1080p", notice())
-        assertTrue(viewing.tookOver())
+        assertEquals("no lugar de uma fonte que não abriu", viewing.inPlaceOf())
     }
 
     @Test fun aPickAfterASourceThatDidNotOpenIsHersAndReplacesNothing() {
@@ -279,7 +280,7 @@ class ExactQualityTest {
         viewing.pick("1080p")
         viewing.plays(files[0])
         assertEquals("Tocando: Fonte 1 · 1080p", notice())
-        assertFalse(viewing.tookOver())
+        assertNull(viewing.inPlaceOf())
     }
 
     @Test fun aQualityAboveTheCeilingOfAjustesWaitsForIt() {

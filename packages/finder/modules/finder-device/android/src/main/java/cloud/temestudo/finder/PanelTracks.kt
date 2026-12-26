@@ -54,7 +54,7 @@ internal fun trackSections(
  * the subtitle as Legenda names it, with its delay.
  */
 internal fun nowPlaying(detail: SourceDetail, listener: Listener, media: Player?, playback: TitlePlayback?,
-                        downloaded: Boolean = false, replaced: Boolean = false): NowPlaying {
+                        downloaded: Boolean = false, previous: PlaybackRecovery.LeftSource? = null): NowPlaying {
     val tracks = media?.currentTracks
     val audio = tracks?.available(C.TRACK_TYPE_AUDIO)?.withIndex()
         ?.firstOrNull { (_, track) -> track.group.isTrackSelected(track.index) }
@@ -62,7 +62,7 @@ internal fun nowPlaying(detail: SourceDetail, listener: Listener, media: Player?
     val text = tracks?.available(C.TRACK_TYPE_TEXT).orEmpty()
     val on = text.firstOrNull { it.group.isTrackSelected(it.index) }?.key(text)
     val subtitle = subtitleSections(listedSubtitles(text, playback), emptyList()).flatMap { it.entries }.firstOrNull { it.value == on }
-    return NowPlaying(detail, listener, downloaded, replaced, audio,
+    return NowPlaying(detail, listener, downloaded, previous, audio,
         subtitle?.let { SubtitleInPlay(it.label, it.note, playback?.subtitleDelayMs ?: 0) })
 }
 

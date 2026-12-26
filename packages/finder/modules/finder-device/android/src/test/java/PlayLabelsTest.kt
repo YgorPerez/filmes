@@ -61,7 +61,8 @@ class PlayLabelsTest {
         for (case in golden.getJSONArray("notices").objects()) {
             val change = case.getJSONObject("change")
             val switch = when (change.getString("kind")) {
-                "source" -> Switch.Source(change.getString("label"), change.optBoolean("automatic"))
+                "source" -> Switch.Source(change.getString("label"), 
+                    change.text("previous")?.let { PlaybackRecovery.LeftSource.valueOf(it.uppercase()) })
                 "audio" -> Switch.Audio(change.getString("label"))
                 else -> Switch.Subtitle(change.text("label"))
             }

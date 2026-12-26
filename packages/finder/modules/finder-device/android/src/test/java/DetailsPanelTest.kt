@@ -33,7 +33,7 @@ class DetailsPanelTest {
         from.optJSONObject("listener")?.let { Listener(it.getJSONArray("languages").texts(), it.optJSONArray("original").texts()) }
             ?: Listener(emptyList()),
         downloaded = from.text("own") == "download",
-        replaced = from.optBoolean("replaced"),
+        previous = from.text("previous")?.let { PlaybackRecovery.LeftSource.valueOf(it.uppercase()) },
         track = from.text("track"),
         subtitle = from.optJSONObject("subtitle")?.let { SubtitleInPlay(it.getString("label"), it.text("note"), it.optLong("delay")) })
 

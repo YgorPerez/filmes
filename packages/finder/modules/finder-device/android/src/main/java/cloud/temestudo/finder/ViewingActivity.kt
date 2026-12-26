@@ -217,7 +217,8 @@ open class ViewingActivity : Activity() {
             }
         }
     }
-    private val thumbnails by lazy { SeekThumbnails(java.io.File(cacheDir, "seek-thumbnails"), frameReaders, thumbnailWorker) }
+    private val thumbnails by lazy { SeekThumbnails(java.io.File(cacheDir, "seek-thumbnails"), frameReaders, thumbnailWorker,
+        failed = { trace.note("thumbnails", it?.kind() ?: "no_frame", "status" to it?.status()) }) }
     private var prepared: Source? = null
     private val successor get() = prepared?.data?.optJSONObject("nextEpisode")
     private var monitoring: AutoCloseable? = null
@@ -420,13 +421,14 @@ open class ViewingActivity : Activity() {
     private var chosenSource = false
     /** A source failed since the last one played or she chose: the one on its way replaces it. */
     private var fellBack = false
-    /** The source in play took the place of one that did not open, for Detalhes. */
-    private var replaced = false
+    /** Why the player left the source that the one in play took the place of, for Detalhes. */
+    private var previous: PlaybackRecovery.LeftSource? = null
 
     /** What failed before her choice is not what it replaces. */
     private fun chose() {
         chosenSource = true
         fellBack = false
+        changed(PlaybackRecovery.SourceChange())
     }
     private var completedFilm = false
     /** The resolution of the last source that played, for the phone's result. */
@@ -576,7 +578,7 @@ open class ViewingActivity : Activity() {
                 if (titleView !== view) return
                 when (state) {
                     Player.STATE_READY -> {
-                        if (!localReady) readThumbnails(thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
+                        if (!localReady) readThumbnails(current.id, thumbnailIdentity(null, file.absolutePath), file.absolutePath, player.duration) { titleView === view }
                         localReady = true
                         refreshControls()
                         localEnded = false
@@ -747,6 +749,7 @@ open class ViewingActivity : Activity() {
                 main.postDelayed(this, 500)
                 checkStall()
                 if (playingSource != null) watch?.look()
+                thumbnails.pace(networkToSpare(), android.os.SystemClock.elapsedRealtime())
             }
         })
         if (phone != null) {
@@ -1231,7 +1234,7 @@ open class ViewingActivity : Activity() {
         // Without a description, the server may still have read its languages.
         val spoken = data?.optJSONArray("audio")
         val detail = if (listed.audio.isNotEmpty()) listed else listed.copy(audio = List(spoken?.length() ?: 0) { spoken!!.optString(it) })
-        return nowPlaying(detail, listener(), shownMedia, media, replaced = replaced)
+        return nowPlaying(detail, listener(), shownMedia, media, previous = previous)
     }
 
     private fun seekTo(value: Int) {
@@ -1495,6 +1498,18 @@ open class ViewingActivity : Activity() {
     /** Sources of this play that did not open on the device (#2092). */
     private val failedFiles = mutableSetOf<String>()
     private var deviceTried = 0
+    /** What the play says of its switches: only sources the player had count (#3721). */
+    private var change = PlaybackRecovery.SourceChange()
+    /** The player had a source and left it: one more tried. */
+    private fun gaveUp(played: Boolean) {
+        deviceTried++
+        leftByItself(played)
+    }
+    private fun leftByItself(played: Boolean) = changed(change.leaving(played))
+    private fun changed(next: PlaybackRecovery.SourceChange) {
+        change = next
+        if (sourceNote != PlaybackRecovery.Position.FROM_START) sourceNote = next.note
+    }
     /** Which try this is, from the second on: the first one is just the step, as on the site. */
     private fun attemptNote() = if (deviceTried == 0) null else PlaybackRecovery.attemptNote(deviceTried + 1)
     private var remaining = Int.MAX_VALUE
@@ -1514,6 +1529,7 @@ open class ViewingActivity : Activity() {
 
     private fun resetAttempts() {
         deviceTried = 0
+        changed(PlaybackRecovery.SourceChange())
         remaining = Int.MAX_VALUE
         languageTried = 0
         missedLanguage = null
@@ -1687,6 +1703,7 @@ open class ViewingActivity : Activity() {
             rememberFailure(source.data)
             val from = move.from.data.optString("fileId")
             race?.swap { it.getString("fileId") == from }
+            leftByItself(played = true)
             giveBack(source, move.from)
             return true
         }
@@ -1743,16 +1760,20 @@ open class ViewingActivity : Activity() {
         val waiting = !replacing && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         if (waiting) seeArriving(source, now)
         val others = race?.ready == true || cameFrom != null
-        val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrivedAt)
+        media?.arrivals?.look(now)
+        // With no other ready a link waits as before: only a torrent's engine buys it time.
+        val arrived = if (others) maxOf(arrivedAt, media?.arrivals?.at ?: 0) else arrivedAt
+        val stuck = stallWatch.stalled(now, player.currentPosition, player.bufferedPosition, waiting, others, arrived)
+        val spared = !stuck && stallWatch.spares(now, arrived)
         if (controls.prepared != null && cameFrom == null) {
             val before = stops.ms
             stops.look(now, player.currentPosition, waiting)
             stages.stopped(stops.ms - before)
             // It does not carry even this one: nothing heavier is tried.
             if (stops.ms > 0) pictureStays = true
-            if (moveBack(source, now, stuck)) return
+            if (!spared && moveBack(source, now, stuck)) return
         }
-        val stutters = !stuck && race?.ready == true && stopMoves < Stops.MOVES && stops.lately() >= Stops.TOO_MUCH_MS
+        val stutters = !stuck && !spared && race?.ready == true && stopMoves < Stops.MOVES && stops.lately() >= Stops.TOO_MUCH_MS
         if (stutters) stopMoves++
         val stopped = stuck || stutters
         if (!stopped) {
@@ -1770,14 +1791,15 @@ open class ViewingActivity : Activity() {
             return giveBack(source, from)
         }
         val at = player.currentPosition
+        val hadPicture = controls.prepared != null
         recovering = true
         active = source.next
-        trace.media(stalled = true)
+        trace.media(stalled = true, cause = if (stallWatch.afterJump) "after_jump" else "no_jump")
         lastMedia = "media_stalled" to null
         testLink(source)
         tellFailure("media_stalled")
         if (replay != null) return leaveReplay(titleId, dead = true)
-        if (goOnWithOthers(source)) return
+        if (goOnWithOthers(source, hadPicture)) return
         // One she chose gives way as well, to any other file of the list (#3607).
         val last = if (source.manual) othersThan(source, null).isEmpty()
             else remaining <= 0 && deviceTried > 0 && requestedAudio == null
@@ -1802,7 +1824,7 @@ open class ViewingActivity : Activity() {
         stopSource()
         if (remaining > 0 || requestedAudio != null) {
             fellBack = true
-            deviceTried++
+            gaveUp(hadPicture)
             rememberFailure(source.data)
             operation = "replacement"
             // Those above the one she chose in the list count too: the search starts from the top.
@@ -1831,8 +1853,9 @@ open class ViewingActivity : Activity() {
     }
 
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
-    private fun goOnWithOthers(source: Source): Boolean {
+    private fun goOnWithOthers(source: Source, hadPicture: Boolean): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
+        leftByItself(hadPicture)
         outcomes.failed(lastMedia)
         // One that played goes to the end of the line; it is not given up.
         val played = source.data.optString("fileId") == settledFile
@@ -1881,11 +1904,11 @@ open class ViewingActivity : Activity() {
         titleView?.player?.playWhenReady = false
         val version = generation
         main.post {
-            if (ended || version != generation || goOnWithOthers(source)) return@post
+            if (ended || version != generation || goOnWithOthers(source, hadPicture = false)) return@post
             outcomes.failed(lastMedia)
             rememberFailure(source.data)
             stopSource()
-            deviceTried++
+            gaveUp(played = false)
             fellBack = true
             operation = "replacement"
             raceFiles(titleId, source.data, source.next, { resolve(titleId, source.next) })
@@ -2376,6 +2399,7 @@ open class ViewingActivity : Activity() {
             testLink(it)
             if (dead) rememberFailure(it.data)
         }
+        if (dead && controls.prepared != null) leftByItself(played = true)
         trace.note("recovery", "new_search")
         remember()
         pictureStays = stops.ms > 0
@@ -2509,10 +2533,7 @@ open class ViewingActivity : Activity() {
                 source.data.optJSONArray("rejectedFiles")?.let { files ->
                     for (i in 0 until files.length()) failedFiles.add(files.getString(i))
                 }
-                // The play says what it switched on its own (#2092).
                 deviceTried += response.optInt("skipped")
-                if (sourceNote != PlaybackRecovery.Position.FROM_START)
-                    sourceNote = PlaybackRecovery.switchedNote(deviceTried)
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
@@ -3206,9 +3227,7 @@ open class ViewingActivity : Activity() {
         opened.optJSONArray("rejectedFiles")?.let { files -> for (i in 0 until files.length()) failedFiles.add(files.getString(i)) }
         countCandidate(opened)
         stalls = 0
-        // The first of a race to open replaces nothing, unless another failed before it.
-        if (deviceTried > 0) fellBack = true
-        if (sourceNote != PlaybackRecovery.Position.FROM_START) sourceNote = PlaybackRecovery.switchedNote(deviceTried)
+        fellBack = true
         load(id, source, null)
     }
 
@@ -3319,6 +3338,7 @@ open class ViewingActivity : Activity() {
             testLink(source)
             loadingTorrent = null
             val restore = rollback.takeUnless { goesOn() }
+            val hadPicture = controls.prepared != null
             controls.prepared = null
             prepared = null
             if (race?.playing != true) releaseTorrents(keep = restore?.torrent)
@@ -3336,10 +3356,10 @@ open class ViewingActivity : Activity() {
                     return@post
                 }
                 val direct = source.direct
-                if (direct == null && restore == null && goOnWithOthers(source)) return@post
+                if (direct == null && restore == null && goOnWithOthers(source, hadPicture)) return@post
                 if (direct == null) {
                     rememberFailure(source.data)
-                    deviceTried++
+                    if (restore == null) gaveUp(hadPicture) else deviceTried++
                 }
                 if (direct != null) {
                     // The engine could not relay the link: the player reads it directly.
@@ -3401,7 +3421,8 @@ open class ViewingActivity : Activity() {
             showTransport()
             // A relayed Real-Debrid link is read through the engine, but named by the link (#1942).
             val identity = shown.direct?.let { thumbnailIdentity(null, it) } ?: thumbnailIdentity(shown.torrent, shown.url)
-            whenOpen { url -> readThumbnails(identity, url, current.duration.toLong()) { controls.prepared === current } }
+            val film = playedTitle(id)
+            whenOpen { url -> readThumbnails(film, identity, url, current.duration.toLong()) { controls.prepared === current } }
             var credits = false
             var ticks = 0
             var kept = false
@@ -3513,15 +3534,16 @@ open class ViewingActivity : Activity() {
 
     /**
      * The notice after a source switch (#2097): the one she chose, or the one that took over from a
-     * source that did not open. The first source of a title is not a switch.
+     * source that did not open or that stopped. The first source of a title is not a switch.
      */
     private fun tellSource(source: Source) {
         val switched = active != 0 && active != source.next
-        val tookOver = fellBack || (switched && !chosenSource)
-        if (tookOver || chosenSource || active == 0) replaced = tookOver
+        val left = change.left.takeIf { fellBack || switched && !chosenSource }
+        // The same source again, as when a better one did not start, is still in the place it took.
+        if (fellBack || switched || chosenSource || active == 0) previous = left
         // A quality she picked for this play may leave her language, too.
-        val left = language.preferred?.takeIf { it != toldLanguage && exact?.anyAudio == true && exact?.foreign != true && !source.manual && source.audioTag != null }
-        val missed = (missedLanguage ?: left)?.takeIf { wanted -> source.audioTag?.let { speaksLanguage(JSONArray().put(it), wanted) } != true }
+        val lost = language.preferred?.takeIf { it != toldLanguage && exact?.anyAudio == true && exact?.foreign != true && !source.manual && source.audioTag != null }
+        val missed = (missedLanguage ?: lost)?.takeIf { wanted -> source.audioTag?.let { speaksLanguage(JSONArray().put(it), wanted) } != true }
         missedLanguage = null
         // Once for a pick: each file after it is told as any other.
         if (missed != null) toldLanguage = missed
@@ -3531,9 +3553,9 @@ open class ViewingActivity : Activity() {
             fellBack = false
             return notices.forEach(::tell)
         }
-        if (chosenSource || tookOver) {
+        if (chosenSource || switched || left != null) {
             val label = sourceLabel(source.data.optJSONArray("sourceDetails"), source.next) ?: sourceNumber(source.next)
-            tell(switchNotice(Switch.Source(label, automatic = tookOver)))
+            tell(switchNotice(Switch.Source(label, left)))
         }
         chosenSource = false
         fellBack = false
@@ -3740,15 +3762,21 @@ open class ViewingActivity : Activity() {
         return media?.positionMs?.toInt()
     }
 
-    /**
-     * Starts the seek-bar thumbnails of what plays, after a short warm-up that leaves the first seconds of
-     * playback the bytes to themselves; [still] says the title is still the one on screen.
-     */
-    private fun readThumbnails(identity: String, url: String, durationMs: Long, still: () -> Boolean) {
+    /** Starts the seek-bar thumbnails of what plays, a file of [film] (a film or an episode); [still] says the title is still the one on screen. */
+    private fun readThumbnails(film: String, identity: String, url: String, durationMs: Long, still: () -> Boolean) {
         thumbnails.stop()
-        main.postDelayed({
-            if (!ended && still()) thumbnails.start(identity, url, durationMs)
-        }, THUMBNAIL_WARM_UP_MS)
+        if (!ended && still()) thumbnails.start(film, identity, url, durationMs)
+    }
+
+    /**
+     * The film has [THUMBNAILS_AHEAD_MS] ahead, in memory and on the disk (#3722), or all it can hold: near its end, or with a file so heavy that
+     * the player's memory is full before that and the disk takes no more (#3723). A jump empties the player: then the film comes first.
+     */
+    private fun networkToSpare(): Boolean {
+        val player = titleView?.player ?: return false
+        val disk = media?.ahead
+        val full = !player.isLoading && disk?.more != true && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED)
+        return full || player.totalBufferedDuration + (disk?.heldMs(player.duration) ?: 0) >= THUMBNAILS_AHEAD_MS
     }
 
     private fun releaseTitle() {
@@ -3783,6 +3811,7 @@ open class ViewingActivity : Activity() {
             else -> "automatic"
         }, "format" to if (source.local) "download" else if (source.torrent != null) "torrent" else "direct")
         val view = titleView(this, playback)
+        playback.unread = { trace.note("read_ahead", it.kind(), "status" to it.status()) }
         val media = view.createTitlePlayer(playback, source.url, source.video)
         attach(view)
         val phone = phone
@@ -3848,6 +3877,14 @@ open class ViewingActivity : Activity() {
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 if (ended || titleView !== view) return
                 watching.moved(new.positionMs, reason)
+                // The same place again is a new try of the file, and before the picture nobody jumped.
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && controls.prepared != null && new.positionMs != old.positionMs) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    stallWatch.jumped(now)
+                    playback.arrivals.jumped(now)
+                    // A torrent's engine counts the thumbnail's bytes as well: they would pass for the film's.
+                    thumbnails.jumped()
+                }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
                     playback.speechSync?.seek()
                     nextEpisode.clear()
@@ -3935,8 +3972,8 @@ open class ViewingActivity : Activity() {
 
 /** What a source has for the subtitle language of one viewing: the title's next play starts without it. */
 private val ASKED_KEYS = listOf("askedIn", "askedSubtitles")
-/** How long a title plays before its thumbnails are read. */
-private const val THUMBNAIL_WARM_UP_MS = 10_000L
+/** Film held ahead for the seek-bar thumbnails to use the network. */
+private const val THUMBNAILS_AHEAD_MS = 20_000L
 /** Files passed over for their language before one plays as it is. */
 private const val MOST_PASSED_OVER = 5
 /** How much of a source plays before most of the others the race got ready close. */
@@ -3955,9 +3992,6 @@ private val REFUSED = setOf(401, 403, 410)
 /** What a kept source keeps of itself when the server answers again: what was read of its file. */
 private val OF_THE_FILE = listOf("url", "torrent", "subtitles", "subtitleFile", "subtitleNeeds", "speechQuery")
 private val OF_THE_TITLE = listOf("title", "details")
-/** Bytes a second that count as a torrent still on its way. */
-private const val ARRIVING = 64_000L
-private const val ARRIVAL_EVERY_MS = 2_000L
 
 /** The next steps of a failed play that leave the player for the app (#2171). */
 private val LEAVING = setOf("settings", "casa", "signin", "terms")
