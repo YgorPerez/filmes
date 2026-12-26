@@ -156,8 +156,7 @@ export function holdsWithNetwork(
   } | null,
 ) {
   if (!media) return undefined
-  return watchConnection(() => {
-  })
+  return watchConnection(() => {})
 }
 
 /** This browser's context, or none outside one. */
