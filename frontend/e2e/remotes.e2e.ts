@@ -874,9 +874,13 @@ test('a film that does not open here stays on the TV, whose remote is in its pla
   await snap(page, info, 'ver-aqui-pergunta')
   await dialog.getByRole('button', { name: 'Ver aqui no meu perfil' }).click()
   await expect(page).toHaveURL(/\/filme\/tt9000101/)
-  await expect(page.getByRole('alert').first()).toBeVisible()
+  const failed = page.getByRole('alert').first()
+  await expect(failed).toBeVisible()
   expect(await heard(tv)).toMatchObject({ type: 'panel', do: 'close' })
   report()
+  await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
+  // The remote under it does not push what failed off the screen.
+  await expect(failed).toBeInViewport()
   await page.getByRole('button', { name: 'Pausar' }).click()
   // The next thing the TV hears is the remote: never that the film is here.
   expect(await heard(tv)).toMatchObject({ type: 'pause' })

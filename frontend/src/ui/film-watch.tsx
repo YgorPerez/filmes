@@ -535,11 +535,19 @@ const TvRemote = lazy(() => import('./tv-remote'))
 
 /** The remote of the TV the film went on on (#3768), where the player was. A
  * small player was at the top of the screen, and its place may be off it. */
-const RemoteInPlace = (props: ComponentProps<typeof TvRemote>) => (
+const RemoteInPlace = ({
+  below,
+  ...props
+}: ComponentProps<typeof TvRemote> & {
+  /** What failed here stands over it, and stays in view. */
+  below: boolean
+}) => (
   <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
     <div
       className="w-full scroll-mt-22"
-      ref={(place) => place?.scrollIntoView({ block: 'nearest' })}
+      ref={(place) => {
+        if (!below) place?.scrollIntoView({ block: 'nearest' })
+      }}
     >
       <TvRemote {...props} />
     </div>
@@ -549,12 +557,12 @@ const RemoteInPlace = (props: ComponentProps<typeof TvRemote>) => (
 type RemoteHere = ReturnType<typeof useState<BrowserLink>>
 
 /** Ver na TV (#3768): who watches, for the player to send the film as, and the
- * remote once the TV has it. Its place is `taken` by a player, or by a play
- * that failed here (#3777). */
+ * remote once the TV has it. A play that failed here (#3777) leaves the title
+ * on the TV: the remote stands under what it says. */
 function useOnTv(
   { household, person, ...props }: FilmPlayerProps,
   { comeAndPlay }: Pick<ReturnType<typeof usePlayer>, 'comeAndPlay'>,
-  taken: boolean,
+  { opened, failed }: { opened: boolean; failed: boolean },
   [onTv, setOnTv]: RemoteHere,
   root: RefObject<HTMLDivElement | null>,
 ) {
@@ -574,9 +582,10 @@ function useOnTv(
     props.advance(episodeId)
     return true
   }
-  const remote = onTv && !taken && (
+  const remote = onTv && !opened && (
     <RemoteInPlace
       {...handed.viewer}
+      below={failed}
       connection={onTv}
       here={here}
       close={() => {
@@ -618,7 +627,7 @@ export function FilmPlayer({
   const { handed, remote } = useOnTv(
     props,
     player,
-    opened || ended !== undefined,
+    { opened, failed: ended !== undefined },
     onTv,
     root,
   )
