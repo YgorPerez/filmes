@@ -485,6 +485,28 @@ describe('sessions', () => {
   // O que assistir?'s live count (#1634): the request as the Galeria counts the
   // Candidatos, and what it leaves out.
 
+  describe('every tag asked', () => {
+    it('counts and keeps "every one of these tags", which an edit of the Session posts back (#3843)', () => {
+      const filters = { include: { tags: ['heist', 'love'] }, allTags: true }
+      expect(countRequestOf({ filters }).request).toMatchObject(filters)
+
+      const posted = requestGuideOf({ moods: [], filters })
+      expect(posted).toMatchObject({
+        'so-tags': ['heist', 'love'],
+        'todas-tags': ['sim'],
+      })
+      const read = parseRestrictions(posted)
+      expect(read).toMatchObject({ ok: { filters } })
+      expect(read).not.toHaveProperty('ok.onlyTags')
+
+      // Without the mark, one of them is enough, as ever.
+      const { 'todas-tags': _, ...any } = posted
+      expect(parseRestrictions(any)).toMatchObject({
+        ok: { onlyTags: ['heist', 'love'] },
+      })
+    })
+  })
+
   describe('countRequestOf', () => {
     it('counts the Candidatos of the list filters, the years and the minimums', () => {
       const asked = countRequestOf({
@@ -509,26 +531,6 @@ describe('sessions', () => {
       })
       expect(asked.narrowing).toEqual(['genero', 'limites', 'origem'])
       expect(asked.uncounted).toEqual(['services'])
-    })
-
-    it('counts and keeps "every one of these tags", which an edit of the Session posts back (#3843)', () => {
-      const filters = { include: { tags: ['heist', 'love'] }, allTags: true }
-      expect(countRequestOf({ filters }).request).toMatchObject(filters)
-
-      const posted = requestGuideOf({ moods: [], filters })
-      expect(posted).toMatchObject({
-        'so-tags': ['heist', 'love'],
-        'todas-tags': ['sim'],
-      })
-      const read = parseRestrictions(posted)
-      expect(read).toMatchObject({ ok: { filters } })
-      expect(read).not.toHaveProperty('ok.onlyTags')
-
-      // Without the mark, one of them is enough, as ever.
-      const { 'todas-tags': _, ...any } = posted
-      expect(parseRestrictions(any)).toMatchObject({
-        ok: { onlyTags: ['heist', 'love'] },
-      })
     })
 
     it('reads "Só esses climas", Com fulano and the "só" tags as the include side', () => {
