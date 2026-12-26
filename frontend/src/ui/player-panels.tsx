@@ -12,7 +12,7 @@ import {
 import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
 import { LANGUAGES } from '@filmes/finder/settings'
 import { starsLabel } from '@filmes/finder/stars'
-import { titleVoices } from '@filmes/finder/voice-labels'
+import { titleVoices } from '@filmes/finder/title-voices'
 import { Icon, InlineIcon } from './ds/icons'
 import {
   FilmFacts,
