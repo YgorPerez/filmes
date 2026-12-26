@@ -18,7 +18,7 @@ import kotlin.math.sign
  * The level of the film's own sound in the phone's controls (#3649), from 0% to 200%, with a mark at 100% that holds
  * the finger. [move] is told each level she asks for. While the sound goes undecoded it only says why, by [explain].
  */
-@SuppressLint("ViewConstructor", "ClickableViewAccessibility")
+@SuppressLint("ViewConstructor") // Made only in code, never from a layout.
 internal class LevelBar(context: Context, private val move: (Int) -> Unit, private val explain: () -> Unit) : SeekBar(context) {
     private var shown: TitleVolume? = null
     private val undecoded get() = shown?.undecoded == true
@@ -58,6 +58,7 @@ internal class LevelBar(context: Context, private val move: (Int) -> Unit, priva
         ViewCompat.setStateDescription(this, if (undecoded) TitleVolume.UNDECODED else volume.said)
     }
 
+    @SuppressLint("ClickableViewAccessibility") // The screen reader moves it by its own actions, and hears why it does not.
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (undecoded) {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) explain()
