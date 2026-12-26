@@ -80,15 +80,18 @@ const PARTS = {
   session: ['back', 'cardWidth', 'report', 'setScreen', 'setStage'],
   you: [
     'back',
+    'changeTo',
     'downloadsFrom',
     'notices',
     'openHousehold',
+    'profileSettings',
     'report',
     'scanQr',
     'setScreen',
     'shortcut',
     'switchProfile',
     'waiting',
+    'watchTogether',
   ],
   /** Ajustes. */
   settings: ['back', 'profileSettings', 'setScreen', 'verifiedPerson'],
@@ -204,7 +207,7 @@ const PARTS = {
   /** What stands around every page: its scroll, the logo and its foot. */
   around: [
     'goHome',
-    'open',
+    'inShell',
     'phone',
     'rail',
     'report',
@@ -236,6 +239,7 @@ export const ACTIONS = [
   'askSimilar',
   'back',
   'changeGroup',
+  'changeTo',
   'continueAccount',
   'discoverFilms',
   'downloads',
@@ -257,6 +261,7 @@ export const ACTIONS = [
   'shortcut',
   'showShelf',
   'switchProfile',
+  'watchTogether',
 ] as const
 
 type Actions = Record<string, (...args: never[]) => unknown>

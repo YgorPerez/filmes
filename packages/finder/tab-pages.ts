@@ -40,9 +40,16 @@ export function exploreMemory<S extends Page>() {
   }
 }
 
+type KeptHome = {
+  household: string
+  profiles?: readonly { locked?: boolean; pin?: boolean }[]
+}
+
 /** What Você opens with: the last answer of the Casa's profiles, asked again
- * once it is older than `fresh` ms. */
-export function homeMemory<H extends { household: string }>(
+ * once it is older than `fresh` ms. Not where someone has a PIN: asking closes
+ * every PIN on the device, the one that opened this profile and the one being
+ * typed on the page too (#3686). */
+export function homeMemory<H extends KeptHome>(
   fresh: number,
   now: () => number = Date.now,
 ) {
@@ -60,7 +67,12 @@ export function homeMemory<H extends { household: string }>(
     },
     last: (household: string) =>
       last?.home.household === household
-        ? { home: last.home, stale: now() - last.at >= fresh }
+        ? {
+            home: last.home,
+            stale:
+              now() - last.at >= fresh &&
+              !last.home.profiles?.some((p) => p.locked || p.pin),
+          }
         : undefined,
   }
 }
