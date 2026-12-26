@@ -27,6 +27,8 @@ internal data class SourceDetail(
     val assumedAudio: Boolean = false,
     /** A browser plays it as it is; every file here does (`fallbackTiers`). */
     val selfSufficient: Boolean = false,
+    /** Nothing of the Casa or the device plays it here: no quality is offered for its sake, and it is tried last. */
+    val unplayable: Boolean = false,
     val fileId: String? = null
 ) {
     companion object {
@@ -54,6 +56,7 @@ internal data class SourceDetail(
                 ambiguousAudio = item.optBoolean("ambiguousAudio"),
                 assumedAudio = item.optBoolean("assumedAudio"),
                 selfSufficient = item.optBoolean("selfSufficient"),
+                unplayable = item.optBoolean("unplayable"),
                 channels = text("channels"),
                 addons = texts("addons"),
                 fileId = text("fileId")

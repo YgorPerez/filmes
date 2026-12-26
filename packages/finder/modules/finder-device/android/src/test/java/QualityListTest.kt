@@ -56,6 +56,19 @@ class QualityListTest {
         }
     }
 
+    /** The server says it only of a device that tells what it plays, as this app does. */
+    @Test fun whatNothingPlaysHereOffersNoQualityAndIsTriedLast() {
+        val details = SourceDetail.list(JSONArray("""[{"next":1,"resolution":2160,"size":21474836480,"audio":["pt-BR"],"unplayable":true},
+            {"next":2,"resolution":1080,"size":8589934592,"audio":["pt-BR"],"unplayable":true},
+            {"next":3,"resolution":1080,"size":3221225472,"audio":["pt-BR"]},{"next":4,"resolution":720,"audio":["en"]}]"""))
+        fun lines(playing: Int) = qualityLines(details, playing, emptySet(), 2160, AskedQuality(1080, listOf("pt-BR")))
+        assertEquals(listOf(AUTOMATIC to null, "1080p" to "3 GB", "720p" to null), lines(3).map { it.label to it.size })
+        // The one playing does play.
+        assertEquals(listOf(AUTOMATIC, "4K", "1080p", "720p"), lines(1).map { it.label })
+        for (anyAudio in listOf(false, true)) assertEquals(listOf(listOf(3), listOf(4), listOf(1, 2)),
+            fallbackTiers(details, AskedQuality(1080, listOf("pt-BR"), anyAudio = anyAudio)).map { tier -> tier.map { it.next } })
+    }
+
     @Test fun leavingTheCasaErasesEveryQualityKept() {
         val app = RuntimeEnvironment.getApplication()
         val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()

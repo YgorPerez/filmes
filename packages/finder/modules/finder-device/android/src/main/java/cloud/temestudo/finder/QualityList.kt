@@ -45,7 +45,7 @@ internal fun qualityLines(
     val opens = mutableMapOf<Int, SourceDetail>()
     for (detail in details.sortedBy { it.next }) {
         val height = detail.resolution ?: continue
-        if (height > ceiling || (detail.next in blocked && detail.next != playing)) continue
+        if (height > ceiling || ((detail.unplayable || detail.next in blocked) && detail.next != playing)) continue
         val best = opens[height]
         if (best == null || (asked.speaks(detail) && !asked.speaks(best))) opens[height] = detail
     }
@@ -77,11 +77,12 @@ internal fun qualityNotice(picked: Int?, playing: Int?, has: HasQuality): String
 /**
  * The files of a play in the order they are tried, each tier whole before the next one. In Automática there is one.
  * With a quality picked, its files come first, then the next qualities down, then the ones above it; a quality kept
- * from another play goes down before it leaves her language.
+ * from another play goes down before it leaves her language. What nothing plays here comes after every other.
  */
 internal fun fallbackTiers(details: List<SourceDetail>, asked: AskedQuality): List<List<SourceDetail>> {
     fun place(detail: SourceDetail): Pair<Int, Int> {
         val picked = asked.picked ?: return 0 to 0
+        if (detail.unplayable) return Int.MAX_VALUE to Int.MAX_VALUE
         val height = detail.resolution ?: 0
         val other = if (asked.speaks(detail)) 0 else 1
         val down = if (height > picked) Int.MAX_VALUE else picked - height
