@@ -161,6 +161,36 @@ type Opening = About & {
   wait: Wait
 }
 
+/** The right of the opening's bar, square by square as the player's. */
+function OpeningChoices({
+  player,
+  episode,
+  open,
+}: Pick<Opening, 'player' | 'episode'> & {
+  open: ReturnType<typeof usePanel>['open']
+}) {
+  return (
+    <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
+      <QualityButton now={qualityNow(player, player.source)} open={open} />
+      <PanelButton kind="voice" open={open} />
+      <PanelButton kind="subtitles" open={open} />
+      <span className="hidden pointer-fine:@lg:contents">
+        <span className="size-11" />
+      </span>
+      {/* Episódios and next, then Opções, which has nothing to pick yet,
+        and Tela cheia. */}
+      {episode && (
+        <>
+          <span className="size-11" />
+          <span className="size-11" />
+        </>
+      )}
+      <span className="size-11" />
+      <span className="size-11" />
+    </div>
+  )
+}
+
 /** The buttons of the player that already answer while the title opens, each
  * where the player has it: an empty square holds the place of the others. */
 export function OpeningBar({
@@ -198,27 +228,7 @@ export function OpeningBar({
       </div>
       {chooses && (
         <div data-controls-bottom className="mt-auto px-3 @lg:px-5 @lg:pb-3">
-          <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
-            <QualityButton
-              now={qualityNow(player, player.source)}
-              open={open}
-            />
-            <PanelButton kind="voice" open={open} />
-            <PanelButton kind="subtitles" open={open} />
-            <span className="hidden pointer-fine:@lg:contents">
-              <span className="size-11" />
-            </span>
-            {/* Episódios and next, then Opções, which has nothing to pick yet,
-              and Tela cheia. */}
-            {episode && (
-              <>
-                <span className="size-11" />
-                <span className="size-11" />
-              </>
-            )}
-            <span className="size-11" />
-            <span className="size-11" />
-          </div>
+          <OpeningChoices player={player} episode={episode} open={open} />
         </div>
       )}
     </div>

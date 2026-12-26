@@ -86,6 +86,7 @@ export function qualityGroup(
   choose: (quality?: number, foreign?: boolean) => void,
 ): PanelGroup {
   const details = source?.sourceDetails ?? []
+  const failed = new Set(source?.failed)
   const lines = details.length
     ? qualityLines({
         details,
@@ -94,8 +95,7 @@ export function qualityGroup(
         blocked: details
           .filter(
             ({ next, fileId = '' }) =>
-              source?.failed?.includes(fileId) ||
-              REFUSED.includes(audioResults[next] ?? ''),
+              failed.has(fileId) || REFUSED.includes(audioResults[next] ?? ''),
           )
           .map((d) => d.next),
         ceiling,

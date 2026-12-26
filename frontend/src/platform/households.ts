@@ -3787,6 +3787,22 @@ function curatedAuthorization(
   }
 }
 
+/** The choices of the quality she picked first, then the next ones down
+ * (`groupOf`); as they came when she picked none. */
+function byQuality<T extends { resolution?: unknown }>(
+  choices: readonly T[],
+  exactQuality: number | undefined,
+): T[] {
+  if (exactQuality === undefined) return [...choices]
+  const place = ({ resolution }: T) =>
+    groupOf(
+      { resolution: validResolution(resolution) ? resolution : undefined },
+      exactQuality,
+    )
+  // Two above it are Infinity both, whose difference is no number.
+  return choices.toSorted((a, b) => place(a) - place(b) || 0)
+}
+
 async function curatedPlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -3807,16 +3823,7 @@ async function curatedPlayback(
       (validResolution(resolution) && resolution <= cap),
   )
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
-  const ranked = [...choices]
-  if (exactQuality !== undefined) {
-    const place = ({ resolution }: (typeof choices)[number]) =>
-      groupOf(
-        { resolution: validResolution(resolution) ? resolution : undefined },
-        exactQuality,
-      )
-    // Two above it are Infinity both, whose difference is no number.
-    ranked.sort((a, b) => place(a) - place(b) || 0)
-  }
+  const ranked = byQuality(choices, exactQuality)
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
