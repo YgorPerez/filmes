@@ -1,0 +1,127 @@
+// Ver na TV (#3768), in the site's player: one connection to the Casa's TVs,
+// from Opções opening to the end of what came of it. It loads with the
+// remote (`tv-remote.tsx`), which goes on with the connection.
+import { handToTv, tvToOffer, type HandStep } from '@filmes/finder/hand-to-tv'
+import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
+import type { TvTitle } from '@filmes/finder/live'
+import { watchOnTv } from '@filmes/finder/watch-on-tv'
+import { browserLink, type BrowserLink, type Viewer } from './browser-link'
+
+export type HandedTo = {
+  viewer: Viewer
+  /** The TV has the film, and this is the connection that controls it. */
+  accepted: (connection: BrowserLink) => void
+}
+/** An answer goes back by its place in the question. */
+type Answer = { id: number; text: string }
+export type Shown =
+  | { step: 'wait'; words: string }
+  | { step: 'ask'; title: string; text?: string; answers: Answer[] }
+export type Handing = {
+  player: Pick<ReturnType<typeof usePlayer>, 'toTv'>
+  film: string
+  details?: FilmPlayerProps['details']
+  episode?: FilmPlayerProps['episode']
+  tv?: HandedTo
+  /** Says why the film stays here. */
+  tell: (words: string) => void
+}
+
+const none = () => undefined
+
+/** The film and its place, as a TV takes them, and its name. */
+function titleOf({ film, episode, details }: Handing, position: number) {
+  const { code, ...target } = episode ?? {}
+  const name = [details?.title ?? 'O título', code].filter(Boolean)
+  return [{ film, ...target, position } as TvTitle, name.join(' · ')] as const
+}
+
+/** What stands over the film, a wait only for its time. */
+function overFilm(show: (shown?: Shown) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return {
+    clear() {
+      clearTimeout(timer)
+      show()
+    },
+    show(step: Extract<HandStep, { step: 'wait' | 'ask' }>, late: () => void) {
+      clearTimeout(timer)
+      if (step.step === 'ask') {
+        const answers = step.answers.map((text, id) => ({ id, text }))
+        return show({ ...step, answers })
+      }
+      timer = setTimeout(late, step.seconds * 1000)
+      show(step)
+    },
+  }
+}
+
+const UNSAVED = 'Não foi possível guardar o ponto agora. Tente de novo.'
+
+/** The player as it is `now`, whether to `offer` a TV and what to `show`. */
+type Around = {
+  now: () => Handing
+  offer: (offered: boolean) => void
+  show: (shown?: Shown) => void
+}
+
+export function handing(viewer: Viewer, { now, offer, show }: Around) {
+  const connection = browserLink(viewer)
+  const { link } = connection
+  const over = overFilm(show)
+  const state = { is: 'looking' as 'looking' | 'going' | 'over' }
+  const hand = handToTv(link, watchOnTv(link, { ask: none, say: none }), step)
+  const unsubscribe = link.subscribe(() => {
+    if (state.is === 'looking')
+      offer(tvToOffer(link) && now().player.toTv.ready())
+  })
+  link.follow(viewer)
+
+  function end() {
+    state.is = 'over'
+    unsubscribe()
+    offer(false)
+    over.clear()
+  }
+  /** The film stays here. */
+  function stay(words?: string) {
+    if (state.is !== 'going') return
+    end()
+    link.leave()
+    now().player.toTv.goOn()
+    if (words !== undefined) now().tell(words)
+  }
+  function step(next: HandStep) {
+    if (next.step === 'refused') return stay(next.words)
+    if (next.step !== 'accepted') return over.show(next, hand.late)
+    end()
+    now().player.toTv.handOver()
+    now().tv?.accepted(connection)
+  }
+  async function start() {
+    if (state.is !== 'looking') return
+    state.is = 'going'
+    show({ step: 'wait', words: 'Guardando o ponto…' })
+    const position = await now().player.toTv.hold()
+    if (!going()) return
+    if (position === undefined) return stay(UNSAVED)
+    hand.start(...titleOf(now(), position))
+  }
+  /** She may have given up while the place was saved. */
+  const going = () => state.is === 'going'
+  return {
+    start,
+    answer: (id: number) => hand.answer(id),
+    cancel() {
+      hand.cancel()
+      stay()
+    },
+    /** Opções closed, or the player did. */
+    rest(closing = false) {
+      if (state.is === 'over' || (going() && !closing)) return
+      hand.cancel()
+      end()
+      link.leave()
+    },
+  }
+}

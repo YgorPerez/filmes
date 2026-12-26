@@ -1,5 +1,6 @@
 import {
   liveController,
+  TV_ACCEPTS,
   type Playback,
   type TvScreen,
 } from '@filmes/finder/live'
@@ -344,10 +345,7 @@ export const Faces: Story = {
 /** A TV that opens its panels here (#3765). */
 const panels: Story = {
   ...live,
-  args: {
-    title: film,
-    frame: { ...playing, panels: ['voice', 'subtitles', 'quality'] },
-  },
+  args: { title: film, frame: playing, accepts: TV_ACCEPTS },
 }
 const row = (name: string | RegExp) =>
   within(document.body).findByRole('button', { name })

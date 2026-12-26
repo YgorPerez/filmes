@@ -530,25 +530,6 @@ test('a panel over the limit closes the TV', async () => {
   phone.leave()
 })
 
-test('the state says which panels the TV has', async () => {
-  const { tv, phone } = await controlled()
-  tv.say({ type: 'viewing', attendees: ['iara'] })
-  const state = {
-    type: 'state',
-    film: 'tt9000102',
-    playing: true,
-    position: 0,
-    duration: 60000,
-    generation: 1,
-  }
-  tv.say({ ...state, sample: 1, panels: ['voice', 'subtitles', 7, 'A b'] })
-  expect((await phone.next('state')).panels).toEqual(['voice', 'subtitles'])
-  tv.say({ ...state, sample: 2 })
-  expect(await phone.next('state')).not.toHaveProperty('panels')
-  tv.leave()
-  phone.leave()
-})
-
 test('a phone that left the Casa asks for no panel', async () => {
   const { tv, phone } = await controlled()
   members = ['bruno']
@@ -658,4 +639,69 @@ test('a browser no longer asks an old TV for its approval', async () => {
   const page = browser('browser-1')
   page.say({ type: 'list', household, person: 'iara' })
   expect(await page.closed()).toBe(LIVE_CLOSE.revoked)
+})
+
+const seaside = { film: 'tt9000102' }
+const reported = {
+  type: 'state',
+  film: 'tt9000101',
+  playing: true,
+  position: 0,
+  duration: 60_000,
+  generation: 1,
+  sample: 1,
+}
+
+test('a phone hears what its TV accepts as it takes it, and an older TV says nothing', async () => {
+  const older = await controlled()
+  older.phone.say({ type: 'control', id: 'tv-da-sala' })
+  expect(await older.phone.next('connected')).not.toHaveProperty('accepts')
+  older.phone.leave()
+  older.tv.leave()
+  const tv = connect('tv')
+  tv.say({ type: 'open', household, accepts: ['place', 'voice', 'dance', 7] })
+  await tv.next('opened')
+  const phone = connect('celular')
+  phone.say({ type: 'watch', household, person: 'iara' })
+  await phone.next('tvs')
+  phone.say({ type: 'control', id: 'tv-da-sala' })
+  // Only what this server knows goes through.
+  expect(await phone.next('connected')).toMatchObject({
+    accepts: ['place', 'voice'],
+  })
+  phone.leave()
+  tv.leave()
+})
+
+test('the place goes with a title, a start and a replacement, and only as a time', async () => {
+  const { tv, phone } = await controlled()
+  phone.say({ type: 'title', ...seaside, position: 754_000 })
+  expect(await tv.next('title')).toEqual({
+    type: 'title',
+    ...seaside,
+    position: 754_000,
+    chooser: 'iara',
+    controller: 'celular',
+  })
+  for (const position of [-1, 1.5, '9', null]) {
+    phone.say({ type: 'title', ...seaside, position })
+    expect(await tv.next('title')).not.toHaveProperty('position')
+  }
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  for (const [frame, type] of [
+    [{ type: 'ready', generation: 0, sample: 1 }, 'start'],
+    [reported, 'replace'],
+  ] as const) {
+    tv.say(frame)
+    const { nonce } = await phone.next(frame.type)
+    phone.say({ type, ...seaside, position: 754_000, nonce })
+    expect(await tv.next(type)).toMatchObject({ ...seaside, position: 754_000 })
+  }
+  tv.say({ type: 'title', controller: 'celular', answer: 'declined' })
+  expect(await phone.next('title')).toEqual({
+    type: 'title',
+    answer: 'declined',
+  })
+  phone.leave()
+  tv.leave()
 })

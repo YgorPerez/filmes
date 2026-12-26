@@ -1,7 +1,12 @@
 import { useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
-import { liveController, type Playback, type TvScreen } from './live'
+import {
+  liveController,
+  TV_ACCEPTS,
+  type Playback,
+  type TvScreen,
+} from './live'
 import { remoteKeys, type RemoteTitle } from './remote-control'
 import type { PanelAsk, PanelFrame } from './remote-panels'
 import { RemoteView } from './remote-view'
@@ -292,10 +297,7 @@ export const Faces = {
 }
 
 /** A TV that opens its panels here (#3765). */
-const withPanels: Playback = {
-  ...playing,
-  panels: ['voice', 'subtitles', 'quality'],
-}
+const withPanels = { frame: playing, accepts: TV_ACCEPTS }
 const has = (words: string) => {
   if (!document.body.textContent.includes(words)) throw new Error('No ' + words)
 }
@@ -303,7 +305,7 @@ const has = (words: string) => {
 /** Voz is the player's own, and the check follows the row she took. */
 export const Voice = {
   ...phone,
-  render: () => <Live frame={withPanels} />,
+  render: () => <Live {...withPanels} />,
   play: async ({ userEvent }: Play) => {
     const tap = presses(userEvent)
     await onFace('player')
@@ -326,7 +328,7 @@ export const Voice = {
  * line, and a page goes back to the one under it. */
 export const Subtitles = {
   ...phone,
-  render: () => <Live frame={withPanels} />,
+  render: () => <Live {...withPanels} />,
   play: async ({ userEvent }: Play) => {
     const tap = presses(userEvent)
     await onFace('player')
@@ -345,7 +347,7 @@ export const Subtitles = {
 
 export const SubtitleTime = {
   ...phone,
-  render: () => <Live frame={withPanels} />,
+  render: () => <Live {...withPanels} />,
   play: async ({ userEvent }: Play) => {
     const tap = presses(userEvent)
     await onFace('player')
@@ -360,7 +362,7 @@ export const SubtitleTime = {
 export const SubtitleLook = {
   ...phone,
   decorators: [framedLight],
-  render: () => <Live frame={withPanels} />,
+  render: () => <Live {...withPanels} />,
   play: async ({ userEvent }: Play) => {
     const tap = presses(userEvent)
     await onFace('player')
@@ -397,7 +399,7 @@ export const SubtitleLook = {
 
 export const Quality = {
   ...phone,
-  render: () => <Live frame={withPanels} />,
+  render: () => <Live {...withPanels} />,
   play: async ({ userEvent }: Play) => {
     const tap = presses(userEvent)
     await onFace('player')
@@ -411,7 +413,7 @@ export const Quality = {
 export const SubtitlesLargeText = {
   ...phone,
   decorators: [framedLargeText],
-  render: () => <Live frame={withPanels} />,
+  render: () => <Live {...withPanels} />,
   play: async ({ userEvent }: Play) => {
     await presses(userEvent)('Legenda')
     await find('[role=button]', 'Desligada')
@@ -421,7 +423,7 @@ export const SubtitlesLargeText = {
 /** The TV has not answered yet. */
 export const PanelWaiting = {
   ...phone,
-  render: () => <Live frame={withPanels} panel={undefined} />,
+  render: () => <Live {...withPanels} panel={undefined} />,
   play: async ({ userEvent }: Play) => {
     await presses(userEvent)('Legenda')
     await find('[aria-label="Esperando a TV"]', 'Esperando a TV')

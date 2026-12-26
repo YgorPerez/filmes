@@ -1,0 +1,134 @@
+import type { TvTitle } from './live.ts'
+import type { remoteLink } from './remote-link.ts'
+import { AWAY, type watchOnTv } from './watch-on-tv.ts'
+
+// Ver na TV (#3768): what plays in this device's player goes on on a TV, from
+// here. It is Assistir na TV (`watch-on-tv.ts`), with the place and with an
+// end this player waits for: it closes only on `accepted`, and in any other
+// end the film stays here. The app's player is native, so nothing here keeps
+// time: each wait says how long it is, and who shows it calls `late`.
+
+/** What the player shows meanwhile. */
+export type HandStep =
+  | { step: 'wait'; words: string; seconds: number }
+  | { step: 'ask'; title: string; text?: string; answers: string[] }
+  /** The film stays here, and the words say why. */
+  | { step: 'refused'; words: string }
+  | { step: 'accepted' }
+
+const ANSWER_SECONDS = 15
+/** Someone goes to the TV, and may type a PIN on it. */
+const PERSON_SECONDS = 120
+
+/** Whether the player has a TV to offer. */
+export const tvToOffer = (
+  link: Pick<ReturnType<typeof remoteLink>, 'state' | 'connected'>,
+) => {
+  const { tv, tvs = [] } = link.state()
+  return link.connected() && (!!tv || tvs.length > 0)
+}
+
+export function handToTv(
+  link: Pick<ReturnType<typeof remoteLink>, 'state' | 'subscribe' | 'release'>,
+  play: ReturnType<typeof watchOnTv>,
+  show: (step: HandStep) => void,
+) {
+  /** The film on its way to a TV; none when it is over. */
+  let going:
+    | {
+        title: TvTitle
+        /** The TV it was sent to. */
+        tv?: string
+        /** What the TV played before the film was sent to it. */
+        before?: number
+        answers: readonly (() => void)[]
+        drop?: () => void
+      }
+    | undefined
+
+  function refuse(words: string) {
+    going = undefined
+    show({ step: 'refused', words })
+  }
+  /** Out of this device's control, the TV drops what it still asks, so that
+   * nothing starts there after the film stayed here. */
+  function giveUp() {
+    const sent = going && !going.answers.length
+    going?.drop?.()
+    going = undefined
+    if (sent) link.release()
+  }
+  function lost() {
+    const { tv, lost } = link.state()
+    const name = (tv ?? lost)?.name
+    giveUp()
+    refuse(AWAY(name))
+  }
+  const wait = (words: string, seconds: number) =>
+    show({ step: 'wait', words, seconds })
+
+  link.subscribe(() => {
+    if (going?.tv === undefined) return
+    const { tv, frame } = link.state()
+    if (tv?.id !== going.tv) return lost()
+    // A TV from before this says nothing of a title it starts or replaces:
+    // the answer is that it plays it.
+    if (
+      frame?.type === 'state' &&
+      frame.film === going.title.film &&
+      frame.episodeId === going.title.episodeId &&
+      frame.generation !== going.before
+    ) {
+      going = undefined
+      show({ step: 'accepted' })
+    }
+  })
+
+  return {
+    /** `title` has the place. */
+    start(title: TvTitle, name: string) {
+      const mine: NonNullable<typeof going> = { title, answers: [] }
+      going = mine
+      mine.drop = play(title, name, {
+        which: 'Ver em qual TV?',
+        ask({ title, text, answers }) {
+          if (going !== mine) return
+          mine.answers = answers.map(({ onPress }) => onPress)
+          show({
+            step: 'ask',
+            title,
+            ...(text !== undefined && { text }),
+            answers: answers.map((each) => each.text),
+          })
+        },
+        say(words, answer) {
+          if (going !== mine) return
+          if (answer === 'asking') return wait(words, PERSON_SECONDS)
+          if (answer !== 'opening') return refuse(words)
+          going = undefined
+          show({ step: 'accepted' })
+        },
+        taking: (tv) =>
+          going === mine && wait(`Esperando ${tv}…`, ANSWER_SECONDS),
+        sent() {
+          if (going !== mine) return
+          const { tv, frame } = link.state()
+          mine.tv = tv?.id
+          mine.before = frame?.type === 'state' ? frame.generation : undefined
+        },
+      })
+    },
+    answer(index: number) {
+      const run = going?.answers[index]
+      if (!going || !run) return
+      going.answers = []
+      run()
+    },
+    /** She stopped waiting, or closed the question. */
+    cancel: giveUp,
+    /** The time of the last `wait` is over. */
+    late: () => {
+      if (going) lost()
+    },
+  }
+}

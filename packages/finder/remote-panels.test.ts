@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { liveController, type Playback } from './live.ts'
+import { liveController, type Playback, type TvAccepts } from './live.ts'
 import {
   aimedWords,
   openPanel,
@@ -22,21 +22,18 @@ const playing: Playback = {
   audioNames: ['Inglês', 'Português'],
   sources: [1],
 }
-const buttons = (state: Playback) => {
+const buttons = (state: Playback, accepts?: TvAccepts[]) => {
   const { ask, lists } = panelButtons(
     state,
     liveController(() => {}),
+    accepts,
   )
   return { ask, lists: lists.map(({ label }) => label) }
 }
 
 void test('the buttons are the panels the TV says it has, and an older TV keeps its lists', () => {
   assert.deepEqual(
-    buttons({
-      ...playing,
-      // One this remote does not know yet.
-      panels: ['voice', 'subtitles', 'quality', 'dance'],
-    }),
+    buttons(playing, ['place', 'voice', 'subtitles', 'quality']),
     {
       ask: [
         { name: 'voice', label: 'Voz' },
@@ -46,11 +43,13 @@ void test('the buttons are the panels the TV says it has, and an older TV keeps 
       lists: [],
     },
   )
-  assert.deepEqual(buttons(playing), { ask: [], lists: ['Voz', 'Fonte'] })
-  assert.deepEqual(
-    buttons({ ...playing, panels: ['voice'], countdown: true }),
-    { ask: [], lists: [] },
-  )
+  const older = { ask: [], lists: ['Voz', 'Fonte'] }
+  assert.deepEqual(buttons(playing), older)
+  assert.deepEqual(buttons(playing, ['place']), older)
+  assert.deepEqual(buttons({ ...playing, countdown: true }, ['voice']), {
+    ask: [],
+    lists: [],
+  })
 })
 
 const frame = (sample: number, more: object = {}): PanelFrame => ({

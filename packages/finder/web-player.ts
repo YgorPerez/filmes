@@ -1367,10 +1367,12 @@ function checkpointWriter(
     pending = undefined
     const next = queued
     queued = undefined
-    if (next && !samePoint(next, saved)) void send(next)
+    if (next && !samePoint(next, saved)) await send(next)
   }
+  /** The last save, with the one queued after it. */
+  let sending = Promise.resolve()
 
-  return (sample: Sample | undefined, exiting: boolean) => {
+  function write(sample: Sample | undefined, exiting: boolean) {
     // On exit Chrome can already have detached the media. Flush the last
     // confirmed seek even if the element can no longer supply a fresh sample.
     sample ??= queued
@@ -1383,7 +1385,27 @@ function checkpointWriter(
       // POST has committed but its response has not reached this tab.
       if (exiting) void send(sample, pending.checkpoint)
       else queued = sample
-    } else if (!samePoint(sample, saved)) void send(sample)
+    } else if (!samePoint(sample, saved)) sending = send(sample)
+  }
+  return {
+    write,
+    /** Saves it, and says whether the server has it. */
+    async keep(sample: Sample) {
+      write(sample, false)
+      await sending
+      return samePoint(sample, saved)
+    },
+  }
+}
+
+function sampleOf(video: HTMLVideoElement): Sample {
+  const completed = video.ended || watched(video)
+  const duration = Math.round(video.duration * 1000)
+  return {
+    position: completed ? 0 : Math.round(video.currentTime * 1000),
+    completed,
+    duration:
+      Number.isSafeInteger(duration) && duration > 0 ? duration : undefined,
   }
 }
 
@@ -1447,27 +1469,28 @@ function useCheckpoint(props: FilmPlayerProps) {
   }
   const save = useCallback(
     (video: HTMLVideoElement, exiting = false) => {
-      if (!isOpen(video) || video.seeking) {
-        if (exiting) write.current?.(undefined, true)
-        return
-      }
-      const completed = video.ended || watched(video)
-      const ms = completed ? 0 : Math.round(video.currentTime * 1000)
-      const duration = Math.round(video.duration * 1000)
-      write.current?.(
-        {
-          position: ms,
-          completed,
-          duration:
-            Number.isSafeInteger(duration) && duration > 0
-              ? duration
-              : undefined,
-        },
-        exiting,
-      )
+      if (isOpen(video) && !video.seeking)
+        write.current?.write(sampleOf(video), exiting)
+      else if (exiting) write.current?.write(undefined, true)
     },
     [isOpen],
   )
+  /** Ver na TV (#3768): saves where `video` stopped and gives it, in ms;
+   * none when the server does not have it. */
+  async function keep(video: HTMLVideoElement) {
+    if (video.seeking)
+      await new Promise((ended) =>
+        video.addEventListener('seeked', ended, { once: true }),
+      )
+    if (!isOpen(video)) return
+    const kept = await write.current?.keep(sampleOf(video))
+    return kept ? Math.round(video.currentTime * 1000) : undefined
+  }
+  /** The place is another player's now: this one saves no more, and reads it
+   * again before it plays. */
+  function handOver() {
+    write.current = undefined
+  }
   function rememberPosition(video: HTMLVideoElement) {
     if (isOpen(video)) position.current = video.currentTime
   }
@@ -1485,6 +1508,9 @@ function useCheckpoint(props: FilmPlayerProps) {
     position,
     restore,
     save,
+    keep,
+    keeps: () => write.current !== undefined,
+    handOver,
     rememberPosition,
     setOpened,
     isOpen,
@@ -5074,7 +5100,11 @@ export function usePlayer(
    * picked for this viewing alone. */
   const keeps = useRef(true)
   /** Where she closed the player, in ms. */
-  const [left, setLeft] = useState<{ position: number }>()
+  const [left, setLeft] = useState<{
+    position: number
+    /** The film went on on a TV, whose remote is here instead (#3768). */
+    onTv?: boolean
+  }>()
   const checkpoint = useCheckpoint(props)
   const { position, save, rememberPosition, setOpened, isOpen, finished } =
     checkpoint
@@ -5085,6 +5115,8 @@ export function usePlayer(
   const successful = useRef<HTMLVideoElement | null>(null)
   const [key] = useState(() => playbackKey(given))
   const resume = useRef(true)
+  /** It played when Ver na TV stopped it. */
+  const held = useRef(false)
   const { profile } = props
   function playbackResume(source: Source, nativeOnly = false): PlaybackResume {
     const video = current.current
@@ -5538,6 +5570,36 @@ export function usePlayer(
       close()
     },
     left,
+    /** Ver na TV (#3768): the film stops here while the TV decides, and this
+     * player closes only once the TV has it. */
+    toTv: {
+      /** What plays has a place a TV can go on from. Her own file or link
+       * never leaves the browser. */
+      ready: () => {
+        const video = current.current
+        return (
+          Boolean(shown && !shown.supplied) &&
+          isOpen(video) &&
+          !video?.ended &&
+          checkpoint.keeps()
+        )
+      },
+      hold: async () => {
+        const video = current.current
+        if (!video) return
+        held.current = !video.paused
+        video.pause()
+        return checkpoint.keep(video)
+      },
+      goOn: () => {
+        if (held.current) void current.current?.play().catch(() => undefined)
+      },
+      handOver: () => {
+        checkpoint.handOver()
+        setLeft({ position: checkpoint.leave(current.current), onTv: true })
+        close()
+      },
+    },
     cacheScope: cacheScope(props),
     /** While another language stands in for the profile's, which did not
      * play in this browser: the app, at this place, in that one (#2578). */

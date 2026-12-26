@@ -1,0 +1,255 @@
+package cloud.temestudo.finder
+
+import android.app.AlertDialog
+import android.app.Application
+import android.content.DialogInterface
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.os.Handler
+import android.os.Looper
+import android.widget.TextView
+import androidx.core.view.allViews
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowToast
+
+/** Ver na TV (#3768): the phone's player, with the app's pages played by the test. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, shadows = [PausedTitle::class])
+class HandToTvTest {
+    @get:Rule val screens = Screens()
+
+    class Viewing : ViewingActivity() {
+        /** The places saved, and whether the site takes them. */
+        val saved = mutableListOf<Int>()
+        var saves = true
+        override val requests by lazy {
+            FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                val body = request.body?.let { sent -> JSONObject(okio.Buffer().also(sent::writeTo).readUtf8()) } ?: JSONObject()
+                val answer = when (request.url.pathSegments.last()) {
+                    "resolver" -> """{"url":"https://fixture.test/1","next":1,"sources":[1]}"""
+                    "posicao" -> {
+                        if (body.has("revisions")) {
+                            if (!saves) throw java.io.IOException("Offline")
+                            saved += body.getInt("position")
+                        }
+                        """{"position":${saved.lastOrNull() ?: 0},"revisions":[${saved.size}]}"""
+                    }
+                    else -> "{}"
+                }
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(answer.toResponseBody()).build()
+            }.build(), store)
+        }
+        override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
+            FoundSubtitles(emptyList())
+        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        companion object {
+            val key: javax.crypto.SecretKey = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        }
+    }
+
+    private companion object {
+        const val MOVIE = """{"film":"tt9000102","title":"Maré Baixa","household":"home","attendees":["bruno"]}"""
+    }
+
+    private val told = mutableListOf<JSONObject>()
+
+    @Before fun pages() {
+        HandToTv.tell = { told += JSONObject(it) }
+        ShadowToast.reset()
+    }
+    @After fun noPages() { HandToTv.tell = null }
+
+    private lateinit var viewing: Viewing
+    /** What the pages, the site and the player still had to do, and then this long. */
+    private fun idle(seconds: Long = 0) {
+        repeat(3) {
+            viewing.worker.runAll()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        if (seconds > 0) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+    }
+    private fun pages(frame: String) {
+        HandToTv.player?.invoke(JSONObject(frame))
+        idle()
+    }
+    private fun did() = told.map { it.getString("do") }.also { told.clear() }
+
+    private fun playing(session: String = MOVIE): Viewing {
+        viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", session)).get()
+        idle()
+        prepared()
+        viewing.player().seekTo(42_000)
+        prepared()
+        return viewing
+    }
+    /** What the player's own thread has to do, done and told. */
+    private fun prepared() = repeat(6) {
+        val done = CountDownLatch(1)
+        Handler((viewing.player() as ExoPlayer).playbackLooper).post { done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        idle()
+    }
+    private fun Viewing.player() = window.decorView.allViews.filterIsInstance<PlayerView>().single().player!!
+    private fun Viewing.options(): List<String> {
+        val controls = window.decorView.allViews.filterIsInstance<PlayerControls>().single()
+        controls.panel.close()
+        window.decorView.allViews.first { it.contentDescription == "Opções" }.performClick()
+        return controls.panel.allViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+    }
+    /** Takes the row, with the film [playing] or paused. */
+    private fun Viewing.send(playing: Boolean = true) {
+        options()
+        player().playWhenReady = playing
+        window.decorView.allViews.first { it.tag == "menu:Ver na TV" }.performClick()
+        assertFalse(player().playWhenReady)
+        idle()
+    }
+    private fun question(): AlertDialog = ShadowAlertDialog.getLatestAlertDialog()
+
+    @Test fun theRowIsThereOnlyWhileATvIsOpen() {
+        val viewing = playing()
+        assertEquals(listOf("look"), did())
+        assertFalse("Ver na TV" in viewing.options())
+        pages("""{"step":"tvs","open":true}""")
+        assertTrue("Ver na TV" in viewing.options())
+        pages("""{"step":"tvs","open":false}""")
+        assertFalse("Ver na TV" in viewing.options())
+        val network = viewing.getSystemService(ConnectivityManager::class.java)
+        pages("""{"step":"tvs","open":true}""")
+        shadowOf(network).setActiveNetworkInfo(null)
+        assertFalse("Ver na TV" in viewing.options())
+    }
+
+    @Test fun theFilmStopsAtItsPlaceAndThePlayerClosesOnlyOnceTheTvAccepts() {
+        val viewing = playing()
+        pages("""{"step":"tvs","open":true}""")
+        did()
+        viewing.send()
+        assertEquals(listOf(42_000), viewing.saved)
+        val start = told.single()
+        assertEquals("start", start.getString("do"))
+        assertEquals("""{"film":"tt9000102","position":42000}""", start.getJSONObject("title").toString())
+        assertEquals("Maré Baixa", start.getString("name"))
+        pages("""{"step":"wait","words":"Esperando TV da sala…","seconds":15}""")
+        assertTrue(question().isShowing)
+        assertFalse(viewing.isFinishing)
+        pages("""{"step":"accepted"}""")
+        assertTrue(viewing.isFinishing)
+        assertFalse(question().isShowing)
+        // The TV's place is the one that counts from here.
+        assertEquals(listOf(42_000), viewing.saved)
+    }
+
+    @Test fun anEpisodeGoesAsOne() {
+        val viewing = playing("""{"film":"tt9050703","household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9050733","season":2,"number":1,"code":"T2E1","title":"Parte 1"}}""")
+        pages("""{"step":"tvs","open":true}""")
+        did()
+        viewing.send()
+        val title = told.single().getJSONObject("title")
+        assertEquals("tt9050703", title.getString("film"))
+        assertEquals("tt9050733", title.getString("episodeId"))
+        assertEquals(listOf(2, 1), listOf(title.getInt("season"), title.getInt("episode")))
+    }
+
+    @Test fun aRefusalLeavesTheFilmPlayingAndSaysWhy() {
+        val viewing = playing()
+        pages("""{"step":"tvs","open":true}""")
+        viewing.send()
+        pages("""{"step":"wait","words":"Esperando TV da sala…","seconds":15}""")
+        pages("""{"step":"refused","words":"Na TV, escolha quem vai assistir e tente de novo."}""")
+        assertFalse(viewing.isFinishing)
+        assertFalse(question().isShowing)
+        assertTrue(viewing.player().playWhenReady)
+        assertEquals("Na TV, escolha quem vai assistir e tente de novo.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun aFilmSheHadPausedStaysPausedAfterARefusal() {
+        val viewing = playing()
+        pages("""{"step":"tvs","open":true}""")
+        viewing.send(playing = false)
+        pages("""{"step":"refused","words":"A TV não aceitou o título."}""")
+        assertFalse(viewing.player().playWhenReady)
+    }
+
+    @Test fun aTvThatDoesNotAnswerIsGivenUpInTime() {
+        val viewing = playing()
+        pages("""{"step":"tvs","open":true}""")
+        viewing.send()
+        pages("""{"step":"wait","words":"Esperando TV da sala…","seconds":15}""")
+        did()
+        idle(14)
+        assertEquals(emptyList<String>(), did())
+        // The TV asks who is there: another time starts.
+        pages("""{"step":"wait","words":"Confirme na TV.","seconds":120}""")
+        idle(119)
+        assertEquals(emptyList<String>(), did())
+        idle(2)
+        assertEquals(listOf("late"), did())
+    }
+
+    @Test fun sheAnswersOverThePlayerOrGivesUp() {
+        val viewing = playing()
+        pages("""{"step":"tvs","open":true}""")
+        viewing.send()
+        did()
+        pages("""{"step":"ask","title":"Ver em qual TV?","answers":["TV da sala","TV do quarto"]}""")
+        shadowOf(question()).clickOnItem(1)
+        idle()
+        assertEquals(1, told.single().getInt("index"))
+        did()
+        pages("""{"step":"ask","title":"Substituir?","text":"Maré Baixa entra no lugar.","answers":["Substituir na TV"]}""")
+        question().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertEquals(listOf("cancel"), did())
+        assertTrue(viewing.player().playWhenReady)
+        // Late words are about a hand-over that is over.
+        pages("""{"step":"accepted"}""")
+        assertFalse(viewing.isFinishing)
+    }
+
+    @Test fun aPlaceThatCouldNotBeKeptSendsNothing() {
+        val viewing = playing()
+        pages("""{"step":"tvs","open":true}""")
+        did()
+        viewing.saves = false
+        viewing.player().seekTo(50_000)
+        prepared()
+        viewing.send()
+        assertEquals(emptyList<String>(), did())
+        assertTrue(viewing.player().playWhenReady)
+        assertTrue(ShadowToast.showedToast("Não foi possível guardar o ponto agora. Tente de novo."))
+    }
+
+    @Test fun closingThePlayerTellsThePages() {
+        val viewing = playing()
+        did()
+        viewing.finish()
+        assertEquals(listOf("closed"), did())
+        assertNull(HandToTv.player)
+    }
+}

@@ -1,5 +1,5 @@
 import type { LanguageMark } from './language-flags.ts'
-import type { liveController, Playback } from './live.ts'
+import type { liveController, Playback, TvAccepts } from './live.ts'
 import { playbackLists } from './remote-control.ts'
 import type { SourceCard } from './source-card.ts'
 
@@ -7,8 +7,8 @@ import type { SourceCard } from './source-card.ts'
 // one by name when she opens it, and the TV answers with what its own panel
 // has (`PlayerPanel.kt`), row by row. Nothing here says what a list holds.
 
-/** The panels the remote opens, in the player's order. The TV says in its
- * state which ones it has (`Playback.panels`). */
+/** The panels the remote opens, in the player's order. The TV says which ones
+ * it has among what it takes (`TV_ACCEPTS`). */
 const PANELS = [
   { name: 'voice', label: 'Voz' },
   { name: 'subtitles', label: 'Legenda' },
@@ -99,11 +99,11 @@ export const OLDER_TV =
 export function panelButtons(
   state: Playback,
   remote: ReturnType<typeof liveController>,
+  accepts: readonly TvAccepts[] = [],
 ) {
-  const { panels, countdown } = state
-  if (countdown !== undefined) return { ask: [], lists: [] }
-  if (!panels) return { ask: [], lists: playbackLists(state, remote) }
-  return { ask: PANELS.filter(({ name }) => panels.includes(name)), lists: [] }
+  if (state.countdown !== undefined) return { ask: [], lists: [] }
+  const ask = PANELS.filter(({ name }) => accepts.includes(name))
+  return { ask, lists: ask.length ? [] : playbackLists(state, remote) }
 }
 
 /** The panel she opened, and what the TV had said until then. */
