@@ -1029,3 +1029,209 @@ test('a browser that would play another track first has the page read the file; 
   expect(first).toMatchObject({ url: at('first.mkv'), selfSufficient: true })
   expect(first).not.toHaveProperty('remux')
 })
+
+const master = (...declared: string[]) =>
+  [
+    '#EXTM3U',
+    ...declared.map(
+      (attributes) =>
+        `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="1, main",${attributes}`,
+    ),
+    '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Sub",LANGUAGE="pt"',
+    '#EXT-X-STREAM-INF:BANDWIDTH=5000000,AUDIO="a"',
+    'https://vod.example/SECRET/1080p.m3u8',
+  ].join('\r\n')
+const spoken = (language: string) => `LANGUAGE="${language}",URI="a.m3u8"`
+/** Answers for playlists by the end of their path; any other is an MP4. */
+const playlists =
+  (files: Record<string, string>): Probe =>
+  ({ method, url }) => {
+    const body = files[url.split('/').at(-1)!]
+    if (body === undefined) return video()
+    return new Response(method === 'HEAD' ? null : body, {
+      headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+    })
+  }
+
+test('a playlist that does not declare the original language gives way to one that does (#3662)', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [link('en.m3u8'), multi('none.m3u8'), multi('pt.m3u8')],
+    {
+      probe: playlists({
+        'en.m3u8': master(spoken('eng'), spoken('de-DE')),
+        'none.m3u8': master(),
+        'pt.m3u8': master(spoken('en'), spoken('por')),
+      }),
+    },
+  )
+  const played = await device({ audio: 'original' })
+  expect(played).toMatchObject({
+    status: 200,
+    url: at('pt.m3u8'),
+    audio: ['en', 'pt'],
+    tracks: [{ language: 'en' }, { language: 'pt' }],
+  })
+  // They work, and only speak another language.
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(headersRead(asked).toSorted()).toEqual([
+    at('en.m3u8'),
+    at('none.m3u8'),
+    at('pt.m3u8'),
+  ])
+})
+
+test('a playlist is read once in two hours, and one without her language plays when nothing has it', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [multi('none.m3u8'), link('en.m3u8')],
+    {
+      probe: playlists({
+        'none.m3u8': master(),
+        'en.m3u8': master(spoken('en')),
+      }),
+    },
+  )
+  const first = await device()
+  expect(first.status).toBe(200)
+  expect(headersRead(asked)).toHaveLength(2)
+  asked.length = 0
+  expect((await device()).url).toBe(first.url)
+  expect(asked.map(({ method, url }) => [method, url])).toEqual([
+    ['HEAD', first.url],
+  ])
+  later(121 * 60_000)
+  await device()
+  expect(headersRead(asked)).toHaveLength(2)
+})
+
+test('only a "Multi" playlist is doubted for declaring no language; dialogue alone counts as one', async () => {
+  const pieces = '#EXTM3U\n#EXTINF:6,\none.ts\n'
+  const bodies = [
+    pieces,
+    pieces + '#EXTINF:6,\ntwo.ts\n'.repeat(5000),
+    master(),
+    master('DEFAULT=YES'),
+    master(spoken('und')),
+  ]
+  for (const [i, body] of bodies.entries()) {
+    const list = `list${i}.m3u8`
+    const probe = playlists({ [list]: body })
+    forgetAddonAnswers()
+    const named = await casa(useFixture(), [link(list), link('b.mp4')], {
+      probe,
+    })
+    expect((await named.device()).url).toBe(at(list))
+    forgetAddonAnswers()
+    const doubted = await casa(
+      useFixture(),
+      [link(list, { title: 'Filme Dublado Multi' }), link('b.mp4')],
+      { probe },
+    )
+    expect((await doubted.device()).url).toBe(at('b.mp4'))
+  }
+  forgetAddonAnswers()
+  const plain = await casa(
+    useFixture(),
+    [link('plain.m3u8', { title: 'Film' })],
+    { probe: playlists({ 'plain.m3u8': master() }) },
+  )
+  expect(await plain.device({ requestedAudio: 'en' })).toMatchObject({
+    url: at('plain.m3u8'),
+  })
+  forgetAddonAnswers()
+  const { device } = await casa(
+    useFixture(),
+    [link('described.m3u8'), link('b.mp4')],
+    {
+      probe: playlists({
+        'described.m3u8': master(
+          spoken('en'),
+          spoken('pt') +
+            ',CHARACTERISTICS="public.accessibility.describes-video"',
+        ),
+      }),
+    },
+  )
+  expect((await device()).url).toBe(at('b.mp4'))
+})
+
+test('no more than 64 KB of a playlist is read, with only the headers that may be sent', async () => {
+  let sent = 0
+  let left = false
+  const { device, asked } = await casa(
+    useFixture(),
+    [
+      multi('gone.mp4'),
+      link('long.m3u8', {
+        title: 'Filme Dublado Multi',
+        headers: { Referer: 'https://site.example/', Cookie: 'SECRET' },
+      }),
+    ],
+    {
+      probe: ({ method, url }) => {
+        if (url.endsWith('gone.mp4')) return found({ status: 404 })
+        if (method === 'HEAD') return video()
+        const line = new TextEncoder().encode(
+          (master(spoken('en')) + '\n').padEnd(16_384, '#'),
+        )
+        return new Response(
+          new ReadableStream({
+            pull(controller) {
+              sent += line.length
+              controller.enqueue(line)
+            },
+            cancel() {
+              left = true
+            },
+          }),
+        )
+      },
+    },
+  )
+  // What was cut short proves nothing.
+  expect(await device()).toMatchObject({ status: 200, url: at('long.m3u8') })
+  expect(left).toBe(true)
+  expect(sent).toBeLessThanOrEqual(6 * 16_384)
+  expect(asked.find(({ method }) => method === 'GET')).toEqual({
+    method: 'GET',
+    url: at('long.m3u8'),
+    headers: {
+      referer: 'https://site.example/',
+      'accept-encoding': 'identity',
+    },
+  })
+  // Neither is it read again.
+  asked.length = 0
+  await device()
+  expect(headersRead(asked)).toEqual([])
+})
+
+test('a playlist nobody can read leaves the link to play, and the log says only how it failed', async () => {
+  names.set('inside.example', ['10.0.0.1'])
+  const answers: [string, () => Response][] = [
+    ['status 403', () => found({ status: 403 })],
+    ['unsafe', () => redirect('https://192.168.0.1/SECRET.m3u8')],
+    ['unsafe', () => redirect('https://inside.example/SECRET.m3u8')],
+    [
+      'unreachable TypeError',
+      () => {
+        throw new TypeError('SECRET refused')
+      },
+    ],
+    ['unreadable', () => new Response('SECRET, no playlist')],
+  ]
+  for (const [i, [line, answer]] of answers.entries()) {
+    forgetAddonAnswers()
+    logged.length = 0
+    const { device } = await casa(useFixture(), [multi(`list${i}.m3u8`)], {
+      probe: ({ method }) => (method === 'HEAD' ? video() : answer()),
+    })
+    const played = await device()
+    expect(played).toMatchObject({ status: 200, url: at(`list${i}.m3u8`) })
+    expect(played).not.toHaveProperty('tracks')
+    expect(logged.filter((one) => one.includes('direct tracks'))).toEqual([
+      'Finder resolver direct tracks ' + line,
+    ])
+  }
+})

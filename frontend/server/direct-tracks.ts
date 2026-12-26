@@ -1,14 +1,19 @@
-// The audio a Matroska Direct HTTP link really has (#3661): an addon calls a
-// file "Multi" without looking inside it. The start of the file is read once,
-// through `public-fetch.ts`, and its tracks are kept in memory by the hash of
-// the link. A failure is logged by its kind alone, and says nothing against
+// The audio a Direct HTTP link really has: an addon calls a file "Multi"
+// without looking inside it. The start of an MKV (#3661), or the text of an HLS
+// playlist (#3662), is read once, through `public-fetch.ts`, and its tracks are
+// kept in memory by the hash of the link. A failure is logged by its kind alone, and says nothing against
 // the link: it may play all the same.
 import { languageBase } from '@filmes/finder/source-details'
+import { isHls } from './direct-http'
+import { playlistAudio } from './direct-playlist'
 import type { FileTracks } from './file-tracks'
 import { HEADER_REQUEST, headerBytes, matroskaTracks } from './matroska-tracks'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 
-export type LinkTracks = Omit<FileTracks, 'source'>
+export type LinkTracks = Omit<FileTracks, 'source'> & {
+  /** What an HLS playlist declares, maybe nothing. */
+  playlist?: true
+}
 
 const KEPT_MS = 2 * 60 * 60_000
 const MOST_KEPT = 5000
@@ -41,16 +46,31 @@ const isMatroska = ({ url, type }: Found, filename = '') =>
   /^(?:video|audio)\/(?:x-)?(?:matroska|webm)\b/.test(type) ||
   [filename, url.pathname].some((name) => /\.(?:mkv|webm)$/i.test(name))
 
+const isPlaylist = ({ url, type }: Found) => /mpegurl/.test(type) || isHls(url)
+
+async function playlistTracks(reply: Response): Promise<LinkTracks | null> {
+  if (!reply.ok) {
+    // Only the status counts; an error here loses nothing.
+    reply.body?.cancel().catch(() => {})
+    throw new LinkFailure('status', reply.status)
+  }
+  const audio = await playlistAudio(reply)
+  return audio ? { playlist: true, video: null, audio } : null
+}
+
 async function readTracks(
-  url: URL,
+  found: Found,
   headers: Record<string, string>,
   signal: AbortSignal,
 ) {
-  const { reply } = await fetchPublic(url.href, {
+  const playlist = isPlaylist(found)
+  const asks = playlist ? { 'Accept-Encoding': 'identity' } : HEADER_REQUEST
+  const { reply } = await fetchPublic(found.url.href, {
     method: 'GET',
-    headers: { ...headers, ...HEADER_REQUEST },
+    headers: { ...headers, ...asks },
     signal,
   })
+  if (playlist) return playlistTracks(reply)
   const start = await headerBytes(reply)
   if (!start) throw new LinkFailure('status', reply.status)
   return matroskaTracks(start) ?? null
@@ -70,13 +90,9 @@ export async function learnLinkTracks(
 ) {
   const known = stillKept(link.hash)
   if (known) return known.tracks ?? undefined
-  if (!isMatroska(found, link.filename)) return undefined
+  if (!isPlaylist(found) && !isMatroska(found, link.filename)) return undefined
   try {
-    const tracks = await readTracks(
-      found.url,
-      link.direct?.headers ?? {},
-      signal,
-    )
+    const tracks = await readTracks(found, link.direct?.headers ?? {}, signal)
     keep(link.hash, tracks)
     if (!tracks) console.warn('Finder resolver direct tracks unreadable')
     return tracks ?? undefined
@@ -128,21 +144,35 @@ export const heardIn = (tracks: LinkTracks) => [
   ...new Set(dialogue(tracks).flatMap(({ language }) => language ?? [])),
 ]
 
-/** The languages a link was found to have, when its header was read and
- * states any. */
+/** The languages a link was found to have, when its header or its playlist was
+ * read and states any. */
 export function linkAudio({ hash }: { hash?: string }) {
   const tracks = hash === undefined ? undefined : linkTracks(hash)
   const heard = tracks ? heardIn(tracks) : []
   return heard.length ? heard : undefined
 }
 
-/** Whether the tracks prove that no dialogue is in `languages`: one whose
- * language the file does not state may be in any. */
+/** Whether a playlist leaves `languages` unconfirmed: the ones it declares are
+ * others, or it declares none and its addon only says "Multi". */
+function undeclared(
+  tracks: LinkTracks,
+  languages: readonly string[],
+  multi = false,
+) {
+  const heard = heardIn(tracks)
+  return heard.length ? !speaksAny(heard, languages) : multi
+}
+
+/** Whether the tracks of a link count against it for `languages`. Of a file,
+ * they have to prove that no dialogue is in them: one whose language it does
+ * not state may be in any. */
 export function lacksAudio(
   tracks: LinkTracks | undefined,
   languages: readonly string[] | undefined,
+  multi?: boolean,
 ) {
   if (!tracks || !languages) return false
+  if (tracks.playlist) return undeclared(tracks, languages, multi)
   const spoken = dialogue(tracks)
   return (
     spoken.length > 0 &&

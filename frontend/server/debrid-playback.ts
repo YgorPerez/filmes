@@ -977,7 +977,7 @@ const linkedFile = (
   next: direct.next,
   skipped,
   resolution: direct.resolution,
-  /** The Faixas do arquivo, when its header was read (#3661). */
+  /** The Faixas do arquivo, when its header or its playlist was read (#3661). */
   tracks: link.tracks?.audio,
   audio: linkAudio(direct) ?? direct.audio,
 })
