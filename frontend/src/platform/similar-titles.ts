@@ -1,5 +1,6 @@
-import { similarTitles, type Engine } from '@filmes/engine'
+import { similarThemes, similarTitles, type Engine } from '@filmes/engine'
 import type { TitleCard } from '@filmes/finder/title-card'
+import type { SimilarThemeRow } from '@filmes/finder/title-page'
 import { titleCards } from './title-cards'
 import type { Allowed, Log } from './title-page'
 
@@ -37,4 +38,38 @@ export async function similarCards(
       .map(({ id, ...known }) => ({ id, known })),
     log,
   )
+}
+
+/** The Parecidos of `film` in rows by theme (#3842), as `similarCards` has
+ * them. The engine already kept to a child's age; `allowed` is her grant to
+ * open the title. */
+export async function similarThemeCards(
+  engine: Engine,
+  film: string,
+  person: string | null,
+  { log, allowed }: { log: Log; allowed?: Allowed },
+): Promise<SimilarThemeRow[] | 'unknown' | null> {
+  if (allowed && !(await allowed([film])).includes(film)) return 'unknown'
+  const found = await engine.run(
+    similarThemes({ film, viewer: person ?? undefined }),
+    person === null ? {} : { owner: person },
+  )
+  if (found.exitCode !== 0) {
+    if (found.output.error.code === 'unknown_target') return 'unknown'
+    log(found)
+    return null
+  }
+  // A title in two rows is one card, read once.
+  const known = new Map(
+    found.output.flatMap(({ films }) =>
+      films.map(({ id, ...facts }) => [id, { id, known: facts }] as const),
+    ),
+  )
+  const cards = await titleCards(engine, person, [...known.values()], log)
+  const cardOf = new Map(cards.map((card) => [card.id, card]))
+  return found.output.map(({ tag, label, films }) => ({
+    tag,
+    label,
+    titles: films.flatMap(({ id }) => cardOf.get(id) ?? []),
+  }))
 }

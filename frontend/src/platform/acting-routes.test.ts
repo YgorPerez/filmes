@@ -436,8 +436,15 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   expect(ids).not.toContain(twelve)
   expect(gallery!.total).toBe(ids.length)
 
+  // A studio's page counts within it too: its one title is rated 14.
+  const { appFacetPage } = await import('./title-card')
+  const studio = { kind: 'studio', id: 'Q9055807' } as const
+  const counted = () => read(null, (owner) => appFacetPage(studio, owner))
+  expect(await counted()).toMatchObject({ total: 0, seen: 0 })
+
   // A grown-up's profile has no limit.
   await vera.open('iara')
+  expect(await counted()).toMatchObject({ total: 1 })
   expect(await read(twelve, async () => answer())).toEqual(answer())
 })
 

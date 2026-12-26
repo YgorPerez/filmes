@@ -71,6 +71,33 @@ export const WholeCrew: Story = {
   },
 }
 
+/** The studio Wikidata has opens its page (#3817). */
+export const LinkedStudio: Story = {
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole('link', { name: 'Maré Filmes' }),
+    ).toHaveAttribute('href', '/estudio/Q9000201')
+  },
+}
+
+/** The studios only TMDB has are plain names: they have no page. */
+export const TmdbStudios: Story = {
+  args: {
+    details: {
+      ...details,
+      studios: [
+        { id: null, name: 'Estúdio Azul' },
+        { id: null, name: 'Estúdio Verde' },
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/Estúdio Azul/)).toBeVisible()
+    await expect(canvas.getByText(/Estúdio Verde/)).toBeVisible()
+    await expect(canvas.queryByRole('link', { name: /Estúdio/ })).toBeNull()
+  },
+}
+
 /** A series lists every director of its episodes. */
 export const ManyDirectors: Story = {
   args: {

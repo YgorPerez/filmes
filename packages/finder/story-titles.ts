@@ -75,6 +75,12 @@ const SIMILAR = [
   { id: 'tt9000403', title: 'A Volta do Mar', year: 2011, imdbRating: 6.9 },
 ]
 
+/** Their rows by theme (#3842). */
+const THEMES = [
+  { tag: 'small town', label: 'cidade pequena', titles: SIMILAR },
+  { tag: 'family', label: 'família', titles: [...SIMILAR].reverse() },
+]
+
 export const FILM_PAGE: TitlePage = {
   id: FILM.id,
   about: {
@@ -428,6 +434,7 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
+  similarThemes: async () => THEMES,
   foreignReleases: async () => MANY_RELEASES,
   otherTitles: async () => MANY_TITLES,
   rateTitle: async () => ({ notice: '', page }),

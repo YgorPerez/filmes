@@ -120,6 +120,8 @@ export {
   type SagasRequest,
   RELEASE_YEARS,
   type ReleaseYear,
+  type FacetKind,
+  type FacetRef,
 } from './catalog/list-filters.ts'
 export {
   personIds,
@@ -139,6 +141,7 @@ export {
   type NeighborPair,
 } from './catalog/predicted.ts'
 export * from './catalog/list-filter-fields.ts'
+export * from './catalog/facet-page.ts'
 export * from './catalog/film-page.ts'
 export {
   RELEASES_BEFORE,
@@ -255,6 +258,10 @@ export {
   type SimilarTitle,
   type SimilarTitlesRequest,
 } from './recommendation/similar-titles.ts'
+export {
+  similarThemes,
+  type SimilarTheme,
+} from './recommendation/similar-themes.ts'
 export {
   type Attribution,
   TRAKT_ATTRIBUTION,

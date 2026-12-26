@@ -18,7 +18,7 @@ import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { titlesElsewhere } from './other-titles'
-import { similarCards } from './similar-titles'
+import { similarCards, similarThemeCards } from './similar-titles'
 import {
   foreignReleases,
   personalShowProgress,
@@ -106,6 +106,20 @@ export async function appSimilarTitles(
     similarCards(engine, film, person, { log, allowed }),
   )
   return pageReply(cards, refused, (titles) => ({ titles }))
+}
+
+/** `titulo` with `part: 'themes'` (#3842): the same titles in rows by theme. */
+export async function appSimilarThemes(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const rows = await granted(engine, token, person, (allowed) =>
+    similarThemeCards(engine, film, person, { log, allowed }),
+  )
+  return pageReply(rows, refused, (themes) => ({ themes }))
 }
 
 /** `titulo` with `part: 'releases'` (#3812): when the film opens out of
