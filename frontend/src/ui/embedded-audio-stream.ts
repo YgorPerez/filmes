@@ -52,6 +52,7 @@ import {
   failureOf,
   playable,
   type EmbeddedFile,
+  type Unread,
 } from './embedded-file'
 import {
   conversion,
@@ -118,10 +119,43 @@ class Reader {
   read = false
   /** A read failed, and nothing came since. */
   failing = false
+  /** How the last read failed, when the host gave no bytes. */
+  private refusal?: Unread
   input: Input
 
-  constructor(private readonly url: string) {
+  constructor(
+    private readonly url: string,
+    readonly by: 'page' | 'proxy',
+    /** Another reader takes over at the first refusal. */
+    private readonly replaced = false,
+  ) {
     this.input = this.open()
+  }
+
+  /** The host did not let this page read it: no CORS, or a refusal for want of
+   * the headers its addon asks for. */
+  get blocked() {
+    const { origin, status } = this.refusal ?? {}
+    return origin === 'unreachable' || status === 401 || status === 403
+  }
+
+  /** Why it gave no file: the host, or what the bytes are. */
+  get why(): Unread {
+    return this.refusal ?? { origin: 'format' }
+  }
+
+  /** A read as the browser makes it, and how the host refuses the page. */
+  private async fetched(...asked: Parameters<typeof fetch>) {
+    try {
+      const response = await fetch(...asked)
+      const { ok, status } = response
+      this.refusal = ok ? undefined : { origin: 'refused', status }
+      return response
+    } catch (error) {
+      this.refusal =
+        error instanceof TypeError ? { origin: 'unreachable' } : undefined
+      throw error
+    }
   }
 
   private open(): Input {
@@ -129,7 +163,7 @@ class Reader {
       source: new UrlSource(this.url, {
         maxCacheSize: CACHE_BYTES,
         fetchFn: async (...args) => {
-          const response = await fetch(...args)
+          const response = await this.fetched(...args)
           if (input === this.input) this.failing = false
           return response
         },
@@ -138,15 +172,19 @@ class Reader {
             this.failing = true
           return this.read && error instanceof TypeError
             ? (RECONNECT_SECONDS[attempts - 1] ?? null)
-            : attempts < 2
-              ? 1
-              : null
+            : this.firstAgain(attempts)
         },
         handleUnhandledError: () => undefined,
       }),
       formats: [MATROSKA, WEBM, MP4],
     })
     return input
+  }
+
+  /** The wait before what never read asks again, once, unless another reader
+   * takes over. */
+  private firstAgain(attempts: number) {
+    return attempts > 1 || (this.replaced && this.blocked) ? null : 1
   }
 
   async tracks() {
@@ -236,9 +274,24 @@ const duration = async (input: Input) =>
   (await input.getDurationFromMetadata()) ?? input.computeDuration()
 
 /** Reads the file's tracks; undefined when it has no video or no audio, or
- * cannot be read from this page (CORS, no ranges, another format). */
-export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
-  const reader = new Reader(url)
+ * cannot be read from this page (CORS, no ranges, another format). What its
+ * host does not let the page read comes from `proxy`, when there is one
+ * (#3619), and `unread` hears why that gave nothing. */
+export async function openFile(
+  url: string,
+  proxy?: string,
+  unread?: (why: Unread) => void,
+): Promise<EmbeddedFile | undefined> {
+  const direct = new Reader(url, 'page', proxy !== undefined)
+  const file = await readTracks(direct)
+  if (file || proxy === undefined || !direct.blocked) return file
+  const finder = new Reader(proxy, 'proxy')
+  const read = await readTracks(finder)
+  if (!read) unread?.(finder.why)
+  return read
+}
+
+async function readTracks(reader: Reader): Promise<EmbeddedFile | undefined> {
   try {
     const { video, audio } = await reader.tracks()
     reader.read = true
@@ -265,7 +318,7 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
       }
     }
     return {
-      reader: 'page',
+      reader: reader.by,
       pictureConverts: !picture.plays,
       wrongColours: picture.wrong,
       tracks: audio.map((track, index) => ({
@@ -303,6 +356,7 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
       dispose: () => reader.dispose(),
     }
   } catch {
+    // The reader keeps why (`Reader.why`), for `openFile` to tell.
     reader.dispose()
     return undefined
   }

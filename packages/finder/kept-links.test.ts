@@ -69,6 +69,26 @@ void test('a torrent or a file of hers that plays replaces the kept link with no
   }
 })
 
+void test('the server’s own path to a file is kept, but never to a Real-Debrid one', () => {
+  const kept = storage()
+  const proxy = '/api/video/token'
+  const converted = {
+    download: 'D1',
+    oneLanguage: true,
+    about: async () => undefined,
+    ask: async () => undefined,
+    leave: () => undefined,
+  }
+  keepLink(kept, 'film', { ...link('a'), proxy })
+  assert.equal(keptLink(kept, 'film')?.proxy, proxy)
+  keepLink(kept, 'film', { ...link('a'), proxy, converted })
+  keepBetter(kept, 'film', { ...link('b'), proxy, converted })
+  assert.equal(kept.getItem('finder:links')?.includes(proxy), false)
+  assert.equal(keptLink(kept, 'film')?.proxied, true)
+  keepLink(kept, 'film', { ...link('c'), converted })
+  assert.equal(keptLink(kept, 'film', undefined, 'c')?.proxied, undefined)
+})
+
 void test('a storage that throws or holds something else keeps nothing', () => {
   const broken = {
     getItem: () => '{"not":"a list"}',

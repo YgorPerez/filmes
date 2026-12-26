@@ -1,0 +1,538 @@
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { forgetDirectLinks } from '../../server/direct-probe'
+import { forgetKeyFailures } from '../../server/key-rests'
+import { forgetAddonAnswers } from '../../server/sources'
+import {
+  casaBrowser,
+  pairedDevice,
+  saveDebrid,
+  tvCasa,
+  tvOrigin,
+  tvOwner,
+} from '../../test/finder'
+import { fakeTorBox, type TorBoxFile } from '../../test/torbox'
+import { tvPairing, tvRequest } from './households'
+import * as owners from './owners'
+import { serveVideo } from './video-proxy'
+
+// The Finder's video proxy (#3619): a page reads a TorBox or Direct HTTP file
+// through this server when its host lets no page read it.
+
+/** The addresses each name has; any other is public. */
+const { names } = vi.hoisted(() => ({ names: new Map<string, string[]>() }))
+vi.mock('node:dns/promises', async (original) => ({
+  ...(await original<typeof import('node:dns/promises')>()),
+  lookup: async (host: string) =>
+    (names.get(host) ?? ['93.184.215.14']).map((address) => ({
+      address,
+      family: address.includes(':') ? 6 : 4,
+    })),
+}))
+
+const HOUR = 3_600_000
+const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
+
+let logged: string[]
+beforeEach(() => {
+  logged = []
+  names.clear()
+  forgetDirectLinks()
+  forgetAddonAnswers()
+  forgetKeyFailures()
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 20, 12) })
+  for (const level of ['log', 'info', 'warn', 'error'] as const)
+    vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
+      logged.push(line.map(String).join(' '))
+    })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    const leaked = /SECRET|fake-|https?:|\.example|api\/video|Referer/
+    if (logged.some((line) => leaked.test(line)))
+      throw new Error('an address, a header or a key in the log')
+  })
+})
+
+type Asked = {
+  method: string
+  url: string
+  headers: Record<string, string>
+  signal?: AbortSignal | null
+}
+type Host = (asked: Asked) => Response | Promise<Response>
+
+const BYTES = 'the bytes of the film'
+/** A host of files that answers ranges and says nothing of CORS. */
+const host: Host = ({ method, headers }) => {
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(headers.range ?? '') ?? []
+  const start = Number(from ?? 0)
+  const end = to ? Number(to) : BYTES.length - 1
+  const part = BYTES.slice(start, end + 1)
+  return new Response(method === 'HEAD' ? null : part, {
+    status: from ? 206 : 200,
+    headers: {
+      'content-type': 'video/x-matroska',
+      'content-length': String(part.length),
+      'accept-ranges': 'bytes',
+      'set-cookie': 'host=1',
+      ...(from && { 'content-range': `bytes ${start}-${end}/${BYTES.length}` }),
+    },
+  })
+}
+
+/** What a page that reads files through the server says of itself. */
+const page = {
+  browser: true,
+  capabilities: {
+    video: ['H.264'],
+    audio: [],
+    repackage: ['mkv'],
+    convertAudio: ['E-AC-3'],
+    nativeContainers: ['mp4', 'webm'],
+    proxy: true,
+  },
+}
+const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
+
+type Answer = {
+  status: number
+  url?: string
+  proxy?: string
+  remux?: boolean
+  headers?: object
+  selfSufficient?: boolean
+  fileId: string
+}
+const read = async (reply: Response) =>
+  ({ status: reply.status, ...((await reply.json()) as object) }) as Answer
+
+const MKV = 'Filme.1080p.E-AC-3.x264.mkv'
+const link = (more: { filename?: string; headers?: object } = {}) => ({
+  name: '1080p',
+  title: 'Filme Dublado',
+  url: 'https://vod.example/SECRET/film',
+  behaviorHints: {
+    filename: more.filename ?? MKV,
+    notWebReady: true,
+    ...(more.headers && { proxyHeaders: { request: more.headers } }),
+  },
+})
+
+/** Bruno's Casa, whose addon lists `streams`, or whose TorBox has `files`.
+ * `hooks.host` answers for every file. */
+async function casa(
+  fixture: Fixture,
+  {
+    streams = [],
+    files,
+  }: { streams?: object[]; files?: [string, TorBoxFile][] },
+) {
+  const { api, engine, deviceToken } = await pairedDevice(fixture)
+  if (files) {
+    await saveDebrid(engine, 'torbox', 'fake-key-proxy')
+    fakeTorBox(files)
+  }
+  const box = files && globalThis.fetch
+  const asked: Asked[] = []
+  const hooks = { host }
+  vi.stubGlobal(
+    'fetch',
+    async (input: string | URL, init: RequestInit = {}) => {
+      const url = new URL(input)
+      if (url.host === 'torrentio.test' && !box)
+        return Response.json({ streams })
+      if (/\.test$|^api\./.test(url.host)) {
+        if (box) return box(input, init)
+        throw new TypeError('fetch failed')
+      }
+      expect(init.redirect).toBe('manual')
+      const one = {
+        method: init.method ?? 'GET',
+        url: url.href,
+        headers: Object.fromEntries(new Headers(init.headers)),
+        signal: init.signal,
+      }
+      asked.push(one)
+      return hooks.host(one)
+    },
+  )
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  const signedIn = vi.spyOn(owners, 'currentOwner').mockResolvedValue(tvOwner)
+  const site = async (body: object = page) =>
+    read(
+      await tvRequest(
+        new Request(`${tvOrigin}/api/tv/resolver`, {
+          method: 'POST',
+          headers: { origin: tvOrigin },
+          body: JSON.stringify({
+            ...film,
+            step: true,
+            failedFiles: [],
+            independent: true,
+            ...body,
+          }),
+        }),
+        'resolver',
+        engine,
+        tvPairing(),
+        tvOrigin,
+        tvOwner,
+      ),
+    )
+  return {
+    engine,
+    hooks,
+    asked,
+    signedIn,
+    site,
+    /** The proxy path of what the page plays, and nothing asked so far. */
+    opened: async () => {
+      const { proxy } = await site()
+      expect(proxy).toMatch(/^\/api\/video\/[\w-]{43}$/)
+      asked.length = 0
+      logged.length = 0
+      return proxy!
+    },
+    device: async (body: object = {}) =>
+      read(await api('resolver', deviceToken, { ...film, ...body })),
+  }
+}
+
+const video = (path: string, init: RequestInit = {}) =>
+  serveVideo(new Request(tvOrigin + path, init), path.split('/').at(-1)!)
+const range = (value: string) => ({ headers: { range: value } })
+
+test('a page gets a path of this site for a link it cannot open by itself, and reads its ranges there', async () => {
+  const { site, asked } = await casa(useFixture(), { streams: [link()] })
+  const played = await site()
+  expect(played).toMatchObject({
+    status: 200,
+    url: 'https://vod.example/SECRET/film',
+    // The page reads it, and tries the host first.
+    remux: true,
+  })
+  expect(played.selfSufficient).toBeUndefined()
+  expect(played.proxy).toMatch(/^\/api\/video\/[\w-]{43}$/)
+  asked.length = 0
+
+  const part = await video(played.proxy!, range('bytes=4-8'))
+  expect(part.status).toBe(206)
+  expect(await part.text()).toBe('bytes')
+  expect(Object.fromEntries(part.headers)).toMatchObject({
+    'content-type': 'video/x-matroska',
+    'content-length': '5',
+    'content-range': `bytes 4-8/${BYTES.length}`,
+    'accept-ranges': 'bytes',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  })
+  expect(part.headers.get('set-cookie')).toBeNull()
+
+  const whole = await video(played.proxy!)
+  expect([whole.status, await whole.text()]).toEqual([200, BYTES])
+  const head = await video(played.proxy!, {
+    method: 'HEAD',
+    ...range('bytes=0-3'),
+  })
+  expect([head.status, await head.text()]).toEqual([206, ''])
+  expect(head.headers.get('content-length')).toBe('4')
+  expect(asked.map(({ method, headers }) => [method, headers.range])).toEqual([
+    ['GET', 'bytes=4-8'],
+    ['GET', undefined],
+    ['HEAD', 'bytes=0-3'],
+  ])
+  // Once a play, whatever it reads.
+  expect(logged.filter((line) => /proxy/.test(line))).toEqual([
+    'Finder playback reader proxy direct',
+  ])
+})
+
+test('a page plays what TorBox has through the same path, and only with a page that reads there', async () => {
+  const { site, device } = await casa(useFixture(), {
+    files: [
+      ['a', { cached: true, filename: MKV, name: 'Filme 1080p' }],
+      ['b', { cached: true, filename: 'b.720p.AAC.mp4', name: 'Filme 720p' }],
+    ],
+  })
+  const played = await site()
+  expect(played).toMatchObject({
+    url: 'https://cdn.example/a/film/0',
+    remux: true,
+  })
+  expect(await (await video(played.proxy!)).text()).toBe(BYTES)
+  expect(logged).toContain('Finder playback reader proxy torbox')
+  // An older page still gets what its browser opens.
+  const older = { ...page.capabilities, proxy: undefined }
+  expect(await site({ ...page, capabilities: older })).toMatchObject({
+    url: 'https://cdn.example/b/film/0',
+  })
+  expect(await device()).not.toHaveProperty('proxy')
+})
+
+test('a file the browser opens by itself plays there, with the path for its other tracks', async () => {
+  const { site } = await casa(useFixture(), {
+    streams: [
+      { ...link(), behaviorHints: { filename: 'Filme.1080p.AAC.x264.mp4' } },
+    ],
+  })
+  const played = await site()
+  expect(played).toMatchObject({ selfSufficient: true })
+  expect(played.remux).toBeUndefined()
+  expect(played.proxy).toBeDefined()
+})
+
+test('only whoever opened the video reads it, signed in', async () => {
+  const { opened, signedIn, asked } = await casa(useFixture(), {
+    streams: [link()],
+  })
+  const path = await opened()
+  const why = () => logged.splice(0)
+  expect((await video('/api/video/' + 'A'.repeat(43))).status).toBe(404)
+  expect(why()).toEqual(['Finder video proxy refused 404'])
+  signedIn.mockResolvedValue(null)
+  expect((await video(path)).status).toBe(401)
+  expect(why()).toEqual(['Finder video proxy refused 401'])
+  signedIn.mockResolvedValue({ ...tvOwner, person: 'vera' })
+  const other = await video(path)
+  expect(other.status).toBe(403)
+  expect(why()).toEqual(['Finder video proxy refused 403'])
+  expect(other.headers.get('cache-control')).toBe('no-store')
+  expect(asked).toEqual([])
+  signedIn.mockResolvedValue(tvOwner)
+  expect((await video(path)).status).toBe(200)
+})
+
+test("a browser of the Casa reads what it opened with the Casa's cookie, and no Conta does", async () => {
+  const { engine } = await casa(useFixture(), { streams: [link()] })
+  const { casa: shared, playing, cookie } = await casaBrowser(engine)
+  const played = await read(
+    await shared('resolver', {
+      ...playing,
+      ...page,
+      step: true,
+      failedFiles: [],
+      independent: true,
+    }),
+  )
+  expect(played.status).toBe(200)
+  const mine = { headers: { cookie } }
+  expect((await video(played.proxy!, mine)).status).toBe(200)
+  expect((await video(played.proxy!)).status).toBe(401)
+  vi.mocked(owners.currentOwner).mockResolvedValue(tvOwner)
+  expect((await video(played.proxy!)).status).toBe(403)
+})
+
+test('a video lasts 6 hours after its last read, and 12 at the most', async () => {
+  const { opened } = await casa(useFixture(), { streams: [link()] })
+  const status = async (path: string) => (await video(path)).status
+  const left = await opened()
+  later(6 * HOUR)
+  expect(await status(left)).toBe(404)
+
+  const watched = await opened()
+  later(5 * HOUR)
+  expect(await status(watched)).toBe(200)
+  later(5 * HOUR)
+  expect(await status(watched)).toBe(200)
+  later(2 * HOUR - 1)
+  expect(await status(watched)).toBe(200)
+  later(1)
+  expect(await status(watched)).toBe(404)
+})
+
+test('the host gets the headers its addon asks for, and none of what the page sends', async () => {
+  const { opened, asked } = await casa(useFixture(), {
+    streams: [
+      link({
+        headers: {
+          Referer: 'https://player.example/',
+          Origin: 'https://player.example',
+          'User-Agent': 'Player/1',
+          Cookie: 'SECRET',
+        },
+      }),
+    ],
+  })
+  const path = await opened()
+  await video(path, {
+    headers: {
+      range: 'bytes=0-1',
+      cookie: 'mine=1',
+      authorization: 'Bearer mine',
+      referer: 'https://finder.example/filme',
+      'user-agent': 'Browser/1',
+      'x-forwarded-for': '192.0.2.1',
+    },
+  })
+  expect(asked[0]!.headers).toEqual({
+    referer: 'https://player.example/',
+    origin: 'https://player.example',
+    'user-agent': 'Player/1',
+    range: 'bytes=0-1',
+    'accept-encoding': 'identity',
+  })
+  await video(path, range('items=0-1, secret'))
+  expect(asked[1]!.headers).not.toHaveProperty('range')
+})
+
+test('the page is not told the headers of a link', async () => {
+  const { site } = await casa(useFixture(), {
+    streams: [link({ headers: { Referer: 'https://player.example/' } })],
+  })
+  const played = await site()
+  expect(played).toMatchObject({ status: 200, remux: true })
+  expect(played).not.toHaveProperty('headers')
+})
+
+const redirect = (location: string) =>
+  new Response(null, { status: 302, headers: { location } })
+
+test('each redirect goes to a public address, and there are three at the most', async () => {
+  const { opened, hooks, asked } = await casa(useFixture(), {
+    streams: [link()],
+  })
+  const path = await opened()
+  const hops = (count: number) => (one: Asked) => {
+    const hop = Number(/hop(\d)/.exec(one.url)?.[1] ?? 0)
+    return hop < count
+      ? redirect(`https://cdn.example/hop${hop + 1}`)
+      : host(one)
+  }
+  hooks.host = hops(3)
+  expect(await (await video(path)).text()).toBe(BYTES)
+  expect(asked).toHaveLength(4)
+  hooks.host = hops(4)
+  expect((await video(path)).status).toBe(502)
+
+  names.set('inside.example', ['93.184.215.14', '10.0.0.5'])
+  for (const to of [
+    'https://127.0.0.1/film',
+    'https://[::1]/film',
+    'http://cdn.example/film',
+    'https://user:SECRET@cdn.example/film',
+    'https://inside.example/film',
+  ]) {
+    asked.length = 0
+    hooks.host = () => redirect(to)
+    expect((await video(path)).status).toBe(502)
+    expect(asked).toHaveLength(1)
+  }
+  // The name itself may turn to another address after the play.
+  names.set('vod.example', ['192.168.0.9'])
+  asked.length = 0
+  expect((await video(path)).status).toBe(502)
+  expect(asked).toEqual([])
+  expect(logged).toEqual([
+    'Finder playback reader proxy direct',
+    'Finder video proxy direct redirects',
+    ...Array.from({ length: 6 }, () => 'Finder video proxy direct unsafe'),
+  ])
+})
+
+test('why the host gave nothing goes to the log, and never which one', async () => {
+  const { opened, hooks } = await casa(useFixture(), { streams: [link()] })
+  const path = await opened()
+  const failed = async (answer: Host) => {
+    logged.length = 0
+    hooks.host = answer
+    const reply = await video(path)
+    return [reply.status, await reply.text(), ...logged]
+  }
+  expect(
+    await failed(() => new Response('SECRET page', { status: 403 })),
+  ).toEqual([502, '', 'Finder video proxy direct status 403'])
+  expect(
+    await failed(() => {
+      throw new TypeError('https://vod.example', {
+        cause: Object.assign(new Error('x'), { code: 'ECONNRESET' }),
+      })
+    }),
+  ).toEqual([502, '', 'Finder video proxy direct unreachable ECONNRESET'])
+  // Past the end of the file: the reader learns its size.
+  const past = () =>
+    new Response(null, {
+      status: 416,
+      headers: { 'content-range': 'bytes */21' },
+    })
+  expect(await failed(past)).toEqual([
+    416,
+    '',
+    'Finder video proxy direct status 416',
+  ])
+})
+
+test('a host that says nothing is given up on, and one that stops in the middle is told in the log', async () => {
+  const { opened, hooks } = await casa(useFixture(), { streams: [link()] })
+  const path = await opened()
+  const clock = vi.spyOn(AbortSignal, 'timeout')
+  hooks.host = ({ signal }) =>
+    new Promise((_, reject) => {
+      signal!.addEventListener('abort', () => reject(signal!.reason as Error))
+      expired.abort(new DOMException('late', 'TimeoutError'))
+    })
+  const expired = new AbortController()
+  clock.mockReturnValueOnce(expired.signal)
+  expect((await video(path)).status).toBe(504)
+  expect(logged).toEqual(['Finder video proxy direct timeout'])
+
+  logged.length = 0
+  hooks.host = () =>
+    new Response(
+      new ReadableStream({
+        pull(controller) {
+          controller.error(new TypeError('https://vod.example'))
+        },
+      }),
+    )
+  await expect((await video(path)).text()).rejects.toThrow(TypeError)
+  expect(logged).toEqual([
+    'Finder playback reader proxy direct',
+    'Finder video proxy direct interrupted TypeError',
+  ])
+})
+
+test('bytes come from the host as the page takes them, and a page that leaves ends the request', async () => {
+  const { opened, hooks } = await casa(useFixture(), { streams: [link()] })
+  const path = await opened()
+  let sent = 0
+  let ended = false
+  hooks.host = () =>
+    new Response(
+      new ReadableStream(
+        {
+          pull(controller) {
+            sent++
+            controller.enqueue(new Uint8Array(1024))
+          },
+          cancel() {
+            ended = true
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+    )
+  const body = (await video(path)).body!.getReader()
+  await body.read()
+  await body.read()
+  expect(sent).toBeLessThanOrEqual(3)
+  await body.cancel()
+  expect(ended).toBe(true)
+  expect(logged).toEqual(['Finder playback reader proxy direct'])
+})
+
+test('a host cannot give the site a page to run', async () => {
+  const { opened, hooks } = await casa(useFixture(), { streams: [link()] })
+  const path = await opened()
+  hooks.host = () =>
+    new Response('<script>', { headers: { 'content-type': 'text/html' } })
+  const reply = await video(path)
+  expect(reply.headers.get('content-type')).toBe('application/octet-stream')
+  expect(reply.headers.get('content-security-policy')).toBe(
+    "default-src 'none'; sandbox",
+  )
+})

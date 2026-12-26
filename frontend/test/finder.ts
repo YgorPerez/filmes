@@ -842,7 +842,7 @@ export async function casaBrowser(engine: Engine) {
     session: '',
     attendees: ['bruno'],
   }
-  return { casa, playing, together }
+  return { casa, playing, together, cookie }
 }
 
 /** A phone where the debrid played better than the phone's own peers so far:
