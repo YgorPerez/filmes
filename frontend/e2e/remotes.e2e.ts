@@ -751,7 +751,7 @@ async function watchesOnTv(
   report()
   return {
     report,
-    async options(remote: Page | Locator = panel) {
+    options: async (remote: Page | Locator = panel) => {
       await remote.getByRole('button', { name: 'Opções' }).click()
       const { controller } = await until(tv, 'panel')
       tv.send({

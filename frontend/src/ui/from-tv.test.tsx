@@ -2,7 +2,7 @@
 // Ver aqui (#3767) in the site's player: it opens at the TV's place, and
 // saves nothing until the TV let go of its own.
 import { usePlayer } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
 
@@ -47,9 +47,11 @@ async function arriving() {
   let letGo!: () => void
   const place = [754_000]
   const fromTv = {
-    take: vi.fn(() => place.shift()),
-    shown: vi.fn(() => new Promise<void>((resolve) => (letGo = resolve))),
-    gaveUp: vi.fn(),
+    take: vi.fn<() => number | undefined>(() => place.shift()),
+    shown: vi.fn<() => Promise<void>>(
+      () => new Promise<void>((resolve) => (letGo = resolve)),
+    ),
+    gaveUp: vi.fn<() => void>(),
   }
   const video = document.createElement('video')
   Object.defineProperties(video, {
@@ -59,7 +61,7 @@ async function arriving() {
   const { result, unmount } = renderHook(() =>
     usePlayer({ ...film, resumeNow: true, fromTv }, () => {}),
   )
-  await vi.waitFor(() => expect(result.current.source).toBeDefined())
+  await waitFor(() => expect(result.current.source).toBeDefined())
   return {
     fromTv,
     video,
