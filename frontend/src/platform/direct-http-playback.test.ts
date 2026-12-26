@@ -14,6 +14,7 @@ import {
   tvOrigin,
   tvOwner,
 } from '../../test/finder'
+import { audioTrack, matroska, videoTrack } from '../../test/matroska'
 import { hashOf, realDebrid, type Listed } from '../../test/real-debrid'
 import { fakeTorBox, type TorBoxFile } from '../../test/torbox'
 import { tvPairing, tvRequest } from './households'
@@ -74,7 +75,13 @@ type Answer = {
   next?: number
   torrent?: { infoHash: string }
   rejectedFiles?: string[]
-  sourceDetails: { fileId: string; next: number; addons: string[] }[]
+  sourceDetails: {
+    fileId: string
+    next: number
+    addons: string[]
+    audio: string[]
+    audioEvidence?: string
+  }[]
 }
 
 let logged: string[]
@@ -740,4 +747,285 @@ test('a client that does not go file by file still gets her peers after the debr
     probe: () => found({ status: 410 }),
   })
   expect(await dead.device(older)).toMatchObject(peers)
+})
+
+const inMkv = (...languages: (string | undefined)[]) =>
+  matroska([
+    videoTrack('V_MPEG4/ISO/AVC', 1920, 1080),
+    ...languages.map((language) => audioTrack({ codec: 'A_AAC', language })),
+  ])
+/** Answers for MKV files by the end of their path; any other is an MP4. */
+const mkvs =
+  (files: Record<string, Uint8Array<ArrayBuffer>>): Probe =>
+  ({ method, url }) => {
+    const bytes = files[url.split('/').at(-1)!]
+    if (!bytes) return video()
+    const headers = { 'content-type': 'video/x-matroska' }
+    if (method === 'HEAD') return new Response(null, { headers })
+    return new Response(bytes, {
+      status: 206,
+      headers: {
+        ...headers,
+        'content-range': `bytes 0-${bytes.length - 1}/${bytes.length}`,
+      },
+    })
+  }
+const multi = (path: string) => link(path, { title: 'Filme Multi' })
+const headersRead = (asked: Asked[]) =>
+  asked.filter(({ method }) => method === 'GET').map(({ url }) => url)
+
+test('a "Multi" MKV without the original language gives way to the next one, which comes with its tracks (#3661)', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [multi('en.mkv'), multi('pt.mkv')],
+    { probe: mkvs({ 'en.mkv': inMkv('eng'), 'pt.mkv': inMkv('hin', 'por') }) },
+  )
+  const played = await device({ audio: 'original' })
+  expect(played).toMatchObject({
+    status: 200,
+    url: at('pt.mkv'),
+    originalAudio: ['pt'],
+    audio: ['hi', 'pt'],
+    tracks: [
+      { language: 'hi', codec: 'aac', role: 'main' },
+      { language: 'pt', codec: 'aac', role: 'main' },
+    ],
+  })
+  // It works, and only speaks another language.
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(
+    asked
+      .filter(({ method }) => method === 'GET')
+      .map(({ url, headers }) => [url, headers.range]),
+  ).toEqual([
+    [at('en.mkv'), 'bytes=0-262143'],
+    [at('pt.mkv'), 'bytes=0-262143'],
+  ])
+})
+
+test('the list tells what a link was found to have, and not what its addon says (#3661)', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [multi('en.mkv'), link('pt.mkv'), link('other.mp4')],
+    { probe: mkvs({ 'pt.mkv': inMkv('hin', 'por') }) },
+  )
+  const { sourceDetails } = await device()
+  expect(
+    sourceDetails.map(({ audio, audioEvidence }) => [audio, audioEvidence]),
+  ).toEqual([
+    [['hi', 'pt'], 'confirmed'],
+    [['pt-BR'], 'advertised'],
+    [['en'], 'advertised'],
+  ])
+})
+
+test('a second play asks whether the link is there, and does not read its header again for two hours', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [multi('en.mkv'), multi('pt.mkv')],
+    { probe: mkvs({ 'en.mkv': inMkv('eng'), 'pt.mkv': inMkv('por') }) },
+  )
+  await device()
+  asked.length = 0
+  expect(await device()).toMatchObject({
+    url: at('pt.mkv'),
+    tracks: [{ language: 'pt' }],
+  })
+  // The one known to be in English is not even asked for.
+  expect(asked.map(({ method, url }) => [method, url])).toEqual([
+    ['HEAD', at('pt.mkv')],
+  ])
+  later(121 * 60_000)
+  await device()
+  expect(headersRead(asked)).toEqual([at('en.mkv'), at('pt.mkv')])
+})
+
+test('a link without her language still plays when nothing has it, before the peers that do not either', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [
+      multi('en.mkv'),
+      multi('fr.mkv'),
+      { ...torrent('a'), title: 'Film English 👤 40' },
+    ],
+    { probe: mkvs({ 'en.mkv': inMkv('eng'), 'fr.mkv': inMkv('fre') }) },
+  )
+  expect(await device()).toMatchObject({
+    url: at('en.mkv'),
+    audio: ['en'],
+  })
+  expect(headersRead(asked)).toEqual([at('en.mkv'), at('fr.mkv')])
+})
+
+test('a link without her language waits behind the peers that have it, and is there once they fail', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('en.mkv', { title: 'Filme Dublado Multi' }), torrent('a')],
+    { probe: mkvs({ 'en.mkv': inMkv('eng') }) },
+  )
+  const peers = await device()
+  expect(peers.torrent?.infoHash).toBe(hashOf('a'))
+  expect(peers.rejectedFiles).toBeUndefined()
+  expect(await device({ failedFiles: [peers.fileId] })).toMatchObject({
+    url: at('en.mkv'),
+  })
+})
+
+test('with a debrid, a link without her language leaves the file to the peers that have it', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('en.mkv', { title: 'Filme Dublado Multi' })],
+    {
+      held: [['c', { ...dubbed, neverReady: true }]],
+      probe: mkvs({ 'en.mkv': inMkv('eng') }),
+    },
+  )
+  expect(await device()).toMatchObject({ torrent: { infoHash: hashOf('c') } })
+})
+
+test('with the language she picked in the player, no link without it plays; one she picks by hand does', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('en.mkv', { title: 'Filme Dublado Multi' })],
+    { probe: mkvs({ 'en.mkv': inMkv('eng') }) },
+  )
+  expect(await device({ requestedAudio: 'pt' })).toMatchObject({
+    status: 404,
+    error: 'no_source',
+  })
+  expect(
+    await device({ step: undefined, failedFiles: undefined, manual: true }),
+  ).toMatchObject({ url: at('en.mkv'), audio: ['en'] })
+})
+
+test('a track without a language, or a commentary in another, proves nothing against a link', async () => {
+  const unstated = await casa(useFixture(), [link('one.mkv')], {
+    probe: mkvs({ 'one.mkv': inMkv('eng', undefined) }),
+  })
+  expect(await unstated.device()).toMatchObject({ url: at('one.mkv') })
+  const commentary = matroska([
+    audioTrack({ codec: 'A_AAC', language: 'eng' }),
+    audioTrack({ codec: 'A_AAC', language: 'por', commentary: true }),
+  ])
+  forgetAddonAnswers()
+  const { device } = await casa(
+    useFixture(),
+    [link('two.mkv'), link('three.mkv')],
+    { probe: mkvs({ 'two.mkv': commentary, 'three.mkv': inMkv('por') }) },
+  )
+  expect(await device()).toMatchObject({ url: at('three.mkv') })
+})
+
+test('a header nobody can read leaves the link to play, and the log says only how it failed', async () => {
+  const names = ['status', 'fails', 'moved', 'broken', 'page', 'later']
+  const probe: Probe = ({ method, url }) => {
+    if (method === 'HEAD') return video()
+    if (url.endsWith('status.mkv')) return found({ status: 403 })
+    if (url.endsWith('fails.mkv')) throw new TypeError('SECRET refused')
+    if (url.endsWith('moved.mkv'))
+      return redirect('https://192.168.0.1/SECRET.mkv')
+    if (url.endsWith('later.mkv'))
+      return new Response('x', {
+        status: 206,
+        headers: { 'content-range': 'bytes 5-5/9' },
+      })
+    return new Response('SECRET, no Matroska')
+  }
+  const lines: string[] = []
+  for (const name of names) {
+    forgetAddonAnswers()
+    logged.length = 0
+    const { device, asked } = await casa(useFixture(), [link(name + '.mkv')], {
+      probe,
+    })
+    const played = await device()
+    expect(played).toMatchObject({ status: 200, url: at(name + '.mkv') })
+    expect(played).not.toHaveProperty('tracks')
+    expect(asked.map(({ url }) => url)).toEqual(
+      Array.from({ length: 2 }, () => at(name + '.mkv')),
+    )
+    lines.push(...logged.filter((line) => line.includes('direct tracks')))
+  }
+  expect(lines).toEqual([
+    'Finder resolver direct tracks status 403',
+    'Finder resolver direct tracks unreachable TypeError',
+    'Finder resolver direct tracks unsafe',
+    'Finder resolver direct tracks unreadable',
+    'Finder resolver direct tracks unreadable',
+    'Finder resolver direct tracks status 206',
+  ])
+})
+
+test('no more than 256 KB of a file is read, with only the headers that may be sent, and none of an MP4', async () => {
+  let sent = 0
+  let left = false
+  const { device, asked } = await casa(
+    useFixture(),
+    [
+      link('one.mkv', {
+        headers: { Referer: 'https://site.example/', Cookie: 'SECRET' },
+      }),
+      link('two.mp4'),
+    ],
+    {
+      // A host that ignores the range and sends the whole file.
+      probe: ({ method }) =>
+        method === 'HEAD'
+          ? video()
+          : new Response(
+              new ReadableStream({
+                pull(controller) {
+                  sent += 65_536
+                  controller.enqueue(new Uint8Array(65_536))
+                },
+                cancel() {
+                  left = true
+                },
+              }),
+            ),
+    },
+  )
+  const { fileId } = await device()
+  expect(left).toBe(true)
+  expect(sent).toBeLessThanOrEqual(6 * 65_536)
+  expect(asked[1]).toEqual({
+    method: 'GET',
+    url: at('one.mkv'),
+    headers: {
+      referer: 'https://site.example/',
+      range: 'bytes=0-262143',
+      'accept-encoding': 'identity',
+    },
+  })
+  asked.length = 0
+  expect(await device({ failedFiles: [fileId] })).toMatchObject({
+    url: at('two.mp4'),
+  })
+  expect(asked.map(({ method }) => method)).toEqual(['HEAD'])
+})
+
+test('a browser that would play another track first has the page read the file; one that starts in her language plays it alone', async () => {
+  const { site } = await casa(
+    useFixture(),
+    [multi('second.mkv'), multi('first.mkv')],
+    {
+      probe: mkvs({
+        'second.mkv': inMkv('hin', 'por'),
+        'first.mkv': inMkv('por', 'hin'),
+      }),
+    },
+  )
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    nativeContainers: ['mp4', 'webm', 'mkv'],
+    repackage: ['mkv'],
+    proxy: true,
+  }
+  const second = await site({ capabilities })
+  expect(second).toMatchObject({ url: at('second.mkv'), remux: true })
+  expect(second).not.toHaveProperty('selfSufficient')
+  const first = await site({ capabilities, failedFiles: [second.fileId] })
+  expect(first).toMatchObject({ url: at('first.mkv'), selfSufficient: true })
+  expect(first).not.toHaveProperty('remux')
 })

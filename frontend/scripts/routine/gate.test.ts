@@ -88,6 +88,7 @@ test('what holds or guards a secret, and what the routine itself relies on, is t
     'frontend/server/direct-link.ts',
     'frontend/server/direct-http.ts',
     'frontend/server/direct-probe.ts',
+    'frontend/server/direct-tracks.ts',
     'frontend/server/public-address.ts',
     'frontend/server/public-fetch.ts',
     'frontend/server/video-proxy.ts',
