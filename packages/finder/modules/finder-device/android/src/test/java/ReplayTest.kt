@@ -140,6 +140,33 @@ class ReplayTest {
         assertEquals(listOf("bytes=100-103"), reads)
     }
 
+    @Test fun theFilmOnScreenKeepsReadingWhenTheDeviceHasLessRoom() {
+        val url = "http://127.0.0.1:${server.port}/$file"
+        val film = VideoCache.phone(app, url, "viewer/film", 1024, torrent = true)
+        fun part(start: Long): String {
+            val source = film.createDataSource()
+            source.open(DataSpec(Uri.parse(url), start, 4))
+            return try { String(DataSourceUtil.readToEnd(source)) } finally { source.close() }
+        }
+        assertEquals("abcd", part(0))
+        // Another source opens after the film took some of the free space.
+        assertEquals("abcd", read(scope = "viewer/other", budget = 512, torrent = "b".repeat(40) + "/2"))
+        assertEquals("efgh", part(4))
+        reads.clear()
+        assertEquals("abcd", part(0))
+        assertEquals(emptyList<String>(), reads)
+    }
+
+    @Test fun lessRoomDropsWhatWasReadLongestAgo() {
+        assertEquals("abcd", read(scope = "viewer/old", torrent = file))
+        assertEquals("abcd", read(scope = "viewer/new", torrent = file, budget = 4))
+        reads.clear()
+        assertEquals("abcd", read(scope = "viewer/new", torrent = file, budget = 4))
+        assertEquals(emptyList<String>(), reads)
+        assertEquals("abcd", read(scope = "viewer/old", torrent = file, budget = 4))
+        assertEquals(1, reads.size)
+    }
+
     @Test fun smallReadsComeFromMemoryAndNothingIsLostBetweenThemAndLargeOnes() {
         sample = (0 until 20_000).joinToString("") { ('a' + it % 23).toString() }
         var disk = 0
