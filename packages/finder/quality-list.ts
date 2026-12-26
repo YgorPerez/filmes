@@ -72,13 +72,19 @@ export function qualityLines({
   ...asked
 }: Qualities): QualityLine[] {
   const hers = speaker({ picked, ...asked })
+  // One that names no language may have hers (#3778).
+  const strangeness = (detail: SourceDetail) => {
+    if (hers(detail)) return 0
+    return detail.audio?.some(namesLanguage) ? 2 : 1
+  }
   const groups = new Map<number, SourceDetail>()
   for (const detail of [...details].sort((a, b) => a.next - b.next)) {
     const { next, resolution, unplayable } = detail
     if (resolution === undefined || resolution > ceiling) continue
     if ((unplayable || blocked.includes(next)) && next !== playing) continue
     const opens = groups.get(resolution)
-    if (!opens || (hers(detail) && !hers(opens))) groups.set(resolution, detail)
+    if (!opens || strangeness(detail) < strangeness(opens))
+      groups.set(resolution, detail)
   }
   const now = details.find((d) => d.next === playing)?.resolution
   return [

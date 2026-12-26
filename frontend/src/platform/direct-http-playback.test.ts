@@ -83,6 +83,7 @@ type Answer = {
     audio: string[]
     audioEvidence?: string
     ambiguousAudio?: boolean
+    assumedAudio?: boolean
   }[]
 }
 
@@ -823,7 +824,8 @@ test('the list tells what a link was found to have, and not what its addon says 
   ).toEqual([
     [['hi', 'pt'], 'confirmed'],
     [['pt-BR'], 'advertised'],
-    [['en'], 'advertised'],
+    // It names no language, and the film is not in English (#3778).
+    [[], undefined],
   ])
 })
 
@@ -968,8 +970,8 @@ test('a link that is only bytes is read as an MKV, unless its name says another 
       ),
     },
   )
-  expect(await device()).toMatchObject({ url: at('named') })
-  expect(headersRead(asked)).toEqual([at('opaque')])
+  expect(await device()).toMatchObject({ url: at('pt') })
+  expect(headersRead(asked)).toEqual([at('opaque'), at('pt')])
   forgetAddonAnswers()
   const other = await casa(useFixture(), [link('text')], {
     probe: ({ method }) =>
@@ -994,7 +996,7 @@ test('audio the server confirmed is no longer called ambiguous (#3660)', async (
     ]),
   ).toEqual([
     ['confirmed', undefined],
-    ['advertised', true],
+    [undefined, true],
   ])
 })
 
@@ -1601,4 +1603,311 @@ test('up to six "Dual" debrid files without her language are inspected and skipp
     status: 200,
     url: cdn('4'),
   })
+})
+
+/** A release that names no language, on a film made in Portuguese. */
+const untold = (language?: string, quality = '2160p'): Listed => ({
+  name: 'Filme ' + quality,
+  quality,
+  language,
+})
+const lower: Listed = { name: 'Filme Dublado', quality: '720p' }
+/** What the list says of the audio of each file, by its letter. */
+const audioListed = ({ sourceDetails }: Answer) =>
+  sourceDetails.map(({ audio, audioEvidence, ambiguousAudio, assumedAudio }) =>
+    [audio.join(), audioEvidence, ambiguousAudio, assumedAudio].filter(
+      (said) => said !== undefined,
+    ),
+  )
+
+test('an untold 4K file of the debrid is read before it plays: with her language it plays ahead of a 720p that names it (#3778)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-untold-has',
+    held: [
+      ['1', untold('por')],
+      ['2', lower],
+    ],
+  })
+  // As the app asks on every play of its own.
+  for (const body of [{ requestedAudio: 'pt-BR' }, {}]) {
+    const played = await device({ ...body, title: true })
+    expect(played).toMatchObject({ url: cdn('1'), audio: ['pt'] })
+    expect(audioListed(played)).toEqual([
+      ['pt', 'confirmed'],
+      ['pt-BR', 'advertised'],
+    ])
+  }
+  expect(rd!.reads).toEqual(['1'])
+})
+
+test('the website plays the untold 4K file found to have her language, and skips the one found not to (#3778)', async () => {
+  const { site, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-untold-site',
+    held: [
+      ['1', untold('eng')],
+      ['2', untold('por')],
+      ['3', lower],
+    ],
+  })
+  // The debrid has the lower one ready.
+  holds(rd!, '3')
+  const played = await site({ capabilities: reader })
+  expect(played).toMatchObject({ url: cdn('2'), audio: ['pt'] })
+  expect(audioListed(played)).toEqual([
+    ['en', 'confirmed'],
+    ['pt', 'confirmed'],
+    ['pt-BR', 'advertised'],
+  ])
+})
+
+test('an untold 4K file without her language is skipped, and is not opened again (#3778)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-untold-lacks',
+    held: [
+      ['1', untold('eng')],
+      ['2', lower],
+    ],
+  })
+  holds(rd!, '2')
+  const played = await device()
+  expect(played).toMatchObject({ url: cdn('2') })
+  // It works, and only speaks another language.
+  expect(played.rejectedFiles).toBeUndefined()
+  expect(audioListed(played)).toEqual([
+    ['en', 'confirmed'],
+    ['pt-BR', 'advertised'],
+  ])
+  expect(opensOf(rd!)).toBe(2)
+  const again = await device({ requestedAudio: 'pt-BR' })
+  expect(again).toMatchObject({ url: cdn('2') })
+  // Now the 720p ranks first.
+  expect(audioListed(again)[0]).toEqual(['pt-BR', 'advertised'])
+  expect(opensOf(rd!)).toBe(3)
+})
+
+test('an untold file that nobody can read waits behind the one that names her language, and plays when nothing else does (#3778)', async () => {
+  // A track that states no language, and a start that does not come.
+  for (const [i, reads] of [true, false].entries()) {
+    const { device, rd } = await casa(useFixture(), [], {
+      key: 'fake-key-untold-unread' + i,
+      held: [
+        ['1', untold()],
+        ['2', lower],
+      ],
+    })
+    holds(rd!, '12')
+    if (!reads) rd!.hooks.set('read', () => new Response(null, { status: 503 }))
+    for (const body of [{}, { requestedAudio: 'pt-BR' }]) {
+      const played = await device(body)
+      expect(played).toMatchObject({ url: cdn('2') })
+      expect(played.rejectedFiles).toBeUndefined()
+      expect(
+        await device({ ...body, failedFiles: [played.fileId] }),
+      ).toMatchObject({ url: cdn('1'), audio: [] })
+    }
+    closeFileTracks()
+  }
+})
+
+test('after six untold files are read, the one that names her language plays before the seventh (#3778)', async () => {
+  const languages = ['hin', 'eng', 'fre', 'spa', 'ita', 'jpn']
+  const read = languages.map((language, i): [string, Listed] => [
+    String(i + 1),
+    untold(language),
+  ])
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-untold-seven',
+    held: [...read, ['7', untold('kor')], ['8', lower]],
+  })
+  holds(rd!, '8')
+  const played = await device({ requestedAudio: 'pt-BR' })
+  expect(played).toMatchObject({ url: cdn('8') })
+  expect(rd!.reads).toEqual(['1', '2', '3', '4', '5', '6'])
+  // Without it, the one nobody read goes before those that lack hers.
+  expect(await device({ failedFiles: [played.fileId] })).toMatchObject({
+    url: cdn('7'),
+  })
+})
+
+test('the time for untold files ends before the search does: the one that names her language plays (#3778)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-untold-slow',
+    held: [
+      ['1', untold('por')],
+      ['2', untold('por')],
+      ['3', lower],
+    ],
+  })
+  holds(rd!, '3')
+  const over = new AbortController()
+  const timeout = AbortSignal.timeout.bind(AbortSignal)
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) =>
+    ms === 9000 ? over.signal : timeout(ms),
+  )
+  const slow = rd!.gate()
+  // The first one never gets to open.
+  rd!.hooks.set('torrents/addMagnet', async () => {
+    over.abort(new DOMException('', 'TimeoutError'))
+    await slow.promise
+  })
+  const playing = device()
+  await vi.waitFor(() => expect(rd!.log).toContain('torrents/addMagnet'))
+  slow.release()
+  expect(await playing).toMatchObject({ url: cdn('3') })
+  expect(rd!.reads).toEqual([])
+  expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
+    1,
+  )
+})
+
+test('among untold files alone, the one found to have her language plays, else the best that nobody could tell (#3778)', async () => {
+  const has = await casa(useFixture(), [], {
+    key: 'fake-key-untold-alone',
+    held: [
+      ['1', untold('eng')],
+      ['2', untold()],
+      ['3', untold('por', '1080p')],
+    ],
+  })
+  expect(await has.device()).toMatchObject({ url: cdn('3'), audio: ['pt'] })
+  closeFileTracks()
+  const none = await casa(useFixture(), [], {
+    key: 'fake-key-untold-none',
+    held: [
+      ['1', untold('eng')],
+      ['2', untold()],
+      ['3', untold('eng', '1080p')],
+    ],
+  })
+  expect(await none.device()).toMatchObject({ url: cdn('2'), audio: [] })
+})
+
+test("an untold file the debrid does not have ready goes to the device's own peers only behind the ones that name her language (#3778)", async () => {
+  const unready = { ...untold('eng'), neverReady: true }
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-untold-peers',
+    held: [
+      ['1', unready],
+      ['2', lower],
+    ],
+  })
+  holds(rd!, '2')
+  const played = await device()
+  expect(played).toMatchObject({ url: cdn('2') })
+  expect(played.rejectedFiles).toBeUndefined()
+  const rest = { failedFiles: [played.fileId] }
+  expect(await device(rest)).toMatchObject({
+    torrent: { infoHash: hashOf('1') },
+  })
+  // Nobody can tell that it has the language she asked for.
+  expect(await device({ ...rest, requestedAudio: 'pt-BR' })).toMatchObject({
+    status: 404,
+    error: 'no_source',
+  })
+})
+
+test('a play asks the debrid for no more than six untold files, ready or not (#3778)', async () => {
+  const unready = [1, 2, 3, 4, 5, 6, 7, 8].map((n): [string, Listed] => [
+    String(n),
+    { ...untold('eng'), neverReady: true },
+  ])
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-untold-unready',
+    held: [...unready, ['9', lower]],
+  })
+  holds(rd!, '9')
+  expect(await device()).toMatchObject({ url: cdn('9') })
+  expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
+    6,
+  )
+})
+
+test('an untold file that TorBox still has to fetch waits behind a 720p in her language (#3778)', async () => {
+  const { device } = await casa(useFixture(), [], {
+    files: [
+      ['a', { name: 'Filme 2160p' }],
+      ['b', { name: 'Filme Dublado 720p' }],
+    ],
+  })
+  const only = { torrents: undefined }
+  const { sourceDetails } = await device({ ...only, list: true })
+  expect(sourceDetails.map(({ audio }) => audio)).toEqual([['pt-BR'], []])
+})
+
+test('on a film in English an untold file is still a guess, until its tracks are known (#3778)', async () => {
+  const { device, rd } = await casa(useFixture(), [], {
+    key: 'fake-key-untold-english',
+    held: [
+      ['1', untold('eng')],
+      ['2', { ...dual, quality: '1080p', language: 'por' }],
+      ['3', lower],
+    ],
+  })
+  holds(rd!, '123')
+  const film = 'tt9000201'
+  const guess = ['en', 'advertised', true, true]
+  const first = await device({ film })
+  expect(first).toMatchObject({ url: cdn('2'), audio: ['pt'] })
+  // What only the addon called "Dual" is told by its tracks as well.
+  expect(audioListed(first)).toEqual([
+    ['pt', 'confirmed'],
+    ['pt-BR', 'advertised'],
+    guess,
+  ])
+  expect(rd!.reads).toEqual(['2'])
+  expect(await device({ film, audio: 'original' })).toMatchObject({
+    url: cdn('1'),
+    audio: ['en'],
+  })
+})
+
+test('an untold link is read too: it plays ahead of a lower one that names her language, and gives way without it or unread (#3778)', async () => {
+  const lowerLink = link('pt.mp4', { name: '720p' })
+  const probe = mkvs({ 'has.mkv': inMkv('por'), 'lacks.mkv': inMkv('eng') })
+  const links: [path: string, plays: string, told: string[]][] = [
+    ['has.mkv', 'has.mkv', ['pt', 'confirmed']],
+    ['lacks.mkv', 'pt.mp4', ['en', 'confirmed']],
+    ['unread.mp4', 'pt.mp4', ['']],
+  ]
+  for (const [path, plays, told] of links)
+    for (const body of [{}, { requestedAudio: 'pt-BR' }]) {
+      forgetAddonAnswers()
+      forgetDirectLinks()
+      const best = link(path, { name: '2160p', title: 'Filme' })
+      const { device } = await casa(useFixture(), [lowerLink, best], { probe })
+      const played = await device(body)
+      expect(played).toMatchObject({ url: at(plays) })
+      expect(audioListed(played)[0]).toEqual(told)
+    }
+})
+
+test('untold links leave enough of what a play asks for to the one that names her language, and the best of them plays without it (#3778)', async () => {
+  const untoldLinks = [1, 2, 3, 4, 5].map((n) =>
+    link(`untold${n}.mp4`, { name: '2160p', title: 'Filme' }),
+  )
+  const { device, hooks } = await casa(
+    useFixture(),
+    [...untoldLinks, link('pt.mp4', { name: '720p' })],
+    {},
+  )
+  expect(await device({ play: 'untold-links' })).toMatchObject({
+    url: at('pt.mp4'),
+  })
+  hooks.probe = ({ url }) =>
+    url.endsWith('/pt.mp4') ? found({ status: 404 }) : video()
+  expect(await device()).toMatchObject({ url: at('untold1.mp4') })
+})
+
+test('a link that names her language goes ahead of an untold file of the same height, and behind an untold 4K (#3778)', async () => {
+  for (const [quality, plays] of [
+    ['1080p', at('pt.mp4')],
+    ['2160p', cdn('1')],
+  ]) {
+    const { device } = await casa(useFixture(), [link('pt.mp4')], {
+      key: 'fake-key-untold-' + quality,
+      held: [['1', untold('por', quality)]],
+    })
+    expect(await device()).toMatchObject({ url: plays })
+    closeFileTracks()
+  }
 })
