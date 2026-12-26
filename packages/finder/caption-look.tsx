@@ -3,7 +3,8 @@
 // the TV, with the preview over the choices that change it. The site's is
 // `subtitle-appearance-fields.tsx`.
 import { useState } from 'react'
-import { Modal, ScrollView, Text, TVFocusGuideView, View } from 'react-native'
+import { ScrollView, Text, TVFocusGuideView, View } from 'react-native'
+import { Modal } from './page-modal'
 import { Choice, label, link } from './access'
 import { pageFrame } from './page-frame'
 import { BackLink, ListRow, PageTitle } from './page-parts'

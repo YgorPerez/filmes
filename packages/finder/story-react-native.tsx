@@ -130,6 +130,9 @@ export function TVFocusGuideView({
   return <View {...props} {...says} className={undefined} />
 }
 
+/** The remote's keys, which a browser gives to what has the focus. */
+export const useTVEventHandler = () => undefined
+
 /** What took the focus behind an open Modal. Each Android window keeps a focus
  * of its own; react-native-web's Modal holds the page's one until it is gone. */
 let behind: HTMLElement | undefined
