@@ -9,6 +9,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent,
@@ -27,7 +28,9 @@ import {
   type remoteKeys,
 } from '@filmes/finder/remote-control'
 import { connectCode, type RemoteLinkState } from '@filmes/finder/remote-link'
+import type { PanelAsk } from '@filmes/finder/remote-panels'
 import { useRemoteFace } from '@filmes/finder/use-remote-face'
+import { useRemotePanel } from '@filmes/finder/use-remote-panel'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
@@ -38,11 +41,13 @@ import { Countdown, RemotePlayer } from './tv-remote-player'
 
 export type TvRemoteViewProps = Pick<
   RemoteLinkState,
-  'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame'
+  'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame' | 'panel'
 > & {
   /** The title it plays, once this browser read it. */
   title?: RemoteTitle
   playback: ReturnType<typeof liveController>
+  /** Asks the TV for a panel of its player. */
+  ask: (ask: PanelAsk) => void
   keys: ReturnType<typeof remoteKeys>
   volume: (change: 'up' | 'down' | 'mute') => void
   write: (value: string) => void
@@ -416,6 +421,18 @@ function Keys({
   )
 }
 
+/** The player's face, with the panel open on it, which goes with it. */
+function PlayerFace({
+  ask,
+  said,
+  ...props
+}: Omit<ComponentProps<typeof RemotePlayer>, 'panel'> & {
+  ask: TvRemoteViewProps['ask']
+  said: TvRemoteViewProps['panel']
+}) {
+  return <RemotePlayer {...props} panel={useRemotePanel(ask, said)} />
+}
+
 /** What the TV takes now besides the keys: its field, and what it plays. */
 function Now({
   tv,
@@ -423,6 +440,8 @@ function Now({
   screen,
   title,
   playback,
+  ask,
+  panel,
   volume,
   write,
   submit,
@@ -464,7 +483,7 @@ function Now({
       )}
       {playing && (
         <div className={onKeys ? 'hidden remote-beside:block' : undefined}>
-          <RemotePlayer
+          <PlayerFace
             // An open list goes with the face.
             key={face}
             tv={tv.name}
@@ -473,6 +492,8 @@ function Now({
             playback={playback}
             mute={() => volume('mute')}
             muted={screen?.volume?.muted ?? false}
+            ask={ask}
+            said={panel}
           />
         </div>
       )}

@@ -393,6 +393,171 @@ test('the phone hears the names of the audios, the subtitles and the sources', a
   phone.leave()
 })
 
+const panel = {
+  type: 'panel',
+  name: 'subtitles',
+  sample: 4,
+  title: 'Legenda',
+  sections: [
+    {
+      title: 'Legenda',
+      note: 'Nenhuma',
+      rows: [
+        { row: 0, label: 'Desligada', selected: true },
+        {
+          row: 1,
+          label: 'Português 1',
+          spoken: 'Português do Brasil 1',
+          note: 'combina com este arquivo',
+          mark: { code: 'PT', flag: 'BR' },
+        },
+        { row: 2, label: 'Outros idiomas (57)', opens: true },
+      ],
+      credit: { text: 'Subtitles provided', url: 'https://example.test' },
+    },
+    {
+      title: 'Aparência',
+      slider: {
+        row: 3,
+        name: 'Altura da legenda',
+        min: 5,
+        max: 80,
+        step: 1,
+        value: 8,
+        said: '8%',
+      },
+    },
+    {
+      title: 'Legenda fora de tempo?',
+      stepper: { row: 4, value: '0,0 s', less: '−', more: '+', holds: true },
+    },
+    {
+      title: '1080p',
+      rows: [
+        {
+          row: 5,
+          label: '1080p, 4,1 GB, áudio em inglês',
+          card: {
+            quality: '1080p',
+            size: '4,1 GB',
+            languages: [{ code: 'EN', flag: 'US' }],
+            more: 2,
+            recommended: true,
+          },
+        },
+      ],
+    },
+  ],
+}
+
+test('a panel is asked of the TV by who asks, and its answer goes to that remote alone', async () => {
+  const { tv, phone } = await controlled()
+  const other = connect('outro')
+  tv.say({ type: 'invite' })
+  other.say(claim((await tv.next('invite')).code))
+  await other.next('connected')
+  phone.say({ type: 'panel', name: 'subtitles', do: 'open', url: 'private' })
+  expect(await tv.next('panel')).toEqual({
+    type: 'panel',
+    name: 'subtitles',
+    do: 'open',
+    controller: 'celular',
+  })
+  tv.say({ ...panel, controller: 'celular', url: 'private' })
+  expect(await phone.next('panel')).toEqual(panel)
+  // None of these is something a remote asks.
+  phone.say({ type: 'panel', name: '../x', do: 'open' })
+  phone.say({ type: 'panel', name: 'subtitles', do: 'take', row: 1 })
+  phone.say({ type: 'panel', name: 'subtitles', do: 'erase', sample: 4 })
+  const step = { type: 'panel', name: 'subtitles', do: 'take', sample: 4 }
+  phone.say({ ...step, row: 4, by: 5000 })
+  phone.say({ ...step, row: 4, by: -5 })
+  expect(await tv.next('panel')).toEqual({
+    ...step,
+    row: 4,
+    by: -5,
+    controller: 'celular',
+  })
+  tv.say({
+    type: 'panel',
+    name: 'subtitles',
+    controller: 'celular',
+    closed: true,
+  })
+  expect(await phone.next('panel')).toEqual({
+    type: 'panel',
+    name: 'subtitles',
+    closed: true,
+  })
+  expect(other.heard()).not.toContain('panel')
+  for (const each of [tv, phone, other]) each.leave()
+})
+
+test('a panel can be long, a row that says nothing known is left out, and no other frame grows', async () => {
+  const { tv, phone } = await controlled()
+  const rows = Array.from({ length: 60 }, (_, row) => ({
+    row,
+    label: `Português ${row + 1}, legenda para surdos e ensurdecidos`,
+  }))
+  const long = {
+    ...panel,
+    sections: [{ title: 'Legenda', rows: [...rows, { row: 60 }, 'texto'] }],
+  }
+  tv.say({ ...long, controller: 'celular' })
+  expect((await phone.next('panel')).sections).toEqual([
+    { title: 'Legenda', rows },
+  ])
+  // A panel of no shape is not passed on, and closes nobody.
+  tv.say({ ...panel, sample: 'a', controller: 'celular' })
+  tv.say({ type: 'screen', at: 'app' })
+  await phone.next('screen')
+  expect(phone.heard().filter((type) => type === 'panel')).toHaveLength(1)
+  tv.say({ type: 'screen', at: 'app', more: 'x'.repeat(3000) })
+  expect(await tv.closed()).toBe(LIVE_CLOSE.revoked)
+  phone.say({
+    type: 'panel',
+    name: 'voice',
+    do: 'open',
+    more: 'x'.repeat(3000),
+  })
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+})
+
+test('a panel over the limit closes the TV', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ ...panel, more: 'x'.repeat(70_000) })
+  expect(await tv.closed()).toBe(LIVE_CLOSE.revoked)
+  phone.leave()
+})
+
+test('the state says which panels the TV has', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  const state = {
+    type: 'state',
+    film: 'tt9000102',
+    playing: true,
+    position: 0,
+    duration: 60000,
+    generation: 1,
+  }
+  tv.say({ ...state, sample: 1, panels: ['voice', 'subtitles', 7, 'A b'] })
+  expect((await phone.next('state')).panels).toEqual(['voice', 'subtitles'])
+  tv.say({ ...state, sample: 2 })
+  expect(await phone.next('state')).not.toHaveProperty('panels')
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone that left the Casa asks for no panel', async () => {
+  const { tv, phone } = await controlled()
+  members = ['bruno']
+  phone.say({ type: 'panel', name: 'voice', do: 'open' })
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  expect(tv.heard()).not.toContain('panel')
+  tv.leave()
+})
+
 test('a title reaches a TV with nothing open, as the phone that sent it, and the answer goes back', async () => {
   const { tv, phone } = await controlled()
   const episode = {

@@ -251,6 +251,10 @@ _Evitar_: celular pareado, controle aprovado
 O que o controle remoto mostra: o player [`player`], com a imagem e os botões do que a TV toca, ou o controle completo [`keys`], com as setas, o OK e o volume. Num computador largo, o site mostra as duas (#3764).
 _Evitar_: modo do controle, aba
 
+**Painel no controle** [remote panel, `RemotePanel`, `PanelFrame`]:
+Um painel do player da TV aberto no controle remoto: Voz, Legenda ou Qualidade. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
+_Evitar_: lista do controle, menu remoto
+
 **Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:
 O controle remoto do celular fora do Finder: o início da TV, os outros apps e desligar, pelo protocolo do controle remoto do Google na rede local. Cada celular configura a TV uma vez [setup, `TvSetups`], com o código do Google que ela mostra. O caminho de uma tecla [path, `tvPath`] é o do Finder enquanto ele está aberto na TV, e o do Google fora dele (#3145).
 _Evitar_: controle do Google, pareamento do Google

@@ -108,6 +108,7 @@ export default function TvRemote({
       {...state}
       title={title}
       playback={playback}
+      ask={link.send}
       keys={keys}
       volume={(change) => link.send({ type: 'volume', do: change })}
       write={(value) => link.send({ type: 'text', value })}

@@ -19,6 +19,16 @@ export const flagPaths = (
   flag: FlagName,
 ): readonly { fill: string; d: string }[] => drawn.flags[flag]
 
+export const flagNames = Object.keys(drawn.flags) as FlagName[]
+
+/** The flag as a picture, for the APK's assets. */
+export const flagSvg = (flag: FlagName) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${FLAG_SIZE.width} ${FLAG_SIZE.height}">` +
+  flagPaths(flag)
+    .map(({ fill, d }) => `<path fill="${fill}" d="${d}"/>`)
+    .join('') +
+  '</svg>'
+
 const LANGUAGES: Record<string, { code: string; flag: string; name?: string }> =
   drawn.languages
 

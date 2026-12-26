@@ -1,0 +1,172 @@
+import type { LanguageMark } from './language-flags.ts'
+import type { liveController, Playback } from './live.ts'
+import { playbackLists } from './remote-control.ts'
+import type { SourceCard } from './source-card.ts'
+
+// The panels of the TV's player in its remote (#3765): the remote asks for
+// one by name when she opens it, and the TV answers with what its own panel
+// has (`PlayerPanel.kt`), row by row. Nothing here says what a list holds.
+
+/** The panels the remote opens, in the player's order. The TV says in its
+ * state which ones it has (`Playback.panels`). */
+const PANELS = [
+  { name: 'voice', label: 'Voz' },
+  { name: 'subtitles', label: 'Legenda' },
+  { name: 'quality', label: 'Qualidade' },
+] as const
+export type PanelName = (typeof PANELS)[number]['name']
+
+/** From the remote. `take` answers with a row of the panel's last `sample`:
+ * `by` moves a stepper, `value` a slider. */
+export type PanelAsk = { type: 'panel'; name: PanelName } & (
+  | { do: 'open' | 'close' }
+  | { do: 'back'; sample: number }
+  | { do: 'take'; sample: number; row: number; by?: number; value?: number }
+)
+
+/** A row, a stepper or a slider goes by its number in the frame. */
+export type PanelRow = {
+  row: number
+  label: string
+  selected?: boolean
+  note?: string
+  /** Heads the run of rows that share it. */
+  section?: string
+  disabled?: boolean
+  /** A language no source is known to have: it can still be picked. */
+  unsure?: boolean
+  /** Opens a page over this one. */
+  opens?: boolean
+  /** What the screen reader says in place of the label. */
+  spoken?: string
+  mark?: LanguageMark
+  /** Drawn in place of the label, which says it in words. */
+  card?: Omit<SourceCard, 'notes' | 'spoken'> & { recommended?: boolean }
+}
+export type PanelStepper = {
+  row: number
+  value: string
+  less: string
+  more: string
+  lessSpoken?: string
+  moreSpoken?: string
+  /** Holding a button repeats the step. */
+  holds?: boolean
+}
+export type PanelSlider = {
+  row: number
+  name: string
+  min: number
+  max: number
+  step: number
+  value: number
+  /** The value in words. */
+  said: string
+}
+export type PanelSection = {
+  title: string
+  note?: string
+  rows?: PanelRow[]
+  stepper?: PanelStepper
+  slider?: PanelSlider
+  /** The rows below the slider. */
+  under?: PanelRow[]
+  credit?: { text: string; url: string }
+}
+
+/** From the TV, to the remote that asked. */
+export type PanelFrame = { type: 'panel'; name: string } & (
+  | { closed: true }
+  | {
+      closed?: never
+      /** The rows the numbers are of. The TV refuses an older one's, and
+       * says the panel again. */
+      sample: number
+      title: string
+      /** The page under this one. */
+      back?: string
+      sections: PanelSection[]
+    }
+)
+export type OpenPanel = Exclude<PanelFrame, { closed: true }>
+
+/** What an older TV cannot do, beside the lists it has. */
+export const OLDER_TV =
+  'Atualize o Finder na TV para ver aqui as mesmas opções do player.'
+
+/** The buttons of what plays: the panels to `ask` for or, on an older TV,
+ * its `lists`. None while the next episode counts down. */
+export function panelButtons(
+  state: Playback,
+  remote: ReturnType<typeof liveController>,
+) {
+  const { panels, countdown } = state
+  if (countdown !== undefined) return { ask: [], lists: [] }
+  if (!panels) return { ask: [], lists: playbackLists(state, remote) }
+  return { ask: PANELS.filter(({ name }) => panels.includes(name)), lists: [] }
+}
+
+/** The panel she opened, and what the TV had said until then. */
+export type OpenedPanel = { name: PanelName; before?: PanelFrame }
+
+/** What an opened panel shows: none once the TV closed it. */
+export function openPanel(
+  opened?: OpenedPanel,
+  frame?: PanelFrame,
+): { waiting: boolean; panel?: OpenPanel } | undefined {
+  if (!opened) return
+  if (!frame || frame === opened.before || frame.name !== opened.name)
+    return { waiting: true }
+  return frame.closed ? undefined : { waiting: false, panel: frame }
+}
+
+/** How often a held step is said, and how many steps it is then: the TV's
+ * own button moves ten in each second. */
+export const HOLD_MS = 500
+const HOLD_STEPS = 5
+/** A press comes up to this long after the finger is up. */
+const SAME_TOUCH_MS = 300
+
+/** The − or the + of a stepper, pressed or held. */
+export function panelHold(
+  /** Runs it every `HOLD_MS`; what it gives back stops it. */
+  repeat: (run: () => void) => () => void,
+  now = Date.now,
+) {
+  let stop: (() => void) | undefined
+  let held = false
+  let ended = -Infinity
+  function up() {
+    if (!stop) return
+    stop()
+    stop = undefined
+    if (held) ended = now()
+  }
+  return {
+    down(step: (by: number) => void, by: 1 | -1) {
+      up()
+      held = false
+      stop = repeat(() => {
+        held = true
+        step(by * HOLD_STEPS)
+      })
+    },
+    up,
+    press(step: (by: number) => void, by: 1 | -1) {
+      if (now() - ended >= SAME_TOUCH_MS) step(by)
+    },
+  }
+}
+
+/** The row as the screen reader hears it. */
+export function rowWords({ label, spoken = label, note, opens }: PanelRow) {
+  if (opens) return spoken + ', abre outra página'
+  return note ? `${spoken}, ${note}` : spoken
+}
+
+/** The value she aims at with a slider, in the TV's words for the one it
+ * has. */
+export const aimedWords = (
+  { value, said }: Pick<PanelSlider, 'value' | 'said'>,
+  aimed: number,
+) => said.replace(String(value), String(aimed))

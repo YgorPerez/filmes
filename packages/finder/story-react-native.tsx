@@ -28,6 +28,7 @@ import {
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Icon, InlineIcon, type IconName } from '../../frontend/src/ui/ds/icons'
 import { Logo } from '../../frontend/src/ui/ds/logo'
+import { flagNames, flagSvg } from './language-flags'
 import { drawableSvg, REMOTE_ICONS } from './player-drawable'
 import { theme } from './theme'
 
@@ -293,6 +294,12 @@ const DRAWN: Record<string, string> = {
   ),
   ...Object.fromEntries(
     REMOTE_ICONS.map((name) => [`asset:/player-${name}.png`, playerIcon(name)]),
+  ),
+  ...Object.fromEntries(
+    flagNames.map((flag) => [
+      `asset:/flag-${flag}.png`,
+      'data:image/svg+xml,' + encodeURIComponent(flagSvg(flag)),
+    ]),
   ),
   // The TV menu's (#3263).
   'asset:/finder.png': WORDMARK,

@@ -1,0 +1,251 @@
+import type { LanguageMark } from './language-flags'
+import type {
+  PanelAsk,
+  PanelFrame,
+  PanelRow,
+  PanelSection,
+} from './remote-panels'
+
+// The TV that answers for its panels in the remotes' stories (#3765), with
+// what a player with 60 subtitles says of them (`PlayerPanel.kt`).
+
+/** A row, and what it does: another page, or a pick. */
+type Line = Omit<PanelRow, 'row'> & { page?: () => Page; pick?: () => void }
+type Section = Omit<PanelSection, 'rows' | 'under' | 'stepper' | 'slider'> & {
+  rows?: Line[]
+  under?: Line[]
+  stepper?: Omit<NonNullable<PanelSection['stepper']>, 'row'> & {
+    move: (by: number) => void
+  }
+  slider?: Omit<NonNullable<PanelSection['slider']>, 'row'> & {
+    move: (value: number) => void
+  }
+}
+type Page = { title: string; sections: () => Section[] }
+
+const PT: LanguageMark = { code: 'PT', flag: 'BR' }
+const EN: LanguageMark = { code: 'EN', flag: 'US' }
+const LAT: LanguageMark = { code: 'LAT', flag: 'MX' }
+const OTHERS: [name: string, mark: LanguageMark, count: number][] = [
+  ['Inglês', EN, 20],
+  ['Espanhol', { code: 'ES', flag: 'ES' }, 10],
+  ['Francês', { code: 'FR' }, 8],
+  ['Alemão', { code: 'DE' }, 2],
+]
+const LOOKS = ['Padrão', 'Grande e legível', 'Amarelo clássico', 'Com fundo']
+const SOURCES = [
+  { quality: '4K', hdr: 'HDR', size: '18,2 GB', channels: '5.1' },
+  { quality: '1080p', size: '4,1 GB', channels: '5.1', recommended: true },
+  { quality: '1080p', size: '2,3 GB', channels: 'estéreo', guessed: true },
+  { quality: '720p', size: '1,8 GB', channels: 'estéreo' },
+] as const
+
+function pages() {
+  const now = {
+    voice: 'Inglês',
+    subtitle: 'Português 1',
+    tenths: 0,
+    height: 8,
+    look: 'Padrão',
+    quality: 'Automática',
+  }
+  const pick = (what: 'voice' | 'subtitle' | 'look' | 'quality') =>
+    function line(label: string, more: Partial<Line> = {}): Line {
+      return {
+        label,
+        selected: now[what] === label,
+        pick: () => (now[what] = label),
+        ...more,
+      }
+    }
+  const page = (label: string, title: string, sections: Page['sections']) => ({
+    label,
+    opens: true as const,
+    page: () => ({ title, sections }),
+  })
+  const tracks = (name: string, mark: LanguageMark, from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, at) =>
+      pick('subtitle')(`${name} ${from + at}`, { mark }),
+    )
+  const tracksPage = (title: string, rows: () => Line[]) =>
+    page(`${title} (${rows().length})`, title, () => [{ title, rows: rows() }])
+  const time = (): Section[] => [
+    {
+      title: 'Legenda fora de tempo?',
+      note: 'Legenda atrasada, −; adiantada, +.',
+      stepper: {
+        value:
+          (now.tenths > 0 ? '+' : now.tenths ? '−' : '') +
+          (Math.abs(now.tenths) / 10).toFixed(1).replace('.', ',') +
+          ' s',
+        less: '−',
+        more: '+',
+        lessSpoken: 'Adiantar a legenda 0,1 segundo',
+        moreSpoken: 'Atrasar a legenda 0,1 segundo',
+        holds: true,
+        move: (by) => (now.tenths += by),
+      },
+    },
+    {
+      title: 'Legenda fora de tempo?',
+      rows: [
+        { label: 'Sincronizar automaticamente' },
+        { label: 'Voltar ao tempo original', pick: () => (now.tenths = 0) },
+      ],
+    },
+  ]
+  const look = (): Section[] => [
+    {
+      title: 'Aparência',
+      note: 'Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.',
+      rows: LOOKS.map((label) => pick('look')(label)),
+      slider: {
+        name: 'Altura da legenda',
+        min: 5,
+        max: 80,
+        step: 1,
+        value: now.height,
+        said: now.height + '%',
+        move: (value) => (now.height = value),
+      },
+    },
+  ]
+  const sources = (): Section[] => [
+    {
+      title: 'Fonte',
+      rows: SOURCES.map((card, at) => ({
+        label: `${card.quality}, ${card.size}`,
+        section: card.quality,
+        selected: at === 1,
+        card: { ...card, languages: [EN, PT, LAT], more: at ? undefined : 2 },
+      })),
+    },
+  ]
+  return {
+    voice: {
+      title: 'Voz',
+      sections: () => [
+        {
+          title: 'Voz',
+          rows: [
+            pick('voice')('Inglês', { mark: EN, note: '5.1' }),
+            pick('voice')('Português', { mark: PT, note: 'estéreo' }),
+            pick('voice')('Espanhol latino', { mark: LAT, unsure: true }),
+          ],
+        },
+      ],
+    },
+    subtitles: {
+      title: 'Legenda',
+      sections: () => [
+        {
+          title: 'Legenda',
+          rows: [
+            pick('subtitle')('Desligada'),
+            ...tracks('Português', PT, 1, 4),
+            tracksPage('Mais em Português', () =>
+              tracks('Português', PT, 5, 20),
+            ),
+            page(`Outros idiomas (${OTHERS.length})`, 'Outros idiomas', () => [
+              {
+                title: 'Outros idiomas',
+                rows: OTHERS.map(([name, mark, count]) =>
+                  tracksPage(name, () => tracks(name, mark, 1, count)),
+                ),
+              },
+            ]),
+          ],
+          credit: {
+            text: 'Legendas do OpenSubtitles.com',
+            url: 'https://www.opensubtitles.com',
+          },
+        },
+        {
+          title: 'Legenda',
+          rows: [
+            page('Legenda fora de tempo?', 'Legenda fora de tempo?', time),
+            { ...page('Aparência', 'Aparência', look), note: now.look },
+          ],
+        },
+      ],
+    },
+    quality: {
+      title: 'Qualidade',
+      sections: () => [
+        {
+          title: 'Qualidade',
+          rows: [
+            pick('quality')('Automática', { note: 'agora em 1080p' }),
+            pick('quality')('4K', { note: '18,2 GB' }),
+            pick('quality')('1080p', { note: '4,1 GB' }),
+            pick('quality')('720p', { note: '1,8 GB · só em inglês' }),
+            page('Ver todas as fontes (4)', 'Fonte', sources),
+          ],
+        },
+      ],
+    },
+  } satisfies Record<string, Page>
+}
+
+/** What `ask` sends to that TV; `say` hears each answer. */
+export function tvPanels(say: (frame: PanelFrame) => void) {
+  const all: Record<string, Page> = pages()
+  let stack: Page[] = []
+  let sample = 0
+  let does: ((ask: { by?: number; value?: number }) => void)[] = []
+
+  function numbered(line: Line): PanelRow {
+    const { page, pick, ...row } = line
+    does.push(() => {
+      if (!page) return pick?.()
+      stack.push(page())
+      sample++
+    })
+    return { ...row, row: does.length - 1 }
+  }
+  function answer(name: string) {
+    does = []
+    const sections = stack
+      .at(-1)!
+      .sections()
+      .map((section): PanelSection => {
+        const { rows, slider, under, stepper, ...rest } = section
+        const said: PanelSection = { ...rest, rows: rows?.map(numbered) }
+        if (slider) {
+          const { move, ...drawn } = slider
+          does.push(({ value }) => value !== undefined && move(value))
+          said.slider = { ...drawn, row: does.length - 1 }
+        }
+        said.under = under?.map(numbered)
+        if (stepper) {
+          const { move, ...drawn } = stepper
+          does.push(({ by }) => by !== undefined && move(by))
+          said.stepper = { ...drawn, row: does.length - 1 }
+        }
+        return said
+      })
+    const { title } = stack.at(-1)!
+    const back = stack.at(-2)?.title
+    // As over the network, it comes after the button did its part.
+    const frame = {
+      type: 'panel',
+      name,
+      sample,
+      title,
+      back,
+      sections,
+    } as const
+    setTimeout(() => say(frame))
+  }
+  return (ask: PanelAsk) => {
+    if (ask.do === 'close') return
+    if (ask.do === 'open') stack = [all[ask.name]!]
+    // A number of an older page is refused, and the panel said again.
+    else if ('sample' in ask && ask.sample === sample) {
+      if (ask.do === 'take') does[ask.row]?.(ask)
+      else stack.pop()
+    }
+    if (ask.do !== 'take') sample++
+    answer(ask.name)
+  }
+}
