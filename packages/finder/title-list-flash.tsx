@@ -6,6 +6,7 @@ import { flashScroller } from './flash-scroller'
 import type { ScrollNode } from './native-refs'
 import { rowKey, rowType, type TitleListProps } from './title-list'
 import type { TitleRow } from './title-rows'
+import { focusRoom } from './use-landing'
 
 export function FlashTitleList({
   ref,
@@ -41,6 +42,7 @@ export function FlashTitleList({
       keyboardShouldPersistTaps="handled"
       onScroll={onScroll}
       scrollEventThrottle={16}
+      fadingEdgeLength={focusRoom}
       onLayout={(event) => onView(event.nativeEvent.layout.height)}
     />
   )

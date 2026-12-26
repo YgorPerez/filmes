@@ -1,8 +1,10 @@
-import type { EpisodeRange } from '@filmes/finder/episode-ranges'
+import type { EpisodeRange } from './episode-ranges.ts'
 
 // Which cards of a Temporada the page has: 20 at first in a long one (#3474), more as she scrolls, past the end of a
 // Faixa de episódios into the next, and never far more than three of them, so that a Temporada of 1,180 stays light
 // however long she scrolls. One without ranges has every card. Places are indexes in the Temporada, ends exclusive.
+// The site draws them so many at a time (`end`); the app's list draws only the ones in sight, so there the cards go
+// from `first` to `limitOf` at once (#3475).
 
 /** How many cards of a long season are drawn at first, and each time she nears
  * their end. */

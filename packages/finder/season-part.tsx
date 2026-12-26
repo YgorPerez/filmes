@@ -1,54 +1,140 @@
 // Episódios on a title's page (#3471): the rows of the open season
 // (`title-rows.ts`), what draws each one, and what the page keeps of them. The
 // app's `show-episodes.tsx` and the stories give the same pieces their data.
-import { useRef, useState, type ReactNode, type RefObject } from 'react'
-import { Platform } from 'react-native'
-import type { Episode } from './client'
+import { useRef, useState, type ReactNode } from 'react'
+import { Platform, View } from 'react-native'
+import type { Episode, Season } from './client'
+import { type EpisodeRange, rangeName } from './episode-ranges'
 import { EpisodeSheet, type EpisodeHistory } from './episode-menu'
 import { keptCards } from './kept-cards'
 import type { ViewNode } from './native-refs'
 import { EarlierButton, PhoneEpisode } from './phone-episodes'
 import {
-  settledStart,
-  type Earlier,
+  foldEarlier,
+  openAt,
+  openEarlier,
+  type SeasonWindow,
+} from './season-window'
+import { seasonReading, type SeasonReading } from './season-reading'
+import {
+  settledPart,
   type EpisodeRow,
+  type KeptPart,
+  type Onward,
   type SeasonRow,
 } from './title-rows'
 import { landFocus } from './tv-focus'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
+
+/** The Episódio a list is to bring under the tabs, each `turn` once, as soon as
+ * its row is there; with none, the start of what is under them, when the page
+ * is past it. The TV stays where it is while `opening` the page. */
+export type Going = {
+  readonly turn: number
+  readonly row?: string
+  readonly opening?: boolean
+}
 
 /** A tab's rows and how each is drawn, with what stands over the page. */
 export type EpisodesPart = {
   readonly rows: readonly SeasonRow[]
   readonly draw: (row: SeasonRow) => ReactNode
   readonly over?: ReactNode
-  /** The Episódio a list is to bring under the tabs: each `turn` once, as soon
-   * as its row is there. `opening` the page, the first one is in sight. */
-  readonly going?: {
-    readonly row: string
-    readonly turn: number
-    readonly opening: boolean
+  readonly going?: Going
+  /** The Episódio the TV's remote is still to land on. */
+  readonly landing?: string
+  /** A Temporada with ranges hears where she is in it, and its buttons stay
+   * under the phone's tabs, as on the site. */
+  readonly long?: {
+    readonly reading: SeasonReading
+    readonly bar: ReactNode
   }
 }
 
-/** What the page keeps while a list takes one card's views for another: where
- * the season starts and whether the ones before are open, each card's own
- * (`kept-cards.ts`), and the sheet that is open. */
+/** What the page keeps while a list takes one card's views for another: the
+ * cards of the season that are on it, each card's own (`kept-cards.ts`), where
+ * she asked to go, and the sheet that is open. */
 export function useKeptSeason(
-  season: number | undefined,
-  start: number | undefined,
-  television = Platform.isTV,
+  season: Season | undefined,
+  places: { start?: number; place?: number },
+  {
+    television = Platform.isTV,
+    lookupCode,
+  }: {
+    television?: boolean
+    /** The code she looked for, which the page opens on. */
+    lookupCode?: string
+  } = {},
 ) {
   const [cards] = useState(keptCards)
-  const [kept, keep] = useState<Earlier>()
-  const earlier = settledStart(kept, season, start)
-  if (earlier !== kept) keep(earlier)
+  const [reading] = useState(seasonReading)
+  const [kept, keep] = useState<KeptPart>()
+  const { part, ...shown } = settledPart(kept, season, places)
+  if (part !== kept) keep(part)
+  const { whole, window } = shown
+  const open = (next: SeasonWindow) => {
+    keep({ season: season?.number, window: next })
+    // The first card says the range, until she scrolls.
+    reading.read(undefined)
+  }
+  // Each time she asks for a card, a list goes to its row, drawn or not, and
+  // to where the season starts when she opened another part of it.
+  const [asked, ask] = useState({ turn: lookupCode ? 1 : 0, top: false })
+  const goTo = (top: boolean) => ask({ turn: asked.turn + 1, top })
   const [sheet, setSheet] = useState<{ episode: string; open: boolean }>()
   // The ⋯ that opened the sheet takes the remote back.
   const dots = useRef<ViewNode>(null)
   return {
     cards,
-    earlier,
-    toggleEarlier: () => keep({ ...earlier, open: !earlier.open }),
+    reading,
+    ...shown,
+    /** At hers when the range has it, as on the site. On the TV the remote
+     * goes to the first card, and the page with it. */
+    chooseRange: ({ start, end }: EpisodeRange) => {
+      const hers = places.start ?? -1
+      open(openAt(whole, hers >= start && hers < end ? hers : start))
+      if (!television) goTo(true)
+    },
+    /** She chose another season, whose button keeps the TV's remote. */
+    choseSeason: () => {
+      if (!television) goTo(true)
+    },
+    /** She went on from the last card, which is far down the page: to a range,
+     * from its start, or to the next season. */
+    wentOn: (range?: EpisodeRange) => {
+      if (range) open(openAt(whole, range.start))
+      goTo(true)
+    },
+    /** Escolher episódio: the page goes to it, open anew there when it is not
+     * among the cards it has. */
+    reach: (episode: string | undefined) => {
+      const at = season?.episodes.findIndex((e) => e.episode === episode) ?? -1
+      if (at >= 0 && !shown.episodes.some((e) => e.episode === episode))
+        open(openAt(whole, at))
+      goTo(false)
+    },
+    /** Where the page is to go, `target` when she asked for hers. The TV's
+     * goes to the card its remote lands on. */
+    going: (
+      rows: readonly SeasonRow[],
+      target: Episode | undefined,
+    ): Going | undefined => {
+      const { turn, top } = asked
+      if (turn === 0) return undefined
+      if (top && !television) return { turn }
+      const opening = !!lookupCode && turn === 1
+      if (opening && target?.code !== lookupCode) return undefined
+      const row = top ? firstCard(rows) : target?.episode
+      return row === undefined ? undefined : { row, turn, opening }
+    },
+    /** The ones before, a range at a time, and then folded again. */
+    toggleEarlier: () =>
+      open(
+        shown.earlier.open
+          ? foldEarlier(whole, window)
+          : openEarlier(whole, window),
+      ),
     sheet,
     show: (episode: string, from: ViewNode | null) => {
       dots.current = from
@@ -61,6 +147,10 @@ export function useKeptSeason(
   }
 }
 
+/** The first Episódio there is, by its row. */
+export const firstCard = (rows: readonly SeasonRow[]) =>
+  rows.find(({ kind }) => kind === 'episode')?.key
+
 type SeasonProps = {
   kept: ReturnType<typeof useKeptSeason>
   history: (row: EpisodeRow) => EpisodeHistory | undefined
@@ -72,6 +162,12 @@ type SeasonProps = {
   television?: boolean
 }
 
+/** The site's words (`season-previews.tsx`). */
+const onwardWords = (to: Onward) =>
+  'range' in to
+    ? `Ver os ${rangeName(to.range).toLowerCase()}`
+    : `Ir para a Temporada ${to.season}`
+
 /** A row of Episódios, whichever it is. */
 export function SeasonRowView({
   row,
@@ -81,9 +177,10 @@ export function SeasonRowView({
   history,
   more,
   play,
+  onward,
   seriesImage,
-  preferred = false,
-  targetRef,
+  landing,
+  landed,
   television,
 }: SeasonProps & {
   row: SeasonRow
@@ -92,10 +189,12 @@ export function SeasonRowView({
   /** The season's button, with what stands beside it. */
   controls: ReactNode
   play: (item: Episode) => void
+  /** Goes on from the last card. */
+  onward: (to: Onward) => void
   seriesImage?: string | null
-  /** The remote lands on the target. */
-  preferred?: boolean
-  targetRef?: RefObject<ViewNode | null>
+  /** The Episódio the remote is to land on, and then it `landed`. */
+  landing?: string
+  landed?: () => void
 }) {
   const { sheet } = kept
   switch (row.kind) {
@@ -116,8 +215,8 @@ export function SeasonRowView({
         <PhoneEpisode
           row={row}
           cards={kept.cards}
-          targetRef={row.target ? targetRef : undefined}
-          preferred={preferred && row.target}
+          preferred={row.key === landing}
+          landed={landed}
           seriesImage={seriesImage}
           history={history(row)}
           more={!!more}
@@ -128,6 +227,14 @@ export function SeasonRowView({
           play={() => play(row.listed)}
           television={television}
         />
+      )
+    case 'onward':
+      return (
+        <View className="items-center">
+          <Button focusable onPress={() => onward(row.to)}>
+            <Text>{onwardWords(row.to)}</Text>
+          </Button>
+        </View>
       )
     case 'notice':
       return null
