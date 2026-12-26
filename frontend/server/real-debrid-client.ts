@@ -319,10 +319,14 @@ async function unrestrict(
     link,
     remote: '0',
   })
-  const { id: download } = result
+  const { id: download, filesize } = result
   return {
     url: directLink(result.download, key),
     position,
+    size:
+      Number.isSafeInteger(filesize) && Number(filesize) > 0
+        ? Number(filesize)
+        : undefined,
     download: downloadId(download) ? download : undefined,
   }
 }

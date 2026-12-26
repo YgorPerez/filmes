@@ -1,5 +1,11 @@
 // The screen she is on, and how the next one opens.
-import { type SetStateAction, useCallback, useRef, useState } from 'react'
+import {
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { type Screen, type ScreenLoader, type OpenOptions } from './app-screens'
 import { type LoginPage, screenNavigation } from './client'
 import { device } from './app-device'
@@ -15,6 +21,8 @@ import {
   type AppScreen,
 } from './loading'
 import { openingPath, screenPath } from './routes'
+import { visit } from './use-visit'
+import { comesBack } from './visit'
 
 const codeOf = (error: unknown) =>
   error instanceof Object && 'code' in error ? error.code : undefined
@@ -23,19 +31,31 @@ const codeOf = (error: unknown) =>
  * pages (#2148). `entrance`: where a device without a Casa starts, when it
  * is not the login itself. */
 export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
-  const [{ screen, shell }, setState] = useState<AppScreen<Screen>>({
-    screen: opening({ kind: 'start' }, { shape: 'home' }),
+  // She comes back to the page she left when Android destroyed the activity
+  // on its own (#3633).
+  const [left] = useState(() => {
+    const last = visit.last<AppScreen<Screen> | undefined>(
+      'screen',
+      () => undefined,
+    )
+    return last && comesBack(last.screen) ? last : undefined
   })
+  const [shown, setState] = useState<AppScreen<Screen>>(
+    left ?? { screen: opening({ kind: 'start' }, { shape: 'home' }) },
+  )
+  const { screen, shell } = shown
+  useEffect(() => visit.begin(), [])
+  useEffect(() => visit.keep('screen', shown), [shown])
   const setScreen = useCallback((next: SetStateAction<Screen>) => {
-    setState((shown) =>
-      shownAfter(shown, (screen) => {
+    setState((before) =>
+      shownAfter(before, (screen) => {
         const asked = typeof next === 'function' ? next(screen) : next
         return device.television ? newerHome.enter(screen, asked) : asked
       }),
     )
   }, [])
   const [navigation] = useState(screenNavigation)
-  const shown = useRef<{ load: ScreenLoader; isCurrent: () => boolean }>(
+  const reading = useRef<{ load: ScreenLoader; isCurrent: () => boolean }>(
     undefined,
   )
   const open = useCallback(
@@ -45,10 +65,10 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
       // Nothing it still does after the limit reaches her.
       let over = false
       const isCurrent = () => !over && current()
-      shown.current = { load, isCurrent }
+      reading.current = { load, isCurrent }
       // The way in for a device without a Casa is part of the same page, and
       // of its limit.
-      const read = async () => {
+      const answer = async () => {
         const result = await load(isCurrent).catch((error: unknown): Screen => {
           if (shelves && codeOf(error) === 'pair') return { kind: 'login' }
           throw error
@@ -60,7 +80,7 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
       setScreen((current) => opening(current, options))
       const opened = screenOpening(openingPath(options))
       try {
-        const result = await deadline(read(), PAGE_LIMIT_MS)
+        const result = await deadline(answer(), PAGE_LIMIT_MS)
         opened(screenPath(result, device.television))
         if (isCurrent()) setScreen(result)
       } catch {
@@ -94,7 +114,7 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
   /** A kept page came newer (#2152): the page she is on reads it again,
    * without the skeleton. */
   const reread = useCallback(async () => {
-    const last = shown.current
+    const last = reading.current
     if (!last?.isCurrent()) return
     const next = await last.load(last.isCurrent).catch(() => undefined)
     if (next && last.isCurrent())
@@ -102,6 +122,8 @@ export function useScreen(entrance?: (login: LoginPage) => Promise<Screen>) {
   }, [setScreen])
   return {
     screen,
+    /** She came back to it, and nothing has to open. */
+    returned: !!left,
     shelfShell: shell?.kind === 'shelf' ? shell : undefined,
     setScreen,
     open,
