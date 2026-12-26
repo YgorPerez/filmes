@@ -23,7 +23,8 @@ export function seasonReading() {
     /** How tall the buttons are, for the page that keeps them at its top. */
     tall: () => tall,
     laidOut: (height: number) => {
-      tall = height
+      // None while another tab is open: they come back as tall as they were.
+      if (height > 0) tall = height
     },
   }
 }
