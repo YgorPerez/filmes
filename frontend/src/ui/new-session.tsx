@@ -1,3 +1,4 @@
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { sessionListState } from '#/content/request-fields'
 import { Checkbox } from './shadcn/checkbox'
 import { SessionButton } from './session-button'
@@ -2446,6 +2447,11 @@ const PAGE_FIELDS: Record<AskPageKey, (props: PageProps) => ReactNode> = {
         search={searchTagsFor}
         hint={TAG_PICKER.stepHint}
       />
+      {form.asked.filters?.allTags && (
+        <Option shape="seat" name="todas-tags" defaultChecked>
+          {EXPLORE_WORDS.allTagsChip}
+        </Option>
+      )}
       {groups(['tags'])}
     </>
   ),

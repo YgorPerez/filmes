@@ -5,6 +5,7 @@ import {
   GALLERY_AGE_RATINGS,
   isGalleryYear,
   filterPair,
+  ALL_TAGS_PARAM,
 } from './filter-fields.ts'
 import { kindFields, type KindFields } from './kind-choices.ts'
 
@@ -192,6 +193,9 @@ export type GallerySearch = ListFields &
     /** The title search (#1478): the films one of whose titles has it, on
      * top of every other filter. */
     readonly q?: string
+    /** The titles with every tag of `tag`, not with one of them (#3843);
+     * only with two or more. */
+    readonly todas_tags?: 'sim'
     readonly nota?: number
     /** Below this Nota do IMDb (#3173), never with `nota`. */
     readonly 'sem-nota'?: number
@@ -271,6 +275,7 @@ const KEYS = [
   'sem-tipo',
   'q',
   ...LIST_KEYS,
+  ALL_TAGS_PARAM,
   'nota',
   'sem-nota',
   'votos',
@@ -359,6 +364,9 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     ...kindFields(search),
     q: titleQuery(search.q),
     ...lists,
+    [ALL_TAGS_PARAM]: String(lists.tag).includes(',')
+      ? yes(search[ALL_TAGS_PARAM])
+      : undefined,
     ...oneSide('nota', rating(search.nota), rating(search['sem-nota'])),
     ...oneSide('votos', votes(search.votos), votes(search['sem-votos'])),
     // Both sides stay: a child's limit holds over what she asks (#1957).
@@ -432,6 +440,7 @@ export const VISITOR_SORTS = GALLERY_SORTS.filter((sort) => sort !== 'prevista')
 /** The filters that are not a list, each one value (#1102: each has a
  * chip in the band). */
 export const OTHER_FILTERS = [
+  ALL_TAGS_PARAM,
   'nota',
   'sem-nota',
   'votos',

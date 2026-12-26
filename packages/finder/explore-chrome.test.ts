@@ -11,7 +11,12 @@ import {
   votesChoices,
   watchlistChoice,
 } from './explore-chrome.ts'
-import { filtersOn, gallerySearch, type GallerySearch } from './filter-query.ts'
+import {
+  filtersOn,
+  galleryHref,
+  gallerySearch,
+  type GallerySearch,
+} from './filter-query.ts'
 import { groupKind, singleKind } from './kind-choices.ts'
 
 // Explorar's chrome (#2154): the sort, the quick chips, the service logos and
@@ -166,6 +171,39 @@ void test('each filter on is a removable chip, the query without it', () => {
   // Brasil and votos, and not the Clima.
   assert.equal(chrome.more, 2)
   assert.equal(exploreChrome({ clima: 'leve', votos: 1000 }, options).more, 1)
+})
+
+void test('every tag asked is one more chip, which goes back to any of them (#3843)', () => {
+  const link = { tag: 'christmas,romance', todas_tags: 'sim' }
+  const search = gallerySearch(link)
+  assert.deepEqual(search, link)
+  assert.equal(
+    galleryHref(search),
+    '/explorar?tag=christmas%2Cromance&todas_tags=sim',
+  )
+  const { active } = exploreChrome(search, options)
+  assert.deepEqual(
+    active.map((chip) => chip.label),
+    ['christmas', 'romance', 'Com todas as tags'],
+  )
+  assert.deepEqual(active[2]?.without, { tag: 'christmas,romance' })
+  // With one tag left, there is nothing to ask of the others.
+  assert.deepEqual(active[0]?.without, { tag: 'romance' })
+})
+
+void test('a link from before it still asks for any of its tags (#3843)', () => {
+  assert.deepEqual(gallerySearch({ tag: 'christmas,romance' }), {
+    tag: 'christmas,romance',
+  })
+  assert.deepEqual(gallerySearch({ todas_tags: 'sim' }), {})
+  assert.deepEqual(
+    gallerySearch({ tag: 'christmas,romance', todas_tags: 'nao' }),
+    { tag: 'christmas,romance' },
+  )
+  assert.deepEqual(
+    gallerySearch({ 'sem-tag': 'christmas,romance', todas_tags: 'sim' }),
+    { 'sem-tag': 'christmas,romance' },
+  )
 })
 
 void test('each Destaque takes its own three taps, and keeps the search, the order and the other filters (#3173)', () => {

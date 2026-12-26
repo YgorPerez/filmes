@@ -63,7 +63,7 @@ same = [
   ["adolescência", "adolescentes", "amadurecimento", "autodescoberta", "filme adolescente", "juventude"],
   ["alienígena", "contato alienígena", "primeiro contato"],
   ["androide", "androides e ciborgues", "ciborgue", "robôs"],
-  ["animação por computador", "animado", "desenho animado"],
+  ["animação", "animação por computador", "animado", "desenho animado"],
   ["anos 80", "anos 1980"],
   ["apocalipse", "fim do mundo", "pós-apocalíptico", "futuro pós-apocalíptico"],
   ["apocalipse zumbi", "zumbis", "mortos-vivos"],
@@ -113,4 +113,32 @@ same = [
   ["terror psicológico", "thriller psicológico", "psicológico"],
   ["vício", "vício em drogas", "drogas"],
   ["vingança", "justiceiro"],
+]
+
+# O primeiro já diz os outros: uma linha de temas juntos (#3843) não leva os
+# dois ("anime, animado"). Sozinhos, cada um tem a sua linha.
+within = [
+  ["animação da Disney", "animado"],
+  ["animais falantes", "animais"],
+  ["anime", "animado", "japonês"],
+  ["assassino de aluguel", "assassino", "crime"],
+  ["Brasil", "América Latina"],
+  ["bruxas", "magia"],
+  ["contos de fadas", "fantasia"],
+  ["crime organizado", "crime"],
+  ["cyberpunk", "ficção científica", "futurista"],
+  ["espaço", "ficção científica"],
+  ["fantasia sombria", "fantasia"],
+  ["futuro distópico", "futurista"],
+  ["gangues", "crime"],
+  ["guerra civil", "guerra"],
+  ["Guerra Civil Americana", "guerra", "guerra civil"],
+  ["horrores da guerra", "guerra"],
+  ["invasão alienígena", "alienígena", "ficção científica"],
+  ["México", "América Latina"],
+  ["nazistas", "Segunda Guerra", "guerra"],
+  ["Rio de Janeiro", "Brasil", "América Latina"],
+  ["Segunda Guerra", "guerra"],
+  ["serial killer", "assassino", "crime"],
+  ["zumbis", "terror"],
 ]

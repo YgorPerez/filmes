@@ -67,8 +67,8 @@ export async function similarThemeCards(
   )
   const cards = await titleCards(engine, person, [...known.values()], log)
   const cardOf = new Map(cards.map((card) => [card.id, card]))
-  return found.output.map(({ tag, label, films }) => ({
-    tag,
+  return found.output.map(({ tags, label, films }) => ({
+    tags,
     label,
     titles: films.flatMap(({ id }) => cardOf.get(id) ?? []),
   }))

@@ -233,7 +233,7 @@ function Title({
           })
         }
         askSimilar={() => askSimilar(screen, film)}
-        explore={(tag) => exploreTheme(screen, tag)}
+        explore={(tags) => exploreTheme(screen, tags)}
       >
         {({ page, actions, more, draw, openTab, cutSynopsis }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.

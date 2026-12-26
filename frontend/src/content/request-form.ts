@@ -303,6 +303,25 @@ function galleryFiltersOf(
   }
 }
 
+/** The "só" tags when a title needs every one of them (`todas-tags=sim`,
+ * #3843), which the MCP asks and an edit of its Session keeps. */
+function allTagsOf(form: Filters): string[] | undefined {
+  const tags = sideOf(sheetOf(form), 'tags', 'include') ?? []
+  return field(form, 'todas-tags') === 'sim' && tags.length > 1
+    ? tags
+    : undefined
+}
+
+/** The include side, with those tags on it. */
+function includedOf(
+  include: ListFilter | undefined,
+  form: Filters,
+): ListFilters {
+  const tags = allTagsOf(form)
+  if (tags) return { include: { ...include, tags }, allTags: true }
+  return include ? { include } : {}
+}
+
 /** The sheet's list filters that are no other Restrição: the groups of
  * `FILTER_GROUPS`, the tags and people turned away (the ones kept are
  * Só de a tag and Com fulano), and the Galeria's filters of the steps. */
@@ -316,7 +335,7 @@ function filtersOf(state: ListState, form: Filters): ListFilters | undefined {
     ...(people && { people }),
   }
   const filters = {
-    ...(lists?.include && { include: lists.include }),
+    ...includedOf(lists?.include, form),
     ...(Object.keys(exclude).length > 0 && { exclude }),
     ...galleryFiltersOf(form, state),
   }
@@ -336,7 +355,10 @@ const moodsOf = (form: Filters, moods: string[]): string[] => [
 const tagsOf = (form: Filters) => {
   const only = sideOf(sheetOf(form), 'tags', 'include')
   const tags = [...new Set([...all(form, 'tags'), ...(only ?? [])])]
-  return { tags: tags.length > 0 ? tags : undefined, onlyTags: only }
+  return {
+    tags: tags.length > 0 ? tags : undefined,
+    onlyTags: allTagsOf(form) ? undefined : only,
+  }
 }
 
 const checked = (form: Filters, name: string) =>
@@ -873,6 +895,7 @@ export function countRequestOf(form: Form): {
     ...(form.maxDuration !== undefined && { maxDuration: form.maxDuration }),
     ...(form.minRating !== undefined && { minRating: form.minRating }),
     ...(form.minVotes !== undefined && { minVotes: form.minVotes }),
+    ...(form.filters?.allTags === true && { allTags: true }),
     ...(form.filters?.topRated === true && { topRated: true }),
     ...(form.filters?.maxAgeRating !== undefined && {
       maxAgeRating: form.filters.maxAgeRating,

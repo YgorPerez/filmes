@@ -7,6 +7,7 @@ import {
   recommendSession,
   watchlistAdd,
   childBirthYearSet,
+  personVeto,
   releases,
 } from '@filmes/engine'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
@@ -548,6 +549,45 @@ test('Finder discovery ranks groups like a new Session', async () => {
       films: group.output.films.map(({ id }) => ({ id })),
     })
   }
+})
+
+test('Finder: every tag asked narrows Explorar, for one and for a group, under a Veto and a child’s limit (#3843)', async () => {
+  const { engine, explore } = await pairedDevice(useFixture())
+  const ids = async (filters: object, person?: string) =>
+    (
+      (await (await explore(filters, person)).json()) as {
+        films: { id: string }[]
+      }
+    ).films
+      .map((film) => film.id)
+      .sort()
+  const tag = 'feel-good,suspense'
+  const all = { tag, todas_tags: 'sim' }
+  const BOTH = ['tt9001101', 'tt9001103']
+
+  expect(await ids(all, 'bruno')).toEqual(BOTH)
+  const any = await ids({ tag }, 'bruno')
+  expect(any).toEqual(expect.arrayContaining(BOTH))
+  expect(any.length).toBeGreaterThan(BOTH.length)
+
+  const group = { ...all, grupo: 'iara', visto: 'todos' }
+  const together = await ids(group, 'bruno')
+  expect(together.length).toBeGreaterThan(0)
+  expect(BOTH).toEqual(expect.arrayContaining(together))
+  const veto = personVeto({
+    person: 'bruno',
+    text: 'nunca mais',
+    target: together[0]!,
+    author: { name: 'Bruno', email: 'bruno@example.org' },
+  })
+  expect((await engine.run(veto, { owner: 'bruno' })).exitCode).toBe(0)
+  expect(await ids(group, 'bruno')).toEqual(together.slice(1))
+
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const allowed = await galleryPage(engine, 'teo', { classificacao: 12 })
+  const hers = allowed!.films.map((film) => film.id)
+  expect(await ids(all, 'teo')).toEqual(BOTH.filter((id) => hers.includes(id)))
 })
 
 test('Finder discovery restricts attendees to paired profiles', async () => {

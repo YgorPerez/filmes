@@ -503,6 +503,8 @@ Anime (#2713): uma animação do IMDb (Animation) em japonês ou do Japão (`Q17
 
 `tests/fixture/theme_rows` entra por cima do Catálogo só no teste dos Parecidos por tema. São 13 filmes de Natal com genoma, `tt9384200` a `tt9384212`: Natal na Serra (`tt9384200`) é o título da página, A Ceia (`tt9384201`) é para 16 anos e fica fora para uma criança, e `tt9384211` e `tt9384212` só têm `christmas` como Tag do modelo, então não entram na linha. `spielberg` (um nome), `visceral` (um tom) e `casino` (relevância 0,7 nos outros) não dão linha.
 
+Outros 18, `tt9384220` a `tt9384237`, são dos temas juntos (#3843). O Pátio do Presídio (`tt9384220`) é o título da página. Cinco têm prisão, música e amizade (`tt9384221` a `tt9384225`), e A Música do Muro (`tt9384225`) sai da linha: 40 pessoas a marcaram, e nenhuma com amizade. De cada dois desses temas há mais quatro títulos: prisão e música até `tt9384229`, prisão e amizade até `tt9384233`, música e amizade até `tt9384237`. `africa` só tem 3 pessoas no título da página, contra 60 de `music`, e não entra com outro tema. `prison escape` diz o mesmo que `prison`. Coral de Dentro (`tt9384221`) é para 16 anos, e os outros são livres.
+
 ## Títulos de outros países (#3816)
 
 `titulos_de_paises.csv` dá a O Farol de Areia (101) um título em alemão (Áustria e Alemanha, `AT,DE`), um em japonês, um em árabe e um em russo, para a busca e para "Outros títulos".

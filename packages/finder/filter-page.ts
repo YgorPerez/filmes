@@ -294,7 +294,10 @@ export function useFilterPage({
         : empty
           ? WORDS.noneFound(text)
           : browsing
-            ? tagsNotice(tags, sections.length)
+            ? tagsNotice(
+                tags,
+                sections.filter(({ group }) => group.key === TAGS).length,
+              )
             : undefined,
     searching: waiting,
     /** What a search on its way draws where no section is: one of its own,

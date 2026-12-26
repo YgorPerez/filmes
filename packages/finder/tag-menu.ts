@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { Filters, Group, Option } from './discovery'
 import { FILTER_LAYOUT_WORDS as WORDS } from './filter-layout.ts'
-import { GALLERY_PARAMS } from './filter-fields.ts'
+import { ALL_TAGS_PARAM, GALLERY_PARAMS } from './filter-fields.ts'
 
 // The page of tags in Filtros (#3371), the same on the site, the phone and
 // the TV: the most used first, then every tag in its named group, the first
@@ -46,6 +46,7 @@ function otherFilters(filters: Filters): Filters {
     cursor: _,
     [TAGS.include]: __,
     [TAGS.exclude]: ___,
+    [ALL_TAGS_PARAM]: ____,
     ...rest
   } = filters
   return rest

@@ -132,7 +132,7 @@ export function TitleSections({
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
   /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
-  explore: (tag: string) => void
+  explore: (tags: readonly string[]) => void
 }) {
   const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)

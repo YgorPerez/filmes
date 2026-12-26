@@ -14,14 +14,19 @@ const titled = (...ids: string[]) =>
 /** The rows of "Por tema" (#3842). */
 const THEMES = [
   {
-    tag: 'small town',
+    tags: ['small town'],
     label: 'cidade pequena',
     titles: titled('tt9000601', 'tt0140888', 'tt14961016', 'tt0455944'),
   },
   {
-    tag: 'family',
+    tags: ['family'],
     label: 'família',
     titles: titled('tt9000601', 'tt0317248', 'tt0140888', 'tt14961016'),
+  },
+  {
+    tags: ['small town', 'family', 'feel-good'],
+    label: 'cidade pequena, família, aconchegante',
+    titles: titled('tt9000601', 'tt0140888', 'tt14961016', 'tt0455944'),
   },
 ]
 

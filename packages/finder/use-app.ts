@@ -101,7 +101,7 @@ import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
 import { nextLaunch } from './launch-shell'
 import { FRESH_MS } from './page-cache'
 import type { ProfileMenuSource } from './profile-menu-view'
-import { filledFilm, type TitlePage } from './title-page'
+import { filledFilm, themeFilters, type TitlePage } from './title-page'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
@@ -1319,11 +1319,11 @@ export function useApp() {
   /** O que assistir? for more like the title of `screen`. */
   const askSimilar = (screen: ShelfScreen, film: Film) =>
     ask(screen, similarDraft(film))
-  /** Explorar with the tag of a theme of the Parecidos of `screen` (#3842);
+  /** Explorar with the tags of a row by theme of the Parecidos of `screen` (#3842);
    * Back returns to the title. Hers alone, as a link's filters. */
-  const exploreTheme = (screen: ShelfScreen, tag: string) => {
+  const exploreTheme = (screen: ShelfScreen, tags: readonly string[]) => {
     interrupt()
-    const filters = { tag }
+    const filters = themeFilters(tags)
     discoverFilms(
       {
         ...returnToShelf(screen),

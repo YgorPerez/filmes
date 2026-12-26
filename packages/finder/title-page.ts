@@ -6,6 +6,7 @@
 // which the app fills from the page's `header`, and plays the title its own
 // way.
 
+import { ALL_TAGS_PARAM } from './filter-fields.ts'
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
@@ -398,13 +399,20 @@ export const SIMILAR_VIEWS: Readonly<Record<SimilarView, string>> = {
 
 export const SIMILAR_VIEW_LABEL = 'Ver os parecidos'
 
-/** A row of "Por tema": its name opens Explorar with `tag`. */
+/** A row of "Por tema": its name opens Explorar with `tags`, all of them when
+ * they are two or three (#3843). */
 export type SimilarThemeRow = {
-  tag: string
+  tags: readonly string[]
   /** In Portuguese, in lower case. */
   label: string
   titles: readonly TitleCard[]
 }
+
+/** The filters of Explorar a theme's name opens. */
+export const themeFilters = (tags: readonly string[]) => ({
+  tag: tags.join(','),
+  ...(tags.length > 1 && { [ALL_TAGS_PARAM]: 'sim' as const }),
+})
 
 /** The tabs a title has, in order; it opens on the first. One with nothing
  * in it is not there. */

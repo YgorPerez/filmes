@@ -73,6 +73,7 @@ function textFields(
     'votos-minimos': asked.minVotes,
     quantos: asked.count === DEFAULT_SIZE ? undefined : asked.count,
     serie: asked.seriesOrder && keyOf(SERIES_ORDER_CHOICES, asked.seriesOrder),
+    'todas-tags': yes(filters?.allTags),
     'maior-nota': yes(filters?.topRated),
     classificacao: filters?.maxAgeRating,
     ...Object.fromEntries(
