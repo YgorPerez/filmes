@@ -81,10 +81,13 @@ export function useSeekDrag() {
         if (event.pointerId !== pressed.pointer) return
         // A mouse let go where the browser did not see it.
         if (event.pointerType !== 'touch' && !event.buttons) return end()
-        pressed.moved ||=
-          Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) >=
-          CLICK
-        if (!pressed.moved) return
+        if (
+          !pressed.moved &&
+          Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <
+            CLICK
+        )
+          return
+        pressed.moved = true
         const { from } = pressed
         const { mark, distance, to } = placed(event, from)
         const before = pressed.rule.held

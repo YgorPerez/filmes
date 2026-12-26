@@ -1926,7 +1926,7 @@ test(
     await page.getByRole('button', { name: 'Tela cheia' }).click()
     await expect.poll(() => inFullscreen(page)).toBe(true)
     await pointer.press(30)
-    await pointer.move(50)
+    await pointer.move(50.5)
     await expect(says).toHaveText('0:50 (+0:20)')
     await pointer.move(30, 4)
     await expect(says).toHaveText('0:30')
@@ -1935,7 +1935,7 @@ test(
     await expect(mark).toHaveCount(0)
     if (isMobile) {
       await pointer.press(30)
-      await pointer.move(50)
+      await pointer.move(50.5)
       await expect(mark).toBeVisible()
       await pointer.cancel()
       await expect(mark).toHaveCount(0)
