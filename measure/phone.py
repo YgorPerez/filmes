@@ -226,9 +226,10 @@ def queue(look):
     after = [round(t - start) for t, p in asked if t > start and '/titulo' not in p and '/ao-vivo' not in p]
     return {'Explorar': {'first request after the tap': min(after, default=99999), 'requests in the first 3 s': sum(a < 3000 for a in after)}}
 
+VOTES = [0]
 def vote(look):
     """The card of a vote under a finger: slow drags that come back, then a pull that votes."""
-    home(); session = open('/tmp/session').read().strip()
+    home(); all_ = open('/tmp/session').read().split(); session = all_[VOTES[0] % len(all_)]; VOTES[0] += 1
     adb(f'am start -a android.intent.action.VIEW -d finder://sessoes/{session} {PKG}'); time.sleep(7)
     if look: show('the Sessão'); shot('session')
     for label in ('^Votar$', '^Votar neste|^Neste aparelho', '^Começar com Bruno', '^Pular'):
@@ -237,12 +238,14 @@ def vote(look):
         if look: show(f'after {label}'); shot('vote-' + re.sub(r'\W', '', label))
     if not find('^(Quero|Topo)'): show('no vote'); shot('missing'); raise SystemExit('the vote did not open')
     adb(f'dumpsys gfxinfo {PKG} reset > /dev/null')
-    drag = 'input swipe 540 1000 760 1000 700; sleep 0.7; input swipe 540 1000 320 1000 700; sleep 0.7; ' * 4
+    # 40 points each way: short of the 48 that answer, so the card follows and comes back.
+    drag = 'input swipe 540 1000 650 1000 700; sleep 0.7; input swipe 540 1000 430 1000 700; sleep 0.7; ' * 4
     got = record([('eight drags', drag + 'true', 1)]); got['eight drags'] |= frames()
     if look: shot('vote-dragged')
     adb(f'dumpsys gfxinfo {PKG} reset > /dev/null')
     got |= record([('a vote', 'input swipe 540 1000 1000 1000 250', 3)]); got['a vote'] |= frames()
     if look: show('after a vote'); shot('voted')
+    print('titles', next((t for t, *_ in ui() if t.startswith('Título ')), '?'), flush=True)
     return got
 
 def zoom(look):
