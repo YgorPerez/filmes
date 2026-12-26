@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
+import { ALL } from '../title-writeups.fixture'
 import { onScreen } from './screen.fixture'
 import { withSimilar } from './similar.fixture'
 import { FILM_PAGE, playable } from './title-samples.fixture'
@@ -67,6 +68,25 @@ export const Abas: StoryObj<typeof FilmScreen> = {
     await expect(tab('Sobre')).toHaveFocus()
     await expect(order[0]).toBeVisible()
     await expect(window.location.hash).toBe('')
+  },
+}
+
+/** Resenhas (#3832), after Onde assistir. */
+export const Resenhas: StoryObj<typeof FilmScreen> = {
+  args: {
+    view: {
+      id: FILM_PAGE.id,
+      about: { imdbUrl: `https://www.imdb.com/title/${FILM_PAGE.id}/` },
+      writeups: { total: 6, canReact: true, items: ALL.slice(0, 3) },
+    },
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const section = canvas.getByRole('region', { name: 'Resenhas' })
+    await expect(
+      canvasElement
+        .querySelector('#onde-assistir')!
+        .compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   },
 }
 
