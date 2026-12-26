@@ -18,6 +18,7 @@ import {
 } from 'react'
 import {
   Image as WebImage,
+  Modal as WebModal,
   Pressable as WebPressable,
   StyleSheet,
   Text as WebText,
@@ -155,11 +156,51 @@ export function findNodeHandle() {
   return null
 }
 
-/** Android's Back, which a browser does not have: the primitives' Dialog
- * listens to it, and react-native-web's warns. Esc closes the Modal. */
+type BackListener = () => boolean | null | undefined
+const backListeners: BackListener[] = []
+
+/** Android's Back, which a browser does not have: react-native-web's
+ * warns. `hardwareBack` asks the last listener first, as React Native does. */
 export const BackHandler = {
-  addEventListener: () => ({ remove: () => undefined }),
+  addEventListener(_: string, listener: BackListener) {
+    backListeners.push(listener)
+    return {
+      remove() {
+        const at = backListeners.indexOf(listener)
+        if (at >= 0) backListeners.splice(at, 1)
+      },
+    }
+  },
   exitApp: () => undefined,
+}
+
+const openModals: (() => void)[] = []
+
+/** react-native-web's Modal, whose Back `hardwareBack` finds. */
+export function Modal(props: ComponentProps<typeof WebModal>) {
+  const { visible = true, onRequestClose } = props
+  const requestClose = useEffectEvent(() =>
+    onRequestClose?.({} as Parameters<typeof onRequestClose>[0]),
+  )
+  useEffect(() => {
+    if (!visible) return
+    const close = () => requestClose()
+    openModals.push(close)
+    return () => void openModals.splice(openModals.indexOf(close), 1)
+  }, [visible])
+  return <WebModal {...props} />
+}
+
+/** The device's Back, by Android's route: the window of the Modal on top
+ * takes it and only asks to close (`ReactModalHostView`), and with none open
+ * it goes to the listeners. Returns whether anyone took it. */
+export function hardwareBack() {
+  const modal = openModals.at(-1)
+  if (modal) {
+    modal()
+    return true
+  }
+  return [...backListeners].reverse().some((listener) => listener())
 }
 
 /** Android's toast, which a browser does not have. */

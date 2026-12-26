@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { View } from 'react-native'
+import { avatarImage } from './avatars'
 import { Navigation } from './cinema'
 import type { LaunchShell } from './launch-shell'
 import { deviceDestinations } from './navigation'
@@ -10,7 +11,11 @@ const nowhere = () => undefined
 
 /** The tabs of a launch that only expects her shell, as it comes: Amigos
  * needs the site to say who she is. */
-export const launchTabs = ({ image }: LaunchShell, online: boolean): Items =>
+export const launchTabs = (
+  { face }: LaunchShell,
+  online: boolean,
+  origin: string,
+): Items =>
   deviceDestinations({
     television: false,
     person: 'her',
@@ -20,7 +25,8 @@ export const launchTabs = ({ image }: LaunchShell, online: boolean): Items =>
     name: label,
     icon,
     go: nowhere,
-    image: id === 'you' ? image : undefined,
+    image:
+      id === 'you' ? avatarImage(face?.avatar?.id, 'png', origin) : undefined,
   }))
 
 /** The phone's tab bar, with `children` over it. While `still` it only takes

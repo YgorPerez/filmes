@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { launchMemory, phoneShell } from './launch-shell.ts'
+import { launchMemory, nextLaunch, phoneShell } from './launch-shell.ts'
 import {
   authorizedPages,
   type PageStore,
@@ -47,11 +47,11 @@ void test('a launch in her shell is what the next one expects, until one opens e
   const store = files()
   const first = launchMemory(store)
   assert.equal(await first.ready, null)
-  first.keep({ image: 'bruno.png' })
+  first.keep({ face: { name: 'Bruno' } })
   const next = launchMemory(store)
   assert.equal(next.known(), undefined)
   await next.ready
-  assert.deepEqual(next.known(), { image: 'bruno.png' })
+  assert.deepEqual(next.known(), { face: { name: 'Bruno' } })
   next.keep(null)
   assert.equal(await launchMemory(store).ready, null)
 })
@@ -81,4 +81,27 @@ void test('files that cannot be read open the launch as before', async () => {
     read: () => Promise.reject(new Error('disk')),
   }
   assert.equal(await launchMemory(broken).ready, null)
+})
+
+void test('the next launch expects the face it will open on (#3672)', () => {
+  const ana = {
+    person: 'ana',
+    name: 'Ana',
+    avatar: { initial: 'A', color: 3 },
+  }
+  const teo = { person: 'teo', name: 'Teo' }
+  const profiles = [ana, teo]
+  const face = { name: 'Ana', avatar: ana.avatar }
+  assert.deepEqual(nextLaunch(ana, profiles, 'ana'), {
+    face,
+    viewer: { person: 'ana', asOwn: true },
+  })
+  assert.deepEqual(nextLaunch(ana, profiles, undefined), {
+    face,
+    viewer: { person: 'ana', asOwn: false },
+  })
+  // Her Conta opens on her own profile, whoever is in now.
+  assert.equal(nextLaunch(teo, profiles, 'ana'), undefined)
+  // Behind a PIN it opens on the picker.
+  assert.equal(nextLaunch(ana, [{ ...ana, locked: true }], 'ana'), null)
 })

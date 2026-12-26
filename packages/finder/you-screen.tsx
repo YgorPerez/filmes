@@ -11,6 +11,7 @@ import {
   type ShelfScreen,
   type Shortcut,
 } from './app-screens'
+import { connectCasa, inNoCasa } from './own-face'
 import { PersonalArea } from './personal-screens'
 import { reportsOf } from './reports-screen'
 import { SettingsPage, type MenuRow } from './settings-screens'
@@ -151,7 +152,8 @@ const YouPage = memo(function YouPage({
     >
       {shelf && (
         <>
-          {way('Trocar perfil', switchProfile)}
+          {/* On the phone it is in the menu of her face (#3672). */}
+          {device.television && way('Trocar perfil', switchProfile)}
           {!device.television &&
             way('Sair do perfil', () => {
               void client.forget(home.household).catch(() => {})
@@ -165,7 +167,7 @@ const YouPage = memo(function YouPage({
   )
 })
 
-/** A way out of the profile: two of them share the line. */
+/** A way out of the profile. */
 const way = (text: string, action: () => void) => (
   <View className="flex-1">{button(text, action)}</View>
 )
@@ -254,15 +256,9 @@ export const PersonalPage = memo(function PersonalPage({
         waiting: screen.waiting,
         notice: screen.notice,
       })}
-      // Only a phone in no Casa has the login under Sua Conta (#3199).
-      {...(screen.kind === 'you' &&
-        screen.back?.kind === 'login' && {
-          connect: () =>
-            void open(async () => ({
-              ...(await client.challenge()),
-              back: { kind: 'you', back: screen.back },
-            })),
-        })}
+      {...(inNoCasa(screen) && {
+        connect: connectCasa(open, screen.back),
+      })}
       account={account}
       listen={device.television ? undefined : pages.listen}
       back={back}

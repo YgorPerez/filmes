@@ -1,0 +1,125 @@
+// Another profile with the shell still drawn (#3672), from the menu of the
+// face: what of the last person goes away, and how the next one opens. Apart
+// from the hook, so that the tests run it over the app's own memories.
+import type {
+  OpenOptions,
+  ProfilesHome,
+  Screen,
+  ScreenLoader,
+  ShelfScreen,
+} from './app-screens.ts'
+import type {
+  finderClient,
+  Profile,
+  screenNavigation,
+  ShelfData,
+} from './client.ts'
+import type { homePlace } from './home-place.ts'
+
+type Client = Pick<
+  ReturnType<typeof finderClient>,
+  'leaveProfile' | 'closeOthers'
+>
+
+type App = {
+  client: Client
+  /** Which change is the last one: `begin` gives up the one before. */
+  changes: Pick<ReturnType<typeof screenNavigation>, 'begin'>
+  lastShelf: { keep(screen: undefined): void }
+  place: Pick<ReturnType<typeof homePlace>, 'clear'>
+  setSelected: (id: undefined) => void
+  setPlayback: (playback: undefined) => void
+  setSnapshot: (snapshot: undefined) => void
+  setScreen: (next: Screen | ((current: Screen) => Screen)) => void
+  open: (load: ScreenLoader, options: OpenOptions) => Promise<void>
+  interrupt: () => unknown
+  openViewers: (
+    home: ProfilesHome,
+    viewers: Profile[],
+    chooser: Profile,
+    asOwn?: boolean,
+  ) => Promise<ShelfScreen>
+  /** The shelves someone last saw in this run. */
+  recall: (person: string) => ShelfData | undefined
+}
+
+/** Nothing of whoever was in stays on the screen. Returns whether no other
+ * change came since. */
+export function clearProfile({
+  client,
+  changes,
+  lastShelf,
+  setSelected,
+  setPlayback,
+}: Pick<
+  App,
+  'client' | 'changes' | 'lastShelf' | 'setSelected' | 'setPlayback'
+>) {
+  // A failed roster refresh or Back must not restore the previous viewer.
+  lastShelf.keep(undefined)
+  void client.leaveProfile().catch(() => undefined)
+  setSelected(undefined)
+  setPlayback(undefined)
+  return changes.begin()
+}
+
+/** `home`: the profiles as the app has them, since reading them again locks
+ * the one in use. `pin`: the one she has just typed. `account`: whose Conta
+ * is on this device. */
+export function changeProfile(
+  app: App,
+  home: ProfilesHome,
+  person: string,
+  { pin, account }: { pin?: string; account?: string } = {},
+) {
+  const profile = home.profiles.find((p) => p.person === person)
+  if (!profile) return
+  const chooser = { ...profile, locked: false }
+  const viewers = [chooser]
+  const isLast = clearProfile(app)
+  app.place.clear()
+  app.setSnapshot(undefined)
+  const load = async () => {
+    await app.client.closeOthers(home.profiles, person, pin)
+    // Given up on the way: the device would remember who she did not choose.
+    if (!isLast()) throw new Error('Another profile was chosen')
+    return app.openViewers(home, viewers, chooser, account === person)
+  }
+  const next: ShelfScreen = {
+    kind: 'shelf',
+    household: home.household,
+    ...(home.playback === false && { playback: home.playback }),
+    shelf: { title: '', films: [] },
+    viewers,
+    chooser,
+    profiles: home.profiles,
+    pending: load,
+  }
+  // Behind a PIN her last shelves wait for it to be given again.
+  const saved = pin ? undefined : app.recall(person)
+  if (saved) {
+    app.interrupt()
+    app.setScreen({ ...next, shelf: saved, pending: undefined })
+    void load().then(
+      ({ shelf }) =>
+        app.setScreen((current) =>
+          current.kind === 'shelf' && current.viewers === viewers
+            ? { ...current, shelf }
+            : current,
+        ),
+      // As on the picker, the last ones stay.
+      () => undefined,
+    )
+    return
+  }
+  void app.open(
+    (isCurrent) => {
+      if (isCurrent())
+        app.setScreen((current) =>
+          current.kind === 'start' ? { ...current, shell: next } : current,
+        )
+      return load()
+    },
+    { shelves: true, tab: 'today' },
+  )
+}
