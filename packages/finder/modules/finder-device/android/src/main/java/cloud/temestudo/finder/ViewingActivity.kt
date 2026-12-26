@@ -827,8 +827,69 @@ open class ViewingActivity : Activity() {
 
     /** Ver na TV (#3768): the TVs are looked for once a film plays here. */
     private var toTv: HandToTv? = null
-    /** The film goes on on a TV, whose place is the one that counts now. */
-    private var onTv = false
+    /** The film goes on on a TV, or on the phone that took it from this one (#3767): the place there is the one that counts now. */
+    private var elsewhere = false
+
+    /** Ver aqui (#3767): the title came from the TV, which has its place until the picture is here and it lets go. */
+    private var coming: JSONObject? = null
+    private var cameOnce = false
+    private var pictureHere = false
+    /** What reads the title's place from the server. */
+    private var comingPlace: JSONObject? = null
+
+    /** The first picture of a title that came from the TV. */
+    private fun arrived() {
+        val title = coming?.takeUnless { pictureHere } ?: return
+        lookForTvs()
+        val pages = toTv ?: return
+        pictureHere = true
+        pages.here(title) { keepPlace(title) }
+    }
+
+    /** The TV let go, or did not answer: the server refuses what a player that stayed behind writes after this. */
+    private fun keepPlace(title: JSONObject) {
+        val body = comingPlace ?: return
+        if (ended || coming !== title) return
+        worker.execute {
+            val saved = runCatching {
+                check(!revoked)
+                requests.position(requireNotNull(token), body)
+            }.getOrNull()
+            main.post {
+                if (ended || coming !== title) return@post
+                if (saved == null) {
+                    main.postDelayed({ keepPlace(title) }, CONFIRM_AGAIN_MS)
+                    return@post
+                }
+                coming = null
+                checkpoint = PlaybackCheckpoint(saved, retries)
+                savePosition()
+            }
+        }
+    }
+
+    /**
+     * Ver aqui (#3767): a phone shows what plays here. This player keeps the place, closes on the title's page and
+     * answers; from then on only the phone writes. Another title by now goes on.
+     */
+    private fun leaveToPhone(frame: JSONObject) {
+        val phone = frame.getString("controller")
+        val same = frame.getString("film") == titleId && frame.optString("episodeId") == episode?.id.orEmpty()
+        if (!same) {
+            host?.letGo(phone)
+            return
+        }
+        fun leave() {
+            if (elsewhere) return
+            elsewhere = true
+            titlePage()?.invoke() ?: finish()
+            host?.letGo(phone)
+        }
+        titleView?.player?.playWhenReady = false
+        nextEpisode.clear()
+        if (checkpoint == null || controls.player == null || offline) leave()
+        else checkpointPosition(false) { leave() }
+    }
 
     private fun lookForTvs() {
         if (phone == null || toTv != null || token == null) return
@@ -859,7 +920,7 @@ open class ViewingActivity : Activity() {
             }
 
             override fun handedOver() {
-                onTv = true
+                elsewhere = true
                 finish()
             }
 
@@ -1622,6 +1683,7 @@ open class ViewingActivity : Activity() {
                 tell("${frame.getString("name")} conectado.")
             }
             "panel" -> askedPanel(frame)
+            "here" -> leaveToPhone(frame)
             "start" -> if (acceptsStart) ready.accept(frame, generation)?.let { cast(frame) }
             "source" -> {
                 val player = controls.player ?: return
@@ -2085,7 +2147,7 @@ open class ViewingActivity : Activity() {
     private fun savePosition(completed: Boolean = false) = checkpointPosition(completed, null)
 
     private fun checkpointPosition(completed: Boolean, after: ((Boolean) -> Unit)?) {
-        if (revoked || onTv || !::stage.isInitialized) return
+        if (revoked || elsewhere || !::stage.isInitialized) return
         if (offline) return saveDownload(completed)
         if (monitoring == null) return
         val current = controls.player ?: return
@@ -2136,7 +2198,7 @@ open class ViewingActivity : Activity() {
         if (!revoked) retries.retry(history = {
             !revoked && requests.save("episodio-visto", requireNotNull(token), it)
         }) {
-            check(!revoked)
+            check(!revoked && !elsewhere)
             requests.position(requireNotNull(token), it)
         }
     }
@@ -2146,7 +2208,7 @@ open class ViewingActivity : Activity() {
         val offer = incoming
         if (replacing) return kept()
         // A play that saves nothing has nothing to save before the next title.
-        if (checkpoint == null && unsaved) return start()
+        if (checkpoint == null && (unsaved || coming != null)) return start()
         if (checkpoint == null) {
             incoming = null
             report()
@@ -2242,6 +2304,8 @@ open class ViewingActivity : Activity() {
         } else sentShow?.takeIf { item != null && it.first == id }?.second
         controls.prepared = null
         checkpoint = null
+        coming = if (cameOnce) null else original.optJSONObject("fromTv")
+        cameOnce = true
         unsaved = false
         settledFile = null
         playedShare = null
@@ -2503,7 +2567,7 @@ open class ViewingActivity : Activity() {
         ++resolution
         showTransport()
         stopSource()
-        media?.restore(last.position)
+        if (coming != null) handOver() else media?.restore(last.position)
     }
 
     /** The server says whether this play may go on, and what the player shows around it. */
@@ -3743,9 +3807,10 @@ open class ViewingActivity : Activity() {
         val journey = trace
         val initial = operation
         operation = "selection"
-        val restore = checkpoint == null && !unsaved
+        val restore = checkpoint == null && !unsaved && coming == null
         val progress = if (handoff == null) body else JSONObject(body.toString())
             .put("attendees", session.getJSONArray("attendees"))
+        if (coming != null) comingPlace = progress
         worker.execute {
             if (ended || request != resolution) return@execute
             fun attempt(step: String): JSONObject {
@@ -3997,6 +4062,7 @@ open class ViewingActivity : Activity() {
                 stages.rendered()
                 replay?.open()
                 rendered()
+                arrived()
             }
 
             override fun onTracksChanged(tracks: Tracks) {

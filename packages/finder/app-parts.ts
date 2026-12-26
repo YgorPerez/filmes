@@ -187,7 +187,7 @@ const PARTS = {
   /** Sobre o Finder. */
   about: ['back', 'phone'],
   /** The TV's remote, on the phone. */
-  remote: ['back', 'openTitleFrom', 'viewer'],
+  remote: ['back', 'openTitleFrom', 'viewer', 'watchHere'],
   /** Conectar celular, on the TV. */
   connect: ['back'],
   /** A page on its way. */
@@ -257,6 +257,7 @@ export const ACTIONS = [
   'shortcut',
   'showShelf',
   'switchProfile',
+  'watchHere',
 ] as const
 
 type Actions = Record<string, (...args: never[]) => unknown>

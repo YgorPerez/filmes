@@ -1,5 +1,5 @@
 // What a play sends to the player, for the pages that start one.
-import { device, request } from './app-device'
+import { client, device, request } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { newerHome } from './app-shelves'
 import { discoveryViewers, type Episode } from './client'
@@ -7,9 +7,11 @@ import {
   playbackChooser,
   playbackDetails,
   viewingSelection,
+  viewingFromTv,
   type targetViewing,
 } from './handoff'
 import { withoutContinue } from './home'
+import type { TvTitle } from './live'
 import { REMOVE_CONTINUE } from './remove-continue'
 import { toast } from './toast'
 import { type Pages } from './use-app'
@@ -28,6 +30,21 @@ export function showViewing(
   if (opened.viewing) watch(JSON.stringify(opened.viewing))
   else if (!opened.notice) toast('Não foi possível encontrar esse episódio.')
 }
+
+/** Ver aqui (#3767): what the TV plays goes on in this phone's player. The TV
+ * plays on when it does not open. */
+export const showFromTv = (
+  title: TvTitle,
+  { household, chooser }: Pick<ShelfScreen, 'household' | 'chooser'>,
+  watch: (body: string) => void,
+) =>
+  viewingFromTv(title, household, chooser, client).then(
+    (viewing) =>
+      viewing
+        ? watch(JSON.stringify(viewing))
+        : toast('Não foi possível encontrar esse episódio.'),
+    () => toast('Não foi possível abrir aqui. O título continua na TV.'),
+  )
 
 /** Who watches from a shelf screen, its films and the play of one of them. */
 /** Remover de Continuar assistindo, from a card or the title's page, for the

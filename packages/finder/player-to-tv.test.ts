@@ -85,3 +85,23 @@ void test('a player closed with no TV leaves none connected under it', () => {
   link.receive({ type: 'tvs', tvs: [] })
   assert.deepEqual(heard(), [])
 })
+
+void test('the TV hears of the picture here, and the player that it let go', () => {
+  const { link, player, wire, heard } = pages()
+  const connected = () =>
+    link.receive({ type: 'connected', tv: sala.id, name: sala.name })
+  link.control(sala.id)
+  connected()
+  player.receive({ do: 'here', title })
+  assert.deepEqual(heard(), [])
+  link.receive({ type: 'here' })
+  assert.deepEqual(heard(), [{ step: 'letGo' }])
+  // One that closed before the answer waits for none.
+  player.receive({ do: 'here', title })
+  player.receive({ do: 'closed' })
+  link.receive({ type: 'here' })
+  assert.deepEqual(heard(), [])
+  // The phone still controls the TV.
+  assert.equal(link.state().tv?.id, sala.id)
+  wire()
+})
