@@ -20,7 +20,11 @@ export const menuOver =
     )!
     const items = [...menu.querySelectorAll<HTMLElement>('[role="tab"]')]
     const closed = (when: string) => {
-      if (box(menu).width !== 68 || menu.textContent)
+      // A face with no Avatar has its initial.
+      const named = [...items, menu].some((piece) =>
+        /[a-z]{2}/i.test(piece.textContent),
+      )
+      if (box(menu).width !== 68 || named)
         throw new Error('The menu is open ' + when)
     }
     // What scrolls sideways goes under the menu: its own box starts beside it.

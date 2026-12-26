@@ -101,8 +101,7 @@ export function YouMenuPage({
   notice?: ReactNode
   /** The running version, beside Sobre o Finder (#2945). */
   version?: string
-  /** Trocar perfil, on the TV, and the phone's Sair do perfil: actions, not
-   * pages. */
+  /** The phone's Sair do perfil: an action, not a page. */
   children?: ReactNode
 }) {
   const { shown, start } = rowsOf(APP_ROWS, { rows, focus })
