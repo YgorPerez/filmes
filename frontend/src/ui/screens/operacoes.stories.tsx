@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Failure, KeptReport, PageSpeed } from '@filmes/engine'
 import { expect } from 'storybook/test'
-import type { PlaybackHousehold } from '#/content/operations-page'
+import type { AddonStatus, PlaybackHousehold } from '#/content/operations-page'
 import type { PlatformKeyStatuses } from '#/content/platform-keys'
 import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
 import {
@@ -10,6 +10,7 @@ import {
   FailuresSection,
 } from '../failure-report-screen'
 import { FlagsQueue, Operations } from '../operations'
+import { AddonsSection } from '../operations-addons'
 import { PlatformKeysSection } from '../operations-keys'
 import { PlaybackSection } from '../operations-playback'
 import { SpeedSection } from '../operations-speed'
@@ -197,6 +198,12 @@ const STATUSES: PlatformKeyStatuses = {
   premiumize: { state: 'unreadable' },
 }
 
+const ADDONS: AddonStatus[] = [
+  { name: 'torrentio', state: 'healthy' },
+  { name: 'comet', state: 'healthy' },
+  { name: 'mico-leao-dublado', state: 'healthy' },
+]
+
 export default {
   title: 'Screens/Operacoes',
   component: Operations,
@@ -237,6 +244,7 @@ export default {
           loadedAt={0}
           readStatuses={() => Promise.resolve({})}
         />
+        <AddonsSection addons={ADDONS} />
         <PlaybackSection households={CASAS} />
         <FailuresSection failures={FAILURES} />
         <SpeedSection speeds={SPEEDS} />
@@ -299,7 +307,8 @@ export const ChavesDoFinder: StoryObj<typeof Operations> = {
   },
 }
 
-/** What each Casa opened through the Chave do Finder (#3452): one that uses it,
+/** What each Casa opened through the Chave do Finder (#3452), and its
+ * Conferências do arquivo apart (#3456): one that uses it,
  * its days open, one just authorized, and one that uses it no more. */
 export const AberturasPelaChave: StoryObj<typeof Operations> = {
   args: {
@@ -310,9 +319,10 @@ export const AberturasPelaChave: StoryObj<typeof Operations> = {
             ...CASAS[0]!,
             platformKeyOn: '2026-10-02',
             platformOpens: [
-              { day: '2026-11-20', opens: 4 },
-              { day: '2026-11-19', opens: 1 },
-              { day: '2026-11-14', opens: 128 },
+              { day: '2026-11-20', opens: 4, checks: 9 },
+              { day: '2026-11-19', opens: 1, checks: 0 },
+              { day: '2026-11-15', opens: 0, checks: 1 },
+              { day: '2026-11-14', opens: 128, checks: 30 },
             ],
           },
           {
@@ -323,7 +333,7 @@ export const AberturasPelaChave: StoryObj<typeof Operations> = {
           },
           {
             ...CASAS[1]!,
-            platformOpens: [{ day: '2026-09-30', opens: 1 }],
+            platformOpens: [{ day: '2026-09-30', opens: 1, checks: 0 }],
           },
         ]}
       />
@@ -331,10 +341,15 @@ export const AberturasPelaChave: StoryObj<typeof Operations> = {
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      canvas.getByText('133 aberturas pela Chave do Finder em 90 dias'),
+      canvas.getByText(
+        '133 aberturas e 40 conferências pela Chave do Finder em 90 dias',
+      ),
     )
     await expect(canvas.getByText('14 nov 2026')).toBeVisible()
-    await expect(canvas.getByText('128')).toBeVisible()
+    await expect(canvas.getByText('1 conferência')).toBeVisible()
+    await expect(
+      canvas.getByText('128 aberturas · 30 conferências'),
+    ).toBeVisible()
     await expect(
       canvas.getByText('Nenhuma abertura pela Chave do Finder em 90 dias'),
     ).toBeVisible()
@@ -342,6 +357,31 @@ export const AberturasPelaChave: StoryObj<typeof Operations> = {
       canvas.getByText('1 abertura pela Chave do Finder em 90 dias'),
     ).toBeVisible()
   },
+}
+
+/** The Stremio addons (#3606), all healthy. */
+export const AddonsSaudaveis: StoryObj<typeof Operations> = {
+  args: { children: <AddonsSection addons={ADDONS} /> },
+}
+
+/** One addon throttled the server and rests. */
+export const AddonEmPausa: StoryObj<typeof Operations> = {
+  args: {
+    children: (
+      <AddonsSection
+        addons={[
+          ADDONS[0]!,
+          { name: 'comet', state: 'resting' },
+          ...ADDONS.slice(2),
+        ]}
+      />
+    ),
+  },
+}
+
+/** No addon is on. */
+export const SemAddons: StoryObj<typeof Operations> = {
+  args: { children: <AddonsSection addons={[]} /> },
 }
 
 /** A key its service refused, and a Casa that stopped playing before it was

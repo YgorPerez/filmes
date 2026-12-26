@@ -15,6 +15,7 @@ import android.view.Window
 import androidx.core.view.WindowCompat
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.style.BorderRadiusProp
+import com.facebook.react.ReactActivity
 import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.ReactContext
 import expo.modules.core.interfaces.ReactActivityLifecycleListener
@@ -35,8 +36,12 @@ object FinderHost {
         (context.applicationContext as? ReactApplication)?.reactHost?.currentReactContext
 }
 
-/** Tells when the first activity of the app comes on screen, and once none is any more. */
-internal class OnScreen(private val tell: (Boolean) -> Unit) : Application.ActivityLifecycleCallbacks {
+/**
+ * Tells when the first activity of the app comes on screen, and once none is any more. `closed`: she closed the app's
+ * pages. Destroyed by Android for their memory, they come back as she left them (#3633, visit.ts).
+ */
+internal class OnScreen(private val closed: () -> Unit = {}, private val tell: (Boolean) -> Unit) :
+    Application.ActivityLifecycleCallbacks {
     private var shown = 0
     override fun onActivityStarted(activity: Activity) { if (shown++ == 0) tell(true) }
     override fun onActivityStopped(activity: Activity) {
@@ -47,7 +52,9 @@ internal class OnScreen(private val tell: (Boolean) -> Unit) : Application.Activ
     override fun onActivityResumed(activity: Activity) { FinderHost.shown = WeakReference(activity) }
     override fun onActivityPaused(activity: Activity) {}
     override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}
-    override fun onActivityDestroyed(activity: Activity) {}
+    override fun onActivityDestroyed(activity: Activity) {
+        if (activity is ReactActivity && activity.isFinishing) closed()
+    }
 }
 
 /**

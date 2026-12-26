@@ -826,7 +826,10 @@ function stubRealDebrid(key: string, filename?: string, extra?: object[]) {
     }
     expect(url.pathname).toContain('unrestrict/link')
     expect((init.body as URLSearchParams).get('remote')).toBe('0')
-    return Response.json({ download: 'https://cdn.example/movie.mp4' })
+    return Response.json({
+      download: 'https://cdn.example/movie.mp4',
+      filesize: 81_789_425_079,
+    })
   }
   forgetAddonAnswers()
   vi.stubGlobal('fetch', provider)
@@ -1444,6 +1447,7 @@ test('A browser learns when a Real-Debrid file needs the remux on its computer (
   expect(await browser.json()).toEqual({
     debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
+    size: 81_789_425_079,
     manualFallback: true,
     remux: true,
     next: 1,
@@ -2289,11 +2293,11 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   const key = 'private-real-debrid-fixture'
   const { household } = playback
   const film = 'tt9000102'
-  await saveDebrid(engine, 'torbox', 'private-torbox-fixture')
+  await saveDebrid(engine, 'alldebrid', 'private-alldebrid-fixture')
   const request = { household, film, attendees: ['bruno'] }
   const resolve = () => post('resolver', request)
   const { calls, selected, addonHeaders } = stubRealDebrid(key)
-  // With only TorBox, which does not play yet, the Casa gets the torrents.
+  // With only AllDebrid, which does not play yet, the Casa gets the torrents.
   const torrents = await resolve()
   expect(torrents.status).toBe(422)
   expect(await torrents.json()).toEqual({
@@ -2348,6 +2352,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
   expect(await (await resolve()).json()).toEqual({
     debridRef: expect.any(String),
     url: 'https://cdn.example/movie.mp4',
+    size: 81_789_425_079,
     manualFallback: true,
     next: 1,
     audio: ['en'],
@@ -2389,7 +2394,7 @@ test('a saved Real-Debrid key plays at once, after a service that does not play 
     )
   expect((await deviceRequest('resolver')).status).toBe(200)
   await engine.run(
-    orderHouseholdDebrid({ household, services: ['real-debrid', 'torbox'] }),
+    orderHouseholdDebrid({ household, services: ['real-debrid', 'alldebrid'] }),
     { owner: 'bruno' },
   )
   expect((await deviceRequest('resolver')).status).toBe(200)

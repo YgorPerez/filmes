@@ -1,0 +1,42 @@
+// Where the links go among the files of a play (#3602): after what a debrid
+// has ready in the wanted language and quality, and before what has a lower
+// quality or comes from the device's own peers. The files keep their order.
+
+/** What decides the place of a file or a link. */
+export type Place = {
+  /** 0 in the wanted language and not a recording of a screen; the higher, the
+   * further from what was asked. */
+  misses: number
+  /** The picture's height, no more than what is enough. */
+  height: number
+  /** How a file arrives: from a debrid that may have it ready, from one that
+   * has to fetch it or from the device's peers, or not at all. */
+  arrives: 'ready' | 'later' | 'never'
+  /** It is all that was asked for, and ready. */
+  matches: boolean
+}
+
+/** Whether `file` goes after a link at `link`. */
+const isBehind = (file: Place, link: Place) =>
+  file.arrives === 'never' ||
+  file.misses > link.misses ||
+  (file.misses === link.misses &&
+    (file.arrives === 'later' || file.height < link.height))
+
+/** `files`, best first, with `links`, best first too, each in its place. */
+export function withLinks<T>(
+  files: readonly T[],
+  links: readonly T[],
+  placeOf: (one: T) => Place,
+) {
+  const places = files.map(placeOf)
+  const start = places.findLastIndex(({ matches }) => matches) + 1
+  // The links that go before each file, and after the last.
+  const before = Array.from({ length: files.length + 1 }, (): T[] => [])
+  for (const link of links) {
+    const place = placeOf(link)
+    const at = places.findIndex((p, i) => i >= start && isBehind(p, place))
+    before[at < 0 ? files.length : at]!.push(link)
+  }
+  return before.flatMap((some, i) => [...some, ...files.slice(i, i + 1)])
+}

@@ -3,9 +3,9 @@ import { DebridFailure, retryAfter } from './debrid-client'
 import { forgetKeyFailures, keyFailed, restOf } from './key-rests'
 import { realDebrid } from './real-debrid-client'
 
-// How long a key rests when its service asks for fewer requests (#3451). No
-// play shows it yet: only a second key of the Casa plays in its place
-// (#3454), and the Chave do Finder never does.
+// How long a key rests when its service asks for fewer requests (#3451), by
+// each form of `Retry-After`. `several-keys-playback.test.ts` has the play that
+// goes on through another key.
 
 const now = Date.UTC(2026, 10, 20, 12)
 beforeEach(() => {

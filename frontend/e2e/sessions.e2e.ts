@@ -2031,6 +2031,40 @@ test(
   },
 )
 
+// Back on the list, Quem já viu? is read again and comes above Votar: on a
+// phone it pushed the button down between her press and her lift, and the tap
+// did nothing (#3374).
+test(
+  'Votar stays under her finger while Quem já viu? arrives (#3374)',
+  { tag: '@layout' },
+  async ({ page, browser }, info) => {
+    await asSharedGuest({ page, browser }, info, async (participant) => {
+      const vote = participant.getByRole('link', { name: 'Votar nos títulos' })
+      await vote.click()
+      await pastTutorial(participant)
+      const asked = Promise.withResolvers<void>()
+      const pressed = Promise.withResolvers<void>()
+      await participant.route('**/_serverFn/**', async (route) => {
+        if (route.request().method() === 'GET') {
+          asked.resolve()
+          await pressed.promise
+        }
+        await route.continue()
+      })
+      await participant
+        .getByRole('link', { name: 'Sair e ver a lista' })
+        .click()
+      await asked.promise
+      await vote.hover()
+      await participant.mouse.down()
+      pressed.resolve()
+      await expect(participant.getByText(/^Mostrar os \d+/u)).toBeVisible()
+      await participant.mouse.up()
+      await expect(participant).toHaveURL(/\/participar\/votar\?/u)
+    })
+  },
+)
+
 /** `who` says yes to `films` on the first version. */
 async function castYes(session: string, who: string, films: readonly string[]) {
   await engineRun((engine) =>
@@ -2726,6 +2760,55 @@ test('a new Session offers to continue today’s open one, which gets a new vers
     request: 'algo leve',
     attendees: expect.arrayContaining([dono, 'iara', 'teo']),
   })
+})
+
+test('the question about today’s Session stays when the page reads again under it (#3381)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one Session per project')
+  const { person: dono, email } = await ownOwner('Dirce')
+  const casa = ownName('Casa')
+  await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: [dono, 'iara'], count: 3 }), {
+      owner: dono,
+    }),
+  )
+  await loginAs(page, email)
+  await page.goto('/sessoes/nova')
+  await newSessionReady(page)
+  await callPresente(page, 'Iara')
+  const ajuste = await toStep(page, 'ajuste')
+  // Recomendar on this page closes it, a step back in the history, and the
+  // router reads the options again. That answer waits for the question.
+  const reading = Promise.withResolvers<void>()
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() === 'GET') await reading.promise
+    await route.continue()
+  })
+  await ajuste.getByRole('button', { name: 'Recomendar', exact: true }).click()
+  const another = page.getByRole('button', { name: 'Abrir outra' })
+  await expect(another).toBeVisible()
+
+  // Meanwhile her last open Session of today becomes one with nobody of
+  // these Presentes, and a Casa of hers says when the answer is in.
+  await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: [dono], count: 3 }), {
+      owner: dono,
+    }),
+  )
+  await engineRun((engine) =>
+    engine.run(createHousehold({ name: casa, members: ['iara'] }), {
+      owner: dono,
+    }),
+  )
+  reading.resolve()
+  await expect(page.locator('form').getByText(casa)).toBeVisible()
+
+  await expect(
+    page.getByText(/^Você já abriu a Sessão de hoje com Iara/),
+  ).toBeVisible()
+  await another.click()
+  await expect(page).toHaveURL(/\/sessoes\/[^/?]+\?feito=aberta/)
 })
 
 test('a new Session with nobody of today’s open one opens another with plain Recomendar (#1117)', async ({

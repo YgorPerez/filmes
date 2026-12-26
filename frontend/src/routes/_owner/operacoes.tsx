@@ -10,6 +10,7 @@ import { readFlagsQueue } from '#/content/owner'
 import { moderationSearch } from '#/content/moderation-search'
 import { FailuresSection } from '#/ui/failure-report-screen'
 import { FlagsQueue, Operations } from '#/ui/operations'
+import { AddonsSection } from '#/ui/operations-addons'
 import { PlatformKeysSection } from '#/ui/operations-keys'
 import { PlaybackSection } from '#/ui/operations-playback'
 import { SpeedSection } from '#/ui/operations-speed'
@@ -34,6 +35,7 @@ export const Route = createFileRoute('/_owner/operacoes')({
   loader: async ({ deps }) => {
     const [
       {
+        readAddonStatuses,
         readFailures,
         readOperationsPage,
         readPageSpeeds,
@@ -44,24 +46,24 @@ export const Route = createFileRoute('/_owner/operacoes')({
       import('#/content/operations-page'),
       import('#/content/platform-keys'),
     ])
-    const [page, flags, households, failures, keys, speeds] = await Promise.all(
-      [
+    const [page, flags, households, failures, keys, speeds, addons] =
+      await Promise.all([
         readOperationsPage({ data: deps }),
         readFlagsQueue(),
         readPlaybackHouseholds(),
         readFailures(),
         readPlatformKeys(),
         readPageSpeeds(),
-      ],
-    )
-    return { page, flags, households, failures, keys, speeds }
+        readAddonStatuses(),
+      ])
+    return { page, flags, households, failures, keys, speeds, addons }
   },
   component: OperationsPage,
 })
 
 function OperationsPage() {
   const search = Route.useSearch()
-  const { page, flags, households, failures, keys, speeds } =
+  const { page, flags, households, failures, keys, speeds, addons } =
     Route.useLoaderData()
   const loadedAt = Route.useMatch({ select: (match) => match.updatedAt })
   return (
@@ -86,6 +88,7 @@ function OperationsPage() {
         notice={search.feito}
         refusal={search.erro}
       />
+      <AddonsSection addons={addons} />
       <PlaybackSection
         households={households}
         notice={search.feito}

@@ -740,11 +740,23 @@ export interface CacheScope {
   readonly sessions?: true | ReadonlyArray<string>
   /** Social data (follows, diary, lists, reactions, watched marks). */
   readonly social?: boolean
+  /** False when nothing of a Casa's documents nor of the notifications' runs
+   * is read; any other scope is invalidated by a write to them. */
+  readonly households?: false
   /** Fall back to every write. */
   readonly all?: boolean
 }
 
-const PERSON_HEADS = new Set(['people', 'imports'])
+/** Her episode history marks a show seen, as her document marks a film. */
+const PERSON_HEADS = new Set(['people', 'imports', 'episodes'])
+/** A Casa's own document, its Coleção and the offers it last saw, which a new
+ * Casa clears. */
+const HOUSEHOLD_HEADS = new Set([
+  'households',
+  'household-collections',
+  'household-offers',
+  'notifications',
+])
 const SOCIAL_HEADS = new Set([
   'diary',
   'lists',
@@ -768,6 +780,7 @@ type Touched =
   /** Social data of nobody in particular. */
   | { readonly kind: 'social' }
   | { readonly kind: 'catalog' }
+  | { readonly kind: 'household' }
   /** Anything else, which every scope reads. */
   | { readonly kind: 'other' }
 
@@ -781,6 +794,7 @@ const touchedBy = (raw: string): Touched => {
     return slug
       ? { kind: 'person', slug, inDocument: false }
       : { kind: 'social' }
+  if (HOUSEHOLD_HEADS.has(head)) return { kind: 'household' }
   return { kind: head === CATALOG_FOLDER ? 'catalog' : 'other' }
 }
 
@@ -790,6 +804,7 @@ export const touchesScope = (scope: CacheScope, path: string): boolean => {
   const touched = touchedBy(path)
   if (scope.all || touched.kind === 'catalog' || touched.kind === 'other')
     return true
+  if (touched.kind === 'household') return scope.households !== false
   if (scope.social) return true
   if (touched.kind === 'session')
     return (
@@ -898,6 +913,7 @@ export class Sqlite extends Context.Service<
       let anyWriteVersion = 0
       let socialVersion = 0
       let sessionsVersion = 0
+      let householdsVersion = 0
       const personVersions = new Map<string, number>()
       const otherVersions = new Map<string, number>()
       const sessionVersions = new Map<string, number>()
@@ -920,6 +936,8 @@ export class Sqlite extends Context.Service<
           socialVersion += 1
         } else if (touched.kind === 'social') {
           socialVersion += 1
+        } else if (touched.kind === 'household') {
+          householdsVersion += 1
         } else {
           globalVersion += 1
           if (touched.kind === 'catalog') {
@@ -984,6 +1002,7 @@ export class Sqlite extends Context.Service<
       const formatScope = (scope: CacheScope): string => {
         let out = `c${catalogVersion}:g${globalVersion}`
         if (scope.all) out += `:a${anyWriteVersion}`
+        if (scope.households !== false) out += `:h${householdsVersion}`
         if (scope.social) out += `:so${socialVersion}`
         if (scope.sessions === true) out += `:ss${sessionsVersion}`
         else if (Array.isArray(scope.sessions))

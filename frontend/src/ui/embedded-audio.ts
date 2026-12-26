@@ -13,10 +13,11 @@ import { switchNotice } from '@filmes/finder/play-labels'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import type { Source } from '@filmes/finder/web-player'
-import type {
-  EmbeddedFile,
-  EmbeddedPlayback,
-  SwitchFailure,
+import {
+  changeStream,
+  type EmbeddedFile,
+  type EmbeddedPlayback,
+  type SwitchFailure,
 } from './embedded-file'
 import { listTracks } from './open-file'
 
@@ -193,7 +194,7 @@ class EmbeddedSession {
     this.stopGuard = undefined
     const start = startOf(video)
     if (start) start.resume(video.currentTime)
-    else if (this.original) video.src = this.original
+    else if (this.original) changeStream(video, this.original)
     this.set({ playing: home(video, this.state.tracks) })
   }
 

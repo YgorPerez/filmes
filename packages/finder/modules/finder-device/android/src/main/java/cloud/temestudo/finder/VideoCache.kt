@@ -7,6 +7,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
@@ -21,6 +22,13 @@ import java.io.File
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val LINK_HEADERS = listOf("Referer", "Origin", "User-Agent")
+
+/** What the resolver's [source] asks to be sent with its link; null when it asks for nothing. A key or a cookie never goes. */
+internal fun linkHeaders(source: JSONObject): Map<String, String>? = source.optJSONObject("headers")?.let { asked ->
+    LINK_HEADERS.mapNotNull { name -> asked.optString(name).takeIf { it.isNotBlank() }?.let { name to it } }.toMap()
+}
 
 /** One disk budget for torrent files and validated progressive media. */
 internal object VideoCache {
@@ -171,22 +179,59 @@ internal object VideoCache {
             .setUpstreamDataSourceFactory(if (file?.tag == null) origin else opening.over(origin))
     }
 
-    /** [key] is what a torrent's file is kept under. */
-    class Phone(private val factory: DataSource.Factory, val key: String? = null, val length: () -> Long?) : DataSource.Factory by factory {
+    /**
+     * A Real-Debrid file kept under what the server calls it, [fileId] (its torrent's file), and its size
+     * (#3612): the host names no version of it, and each answer has another link. With [keptUnder], from an earlier
+     * play, nothing is asked of the host for the bytes the device has. [link] is read at each opening.
+     */
+    private fun linked(app: Context, scope: String, bytes: Long, fileId: String?, keptUnder: String?,
+                       opening: OpeningBytes?, link: () -> String): Triple<String, Long, DataSource.Factory>? {
+        if (bytes <= 0) return null
+        val size = keptUnder?.substringBefore('/')?.toLongOrNull()
+            ?: opening?.file()?.takeIf { it.keeps }?.size ?: return null
+        val key = keptUnder ?: "$size/${digest(JSONArray(listOf("link", scope, fileId)).toString())}"
+        val http = LinkSource.factory
+        val origin = DataSource.Factory { SizedLink(http.createDataSource(), size, link) }
+        return Triple(key, size, checked(app, bytes, key).setUpstreamDataSourceFactory(opening?.over(origin) ?: origin))
+    }
+
+    /** Reads the file behind [link] as long as it has [size] bytes; the cache never learns where it redirected. */
+    private class SizedLink(private val http: DataSource, private val size: Long, private val link: () -> String) : DataSource by http {
+        private var asked: android.net.Uri? = null
+        override fun open(spec: DataSpec): Long {
+            asked = spec.uri
+            val length = http.open(spec.buildUpon().setUri(link()).build())
+            fun header(name: String) = http.responseHeaders.entries.firstOrNull { it.key.equals(name, true) }?.value?.firstOrNull()
+            val total = (header("Content-Range")?.substringAfterLast('/') ?: header("Content-Length"))?.toLongOrNull()
+            if (total != null && total != size) throw java.io.IOException("Another file behind the link")
+            return length
+        }
+        override fun getUri() = asked
+        override fun getResponseHeaders() = http.responseHeaders
+    }
+
+    /** [key] is what a file is kept under: a torrent's from the start, a link's once the player reads it. */
+    class Phone(private val factory: DataSource.Factory, @Volatile var key: String? = null, val length: () -> Long?) : DataSource.Factory by factory {
+        /** The link that brings what the device lacks: the server's newest one takes the place of an older. */
+        @Volatile var link: String? = null
         /** What the cache did for the player, as a Relatório de falha says it (#2930): `idle` until the player reads,
          * and null for a file that never goes through it. */
         @Volatile var did: String? = "idle"
     }
 
     fun phone(context: Context, url: String, scope: String, bytes: Long = videoBudget(context),
-               link: String = url, torrent: Boolean = false, keptUnder: String? = null, opening: OpeningBytes? = null): Phone {
+               link: String = url, torrent: Boolean = false, keptUnder: String? = null, opening: OpeningBytes? = null, fileId: String? = null): Phone {
         val app = context.applicationContext
         val file = if (torrent) identity(url) else null
         val kept = keptUnder ?: file?.let { digest(JSONArray(listOf("torrent", scope, it)).toString()) }
+        lateinit var phone: Phone
         // Only the main file may hit this cache. Subtitles, segments and unsupported
         // sources follow the original route, including the local relay when present.
         val cached by lazy {
             runCatching {
+                if (!torrent && (fileId != null || keptUnder != null))
+                    return@runCatching linked(app, scope, bytes, fileId, keptUnder, opening) { phone.link ?: link }
+                        ?.let { (key, size, source) -> phone.key = key; size to source }
                 if (!torrent) return@runCatching validated(app, link, scope, bytes, opening)
                 if (bytes <= 0) return@runCatching null
                 // The engine hands a piece over as it arrives and says when one was corrupt ([checked]).
@@ -198,7 +243,6 @@ internal object VideoCache {
         }
         val other = DefaultDataSource.Factory(app)
         val plain = opening?.over(other) ?: other
-        lateinit var phone: Phone
         val factory = DataSource.Factory {
             object : DataSource {
                 private val listeners = mutableListOf<TransferListener>()
@@ -209,12 +253,17 @@ internal object VideoCache {
                 }
                 override fun open(spec: DataSpec): Long {
                     val main = spec.uri.toString() == url || spec.uri.toString() == link
+                    val began = android.os.SystemClock.elapsedRealtime()
                     val video = if (main) cached?.second.also { if (phone.did != null) phone.did = if (it == null) "none" else "answered" } else null
                     val source = (video ?: if (main) plain else other).createDataSource()
                     active = source
                     listeners.forEach(source::addTransferListener)
                     return source.open(if (video == null) spec else spec.buildUpon()
                         .setUri(if (torrent) url else link).setFlags(spec.flags or DataSpec.FLAG_ALLOW_CACHE_FRAGMENTATION).build())
+                        .also {
+                            if (main) LinkSource.say("player, ${if (keptUnder != null) "kept" else if (video != null) "keeping" else "not kept"},",
+                                spec.position, android.os.SystemClock.elapsedRealtime() - began)
+                        }
                 }
                 override fun read(buffer: ByteArray, offset: Int, length: Int) =
                     checkNotNull(active).read(buffer, offset, length)
@@ -239,6 +288,17 @@ internal object VideoCache {
     /** The file behind [link], read at [url] and not kept: as before, but with its [opening] bytes (#3235). */
     fun opened(context: Context, url: String, link: String, opening: OpeningBytes): Phone =
         phone(context, url, "", 0, link, opening = opening).also { it.did = null }
+
+    /** A link that asks for [headers] (#3602): every request to its site carries them, a list's pieces included,
+     * and the ones to the Finder (subtitles) none. Read as it comes: nothing of it is kept. */
+    fun linked(context: Context, headers: Map<String, String>): Phone {
+        val finder = android.net.Uri.parse(ORIGIN).host
+        val files = DefaultDataSource.Factory(context.applicationContext, DefaultHttpDataSource.Factory())
+        val sending = ResolvingDataSource.Factory(files) { spec ->
+            if (spec.uri.host in listOf(finder, "127.0.0.1")) spec else spec.withAdditionalHeaders(headers)
+        }
+        return Phone(BufferedReads(sending)) { null }.also { it.did = null }
+    }
 
     fun factory(context: Context, url: String): DefaultMediaSourceFactory? {
         val key = identity(url) ?: return null

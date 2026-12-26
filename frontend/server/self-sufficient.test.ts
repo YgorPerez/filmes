@@ -142,6 +142,15 @@ test('a page that does not say what the rule needs, or that has the Motor or the
   expect(says({ video: ['H.264'], audio: [] })).toBe(false)
   expect(says({ nativeContainers: ['mkv'] })).toBe(false)
   expect(says({ ...page, extension: true })).toBe(false)
+  const key = (converts: boolean) => ({
+    debrid: { converts, onlyCached: false, cachedFirst: false },
+  })
+  const [read, unread] = [key(true), key(false)]
+  const extension = { ...page, extension: true }
+  expect(says(extension, { keys: [read] })).toBe(false)
+  // It reads the links of the debrid that converts alone.
+  expect(says(extension, { keys: [read, unread] })).toBe(true)
+  expect(says(extension, { keys: [unread], motor: true })).toBe(false)
   expect(says({ extension: false })).toBe(false)
   expect(says(page, { motor: true })).toBe(false)
   expect(says(page, { remux: true })).toBe(false)

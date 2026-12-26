@@ -1,5 +1,10 @@
 import { expect, test } from 'vite-plus/test'
-import { castVotes, recommendSession, watchlistAdd } from '../../src/index.ts'
+import {
+  castVotes,
+  createHousehold,
+  recommendSession,
+  watchlistAdd,
+} from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 import { BUILT, jobsAfterRestart } from './home-engine.ts'
 
@@ -50,3 +55,10 @@ test.skipIf(keepsNone)(
     expect(await jobsAfterRestart(f)).toBeGreaterThan(0)
   },
 )
+
+test.skipIf(keepsNone)('a change to a Casa leaves it kept', async () => {
+  const f = useFixture()
+  await jobsAfterRestart(f)
+  await f.ok(createHousehold({ name: 'Nova' }), BUILT, { owner: 'bruno' })
+  expect(await jobsAfterRestart(f)).toBe(0)
+})

@@ -660,6 +660,7 @@ export {
 } from './households/playback-gate.ts'
 export {
   type PlatformOpens,
+  countPlatformCheck,
   countPlatformOpen,
 } from './households/platform-opens.ts'
 export {

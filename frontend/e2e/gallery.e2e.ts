@@ -256,8 +256,13 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   expect(html).not.toMatch(/noindex/)
   expect(html).not.toMatch(/bruno/i)
   const robots = await page.request.get('/robots.txt')
-  if (robots.ok())
-    expect(await robots.text()).not.toMatch(/^Disallow: *\/(explorar)?\s*$/m)
+  // Only Exa's crawler is kept out: no other group closes the site.
+  const closed = (await robots.text())
+    .split(/\n\s*\n/)
+    .filter((group) => /^Disallow: *\/(explorar)?\s*$/m.test(group))
+  expect(closed.map((group) => group.match(/^User-agent: .+$/gm))).toEqual([
+    ['User-agent: ExaSearchBot', 'User-agent: ExaBot'],
+  ])
 
   await expect(resultCount(page)).toHaveText(`${catalogSize} títulos`)
   await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible()

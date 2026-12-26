@@ -151,7 +151,13 @@ function finderTheme(): Plugin {
           '@filmes/finder > react-native-reanimated',
           '@filmes/finder > react-native-worklets',
         ],
-        exclude: ['uniwind', 'react-native', ...RN_PRIMITIVES],
+        // FlashList asks for `react-native`, which `reactNative` routes.
+        exclude: [
+          'uniwind',
+          'react-native',
+          '@shopify/flash-list',
+          ...RN_PRIMITIVES,
+        ],
         rolldownOptions: {
           plugins: [
             { name: 'uniwind-rolldown-plugin', resolveId: styleSheet },
@@ -193,8 +199,9 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
     // react-native-web's order: a `.web` file before the shared one, as
-    // `platform.tsx` stands before `platform.native.tsx`, and Gesture
-    // Handler's `HostGestureDetector.web.js` before Android's. After `.mjs`,
+    // `platform.tsx` stands before `platform.native.tsx`, Gesture Handler's
+    // `HostGestureDetector.web.js` before Android's and FlashList's
+    // `measureLayout.web.js` before the one that asks Android. After `.mjs`,
     // which rn-primitives' own web files have too.
     extensions: [
       '.web.tsx',

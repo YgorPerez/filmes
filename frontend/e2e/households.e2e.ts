@@ -196,7 +196,7 @@ test('a Casa keeps a key per debrid service, write-only, in the order a Dono cho
     .getByRole('region', { name: 'Chaves da Casa' })
     .getByRole('listitem')
   await expect(keys).toHaveCount(1)
-  await expect(keys).toContainText('TorBox ainda não toca no Finder.')
+  await expect(keys).not.toContainText('ainda não toca')
   await expect(keys).toContainText('TorBox configurado em')
   // TorBox took the key on save, and its badge fills in after the page (#2134).
   await expect(keys.locator('[data-service-status]')).toHaveText(

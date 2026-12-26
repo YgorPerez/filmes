@@ -50,6 +50,17 @@ describe.skipIf(NO_BASH)('the addon settings on the VPS (#2613)', () => {
       expect(said).not.toContain(value)
   })
 
+  it('FILMES_ADDONS reaches app.env as it is, out of every command line and the log, and the next deploy keeps it (#3601)', () => {
+    const vps = aVps()
+    const list = '[{"name":"Mico-Leão","url":"https://mico.test/$k%7Cb/"}]'
+    vps.publish(SHA_1, undefined, { addons: { FILMES_ADDONS: list } })
+
+    vps.publish(SHA_2, undefined, { addons: {} })
+
+    expect(vps.envFile('filmes-app')).toContain(`FILMES_ADDONS=${list}\n`)
+    expect([...vps.calls(), ...vps.log].join('\n')).not.toContain('mico.test')
+  })
+
   it('a deploy that turns the addons off stops Comet and Prowlarr', () => {
     const vps = aVps()
     vps.publish(SHA_1)
@@ -79,6 +90,32 @@ describe('the addon settings from the environment', () => {
     expect(addonSettingsFrom({ FILMES_TORRENTIO_URL: '' })).toEqual({
       settings: {},
       warnings: [],
+    })
+  })
+
+  it('FILMES_ADDONS goes in one line, however the secret was written (#3601)', () => {
+    expect(
+      addonSettingsFrom({
+        FILMES_ADDONS:
+          '[\r\n  { "name": "one", "url": "https://one.test/" }\r\n]\n',
+      }),
+    ).toEqual({
+      settings: { FILMES_ADDONS: '[{"name":"one","url":"https://one.test/"}]' },
+      warnings: [],
+    })
+  })
+
+  it.each([
+    '[{"name":"one","url":"https://secret.example/"',
+    '{"name":"one","url":"https://secret.example/"}',
+    `[{"name":"one","url":"https://secret.example/'; echo"}]`,
+    '[{"name":"one","url":"https://secret.example/\\n"}]',
+  ])('a wrong FILMES_ADDONS is a warning without its value: %#', (list) => {
+    expect(addonSettingsFrom({ FILMES_ADDONS: list })).toEqual({
+      settings: {},
+      warnings: [
+        "FILMES_ADDONS is not a JSON array without ' or \\: the VPS keeps its own.",
+      ],
     })
   })
 

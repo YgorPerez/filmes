@@ -345,6 +345,25 @@ it.each([
   expect(checks()).toHaveLength(0)
 })
 
+it('with the Extension, a Casa with a debrid it does not read is checked from the first play on', async () => {
+  document.documentElement.dataset.finderExtension = '1.0'
+  source = { converts: false }
+  const page = open()
+  await pass(1000)
+  expect(checks()).toHaveLength(0)
+  await page.play()
+  await page.show()
+  expect(checks()).toHaveLength(1)
+  expect(checks()[0]!.body.capabilities).toMatchObject({ extension: true })
+  await answers[0]!({ fileId: ALONE })
+  await page.leave()
+  // The page of the next title does not wait for its play.
+  film = { ...film, film: `${film.film}9` }
+  open()
+  await pass(1000)
+  expect(checks()).toHaveLength(2)
+})
+
 /** Watched until 10 min 20 s from a file that is not self-sufficient. */
 async function watched(changes: object = {}) {
   const first = open()
