@@ -3,6 +3,7 @@ import { type EpisodeRange, rangeName } from '@filmes/finder/episode-ranges'
 import {
   Children,
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -11,6 +12,7 @@ import { Button } from './ds/button'
 import { useNearEnd } from './ds/near-end'
 import { useKeptEntry } from './kept-choice'
 import { ManyCards } from './many-cards'
+import { useCardPlace } from './season-place'
 import type { Reading } from './season-reading'
 import {
   earlierFrom,
@@ -35,6 +37,9 @@ type ListProps = {
   jump?: { readonly range?: number }
   /** How many times she asked for hers (Escolher episódio). */
   recalls: number
+  /** It opens with the page, which Back may have brought: then it is as she
+   * left it. */
+  asLeft: boolean
   /** The place of the one to play, and of the one playing, -1 with none here. */
   start: number
   playing: number
@@ -81,7 +86,8 @@ function useSeasonWindow(props: ListProps) {
     `episodios ${episodes[0]?.episode}`,
   )
   const [window, set] = useState(
-    () => kept ?? openAt(season, placeAsked(props, jump?.range)),
+    () =>
+      (props.asLeft && kept) || openAt(season, placeAsked(props, jump?.range)),
   )
   const now = { jump, recalls, playing }
   const [seen, see] = useState(now)
@@ -93,23 +99,7 @@ function useSeasonWindow(props: ListProps) {
       set(reach(season, window))
   }
   useEffect(() => keep(window), [keep, window])
-  return { season, window, set, whole: useWhole(kept !== undefined) }
-}
-
-/** Whether the cards are all laid out, at first when she comes `back`: the
- * scroll goes to where she was before the browser knows how tall the ones it
- * skips are, and a guess for each would land elsewhere. Once drawn it
- * remembers them. */
-function useWhole(back: boolean) {
-  const [whole, setWhole] = useState(back)
-  useEffect(() => {
-    if (!whole) return
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setWhole(false))
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [whole])
-  return whole
+  return { season, window, set }
 }
 
 /** The selectors of a long season stay over it (`season-selectors.tsx`): what
@@ -118,7 +108,13 @@ const UNDER_BAR = { '--clear': '8rem' } as CSSProperties
 
 export function SeasonList(props: ListProps) {
   const { number, episodes, ranges, playing, reading } = props
-  const { season, window, set, whole } = useSeasonWindow(props)
+  const { season, window, set } = useSeasonWindow(props)
+  const list = useRef<HTMLDivElement>(null)
+  const whole = useCardPlace(
+    `cartao ${episodes[0]?.episode}`,
+    list,
+    props.asLeft,
+  )
   const { from, first, end } = window
   const limit = limitOf(season, first)
   const after = useNearEnd(
@@ -131,6 +127,7 @@ export function SeasonList(props: ListProps) {
   const away = playing >= 0 && !drawn(playing)
   return (
     <div
+      ref={list}
       className="flex flex-col items-start gap-group"
       style={ranges.length > 0 ? UNDER_BAR : undefined}
     >

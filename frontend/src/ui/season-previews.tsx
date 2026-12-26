@@ -130,7 +130,9 @@ function useBrowse(show: string, { selection, resume, recalls }: ShowPlace) {
     keep(next)
     setBrowse(next)
   }
-  return [current, change] as const
+  // The page as she left it, until she goes anywhere in it.
+  const asLeft = current === kept && !selection && recalls === 0
+  return { current, change, asLeft }
 }
 
 /** Where she is in the show. */
@@ -176,7 +178,7 @@ export function useSeason<E extends Listed>({
   const { interrupted, next } = place
   const playing = place.selection?.id ?? place.resume
   const stopped = playing || interrupted
-  const [current, change] = useBrowse(show, place)
+  const { current, change, asLeft } = useBrowse(show, place)
   const [reading] = useState(createReading)
   const list = useRef<HTMLDivElement>(null)
   const open = seasonFor(seasons, current?.number, {
@@ -253,6 +255,7 @@ export function useSeason<E extends Listed>({
           ranges={season === open ? ranges : episodeRanges(season.episodes)}
           jump={season === open ? current?.jump : undefined}
           recalls={place.recalls}
+          asLeft={asLeft}
           start={startOf(season)}
           playing={placeOf(season.episodes, playing)}
           reading={reading}
