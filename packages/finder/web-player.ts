@@ -1,3 +1,4 @@
+import { siteFetch } from './web-profile'
 import {
   playbackTrace,
   type ResolverAttempt,
@@ -39,11 +40,15 @@ import {
   recoveryKind,
   RESOLVER_TIMEOUT_MS,
   resolverRecovery,
+  leaving,
+  leftSource,
+  NO_CHANGE,
   switchedNote,
+  type LeftSource,
   attemptNote,
   languageNote,
   missedNote,
-  stallWatch,
+  watchStalls,
   type RecoveryAction,
 } from './playback-recovery'
 import {
@@ -108,13 +113,12 @@ import {
   rememberedRemux,
   rememberRemux,
   rememberLocalService,
+  torrentSpeeds,
   audioFingerprint,
-  seekThumbnails,
   TorrentUnavailable,
   type LocalService,
   type LocalSource,
   type LocalTorrent,
-  type SeekThumbnail,
 } from './local-service'
 import {
   browserTorrents,
@@ -133,6 +137,11 @@ import {
   type SubtitleCandidate,
 } from './subtitles'
 export { delayLabel, NUDGE_STEP, steppedDelay } from './subtitle-delay'
+export {
+  useKeptThumbnails,
+  useSeekThumbnails,
+  type KeptThumbnails,
+} from './seek-thumbnails'
 export {
   languageName,
   subtitleCredit,
@@ -875,6 +884,8 @@ export type Source = {
   /** Sources the server skipped before this one: their files did not open
    * (#2092). */
   skipped?: number
+  /** Why the play left the one before this by itself (#3721). */
+  previous?: LeftSource
   /** What the loading screen says before its step (#2092): the sources the
    * play switched on its own, or that it starts over without saving. */
   note?: string
@@ -1010,7 +1021,7 @@ export async function acceptPlaybackTerms(
   version: number,
   person: string,
 ) {
-  const response = await fetch(
+  const response = await siteFetch(
     (shared ? '/api/casa/' : '/api/tv/') + 'termos-reproducao',
     {
       method: 'POST',
@@ -1051,9 +1062,9 @@ function transportFailure(error: unknown) {
 /** A request to the Finder; a resolver request that never got an answer
  * names why (#2147). */
 async function send(url: string, action: string, init: RequestInit) {
-  if (action !== 'resolver') return fetch(url, init)
+  if (action !== 'resolver') return siteFetch(url, init)
   try {
-    return await fetch(url, {
+    return await siteFetch(url, {
       ...init,
       signal: AbortSignal.any([
         AbortSignal.timeout(RESOLVER_TIMEOUT_MS),
@@ -2011,6 +2022,9 @@ function useSource(
   /** The language an automatic play still looks for. */
   const [looking, setLooking] = useState<string>()
   const tried = useRef(0)
+  /** What the play says of its switches, and the last file with a picture. */
+  const change = useRef(NO_CHANGE)
+  const pictured = useRef('')
   const revision = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const beside = useRef<Beside>(undefined)
@@ -2181,13 +2195,15 @@ function useSource(
     }
     engine.activate(chosen.url)
     // The play says what it switched on its own (#2052, #2092).
-    const skipped = tried.current + (chosen.skipped ?? 0)
-    const note = fromStart ? POSITION_FAILURE.fromStart : switchedNote(skipped)
+    const note = fromStart
+      ? POSITION_FAILURE.fromStart
+      : switchedNote(change.current)
     const refused = restrictions(chosen)
     setAudioResults((results) => ({ ...results, ...refused }))
     setSource({
       ...chosen,
       sources: chosen.sources.filter((n) => !refused[n]),
+      previous: leftSource(change.current),
       note,
       otherQuality: qualityTold(chosen),
       failed: [...failedFiles.current, ...preparing.current],
@@ -2622,6 +2638,7 @@ function useSource(
       mediaFailure(failed)
       recover('next_file')
       tried.current += 1 + (first.skipped ?? 0)
+      change.current = leaving(change.current, false)
     }
     controller.current?.abort()
     const work = new AbortController()
@@ -3106,6 +3123,9 @@ function useSource(
     }
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
+    change.current = mediaFailed
+      ? leaving(change.current, pictured.current === source?.url)
+      : NO_CHANGE
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
       ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
@@ -3841,6 +3861,7 @@ function useSource(
     revision.current++
     held.current = undefined
     tried.current = 0
+    change.current = NO_CHANGE
     stalled.current = 0
     setPending(false)
     setFailure(undefined)
@@ -3926,6 +3947,7 @@ function useSource(
     pickedQuality,
     ceiling: capOf(maxResolution),
     stalledVideo,
+    receiving: async () => (source ? engine.receiving(source) : 0),
     /** Whether the page waits for the server's converter to give the film of
      * `file`. */
     converting: (file: string, on: boolean) =>
@@ -3959,6 +3981,7 @@ function useSource(
     /** Offered only while an automatic play looks for a language. */
     watchAnotherLanguage: pending && looking ? watchAnotherLanguage : undefined,
     recovered: () => {
+      pictured.current = source?.url ?? ''
       replaying.current = false
       asksAnew.current = false
       if (recoveringFrom.current)
@@ -4391,6 +4414,11 @@ function conversion(
  * only torrents and this computer has an engine, a torrent in it. */
 function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const engine = useEngineService(reached)
+  const [speed] = useState(() =>
+    torrentSpeeds((status) =>
+      note({ step: 'engine_speed', reason: 'refused', status }),
+    ),
+  )
   const torrentOnly = useRef(false)
   const motor = useRef<ReturnType<typeof besideMotor>>(undefined)
   // Fixed for the play: the server numbers the sources in this order.
@@ -4918,6 +4946,14 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     confirm,
     peerless,
     activate: engine.activate,
+    /** Bytes a second of the torrent that plays `source`: through this page's
+     * peers, or the engine on this computer. A link shows what it brings in
+     * the element's buffer. */
+    receiving: async ({ local, fileId = '', file, url }: Source) =>
+      local
+        ? (observations.current.get(fileId)?.().throughput ??
+          speed(file ?? url))
+        : 0,
   }
 }
 
@@ -4960,41 +4996,6 @@ export function useEarlySources(
       left.abort()
     }
   }, [title])
-}
-
-/** How long the player waits before asking the Motor again for the frames
- * it is still making. */
-const THUMBNAIL_POLL = 5_000
-
-/** The seek-bar thumbnails of the file at `url` (#1948), from the Motor on
- * this computer, when this browser found it before (a torrent played through
- * it): for that torrent or a Real-Debrid link. More come as the Motor makes
- * them. None without the Motor: the bar shows only the time. */
-export function useSeekThumbnails(
-  url: string | undefined,
-  duration: number,
-): SeekThumbnail[] {
-  const length = Number.isFinite(duration) ? Math.floor(duration) : 0
-  const key = url && length > 0 ? `${length} ${url}` : ''
-  const [found, setFound] = useState({ key: '', frames: [] as SeekThumbnail[] })
-  useEffect(() => {
-    if (!url || length <= 0) return
-    const stop = new AbortController()
-    async function poll(service: LocalService) {
-      for (;;) {
-        const sheet = await seekThumbnails(service, url as string, length)
-        if (stop.signal.aborted || !sheet) return
-        setFound({ key: `${length} ${url}`, frames: sheet.frames })
-        if (sheet.done) return
-        await pause(THUMBNAIL_POLL, stop.signal)
-      }
-    }
-    void knownLocalService(browserStorage()).then((service) => {
-      if (service && !stop.signal.aborted) void poll(service)
-    })
-    return () => stop.abort()
-  }, [url, length])
-  return found.key === key ? found.frames : []
 }
 
 /** How long the player waits before asking the Motor again whether it has
@@ -5150,6 +5151,7 @@ export function usePlayer(
     close,
     found,
     stalledVideo,
+    receiving,
     languageInApp,
     tell,
     wantedAudio,
@@ -5176,21 +5178,14 @@ export function usePlayer(
   // a source that never opens asks nothing.
   const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   const recover = useEffectEvent(stalledVideo)
+  const speed = useEffectEvent(receiving)
   useEffect(() => {
-    if (!video) return
-    const check = stallWatch()
-    const timer = window.setInterval(() => {
-      const ranges = video.buffered
-      const end = ranges.length ? ranges.end(ranges.length - 1) : 0
-      const waiting =
-        !video.paused &&
-        !video.ended &&
-        !video.error &&
-        video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
-      if (check(performance.now(), video.currentTime, end, waiting))
-        recover(video)
-    }, 500)
-    return () => window.clearInterval(timer)
+    if (video)
+      return watchStalls(
+        video,
+        () => speed(),
+        () => recover(video),
+      )
   }, [video])
   const ready = useEffectEvent(pictured)
   useEffect(() => {

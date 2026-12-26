@@ -1,0 +1,441 @@
+// The ordinary pages, forms and routes in a profile someone else opened, and what stays closed there (#3677), through
+// the app's own handlers. Which entries are which is in access-inventory.test.ts.
+
+import { expect, test, vi } from 'vite-plus/test'
+
+// The sqlite store: the git store refuses to delete a Conta (research #590).
+vi.hoisted(() => {
+  process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
+})
+
+import {
+  childBirthYearSet,
+  createHousehold,
+  personView,
+  readHousehold,
+} from '@filmes/engine'
+import type { setResponseHeader } from '@tanstack/react-start/server'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import {
+  AS_BRUNO,
+  CASA,
+  ORIGIN,
+  PIN,
+  site as anySite,
+} from '../../test/profile-site'
+import { outsideLog } from '../../test/outside-log'
+import type { Owner } from './owners'
+
+const getRequest = vi.hoisted(() => vi.fn<() => Request>())
+vi.mock('@tanstack/react-start/server', async (original) => ({
+  ...(await original<object>()),
+  getRequest,
+  setResponseHeader: vi.fn<typeof setResponseHeader>(),
+}))
+
+type Site = Awaited<ReturnType<typeof anySite>>
+
+/** The site with Vera in `person`'s profile, and what a page of hers sends. */
+async function site(person: string, fixture: Fixture) {
+  outsideLog()
+  const found = await anySite(fixture)
+  if (person !== 'vera') await found.vera.open(person)
+  return { ...found, ...pageOf(found, person) }
+}
+
+function pageOf({ vera, scope }: Site, person: string) {
+  const session = import('./profile-session')
+  /** The answer of a route, as `server.ts` gives a refusal. */
+  const route = async (ask: () => Promise<Response>) => {
+    const { profileRefusal } = await session
+    return scope.withRequestScope(() =>
+      ask().catch((error: unknown) => {
+        const refused = profileRefusal(error)
+        if (refused) return refused
+        throw error
+      }),
+    )
+  }
+  const post = (body: object) =>
+    new Request(`${ORIGIN}/api`, {
+      method: 'POST',
+      headers: {
+        cookie: vera.request('/').headers.get('cookie')!,
+        origin: ORIGIN,
+        'content-type': 'application/json',
+        'x-finder-profile': person,
+      },
+      body: JSON.stringify(body),
+    })
+  const form = <T>(data: T) => {
+    const http = post({})
+    return { http, headers: http.headers, data }
+  }
+  /** What a server function of `profileMiddleware` answers to `asked`. */
+  const read = <A>(asked: unknown, handler: (owner: Owner) => Promise<A>) =>
+    scope.withRequestScope(async () => {
+      const { profileMiddleware } = await import('#/content/owner')
+      getRequest.mockReturnValue(vera.request('/'))
+      const server = profileMiddleware.options.server as unknown as (call: {
+        data: unknown
+        next: (more: {
+          context: { owner: Owner }
+        }) => Promise<{ result: A; context: object }>
+      }) => Promise<{ result: A }>
+      const { result } = await server({
+        data: asked,
+        next: async ({ context }) => ({
+          result: await handler(context.owner),
+          context,
+        }),
+      })
+      return result
+    })
+  return { route, post, form, read }
+}
+
+const said = async (response: Response) => ({
+  status: response.status,
+  error: (
+    (await response.json().catch(() => null)) as { error?: string } | null
+  )?.error,
+})
+const CLOSED = { status: 403, error: 'borrowed_profile' }
+
+/** Which of `actions` answered that they take her own sign-in. */
+async function closedOf(
+  actions: readonly string[],
+  ask: (action: string) => Promise<Response>,
+) {
+  const closed: string[] = []
+  const broken: string[] = []
+  for (const action of actions) {
+    const { status, error } = await said(await ask(action))
+    if (error === CLOSED.error) closed.push(action)
+    if (status === 500) broken.push(action)
+  }
+  expect(broken).toEqual([])
+  return closed
+}
+
+test('of the phone and the player, only a device is approved by her own sign-in', async () => {
+  const { route, post } = await site('teo', useFixture())
+  const { serveTv } = await import('./households')
+  const ask = (action: string) => route(() => serveTv(post({}), action))
+  expect(
+    await closedOf(
+      [
+        'aprovar',
+        'controle',
+        'impressao',
+        'codigo',
+        'continuar',
+        'desfecho',
+        'posicao',
+        'assistida',
+        'baixar',
+        'resolver',
+        'conferir',
+        'legendas',
+        'conversao',
+        'remover',
+        'aparencia',
+        'termos-reproducao',
+      ],
+      ask,
+    ),
+  ).toEqual(['aprovar'])
+  // The phone beside the player is of the profile in use, and of no one else.
+  const remote = (person: string) =>
+    route(() => serveTv(post({ household: CASA, person }), 'controle'))
+  const ok = await remote('teo')
+  expect(ok.status).toBe(200)
+  expect(await ok.json()).toEqual({ id: expect.any(String) })
+  expect((await remote('vera')).status).toBe(400)
+})
+
+test('what the player keeps is of the profile in use', async () => {
+  const { route, post, fixture } = await site('iara', useFixture())
+  const { serveTv } = await import('./households')
+  const save = (body: object) =>
+    route(() => serveTv(post(body), 'aparencia')).then(said)
+  const appearance = { subtitleStyle: 'yellow', subtitleBackground: 75 }
+  const yellow = (person: string) =>
+    fixture.docs.read(`people/${person}.md`).includes('yellow')
+  expect((await save({ appearance, person: 'vera' })).status).not.toBe(200)
+  expect(await save({ appearance })).toEqual({ status: 200, error: undefined })
+  expect(yellow('iara')).toBe(true)
+  expect(yellow('vera')).toBe(false)
+})
+
+test("of a Casa's own addresses, what outlives the profile is closed", async () => {
+  const { route, post } = await site('teo', useFixture())
+  const { serveHouseholdLogin } = await import('./households')
+  expect(
+    await closedOf(
+      [
+        'pin',
+        'salvar',
+        'senha',
+        'compartilhar',
+        'cancelar',
+        'desbloquear',
+        'entrar',
+        'convite',
+        'aceitar',
+        'escolher',
+        'trocar',
+        'sessao-contar',
+        'sair',
+      ],
+      (action) => route(() => serveHouseholdLogin(post({}), action)),
+    ),
+  ).toEqual(['pin', 'salvar', 'senha', 'compartilhar', 'cancelar'])
+})
+
+test('a form writes for the profile in use, and a stale page writes nothing', async () => {
+  const { route, form, vera, fixture, scope } = await site('teo', useFixture())
+  const { serveRate } = await import('./imports')
+  const rate = form({ ratings: { 'nota.tt9000101': ['8'] } })
+  await scope.withRequestScope(() => serveRate(rate))
+  const ratings = async (person: string) =>
+    (await fixture.ok(personView(person))).ratings!.map((r) => r.filmId)
+  expect(await ratings('teo')).toContain('tt9000101')
+
+  // The same form, sent after she opened another profile.
+  await vera.open('iara')
+  const stale = new Request(rate.http, {
+    headers: {
+      cookie: vera.request('/').headers.get('cookie')!,
+      origin: ORIGIN,
+      'x-finder-profile': 'teo',
+    },
+  })
+  const before = await ratings('iara')
+  expect(
+    await said(
+      await route(async () => {
+        await serveRate({ ...rate, http: stale })
+        return new Response('written')
+      }),
+    ),
+  ).toEqual({ status: 409, error: 'other_profile' })
+  expect(await ratings('iara')).toEqual(before)
+})
+
+test('what of an ordinary form needs Google is refused before Google', async () => {
+  const { route, form, fixture } = await site('bruno', useFixture())
+  const [people, households] = await Promise.all([
+    import('./people'),
+    import('./households'),
+  ])
+  // Bruno keeps Teo and runs his Casa.
+  const refused = (ask: () => Promise<unknown>) =>
+    route(async () => {
+      await ask()
+      return new Response('done')
+    }).then(said)
+  expect(
+    await refused(() =>
+      people.servePersonAction(form({ action: 'remover-pessoa' }), 'teo'),
+    ),
+  ).toEqual(CLOSED)
+  expect(
+    await refused(() =>
+      households.serveHouseholdAction(
+        form({ action: 'excluir' } as never),
+        CASA,
+      ),
+    ),
+  ).toEqual(CLOSED)
+  expect((await fixture.ok(readHousehold({ household: CASA }))).household).toBe(
+    CASA,
+  )
+  expect((await fixture.ok(personView('teo'))).person).toBe('teo')
+})
+
+test('nobody comes into a Casa from an opened profile, and no Casa is made there', async () => {
+  const { route, form, read, fixture } = await site('bruno', useFixture())
+  const households = await import('./households')
+  const refused = (ask: () => Promise<unknown>) =>
+    route(async () => {
+      await ask()
+      return new Response('done')
+    }).then(said)
+  expect(
+    await refused(() =>
+      households.serveHouseholdAction(
+        form({ action: 'por', person: 'rosa' } as never),
+        CASA,
+      ),
+    ),
+  ).toEqual(CLOSED)
+  expect(
+    await refused(() =>
+      households.serveHouseholdCreate(form({ name: 'Outra' } as never)),
+    ),
+  ).toEqual(CLOSED)
+  expect(
+    (await fixture.ok(readHousehold({ household: CASA }))).members,
+  ).not.toContain('rosa')
+  // The page does not offer whom he keeps.
+  expect(
+    await read(null, (owner) => households.appHouseholdPage(CASA, owner)),
+  ).toMatchObject({ others: null })
+})
+
+test('the switches of her Perfil answer on a page that opens', async () => {
+  const { form, scope, read } = await site('bruno', useFixture())
+  const { serveProfileSwitch, serveShowHistory, appProfileSwitch } =
+    await import('./lists')
+  const location = async (
+    ask: () => ReturnType<typeof serveProfileSwitch>,
+  ): Promise<unknown> => scope.withRequestScope(ask)
+  expect(
+    await location(() => serveProfileSwitch(form({ publicProfile: 'nao' }))),
+  ).toMatchObject({ to: '/voce/perfil?perfil=fechado#perfil' })
+  expect(
+    await location(() => serveShowHistory(form({ show: 'nao' }))),
+  ).toMatchObject({ to: '/voce/perfil?perfil=esconde#perfil' })
+  expect(await read(null, appProfileSwitch)).toMatchObject({
+    handle: 'bruno',
+    public: false,
+    showHistory: false,
+  })
+})
+
+test('her page and her imports keep back who has Acesso, her Trakt and her files', async () => {
+  const borrowed = await site('bruno', useFixture())
+  const [{ appPersonPage }, { appImportsPage }] = await Promise.all([
+    import('./people'),
+    import('./imports'),
+  ])
+  const page = await borrowed.read(null, (owner) =>
+    appPersonPage('bruno', owner),
+  )
+  expect(page).toMatchObject({ person: 'bruno' })
+  expect(JSON.stringify(page)).not.toContain('@example.org')
+  const imports = await borrowed.read(null, (owner) =>
+    appImportsPage('bruno', owner),
+  )
+  expect(imports).toMatchObject({
+    traktLink: { available: false, connected: false },
+  })
+  expect(imports).not.toHaveProperty('lists')
+})
+
+test("the account's e-mail stays with who entered with it", async () => {
+  const { vera, owners } = await site('vera', useFixture())
+  const { ownerView } = await import('#/content/owner')
+  const shown = async () => ownerView(await vera.asks(owners.currentActor))
+  expect(await shown()).toMatchObject({ email: 'vera@example.org' })
+  await vera.open('bruno')
+  const bruno = await shown()
+  expect(bruno).toMatchObject({ person: 'bruno', borrowed: true, admin: false })
+  expect(bruno).not.toHaveProperty('email')
+})
+
+test('how a Casa is set up opens only to who is in it by her own sign-in', async () => {
+  const { read, fixture, vera } = await site('bruno', useFixture())
+  const { appHouseholdPage, appHouseholdServiceStatus } =
+    await import('./households')
+  const shared = await read(null, (owner) => appHouseholdPage(CASA, owner))
+  expect(shared).toMatchObject({ household: CASA })
+  expect(shared).not.toHaveProperty('closed')
+  // A Casa of his that Vera is not in.
+  const other = await fixture.ok(
+    createHousehold({ name: 'Casa da Praia' }),
+    {},
+    AS_BRUNO,
+  )
+  const page = await read(null, (owner) =>
+    appHouseholdPage(other.household, owner),
+  )
+  expect(page).toMatchObject({ household: other.household, closed: true })
+  expect(
+    await read(null, (owner) =>
+      appHouseholdServiceStatus(other.household, owner),
+    ),
+  ).toBeNull()
+  // Nor to a Pessoa who manages none.
+  await vera.open('teo')
+  expect(
+    await read(null, (owner) => appHouseholdPage(CASA, owner)),
+  ).toMatchObject({ household: CASA, closed: true })
+})
+
+test('a video and the image of the year open by the profile in use', async () => {
+  const { route, vera, pin } = await site('teo', useFixture())
+  const [{ serveVideo }, { serveYearInReviewImage }] = await Promise.all([
+    import('./video-proxy'),
+    import('./year-in-review-image'),
+  ])
+  const image = {
+    handle: 'teo',
+    year: 2026,
+    path: '/u/teo/retrospectiva/2026',
+  }
+  const statuses = async () => [
+    (await route(() => serveVideo(vera.request('/'), 'none'))).status,
+    (await route(() => serveYearInReviewImage(vera.request('/'), image)))
+      .status,
+  ]
+  // Known, and no such video nor Perfil.
+  expect(await statuses()).toEqual([404, 404])
+  await pin('bruno', PIN)
+  await vera.open('bruno', { pin: PIN })
+  vera.jar.delete('local-profile')
+  expect(await statuses()).toEqual([403, 403])
+})
+
+test("a child's profile shows and opens nothing over her limit", async () => {
+  const { read, fixture, vera } = await site('teo', useFixture())
+  const child = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  await fixture.ok(child, {}, AS_BRUNO)
+  // L, 12, and one with no rating.
+  const [free, twelve, unrated] = ['tt9000101', 'tt9000104', 'tt9000301']
+  const answer = () => ({
+    films: [free, twelve, unrated].map((id) => ({ id })),
+    rows: [{ film: { id: twelve }, note: 'x' }, { film: { id: free } }],
+    covers: { [free!]: 'a', [twelve!]: 'b' },
+    tonight: { id: twelve },
+    total: 3,
+  })
+  const within = await read(null, async () => answer())
+  expect(within).toEqual({
+    films: [{ id: free }],
+    rows: [{ film: { id: free } }],
+    covers: { [free!]: 'a' },
+    tonight: null,
+    total: 3,
+  })
+  // Asked by its address, the title's page is refused.
+  await expect(read(twelve, async () => answer())).rejects.toThrow(
+    'child_limit',
+  )
+  await expect(read({ id: unrated }, async () => answer())).rejects.toThrow(
+    'child_limit',
+  )
+
+  // The Galeria's pages are full and counted within it.
+  const { childFilters } = await import('./child-profile')
+  const { appEngine } = await import('./engine')
+  const { appGallery } = await import('./people')
+  const gallery = await read(null, async (owner) =>
+    appGallery(
+      'teo',
+      await childFilters(appEngine(), owner, { classificacao: 16 }),
+    ),
+  )
+  const ids = gallery!.films.map((film) => film.id)
+  expect(ids).toContain(free)
+  expect(ids).not.toContain(twelve)
+  expect(gallery!.total).toBe(ids.length)
+
+  // A grown-up's profile has no limit.
+  await vera.open('iara')
+  expect(await read(twelve, async () => answer())).toEqual(answer())
+})

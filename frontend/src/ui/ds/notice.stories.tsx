@@ -61,7 +61,7 @@ export const NoticeInfo: NoticeStory = {
   args: {
     ...noticeMeta.args,
     tone: 'info',
-    children: 'Só você vê esta página.',
+    children: 'Seu Perfil está fechado para os outros.',
   },
 }
 

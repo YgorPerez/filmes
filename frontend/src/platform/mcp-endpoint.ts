@@ -50,10 +50,13 @@ const plain = (status: number, message: string) =>
 
 /** The `/mcp` handler of the SDK over `engine`, one per process, with
  * `evaluate` in the process's admin worker (`adminJobs`, #1032) when given. */
+/** The pushes the tools send. */
+type Tell = Pick<McpServerOptions, 'tellAdmins' | 'tellNewcomers'>
+
 export function mcpHandler(
   engine: () => Engine,
   adminJobs?: () => AdminJobs,
-  tellAdmins?: McpServerOptions['tellAdmins'],
+  tell?: Tell,
 ): McpHttpHandler {
   return createMcpHandler((ctx) => {
     const owner = ownerOf(ctx.authInfo)
@@ -72,7 +75,7 @@ export function mcpHandler(
       admin: adminOf(ctx.authInfo),
       failureLinks: failureLinks(engine(), { owner, account }),
       ...(adminJobs && { adminJobs: adminJobs() }),
-      ...(tellAdmins && { tellAdmins }),
+      ...tell,
       oauthScope: MCP_SCOPE,
       ...(ctx.authInfo?.extra?.chatgpt === true && { tools: SESSION_TOOLS }),
       ...(APP_ORIGIN && {
@@ -138,15 +141,12 @@ export async function mcpRequest(
 let handler: McpHttpHandler | undefined
 
 /** `mcpRequest` with the app's Auth (`authFromEnvironment`) and engine, and
- * its push to the admins. */
-export const handleMcpRequest = (
-  request: Request,
-  tellAdmins?: McpServerOptions['tellAdmins'],
-) =>
+ * its pushes. */
+export const handleMcpRequest = (request: Request, tell?: Tell) =>
   mcpRequest(
     request,
     authFromEnvironment(),
-    (handler ??= mcpHandler(appEngine, appAdminJobs, tellAdmins)),
+    (handler ??= mcpHandler(appEngine, appAdminJobs, tell)),
   )
 
 /** The Entrada pessoal of the Android phone (#2102), the other door of the

@@ -18,6 +18,7 @@ function SettingsRoute() {
       key={me.person}
       handle={me.person}
       admin={me.admin}
+      borrowed={me.borrowed}
       pushFailing={owner.useLoaderData() !== null}
     />
   )

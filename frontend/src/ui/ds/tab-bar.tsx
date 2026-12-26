@@ -2,6 +2,7 @@ import {
   DESTINATIONS,
   type Destination as Tab,
 } from '@filmes/finder/navigation'
+import type { ReactNode } from 'react'
 import { homeLink } from '@filmes/finder/home-link'
 import { cx } from './cx'
 import { AppLink } from './button'
@@ -28,9 +29,11 @@ type TabBarProps = {
   current?: Tab
   hrefs: Partial<Record<Tab, string>>
   shared?: boolean
+  /** At the bar's end from 900px: her face (#3678). */
+  end?: ReactNode
 }
 
-export function TabBar({ current, hrefs, shared }: TabBarProps) {
+export function TabBar({ current, hrefs, shared, end }: TabBarProps) {
   return (
     <nav
       aria-label="Principal"
@@ -52,6 +55,7 @@ export function TabBar({ current, hrefs, shared }: TabBarProps) {
         <ul className="flex flex-1 min-[900px]:flex-none min-[900px]:gap-1">
           <TabLinks current={current} hrefs={hrefs} shared={shared} />
         </ul>
+        {end && <div className="ml-auto hidden min-[900px]:block">{end}</div>}
       </div>
     </nav>
   )

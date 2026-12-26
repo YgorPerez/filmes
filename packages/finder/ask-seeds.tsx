@@ -116,7 +116,7 @@ function noOne({ draft }: AskView) {
 }
 
 const pressOf = (view: AskView, tile: SeedTile) => () =>
-  view.seed({ id: tile.id, label: tileLabel(tile) })
+  view.seed({ id: tile.id, label: tileLabel(tile), poster: tile.poster })
 
 /** The shape of the covers while they come. */
 const WaitingTiles = ({ count, width }: { count: number; width: number }) =>

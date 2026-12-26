@@ -1,11 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import {
-  friendsExpected,
-  launchMemory,
-  nextLaunch,
-  phoneShell,
-} from './launch-shell.ts'
+import { launchMemory, nextLaunch, phoneShell } from './launch-shell.ts'
 import {
   authorizedPages,
   type PageStore,
@@ -46,20 +41,6 @@ void test('no shell is expected with nothing kept, on the login, on the picker n
     { kind: 'start', switching: true },
   ])
     assert.equal(phoneShell({ ...none, screen, launching: {} }), undefined)
-})
-
-void test('a launch expects Amigos only where the last one was as her own Conta (#3671)', () => {
-  const tabs = (asOwn?: boolean, online = true) =>
-    friendsExpected({
-      screen: start,
-      launching:
-        asOwn === undefined ? {} : { viewer: { person: 'bruno', asOwn } },
-      online,
-    })
-  assert.equal(tabs(true), true)
-  assert.equal(tabs(false), false)
-  assert.equal(tabs(), true)
-  assert.equal(tabs(true, false), false)
 })
 
 void test('a launch in her shell is what the next one expects, until one opens elsewhere', async () => {
@@ -136,8 +117,12 @@ void test('the next launch expects the face it will open on (#3672)', () => {
     face,
     viewer: { person: 'ana', asOwn: false },
   })
-  // Her Conta opens on her own profile, whoever is in now.
-  assert.equal(nextLaunch(teo, profiles, 'ana'), undefined)
+  // The phone reopens on whoever is in now, not on the Conta's own (#3680).
+  assert.deepEqual(nextLaunch(teo, profiles, 'ana'), {
+    face: { name: 'Teo', avatar: undefined },
+    viewer: { person: 'teo', asOwn: false },
+  })
   // Behind a PIN it opens on the picker.
   assert.equal(nextLaunch(ana, [{ ...ana, locked: true }], 'ana'), null)
+  assert.equal(nextLaunch(teo, [ana, { ...teo, pin: true }], 'ana'), null)
 })

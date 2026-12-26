@@ -87,6 +87,9 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * and Moderação have them. */
 const ERROR_REASONS = [
   'profile_locked',
+  // It takes her own sign-in, and someone else opened her profile (#3676,
+  // `invalid_usage`).
+  'borrowed_profile',
   // The Casa's password changed since this browser entered with it (#3373,
   // `invalid_usage`): it is out of the Casa.
   'household_access_ended',
@@ -252,6 +255,8 @@ export class EngineError extends Schema.TaggedError<
   /** PT-BR, shown as is. */
   message: Schema.String,
   reason: Schema.optionalKey(Schema.Literals(ERROR_REASONS)),
+  /** The seconds until another try is taken (#3675): only on a PIN. */
+  retryAfter: Schema.optionalKey(Schema.Finite),
 }) {}
 
 /** Shorthand for `new EngineError({ code, message, reason })`. */

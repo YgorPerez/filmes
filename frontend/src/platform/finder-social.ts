@@ -11,6 +11,7 @@ import {
   historyPage,
   listsView,
   moderationFromEngine,
+  ownProfilePage,
   profilePage,
   profileSearch,
   publicList,
@@ -32,7 +33,6 @@ import {
   type Engine,
   type ErrorOutput,
   type Outcome,
-  type PersonLogin as Owner,
 } from '@filmes/engine'
 import { kindSides } from '@filmes/finder/kind-choices'
 import {
@@ -56,6 +56,7 @@ import {
   makeInvite,
 } from './friend-invite'
 import { ownerAuthor } from './people'
+import type { Owner } from './owners'
 import { favoriteAsk, favoriteTitles } from './favorites'
 import type { DiaryDone, DiaryPost } from '@filmes/finder/diary'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
@@ -110,7 +111,9 @@ async function readProfile(url: URL, engine: Engine, caller: SocialCaller) {
       ? ('follower' as const)
       : ('self' as const)
   const [page, follow] = await Promise.all([
-    profilePage(engine, handle, me, as),
+    caller.owner.borrowed && handle === me && as === 'self'
+      ? ownProfilePage(engine, me)
+      : profilePage(engine, handle, me, as),
     followState(engine, handle, caller.owner),
   ])
   if (page === 'unknown' || page === null) return answer(page)
@@ -459,18 +462,6 @@ async function editDiary(engine: Engine, poster: Owner, post: DiaryPost) {
   return reply(done)
 }
 
-/** The Casa's TV edits an entry as the profile it shows. */
-export async function editTvDiary(
-  engine: Engine,
-  person: string,
-  entry: Record<string, unknown>,
-) {
-  const post = diaryBody(entry)
-  return post
-    ? editDiary(engine, { person, name: person, email: '', admin: false }, post)
-    : invalid()
-}
-
 /** The `antes` of a page of the Diário: none, or the last page's `next`. */
 export const isDiaryCursor = (before: unknown): before is string | undefined =>
   before === undefined || (isText(before, CURSOR_MAX) && before !== '')
@@ -585,7 +576,7 @@ export async function socialAction(
   return runSocialAction(action, raw, engine, poster)
 }
 
-export function runSocialAction(
+export async function runSocialAction(
   action: SocialAction,
   raw: unknown,
   engine: Engine,
@@ -599,24 +590,3 @@ export function runSocialAction(
 }
 
 const filmsOf = (film?: string) => ({ films: film ? [film] : [] })
-
-export async function writeTvList(
-  engine: Engine,
-  person: string,
-  action: 'lista-criar' | 'lista-salvar',
-  data: Record<string, unknown>,
-) {
-  if (action === 'lista-criar') {
-    const body = BODIES[action](data)
-    if (!body) return invalid()
-    const made = await runListCreate(
-      engine,
-      { person },
-      body.title,
-      filmsOf(body.film),
-    )
-    return done(made, made.exitCode === 0 ? made.output.id : undefined)
-  }
-  const list = listBody(data)
-  return list ? done(await runListSave(engine, { person }, list)) : invalid()
-}

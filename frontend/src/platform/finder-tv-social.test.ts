@@ -1,5 +1,5 @@
 import { finderClient } from '@filmes/finder/client'
-import { expect, test } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   type Engine,
   markEpisodes,
@@ -9,6 +9,7 @@ import {
   listCreate,
   personSeen,
   avatarSet,
+  childBirthYearSet,
   setProfilePublic,
 } from '@filmes/engine'
 import {
@@ -97,7 +98,7 @@ test('the selected TV viewer creates privately, shares ordered notes and withdra
   expect((await open(false)).status).toBe(404)
 })
 
-test('TV: her Perfil and Listas as her followers see them, never what only she sees (#2155)', async () => {
+test('TV: asked for the preview, her Perfil and Listas come as her followers see them (#2155)', async () => {
   const { api, deviceToken, shown, hidden } =
     await pairedWithLists(useFixture())
   const reply = await api('perfil', deviceToken, { person: 'bruno' })
@@ -121,9 +122,9 @@ test('TV: her Perfil and Listas as her followers see them, never what only she s
     (await api('lista', deviceToken, { person: 'bruno', id: hidden })).status,
   ).toBe(404)
   // A profile outside the Casa, or a malformed body, is refused.
-  expect(
-    (await api('perfil', deviceToken, { person: 'ninguem' })).status,
-  ).toBeGreaterThanOrEqual(400)
+  const outside = await api('perfil', deviceToken, { person: 'ninguem' })
+  expect(outside.status).toBe(403)
+  expect(await outside.json()).toEqual({ error: 'locked' })
   expect((await api('lista', deviceToken, { person: 'bruno' })).status).toBe(
     400,
   )
@@ -519,7 +520,7 @@ test('TV: a locked profile opens neither its Perfil nor its Listas without the P
     ).status,
   ).toBe(403)
   expect(denied.status).toBe(403)
-  expect(await denied.text()).toBe('')
+  expect(await denied.json()).toEqual({ error: 'forbidden' })
   expect(
     (await api('perfil', partial, { person: 'iara', personal: true })).status,
   ).toBe(403)
@@ -539,6 +540,133 @@ test('TV: a locked profile opens neither its Perfil nor its Listas without the P
   ).toBe(403)
 })
 
+test("TV: a child's Estatísticas come without what is over her limit, as her other pages (#3671)", async () => {
+  const { api, deviceToken, engine, as } = await pairedWithLists(useFixture())
+  // L, and 12.
+  const [free, twelve] = ['tt9000101', 'tt9000104'] as const
+  for (const film of [free, twelve]) {
+    const seen = await engine.run(
+      personSeen({ person: 'iara', film, watched: '2026-11-10' }),
+      { owner: 'iara' },
+    )
+    expect(seen.exitCode).toBe(0)
+  }
+  const read = async (query: Record<string, string>) =>
+    (
+      await api('estatisticas', deviceToken, {
+        person: 'iara',
+        people: ['iara'],
+        query: { como: 'pagina', alvo: 'tudo', ...query },
+      })
+    ).text()
+  const listed = { como: 'titulos', id: 'total', antes: '0' }
+  expect(await read(listed)).toContain(twelve)
+  const child = await engine.run(
+    childBirthYearSet({ person: 'iara', birthYear: 2016 }),
+    as,
+  )
+  expect(child.exitCode).toBe(0)
+  expect(await read(listed)).toContain(free)
+  expect(await read(listed)).not.toContain(twelve)
+  expect(await read({})).not.toContain(twelve)
+  const over = await api('desmarcar-episodio', deviceToken, {
+    person: 'iara',
+    episode: twelve,
+  })
+  expect(await over.json()).toEqual({ error: 'child_limit' })
+})
+
+test("TV: a child's Retrospectiva says nothing of a first and last title over her limit (#3671)", async () => {
+  const { api, deviceToken, engine, as } = await pairedWithLists(useFixture())
+  const twelve = 'tt9000104'
+  for (const watched of ['2025-01-01', '2025-12-31']) {
+    const seen = await engine.run(
+      personSeen({ person: 'iara', film: twelve, watched }),
+      { owner: 'iara' },
+    )
+    expect(seen.exitCode).toBe(0)
+  }
+  const read = async () => {
+    const reply = await api('estatisticas', deviceToken, {
+      person: 'iara',
+      people: ['iara'],
+      year: 2025,
+      review: true,
+      kind: 'films',
+    })
+    expect(reply.status).toBe(200)
+    return reply.json()
+  }
+  const both = { first: { filmId: twelve }, last: { filmId: twelve } }
+  expect(await read()).toMatchObject({ ...both, values: both })
+  const child = await engine.run(
+    childBirthYearSet({ person: 'iara', birthYear: 2016 }),
+    as,
+  )
+  expect(child.exitCode).toBe(0)
+  const none = { first: null, last: null }
+  const story = await read()
+  expect(story).toMatchObject({ ...none, values: none })
+  expect(JSON.stringify(story)).not.toMatch(/tt9000104|As Horas Lentas/)
+})
+
+test('Meu perfil and Reprodução open in a profile of the Casa, and its PIN does not (#3671)', async () => {
+  const { api, partial, complete, engine } = await protectedPair(useFixture())
+  const ask = (token: string, person: string, body: object) =>
+    api('meu-perfil', token, { person, ...body })
+  const open = { action: 'open' }
+  // Behind her PIN until it is typed.
+  expect((await ask(partial, 'iara', open)).status).toBe(403)
+  const token = await complete('0456')
+  const read = async (person: string, body: object = open) =>
+    (await ask(token, person, body)).json() as Promise<{
+      playback: { theme?: string }
+    }>
+  const page = await read('iara')
+  // She has no Conta, so no Perfil to open or close.
+  expect(page).toMatchObject({ pin: true, confirmPin: true, public: null })
+  const profile = { ...page.playback, theme: 'light' }
+  expect(await read('iara', { action: 'playback', profile })).toMatchObject({
+    saved: true,
+    playback: { theme: 'light' },
+  })
+  expect(await read('iara', { action: 'avatar', avatar: 'fox' })).toMatchObject(
+    { saved: true, avatar: 'fox' },
+  )
+  for (const pin of ['1234', null])
+    expect((await ask(token, 'iara', { action: 'pin', pin })).status).toBe(403)
+  // The person in the body is the one the device has open.
+  for (const action of ['backup', 'exportar', 'login'])
+    expect((await ask(token, 'iara', { action })).status).toBe(400)
+
+  const made = await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
+  expect(made.exitCode).toBe(0)
+  const closed = { action: 'public', value: false }
+  expect(await read('bruno', closed)).toMatchObject({
+    saved: true,
+    public: false,
+  })
+})
+
+test('TV: only a token the Casa does not know signs the device out (#3671)', async () => {
+  const { api, engine, deviceToken } = await pairedWithLists(useFixture())
+  const status = async (token: string) =>
+    (await api('perfil', token, { person: 'bruno' })).status
+  expect(await status(tvCasa + '.x')).toBe(401)
+  const run = vi.spyOn(engine, 'run')
+  const log = vi.spyOn(console, 'error').mockReturnValue()
+  onTestFinished(() => {
+    run.mockRestore()
+    log.mockRestore()
+  })
+  run.mockResolvedValueOnce({
+    exitCode: 1,
+    output: { error: { code: 'internal', message: 'busy' } },
+  })
+  expect(await status(deviceToken)).toBe(503)
+  expect(log).toHaveBeenCalled()
+})
+
 test('Você opens private lists for the unlocked viewer only, separately from the public preview', async () => {
   const { api, deviceToken, hidden } = await pairedWithLists(useFixture())
   const body = { person: 'bruno', personal: true }
@@ -555,7 +683,41 @@ test('Você opens private lists for the unlocked viewer only, separately from th
   ).toBe(200)
   expect(
     (await api('perfil', deviceToken, { ...body, person: 'ninguém' })).status,
-  ).toBe(400)
+  ).toBe(403)
+})
+
+test('TV: behind her PIN are her private entries too, and a profile without a Conta has her pages (#3680)', async () => {
+  const { engine, api, partial, complete } = await protectedPair(useFixture())
+  // The Casa's token alone, without a proof.
+  const deviceToken = partial.split('.', 2).join('.')
+  const token = await complete('0456')
+  const film = 'tt9005601'
+  const seen = await engine.run(
+    personSeen({
+      person: 'bruno',
+      film,
+      watched: '2026-11-10',
+      private: true,
+    }),
+    { owner: 'bruno' },
+  )
+  expect(seen.exitCode).toBe(0)
+  const films = async (token: string, personal: boolean) => {
+    const page = await api('diario', token, { person: 'bruno', personal })
+    if (page.status !== 200) return page.status
+    return ((await page.json()) as HistoryView).items.map((item) => item.film)
+  }
+  expect(await films(deviceToken, true)).toBe(403)
+  expect(await films(token, true)).toContain(film)
+  expect(await films(token, false)).not.toContain(film)
+  const hers = { person: 'iara', personal: true }
+  expect(
+    (await api('lista-criar', token, { ...hers, title: 'Noite' })).status,
+  ).toBe(200)
+  const page = await api('perfil', token, hers)
+  expect(await page.json()).toMatchObject({
+    profile: { profile: { handle: 'iara' }, lists: [{ title: 'Noite' }] },
+  })
 })
 
 async function pairedFriends(fixture: Fixture) {

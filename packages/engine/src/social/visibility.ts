@@ -22,6 +22,7 @@ import {
 } from '../sqlite/Sqlite.ts'
 import { shownTarget } from '../catalog/shown-entry.ts'
 import { readPersonBySlug } from '../people/people.ts'
+import { AccountAccess } from '../runtime/Run.ts'
 import type { Person } from '../people/Person.ts'
 
 // The documents of Moderação (#603, map #459), which the visibility rule reads and `moderation.ts` writes:
@@ -433,6 +434,7 @@ export const visibilityFor = (
     const admin =
       !asFollower &&
       viewer !== null &&
+      !(yield* AccountAccess)?.borrowed &&
       ((yield* personOrNull(viewer))?.admin ?? false)
     const rule: Rule = {
       viewer,

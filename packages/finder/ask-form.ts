@@ -9,7 +9,12 @@ import {
   type AskGroups,
   type RequestGuide,
 } from './request-guide'
-import { insertAfter, MAX_SEEDS, type SeedTile } from './seed-tiles'
+import {
+  insertAfter,
+  MAX_SEEDS,
+  type SeedPick,
+  type SeedTile,
+} from './seed-tiles'
 import type { SessionAccess } from './session-access'
 
 // What O que assistir? (`ask-screen.tsx`) and Editar o pedido
@@ -169,7 +174,7 @@ export function useAskForm({
     set: (filters: Filters, found?: readonly Option[]) =>
       change({ filters, found: found ?? draft.found }),
     /** Takes a film for Parecido com, or takes it off. */
-    seed: (film: { id: string; label: string }) => {
+    seed: (film: SeedPick & { label: string }) => {
       const next = pressSeed(draft, film, seeds.max)
       change(next)
       if (

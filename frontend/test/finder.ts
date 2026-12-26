@@ -24,6 +24,8 @@ import {
   type RunOptions,
 } from '@filmes/engine'
 import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
+import { cookiesOf } from './cookies.ts'
+import { signedInAs } from './signed-in.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
 import { asAdmin } from '../../packages/engine/test/data/accounts.ts'
 import {
@@ -66,15 +68,15 @@ export function householdRequests(fixture: Fixture, ip: string) {
   const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   const confirmed = vi.spyOn(owners, 'confirmation').mockReturnValue(null)
-  const currentOwner = vi.spyOn(owners, 'currentOwner')
+  const signOut = signedInAs(null)
   onTestFinished(() => {
     app.mockRestore()
     confirmed.mockRestore()
-    currentOwner.mockRestore()
+    signOut()
     vi.unstubAllEnvs()
   })
   return async (action: 'salvar' | 'entrar', senha: string, client = ip) => {
-    currentOwner.mockResolvedValueOnce(action === 'salvar' ? tvOwner : null)
+    signedInAs(action === 'salvar' ? tvOwner : null)
     const request = new Request(tvOrigin + '/api/casa/' + action, {
       method: 'POST',
       headers: { origin: tvOrigin, 'x-forwarded-for': client },
@@ -144,7 +146,13 @@ function deviceApi(
   engine: ReturnType<typeof makeEngine>,
   pairing: ReturnType<typeof tvPairing>,
 ) {
-  return (action: string, token?: string, body?: object, delivery = false) => {
+  return (
+    action: string,
+    token?: string,
+    body?: object,
+    delivery = false,
+    network?: string,
+  ) => {
     const req = new Request(tvOrigin + '/api/tv/' + action, {
       method: action === 'perfis' || action === 'debrid' ? 'GET' : 'POST',
       headers: {
@@ -153,6 +161,7 @@ function deviceApi(
           : { 'Content-Type': 'application/json' }),
         ...(token && { Authorization: 'Bearer ' + token }),
         ...(delivery && { 'x-finder-delivery': '1' }),
+        ...(network && { 'x-forwarded-for': network }),
       },
       ...(body && {
         body: body instanceof FormData ? body : JSON.stringify(body),
@@ -792,7 +801,7 @@ export const point = (position: number, ...revisions: number[]) => ({
 export async function casaBrowser(engine: Engine) {
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
-  vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
+  signedInAs(null)
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.restoreAllMocks()
@@ -808,7 +817,7 @@ export async function casaBrowser(engine: Engine) {
     }),
     'entrar',
   )
-  const cookie = entered.headers.get('set-cookie')?.split(';')[0] ?? ''
+  const cookie = cookiesOf(entered)
   expect(cookie).toMatch(/^finder_casa=./)
   const casa = (action: string, body: object) =>
     serveHouseholdLogin(

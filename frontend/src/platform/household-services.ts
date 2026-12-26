@@ -2,7 +2,7 @@ import {
   debridCredentialsOf,
   householdDeeplKey,
   openSubtitlesLoginOf,
-  readHousehold,
+  readHouseholdDebrid,
   type Engine,
   type Outcome,
 } from '@filmes/engine'
@@ -184,7 +184,9 @@ export async function serviceStatuses(
   owner: Owner,
   clock: ServiceClock,
 ): Promise<ServiceStatuses | null> {
-  const found = await engine.run(readHousehold({ household }), {
+  // Whose accounts they are is a setting: not of a Casa that who opened the
+  // profile is not in (#3677).
+  const found = await engine.run(readHouseholdDebrid({ household }), {
     owner: owner.person,
   })
   if (found.exitCode !== 0) return null

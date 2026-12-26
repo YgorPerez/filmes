@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
-import { ownerMiddleware } from './owner'
+import { profileMiddleware } from './owner'
 
 export type SeasonSelection = {
   person: string
@@ -9,7 +9,7 @@ export type SeasonSelection = {
 }
 
 export const readSeason = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(
     (input: { show: string; season: number; household?: SeasonSelection }) => {
       if (

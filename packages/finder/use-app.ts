@@ -30,6 +30,7 @@ import {
   client,
   liveClient,
   account,
+  accountOf,
   liveAccount,
   lastLaunch,
   home,
@@ -556,7 +557,6 @@ export function useApp() {
         link,
       )
       if (opened && isCurrent()) showViewing(opened, forgetTarget, watch)
-      // A PIN prompt identifies the signed-in member, not the last shared chooser.
       const start =
         next.kind === 'profiles' && 'start' in next ? next.start : undefined
       if (isCurrent())
@@ -883,17 +883,10 @@ export function useApp() {
     const menu = { ...from, focus: kind }
     if (kind === 'preview' || kind === 'taste')
       return setScreen({ kind: 'social', section: kind, person, menu })
-    const shared: Screen = { kind: 'social', section: kind, person, menu }
-    if (device.television) return setScreen(shared)
-    void open(
-      async () => {
-        const profile = await liveAccount.profile().catch(() => null)
-        return profile?.profile.handle === person
-          ? { kind: 'you', back: menu, initial: { person, kind } }
-          : shared
-      },
-      { shape: 'list', tab: 'you' },
-    )
+    if (device.television)
+      return setScreen({ kind: 'social', section: kind, person, menu })
+    interrupt()
+    setScreen({ kind: 'you', back: menu, initial: { person, kind } })
   }
   /** Meu perfil or Reprodução of the one who is watching, or of the one she
    * picks (#2961). */
@@ -1214,12 +1207,18 @@ export function useApp() {
   }, [])
   const system = useColorScheme()
   const viewer = shelfShell?.chooser
+  // Another profile's edits go with its own proof, while it is open (#3680).
+  useEditSync(
+    viewer && viewer.person !== verifiedPerson
+      ? accountOf(viewer.person, verifiedPerson)
+      : undefined,
+    device.television,
+  )
   const roster = shelfShell?.profiles
   // Whose face the next launch opens with, whichever way she came in.
   useEffect(() => {
     if (device.television || !viewer || !roster) return
-    const next = nextLaunch(viewer, roster, verifiedPerson)
-    if (next !== undefined) lastLaunch.keep(next)
+    lastLaunch.keep(nextLaunch(viewer, roster, verifiedPerson))
   }, [viewer, roster, verifiedPerson])
   useEffect(
     () =>
@@ -1392,8 +1391,7 @@ export function useApp() {
           pageOpening('session', 'list'),
         )
       case 'friends':
-        if (device.television || verifiedPerson !== shell.chooser.person)
-          return settings(shell)
+        if (device.television) return settings(shell)
         return tabActions(shell).friends()
       case 'search':
         return tabActions(shell)[device.television ? 'search' : 'explore']()
@@ -1453,11 +1451,7 @@ export function useApp() {
   function navigation(shell: ShelfScreen) {
     const { chooser } = shell
     const go = tabActions(shell)
-    return deviceDestinations({
-      television: device.television,
-      person: chooser.person,
-      account: verifiedPerson,
-    }).map(({ id, label, icon }) => ({
+    return deviceDestinations(device.television).map(({ id, label, icon }) => ({
       id,
       name: label,
       icon,

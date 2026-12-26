@@ -1,6 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
 import { csvPreviewRequest, type CsvPreviewer } from './import-form'
-import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import {
+  ownerMiddleware,
+  profileMiddleware,
+  pathSlug,
+  requireOwner,
+} from './owner'
 import { requestContext } from '#/platform/form-post'
 import type {
   ChoiceSettingsJson,
@@ -15,17 +20,17 @@ import type { SeedAnswer, SeedExpansionAnswer } from '#/platform/people'
 /** What a Pessoa's import page shows (`importsPage`). A request with no
  * Dono is refused: the page gate does not protect a server function. */
 export const readImportsPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appImportsPage } = await import('#/platform/imports')
-    return appImportsPage(data, context.owner.person)
+    return appImportsPage(data, context.owner)
   })
 
 /** What the resolution queue shows (`queuePage`). */
 export const readQueue = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appQueuePage } = await import('#/platform/imports')
@@ -35,7 +40,7 @@ export const readQueue = createServerFn({ method: 'GET' })
 /** A mapped CSV's preview (#645): its first rows resolved, nothing
  * written. A POST, for the file's text. */
 const previewCsvFile = createServerFn({ method: 'POST' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(csvPreviewRequest)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -50,7 +55,7 @@ export const previewCsv: CsvPreviewer = (request) =>
 /** What `/pessoas` lists (`peopleList`). A request with no Dono is refused:
  * the page gate does not protect a server function. */
 export const readPeopleList = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appPeopleList } = await import('#/platform/people')
@@ -59,7 +64,7 @@ export const readPeopleList = createServerFn({ method: 'GET' })
 
 /** What `/pessoas/<slug>` shows (`personPage`). */
 export const readPersonPage = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -70,7 +75,7 @@ export const readPersonPage = createServerFn({ method: 'GET' })
 /** Meu gosto's part of the setup guide: the steps she skipped and the
  * connector's address (`startData`). */
 export const readMyStart = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appMyStart } = await import('#/platform/sessions')
@@ -80,7 +85,7 @@ export const readMyStart = createServerFn({ method: 'GET' })
 /** Her shows in progress and finished, for Continuar assistindo
  * (`showsOf`, #520); null when the engine cannot say. */
 export const readShows = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -92,7 +97,7 @@ export const readShows = createServerFn({ method: 'GET' })
  * (`ratingQueuePage`). A request with no Dono is refused: the page gate
  * does not protect a server function. */
 export const readRatingQueue = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appRatingQueue } = await import('#/platform/imports')
@@ -103,7 +108,7 @@ export const readRatingQueue = createServerFn({ method: 'GET' })
  * the directors and the runtime, asked as the card comes up, so the page
  * opens without waiting for TMDB. Null when there is none. */
 export const readFilmCard = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const film = (value ?? {}) as Record<string, unknown>
     if (typeof film.id !== 'string' || !/^tt\d+$/.test(film.id))
@@ -119,7 +124,7 @@ export const readFilmCard = createServerFn({ method: 'GET' })
 /** Her Nota of each of some films (#274), so the rating screen says "sua
  * nota 9" on the film on the card and on the search's results. */
 export const readMyRatings = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((value: unknown) => {
     const films = (value ?? {}) as Record<string, unknown>
     if (
@@ -142,7 +147,7 @@ export const readMyRatings = createServerFn({ method: 'GET' })
 /** Her Programas (`appMyPrograms`); null when the engine cannot run
  * here. */
 export const readMyPrograms = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appMyPrograms } = await import('#/platform/operations')
@@ -184,7 +189,7 @@ export const deleteAccount = createServerFn({ method: 'POST' })
  * sees (#1300), for the screen. Apart from `person-action.ts`, which the
  * server's action reads. */
 export const readChoiceSettings = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((person: unknown) =>
     typeof person === 'string' && person !== '' ? person : undefined,
   )
@@ -196,7 +201,7 @@ export const readChoiceSettings = createServerFn({ method: 'GET' })
 
 /** The full Finder TV audio and subtitle preferences for her or someone she keeps. */
 export const readAudioProfile = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((person: unknown) =>
     typeof person === 'string' && person !== '' ? person : undefined,
   )
@@ -228,7 +233,7 @@ const ask = (value: unknown): LinkWeightAsk => {
  * saved (#544, #1300); null when the engine cannot answer. Writes
  * nothing. */
 export const readLinkWeightPreview = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(ask)
   .handler(async ({ context, data }): Promise<LinkWeightPreview | null> => {
     requireOwner(context.owner)
@@ -337,7 +342,7 @@ function seedCoversParams(value: unknown) {
 }
 
 const readSeedGrid = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(seedGridParams)
   .handler(async ({ context, data }): Promise<SeedAnswer> => {
     requireOwner(context.owner)
@@ -346,7 +351,7 @@ const readSeedGrid = createServerFn({ method: 'GET' })
   })
 
 const readSeedExpansion = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(seedExpansionParams)
   .handler(async ({ context, data }): Promise<SeedExpansionAnswer> => {
     requireOwner(context.owner)
@@ -355,7 +360,7 @@ const readSeedExpansion = createServerFn({ method: 'GET' })
   })
 
 const readSeedCovers = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(seedCoversParams)
   .handler(
     async ({ context, data }): Promise<Record<string, string | null>> => {
@@ -367,7 +372,8 @@ const readSeedCovers = createServerFn({ method: 'GET' })
 
 export type SeedLoaders = {
   grid: (request: ReturnType<typeof seedGridParams>) => Promise<SeedAnswer>
-  /** The films' covers, null for a film with none. */
+  /** The titles' covers: null for one with none, and nothing for one the
+   * server could not read. */
   covers: (
     request: ReturnType<typeof seedCoversParams>,
   ) => Promise<Record<string, string | null>>

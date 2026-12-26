@@ -88,6 +88,8 @@ type Props = {
   send: (
     command: Command,
   ) => Promise<AdminPage | AccountPage | { kind: 'login' }>
+  /** Her page without an approval, as the profile the device has open. */
+  openedProfile?: (person: string, command: Command) => Promise<AccountPage>
   /** The live status of the Casa's services (#2132). */
   serviceStatus: () => Promise<DeviceStatuses>
   signedOut: (screen: { kind: 'login' }) => void
@@ -135,14 +137,18 @@ export function Manage({
   both = false,
   origin,
   send,
+  openedProfile,
   serviceStatus,
   exit,
   signedOut,
   television,
 }: Props) {
   const [checkingSession, setCheckingSession] = useState(
-    Boolean(personal && !television),
+    Boolean(personal && (!television || openedProfile)),
   )
+  /** Her page is open and nobody authorized it: what takes her Conta waits,
+   * and the rest is saved as the profile the device has open. */
+  const [opened, setOpened] = useState(false)
   const [manual, setManual] = useState(false)
   const [pairing, setPairing] = useState<PersonalPairing>()
   const checking = useRef(false)
@@ -174,13 +180,16 @@ export function Manage({
   }
   useEffect(() => {
     if (AppState.currentState) hooks.state(AppState.currentState)
-    const timer = setTimeout(hooks.timeout, Math.max(0, deadline - Date.now()))
+    // Without an approval there is none to end.
+    const timer = opened
+      ? undefined
+      : setTimeout(hooks.timeout, Math.max(0, deadline - Date.now()))
     const listener = AppState.addEventListener('change', hooks.state)
     return () => {
       clearTimeout(timer)
       listener.remove()
     }
-  }, [hooks, deadline])
+  }, [hooks, deadline, opened])
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', back)
     return () => listener.remove()
@@ -202,11 +211,26 @@ export function Manage({
     setBusy(false)
   }
   async function deliver(command: Command) {
-    hooks.opening()
-    await send(command)
-      .then((next) => answered(command, next))
+    const hers = opened && command.action !== 'open'
+    if (!hers) hooks.opening()
+    await (hers ? openedProfile!(personal!, command) : send(command))
+      .then((next) => {
+        if (!hers) setOpened(false)
+        answered(command, next)
+      })
       // Whatever the reason, she authorizes the page again.
-      .catch(unanswered)
+      .catch(() => unanswered(command))
+  }
+  /** Her page as this device has it open; the approval's own when it has
+   * not, as with a PIN nobody typed. */
+  async function openHers() {
+    if (!personal || !openedProfile) return
+    const next = await openedProfile(personal, { action: 'open' }).catch(
+      () => null,
+    )
+    if (!next || !hooks.active()) return
+    setOpened(true)
+    setData(next)
   }
   function answered(
     command: Command,
@@ -236,9 +260,9 @@ export function Manage({
     const page = ++pages.current
     if (!('person' in next)) void showStatus(page)
   }
-  function unanswered() {
+  function unanswered(command: Command) {
     if (!hooks.active()) return
-    if (data) {
+    if (data && !(opened && command.action === 'open')) {
       toast(
         personal
           ? 'Alteração não confirmada. Abra o perfil de novo para conferir.'
@@ -255,6 +279,7 @@ export function Manage({
     automatic: boolean,
   ) {
     if (!hooks.active()) return
+    if (automatic && result !== 'approved' && openedProfile) return openHers()
     if (result === 'absent') {
       if (automatic) return
       const next = await account.start()
@@ -315,10 +340,13 @@ export function Manage({
   useEffect(() => {
     if (!checkingSession || checking.current) return
     checking.current = true
-    void account
-      .authorizeProfile(id, inUse)
+    const asked = television
+      ? Promise.resolve(null)
+      : account.authorizeProfile(id, inUse)
+    void asked
       .then((result) => {
-        if (mounted.current) return handleApproval(result, true)
+        if (!mounted.current) return
+        return result ? handleApproval(result, true) : openHers()
       })
       .catch(() => {
         if (mounted.current)
@@ -353,6 +381,33 @@ export function Manage({
     openPage,
     authorized: () => void change({ action: 'open' }),
   }
+  const signIn = (
+    <>
+      {pairing && (
+        <>
+          <Choice onPress={() => openPage(pairing.url)}>
+            <Text className={label}>Abrir o navegador</Text>
+          </Choice>
+          <HiddenCode
+            television={false}
+            link="Mostrar o código"
+            code={pairing.code}
+            help="Confira se o navegador mostra este mesmo código:"
+          />
+        </>
+      )}
+      <Choice primary preferred onPress={retryVerification}>
+        <Text className={primaryLabel}>
+          {busy ? 'Verificando…' : pairing ? 'Já entrei' : 'Entrar na Conta'}
+        </Text>
+      </Choice>
+      <Choice quiet onPress={() => setManual(!manual)}>
+        <Text className={link}>
+          {manual ? 'Ocultar o QR' : 'Autorizar em outro celular'}
+        </Text>
+      </Choice>
+    </>
+  )
   return (
     <>
       {personal && (
@@ -399,33 +454,7 @@ export function Manage({
                 Entre na Conta de @{personal} para editar este perfil ou
                 autorize em outro celular.
               </Text>
-              {pairing && (
-                <>
-                  <Choice onPress={() => openPage(pairing.url)}>
-                    <Text className={label}>Abrir o navegador</Text>
-                  </Choice>
-                  <HiddenCode
-                    television={false}
-                    link="Mostrar o código"
-                    code={pairing.code}
-                    help="Confira se o navegador mostra este mesmo código:"
-                  />
-                </>
-              )}
-              <Choice primary preferred onPress={retryVerification}>
-                <Text className={primaryLabel}>
-                  {busy
-                    ? 'Verificando…'
-                    : pairing
-                      ? 'Já entrei'
-                      : 'Entrar na Conta'}
-                </Text>
-              </Choice>
-              <Choice quiet onPress={() => setManual(!manual)}>
-                <Text className={link}>
-                  {manual ? 'Ocultar o QR' : 'Autorizar em outro celular'}
-                </Text>
-              </Choice>
+              {signIn}
             </>
           )}
           {(!personal || television || manual) && (
@@ -488,7 +517,16 @@ export function Manage({
               data={data}
               section={shown}
               openPlayback={both ? () => setShown('playback') : undefined}
-              confirm={<ApprovalQr {...approvalProps} />}
+              confirm={
+                opened && !television ? (
+                  <>
+                    {signIn}
+                    {manual && <ApprovalQr {...approvalProps} />}
+                  </>
+                ) : (
+                  <ApprovalQr {...approvalProps} />
+                )
+              }
               origin={origin}
               television={television}
               busy={busy}

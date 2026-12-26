@@ -11,6 +11,7 @@ import {
   rememberLocalService,
   audioFingerprint,
   seekThumbnails,
+  torrentSpeeds,
   TorrentUnavailable,
   type LocalService,
 } from './local-service.ts'
@@ -238,6 +239,28 @@ await test('the page offers the installer for this computer, and none on a phone
     assert.deepEqual(motorInstallers(agent), [])
 })
 
+await test('an engine that refuses to say its speed is told of by the status, once and not at each question', async () => {
+  const of = (file: string) => 'http://127.0.0.1:11471/' + file
+  const [film, other] = ['a'.repeat(40), 'b'.repeat(40)]
+  let status = 500
+  const stats = () => json({ downloadSpeed: 70_000 }, status)
+  const { fetcher } = loopback({
+    [of(film + '/stats.json')]: stats,
+    [of(other + '/stats.json')]: stats,
+  })
+  const refused: number[] = []
+  const speed = torrentSpeeds((status) => refused.push(status), fetcher)
+  for (let twice = 0; twice < 2; twice++)
+    assert.equal(await speed(of(film + '/0')), 0)
+  assert.deepEqual(refused, [500])
+  assert.equal(await speed(of(other + '/0')), 0)
+  status = 404
+  assert.equal(await speed(of(other + '/0')), 0)
+  assert.deepEqual(refused, [500, 500, 404])
+  status = 200
+  assert.equal(await speed(of(other + '/0')), 70_000)
+})
+
 await test('the Motor gives the frames it has so far of the file the player reads', async () => {
   const src = 'http://127.0.0.1:11471/' + hash.toLowerCase() + '/0'
   const sheet =
@@ -257,6 +280,7 @@ await test('the Motor gives the frames it has so far of the file the player read
   const found = await seekThumbnails(motor, src, 95.4, fetcher)
   assert.deepEqual(found, {
     done: false,
+    interval: 10,
     frames: [
       {
         url: 'http://127.0.0.1:11471/filmes/thumbnails/k1/0.jpg',
