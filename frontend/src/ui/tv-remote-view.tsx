@@ -174,20 +174,18 @@ export function TvRemoteView(props: TvRemoteViewProps) {
       aria-labelledby={title}
       tabIndex={-1}
       onKeyDown={press}
-      className="@container/remote flex w-full flex-col gap-3 rounded-md border border-line bg-raised p-3 outline-none"
+      className="remote flex w-full flex-col gap-3 rounded-md border border-line bg-raised p-3 outline-none"
     >
       <Top {...props} title={title} change={change} />
       {notice && <Alert>{notice}</Alert>}
       {tv ? (
-        <div className="flex flex-col gap-3 @min-[38rem]/remote:flex-row @min-[38rem]/remote:gap-4">
+        <div className="remote-faces flex flex-col gap-3">
           <Keys {...props} pad={pad} away={now.face === 'player'} />
           <Now {...props} now={now} tv={tv} />
           {change && (
-            <Button
-              {...change}
-              variant="secondary"
-              className="remote-beside:hidden remote-low:hidden"
-            />
+            <div className="remote-foot grid">
+              <Button {...change} variant="secondary" />
+            </div>
           )}
         </div>
       ) : (
@@ -218,12 +216,10 @@ function Top({
       </h3>
       <div className="flex flex-wrap gap-2">
         {change && (
-          // A phone lying down has no foot to spare.
-          <Button
-            {...change}
-            variant="quiet"
-            className="hidden remote-low:inline-flex"
-          />
+          // Lying down, a phone has no foot to spare.
+          <div className="remote-top remote-alone hidden">
+            <Button {...change} variant="quiet" />
+          </div>
         )}
         {tv && (
           <Button variant="quiet" onClick={leave}>
@@ -308,10 +304,10 @@ function Picker({ tvs, lost, control, claim }: TvRemoteViewProps) {
 }
 
 const ARROWS = {
-  up: ['Para cima', 'col-start-2', '-rotate-90'],
-  left: ['Para a esquerda', 'col-start-1 row-start-2', 'rotate-180'],
-  right: ['Para a direita', 'col-start-3 row-start-2', ''],
-  down: ['Para baixo', 'col-start-2 row-start-3', 'rotate-90'],
+  up: ['Para cima', '1 / 2', '-rotate-90'],
+  left: ['Para a esquerda', '2 / 1', 'rotate-180'],
+  right: ['Para a direita', '2 / 3', ''],
+  down: ['Para baixo', '3 / 2', 'rotate-90'],
 } as const
 
 /** The keys: the arrows around OK, Voltar and Início, and the volume. */
@@ -341,8 +337,8 @@ function Keys({
   return (
     <div
       className={cx(
-        'w-full flex-col gap-2.5 @min-[38rem]/remote:w-68 @min-[38rem]/remote:shrink-0',
-        away ? 'hidden remote-beside:flex' : 'flex',
+        'remote-keys w-full flex-col gap-2.5',
+        away ? 'remote-other hidden' : 'flex',
       )}
     >
       <div
@@ -362,13 +358,13 @@ function Keys({
         {(['up', 'left', 'right', 'down'] as const).map((name) => {
           const [label, place, turn] = ARROWS[name]
           return (
-            <div key={name} className={place}>
+            <div key={name} style={{ gridArea: place }}>
               <Button
                 {...hold(name)}
                 variant="secondary"
                 tabIndex={-1}
                 aria-label={label}
-                className={cx('h-14 w-20', held)}
+                className={cx('min-h-14 w-20', held)}
               >
                 <Icon name="chevronRight" className={turn} />
               </Button>
@@ -378,7 +374,8 @@ function Keys({
         <Button
           {...hold('ok')}
           tabIndex={-1}
-          className={cx('col-start-2 row-start-2 h-14 w-20', held)}
+          style={{ gridArea: '2 / 2' }}
+          className={cx('min-h-14 w-20', held)}
         >
           OK
         </Button>
@@ -499,9 +496,7 @@ function Playing({
   return (
     <>
       {onKeys && <PlayingLine {...film} />}
-      <div
-        className={cx('remote-stage', onKeys && 'hidden remote-beside:block')}
-      >
+      <div className={cx('flex-col', onKeys && 'remote-other hidden')}>
         <RemotePlayer
           {...film}
           // An open list goes with the face.
@@ -517,7 +512,7 @@ function Playing({
 
 function PlayingLine({ title, playing, playback }: PlayingProps) {
   return (
-    <div className="flex flex-col gap-3 remote-beside:hidden">
+    <div className="remote-alone flex flex-col gap-3">
       <div>
         {title && <h4 className="text-title-s">{title.title}</h4>}
         <p className="text-fg-2 tabular-nums">

@@ -64,21 +64,27 @@ function Round({
       className={cx(
         FOCUS,
         'grid shrink-0 place-items-center rounded-full',
-        big
-          ? 'size-18 bg-fg text-canvas hover:bg-fg-2 [&_svg]:size-10'
-          : 'size-13 bg-fg/10 hover:bg-fg/15 [&_svg]:size-7',
+        big ? 'bg-fg p-4 text-raised' : 'bg-fg/8 p-3 hover:bg-lifted',
       )}
     />
   )
 }
 
+const ICON = 'size-7'
+const BIG_ICON = 'h-10 w-10'
+
 const STEP_ICONS: Record<Step['icon'], ReactNode> = {
-  back: <SeekIcon className="-scale-x-100" />,
-  play: <PlayIcon />,
-  pause: <PauseIcon />,
-  forward: <SeekIcon />,
+  back: <SeekIcon className={ICON} style={{ transform: 'scaleX(-1)' }} />,
+  play: <PlayIcon className={BIG_ICON} />,
+  pause: <PauseIcon className={BIG_ICON} />,
+  forward: <SeekIcon className={ICON} />,
   next: (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+    <svg
+      aria-hidden="true"
+      className={ICON}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+    >
       <path d="M5.5 5.5v13l10-6.5z" />
       <rect x="16.5" y="5.5" width="2.25" height="13" rx="1" />
     </svg>
@@ -94,12 +100,19 @@ function Transport({
   muted,
 }: { steps: Step[] } & Pick<RemotePlayerProps, 'mute' | 'muted'>) {
   return (
-    <div className="mx-auto grid w-full max-w-md grid-cols-[1fr_1fr_auto_1fr_1fr] place-items-center gap-1">
+    <div
+      className="mx-auto grid w-full max-w-md place-items-center gap-1"
+      style={{ gridTemplateColumns: '1fr 1fr auto 1fr 1fr' }}
+    >
       <Round
         aria-label={muted ? 'Ligar o som da TV' : 'Tirar o som da TV'}
         onClick={mute}
       >
-        {muted ? <VolumeOffIcon /> : <VolumeHighIcon />}
+        {muted ? (
+          <VolumeOffIcon className={ICON} />
+        ) : (
+          <VolumeHighIcon className={ICON} />
+        )}
       </Round>
       {steps.map(({ icon, label, run }) => (
         <Round
@@ -179,7 +192,7 @@ function Bar(film: Film) {
   const at = percent(to, duration)
   return (
     // Room over it for what a drag says, clear of the words.
-    <div className="mt-4 w-full remote-over:mt-0">
+    <div className="remote-low mt-4">
       <div
         {...bar}
         className="relative flex h-control cursor-pointer touch-none items-center"
@@ -200,8 +213,12 @@ function Bar(film: Film) {
           // Along the bar with the thumb, and inside it at both ends.
           <span
             aria-hidden
-            className="pointer-events-none absolute bottom-full rounded-sm bg-raised px-2 py-1 text-control-s whitespace-nowrap tabular-nums"
-            style={{ left: at, transform: `translateX(-${at})` }}
+            className="pointer-events-none absolute rounded-sm bg-raised px-2 py-1 text-control-s whitespace-nowrap tabular-nums"
+            style={{
+              left: at,
+              bottom: '100%',
+              transform: `translateX(-${at})`,
+            }}
           >
             {seekText(to, drag?.from ?? position)}
           </span>
@@ -220,13 +237,17 @@ function Bar(film: Film) {
 
 /** The bar's drawing: the thumb, and the mark where a drag began. */
 const Track = ({ at, mark }: { at: string; mark?: string }) => (
-  <div className="relative h-1.5 w-full rounded-full bg-fg/30 outline-offset-2 outline-brand-ink peer-focus-visible:outline-2">
-    <div className="h-full rounded-full bg-mark" style={{ width: at }} />
+  <div className="relative h-1.5 w-full rounded-full outline-offset-2 outline-brand-ink peer-focus-visible:outline-2">
+    <div className="absolute inset-0 rounded-full bg-fg opacity-30" />
+    <div
+      className="relative h-full rounded-full bg-mark"
+      style={{ width: at }}
+    />
     {mark && (
       <span
         data-seek-mark
-        className="absolute -inset-y-1.5 w-0.75 -translate-x-1/2 rounded-full bg-fg"
-        style={{ left: mark }}
+        className="absolute -translate-x-1/2 rounded-full bg-fg"
+        style={{ left: mark, width: 3, top: -6, bottom: -6 }}
       />
     )}
     <span
@@ -256,7 +277,7 @@ const PanelButton = ({
     onClick={press}
     className={cx(
       FOCUS,
-      'flex min-h-13 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm text-caption hover:bg-fg/15 [&_svg]:size-6',
+      'flex min-h-13 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm text-caption hover:bg-lifted [&_svg]:size-6',
     )}
   >
     {LIST_ICONS[icon]}
@@ -272,7 +293,7 @@ function Panels({ lists }: { lists: List[] }) {
   const close = () => open(undefined)
   return (
     <>
-      <div className="mx-auto flex w-full max-w-md flex-wrap">
+      <div className="remote-low mx-auto flex w-full max-w-md flex-wrap">
         {lists.map(({ icon, label }) => (
           <PanelButton
             key={icon}
@@ -311,25 +332,34 @@ function Words({
 }: Pick<RemotePlayerProps, 'tv' | 'playing' | 'title'>) {
   const episode = episodeOf(playing, title?.episodes)
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 remote-low:flex-row remote-low:items-baseline remote-low:gap-3">
-      {title && (
-        <h4 className="line-clamp-2 text-title-l remote-over:truncate">
-          {title.title}
-        </h4>
-      )}
-      {episode && (
-        <p className="line-clamp-2 remote-over:truncate">{episode}</p>
-      )}
-      <p className="text-fg-2 remote-over:text-fg">{playingOn(tv)}</p>
+    <div className="remote-words flex min-w-0 flex-col items-baseline gap-x-3 gap-y-0.5">
+      {title && <h4 className="line-clamp-2 text-title-l">{title.title}</h4>}
+      {episode && <p className="line-clamp-2">{episode}</p>}
+      <p className="text-fg-2">{playingOn(tv)}</p>
     </div>
   )
 }
+
+/** The room over the picture, deeper where the words and the bar are. */
+const Shade = () => (
+  <div className="remote-shade absolute inset-0 hidden">
+    <div className="absolute inset-0 bg-canvas opacity-60" />
+    <div
+      className="absolute inset-x-0 top-0 rotate-180 hero-fade"
+      style={{ height: '30%', opacity: 0.7 }}
+    />
+    <div
+      className="absolute inset-x-0 bottom-0 hero-fade"
+      style={{ height: '50%', opacity: 0.8 }}
+    />
+  </div>
+)
 
 /** The title's wide picture on a plain ground, which is all there is without
  * one. */
 function Picture({ title }: Pick<RemotePlayerProps, 'title'>) {
   return (
-    <div className="aspect-video w-full overflow-hidden rounded-sm bg-sunken remote-over:absolute remote-over:inset-0 remote-over:aspect-auto">
+    <div className="remote-picture inset-0 aspect-video w-full overflow-hidden rounded-sm bg-sunken">
       {title?.picture && (
         <>
           <TmdbImage
@@ -341,7 +371,7 @@ function Picture({ title }: Pick<RemotePlayerProps, 'title'>) {
             data-testid="remote-picture"
             className="size-full object-cover"
           />
-          <div className="remote-shade absolute inset-0 hidden remote-over:block" />
+          <Shade />
         </>
       )}
     </div>
@@ -359,15 +389,12 @@ function Controls({
   const { film, episodeId, generation, position, duration, countdown } = playing
   if (countdown !== undefined)
     return (
-      <div className="my-auto">
+      <div className="m-auto w-full">
         <Countdown steps={steps} />
       </div>
     )
   return (
     <>
-      <div className="order-1 remote-over:order-none remote-over:my-auto">
-        <Transport steps={steps} mute={mute} muted={muted} />
-      </div>
       {duration > 0 && (
         <Bar
           // Another film ends the drag on the one before.
@@ -377,6 +404,9 @@ function Controls({
           seek={(to) => playback.command(playing, 'seek', to)}
         />
       )}
+      <div className="m-auto w-full">
+        <Transport steps={steps} mute={mute} muted={muted} />
+      </div>
     </>
   )
 }
@@ -387,15 +417,13 @@ export function RemotePlayer({ tv, title, ...player }: RemotePlayerProps) {
     <section
       aria-label="Player da TV"
       data-theme="dark"
-      className="relative flex flex-col gap-3 rounded-sm bg-canvas text-fg scheme-dark remote-over:overflow-hidden remote-over:p-3 remote-beside:min-h-90 remote-low:min-h-[max(15rem,calc(100dvh-10rem))]"
+      className="remote-player relative flex flex-col overflow-hidden rounded-sm bg-canvas text-fg scheme-dark"
     >
       <Picture title={title} />
-      <div className="relative flex grow flex-col gap-3 px-3 pb-3 remote-over:p-0 remote-low:gap-1">
+      <div className="relative flex grow flex-col gap-3 p-3">
         <Words tv={tv} playing={playing} title={title} />
         <Controls {...player} />
-        <div className="order-1">
-          <Panels lists={playbackLists(playing, playback)} />
-        </div>
+        <Panels lists={playbackLists(playing, playback)} />
       </div>
     </section>
   )
