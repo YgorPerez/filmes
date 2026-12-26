@@ -41,14 +41,17 @@ const meta = {
   component: ProfileMenu,
   parameters: { axe: true, tapTargets: true },
   decorators: [
-    (Story) => (
-      <div className="min-h-110">
-        <header className="flex min-h-14 items-center justify-between bg-raised px-gutter font-ui text-fg">
-          <span className="text-title-s">Finder</span>
-          <Story />
-        </header>
-      </div>
-    ),
+    (Story, { parameters }) =>
+      parameters.inPage ? (
+        <Story />
+      ) : (
+        <div className="min-h-110">
+          <header className="flex min-h-14 items-center justify-between bg-raised px-gutter font-ui text-fg">
+            <span className="text-title-s">Finder</span>
+            <Story />
+          </header>
+        </div>
+      ),
     light,
   ],
   args: {
@@ -388,6 +391,7 @@ const inPage = {
     </main>
   ),
   args: { children: undefined },
+  parameters: { inPage: true },
 } satisfies Story
 
 /** Whoever watches is in sight from the start; a PIN is typed in the page,
