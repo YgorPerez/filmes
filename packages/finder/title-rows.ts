@@ -89,6 +89,17 @@ export function titleRows(
   ]
 }
 
+/** The page's rows for a list with the tab `tab` open (#3472): the ones that
+ * stay on the page whichever the list draws, since the season's button and the
+ * downloads keep what she opened in them, and the ones it draws and recycles. */
+export function listParts(rows: readonly TitleRow[], tab: TitleTab) {
+  const stays = ({ kind }: TitleRow) => kind === 'progress' || kind === 'season'
+  return {
+    held: rows.filter(stays),
+    listed: rows.filter((row) => tabOf(row) === tab && !stays(row)),
+  }
+}
+
 /** Where a season starts, settled once her place in it is known: after Vi até
  * aqui, the card with its Desfazer stays. Another season starts anew. The same
  * object back when nothing changed. */

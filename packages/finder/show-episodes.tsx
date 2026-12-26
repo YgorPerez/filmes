@@ -33,6 +33,7 @@ import {
 import { seasonPlace, seasonRows, type EpisodeRow } from './title-rows'
 import { episodesFocus, type EpisodesStep } from './tv-focus'
 import { Skeleton } from './ui/skeleton'
+import { titleList } from './use-title-list'
 
 const NO_ROWS: EpisodesPart = { rows: [], draw: () => null }
 
@@ -117,6 +118,10 @@ export function ShowEpisodes({
   const [step, setStep] = useState<EpisodesStep>('opened')
   // Android scrolls to a new focus target only after the rows have a layout.
   const targetRef = useRef<ViewNode>(null)
+  // A list goes to the row, which may not be drawn (#3472). A code she looked
+  // for is the first turn: the page opens on it.
+  const listed = !!titleList(device.television)
+  const [turn, setTurn] = useState(lookupCode ? 1 : 0)
   const viewer = progress?.person === chooser.person ? progress : viewerProgress
   const interrupted = resume?.position ? resume.episode?.episode : undefined
   const { play: primary, caughtUp } = showAction(
@@ -227,6 +232,11 @@ export function ShowEpisodes({
       episodes: NO_ROWS,
     })
   const chosen = selectedSeason
+  const opening = turn === 1 && !!lookupCode
+  const going =
+    target && turn > 0 && !(opening && target.code !== lookupCode)
+      ? { row: target.episode, turn, opening }
+      : undefined
   const focus = episodesFocus(step, !!primary)
   const said = history.busy ? (
     <Text accessibilityLiveRegion="polite" className={label}>
@@ -310,10 +320,12 @@ export function ShowEpisodes({
             onPress={() => {
               open()
               setStep('episode')
+              setTurn((now) => now + 1)
               // Once Episódios, which may have been closed, has a layout.
-              requestAnimationFrame(() => {
-                if (targetRef.current) reveal(targetRef.current)
-              })
+              if (!listed)
+                requestAnimationFrame(() => {
+                  if (targetRef.current) reveal(targetRef.current)
+                })
             }}
           >
             <Text className={primary ? label : primaryLabel}>
@@ -374,6 +386,7 @@ export function ShowEpisodes({
     ),
     episodes: {
       rows,
+      going,
       draw: (row) => (
         <SeasonRowView
           row={row}
