@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Entrar na Casa (#3205) on the Casa's page and on the page its link opens:
 // what a Dono can still end, and where the link's token is.
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
@@ -123,4 +123,22 @@ it('the link’s page says it will leave the Casa open in this browser', async (
   expect(
     await screen.findByText(/Você sai da Casa aberta neste navegador/),
   ).toBeDefined()
+})
+
+it('the link’s page says it is opening while the answer is slow, and offers to try again at the limit', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => {}))
+    window.history.replaceState(null, '', '/entrar-na-casa#token-de-exemplo')
+    await show('/entrar-na-casa', <HouseholdInvitePage />)
+    expect(screen.getByRole('status').textContent).toBe('Abrindo a página')
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Não deu para abrir agora.',
+    )
+    screen.getByRole('button', { name: 'Tentar de novo' })
+  } finally {
+    vi.useRealTimers()
+  }
 })
