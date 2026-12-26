@@ -356,3 +356,8 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - Depois de um salto, o filme carrega primeiro. A miniatura que já estava sendo lida termina, e nenhuma outra começa antes dos 20 segundos.
   - Uma leitura que falha não acaba com as miniaturas do filme. O app abre o arquivo de novo depois de 10 segundos, e a espera dobra a cada falha seguida, até 2 minutos. Com 10 falhas seguidas, ele desiste daquele arquivo até a próxima vez que o filme abrir.
   - Um filme baixado segue a mesma regra. Como nada vem da rede, os 20 segundos chegam logo.
+- **As miniaturas da barra continuam quando a fonte muda.** No celular e na TV, as que a pessoa já tinha ficam na barra se a duração do arquivo novo difere em até 2 segundos da do anterior, porque então é o mesmo corte. Com outra duração, elas somem. Decisão do Dono de 2026-12-26 (#3724, spec #3719); o resto é do agente:
+  - As do arquivo novo entram uma a uma no lugar das antigas. Enquanto a do ponto exato não chega, a barra mostra a mais próxima antes dele, de qualquer um dos dois.
+  - Elas valem por mais de uma troca seguida, e cada arquivo por onde o filme passou é comparado com o que toca agora.
+  - Outro filme ou episódio nunca mostra as do anterior.
+  - No aparelho, cada arquivo continua a guardar só as suas.
