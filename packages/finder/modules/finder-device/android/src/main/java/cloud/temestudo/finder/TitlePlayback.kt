@@ -2,7 +2,6 @@ package cloud.temestudo.finder
 
 import cloud.temestudo.finder.device.R
 
-import android.app.ActivityManager
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -12,7 +11,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
@@ -398,25 +396,13 @@ internal class DelayedText(
     }
 }
 
-/**
- * The video a player holds ahead of her stays within a third of the memory Android gives the app. Media3's own
- * limit is the same on every device, and a heavy film took most of a small TV's: the next small thing the app
- * wrote closed it. The rest is for the screens behind the player, and for the last player's video as another opens.
- */
-internal fun videoAhead(context: Context): DefaultLoadControl {
-    val third = context.getSystemService(ActivityManager::class.java).memoryClass * (1024 * 1024 / 3)
-    return DefaultLoadControl.Builder()
-        .setTargetBufferBytes(minOf(third, DefaultLoadControl.DEFAULT_MUXED_BUFFER_SIZE)).build()
-}
-
 fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = "",
                                  video: androidx.media3.datasource.DataSource.Factory? = null): ExoPlayer {
+    val file = video ?: runCatching { VideoCache.factory(context, url) }.getOrNull()
+    val ahead = file?.let { FilmAhead(it, VideoCache::ahead) { it !is VideoCache.Phone || it.did == "answered" } }
     val media = ExoPlayer.Builder(context, TitleRenderers(context, playback))
-        .setLoadControl(videoAhead(context))
-        .apply {
-            if (video != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(video))
-            else runCatching { VideoCache.factory(context, url) }.getOrNull()?.let { setMediaSourceFactory(it) }
-        }
+        .setLoadControl(VideoAhead(context, ahead))
+        .apply { if (ahead != null) setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ahead)) }
         .setAudioAttributes(AudioAttributes.DEFAULT, true)
         .build()
     player = media
