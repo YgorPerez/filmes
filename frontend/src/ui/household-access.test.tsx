@@ -142,3 +142,32 @@ it('the link’s page says it is opening while the answer is slow, and offers to
     vi.useRealTimers()
   }
 })
+
+it('an invite already on the screen stays when reading it again never answers', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    let reads = 0
+    server({
+      ...invite(false),
+      convite: () =>
+        ++reads === 1
+          ? invite(false).convite()
+          : (new Promise<Response>(() => {}) as never),
+    })
+    window.history.replaceState(null, '', '/entrar-na-casa#token-de-exemplo')
+    await show('/entrar-na-casa', <HouseholdInvitePage />)
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await user.click(
+      await screen.findByRole('button', { name: 'Entrar na Casa' }),
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Tentar de novo' }),
+    )
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(reads).toBe(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+    screen.getByRole('button', { name: 'Entrar na Casa' })
+  } finally {
+    vi.useRealTimers()
+  }
+})

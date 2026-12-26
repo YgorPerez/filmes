@@ -747,7 +747,8 @@ const loadPublicComments = (
   })
 
 /** One commit that writes the comment (or removes it) and its row. `comment`
- * is worked out under the write lock. */
+ * is worked out under the write lock: what was read before it may be gone, and
+ * its id another's (#3706). */
 const save = <E, R>(
   by: WrittenBy,
   message: string,
@@ -813,11 +814,16 @@ export const commentEdit = (
   Effect.gen(function* () {
     const self = yield* reactor
     const text = yield* textOf(input.text)
-    const before = yield* findPublicComment(input.id)
-    if (before === null || before.author !== self)
-      return yield* noComment(input.id)
-    const said = { ...before, text, edited: (yield* Run).today }
-    yield* save(input, `editar comentário ${input.id}`, Effect.succeed(said))
+    const edited = (yield* Run).today
+    const said = yield* save(
+      input,
+      `editar comentário ${input.id}`,
+      Effect.flatMap(findPublicComment(input.id), (before) =>
+        before === null || before.author !== self
+          ? noComment(input.id)
+          : Effect.succeed({ ...before, text, edited }),
+      ),
+    )
     return yield* json(said)
   })
 
@@ -837,14 +843,16 @@ export const commentRemove = (
 ): Effect.Effect<CommentRemoveResult, PersonWriteError, CommentsServices> =>
   Effect.gen(function* () {
     const self = yield* reactor
-    const said = yield* findPublicComment(input.id)
-    const about = said === null ? null : yield* socialTarget(said.target)
-    if (said === null || (said.author !== self && about?.owner !== self))
-      return yield* noComment(input.id)
-    yield* save(
+    const said = yield* save(
       input,
       `apagar comentário ${input.id}`,
-      Effect.succeed(said),
+      Effect.gen(function* () {
+        const found = yield* findPublicComment(input.id)
+        const about = found === null ? null : yield* socialTarget(found.target)
+        if (found === null || (found.author !== self && about?.owner !== self))
+          return yield* noComment(input.id)
+        return found
+      }),
       true,
     )
     return { id: said.id, removed: true as const }

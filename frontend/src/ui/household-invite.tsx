@@ -71,7 +71,7 @@ export function HouseholdInvitePage() {
       ? 'closed'
       : data && 'refused' in data
         ? inviteRefusal(data.refused)
-        : isError
+        : isError && !data
           ? 'failed'
           : undefined)
   return (
