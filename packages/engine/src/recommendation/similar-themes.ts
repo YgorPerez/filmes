@@ -113,6 +113,14 @@ function chosenRows(
   return chosen
 }
 
+const oncePerTag = <T>(read: (tag: string) => T) => {
+  const known = new Map<string, T>()
+  return (tag: string): T => {
+    if (!known.has(tag)) known.set(tag, read(tag))
+    return known.get(tag)!
+  }
+}
+
 /** How many people gave the title each theme, by its most used tag: whoever
  * wrote "animation" said "animated" too. */
 function byMeaning(
@@ -150,11 +158,12 @@ const computeSimilarThemes = (
     )
     const labelOf = yield* keywordLabels
     const { meaningOf, says } = yield* readMeanings
-    const themeOf = (tag: string) => {
+    // The titles share most of their tags: each is read once.
+    const themeOf = oncePerTag((tag) => {
       const label = labelOf(tag)
       const meaning = label && meaningOf({ tag, label })
       return label && meaning ? { tag, label, meaning } : undefined
-    }
+    })
     const themes = [...(own.get(film) ?? [])].flatMap(([key, tag]) => {
       const theme = themeOf(tag)
       // An address has its tags in a list with commas: "algiers, algeria"
