@@ -83,11 +83,11 @@ async function biblioteca(fixture: Fixture) {
   if (done.exitCode !== 0 || done.output?.kind !== 'account')
     throw new Error('no account')
   const { account } = done.output
-  const tv = (body: object, token = deviceToken) =>
+  const device = (body: object, token = deviceToken) =>
     api('biblioteca', token, body)
   return {
     engine,
-    tv,
+    device,
     phone: (query = '', token?: string) =>
       phoneOf(engine, account, query, token),
   }
@@ -122,7 +122,7 @@ const phoneOf = (
   )
 
 test('the site, the phone and the TV answer the same Biblioteca, of the Pessoa who asks', async () => {
-  const { engine, tv, phone } = await biblioteca(useFixture())
+  const { engine, device, phone } = await biblioteca(useFixture())
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   const page = await site('bruno')
 
@@ -146,14 +146,14 @@ test('the site, the phone and the TV answer the same Biblioteca, of the Pessoa w
   ])
   expect(page?.films[1]).not.toHaveProperty('started')
   expect(await (await phone()).json()).toEqual(page)
-  expect(await (await tv({ person: 'bruno' })).json()).toEqual(page)
+  expect(await (await device({ person: 'bruno' })).json()).toEqual(page)
   await expect(site(null)).rejects.toThrow(OWNER_REQUIRED)
-  const iara = (await (await tv({ person: 'iara' })).json()) as ToWatchView
+  const iara = (await (await device({ person: 'iara' })).json()) as ToWatchView
   expect(iara.films.map((film) => film.id)).toEqual(['tt9000105'])
 })
 
 test('the filters and the order go by the words of the address on each route', async () => {
-  const { engine, tv, phone } = await biblioteca(useFixture())
+  const { engine, device, phone } = await biblioteca(useFixture())
   const asked = {
     situacao: 'minha-lista',
     ordem: 'titulo',
@@ -162,7 +162,9 @@ test('the filters and the order go by the words of the address on each route', a
   }
   const ids = async (response: Response) =>
     ((await response.json()) as ToWatchView).films.map((film) => film.id)
-  expect(await ids(await tv({ person: 'bruno', ...asked }))).toEqual([HORAS])
+  expect(await ids(await device({ person: 'bruno', ...asked }))).toEqual([
+    HORAS,
+  ])
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   expect((await site('bruno', asked))?.films.map((f) => f.id)).toEqual([HORAS])
   const query = '?' + new URLSearchParams(asked)
@@ -172,13 +174,13 @@ test('the filters and the order go by the words of the address on each route', a
 })
 
 test('a cursor of no page, a stranger and a profile behind its PIN are refused', async () => {
-  const { tv, phone } = await biblioteca(useFixture())
+  const { device, phone } = await biblioteca(useFixture())
   expect((await phone('?cursor=x')).status).toBe(400)
   expect((await phone('', 'other')).status).toBe(401)
-  expect((await tv({ person: 'bruno', cursor: 'x' })).status).toBe(400)
-  expect((await tv({ person: 'vera' })).status).toBe(400)
-  expect((await tv({})).status).toBe(400)
-  expect((await tv({ person: 'bruno' }, 'other')).status).toBe(401)
+  expect((await device({ person: 'bruno', cursor: 'x' })).status).toBe(400)
+  expect((await device({ person: 'vera' })).status).toBe(400)
+  expect((await device({})).status).toBe(400)
+  expect((await device({ person: 'bruno' }, 'other')).status).toBe(401)
 
   const casa = await protectedPair(useFixture())
   const read = (person: string) =>

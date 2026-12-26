@@ -1065,10 +1065,10 @@ const startedIn = Effect.fnUntraced(function* (
 
 const withTiles = Effect.fnUntraced(function* (entries: readonly Unfinished[]) {
   const tiles = yield* filmTileMeta(entries.map((e) => e.id))
-  return entries.map(({ stopped: _, ...entry }) => ({
-    ...entry,
-    poster: tiles.find((t) => t.id === entry.id)?.poster,
-  }))
+  return entries.map((entry) => {
+    const { stopped: _, ...shown } = entry
+    return { ...shown, poster: tiles.find((t) => t.id === entry.id)?.poster }
+  })
 })
 
 /** What she stopped in the middle of in each Casa she is in, the Casa she

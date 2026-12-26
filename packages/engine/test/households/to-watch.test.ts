@@ -45,7 +45,7 @@ const on = <A, E>(
   }).pipe(Effect.provide(TestClock.layer()))
 
 /** Bruno's Casa on a TV, with what he does there. */
-async function biblioteca(f: Fixture = useFixture()) {
+async function biblioteca(f: Fixture) {
   const { deviceToken: token } = await asBruno(f, pairTv(CASA))
   const read = (request?: ToWatchRequest) => asBruno(f, toWatch(request))
   return {
@@ -81,7 +81,7 @@ async function biblioteca(f: Fixture = useFixture()) {
 }
 
 test('her list and what she started are one list, the latest touched first, a title in both once and as started', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   expect(await b.read()).toEqual({ titles: [], total: 0, next: null })
   await b.list(HORAS, '2026-11-02')
   await b.list(SAL, '2026-11-08')
@@ -106,7 +106,7 @@ test('her list and what she started are one list, the latest touched first, a ti
 })
 
 test('a title of an imported Watchlist is there, and one of her list leaves when she watches it', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   {
     using db = new DatabaseSync(b.f.database)
     db.exec(
@@ -120,7 +120,7 @@ test('a title of an imported Watchlist is there, and one of her list leaves when
 })
 
 test('a started film leaves with a Já vi, and one she had seen before is there while she sees it again', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   await b.f.ok(
     on(
       '2026-11-01',
@@ -135,7 +135,7 @@ test('a started film leaves with a Já vi, and one she had seen before is there 
 })
 
 test('Remover de Continuar assistindo takes a title away, unless it is on her list', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   await b.list(SAL)
   await b.play(SAL, HOUR, '2026-11-19')
   await b.play(VENTO, HOUR, '2026-11-20')
@@ -147,7 +147,7 @@ test('Remover de Continuar assistindo takes a title away, unless it is on her li
 })
 
 test('a série is there while it has an episode to continue with', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   const [first, ...rest] = [
     'tt9050711',
     'tt9050712',
@@ -169,7 +169,7 @@ test('a série is there while it has an episode to continue with', async () => {
 })
 
 test('a Já vi of the whole série takes it away, until she sees another episode', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   await b.list(VILA, '2026-11-01')
   await b.watch(VILA, ['tt9050711'], '2026-11-03')
   await b.f.ok(personSeen({ person: 'bruno', film: VILA, date: '2026-11-04' }))
@@ -189,7 +189,7 @@ test('two releases of a work are one card, the one she plays', async () => {
 })
 
 test('the situation and the kinds narrow it, and the total is of what is left', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   makeAnime(b.f, VENTO)
   await b.list(HORAS, '2026-11-01')
   await b.list(VENTO, '2026-11-02')
@@ -217,7 +217,7 @@ test('the situation and the kinds narrow it, and the total is of what is left', 
 })
 
 test('the shortest and the title order it, a title with none last', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   {
     using db = new DatabaseSync(b.f.database)
     db.exec(
@@ -234,7 +234,7 @@ test('the shortest and the title order it, a title with none last', async () => 
 })
 
 test('by Nota prevista, a title she has rated or with none comes last, by votes', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   const DESERTO = 'tt9000701'
   for (const id of [HORAS, VALE, DESERTO, MILAGRES]) await b.list(id)
   // Bruno gave it a 4 before.
@@ -258,7 +258,7 @@ test('by Nota prevista, a title she has rated or with none comes last, by votes'
 })
 
 test('before her first Notas previstas it goes by votes, and says so', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   for (const id of [HORAS, SAL, VENTO]) await b.list(id)
   const asked: string[] = []
   const engine = makeEngine(b.f.vars, { predictions: (who) => asked.push(who) })
@@ -280,7 +280,7 @@ test('before her first Notas previstas it goes by votes, and says so', async () 
 })
 
 test('a title that leaves between two pages neither repeats nor skips another', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   const listed = [HORAS, SAL, VENTO, VALE, MILAGRES]
   for (const [n, id] of listed.entries()) await b.list(id, `2026-11-0${n + 1}`)
   const first = await b.read({ limit: 2 })
@@ -297,7 +297,7 @@ test('a title that leaves between two pages neither repeats nor skips another', 
 })
 
 test('a device reads it for a profile of its Casa, within the age of the youngest child there', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   const of = (person: string, attendees?: string[]) =>
     toWatch({ profile: { access: b.token, person, attendees } })
   const ids = async (person: string, attendees?: string[]) =>
@@ -322,7 +322,7 @@ test('a device reads it for a profile of its Casa, within the age of the younges
 })
 
 test('a profile with a PIN keeps it closed until the PIN is given', async () => {
-  const b = await biblioteca()
+  const b = await biblioteca(useFixture())
   await signUp(b.f, 'bruno', 'Bruno')
   await asBruno(b.f, setProfilePin('iara', '0482'))
   const profile = { access: b.token, person: 'iara' }

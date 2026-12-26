@@ -66,10 +66,10 @@ export async function toWatchPage(
   const cards = await titleCards(
     engine,
     person,
-    titles.map(({ id, predicted, started: _, ...known }) => ({
-      id,
-      known,
-      ...(predicted && { predicted }),
+    titles.map((title) => ({
+      id: title.id,
+      known: title,
+      ...(title.predicted && { predicted: title.predicted }),
     })),
     logEngineError,
   )
