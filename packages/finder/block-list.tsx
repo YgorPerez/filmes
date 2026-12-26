@@ -1,5 +1,6 @@
 // Hundreds of posters or rows on a page of the phone and the TV (#2983, #3195): a page of the app scrolls as one, so only
-// the blocks near the screen are drawn, and the others keep their room.
+// the blocks near the screen are drawn, and the others keep their room, all of the ones in a row in one view: a step of
+// the remote costs the same in a page of 20 and in one of 1,180 (#3473).
 import {
   memo,
   use,
@@ -18,31 +19,23 @@ import type { OwnRows } from './own-scroller'
 import { PageFrameContext } from './use-landing'
 import { useViewport } from './viewport-root'
 
-/** A block, or the room it takes while it is far from the screen. */
+/** A block near the screen. */
 const Drawn = memo(function Drawn<T>({
   block,
-  shown,
-  room,
   draw,
   measured,
   focused,
 }: {
   block: Block<T>
-  shown: boolean
-  /** Its height before it was ever drawn. */
-  room: number
   draw: (block: Block<T>) => ReactNode
   measured: (key: string, height: number) => void
   focused: (key: string) => void
 }) {
-  const [height, setHeight] = useState<number>()
-  if (!shown) return <View style={{ height: height ?? room }} />
   return (
     <View
-      onLayout={({ nativeEvent }) => {
-        setHeight(nativeEvent.layout.height)
+      onLayout={({ nativeEvent }) =>
         measured(block.key, nativeEvent.layout.height)
-      }}
+      }
       onFocus={() => focused(block.key)}
     >
       {draw(block)}
@@ -50,8 +43,6 @@ const Drawn = memo(function Drawn<T>({
   )
 }) as <T>(props: {
   block: Block<T>
-  shown: boolean
-  room: number
   draw: (block: Block<T>) => ReactNode
   measured: (key: string, height: number) => void
   focused: (key: string) => void
@@ -71,9 +62,11 @@ function useDrawn<T>(
   const [heights] = useState(() => new Map<string, number>())
   const place = useRef({ top: 0, offset: 0 })
   const held = useRef<string>(undefined)
-  const [drawn, setDrawn] = useState<readonly [number, number, number]>([
-    0, 1, -1,
-  ])
+  // The heights known when they last changed: the ones not drawn have theirs since.
+  const [{ drawn, known }, setDrawn] = useState<{
+    drawn: readonly [number, number, number]
+    known: ReadonlyMap<string, number>
+  }>({ drawn: [0, 1, -1], known: heights })
   const tall = useCallback(
     () => blocks.map((block) => heights.get(block.key) ?? roomOf(block)),
     [blocks, heights, roomOf],
@@ -87,8 +80,12 @@ function useDrawn<T>(
     )
     const has = blocks.findIndex(({ key }) => key === held.current)
     const next = [first, last, has >= first && has <= last ? -1 : has] as const
-    setDrawn((now) => (now.every((at, i) => at === next[i]) ? now : next))
-  }, [blocks, height, tall])
+    setDrawn((now) =>
+      now.drawn.every((at, i) => at === next[i])
+        ? now
+        : { drawn: next, known: new Map(heights) },
+    )
+  }, [blocks, height, heights, tall])
   useEffect(() => {
     if (start !== undefined) place.current.top = start
     settle()
@@ -100,6 +97,7 @@ function useDrawn<T>(
   return {
     box,
     drawn: frame ? drawn : ([0, blocks.length - 1, -1] as const),
+    known,
     /** Where the blocks stand, drawn or not. */
     rows: (): OwnRows => ({ ...place.current, heights: tall() }),
     focused: useCallback((key: string) => {
@@ -149,7 +147,7 @@ export function BlockList<T>({
   /** Says where they stand. */
   ref?: Ref<() => OwnRows>
 }) {
-  const { box, drawn, ends, placed, measured, focused, rows } = useDrawn(
+  const { box, drawn, known, ends, placed, measured, focused, rows } = useDrawn(
     blocks,
     roomOf,
     start,
@@ -158,19 +156,32 @@ export function BlockList<T>({
   useEffect(() => {
     if (ends) reachEnd?.()
   }, [ends, reachEnd])
-  const all = blocks.map((block, at) => (
-    <Drawn
-      key={block.key}
-      block={block}
-      shown={
-        (at >= drawn[0] && at <= drawn[1]) || at === drawn[2] || at === landing
-      }
-      room={roomOf(block)}
-      draw={draw}
-      measured={measured}
-      focused={focused}
-    />
-  ))
+  const room = (key: string, from: number, to: number) => {
+    const height = blocks
+      .slice(from, to)
+      .reduce((sum, each) => sum + (known.get(each.key) ?? roomOf(each)), 0)
+    return height > 0 ? [<View key={key} style={{ height }} />] : []
+  }
+  const shown = blocks.flatMap((block, at) =>
+    (at >= drawn[0] && at <= drawn[1]) || at === drawn[2] || at === landing
+      ? [{ block, at }]
+      : [],
+  )
+  const all = [
+    ...shown.flatMap(({ block, at }, index) => [
+      // Named by the block under it: a card drawn before never changes places,
+      // which would take the remote from it.
+      ...room('over ' + block.key, (shown[index - 1]?.at ?? -1) + 1, at),
+      <Drawn
+        key={block.key}
+        block={block}
+        draw={draw}
+        measured={measured}
+        focused={focused}
+      />,
+    ]),
+    ...room('under', (shown.at(-1)?.at ?? -1) + 1, blocks.length),
+  ]
   if (start !== undefined) return all
   return (
     <View ref={box} onLayout={placed}>
