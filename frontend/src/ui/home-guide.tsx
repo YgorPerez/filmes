@@ -13,8 +13,8 @@ import {
   isSkipped,
   setupState,
   type GuideStep,
-  buttonVariants,
-} from './session-actions'
+} from './home-setup'
+import { buttonVariants } from './session-actions'
 import { BRING_TASTE, GUIDE } from './guide-words'
 
 import { ValidatedForm, useHydrated } from './post-form'

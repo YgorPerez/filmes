@@ -21,7 +21,7 @@ import type {
 } from '#/platform/sessions'
 import { buttonClass, CARD_ACTION, PAGE_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
-import { HOME, SHELVES, isFirstVisit } from './session-actions'
+import { HOME, SHELVES, isFirstVisit } from './home-setup'
 
 import { Icon as DsIcon } from './ds/icons'
 

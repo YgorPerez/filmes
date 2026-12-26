@@ -101,7 +101,7 @@ import { useSearchCovers } from './search-covers'
 import { ScreenBackLink } from './ds/screen-back-link'
 import type { SetupView } from '#/platform/sessions'
 import { ConnectorBody, CopyAddress, StepList } from './home-guide'
-import { guideSteps, isSkipped } from './session-actions'
+import { guideSteps, isSkipped } from './home-setup'
 import type {
   Keeper,
   FilmSource,

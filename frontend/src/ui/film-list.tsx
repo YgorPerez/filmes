@@ -115,7 +115,7 @@ import {
   searchTitles,
 } from './film-search'
 import { useSearchCovers } from './search-covers'
-import { controlValues } from './session-actions'
+import { controlValues } from './control-values'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { presetSummary, ONLY_OURS } from './request-summary'

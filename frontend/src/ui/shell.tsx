@@ -35,7 +35,7 @@ const FailureNoticeStrip = lazy(async () => ({
 
 // Only an admin's page has it, while pushes fail.
 const PushStrip = lazy(async () => ({
-  default: (await import('./push-strip')).PushStrip,
+  default: (await import('./failure-report-choice')).PushStrip,
 }))
 
 /** The 404's words load with a 404 alone. */

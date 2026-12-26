@@ -1,8 +1,8 @@
 import type { ImportSource } from '#/content/gallery-search'
-import type { GuideStep } from './session-actions'
+import type { GuideStep } from './home-setup'
 
 // The words of the setup guide (`home-guide.tsx`) and of the import it offers. Apart from Início's
-// (`session-actions.ts`), which loads the guide only before her first Nota.
+// (`home-setup.ts`), which loads the guide only before her first Nota.
 
 // "Traga o seu gosto" (#1512) and, for another Pessoa, "Traga o gosto de João" (#1538): every source the import
 // reads.

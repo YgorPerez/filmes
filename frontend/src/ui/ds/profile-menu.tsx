@@ -1,4 +1,4 @@
-import { faceLabel, menuTitle } from '@filmes/finder/face-words'
+import { faceLabel, menuTitle } from '@filmes/finder/profile-menu'
 import { useState } from 'react'
 import { HERO_FOCUS } from './button-class'
 import { cx } from './cx'
