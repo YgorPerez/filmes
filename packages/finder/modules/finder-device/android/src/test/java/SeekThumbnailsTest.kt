@@ -304,12 +304,14 @@ class SeekThumbnailsTest {
     }
 
     /** A film whose key frame at 10 s is far past the first bytes read. */
-    private fun longFilm(): ByteArray {
+    private fun longFilm(width: Int? = null, height: Int = 0): ByteArray {
         val file = File(folder.root, "long.mp4")
         val short = File(folder.root, "short.mkv").apply { writeBytes(film) }
         val extractor = MediaExtractorCompat(DefaultExtractorsFactory(), FileDataSource.Factory())
         extractor.setDataSource(Uri.fromFile(short), 0)
-        val video = MediaFormatUtil.createFormatFromMediaFormat(extractor.getTrackFormat(0))
+        val video = MediaFormatUtil.createFormatFromMediaFormat(extractor.getTrackFormat(0)).let {
+            if (width == null) it else it.buildUpon().setWidth(width).setHeight(height).build()
+        }
         extractor.release()
         Mp4Muxer.Builder(FileOutputStream(file)).build().use { muxer ->
             val track = muxer.addTrack(video)
@@ -363,6 +365,36 @@ class SeekThumbnailsTest {
         }
         assertArrayEquals(decoded[0][0].second, decoded[1][0].second)
         assertTrue(given.none { it.exists() })
+    }
+
+    /** #3719: a TV that plays a 4K film refuses a second decoder of a file that says it is above 1080p. */
+    @Test fun aFrameTheDeviceRefusesIsSaidToBeSmaller() {
+        fun size(file: File): Pair<Int, Int> {
+            val extractor = MediaExtractorCompat(DefaultExtractorsFactory(), FileDataSource.Factory())
+            try {
+                extractor.setDataSource(Uri.fromFile(file), 0)
+                val format = extractor.getTrackFormat(0)
+                return format.getInteger(MediaFormat.KEY_WIDTH) to format.getInteger(MediaFormat.KEY_HEIGHT)
+            } finally {
+                extractor.release()
+            }
+        }
+        val asked = mutableListOf<Pair<Int, Int>>()
+        val frames = mutableListOf<ByteArray>()
+        val readers = KeyFrameReaders { file, width ->
+            val size = size(file)
+            asked += size
+            frames += samples(file)[0].second
+            if (size.first > 1920) null else Bitmap.createBitmap(width, 180, Bitmap.Config.ARGB_8888)
+        }
+        val film = File(folder.root, "4k.mp4").apply { writeBytes(longFilm(3840, 1608)) }
+        readers.open(film.path, RaceCancel()).use { reader ->
+            assertNotNull(reader.frame(0, 320))
+            // The next one does not ask for what was refused.
+            assertNotNull(reader.frame(10_000, 320))
+        }
+        assertEquals(listOf(3840 to 1608, 1920 to 804, 1920 to 804), asked)
+        assertArrayEquals(frames[0], frames[1])
     }
 
     /** #3410: the end of the reading ends the work too, whether the player closed or the source was lost. */
