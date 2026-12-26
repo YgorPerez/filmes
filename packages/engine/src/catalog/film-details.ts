@@ -33,7 +33,7 @@ import {
   type Dump,
   TMDB_EXTRAS,
 } from './dumps.ts'
-import { text, num, numOrNull } from '../sqlite/row.ts'
+import { text, textOrNull, num, numOrNull } from '../sqlite/row.ts'
 import {
   belowFilmFloor,
   type RatingFact,
@@ -594,6 +594,13 @@ export interface DetailEntity {
   readonly name: string
 }
 
+/** A language the title was made in. */
+export interface OriginalLanguage extends DetailEntity {
+  /** Its ISO 639-1 code, as `originalLanguages` gives it to the resolver;
+   * absent when the Catálogo has none or the name came from TMDB. */
+  readonly code?: string
+}
+
 export interface CastMember {
   /** The QID; null for a TMDB actor no Catálogo entity of the film matches. */
   readonly id: string | null
@@ -624,7 +631,7 @@ export interface FilmDetails {
   /** "1h44", or null. */
   readonly runtime: string | null
   readonly countries: ReadonlyArray<DetailEntity>
-  readonly originalLanguages: ReadonlyArray<DetailEntity>
+  readonly originalLanguages: ReadonlyArray<OriginalLanguage>
   readonly studios: ReadonlyArray<DetailEntity>
   readonly distributors: ReadonlyArray<DetailEntity>
   readonly crew: FilmCrew
@@ -676,6 +683,11 @@ const entity = (row: Row): DetailEntity => ({
   id: text(row, 'id'),
   name: text(row, 'name'),
 })
+
+const originalLanguage = (row: Row): OriginalLanguage => {
+  const code = textOrNull(row, 'code')
+  return code ? { ...entity(row), code } : entity(row)
+}
 
 const byFilm = (rows: readonly Row[]) =>
   Map.groupBy(rows, (row) => text(row, 'filme_id'))
@@ -801,10 +813,12 @@ const detailRows = Effect.fnUntraced(function* (
   )
   const languages = byFilm(
     yield* db.all(
-      `SELECT DISTINCT i.filme_id,i.idioma_id AS id,
-         COALESCE(NULLIF(r.pt, ''), NULLIF(r.en, ''), NULLIF(r.mul, ''), i.rotulo) AS name
+      `SELECT i.filme_id,i.idioma_id AS id,
+         COALESCE(NULLIF(r.pt, ''), NULLIF(r.en, ''), NULLIF(r.mul, ''), i.rotulo) AS name,
+         min(lower(i.codigo)) AS code
        FROM idiomas_originais i LEFT JOIN rotulos_wikidata r ON r.item = i.idioma_id
        WHERE i.filme_id ${within}
+       GROUP BY i.filme_id, i.idioma_id, name
        ORDER BY name, id`,
       ids,
     ),
@@ -885,7 +899,7 @@ const catalogDetails = (
           id: film,
           runtime: minutes ? sessionDuration(minutes) : null,
           countries: role('countries'),
-          originalLanguages: (languages.get(film) ?? []).map(entity),
+          originalLanguages: (languages.get(film) ?? []).map(originalLanguage),
           studios: role('studios'),
           distributors: role('distributors'),
           crew: {
