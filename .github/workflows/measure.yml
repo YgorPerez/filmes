@@ -10,114 +10,16 @@ concurrency:
   group: measure-${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
-  app:
-    if: ${{ !contains(github.ref_name, 'site') }}
+  boot:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { of: tvseries, kind: tv, js: 'page own phone', natives: 'base' }
-          - { of: tvposters, kind: tv, js: 'base ximage', natives: 'base n3480' }
-          - { of: queue, kind: phone, js: 'base queue', natives: 'base n3479' }
-          - { of: vote, kind: phone, js: 'base swipe zoom', natives: 'base' }
-    name: ${{ matrix.of }}
-    env:
-      JS: ${{ matrix.js }}
-      NATIVES: ${{ matrix.natives }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: actions/cache/restore@v4
-        id: apk
-        with:
-          path: ~/measure-apk
-          key: measure-held-${{ matrix.natives }}-${{ hashFiles('measure/patch-app.sh', 'measure/build-apk.sh', 'measure/natives.txt') }}
-      - uses: gradle/actions/setup-gradle@v4
-        if: steps.apk.outputs.cache-hit != 'true'
-        with:
-          cache-read-only: true
-      - name: The native apps, release builds over the fixture
-        if: steps.apk.outputs.cache-hit != 'true'
-        run: |
-          root=$PWD; mkdir -p ~/natives
-          while read -r name commit; do
-            [[ " $NATIVES " == *" $name "* ]] || continue
-            git worktree add --detach ~/natives/$name "$commit" > /dev/null
-            (cd ~/natives/$name && pnpm install --frozen-lockfile --prefer-offline > /tmp/$name.log 2>&1 && bash "$root/measure/patch-app.sh" packages/finder)
-            bash measure/build-apk.sh ~/natives/$name $name < /dev/null
-          done < measure/natives.txt
-      - uses: actions/cache/save@v4
-        if: steps.apk.outputs.cache-hit != 'true'
-        with:
-          path: ~/measure-apk
-          key: measure-held-${{ matrix.natives }}-${{ hashFiles('measure/patch-app.sh', 'measure/build-apk.sh', 'measure/natives.txt') }}
-      - name: Each version's JavaScript
-        run: |
-          mkdir -p ~/trees
-          while read -r name commit list native; do [[ " $JS " != *" $name "* ]] || bash measure/bundle.sh "$commit" "$name" "$list" < /dev/null; done < measure/variants.txt
-      - name: The site, over the fixture, with drawn posters
-        run: |
-          pip install -q pillow; python3 measure/pictures.py
-          git checkout -q -- packages/finder
-          cd frontend && pnpm run build > /tmp/build.log 2>&1 || { tail -40 /tmp/build.log; exit 1; }
-          nohup node --import ./e2e/measure-serve.ts .output/server/index.mjs > /tmp/serve.log 2>&1 &
-          nohup node ../measure/proxy.mjs /tmp/pictures/list.json > /tmp/proxy.log 2>&1 &
-          for i in $(seq 60); do curl -s localhost:5182/saude | grep -v aquecendo | grep -q . && break; sleep 2; done
-          curl -s localhost:5190/saude | head -c 200; tail -5 /tmp/serve.log; cat /tmp/session; ls -l ~/measure-apk
-      - name: The emulator starts with KVM
-        timeout-minutes: 15
-        run: |
-          bash measure/emulator.sh ${{ matrix.kind }}
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-      - name: The numbers
-        run: |
-          python3 measure/phone.py ${{ matrix.of }} $(echo ${{ matrix.of == 'vote' && 'base swipe' || matrix.js }} | tr ' ' ',') || true
-          ${{ matrix.of == 'vote' && 'RUNS=1 python3 measure/phone.py zoom zoom || true' || 'true' }}
-          sort -u /tmp/proxy.log | head -80; adb logcat -d -b crash | tail -40
-        env:
-          RUNS: 3
-  # The site in Chrome, on `measure/*site*`, so that a new try of one does not stop the other.
-  site:
-    if: ${{ contains(github.ref_name, 'site') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - of: spec
-            sites: master=5f1527c82 spec=80413a728
-            what: scroll:/serie/tt9347401 load:/ poster:/filme/tt9000601:spec
-          - of: redact
-            sites: react=520943d61 redact=2656ddaaf
-            what: load:/ load:/explorar load:/filme/tt9000601 answer:/filme/tt9000601
-          - of: charts
-            sites: charts=ticket/3494-tanstack-charts ours=2851698e6 trial=85e6ebbf6
-            what: line:/pessoas/bruno/estatisticas
-    name: site (${{ matrix.of }})
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: RUNS=7 SHOTS=1 bash measure/site.sh $SITES -- $WHAT
-        env:
-          SITES: ${{ matrix.sites }}
-          WHAT: ${{ matrix.what }}
+      - run: bash measure/emulator.sh tv
+      - run: |
+          pip install -q pillow; export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb shell 'input keyevent 224; sleep 2; am start -W -a android.settings.SETTINGS; sleep 8; dumpsys power | grep -E "mWakefulness=|Display Power"; dumpsys window | grep -E "mCurrentFocus|mAwake|Keyguard|mScreenOn" | head; input keyevent 20; input keyevent 20'
+          cd measure; python3 -c "import phone; phone.show('settings'); phone.shot('settings'); print('FOCUS', phone.focused())"
+          adb logcat -d -b crash | tail -5
