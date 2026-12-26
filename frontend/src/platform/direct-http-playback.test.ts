@@ -1660,6 +1660,25 @@ test('the website plays the untold 4K file found to have her language, and skips
   ])
 })
 
+test('of two files the debrid has ready, the untold 4K is read before the 1080p that names her language (#3778)', async () => {
+  for (const [i, language] of ['por', 'eng'].entries()) {
+    const { device, site, rd } = await casa(useFixture(), [], {
+      key: 'fake-key-untold-ready' + i,
+      held: [
+        ['1', untold(language)],
+        ['2', dubbed],
+      ],
+    })
+    holds(rd!, '12')
+    const plays = { url: cdn(i ? '2' : '1') }
+    expect(await device()).toMatchObject(plays)
+    expect(rd!.reads).toEqual(['1'])
+    closeFileTracks()
+    expect(await site({ capabilities: reader })).toMatchObject(plays)
+    closeFileTracks()
+  }
+})
+
 test('an untold 4K file without her language is skipped, and is not opened again (#3778)', async () => {
   const { device, rd } = await casa(useFixture(), [], {
     key: 'fake-key-untold-lacks',
