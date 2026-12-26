@@ -48,18 +48,18 @@ export function comingTo(
       return mine.title.position
     },
     shown: () =>
-      new Promise<void>((letGo) => {
-        if (!mine) return letGo()
+      new Promise((letGo) => {
+        if (!mine) return letGo(true)
         const { connection, title } = mine
-        const over = () => {
+        const over = (answered: boolean) => {
           clearTimeout(late)
           stop()
           remote(undefined)
           connection.hold(false)
-          letGo()
+          letGo(answered)
         }
-        const late = setTimeout(over, LET_GO_MS)
-        const stop = tellHere(connection.link, title, over)
+        const late = setTimeout(() => over(false), LET_GO_MS)
+        const stop = tellHere(connection.link, title, () => over(true))
       }),
     gaveUp: () => mine?.connection.hold(false),
   }

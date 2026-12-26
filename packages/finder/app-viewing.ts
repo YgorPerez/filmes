@@ -1,4 +1,5 @@
 // What a play sends to the player, for the pages that start one.
+import { actionFailed } from './app-failure-report'
 import { client, device, request } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { newerHome } from './app-shelves'
@@ -43,7 +44,10 @@ export const showFromTv = (
       viewing
         ? watch(JSON.stringify(viewing))
         : toast('Não foi possível encontrar esse episódio.'),
-    () => toast('Não foi possível abrir aqui. O título continua na TV.'),
+    (error) => {
+      toast('Não foi possível abrir aqui. O título continua na TV.')
+      actionFailed('watch_here', error, [chooser.person])
+    },
   )
 
 /** Who watches from a shelf screen, its films and the play of one of them. */

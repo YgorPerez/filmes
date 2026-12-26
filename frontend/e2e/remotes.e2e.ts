@@ -703,7 +703,8 @@ test('the film goes on on the TV from here, and this player closes only once the
   expect(await heard(tv)).toMatchObject({ type: 'pause' })
   await snap(page, info, 'ver-na-tv-controle')
   await page.getByRole('button', { name: 'Fechar', exact: true }).click()
-  await expect(page.getByRole('button', { name: START })).toBeVisible()
+  // Fechar left the page: the focus is not lost with it.
+  await expect(page.getByRole('button', { name: START })).toBeFocused()
 })
 
 test('an older TV starts where the server knows, and one that closes leaves the film here (#3768)', async ({

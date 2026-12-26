@@ -96,6 +96,7 @@ void test('what the TV does not take leaves the film here, and says why', () => 
     const [step, ...more] = steps()
     assert.equal(step!.step, 'refused')
     assert.match((step as { words: string }).words, words)
+    assert.equal((step as { reason: string }).reason, answer)
     assert.deepEqual(more, [])
   }
 })
@@ -125,6 +126,10 @@ void test('a TV that goes away or never answers leaves the film here, and starts
     assert.match(
       (last() as { words: string }).words,
       /TV da sala não respondeu/,
+    )
+    assert.equal(
+      (last() as { reason: string }).reason,
+      gone === 'late' ? 'no_answer' : 'away',
     )
     // Out of its control, the TV drops what it was still asking.
     assert.equal(link.state().tv, undefined)
@@ -163,6 +168,7 @@ void test('no TV open by then is said too', () => {
   assert.deepEqual(last(), {
     step: 'refused',
     words: 'Nenhuma TV com o Finder aberto agora.',
+    reason: 'no_tv',
   })
 })
 
@@ -248,6 +254,7 @@ void test('an answer to a TV that changed titles meanwhile is refused', () => {
   hand.answer(0)
   assert.equal(last()!.step, 'refused')
   assert.match((last() as { words: string }).words, /mudou/)
+  assert.equal((last() as { reason: string }).reason, 'changed')
 })
 
 void test('Assistir na TV afterwards says its answers where it always did', () => {

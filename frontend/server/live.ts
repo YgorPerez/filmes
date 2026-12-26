@@ -135,6 +135,9 @@ function leaveController(peer: Peer) {
     else send(c.tv.peer, { type: 'left', controller: peer.id })
   }
 }
+/** Why a frame or a connection was dropped. Only the kind: a frame can hold a
+ * PIN or what someone watches. */
+const dropped = (kind: string) => console.warn('Live control dropped:', kind)
 function reject(peer: Peer, code: number = LIVE_CLOSE.revoked) {
   queues.delete(peer.id)
   leave(peer)
@@ -498,6 +501,7 @@ const answerTo = (tv: LiveTv, controller: unknown, frame: Frame) =>
 function showPanel(tv: LiveTv, m: Frame) {
   const panel = panelFrame(m)
   if (panel) return answerTo(tv, m.controller, panel)
+  dropped('panel malformed')
 }
 /** What the TV answers to the one remote it names. */
 const answers = new Map<unknown, (tv: LiveTv, m: Frame) => unknown>([
@@ -902,10 +906,16 @@ function enqueue(peer: Peer, work: () => unknown) {
         if (queues.has(peer.id)) await work()
         if (!queues.has(peer.id)) leave(peer)
       })
-      .catch((error: unknown) =>
-        reject(peer, error instanceof TryAgain ? LIVE_CLOSE.again : undefined),
-      ),
+      .catch((error: unknown) => {
+        const again = error instanceof TryAgain
+        dropped(again ? 'access not checked' : (error as Error).name)
+        reject(peer, again ? LIVE_CLOSE.again : undefined)
+      }),
   )
+}
+function overlong(peer: Peer) {
+  dropped('frame too long')
+  reject(peer)
 }
 export default defineWebSocketHandler({
   open(peer) {
@@ -915,10 +925,10 @@ export default defineWebSocketHandler({
     if (!queues.has(peer.id)) return
     const raw = message.text()
     const fromTv = Boolean(hosts.get(peer.id)?.app)
-    if (tooLong(raw.length, fromTv, 'panel')) return reject(peer)
+    if (tooLong(raw.length, fromTv, 'panel')) return overlong(peer)
     enqueue(peer, () => {
       const m = JSON.parse(raw) as Frame
-      if (tooLong(raw.length, fromTv, m.type)) return reject(peer)
+      if (tooLong(raw.length, fromTv, m.type)) return overlong(peer)
       return receive(peer, m)
     })
   },

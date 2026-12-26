@@ -13,6 +13,7 @@ import {
   aimedWords,
   inkOf,
   rowWords,
+  SILENT_TV,
   sectionKey,
   type OpenPanel,
   type PanelFact,
@@ -309,7 +310,7 @@ function WatchHere({ asks, go }: { asks: boolean; go: () => void }) {
 
 export function RemotePanel({
   label,
-  link: { panel, back, close, take },
+  link: { panel, late, back, close, take },
   more,
   here,
 }: {
@@ -354,6 +355,8 @@ export function RemotePanel({
             <WatchHere asks={here.asks} go={here.go} />
           )}
         </Page>
+      ) : late ? (
+        <p role="status">{SILENT_TV}</p>
       ) : (
         <Waiting />
       )}

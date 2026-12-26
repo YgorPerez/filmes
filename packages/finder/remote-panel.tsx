@@ -17,6 +17,7 @@ import {
   aimedWords,
   inkOf,
   rowWords,
+  SILENT_TV,
   sectionKey,
   type OpenPanel,
   type PanelFact,
@@ -430,7 +431,7 @@ function WatchHere({ asks, go }: { asks: boolean; go: () => void }) {
 
 export function RemotePanel({
   label,
-  link: { panel, back, close, take },
+  link: { panel, late, back, close, take },
   more,
   here,
   beside,
@@ -475,7 +476,13 @@ export function RemotePanel({
           className="grow-0"
           contentContainerClassName="gap-group px-gutter pb-gutter pt-2"
         >
-          {panel ? <Sections panel={panel} take={take} /> : <Waiting />}
+          {panel ? (
+            <Sections panel={panel} take={take} />
+          ) : late ? (
+            <Text accessibilityLiveRegion="polite">{SILENT_TV}</Text>
+          ) : (
+            <Waiting />
+          )}
           {more && panel?.name === 'details' && under === undefined && (
             <Button onPress={more} className="items-center">
               <Text>Ver mais detalhes</Text>

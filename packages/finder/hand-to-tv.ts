@@ -1,6 +1,6 @@
 import type { TvTitle } from './live.ts'
 import type { remoteLink } from './remote-link.ts'
-import { AWAY, type watchOnTv } from './watch-on-tv.ts'
+import { AWAY, type Said, type watchOnTv } from './watch-on-tv.ts'
 
 // Ver na TV (#3768): what plays in this device's player goes on on a TV, from
 // here. It is Assistir na TV (`watch-on-tv.ts`), with the place and with an
@@ -12,8 +12,13 @@ import { AWAY, type watchOnTv } from './watch-on-tv.ts'
 export type HandStep =
   | { step: 'wait'; words: string; seconds: number }
   | { step: 'ask'; title: string; text?: string; answers: string[] }
-  /** The film stays here, and the words say why. */
-  | { step: 'refused'; words: string }
+  /** The film stays here, and the words say why; `reason` is their kind, for
+   * the player's last steps. */
+  | {
+      step: 'refused'
+      words: string
+      reason: Exclude<Said, 'opening' | 'asking'> | 'no_answer'
+    }
   | { step: 'accepted' }
 
 const ANSWER_SECONDS = 15
@@ -46,9 +51,12 @@ export function handToTv(
       }
     | undefined
 
-  function refuse(words: string) {
+  function refuse(
+    words: string,
+    reason: Extract<HandStep, { step: 'refused' }>['reason'],
+  ) {
     going = undefined
-    show({ step: 'refused', words })
+    show({ step: 'refused', words, reason })
   }
   /** Out of this device's control, the TV drops what it still asks, so that
    * nothing starts there after the film stayed here. */
@@ -58,11 +66,11 @@ export function handToTv(
     going = undefined
     if (sent) link.release()
   }
-  function lost() {
+  function lost(reason: 'away' | 'no_answer') {
     const { tv, lost } = link.state()
     const name = (tv ?? lost)?.name
     giveUp()
-    refuse(AWAY(name))
+    refuse(AWAY(name), reason)
   }
   const wait = (words: string, seconds: number) =>
     show({ step: 'wait', words, seconds })
@@ -70,7 +78,7 @@ export function handToTv(
   link.subscribe(() => {
     if (going?.tv === undefined) return
     const { tv, frame } = link.state()
-    if (tv?.id !== going.tv) return lost()
+    if (tv?.id !== going.tv) return lost('away')
     // A TV from before this says nothing of a title it starts or replaces:
     // the answer is that it plays it.
     if (
@@ -104,7 +112,7 @@ export function handToTv(
         say(words, answer) {
           if (going !== mine) return
           if (answer === 'asking') return wait(words, PERSON_SECONDS)
-          if (answer !== 'opening') return refuse(words)
+          if (answer !== 'opening') return refuse(words, answer)
           going = undefined
           show({ step: 'accepted' })
         },
@@ -128,7 +136,7 @@ export function handToTv(
     cancel: giveUp,
     /** The time of the last `wait` is over. */
     late: () => {
-      if (going) lost()
+      if (going) lost('no_answer')
     },
   }
 }
