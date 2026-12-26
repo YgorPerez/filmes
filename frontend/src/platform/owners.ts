@@ -1069,12 +1069,15 @@ export class OAuthServer {
 
   /** The scopes asked for, or null if one is unknown. A token gets `mcp`
    * unless it asks for `finder`, which never comes with `mcp`: the phone
-   * gets no more than its own screens. */
-  private scope(requested: string | undefined) {
+   * gets no more than its own screens. A client registered with the ChatGPT
+   * callback never gets `finder`: it has the Sessions tools only (ADR 0007). */
+  private scope(requested: string | undefined, registered: string[]) {
     const asked = (requested ?? '').split(' ').filter(Boolean)
     if (!asked.every((scope) => SCOPES.includes(scope))) return null
     if (asked.includes(FINDER_SCOPE))
-      return asked.includes(MCP_SCOPE) ? null : [...new Set(asked)].join(' ')
+      return asked.includes(MCP_SCOPE) || registered.includes(CHATGPT_CALLBACK)
+        ? null
+        : [...new Set(asked)].join(' ')
     return [...new Set([MCP_SCOPE, ...asked])].join(' ')
   }
 
@@ -1119,7 +1122,7 @@ export class OAuthServer {
       !CHALLENGE.test(codeChallenge)
     )
       return back('invalid_request', 'PKCE with S256 is required.')
-    const scope = this.scope(single(params, 'scope'))
+    const scope = this.scope(single(params, 'scope'), registered)
     // The app's own screens for the app, and for no other client: a `finder`
     // token elsewhere comes only from the code typed by hand.
     if (
@@ -1407,9 +1410,10 @@ export class OAuthServer {
     const form = await this.form(request)
     if (form instanceof Response) return form
     const clientId = single(form, 'client_id')
-    if (!clientId || !this.client(clientId))
+    const registered = this.client(clientId)
+    if (!clientId || !registered)
       return oauthError('invalid_client', 'Unknown client.', 401)
-    const scope = this.scope(single(form, 'scope'))
+    const scope = this.scope(single(form, 'scope'), registered)
     if (scope === null) return oauthError('invalid_scope', 'Unknown scope.')
     if (!this.sameResource(single(form, 'resource')))
       return oauthError('invalid_target', 'Unknown resource.')

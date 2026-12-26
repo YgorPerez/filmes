@@ -80,6 +80,7 @@ async function signedIn(
     refreshed: ['finder'],
     mcp: ['mcp', 'offline_access'],
     orphan: ['finder'],
+    chatgpt: ['finder'],
   }
   const readers = new Map<string, { account: string; owner: typeof tvOwner }>()
   const verify = async (token: string) => {
@@ -99,6 +100,7 @@ async function signedIn(
               account,
               owner: tvOwner,
               grantedAt: token === 'stale' ? 0 : Date.now(),
+              chatgpt: token === 'chatgpt',
             },
     }
   }
@@ -228,6 +230,10 @@ test('Entrada pessoal: only a live finder token opens her screens; a cookie, an 
   const mcp = await ask('perfil', bearer('mcp'))
   expect(mcp.status).toBe(403)
   expect(await mcp.json()).toEqual({ error: 'insufficient_scope' })
+  // A client of the ChatGPT pilot has the Sessions tools only (ADR 0007).
+  const chatgpt = await ask('perfil', bearer('chatgpt'))
+  expect(chatgpt.status).toBe(403)
+  expect(await chatgpt.json()).toEqual({ error: 'insufficient_scope' })
   expect(
     (await ask('perfil', { ...bearer('phone'), method: 'POST' })).status,
   ).toBe(405)
