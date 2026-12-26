@@ -11,6 +11,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import java.util.concurrent.Executors
+import javax.crypto.SecretKey
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -58,8 +59,11 @@ internal object PlaybackSettingsLink {
 }
 
 // Only these operations cross the bridge (FinderDeviceModule). Neither bearer is returned to JS.
-class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
-    private val store = FinderStore(context)
+class DeviceModule internal constructor(context: ReactApplicationContext, key: ((String) -> SecretKey)?, http: OkHttpClient) :
+    ReactContextBaseJavaModule(context) {
+    constructor(context: ReactApplicationContext) : this(context, null, OkHttpClient())
+
+    private val store = FinderStore(context, key = key)
     private val last = LastViewers(context)
     private val supportsLocalVideo by lazy {
         runCatching {
@@ -75,8 +79,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             runCatching { requests.failures.tell(context, Viewers(requests.reporter(token), listOf(person)), failure) }
         }
     })
-    private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
-        java.util.concurrent.LinkedBlockingQueue())
+    private val calls = DeviceCalls()
+    private val worker = calls.changes
     private val importFile = ImportFile()
     fun clearImport() { worker.execute { importFile.clear() } }
     private val picker = ImportPicker(context, worker, importFile).also { context.addActivityEventListener(it) }
@@ -98,16 +102,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         scanner.open(activity) { promise.resolve(it) }
     }
     private val pages = SavedPages(context)
-    // Kept pages answer apart from the network, which may hold the worker for a minute.
-    private val shelfWorker = Executors.newSingleThreadExecutor()
-    private val pageWorker = Executors.newSingleThreadExecutor()
     private val failureWorker = Executors.newSingleThreadExecutor()
     init {
         worker.execute { downloads.resume() }
     }
-    private val client = OkHttpClient.Builder().followRedirects(false).addInterceptor(Installation(context)).build()
+    private val client = http.newBuilder().followRedirects(false).addInterceptor(Installation(context)).build()
     private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
-    private val account = PersonalAccount(client, DeviceRecords(context), importFile)
+    private val account = PersonalAccount(client, DeviceRecords(context, key), importFile)
     private val householdLink = HouseholdLink(client, store, context.isTelevision())
     // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
     internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
@@ -139,7 +140,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     private fun reconnect() {
         sendFailures()
-        if (!worker.isShutdown) worker.execute {
+        if (!calls.isShutdown) worker.execute {
             runCatching {
                 if (store.hasEvents()) {
                     requests.refreshDownloads()
@@ -168,7 +169,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             // A page that waits for it opens by itself (#3170).
             reactApplicationContext.emitDeviceEvent("FinderConnection", null)
             reconnect()
-            if (!worker.isShutdown)
+            if (!calls.isShutdown)
                 worker.execute { runCatching { downloads.resume() } }
         }
 
@@ -192,7 +193,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
         PlaybackSettingsLink.details = { title -> reactApplicationContext.emitDeviceEvent("FinderPlayerDetails", title) }
         FinderStore.Refused.listener = {
-            if (!worker.isShutdown) worker.execute(::forgetCasa)
+            if (!calls.isShutdown) worker.execute(::forgetCasa)
             reactApplicationContext.emitDeviceEvent("FinderLeftCasa", null)
         }
         connectivity?.registerDefaultNetworkCallback(network)
@@ -211,9 +212,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
-    /** The failures that waited, once there is a network. Only [worker] may refresh her Conta's token. */
+    /** The failures that waited, once there is a network, with the login a change before them left. */
     private fun sendFailures() {
-        if (!worker.isShutdown) worker.execute {
+        if (!calls.isShutdown) calls.pages.execute {
             val rows = runCatching { store.waiting.prune() }.getOrDefault(emptyList())
             if (rows.isEmpty() || failureWorker.isShutdown) return@execute
             val own = if (rows.any { it.getString("login") == WaitingFailures.Login.ACCOUNT.name }) runCatching { account.reporter() } else Result.success(null)
@@ -250,9 +251,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
         wholeTv?.shutdown()
         downloads.close()
-        worker.shutdownNow()
-        shelfWorker.shutdownNow()
-        pageWorker.shutdownNow()
+        calls.shutdownNow()
         failureWorker.shutdownNow()
         deliveryWorker.shutdownNow()
     }
@@ -267,7 +266,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val updates = AppUpdates(context, {
         safeScreen && !editing && !remote.busy() && host?.busy() != true && !playback.active() &&
             reactApplicationContext.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED &&
-            worker.activeCount == 0 && worker.queue.isEmpty() && runCatching { !store.pendingSync() }.getOrDefault(false)
+            calls.idle() && runCatching { !store.pendingSync() }.getOrDefault(false)
     })
 
     /** The title page shows what [body] would play, in the shape of [view], or was left (null) (#2803). */
@@ -574,7 +573,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
      * with a `report`, sends it on its own, and it waits here when it does not arrive (#2935). `running` says who is on the screen and which JavaScript runs, for a crash. It always answers, and
      * nothing the server says of it signs this device out.
      */
-    private fun tellFailure(input: JSONObject, promise: Promise) = worker.execute {
+    private fun tellFailure(input: JSONObject, promise: Promise) {
         val watchers = input.optJSONArray("watchers")?.everyString().orEmpty()
         val guest = input.optBoolean("guest")
         input.optString("running").takeIf { it.isNotEmpty() }?.let { bundle ->
@@ -583,17 +582,19 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 runCatching { store.waiting.watching(watchers, guest) }
                 promise.resolve("{}")
             }
-            return@execute
+            return
         }
-        val login = store.waiting.loginOf(guest)
-        val bearer = requests.reporter(guest, store.deviceToken(), account)
-        // The network takes its time apart from the screens' requests.
-        failureWorker.execute {
-            val report = input.optJSONObject("report")
-            val answer = if (report == null)
-                JSONObject().put("automatic", runCatching { requests.failures.leave(bearer, watchers) }.getOrDefault(false))
-            else JSONObject().also { requests.failures.tell(reactApplicationContext, Viewers(bearer, watchers, login), report) }
-            promise.resolve(answer.toString())
+        calls.pages.execute {
+            val login = store.waiting.loginOf(guest)
+            val bearer = requests.reporter(guest, store.deviceToken(), account)
+            // The network takes its time apart from the screens' requests.
+            failureWorker.execute {
+                val report = input.optJSONObject("report")
+                val answer = if (report == null)
+                    JSONObject().put("automatic", runCatching { requests.failures.leave(bearer, watchers) }.getOrDefault(false))
+                else JSONObject().also { requests.failures.tell(reactApplicationContext, Viewers(bearer, watchers, login), report) }
+                promise.resolve(answer.toString())
+            }
         }
     }
 
@@ -607,12 +608,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             // A Link da Sessão stands in a window of its own, over the page Android would picture.
             // Nor the Casa's password or link, on the screen of who may see them (#3206).
             picture = !guest && !input.optBoolean("secret")) {
-            // Only [worker] may refresh her Conta's token.
-            worker.submit(java.util.concurrent.Callable {
+            // With the login a change before it left.
+            java.util.concurrent.FutureTask(java.util.concurrent.Callable<String?> {
                 requests.reporter(guest, store.deviceToken(), account).also {
                     if (it == null && store.waiting.loginOf(guest) != WaitingFailures.Login.GUEST) throw java.io.IOException("No login now")
                 }
-            }).get()
+            }).also(calls.pages::execute).get()
         }, failureWorker, requests.failures).show()
     }
 
@@ -638,7 +639,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             return
         }
         if (action == "pagina") {
-            pageWorker.execute {
+            calls.kept.execute {
                 runCatching { page(JSONObject(requireNotNull(body))) }
                     .onSuccess { promise.resolve(it ?: "null") }
                     .onFailure { promise.reject("offline", "Unable to read saved page") }
@@ -647,7 +648,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
         if (action == "downloads" && body != null && JSONObject(body).has("kept")) {
             // A launch with no answer (#3170): [worker] may still wait for the server.
-            pageWorker.execute {
+            calls.kept.execute {
                 runCatching { store.lockProfiles(); downloads.list(null) }
                     .onSuccess(promise::resolve)
                     .onFailure { promise.reject("offline", "Unable to read the downloads") }
@@ -684,10 +685,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             promise.resolve("{}")
             return
         }
-        // A cold recommendation may run for tens of seconds. Keep Explore
-        // and the authorized download library usable during that read.
-        val executor = if (action == "prateleiras" || action == "sessao") shelfWorker else worker
-        executor.execute {
+        calls.of(action, body?.let(::JSONObject)).execute {
             try {
                 // A Link da Sessão travels without account, profile or pairing credentials.
                 if (action == "convite") {
