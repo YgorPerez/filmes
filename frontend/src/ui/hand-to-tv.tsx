@@ -28,9 +28,11 @@ export function useHandToTv(given: Handing) {
         if (shut.signal.aborted) return
         current.current = remote.handing(
           { household, person },
-          () => latest.current,
-          setOffered,
-          setShown,
+          {
+            now: () => latest.current,
+            offer: setOffered,
+            show: setShown,
+          },
         )
       },
       // Offline, or a page of before a deploy: there is no TV to offer.

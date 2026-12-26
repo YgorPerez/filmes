@@ -7,8 +7,11 @@ import { BROWSER_WORDS, remoteLink } from '@filmes/finder/remote-link'
 
 export type Viewer = { household: string; person: string }
 
+type Wire = Parameters<typeof remoteLink>[0]
+type Receive = ReturnType<typeof remoteLink>['receive']
+
 /** One WebSocket at a time: `open` leaves the one before. */
-export function browserLink(viewer: Viewer) {
+function browserWire(receive: Receive): Wire {
   let socket: WebSocket | undefined
   function close() {
     const old = socket
@@ -19,33 +22,35 @@ export function browserLink(viewer: Viewer) {
     if (socket?.readyState === WebSocket.OPEN)
       socket.send(JSON.stringify(message))
   }
-  const link = remoteLink(
-    {
-      open(hello) {
-        close()
-        const next = new WebSocket('/api/tv/ao-vivo')
-        socket = next
-        next.onopen = () => send(hello)
-        next.onmessage = ({ data }) => {
-          if (socket === next)
-            link.receive(
-              JSON.parse(String(data)) as Parameters<typeof link.receive>[0],
-            )
-        }
-        next.onclose = ({ code }) => {
-          if (socket !== next) return
-          socket = undefined
-          link.receive({
-            type: 'closed',
-            revoked: code === LIVE_CLOSE.revoked,
-            forgotten: code === LIVE_CLOSE.forgotten,
-            taken: code === LIVE_CLOSE.taken,
-          })
-        }
-      },
-      send,
-      close,
+  return {
+    open(hello) {
+      close()
+      const next = new WebSocket('/api/tv/ao-vivo')
+      socket = next
+      next.onopen = () => send(hello)
+      next.onmessage = ({ data }) => {
+        if (socket === next)
+          receive(JSON.parse(String(data)) as Parameters<Receive>[0])
+      }
+      next.onclose = ({ code }) => {
+        if (socket !== next) return
+        socket = undefined
+        receive({
+          type: 'closed',
+          revoked: code === LIVE_CLOSE.revoked,
+          forgotten: code === LIVE_CLOSE.forgotten,
+          taken: code === LIVE_CLOSE.taken,
+        })
+      }
     },
+    send,
+    close,
+  }
+}
+
+export function browserLink(viewer: Viewer) {
+  const link: ReturnType<typeof remoteLink> = remoteLink(
+    browserWire((frame) => link.receive(frame)),
     (run, ms) => {
       const timer = setTimeout(run, ms)
       return () => clearTimeout(timer)

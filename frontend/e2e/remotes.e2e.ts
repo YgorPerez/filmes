@@ -10,7 +10,7 @@ import {
   setHouseholdLogin,
   setProfilePin,
 } from '@filmes/engine'
-import type { Locator, Page } from '@playwright/test'
+import type { Locator, Page, TestInfo } from '@playwright/test'
 import { rmSync, writeFileSync } from 'node:fs'
 import {
   connectDevice,
@@ -592,17 +592,8 @@ async function openOptions(page: Page) {
   return page.getByRole('dialog', { name: 'Opções' })
 }
 
-test('the film goes on on the TV from here, and this player closes only once the TV has it (#3768)', async ({
-  page,
-  baseURL,
-}, info) => {
-  const tv = await connect(baseURL!, true)
-  await openTv(tv, ['place'])
-  tv.send({ type: 'screen', at: 'app' })
-  // One code, and the TV remembers this browser.
-  await controlledFromSite(tv, page)
-  await keepPositionsInPage(page)
-  const video = await startFilm(page, await filmPage(page))
+/** Ver na TV from Opções: says what the TV heard, and answers it. */
+function sendsToTv(page: Page, video: Locator, tv: LiveDevice, info: TestInfo) {
   let times = 0
   const paused = () => video.evaluate((v: HTMLVideoElement) => v.paused)
   const send = async () => {
@@ -626,6 +617,21 @@ test('the film goes on on the TV from here, and this player closes only once the
     return (answer: string) =>
       tv.send({ type: 'title', controller: title.controller, answer })
   }
+  return { paused, send }
+}
+
+test('the film goes on on the TV from here, and this player closes only once the TV has it (#3768)', async ({
+  page,
+  baseURL,
+}, info) => {
+  const tv = await connect(baseURL!, true)
+  await openTv(tv, ['place'])
+  tv.send({ type: 'screen', at: 'app' })
+  // One code, and the TV remembers this browser.
+  await controlledFromSite(tv, page)
+  await keepPositionsInPage(page)
+  const video = await startFilm(page, await filmPage(page))
+  const { paused, send } = sendsToTv(page, video, tv, info)
 
   const refuse = await send()
   await expect(page.getByRole('dialog', { name: /^Esperando / })).toBeVisible()

@@ -56,12 +56,16 @@ function overFilm(show: (shown?: Shown) => void) {
   }
 }
 
-export function handing(
-  viewer: Viewer,
-  now: () => Handing,
-  offer: (offered: boolean) => void,
-  show: (shown?: Shown) => void,
-) {
+const UNSAVED = 'Não foi possível guardar o ponto agora. Tente de novo.'
+
+/** The player as it is `now`, whether to `offer` a TV and what to `show`. */
+type Around = {
+  now: () => Handing
+  offer: (offered: boolean) => void
+  show: (shown?: Shown) => void
+}
+
+export function handing(viewer: Viewer, { now, offer, show }: Around) {
   const connection = browserLink(viewer)
   const { link } = connection
   const over = overFilm(show)
@@ -100,8 +104,7 @@ export function handing(
     show({ step: 'wait', words: 'Guardando o ponto…' })
     const position = await now().player.toTv.hold()
     if (!going()) return
-    if (position === undefined)
-      return stay('Não foi possível guardar o ponto agora. Tente de novo.')
+    if (position === undefined) return stay(UNSAVED)
     hand.start(...titleOf(now(), position))
   }
   /** She may have given up while the place was saved. */
