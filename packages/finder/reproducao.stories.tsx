@@ -125,7 +125,8 @@ const opened = (television: boolean) => ({
   render: () => (
     <ScreenFrame television={television}>
       <Manage
-        account={ACCOUNT}
+        // The phone is signed in to a Conta that is not hers.
+        account={{ ...ACCOUNT, authorizeProfile: async () => 'denied' }}
         id="aparelho-7f3a"
         code="482913"
         personal="ana"
