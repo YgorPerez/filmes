@@ -660,7 +660,7 @@ const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
   Metacritic: 'O Metascore, pelo OMDb, na linha do filme.',
   'Does the Dog Die': 'Os avisos de conteúdo ("um cachorro morre").',
   Trakt:
-    'O histórico, as notas e a lista para ver que cada Pessoa importa. Quem conecta a conta recebe lá o que viu e a nota que deu.',
+    'O histórico, as notas e a lista para ver que cada Pessoa importa. Quem conecta a conta recebe lá o que viu e a nota que deu. E as resenhas de fora, na página do título.',
   Letterboxd:
     'O histórico, as notas e a lista para ver do export que cada Pessoa baixa.',
   Simkl:

@@ -11,6 +11,7 @@ import {
 import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
+import type { OutsideReviewView } from './outside-reviews.ts'
 import type { TitleCard } from './title-card.ts'
 import type { NewsHeadline } from './news-headlines.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
@@ -1299,6 +1300,15 @@ export function finderClient(request: Request) {
         titles?: TitleCard[]
       }
       return titles
+    },
+    /** The reviews from Trakt (#3833), read when she opens the section. */
+    async outsideReviews(person: string, film: string) {
+      const body = { person, film, part: 'outside' }
+      const { reviews } = (await request('titulo', body)) as {
+        reviews?: OutsideReviewView[]
+      }
+      if (!reviews) throw new Error('Invalid reviews response')
+      return reviews
     },
     /** A film's Notícias (#3850), once she opens them. A server from before
      * them answers with the page, which has none. */

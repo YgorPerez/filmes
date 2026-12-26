@@ -6,6 +6,7 @@ import {
 } from '@filmes/finder/social-views'
 import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
+import { outsideReviewViews } from './outside-reviews'
 import { newsOf } from './title-news'
 import { titleWriteupsPage } from './title-page'
 import {
@@ -1892,6 +1893,14 @@ export const appTitleWriteups = (
   viewer: string | null,
   cursor?: string,
 ) => titleWriteupsAfter(appEngine(), id, viewer, cursor)
+
+/** The reviews from Trakt of title `id` (#3833), for the site; null when
+ * there is nothing to read. */
+export const appOutsideReviews = async (id: string, viewer: string | null) => {
+  const log = logEngineError
+  const reviews = await outsideReviewViews(appEngine(), id, viewer, { log })
+  return reviews === 'unknown' ? null : reviews
+}
 
 /** The Notícias of film `id` (#3850), for the site: none when the engine
  * failed (logged). */
