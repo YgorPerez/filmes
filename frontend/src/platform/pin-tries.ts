@@ -1,5 +1,4 @@
 import type { Outcome } from '@filmes/engine'
-import { reply } from './app-reply'
 import { attemptLimit } from './attempt-limit'
 
 // The brake on wrong PINs of one network, in memory, for every place that takes one. The engine keeps the limit of the
@@ -8,11 +7,17 @@ import { attemptLimit } from './attempt-limit'
 const attempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
 
 /** `wait`, in seconds, for the screen to say. */
-function pinWait(wait: number) {
-  const refused = reply({ error: 'busy', wait }, 429)
-  refused.headers.set('retry-after', String(wait))
-  return refused
-}
+const pinWait = (wait: number) =>
+  Response.json(
+    { error: 'busy', wait },
+    {
+      status: 429,
+      headers: {
+        'cache-control': 'private, no-store',
+        'retry-after': String(wait),
+      },
+    },
+  )
 
 /** The refusal while `client` waits before another PIN. */
 function networkWait(client: string) {

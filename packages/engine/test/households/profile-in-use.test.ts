@@ -73,6 +73,14 @@ const reasonAs =
   async <A, E>(run: Effect.Effect<A, E, EngineServices | Run>) =>
     (await errorOf(f.run(run, {}, borrowed(person))))?.reason
 
+/** Every one of these answers that the profile is not its own sign-in's. */
+async function allRefused(
+  closed: Record<string, ReturnType<ReturnType<typeof reasonAs>>>,
+) {
+  for (const [what, said] of Object.entries(closed))
+    expect(await said, what).toBe('borrowed_profile')
+}
+
 test('what takes her own sign-in refuses in a profile someone else opened', async () => {
   const f = useFixture()
   const { bruno } = await household(f)
@@ -114,6 +122,27 @@ test('what takes her own sign-in refuses in a profile someone else opened', asyn
     'tirar acesso': reason(revokeAccess({ ...by, person: 'vera' })),
     'excluir uma Pessoa': reason(personDelete({ ...by, person: 'rosa' })),
     'excluir a Casa': reason(deleteHousehold(casa)),
+  }
+  await allRefused(closed)
+  // And with his own sign-in they are his: nothing above happened.
+  expect(await f.ok(accountDeletion, {}, bruno)).toMatchObject({
+    handle: 'bruno',
+  })
+  expect((await f.ok(readHousehold(casa), {}, AS_BRUNO)).members).toContain(
+    'vera',
+  )
+  expect(await f.ok(claimLinkState('iara'), {}, bruno)).toMatchObject({
+    claimable: true,
+    live: null,
+  })
+  await f.ok(openProfile({ person: 'bruno' }), {}, bruno)
+})
+
+test("an admin's operations refuse in the admin's profile someone else opened", async () => {
+  const f = useFixture()
+  const { bruno } = await household(f)
+  const reason = reasonAs(f, 'bruno')
+  await allRefused({
     'ler as Denúncias': reason(flags({})),
     'ler as falhas': reason(failures),
     'ler a velocidade': reason(pageSpeeds),
@@ -128,30 +157,8 @@ test('what takes her own sign-in refuses in a profile someone else opened', asyn
         key: 'segredo',
       }),
     ),
-  }
-  const reasons = Object.fromEntries(
-    await Promise.all(
-      Object.entries(closed).map(async ([what, said]) => [what, await said]),
-    ),
-  )
-  expect(reasons).toEqual(
-    Object.fromEntries(
-      Object.keys(closed).map((what) => [what, 'borrowed_profile']),
-    ),
-  )
-  // And with his own sign-in they are his: nothing above happened.
-  expect(await f.ok(accountDeletion, {}, bruno)).toMatchObject({
-    handle: 'bruno',
-  })
-  expect((await f.ok(readHousehold(casa), {}, AS_BRUNO)).members).toContain(
-    'vera',
-  )
-  expect(await f.ok(claimLinkState('iara'), {}, bruno)).toMatchObject({
-    claimable: true,
-    live: null,
   })
   await f.ok(platformKeys, {}, bruno)
-  await f.ok(openProfile({ person: 'bruno' }), {}, bruno)
 })
 
 test('a run in an opened profile takes no other name', async () => {

@@ -1108,7 +1108,7 @@ export const checkOpenSessionsQuota = Effect.gen(function* () {
 })
 
 /** The Pessoas `holder` has Acesso to; only herself, with no Conta. */
-const peopleOf = (holder: Access | null) =>
+const peopleOf = (holder: Holder | null) =>
   holder?.account === ''
     ? Effect.succeed([holder.self])
     : readAccounts((db) =>
