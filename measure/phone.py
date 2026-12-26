@@ -107,6 +107,7 @@ def sign_in(first):
     install(first); launch(15); show('first screen'); shot('first')
     # The Casa's login, then Bruno's profile. What each screen said is in the log.
     if find('^Bruno'): return  # the login of an earlier walk is still there
+    if find('^Entrar com senha'): tap('^Entrar com senha'); time.sleep(4); show('with the password')  # the television opens on a QR
     for want, word in (('dentificador', 'salabruno'), ('enha', 'medida1234')):
         for _ in range(10):  # on the television it may be under the screen
             if find(want, 'Edit'): break
