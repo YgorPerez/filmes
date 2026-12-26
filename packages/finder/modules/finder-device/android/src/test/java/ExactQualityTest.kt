@@ -175,6 +175,76 @@ class ExactQualityTest {
         assertTrue(viewing.beside.isEmpty())
     }
 
+    /** The last card of the list: the second 720p. */
+    private fun LanguageOrderTest.Viewing.tapLastSource() {
+        button().performClick()
+        idle()
+        tap { it.contentDescription?.startsWith("Ver todas as fontes") == true }
+        screen().allViews.filterIsInstance<SourceCardView>().last { it.isShown }.performClick()
+        idle()
+    }
+
+    /** The resolver numbers the files by the quality and the language she asked for: a tap names its file. */
+    @Test fun aLanguageThatIsNotFoundLeavesTheQualityAndTheTappedSourceAsTheyWere() {
+        val viewing = open()
+        viewing.plays(files[3])
+        viewing.pick("1080p")
+        viewing.plays(files[0])
+        viewing.tap { it.contentDescription == "Voz" }
+        viewing.tap { it is Button && it.text.lines().first() == "Francês" }
+        assertEquals("fr", viewing.asked.last().getString("requestedAudio"))
+        assertFalse(viewing.asked.last().has("anyAudio"))
+        viewing.answer(JSONObject().put("error", "no_source"))
+        idle()
+        assertEquals("Nenhuma fonte com áudio em Francês.", notice())
+        assertEquals(files[0].url, viewing.player().url)
+        viewing.tapLastSource()
+        val asked = viewing.asked.last()
+        assertTrue(asked.getBoolean("manual"))
+        assertEquals(1080, asked.getInt("exactQuality"))
+        assertTrue(asked.getBoolean("anyAudio"))
+        assertEquals(files[4].id, asked.getString("expectedFile"))
+        viewing.plays(files[4])
+        assertEquals(files[4].url, viewing.player().url)
+    }
+
+    @Test fun aSourceTappedAfterAQualityThatWasNotFoundIsTheOneThatOpens() {
+        val viewing = open()
+        viewing.plays(files[3])
+        viewing.pick("1080p")
+        viewing.answer(JSONObject().put("error", "network_error"))
+        idle()
+        assertEquals(files[3].url, viewing.player().url)
+        viewing.tapLastSource()
+        assertEquals(files[4].id, viewing.asked.last().getString("expectedFile"))
+        // The order of 1080p gives it a lower number than the list on the screen.
+        viewing.answer(source(files[4]).put("next", 2))
+        idle()
+        ready()
+        assertEquals(files[4].url, viewing.player().url)
+        // Another file is not the one she tapped.
+        viewing.tapLastSource()
+        viewing.answer(source(files[0]).put("next", 5))
+        idle()
+        assertEquals(files[4].url, viewing.player().url)
+    }
+
+    @Test fun theLanguageAPickLeavesIsSaidOnce() {
+        val listed = listOf(File(1, 1080), File(2, 1080, "en"), File(3, 1080, "en"), File(4, 720))
+        val viewing = open()
+        viewing.plays(listed[3], listed)
+        viewing.pick("1080p")
+        viewing.answer(source(listed[0], listed))
+        idle()
+        fails()
+        viewing.plays(listed[1], listed)
+        assertEquals("Nenhuma fonte abriu em alemão. Tocando em inglês.", notice())
+        fails()
+        viewing.plays(listed[2], listed)
+        assertEquals(listed[2].url, viewing.player().url)
+        assertEquals("A fonte anterior não abriu. Tocando: Fonte 3 · 1080p", notice())
+    }
+
     @Test fun aQualityAboveTheCeilingOfAjustesWaitsForIt() {
         KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
         assertFalse(open(cap = 720).asked.single().has("exactQuality"))

@@ -301,18 +301,52 @@ class EarlyUpgradeTest {
         val (request, answered) = viewing.lists.single()
         assertEquals(2160, request.getInt("exactQuality"))
         assertEquals(viewing.asked.single().getString("play"), request.getString("play"))
-        // Until it comes, no source can be asked for by a number.
-        viewing.openQuality()
-        fun all() = viewing.screen().allViews.any { it.isShown && it.contentDescription?.startsWith("Ver todas as fontes") == true }
-        assertFalse(all())
         answered(JSONObject().put("sources", JSONArray("[4,7]")).put("sourceDetails",
             JSONArray(listOf(files[0].detail().put("next", 4), files[1].detail().put("next", 7)))))
         idle()
-        assertTrue(all())
-        viewing.tap { it.contentDescription?.startsWith("Ver todas as fontes") == true }
+        viewing.sources()
         viewing.tap { it is SourceCardView && it.contentDescription.startsWith("1080p") }
         assertEquals(6, viewing.asked.last().getInt("from"))
         assertEquals(files[0].url, viewing.player().url)
+    }
+
+    @Test fun aSourceIsAskedForByItsFileWhenTheNewNumbersDoNotCome() {
+        val viewing = playing(fourK.copy(n = 1), fullHd.copy(n = 2))
+        viewing.quality("4K")
+        viewing.lists.single().second(JSONObject().put("error", "network_error"))
+        idle()
+        viewing.sources()
+        viewing.tap { it is SourceCardView && it.contentDescription.startsWith("1080p") }
+        assertEquals(files[1].id, viewing.asked.last().getString("expectedFile"))
+        // In the order of her quality it has another number.
+        viewing.answer(answer(files[1]).put("next", 1))
+        idle()
+        plays()
+        assertEquals(files[1].url, viewing.player().url)
+    }
+
+    /** #3653: the 4K it moved to by itself is hers once she picks 4K, and is not taken back for the one before. */
+    @Test fun aMoveShePicksIsNoLongerOnTrial() {
+        val viewing = playing(fullHd, fourK, File(3, 2160))
+        viewing.watch(4)
+        viewing.gotReady(fourK)
+        plays()
+        viewing.quality("4K")
+        assertEquals(1, viewing.asked.size)
+        repeat(2) {
+            viewing.stops(2_000)
+            viewing.watch(1)
+        }
+        assertEquals(fourK.url, viewing.player().url)
+        fails()
+        // The other 4K goes before the 1080p it came from.
+        val asked = viewing.asked.last()
+        assertEquals(2160, asked.getInt("exactQuality"))
+        assertEquals("""["${fourK.id}"]""", asked.getJSONArray("failedFiles").toString())
+        viewing.answer(answer(files[2]))
+        idle()
+        plays()
+        assertEquals(files[2].url, viewing.player().url)
     }
 
     @Test fun oneThatDoesNotOpenGivesTheVideoBack() {
