@@ -33,6 +33,14 @@ export type ConverterAnswer = {
   status?: number
 }
 
+/** Why the Finder's own path gave no file (#3619): `refused`, with its status;
+ * `unreachable`, no answer at all; `format`, bytes that are no film the page
+ * reads. */
+export type Unread = {
+  origin: 'refused' | 'unreachable' | 'format'
+  status?: number
+}
+
 /** Hears why a play stopped, and what the converter did when it was that. */
 export type Lost = (reason: SwitchFailure, converter?: ConverterAnswer) => void
 

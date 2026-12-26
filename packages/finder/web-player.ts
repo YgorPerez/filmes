@@ -2244,7 +2244,7 @@ function useSource(
       trace: trace.begin('selection'),
     }
     const whole = await engine
-      .confirm(cap, shown.fileId, asking, true)
+      .confirm(cap, shown.fileId, asking, { list: true })
       .catch(() => undefined)
     if (whole && version === revision.current)
       relist(shown, shown.sourceDetails ?? [], whole, shown.fileId)
@@ -2747,6 +2747,12 @@ function useSource(
     if (refuseBeside(file)) return undefined
     if (!(await asksFirst())) return 'another'
     if (preview?.unconverted && !preview.unconverted()) return undefined
+    // The server may still read the file for the page: it is asked for one
+    // before she is (#3620).
+    if (replaying.current && !preview && proxied.current) {
+      leaveReplay()
+      return undefined
+    }
     const picked = onlyThis.current || isPicked(file)
     return askFirst(wanted, picked)
   }
@@ -2754,6 +2760,8 @@ function useSource(
   const restartReplay = useRef<() => void>(undefined)
   /** Playing from the kept link (#2889), and no frame showed yet. */
   const replaying = useRef(false)
+  /** The kept link's file had the server's own path too (#3620). */
+  const proxied = useRef(false)
   /** Between a kept link that did not play and the search that follows. */
   const [again, setAgain] = useState(false)
   /** The kept link does not play: the title is searched for as if it had
@@ -2797,6 +2805,7 @@ function useSource(
     const { fileId } = kept
     const current = () => version === revision.current
     replaying.current = true
+    proxied.current = kept.proxied === true
     listed.current = kept
     const shown = engine.reopen(kept)
     const readPosition = startHere(live, leftCasa)
@@ -2831,11 +2840,16 @@ function useSource(
       fail(failureOf(error, props, { from: 0, mediaFailed: false }))
     }
     async function confirm() {
-      const answer = await engine.confirm(capOf(quality), fileId, {
-        ...recovery,
-        skipped: () => undefined,
-        trace: trace.begin('start'),
-      })
+      const answer = await engine.confirm(
+        capOf(quality),
+        fileId,
+        {
+          ...recovery,
+          skipped: () => undefined,
+          trace: trace.begin('start'),
+        },
+        { keptRef: kept.debridRef },
+      )
       if (!current()) return
       if (answer.selfSufficient && moveTo(shown, answer, quality))
         return void restOfList(answer, quality, version, recovery)
@@ -4751,12 +4765,13 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   /** What the server says of the title while it plays from the kept link:
    * the play's own request. A file ranked ahead of `playing` that does not
    * open leaves the question to the next one (#3317). With `list`, only its
-   * files, from every addon, and none is opened (#3239). */
+   * files, from every addon, and none is opened (#3239). `keptRef` names the
+   * debrid key the kept link plays on (#3620). */
   async function confirm(
     cap: number,
     playing: string | undefined,
     recovery: RecoveryOptions,
-    list = false,
+    more: { list?: true; keptRef?: string },
   ) {
     const local = await engine.known()
     if (local) {
@@ -4767,7 +4782,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       ...options(cap),
       from: 0,
       check: true,
-      list: list || undefined,
+      ...more,
       ...(motor.current ?? {
         browser: true,
         independent: true,

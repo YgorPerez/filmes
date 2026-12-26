@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto'
 import { errorCode } from './error-code'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
-import { proxyRefusal, refusesServer, restProxy } from './real-debrid-proxy'
+import { ACTIVE_MS, proxyRefusal, restsAfter } from './real-debrid-proxy'
 
 type Target = {
   /** The Conta or the Casa whose browser opened it. */
@@ -24,7 +24,8 @@ type Target = {
 export const personViewer = (person: string) => 'person:' + person
 export const householdViewer = (household: string) => 'household:' + household
 
-/** One that `started` gave bytes: it goes on whoever plays on its key later. */
+/** One that `started` gave bytes: while the page reads it, it goes on whoever
+ * plays on its key later. */
 type Video = Target & { read: number; ends: number; started?: boolean }
 
 /** How long a video lasts with nobody reading it, and at all. */
@@ -62,10 +63,14 @@ export function videoOf(token: string) {
   return videos.has(token) ? { token, viewer: videos.get(token)!.viewer } : null
 }
 
-/** One more read of the video: it lasts longer. */
+/** One more read of the video: it lasts longer. A Real-Debrid one that nobody
+ * read for a while starts again, under the rules of a start. */
 function touch(token: string) {
   const video = videos.get(token)!
-  video.read = Date.now()
+  const now = Date.now()
+  if (video.account !== undefined && now >= video.read + ACTIVE_MS)
+    video.started = false
+  video.read = now
   videos.delete(token)
   videos.set(token, video)
   return video
@@ -97,10 +102,11 @@ function answerHeaders(reply: Response) {
   return headers
 }
 
-/** The bytes as the page takes them, and `stopped` when the host stops in the
- * middle. */
+/** The bytes as the page takes them, each a read of the `video`, and `stopped`
+ * when the host stops in the middle. */
 function passedOn(
   body: ReadableStream<Uint8Array>,
+  video: Video,
   stopped: (error: unknown) => void,
 ) {
   const from = body.getReader()
@@ -109,6 +115,7 @@ function passedOn(
       async pull(to) {
         try {
           const { done, value } = await from.read()
+          video.read = Date.now()
           if (done) to.close()
           else to.enqueue(value)
         } catch (error) {
@@ -168,11 +175,9 @@ function heldBack({ account, started, source }: Video, network: string) {
 function refusedBy(video: Video, reply: Response) {
   const { status, body } = reply
   failed(video.source, 'status', status)
+  // Nobody reads this body: how it ends says nothing the status did not.
   body?.cancel().catch(() => {})
-  if (video.account !== undefined && refusesServer(status)) {
-    restProxy()
-    video.started = false
-  }
+  if (video.account !== undefined && restsAfter(status)) video.started = false
   // Past the end of the file: the page learns its size.
   return status === 416 ? nothing(416, answerHeaders(reply)) : nothing(502)
 }
@@ -199,7 +204,7 @@ export async function streamVideo(
   video.started = true
   const bytes =
     body &&
-    passedOn(body, (error) => {
+    passedOn(body, video, (error) => {
       if (!request.signal.aborted)
         failed(source, 'interrupted', errorCode(error))
     })

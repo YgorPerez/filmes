@@ -3366,6 +3366,20 @@ function openDebridsOf(
     : undefined
 }
 
+/** A page that starts from a link it kept (#2889) plays while it asks: the key
+ * of that link, `keptRef`, counts as playing at once, whatever the answer
+ * opens (#3620). */
+function keptPlays(
+  { own, fallback }: OpenDebrids,
+  body: Record<string, unknown>,
+  from: PlayedFrom,
+) {
+  const { keptRef } = body
+  if (typeof keptRef !== 'string' || listing(body)) return
+  const kept = [...own, fallback].find((one) => one?.reference === keptRef)
+  if (kept) playStarts(playId(from, body), kept.client, from.network)
+}
+
 /** A source from the Casa's addons, each part of the search timed (#3236). */
 function dynamicPlayback(
   engine: Engine,
@@ -3376,6 +3390,7 @@ function dynamicPlayback(
   recovery: PlaybackRecovery,
 ) {
   const openDebrids = openDebridsOf(credential)
+  if (openDebrids) keptPlays(openDebrids, body, recovery.from)
   const route = openDebrids ? 'debrid' : 'torrent'
   return timeResolver(
     body,

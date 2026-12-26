@@ -189,6 +189,8 @@ class Start {
   private async unheardHere() {
     if (this.proxy === undefined || this.stopped) return false
     const { converted } = this
+    // What the converter did is in the steps already: with no list of tracks,
+    // the browser goes on with the file as it is.
     const file = await listTracks(this.url, { converted }).catch(
       () => undefined,
     )
@@ -202,6 +204,13 @@ class Start {
       converted: this.converted,
       proxy: this.proxy,
       moved: (left) => this.moved(left),
+      unread: (why) =>
+        this.from().note?.({
+          step: 'link',
+          reason: 'unread',
+          format: READERS.proxy,
+          ...why,
+        }),
     }).catch(() => undefined)
     if (this.stopped) {
       file?.dispose()

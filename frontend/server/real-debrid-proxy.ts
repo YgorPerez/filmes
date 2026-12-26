@@ -8,8 +8,8 @@ import type { DebridClient } from './debrid-client'
 
 type Key = Pick<DebridClient, 'service' | 'account'>
 
-/** How long a play counts after the last sign of it. */
-const ACTIVE_MS = 2 * 60_000
+/** How long a play counts after the last sign of it, a video read here too. */
+export const ACTIVE_MS = 2 * 60_000
 /** How long a title is known to play on a key: a film with its pauses. */
 const PLAY_MS = 12 * 3_600_000
 const REST_MS = 30 * 60_000
@@ -64,12 +64,13 @@ export function proxyRefusal(account: string, network: string) {
   return others.some((other) => other !== network) ? 'elsewhere' : undefined
 }
 
-/** Real-Debrid refused this server a link: how it does with an address of a
- * datacenter. Says nothing of the key. */
-export const refusesServer = (status: number) =>
-  status === 403 || status === 503
-
-export const restProxy = () => void (restsUntil = Date.now() + REST_MS)
+/** Rests the path when `status` is how Real-Debrid refuses an address of a
+ * datacenter, and gives whether it did. Says nothing of the key. */
+export function restsAfter(status: number) {
+  if (status !== 403 && status !== 503) return false
+  restsUntil = Date.now() + REST_MS
+  return true
+}
 
 /** Forgets it all: for tests. */
 export function forgetRealDebridProxy() {

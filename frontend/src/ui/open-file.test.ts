@@ -93,6 +93,7 @@ beforeEach(() => {
     isTypeSupported: (type: string) => !type.includes('ec-3'),
   })
   return () => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
     converterWorked()
@@ -150,6 +151,33 @@ test('with neither the host nor the Finder, nobody reads it', async () => {
   expect(await openTracks(FILE)).toBeUndefined()
   expect(asked).not.toContain(own)
 })
+
+test.each<[object, Host]>([
+  [
+    { origin: 'refused', status: 409 },
+    () => new Response(null, { status: 409 }),
+  ],
+  [{ origin: 'unreachable' }, cors],
+  [{ origin: 'format' }, () => new Response('not a film', { status: 200 })],
+])(
+  'the steps of a play say why the Finder gave no file: %o',
+  async (why, finder) => {
+    stopClock()
+    hosts(cors, finder)
+    const steps: object[] = []
+    const from: ReturnType<FileStart> = {
+      time: 0,
+      languages: ['de'],
+      note: (step) => void steps.push(step),
+    }
+    const video = document.createElement('video')
+    startFile(video, FILE, () => from, { proxy: PROXY })
+    await soon(() => expect(steps).toHaveLength(1))
+    expect(steps).toEqual([
+      { step: 'link', reason: 'unread', format: 'proxy', ...why },
+    ])
+  },
+)
 
 test('the steps of a play say that the Finder read it', async () => {
   hosts(cors)
@@ -215,14 +243,21 @@ function linkHosts(finder: Host = ranged, link: Host = cors) {
   })
 }
 
-/** Media Source as far as a play needs it to ask for film. The wait before the
- * converter is asked again passes at once. */
+/** Stops the clock, for `soon` to run it. */
+const stopClock = () =>
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+
+/** Waits for what `check` expects, on a clock that runs ahead: however long the
+ * page leaves between its tries, nobody waits for it here. */
+const soon = (check: () => void) =>
+  vi.waitFor(async () => {
+    await vi.advanceTimersByTimeAsync(1000)
+    check()
+  }, 5000)
+
+/** Media Source as far as a play needs it to ask for film. */
 function mediaSource() {
-  const wait = window.setTimeout.bind(window)
-  vi.spyOn(window, 'setTimeout').mockImplementation(((
-    then: () => void,
-    ms?: number,
-  ) => wait(then, ms === 1000 ? 0 : ms)) as typeof window.setTimeout)
+  stopClock()
   class Buffer extends EventTarget {
     updating = false
     buffered = { length: 0 }
@@ -277,7 +312,7 @@ test('a converter that gives no film leaves the same track to the Finder, and sh
   })
   const lost = vi.fn<Lost>()
   await startsGerman(file!, lost)
-  await vi.waitFor(() => expect(file!.reader).toBe('proxy'), 5000)
+  await soon(() => expect(file!.reader).toBe('proxy'))
   expect(moved).toHaveBeenCalledExactlyOnceWith({
     reader: 'converter',
     reason: 'converter',
@@ -298,7 +333,7 @@ test('with the Finder refusing too, the failure is the converter’s', async () 
   const file = await openTracks(LINK, { converted: converter(), proxy: PROXY })
   const lost = vi.fn<Lost>()
   await startsGerman(file!, lost)
-  await vi.waitFor(() => expect(lost).toHaveBeenCalled(), 6000)
+  await soon(() => expect(lost).toHaveBeenCalled())
   expect(lost).toHaveBeenCalledExactlyOnceWith('converter', {
     answer: 'refused',
     status: 503,
@@ -342,10 +377,8 @@ test('the steps of a play say that the converter failed and the Finder read the 
     converted: converter(),
     proxy: PROXY,
   })
-  await vi.waitFor(
-    () =>
-      expect(steps).toContainEqual(expect.objectContaining({ step: 'link' })),
-    5000,
+  await soon(() =>
+    expect(steps).toContainEqual(expect.objectContaining({ step: 'link' })),
   )
   expect(steps.slice(0, 3)).toEqual([
     { step: 'conversion', reason: 'started', format: 'server' },
@@ -378,7 +411,7 @@ test('a link in one language whose sound the browser cannot play goes to the Fin
     converted: resting,
     proxy: PROXY,
   })
-  await vi.waitFor(() =>
+  await soon(() =>
     expect(steps).toContainEqual({
       step: 'link',
       reason: 'read',

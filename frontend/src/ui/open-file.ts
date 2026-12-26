@@ -13,6 +13,7 @@ import {
   type EmbeddedPlayback,
   type Lost,
   type SwitchFailure,
+  type Unread,
 } from './embedded-file'
 
 /** Why a reader no longer gives the file. */
@@ -31,11 +32,14 @@ export type OtherReaders = {
   proxy?: string
   /** Hears that another reader gives the file from now on. */
   moved?: (left: Left) => void
+  /** Hears why the Finder's own path gave no file. */
+  unread?: (why: Unread) => void
 }
 
-async function readFile(url: string, proxy?: string) {
+async function readFile(url: string, { proxy, unread }: OtherReaders = {}) {
   const stream = await import('./embedded-audio-stream')
-  return stream.openFile(url, proxy && new URL(proxy, location.href).href)
+  const path = proxy && new URL(proxy, location.href).href
+  return stream.openFile(url, path, unread)
 }
 
 /** The file as the converter gives it; undefined when it gives none. */
@@ -49,11 +53,12 @@ async function convertFile({ ask }: Conversion) {
 /** The file's tracks and how to play them; undefined when nobody reads it. */
 export async function openTracks(
   url: string,
-  { converted, proxy, moved }: OtherReaders = {},
+  others: OtherReaders = {},
 ): Promise<EmbeddedFile | undefined> {
-  if (!converted) return readFile(url, proxy)
+  const { converted, proxy, moved } = others
+  if (!converted) return readFile(url, others)
   const convert = () => convertFile(converted)
-  const byFinder = proxy === undefined ? [] : [() => readLink(url, proxy)]
+  const byFinder = proxy === undefined ? [] : [() => readLink(url, others)]
   if (readsLink(url)) {
     const file = await readFile(neutralLink(url))
     const leave = () => {
@@ -64,12 +69,12 @@ export async function openTracks(
     leaveLink(url)
   }
   const file = await convert()
-  return file ? new LinkFile(file, byFinder, moved) : readLink(url, proxy)
+  return file ? new LinkFile(file, byFinder, moved) : readLink(url, others)
 }
 
 /** The link without its converter: hardly ever from its host. */
-async function readLink(url: string, proxy?: string) {
-  const file = await readFile(url, proxy)
+async function readLink(url: string, others: OtherReaders) {
+  const file = await readFile(url, others)
   return file && byPosition(file)
 }
 
@@ -165,6 +170,7 @@ class LinkFile implements EmbeddedFile {
   private async change(why: Omit<Left, 'reader'>) {
     for (const [index, read] of this.next.entries()) {
       if (this.disposed) return false
+      // One that throws is one that gives nothing: `why` is what she hears.
       const file = await read().catch(() => undefined)
       if (!file) continue
       const { reader } = this.file
@@ -202,6 +208,7 @@ class LinkFile implements EmbeddedFile {
           track,
           place.at,
           lost,
+          // `lost` tells why the first reader stopped, as when none is left.
         ).catch(() => undefined)
       if (stopped) playback?.stop()
       else if (!playback) lost(reason, said)

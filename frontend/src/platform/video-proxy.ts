@@ -9,8 +9,14 @@ import {
 import { openHousehold } from './households'
 import { clientNetworkHash, currentOwner } from './owners'
 
-const refused = (status: number) =>
-  new Response(null, { status, headers: { 'cache-control': 'no-store' } })
+/** No session, somebody else's video, or one that is over or never was. */
+function refused(status: 401 | 403 | 404) {
+  console.warn('Finder video proxy refused', status)
+  return new Response(null, {
+    status,
+    headers: { 'cache-control': 'no-store' },
+  })
+}
 
 async function viewerOf(request: Request) {
   const owner = await currentOwner(request)

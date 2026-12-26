@@ -78,6 +78,7 @@ type Answer = {
   status: number
   url?: string
   proxy?: string
+  debridRef?: string
   download?: string
   revisions?: number[]
 }
@@ -274,6 +275,92 @@ test('a video that started goes on when another network plays on the key later',
   const second = await site(HOME)
   expect(await status(second.proxy!)).toBe(409)
 })
+
+test.each<Whose>(['casa', 'finder'])(
+  'a video nobody read for 2 minutes starts again, only while no other network plays on the key (%s key)',
+  async (whose) => {
+    const { site, tv } = await casa(useFixture(), whose)
+    const { proxy } = await site(HOME)
+    expect(await status(proxy!)).toBe(200)
+    later(2 * MINUTE - 1)
+    await tv(AWAY)
+    expect(await status(proxy!)).toBe(200)
+    later(MINUTE)
+    await tv(AWAY)
+    later(MINUTE)
+    expect(await status(proxy!)).toBe(409)
+    // Asking again is no read of it.
+    expect(await status(proxy!)).toBe(409)
+    later(MINUTE)
+    expect(await status(proxy!)).toBe(200)
+  },
+)
+
+test('a video nobody read for 2 minutes waits while the path rests', async () => {
+  const { site, rd } = await casa(useFixture(), 'casa')
+  const { proxy } = await site()
+  expect(await status(proxy!)).toBe(200)
+  const refused = (await site()).proxy!
+  await rd.readsOver()
+  rd.hooks.set('read', () => new Response('no', { status: 403 }))
+  expect(await status(refused)).toBe(502)
+  rd.hooks.clear()
+  later(2 * MINUTE)
+  const asked = rd.reads.length
+  expect(await status(proxy!)).toBe(503)
+  expect(rd.reads).toHaveLength(asked)
+  later(28 * MINUTE)
+  expect(await status(proxy!)).toBe(200)
+})
+
+test('bytes still on their way count as reading the video', async () => {
+  const { site, tv, rd } = await casa(useFixture(), 'casa')
+  const { proxy } = await site()
+  await rd.readsOver()
+  rd.hooks.set(
+    'read',
+    () =>
+      new Response(
+        new ReadableStream({
+          pull: (to) => to.enqueue(new Uint8Array(8)),
+        }),
+      ),
+  )
+  const film = (await video(proxy!)).body!.getReader()
+  for (let minute = 0; minute < 3; minute++) {
+    later(MINUTE)
+    await film.read()
+  }
+  await tv(AWAY)
+  expect(await status(proxy!)).toBe(200)
+  await film.cancel()
+})
+
+test.each<Whose>(['casa', 'finder'])(
+  'a page that plays from a link it kept counts, though the answer opens no file (%s key)',
+  async (whose) => {
+    const { site, tv, tvSaves } = await casa(useFixture(), whose)
+    const { debridRef } = await tv(AWAY)
+    later(30 * MINUTE)
+    const { proxy } = await site(HOME)
+    const none = { manual: true, expectedFile: 'f'.repeat(64) }
+    const replays = async (body: object) => {
+      const { url } = await tv(AWAY, { ...none, ...body })
+      expect(url).toBeUndefined()
+      return status(proxy!)
+    }
+    expect(await replays({ keptRef: 'another' })).toBe(200)
+    later(2 * MINUTE)
+    // A list plays nothing.
+    await tv(AWAY, { list: true, keptRef: debridRef })
+    expect(await status(proxy!)).toBe(200)
+    later(2 * MINUTE)
+    expect(await replays({ keptRef: debridRef })).toBe(409)
+    later(2 * MINUTE)
+    await tvSaves(AWAY)
+    expect(await status(proxy!)).toBe(409)
+  },
+)
 
 test.each([403, 503])(
   'a %s from Real-Debrid rests the path for 30 minutes, and never the key',
