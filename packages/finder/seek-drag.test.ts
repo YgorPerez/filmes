@@ -1,6 +1,9 @@
 import { strict as assert } from 'node:assert'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname } from 'node:path'
 import { test } from 'node:test'
+import { compileFunction } from 'node:vm'
 import { seekDrag, seekText, type SeekDrag } from './seek-drag.ts'
 
 // The examples every player's bar and remote follow (#3762).
@@ -40,3 +43,95 @@ for (const { name, steps } of golden.drags)
       steps.map((step) => step.thumb),
     )
   })
+
+/** The remote's bar as the phone runs it: compiled as Metro compiles it, on
+ * React Native's own files for Android, over a native side that only
+ * `buzzes`. Its views are plain tags. */
+function phoneBar(buzzes: number[]) {
+  const native: Record<string, object> = {
+    Vibration: { vibrate: (length: number) => void buzzes.push(length) },
+    PlatformConstants: { getConstants: () => ({ uiMode: 'normal' }) },
+  }
+  Object.assign(globalThis, {
+    __DEV__: false,
+    nativeModuleProxy: native,
+    __turboModuleProxy: (name: string) => native[name],
+  })
+  const here = createRequire(import.meta.url)
+  const { transformSync } = here('@babel/core') as {
+    transformSync: (code: string, options: object) => { code: string }
+  }
+  let handlers: Record<string, (event: object) => void> = {}
+  const View = (props: { onResponderMove?: unknown; children?: unknown }) => {
+    if (props.onResponderMove) handlers = props as typeof handlers
+    return props.children
+  }
+  const loaded = new Map<string, { exports: object }>()
+  const load = (file: string): object => {
+    const known = loaded.get(file)
+    if (known) return known.exports
+    const module = { exports: {} }
+    loaded.set(file, module)
+    const { code } = transformSync(readFileSync(file, 'utf8'), {
+      filename: file,
+      babelrc: false,
+      configFile: false,
+      presets: [here.resolve('babel-preset-expo')],
+      caller: { name: 'metro', platform: 'android', isDev: false },
+    })
+    const from = createRequire(file)
+    const need = (name: string): unknown => {
+      if (name === './ui/text') return { Text: View }
+      if (name === 'react-native')
+        return Object.create(load(here.resolve(name)), {
+          View: { value: View },
+        })
+      if (!name.startsWith('.')) return from(name)
+      const path = `${dirname(file)}/${name}`
+      const found = ['.android.js', '.js', '.ts', '.tsx']
+        .map((end) => path + end)
+        .find((each) => existsSync(each))
+      assert.ok(found, name)
+      return load(found)
+    }
+    const run = compileFunction(code, ['require', 'module', 'exports'], {
+      filename: file,
+    }) as (...given: unknown[]) => void
+    run(need, module, module.exports)
+    return module.exports
+  }
+  const { RemoteBar } = load(`${import.meta.dirname}/remote-bar.tsx`) as {
+    RemoteBar: unknown
+  }
+  const { createElement } = here('react') as {
+    createElement: (type: unknown, props: object) => object
+  }
+  const { renderToString } = here('react-dom/server') as {
+    renderToString: (element: object) => string
+  }
+  return (film: object) => {
+    renderToString(createElement(RemoteBar, film))
+    return (name: string, nativeEvent: object) =>
+      handlers[name]?.({ nativeEvent })
+  }
+}
+
+// The app has no VIBRATE permission: Android refuses the module's call (#3769).
+void test("the thumb back at the mark of the TV's remote asks the phone for no buzz, and the drag goes on", () => {
+  const buzzes: number[] = []
+  const seeks: number[] = []
+  const send = phoneBar(buzzes)({
+    position: 50_000,
+    duration: 100_000,
+    seek: (to: number) => seeks.push(to),
+  })
+  const finger = (x: number) => ({ locationX: x, pageX: x, pageY: 0 })
+  send('onLayout', { layout: { width: 100 } })
+  send('onResponderGrant', finger(50))
+  send('onResponderMove', finger(80))
+  send('onResponderMove', finger(52))
+  send('onResponderMove', finger(90))
+  send('onResponderRelease', finger(90))
+  assert.deepEqual(buzzes, [])
+  assert.deepEqual(seeks, [90_000])
+})
