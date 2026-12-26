@@ -21,10 +21,13 @@ const left = fn()
 function Opening({
   recovering = '',
   other = false,
+  made = [],
 }: {
   recovering?: string
   /** Her language is still being looked for, and there are other sources. */
   other?: boolean
+  /** The languages the title was made in, by code. */
+  made?: string[]
 }) {
   const wait = useWait()
   const [audio, setAudio] = useState('pt-BR')
@@ -65,6 +68,7 @@ function Opening({
         genres: ['Drama'],
         synopsis: 'Um faroleiro guarda a última luz de uma praia que some.',
         backdrop: farolBackdrop,
+        originalLanguages: made.map((code) => ({ code })),
       }}
     />
   )
@@ -164,6 +168,37 @@ export const Voice: Story = {
     await userEvent.click(voice.getByRole('radio', { name: 'Inglês' }))
     await expect(searched).toHaveBeenLastCalledWith('en')
     await expect(voice.getByRole('radio', { name: 'Inglês' })).toBeChecked()
+  },
+}
+
+/** A title made in one language: the original and that language are one line,
+ * which asks for the original. */
+export const VoiceOfAGermanTitle: Story = {
+  args: { made: ['de'] },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(button(canvasElement, 'Voz'))
+    const voice = within(await panel('Voz'))
+    const original = voice.getByRole('radio', {
+      name: 'Áudio original (alemão)',
+    })
+    await expect(voice.queryByRole('radio', { name: 'Alemão' })).toBeNull()
+    await userEvent.click(original)
+    await expect(searched).toHaveBeenLastCalledWith('original')
+    await expect(original).toBeChecked()
+  },
+}
+
+/** Made in two: the original takes either, and each name only its own. */
+export const VoiceOfATitleInTwoLanguages: Story = {
+  args: { made: ['de', 'en'] },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(button(canvasElement, 'Voz'))
+    const voice = within(await panel('Voz'))
+    await expect(
+      voice.getByRole('radio', { name: 'Áudio original (alemão e inglês)' }),
+    ).toBeVisible()
+    await userEvent.click(voice.getByRole('radio', { name: 'Alemão' }))
+    await expect(searched).toHaveBeenLastCalledWith('de')
   },
 }
 
