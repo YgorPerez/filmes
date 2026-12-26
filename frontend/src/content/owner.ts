@@ -1,4 +1,5 @@
-import { ADMIN_REQUIRED, CHOOSE_PROFILE, OWNER_REQUIRED } from './required'
+import { ADMIN_REQUIRED, OWNER_REQUIRED } from './required'
+import { CHOOSE_PROFILE } from './profile-reasons'
 import type { ThemePreference } from '@filmes/finder/viewer-theme'
 import { within } from './form-fields'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
@@ -86,13 +87,12 @@ export const ownerMiddleware = createMiddleware({ type: 'function' }).server(
  * answers come without what is over her limit (#3677). */
 export const profileMiddleware = createMiddleware({ type: 'function' }).server(
   async ({ next, data }) => {
-    const { currentActor } = await import('#/platform/owners')
+    const { currentActor, withinProfile } = await import('#/platform/owners')
     setResponseHeader('Cache-Control', 'private, no-store')
     const owner = await currentActor(getRequest())
     if (!owner?.borrowed) return next({ context: { owner } })
-    const { withinChild } = await import('#/platform/child-profile')
     let done: Awaited<ReturnType<typeof next<{ owner: typeof owner }>>>
-    const result = await withinChild(owner, data, async () => {
+    const result = await withinProfile(owner, data, async () => {
       done = await next({ context: { owner } })
       return (done as { result?: unknown }).result
     })

@@ -1,7 +1,5 @@
 import { Link, useLocation, useRouter } from '@tanstack/react-router'
 import {
-  lazy,
-  Suspense,
   useEffect,
   useState,
   useSyncExternalStore,
@@ -10,38 +8,11 @@ import {
 import { NOT_OPENED, PAGE_LIMIT_MS } from '@filmes/finder/page-read'
 import { OFFLINE } from '#/content/offline-path'
 import { buttonClass } from './ds/button-class'
-import { PAGE_TITLE } from './ds/page-title'
+import { Page } from './lost-page-frame'
+import { RefusedRoute } from './profile-refusals'
 import { refusedByProfile } from '#/content/required'
 
-// The frame of a page for an address that leads nowhere (`outside-shell.tsx`'s 404) and the error of a page that did
-// not open (#3169), apart from the shells so that the open pages (`open-page.tsx`) draw the error in theirs (#2710).
-
-/** A lost page's title, line and ways out. */
-export function Page({
-  title,
-  lead,
-  children,
-}: {
-  title: string
-  lead?: string
-  children?: ReactNode
-}) {
-  return (
-    <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-gutter pt-8">
-      <div className="flex flex-col gap-1">
-        <h1 className={PAGE_TITLE}>{title}</h1>
-        {lead && (
-          <p className="max-w-[60ch] text-pretty text-body-m text-fg-2">
-            {lead}
-          </p>
-        )}
-      </div>
-      {children && (
-        <div className="flex flex-wrap items-center gap-3">{children}</div>
-      )}
-    </main>
-  )
-}
+// The error of a page that did not open (#3169), apart from the shells so that the open pages (`open-page.tsx`) draw the error in theirs (#2710).
 
 const isOffline = () => !navigator.onLine
 function onOffline(changed: () => void) {
@@ -49,16 +20,12 @@ function onOffline(changed: () => void) {
   return () => removeEventListener('offline', changed)
 }
 
-const Refused = lazy(() => import('./not-found'))
-
 /** A page that did not open: what the profile in use does not open says why
  * (#3677); any other, the way home alone; with no connection, it
  * waits and opens the page when that returns. */
 export function LoadFailed({ error }: { error?: unknown }) {
   return refusedByProfile(error) ? (
-    <Suspense>
-      <Refused reason={(error as Error).message} />
-    </Suspense>
+    <RefusedRoute reason={(error as Error).message} />
   ) : (
     <NotOpened />
   )

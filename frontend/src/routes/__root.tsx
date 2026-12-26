@@ -7,6 +7,7 @@ import {
   useTags,
   Outlet,
   Scripts,
+  redirect,
   useLocation,
 } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -92,10 +93,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     // it, so the next one starts from nothing.
     if (!import.meta.env.SSR && !preload) {
       const { profile } = document.documentElement.dataset
-      if (profile && profile !== owner?.person) {
-        window.location.assign(location.href)
-        await new Promise(() => {})
-      }
+      if (profile && profile !== owner?.person)
+        throw redirect({ href: location.href, reloadDocument: true })
     }
     return { owner, origin }
   },
@@ -159,14 +158,16 @@ function ContentFirstHead() {
   )
 }
 
+/** On Explore, title pages and a visitor's Início. */
+const readsFirst = (pathname: string, visitor: boolean) =>
+  (visitor && pathname === '/') ||
+  /^\/(explorar$|filme\/|serie\/)/.test(pathname)
+
 function Root() {
   const { owner } = Route.useRouteContext()
   const { pathname } = useLocation()
   const staticLogin = import.meta.env.SSR && pathname === '/entrar'
-  const contentFirst =
-    staticLogin ||
-    (!owner && pathname === '/') ||
-    /^\/(explorar$|filme\/|serie\/)/.test(pathname)
+  const contentFirst = staticLogin || readsFirst(pathname, !owner)
   useServiceWorker()
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])

@@ -4,9 +4,9 @@ import {
   CHILD_LIMIT,
   CHOOSE_PROFILE,
   OTHER_PROFILE,
-} from '#/content/required'
+} from '#/content/profile-reasons'
 import { onScreen } from './screens/screen.fixture'
-import { RefusedPage, refusedLine } from './profile-refused'
+import ProfileRefused, { RefusedPage } from './profile-refused'
 
 // What the profile in use does not open (#3677), as the page in its place and as the line over the page she was on.
 
@@ -25,8 +25,8 @@ export const AnotherProfile: Story = { args: { reason: OTHER_PROFILE } }
 export const Closed: Story = { args: { reason: CHOOSE_PROFILE } }
 
 export const NothingWritten: Story = {
-  render: () => <>{refusedLine(OTHER_PROFILE, 'POST')}</>,
+  render: () => <ProfileRefused line={{ reason: OTHER_PROFILE }} />,
 }
 export const OwnSignInLine: Story = {
-  render: () => <>{refusedLine(BORROWED_PROFILE, 'POST')}</>,
+  render: () => <ProfileRefused line={{ reason: BORROWED_PROFILE }} />,
 }

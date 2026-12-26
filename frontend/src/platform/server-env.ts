@@ -336,15 +336,13 @@ export function withServerTiming(
   return withHeader(response, 'Server-Timing', serverTimingHeader(timings))
 }
 
-/** `response`, saying what the profile in use refused (`noteRefusal`). The page
- * drawn in its place is a refusal too, and not a failure of the site. */
+/** `response`, saying what the profile in use refused (`noteRefusal`). That is
+ * no failure of the site: neither the page drawn in its place nor the error of
+ * a server function, which a page would ask again (`ui/page-reads.ts`). */
 export function withProfileRefusal(response: Response): Response {
   const refused = scope.getStore()?.refused
-  const page =
-    response.status === 500 &&
-    response.headers.get('content-type')?.startsWith('text/html')
   return withHeader(
-    refused && page
+    refused && response.status === 500
       ? new Response(response.body, {
           status: 403,
           headers: response.headers,

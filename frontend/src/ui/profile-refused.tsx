@@ -1,17 +1,17 @@
 import { useRouteContext } from '@tanstack/react-router'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   BORROWED_PROFILE,
   CHILD_LIMIT,
   CHOOSE_PROFILE,
   OTHER_PROFILE,
-} from '#/content/required'
+} from '#/content/profile-reasons'
 import { buttonClass } from './ds/button-class'
-import { Page } from './lost-page'
+import { Page } from './lost-page-frame'
 
 // What the profile in use does not open (#3677): the page in its place, and the line over the page for what she did
-// there. `profile-refusals.tsx` and `lost-page.tsx` load it when the site refuses something.
+// there. `profile-refusals.tsx` loads it when the site refuses something.
 
 const reload = () => window.location.reload()
 
@@ -94,6 +94,9 @@ const LINES: Readonly<Record<string, string>> = {
 /** The page still shows whose profile is open: the line goes by itself. */
 const PASSING = [BORROWED_PROFILE, CHILD_LIMIT]
 
+/** Open, it is the top layer: the line goes in it. */
+const openDialog = () => [...document.querySelectorAll('dialog[open]')].at(-1)
+
 /** The line over the page, for a moment, or until she reloads a page that no
  * longer shows whose profile is open. A new object `refused` is another one. */
 function Line({ refused }: { refused: Refused }) {
@@ -105,8 +108,7 @@ function Line({ refused }: { refused: Refused }) {
     return () => window.clearTimeout(timer)
   }, [passes, refused])
   if (seen === refused) return null
-  // Over the top layer when a dialog is open.
-  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
+  const dialog = openDialog()
   const line = (
     <div
       role="alert"
@@ -121,15 +123,19 @@ function Line({ refused }: { refused: Refused }) {
 
 type Refused = { readonly reason: string }
 
-/** The line for what the site refused, or none: a page that does not open says so itself. */
-export const refusedLine = (reason: string, method = 'GET'): ReactNode =>
-  reason === OTHER_PROFILE || method !== 'GET' ? (
-    <Line refused={{ reason }} />
-  ) : undefined
-
-/** The page the server refused, in its place. */
-export function ProfileRefused({ reason }: Refused) {
+function InPlace({ reason }: Refused) {
   // The root itself may be what did not open: it has no owner then.
   const { owner } = useRouteContext({ strict: false })
   return <RefusedPage reason={reason} name={owner?.name} />
+}
+
+/** What the site refused, over the page (`line`) or in its place. */
+export default function ProfileRefused({
+  line,
+  reason = '',
+}: {
+  line?: Refused
+  reason?: string
+}) {
+  return line ? <Line refused={line} /> : <InPlace reason={reason} />
 }

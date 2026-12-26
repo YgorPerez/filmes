@@ -9,7 +9,6 @@ import {
   type GallerySearch,
 } from './gallery-search'
 import { profileMiddleware, requireOwner } from './owner'
-import type { ClassIndRating } from '@filmes/engine'
 import type { TagAnswer } from '#/platform/people'
 import {
   GRID_PAGE,
@@ -23,13 +22,17 @@ import { requestContext, parameter } from '#/platform/form-post'
 
 /** `search` within the limit of a child whose profile someone else opened
  * (#3677). */
-const childFilters = async <S extends GallerySearch>(
+async function childFilters<S extends GallerySearch>(
   owner: { person: string; borrowed?: true } | null,
   search: S,
-) =>
-  owner?.borrowed
-    ? (await import('#/platform/child-profile')).childFilters(owner, search)
-    : search
+) {
+  if (!owner?.borrowed) return search
+  const [child, { appEngine }] = await Promise.all([
+    import('#/platform/child-profile'),
+    import('#/platform/engine'),
+  ])
+  return child.childFilters(appEngine(), owner, search)
+}
 
 /** What a page of a list asks for: the query and the cursor the last
  * page gave (none for the first, #894). */
@@ -193,8 +196,11 @@ export const readRatingMode = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appRatingMode } = await import('#/platform/people')
-    const search = await childFilters(context.owner, data.search)
-    return appRatingMode(context.owner, search, data.cursor)
+    return appRatingMode(
+      context.owner,
+      await childFilters(context.owner, data.search),
+      data.cursor,
+    )
   })
 
 /** The Galeria's saga and credit searches (#1692): the Catálogo's, so a
@@ -325,31 +331,27 @@ export const readReleases = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     if (!context.owner && releasesAskForAPessoa(data))
       requireOwner(context.owner)
-    const maxRating = context.owner?.borrowed
-      ? await (
-          await import('#/platform/child-profile')
-        ).childRating(context.owner)
-      : null
-    return releasesPage(context.owner?.person ?? null, data, maxRating)
+    return releasesPage(context.owner, data)
   })
 
 /** The Lançamentos for `viewer`, or as a visitor reads them with none
  * (`platform/open-releases.ts`, kept 10 minutes). Server only: the imports
  * are inside, so the browser bundle never sees the engine. */
 export async function releasesPage(
-  viewer: string | null,
+  viewer: { person: string; borrowed?: true } | null,
   search: ReleasesSearch,
-  maxRating: ClassIndRating | null = null,
 ) {
-  const [{ appEngine, logEngineError }, { readReleasesPage }] =
+  const [{ appEngine, logEngineError }, { readReleasesPage }, { childRating }] =
     await Promise.all([
       import('#/platform/engine'),
       import('#/platform/open-releases'),
+      import('#/platform/child-profile'),
     ])
+  const maxRating = await childRating(appEngine(), viewer)
   return readReleasesPage(
     appEngine(),
     logEngineError,
-    viewer,
+    viewer?.person ?? null,
     search,
     maxRating,
   )

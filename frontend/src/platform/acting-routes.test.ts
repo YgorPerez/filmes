@@ -187,6 +187,7 @@ test("of a Casa's own addresses, what outlives the profile is closed", async () 
         'convite',
         'aceitar',
         'escolher',
+        'trocar',
         'sessao-contar',
         'sair',
       ],
@@ -371,9 +372,13 @@ test("a child's profile shows and opens nothing over her limit", async () => {
 
   // The Galeria's pages are full and counted within it.
   const { childFilters } = await import('./child-profile')
+  const { appEngine } = await import('./engine')
   const { appGallery } = await import('./people')
   const gallery = await read(null, async (owner) =>
-    appGallery('teo', await childFilters(owner, { classificacao: 16 })),
+    appGallery(
+      'teo',
+      await childFilters(appEngine(), owner, { classificacao: 16 }),
+    ),
   )
   const ids = gallery!.films.map((film) => film.id)
   expect(ids).toContain(free)

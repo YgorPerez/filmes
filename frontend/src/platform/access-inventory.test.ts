@@ -340,6 +340,7 @@ const WAYS = {
     '/api/casa/PERSONAL_ACTIONS',
     '/api/casa/sessao-contar',
     '/api/casa/escolher',
+    '/api/casa/trocar',
     '/api/casa/desbloquear',
     '/api/casa/entrar',
     '/api/casa/sair',

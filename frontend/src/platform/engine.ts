@@ -1,4 +1,4 @@
-import { BORROWED_PROFILE } from '#/content/required'
+import { BORROWED_PROFILE } from '#/content/profile-reasons'
 import { dirname, join } from 'node:path'
 import {
   makeAdminJobs,

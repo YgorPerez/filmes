@@ -7,19 +7,20 @@ import {
 } from '@filmes/engine'
 import type { GalleryAgeRating } from '@filmes/finder/filter-query'
 import { badgeOf } from '#/content/gallery-search'
-import { CHILD_LIMIT } from '#/content/required'
-import { appEngine } from './engine'
+import { CHILD_LIMIT } from '#/content/profile-reasons'
 import { ProfileRefused } from './profile-session'
 import { requestMemo } from './server-env'
 
 // A child's profile that someone else opened (#3677): no title over her limit leaves a server function. Only a
 // Pessoa who is no Dono has a limit, and she has no sign-in, so the site has her only when borrowed. One filter over
-// every answer, so a page added later is within it.
+// every answer, so a page added later is within it. The caller gives the engine, so this adds no importer to
+// `engine.ts`.
 
 type Who = { readonly person: string; readonly borrowed?: true } | null
 
-/** Her limit's badge, or null: a grown-up, or her own sign-in. */
-const limitIn = (engine: Engine, owner: Who) =>
+/** What a child's profile that someone else opened may see, or null: a
+ * grown-up's, or her own sign-in. */
+export const childRating = async (engine: Engine, owner: Who) =>
   owner?.borrowed
     ? requestMemo('child-limit', async () => {
         const limit = await engine.run(groupLimit([owner.person]))
@@ -28,9 +29,6 @@ const limitIn = (engine: Engine, owner: Who) =>
         return limit.output && limit.output.maxRating
       })
     : null
-
-/** What a child's profile that someone else opened may see, or null. */
-export const childRating = async (owner: Who) => limitIn(appEngine(), owner)
 
 /** `search` with "Classificação até" at most what `maxRating` allows. */
 export function searchWithin<S extends { classificacao?: GalleryAgeRating }>(
@@ -49,8 +47,8 @@ export function searchWithin<S extends { classificacao?: GalleryAgeRating }>(
  * full and the count is right. */
 export async function childFilters<
   S extends { classificacao?: GalleryAgeRating },
->(owner: Who, search: S): Promise<S> {
-  const maxRating = await childRating(owner)
+>(engine: Engine, owner: Who, search: S): Promise<S> {
+  const maxRating = await childRating(engine, owner)
   return maxRating ? searchWithin(search, maxRating) : search
 }
 
@@ -114,12 +112,12 @@ function without(value: unknown, hidden: ReadonlySet<string>): unknown {
 /** Runs `read` for `owner`: in a child's profile, refused when `asked` names
  * a title over her limit, and its answer comes without any. */
 export async function withinChild<A>(
+  engine: Engine,
   owner: Who,
   asked: unknown,
   read: () => Promise<A>,
-  engine: Engine = appEngine(),
 ): Promise<A> {
-  if (!owner || !(await limitIn(engine, owner))) return read()
+  if (!owner || !(await childRating(engine, owner))) return read()
   const over = async (ids: readonly string[]) => {
     const hidden = await engine.run(titlesOverLimit([owner.person], ids))
     if (hidden.exitCode !== 0) throw new Error('unavailable')

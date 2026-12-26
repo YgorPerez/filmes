@@ -1,18 +1,20 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentProps } from 'react'
 import { onProfileRefused } from '@filmes/finder/web-profile'
 
-/** Says over the page what the site refused of what she did there (#3677). In the entry: the words
- * (`profile-refused.tsx`) load with the other pages that do not open. */
+// Where what the profile in use refuses comes in (#3677), in the entry. What she reads loads only then.
+
+const Refused = lazy(() => import('./profile-refused'))
+
+/** The page the server refused, or the line over the page she is on. */
+export const RefusedRoute = (props: ComponentProps<typeof Refused>) => (
+  <Suspense>
+    <Refused {...props} />
+  </Suspense>
+)
+
+/** Says over the page each refusal of what she did there. */
 export function ProfileRefusals() {
-  const [line, setLine] = useState<ReactNode>()
-  useEffect(
-    () =>
-      onProfileRefused((reason, method) =>
-        import('./not-found').then(({ refusedLine }) =>
-          setLine((shown) => refusedLine(reason, method) ?? shown),
-        ),
-      ),
-    [],
-  )
-  return line
+  const [line, setLine] = useState<{ reason: string }>()
+  useEffect(() => onProfileRefused(setLine), [])
+  return line && <RefusedRoute line={line} />
 }

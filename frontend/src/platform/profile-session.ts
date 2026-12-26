@@ -12,7 +12,7 @@ import {
   BORROWED_PROFILE,
   CHOOSE_PROFILE,
   OTHER_PROFILE,
-} from '#/content/required'
+} from '#/content/profile-reasons'
 import {
   type AuthDatabase,
   LOGIN_ENDS,

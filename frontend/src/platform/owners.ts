@@ -93,6 +93,7 @@ import {
   installationOf,
   LOGIN_ENDS,
 } from './server-env'
+import { withinChild } from './child-profile'
 import { signingKey } from './signing-key'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
 import { SIGN_IN_RETURN } from '@filmes/finder/app-links'
@@ -2791,6 +2792,14 @@ export const currentActor = (request: Request) =>
   requestMemo('actor', async () =>
     authFromEnvironment().acting(request, await sessionOf(request)),
   )
+
+/** `read` of an ordinary page or write, within the limit of the child whose
+ * profile is in use (#3677). `asked` is what it was asked for. */
+export const withinProfile = <A>(
+  owner: Owner,
+  asked: unknown,
+  read: () => Promise<A>,
+) => withinChild(appEngine(), owner, asked, read)
 
 /** Who signed in and whose profile is in use, for what shows or changes it:
  * the only answer with a login whose profile closed. */

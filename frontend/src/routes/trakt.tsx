@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { ownSignInOnly } from '#/content/own-sign-in'
+import { withOwnSignIn } from '#/content/own-sign-in'
 import { isTraktError } from '#/content/gallery-search'
 import { TraktScreen } from '#/ui/login'
 import { AppShell } from '#/ui/shell'
@@ -11,11 +11,11 @@ export const Route = createFileRoute('/trakt')({
   validateSearch: (search) => ({
     erro: isTraktError(search.erro) ? search.erro : undefined,
   }),
-  loader: async ({ context }) => {
-    await ownSignInOnly(context.owner)
-    const { readTraktPage } = await import('#/content/import-actions')
-    return readTraktPage()
-  },
+  loader: ({ context }) =>
+    withOwnSignIn(context.owner, async () => {
+      const { readTraktPage } = await import('#/content/import-actions')
+      return readTraktPage()
+    }),
   component: TraktRoute,
 })
 

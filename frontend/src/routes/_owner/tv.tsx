@@ -1,4 +1,4 @@
-import { ownSignInOnly } from '#/content/own-sign-in'
+import { withOwnSignIn } from '#/content/own-sign-in'
 import { isTvCode } from '@filmes/finder/tv-code'
 import { createFileRoute } from '@tanstack/react-router'
 import { readHouseholdsList } from '#/content/household-collection'
@@ -23,10 +23,8 @@ export const Route = createFileRoute('/_owner/tv')({
         ? erro
         : undefined,
   }),
-  loader: async ({ context }) => {
-    await ownSignInOnly(context.owner)
-    return readHouseholdsList()
-  },
+  loader: ({ context }) =>
+    withOwnSignIn(context.owner, () => readHouseholdsList()),
   headers: () => sessionLinkHeaders,
   component: TvPage,
   pendingComponent: pendingShape('person'),

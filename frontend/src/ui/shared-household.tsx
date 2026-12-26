@@ -54,7 +54,7 @@ type SharedHouseholdSearch = {
   filme?: string
   continuar?: string
   erro?: string
-  espera?: unknown
+  espera?: string | number | undefined
   ajustes?: SettingsArea
   /** The picker, ready to choose several (#3674). */
   grupo?: 'sim'

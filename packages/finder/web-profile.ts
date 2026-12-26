@@ -7,18 +7,23 @@ export const PAGE_PROFILE = 'x-finder-profile'
 /** Why the profile in use did not let the request through. */
 export const PROFILE_REFUSED = 'x-finder-refused'
 
-type Heard = (reason: string, method?: string) => unknown
-let hear: Heard = () => {}
-/** `heard` gets each refusal, and the method of what was refused. */
-export const onProfileRefused = (heard: Heard) => void (hear = heard)
+/** A new object is another refusal, of the same reason too. */
+let hear: ((refused: { reason: string }) => void) | undefined
+/** `heard` gets each refusal the page has to say. */
+export const onProfileRefused = (heard: typeof hear) => void (hear = heard)
 
 /** `fetch`, of a page to its own site. */
-export async function siteFetch(url: string, init: RequestInit = {}) {
+export async function siteFetch(
+  url: string,
+  { method = 'GET', ...init }: RequestInit = {},
+) {
   const { profile } = document.documentElement.dataset
   const headers = new Headers(init.headers)
   if (profile) headers.set(PAGE_PROFILE, profile)
-  const response = await fetch(url, { ...init, headers })
+  const response = await fetch(url, { ...init, method, headers })
   const refused = response.headers.get(PROFILE_REFUSED)
-  if (refused) hear(refused, init.method)
+  // A page that does not open says so itself.
+  if (refused && (method !== 'GET' || refused === 'other_profile'))
+    hear?.({ reason: refused })
   return response
 }
