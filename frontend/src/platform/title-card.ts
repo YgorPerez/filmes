@@ -13,6 +13,7 @@ import { appEngine, logEngineError } from './engine'
 import { fullCrewView } from './full-crew'
 import { facetHeader } from './facet-header'
 import { titlesElsewhere } from './other-titles'
+import { videosBesides } from './other-videos'
 import { foreignReleases } from './title-page'
 
 // The link preview of a film's and a series' page (#1995, map #1993, ADR 0015): its title, description and card,
@@ -168,6 +169,13 @@ export const previewTags = (
 export async function appFullCrew(id: string) {
   const crew = await fullCrewView(appEngine(), id, logEngineError)
   return crew === 'unknown' ? null : crew
+}
+
+/** The videos of title `id` besides its trailer (#3838), for its page on the
+ * site. Null when they cannot be read. */
+export async function appOtherVideos(id: string) {
+  const videos = await videosBesides(appEngine(), id, logEngineError)
+  return videos === 'unknown' ? null : videos
 }
 
 /** When film `id` opens out of Brazil (#3812), for its page on the site: also
