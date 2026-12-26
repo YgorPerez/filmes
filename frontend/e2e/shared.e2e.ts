@@ -5,6 +5,7 @@ import {
   createHousehold,
   pairTv,
   setHouseholdLogin,
+  setProfilePin,
 } from '@filmes/engine'
 import { finderQrUrl } from '@filmes/finder/finder-qr'
 import {
@@ -110,8 +111,12 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
-  await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await openProfileMenu(page)
+  await page.getByRole('link', { name: 'Assistir em grupo' }).click()
+  await expect(page.getByRole('status')).toHaveText(
+    'Comece por quem escolhe o título.',
+  )
+  await page.goto('/perfis')
   await expectGroupRestored(page, ['Bruno', 'Iara'], 'Bruno')
 }
 
@@ -455,9 +460,92 @@ test(
   },
 )
 
+/** A Casa of Bruno, Iara and `name`, who has a PIN, open on Bruno's home in
+ * a browser with no Conta. */
+async function openCasaWithPin(
+  page: Page,
+  info: TestInfo,
+  { name, pin }: { name: string; pin: string },
+) {
+  await loginAsBruno(page)
+  await addPerson(name)
+  const slug = name.toLowerCase().replace(' ', '-')
+  const key = 'rosto-' + info.project.name
+  const password = ['f', 'a', 'c', 'e', '1'].join('')
+  await engineRun(async (engine) => {
+    const asBruno = { owner: 'bruno' }
+    const casa = { name: 'Casa ' + key, members: ['iara', slug] }
+    const { household } = await engine
+      .run(createHousehold(casa), asBruno)
+      .then((made) => made.output as { household: string })
+    await engine.run(setHouseholdLogin(household, key, password), asBruno)
+    return engine.run(setProfilePin(slug, pin), asBruno)
+  })
+  await page.context().clearCookies()
+  await page.goto('/perfis')
+  await page.getByLabel('Identificador da Casa').fill(key)
+  await page.getByLabel('Senha da Casa').fill(password)
+  await page.getByRole('button', { name: 'Entrar na Casa' }).click()
+  await page.getByRole('link', { name: 'Bruno', exact: true }).click()
+}
+
+test(
+  'the face changes profile: one tap, a PIN typed in the menu, and back',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const name = 'Nina ' + info.project.name
+    await openCasaWithPin(page, info, { name, pin: '0482' })
+    const shelves = (who: string) =>
+      page.getByRole('heading', { name: 'Prateleiras de ' + who })
+    await expect(shelves('Bruno')).toBeVisible()
+
+    // The face stays in sight wherever she is on the page.
+    await page.locator('ol a').last().scrollIntoViewIfNeeded()
+    const face = page.getByRole('button', {
+      name: 'Perfil de Bruno, trocar perfil',
+    })
+    await expect(face).toBeInViewport()
+    await face.click()
+    const menu = page.getByRole('dialog', { name: 'está assistindo' })
+    await expect(menu.getByRole('button', { name: /^Bruno/ })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await snap(page, info, 'face-menu')
+
+    const address = page.url()
+    await menu.getByRole('button', { name }).click()
+    const field = menu.getByLabel('PIN de ' + name)
+    await expect(field).toBeFocused()
+    await field.fill('0000')
+    await field.press('Enter')
+    await expect(menu).toContainText('Confira o PIN e tente de novo.')
+    await snap(page, info, 'face-menu-pin')
+    expect(page.url()).toBe(address)
+    await expect(field).toHaveValue('')
+    await field.fill('0482')
+    await field.press('Enter')
+    await expect(shelves(name)).toBeVisible()
+
+    // Back with one tap; her PIN is asked again after it.
+    await page
+      .getByRole('button', { name: `Perfil de ${name}, trocar perfil` })
+      .click()
+    await menu.getByRole('button', { name: /^Bruno/ }).click()
+    await expect(shelves('Bruno')).toBeVisible()
+    await face.click()
+    await menu.getByRole('button', { name }).click()
+    await expect(field).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
+    await expect(face).toBeFocused()
+    await expect(shelves('Bruno')).toBeVisible()
+  },
+)
+
 /** The settings live behind the avatars in the bar (#1953). */
 async function openProfileMenu(page: Page) {
-  await page.getByLabel('Menu do perfil').click()
+  await page.getByLabel(/(trocar|Escolher) perfil$/).click()
 }
 
 /** The profile follows the viewer, the quality stays here, and administration needs a Conta. */
@@ -560,16 +648,22 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await snap(page, info, 'film')
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
-  await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await openProfileMenu(page)
+  await page.getByRole('link', { name: 'Assistir em grupo' }).click()
+  // From the menu she puts another group together (#3672); the last one waits on the page itself.
+  await expect(page.getByRole('status')).toHaveText(
+    'Comece por quem escolhe o título.',
+  )
+  await page.goto('/perfis')
   await expectGroupRestored(page, ['Iara', 'Teo'], 'Iara')
   await snap(page, info, 'picker-restored')
   await page.getByRole('button', { name: 'Assistir sozinho' }).click()
   await page.getByRole('link', { name: 'Iara', exact: true }).click()
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)
-  await page.getByLabel('Menu do perfil').click()
-  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  // The page has remembered who watches once it is alive.
+  await reactHydrated(page.getByLabel('trocar perfil'))
+  await page.goto('/perfis')
 }
 
 async function rateFromResults(

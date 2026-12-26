@@ -102,7 +102,11 @@ export function usePlaybackTerms(
     ask,
     asking,
     accept,
-    decline: () => setAsking(undefined),
+    /** Gives up the play, also one whose terms are still being read. */
+    decline: () => {
+      latest.current++
+      setAsking(undefined)
+    },
   }
 }
 

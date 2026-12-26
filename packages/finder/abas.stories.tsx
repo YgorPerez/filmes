@@ -115,9 +115,12 @@ function Pages() {
   const [who, setWho] = useState(ANA)
   const [path, setPath] = useState('/amigos')
   const [screen, setScreen] = useState({ kind: 'friends', of: 'Ana' })
+  const [changing, change] = useState(false)
   const draw = (page: object): ReactNode => (
     <Kept name={`Amigos de ${(page as typeof screen).of}`} />
   )
+  /** Another profile on its way in, with no page of its own yet. */
+  const waits = (is: boolean) => () => change(is)
   const other = (next: Partial<typeof ANA>) => () => {
     setWho({ ...who, ...next })
     setPath('/')
@@ -132,16 +135,21 @@ function Pages() {
           setScreen({ kind: 'friends', of: who.person })
         }}
       />
+      <Step name="Trocar" go={waits(true)} />
+      <Step name="Não abriu" go={waits(false)} />
       <Step name="Outro perfil" go={other({ person: 'teo' })} />
       <Step name="Outra Casa" go={other({ household: 'outra' })} />
       <Step name="Outra Conta" go={other({ account: 'teo' })} />
       <Routes
         value={{
-          path,
-          owner: pageOwner(who.household, who.person, who.account),
+          path: changing ? undefined : path,
+          owner: changing
+            ? undefined
+            : pageOwner(who.household, who.person, who.account),
           screen,
           framed: draw,
           transient: undefined,
+          nobody: changing,
           inShell: true,
           chrome: { tabs: null, offline: undefined },
         }}
@@ -167,6 +175,21 @@ export const KeptPage = {
     await play.canvas.findByText('Amigos de Ana: 1')
     await play.userEvent.click(await play.canvas.findByLabelText('Amigos'))
     await play.canvas.findByText('Amigos de ana: 1')
+  },
+}
+
+/** While another profile comes in, nothing of whoever was in is under the
+ * wait (#3671), and it does not come back as it was. */
+export const NothingUnderTheWait = {
+  ...phone,
+  render: () => <Pages />,
+  play: async (play: Play) => {
+    await used(play)
+    await play.userEvent.click(await play.canvas.findByLabelText('Trocar'))
+    if (play.canvas.queryByText(/^Amigos de/))
+      throw Error('her page is under the wait')
+    await play.userEvent.click(await play.canvas.findByLabelText('Não abriu'))
+    await play.canvas.findByText('Amigos de Ana: 0')
   },
 }
 

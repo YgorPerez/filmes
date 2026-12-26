@@ -30,13 +30,15 @@ const colorOf = (person: Person, hollow: boolean) =>
 
 const SIZES = {
   small: { px: 24, box: 'size-6', text: 'text-overline' },
+  bar: { px: 32, box: 'size-8', text: 'text-control-s' },
   medium: { px: 56, box: 'size-14', text: 'text-title-l' },
   large: { px: 80, box: 'size-20', text: 'text-display' },
 } as const
 
 /** A Presente's initial in her colour, 24px; hollow when she has no Fato.
  * `named`: her name sits beside it, so one letter is enough, never the
- * two that tell Iara from Isa in a row of initials (#1298). `medium`: the
+ * two that tell Iara from Isa in a row of initials (#1298). `bar`: the 32px
+ * face of who watches, in the page's bar (#3674). `medium`: the
  * 56px face beside her name, over Você (#2834). `large`: the
  * 80px face on "Quem está assistindo?", her name under it (#1950). Her
  * chosen Avatar takes the initial's place, ringed in her colour (#1951). */
@@ -44,16 +46,19 @@ export function Avatar({
   person,
   hollow = false,
   named = false,
+  bar = false,
   medium = false,
   large = false,
 }: {
   person: Person
   hollow?: boolean
   named?: boolean
+  bar?: boolean
   medium?: boolean
   large?: boolean
 }) {
-  const size = SIZES[large ? 'large' : medium ? 'medium' : 'small']
+  const size =
+    SIZES[large ? 'large' : medium ? 'medium' : bar ? 'bar' : 'small']
   // The id's file, without the gallery's list, which stays out of the entry
   // chunk: an id the gallery no longer has is a 404, and her initial shows.
   const [failed, setFailed] = useState(false)
@@ -76,7 +81,7 @@ export function Avatar({
     <span
       className={`inline-flex shrink-0 items-center justify-center rounded-full border-2 ${size.box} ${size.text} ${hollow ? 'bg-transparent' : 'text-on-person'} ${colorOf(person, hollow)}`}
     >
-      {named || medium || large
+      {named || bar || medium || large
         ? Array.from(person.initial)[0]
         : person.initial}
     </span>

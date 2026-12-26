@@ -1542,7 +1542,7 @@ function Verdict({
       </p>
       {people.people < SMALL_SAMPLE && (
         <p className="flex items-start gap-2 text-caption">
-          <InlineIcon name="alert" className="mt-px size-[16px] shrink-0" />
+          <InlineIcon name="alert" className="mt-px size-4 shrink-0" />
           {EVALUATION_COPY.smallSample}
         </p>
       )}

@@ -351,7 +351,7 @@ function TargetChip({
           className="flex size-control cursor-pointer items-center justify-center rounded-full text-fg-2"
         >
           {/* The drawn +, turned into a ×, as the chosen films'. */}
-          <Icon name="plus" className="size-[16px] rotate-45" />
+          <Icon name="plus" className="size-4 rotate-45" />
         </button>
       </span>
     </div>
@@ -478,7 +478,7 @@ function ChosenChip({
         className="flex size-control cursor-pointer items-center justify-center rounded-full text-fg-2"
       >
         {/* The drawn +, turned into a ×, as the folds' close. */}
-        <Icon name="plus" className="size-[16px] rotate-45" />
+        <Icon name="plus" className="size-4 rotate-45" />
       </button>
     </li>
   )

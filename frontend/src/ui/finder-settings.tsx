@@ -15,8 +15,7 @@ import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { householdPath } from '#/content/session-request'
 import { AppLink } from '#/ui/outside-shell'
 import { Button } from '#/ui/ds/button'
-import { buttonClass } from '#/ui/ds/button-class'
-import { FINDER_MENU_ITEM } from '#/ui/ds/finder-home'
+import { buttonClass, MENU_ROW } from '#/ui/ds/button-class'
 import { useHydrated } from '#/ui/post-form'
 import { Avatar } from '#/ui/ds/avatar'
 import { FieldLabel } from '#/ui/ds/chip'
@@ -50,7 +49,7 @@ export function SettingsMenu({
           key={area}
           href={href(current === area ? undefined : area)}
           aria-current={current === area ? 'page' : undefined}
-          className={FINDER_MENU_ITEM}
+          className={MENU_ROW + ' aria-[current=page]:text-brand-ink'}
         >
           {title}
         </AppLink>

@@ -313,8 +313,8 @@ async function menuHasLogo({ canvasElement }: Room) {
   const items = [
     ...canvasElement.querySelectorAll<HTMLElement>('[data-testid^="menu/"]'),
   ]
-  const [first] = items
-  if (!first) throw new Error('No item in the menu')
+  const [face, first] = items
+  if (!face || !first) throw new Error('No item in the menu')
   const { logo, bottom } = pinnedLogo()
   const shown = () => logo.parentElement!.getBoundingClientRect()
   const closed = shown()
@@ -339,12 +339,16 @@ async function menuHasLogo({ canvasElement }: Room) {
   if (Math.abs(x(85.4) - name.left) > 1)
     throw new Error('The name is not over the names')
   if (logo.closest('[tabindex]')) throw new Error('The logo takes the focus')
-  const top = first.getBoundingClientRect().top
+  const top = face.getBoundingClientRect().top
   const last = items.at(-1)!.getBoundingClientRect()
-  if (Math.abs(top - (innerHeight - last.bottom)) > 1)
+  // From the logo's foot to the safe area's.
+  if (Math.abs(top - 72 - (innerHeight - 27 - last.bottom)) > 1)
     throw new Error('The items are not centred')
-  const names = items.map((item) => item.getAttribute('aria-label')).join(', ')
-  if (names !== 'Início, Explorar, Sessões, Buscar, Você')
+  const names = items.map((item) => item.getAttribute('aria-label')).join('; ')
+  if (
+    names !==
+    'Perfil de Ana, trocar perfil; Início; Explorar; Sessões; Buscar; Você'
+  )
     throw new Error('The menu has ' + names)
   if (top - bottom < 20)
     throw new Error('No clear gap between the logo and the first item')

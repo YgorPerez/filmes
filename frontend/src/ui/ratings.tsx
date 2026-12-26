@@ -1082,7 +1082,7 @@ function FilmCardView({
     >
       <div className="flex gap-3.5">
         <BlankCover
-          className="w-[96px] sm:w-[120px]"
+          className="w-24 sm:w-[120px]"
           cover={
             <PosterCover
               src={card?.poster ?? null}
