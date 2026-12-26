@@ -499,3 +499,10 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - Uma TV com o app de antes não diz que recusou a troca de perfil: aqui, só o prazo ou "Cancelar" acabam com a espera.
   - Também não aparece enquanto o título abre, nem numa reprodução que não guarda o ponto.
   - No site, que não tem "Assistir na TV" na página do título, o controle abre no lugar do player.
+- **Ver aqui traz o que toca na TV para este aparelho, do ponto em que está.** É uma linha das Opções do controle remoto, no app e no site. O título abre aqui no ponto da TV, que continua tocando até a imagem aparecer aqui. Só então ela guarda o ponto, fecha o player na página do título e avisa. Se não abre aqui ou a pessoa desiste, a TV segue. Se o perfil deste aparelho está entre quem assiste na TV, o título continua só para ele, sem perguntar; se não está, pergunta antes. Acesso e PIN valem como em qualquer reprodução. Os dois aparelhos nunca gravam pontos diferentes para a mesma pessoa depois da troca. Uma TV com o app de antes não oferece a linha. Decisão do Dono de 2026-12-26 (#3767, spec #3758). Do agente:
+  - Este aparelho só grava o ponto depois que a TV largou o título, ou 15 segundos depois de avisá-la. Ele lê o ponto de novo nessa hora, e o servidor recusa o que a TV gravar depois.
+  - Enquanto o título abre aqui, os dois tocam por um instante.
+  - Quem mais assistia na TV fica com o ponto que ela guardou ao fechar.
+  - A linha some durante a contagem do próximo episódio.
+  - Se a TV já passou para outro título quando a imagem aparece aqui, ela continua nele.
+  - No site, o player abre na página do título, no episódio certo.
