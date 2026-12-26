@@ -357,11 +357,10 @@ export default defineConfig({
                   test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff|watch-form))\.ts$/,
                   priority: 7,
                 },
-                // The credits page and the frame it shares with the libraries' notices,
-                // which stay a file of their own: they are long.
+                // The credits page, the libraries' notices it leads to and the frame they share, a few kilobytes in all.
                 {
                   name: 'credits-pages',
-                  test: /\/(?:routes\/creditos\.tsx\?|ui\/credits-shell\.tsx$)/,
+                  test: /\/(?:routes\/creditos(?:_\.bibliotecas)?\.tsx\?|ui\/(?:credits-shell|third-party-notices)\.tsx$|content\/notices\.ts$)/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -379,7 +378,7 @@ export default defineConfig({
                 // and so is what a card's sheet holds. shadcn's Sheet is under both.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options|profile-menu-panel)|shadcn\/sheet|voting-prompt)\.tsx$|\/finder\/profile-menu-words\.ts$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|shadcn\/sheet|voting-prompt)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
