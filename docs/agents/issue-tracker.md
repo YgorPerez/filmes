@@ -31,7 +31,7 @@ Work is organised as a map with tickets under it.
   ```
 
 - **Claim:** `gh issue edit <n> -R YgorPerez/filmes --add-assignee @me`, the session's first write.
-- **Branches:** the map integrates on `spec/<map>-<name>`; each ticket works on `ticket/<n>-<name>`, branched from the spec branch.
+- **Branches:** the map integrates on `spec/<map>-<name>`; each ticket works on `ticket/<n>-<name>`, branched from the spec branch. Take a lane for it: `node scripts/lane.ts take ticket/<n>-<name> origin/spec/<map>-<name>` ([lanes.md](lanes.md)).
 - **Resolving:** a ticket with code closes through its PR ("Issues e pull requests" in `AGENTS.md`). One without code (`research`, `grilling`): comment the answer on the ticket and close it. In both cases, add one line (summary + link) to "Decisions so far" on the map. An Owner decision about the engine's behaviour also goes in the matching `docs/decisions/<area>.md`.
 
 ## When a skill says "publish to the issue tracker"

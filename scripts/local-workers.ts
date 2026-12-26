@@ -18,7 +18,7 @@ export function busyCores(
 
 /** The load average, or on Windows, which has none (`loadavg` gives 0), the
  * cores busy over a quarter of a second. */
-function machineLoad(): number {
+export function machineLoad(): number {
   if (process.platform !== 'win32') return loadavg()[0] ?? 0
   const before = cpus()
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
