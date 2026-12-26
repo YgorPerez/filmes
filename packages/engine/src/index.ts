@@ -583,6 +583,7 @@ export {
   type CurrentRating,
   personRatingOf,
   type SeenMark,
+  personSeenElsewhereOf,
   personSeenOf,
   RATING_SCREEN_SOURCE,
   type GivenRating,
@@ -757,6 +758,7 @@ export {
   type SpeedTimes,
 } from './speed/speed.ts'
 export * from './households/history.ts'
+export * from './households/to-watch.ts'
 export {
   openableInCasa,
   openableProfiles,
@@ -1454,6 +1456,7 @@ export {
   type StatsRankingId,
 } from './stats/lists.ts'
 export * from './stats/compare.ts'
+export { nameEpisodes, nameWatchedShows } from './catalog/episode-names.ts'
 export {
   correctEpisode,
   episodeHistory,

@@ -55,7 +55,7 @@ import {
 } from '@tanstack/react-router'
 import { nominatePath, nominateSearch, ownNominatePath } from './catalog-search'
 import { checkFilms } from './sessions'
-import { parseAction, formProblem, problemParam, spotOf } from './person-action'
+import { parseAction, formProblem, problemParam, spotOf } from './person-form'
 import {
   draftOf,
   parseSessionEdit,

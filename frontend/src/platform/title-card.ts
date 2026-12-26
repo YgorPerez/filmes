@@ -1,4 +1,5 @@
 import {
+  filmCovers,
   filmPage,
   firstSentence,
   titleWord,
@@ -182,4 +183,14 @@ export async function appForeignReleases(id: string) {
 export async function appOtherTitles(id: string) {
   const titles = await titlesElsewhere(appEngine(), id, logEngineError)
   return titles === 'unknown' ? null : titles
+}
+
+// The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.
+
+/** The posters of `films` by id; none where TMDB has none or fails. */
+export async function appSearchCovers(
+  films: readonly string[],
+): Promise<Readonly<Record<string, string | null>>> {
+  const covers = await appEngine().run(filmCovers({ films }))
+  return covers.exitCode === 0 ? covers.output : {}
 }

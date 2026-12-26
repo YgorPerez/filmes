@@ -213,6 +213,8 @@ class TorrentPlaybackTest {
     @Test fun twoSourcesStayReadyForAsLongAsTheFilmPlaysAndTakeOverWhenItStops() {
         answerSix()
         playing('a')
+        // The first of the race to open took nobody's place.
+        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         video.view!!.player!!.seekTo(20_000)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
         assertTrue(removed().none { it in "abc" })

@@ -32,5 +32,8 @@ describe('Finder shared Casa login', () => {
 test('Casa administration returns only to the personal Conta and PIN destinations', () => {
   expect(loginBack('/meu-gosto/conta')).toBe('/meu-gosto/conta')
   expect(loginBack('/meu-gosto/audio#pin')).toBe('/meu-gosto/audio#pin')
+  expect(loginBack('/para-ver?situacao=comecados')).toBe(
+    '/para-ver?situacao=comecados',
+  )
   expect(loginBack('/meu-gosto/conta?voltar=//bad')).toBeUndefined()
 })

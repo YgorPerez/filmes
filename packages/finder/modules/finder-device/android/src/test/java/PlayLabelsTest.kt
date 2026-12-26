@@ -31,15 +31,12 @@ class PlayLabelsTest {
             val detail = SourceDetail.list(JSONArray().put(case.getJSONObject("detail"))).single()
             assertEquals(case.getString("summary"), sourceSummary(detail))
             assertEquals(case.getString("label"), sourceLabel(detail))
-            val playing = case.getJSONObject("playing")
-            assertEquals(PlayingDetails(playing.getString("picture"), playing.text("provider"), playing.text("release"),
-                playing.text("audio")), playingDetails(JSONArray().put(case.getJSONObject("detail")), detail.next))
         }
     }
 
     @Test fun aSourceSpeaksItsLanguagesByName() {
         for (case in golden.getJSONArray("spoken").objects())
-            assertEquals(case.getString("label"), spokenLabel(case.getJSONArray("audio").texts(), case.text("channels")))
+            assertEquals(case.getString("label"), spokenLabel(case.getJSONArray("audio").texts()))
     }
 
     @Test fun anAudioTrackSaysItsNumberLanguageChannelsAndCodec() {

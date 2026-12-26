@@ -57,6 +57,7 @@ export const storyPlayer = {
   end: idle,
   seeking: idle,
   started: idle,
+  resumes: () => true,
   track: idle,
   save: idle,
   attach: () => undefined,

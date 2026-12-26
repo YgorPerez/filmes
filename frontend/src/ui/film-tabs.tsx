@@ -12,7 +12,7 @@ import { TAB_IDS } from './film-sections'
 import type { useTitleTabs } from './title-tabs'
 
 // The tabs of a title's page (#2975, map #2937 D25), over the part she reads: Episódios, Sobre, Elenco, Parecidos. They stay at the
-// top while she scrolls: under the bar at the top (`--page-top`, which the shell or the slim header says) and
+// top while she scrolls: under the bar at the top (`--page-top`, which the shell says), at the very top of a phone, and
 // under the sheet's header. The parts not open stay in the page, hidden, so what she opened in one is as she left it.
 
 type Tabs = ReturnType<typeof useTitleTabs>
@@ -21,7 +21,7 @@ type Tabs = ReturnType<typeof useTitleTabs>
  * clear of the tabs over it, and of the selectors of a long Temporada
  * (`--clear`, `season-list.tsx`). */
 export const CLEAR =
-  '[&_*]:scroll-mt-[calc(var(--bar-clear,var(--page-top,0px))+var(--clear,4rem))]'
+  '[&_*]:scroll-mt-[calc(var(--page-top,0px)+var(--clear,4rem))]'
 
 const step = (key: string, at: number, count: number) => {
   if (key === 'ArrowRight') return (at + 1) % count
@@ -180,10 +180,7 @@ export function FilmTabPanel({
         'aria-labelledby': tabId(name),
       })}
       className={cx('pt-6', CLEAR)}
-      style={{
-        scrollMarginTop: 'calc(var(--bar-clear, var(--page-top, 0px)) + 3rem)',
-        ...style,
-      }}
+      style={{ scrollMarginTop: 'calc(var(--page-top, 0px) + 3rem)', ...style }}
     >
       {children}
     </div>

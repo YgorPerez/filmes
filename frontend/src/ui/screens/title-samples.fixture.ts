@@ -72,7 +72,7 @@ const DETAILS: FilmDetails = {
   id: 'tt9000101',
   runtime: '1h44',
   countries: [entity('Q155', 'Brasil')],
-  originalLanguages: [entity('Q5146', 'português')],
+  originalLanguages: [{ ...entity('Q5146', 'português'), code: 'pt' }],
   studios: [entity('Q9000201', 'Maré Filmes')],
   distributors: [],
   crew: {

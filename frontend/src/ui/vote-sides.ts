@@ -15,6 +15,7 @@ import {
 } from 'react'
 import type { DeckFilm, PhoneFilm } from '#/platform/session-votes'
 import { openStorage } from './billboard-marks'
+import { buzz } from './buzz'
 import { VOTE_BATCH_SIZE } from '#/content/paths'
 import { useHydrated } from './post-form'
 import type { BillboardPerson } from '@filmes/engine'
@@ -400,12 +401,6 @@ export function useDemonstration(
 
 function preview(drag: Point, width: number, held: boolean) {
   return { drag, held, ...nearness(drag, width) }
-}
-
-/** A short buzz, where the browser has one and lets the page use it. */
-const buzz = () => {
-  if (typeof navigator !== 'undefined' && 'vibrate' in navigator)
-    navigator.vibrate(12)
 }
 
 type Gesture = {

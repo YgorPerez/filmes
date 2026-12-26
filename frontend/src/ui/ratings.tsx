@@ -24,7 +24,7 @@ import {
   galleryViewOf,
   ratingModeQuery,
 } from './gallery-query'
-import { useListPages } from './social-queries'
+import { useListPages } from './cursor-list'
 import { useOwnerSagas } from './my-taste-queries'
 import { Button, AppLink } from './ds/button'
 import type { FilmCard, RatingQueue } from '@filmes/engine'
@@ -107,7 +107,7 @@ import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { BACK_TO_EXPLORE } from './dates'
 import { useHydrated as useRouterHydrated } from '@tanstack/react-router'
-import { BRING_TASTE } from './session-actions'
+import { BRING_TASTE } from './guide-words'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
 import { CatalogFilters, ResultsHeader, Warnings, FOOT } from './gallery'

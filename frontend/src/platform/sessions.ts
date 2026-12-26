@@ -147,6 +147,7 @@ import {
   listOptionsOf,
   moodChoices,
   type SessionEdits,
+  ownToWatch,
 } from './households'
 import { attendeeChoices, sessionPeople } from './session-people'
 import { appQuickReactionLink } from './imports'
@@ -2279,6 +2280,16 @@ export const appShelfPage = (
   person: string,
   request: { slug: string; cursor: number; size: number },
 ) => shelfPageView(appEngine(), person, request)
+
+/** A page of Para ver (#3682) of the profile in use, or null when the
+ * engine cannot run or the cursor is of another order. */
+export async function appToWatch(
+  owner: string,
+  asked: Readonly<Record<string, unknown>>,
+) {
+  const page = await ownToWatch(appEngine(), { person: owner }, asked)
+  return page.exitCode === 0 ? page.output : null
+}
 
 /** What `/sessoes` lists for the logged-in Dono `viewer` (#2981), the ones
  * not told first; `pendingOnly`, the ones its notice counts. Null when the

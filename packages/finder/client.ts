@@ -21,6 +21,7 @@ import type {
   TitleActionDone,
   TitlePage,
 } from './title-page.ts'
+import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import type { ReadTags, TagMenu } from './tag-menu'
@@ -347,6 +348,7 @@ type Request = (
     | 'administrar'
     | 'meu-perfil'
     | 'explorar'
+    | 'para-ver'
     | 'sessao'
     | 'sessoes'
     | 'sessao-ler'
@@ -752,7 +754,7 @@ export function finderClient(request: Request) {
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
     },
-    /** Meu perfil and Reprodução of a profile this device opens (#3671):
+    /** Editar perfil and Reprodução of a profile this device opens (#3671):
      * what takes no approval of hers. */
     async openedProfile(
       this: void,
@@ -1114,6 +1116,24 @@ export function finderClient(request: Request) {
       if (!Array.isArray(page.films) || !Array.isArray(page.groups))
         throw new Error('Invalid discovery response')
       return page
+    },
+    /** A page of Para ver [to watch] on the TV, in its Casa (#3684); in a
+     * group, `attendees` keeps it to the youngest child among them. */
+    async toWatch(
+      this: void,
+      person: string,
+      fields: ToWatchFields,
+      cursor?: string,
+      attendees?: readonly string[],
+    ) {
+      return toWatchView(
+        await request('para-ver', {
+          person,
+          ...(attendees && { attendees }),
+          ...fields,
+          ...(cursor && { cursor }),
+        }),
+      )
     },
     async options(
       this: void,
