@@ -10,10 +10,13 @@ export const BORROWED_PROFILE = 'borrowed_profile'
 export const CHOOSE_PROFILE = 'choose_profile'
 /** The page was drawn for another profile than the one open now (#3677). */
 export const OTHER_PROFILE = 'other_profile'
+/** The title is over the limit of the child whose profile is open (#3677). */
+export const CHILD_LIMIT = 'child_limit'
 
 /** What the profile in use does not open: the page says why. */
 export const PROFILE_REFUSALS: readonly unknown[] = [
   BORROWED_PROFILE,
   CHOOSE_PROFILE,
   OTHER_PROFILE,
+  CHILD_LIMIT,
 ]

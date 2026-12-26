@@ -1,3 +1,4 @@
+import { BORROWED_PROFILE } from '#/content/required'
 import { installationOf } from './server-env'
 import { accessChanged } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
@@ -115,15 +116,16 @@ import {
 } from '../../server/fingerprints'
 import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { viewerFilters } from '@filmes/finder/filter-fields'
-import {
-  discoverySearch,
-  type GalleryAgeRating,
-} from '@filmes/finder/filter-query'
+import { discoverySearch } from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { groupAnime, groupKind, singleKind } from '@filmes/finder/kind-choices'
-import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
+import {
+  type GallerySearch,
+  badgeOf,
+  browseRequestOf,
+} from '#/content/gallery-search'
 import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
@@ -264,7 +266,6 @@ import {
   forChildren,
   householdArrivals,
   releases,
-  stricterRating,
   sessionRequestEditDraft,
   type BrowseOptions,
   type Mood,
@@ -302,6 +303,7 @@ import {
   isHouseholdShareAction,
   type HouseholdShareAction,
 } from '#/content/household-share'
+import { searchWithin } from './child-profile'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
@@ -961,6 +963,9 @@ export type HouseholdPage = HouseholdHome & {
   createdBy: string
   /** `YYYY-MM-DD`. */
   createdOn: string
+  /** Her profile was opened by someone who is not in it (#3677): how it is set
+   * up, below, was not read. */
+  closed?: true
   /** The Pessoas not in it, who the Dono can put in. */
   others: HouseholdPerson[]
   /** What a Session started from it takes (#489). */
@@ -1410,6 +1415,7 @@ type HouseholdReads = {
   people: readonly HouseholdPerson[]
   services: HouseholdServices
   home: HouseholdHome
+  closed?: true
   debrid: readonly HouseholdDebridStatus[]
   deepl: HouseholdDeeplStatus | null
   openSubtitles: HouseholdOpenSubtitlesStatus | null
@@ -1446,6 +1452,10 @@ async function readHome(
     household: found.output,
     people: people.output,
     services,
+    ...(technical[0].exitCode !== 0 &&
+      technical[0].output.error.reason === BORROWED_PROFILE && {
+        closed: true as const,
+      }),
     ...technicalReads(technical),
   }
   return {
@@ -6518,7 +6528,7 @@ async function releaseDiscovery(
     engine.run(
       releases({
         viewer: person,
-        ...(rating !== undefined && { maxAgeRating: badge(rating) }),
+        ...(rating !== undefined && { maxAgeRating: badgeOf(rating) }),
       }),
       { owner: person },
     ),
@@ -6712,15 +6722,8 @@ async function childSearch(
   const child =
     limit.exitCode === 0 ? limit.output : { maxRating: 'L' as const }
   if (!child) return search
-  const { classificacao } = search
-  const current = classificacao === undefined ? undefined : badge(classificacao)
-  const rating = stricterRating(current, child.maxRating)
-  const value = (rating === 'L' ? 'L' : Number(rating)) as GalleryAgeRating
-  return { ...search, classificacao: value }
+  return searchWithin(search, child.maxRating)
 }
-
-const badge = (rating: GalleryAgeRating) =>
-  String(rating) as Parameters<typeof stricterRating>[1]
 
 function discoveryResponse(page: Awaited<ReturnType<typeof discovery>>) {
   if (page === false) return invalid()

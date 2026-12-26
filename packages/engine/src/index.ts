@@ -743,6 +743,7 @@ export {
   forChildren,
   groupLimit,
   stricterRating,
+  titlesOverLimit,
   type ChildLimit,
 } from './households/child-limit.ts'
 export {

@@ -1,0 +1,134 @@
+import {
+  groupLimit,
+  stricterRating,
+  titlesOverLimit,
+  type ClassIndRating,
+  type Engine,
+} from '@filmes/engine'
+import type { GalleryAgeRating } from '@filmes/finder/filter-query'
+import { badgeOf } from '#/content/gallery-search'
+import { CHILD_LIMIT } from '#/content/required'
+import { appEngine } from './engine'
+import { ProfileRefused } from './profile-session'
+import { requestMemo } from './server-env'
+
+// A child's profile that someone else opened (#3677): no title over her limit leaves a server function. Only a
+// Pessoa who is no Dono has a limit, and she has no sign-in, so the site has her only when borrowed. One filter over
+// every answer, so a page added later is within it.
+
+type Who = { readonly person: string; readonly borrowed?: true } | null
+
+/** Her limit's badge, or null: a grown-up, or her own sign-in. */
+const limitIn = (engine: Engine, owner: Who) =>
+  owner?.borrowed
+    ? requestMemo('child-limit', async () => {
+        const limit = await engine.run(groupLimit([owner.person]))
+        // Not a guess of what she may see: the page fails.
+        if (limit.exitCode !== 0) throw new Error('unavailable')
+        return limit.output && limit.output.maxRating
+      })
+    : null
+
+/** What a child's profile that someone else opened may see, or null. */
+export const childRating = async (owner: Who) => limitIn(appEngine(), owner)
+
+/** `search` with "Classificação até" at most what `maxRating` allows. */
+export function searchWithin<S extends { classificacao?: GalleryAgeRating }>(
+  search: S,
+  maxRating: ClassIndRating,
+): S {
+  const { classificacao } = search
+  const current =
+    classificacao === undefined ? undefined : badgeOf(classificacao)
+  const rating = stricterRating(current, maxRating)
+  const value = (rating === 'L' ? 'L' : Number(rating)) as GalleryAgeRating
+  return { ...search, classificacao: value }
+}
+
+/** The filters of a page of the Catálogo, within her limit, so each page is
+ * full and the count is right. */
+export async function childFilters<
+  S extends { classificacao?: GalleryAgeRating },
+>(owner: Who, search: S): Promise<S> {
+  const maxRating = await childRating(owner)
+  return maxRating ? searchWithin(search, maxRating) : search
+}
+
+const isTitle = (value: unknown): value is string =>
+  typeof value === 'string' && /^tt\d+$/.test(value)
+
+const isRecord = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null) return false
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/** The fields an answer names a title in. */
+const TITLE_FIELDS = ['id', 'film', 'filmId', 'show', 'showId', 'title']
+
+const titlesNamed = (value: unknown): string[] =>
+  isRecord(value)
+    ? TITLE_FIELDS.flatMap((field) => {
+        const named = value[field]
+        return isTitle(named)
+          ? named
+          : isRecord(named) && isTitle(named.id)
+            ? named.id
+            : []
+      })
+    : isTitle(value)
+      ? [value]
+      : []
+
+/** Every title id in `value`, a key or a text. */
+function titlesIn(value: unknown, found = new Set<string>()) {
+  if (isTitle(value)) found.add(value)
+  else if (Array.isArray(value)) for (const item of value) titlesIn(item, found)
+  else if (isRecord(value))
+    for (const [key, item] of Object.entries(value)) {
+      if (isTitle(key)) found.add(key)
+      titlesIn(item, found)
+    }
+  return found
+}
+
+/** `value` without the titles `hidden`: a list loses its items, a map its
+ * keys, and a field that is one of them is null. */
+function without(value: unknown, hidden: ReadonlySet<string>): unknown {
+  if (Array.isArray(value))
+    return value
+      .filter((item) => !titlesNamed(item).some((id) => hidden.has(id)))
+      .map((item) => without(item, hidden))
+  if (!isRecord(value)) return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !hidden.has(key))
+      .map(([key, item]) => [
+        key,
+        isRecord(item) && isTitle(item.id) && hidden.has(item.id)
+          ? null
+          : without(item, hidden),
+      ]),
+  )
+}
+
+/** Runs `read` for `owner`: in a child's profile, refused when `asked` names
+ * a title over her limit, and its answer comes without any. */
+export async function withinChild<A>(
+  owner: Who,
+  asked: unknown,
+  read: () => Promise<A>,
+  engine: Engine = appEngine(),
+): Promise<A> {
+  if (!owner || !(await limitIn(engine, owner))) return read()
+  const over = async (ids: readonly string[]) => {
+    const hidden = await engine.run(titlesOverLimit([owner.person], ids))
+    if (hidden.exitCode !== 0) throw new Error('unavailable')
+    return new Set<string>(hidden.output)
+  }
+  const named = isRecord(asked) ? Object.values(asked).filter(isTitle) : []
+  if (isTitle(asked)) named.push(asked)
+  if ((await over(named)).size > 0) throw new ProfileRefused(CHILD_LIMIT)
+  const answer = await read()
+  return without(answer, await over([...titlesIn(answer)])) as A
+}

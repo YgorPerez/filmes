@@ -541,7 +541,7 @@ const SORT_OF: Readonly<Record<GallerySort, BrowseSort>> = {
 }
 
 /** The engine's badge of the query's. */
-const badgeOf = (rating: GalleryAgeRating) => String(rating) as ClassIndRating
+export const badgeOf = (rating: GalleryAgeRating) => String(rating) as ClassIndRating
 
 const OFFER_TYPE: Readonly<Record<GalleryOffer, OfferType>> = {
   assinatura: 'subscription',

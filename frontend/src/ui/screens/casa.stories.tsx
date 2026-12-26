@@ -59,6 +59,22 @@ export const Web: Story = {
   },
 }
 
+/** A profile opened by someone who is not in this Casa (#3677): what is on it
+ * and nothing of how it is set up. */
+export const SettingsClosed: Story = {
+  args: { household: { ...HOUSEHOLD, closed: true } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('region', { name: 'Coleção' })).toBeVisible()
+    await expect(canvas.getByText(/^Os ajustes desta Casa/)).toBeVisible()
+    await expect(canvas.queryByText('Pôr ou tirar pessoas')).toBeNull()
+    await expect(canvas.queryByRole('region', { name: 'Padrões' })).toBeNull()
+    await expect(
+      canvas.queryByRole('link', { name: /^Ajustes técnicos/ }),
+    ).toBeNull()
+  },
+}
+
 /** A new Casa: each part says what goes in it. */
 export const Empty: Story = {
   args: { household: HOUSEHOLD, stats: null },

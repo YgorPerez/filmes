@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { onProfileRefused } from '@filmes/finder/web-profile'
 import {
   BORROWED_PROFILE,
+  CHILD_LIMIT,
   CHOOSE_PROFILE,
   OTHER_PROFILE,
 } from '#/content/required'
@@ -27,6 +28,12 @@ function Reload() {
   )
 }
 
+const Home = () => (
+  <a href="/" className={buttonClass({ variant: 'secondary' })}>
+    Ir para o início
+  </a>
+)
+
 /** The page the server refused, `reason` why. */
 export function RefusedPage({
   reason,
@@ -41,9 +48,16 @@ export function RefusedPage({
         title="Esta página pede o login próprio"
         lead={`Você está no perfil de ${name ?? 'outra pessoa'}. Só quem entra com a própria conta Google abre esta página.`}
       >
-        <a href="/" className={buttonClass({ variant: 'secondary' })}>
-          Ir para o início
-        </a>
+        <Home />
+      </Page>
+    )
+  if (reason === CHILD_LIMIT)
+    return (
+      <Page
+        title="Acima da classificação deste perfil"
+        lead={`O perfil de ${name ?? 'uma criança'} só mostra o que a idade permite.`}
+      >
+        <Home />
       </Page>
     )
   if (reason === OTHER_PROFILE)
@@ -80,8 +94,12 @@ const LINES: Readonly<Record<string, string>> = {
     'Só quem entra com a própria conta Google muda isto. Nada foi gravado.',
   [OTHER_PROFILE]:
     'Outro perfil foi aberto neste navegador. Nada foi gravado aqui.',
+  [CHILD_LIMIT]: 'Este título está acima da classificação deste perfil.',
   [CHOOSE_PROFILE]: 'Este perfil fechou. Nada foi gravado aqui.',
 }
+
+/** The page still shows whose profile is open: the line goes by itself. */
+const PASSING = [BORROWED_PROFILE, CHILD_LIMIT]
 
 /** The line over the page. */
 export function RefusedLine({ reason }: { reason: string }) {
@@ -93,7 +111,7 @@ export function RefusedLine({ reason }: { reason: string }) {
         className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-3 border-b border-line bg-raised p-4 text-center text-body-m text-fg"
       >
         <p>{line}</p>
-        {reason !== BORROWED_PROFILE && <Reload />}
+        {!PASSING.includes(reason) && <Reload />}
       </div>
     )
   )
@@ -112,7 +130,7 @@ export function ProfileRefusals() {
   )
   const { reason, times } = refused
   useEffect(() => {
-    if (reason !== BORROWED_PROFILE) return
+    if (!PASSING.includes(reason)) return
     const timer = window.setTimeout(
       () => setRefused({ reason: '', times: 0 }),
       8000,

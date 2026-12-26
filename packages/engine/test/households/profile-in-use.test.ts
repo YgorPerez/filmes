@@ -5,6 +5,7 @@ import {
   addHouseholdMember,
   addToHouseholdList,
   blocking,
+  childBirthYearSet,
   claimLinkState,
   createClaimLink,
   createHousehold,
@@ -41,6 +42,7 @@ import {
   readHouseholdOpenSubtitles,
   readHouseholdPassword,
   readVisiblePeople,
+  recommendSession,
   removeHouseholdDebrid,
   removeHouseholdDeepl,
   removeHouseholdMember,
@@ -61,6 +63,7 @@ import {
   setHouseholdServices,
   setPlatformKey,
   setProfilePin,
+  titlesOverLimit,
   tvWatched,
   unfinishedFilms,
   visibilityFor,
@@ -331,6 +334,39 @@ test("a child's profile reads her Casas and watches in them", async () => {
     (await f.run(tvWatched(casa, 'tt9000301', [{ person: 'iara' }]), {}, as))
       .exitCode,
   ).not.toBe(0)
+})
+
+test("a child's profile reaches no title over her limit", async () => {
+  const f = useFixture()
+  await household(f)
+  await f.ok(
+    childBirthYearSet({ person: 'teo', birthYear: 2016 }),
+    {},
+    AS_BRUNO,
+  )
+  const as = { borrowed: 'teo', openedBy: 'vera' }
+  // L, 12, no rating, and one the Catálogo lacks.
+  const titles = ['tt9000101', 'tt9000104', 'tt9000301', 'tt1']
+  expect(await f.ok(titlesOverLimit(['teo'], titles), {}, as)).toEqual(
+    titles.slice(1),
+  )
+  expect(await f.ok(titlesOverLimit(['iara'], titles), {}, as)).toEqual([])
+  const asked = {
+    attendees: ['teo', 'vera'],
+    count: 3,
+    filters: { maxAgeRating: '18' as const },
+  }
+  const over = async (films: readonly { readonly id: string }[]) => {
+    expect(films.length).toBeGreaterThan(0)
+    const ids = films.map((film) => film.id)
+    return f.ok(titlesOverLimit(['teo'], ids))
+  }
+  const opened = await f.ok(recommendSession(asked), {}, as)
+  expect(await over(opened.films)).toEqual([])
+  const again = { ...asked, session: opened.session.id }
+  expect(
+    await over((await f.ok(recommendSession(again), {}, as)).films),
+  ).toEqual([])
 })
 
 test('nothing of an admin comes with the profile, nor of a Conta with one that has none', async () => {

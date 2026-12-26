@@ -6,8 +6,10 @@ import {
   ratingModeSearch,
   gallerySearch,
   isSagaId,
+  type GallerySearch,
 } from './gallery-search'
 import { profileMiddleware, requireOwner } from './owner'
+import type { ClassIndRating } from '@filmes/engine'
 import type { TagAnswer } from '#/platform/people'
 import {
   GRID_PAGE,
@@ -18,6 +20,16 @@ import {
 } from './paths'
 import { input, type Command, submit, segment } from './form-fields'
 import { requestContext, parameter } from '#/platform/form-post'
+
+/** `search` within the limit of a child whose profile someone else opened
+ * (#3677). */
+const childFilters = async <S extends GallerySearch>(
+  owner: { person: string; borrowed?: true } | null,
+  search: S,
+) =>
+  owner?.borrowed
+    ? (await import('#/platform/child-profile')).childFilters(owner, search)
+    : search
 
 /** What a page of a list asks for: the query and the cursor the last
  * page gave (none for the first, #894). */
@@ -49,8 +61,10 @@ export const readGallery = createServerFn({ method: 'GET' })
   .validator(pageQuery(gallerySearch))
   .handler(async ({ context, data }) => {
     const { appGallery, appVisitorGallery } = await import('#/platform/people')
-    if (context.owner)
-      return appGallery(context.owner.person, data.search, data.cursor)
+    if (context.owner) {
+      const search = await childFilters(context.owner, data.search)
+      return appGallery(context.owner.person, search, data.cursor)
+    }
     if (asksForAPessoa(data.search)) requireOwner(context.owner)
     return appVisitorGallery(data.search, data.cursor)
   })
@@ -80,7 +94,7 @@ export const readExploreLanding = createServerFn({ method: 'GET' })
         import('#/platform/session-votes'),
       ])
     const [gallery, arrivals, sessions] = await Promise.all([
-      appGallery(viewer, data),
+      appGallery(viewer, await childFilters(context.owner, data)),
       appArrivalsPage(viewer).catch(() => null),
       appNominationSessions(viewer).catch(() => []),
     ])
@@ -113,7 +127,8 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
       if (asksForAPessoa(data.search)) requireOwner(context.owner)
       return appVisitorGalleryCount(data.search)
     }
-    return appGalleryCount(context.owner.person, data.search, data.pessoa)
+    const search = await childFilters(context.owner, data.search)
+    return appGalleryCount(context.owner.person, search, data.pessoa)
   })
 
 const filtersAsked = (value: unknown) => {
@@ -137,7 +152,8 @@ export const readTagMenu = createServerFn({ method: 'GET' })
   .validator(filtersAsked)
   .handler(async ({ context, data }) => {
     const { appTagMenu } = await import('#/platform/people')
-    const { search, pessoa, query: _, ...asked } = data
+    const { search: chosen, pessoa, query: _, ...asked } = data
+    const search = await childFilters(context.owner, chosen)
     const person = context.owner?.person ?? null
     const menu = await appTagMenu({ person, search, subject: pessoa }, asked)
     if (!menu) throw new Error('unavailable')
@@ -151,7 +167,8 @@ export const readTagsFound = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appTagsFound } = await import('#/platform/people')
     const person = context.owner?.person ?? null
-    const { search, pessoa, query } = data
+    const { pessoa, query } = data
+    const search = await childFilters(context.owner, data.search)
     const found = await appTagsFound({ person, search, subject: pessoa }, query)
     if (!found) throw new Error('unavailable')
     return found
@@ -176,7 +193,8 @@ export const readRatingMode = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appRatingMode } = await import('#/platform/people')
-    return appRatingMode(context.owner, data.search, data.cursor)
+    const search = await childFilters(context.owner, data.search)
+    return appRatingMode(context.owner, search, data.cursor)
   })
 
 /** The Galeria's saga and credit searches (#1692): the Catálogo's, so a
@@ -304,10 +322,15 @@ export const readReleases = createServerFn({ method: 'GET' })
         : {},
     ),
   )
-  .handler(({ context, data }) => {
+  .handler(async ({ context, data }) => {
     if (!context.owner && releasesAskForAPessoa(data))
       requireOwner(context.owner)
-    return releasesPage(context.owner?.person ?? null, data)
+    const maxRating = context.owner?.borrowed
+      ? await (
+          await import('#/platform/child-profile')
+        ).childRating(context.owner)
+      : null
+    return releasesPage(context.owner?.person ?? null, data, maxRating)
   })
 
 /** The Lançamentos for `viewer`, or as a visitor reads them with none
@@ -316,13 +339,20 @@ export const readReleases = createServerFn({ method: 'GET' })
 export async function releasesPage(
   viewer: string | null,
   search: ReleasesSearch,
+  maxRating: ClassIndRating | null = null,
 ) {
   const [{ appEngine, logEngineError }, { readReleasesPage }] =
     await Promise.all([
       import('#/platform/engine'),
       import('#/platform/open-releases'),
     ])
-  return readReleasesPage(appEngine(), logEngineError, viewer, search)
+  return readReleasesPage(
+    appEngine(),
+    logEngineError,
+    viewer,
+    search,
+    maxRating,
+  )
 }
 
 // The Lançamentos' link preview (#2065, map #2059): the page's loader reads its tags here, as a visitor reads the

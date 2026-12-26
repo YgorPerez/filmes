@@ -82,12 +82,21 @@ export const ownerMiddleware = createMiddleware({ type: 'function' }).server(
 
 /** As `ownerMiddleware`, for an ordinary page or write (#3676): `owner` is the
  * Pessoa whose profile is in use, also when someone else opened it. Never for
- * what takes her own sign-in (`platform/access-inventory.test.ts`). */
+ * what takes her own sign-in (`platform/access-inventory.test.ts`). A child's
+ * answers come without what is over her limit (#3677). */
 export const profileMiddleware = createMiddleware({ type: 'function' }).server(
-  async ({ next }) => {
+  async ({ next, data }) => {
     const { currentActor } = await import('#/platform/owners')
     setResponseHeader('Cache-Control', 'private, no-store')
-    return next({ context: { owner: await currentActor(getRequest()) } })
+    const owner = await currentActor(getRequest())
+    if (!owner?.borrowed) return next({ context: { owner } })
+    const { withinChild } = await import('#/platform/child-profile')
+    let done: Awaited<ReturnType<typeof next<{ owner: typeof owner }>>>
+    const result = await withinChild(owner, data, async () => {
+      done = await next({ context: { owner } })
+      return (done as { result?: unknown }).result
+    })
+    return { ...done!, result }
   },
 )
 

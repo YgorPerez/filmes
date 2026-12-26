@@ -78,6 +78,8 @@ const WAYS = {
    * engine still refuses there what takes a sign-in: an access grant, a
    * keeper, deleting a Pessoa or a Casa, an admin's moderation. */
   acting: [
+    // content/catalog-search.ts
+    'readCatalogSearch',
     // content/edits.ts
     'post',
     // content/favorites.ts
@@ -262,7 +264,6 @@ const WAYS = {
   /** Asks no login of the browser: a visitor's page, a link with its own key,
    * a shared browser's cookie, a token, or the login itself. */
   public: [
-    'readCatalogSearch',
     'readExplorePreview',
     'readCredits',
     'readTitlePreview',
