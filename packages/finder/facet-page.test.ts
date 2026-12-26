@@ -53,6 +53,14 @@ describe('its address', () => {
     expect(facetOf({ kind: 'country', id: 'Japão' })).toBeUndefined()
     expect(facetOf(undefined)).toBeUndefined()
   })
+
+  test('takes TMDB’s id of a studio, and of nothing else (#3819)', () => {
+    const studio = { kind: 'studio', id: 'tmdb-company-601' } as const
+    expect(facetOf(studio)).toEqual(studio)
+    expect(facetHref(studio)).toBe('/estudio/tmdb-company-601')
+    expect(facetOf({ ...studio, kind: 'country' })).toBeUndefined()
+    expect(facetOf({ ...studio, id: 'tmdb-person-601' })).toBeUndefined()
+  })
 })
 
 test.for([

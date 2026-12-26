@@ -21,9 +21,9 @@ export async function fullCrewView(
   }
   return outcome.output.departments.map(({ department, people }) => ({
     title: DEPARTMENT_WORDS[department],
-    people: people.map(({ tmdbId, id: page, name, photo, jobs }) => ({
+    people: people.map(({ tmdbId, id, name, photo, jobs }) => ({
       key: tmdbId,
-      ...(page !== null && { id: page }),
+      id,
       name,
       ...(photo !== null && { photo }),
       jobs: jobWords(jobs),

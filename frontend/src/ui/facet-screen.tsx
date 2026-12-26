@@ -8,6 +8,7 @@ import {
   facetInExplore,
   facetOfGallery,
   facetOrders,
+  isTmdbStudio,
   type FacetKind,
 } from '@filmes/finder/facet-page'
 import type { FacetSearch } from '@filmes/finder/facet-search'
@@ -116,12 +117,14 @@ function Head({
           icon={<Icon name="share" size={20} />}
           variant="secondary"
         />
-        <AppLink
-          href={facetInExplore(page)}
-          className={buttonClass({ variant: 'secondary' })}
-        >
-          {FACET_WORDS.explore}
-        </AppLink>
+        {!isTmdbStudio(page.id) && (
+          <AppLink
+            href={facetInExplore(page)}
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {FACET_WORDS.explore}
+          </AppLink>
+        )}
       </div>
     </>
   )

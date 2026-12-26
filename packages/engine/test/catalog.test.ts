@@ -1974,7 +1974,12 @@ describe('a Série de TV with TMDB (#3178)', () => {
         photo: NINA,
         character: 'Dra. Alice',
       },
-      { id: null, name: 'Otávio Reis', photo: null, character: 'Seu Dário' },
+      {
+        id: 'tmdb-person-77012',
+        name: 'Otávio Reis',
+        photo: null,
+        character: 'Seu Dário',
+      },
     ])
     expect(page.details.backdrop).toBe(WIDE)
     expect(page.details.attributions).toEqual([TMDB_ATTRIBUTION])

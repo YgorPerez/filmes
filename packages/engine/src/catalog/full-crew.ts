@@ -12,10 +12,11 @@ import {
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { text, textOrNull } from '../sqlite/row.ts'
 import { searchKey } from './title.ts'
+import { tmdbLink, tmdbMatches, type TmdbMatches } from './tmdb-credits.ts'
 
 // "Ver toda a equipe" (#3814): everyone TMDB credits on a title, one row a person with all her jobs, under the first of
 // her departments. Someone the Catálogo has on the title keeps the way to her page: TMDB's /find says which of its people
-// she is, by her IMDb or Wikidata id. A name alone never links anyone. Read when a screen opens the list, never with
+// she is, by her IMDb or Wikidata id. Anyone else has her page by TMDB's id (#3819). A name alone never links anyone. Read when a screen opens the list, never with
 // the page, and never saved in a Session.
 
 /** TMDB's departments, in the order the list shows them. */
@@ -51,8 +52,9 @@ export interface FullCrewRequest {
 
 export interface FullCrewMember {
   readonly tmdbId: number
-  /** The QID, when the Catálogo has her on the title: she has a page. */
-  readonly id: string | null
+  /** Her page's id: the QID when the Catálogo has her, else TMDB's
+   * (`tmdb-person-7`). */
+  readonly id: string
   /** The Catálogo's name for her, else TMDB's. */
   readonly name: string
   /** Her photo's URL; null with none. */
@@ -151,18 +153,20 @@ const byWeight = (a: TmdbJob, b: TmdbJob) =>
 
 const departmentsOf = (
   crew: ReadonlyArray<TmdbCrewMember>,
-  pages: ReadonlyMap<number, Known>,
+  pages: TmdbMatches,
 ): FullCrew['departments'] => {
   const rows = crew
     .map((person) => {
       const jobs = person.jobs.toSorted(byWeight)
-      const page = pages.get(person.tmdbId)
       return {
         first: jobs[0]!,
         member: {
           tmdbId: person.tmdbId,
-          id: page?.id ?? null,
-          name: page?.name ?? person.name,
+          ...tmdbLink(
+            'person',
+            { id: person.tmdbId, name: person.name },
+            pages,
+          ),
           photo: person.photo,
           jobs: jobs.map(({ job }) => job),
         },
@@ -200,8 +204,16 @@ export const fullCrew = ({
     )
     const tmdb = yield* Tmdb
     const crew = yield* tmdb.fullCrew(film)
-    const pages = new Map(
-      (yield* Effect.forEach(
+    const matches = yield* (yield* Sqlite).read((db) =>
+      tmdbMatches(
+        db,
+        'person',
+        crew.map(({ tmdbId }) => tmdbId),
+      ),
+    )
+    const pages = new Map([
+      ...matches,
+      ...(yield* Effect.forEach(
         worthAsking(known, crew),
         (person) =>
           Effect.map(
@@ -209,8 +221,10 @@ export const fullCrew = ({
             (id) => [id, person] as const,
           ),
         { concurrency: ON_DEMAND_CONCURRENCY },
-      )).flatMap(([id, person]) => (id === undefined ? [] : [[id, person]])),
-    )
+      )).flatMap(([id, person]) =>
+        id === undefined ? [] : [[id, person] as const],
+      ),
+    ])
     return {
       film,
       departments: departmentsOf(crew, pages),

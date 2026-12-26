@@ -226,6 +226,32 @@ CREATE TABLE tmdb_extras (
     json     TEXT NOT NULL
 );
 
+-- Quem o TMDB credita num título (#3819, ADR 0022): o elenco, as dez funções
+-- da Ficha técnica e os estúdios. Um Fato cada, fora de `arestas`: nada que
+-- ordena a Recomendação lê daqui. O nome fica fora do `fato_id`.
+CREATE TABLE creditos_tmdb (
+    fato_id  TEXT NOT NULL,
+    filme_id TEXT NOT NULL REFERENCES filmes(id),
+    tipo     TEXT NOT NULL,               -- "person" ou "company"
+    tmdb_id  INTEGER NOT NULL,            -- o número no TMDB, um por tipo
+    papel    TEXT NOT NULL,               -- "cast", "director"..., "studio"
+    nome     TEXT NOT NULL,
+    fonte    TEXT NOT NULL,               -- "TMDB"
+    data     TEXT NOT NULL,
+    PRIMARY KEY (filme_id, tipo, tmdb_id, papel)
+) WITHOUT ROWID;
+CREATE INDEX creditos_tmdb_por_item ON creditos_tmdb(tipo, tmdb_id);
+
+-- Que entidade do Catálogo é cada pessoa ou estúdio do TMDB, pelo Wikidata
+-- (P4985 e P11806); nunca pelo nome.
+CREATE TABLE itens_tmdb (
+    tipo    TEXT NOT NULL,
+    tmdb_id INTEGER NOT NULL,
+    item    TEXT NOT NULL REFERENCES entidades(id),
+    PRIMARY KEY (tipo, tmdb_id, item)
+) WITHOUT ROWID;
+CREATE INDEX itens_tmdb_por_item ON itens_tmdb(item);
+
 -- O que a mesma chamada traz para a Parecença dos filmes recentes (#1403,
 -- mapa #1401), cada um com a Fonte TMDB e o dia em que o `catalog:update`
 -- perguntou. As palavras-chave como o TMDB as escreve, em inglês.

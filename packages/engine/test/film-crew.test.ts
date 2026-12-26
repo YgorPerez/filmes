@@ -37,8 +37,15 @@ const extras = (
   production_companies: studios.map((name, n) => ({ id: n + 1, name })),
 })
 
-const tmdbOnly = (...names: string[]) =>
-  names.map((name) => ({ id: null, name }))
+/** As a link to her page by TMDB's id (#3819). */
+const credited = (id: number, name: string) => ({
+  id: `tmdb-person-${id}`,
+  name,
+})
+const studio = (id: number, name: string) => ({
+  id: `tmdb-company-${id}`,
+  name,
+})
 
 test('TMDB fills each empty role and the studios, and says so', async () => {
   const fixture = useFixture()
@@ -73,18 +80,21 @@ test('TMDB fills each empty role and the studios, and says so', async () => {
   )
 
   expect(details!.crew).toEqual({
-    director: tmdbOnly('Ana Luz'),
-    writer: tmdbOnly('Ana Luz', 'Beto Sá'),
-    originalAuthor: tmdbOnly('Célia Mar'),
-    cinematography: tmdbOnly('Davi Rocha'),
-    editor: tmdbOnly('Elza Pio'),
-    music: tmdbOnly('Fábio Nunes'),
-    producer: tmdbOnly('Gil Porto'),
-    casting: tmdbOnly('Hugo Reis'),
-    productionDesigner: tmdbOnly('Inês Vaz'),
-    costumeDesigner: tmdbOnly('João Leal'),
+    director: [credited(1, 'Ana Luz')],
+    writer: [credited(1, 'Ana Luz'), credited(2, 'Beto Sá')],
+    originalAuthor: [credited(3, 'Célia Mar')],
+    cinematography: [credited(4, 'Davi Rocha')],
+    editor: [credited(5, 'Elza Pio')],
+    music: [credited(6, 'Fábio Nunes')],
+    producer: [credited(7, 'Gil Porto')],
+    casting: [credited(8, 'Hugo Reis')],
+    productionDesigner: [credited(9, 'Inês Vaz')],
+    costumeDesigner: [credited(10, 'João Leal')],
   })
-  expect(details!.studios).toEqual(tmdbOnly('Estúdio Azul', 'Estúdio Verde'))
+  expect(details!.studios).toEqual([
+    studio(1, 'Estúdio Azul'),
+    studio(2, 'Estúdio Verde'),
+  ])
   expect(details!.attributions).toEqual([TMDB_ATTRIBUTION])
 })
 
@@ -113,7 +123,7 @@ test('a role and the studios Wikidata has stay as they are', async () => {
   expect(before!.studios).toHaveLength(1)
   expect(details!.crew).toEqual({
     ...before!.crew,
-    editor: tmdbOnly('Elza Pio'),
+    editor: [credited(2, 'Elza Pio')],
   })
   expect(details!.studios).toEqual(before!.studios)
   // Only the editor came from TMDB: that is enough for its notice.
@@ -141,12 +151,12 @@ test('a Filme acrescentado has its crew and studios, not only the director', asy
   const [details] = await fixture.ok(filmDetails({ films: [GUARDIOES] }), vars)
 
   expect(details!.crew).toMatchObject({
-    director: tmdbOnly('Dana Whitfield'),
-    writer: tmdbOnly('Theo Marsh'),
-    editor: tmdbOnly('Nora Lind'),
+    director: [credited(1, 'Dana Whitfield')],
+    writer: [credited(2, 'Theo Marsh')],
+    editor: [credited(3, 'Nora Lind')],
     casting: [],
   })
-  expect(details!.studios).toEqual(tmdbOnly('Northlight'))
+  expect(details!.studios).toEqual([studio(1, 'Northlight')])
 })
 
 /** Vila Serena's answer, with the crew of all its seasons. */
@@ -187,10 +197,10 @@ test('a Série de TV has the crew of all its seasons, who did the most episodes 
   )
 
   expect(details!.crew).toMatchObject({
-    director: tmdbOnly('Quase Sempre', 'Uma Vez'),
-    writer: tmdbOnly('Quase Sempre'),
+    director: [credited(2, 'Quase Sempre'), credited(1, 'Uma Vez')],
+    writer: [credited(2, 'Quase Sempre')],
   })
-  expect(details!.studios).toEqual(tmdbOnly('Maré Alta'))
+  expect(details!.studios).toEqual([studio(5, 'Maré Alta')])
 })
 
 test('a role filled by TMDB names the ten with the most episodes', async () => {
@@ -227,7 +237,7 @@ test("a show's answer cached without the whole crew is asked again", async () =>
     vars,
   )
 
-  expect(details!.studios).toEqual(tmdbOnly('Maré Alta'))
+  expect(details!.studios).toEqual([studio(5, 'Maré Alta')])
 })
 
 test('prefetched extras from before the crew still give the rest of the Ficha', async () => {

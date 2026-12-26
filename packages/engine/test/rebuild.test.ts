@@ -31,6 +31,7 @@ import {
   update,
   filmPage,
   filmDetails,
+  namePage,
   filmReleases,
   DataStore,
   ENGINE_AUTHOR,
@@ -772,6 +773,19 @@ describe('catalog dumps', () => {
     expect(JSON.stringify(details)).not.toContain('Q31487')
   })
 
+  test("Wikidata's TMDB numbers lead TMDB's address to the page, with no TMDB (#3819)", async () => {
+    const pinned = usePinnedDumps()
+    await rebuilt(pinned)
+
+    const page = await pinned.fixture.ok(
+      namePage({ id: 'tmdb-person-488' }),
+      pinned.vars,
+    )
+
+    expect([page.id, page.name]).toEqual(['Q8877', 'Steven Spielberg'])
+    expect(page.roles).toMatchObject([{ role: 'director' }])
+  })
+
   test('takes a manifest without the crew dump', async () => {
     const pinned = usePinnedDumps(without('wikidata-equipe.json.gz'))
     await rebuilt(pinned)
@@ -1230,7 +1244,9 @@ describe('update', () => {
       photo: 'https://image.tmdb.org/t/p/w185/keanu.jpg',
     })
     // Of the crew, what the dumps' Wikidata does not have (#3813).
-    expect(details!.crew.casting).toEqual([{ id: null, name: 'Mali Finn' }])
+    expect(details!.crew.casting).toEqual([
+      { id: expect.stringMatching(/^tmdb-person-\d+$/), name: 'Mali Finn' },
+    ])
     expect(details!.backdrop).toBe('https://image.tmdb.org/t/p/w1280/fundo.jpg')
     expect(details!.ageRating).toBe('16')
     expect(details!.ageRatingSource).toBe('TMDB')
