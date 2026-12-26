@@ -3,7 +3,7 @@ import { memo, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { button } from './app-buttons'
-import { device, liveClient } from './app-device'
+import { device } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { shelfPlay } from './app-viewing'
 import { highlightVisit } from './catalog-memory'
@@ -326,35 +326,22 @@ function Explore({
       </View>
       {search.filters && (
         <>
-          {rater && rating?.film && (
+          {rater && marks && rating?.film && (
             <GridRating
               key={JSON.stringify([rater.person, rating.film.id])}
               profile={rater}
-              film={rating.film}
-              client={liveClient}
-              close={(value) => {
-                const id = rating.film?.id
-                const update = (item: Film) =>
-                  item.id === id && value !== undefined
-                    ? { ...item, seen: value }
-                    : item
+              film={marks.film(rating.film)}
+              marks={marks}
+              close={() =>
                 setScreen((current) =>
                   current !== screen
                     ? current
                     : {
                         ...screen,
-                        search: {
-                          ...search,
-                          rating: { person: rater.person },
-                          films: search.films?.map(update),
-                          results: search.results && {
-                            ...search.results,
-                            films: search.results.films.map(update),
-                          },
-                        },
+                        search: { ...search, rating: { person: rater.person } },
                       },
                 )
-              }}
+              }
             />
           )}
           {status && search.results?.chrome && (

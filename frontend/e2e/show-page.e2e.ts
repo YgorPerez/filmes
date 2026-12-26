@@ -513,9 +513,9 @@ test('a visitor browses the Temporadas and no read of one leaves the page', asyn
   await choose.hover()
   await choose.click()
   await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
-  // The Catálogo's title, which TMDB has another for.
-  await expect(page.getByRole('heading', { name: /^T2E1 · / })).toContainText(
-    'Inverno',
-  )
+  // The Catálogo's title, or TMDB's once a page has read it (#3790).
+  await expect(
+    page.getByRole('heading', { name: /^T2E1 · (Inverno|O inverno chega)$/ }),
+  ).toBeVisible()
   expect(reads).toHaveLength(0)
 })

@@ -159,13 +159,24 @@ internal class KeyFrameReaders(private val decode: (File, Int) -> Bitmap? = ::de
             else extractor.setDataSource(source)
             val video = extractor.selectVideo() ?: throw IOException("no video")
             return object : FrameReader {
+                /** What the frames are said to be: smaller than they are once the device took one only that way. */
+                private var said = video
                 override fun frame(atMs: Long, width: Int): Bitmap? {
+                    val sample = extractor.keyFrame(atMs * 1000)
+                    // A source that was lost looks like the end of the file.
+                    source?.lost?.let { throw it }
+                    if (sample == null || stop.cancelled) return null
+                    decoded(sample, said, width)?.let { return it }
+                    val smaller = said.withinFullHd()
+                    if (smaller == said || stop.cancelled) return null
+                    return decoded(sample, smaller, width)?.also { said = smaller }
+                }
+
+                private fun decoded(sample: ByteBuffer, format: Format, width: Int): Bitmap? {
                     val file = File.createTempFile("key-frame", ".mp4")
                     try {
-                        val written = extractor.writeKeyFrame(atMs * 1000, video, file)
-                        // A source that was lost looks like the end of the file.
-                        source?.lost?.let { throw it }
-                        return if (written && !stop.cancelled) decode(file, width) else null
+                        file.writeFrame(sample, format)
+                        return decode(file, width)
                     } finally {
                         file.delete()
                     }
@@ -195,21 +206,35 @@ private fun MediaExtractorCompat.selectVideo(): Format? {
     return format
 }
 
-/** Writes the key frame closest to [atUs] alone into [file]; false when the source ends before one. */
-private fun MediaExtractorCompat.writeKeyFrame(atUs: Long, video: Format, file: File): Boolean {
+/** The key frame closest to [atUs]; null when the source ends before one. */
+private fun MediaExtractorCompat.keyFrame(atUs: Long): ByteBuffer? {
     seekTo(atUs, MediaExtractorCompat.SEEK_TO_CLOSEST_SYNC)
     // A seek in a transport stream lands between key frames.
-    while (sampleTime >= 0 && sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC == 0) if (!advance()) return false
+    while (sampleTime >= 0 && sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC == 0) if (!advance()) return null
     val size = sampleSize.toInt()
-    if (size <= 0) return false
-    val sample = ByteBuffer.allocateDirect(size)
-    if (readSampleData(sample, 0) != size) return false
-    Mp4Muxer.Builder(FileOutputStream(file)).build().use { muxer ->
-        val track = muxer.addTrack(video)
-        muxer.writeSampleData(track, sample, BufferInfo(0, size, C.BUFFER_FLAG_KEY_FRAME))
+    if (size <= 0) return null
+    return ByteBuffer.allocateDirect(size).takeIf { readSampleData(it, 0) == size }
+}
+
+/** Writes [sample], a key frame, alone into this file. */
+private fun File.writeFrame(sample: ByteBuffer, format: Format) {
+    val bytes = sample.duplicate().apply { clear() }
+    Mp4Muxer.Builder(FileOutputStream(this)).build().use { muxer ->
+        val track = muxer.addTrack(format)
+        muxer.writeSampleData(track, bytes, BufferInfo(0, bytes.remaining(), C.BUFFER_FLAG_KEY_FRAME))
         muxer.writeSampleData(track, ByteBuffer.allocateDirect(0), BufferInfo(FRAME_US, 0, C.BUFFER_FLAG_END_OF_STREAM))
     }
-    return true
+}
+
+/**
+ * The same video said to fit in 1920x1080. A MediaTek TV refuses a second decoder above that while a film is on
+ * screen, going by the size the file declares: said to be smaller, a 4K frame comes out whole (#3719).
+ */
+private fun Format.withinFullHd(): Format {
+    val scale = minOf(1920f / width, 1080f / height)
+    if (width <= 0 || height <= 0 || scale >= 1) return this
+    fun even(size: Int) = (size * scale).toInt().coerceAtLeast(2) / 2 * 2
+    return buildUpon().setWidth(even(width)).setHeight(even(height)).build()
 }
 
 private const val FRAME_US = 40_000L

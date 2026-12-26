@@ -45,7 +45,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/amigos/': (data) => text(read(data, 'title')),
   '/_owner/voce': 'Você',
   '/_owner/voce_/ajustes': 'Ajustes',
-  '/_owner/voce_/perfil': 'Meu perfil',
+  '/_owner/voce_/perfil': 'Editar perfil',
   '/_owner/voce_/sobre': 'Sobre o Finder',
   '/_owner/dica': 'Me dá uma dica',
   '/entrar': 'Entrar',
@@ -90,6 +90,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/creditos_/bibliotecas': 'Bibliotecas de terceiros',
   '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
   '/u/$handle/lista/$id': (data) => text(read(data, 'list', 'title')),
+  '/_owner/para-ver': 'Para ver',
   '/_owner/listas/': 'Listas',
   '/_owner/listas/$id': (data) => {
     const title = text(read(data, 'list', 'title'))

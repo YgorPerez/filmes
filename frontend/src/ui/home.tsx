@@ -52,7 +52,7 @@ import {
   orderedShelves,
 } from '@filmes/finder/home'
 
-import { removeFromContinue } from '#/content/continue-watching'
+import { continueHref, removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { VisitorActions } from './open-page'
 import { useVisitorSignIn } from './visitor-sign-in'
@@ -612,13 +612,6 @@ function HomeShows({
     </Suspense>
   )
 }
-
-/** A card's page: a series' at the episode to watch. */
-const continueHref = (film: HomeFilm) =>
-  film.kind === 'show'
-    ? titlePath(film.id, 'show') +
-      (film.episode?.episode ? '#' + film.episode.episode : '')
-    : filmPath(film.id)
 
 /** Continuar assistindo, the Finder's row (#2027). */
 function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {

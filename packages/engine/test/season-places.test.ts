@@ -106,7 +106,7 @@ test('with another split and the same total, an episode has what TMDB says of th
   expect(await shown(fixture, vars, 2)).toEqual(both('inverno', 'farol'))
   expect(await shown(fixture, vars, 3)).toEqual(both('despedida'))
   const { episodes } = await fixture.ok(seasonPreviews(ORIGINAL, 3), vars)
-  expect(episodes[0]).toMatchObject({ code: 'T3E1', title: 'Episódio 2' })
+  expect(episodes[0]).toMatchObject({ code: 'T3E1', title: 'Farewell' })
   expect(episodes[0]).not.toHaveProperty('year')
 })
 
@@ -300,13 +300,19 @@ test('a show TMDB splits as the IMDb asks for the season alone, and keeps every 
     [{ ...DESPEDIDA, year: 2021 }],
   ])
   expect(await shown(fixture, vars, 2)).toEqual(both('inverno', 'farol'))
-  expect(asked(fixture)).toEqual(['temporada-9501-2-pt-BR'])
+  // In English too, for the names Portuguese lacks (#3790).
+  expect(asked(fixture)).toEqual([
+    'temporada-9501-2-en-US',
+    'temporada-9501-2-pt-BR',
+  ])
   // The page of the show brings the split, whatever year TMDB gives an episode.
   await fixture.ok(filmDetails({ films: [ORIGINAL] }), vars)
   expect(await shown(fixture, vars, 3)).toEqual(both('despedida'))
   expect(asked(fixture)).toEqual([
     'extras-tv-9501',
+    'temporada-9501-2-en-US',
     'temporada-9501-2-pt-BR',
+    'temporada-9501-3-en-US',
     'temporada-9501-3-pt-BR',
   ])
 })

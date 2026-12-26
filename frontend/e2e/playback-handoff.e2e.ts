@@ -298,7 +298,7 @@ test.describe('blocked files (#2762)', () => {
       page.getByRole('main').getByRole('link', { name: /Finder|no app|VLC/ }),
     ).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Fonte/ })).toHaveCount(0)
-    await snap(page, info, 'all-blocked', told.locator('..'))
+    await snap(page, info, 'all-blocked', page.locator('[data-player]'))
   })
 })
 
@@ -312,8 +312,11 @@ test.describe('Continuar no app', () => {
     await serveStableApk(context)
     await failAt37Minutes(page, 'tt9000101')
     await vlcLink(page)
-    await expect(page.locator('#player').getByRole('link')).toHaveText([
+    // The app is in the picture (#3777), and the rest is under it.
+    await expect(page.locator('[data-player]').getByRole('link')).toHaveText([
       'Continuar no app',
+    ])
+    await expect(page.locator('#player').getByRole('link')).toHaveText([
       'Instalar o Finder',
       'Abrir no VLC',
     ])
@@ -1130,7 +1133,7 @@ test('without Real-Debrid, the web plays a torrent through the engine on this co
   await snap(page, info, 'install-motor')
 
   engine = true
-  await page.getByRole('button', { name: 'Assistir filme' }).click()
+  await page.getByRole('button', { name: 'Tentar novamente' }).click()
   const video = page.getByLabel('Reprodução do filme')
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))

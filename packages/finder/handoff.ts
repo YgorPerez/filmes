@@ -128,13 +128,17 @@ function vlcExtras(
   return extras
 }
 
+/** A link to another player: the Finder app, which plays the title, or VLC,
+ * which gets the file itself. */
+export type PlayerLink = { kind: 'app' | 'vlc'; label: string; href: string }
+
 export function playbackLinks(
   target: Target,
   url: string,
   agent = navigator.userAgent,
   page = location.href,
   resume?: PlaybackResume,
-) {
+): PlayerLink[] {
   const media = parsed(url)
   if (
     !media ||
@@ -144,8 +148,9 @@ export function playbackLinks(
   )
     return []
   if (!/Android/i.test(agent))
-    return [{ label: 'Abrir no VLC', href: 'vlc://' + url }]
-  const vlc = {
+    return [{ kind: 'vlc', label: 'Abrir no VLC', href: 'vlc://' + url }]
+  const vlc: PlayerLink = {
+    kind: 'vlc',
     label: 'Abrir no VLC',
     href: intent(
       url,
@@ -166,10 +171,11 @@ export function finderLinks(
   target: Target,
   agent = navigator.userAgent,
   page = location.href,
-) {
+): PlayerLink[] {
   if (!/Android/i.test(agent) || TELEVISION.test(agent)) return []
   return [
     {
+      kind: 'app',
       label: 'Abrir no Finder',
       href: intent(playPath(target), finderApp(page), page),
     },
@@ -183,9 +189,10 @@ export function appLink(
   target: Target,
   agent = navigator.userAgent,
   page = location.href,
-) {
+): PlayerLink {
   const uri = playPath(target)
   return {
+    kind: 'app',
     label: 'Abrir no app',
     href: /Android/i.test(agent) ? intent(uri, finderApp(page), page) : uri,
   }

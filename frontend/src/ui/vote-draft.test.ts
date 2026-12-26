@@ -11,7 +11,7 @@ import {
   noChanges,
 } from './vote-sides'
 import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query'
-import { cursorListQuery } from './social-queries'
+import { cursorListQuery } from './cursor-list'
 import { parseDraft } from './rating-draft'
 import {
   sending,

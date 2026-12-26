@@ -1,6 +1,6 @@
 # Operação: banco, store e backups
 
-O que `AGENTS.md` ("Rodar o motor") deixa para quem mexe na VPS, no `db:pull`, no store de dados de usuário ou no backup da noite.
+O que `docs/agents/engine.md` deixa para quem mexe na VPS, no `db:pull`, no store de dados de usuário ou no backup da noite.
 
 O `db:pull` usa o mesmo acesso do `db:publish` (as variáveis `VPS_*`; `set -a; . ./.env.deploy; set +a` antes) e baixa o banco que a VPS serve para `FILMES_BANCO` ou `[paths] database` do `config/local.toml`, com o rsync mandando só o que mudou. Ele recusa quando o schema do banco publicado não é o `SCHEMA_VERSION` deste checkout: rode-o de um checkout do código que está no ar. Se só o WAL remoto tem o novo schema, aguarde o checkpoint antes de baixar o arquivo principal. Um `-wal` com páginas ao lado do banco local também é recusa. A saída não mostra o host nem a chave.
 

@@ -452,7 +452,10 @@ function e2e({ root, args }: Options): Suite {
 }
 
 /** The finder's own tests: `node --test`, with a JUnit report. */
-function nodeTest({ root, folder }: Options): Suite {
+export function nodeTest({
+  root,
+  folder,
+}: Pick<Options, 'root' | 'folder'>): Suite {
   const start = async (args: readonly string[], options: string) => {
     const file = join(scratch(), 'report.xml')
     const { code } = await run('pnpm', args, join(root, folder), {
@@ -478,7 +481,8 @@ function nodeTest({ root, folder }: Options): Suite {
         broken: cases === null,
       }
     },
-    async alone({ file, title }) {
+    async alone({ file, title }, _attempt, at) {
+      if (!existsSync(join(at, file))) return 'missing'
       const report = join(scratch(), 'report.xml')
       const { code } = await run(
         'node',
@@ -487,9 +491,9 @@ function nodeTest({ root, folder }: Options): Suite {
           `--test-name-pattern=^${escaped(title!)}$`,
           '--test-reporter=junit',
           `--test-reporter-destination=${report}`,
-          join(root, file),
+          join(at, file),
         ],
-        join(root, folder),
+        join(at, folder),
       )
       const ran = existsSync(report)
         ? junitCases(readFileSync(report, 'utf8')).filter((t) => !t.skipped)

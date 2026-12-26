@@ -11,7 +11,7 @@ const idle = () => undefined
 
 const source = {
   next: 2,
-  sources: [1, 2, 3, 4, 5, 6],
+  sources: [1, 2, 3, 4, 5, 6, 7],
   originalAudio: ['en'],
   sourceDetails: [
     {
@@ -64,6 +64,14 @@ const source = {
       channels: '5.1',
     },
     { next: 6 },
+    // Its listing names no language, on a title that is not in English.
+    {
+      next: 7,
+      resolution: 2160,
+      size: 6_227_702_579,
+      audio: [],
+      channels: '5.1',
+    },
   ],
 } satisfies ListedSources
 
@@ -95,6 +103,7 @@ export const Grouped: StoryObj<typeof meta> = {
     // One stop each, in words.
     await expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
       '4K, Dolby Vision, 88,6 GB, áudio em português, inglês, japonês e mais 1, dublado, 7.1, em reprodução',
+      '4K, 5,8 GB, 5.1',
       '1080p, 2,8 GB, áudio em português e inglês, dublado, 5.1, recomendada',
       '1080p, 1,8 GB, talvez áudio em inglês, estéreo',
       '1080p, 4,2 GB, áudio em inglês, alemão, espanhol latino e mais 3, 5.1',

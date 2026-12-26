@@ -46,6 +46,7 @@ import {
   questionId,
   ratingKindFromDb,
   reactionFromDb,
+  seenElsewhereOf,
   seenId,
   statedRating,
   statementId,
@@ -1304,6 +1305,24 @@ export const personSeenOf = (
         text(row, 'filme_id'),
         row.nota === null ? 'seen' : Number(row.nota) * 2,
       ]),
+    )
+  })
+
+/** Where her Já vistos of each of the films came from that are not hers to
+ * take off (`seenElsewhere`), for the cards that offer Não vi (#3789). */
+export const personSeenElsewhereOf = (
+  request: PersonRatingsOfRequest,
+): Effect.Effect<
+  Readonly<Record<string, readonly string[]>>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const films = [...new Set(request.films)]
+    if (films.length === 0) return {}
+    return yield* (yield* Sqlite).read((db) =>
+      seenElsewhereOf(db, person.slug, films),
     )
   })
 

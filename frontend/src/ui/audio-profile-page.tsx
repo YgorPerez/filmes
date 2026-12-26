@@ -23,7 +23,7 @@ const QUALITIES = PLAYBACK_QUALITIES.map(
 )
 
 /** A link from before #2961 to her Avatar or her PIN on this page goes on
- * to Meu perfil. Only the browser sees the `#`. */
+ * to Editar perfil. Only the browser sees the `#`. */
 function useMovedParts(person: string | undefined) {
   const router = useRouter()
   useEffect(() => {

@@ -7,7 +7,7 @@ import { FieldLabel } from './ds/chip'
 import { useHydrated } from './post-form'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
-// The form of Reprodução and of Meu perfil (#2961), which saves each choice
+// The form of Reprodução and of Editar perfil (#2961), which saves each choice
 // as she makes it.
 
 async function submitPreference(avatar: boolean, fields: FormData) {

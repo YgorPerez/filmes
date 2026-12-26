@@ -39,6 +39,11 @@ export type Stream = {
   /** The listed `audio` is the English assumed of a release that names no
    * language (#3645); a Dual release that names one is only ambiguous. */
   assumedAudio?: true
+  /** Once ranked: the languages its own tracks were found to have. */
+  heard?: string[]
+  /** Once ranked, on a title that is not in English: its listing names no
+   * language, and the server reads the file before it plays (#3778). */
+  unstatedAudio?: true
   /** Once ranked: nothing of the Casa or the device plays it here. */
   unplayable?: true
   /** Once ranked: its title says "Multi" or "Dual". `ambiguousAudio` is also
