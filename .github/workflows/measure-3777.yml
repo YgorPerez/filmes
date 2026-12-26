@@ -13,14 +13,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [measure/3777, master]
-        spec: [playback-start, playback-controls]
+        project: [desktop, mobile]
+        spec:
+          - playback-controls
+          - playback-layout
+          - playback-handoff subtitle-appearance
+          - playback-recovery
+          - playback-start drawn-picture
+          - playback-language shared
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.ref }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -38,11 +42,11 @@ jobs:
         env:
           E2E_BUILT: '1'
           SPECS: ${{ matrix.spec }}
-        run: pnpm exec playwright test $SPECS --project=desktop --reporter=list
+        run: pnpm exec playwright test $SPECS --project=${{ matrix.project }} --reporter=list
       - name: What the page showed
         if: ${{ failure() }}
         working-directory: frontend
         run: |
-          find test-results -name error-context.md | head -12 | while read -r f; do
-            echo "##### $f"; head -c 6000 "$f"; echo
+          find test-results -name error-context.md | head -20 | while read -r f; do
+            echo "##### $f"; head -c 4500 "$f"; echo
           done
