@@ -406,6 +406,14 @@ test('an episode of a giant Temporada plays on while she looks at another range'
   await page.getByRole('button', { name: 'Reproduzir T1E101' }).click()
   const video = page.locator('video')
   const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await video.evaluate((v: HTMLVideoElement) => {
+    const log: string[] = ((window as unknown as { log: string[] }).log = [])
+    const say = (what: string) =>
+      log.push([performance.now() | 0, what, v.currentTime, v.paused, v.readyState, v.networkState, v.isConnected, v.buffered.length ? v.buffered.end(0) : '-'].join(' '))
+    for (const e of ['pause', 'play', 'playing', 'waiting', 'stalled', 'seeking', 'seeked', 'emptied', 'loadstart', 'loadedmetadata', 'canplay', 'error', 'suspend', 'ratechange'])
+      v.addEventListener(e, () => say(e))
+    setInterval(() => say('tick'), 50)
+  })
   await expect.poll(time).toBeGreaterThan(0)
   // Its menus go over the card's edge, which must not cut them.
   await expect(page.locator('[id="tt93470101"]')).toHaveCSS(
@@ -420,7 +428,11 @@ test('an episode of a giant Temporada plays on while she looks at another range'
 
   await open('Episódios 101 a 200')
   await expect(video).toBeVisible()
-  expect(await time()).toBeGreaterThan(left)
+  const then = await time()
+  await page.waitForTimeout(500)
+  console.log('GIANT', then > left ? 'good' : 'BAD', left, then, await time())
+  if (then <= left) for (const l of await page.evaluate(() => (window as unknown as { log: string[] }).log)) console.log('GIANTLOG', l)
+  expect(then).toBeGreaterThan(left)
 })
 
 test('the episode menu keeps touch targets and returns focus after browsing seasons @layout', async ({
