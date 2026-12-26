@@ -38,29 +38,24 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ failure() }}
         with: { name: 'failures-${{ matrix.name }}', path: frontend/test-results/, if-no-files-found: ignore, retention-days: 7 }
-  giant:
-    strategy:
-      fail-fast: false
-      matrix:
-        of: [before, after]
-    name: giant ${{ matrix.of }}
+  often:
+    name: often
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, fetch-depth: 0 }
-      - if: ${{ matrix.of == 'before' }}
-        run: git checkout -q 61c057651
+        with: { persist-credentials: false }
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env: { FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key, FINDER_EXTENSION: e2e-extension }
-      - run: pnpm exec playwright test playback-layout -g 'giant Temporada' --repeat-each 25
+      - run: pnpm exec playwright test playback-layout show-page -g 'giant Temporada|next Temporada is read' --repeat-each 20
         working-directory: frontend
-        env: { E2E_BUILT: '1' }
+        env: { E2E_BUILT: '1', E2E_ALL_MOBILE: '1' }
   shots:
+    if: false
     strategy:
       fail-fast: false
       matrix:
