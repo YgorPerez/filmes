@@ -1005,7 +1005,12 @@ describe('update', () => {
             order: 0,
           },
         ],
+        crew: [
+          { id: 9339, name: 'Zach Staenberg', job: 'Editor' },
+          { id: 9340, name: 'Mali Finn', job: 'Casting' },
+        ],
       },
+      production_companies: [{ id: 79, name: 'Village Roadshow Pictures' }],
       release_dates: {
         results: [
           {
@@ -1145,6 +1150,8 @@ describe('update', () => {
       character: 'Neo',
       photo: 'https://image.tmdb.org/t/p/w185/keanu.jpg',
     })
+    // Of the crew, what the dumps' Wikidata does not have (#3813).
+    expect(details!.crew.casting).toEqual([{ id: null, name: 'Mali Finn' }])
     expect(details!.backdrop).toBe('https://image.tmdb.org/t/p/w1280/fundo.jpg')
     expect(details!.ageRating).toBe('16')
     expect(details!.ageRatingSource).toBe('TMDB')
