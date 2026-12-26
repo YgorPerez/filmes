@@ -982,6 +982,21 @@ export interface ListFilter {
 
 export type ListFilterField = (typeof LIST_FILTER_FIELDS)[number]
 
+/** What has a page of its titles (#3817), and the filter each one is. */
+export const FACET_FIELD = {
+  studio: 'studios',
+  country: 'countries',
+  language: 'languages',
+} as const satisfies Readonly<Record<string, ListFilterField>>
+
+export type FacetKind = keyof typeof FACET_FIELD
+
+/** A studio, a country or an original language, by its Wikidata item. */
+export interface FacetRef {
+  readonly kind: FacetKind
+  readonly id: string
+}
+
 export interface ListFilters {
   /** A film passes with one value of each field given. */
   readonly include?: ListFilter

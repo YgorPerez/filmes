@@ -216,6 +216,14 @@ export const readNamePosters = createServerFn({ method: 'GET' })
     return appNameCovers(data.id, data.films)
   })
 
+/** The whole biography of a name, for whoever taps "Ler mais" (#3837). */
+export const readNameBiography = createServerFn({ method: 'GET' })
+  .validator(pathSlug)
+  .handler(async ({ data }) => {
+    const { appNameBiography } = await import('#/platform/film-page')
+    return appNameBiography(data)
+  })
+
 // The read of `/u/<handle>/viu/<film>` (#1682, map #1676). Shared by the page and the server, so nothing here imports
 // the engine outside a handler.
 
