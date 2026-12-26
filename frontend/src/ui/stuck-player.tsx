@@ -133,7 +133,8 @@ function useKeptScroll() {
   return { keep, restore }
 }
 
-/** The player's box, at the top of the page while `stuck`. */
+/** The player's box, at the top of the page while `stuck`: over the ⋯ of the
+ * title's top row too (`MoreMenu`, z-20), which else takes the tap on its ×. */
 export function StuckPlayer({
   stuck,
   children,
@@ -177,7 +178,7 @@ export function StuckPlayer({
       data-stuck={stuck || undefined}
       className={cx(
         'w-full',
-        stuck && 'fixed left-0 z-10 min-h-[56.25vw] bg-canvas',
+        stuck && 'fixed left-0 z-30 min-h-[56.25vw] bg-canvas',
       )}
     >
       {children}
