@@ -1,8 +1,8 @@
 // The reviews from Trakt (#3833, spec #3810), below the Finder's Resenhas on a title's page, as the site has them
 // (frontend/src/ui/outside-reviews.tsx): a closed section that asks for them when she opens it. The TV reads them
-// alone: it opens no page of another site.
+// alone: it opens no page of another site. On the phone, one in another language opens in Google Tradutor (#3847).
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Linking, Text, View } from 'react-native'
 import { Choice, link } from './access'
 import { cn } from './cn'
@@ -13,6 +13,8 @@ import {
   type ReviewRunView,
 } from './outside-reviews'
 import { ListRow, READING, ReadingRow } from './page-parts'
+import { phoneTranslator, type PhoneTranslator } from './phone-translator'
+import { isForeign, textToSend } from './review-translation'
 import { Busy, Failed } from './social-parts'
 import { TITLE_PAGE } from './title-page'
 
@@ -61,10 +63,23 @@ export function useOutsideReviews(
 export function OutsideReviews({
   read: { open, turn, reviews, takenOf, take },
   television,
+  translator = phoneTranslator,
 }: {
   read: ReturnType<typeof useOutsideReviews>
   television: boolean
+  translator?: PhoneTranslator
 }) {
+  const [translates, setTranslates] = useState(false)
+  useEffect(() => {
+    if (!open || television) return
+    let here = true
+    void translator.available().then((can) => {
+      if (here) setTranslates(can)
+    })
+    return () => {
+      here = false
+    }
+  }, [open, television, translator])
   return (
     <View className="gap-2">
       <ListRow title={WORDS.title} expanded={open} onPress={turn} />
@@ -80,6 +95,7 @@ export function OutsideReviews({
               taken={takenOf(review.id)}
               take={() => take(review.id)}
               television={television}
+              translate={translates ? translator.open : undefined}
             />
           ))}
         </>
@@ -97,11 +113,14 @@ function Review({
   taken,
   take,
   television,
+  translate,
 }: {
   review: OutsideReviewView
   taken: number
   take: () => void
   television: boolean
+  /** Opens a text in the phone's translator, when it has one. */
+  translate: ((text: string) => void) | undefined
 }) {
   const { next, dir, blocks } = reading(review, taken)
   // Its button may go with the press: the remote stands on what it opened.
@@ -141,6 +160,18 @@ function Review({
             }}
           >
             <Text className={link}>{WORDS.step[next]}</Text>
+          </Choice>
+        )}
+        {translate && isForeign(review) && blocks.length > 0 && (
+          <Choice
+            quiet
+            accessibilityLabel={WORDS.of(
+              WORDS.translation.elsewhere,
+              review.author,
+            )}
+            onPress={() => translate(textToSend(review, taken))}
+          >
+            <Text className={link}>{WORDS.translation.elsewhere}</Text>
           </Choice>
         )}
         {!television && (

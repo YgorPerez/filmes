@@ -664,6 +664,16 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             else promise.reject("missing", "No browser")
             return
         }
+        if (action == "tradutor") {
+            // Whether the phone has it, or the text to open there (#3847).
+            val text = body?.let { JSONObject(it).getString("text") }
+            val intent = GoogleTranslate.intent(reactApplicationContext.packageManager, text.orEmpty())
+            val activity = reactApplicationContext.currentActivity
+            if (text == null) promise.resolve((intent != null).toString())
+            else if (intent != null && activity != null && runCatching { activity.startActivity(intent) }.isSuccess) promise.resolve("{}")
+            else promise.reject("missing", "No translator")
+            return
+        }
         if (action == "pagina") {
             calls.kept.execute {
                 runCatching { page(JSONObject(requireNotNull(body))) }

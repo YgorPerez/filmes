@@ -410,6 +410,17 @@ export const TITLE_PAGE = {
       inline: 'Mostrar spoilers do texto',
     } satisfies Record<ReviewStep, string>,
     open: 'Abrir no Trakt',
+    translation: {
+      make: 'Traduzir',
+      making: 'Preparando a tradução…',
+      made: 'Tradução automática',
+      original: 'Mostrar original',
+      again: 'Mostrar tradução',
+      failed: 'A tradução não funcionou.',
+      /** On the phone, where the text goes to that app. */
+      elsewhere: 'Traduzir no Google Tradutor',
+      notOpened: 'Não foi possível abrir o Google Tradutor.',
+    },
     /** What a screen reader hears of a button of one review. */
     of: (words: string, author: string) => `${words}: ${author}`,
     loading: 'Carregando…',

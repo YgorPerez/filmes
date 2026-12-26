@@ -27,6 +27,13 @@ const COLUMNS =
 
 const COLUMN = 'flex min-w-0 flex-col gap-section'
 
+/** The title's and its people's, which a translation keeps as written. */
+const namesOf = ({ title, originalTitle, directors, cast }: FilmPage) => [
+  title,
+  ...(originalTitle ? [originalTitle] : []),
+  ...[...directors, ...cast].map(({ name }) => name),
+]
+
 export function FilmAboutTab({
   page,
   view,
@@ -44,7 +51,13 @@ export function FilmAboutTab({
       {view?.writeups && (
         <TitleWriteups key={view.id} id={view.id} writeups={view.writeups} />
       )}
-      {view?.outside && <OutsideReviews key={`fora-${view.id}`} id={view.id} />}
+      {view?.outside && (
+        <OutsideReviews
+          key={`fora-${view.id}`}
+          id={view.id}
+          names={namesOf(page)}
+        />
+      )}
       {view?.news && <TitleNews key={`news-${view.id}`} id={view.id} />}
       <FilmCollectionsAndReviews page={page} related={view?.about.related} />
       {view?.social && <FilmSocial social={view.social} kind={page.kind} />}

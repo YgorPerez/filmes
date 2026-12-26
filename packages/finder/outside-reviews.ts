@@ -52,6 +52,12 @@ export function withoutSpoilers(
   })
 }
 
+/** The text of `blocks` with its spoilers closed: what its start is cut from. */
+export const textInSight = (blocks: readonly ReviewBlockView[]) =>
+  withoutSpoilers(blocks)
+    .map(({ runs }) => runs.map((run) => run.text).join(''))
+    .join('\n\n')
+
 /** A run or a block with where it starts in the text in sight, counted in
  * characters: no two start at the same one. */
 export type Placed<T> = T & { readonly at: number }

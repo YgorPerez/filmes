@@ -365,6 +365,12 @@ function OutsideServices() {
           toca em &quot;Ver o trailer&quot;.
         </li>
       </List>
+      <p>
+        No celular, quando você toca em &quot;Traduzir no Google Tradutor&quot;
+        numa resenha do Trakt, o texto dela abre no aplicativo do Google
+        (Estados Unidos) que está no seu aparelho. Vai só o texto: não dizemos
+        quem você é nem de que título é a resenha.
+      </p>
     </>
   )
 }
@@ -622,6 +628,10 @@ function Changes() {
         passou a abrir o seu perfil inteiro no site, no celular e na TV, com o
         que é privado. Um PIN o fecha. Passamos a guardar também quantos PINs
         errados um perfil recebeu e qual perfil está em uso em cada navegador.
+      </p>
+      <p>
+        <strong>Versão 10:</strong> no celular, uma resenha do Trakt em outra
+        língua passou a abrir no Google Tradutor, quando você pede.
       </p>
     </>
   )
