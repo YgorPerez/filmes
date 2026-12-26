@@ -323,6 +323,21 @@ describe('search catalog', () => {
       assert.ok(JSON.stringify(view).includes(helena.id))
     })
 
+    test('a title of another country finds the film, which keeps its title (#3816)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const { films } = await c.ok('search_catalog', { query: '砂の灯台' })
+
+      assert.deepEqual(
+        films.map((f: Record<string, unknown>) => [
+          f.id,
+          f.title,
+          f.otherCountry,
+        ]),
+        [['tt9000101', 'O Farol de Areia', true]],
+      )
+    })
+
     test('kinds: ["anime"] finds the anime, films and séries (#3189)', async () => {
       const c = await connect(useFixture(), 'bruno')
       const ids = async (query: string) => {

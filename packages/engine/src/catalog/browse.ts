@@ -558,6 +558,44 @@ interface Row {
   readonly predicted?: StoredPrediction | null
 }
 
+/** `rowsAfter` of a title query by votes (#3816), over the other filters:
+ * the films their own titles find, then the ones only a title of another country does. The film the
+ * cursor names says which of the two the page goes on in. */
+const ownTitlesFirst =
+  (
+    { own, others }: Record<'own' | 'others', Clause>,
+    {
+      where,
+      params,
+    }: { readonly where: ReadonlyArray<string>; readonly params: Params },
+  ): Pager['fetch'] =>
+  (after, n) =>
+    Effect.gen(function* () {
+      const inOthers =
+        after !== null &&
+        (yield* (yield* Sqlite).read((db) =>
+          db.get(
+            `SELECT 1 FROM filmes f WHERE ${own.sql} AND f.id = ?`,
+            ...own.params,
+            after.id,
+          ),
+        )) === undefined
+      const rows = inOthers
+        ? []
+        : yield* rowsAfter(
+            'votes',
+            [...where, own.sql],
+            [...params, ...own.params],
+          )(after, n)
+      if (rows.length === n) return rows
+      const rest = yield* rowsAfter(
+        'votes',
+        [...where, others.sql, `NOT ${own.sql}`],
+        [...params, ...others.params, ...own.params],
+      )(inOthers ? after : null, n - rows.length)
+      return [...rows, ...rest]
+    })
+
 /** The filtered films in the order, after `after`, up to `n`. */
 const rowsAfter =
   (
@@ -976,10 +1014,20 @@ const durationClauses = (
       ]),
 ]
 
-/** The title query's clause (#1477), none under 2 letters. */
-const titleClauses = (q: string | undefined): Clause[] => {
-  const clause = q === undefined ? null : titleClause(q)
-  return clause === null ? [] : [clause]
+/** The title query's clauses (#1477), null with none or under 2 letters. */
+const titleOf = ({ q }: Pick<BrowseRequest, 'q'>) =>
+  q === undefined ? null : titleClause(q)
+
+/** Adds the films any title of theirs finds to the request's filters. */
+const withTitle = (
+  request: BrowseRequest,
+  where: string[],
+  params: Array<string | number>,
+) => {
+  const title = titleOf(request)
+  if (title === null) return
+  where.push(title.any.sql)
+  params.push(...title.any.params)
 }
 
 /** The people row of a title query, absent with none. */
@@ -1010,7 +1058,6 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
         requiredAwards: request.requiredAwards,
         curatedList: request.requiredCuratedList,
       })),
-      ...titleClauses(request.q),
       ...durationClauses(request),
     ])
     if (request.filmList !== undefined) {
@@ -1061,6 +1108,9 @@ const computeBrowseCatalog = (
   Effect.gen(function* () {
     const { where, params, services } = yield* whereOf(request, person)
     yield* ratingFloor(sort, request, where, params)
+    const title = titleOf(request)
+    const untitled = { where: [...where], params: [...params] }
+    withTitle(request, where, params)
     const viewer =
       sort === 'predicted'
         ? (person ?? (yield* resolvePerson(request.person ?? 'dono')).slug)
@@ -1078,7 +1128,11 @@ const computeBrowseCatalog = (
       sort === 'predicted' && ranked === null ? 'votes' : sort
     const total = ranked?.total ?? (yield* countOf(where, params))
     const pager: Pager = {
-      fetch: ranked?.fetch ?? rowsAfter(sortKeyed(walked), where, params),
+      fetch:
+        ranked?.fetch ??
+        (title && walked === 'votes'
+          ? ownTitlesFirst(title, untitled)
+          : rowsAfter(sortKeyed(walked), where, params)),
       cursorOf: (at, looked) =>
         encodeCursor(
           TIED.includes(walked)
@@ -1127,6 +1181,7 @@ const countedWhere = (
   Effect.gen(function* () {
     const { where, params } = yield* whereOf(request, person)
     yield* ratingFloor(sort, request, where, params)
+    withTitle(request, where, params)
     if (request.candidates === true) {
       const { catalog } = (yield* Environment).weights
       where.push('f.votos >= ?', '(f.nota_imdb IS NULL OR f.nota_imdb >= ?)')

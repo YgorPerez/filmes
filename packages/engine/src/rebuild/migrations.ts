@@ -91,6 +91,24 @@ SELECT pessoa, filme_id, data, fonte,
        privada
 FROM dias;`,
   },
+  {
+    // The titles of other countries (#3816). The tables come empty: a search finds what it found before until
+    // `pnpm db:publish --build` reads them from title.akas.
+    from: 144262024,
+    to: 62803699,
+    sql: `CREATE TABLE titulos_de_paises (
+    filme_id TEXT NOT NULL REFERENCES filmes(id),
+    titulo   TEXT NOT NULL,
+    paises   TEXT NOT NULL,
+    chave    TEXT
+);
+CREATE INDEX titulos_de_paises_por_filme ON titulos_de_paises(filme_id);
+CREATE INDEX titulos_de_paises_por_chave ON titulos_de_paises(chave) WHERE chave IS NOT NULL;
+
+CREATE VIRTUAL TABLE titulos_de_paises_fts USING fts5(
+    chave, content = 'titulos_de_paises', content_rowid = 'rowid', tokenize = 'trigram'
+);`,
+  },
 ]
 
 export interface DatabaseSchemaStatus {
