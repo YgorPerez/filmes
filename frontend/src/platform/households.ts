@@ -2,7 +2,11 @@ import { installationOf } from './server-env'
 import { accessChanged } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
-import { makeRoom } from './shared-browsers'
+import {
+  browserSessions,
+  HOUSEHOLD_COOKIE as cookie,
+  makeRoom,
+} from './shared-browsers'
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
@@ -31,6 +35,16 @@ import {
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
+import {
+  householdViewer,
+  issueVideo,
+  personViewer,
+} from '../../server/video-proxy'
+import {
+  playGoesOn,
+  playStarts,
+  watchedAccount,
+} from '../../server/real-debrid-proxy'
 import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import { failedLately, keyOrder, throughKeys } from '../../server/key-rests'
 import { asPlay } from '../../server/play-first'
@@ -110,7 +124,7 @@ import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { groupAnime, groupKind, singleKind } from '@filmes/finder/kind-choices'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
-import { randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
 import type {
   TvCommand,
@@ -2432,6 +2446,7 @@ type KeyAnswer = { answer: Response; failure?: DebridFailureKind }
 type PlaybackRecovery = {
   failures: Map<string, string>
   signal: AbortSignal | undefined
+  from: PlayedFrom
 }
 
 async function addonPlayback(
@@ -2522,6 +2537,7 @@ async function addonPlayback(
   // A Chave do Finder opened it, for a player still there (#3452).
   if (client.cachedOnly && !recovery.signal?.aborted)
     await countOpen(engine, request.household, playedTitle(body))
+  playStarts(playId(recovery.from, body), client, recovery.from.network)
   // The page cannot read the link and hears its first audio track (#3110).
   if (body.browser === true) learnBeside(resolved, url, client)
   return response({
@@ -2539,6 +2555,7 @@ async function addonPlayback(
     // The page plays the link at once, and asks no converter (#3315).
     selfSufficient: resolved.selfSufficient,
     converts: resolved.converts,
+    proxy: debridPath(request, body, client, resolved),
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
     audio: resolved.audio,
@@ -2602,8 +2619,9 @@ async function torrentAnswer(
 }
 
 /** A link of an addon that answered the server (#3602), and who watches
- * checked again before the answer, with the headers the app sends with it. The
- * page plays it as it is: it converts nothing of a link it does not read. */
+ * checked again before the answer, with the headers the app sends with it. A
+ * page that cannot play it as it is reads it, through this server when its
+ * host does not let it (#3619), and is told no headers. */
 async function linkAnswer(
   engine: Engine,
   request: PlaybackRequest,
@@ -2612,6 +2630,7 @@ async function linkAnswer(
     link: { url, headers },
     choices,
     skipped,
+    native,
     ...step
   }: NonNullable<Awaited<ReturnType<typeof directOrPeerFile>>['linked']> & {
     choices: Choice[]
@@ -2627,12 +2646,14 @@ async function linkAnswer(
     check(),
   ])
   if (denied) return denied
+  const proxy = videoPath(request, body, { url, headers, source: 'direct' })
   return response({
     url,
-    headers,
+    headers: proxy ? undefined : headers,
+    proxy,
     ...step,
-    ...addonSource({ ...step, choices, skipped, native: true }, body),
-    selfSufficient: body.browser === true || undefined,
+    ...addonSource({ ...step, choices, skipped, native }, body),
+    selfSufficient: (body.browser === true && native) || undefined,
     title: body.title === true ? title : undefined,
     ...audioExtras(extras, request, fileKey(url)),
   })
@@ -3090,7 +3111,69 @@ const sameService = (
   key: string,
 ) => credential?.service === 'premiumize' && credential.key === key
 
-type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>>
+type PlaybackRequest = NonNullable<ReturnType<typeof playbackRequest>> & {
+  /** The Conta or the Casa whose browser asks; none for a device. */
+  viewer?: string
+}
+
+/** Who plays, and the network the player is on now (#3620). */
+type PlayedFrom = { player: string; network: string }
+
+const playedFrom = (player: string, asking: Request): PlayedFrom => ({
+  player,
+  network: clientNetworkHash(asking),
+})
+
+/** What the player plays, by which a place it saves is of the same play. */
+const playId = (
+  { player }: PlayedFrom,
+  { film, season, episode }: Record<string, unknown>,
+) => JSON.stringify([player, film, season, episode])
+
+/** A device's name here, whatever profiles its token opens. */
+const devicePlayer = (token: string) =>
+  'device:' +
+  createHash('sha256').update(token.split('.', 2).join('.')).digest('hex')
+
+/** Where a page reads a debrid's link that no page may read. One that the
+ * debrid converts goes there once the converter gave nothing (#3620). */
+const debridPath = (
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  client: DebridClient,
+  { url, download }: { url: string | null; download?: string },
+) =>
+  url && (!client.converted || (body.browser === true && download))
+    ? videoPath(request, body, {
+        url,
+        source: client.service,
+        account: watchedAccount(client),
+      })
+    : undefined
+
+/** Whose browser asks: the Casa's Acesso compartilhado, or an Owner. */
+function viewerOf(token: string | BrowserAccess | null, owner?: Owner) {
+  if (typeof token === 'string') return undefined
+  if (token) return householdViewer(token.household)
+  return owner && personViewer(owner.person)
+}
+
+/** The device, or whose browser. Nobody else plays. */
+const playerOf = (token: string | BrowserAccess | null, owner?: Owner) =>
+  typeof token === 'string'
+    ? devicePlayer(token)
+    : (viewerOf(token, owner) ?? 'nobody')
+
+/** Where a page reads the file when its host lets no page do it (#3619);
+ * undefined for a device. */
+const videoPath = (
+  { viewer }: PlaybackRequest,
+  { browser, motor }: Record<string, unknown>,
+  target: Omit<Parameters<typeof issueVideo>[0], 'viewer'>,
+) =>
+  viewer !== undefined && (browser === true || motor === true)
+    ? issueVideo({ ...target, viewer })
+    : undefined
 
 async function playbackEpisodes(
   engine: Engine,
@@ -3177,15 +3260,19 @@ async function resolvePlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
   body: Record<string, unknown>,
-  owner?: Owner,
-  signal?: AbortSignal,
+  owner: Owner | undefined,
+  asking: Request,
 ) {
   const failures = new Map<string, string>()
   let answer = await sourceAnswer(
     engine,
     token,
     body,
-    { failures, signal },
+    {
+      failures,
+      signal: asking.signal,
+      from: playedFrom(playerOf(token, owner), asking),
+    },
     owner,
   )
   // A concurrent read may have ruled out a file even when its peer
@@ -3284,6 +3371,20 @@ function openDebridsOf(
     : undefined
 }
 
+/** A page that starts from a link it kept (#2889) plays while it asks: the key
+ * of that link, `keptRef`, counts as playing at once, whatever the answer
+ * opens (#3620). */
+function keptPlays(
+  { own, fallback }: OpenDebrids,
+  body: Record<string, unknown>,
+  from: PlayedFrom,
+) {
+  const { keptRef } = body
+  if (typeof keptRef !== 'string' || listing(body)) return
+  const kept = [...own, fallback].find((one) => one?.reference === keptRef)
+  if (kept) playStarts(playId(from, body), kept.client, from.network)
+}
+
 /** A source from the Casa's addons, each part of the search timed (#3236). */
 function dynamicPlayback(
   engine: Engine,
@@ -3294,6 +3395,7 @@ function dynamicPlayback(
   recovery: PlaybackRecovery,
 ) {
   const openDebrids = openDebridsOf(credential)
+  if (openDebrids) keptPlays(openDebrids, body, recovery.from)
   const route = openDebrids ? 'debrid' : 'torrent'
   return timeResolver(
     body,
@@ -3331,9 +3433,9 @@ async function authorizedPlay(
       owner ? { owner: owner.person } : undefined,
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
-  return access instanceof Response
-    ? access
-    : { request, access, authorizePlayback }
+  if (access instanceof Response) return access
+  const viewer = viewerOf(token, owner)
+  return { request: { ...request, viewer }, access, authorizePlayback }
 }
 
 /** A Conferência do arquivo (#3316): the website asks which file plays by
@@ -3342,8 +3444,8 @@ async function checkPlayback(
   engine: Engine,
   token: BrowserAccess | null,
   asked: Record<string, unknown>,
-  owner?: Owner,
-  signal?: AbortSignal,
+  owner: Owner | undefined,
+  { signal }: Request,
 ) {
   const play = await authorizedPlay(engine, token, asked, owner)
   if (play instanceof Response) return play
@@ -4014,8 +4116,8 @@ type Play = (
   engine: Engine,
   token: string,
   body: Record<string, unknown>,
-  owner?: Owner,
-  signal?: AbortSignal,
+  owner: undefined,
+  asking: Request,
 ) => Promise<Response>
 
 function viewingReply(saved: Outcome<{ saved: boolean; conflict?: number }>) {
@@ -4184,7 +4286,13 @@ const PLAY: Readonly<Record<string, Play>> = {
     const event = { ...data, ...details, target }
     return viewingReply(await engine.run(tvSync(token, event)))
   },
-  posicao: (engine, token, body) => reportPosition(engine, token, body),
+  posicao: (engine, token, body, _, asking) =>
+    reportPosition(
+      engine,
+      token,
+      body,
+      playedFrom(devicePlayer(token), asking),
+    ),
   explorar: async (
     engine,
     token,
@@ -4385,12 +4493,12 @@ function play(
   action: string,
   token: string,
   body: unknown,
-  signal: AbortSignal,
+  asking: Request,
 ) {
   const handle = Object.hasOwn(PLAY, action) ? PLAY[action] : undefined
   if (!handle) return response({ error: 'not_found' }, 404)
   return object(body)
-    ? handle(engine, token, body, undefined, signal)
+    ? handle(engine, token, body, undefined, asking)
     : invalid()
 }
 
@@ -4456,6 +4564,7 @@ async function reportPosition(
   engine: Engine,
   access: Parameters<typeof tvPosition>[0],
   body: Record<string, unknown>,
+  from: PlayedFrom,
   owner?: Owner,
   session?: string,
 ) {
@@ -4483,6 +4592,17 @@ async function reportPosition(
     report,
     owner ? { owner: owner.person } : undefined,
   )
+  return positionAnswer(saved, body, from)
+}
+
+function positionAnswer(
+  saved: Outcome<unknown>,
+  body: Record<string, unknown>,
+  from: PlayedFrom,
+) {
+  // Asking for the place alone plays nothing.
+  if (saved.exitCode === 0 && body.position !== undefined)
+    playGoesOn(playId(from, body), from.network)
   return leftHousehold(saved) ? response({ error: 'left' }, 401) : result(saved)
 }
 
@@ -4597,7 +4717,7 @@ const PERSONAL_PLAY: Readonly<
       token: null,
       body: Record<string, unknown>,
       owner: Owner,
-      signal?: AbortSignal,
+      asking: Request,
     ) => Promise<Response>
   >
 > = {
@@ -4716,14 +4836,14 @@ async function personalPlayback(
   body: Record<string, unknown>,
   owner: Owner,
   handoffs: Handoffs,
-  signal?: AbortSignal,
+  asking: Request,
 ) {
   const own = PERSONAL_OWN.get(action)
   if (own) return own(engine, body, owner, handoffs)
   const play = Object.hasOwn(PERSONAL_PLAY, action)
     ? PERSONAL_PLAY[action]
     : undefined
-  if (play) return play(engine, null, body, owner, signal)
+  if (play) return play(engine, null, body, owner, asking)
   const target = playbackTarget(body)
   if (!target || !(await personalSource(engine, owner, target, body)))
     return invalid()
@@ -4733,7 +4853,8 @@ async function personalPlayback(
     return season !== undefined || episode !== undefined
       ? watchEpisode(engine, body, owner, target)
       : personalWatch(engine, household, film, owner, viewers, day)
-  return reportPosition(engine, { household }, body, owner)
+  const from = playedFrom(personViewer(owner.person), asking)
+  return reportPosition(engine, { household }, body, from, owner)
 }
 
 const validCheckpoint = (id: unknown): id is string | undefined =>
@@ -4859,7 +4980,7 @@ export async function tvRequest(
           body,
           owner,
           exchange.handoffs,
-          request.signal,
+          request,
         )
   }
   return deviceRequest(request, action, engine, exchange)
@@ -4888,7 +5009,7 @@ async function departedRequest(
   if (action !== 'sincronizar' || !grant.person) return forbidden()
   const body: unknown = await request.json().catch(() => null)
   if (!object(body) || !delivery.matches(grant, body)) return forbidden()
-  return PLAY.sincronizar!(engine, grant.token, body)
+  return PLAY.sincronizar!(engine, grant.token, body, undefined, request)
 }
 
 async function deviceProfiles(
@@ -5038,7 +5159,7 @@ async function deviceCommand(
           ? response(value ? { unlock: value } : { confirmed: true })
           : value,
     )
-  return play(engine, action, token, body, request.signal)
+  return play(engine, action, token, body, request)
 }
 
 export async function serveTv(request: Request, action: string) {
@@ -5092,9 +5213,7 @@ const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
  * and on a device. */
 const entryWaits = (client: string) =>
   attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
-const cookie = 'finder_casa'
 const sharedLifetime = 86400
-// Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
 type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
   chooser: string
 }
@@ -5112,7 +5231,7 @@ type SharedSession = {
   playing: Map<string, string>
   groups: Map<string, StoredGroup>
 }
-const sessions = new Map<string, SharedSession>()
+const sessions = browserSessions<SharedSession>()
 
 function sharedSession(request: Request) {
   return currentSession(readCookie(request, cookie))
@@ -5984,6 +6103,7 @@ function sharedSelection(entry: SharedSession, body: Record<string, unknown>) {
 /** Where the shared browser stopped, bound to what it resolved, or
  * Remover de Continuar assistindo, which needs no playing title. */
 function sharedPosition(
+  request: Request,
   entry: SharedSession,
   body: Record<string, unknown>,
   selection: NonNullable<ReturnType<typeof sharedSelection>>,
@@ -5994,6 +6114,7 @@ function sharedPosition(
     appEngine(),
     entry.access,
     { ...body, chooser: entry.groups.get(selection.session)?.chooser },
+    playedFrom(householdViewer(entry.access.household), request),
     undefined,
     selection.session,
   )
@@ -6064,7 +6185,8 @@ function playSelection(
   if (!selection) return invalid()
   const source = SHARED_SOURCE.get(action)
   if (source) return source(request, entry, body, selection)
-  if (action === 'posicao') return sharedPosition(entry, body, selection)
+  if (action === 'posicao')
+    return sharedPosition(request, entry, body, selection)
   // It names no title, and a play that found no source reports too (#3236).
   if (action === 'desfecho') return outcomeAnswer(body)
   if (entry.playing.get(selection.key) !== selection.binding) return invalid()
@@ -6136,7 +6258,7 @@ async function checkShared(
     entry.access,
     body,
     undefined,
-    request.signal,
+    request,
   )
   return sharedSession(request) === entry ? answer : invalid()
 }
@@ -6157,7 +6279,7 @@ async function resolveShared(
     entry.access,
     body,
     undefined,
-    request.signal,
+    request,
   )
   if (source.status !== 200) return source
   if (sharedSession(request) !== entry) return invalid()
