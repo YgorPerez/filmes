@@ -58,6 +58,7 @@ const loadNumbers = (page) => page.evaluate(() => {
   return { 'first byte': n.responseStart, 'first paint': performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? 0, 'largest paint': m.lcp, load: n.loadEventEnd, 'HTML kB': n.encodedBodySize / 1024, 'JS kB over the wire': js.reduce((s, r) => s + r.encodedBodySize, 0) / 1024,
     'longest task': Math.max(0, ...m.long.map((l) => l[1])), 'time in long tasks': m.long.reduce((s, l) => s + l[1], 0), 'last long task ends': Math.max(0, ...m.long.map((l) => l[0] + l[1])), elements: document.querySelectorAll('*').length }
 })
+const said = new Set()
 const SCENARIOS = {
   /** Opens the page and, after it is quiet, scrolls 12,000 px as a finger does. */
   async scroll(context, url) {
@@ -66,8 +67,8 @@ const SCENARIOS = {
     await page.evaluate(() => { window.__m.long.length = 0; const f = window.__m.frames; let last = performance.now(); const tick = (t) => { f.push(t - last); last = t; window.__r = requestAnimationFrame(tick) }; requestAnimationFrame(tick) })
     const started = Date.now()
     await cdp.send('Input.synthesizeScrollGesture', { x: 200, y: 600, yDistance: -12000, speed: 3000, gestureSourceType: 'touch' })
-    const s = await page.evaluate(() => { cancelAnimationFrame(window.__r); const f = window.__m.frames.slice(1).sort((a, b) => a - b), l = window.__m.long; return { y: scrollY, 'scroll: frames': f.length, 'scroll: median frame': f[f.length >> 1], 'scroll: p95 frame': f[Math.floor(f.length * .95)], 'scroll: longest frame': f.at(-1), 'scroll: time in long tasks': l.reduce((a, b) => a + b[1], 0), 'elements after': document.querySelectorAll('*').length } })
-    return { ...out, 'scroll: took': Date.now() - started, 'scroll: got to px': s.y, ...s, y: undefined }
+    const s = await page.evaluate(() => { cancelAnimationFrame(window.__r); const f = window.__m.frames.slice(1).sort((a, b) => a - b), l = window.__m.long; return { y: Math.max(scrollY, ...[...document.querySelectorAll('*')].map((n) => n.scrollTop)), title: document.title, cards: document.querySelectorAll('[id^="episodio"], [data-episode]').length, 'scroll: frames': f.length, 'scroll: median frame': f[f.length >> 1], 'scroll: p95 frame': f[Math.floor(f.length * .95)], 'scroll: longest frame': f.at(-1), 'scroll: time in long tasks': l.reduce((a, b) => a + b[1], 0), 'elements after': document.querySelectorAll('*').length } })
+    return { ...out, 'scroll: took': Date.now() - started, 'scroll: got to px': s.y, ...s, y: undefined, title: (said.has(s.title) || console.log('TITLE', s.title), said.add(s.title), undefined), cards: undefined }
   },
   async load(context, url) { const { page } = await opened(context, url); await quiet(page); return loadNumbers(page) },
   /** Presses the poster's button every 50 ms from the first paint: the first answer is the dialog. */
@@ -82,9 +83,17 @@ const SCENARIOS = {
   /** The poster over the whole screen: the first tap loads the library, the second does not. */
   async poster(context, url) {
     const { page } = await opened(context, url); await quiet(page)
-    const tap = () => page.evaluate(() => new Promise((done) => {
+    const tap = () => page.evaluate(() => new Promise((done, fail) => {
       const t = performance.now(), b = document.querySelector('button[aria-label^="Ampliar o pôster de"]')
-      b.click(); const look = () => { const i = document.querySelector('[role="dialog"] img'); i && i.complete && i.getBoundingClientRect().width > 100 ? requestAnimationFrame(() => done(performance.now() - t)) : requestAnimationFrame(look) }; look()
+      if (!b) return fail(new Error('no button'))
+      b.click()
+      const look = () => {
+        const i = document.querySelector('[role="dialog"] img')
+        if (i && i.complete && i.getBoundingClientRect().width > 100) return requestAnimationFrame(() => done(performance.now() - t))
+        if (performance.now() - t > 15000) return fail(new Error('no picture: ' + (document.querySelector('[role="dialog"]')?.outerHTML.slice(0, 900) ?? 'no dialog')))
+        setTimeout(look, 4)
+      }
+      look()
     }))
     const first = await tap(); await wait(800); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('[role="dialog"]')); await wait(800)
     return { 'first tap to the poster': first, 'second tap to the poster': await tap() }
@@ -129,7 +138,7 @@ for (const one of wanted) {
       const context = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' })
       await context.addCookies(cookies[name])
       try { const got = await SCENARIOS[scenario](context, origin + path); if (run) all[name].push(got) } // the first run warms the server
-      catch (error) { console.log(name, scenario, path, String(error).slice(0, 300)) }
+      catch (error) { console.log(name, scenario, path, String(error).slice(0, 1300)) }
       if (run === 1 && process.env.SHOTS) { const p = context.pages()[0]; const b = await p.screenshot({ type: 'jpeg', quality: 35, scale: 'css' }).catch(() => null); if (b) console.log('SHOT', name, scenario, b.toString('base64')) }
       await context.close()
     }

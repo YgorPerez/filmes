@@ -92,9 +92,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - of: charts
-            sites: charts=ticket/3494-tanstack-charts ours=d750644a9
-            what: line:/pessoas/bruno/estatisticas
+          - of: series
+            sites: before=5ac28e9a0^ after=d750644a9
+            what: scroll:/serie/tt9347401
+          - of: poster
+            sites: after=d750644a9
+            what: poster:/filme/tt9000601
     name: site (${{ matrix.of }})
     steps:
       - uses: actions/checkout@v4
@@ -105,7 +108,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: RUNS=7 SHOTS=1 bash measure/site.sh $SITES -- $WHAT
+      - run: RUNS=5 SHOTS=1 FIXTURE=5ac28e9a0 timeout 1500 bash measure/site.sh $SITES -- $WHAT
         env:
           SITES: ${{ matrix.sites }}
           WHAT: ${{ matrix.what }}
