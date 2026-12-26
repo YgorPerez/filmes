@@ -183,18 +183,20 @@ class SourceTest {
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
         closePanel()
         bar("Legenda").performClick()
-        shownButton("+0,1 s").performClick()
+        entry("Legenda fora de tempo?, abre outra página").performClick()
+        shownButton("+").performClick()
         assertEquals(100L, openedPlayback!!.subtitleDelayMs)
-        // As on the TV, the time comes first; between it and the tracks, the phone's Aparência da legenda.
+        entry("Voltar a Legenda").performClick()
+        // As on the TV, the subtitles come first, then the pages of their time and look (#3655).
         val lines = screen.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
-        val places = listOf("Atraso da legenda", "Aparência da legenda", "Sem legendas").map { name -> lines.indexOfFirst { it.startsWith(name) } }
+        val places = listOf("Desligada", "Legenda fora de tempo?", "Aparência").map { name -> lines.indexOfFirst { it.startsWith(name) } }
         assertTrue("$lines", places.first() >= 0)
         assertEquals(places.sorted(), places)
-        entry("Aparência da legenda, Padrão, abre outra página").performClick()
+        entry("Aparência, Padrão, abre outra página").performClick()
         entry("Voltar a Legenda").performClick()
         entry("Português 1, embutida").performClick()
         assertEquals(2, player.trackSelectionParameters.overrides.size)
-        shownButton("Sem legendas").performClick()
+        shownButton("Desligada").performClick()
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
     }
@@ -519,10 +521,14 @@ class SourceTest {
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
         bar("Legenda").performClick()
         fun pick(name: String) {
-            val choice = screen.allViews.filterIsInstance<Button>().single {
-                it.isShown && it.contentDescription?.toString()?.substringBefore(",") == name
+            val choice = screen.allViews.single {
+                it.isShown && it.isClickable && it.contentDescription?.toString()?.substringBefore(",") == name
             }
             if (television) {
+                // The panel opened after the last layout, and a row with no size takes no key.
+                screen.measure(android.view.View.MeasureSpec.makeMeasureSpec(960, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(540, android.view.View.MeasureSpec.EXACTLY))
+                screen.layout(0, 0, 960, 540)
                 choice.requestFocus()
                 for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
                     choice.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_CENTER))
@@ -531,7 +537,7 @@ class SourceTest {
         pick("Português 1")
         update("pt", full, forced)
         assertTrue(full.mediaTrackGroup in player.trackSelectionParameters.overrides)
-        pick("Sem legendas")
+        pick("Desligada")
         update("en", full)
         assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
         assertTrue(player.playWhenReady)
@@ -875,7 +881,7 @@ class SourceTest {
         // Voz and Legenda, each with its own (#2949).
         bar("Voz").performClick()
         assertTrue(shown().containsAll(listOf("Voz")))
-        assertFalse("Aparência da legenda" in shown())
+        assertFalse("Aparência" in shown())
         closePanel()
         bar("Legenda").performClick()
         assertTrue(shown().containsAll(listOf("Legenda", "Nenhuma legenda disponível nesta fonte.")))
@@ -893,7 +899,7 @@ class SourceTest {
         fun appearance(value: String) = run {
             closePanel()
             bar("Legenda").performClick()
-            screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value, abre outra página" }
+            screen.allViews.single { it.isShown && it.contentDescription == "Aparência, $value, abre outra página" }
         }
         appearance("Com fundo").performClick()
         shownButton("Amarelo clássico").performClick()
@@ -929,7 +935,7 @@ class SourceTest {
     // Native graphics, to draw the line's own colour.
     @Config(shadows = [SilentTitle::class, SimulatedTracks::class])
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun onTheTvAparenciaDaLegendaOpensFromLegendaAndFromOpcoesAndBackReturnsToEach() {
+    @Test fun onTheTvAparenciaOpensOnlyFromLegendaAndBackReturnsToItsLine() {
         startWith(subtitled(on = true), television = true)
         val panel = screen.allViews.filterIsInstance<PlayerPanel>().single()
         fun key(code: Int) = panel.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
@@ -946,7 +952,7 @@ class SourceTest {
             drawn.getPixels(pixels, 0, drawn.width, 0, 0, drawn.width, drawn.height)
             return pixels.count { it == 0xFFFFEB3B.toInt() }
         }
-        /** The page is the same from either way in: every field, and each choice on the film at once. */
+        /** Each choice is on the film at once. */
         fun choose(preset: String, yellow: Boolean) {
             shownButton(preset).performClick()
             assertEquals(yellow, yellow() > 0)
@@ -954,16 +960,16 @@ class SourceTest {
         }
 
         val lines = legendaLines()
-        val places = listOf("Atraso da legenda", "Aparência da legenda", "Sem legendas").map(lines::indexOf)
+        val places = listOf("Desligada", "Legenda fora de tempo?", "Aparência").map(lines::indexOf)
         assertTrue("$lines", places.first() >= 0)
         assertEquals(places.sorted(), places)
-        fun line(value: String) = screen.allViews.single { it.isShown && it.contentDescription == "Aparência da legenda, $value, abre outra página" }
+        fun line(value: String) = screen.allViews.single { it.isShown && it.contentDescription == "Aparência, $value, abre outra página" }
         // The panel opened after the last layout, and a line with no size takes no focus.
         screen.measure(exactly(960), exactly(540))
         screen.layout(0, 0, 960, 540)
         assertTrue(line("Padrão").requestFocus())
         key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals("Aparência da legenda", panel.page)
+        assertEquals("Aparência", panel.page)
         choose("Amarelo clássico", yellow = true)
         shownButton("Personalizar").performClick()
         val shown = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
@@ -976,14 +982,8 @@ class SourceTest {
 
         closePanel()
         bar("Opções").performClick()
-        fun row() = screen.allViews.single { it.isShown && it.tag == "menu:Aparência da legenda" }
-        assertEquals("Aparência da legenda, Amarelo clássico", row().contentDescription)
-        row().performClick()
-        choose("Padrão", yellow = false)
-        assertTrue(overlay().back())
-        assertSame(row(), panel.findFocus())
-        phone.worker.runAll()
-        assertEquals("white", phone.store.appearance("bruno")?.color)
+        val rows = panel.allViews.mapNotNull { it.tag as? String }.filter { it.startsWith("menu:") }.toList()
+        assertTrue("$rows", "menu:Velocidade" in rows && rows.none { "Aparência" in it })
     }
 
     private fun overlay() = screen.allViews.filterIsInstance<PlayerControls>().single()
@@ -997,12 +997,12 @@ class SourceTest {
     private fun appearanceNeedsSubtitles(television: Boolean) {
         startWith(subtitled(on = false), television)
         val lines = legendaLines()
-        assertTrue("$lines", "Aparência da legenda" in lines)
-        assertFalse("Atraso da legenda" in lines)
+        assertTrue("$lines", "Aparência" in lines)
+        assertFalse("Legenda fora de tempo?" in lines)
         SimulatedTracks.tracks = Tracks.EMPTY
         val none = legendaLines()
         assertTrue("$none", "Nenhuma legenda disponível nesta fonte." in none)
-        assertFalse("Aparência da legenda" in none)
+        assertFalse("Aparência" in none)
     }
 
     // Never playing: the simulated audio could take the title to its end, which has no pause screen.

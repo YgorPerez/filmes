@@ -1,7 +1,7 @@
 {
   "cases": [
     {
-      "name": "her languages first, up to three beside the one that is on, and the rest behind",
+      "name": "the subtitles come first, hers up to three beside the one that is on, then the pages of the time and the look",
       "languages": ["pt-BR", "es"],
       "tracks": [
         { "language": "en", "from": "file" },
@@ -28,16 +28,17 @@
       ],
       "pages": {
         "Legenda": [
-          "Atraso da legenda",
-          "Sem legendas",
-          "Português 1 · deste arquivo",
+          "Desligada",
+          "Português 1 · combina com este arquivo",
           "Português 2 · mesmo lançamento",
           "Português 3 · embutida",
           "Português 4 · sincronizada",
           "Mais em Português (1)",
           "Mais em Espanhol (1)",
           "Outros idiomas (3)",
-          "Subtitles provided by OpenSubtitles.com"
+          "Subtitles provided by OpenSubtitles.com",
+          "Legenda fora de tempo?",
+          "Aparência"
         ],
         "Mais em Português": ["Português 5"],
         "Mais em Espanhol": ["Espanhol 1 · embutida"],
@@ -46,6 +47,13 @@
           "Francês 1",
           "Francês 2",
           "Subtitles provided by OpenSubtitles.com"
+        ],
+        "Legenda fora de tempo?": [
+          "Legenda atrasada, −; adiantada, +.",
+          "−",
+          "0,0 s",
+          "+",
+          "Voltar ao tempo original"
         ]
       },
       "focus": "Português 2"
@@ -64,19 +72,27 @@
       ],
       "pages": {
         "Legenda": [
-          "Atraso da legenda",
-          "Sincronização",
-          "Sem legendas",
-          "Português 1 · deste arquivo",
+          "Desligada",
+          "Português 1 · combina com este arquivo",
           "Português 2",
           "Português 3",
           "Francês 2 · sincronizada",
           "Mais em Português (1)",
-          "Outros idiomas (1)"
+          "Outros idiomas (1)",
+          "Legenda fora de tempo?",
+          "Aparência"
         ],
         "Mais em Português": ["Português 4"],
         "Outros idiomas": ["Francês (2)"],
-        "Francês": ["Francês 1", "Francês 3"]
+        "Francês": ["Francês 1", "Francês 3"],
+        "Legenda fora de tempo?": [
+          "Legenda atrasada, −; adiantada, +.",
+          "−",
+          "0,0 s",
+          "+",
+          "Sincronizar automaticamente · sincronizada",
+          "Voltar ao tempo original"
+        ]
       },
       "focus": "Francês 2"
     },
@@ -89,16 +105,24 @@
       ],
       "pages": {
         "Legenda": [
-          "Atraso da legenda",
-          "Sem legendas",
+          "Desligada",
           "Português 1 · embutida",
-          "Inglês 1 · embutida"
+          "Inglês 1 · embutida",
+          "Legenda fora de tempo?",
+          "Aparência"
+        ],
+        "Legenda fora de tempo?": [
+          "Legenda atrasada, −; adiantada, +.",
+          "−",
+          "0,0 s",
+          "+",
+          "Voltar ao tempo original"
         ]
       },
       "focus": "Inglês 1"
     },
     {
-      "name": "with no subtitle on there is no time to set, and her second language takes the free places",
+      "name": "with no subtitle on there is no page of the time, and her second language takes the free places",
       "languages": ["pt-BR", "es"],
       "tracks": [
         { "language": "es", "from": "hash" },
@@ -108,15 +132,16 @@
       ],
       "pages": {
         "Legenda": [
-          "Sem legendas",
+          "Desligada",
           "Português 1",
-          "Espanhol 1 · deste arquivo",
+          "Espanhol 1 · combina com este arquivo",
           "Espanhol 2",
-          "Mais em Espanhol (1)"
+          "Mais em Espanhol (1)",
+          "Aparência"
         ],
         "Mais em Espanhol": ["Espanhol 3"]
       },
-      "focus": "Sem legendas"
+      "focus": "Desligada"
     },
     {
       "name": "forced and image tracks say so, and a track without a language has its own name",
@@ -129,15 +154,23 @@
       ],
       "pages": {
         "Legenda": [
-          "Atraso da legenda",
-          "Sem legendas",
+          "Desligada",
           "Português 1 · forçada",
           "Português 2 · imagem",
           "Português 3 · forçada em imagem",
-          "Outros idiomas (1)"
+          "Outros idiomas (1)",
+          "Legenda fora de tempo?",
+          "Aparência"
         ],
         "Outros idiomas": ["Sem idioma (1)"],
-        "Sem idioma": ["Sem idioma 1 · embutida"]
+        "Sem idioma": ["Sem idioma 1 · embutida"],
+        "Legenda fora de tempo?": [
+          "Legenda atrasada, −; adiantada, +.",
+          "−",
+          "0,0 s",
+          "+",
+          "Voltar ao tempo original"
+        ]
       },
       "focus": "Português 1"
     },
@@ -153,18 +186,19 @@
       ],
       "pages": {
         "Legenda": [
-          "Sem legendas",
+          "Desligada",
           "Inglês 1 · embutida",
           "Inglês 2",
           "Inglês 3",
           "Mais em Inglês (1)",
-          "Outros idiomas (1)"
+          "Outros idiomas (1)",
+          "Aparência"
         ],
         "Mais em Inglês": ["Inglês 4"],
         "Outros idiomas": ["Português (1)"],
         "Português": ["Português 1 · embutida"]
       },
-      "focus": "Sem legendas"
+      "focus": "Desligada"
     },
     {
       "name": "a source without subtitles says so and has nothing else",

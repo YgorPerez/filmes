@@ -848,17 +848,8 @@ open class ViewingActivity : Activity() {
     /** Voz (#2949): one list, of the file's audio, the other sources' and the languages the app can look for. */
     private fun voiceSections() = panelSections().filter { it.key == "audio" }
 
-    /**
-     * Legenda (#3549): the time of the subtitle that is on, Aparência da legenda (#3550), then the tracks. A source
-     * with no subtitles has no look to change.
-     */
-    private fun subtitleSections() = panelSections().filterNot { it.key == "audio" }.flatMap { section ->
-        val look = if (section.key == "subtitles" && section.choices.isNotEmpty()) appearanceMenu() else null
-        listOfNotNull(look?.let {
-            PanelSection("appearance", section.title, listOf(PanelChoice(it.label, false, it.value,
-                page = PanelPage(it.label, "${it.label}, ${it.value}") { appearanceMenu()?.lists.orEmpty() }) {}))
-        }, section)
-    }
+    /** Legenda (#3549, #3655): the subtitles, then the pages of their time and of Aparência, which a source with none has not. */
+    private fun subtitleSections() = panelSections().filterNot { it.key == "audio" }
 
     /** What plays now: the online title's Media3, or the download's. */
     private val shownMedia get() = controls.prepared?.media3 ?: titleView?.player?.takeIf { download != null }
@@ -873,7 +864,7 @@ open class ViewingActivity : Activity() {
             if (offline || (source == null && download != null)) file
             else sourceAudioSection(source?.data ?: JSONObject(), choices, active, tracks, file, blockedFiles,
                 if (download == null) ::pickAudio else null, ::switchSource)
-        }) {
+        }, ::appearanceMenu) {
             view?.let { playback?.style(it) }
             report()
         }
@@ -881,8 +872,10 @@ open class ViewingActivity : Activity() {
         fun waiting(key: String, title: String) = PanelSection(key, title, note = "O vídeo ainda está abrindo.")
         sections += if (download != null || offline) waiting("audio", "Voz")
             else languageSection(language.picked ?: language.profile?.takeIf { it != "original" }, ::pickAudio)
-        sections += if (arriving && playback != null) captionSection(playback, ::pickCaption)
-            else waiting("subtitles", "Legenda")
+        if (arriving && playback != null) {
+            sections += captionSection(playback, ::pickCaption)
+            sections += subtitleOptions(null, ::appearanceMenu)
+        } else sections += waiting("subtitles", "Legenda")
         return sections
     }
 
@@ -1046,7 +1039,7 @@ open class ViewingActivity : Activity() {
         }) else null
         val settings = if (online) playbackSettings() else null
         return optionRows(source, sourceSummary(details, active),
-            speedPanel(), quality, if (phone == null) appearanceMenu() else null, float, settings,
+            speedPanel(), quality, float, settings,
             host?.let { tv -> { connectPhone(tv) } }, host?.let { tv -> remoteRow(remotes, tv::forget) },
             picture = titleView?.let { picture().section(it, overlay.panel.isOpen) }, download = playerDownload?.row(), report = ::reportProblem)
     }

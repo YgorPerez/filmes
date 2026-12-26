@@ -10,14 +10,14 @@ internal fun audioName(format: Format, position: Int): String = audioTrackLabel(
     format.channelCount.takeIf { it != Format.NO_VALUE }, format.sampleMimeType)
 
 /**
- * The audio and subtitle sections of the side panel, read from what Media3 is playing now. The time of the
- * subtitle that is on comes before the tracks (#3549).
+ * The audio and subtitle sections of the side panel, read from what Media3 is playing now. After the
+ * subtitles come the pages of the time of the one that is on and of the [look] (#3655).
  * A pick sets the same override [LiveTracks] would; [TitlePlayback.remember] keeps it, and [told]
  * gets the notice that says it (#2097).
  */
 internal fun trackSections(
     media: Player?, playback: TitlePlayback?, told: (String) -> Unit = {},
-    voice: (List<Track>, PanelSection) -> PanelSection = { _, file -> file }, picked: () -> Unit
+    voice: (List<Track>, PanelSection) -> PanelSection = { _, file -> file }, look: () -> MenuRow? = { null }, picked: () -> Unit
 ): List<PanelSection> {
     if (media == null) return emptyList()
     val tracks = media.currentTracks
@@ -39,18 +39,13 @@ internal fun trackSections(
     })
     val text = tracks.available(C.TRACK_TYPE_TEXT)
     val chosen = text.firstOrNull { it.group.isTrackSelected(it.index) }
-    if (playback != null && chosen != null) {
-        sections += PanelSection("delay", "Atraso da legenda", stepper = PanelStepper(
-            delayLabel(playback.subtitleDelayMs), "−0,1 s", "+0,1 s",
-            { playback.shiftSubtitles(-100) }, { playback.shiftSubtitles(100) }) { delayLabel(playback.subtitleDelayMs) },
-            note = "Para mais tarde, +; para antes, −.")
-        syncSection(media, playback, chosen.format.id, picked)?.let { sections += it }
-    }
     sections += SubtitlePanel(media, playback) { track, label ->
         val on = media.currentTracks.available(C.TRACK_TYPE_TEXT).firstOrNull { it.group.isTrackSelected(it.index) }
         choose(C.TRACK_TYPE_TEXT, track)
         if (track != on) told(switchNotice(Switch.Subtitle(label)))
     }.first()
+    if (text.isNotEmpty()) sections += subtitleOptions(
+        if (playback != null && chosen != null) timePage(media, playback, chosen.format.id, picked) else null, look)
     return sections
 }
 
@@ -113,7 +108,7 @@ private fun listedSubtitles(text: List<Track>, playback: TitlePlayback?) = text.
 }
 
 /**
- * Legenda's tracks (#3549), in pages: the first has Sem legendas, what [subtitlePages] puts there and the lines
+ * Legenda's tracks (#3549), in pages: the first has Desligada, what [subtitlePages] puts there and the lines
  * that open the others. An open page keeps the tracks it opened with, so a pick only moves the check.
  */
 private class SubtitlePanel(private val media: Player, private val playback: TitlePlayback?, private val choose: (Track?, String?) -> Unit) {
@@ -129,7 +124,7 @@ private class SubtitlePanel(private val media: Player, private val playback: Tit
         val image = tracks.any { fixed(it) && it.key(tracks) == on }
         return PanelSection("subtitles", "Legenda",
             if (tracks.isEmpty()) emptyList() else buildList {
-                add(PanelChoice("Sem legendas", on == null) { choose(null, null) })
+                add(PanelChoice("Desligada", on == null) { choose(null, null) })
                 addAll(rows(pages.first, tracks))
                 for (language in pages.more) add(opening("Mais em ${language.name}", language.entries.size, "legenda") {
                     listOfNotNull(tracksOf("Mais em ${language.name}", pages().more, language.name))
@@ -159,7 +154,8 @@ private class SubtitlePanel(private val media: Player, private val playback: Tit
 
     private fun rows(entries: List<SubtitleEntry>, tracks: List<Track>) = entries.map { entry ->
         val track = tracks.first { it.key(tracks) == entry.value }
-        PanelChoice(entry.label, track.group.isTrackSelected(track.index), entry.short) { choose(track, entry.label) }
+        PanelChoice(entry.label, track.group.isTrackSelected(track.index), entry.short,
+            language = SpokenLanguage(languageMark(entry.language), entry.spoken).takeIf { entry.language.isNotEmpty() }) { choose(track, entry.label) }
     }
 
     private fun credit(entries: List<SubtitleEntry>, tracks: List<Track>) = OPENSUBTITLES_CREDIT.takeIf {
@@ -171,19 +167,42 @@ private class SubtitlePanel(private val media: Player, private val playback: Tit
         PanelChoice("$title ($count)", false, page = PanelPage(title, "$title, $count $of" + if (count == 1) "" else "s", page)) {}
 }
 
-/** Sincronização (#2048) of the chosen subtitle: Desfazer, Sincronizar de novo. */
-private fun syncSection(media: Player, playback: TitlePlayback, formatId: String?, picked: () -> Unit): PanelSection? {
-    val state = playback.syncControls(formatId) ?: return null
-    val synced = state == SyncState.SYNCED
-    return PanelSection("sync", "Sincronização", listOfNotNull(
-        PanelChoice("Desfazer", false) {
-            playback.undoSync(media, formatId)
-            picked()
-        }.takeIf { state != SyncState.RAW },
-        PanelChoice("Sincronizar de novo", false) {
-            playback.syncAgain(media, formatId)
-            picked()
-        }
-    ), note = (if (synced) "Sincronizada automaticamente" else "No tempo original da legenda") +
-        "\nSincronizar de novo acerta a legenda pelo trecho que está passando.")
+/** The page that moves the subtitle in time. */
+private const val OUT_OF_TIME = "Legenda fora de tempo?"
+
+/** The end of Legenda (#3655): the page of the [time] of the subtitle that is on, then the [look]'s. */
+internal fun subtitleOptions(time: PanelPage?, look: () -> MenuRow?) = PanelSection("options", "Legenda", listOfNotNull(
+    time?.let { PanelChoice(it.title, false, page = it) {} },
+    look()?.let { row ->
+        PanelChoice(row.label, false, row.value, page = PanelPage(row.label, "${row.label}, ${row.value}") { look()?.lists.orEmpty() }) {}
+    }
+))
+
+/**
+ * "Legenda fora de tempo?" (#3655): the delay in steps, Sincronização automática (#2048) of a subtitle that has it, and
+ * the time it came with. It is about [opened] while Media3 lists no track, as when a synchronized file is read again.
+ */
+private fun timePage(media: Player, playback: TitlePlayback, opened: String?, picked: () -> Unit) = PanelPage(OUT_OF_TIME, OUT_OF_TIME) {
+    val text = media.currentTracks.available(C.TRACK_TYPE_TEXT)
+    val on = text.firstOrNull { it.group.isTrackSelected(it.index) }
+    if (on == null && text.isNotEmpty()) return@PanelPage emptyList()
+    val id = if (on == null) opened else on.format.id
+    val sync = playback.syncControls(id)
+    listOf(
+        PanelSection("delay", OUT_OF_TIME, stepper = PanelStepper(delayLabel(playback.subtitleDelayMs), "−", "+",
+            { playback.shiftSubtitles(-100) }, { playback.shiftSubtitles(100) },
+            "Adiantar a legenda 0,1 segundo", "Atrasar a legenda 0,1 segundo") { delayLabel(playback.subtitleDelayMs) },
+            note = "Legenda atrasada, −; adiantada, +."),
+        PanelSection("sync", OUT_OF_TIME, listOfNotNull(
+            PanelChoice("Sincronizar automaticamente", false, "sincronizada".takeIf { sync == SyncState.SYNCED }) {
+                playback.syncAgain(media, id)
+                picked()
+            }.takeIf { sync != null },
+            PanelChoice("Voltar ao tempo original", false) {
+                if (playback.subtitleDelayMs != 0L) playback.shiftSubtitles(-playback.subtitleDelayMs)
+                if (playback.syncControls(id).let { it != null && it != SyncState.RAW }) playback.undoSync(media, id)
+                picked()
+            }
+        ))
+    )
 }

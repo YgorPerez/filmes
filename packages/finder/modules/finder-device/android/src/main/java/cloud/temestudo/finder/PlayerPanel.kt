@@ -26,6 +26,7 @@ import androidx.core.view.ViewCompat
  * line under the label. A [section] heads the run of choices that share it (a resolution). A choice
  * with a [page] opens it over this one. One with a [card] is drawn as the card, and its label is not
  * shown (#3646). An [unsure] one is grey, but can be picked: a language no source is known to have (#3572).
+ * One with a [language] has its flag and code before the label (#3655).
  */
 internal class PanelChoice(
     val label: String,
@@ -36,8 +37,12 @@ internal class PanelChoice(
     val page: PanelPage? = null,
     val unsure: Boolean = false,
     val card: SourceCard? = null,
+    val language: SpokenLanguage? = null,
     val pick: () -> Unit
 )
+
+/** A row's language: its [mark], and the row's label as the screen reader says it. */
+internal class SpokenLanguage(val mark: LanguageMark, val label: String)
 
 /**
  * A second page of the panel, such as "Mais em Português" (#3549): its [title], what the screen reader says of the
@@ -47,10 +52,12 @@ internal class PanelPage(val title: String, val spoken: String, val content: () 
 
 /**
  * A value moved in steps, such as the subtitle delay. With [read], holding a button repeats the step (#3549): only
- * the value changes on the screen, and the button under the finger stays.
+ * the value changes on the screen, and the button under the finger stays. [lessSpoken] and [moreSpoken] are what the
+ * screen reader says of a button that shows only a sign.
  */
 internal class PanelStepper(
-    val value: String, val less: String, val more: String, val down: () -> Unit, val up: () -> Unit, val read: (() -> String)? = null
+    val value: String, val less: String, val more: String, val down: () -> Unit, val up: () -> Unit,
+    val lessSpoken: String? = null, val moreSpoken: String? = null, val read: (() -> String)? = null
 )
 
 /** How often a held step repeats: a second of subtitle delay in each second. */
@@ -397,9 +404,11 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                     setPadding(dp(12), 0, dp(12), 0)
                     accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
                 }
-                fun step(label: String, id: String, action: () -> Unit) = Button(context).apply {
+                fun step(label: String, spoken: String?, id: String, action: () -> Unit) = Button(context).apply {
                     cinemaStyle()
                     text = label
+                    contentDescription = spoken
+                    minWidth = dp(48)
                     tag = id
                     val read = stepper.read
                     setOnClickListener {
@@ -420,15 +429,15 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
                     }
                     layoutParams = LinearLayout.LayoutParams(-2, dp(48))
                 }
-                val down = step(stepper.less, group.key + ":less", stepper.down)
-                val up = step(stepper.more, group.key + ":more", stepper.up)
+                val down = step(stepper.less, stepper.lessSpoken, group.key + ":less", stepper.down)
+                val up = step(stepper.more, stepper.moreSpoken, group.key + ":more", stepper.up)
                 line.addView(down)
                 line.addView(shown)
                 line.addView(up)
                 body.addView(line)
                 if (row == group.key + ":less") target = down
                 if (row == group.key + ":more") target = up
-                if (target == null && row == null && group.key == section) target = down
+                if (target == null && row == null && focusHere) target = down
             }
         }
         // The row is gone, such as a "Mais em" whose last track she chose: the one that is on takes the focus.
@@ -653,7 +662,55 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
     private fun ink(color: Int) = ColorStateList(arrayOf(press, focus, intArrayOf()),
         intArrayOf(token(R.color.finder_on_brand), token(R.color.finder_canvas), token(color)))
 
-    private fun row(choice: PanelChoice, id: String): View = choice.card?.let { cardRow(choice, it, id) } ?: textRow(choice, id)
+    private fun row(choice: PanelChoice, id: String): View = choice.card?.let { cardRow(choice, it, id) }
+        ?: choice.language?.let { languageRow(choice, it, id) } ?: textRow(choice, id)
+
+    /** A subtitle's row: the check, the flag with its code, then the name over its note. The screen reader stops on it once. */
+    private fun languageRow(choice: PanelChoice, language: SpokenLanguage, id: String) = object : LinearLayout(context) {
+        override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
+    }.apply {
+        tag = id
+        isFocusable = true
+        isSelected = choice.selected
+        contentDescription = spoken(language.label, choice)
+        background = rowBackground(true)
+        minimumHeight = dp(48)
+        val above = dp(if (choice.note == null) 12 else 8)
+        setPadding(dp(16), above, dp(10), above)
+        fun words(value: String, size: Int, font: String, color: Int = R.color.finder_fg) = TextView(context).apply {
+            text = value
+            typeface = cinemaFont(font)
+            textToken(size)
+            setTextColor(ink(color))
+            isDuplicateParentStateEnabled = true
+        }
+        // As wide as the check of the other rows, so every line starts at the same place.
+        addView(words("✓  ", R.dimen.finder_text_body_l, "archivo-strong").apply {
+            tag = "check"
+            if (!choice.selected) visibility = INVISIBLE
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(-2, -2))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            isDuplicateParentStateEnabled = true
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            // With a large font the name goes under the flag, whole.
+            addView(WrappingLine(context).apply {
+                add(languageMarkView(context, language.mark, ink(R.color.finder_fg), R.dimen.finder_text_body_m).apply { tag = "language" })
+                add(words(choice.label, R.dimen.finder_text_body_l, if (choice.selected) "archivo-strong" else "archivo-regular"))
+            })
+            baselineAlignedChildIndex = 0
+            choice.note?.let { addView(words(it, R.dimen.finder_text_body_m, "archivo-regular", R.color.finder_fg2).apply { tag = "note" }) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        setOnClickListener {
+            choice.pick()
+            refresh()
+        }
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) }
+    }
+
+    private fun spoken(label: String, choice: PanelChoice) =
+        listOfNotNull(label, choice.note).joinToString(", ") + if (choice.selected) ", escolhido" else ""
 
     private fun cardRow(choice: PanelChoice, card: SourceCard, id: String) = SourceCardView(context, card, choice.selected, television, ::ink).apply {
         tag = id
@@ -683,8 +740,7 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         val check = if (choice.selected) 0 else mark
         text = rowText(choice, if (choice.selected) "✓  " else "", if (choice.selected) mark else 0)
         setPadding(dp(16) + check, dp(8), dp(16), dp(8))
-        contentDescription = listOfNotNull(choice.label, choice.note).joinToString(", ") +
-            (if (choice.selected) ", escolhido" else "") + if (choice.unsure) ", procurar uma fonte" else ""
+        contentDescription = spoken(choice.label, choice) + if (choice.unsure) ", procurar uma fonte" else ""
         val on = intArrayOf(android.R.attr.state_selected)
         backgroundTintList = null
         background = rowBackground(true)
