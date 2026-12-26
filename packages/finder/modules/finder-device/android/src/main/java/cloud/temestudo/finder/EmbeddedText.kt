@@ -120,54 +120,119 @@ private class ReadTracks(private val pace: (Long) -> Unit) : ExtractorOutput {
     )
 }
 
-/** Holds the reading to [speed] times the speed of play: a torrent is not fetched all at once. Stands still while it [waits]. */
+/** Holds the reading to [speed] times the speed of play: a torrent is not fetched all at once. */
 private class Pacer(private val speed: Double, private val cancelled: () -> Boolean, private val waits: () -> Boolean) {
     private var began = System.nanoTime()
 
     fun pace(timeUs: Long) {
-        while (waits() && !cancelled()) {
-            Thread.sleep(WAIT_MS)
-            began += WAIT_MS * 1_000_000
-        }
         if (cancelled()) throw IOException("cancelled")
         if (speed.isInfinite() || timeUs <= 0) return
         val aheadMs = timeUs / 1000 / speed - (System.nanoTime() - began) / 1e6
         if (aheadMs > 0) Thread.sleep(aheadMs.toLong())
     }
+
+    /** Stands still while the reading [waits], and for [least] steps. The time does not count for the pace. [long] is told of a wait past [KEPT] steps. */
+    fun giveWay(least: Int = 0, long: () -> Unit) {
+        val from = System.nanoTime()
+        var steps = 0
+        while (!cancelled() && (steps < least || waits())) {
+            if (steps++ == KEPT) long()
+            Thread.sleep(WAIT_MS)
+        }
+        if (steps > 0) began += System.nanoTime() - from
+        if (cancelled()) throw IOException("cancelled")
+    }
+}
+
+/**
+ * The file as the extractor reads it: each read first gives way to the film (#3917). The film may want more for an
+ * instant many times a second, so a short wait keeps the connection. A long one closes it, and the next read opens
+ * the file at the byte where it stopped.
+ */
+private class YieldingReader(private val source: DataSource, private val uri: Uri, private val pacer: Pacer) : DataReader {
+    private var position = 0L
+    private var end = C.LENGTH_UNSET.toLong()
+    private var connected = false
+    /** Where a read last failed. */
+    private var failedAt = -1L
+
+    /** Opens the file at [at], and gives where it ends, if the source says. */
+    fun open(at: Long): Long {
+        close()
+        position = at
+        pacer.giveWay { }
+        val length = connect()
+        end = if (length == C.LENGTH_UNSET.toLong()) length else at + length
+        return end
+    }
+
+    private fun connect(): Long {
+        connected = true
+        return source.open(DataSpec.Builder().setUri(uri).setPosition(position).build())
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        var least = 0
+        while (true) {
+            // A source asked for what comes after the last byte refuses.
+            if (position == end) return C.RESULT_END_OF_INPUT
+            pacer.giveWay(least, ::close)
+            try {
+                if (!connected) connect()
+                val count = source.read(buffer, offset, length)
+                if (count > 0) position += count
+                return count
+            } catch (error: IOException) {
+                // Leaving Wi-Fi breaks the read before the device says so: it is tried once more, and a second failure there ends the reading.
+                close()
+                if (failedAt == position) throw error
+                failedAt = position
+                least = RETRY
+            }
+        }
+    }
+
+    fun close() {
+        if (!connected) return
+        connected = false
+        // Nothing more is read from it: how it closed changes nothing.
+        runCatching { source.close() }
+    }
 }
 
 /**
  * The file's embedded text track, read from [uri] through [source]; null when it cannot say (not a
- * Matroska file, a read that failed or was [cancelled]).
+ * Matroska file, a read that failed or was [cancelled]). While it [waits] it asks nothing of [source].
  */
 internal fun embeddedText(
     source: DataSource, uri: Uri, cancelled: () -> Boolean = { false }, speed: Double = SPEED,
     waits: () -> Boolean = { false },
 ): Embedded? {
     val pacer = Pacer(speed, cancelled, waits)
+    val reader = YieldingReader(source, uri, pacer)
     val output = ReadTracks(pacer::pace)
     val extractor = MatroskaExtractor(
         SubtitleParser.Factory.UNSUPPORTED,
         MatroskaExtractor.FLAG_DISABLE_SEEK_FOR_CUES or MatroskaExtractor.FLAG_EMIT_RAW_SUBTITLE_DATA
     )
     return try {
-        if (!extracted(extractor, output, source, uri)) null else Embedded(output.chosen())
+        if (!extracted(extractor, output, reader)) null else Embedded(output.chosen())
     } catch (_: IOException) {
         null
     } finally {
-        runCatching { source.close() }
+        reader.close()
         extractor.release()
     }
 }
 
 /** Reads the whole file, following the extractor's seeks; false when it is not Matroska. */
-private fun extracted(extractor: Extractor, output: ExtractorOutput, source: DataSource, uri: Uri): Boolean {
+private fun extracted(extractor: Extractor, output: ExtractorOutput, reader: YieldingReader): Boolean {
     val holder = PositionHolder()
     var position = 0L
     var first = true
     while (true) {
-        val length = source.open(DataSpec.Builder().setUri(uri).setPosition(position).build())
-        val input = DefaultExtractorInput(source, position, if (length == C.LENGTH_UNSET.toLong()) length else position + length)
+        val input = DefaultExtractorInput(reader, position, reader.open(position))
         if (first) {
             if (!extractor.sniff(input)) return false
             input.resetPeekPosition()
@@ -176,7 +241,6 @@ private fun extracted(extractor: Extractor, output: ExtractorOutput, source: Dat
         }
         var result = Extractor.RESULT_CONTINUE
         while (result == Extractor.RESULT_CONTINUE) result = extractor.read(input, holder)
-        source.close()
         if (result == Extractor.RESULT_END_OF_INPUT) return true
         position = holder.position
     }
@@ -185,3 +249,7 @@ private fun extracted(extractor: Extractor, output: ExtractorOutput, source: Dat
 /** Eight times the speed of play: the track of a two-hour film in a quarter of an hour. */
 private const val SPEED = 8.0
 private const val WAIT_MS = 200L
+/** Steps of a wait that keeps its connection: one second. */
+private const val KEPT = 5
+/** Steps before a failed read is tried again: two seconds, more than [WifiCheck] keeps an answer. */
+private const val RETRY = 10

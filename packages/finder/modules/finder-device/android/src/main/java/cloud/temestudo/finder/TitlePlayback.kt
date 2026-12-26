@@ -49,7 +49,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** What the player reads of its sources from the network. */
     internal val arrivals = Arrivals()
     /** What the disk holds of the film in play beyond the player's memory (#3722). */
-    internal var ahead: FilmAhead? = null
+    @Volatile internal var ahead: FilmAhead? = null
     /** Told why the film could not be read ahead. */
     @Volatile internal var unread: (Throwable) -> Unit = {}
 

@@ -310,7 +310,7 @@ open class ViewingActivity : Activity() {
         val file = source.subtitleFile ?: return
         val device = token ?: return
         if (source.subtitleNeeds.isEmpty()) return
-        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, send = { requests.subtitles(device, it) })
+        val read = FileReading(file, source.url, source.subtitleNeeds, torrentWorker, WifiCheck(this)::now, send = { requests.subtitles(device, it) })
         reading = source to read
         read.start(playback)
     }

@@ -34,6 +34,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.Condition
 import kotlin.concurrent.thread
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -240,6 +241,32 @@ class FilmAheadTest {
         behind.blocks.release()
         assertEquals(1000, waiting.get(5, TimeUnit.SECONDS))
         source.toItsEnd()
+        reader.close()
+    }
+
+    /** The text of the file is read beside the film (#3917): the player rests, and the disk still wants more. */
+    @Test fun theFilesTextWaitsForTheReadingAhead() {
+        val stream = Stream(blocks = 97)
+        val source = reading(stream)
+        val reader = source.begin()
+        assertTrue(stream.dry.await(10, TimeUnit.SECONDS))
+        playback.loading = false
+        playback.ahead = source
+        val text = WatchedFile()
+        val waited = CountDownLatch(3)
+        val sent = CompletableFuture<JSONObject>()
+        val query = SubtitleFile(JSONObject().put("hash", "8e245d9679d31e12").put("size", 1812).put("language", "pt-BR"), 0)
+        val file = FileReading(query, film.url, listOf("embedded"), { work -> thread { work.run() } }, { true }, { sent.complete(it) }) { _, cancelled, waits ->
+            embeddedText(text, Uri.fromFile(File(javaClass.classLoader!!.getResource("embedded-en.mkv").toURI())), cancelled, Double.POSITIVE_INFINITY) {
+                waits().also { if (it) waited.countDown() }
+            }
+        }
+        file.start(playback)
+        assertTrue(waited.await(10, TimeUnit.SECONDS))
+        assertTrue(text.opened.isEmpty())
+        stream.blocks.release(10_000)
+        assertEquals("en", sent.get(10, TimeUnit.SECONDS).getJSONObject("embedded").getString("language"))
+        assertFalse(source.more)
         reader.close()
     }
 
