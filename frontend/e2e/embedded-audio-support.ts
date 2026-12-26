@@ -65,6 +65,7 @@ export async function playFile(
     starts = true,
     asks = false,
     unread = false,
+    proxied = false,
   }: {
     /** The profile's audio: what the title's original is, here. */
     language?: string
@@ -91,6 +92,8 @@ export async function playFile(
     asks?: boolean
     /** The server has nothing of the converted version. */
     unread?: boolean
+    /** The page may read the file through the Finder (#3619). */
+    proxied?: boolean
   } = {},
 ) {
   await saveNothing(page, position)
@@ -112,10 +115,15 @@ export async function playFile(
         ...(styledSubtitles && {
           styledSubtitles: [{ language: 'pt', url: '/film.ass' }],
         }),
+        ...(proxied && { proxy: '/api/video/e2e' }),
         ...(converted && { download: 'E2EDOWNLOAD1', audio: converted }),
         ...known,
       },
     })
+  })
+  await page.route('**/api/video/e2e', async (route) => {
+    const clip = clipUrl(file.replace('no-cors/', ''))
+    await route.fulfill({ response: await route.fetch({ url: clip }) })
   })
   await page.route('**/film.ass', (route) =>
     route.fulfill({ contentType: 'text/plain', body: styledSubtitles }),
