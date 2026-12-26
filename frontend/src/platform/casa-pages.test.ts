@@ -164,12 +164,13 @@ test('Amigos says who has no Conta to follow with', async () => {
   expect(await button()).toBeNull()
   await casa.page('bruno')
   const his = await people('bruno')
-  expect(his).toMatchObject({ follows: 0 })
+  // Vera, as whoever enters a Casa and its members follow each other.
+  expect(his).toMatchObject({ follows: 1 })
   expect(his).not.toHaveProperty('noConta')
   expect((await people('bruno', 'Vera')).results).toMatchObject([
     { handle: 'vera' },
   ])
-  expect(await button()).toEqual({ following: false })
+  expect(await button()).toEqual({ following: true })
 })
 
 test('nothing of a login comes with it: no code for an app, no change of login, no action of her own', async () => {
