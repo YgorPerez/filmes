@@ -3,7 +3,7 @@ import type { liveController, Playback } from './live.ts'
 import { playbackLists } from './remote-control.ts'
 import type { SourceCard } from './source-card.ts'
 
-// The panels of the TV's player in its remote (#3765): the remote asks for
+// The panels of the TV's player in its remote (#3765, #3766): the remote asks for
 // one by name when she opens it, and the TV answers with what its own panel
 // has (`PlayerPanel.kt`), row by row. Nothing here says what a list holds.
 
@@ -13,6 +13,9 @@ const PANELS = [
   { name: 'voice', label: 'Voz' },
   { name: 'subtitles', label: 'Legenda' },
   { name: 'quality', label: 'Qualidade' },
+  { name: 'episodes', label: 'Episódios' },
+  { name: 'details', label: 'Detalhes' },
+  { name: 'options', label: 'Opções' },
 ] as const
 export type PanelName = (typeof PANELS)[number]['name']
 
@@ -63,9 +66,25 @@ export type PanelSlider = {
   /** The value in words. */
   said: string
 }
+/** A line of Detalhes, or of what a report takes with it. */
+export type PanelFact = {
+  value: string
+  /** Before the value, which has none in the film's own lines. */
+  label?: string
+  notes?: string[]
+  /** How it is drawn; none for plain text. */
+  kind?: 'title' | 'subtitle' | 'quiet' | 'file'
+  /** How much of the value, from its start, is in the mark's ink. */
+  marked?: number
+  /** The age rating's seal, after the value. */
+  seal?: 'L' | '10' | '12' | '14' | '16' | '18'
+}
 export type PanelSection = {
   title: string
   note?: string
+  facts?: PanelFact[]
+  /** What plays, as the card of a source. */
+  card?: SourceCard
   rows?: PanelRow[]
   stepper?: PanelStepper
   slider?: PanelSlider
@@ -100,10 +119,14 @@ export function panelButtons(
   state: Playback,
   remote: ReturnType<typeof liveController>,
 ) {
-  const { panels, countdown } = state
+  const { panels, countdown, episodeId } = state
   if (countdown !== undefined) return { ask: [], lists: [] }
   if (!panels) return { ask: [], lists: playbackLists(state, remote) }
-  return { ask: PANELS.filter(({ name }) => panels.includes(name)), lists: [] }
+  const ask = PANELS.filter(
+    ({ name }) =>
+      panels.includes(name) && (name !== 'episodes' || episodeId !== undefined),
+  )
+  return { ask, lists: [] }
 }
 
 /** The panel she opened, and what the TV had said until then. */
@@ -163,6 +186,10 @@ export function rowWords({ label, spoken = label, note, opens }: PanelRow) {
   if (opens) return spoken + ', abre outra página'
   return note ? `${spoken}, ${note}` : spoken
 }
+
+/** The value in two: the part in the mark's ink, and the rest. */
+export const inkOf = ({ value, marked = 0 }: PanelFact) =>
+  [value.slice(0, marked), value.slice(marked)] as const
 
 /** Tells a section from the others of its page, which may share its title: by
  * the first number in it. */

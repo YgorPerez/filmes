@@ -79,6 +79,7 @@ function Page(props: Props) {
         submit={press}
         back={press}
         leave={press}
+        openTitle={press}
         picker={<TvPicker control={press} claim={press} tvs={[]} />}
         {...props}
       />
@@ -132,7 +133,11 @@ const sent: object[] = []
 
 /** A TV that plays `frame`, says it again after each command, and is on a
  * PIN while `asks`. */
-function Live({ frame, ...props }: Props & { frame: Playback }) {
+function Live({
+  frame,
+  direct,
+  ...props
+}: Props & { frame: Playback; direct?: boolean }) {
   const [remote] = useState(() => {
     const controller = liveController((message) => {
       sent.push(message)
@@ -148,7 +153,7 @@ function Live({ frame, ...props }: Props & { frame: Playback }) {
     ),
   )
   const [panel, setPanel] = useState<PanelFrame>()
-  const [answers] = useState(() => tvPanels(setPanel))
+  const [answers] = useState(() => tvPanels(setPanel, direct))
   function ask(message: PanelAsk) {
     sent.push(message)
     answers(message)
@@ -165,6 +170,7 @@ function Live({ frame, ...props }: Props & { frame: Playback }) {
         ask={ask}
         keys={held}
         title={film}
+        openTitle={(page) => sent.push(page)}
         volume={(change) => sent.push({ type: 'volume', do: change })}
         {...props}
       />
@@ -291,11 +297,17 @@ export const Faces = {
   },
 }
 
-/** A TV that opens its panels here (#3765). */
-const withPanels: Playback = {
-  ...playing,
-  panels: ['voice', 'subtitles', 'quality'],
-}
+/** A TV that opens its panels here (#3765, #3766). */
+const panels = [
+  'voice',
+  'subtitles',
+  'quality',
+  'episodes',
+  'details',
+  'options',
+]
+const withPanels: Playback = { ...playing, panels }
+const series: Playback = { ...episode, panels }
 const has = (words: string) => {
   if (!document.body.textContent.includes(words)) throw new Error('No ' + words)
 }
@@ -408,6 +420,138 @@ export const Quality = {
   },
 }
 
+/** The Temporada, then the episode in it: the TV plays it. */
+export const Episodes = {
+  ...phone,
+  render: () => <Live frame={series} title={show} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    said()
+    await tap('Episódios')
+    await settles(() => {
+      const row = document.querySelector('[aria-label="T1E2 · Plataforma 2"]')
+      if (row?.getAttribute('aria-selected') !== 'true')
+        throw new Error('Not marked')
+    })
+    await tap('Próxima temporada')
+    await tap('T2E1 · Plataforma 1')
+    same(said(), [
+      { type: 'panel', name: 'episodes', do: 'open' },
+      { type: 'panel', name: 'episodes', do: 'take', sample: 1, row: 0, by: 1 },
+      { type: 'panel', name: 'episodes', do: 'take', sample: 1, row: 1 },
+    ])
+  },
+}
+
+/** Detalhes as the player has it, and the title's page on this phone. */
+export const Details = {
+  ...phone,
+  render: () => <Live frame={series} title={show} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Detalhes')
+    await settles(() => has('Nota prevista: 4,5 de 5 estrelas · IMDb 7,8'))
+    await find('[aria-label="Classificação: 14"]', 'Classificação: 14')
+    said()
+    await tap('Ver mais detalhes')
+    same(said(), [{ id: 'tt9050701', show: true, code: 'T1E2' }])
+  },
+}
+
+export const TechnicalDetails = {
+  ...phone,
+  decorators: [framedLight],
+  render: () => <Live frame={series} title={show} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Detalhes')
+    await tap('Dados técnicos, abre outra página')
+    await settles(() => has('no lugar de uma fonte que não abriu'))
+    if (shows('Ver mais detalhes')) throw new Error('On the page under it')
+  },
+}
+
+export const Options = {
+  ...phone,
+  render: () => <Live frame={withPanels} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    if (shows('Episódios')) throw new Error('A film has none')
+    await tap('Opções')
+    await tap('Velocidade, abre outra página')
+    await tap('1,5×')
+    await tap('Voltar a Opções')
+    await settles(() => has('1,5×'))
+  },
+}
+
+export const FilmVolume = {
+  ...phone,
+  render: () => <Live frame={withPanels} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Opções')
+    await tap('Volume do filme, abre outra página')
+    await tap('Mudo')
+    await settles(() => has('Volume do filme · 0%'))
+    await tap('Voltar a 100%')
+    await settles(() => has('Volume do filme · 100%'))
+  },
+}
+
+export const FilmVolumeDirect = {
+  ...phone,
+  render: () => <Live frame={withPanels} direct />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Opções')
+    await tap('Volume do filme, abre outra página')
+    await settles(() => has('O som vai direto para a soundbar'))
+  },
+}
+
+export const Report = {
+  ...phone,
+  render: () => <Live frame={series} title={show} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Opções')
+    await tap('Relatar problema, abre outra página')
+    await find('[role=button]', 'Enviar')
+  },
+}
+
+export const ReportSent = {
+  ...phone,
+  render: () => <Live frame={series} title={show} />,
+  play: async ({ userEvent }: Play) => {
+    await Report.play({ userEvent })
+    await presses(userEvent)('Enviar')
+    await settles(() => has('Problema enviado. Obrigado!'))
+  },
+}
+
+const intro = { label: 'Pular abertura', to: 1_600_000 }
+
+/** The mark the TV's player offers, over the picture. */
+export const SkipIntro = {
+  ...phone,
+  render: () => <Live frame={{ ...series, skip: intro }} title={show} />,
+  play: async ({ userEvent }: Play) => {
+    await onFace('player')
+    said()
+    await presses(userEvent)('Pular abertura')
+    same(said(), [{ type: 'seek', nonce: 'a', position: 1_600_000 }])
+  },
+}
+
 export const SubtitlesLargeText = {
   ...phone,
   decorators: [framedLargeText],
@@ -465,7 +609,7 @@ export const NoPicture = {
 export const PlayingLargeText = {
   ...phone,
   decorators: [framedLargeText],
-  render: () => <Live frame={episode} title={show} />,
+  render: () => <Live frame={{ ...series, skip: intro }} title={show} />,
 }
 
 export const PlayingSideways = {
@@ -473,7 +617,7 @@ export const PlayingSideways = {
   render: () => (
     <Sideways
       screen={player}
-      frame={episode}
+      frame={{ ...series, skip: intro }}
       title={show}
       playback={liveController(press)}
     />
@@ -482,7 +626,7 @@ export const PlayingSideways = {
     await onFace('player')
     const inside = document.querySelector('[data-testid=remote-picture]')
     if (!inside) throw new Error('No picture')
-    for (const name of ['Pausar', 'Voz', 'Próximo episódio']) {
+    for (const name of ['Pausar', 'Opções', 'Pular abertura']) {
       const box = (await find('[role=button]', name)).getBoundingClientRect()
       if (box.bottom > 390) throw new Error(name + ' is under the fold')
     }

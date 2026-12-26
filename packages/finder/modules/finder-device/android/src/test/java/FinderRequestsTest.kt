@@ -1052,6 +1052,8 @@ class FinderRequestsTest {
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val paths = mutableListOf<String>()
         val bodies = mutableListOf<JSONObject>()
+        /** What the resolver says beside the source. */
+        var more = JSONObject()
         var completionFailures = 0
         var pinRequired = true
         var offlineHistory = false
@@ -1096,6 +1098,7 @@ class FinderRequestsTest {
                         source.put("sources", org.json.JSONArray("[1,2]")).put("next", input.optInt("from") + 1)
                         if (input.optBoolean("title") && input.optInt("from") == 0) source.put("title", "Maré Baixa")
                     }
+                    more.keys().forEach { source.put(it, more.get(it)) }
                     source.toString()
                 }
                     else """{"position":${input.optInt("position")},"revisions":$revisions}"""
@@ -1130,7 +1133,7 @@ class FinderRequestsTest {
     private val said = mutableListOf<JSONObject>()
 
     /** A player opened for a title Teo's phone sent as [chooser] (#3037). */
-    private fun sentTitle(chooser: String, check: QueuedPlayer.() -> Unit) {
+    private fun sentTitle(chooser: String, film: String = """"film":"tt9000101"""", more: String = "{}", check: QueuedPlayer.() -> Unit) {
         org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
         val paired = store
         paired.pair(token)
@@ -1155,8 +1158,9 @@ class FinderRequestsTest {
         val intent = android.content.Intent().putExtra("viewing", """{"films":[],"household":"home","chooser":"iara","attendees":["bruno","iara"],
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "autoplay":false,"subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"},
-            "cast":{"type":"title","film":"tt9000101","chooser":"$chooser","controller":"phone"}}""")
+            "cast":{"type":"title",$film,"chooser":"$chooser","controller":"phone"}}""")
         val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().more = JSONObject(more)
         controller.get().store = paired
         controller.get().live = live
         val activity = controller.setup().get()
@@ -1203,20 +1207,22 @@ class FinderRequestsTest {
         drain()
     }
 
+    /** What the TV says to the phone that asked for a panel, or took a row of it. */
+    private fun QueuedPlayer.ask(name: String, what: String, more: JSONObject.() -> Unit = {}): JSONObject {
+        said.clear()
+        receive(JSONObject().put("type", "panel").put("name", name).put("do", what).put("controller", "phone").apply(more))
+        return said.last { it.getString("type") == "panel" }
+    }
+    private fun JSONObject.labels() = getJSONArray("sections").let { all -> List(all.length()) { all.getJSONObject(it) } }
+        .flatMap { section -> section.optJSONArray("rows")?.let { rows -> List(rows.length()) { rows.getJSONObject(it).getString("label") } }.orEmpty() }
+
     /** Voz, Legenda and Qualidade of the remote (#3765) are the player's, and the film shows whole. */
     @Config(shadows = [PausedTitle::class])
     @Test fun aPhoneOpensThePlayersPanelsWithNothingOverTheFilm() = sentTitle("iara") {
         repeat(2) { drain() }
         settledMedia()
         val asked = resolutions().size
-        assertEquals("""["voice","subtitles","quality"]""", state().getJSONArray("panels").toString())
-        fun ask(name: String, what: String, more: JSONObject.() -> Unit = {}): JSONObject {
-            said.clear()
-            receive(JSONObject().put("type", "panel").put("name", name).put("do", what).put("controller", "phone").apply(more))
-            return said.last { it.getString("type") == "panel" }
-        }
-        fun JSONObject.labels() = getJSONArray("sections").let { all -> List(all.length()) { all.getJSONObject(it) } }
-            .flatMap { section -> section.optJSONArray("rows")?.let { rows -> List(rows.length()) { rows.getJSONObject(it).getString("label") } }.orEmpty() }
+        assertEquals("""["voice","subtitles","quality","episodes","details","options"]""", state().getJSONArray("panels").toString())
         assertEquals("Voz", ask("voice", "open").getString("title"))
         assertEquals("Legenda", ask("subtitles", "open").getString("title"))
         val quality = ask("quality", "open")
@@ -1231,6 +1237,48 @@ class FinderRequestsTest {
         drain()
         assertEquals(asked + 1, resolutions().size)
         assertFalse(panel.isOpen)
+    }
+
+    /** Episódios, Detalhes and Opções of the remote (#3766), and the skip while the player offers it. */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aPhoneHasTheRestOfThePlayerToo() = sentTitle("iara",
+        """"film":"tt9050701","episodeId":"tt9050713","season":2,"episode":1""",
+        """{"markers":{"intro":{"start":10,"end":30}},"allEpisodes":[
+            {"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1","label":"T2E1 · Inverno","current":true},
+            {"episode":"tt9050714","season":3,"number":1,"title":"Verão","code":"T3E1","label":"T3E1 · Verão","current":false}]}""") {
+        repeat(2) { drain() }
+        val media = settledMedia()
+        fun at(ms: Long) {
+            media.seekTo(ms)
+            reports.clear()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        }
+        assertFalse(state().has("skip"))
+        at(12_000)
+        assertEquals("""{"label":"Pular abertura","to":30000}""", reports.last().getJSONObject("skip").toString())
+        at(30_000)
+        assertFalse(reports.last().has("skip"))
+
+        val details = ask("details", "open")
+        assertEquals("Detalhes", details.getString("title"))
+        assertFalse("The phone opens the page by itself", details.toString().contains("Ver mais detalhes"))
+        assertTrue("$details", details.toString().contains("Em reprodução"))
+
+        val options = ask("options", "open")
+        assertEquals(listOf("Velocidade", "Imagem", "Volume do filme", "Relatar problema"), options.labels())
+        val report = ask("options", "take") { put("sample", options.getLong("sample")).put("row", 3) }
+        assertEquals("Relatar problema", report.getString("title"))
+        assertNull(org.robolectric.shadows.ShadowDialog.getLatestDialog())
+
+        val playing = ask("episodes", "open")
+        assertEquals(listOf("T2E1 · Inverno"), playing.labels())
+        val next = ask("episodes", "take") { put("sample", playing.getLong("sample")).put("row", 0).put("by", 1) }
+        assertEquals(listOf("T3E1 · Verão"), next.labels())
+        assertFalse(window.decorView.allViews.filterIsInstance<PlayerPanel>().single().isOpen)
+        val closed = ask("episodes", "take") { put("sample", next.getLong("sample")).put("row", 1) }
+        assertTrue("$closed", closed.optBoolean("closed"))
+        repeat(3) { drain() }
+        assertEquals("tt9050714", resolutions().last().getString("episodeId"))
     }
 
     @Config(shadows = [PausedTitle::class])

@@ -11,7 +11,12 @@ import { playbackSteps, type liveController, type Playback } from './live'
 import { useColors, useRoom } from './palette'
 import type { REMOTE_ICONS } from './player-drawable'
 import { RemoteBar } from './remote-bar'
-import { episodeOf, playingOn, type RemoteTitle } from './remote-control'
+import {
+  episodeOf,
+  playingOn,
+  skipStep,
+  type RemoteTitle,
+} from './remote-control'
 import { RemotePanel } from './remote-panel'
 import { OLDER_TV, panelButtons, type PanelName } from './remote-panels'
 import { Button } from './ui/button'
@@ -110,6 +115,29 @@ export type RemotePlayerProps = {
   muted?: boolean
   /** The panel of the TV's player open here. */
   panel: RemotePanelLink
+  /** Opens the page of what plays on this phone; none before it is read. */
+  more?: () => void
+}
+
+/** Pular abertura, and the other marks the TV's player offers: over the
+ * picture, where it moves no button of the row. */
+export function Skip({
+  playing,
+  playback,
+}: Pick<RemotePlayerProps, 'playing' | 'playback'>) {
+  const skip = skipStep(playing, playback)
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      className="absolute bottom-3 right-gutter"
+    >
+      {skip && (
+        <Button onPress={skip.run}>
+          <Text>{skip.label}</Text>
+        </Button>
+      )}
+    </View>
+  )
 }
 
 /** Its sound at the left, play between the two jumps, and the next episode
@@ -180,6 +208,9 @@ const PANEL_ICONS = {
   voice: 'speech',
   subtitles: 'tracks',
   quality: 'quality',
+  episodes: 'list',
+  details: 'details',
+  options: 'options',
   source: 'list',
 } as const satisfies Record<PanelName | List['icon'], PlayerIcon>
 
@@ -213,8 +244,9 @@ function Panels({
   playing,
   playback,
   panel,
+  more,
   beside,
-}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel'> & {
+}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel' | 'more'> & {
   beside: boolean
 }) {
   const [opened, open] = useState<List['icon']>()
@@ -243,6 +275,7 @@ function Panels({
       <RemotePanel
         label={ask.find(({ name }) => name === panel.name)?.label}
         link={panel}
+        more={more}
         beside={beside}
       />
       <Dialog open={!!list} onOpenChange={(next) => next || close()}>
@@ -323,6 +356,7 @@ export function RemoteControls({
   mute,
   muted,
   panel,
+  more,
   beside,
 }: Omit<RemotePlayerProps, 'tv' | 'title'> & { beside: boolean }) {
   const steps = playbackSteps(playing, playback)
@@ -336,7 +370,12 @@ export function RemoteControls({
   const { film, episodeId, generation, position, duration } = playing
   return (
     <>
-      {beside && <View className="flex-1 justify-center">{transport}</View>}
+      {beside && (
+        <View className="flex-1 justify-center">
+          {transport}
+          <Skip playing={playing} playback={playback} />
+        </View>
+      )}
       {duration > 0 && (
         <RemoteBar
           // Another film ends the drag on the one before.
@@ -351,6 +390,7 @@ export function RemoteControls({
         playing={playing}
         playback={playback}
         panel={panel}
+        more={more}
         beside={beside}
       />
     </>

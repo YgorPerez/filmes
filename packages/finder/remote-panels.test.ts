@@ -46,6 +46,18 @@ void test('the buttons are the panels the TV says it has, and an older TV keeps 
       lists: [],
     },
   )
+  // Episódios is of a series.
+  const all = ['voice', 'episodes', 'details', 'options']
+  const names = (state: Playback) => buttons(state).ask.map(({ name }) => name)
+  assert.deepEqual(names({ ...playing, panels: all }), [
+    'voice',
+    'details',
+    'options',
+  ])
+  assert.deepEqual(
+    names({ ...playing, episodeId: 'tt9000103', panels: all }),
+    all,
+  )
   assert.deepEqual(buttons(playing), { ask: [], lists: ['Voz', 'Fonte'] })
   assert.deepEqual(
     buttons({ ...playing, panels: ['voice'], countdown: true }),

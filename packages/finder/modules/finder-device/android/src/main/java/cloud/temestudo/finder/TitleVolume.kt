@@ -85,7 +85,7 @@ internal class TitleVolume(context: Context? = null, person: String = "", film: 
         changed()
     }
 
-    fun section() = PanelSection("volume", LABEL,
+    fun section(title: String = LABEL) = PanelSection("volume", title,
         note = if (undecoded) UNDECODED else null,
         ruler = if (undecoded) null else PanelRuler(FULL_NAME, "volume-level", 0..MAX, STEP, level,
             { said }, ::move) {

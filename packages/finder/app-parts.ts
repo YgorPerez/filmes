@@ -187,7 +187,7 @@ const PARTS = {
   /** Sobre o Finder. */
   about: ['back', 'phone'],
   /** The TV's remote, on the phone. */
-  remote: ['back', 'viewer'],
+  remote: ['back', 'openTitleFrom', 'viewer'],
   /** Conectar celular, on the TV. */
   connect: ['back'],
   /** A page on its way. */

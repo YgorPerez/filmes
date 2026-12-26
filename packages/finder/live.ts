@@ -14,6 +14,8 @@ export type Playback = {
   sourceNames?: string[]
   /** The panels it answers with (`remote-panels.ts`); none on an older TV. */
   panels?: string[]
+  /** The mark its player offers to skip now, and where it ends (#3766). */
+  skip?: { label: string; to: number }
   selectedAudio?: number
   selectedSubtitles?: number
   hasNext?: boolean

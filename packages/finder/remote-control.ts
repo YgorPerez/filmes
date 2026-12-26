@@ -111,6 +111,15 @@ export function playbackLists(state: Playback, remote: Remote) {
   ].filter(({ options }) => options.length > 0)
 }
 
+/** The skip the TV's player offers now: none while the next episode counts
+ * down. */
+export function skipStep(state: Playback, remote: Remote) {
+  const { skip, countdown } = state
+  if (!skip || countdown !== undefined) return
+  const { label, to } = skip
+  return { label, run: () => remote.command(state, 'seek', to) }
+}
+
 /** A choice by its name. The number is for one without a name, and for two
  * of the same. */
 function choiceName(
@@ -215,13 +224,28 @@ export type RemoteTitle = {
   episodes?: readonly { episode: string; title: string | null }[]
 }
 
+const episodeCode = ({ season, episode }: Playback) =>
+  season && episode ? `T${season}E${episode}` : undefined
+
+/** Where "Ver mais detalhes" goes (#3766): the page of what plays, a show's
+ * on the episode. None for a title this device did not read. */
+export function titlePage(playing: Playback, title?: RemoteTitle) {
+  if (!title) return
+  const show = playing.episodeId !== undefined
+  return {
+    id: playing.film,
+    show,
+    code: show ? episodeCode(playing) : undefined,
+  }
+}
+
 /** "T1E2 · Plataforma 2"; none for a film. */
 export function episodeOf(
-  { episodeId, season, episode }: Playback,
+  playing: Playback,
   episodes: RemoteTitle['episodes'] = [],
 ) {
+  const { episodeId } = playing
   if (episodeId === undefined) return
-  const code = season && episode ? `T${season}E${episode}` : undefined
   const name = episodes.find((each) => each.episode === episodeId)?.title
-  return [code, name].filter(Boolean).join(' · ') || undefined
+  return [episodeCode(playing), name].filter(Boolean).join(' · ') || undefined
 }

@@ -173,17 +173,19 @@ open class ViewingActivity : Activity() {
      * stops there while she writes. */
     private fun reportProblem() {
         if (playingNow) overlay.toggle.performClick()
-        val device = token?.takeUnless { revoked }
-        val (code, data, status) = shownFailure?.takeIf { loading.failed } ?: Triple("reported", playingSource?.data, null)
-        val file = failedFile(data)
-        val said = described(code, status).put("file", file?.put("link", failures.link(file.getString("id"))))
-        problem = ReportSheet(this, Problem(requests.failures.reportOf(this, said), download?.title ?: filmTitle, people()) {
-            device?.let(requests::reporter)
-        }, torrentWorker, requests.failures).apply {
+        problem = ReportSheet(this, problemNow(), torrentWorker, requests.failures).apply {
             overlay.reporting = true
             setOnDismissListener { overlay.reporting = false }
             show()
         }
+    }
+
+    private fun problemNow(): Problem {
+        val device = token?.takeUnless { revoked }
+        val (code, data, status) = shownFailure?.takeIf { loading.failed } ?: Triple("reported", playingSource?.data, null)
+        val file = failedFile(data)
+        val said = described(code, status).put("file", file?.put("link", failures.link(file.getString("id"))))
+        return Problem(requests.failures.reportOf(this, said), download?.title ?: filmTitle, people()) { device?.let(requests::reporter) }
     }
 
     /** Reads why the link of [source] failed, before another file takes its place. */
@@ -347,9 +349,17 @@ open class ViewingActivity : Activity() {
         val markers = markers()
         val position = online?.currentPosition?.toLong() ?: 0L
         skip.update(markers, position)
+        val offered = markers?.skipAt(position)?.label
+        if (offered != toldSkip) {
+            toldSkip = offered
+            report()
+        }
         if (online == null || source == null || view == null || markers?.inCredits(position) != true) return
         if (online.isPlaying && !overlay.panel.isOpen && !nextEpisode.offered) offerNext(titleId, source, view)
     }
+
+    /** The skip the phones' remotes know of, by its label. */
+    private var toldSkip: String? = null
 
     /** The next episode's countdown, or its button when autoplay is off or the viewing is paused. */
     private fun offerNext(id: String, source: Source, view: PlayerView) {
@@ -827,24 +837,30 @@ open class ViewingActivity : Activity() {
 
     private fun openEpisodes(title: String) {
         if (ended || replacing) return
+        val sections = episodeSections(title) ?: return
+        nextEpisode.clear()
+        overlay.openPanel(title, sections, "episodes")
+    }
+
+    /** One Temporada at a time, first the one that plays; none without the list, or when it lacks this episode. */
+    private fun episodeSections(title: String): (() -> List<PanelSection>)? {
         val choices = download?.let { downloadedEpisodes(it) } ?: onlineEpisodes()
         val seasons = choices.keys.sorted()
         val playing = seasons.indexOfFirst { season -> choices.getValue(season).any { it.selected } }
-        if (playing < 0) return
-        nextEpisode.clear()
+        if (playing < 0) return null
         var index = playing
-        overlay.openPanel(title, {
+        return {
             val season = seasons[index]
             buildList {
                 if (seasons.size > 1) {
                     val picker = PanelStepper("Temporada $season", "‹", "›",
                         { index = (index + seasons.size - 1) % seasons.size },
-                        { index = (index + 1) % seasons.size })
+                        { index = (index + 1) % seasons.size }, "Temporada anterior", "Próxima temporada")
                     add(PanelSection("season", title, stepper = picker))
                 }
                 add(PanelSection("episodes", title, choices.getValue(season)))
             }
-        }, "episodes")
+        }
     }
 
     private fun onlineEpisodes(): Map<Int, List<PanelChoice>> {
@@ -854,7 +870,7 @@ open class ViewingActivity : Activity() {
             val unavailable = item.optBoolean("unavailable")
             val label = item.getString("label") + if (unavailable) " · Indisponível" else ""
             PanelChoice(label, current, enabled = !unavailable) {
-                overlay.panel.close()
+                closePanels()
                 if (!current) play(titleId, item)
             }
         }
@@ -876,14 +892,36 @@ open class ViewingActivity : Activity() {
     }
 
     /** The panels open in the phones' remotes (#3765): the same rows, with nothing over the film here. */
-    private val remotePanels = RemotePanels({ name ->
+    private val remotePanels: RemotePanels = RemotePanels({ name ->
         if (ended || replacing || controls.player == null) null else when (name) {
             "voice" -> RemotePanels.Source("Voz", ::voiceSections)
             "subtitles" -> RemotePanels.Source("Legenda", ::subtitleSections)
             "quality" -> RemotePanels.Source(PlayerOptions.QUALITY, ::qualitySections)
+            "episodes" -> remoteEpisodes()
+            "details" -> RemotePanels.Source("Detalhes", ::detailSections)
+            "options" -> RemotePanels.Source(OPTIONS, ::remoteOptions)
             else -> null
         }
     }, { generation }) { frame -> host?.say(controlled, frame) }
+
+    /** Episódios in a phone's remote (#3766); none for a film. */
+    private fun remoteEpisodes(): RemotePanels.Source? {
+        if (episode == null && download?.show == null) return null
+        val title = "Episódios"
+        var sections = episodeSections(title)
+        return RemotePanels.Source(title) {
+            // The list comes with the source, which may open after the panel.
+            if (sections == null) sections = episodeSections(title)
+            sections?.invoke() ?: listOf(PanelSection("episodes", title, note = "A TV não tem a lista de episódios desta série."))
+        }
+    }
+
+    private fun remoteOptions() = remoteOptions(::speedPanel,
+        titleView?.let { view -> { picture().section(view, overlay.panel.isOpen) } }, media?.volume) {
+        val reports = requests.failures
+        RemoteReport(problemNow(), torrentWorker, { reports.words(it.bearer(), it.people) },
+            { reports.ask(it.bearer(), it.people, it.report, null, null) }, remotePanels::follow)
+    }
 
     /** A phone's row is being taken: its remote shows what changed, and the TV says nothing over the film. */
     private var fromPhone = false
@@ -892,6 +930,8 @@ open class ViewingActivity : Activity() {
         fromPhone = true
         try {
             remotePanels.receive(frame)
+            // The TV's own panel, when it is open too, shows what she changed.
+            if (frame.optString("do") == "take") overlay.panel.refresh()
         } finally {
             fromPhone = false
         }
@@ -1236,10 +1276,13 @@ open class ViewingActivity : Activity() {
     private fun openDetails() {
         if (ended || replacing) return
         overlay.openPanel("Detalhes", {
-            val (film, subtitle) = currentFilm()
-            listOfNotNull(titlePage()?.let { PanelSection("page", "Detalhes", way = PanelWay("Ver mais detalhes", it)) }) +
-                detailsPanel(film, subtitle, if (arriving) null else ::playingNow)
+            listOfNotNull(titlePage()?.let { PanelSection("page", "Detalhes", way = PanelWay("Ver mais detalhes", it)) }) + detailSections()
         })
+    }
+
+    private fun detailSections(): List<PanelSection> {
+        val (film, subtitle) = currentFilm()
+        return detailsPanel(film, subtitle, if (arriving) null else ::playingNow)
     }
 
     /** Ver mais detalhes (#3466): the player keeps the place and closes, and the app opens the title's page, a show's
@@ -1414,6 +1457,9 @@ open class ViewingActivity : Activity() {
                     episode?.report(it)
                     titleView?.player?.let { media -> it.put("playing", media.isPlaying) }
                     if (successor != null) it.put("hasNext", true)
+                    markers()?.skipAt(it.getLong("position"))?.let { skip ->
+                        it.put("skip", JSONObject().put("label", skip.label).put("to", minOf(skip.toMs, it.getLong("duration"))))
+                    }
                 }
             }
         }
