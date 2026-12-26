@@ -8,7 +8,6 @@ import androidx.core.view.allViews
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -54,11 +53,11 @@ class PlayerMenuTest {
 
     @Test fun opcoesListsItsRowsInTheWebOrderWithTheirValues() {
         val rows = optionRows(source = source, sourceValue = "1080p · H.264", speed = speedSection(1.5f) {},
-            quality = qualitySection(1080) {}, appearance = appearanceRow(SubtitleAppearance(), false, {}) {},
+            quality = qualitySection(1080) {},
             float = {}, settings = {}, download = MenuRow("Baixar", R.drawable.player_download, "Na fila"))
-        assertEquals(listOf("Fonte", "Velocidade", "Qualidade", "Aparência da legenda", "Baixar", "Janela flutuante", "Você › Reprodução"),
+        assertEquals(listOf("Fonte", "Velocidade", "Qualidade", "Baixar", "Janela flutuante", "Você › Reprodução"),
             rows.map { it.label })
-        assertEquals(listOf("1080p · H.264", "1,5×", "Até 1080p", "Padrão", "Na fila", null, null), rows.map { it.value })
+        assertEquals(listOf("1080p · H.264", "1,5×", "Até 1080p", "Na fila", null, null), rows.map { it.value })
     }
 
     @Test fun aTvOffersConectarCelularAndListsThePhonesItRemembers() {
@@ -167,11 +166,10 @@ class PlayerMenuTest {
 
     @Test fun everyRowOfOpcoesHasItsOwnIcon() {
         val rows = optionRows(source = source, speed = speedSection(1f) {}, quality = qualitySection(0) {},
-            appearance = appearanceRow(SubtitleAppearance(), false, {}) {}, float = {}, settings = {},
+            float = {}, settings = {},
             connect = {}, remote = remoteRow(emptyList()) {}, picture = PanelSection("picture", "Imagem"),
             download = MenuRow("Baixar", R.drawable.player_download))
         assertTrue(rows.any { it.label == "Imagem" })
         assertEquals(rows.map { it.label }, rows.distinctBy { it.icon }.map { it.label })
-        assertNotEquals(R.drawable.player_tracks, rows.single { it.label == "Aparência da legenda" }.icon)
     }
 }
