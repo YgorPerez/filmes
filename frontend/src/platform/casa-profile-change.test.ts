@@ -5,6 +5,8 @@ import {
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { setFinderPin, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import { receiveFailures } from '@filmes/finder/failure-report'
+import { changeCasaProfile } from '#/content/profile-change'
 import * as engines from './engine'
 import { householdView, serveHouseholdLogin } from './households'
 import * as owners from './owners'
@@ -72,7 +74,27 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
     expect(answer.headers.get('cache-control')).toContain('no-store')
     return { status: answer.status, body: (await answer.json()) as unknown }
   }
-  return { engine, post, page, change, currentOwner }
+  /** What the menu does with the answer, in this browser. */
+  const fromMenu = async (person: string, pin?: string) => {
+    const told: unknown[] = []
+    const stop = receiveFailures({
+      leaves: async () => true,
+      send: ({ code }) => void told.push(code),
+    })
+    vi.stubGlobal('fetch', async (address: string, { body }: RequestInit) =>
+      post(
+        address.replace('/api/casa/', ''),
+        Object.fromEntries(body as URLSearchParams),
+      ),
+    )
+    const answer = await changeCasaProfile({ person }, pin)
+    stop()
+    vi.unstubAllGlobals()
+    return { answer, told }
+  }
+  /** The cookie of a session the server no longer has. */
+  const forgotten = () => void (cookie = cookie.replace(/=.*/, '=gone'))
+  return { engine, post, page, change, currentOwner, fromMenu, forgotten }
 }
 
 test('a right PIN opens her profile, and leaving it closes it again', async () => {
@@ -127,4 +149,31 @@ test('only a browser inside the Casa changes, and never from another site or wit
   expect(outsider.status).toBe(403)
   currentOwner.mockResolvedValue(tvOwner)
   expect((await post('trocar', right)).status).toBe(403)
+})
+
+test('a browser the Casa no longer knows goes to the login, and its refusal is told by its status (#3671)', async () => {
+  const casa = await casaBrowser(useFixture(), '192.0.2.35')
+  const { engine, page, fromMenu, currentOwner, forgotten } = casa
+  expect(await fromMenu('iara', '0000')).toEqual({
+    answer: { error: 'pin' },
+    told: [],
+  })
+  const login = { href: '/perfis' }
+  // Another tab signed in with a Conta.
+  currentOwner.mockResolvedValue(tvOwner)
+  expect(await fromMenu('iara', '0482')).toEqual({
+    answer: login,
+    told: ['refused_403'],
+  })
+  currentOwner.mockResolvedValue(null)
+  // The Casa's password changed.
+  await engine.run(setHouseholdLogin(tvCasa, 'sala-bruno', 'outra senha 1'), {
+    owner: 'bruno',
+  })
+  const gone = { answer: login, told: ['refused_401'] }
+  expect(await fromMenu('iara', '0482')).toEqual(gone)
+  expect(await page('bruno')).toBeUndefined()
+  // A deploy drops every session.
+  forgotten()
+  expect(await fromMenu('iara', '0482')).toEqual(gone)
 })

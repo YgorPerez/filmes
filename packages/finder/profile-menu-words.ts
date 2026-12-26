@@ -1,13 +1,16 @@
-// What the site's menu of the face says besides `profile-menu.ts` (#3674, spec #3671): the PIN typed in it, and why a
-// profile did not open. A narrow file: the shell every page loads imports it.
+// What the menu of the face says besides `profile-menu.ts` (#3674, spec #3671): the PIN typed in it or on its own page,
+// and why a profile did not open. A narrow file: the shell every page loads imports it.
 
 export const PROFILE_MENU = {
   /** After the name of a profile in use. */
   inUse: 'em uso',
   hasPin: 'PIN',
   pin: (name: string) => `PIN de ${name}`,
-  open: 'Abrir perfil',
-  back: 'Voltar',
+  open: 'Desbloquear',
+  back: 'Cancelar',
+  /** After a PIN that did not open her: the full picker, which reads the
+   * profiles again. Hers may be gone, or she may have left the Casa. */
+  everyone: 'Ver todos os perfis',
   /** Why a profile did not open. */
   errors: {
     pin: 'Confira o PIN e tente de novo.',

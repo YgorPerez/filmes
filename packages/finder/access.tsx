@@ -360,6 +360,7 @@ export function PinPrompt({
   unlock,
   done,
   cancel,
+  everyone,
   television,
 }: {
   backToPicker?: boolean
@@ -367,6 +368,8 @@ export function PinPrompt({
   unlock: (person: string, pin: string) => Promise<void>
   done: () => void
   cancel: () => void
+  /** The full picker, offered once a PIN did not open her. */
+  everyone?: () => void
   television: boolean
 }) {
   const attempt = useMemo(() => pinAttempt(profile.person), [profile.person])
@@ -383,7 +386,7 @@ export function PinPrompt({
   }, [backToPicker, cancel, status])
   return (
     <>
-      <PageTitle>PIN de {profile.name}</PageTitle>
+      <PageTitle>{PROFILE_MENU.pin(profile.name)}</PageTitle>
       {status === 'failed' && (
         <Text accessibilityRole="alert" className={alert}>
           Confira o PIN ou tente de novo em um minuto.
@@ -410,10 +413,15 @@ export function PinPrompt({
               void attempt.submit(unlock, pin, done, () => setStatus('failed'))
             }}
           >
-            <Text className={primaryLabel}>Desbloquear</Text>
+            <Text className={primaryLabel}>{PROFILE_MENU.open}</Text>
           </Choice>
+          {everyone && status === 'failed' && (
+            <Choice onPress={everyone}>
+              <Text className={label}>{PROFILE_MENU.everyone}</Text>
+            </Choice>
+          )}
           <Choice onPress={cancel}>
-            <Text className={label}>Cancelar</Text>
+            <Text className={label}>{PROFILE_MENU.back}</Text>
           </Choice>
         </>
       )}

@@ -1,4 +1,4 @@
-import { MENU_ROWS, pressedFace } from '@filmes/finder/profile-menu'
+import { pressedFace, profileMenu } from '@filmes/finder/profile-menu'
 import {
   PROFILE_MENU,
   type ProfileChangeError,
@@ -6,11 +6,11 @@ import {
 import { CHILD_BADGE } from '@filmes/finder/words'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AppLink, Button } from './button'
-import { MENU_ROW } from './button-class'
+import { buttonClass, MENU_ROW } from './button-class'
 import { cx } from './cx'
 import { RequiredField } from '../household-field'
 import { Alert } from './notice'
-import type { ProfileFace, ProfileMenuProps } from './profile-menu-props'
+import type { MenuFace, ProfileMenuProps } from './profile-menu-props'
 import SheetDialog from './sheet-dialog'
 import { WatcherFace } from './watcher-face'
 
@@ -27,7 +27,7 @@ type PanelProps = ProfileMenuProps & {
 function useChange(change: ProfileMenuProps['change']) {
   const [busy, setBusy] = useState<string>()
   const [error, setError] = useState<ProfileChangeError>()
-  const ask = async (face: ProfileFace, pin?: string) => {
+  const ask = async (face: MenuFace, pin?: string) => {
     if (busy) return
     setBusy(face.person)
     setError(undefined)
@@ -42,18 +42,20 @@ function useChange(change: ProfileMenuProps['change']) {
 
 export function ProfileMenuPanel({
   households,
+  viewers,
   change,
+  pickerHref,
   groupHref,
   inviteHref,
   children,
   close,
   focus,
 }: PanelProps) {
-  const [asked, setAsked] = useState<ProfileFace>()
+  const [asked, setAsked] = useState<MenuFace>()
   /** Whose face takes the focus: hers in use, then the one whose PIN she
    * gave up on. */
   const [focused, setFocused] = useState(() =>
-    focus ? firstFocus(households) : undefined,
+    focus ? firstFocus(households, viewers) : undefined,
   )
   const { busy, error, ask, forget } = useChange(change)
   if (asked)
@@ -62,6 +64,7 @@ export function ProfileMenuPanel({
         face={asked}
         busy={busy !== undefined}
         error={error}
+        pickerHref={pickerHref}
         submit={(pin) => ask(asked, pin)}
         back={() => {
           forget()
@@ -70,12 +73,14 @@ export function ProfileMenuPanel({
         }}
       />
     )
-  const count = households.reduce((sum, { faces }) => sum + faces.length, 0)
-  const inUse = households.flatMap(({ faces }) =>
-    faces.filter(({ current }) => current),
-  )
-  const press = (face: ProfileFace) => {
-    const next = pressedFace({ ...face, locked: face.pin }, inUse)
+  const menu = profileMenu({
+    profiles: households.flatMap(({ faces }) => faces),
+    viewers,
+    casa: true,
+  })
+  const hrefs = { group: groupHref, add: inviteHref, create: '', connect: '' }
+  const press = (face: MenuFace) => {
+    const next = pressedFace({ ...face, locked: face.pin }, viewers)
     // Alone in it already: there is nothing to change.
     if (next === 'stay') close()
     else if (next === 'pin') {
@@ -92,10 +97,11 @@ export function ProfileMenuPanel({
             <h3 className="px-1 text-title-s text-fg">{name}</h3>
           )}
           <ul className="flex flex-wrap gap-y-2">
-            {faces.map((face) => (
+            {menu.faces.map(({ profile: face, inUse }) => faces.includes(face) && (
               <li key={face.person} className="flex w-1/3">
                 <Face
                   face={face}
+                  inUse={inUse}
                   busy={busy === face.person}
                   focus={focused === face.person}
                   press={() => press(face)}
@@ -105,16 +111,24 @@ export function ProfileMenuPanel({
           </ul>
         </section>
       ))}
-      <Rows first={count === 0}>
-        {count > 1 && groupHref && (
-          <AppLink data-reload href={groupHref} className={MENU_ROW}>
-            {MENU_ROWS.group.label}
-          </AppLink>
-        )}
-        {count === 1 && inviteHref && (
-          <AppLink data-reload href={inviteHref} className={MENU_ROW}>
-            {MENU_ROWS.add.label}
-          </AppLink>
+      <Rows first={menu.faces.length === 0}>
+        {menu.rows.map(
+          (row) =>
+            hrefs[row.id] && (
+              <AppLink
+                key={row.id}
+                data-reload
+                href={hrefs[row.id]}
+                className={MENU_ROW}
+              >
+                <span className="flex flex-col">
+                  {row.label}
+                  {'detail' in row && (
+                    <span className="text-caption text-fg-2">{row.detail}</span>
+                  )}
+                </span>
+              </AppLink>
+            ),
         )}
         {children}
       </Rows>
@@ -140,9 +154,14 @@ export function ProfileMenuSheet({
   )
 }
 
-const firstFocus = (households: ProfileMenuProps['households']) => {
+const firstFocus = (
+  households: ProfileMenuProps['households'],
+  viewers: ProfileMenuProps['viewers'],
+) => {
   const faces = households.flatMap((household) => household.faces)
-  return (faces.find(({ current }) => current) ?? faces[0])?.person
+  const inUse = ({ person }: MenuFace) =>
+    viewers.some((viewer) => viewer.person === person)
+  return (faces.find(inUse) ?? faces[0])?.person
 }
 
 /** The rows under the faces, apart from them by a line. */
@@ -164,11 +183,13 @@ function Rows({
  * as on "Quem vai assistir?". */
 function Face({
   face,
+  inUse,
   busy,
   focus,
   press,
 }: {
-  face: ProfileFace
+  face: MenuFace
+  inUse: boolean
   busy: boolean
   focus: boolean
   press: () => void
@@ -185,7 +206,7 @@ function Face({
     <button
       ref={button}
       type="button"
-      aria-current={face.current ? 'true' : undefined}
+      aria-current={inUse ? 'true' : undefined}
       aria-busy={busy || undefined}
       onClick={press}
       className="flex w-full cursor-pointer flex-col items-center gap-1 rounded-md px-1 py-2 text-center font-ui hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
@@ -194,16 +215,14 @@ function Face({
         aria-hidden="true"
         className={cx(
           'rounded-full border-3 p-0.75',
-          face.current ? 'border-brand' : 'border-transparent',
+          inUse ? 'border-brand' : 'border-transparent',
         )}
       >
         <WatcherFace face={face} />
       </span>
       <span className="w-full text-control-m text-fg wrap-anywhere">
         {face.name}
-        {face.current && (
-          <span className="sr-only">, {PROFILE_MENU.inUse}</span>
-        )}
+        {inUse && <span className="sr-only">, {PROFILE_MENU.inUse}</span>}
       </span>
       {facts.length > 0 && (
         <span className="text-caption text-fg-2">
@@ -221,12 +240,14 @@ function PinForm({
   face,
   busy,
   error,
+  pickerHref,
   submit,
   back,
 }: {
-  face: ProfileFace
+  face: MenuFace
   busy: boolean
   error: ProfileChangeError | undefined
+  pickerHref: string | undefined
   submit: (pin: string) => Promise<void>
   back: () => void
 }) {
@@ -262,6 +283,15 @@ function PinForm({
         <Button type="submit" aria-busy={busy || undefined}>
           {PROFILE_MENU.open}
         </Button>
+        {error === 'pin' && pickerHref && (
+          <AppLink
+            data-reload
+            href={pickerHref}
+            className={buttonClass({ variant: 'quiet' })}
+          >
+            {PROFILE_MENU.everyone}
+          </AppLink>
+        )}
         <Button type="button" variant="quiet" onClick={back}>
           {PROFILE_MENU.back}
         </Button>

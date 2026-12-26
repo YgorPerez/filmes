@@ -13,6 +13,7 @@ import {
   type Profile,
   type ShelfData,
 } from './client.ts'
+import { receiveFailures } from './failure-report.ts'
 import { homePlace } from './home-place.ts'
 import { opening, shownAfter, type AppScreen } from './loading.ts'
 import { changeProfile } from './profile-change.ts'
@@ -25,6 +26,7 @@ const profile = (person: string, locked = false): Profile => ({
   playbackProfile: {} as Profile['playbackProfile'],
 })
 const [ANA, IARA, TEO] = [profile('ana'), profile('iara'), profile('teo', true)]
+const LOCKED_IARA = profile('iara', true)
 const CASA: ProfilesHome = {
   kind: 'profiles',
   household: 'casa',
@@ -49,6 +51,7 @@ function pending<T>() {
   })
   return { promise, resolve, reject }
 }
+const refusal = () => Object.assign(new Error('refused'), { code: 'refused' })
 const settled = () => new Promise((done) => setImmediate(done))
 
 /** The app on Ana's Explorar, with a title chosen, a film that has just
@@ -58,7 +61,13 @@ const settled = () => new Promise((done) => setImmediate(done))
 function app({
   profiles = CASA.profiles,
   saved = {},
-}: { profiles?: Profile[]; saved?: Record<string, ShelfData> } = {}) {
+  refuses,
+}: {
+  profiles?: Profile[]
+  saved?: Record<string, ShelfData>
+  /** What the device refuses. */
+  refuses?: string
+} = {}) {
   const ana = shelfScreen(ANA)
   let shown: AppScreen<Screen> = { screen: ana, shell: ana }
   const kept: Record<string, unknown> = {
@@ -68,6 +77,8 @@ function app({
     snapshot: { key: 'explorar:{}' },
   }
   const asked: string[] = []
+  /** How the profiles are now, which only a new reading says. */
+  const picker: ProfilesHome = { ...CASA, profiles: [ANA, LOCKED_IARA] }
   const inside: string[] = []
   const answers = new Map<string, ReturnType<typeof pending<ShelfData>>>()
   let device: () => Promise<void> = async () => {}
@@ -91,6 +102,7 @@ function app({
   const parts = {
     client: finderClient(async (action) => {
       asked.push(action)
+      if (action === refuses) throw refusal()
       await device()
       return []
     }),
@@ -128,6 +140,10 @@ function app({
       }
     },
     recall: (person: string) => saved[person],
+    async readHome() {
+      asked.push('perfis')
+      return picker
+    },
   }
   return {
     kept,
@@ -155,6 +171,8 @@ function app({
     /** The page, whose shell is around it and the shelves it draws. */
     page(this: void) {
       const { screen, shell } = shown
+      if (screen.kind === 'profiles')
+        return [screen.kind, ...screen.profiles.map(said)]
       const whose = (shell as ShelfScreen).chooser.person
       return screen.kind === 'shelf'
         ? [screen.kind, whose, screen.shelf.title]
@@ -166,6 +184,8 @@ function app({
     },
   }
 }
+
+const said = ({ person, locked }: Profile) => person + (locked ? ' PIN' : '')
 
 const NOTHING = {
   shelf: undefined,
@@ -283,9 +303,69 @@ void test('changing never reads the profiles again, which would lock the one in 
   assert.deepEqual(new Set(asked), new Set(['ultimo', 'downloads']))
 })
 
-void test('someone who left the Casa cannot be opened, and who is in stays', () => {
+const PICKER = ['profiles', 'ana', 'iara PIN']
+
+void test('someone the app no longer has leads to the picker, which reads the profiles again (#3671)', async () => {
   const { to, page, asked } = app({ profiles: [ANA, IARA] })
   to('teo', '1234')
+  await settled()
+  assert.deepEqual(page(), PICKER)
+  assert.ok(asked.includes('perfis'))
+})
+
+for (const [when, saved] of [
+  ['with nothing to show meanwhile', undefined],
+  ['over her last shelves, which go', { iara: shelfOf('iara antes') }],
+] as const)
+  void test(`a PIN she has just created leads to the picker, which asks it, ${when} (#3671)`, async () => {
+    const { to, page, kept, answers } = app({ saved })
+    to('iara')
+    await settled()
+    await answers('iara', refusal())
+    assert.deepEqual(page(), PICKER)
+    assert.deepEqual(kept, NOTHING)
+  })
+
+void test('a PIN the device refuses the second time leads to the picker too (#3671)', async () => {
+  const { to, page, inside } = app({
+    profiles: [ANA, profile('iara', true), TEO],
+    refuses: 'desbloquear',
+  })
+  to('teo', '1234')
+  await settled()
+  assert.deepEqual(page(), PICKER)
+  assert.deepEqual(inside, [])
+})
+
+void test('a refusal that comes after she chose someone else changes nothing', async () => {
+  const { to, page, answers } = app({ saved: { iara: shelfOf('iara antes') } })
+  to('iara')
+  await settled()
+  to('ana')
+  await settled()
+  await answers('iara', refusal())
+  await answers('ana', shelfOf('ana'))
   assert.deepEqual(page(), ['shelf', 'ana', 'ana'])
-  assert.deepEqual(asked, [])
+})
+
+void test('what went wrong is told by its kind, also with her last shelves on the screen (#3671)', async (t) => {
+  const told: unknown[] = []
+  t.after(
+    receiveFailures({
+      leaves: async () => true,
+      send: (failure, watchers) =>
+        void told.push([failure.steps?.[0]?.step, watchers]),
+    }),
+  )
+  const { to, answers } = app({
+    saved: { iara: shelfOf('iara antes') },
+    refuses: 'ultimo',
+  })
+  to('iara')
+  await settled()
+  await answers('iara', new Error('server'))
+  assert.deepEqual(told, [
+    ['leave_profile', []],
+    ['change_profile', ['iara']],
+  ])
 })

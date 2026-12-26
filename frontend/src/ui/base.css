@@ -46,13 +46,13 @@
       ) {
       --page-top: 57px;
       --bar-clear: 0px;
-      --bar-room: 73px;
-      scroll-padding-top: 57px;
+      --bar-room: calc(var(--page-top) + 1rem);
+      scroll-padding-top: var(--page-top);
     }
 
     /* What is in it is above that room already. */
     [data-slim-header] * {
-      scroll-margin-top: -57px;
+      scroll-margin-top: calc(-1 * var(--page-top));
     }
   }
 

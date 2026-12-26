@@ -417,7 +417,7 @@ No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/qu
 
 Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
 
-### Topo do celular: `slim-header.tsx`
+### Topo do site: `slim-header.tsx`
 
 No navegador da Casa, a marca à esquerda e o rosto de quem assiste à direita, presos no alto: 57px no celular, com o fio, e 64px a partir de 900px, onde as abas ficam na mesma barra (#3674). O que prende no alto da página usa `--page-top` e fica embaixo dela; no celular, âncora e foco param abaixo dela pelo `scroll-padding` do `base.css`, e a seção não soma essa altura de novo. Com barra de ação na página, o topo some no celular junto com as abas.
 

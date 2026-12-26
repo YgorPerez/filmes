@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BackHandler, View } from 'react-native'
+import { AccountFace, type FaceAccount } from './account-face'
 import { PhoneHeader } from './phone-header'
 import type { Profile } from './client'
 import type { ProfileMenuRow } from './profile-menu'
@@ -58,6 +59,7 @@ function useCasa({ profiles = HOUSEHOLD, start = [ANA], casa = true }: Casa) {
     unlock: async (_, pin) => {
       if (pin !== PIN) throw new Error('Wrong PIN')
     },
+    everyone: () => go('todos os perfis'),
     change: (person) => setViewers(profiles.filter((p) => p.person === person)),
     rows: {
       ...row('group'),
@@ -186,6 +188,55 @@ export const NoCasa = story(
   },
 )
 
+/** Who signed in, in no Casa (#3671). */
+const signedIn = (more: Partial<FaceAccount> = {}) => ({
+  ...phone,
+  render: () => (
+    <View className="flex-row justify-end bg-canvas px-gutter">
+      <AccountFace
+        account={{
+          signedIn: async () => true,
+          profile: async () => PROFILE,
+          openSite: async () => undefined,
+          ...more,
+        }}
+        origin={ORIGIN}
+        connect={() => undefined}
+      />
+    </View>
+  ),
+})
+
+export const OwnFace = {
+  ...signedIn(),
+  play: async (room: Play) => {
+    const press = pressOn(room.userEvent)
+    await press(`Perfil de ${PROFILE.profile.name}, trocar perfil`)
+    await settles(() => says('Criar uma Casa'))
+    says(PROFILE.profile.name)
+  },
+}
+
+/** Her profile did not come: the face keeps its place, and the menu works. */
+export const OwnFaceUnread = {
+  ...signedIn({ profile: () => Promise.reject(new Error('offline')) }),
+  play: async (room: Play) => {
+    await pressOn(room.userEvent)('Sua Conta')
+    await settles(() => says('Criar uma Casa'))
+    says('Conectar este celular a uma Casa')
+  },
+}
+
+/** Nobody signed in: Sua Conta is the login, with no face. */
+export const NobodySignedIn = {
+  ...signedIn({ signedIn: async () => false }),
+  play: () =>
+    settles(() => {
+      if (document.querySelector('[data-testid="face"]'))
+        throw new Error('A face for nobody')
+    }),
+}
+
 const TEO_LABEL = 'Teo, protegido por PIN'
 
 export const Pin = story({}, async (press) => {
@@ -218,6 +269,20 @@ export const RightPin = story({}, async (press, room) => {
   await press('Desbloquear')
   await settles(closed)
   pageSays(`Início de ${TEO.name}`)
+})
+
+/** Her PIN may be gone since the app read the profiles: after one that opens
+ * nobody, the way to the picker, which reads them again (#3671). */
+export const PinGone = story({}, async (press, room) => {
+  await press(TEO_LABEL)
+  await settles(() => says('PIN de Teo'))
+  if (sheet()!.textContent!.includes('Ver todos os perfis'))
+    throw new Error('The picker is offered before any PIN')
+  await type(room, '9999')
+  await press('Desbloquear')
+  await press('Ver todos os perfis')
+  await settles(closed)
+  pageSays('todos os perfis de Ana')
 })
 
 /** Each Back of the device takes one step: the PIN, then the menu, and only
@@ -363,6 +428,13 @@ export const TVRightPin = tvStory({}, async (press, room) => {
   await typeOnTv(press, room, PIN)
   await settles(remoteOnFace)
   pageSays(`Início de ${TEO.name}`)
+})
+export const TVPinGone = tvStory({}, async (press, room) => {
+  await press(TEO_LABEL)
+  await typeOnTv(press, room, '9999')
+  await press('Ver todos os perfis')
+  await settles(closed)
+  pageSays('todos os perfis de Ana')
 })
 /** Back goes to the faces, and then to the face in the menu. */
 export const TVBackSteps = tvStory({}, async (press) => {

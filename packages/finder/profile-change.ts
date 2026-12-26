@@ -1,6 +1,7 @@
 // Another profile with the shell still drawn (#3672), from the menu of the
 // face: what of the last person goes away, and how the next one opens. Apart
 // from the hook, so that the tests run it over the app's own memories.
+import { actionFailed } from './app-failure-report.ts'
 import type {
   OpenOptions,
   ProfilesHome,
@@ -14,6 +15,7 @@ import type {
   screenNavigation,
   ShelfData,
 } from './client.ts'
+import { isOnline } from './connection.ts'
 import type { homePlace } from './home-place.ts'
 
 type Client = Pick<
@@ -41,11 +43,16 @@ type App = {
   ) => Promise<ShelfScreen>
   /** The shelves someone last saw in this run. */
   recall: (person: string) => ShelfData | undefined
+  /** The way to "Quem vai assistir?": the profiles read again and kept. */
+  readHome: () => Promise<Screen>
 }
 
-/** Nothing of whoever was in stays on the screen. Returns whether no other
- * change came since. */
-export function clearProfile({
+const isRefused = (error: unknown) =>
+  error instanceof Object && 'code' in error && error.code === 'refused'
+
+/** A change begins: nothing of whoever was in stays on the screen. The answer
+ * says, at any moment, whether no other change came since. */
+export function beginChange({
   client,
   changes,
   lastShelf,
@@ -57,15 +64,20 @@ export function clearProfile({
 >) {
   // A failed roster refresh or Back must not restore the previous viewer.
   lastShelf.keep(undefined)
-  void client.leaveProfile().catch(() => undefined)
+  // The change goes on: the profile that opens takes the place of this one.
+  void client
+    .leaveProfile()
+    .catch((error) => actionFailed('leave_profile', error, []))
   setSelected(undefined)
   setPlayback(undefined)
   return changes.begin()
 }
 
 /** `home`: the profiles as the app has them, since reading them again locks
- * the one in use. `pin`: the one she has just typed. `account`: whose Conta
- * is on this device. */
+ * the one in use. They may be old, so a profile that is not there any more or
+ * that the server refuses leads to "Quem vai assistir?", which reads them
+ * again (#3671). `pin`: the one she has just typed. `account`: whose Conta is
+ * on this device. */
 export function changeProfile(
   app: App,
   home: ProfilesHome,
@@ -73,18 +85,35 @@ export function changeProfile(
   { pin, account }: { pin?: string; account?: string } = {},
 ) {
   const profile = home.profiles.find((p) => p.person === person)
-  if (!profile) return
+  const toPicker = () => void app.open(app.readHome, { switching: true })
+  if (!profile) {
+    beginChange(app)
+    return toPicker()
+  }
   const chooser = { ...profile, locked: false }
   const viewers = [chooser]
-  const isLast = clearProfile(app)
+  const isLast = beginChange(app)
   app.place.clear()
   app.setSnapshot(undefined)
+  /** Her Início, or nothing when she was refused. */
   const load = async () => {
-    await app.client.closeOthers(home.profiles, person, pin)
-    // Given up on the way: the device would remember who she did not choose.
-    if (!isLast()) throw new Error('Another profile was chosen')
-    return app.openViewers(home, viewers, chooser, account === person)
+    let closed = false
+    try {
+      await app.client.closeOthers(home.profiles, person, pin)
+      closed = true
+      // Given up on the way: the device would remember who she did not choose.
+      if (!isLast()) throw new Error('Another profile was chosen')
+      return await app.openViewers(home, viewers, chooser, account === person)
+    } catch (error) {
+      // Of a change she gave up, no one waits for the answer.
+      if (!isLast()) throw error
+      if (isOnline()) actionFailed('change_profile', error, [person])
+      // The TV hears a refused PIN as it hears a lost connection.
+      if (isRefused(error) || (!closed && isOnline())) return undefined
+      throw error
+    }
   }
+  const openOrPick = async () => (await load()) ?? app.readHome()
   const next: ShelfScreen = {
     kind: 'shelf',
     household: home.household,
@@ -93,7 +122,7 @@ export function changeProfile(
     viewers,
     chooser,
     profiles: home.profiles,
-    pending: load,
+    pending: openOrPick,
   }
   // Behind a PIN her last shelves wait for it to be given again.
   const saved = pin ? undefined : app.recall(person)
@@ -101,13 +130,17 @@ export function changeProfile(
     app.interrupt()
     app.setScreen({ ...next, shelf: saved, pending: undefined })
     void load().then(
-      ({ shelf }) =>
+      (opened) => {
+        // Her last shelves go before the profiles are read again.
+        if (!opened) return toPicker()
+        const { shelf } = opened
         app.setScreen((current) =>
           current.kind === 'shelf' && current.viewers === viewers
             ? { ...current, shelf }
             : current,
-        ),
-      // As on the picker, the last ones stay.
+        )
+      },
+      // As on the picker, the last ones stay; `load` has told why.
       () => undefined,
     )
     return
@@ -118,7 +151,7 @@ export function changeProfile(
         app.setScreen((current) =>
           current.kind === 'start' ? { ...current, shell: next } : current,
         )
-      const opened = await load()
+      const opened = await openOrPick()
       // While it came, the TV's remote may have been left on a card of the
       // Início that was still under it (#3673).
       if (isCurrent()) app.place.clear()

@@ -95,7 +95,7 @@ import { similarDraft, type AskDraft } from './request-guide'
 import { placePath, screenPath, type Place } from './routes'
 import { useArrived, useFollowPage } from './follow-page'
 import { casaSessions } from './session-access'
-import { changeProfile, clearProfile } from './profile-change'
+import { beginChange, changeProfile } from './profile-change'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
 import { nextLaunch } from './launch-shell'
 import { FRESH_MS } from './page-cache'
@@ -121,13 +121,6 @@ import { useViewport } from './viewport-root'
 
 const faceOf = ({ avatar }: Profile) =>
   avatarImage(avatar?.id, 'png', device.origin)
-
-/** The Termos de reprodução her Casa still has to accept, read again. */
-async function readTerms() {
-  const next = await home()
-  if (next.kind !== 'profiles') throw new Error('No profiles')
-  return next.playbackTerms
-}
 
 /** The step of a failed play that asks the Termos de reprodução (#2611), with
  * the play's household and attendees after it, from the native player. */
@@ -259,11 +252,16 @@ export function useApp() {
   )
   /** The Casa's profiles, read again and kept: the menu of the face shows the
    * last ones (#3672). */
-  const readHome = useCallback(async () => {
-    const next = await home()
-    if (next.kind === 'profiles') lastHome.keep(next)
-    return next
-  }, [lastHome])
+  const readHome = useCallback(
+    async () => lastHome.passed(await home()),
+    [lastHome],
+  )
+  /** The Termos de reprodução her Casa still has to accept, read again. */
+  const readTerms = useCallback(async () => {
+    const next = await readHome()
+    if (next.kind !== 'profiles') throw new Error('No profiles')
+    return next.playbackTerms
+  }, [readHome])
   const visits = useRef(0)
   /** The changes of profile: a new one gives up the one on its way. */
   const [changes] = useState(screenNavigation)
@@ -473,7 +471,7 @@ export function useApp() {
       if (!('findShow' in result)) return setPlayback(result)
       void open(
         async () => {
-          const fresh = await client.onlinePhone()
+          const fresh = await readHome()
           if (fresh.kind !== 'profiles') return fresh
           const profile = fresh.profiles.find((p) => p.person === result.person)
           if (!profile || profile.locked) return fresh
@@ -498,7 +496,7 @@ export function useApp() {
         { shelves: true },
       )
     })
-  }, [open, openViewers, setPlayback])
+  }, [open, openViewers, readHome, setPlayback])
   /** The phone opens straight on her confirmed profile (#2246), her shell up
    * while her shelves come (#2170). */
   const launchPhone = useCallback(
@@ -570,11 +568,10 @@ export function useApp() {
   useEffect(() => {
     if (device.television) {
       if (!returned)
-        void open(async () => {
-          const next = await client.startPhone()
-          if (next.kind === 'profiles') lastHome.keep(next)
-          return next
-        }, LAUNCH)
+        void open(
+          async () => lastHome.passed(await client.startPhone()),
+          LAUNCH,
+        )
       return
     }
     return listenHandoff(
@@ -668,7 +665,9 @@ export function useApp() {
       else {
         // A new code keeps the way back of the one that ran out.
         const shown =
-          next.kind === 'pair' ? { ...next, back: screen.back } : next
+          next.kind === 'pair'
+            ? { ...next, back: screen.back }
+            : lastHome.passed(next)
         setScreen((current) => (current === screen ? shown : current))
       }
     })
@@ -683,7 +682,7 @@ export function useApp() {
       clearInterval(timer)
       subscription.remove()
     }
-  }, [screen, setScreen, target, open, launchPhone])
+  }, [screen, setScreen, target, open, launchPhone, lastHome])
   /** `menu`: the Você she came from, which Back returns to (#2955). */
   async function library(person: string, name: string, menu?: Menu) {
     await open(
@@ -892,7 +891,12 @@ export function useApp() {
     if (next.refresh)
       void next
         .refresh(interrupt())
-        .then((fresh) => setScreen((current) => freshScreen(current, fresh)))
+        .then((fresh) =>
+          setScreen((current) =>
+            // Refused on her way in: the picker, not her last shelves.
+            fresh.kind === 'profiles' ? fresh : freshScreen(current, fresh),
+          ),
+        )
         .catch(() => undefined)
   }
   /** Início from a page that did not open: hers in her shell, or the launch
@@ -935,10 +939,11 @@ export function useApp() {
     openViewers,
     recall: (person: string) =>
       device.television ? undefined : lastShelves.recall([person], person),
+    readHome,
   }
   /** Quem vai assistir?; `group`: ready to choose several (#3672). */
   function switchProfile(group = false) {
-    clearProfile(changing)
+    beginChange(changing)
     void open(
       async () => {
         const next = await readHome()
@@ -965,6 +970,7 @@ export function useApp() {
       casa: true,
       unlock: client.unlock,
       editing: device.editingForm,
+      everyone: () => switchProfile(),
       change: (person, pin) =>
         changeProfile(changing, rosterOf(shell), person, {
           pin,
@@ -1030,7 +1036,7 @@ export function useApp() {
    * left, or her launch again. */
   function returnHome() {
     if (leave()) return
-    const launch: ScreenLoader = device.television ? home : launchPhone
+    const launch: ScreenLoader = device.television ? readHome : launchPhone
     const left = screen.kind === 'downloads' && screen.kind
     void open(
       async (current) => {

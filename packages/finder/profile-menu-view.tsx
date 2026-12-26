@@ -40,6 +40,9 @@ export type ProfileMenuSource = {
   unlock: (person: string, pin: string) => Promise<void>
   /** Another profile, in place; `pin`: the one she has just typed. */
   change: (person: string, pin?: string) => void
+  /** "Quem vai assistir?", for a PIN that opens nobody: the faces here may
+   * be old, and the picker reads them again. */
+  everyone?: () => void
   /** What each row opens; one with nothing to open is not drawn. */
   rows: Partial<Record<ProfileMenuRow, () => void>>
   /** Whether a PIN is being typed: the app restarts for no update then. */
@@ -113,7 +116,7 @@ export function FaceButton({
   origin,
   television,
 }: Place & {
-  /** None while the launch does not know whose. */
+  /** None while it is not known whose: her place, with no face in it. */
   viewers: readonly Face[] | undefined
   menu?: ProfileMenuSource
 }) {
@@ -130,7 +133,7 @@ export function FaceButton({
         disabled={!menu}
         focusable={!!menu}
         accessibilityRole="button"
-        accessibilityLabel={viewers && faceLabel(viewers)}
+        accessibilityLabel={viewers && faceLabel(viewers, menu?.casa)}
         accessibilityState={{ expanded }}
         importantForAccessibility={menu ? 'auto' : 'no-hide-descendants'}
         accessibilityElementsHidden={!menu}
@@ -139,7 +142,7 @@ export function FaceButton({
         // that the face itself ends on it.
         className="-mr-2 min-h-12 min-w-12 flex-row items-center justify-center rounded-full border-2 border-transparent px-1.5 focus:border-brand-ink active:opacity-70"
       >
-        {viewers ? (
+        {viewers?.length ? (
           <Faces
             faces={viewers}
             size={32}
@@ -285,6 +288,7 @@ function Choices({
   return (
     <>
       <SectionTitle>{menu.title}</SectionTitle>
+      {menu.faces.length > 0 && (
       <View className="flex-row flex-wrap gap-x-2 gap-y-4">
         {menu.faces.map(({ profile, inUse }) => (
           <ProfileFace
@@ -307,6 +311,7 @@ function Choices({
           />
         ))}
       </View>
+      )}
       {shown.length > 0 && (
         <RowGroup>
           {shown.map((row) => (
@@ -333,6 +338,7 @@ function Pin({
   close,
   cancel,
   editing,
+  everyone,
   television,
 }: MenuProps & { profile: Profile; cancel: () => void }) {
   const typed = useRef('')
@@ -349,6 +355,13 @@ function Pin({
         return unlock(person, pin)
       }}
       cancel={cancel}
+      everyone={
+        everyone &&
+        (() => {
+          close()
+          everyone()
+        })
+      }
       done={() => {
         close()
         change(profile.person, typed.current)
