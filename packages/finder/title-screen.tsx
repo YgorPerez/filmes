@@ -15,7 +15,6 @@ import { EPISODE_MENU } from './episode-marks'
 import { cardInfo, withProgress } from './home'
 import { Brand } from './cinema'
 import { clockText } from './live'
-import { type PageFrame } from './page-frame'
 import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
 import { PlayRow } from './play-row'
@@ -29,7 +28,6 @@ import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
 import { filledFilm } from './title-page'
-import { TABS_ROOM } from './title-scroll'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { type Pages } from './use-app'
@@ -43,9 +41,8 @@ export const TitlePage = memo(Title)
 function Title({
   screen,
   film,
-  frame,
   ...app
-}: Pages['title'] & { screen: ShelfScreen; film: Film; frame: PageFrame }) {
+}: Pages['title'] & { screen: ShelfScreen; film: Film }) {
   const {
     afterDownload,
     askPlaybackTerms,
@@ -283,9 +280,6 @@ function Title({
           return film.kind === 'show' ? (
             <ShowEpisodes
               lookupCode={screen.film?.lookupCode}
-              reveal={(node) =>
-                frame.reveal(node, device.television ? 0 : TABS_ROOM)
-              }
               // Another episode asked for opens its season anew.
               key={film.id + (screen.film?.lookupCode ?? '')}
               show={film.id}

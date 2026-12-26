@@ -6,21 +6,16 @@ import { StoryFrame } from './story-frame'
 import { FontScale } from './story-react-native'
 import { phone, tv } from './story-rooms'
 import { ANA, longSynopsis } from './story-titles'
-import { OwnTitleList } from './title-list-own'
-import { TITLE_LISTS, TitleListContext } from './use-title-list'
 
-// The page of a Série de TV with one Temporada of 291 Episódios, on a list: the
-// phone's (#3472) and the TV's (#3473), each of its stories once on our own
-// list and once on the one the phone has. What they ask never names one. A list
-// draws few cards, takes the views of one for another and gives them in any
-// order, so a play looks at where a card stands.
+// The page of a Série de TV with one Temporada of 291 Episódios, on the phone's
+// list (#3472) and on the TV's (#3473). What the plays ask never names one. A
+// list draws few cards, may take the views of one for another and gives them in
+// any order, so a play looks at where a card stands.
 
 export default {
   title: 'Screens/Temporada longa',
   parameters: { layout: 'fullscreen' },
 }
-
-const LISTS = { own: OwnTitleList, phones: TITLE_LISTS.phone }
 
 /** The phone, and a button that turns it on its side. */
 function Phone({ children }: { children: ReactNode }) {
@@ -47,24 +42,20 @@ const on = (
     plays = true,
     fontScale = 1,
     television = false,
-    list = 'own',
   }: {
     series?: typeof LONG
     plays?: boolean
     fontScale?: number
     television?: boolean
-    list?: keyof typeof LISTS
   } = {},
 ) => {
   const page = <Serie television={television} series={series} plays={plays} />
   return {
     ...(television ? tv : phone),
     render: () => (
-      <TitleListContext value={{ ...TITLE_LISTS, tv: LISTS[list] }}>
-        <FontScale value={fontScale}>
-          {television ? <StoryFrame>{page}</StoryFrame> : <Phone>{page}</Phone>}
-        </FontScale>
-      </TitleListContext>
+      <FontScale value={fontScale}>
+        {television ? <StoryFrame>{page}</StoryFrame> : <Phone>{page}</Phone>}
+      </FontScale>
     ),
     play,
   }
@@ -521,17 +512,11 @@ async function tvTabs(page: Page) {
 
 const onTv = { television: true }
 const tvNoPlay = { television: true, plays: false }
-const onPhones = { television: true, list: 'phones' } as const
 
-export const TvOwnOpens = on(opens, onTv)
-export const TvOwnChooses = on(tvChooses, onTv)
-export const TvOwnWalks = on(walks, onTv)
-export const TvOwnMarks = on(tvMarks, onTv)
-export const TvOwnChangesTabs = on(tvTabs, onTv)
-export const TvOwnKeepsItsOwn = on(keepsItsOwn, tvNoPlay)
-export const TvOwnSynopsis = on(synopsis, tvNoPlay)
-
-export const TvPhonesOpens = on(opens, onPhones)
-export const TvPhonesChooses = on(tvChooses, onPhones)
-export const TvPhonesWalks = on(walks, onPhones)
-export const TvPhonesMarks = on(tvMarks, onPhones)
+export const TvOpens = on(opens, onTv)
+export const TvChooses = on(tvChooses, onTv)
+export const TvWalks = on(walks, onTv)
+export const TvMarks = on(tvMarks, onTv)
+export const TvChangesTabs = on(tvTabs, onTv)
+export const TvKeepsItsOwn = on(keepsItsOwn, tvNoPlay)
+export const TvSynopsis = on(synopsis, tvNoPlay)

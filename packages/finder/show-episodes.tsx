@@ -1,5 +1,5 @@
 // A series' episodes on its page.
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { PartNotOpened } from './not-opened'
 import { listRead } from './app-openings'
@@ -8,7 +8,6 @@ import { device, network, pages, client, liveAccount } from './app-device'
 import { type Episode, type Season, type Profile } from './client'
 import { confirmEpisodes, episodeCounts, MARK_WORDS } from './episode-marks'
 import type { EpisodeExtras } from './episode-menu'
-import { type ViewNode } from './native-refs'
 import { savedOn, pageKey } from './page-cache'
 import { personalClient } from './personal'
 import { SeasonSelector } from './phone-episodes'
@@ -33,7 +32,6 @@ import {
 import { seasonPlace, seasonRows, type EpisodeRow } from './title-rows'
 import { episodesFocus, type EpisodesStep } from './tv-focus'
 import { Skeleton } from './ui/skeleton'
-import { useTitleList } from './use-title-list'
 
 const NO_ROWS: EpisodesPart = { rows: [], draw: () => null }
 
@@ -45,7 +43,6 @@ const noticeRow = (said: ReactNode): EpisodesPart => ({
 
 export function ShowEpisodes({
   lookupCode,
-  reveal,
   chooser,
   show,
   seriesImage,
@@ -62,7 +59,6 @@ export function ShowEpisodes({
   open,
 }: {
   lookupCode?: string
-  reveal: (target: ViewNode) => void
   chooser: Pick<Profile, 'person' | 'name'>
   viewerProgress?: ShowProgressView
   /** The page around it: its top, with the series' play action (`play`) and
@@ -116,11 +112,8 @@ export function ShowEpisodes({
   const attendees = device.television ? tvAttendees : initialAttendees
   const [locked, setLocked] = useState<Profile>()
   const [step, setStep] = useState<EpisodesStep>('opened')
-  // Android scrolls to a new focus target only after the rows have a layout.
-  const targetRef = useRef<ViewNode>(null)
   // A list goes to the row, which may not be drawn (#3472). A code she looked
   // for is the first turn: the page opens on it.
-  const listed = !!useTitleList(device.television)
   const [turn, setTurn] = useState(lookupCode ? 1 : 0)
   const viewer = progress?.person === chooser.person ? progress : viewerProgress
   const interrupted = resume?.position ? resume.episode?.episode : undefined
@@ -322,11 +315,6 @@ export function ShowEpisodes({
               open()
               setStep('episode')
               setTurn((now) => now + 1)
-              // Once Episódios, which may have been closed, has a layout.
-              if (!listed)
-                requestAnimationFrame(() => {
-                  if (targetRef.current) reveal(targetRef.current)
-                })
             }}
           >
             <Text className={primary ? label : primaryLabel}>
@@ -411,7 +399,6 @@ export function ShowEpisodes({
           seriesImage={seriesImage}
           landing={landing}
           landed={() => setStep('landed')}
-          targetRef={targetRef}
         />
       ),
       over: (

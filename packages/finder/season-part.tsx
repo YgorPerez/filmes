@@ -1,7 +1,7 @@
 // Episódios on a title's page (#3471): the rows of the open season
 // (`title-rows.ts`), what draws each one, and what the page keeps of them. The
 // app's `show-episodes.tsx` and the stories give the same pieces their data.
-import { useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Platform } from 'react-native'
 import type { Episode } from './client'
 import { EpisodeSheet, type EpisodeHistory } from './episode-menu'
@@ -86,7 +86,6 @@ export function SeasonRowView({
   seriesImage,
   landing,
   landed,
-  targetRef,
   television,
 }: SeasonProps & {
   row: SeasonRow
@@ -99,7 +98,6 @@ export function SeasonRowView({
   /** The Episódio the remote is to land on, and then it `landed`. */
   landing?: string
   landed?: () => void
-  targetRef?: RefObject<ViewNode | null>
 }) {
   const { sheet } = kept
   switch (row.kind) {
@@ -120,7 +118,6 @@ export function SeasonRowView({
         <PhoneEpisode
           row={row}
           cards={kept.cards}
-          targetRef={row.target ? targetRef : undefined}
           preferred={row.key === landing}
           landed={landed}
           seriesImage={seriesImage}
