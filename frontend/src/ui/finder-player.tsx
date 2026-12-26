@@ -30,6 +30,7 @@ import {
   type PanelKind,
 } from './player-choices'
 import { openStorage } from './billboard-marks'
+import { useSeekDrag, type BarDrag } from './seek-drag'
 import {
   lazy,
   Suspense,
@@ -105,6 +106,7 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
+import { barClock, seekText } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
@@ -1586,8 +1588,9 @@ function Center() {
 }
 
 /** Over the bar, where the pointer is: the frame there, when the Motor on
- * this computer made it (#1948), over the time. */
-function SeekPreview({ src }: { src?: string }) {
+ * this computer made it (#1948), over the time, which in a drag also says how
+ * far that is (#3762). */
+function SeekPreview({ src, drag }: { src?: string; drag?: BarDrag }) {
   const duration = useMediaStore((s) => s.duration)
   const frames = useSeekThumbnails(src, duration)
   return (
@@ -1606,24 +1609,46 @@ function SeekPreview({ src }: { src?: string }) {
       )}
       <TimeSlider.Value
         type="pointer"
+        format={drag && (() => seekText(drag.to * 1000, drag.from * 1000))}
         className="rounded-sm bg-scrim/50 px-2 text-caption tabular-nums"
       />
     </TimeSlider.Preview>
   )
 }
 
+/** While she drags, the thumb is where she goes and a mark stays where she
+ * was; the film goes there when she lets go (#3762). */
 function Progress({ src }: { src?: string }) {
+  const { drag, bar } = useSeekDrag()
   const time = 'min-w-12 text-caption tabular-nums'
   return (
     <div data-dpad className="flex items-center gap-3">
       <Time.Value type="current" className={time} />
-      <TimeSlider.Root className="group relative flex h-6 flex-1 cursor-pointer items-center">
+      <TimeSlider.Root
+        render={(props, film) => (
+          <div {...bar(props, film)} data-dragging={drag && ''} />
+        )}
+        className="group relative flex h-6 flex-1 cursor-pointer items-center"
+      >
         <TimeSlider.Track className="relative h-1 w-full rounded-full bg-fg/30 transition-[height] group-hover:h-1.5">
           <TimeSlider.Buffer className="absolute inset-y-0 left-0 w-(--media-slider-buffer) rounded-full bg-fg/40" />
-          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark" />
+          <TimeSlider.Fill className="absolute inset-y-0 left-0 w-(--media-slider-fill) rounded-full bg-mark group-data-dragging:w-(--media-slider-pointer)" />
+          {drag && (
+            <span
+              data-seek-mark
+              style={{ left: (drag.from / drag.duration) * 100 + '%' }}
+              className="absolute -inset-y-1.5 w-0.75 -translate-x-1/2 rounded-full bg-fg"
+            />
+          )}
         </TimeSlider.Track>
-        <TimeSlider.Thumb className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 focus-visible:scale-100" />
-        <SeekPreview src={src} />
+        <TimeSlider.Thumb
+          {...(drag && {
+            'aria-valuenow': drag.to,
+            'aria-valuetext': `${barClock(drag.to * 1000)} de ${barClock(drag.duration * 1000)}`,
+          })}
+          className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 group-data-dragging:left-(--media-slider-pointer) group-data-dragging:scale-100 focus-visible:scale-100"
+        />
+        <SeekPreview src={src} drag={drag} />
       </TimeSlider.Root>
       <Time.Value type="remaining" className={time + ' text-right'} />
     </div>
