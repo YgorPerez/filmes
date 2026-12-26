@@ -16,6 +16,8 @@ import {
   snap,
   test,
   loginAsBruno,
+  openFaces,
+  tab,
   reactHydrated,
   pastSignUpStep,
   velvets,
@@ -111,7 +113,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('heading', { name: 'Sugestões para Bruno e Iara' }),
   ).toBeVisible()
-  await openProfileMenu(page)
+  await openFaces(page)
   await page.getByRole('link', { name: 'Assistir em grupo' }).click()
   await expect(page.getByRole('status')).toHaveText(
     'Comece por quem escolhe o título.',
@@ -326,7 +328,7 @@ test(
     await checkSettings(page, info)
     await page.goto('/perfis')
     const shared = await context.cookies()
-    await openProfileMenu(page)
+    await openFaces(page)
     await page.getByRole('link', { name: 'Este aparelho' }).click()
     await page
       .getByRole('button', { name: 'Sair da Casa neste navegador' })
@@ -499,27 +501,28 @@ test(
       page.getByRole('heading', { name: 'Prateleiras de ' + who })
     await expect(shelves('Bruno')).toBeVisible()
 
-    // The face stays in sight wherever she is on the page.
-    await page.locator('ol a').last().scrollIntoViewIfNeeded()
-    const face = page.getByRole('button', {
+    // The way to it stays in sight wherever she is on the page: her face from
+    // 900px, and the tab with her face on a phone, which has no header.
+    const phone = info.project.name === 'mobile'
+    const inBar = page.getByRole('button', {
       name: 'Perfil de Bruno, trocar perfil',
     })
-    await expect(face).toBeInViewport()
-    await face.click()
-    const menu = page.getByRole('dialog', { name: 'está assistindo' })
-    await expect(menu.getByRole('button', { name: /^Bruno/ })).toHaveAttribute(
-      'aria-current',
-      'true',
-    )
+    await page.locator('ol a').last().scrollIntoViewIfNeeded()
+    await expect(phone ? tab(page, 'Você') : inBar).toBeInViewport()
+    if (phone) await expect(inBar).toBeHidden()
+    const faces = await openFaces(page)
+    const bruno = faces.getByRole('button', { name: /^Bruno/ })
+    await expect(bruno).toHaveAttribute('aria-current', 'true')
     await snap(page, info, 'face-menu')
 
     const address = page.url()
-    await menu.getByRole('button', { name }).click()
-    const field = menu.getByLabel('PIN de ' + name)
+    const locked = faces.getByRole('button', { name })
+    await locked.click()
+    const field = faces.getByLabel('PIN de ' + name)
     await expect(field).toBeFocused()
     await field.fill('0000')
     await field.press('Enter')
-    await expect(menu).toContainText('Confira o PIN e tente de novo.')
+    await expect(faces).toContainText('Confira o PIN e tente de novo.')
     await snap(page, info, 'face-menu-pin')
     expect(page.url()).toBe(address)
     await expect(field).toHaveValue('')
@@ -528,24 +531,41 @@ test(
     await expect(shelves(name)).toBeVisible()
 
     // Back with one tap; her PIN is asked again after it.
-    await page
-      .getByRole('button', { name: `Perfil de ${name}, trocar perfil` })
-      .click()
-    await menu.getByRole('button', { name: /^Bruno/ }).click()
+    await openFaces(page)
+    await bruno.click()
     await expect(shelves('Bruno')).toBeVisible()
-    await face.click()
-    await menu.getByRole('button', { name }).click()
+    await openFaces(page)
+    await locked.click()
     await expect(field).toBeFocused()
+    if (phone) {
+      await faces.getByRole('button', { name: 'Cancelar' }).click()
+      await expect(locked).toBeFocused()
+      await expect(bruno).toHaveAttribute('aria-current', 'true')
+      return
+    }
     await page.keyboard.press('Escape')
-    await expect(menu).toBeHidden()
-    await expect(face).toBeFocused()
+    await expect(faces).toBeHidden()
+    await expect(inBar).toBeFocused()
     await expect(shelves('Bruno')).toBeVisible()
   },
 )
 
-/** The settings live behind the avatars in the bar (#1953). */
-async function openProfileMenu(page: Page) {
-  await page.getByLabel(/(trocar|Escolher) perfil$/).click()
+/** Opens one of the settings of this browser for Iara. From 900px they live
+ * behind the avatars in the bar (#1953). A phone has Este aparelho on Você,
+ * and the others at their address (#3685). */
+async function openSettings(
+  page: Page,
+  name: 'Editar perfil' | 'Este aparelho' | 'Minha Casa',
+) {
+  const phone = test.info().project.name === 'mobile'
+  if (phone && name !== 'Este aparelho') {
+    const area = name === 'Minha Casa' ? 'casa' : 'perfil'
+    await page.goto('/perfis?pessoa=iara&ajustes=' + area)
+    return
+  }
+  const menu = await openFaces(page)
+  if (!phone) await snap(page, test.info(), 'profile-menu')
+  await menu.getByRole('link', { name }).click()
 }
 
 /** The profile follows the viewer, the quality stays here, and administration needs a Conta. */
@@ -553,13 +573,11 @@ async function checkSettings(page: Page, info: TestInfo) {
   await page.goto('/perfis?pessoa=iara')
   await page.emulateMedia({ colorScheme: 'light' })
   await expectDarkRoom(page)
-  const menu = page.getByRole('navigation', { name: 'Configurações' })
-  await expect(menu).toBeHidden()
-  await openProfileMenu(page)
-  await expect(menu).toBeVisible()
-  await snap(page, info, 'profile-menu')
-  await menu.getByRole('link', { name: 'Meu perfil' }).click()
-  const profile = page.getByRole('region', { name: 'Meu perfil · Iara' })
+  await expect(
+    page.getByRole('navigation', { name: 'Configurações' }),
+  ).toBeHidden()
+  await openSettings(page, 'Editar perfil')
+  const profile = page.getByRole('region', { name: 'Editar perfil · Iara' })
   await expect(profile).toContainText('Idioma de áudio preferido')
   await expect(
     profile.getByRole('link', { name: 'Mudar avatar e tema' }),
@@ -569,8 +587,7 @@ async function checkSettings(page: Page, info: TestInfo) {
   ).toHaveAttribute('href', '/reproducao')
   await expect(profile).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-profile', profile)
-  await openProfileMenu(page)
-  await menu.getByRole('link', { name: 'Este aparelho' }).click()
+  await openSettings(page, 'Este aparelho')
   const device = page.getByRole('region', { name: 'Este aparelho' })
   await device.getByLabel(/^Qualidade máxima/).selectOption('720')
   await expect(
@@ -579,8 +596,7 @@ async function checkSettings(page: Page, info: TestInfo) {
   await expect(device.getByText(/Administrar a Casa/)).toHaveCount(0)
   await expect(device).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-device', device)
-  await openProfileMenu(page)
-  await menu.getByRole('link', { name: 'Minha Casa' }).click()
+  await openSettings(page, 'Minha Casa')
   const household = page.getByRole('region', { name: /^Minha Casa/ })
   await expect(
     household.getByRole('link', { name: /Administrar a Casa/ }),
@@ -609,7 +625,8 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await expect(navigation.getByRole('link')).toHaveText([
     'Início',
     'Explorar',
-    'Você',
+    // On a phone, after the face of who watches.
+    /Você$/,
   ])
   await navigation.getByRole('link', { name: 'Explorar' }).click()
   await expect(
@@ -648,7 +665,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await snap(page, info, 'film')
   await page.goBack()
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
-  await openProfileMenu(page)
+  await openFaces(page)
   await page.getByRole('link', { name: 'Assistir em grupo' }).click()
   // From the menu she puts another group together (#3672); the last one waits on the page itself.
   await expect(page.getByRole('status')).toHaveText(

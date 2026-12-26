@@ -23,7 +23,9 @@ export const AccountsPage = memo(function AccountsPage({
   return (
     <>
       <BackLink
-        label={screen.menu ? 'Ajustes' : undefined}
+        label={
+          screen.menu && (screen.section === 'profile' ? 'Você' : 'Ajustes')
+        }
         preferred={!screen.profiles.length}
         onPress={back}
       />

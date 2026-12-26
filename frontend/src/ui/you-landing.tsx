@@ -5,8 +5,9 @@ import {
   MY_PROFILE_PATH,
   SETTINGS,
 } from '@filmes/finder/settings'
-import { PROFILE_MENU } from '@filmes/finder/profile-menu-words'
+import { pageTitle } from '@filmes/finder/profile-menu'
 import {
+  EDIT_PROFILE,
   SETTINGS_ROWS,
   YOU_ROWS,
   type SettingsRow,
@@ -32,7 +33,7 @@ import {
 import { SETTINGS_BACK, YOU_BACK } from './dates'
 import { TAB_LANDINGS } from './tab-landings'
 import { Icon } from './ds/icons'
-import { LinkList, LinkRow, type LinkListItem } from './ds/link-list'
+import { LinkList, type LinkListItem } from './ds/link-list'
 import { PageHeader } from './ds/page-header'
 import { BESIDE, LEVEL } from './ds/page-title'
 import { cx } from './ds/cx'
@@ -174,7 +175,7 @@ export function YouLanding({
           </div>
           <div className="flex flex-col gap-group min-[900px]:hidden">
             <PageHeader
-              title={PROFILE_MENU.title}
+              title={pageTitle(menu.viewers)}
               aside={<EditProfile variant="quiet" />}
             />
             <ProfileMenuPanel across {...menu} close={() => {}} focus={false} />
@@ -183,13 +184,14 @@ export function YouLanding({
       }
       notice={<WaitingUpdate />}
     >
-      <LinkList items={linksOf(YOU_ROWS, pages)}>
-        {profile && (
-          <li className="not-first:border-t not-first:border-line min-[900px]:hidden">
-            <LinkRow item={{ href: perfil, label: you.profile }} />
-          </li>
+      <LinkList
+        items={linksOf(YOU_ROWS, pages).flatMap((item) =>
+          // As on the app; from 900px her face and name open it.
+          profile && item.href === SETTINGS_BACK.href
+            ? [item, { href: perfil, label: you.profile, phone: true }]
+            : [item],
         )}
-      </LinkList>
+      />
       <div className="flex flex-col gap-group">
         {email && (
           <p className="text-body-m wrap-anywhere text-fg-2 min-[900px]:hidden">
@@ -205,7 +207,7 @@ export function YouLanding({
 /** To the profile of whoever watches: her Avatar, her PIN and the theme. */
 const EditProfile = ({ variant }: { variant: 'secondary' | 'quiet' }) => (
   <AppLink href={MY_PROFILE_PATH} className={buttonClass({ variant })}>
-    {PROFILE_MENU.edit}
+    {EDIT_PROFILE.label}
   </AppLink>
 )
 

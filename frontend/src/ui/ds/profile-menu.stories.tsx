@@ -60,7 +60,7 @@ const meta = {
     inviteHref: '#casa',
     children: (
       <a href="#perfil" className={MENU_ROW}>
-        Meu perfil
+        Editar perfil
       </a>
     ),
   },
@@ -254,7 +254,7 @@ export const NobodyYet: Story = {
   play: async ({ canvasElement }) => {
     const menu = await open(canvasElement, 'Escolher perfil')
     await expect(
-      await menu.findByRole('link', { name: 'Meu perfil' }),
+      await menu.findByRole('link', { name: 'Editar perfil' }),
     ).toBeVisible()
     await expect(
       menu.queryByRole('link', { name: 'Assistir em grupo' }),

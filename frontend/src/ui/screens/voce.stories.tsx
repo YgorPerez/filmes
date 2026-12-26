@@ -65,6 +65,13 @@ export const Web: StoryObj<typeof YouLanding> = {
     await expect(
       page.getByRole('link', { name: /Seu Perfil$/ }),
     ).toHaveAttribute('href', '/u/bruno')
+    const rows = page
+      .getAllByRole('link')
+      .map((row) => row.getAttribute('href'))
+    // The app's place for it; from 900px her face and name are the link.
+    await expect(rows.indexOf('/u/bruno')).toBe(
+      isPhone() ? rows.indexOf('/voce/ajustes') + 1 : 0,
+    )
     await expect(canvasElement.querySelector('header [href="/"]')).toBeNull()
     await expect(
       within(canvasElement).getByRole('link', { name: 'Você' }),

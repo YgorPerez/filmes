@@ -1227,7 +1227,7 @@ async function profileSwitch(
   }
 }
 
-/** Back to the switches: her Conta's page, or Meu perfil in a profile someone
+/** Back to the switches: her Conta's page, or Editar perfil in a profile someone
  * else opened, where that page is closed. */
 const profileBack = (notice: ProfileNotice, { borrowed }: Owner) =>
   destination(
