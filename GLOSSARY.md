@@ -280,6 +280,9 @@ Uma cópia local de um título para uma Pessoa assistir sem internet em um apare
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
+**Cartão da Fonte** [source card, `SourceCard`]:
+O que a lista de Fontes de reprodução mostra de cada uma, em duas linhas: qualidade, HDR e tamanho; depois idiomas, "Dublado" e canais. O número, o codec, os add-ons e o nome do arquivo ficam em Detalhes (#3645).
+
 **Direct HTTP** [Direct HTTP, `DirectHttp`, `direct`]:
 Uma Fonte de reprodução que um add-on já entrega como endereço `https://`, sem torrent nem debrid. O servidor confere o link antes de entregá-lo ao aparelho (#3602).
 _Evitar_: link direto (na interface), HTTP stream
