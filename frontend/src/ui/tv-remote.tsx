@@ -4,20 +4,11 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { remoteNow } from '@filmes/finder/remote-control'
 import { usePlaybackRemote } from '@filmes/finder/use-playback-remote'
 import { useRemoteTitle } from '@filmes/finder/use-remote-title'
-import { readTitleBundle } from '#/content/film-page'
+import { readRemoteTitle } from '#/content/remote-title'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
 import { TvRemoteView } from './tv-remote-view'
 
-/** The title as this browser reads its page, and its episodes' names. */
-async function readTitle(id: string) {
-  const { page } = await readTitleBundle({ data: { id } })
-  if (page === null || page === 'unknown') return
-  return {
-    title: page.title,
-    picture: page.details?.backdrop,
-    episodes: page.seasons?.flatMap(({ episodes }) => episodes),
-  }
-}
+const readTitle = (film: string) => readRemoteTitle({ data: film })
 
 export default function TvRemote({
   close,
