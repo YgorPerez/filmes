@@ -1946,7 +1946,8 @@ export function HouseholdChips({
       ref={controlValues({ casa: current?.household })}
       role="group"
       aria-label={copy.title}
-      className="contents"
+      // The line keeps its chips whole, and these are not its children.
+      className="contents *:shrink-0"
     >
       {households.map((h) => (
         <Button

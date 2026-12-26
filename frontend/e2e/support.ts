@@ -382,6 +382,15 @@ export function makeBrunoAdmin() {
   )
 }
 
+/** The page says it is on mobile data, where it holds the least film ahead:
+ * the clips are too short for the two minutes of a computer (#3726). */
+export const onMobileData = (page: Page) =>
+  page.addInitScript(() =>
+    Object.defineProperty(navigator, 'connection', {
+      value: Object.assign(new EventTarget(), { type: 'cellular' }),
+    }),
+  )
+
 /** Lets a Conta keep `open` Sessions open on the copy, for a file whose
  * tests open more of them as Bruno than `[quotas] open_sessions` and leave
  * them open. The engine's tests check the quota itself. */

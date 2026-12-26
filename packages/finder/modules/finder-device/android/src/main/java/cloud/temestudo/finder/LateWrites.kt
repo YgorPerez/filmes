@@ -6,6 +6,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 
 /**
  * Keeps what the player reads without holding its reads (#3694). Media3 writes each piece on the thread that reads
@@ -78,7 +79,7 @@ internal class LateWrites(private val disk: DataSink) : DataSink {
         var from = offset
         val end = offset + length
         while (from < end) {
-            val block = filling ?: if (room.tryAcquire()) Block(position, skipped).also {
+            val block = filling ?: if (room.tryAcquire() || patient()) Block(position, skipped).also {
                 filling = it
                 skipped = false
             } else {
@@ -94,6 +95,12 @@ internal class LateWrites(private val disk: DataSink) : DataSink {
             position += count
             if (block.count == SIZE) hand()
         }
+    }
+
+    private fun patient(): Boolean {
+        val patience = patience.get() ?: return false
+        while (patience()) if (room.tryAcquire(100, TimeUnit.MILLISECONDS)) return true
+        return false
     }
 
     private fun hand() {
@@ -120,10 +127,12 @@ internal class LateWrites(private val disk: DataSink) : DataSink {
         if (lost > 0) LinkSource.say("not kept, the disk was behind, ${lost shr 20} MB,", position, 0)
     }
 
-    private companion object {
-        const val SIZE = 256 * 1024
+    companion object {
+        /** Set by a thread that reads ahead of the player: while it says so, it waits for a disk that is behind (#3722). */
+        val patience = ThreadLocal<() -> Boolean>()
+        private const val SIZE = 256 * 1024
         /** 8 MB, under a second of a 4K film. */
-        const val ROOM = 32
-        val writers = Executors.newCachedThreadPool { run -> Thread(run, "finder-keeps").apply { isDaemon = true } }
+        private const val ROOM = 32
+        private val writers = Executors.newCachedThreadPool { run -> Thread(run, "finder-keeps").apply { isDaemon = true } }
     }
 }
