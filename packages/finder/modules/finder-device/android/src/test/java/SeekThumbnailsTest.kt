@@ -38,6 +38,8 @@ internal class FakeFrames(var failing: Boolean = false) : FrameReaders {
     val times = mutableListOf<Long>()
     var closed = 0
     var onFrame = {}
+    /** Tells one file's frames from another's. */
+    var green = 0
 
     override fun open(url: String, stopped: () -> Boolean): FrameReader {
         opened += url
@@ -47,7 +49,7 @@ internal class FakeFrames(var failing: Boolean = false) : FrameReaders {
                 onFrame()
                 if (failing) throw IOException("no bytes")
                 return Bitmap.createBitmap(width, width * 9 / 16, Bitmap.Config.ARGB_8888).apply {
-                    eraseColor(Color.rgb((atMs / 1000).toInt() % 256, 0, 0))
+                    eraseColor(Color.rgb((atMs / 1000).toInt() % 256, green, 0))
                 }
             }
 
@@ -68,8 +70,8 @@ class SeekThumbnailsTest {
         SeekThumbnails(folder.root, frames, { it.run() }, keep)
 
     /** Starts them with the film far enough ahead. */
-    private fun SeekThumbnails.read(identity: String, url: String, durationMs: Long) {
-        start(identity, url, durationMs)
+    private fun SeekThumbnails.read(identity: String, url: String, durationMs: Long, title: String = FILM) {
+        start(title, identity, url, durationMs)
         pace(true, 0)
     }
 
@@ -109,7 +111,7 @@ class SeekThumbnailsTest {
         val frames = FakeFrames()
         val thumbs = thumbnails(frames)
         frames.onFrame = { if (frames.times.size == 2) thumbs.pace(false, 1_000) }
-        thumbs.start("torrent:aaaa/2", "http://127.0.0.1:4000/aaaa/2", 160_000)
+        thumbs.start(FILM, "torrent:aaaa/2", "http://127.0.0.1:4000/aaaa/2", 160_000)
         thumbs.pace(false, 0)
         assertTrue(frames.opened.isEmpty())
         thumbs.pace(true, 500)
@@ -128,7 +130,7 @@ class SeekThumbnailsTest {
     @Test fun framesASlowSourceFailedAreReadLater() {
         val frames = FakeFrames(failing = true)
         val thumbs = thumbnails(frames)
-        thumbs.start("link:/d/X/Film.mkv", "https://host/d/X/Film.mkv", 160_000)
+        thumbs.start(FILM, "link:/d/X/Film.mkv", "https://host/d/X/Film.mkv", 160_000)
         // Five reads fail over some minutes: more than once ended the thumbnails for good.
         var now = 0L
         while (frames.times.size < 5 && now < 600_000) thumbs.pace(true, now).also { now += 500 }
@@ -144,7 +146,7 @@ class SeekThumbnailsTest {
     @Test fun aFileThatNeverGivesAFrameIsGivenUp() {
         val frames = FakeFrames(failing = true)
         val thumbs = thumbnails(frames)
-        thumbs.start("link:/d/X/Film.mkv", "https://host/d/X/Film.mkv", 600_000)
+        thumbs.start(FILM, "link:/d/X/Film.mkv", "https://host/d/X/Film.mkv", 600_000)
         for (now in 0..7_200_000L step 500) thumbs.pace(true, now)
         assertEquals(10, frames.times.size)
         assertEquals(10, frames.closed)
@@ -154,7 +156,7 @@ class SeekThumbnailsTest {
         val frames = FakeFrames()
         val queued = mutableListOf<Runnable>()
         val thumbs = SeekThumbnails(folder.root, frames, { queued += it })
-        thumbs.start("torrent:aaaa/2", "http://127.0.0.1:4000/aaaa/2", 600_000)
+        thumbs.start(FILM, "torrent:aaaa/2", "http://127.0.0.1:4000/aaaa/2", 600_000)
         thumbs.pace(true, 0)
         thumbs.stop()
         queued.forEach { it.run() }
@@ -166,6 +168,77 @@ class SeekThumbnailsTest {
         val thumbs = thumbnails(FakeFrames(), keep = 2)
         for (name in listOf("a", "b", "c")) thumbs.read("link:/$name", "https://host/$name", 20_000)
         assertEquals(2, folder.root.listFiles()!!.count { it.isDirectory })
+    }
+
+    /** A film with every frame of its first file read, now playing from another that lasts [durationMs]. */
+    private fun changed(frames: FakeFrames, durationMs: Long, title: String = FILM) = thumbnails(frames).also {
+        it.read("torrent:aaaa/2", "http://127.0.0.1:4000/aaaa/2", 7_200_000)
+        it.stop()
+        frames.times.clear()
+        frames.green = 200
+        it.start(title, "link:/d/X/Film.mkv", "https://host/d/X/Film.mkv", durationMs)
+    }
+
+    private fun SeekThumbnails.green(ms: Long) = Color.green(frameAt(ms)!!.getPixel(8, 8))
+
+    /** #3724: the source changed, and the film is not far enough ahead for a frame yet. */
+    @Test fun anotherFileOfTheSameCutShowsTheFramesSheAlreadyHad() {
+        for (duration in listOf(7_198_000L, 7_200_000L, 7_202_000L)) {
+            val frames = FakeFrames()
+            val thumbs = changed(frames, duration)
+            assertTrue(frames.times.isEmpty())
+            for (at in listOf(0L, 1_800_000L, 7_190_000L)) assertNotNull("$duration at $at", thumbs.frameAt(at))
+            folder.root.listFiles()!!.forEach { it.deleteRecursively() }
+        }
+    }
+
+    @Test fun theNewFilesFramesTakeThePlaceOfTheOldOnesAsTheyArrive() {
+        val frames = FakeFrames()
+        val thumbs = changed(frames, 7_201_000)
+        frames.onFrame = { if (frames.times.size == 2) thumbs.pace(false, 1_000) }
+        thumbs.pace(true, 0)
+        assertEquals(2, frames.times.size)
+        // The start and the middle are the new file's; what lies between still comes from the old one.
+        assertTrue(thumbs.green(10_000) > 150)
+        assertTrue(thumbs.green(frames.times[1]) > 150)
+        assertTrue(thumbs.green(1_800_000) < 50)
+        assertTrue(thumbs.green(7_190_000) < 50)
+        thumbs.pace(true, 2_000)
+        for (at in 0..7_200_000L step 300_000) assertTrue("at $at", thumbs.green(at) > 150)
+    }
+
+    @Test fun theFramesOutliveASecondChange() {
+        val frames = FakeFrames()
+        val thumbs = changed(frames, 7_201_000)
+        thumbs.start(FILM, "link:/d/Y/Film.mkv", "https://host/d/Y/Film.mkv", 7_200_500)
+        assertTrue(thumbs.green(1_800_000) < 50)
+    }
+
+    @Test fun aFileOfAnotherDurationShowsNoneOfTheOldFrames() {
+        for (duration in listOf(7_197_000L, 7_203_000L)) {
+            val thumbs = changed(FakeFrames(), duration)
+            assertNull(thumbs.frameAt(1_800_000))
+            // And they are gone: the first cut's next file does not bring them back.
+            thumbs.start(FILM, "link:/d/Y/Film.mkv", "https://host/d/Y/Film.mkv", 7_200_000)
+            assertNull(thumbs.frameAt(1_800_000))
+        }
+    }
+
+    @Test fun anotherTitleOfTheSameDurationShowsNoneOfTheOldFrames() {
+        assertNull(changed(FakeFrames(), 7_200_000, title = "tt9000102").frameAt(1_800_000))
+    }
+
+    @Test fun eachFileKeepsOnlyItsOwnFramesOnTheDevice() {
+        val frames = FakeFrames()
+        changed(frames, 7_201_000).pace(true, 0)
+        assertEquals(119, frames.times.size)
+        val again = FakeFrames()
+        val first = thumbnails(again)
+        first.start(FILM, "torrent:aaaa/2", "http://127.0.0.1:5000/aaaa/2", 7_200_000)
+        for (at in listOf(0L, 1_800_000L, 7_190_000L)) assertTrue(first.green(at) < 50)
+        val second = thumbnails(again)
+        second.start(FILM, "link:/d/X/Film.mkv", "https://host/d/X/Film.mkv", 7_201_000)
+        for (at in listOf(0L, 1_800_000L, 7_190_000L)) assertTrue(second.green(at) > 150)
     }
 
     private val film = SeekThumbnailsTest::class.java.classLoader!!.getResourceAsStream("embedded-en.mkv")!!.readBytes()
@@ -308,3 +381,5 @@ class SeekThumbnailsTest {
         assertEquals("link:/d/X/Film.mkv", thumbnailIdentity(null, "https://41.download.real-debrid.com/d/X/Film.mkv?t=2"))
     }
 }
+
+private const val FILM = "tt9000101"
