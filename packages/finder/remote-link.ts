@@ -7,6 +7,7 @@ import type {
   TvAccepts,
   TvScreen,
 } from './live.ts'
+import type { PanelFrame } from './remote-panels.ts'
 import { isTvCode } from './tv-code.ts'
 
 // The side of the TVs' remote (#3035), a phone or a browser (#3040): it
@@ -28,6 +29,8 @@ export type RemoteLinkState = {
   frame?: RemoteFrame
   /** Where that TV is, the field on it that takes a text and its volume. */
   screen?: TvScreen
+  /** The panel it said last (#3765). */
+  panel?: PanelFrame
   /** What it did with the last title sent to it (#3037). */
   answer?: { answer: TitleAnswer }
   /** What the last code or connection came to, for the person to read. */
@@ -224,6 +227,9 @@ export function remoteLink(
           })
         case 'screen':
           if (state.tv) set({ ...state, screen: frame })
+          return
+        case 'panel':
+          if (state.tv) set({ ...state, panel: frame })
           return
         case 'title':
           if (state.tv) set({ ...state, answer: { answer: frame.answer } })

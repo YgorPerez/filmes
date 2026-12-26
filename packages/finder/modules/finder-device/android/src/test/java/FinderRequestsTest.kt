@@ -1105,8 +1105,8 @@ class FinderRequestsTest {
     }
 
     /** What the TV of [sentTitle] said to its phones. */
-    private val answered = mutableListOf<JSONObject>()
-    private fun answers() = answered.filter { it.getString("type") == "title" }.map { it.getString("answer") }.also { answered.clear() }
+    private val said = mutableListOf<JSONObject>()
+    private fun answers() = said.filter { it.getString("type") == "title" }.map { it.getString("answer") }.also { said.clear() }
 
     /** A player opened for a title Teo's phone sent as [chooser] (#3037), from [place] when it was playing there (#3768). */
     private fun sentTitle(chooser: String, place: Int? = null, check: QueuedPlayer.() -> Unit) {
@@ -1117,7 +1117,7 @@ class FinderRequestsTest {
         val socket = object : okhttp3.WebSocket {
             override fun request(): okhttp3.Request = error("Unused")
             override fun queueSize() = 0L
-            override fun send(text: String) = answered.add(JSONObject(text))
+            override fun send(text: String) = said.add(JSONObject(text))
             override fun send(bytes: okio.ByteString) = true
             override fun close(code: Int, reason: String?) = true
             override fun cancel() = Unit
@@ -1180,6 +1180,36 @@ class FinderRequestsTest {
         }
         assertEquals(androidx.media3.common.Player.STATE_ENDED,media.playbackState)
         drain()
+    }
+
+    /** Voz, Legenda and Qualidade of the remote (#3765) are the player's, and the film shows whole. */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aPhoneOpensThePlayersPanelsWithNothingOverTheFilm() = sentTitle("iara") {
+        repeat(2) { drain() }
+        settledMedia()
+        val asked = resolutions().size
+        assertEquals("""["voice","subtitles","quality"]""", state().getJSONArray("panels").toString())
+        fun ask(name: String, what: String, more: JSONObject.() -> Unit = {}): JSONObject {
+            said.clear()
+            receive(JSONObject().put("type", "panel").put("name", name).put("do", what).put("controller", "phone").apply(more))
+            return said.last { it.getString("type") == "panel" }
+        }
+        fun JSONObject.labels() = getJSONArray("sections").let { all -> List(all.length()) { all.getJSONObject(it) } }
+            .flatMap { section -> section.optJSONArray("rows")?.let { rows -> List(rows.length()) { rows.getJSONObject(it).getString("label") } }.orEmpty() }
+        assertEquals("Voz", ask("voice", "open").getString("title"))
+        assertEquals("Legenda", ask("subtitles", "open").getString("title"))
+        val quality = ask("quality", "open")
+        assertEquals("Qualidade", quality.getString("title"))
+        assertEquals("Automática", quality.labels().first())
+        val panel = window.decorView.allViews.filterIsInstance<PlayerPanel>().single()
+        assertFalse(panel.isOpen)
+        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        // Each quality closes the panel, as on the TV, and the player looks for its file.
+        val closed = ask("quality", "take") { put("sample", quality.getLong("sample")).put("row", 1) }
+        assertTrue("$closed", closed.optBoolean("closed"))
+        drain()
+        assertEquals(asked + 1, resolutions().size)
+        assertFalse(panel.isOpen)
     }
 
     @Config(shadows = [PausedTitle::class])

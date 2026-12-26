@@ -536,9 +536,37 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
     .getByRole('button', { name: 'Português' })
     .click()
   expect(await heard(tv)).toMatchObject({ type: 'audio', value: 2 })
-  tv.send({ ...state, playing: false, countdown: true, sample: 4 })
+
+  // This one opens its player's panels here (#3765): asked by name, and
+  // answered with the row she took.
+  tv.send({ ...state, panels: ['voice', 'subtitles'], sample: 4 })
+  await panel.getByRole('button', { name: 'Legenda' }).click()
+  const asked = await heard(tv)
+  expect(asked).toMatchObject({ type: 'panel', name: 'subtitles', do: 'open' })
+  const { controller } = asked as { controller: string }
+  const rows = Array.from({ length: 61 }, (_, row) => ({
+    row,
+    label: row ? `Português ${row}` : 'Desligada',
+    selected: row === 1,
+  }))
+  const sheet = {
+    type: 'panel',
+    controller,
+    name: 'subtitles',
+    title: 'Legenda',
+    sample: 7,
+  }
+  tv.send({ ...sheet, sections: [{ title: 'Legenda', rows }] })
+  const list = panel.getByRole('dialog', { name: 'Legenda' })
+  await expect(list.getByRole('button', { name: /^Português/ })).toHaveCount(60)
+  await list.getByRole('button', { name: 'Português 60' }).click()
+  expect(await heard(tv)).toMatchObject({ do: 'take', sample: 7, row: 60 })
+  tv.send({ ...sheet, closed: true })
+  await expect(list).toBeHidden()
+
+  tv.send({ ...state, playing: false, countdown: true, sample: 5 })
   await panel.getByRole('button', { name: 'Cancelar contagem' }).click()
-  expect(await heard(tv)).toMatchObject({ type: 'cancel', sample: 4 })
+  expect(await heard(tv)).toMatchObject({ type: 'cancel', sample: 5 })
 
   // The TV is remembered: no code in the second tab.
   const tab = await page.context().newPage()

@@ -24,11 +24,16 @@ import {
 } from '@filmes/finder/live'
 import {
   episodeOf,
-  playbackLists,
   playingOn,
   type RemoteTitle,
 } from '@filmes/finder/remote-control'
+import {
+  OLDER_TV,
+  panelButtons,
+  type PanelName,
+} from '@filmes/finder/remote-panels'
 import { barClock, seekText } from '@filmes/finder/seek-drag'
+import type { RemotePanelLink } from '@filmes/finder/use-remote-panel'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
@@ -36,6 +41,7 @@ import { Icon } from './ds/icons'
 import Sheet from './ds/sheet-dialog'
 import { TmdbImage } from './ds/tmdb-image'
 import { useSeekDrag } from './seek-drag'
+import { RemotePanel } from './tv-remote-panel'
 
 export type RemotePlayerProps = {
   tv: string
@@ -45,6 +51,8 @@ export type RemotePlayerProps = {
   /** Takes the TV's sound out, or gives it back. */
   mute: () => void
   muted: boolean
+  /** The panel of the TV's player open here. */
+  panel: RemotePanelLink
 }
 
 type Step = ReturnType<typeof playbackSteps>[number]
@@ -257,20 +265,30 @@ const Track = ({ at, mark }: { at: string; mark?: string }) => (
   </div>
 )
 
-const LIST_ICONS = {
+type List = ReturnType<typeof panelButtons>['lists'][number]
+
+const PANEL_ICONS: Record<PanelName | List['icon'], ReactNode> = {
   voice: <SpeechIcon />,
   subtitles: <CaptionsOnIcon />,
+  // Material Icons "high_quality" (Apache-2.0), the app's (`player_quality.xml`).
+  quality: (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 11H9.5v-2h-2v2H6V9h1.5v2.5h2V9H11zm7-1a1 1 0 0 1-1 1h-.75v1.5h-1.5V15H14a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1zm-3.5-.5h2v-3h-2z" />
+    </svg>
+  ),
   source: <Icon name="list" size={24} />,
 }
-
-type List = ReturnType<typeof playbackLists>[number]
 
 /** What opens a panel: the player's icon over its name. */
 const PanelButton = ({
   icon,
   label,
   press,
-}: Pick<List, 'icon' | 'label'> & { press: () => void }) => (
+}: {
+  icon: keyof typeof PANEL_ICONS
+  label: string
+  press: () => void
+}) => (
   <button
     type="button"
     aria-haspopup="dialog"
@@ -280,20 +298,34 @@ const PanelButton = ({
       'flex min-h-13 min-w-16 flex-1 flex-col items-center justify-center gap-0.5 rounded-sm text-caption hover:bg-lifted [&_svg]:size-6',
     )}
   >
-    {LIST_ICONS[icon]}
+    {PANEL_ICONS[icon]}
     {label}
   </button>
 )
 
-/** The buttons of the panels, and the one that is open. */
-function Panels({ lists }: { lists: List[] }) {
+/** The buttons of the panels, and the one that is open: the TV's own or, on
+ * an older one, a list of what it plays. */
+function Panels({
+  playing,
+  playback,
+  panel,
+}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel'>) {
   const [opened, open] = useState<List['icon']>()
+  const { ask, lists } = panelButtons(playing, playback)
   // Gone once the next episode counts down.
   const list = lists.find(({ icon }) => icon === opened)
   const close = () => open(undefined)
   return (
     <>
       <div className="remote-low mx-auto flex w-full max-w-md flex-wrap">
+        {ask.map(({ name, label }) => (
+          <PanelButton
+            key={name}
+            icon={name}
+            label={label}
+            press={() => panel.open(name)}
+          />
+        ))}
         {lists.map(({ icon, label }) => (
           <PanelButton
             key={icon}
@@ -303,7 +335,16 @@ function Panels({ lists }: { lists: List[] }) {
           />
         ))}
       </div>
-      <Sheet open={!!list} onClose={close} title={list?.label}>
+      <RemotePanel
+        label={ask.find(({ name }) => name === panel.name)?.label}
+        link={panel}
+      />
+      <Sheet
+        open={!!list}
+        onClose={close}
+        title={list?.label}
+        description={OLDER_TV}
+      >
         <div className="flex flex-col gap-2">
           {list?.options.map(({ label, selected, run }) => (
             <Button
@@ -384,7 +425,7 @@ function Controls({
   playback,
   mute,
   muted,
-}: Omit<RemotePlayerProps, 'tv' | 'title'>) {
+}: Omit<RemotePlayerProps, 'tv' | 'title' | 'panel'>) {
   const steps = playbackSteps(playing, playback)
   const { film, episodeId, generation, position, duration, countdown } = playing
   if (countdown !== undefined)
@@ -412,7 +453,6 @@ function Controls({
 }
 
 export function RemotePlayer({ tv, title, ...player }: RemotePlayerProps) {
-  const { playing, playback } = player
   return (
     <section
       aria-label="Player da TV"
@@ -421,9 +461,9 @@ export function RemotePlayer({ tv, title, ...player }: RemotePlayerProps) {
     >
       <Picture title={title} />
       <div className="relative flex grow flex-col gap-3 p-3">
-        <Words tv={tv} playing={playing} title={title} />
+        <Words tv={tv} playing={player.playing} title={title} />
         <Controls {...player} />
-        <Panels lists={playbackLists(playing, playback)} />
+        <Panels {...player} />
       </div>
     </section>
   )

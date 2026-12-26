@@ -119,6 +119,11 @@ internal class LiveHost(
         if (open && this.viewing === viewing) send(state.fitting())
     }
 
+    /** What a phone asked of the player on the screen, such as a panel (#3765). */
+    fun say(viewing: Viewing, frame: JSONObject) {
+        if (open && this.viewing === viewing) send(frame)
+    }
+
     /** The server closes a connection over a longer frame: a title with dozens of tracks goes without their names. */
     private fun JSONObject.fitting() = apply { if (toString().length > FRAME_LIMIT) NAMES.forEach(::remove) }
 

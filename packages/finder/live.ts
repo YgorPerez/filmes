@@ -1,4 +1,6 @@
 import { clockText } from './clock.ts'
+import type { PanelFrame } from './remote-panels.ts'
+import { barClock } from './seek-drag.ts'
 
 export { clockText }
 
@@ -10,6 +12,8 @@ export type Playback = {
   audioNames?: string[]
   subtitleNames?: string[]
   sourceNames?: string[]
+  /** The panels it answers with (`remote-panels.ts`); none on an older TV. */
+  panels?: string[]
   selectedAudio?: number
   selectedSubtitles?: number
   hasNext?: boolean
@@ -155,6 +159,7 @@ export type PhoneReply =
   | { type: 'tvs'; tvs: { id: string; name: string }[] }
   | { type: 'title'; answer: TitleAnswer }
   | TvScreen
+  | PanelFrame
 
 export function liveController(send: (frame: object) => void, now = Date.now) {
   let last: RemoteFrame | undefined
@@ -264,9 +269,9 @@ export function playbackStatus({
   return (
     (playing ? 'Em reprodução' : 'Em pausa') +
     ' · ' +
-    clockText(position) +
+    barClock(position) +
     ' / ' +
-    clockText(duration) +
+    barClock(duration) +
     (source ? ' · Fonte ' + source : '')
   )
 }

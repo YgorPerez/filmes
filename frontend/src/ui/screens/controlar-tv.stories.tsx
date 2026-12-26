@@ -4,9 +4,11 @@ import {
   type TvScreen,
 } from '@filmes/finder/live'
 import { remoteKeys, type RemoteTitle } from '@filmes/finder/remote-control'
+import type { PanelAsk, PanelFrame } from '@filmes/finder/remote-panels'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState, type ComponentProps } from 'react'
 import { expect, fireEvent, fn, waitFor, within } from 'storybook/test'
+import { tvPanels } from '../../../../packages/finder/story-panels'
 import { TvRemoteView } from '../tv-remote-view'
 import backdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import { onScreen } from './screen.fixture'
@@ -56,8 +58,9 @@ const show: RemoteTitle = {
 /** A TV in its player, which says `frame` again after each command. */
 function Live({
   frame = playing,
+  silent = false,
   ...props
-}: ComponentProps<typeof TvRemoteView>) {
+}: ComponentProps<typeof TvRemoteView> & { silent?: boolean }) {
   const [remote] = useState(() => {
     const controller = liveController((message) => {
       sent(message)
@@ -66,6 +69,12 @@ function Live({
     controller.receive(frame)
     return controller
   })
+  const [panel, setPanel] = useState<PanelFrame>()
+  const [answers] = useState(() => tvPanels(setPanel))
+  function ask(message: PanelAsk) {
+    sent(message)
+    answers(message)
+  }
   const [asks, setAsks] = useState(false)
   const field = { secret: true, numeric: true, label: 'PIN de Ana' }
   const screen: TvScreen = { ...app, at: 'player', ...(asks && { field }) }
@@ -73,6 +82,8 @@ function Live({
     <>
       <TvRemoteView
         {...props}
+        panel={panel}
+        ask={silent ? none : ask}
         frame={frame}
         screen={screen}
         playback={remote}
@@ -107,6 +118,7 @@ export default {
     tvs: [tv],
     screen: app,
     playback: liveController(none),
+    ask: none,
     keys: remoteKeys(sent, () => none),
     volume: fn(),
     write: fn(),
@@ -329,8 +341,111 @@ export const Faces: Story = {
   },
 }
 
-/** Voz, Legenda and Fonte open from a button, with names, and the keyboard
- * is the list's while it is open. */
+/** A TV that opens its panels here (#3765). */
+const panels: Story = {
+  ...live,
+  args: {
+    title: film,
+    frame: { ...playing, panels: ['voice', 'subtitles', 'quality'] },
+  },
+}
+const row = (name: string | RegExp) =>
+  within(document.body).findByRole('button', { name })
+
+/** Voz is the player's own, and the check follows the row she took. */
+export const Voice: Story = {
+  ...panels,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Voz' }))
+    await expect(await row('Inglês, 5.1')).toHaveFocus()
+    await userEvent.click(await row('Português, estéreo'))
+    await waitFor(async () =>
+      expect(await row('Português, estéreo')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    )
+    await expect(sent.mock.calls).toEqual([
+      [{ type: 'panel', name: 'voice', do: 'open' }],
+      [{ type: 'panel', name: 'voice', do: 'take', sample: 1, row: 1 }],
+    ])
+  },
+}
+
+/** Sixty subtitles: every one has its name, the other languages behind one
+ * line, and a page goes back to the one under it. */
+export const Subtitles: Story = {
+  ...panels,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Legenda' }))
+    await userEvent.click(await row(/^Mais em Português \(16\)/))
+    await expect(await row('Português 20')).toBeInTheDocument()
+    await userEvent.click(await row('Voltar a Legenda'))
+    await userEvent.click(await row(/^Outros idiomas \(4\)/))
+    await userEvent.click(await row(/^Inglês \(20\)/))
+    await expect(await row('Inglês 20')).toBeInTheDocument()
+    await userEvent.click(await row('Voltar a Outros idiomas'))
+    await userEvent.click(await row('Voltar a Legenda'))
+    await expect(await row('Desligada')).toBeVisible()
+  },
+}
+
+export const SubtitleTime: Story = {
+  ...panels,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Legenda' }))
+    await userEvent.click(await row(/^Legenda fora de tempo/))
+    await userEvent.click(await row('Atrasar a legenda 0,1 segundo'))
+    await userEvent.click(await row('Atrasar a legenda 0,1 segundo'))
+    const page = within(await within(document.body).findByRole('dialog'))
+    await expect(await page.findByText('+0,2 s')).toBeVisible()
+  },
+}
+
+export const SubtitleLook: Story = {
+  ...panels,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Legenda' }))
+    await userEvent.click(await row(/^Aparência/))
+    await userEvent.click(await row('Amarelo clássico'))
+    const slider = await within(document.body).findByRole('slider', {
+      name: 'Altura da legenda',
+    })
+    sent.mockClear()
+    await fireEvent.change(slider, { target: { value: '40' } })
+    await expect(sent).not.toHaveBeenCalled()
+    await fireEvent.pointerUp(slider)
+    await expect(sent.mock.calls).toEqual([
+      [expect.objectContaining({ do: 'take', value: 40 })],
+    ])
+    await waitFor(() => expect(slider).toHaveValue('40'))
+  },
+}
+
+export const Quality: Story = {
+  ...panels,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Qualidade' }))
+    await expect(await row('720p, 1,8 GB · só em inglês')).toBeVisible()
+    await userEvent.click(await row(/^Ver todas as fontes/))
+    await expect(await row('1080p, 4,1 GB')).toBeVisible()
+  },
+}
+
+/** The TV has not answered yet. */
+export const PanelWaiting: Story = {
+  ...panels,
+  render: (args) => <Live {...args} silent />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Legenda' }))
+    const page = within(await within(document.body).findByRole('dialog'))
+    await expect(page.getByRole('status')).toBeVisible()
+  },
+}
+
+/** An older TV: Voz, Legenda and Fonte open from a button, with the names it
+ * says and the line to update it, and the keyboard is the list's while it is
+ * open. */
 export const Lists: Story = {
   ...live,
   args: { title: show, frame: episode },
@@ -338,6 +453,9 @@ export const Lists: Story = {
     await expect(canvas.queryByRole('button', { name: 'Português' })).toBeNull()
     await userEvent.click(canvas.getByRole('button', { name: 'Voz' }))
     const voice = await canvas.findByRole('dialog', { name: 'Voz' })
+    await expect(
+      within(voice).getByText(/^Atualize o Finder na TV/),
+    ).toBeVisible()
     await userEvent.click(
       within(voice).getByRole('button', { name: 'Português' }),
     )

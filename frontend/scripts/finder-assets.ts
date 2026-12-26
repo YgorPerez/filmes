@@ -2,6 +2,7 @@ import { Resvg, initWasm } from '@resvg/resvg-wasm'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { flagNames, flagSvg } from '../../packages/finder/language-flags.ts'
 import {
   drawableSvg,
   REMOTE_ICONS,
@@ -107,6 +108,9 @@ for (const name of REMOTE_ICONS)
     drawableSvg(readFileSync(new URL(`player_${name}.xml`, drawables), 'utf8')),
     144,
   )
+
+// The languages' in its panels (packages/finder/remote-panel.tsx).
+for (const flag of flagNames) raster('flag-' + flag, flagSvg(flag), 112)
 
 raster(
   'scrim',

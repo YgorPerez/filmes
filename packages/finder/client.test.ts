@@ -1039,6 +1039,10 @@ await test('a controller shows only the prepared source reported by the TV', asy
   const state = { playing: false, position: 12000, duration: 60000 }
   assert.equal(playbackStatus(state), 'Em pausa · 0:12 / 1:00')
   assert.equal(
+    playbackStatus({ ...state, position: 1_520_000, duration: 6_300_000 }),
+    'Em pausa · 25:20 / 1:45:00',
+  )
+  assert.equal(
     playbackStatus({ ...state, source: 3 }),
     'Em pausa · 0:12 / 1:00 · Fonte 3',
   )

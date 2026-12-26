@@ -6,6 +6,7 @@ import { serverFetch } from 'nitro/app'
 import { attemptLimit } from '#/platform/attempt-limit'
 import { onAccessChange } from './access-changes'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
+import { panelAsk, panelFrame, panelNames, tooLong } from './panel-frames'
 import {
   choiceNames,
   isInput,
@@ -285,6 +286,7 @@ function playbackOptions(m: Frame) {
     sourceNames: choiceNames(m.sourceNames),
     audioNames: choiceNames(m.audioNames),
     subtitleNames: choiceNames(m.subtitleNames),
+    panels: panelNames(m.panels),
     selectedAudio: sourceNumber(m.selectedAudio),
     selectedSubtitles: integer(m.selectedSubtitles)
       ? m.selectedSubtitles
@@ -460,6 +462,12 @@ async function sendTitle(c: Controller, { film, ...m }: Frame) {
     controller,
   })
 }
+/** A panel of the TV's player, or a row of it (#3765). The TV answers to the
+ * remote that asked, so the frame names it. */
+async function askPanel(c: Controller, m: Frame) {
+  const ask = panelAsk(m)
+  if (ask) await pass(c, { ...ask, controller: c.remote })
+}
 async function pass(c: Controller, frame: Frame) {
   const { tv } = c
   const [open, allowed] = await Promise.all([active(tv), current(c)])
@@ -471,6 +479,14 @@ function answerTitle(tv: LiveTv, { controller, answer }: Frame) {
   if (!isTitleAnswer(answer)) return
   return tellControllers(tv, (c) => {
     if (c.remote === controller) send(c.peer, { type: 'title', answer })
+  })
+}
+
+function showPanel(tv: LiveTv, m: Frame) {
+  const panel = panelFrame(m)
+  if (!panel) return
+  return tellControllers(tv, (c) => {
+    if (c.remote === m.controller) send(c.peer, panel)
   })
 }
 
@@ -639,6 +655,7 @@ function receiveApp(tv: LiveTv, m: Frame) {
   if (m.type === 'viewing') return startViewing(tv, m.attendees)
   if (m.type === 'screen') return showScreen(tv, tvScreen(m))
   if (m.type === 'title') return answerTitle(tv, m)
+  if (m.type === 'panel') return showPanel(tv, m)
   if (isReport(tv, m)) return publish(tv, m)
 }
 function forget(tv: LiveTv, remote: string) {
@@ -782,6 +799,7 @@ function receiveRemote(remote: LiveRemote, m: Frame) {
   const c = controls.get(remote.peer.id)
   if (!c) return
   if (m.type === 'title') return sendTitle(c, m)
+  if (m.type === 'panel') return askPanel(c, m)
   return isInput(m) ? press(c, m) : command(c, m)
 }
 async function answerRemote(remote: LiveRemote, m: Frame) {
@@ -879,8 +897,13 @@ export default defineWebSocketHandler({
   message(peer, message) {
     if (!queues.has(peer.id)) return
     const raw = message.text()
-    if (raw.length > 2048) return reject(peer)
-    enqueue(peer, () => receive(peer, JSON.parse(raw) as Frame))
+    const fromTv = Boolean(hosts.get(peer.id)?.app)
+    if (tooLong(raw.length, fromTv, 'panel')) return reject(peer)
+    enqueue(peer, () => {
+      const m = JSON.parse(raw) as Frame
+      if (tooLong(raw.length, fromTv, m.type)) return reject(peer)
+      return receive(peer, m)
+    })
   },
   close(peer) {
     queues.delete(peer.id)

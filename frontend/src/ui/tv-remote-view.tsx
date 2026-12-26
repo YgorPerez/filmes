@@ -9,6 +9,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent,
@@ -27,7 +28,9 @@ import {
   type remoteKeys,
 } from '@filmes/finder/remote-control'
 import { connectCode, type RemoteLinkState } from '@filmes/finder/remote-link'
+import type { PanelAsk } from '@filmes/finder/remote-panels'
 import { useRemoteFace } from '@filmes/finder/use-remote-face'
+import { useRemotePanel } from '@filmes/finder/use-remote-panel'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
@@ -38,11 +41,13 @@ import { Countdown, RemotePlayer } from './tv-remote-player'
 
 export type TvRemoteViewProps = Pick<
   RemoteLinkState,
-  'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame'
+  'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame' | 'panel'
 > & {
   /** The title it plays, once this browser read it. */
   title?: RemoteTitle
   playback: ReturnType<typeof liveController>
+  /** Asks the TV for a panel of its player. */
+  ask: (ask: PanelAsk) => void
   keys: ReturnType<typeof remoteKeys>
   volume: (change: 'up' | 'down' | 'mute') => void
   write: (value: string) => void
@@ -486,9 +491,11 @@ function Playing({
   face,
   volume,
   screen,
+  ask,
+  panel,
   ...film
 }: PlayingProps &
-  Pick<TvRemoteViewProps, 'volume' | 'screen'> & {
+  Pick<TvRemoteViewProps, 'volume' | 'screen' | 'ask' | 'panel'> & {
     tv: string
     face: Face['face']
   }) {
@@ -497,10 +504,12 @@ function Playing({
     <>
       {onKeys && <PlayingLine {...film} />}
       <div className={cx('flex-col', onKeys && 'remote-other hidden')}>
-        <RemotePlayer
+        <PlayerFace
           {...film}
-          // An open list goes with the face.
+          // An open panel goes with the face.
           key={face}
+          ask={ask}
+          said={panel}
           tv={tv}
           mute={() => volume('mute')}
           muted={screen?.volume?.muted ?? false}
@@ -508,6 +517,17 @@ function Playing({
       </div>
     </>
   )
+}
+
+function PlayerFace({
+  ask,
+  said,
+  ...props
+}: Omit<ComponentProps<typeof RemotePlayer>, 'panel'> & {
+  ask: TvRemoteViewProps['ask']
+  said: TvRemoteViewProps['panel']
+}) {
+  return <RemotePlayer {...props} panel={useRemotePanel(ask, said)} />
 }
 
 function PlayingLine({ title, playing, playback }: PlayingProps) {

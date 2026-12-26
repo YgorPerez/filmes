@@ -3,7 +3,9 @@ import { View } from 'react-native'
 import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.svg?url'
 import { liveController, type Playback, type TvScreen } from './live'
 import { remoteKeys, type RemoteTitle } from './remote-control'
+import type { PanelAsk, PanelFrame } from './remote-panels'
 import { RemoteView } from './remote-view'
+import { tvPanels } from './story-panels'
 import { find, press as presses, settles, type Play } from './story-press'
 import { framed, framedLargeText, framedLight, phone } from './story-rooms'
 import { TvPicker } from './tv-picker'
@@ -70,6 +72,7 @@ function Page(props: Props) {
         tv="TV da sala"
         screen={app}
         playback={liveController(press)}
+        ask={press}
         keys={keys}
         volume={press}
         write={press}
@@ -144,6 +147,12 @@ function Live({ frame, ...props }: Props & { frame: Playback }) {
       () => press,
     ),
   )
+  const [panel, setPanel] = useState<PanelFrame>()
+  const [answers] = useState(() => tvPanels(setPanel))
+  function ask(message: PanelAsk) {
+    sent.push(message)
+    answers(message)
+  }
   const [asks, setAsks] = useState(false)
   const field = { secret: true, numeric: true, label: 'PIN de Ana' }
   return (
@@ -152,6 +161,8 @@ function Live({ frame, ...props }: Props & { frame: Playback }) {
         screen={asks ? { ...player, field } : player}
         frame={frame}
         playback={remote}
+        panel={panel}
+        ask={ask}
         keys={held}
         title={film}
         volume={(change) => sent.push({ type: 'volume', do: change })}
@@ -280,7 +291,145 @@ export const Faces = {
   },
 }
 
-/** Voz, Legenda and Fonte open from a button, with names. */
+/** A TV that opens its panels here (#3765). */
+const withPanels: Playback = {
+  ...playing,
+  panels: ['voice', 'subtitles', 'quality'],
+}
+const has = (words: string) => {
+  if (!document.body.textContent.includes(words)) throw new Error('No ' + words)
+}
+
+/** Voz is the player's own, and the check follows the row she took. */
+export const Voice = {
+  ...phone,
+  render: () => <Live frame={withPanels} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    said()
+    await tap('Voz')
+    await tap('Português, estéreo')
+    same(said(), [
+      { type: 'panel', name: 'voice', do: 'open' },
+      { type: 'panel', name: 'voice', do: 'take', sample: 1, row: 1 },
+    ])
+    await settles(() => {
+      const row = document.querySelector('[aria-label="Português, estéreo"]')
+      if (row?.getAttribute('aria-selected') !== 'true')
+        throw new Error('Not marked')
+    })
+  },
+}
+
+/** Sixty subtitles: every one has its name, the other languages behind one
+ * line, and a page goes back to the one under it. */
+export const Subtitles = {
+  ...phone,
+  render: () => <Live frame={withPanels} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Legenda')
+    await tap('Mais em Português (16), abre outra página')
+    await find('[role=button]', 'Português 20')
+    await tap('Voltar a Legenda')
+    await tap('Outros idiomas (4), abre outra página')
+    await tap('Inglês (20), abre outra página')
+    await find('[role=button]', 'Inglês 20')
+    await tap('Voltar a Outros idiomas')
+    await tap('Voltar a Legenda')
+    await find('[role=button]', 'Desligada')
+  },
+}
+
+export const SubtitleTime = {
+  ...phone,
+  render: () => <Live frame={withPanels} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Legenda')
+    await tap('Legenda fora de tempo?, abre outra página')
+    await tap('Atrasar a legenda 0,1 segundo')
+    await tap('Atrasar a legenda 0,1 segundo')
+    await settles(() => has('+0,2 s'))
+  },
+}
+
+export const SubtitleLook = {
+  ...phone,
+  decorators: [framedLight],
+  render: () => <Live frame={withPanels} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Legenda')
+    await tap('Aparência, abre outra página')
+    await tap('Amarelo clássico')
+    // Drawn, and so measured.
+    await settles(() => has('Altura da legenda · 8%'))
+    const track = await find(
+      '[aria-label="Altura da legenda"]',
+      'Altura da legenda',
+    )
+    const { left, top, width, height } = track.getBoundingClientRect()
+    said()
+    const mouse = (type: string, x: number) =>
+      track.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          button: 0,
+          buttons: type === 'mouseup' ? 0 : 1,
+          clientX: x,
+          clientY: top + height / 2,
+        }),
+      )
+    mouse('mousedown', left + 10)
+    mouse('mousemove', left + width - 1)
+    same(said(), [])
+    mouse('mouseup', left + width + 20)
+    const [take] = said() as { value?: number }[]
+    same(take?.value, 80)
+    await settles(() => has('80%'))
+  },
+}
+
+export const Quality = {
+  ...phone,
+  render: () => <Live frame={withPanels} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Qualidade')
+    await find('[role=button]', '720p, 1,8 GB · só em inglês')
+    await tap('Ver todas as fontes (4), abre outra página')
+    await find('[role=button]', '1080p, 4,1 GB')
+  },
+}
+
+export const SubtitlesLargeText = {
+  ...phone,
+  decorators: [framedLargeText],
+  render: () => <Live frame={withPanels} />,
+  play: async ({ userEvent }: Play) => {
+    await presses(userEvent)('Legenda')
+    await find('[role=button]', 'Desligada')
+  },
+}
+
+/** The TV has not answered yet. */
+export const PanelWaiting = {
+  ...phone,
+  render: () => <Live frame={withPanels} panel={undefined} />,
+  play: async ({ userEvent }: Play) => {
+    await presses(userEvent)('Legenda')
+    await find('[aria-label="Esperando a TV"]', 'Esperando a TV')
+  },
+}
+
+/** An older TV: Voz, Legenda and Fonte open from a button, with the names it
+ * says and the line to update it. */
 export const Lists = {
   ...phone,
   render: () => <Live frame={episode} title={show} />,
@@ -290,6 +439,7 @@ export const Lists = {
     said()
     if (shows('Português')) throw new Error('The list is in the page')
     await tap('Voz')
+    await settles(() => has('Atualize o Finder na TV'))
     await tap('Português')
     same(said(), [{ type: 'audio', nonce: 'a', value: 2 }])
     await settles(() => {
