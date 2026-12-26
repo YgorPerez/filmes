@@ -364,14 +364,13 @@ function OutsideServices() {
           carrega sozinho. Na página de um filme, ele só carrega quando você
           toca em &quot;Ver o trailer&quot;.
         </li>
-        <li>
-          <strong>O Google Tradutor.</strong> No celular, quando você toca em
-          &quot;Traduzir no Google Tradutor&quot; numa resenha do Trakt, o texto
-          dela abre no aplicativo do Google (Estados Unidos) que está no seu
-          aparelho. Vai só o texto: não dizemos quem você é nem de que título é
-          a resenha.
-        </li>
       </List>
+      <p>
+        No celular, quando você toca em &quot;Traduzir no Google Tradutor&quot;
+        numa resenha do Trakt, o texto dela abre no aplicativo do Google
+        (Estados Unidos) que está no seu aparelho. Vai só o texto: não dizemos
+        quem você é nem de que título é a resenha.
+      </p>
     </>
   )
 }
