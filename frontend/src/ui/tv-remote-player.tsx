@@ -414,8 +414,10 @@ function Words({
     >
       {title && <h4 className="line-clamp-2 text-title-l">{title.title}</h4>}
       {episode && <p className="line-clamp-2">{episode}</p>}
-      <p role="status">{playing.pick}</p>
-      {!playing.pick && <p className="text-fg-2">{playingOn(tv)}</p>}
+      <div>
+        <p role="status">{playing.pick}</p>
+        {!playing.pick && <p className="text-fg-2">{playingOn(tv)}</p>}
+      </div>
     </div>
   )
 }
