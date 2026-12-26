@@ -93,7 +93,7 @@ export function VisitorNotFound() {
 
 // "Pular para o conteúdo" (#1060): the first stop of the Tab key on every page, hidden until it has the focus, so the
 // keyboard skips the tab bar and lands on the page. The shells (`shell.tsx`, `outside-shell.tsx`) and the offline
-// page (`offline-page.tsx`) draw it first and wrap the page in `SkipTarget`. Small on purpose: the entry chunk carries it (AGENTS.md, "Peso do JavaScript").
+// page (`offline-page.tsx`) draw it first and wrap the page in `SkipTarget`. Small on purpose: the entry chunk carries it (docs/agents/frontend.md).
 
 const TARGET = 'conteudo'
 

@@ -1,7 +1,7 @@
 import { oneOf } from './form-fields'
 
 // A page that marks episodes: what it reads from its query. The route's `validateSearch` reads this, so it loads on every page
-// (AGENTS.md, "Peso do JavaScript"): keep forms, their parsers and server functions out of here.
+// (docs/agents/frontend.md): keep forms, their parsers and server functions out of here.
 
 export const EPISODE = /^tt\d+$/
 
