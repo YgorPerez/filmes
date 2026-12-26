@@ -172,7 +172,7 @@ function app({
     /** Who answered for the shelves: the server, or the copy kept here. */
     reads,
     drawn,
-    /** How the phone's header and tabs stand around the page. */
+    /** How the phone's tabs stand around the page. */
     chrome: () =>
       phoneShell({
         screen: shown.screen,
@@ -352,7 +352,7 @@ void test('nothing of hers is drawn until the server takes the change (#3671)', 
   to('iara')
   await settled()
   assert.deepEqual(page(), ['start', '-'])
-  // The header and the tabs keep their place, with nobody's face.
+  // The tabs keep their place, with nobody's face.
   assert.equal(chrome(), 'still')
   assert.deepEqual(reads, ['server'])
   assert.doesNotMatch(drawn.join(), /iara/)

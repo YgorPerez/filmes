@@ -991,7 +991,7 @@ async function accountPage({
     : null
 }
 
-/** What Meu perfil and Reprodução show of her. A Pessoa without a Conta has
+/** What Editar perfil and Reprodução show of her. A Pessoa without a Conta has
  * no Perfil to open or close. */
 async function profileView(
   engine: Engine,
@@ -1024,7 +1024,7 @@ function failed(outcome: { output: ErrorOutput }) {
   return null
 }
 
-/** Meu perfil and Reprodução of the profile a device has open (#3671), with
+/** Editar perfil and Reprodução of the profile a device has open (#3671), with
  * no approval, as her other pages: `as` runs as someone else's. Her PIN and
  * her files stay behind the approval above. */
 export async function openedProfile(

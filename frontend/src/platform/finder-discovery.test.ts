@@ -553,7 +553,8 @@ test('Finder and web agree after adding a second award and removing it again', a
   const { engine, explore } = await pairedDevice(fixture)
   const compare = async (premio: string, expected: string[]) => {
     const filters = { premio, ordem: 'titulo' } as const
-    const page = await galleryPage(engine, 'bruno', filters)
+    // The cards of the app carry one fact the site leaves out (#3789).
+    const page = await galleryPage(engine, 'bruno', filters, { app: true })
     const result = (await (await explore(filters)).json()) as {
       films: TitleCard[]
       chrome: ExploreChrome

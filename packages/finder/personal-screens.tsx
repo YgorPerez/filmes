@@ -5,6 +5,7 @@ import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { AccountSignIn, type SignInState } from './account-sign-in'
+import { AccountFaces } from './account-faces'
 import { AccountZip } from './account-zip'
 import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
 import { ProfileTop } from './profile-top'
@@ -14,7 +15,7 @@ import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AppState, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
-import { body } from './cinema'
+import { body, Brand } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FavoritesScreen } from './favorites-screen'
 import { FIND_PEOPLE } from './find-people'
@@ -41,7 +42,6 @@ import {
 import { FollowsScreen, ProfileScreen, ReactionsScreen } from './social-screens'
 import { ask } from './question'
 import { toast } from './toast'
-import { CONNECT_ROW } from './profile-menu'
 import { usePageBack } from './use-page-back'
 
 type State =
@@ -227,23 +227,14 @@ function YouTab({
   state,
   nav,
   focus,
-  connect,
 }: {
   state: Extract<State, { kind: 'in' }>
-  connect?: () => void
   nav: SocialNav
   focus?: SocialRoute['kind']
 }) {
   const { profile } = state
   return (
     <>
-      {connect && (
-        <ListRow
-          title={CONNECT_ROW.label}
-          detail={CONNECT_ROW.detail}
-          onPress={connect}
-        />
-      )}
       <SectionTitle>Seus atalhos</SectionTitle>
       {(['history', 'lists', 'stats', 'review'] as const).map((kind) => (
         <ListRow
@@ -460,12 +451,19 @@ export function PersonalArea({
         </View>
       )
     case 'error':
-      return <NotOpened again={load} />
+      return (
+        <>
+          {connect && <AccountFaces account={account} connect={connect} />}
+          <NotOpened again={load} />
+        </>
+      )
     case 'out':
     case 'browser':
     case 'pair':
       return (
         <>
+          {/* Nobody is in yet: a page of outside, with the brand (#3686). */}
+          {connect && <Brand />}
           {backButton}
           <AccountSignIn
             state={state}
@@ -611,6 +609,13 @@ function SignedIn({
   return (
     <>
       {backButton}
+      {connect && (
+        <AccountFaces
+          account={account}
+          view={state.profile}
+          connect={connect}
+        />
+      )}
       <PhoneEdits key={nav.me} account={account} person={nav.me} />
       <Tabs
         value={tab}
@@ -630,7 +635,7 @@ function SignedIn({
       {tab === 'friends' ? (
         <FriendsSection nav={nav} />
       ) : (
-        <YouTab state={state} nav={nav} focus={focus} connect={connect} />
+        <YouTab state={state} nav={nav} focus={focus} />
       )}
       <Choice quiet onPress={signOut}>
         <Text className={link}>Sair da sua Conta</Text>

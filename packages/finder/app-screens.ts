@@ -98,7 +98,7 @@ export type Screen =
       list?: SessionsScreen
       originCard?: string
     }
-  /** `section`: what she came to change, Meu perfil or Reprodução (#2961). */
+  /** `section`: what she came to change, Editar perfil or Reprodução (#2961). */
   | {
       kind: 'accounts'
       id: string
