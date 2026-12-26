@@ -6,7 +6,7 @@ import { remoteKeys, remoteNow, RENEW_MS } from '@filmes/finder/remote-control'
 import { BROWSER_WORDS, remoteLink } from '@filmes/finder/remote-link'
 import { usePlaybackRemote } from '@filmes/finder/use-playback-remote'
 import { useRemoteTitle } from '@filmes/finder/use-remote-title'
-import { readRemoteTitle } from '#/content/remote-title'
+import { readRemoteTitle } from '#/content/season-previews'
 import { TvRemoteView } from './tv-remote-view'
 
 type Viewer = { household: string; person: string }
