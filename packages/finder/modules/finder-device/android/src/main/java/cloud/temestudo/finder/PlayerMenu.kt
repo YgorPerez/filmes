@@ -43,7 +43,7 @@ internal fun qualitySection(current: Int, choose: (Int) -> Unit) = PanelSection(
 /**
  * The rows of Opções and the bar's buttons, in the order and with the labels of
  * packages/finder/player-options.ts, which the web uses too (#2098); PlayerMenuTest holds them to
- * its player-options-golden.json.
+ * its player-options-golden.json. Aparência da legenda is the web's until #3551: here it is in Legenda (#3655).
  */
 internal object PlayerOptions {
     val rows = listOf(
@@ -51,7 +51,7 @@ internal object PlayerOptions {
         "speed" to "Velocidade",
         "quality" to "Qualidade",
         "picture" to "Imagem",
-        "appearance" to APPEARANCE,
+        "appearance" to "Aparência da legenda",
         "download" to "Baixar",
         "float" to "Janela flutuante",
         "cast" to "Transmitir",
@@ -70,8 +70,8 @@ internal object PlayerOptions {
 }
 
 /**
- * The rows of Opções, in the shared order: Fonte, Velocidade, Qualidade, Aparência da legenda
- * (#2057), then the rows that act at once, Baixar on a phone ([download], #2973), Conectar celular
+ * The rows of Opções, in the shared order: Fonte, Velocidade, Qualidade, Imagem, then the rows that act at once,
+ * Baixar on a phone ([download], #2973), Conectar celular
  * ([connect]) and Controles conectados ([remote]) on a TV, the way out of the player and Relatar problema. Android does not cast. A row this viewing cannot
  * offer is left out: no [source] nor [quality] for a download, no [float] on a phone without the
  * floating window.
@@ -81,7 +81,6 @@ internal fun optionRows(
     sourceValue: String? = null,
     speed: PanelSection,
     quality: PanelSection? = null,
-    appearance: MenuRow? = null,
     float: (() -> Unit)? = null,
     settings: (() -> Unit)? = null,
     connect: (() -> Unit)? = null,
@@ -95,7 +94,6 @@ internal fun optionRows(
         "speed" to MenuRow(PlayerOptions.label("speed"), R.drawable.player_speed, speed.chosen(), list = speed),
         "quality" to quality?.let { MenuRow(PlayerOptions.label("quality"), R.drawable.player_quality, it.chosen(), list = it) },
         "picture" to picture?.let { MenuRow(it.title, R.drawable.player_picture, it.chosen(), list = it) },
-        "appearance" to appearance,
         "download" to download,
         "float" to float?.let { MenuRow(PlayerOptions.label("float"), R.drawable.player_float, act = it) },
         "connect" to connect?.let { MenuRow(PlayerOptions.label("connect"), R.drawable.player_connect, act = it) },

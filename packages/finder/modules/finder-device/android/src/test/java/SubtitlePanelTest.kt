@@ -31,7 +31,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Legenda (#2056, #3549): its pages, the delay and Sincronização automática. */
+/** Legenda (#2056, #3549, #3655): its pages, the time and Sincronização automática. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class SubtitlePanelTest {
@@ -67,7 +67,13 @@ class SubtitlePanelTest {
         format("3", "fr")
     )
 
-    private fun sections() = trackSections(media, playback) {}
+    private var look = SubtitleAppearance()
+    private fun lookMenu() = appearanceRow(look, false, {}) { look = it }
+
+    private fun sections() = trackSections(media, playback, look = ::lookMenu) {}
+
+    /** What "Legenda fora de tempo?" has. */
+    private fun time() = sections().flatMap { it.choices }.single { it.label == "Legenda fora de tempo?" }.page!!.content()
 
     private fun legendas() = sections().single { it.key == "subtitles" }
 
@@ -95,25 +101,30 @@ class SubtitlePanelTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         return PlayerPanel(activity, television) {}.apply {
             activity.setContentView(this)
-            open("Legenda", { trackSections(media, playback) {}.filter { it.key != "audio" } }, "subtitles")
+            open("Legenda", { trackSections(media, playback, look = ::lookMenu) {}.filter { it.key != "audio" } }, "subtitles")
             shadowOf(Looper.getMainLooper()).idle()
         }
     }
 
-    /** The panel's lines, top to bottom, as the table writes them: the title, the time's controls and the notes left out. */
+    /** The panel's lines, top to bottom, as the table writes them: the title, the check, the flag and the look in use left out. */
     private fun PlayerPanel.lines(): List<String> {
-        val shown = allViews.filterIsInstance<TextView>().filter { it.isShown }.toList()
-        return shown.drop(shown.indexOfFirst { it.tag == "close" } + 1).map { it.text.toString().removePrefix("✓  ") }.filterNot {
-            it in setOf("−0,1 s", "0,0 s", "+0,1 s", "Para mais tarde, +; para antes, −.", "Desfazer", "Sincronizar de novo") ||
-                it.contains("acerta a legenda pelo trecho") || it.startsWith("Legenda em imagem.")
-        }.map { if (it.startsWith("Subtitles provided")) it.lines().first() else it.replace("\n", " · ") }
+        val shown = allViews.filterIsInstance<TextView>().filter { it.isShown && it.tag !in setOf("check", "language") }.toList()
+        // A subtitle's note is under its name.
+        val rows = shown.drop(shown.indexOfFirst { it.tag == "close" } + 1).fold(listOf<String>()) { rows, view ->
+            if (view.tag == "note") rows.dropLast(1) + "${rows.last()}\n${view.text}" else rows + view.text.toString()
+        }
+        return rows.map { it.removePrefix("✓  ") }
+            .filterNot { it.startsWith("Legenda em imagem.") }
+            .map { if (it.startsWith("Subtitles provided") || it.startsWith("Aparência")) it.lines().first() else it.replace("\n", " · ") }
     }
 
-    private fun PlayerPanel.row(text: String) = allViews.filterIsInstance<Button>().single {
-        it.isShown && it.text.toString().removePrefix("✓  ").substringBefore('\n') == text
-    }
+    /** The words of a row, without its check and its flag. */
+    private fun View.label() = allViews.filterIsInstance<TextView>().first { it.tag !in setOf("check", "language") }
+        .text.toString().removePrefix("✓  ").substringBefore('\n')
 
-    private fun PlayerPanel.focused() = (findFocus() as Button).text.toString().removePrefix("✓  ").substringBefore('\n')
+    private fun PlayerPanel.row(text: String) = allViews.single { it.isShown && it.isClickable && it !== this && it.label() == text }
+
+    private fun PlayerPanel.focused() = findFocus().label()
 
     private fun PlayerPanel.key(code: Int) {
         dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
@@ -158,14 +169,14 @@ class SubtitlePanelTest {
             val seen = mutableSetOf("Legenda")
             /** Opens every line that leads to a page, and comes back to it. */
             fun visit() {
-                for (line in panel.lines().filter { Regex(".* \\(\\d+\\)").matches(it) }) {
+                for (line in panel.lines().filter { Regex(".* \\(\\d+\\)|Legenda fora de tempo\\?|Aparência").matches(it) }) {
                     val title = line.substringBeforeLast(" (")
                     panel.row(line).requestFocus()
                     panel.key(KeyEvent.KEYCODE_DPAD_RIGHT)
                     assertEquals(title, panel.page)
                     seen += title
                     if (pages.has(title)) assertEquals("$name: $title", pages.getJSONArray(title).strings(), panel.lines())
-                    visit()
+                    if (title != "Aparência") visit()
                     panel.back()
                     assertEquals("$name: $title", line, panel.focused())
                 }
@@ -247,7 +258,7 @@ class SubtitlePanelTest {
         way()!!.performClick()
         assertNull(way())
         assertTrue(panel.isOpen)
-        assertTrue("Sem legendas" in panel.lines())
+        assertTrue("Desligada" in panel.lines())
     }
 
     @Test fun leftLeavesASecondPage() {
@@ -261,26 +272,25 @@ class SubtitlePanelTest {
     @Test fun theScreenReaderHearsTheLanguageTheOneThatIsOnAndThatALineOpensAnotherPage() {
         val panel = panel(play(french))
         assertEquals("Português 2, mesmo lançamento, escolhido", panel.row("Português 2").contentDescription)
-        assertEquals("Português 1, deste arquivo", panel.row("Português 1").contentDescription)
+        assertEquals("Português 1, combina com este arquivo", panel.row("Português 1").contentDescription)
         assertEquals("Mais em Português, 1 legenda, abre outra página", panel.row("Mais em Português (1)").contentDescription)
+        assertEquals("Legenda fora de tempo?, abre outra página", panel.row("Legenda fora de tempo?").contentDescription)
+        assertEquals("Aparência, Padrão, abre outra página", panel.row("Aparência").contentDescription)
         assertEquals("Outros idiomas, 3 idiomas, abre outra página", panel.row("Outros idiomas (3)").contentDescription)
         panel.row("Outros idiomas (3)").performClick()
         assertEquals("Francês, 2 legendas, abre outra página", panel.row("Francês (2)").contentDescription)
     }
 
-    @Test fun theDelayIsAFewPressesUpAndHoldingAStepRepeatsItUpToTheLimit() {
+    @Test fun theTimePageOpensOnTheStepsAndHoldingOneRepeatsItUpToTheLimit() {
         val playback = play(french)
         val panel = panel(playback)
         val main = shadowOf(Looper.getMainLooper())
-        var presses = 0
-        while (panel.focused() !in setOf("−0,1 s", "+0,1 s")) {
-            val next = panel.findFocus().focusSearch(View.FOCUS_UP)
-            assertTrue("stopped at ${panel.focused()}", next != null && next !== panel.findFocus())
-            next.requestFocus()
-            presses++
-        }
-        assertTrue("$presses presses", presses <= 4)
-        val more = panel.row("+0,1 s")
+        panel.row("Legenda fora de tempo?").performClick()
+        main.idle()
+        assertEquals("−", panel.focused())
+        assertEquals("Adiantar a legenda 0,1 segundo", panel.row("−").contentDescription)
+        val more = panel.row("+")
+        assertEquals("Atrasar a legenda 0,1 segundo", more.contentDescription)
         more.requestFocus()
         fun ok(action: Int) = panel.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_CENTER))
         // A press is one step.
@@ -296,7 +306,7 @@ class SubtitlePanelTest {
         ok(KeyEvent.ACTION_UP)
         main.idleFor(Duration.ofSeconds(1))
         assertEquals(held, playback.subtitleDelayMs)
-        assertEquals("+0,1 s", panel.focused())
+        assertEquals("+", panel.focused())
         ok(KeyEvent.ACTION_DOWN)
         main.idleFor(Duration.ofSeconds(20))
         ok(KeyEvent.ACTION_UP)
@@ -304,8 +314,51 @@ class SubtitlePanelTest {
         // ← goes to − and stops there (#3029).
         repeat(2) {
             panel.key(KeyEvent.KEYCODE_DPAD_LEFT)
-            assertEquals("−0,1 s", panel.focused())
+            assertEquals("−", panel.focused())
         }
+        // The original time is one press away, and she stays on the line she pressed.
+        panel.row("Voltar ao tempo original").apply { requestFocus() }.performClick()
+        assertEquals(0L, playback.subtitleDelayMs)
+        assertTrue("0,0 s" in panel.lines())
+        assertEquals("Voltar ao tempo original", panel.focused())
+    }
+
+    /** Synchronizing reads the file again, and Media3 lists no track until it does. */
+    @Test fun theTimePageStaysWhileTheSubtitleIsReadAgainAndClosesWhenItIsOff() {
+        val playback = play(List(golden.getJSONArray("cases").length()) { golden.getJSONArray("cases").getJSONObject(it) }
+            .first { "Sincronizar automaticamente" in it.toString() })
+        val panel = panel(playback)
+        panel.row("Legenda fora de tempo?").performClick()
+        val found = tracks
+        tracks = Tracks.EMPTY
+        panel.row("Sincronizar automaticamente").apply { requestFocus() }.performClick()
+        assertEquals("Legenda fora de tempo?", panel.page)
+        assertEquals("Sincronizar automaticamente", panel.focused())
+        tracks = found
+        panel.refresh()
+        assertEquals("Sincronizar automaticamente", panel.focused())
+        tracks = text(*Array(found.groups.single().length) { found.groups.single().getTrackFormat(it) })
+        panel.refresh()
+        assertNull(panel.page)
+        assertTrue("Legenda fora de tempo?" !in panel.lines())
+        assertEquals("Desligada", panel.focused())
+    }
+
+    @Test fun aSubtitleHasTheFlagAndTheCodeOfItsLanguageAndIsReadInWords() {
+        fun external(tag: String) = JSONObject().put("language", tag).put("from", "imdb")
+        val panel = panel(play(JSONObject().put("languages", JSONArray(listOf("es", "pt-BR")))
+            .put("tracks", JSONArray(listOf(external("pt-BR"), external("pt-PT"), external("es-419"), external("de"))))))
+        fun mark(row: String) = panel.row(row).allViews.filterIsInstance<TextView>().single { it.tag == "language" }
+        assertEquals(listOf("PT", "PT-PT", "LAT"), listOf("Português 1", "Português 2", "Espanhol 1").map { mark(it).text.toString() })
+        assertTrue(mark("Espanhol 1").compoundDrawablesRelative[0] is FlagDrawable)
+        assertEquals("Português 1", panel.row("Português 1").contentDescription)
+        assertEquals("Português de Portugal 2", panel.row("Português 2").contentDescription)
+        assertEquals("Espanhol latino 1", panel.row("Espanhol 1").contentDescription)
+        assertEquals("android.widget.Button", panel.row("Espanhol 1").accessibilityClassName)
+        panel.row("Outros idiomas (1)").performClick()
+        panel.row("Alemão (1)").performClick()
+        assertEquals("DE", mark("Alemão 1").text.toString())
+        assertNull(mark("Alemão 1").compoundDrawablesRelative[0])
     }
 
     @Test fun anOpenSubtitlesOfferCarriesItsRequiredCreditInLegendas() {
@@ -336,37 +389,37 @@ class SubtitlePanelTest {
         assertNull(legendas().credit)
     }
 
-    @Test fun aSyncedSubtitleOffersDesfazerThenSincronizarDeNovoFromTheCurrentSecond() {
+    @Test fun aSyncedSubtitleGoesBackToItsOriginalTimeAndSynchronizesAgainFromTheCurrentSecond() {
         playback.open(media, "https://fixture.test/1", subtitles)
         tracks = text(*formats, selected = 1)
         fun details() = playingFacts(PlayingDetails("4K"), media, playback).last()
         assertEquals("Português 1", details().value)
         assertEquals(listOf("do título · OpenSubtitles · Farol.2019.1080p · sincronizada automaticamente"), details().notes)
-        fun sync() = sections().single { it.key == "sync" }
+        fun sync() = time().single { it.key == "sync" }.choices
+        fun named(label: String) = sync().single { it.label == label }
         fun loaded() = exo.currentMediaItem!!.localConfiguration!!.subtitleConfigurations.first().uri.toString()
-        assertEquals(listOf("Desfazer", "Sincronizar de novo"), sync().choices.map { it.label })
-        assertEquals("Sincronizada automaticamente", sync().note!!.lines().first())
-        // The time comes before the tracks.
-        assertEquals(listOf("audio", "delay", "sync", "subtitles"), sections().map { it.key })
+        assertEquals(listOf("Sincronizar automaticamente", "Voltar ao tempo original"), sync().map { it.label })
+        assertEquals("sincronizada", named("Sincronizar automaticamente").note)
+        playback.shiftSubtitles(300)
 
         exo.seekTo(95_400)
-        sync().choices.first().pick()
+        named("Voltar ao tempo original").pick()
         assertEquals("$ORIGIN/api/legendas/${"b".repeat(32)}.vtt", loaded())
         assertEquals(95_400, exo.currentPosition)
+        assertEquals(0L, playback.subtitleDelayMs)
         assertEquals(listOf("do título · OpenSubtitles · Farol.2019.1080p"), details().notes)
-        assertEquals("No tempo original da legenda", sync().note!!.lines().first())
-        assertEquals(listOf("Sincronizar de novo"), sync().choices.map { it.label })
+        assertNull(named("Sincronizar automaticamente").note)
         // The release is only in Detalhes.
         assertNull(legendas().choices[1].note)
 
-        sync().choices.single().pick()
+        named("Sincronizar automaticamente").pick()
         assertEquals("$ORIGIN$legendas?desde=95", loaded())
-        assertEquals(listOf("Desfazer", "Sincronizar de novo"), sync().choices.map { it.label })
+        assertEquals("sincronizada", named("Sincronizar automaticamente").note)
     }
 
     @Test fun aSubtitleTheServerDidNotAlignHasNoSynchronization() {
         playback.open(media, "https://fixture.test/1", subtitles)
         tracks = text(*formats, selected = 3)
-        assertNull(sections().firstOrNull { it.key == "sync" })
+        assertEquals(listOf("Voltar ao tempo original"), time().flatMap { it.choices }.map { it.label })
     }
 }

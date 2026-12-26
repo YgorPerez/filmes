@@ -191,7 +191,7 @@ class PlayerControlsTest {
         val controls = controls(true)
         controls.update(0, 60000, playing = true, active = true)
         var look = SubtitleAppearance(position = "7%")
-        controls.openMenu("Opções", "Aparência da legenda") { listOf(appearanceRow(look, false, {}) { look = it }) }
+        controls.openMenu("Opções", APPEARANCE) { listOf(appearanceRow(look, false, {}) { look = it }) }
         shadowOf(Looper.getMainLooper()).idle()
         val slider = controls.panel.allViews.filterIsInstance<SeekBar>().single()
         assertTrue(slider.requestFocus())
@@ -205,7 +205,7 @@ class PlayerControlsTest {
         assertSame(slider, controls.panel.findFocus())
         assertTrue(controls.button("✓  Personalizada").requestFocus())
         controls.key(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertSame(controls.row("Aparência da legenda"), controls.panel.findFocus())
+        assertSame(controls.row(APPEARANCE), controls.panel.findFocus())
     }
 
     @Test fun leftGoesFromPlusToMinusAndStopsThere() {
@@ -374,10 +374,10 @@ class PlayerControlsTest {
         shadowOf(Looper.getMainLooper()).idle()
         val sections = trackSections(media, playback) {}
         val subtitles = sections.single { it.key == "subtitles" }
-        // The web's words; nothing to choose, not even Sem legendas.
+        // The web's words; nothing to choose, not even Desligada.
         assertEquals("Nenhuma legenda disponível nesta fonte.", subtitles.note)
         assertTrue(subtitles.choices.isEmpty())
-        assertTrue(sections.none { it.key == "delay" })
+        assertEquals(listOf("audio", "subtitles"), sections.map { it.key })
         assertEquals(View.GONE, PlayerPanel(activity) {}.visibility)
         media.release()
     }

@@ -84,7 +84,7 @@ internal class SourceCardView(context: Context, card: SourceCard, playing: Boole
  * Words side by side that go to the next line whole, on one baseline. [end] stands at the right of the first line, or
  * under the others when the first word leaves it no room, as with a large font on a narrow phone.
  */
-private class WrappingLine(context: Context, private val end: View? = null) : ViewGroup(context) {
+internal class WrappingLine(context: Context, private val end: View? = null) : ViewGroup(context) {
     private val gap = dp(6)
     private val words = mutableListOf<View>()
 
