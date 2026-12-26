@@ -256,7 +256,7 @@ O que o controle remoto mostra: o player [`player`], com a imagem e os botões d
 _Evitar_: modo do controle, aba
 
 **Painel no controle** [remote panel, `RemotePanel`, `PanelFrame`]:
-Um painel do player da TV aberto no controle remoto: Voz, Legenda ou Qualidade. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
+Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
 _Evitar_: lista do controle, menu remoto
 
 **Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:

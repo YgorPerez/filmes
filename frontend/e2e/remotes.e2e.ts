@@ -562,9 +562,42 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
   tv.send({ ...sheet, closed: true })
   await expect(list).toBeHidden()
 
-  tv.send({ ...state, playing: false, countdown: true, sample: 5 })
+  // Pular abertura, and Detalhes with the way to the title's page (#3766).
+  tv.send({
+    ...state,
+    panels: ['voice', 'details'],
+    skip: { label: 'Pular abertura', to: 30_000 },
+    sample: 8,
+  })
+  await panel.getByRole('button', { name: 'Pular abertura' }).click()
+  expect(await heard(tv)).toMatchObject({ type: 'seek', position: 30_000 })
+  await panel.getByRole('button', { name: 'Detalhes' }).click()
+  // The sheet the TV closed is let go as another opens.
+  expect(await heard(tv)).toMatchObject({ name: 'subtitles', do: 'close' })
+  expect(await heard(tv)).toMatchObject({ name: 'details', do: 'open' })
+  tv.send({
+    ...sheet,
+    name: 'details',
+    title: 'Detalhes',
+    sections: [
+      {
+        title: 'Detalhes',
+        facts: [{ value: '2015', kind: 'quiet', seal: '14' }],
+      },
+    ],
+  })
+  const details = panel.getByRole('dialog', { name: 'Detalhes' })
+  await expect(details.getByRole('img', { name: /14/ })).toBeVisible()
+  await expect(
+    details.getByRole('link', { name: 'Ver mais detalhes' }),
+  ).toHaveAttribute('href', '/filme/' + state.film)
+  await details.getByRole('button', { name: 'Fechar' }).click()
+  await expect(details).toBeHidden()
+  expect(await heard(tv)).toMatchObject({ name: 'details', do: 'close' })
+
+  tv.send({ ...state, playing: false, countdown: true, sample: 9 })
   await panel.getByRole('button', { name: 'Cancelar contagem' }).click()
-  expect(await heard(tv)).toMatchObject({ type: 'cancel', sample: 5 })
+  expect(await heard(tv)).toMatchObject({ type: 'cancel', sample: 9 })
 
   // The TV is remembered: no code in the second tab.
   const tab = await page.context().newPage()
