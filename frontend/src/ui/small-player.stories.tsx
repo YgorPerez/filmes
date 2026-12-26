@@ -79,6 +79,7 @@ export const Loading: Story = {
       'Cancelar',
       'Assistir em outro idioma',
       choicesLabel,
+      'Tela cheia',
     ])
     await userEvent.keyboard(' ')
     await expect(screen.queryByText(CUT_WORDS.prompt.web)).toBeNull()

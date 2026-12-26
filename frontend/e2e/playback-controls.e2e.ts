@@ -832,24 +832,39 @@ test('play and the two jumps sit at the picture’s centre, upright, sideways an
     const box = (await part.boundingBox())!
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   }
-  const expectCentred = async (name: string) => {
-    await snap(page, info, 'centre-' + name, frame)
-    const picture = await centre(frame)
-    const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
-    expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
-    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(1)
-    // Play covers none of the bar under it.
+  /** Play and the jumps cover none of the bar under them. */
+  const expectClear = async (name: string) => {
     const bar = (await frame.locator('[data-controls-bottom]').boundingBox())!
     const middle = (await frame
       .locator('[data-controls-middle]')
       .boundingBox())!
     expect(middle.y + middle.height, name).toBeLessThanOrEqual(bar.y)
   }
+  const expectCentred = async (name: string) => {
+    await snap(page, info, 'centre-' + name, frame)
+    const picture = await centre(frame)
+    const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
+    expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
+    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(1)
+    await expectClear(name)
+  }
   await expectCentred('upright')
   await page.setViewportSize({ width: 360, height: 780 })
   await expectCentred('narrow')
   await page.setViewportSize({ width: 844, height: 390 })
   await expectCentred('sideways')
+  // Lower, with the browser's bars: play goes up from the centre, not onto the
+  // bar (#3779).
+  for (const [width, height] of [
+    [640, 300],
+    [640, 280],
+    [568, 260],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await snap(page, info, `centre-low-${height}`, frame)
+    await expectClear(`${width}x${height}`)
+  }
+  await page.setViewportSize({ width: 844, height: 390 })
   await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   await expect.poll(() => inFullscreen(page)).toBe(true)
   await expectCentred('fullscreen')

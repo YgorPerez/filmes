@@ -159,7 +159,8 @@ export function StuckPlayer({
     const place = around(element)
     keep(place.room.scroller)
     release(place, element)
-    element.firstElementChild?.scrollIntoView({ block: 'nearest' })
+    // The frame's own margins keep it clear of the app's bar.
+    element.querySelector('[data-player]')?.scrollIntoView({ block: 'nearest' })
   }, [stuck, keep, restore])
   useLayoutEffect(() => {
     const element = box.current
