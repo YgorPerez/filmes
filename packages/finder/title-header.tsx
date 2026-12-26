@@ -180,6 +180,7 @@ export function TitleHeader({
   cutSynopsis?: (cut: boolean) => void
 }) {
   const still = page?.about.backdrop ?? film.backdrop
+  const brazil = page?.about.brazil
   const trailer = useHeroTrailer(
     { ...film, trailer: film.trailer ?? page?.about.trailer },
     television && !!still,
@@ -258,12 +259,20 @@ export function TitleHeader({
               .filter(Boolean)
               .join(' · ')}
           </Facts>
-          <Scores
-            imdb={film.imdbRating}
-            votes={page?.about.votes}
-            predicted={page?.you?.predicted}
-            television={television}
-          />
+          {brazil && !television && <Text className={small}>{brazil}</Text>}
+          <View className="flex-row flex-wrap items-end gap-x-8 gap-y-1">
+            <Scores
+              imdb={film.imdbRating}
+              votes={page?.about.votes}
+              predicted={page?.you?.predicted}
+              television={television}
+            />
+            {/* A line of its own would push the tabs off the TV's first
+                screen (#3812). */}
+            {brazil && television && (
+              <Text className={small}>{brazil.replace(' · ', '\n')}</Text>
+            )}
+          </View>
           {television && film.synopsis && (
             <Synopsis
               text={film.synopsis}

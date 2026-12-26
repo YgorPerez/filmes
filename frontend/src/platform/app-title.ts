@@ -19,6 +19,7 @@ import { runFilmAction } from './film-action'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
 import { similarCards } from './similar-titles'
 import {
+  foreignReleases,
   personalShowProgress,
   titlePage,
   type Allowed,
@@ -104,6 +105,23 @@ export async function appSimilarTitles(
     similarCards(engine, film, person, { log, allowed }),
   )
   return pageReply(cards, refused, (titles) => ({ titles }))
+}
+
+/** `titulo` with `part: 'releases'` (#3812): when the film opens out of
+ * Brazil, which the app asks for when she opens the section. */
+export async function appForeignReleases(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, async (allowed) =>
+    (await allowed([film])).includes(film)
+      ? foreignReleases(engine, film, log)
+      : 'unknown',
+  )
+  return pageReply(found, refused, (releases) => ({ releases }))
 }
 
 /** `titulo`: the title page as the profile sees it. */

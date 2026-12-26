@@ -1,8 +1,10 @@
+import { brazilLine } from '@filmes/finder/release-dates'
+import type { TitlePage } from '@filmes/finder/title-page'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
-import { withSimilar } from './similar.fixture'
+import { withReleases, withSimilar } from './similar.fixture'
 import { FILM_PAGE, playable } from './title-samples.fixture'
 
 // `/filme/$id`, a film's page (#472) as a Dono reads it in the app shell:
@@ -65,6 +67,55 @@ export const Abas: StoryObj<typeof FilmScreen> = {
     await expect(tab('Sobre')).toHaveFocus()
     await expect(order[0]).toBeVisible()
     await expect(window.location.hash).toBe('')
+  },
+}
+
+const ABOUT: TitlePage['about'] = { imdbUrl: FILM_PAGE.imdbUrl }
+
+/** When it opens (#3812): Brazil's dates in the header, and the other
+ * countries closed, by type and date or by country. */
+export const Estreias: StoryObj<typeof FilmScreen> = {
+  args: {
+    view: {
+      id: FILM_PAGE.id,
+      about: {
+        ...ABOUT,
+        brazil: brazilLine({ cinema: '2012-06-14', digital: '2012-09-20' })!,
+        foreignReleases: true,
+      },
+    },
+  },
+  decorators: [withReleases(FILM_PAGE.id)],
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/^No Brasil: 14 jun 2012/)).toBeVisible()
+    const fold = canvas.getByText('Estreias em outros países')
+    await expect(canvas.getByText('Pré-estreia')).not.toBeVisible()
+    await userEvent.click(fold)
+    await expect(await canvas.findByText('Pré-estreia')).toBeVisible()
+    const byDate = await canvas.findByRole('radio', { name: 'Por data' })
+    await expect(byDate).toBeChecked()
+    // The arrows move between the two, as a screen reader says.
+    byDate.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(canvas.getByRole('radio', { name: 'Por país' })).toBeChecked()
+    await expect(canvas.queryByText('Pré-estreia')).toBeNull()
+    await expect(canvas.getByText('Limitada: 1 jun 2012 · PG-13')).toBeVisible()
+    const first = canvas.getByText('África do Sul')
+    await expect(
+      first.compareDocumentPosition(canvas.getByText('Alemanha')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    await userEvent.click(byDate)
+    await expect(canvas.getByText('Pré-estreia')).toBeVisible()
+  },
+}
+
+/** TMDB has no date of it: the page says nothing of releases. */
+export const SemEstreias: StoryObj<typeof FilmScreen> = {
+  args: { view: { id: FILM_PAGE.id, about: ABOUT } },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText(/No Brasil/)).toBeNull()
+    await expect(canvas.queryByText('Estreias em outros países')).toBeNull()
   },
 }
 
