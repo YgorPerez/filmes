@@ -494,6 +494,25 @@ function PlayerPlace({
   )
 }
 
+/** Whether there is a player, where it is, and what its place in the page
+ * does as it leaves. */
+function usePlace(player: ReturnType<typeof usePlayer>) {
+  // A Fonte she tries from the list waits there, not in a player.
+  const opened = player.source
+    ? !player.failure?.mediaFailed
+    : player.pending && !player.torrents
+  const stuck = useUpright()
+  const root = useKeptHeight(opened && stuck)
+  const close = useLeaving(root, player)
+  // The small player was at the top of the screen; what failed is said in its
+  // place, which she may have scrolled away from (#3654).
+  const told = stuck && !opened && Boolean(toldFailure(player))
+  useEffect(() => {
+    if (told) root.current?.scrollIntoView({ block: 'nearest' })
+  }, [root, told])
+  return { opened, stuck, root, close }
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -512,23 +531,11 @@ export function FilmPlayer({
   )
   const removal = useRemoval(props, player.left)
   const { source } = player
-  const stuck = useUpright()
   const markers = useAudioMarkers(props, source)
   const { save: saveAppearance, notice } = useAppearanceSave(props)
   const { profile } = player.viewing
-  // A Fonte she tries from the list waits there, not in a player.
-  const opened = source
-    ? !player.failure?.mediaFailed
-    : player.pending && !player.torrents
+  const { opened, stuck, root, close } = usePlace(player)
   const inPicture = !opened && still
-  const root = useKeptHeight(opened && stuck)
-  const close = useLeaving(root, player)
-  // The small player was at the top of the screen; what failed is said in its
-  // place, which she may have scrolled away from (#3654).
-  const told = stuck && !opened && Boolean(toldFailure(player))
-  useEffect(() => {
-    if (told) root.current?.scrollIntoView({ block: 'nearest' })
-  }, [root, told])
   const actions = (
     <SourceActions
       fullWidth={fullWidth}
