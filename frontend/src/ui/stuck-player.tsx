@@ -21,11 +21,30 @@ type Room = {
 
 const rooms = new WeakMap<HTMLElement, Room>()
 
+const noPad = (_height: number) => {}
+
+/** What gives the room, of the page she is on: a slim header (#3674) keeps
+ * the very top, and the room comes after it. */
+function padOf(scroller: HTMLElement, padded: HTMLElement) {
+  const header =
+    padded === scroller
+      ? null
+      : document.querySelector<HTMLElement>('[data-slim-header]')
+  if (header?.offsetHeight)
+    return (height: number) => {
+      header.style.marginBottom = height ? `${height}px` : ''
+    }
+  const own = parseFloat(getComputedStyle(padded).paddingTop) || 0
+  return (height: number) => {
+    padded.style.paddingTop = height ? `${own + height}px` : ''
+  }
+}
+
 /** The room at the top of what scrolls: the page, or the sheet's body. */
 function roomOf(scroller: HTMLElement, padded: HTMLElement) {
   const known = rooms.get(scroller)
   if (known) return known
-  const own = parseFloat(getComputedStyle(padded).paddingTop) || 0
+  let pad = noPad
   const room: Room = {
     held: 0,
     scroller,
@@ -33,9 +52,14 @@ function roomOf(scroller: HTMLElement, padded: HTMLElement) {
       if (height === room.held) return
       const top = scroller.scrollTop + height - room.held
       room.held = height
-      padded.style.paddingTop = height ? `${own + height}px` : ''
+      if (pad === noPad) pad = padOf(scroller, padded)
+      pad(height)
+      if (!height) pad = noPad
       // What the keyboard, a link or a script scrolls to stops under it.
-      scroller.style.scrollPaddingTop = height ? `${height}px` : ''
+      // Under a slim header (`--page-top`, base.css), where there is one.
+      scroller.style.scrollPaddingTop = height
+        ? `calc(var(--page-top, 0px) + ${height}px)`
+        : ''
       // What sticks in the page does under it (film-tabs.tsx); in a sheet, the
       // padding already moves it.
       if (padded !== scroller)
@@ -73,7 +97,7 @@ function stick(box: HTMLElement) {
   const { sheet, dialog, room } = around(box)
   // The sheet is what the box is fixed to, also while a finger drags it.
   if (dialog) dialog.style.willChange = 'transform'
-  box.style.top = sheet ? `${sheet.offsetTop}px` : '0px'
+  box.style.top = sheet ? `${sheet.offsetTop}px` : 'var(--page-top, 0px)'
   room.owner = box
   const measure = () => {
     if (room.owner === box) room.set(box.offsetHeight)

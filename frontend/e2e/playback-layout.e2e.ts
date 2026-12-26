@@ -2,6 +2,7 @@
 // Bruno's progress on Estação Norte: every series test starts T1E2, so none
 // may leave it watched or saved past the 60-second clip's end (#2624).
 import type { Locator, Page, TestInfo } from '@playwright/test'
+import { enterCasa } from './playback-steps'
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, reactHydrated, snap, test } from './support'
 import {
@@ -204,6 +205,30 @@ test('on a film’s page nothing scrolls over the player of an upright phone @la
   }
 })
 
+test('in a Casa’s browser the player of an upright phone stops under the header @layout', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only an upright phone has it at the top')
+  await enterCasa(page)
+  await keepPositionsInPage(page)
+  await page.goto('/perfis?pessoa=bruno&explorar=&filme=tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.getByLabel('Reprodução do filme')
+  await expect(video).toBeVisible()
+  const header = page.locator('[data-slim-header]')
+  for (const to of [0, 5000]) {
+    await page.evaluate((y) => scrollTo(0, y), to)
+    const bar = (await header.boundingBox())!
+    expect(bar.y).toBe(0)
+    expect((await video.boundingBox())!.y).toBeCloseTo(bar.height, 0)
+  }
+})
+
 test(
   'an episode plays in its picture, or at the top of an upright phone, and moves nothing around it',
   { tag: '@layout' },
@@ -232,6 +257,9 @@ test(
           li.querySelector('h3')!.getBoundingClientRect().top - at.top,
           at.height,
           li.closest('ul')!.getBoundingClientRect().height,
+          // Its place in the page: the player's stylesheet took the bar over
+          // it out of the page once (#3753).
+          at.top + scrollY,
         ].map(Math.round)
       })
     const before = await around()
