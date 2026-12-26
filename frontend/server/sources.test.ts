@@ -200,6 +200,79 @@ test('A language listed only as a subtitle is not audio, and German release name
   ])
 })
 
+test('only a language no release names is told as assumed, and Dual stays ambiguous (#3645)', async () => {
+  const releases: [string, string[], true | undefined, true | undefined][] = [
+    // The title, its audio, `ambiguousAudio` and `assumedAudio`.
+    ['Film 2021 1080p Dual Áudio Dublado', ['pt-BR'], true, undefined],
+    ['Film.2021.1080p.Dual.Audio\n🇧🇷 / 🇬🇧', ['pt-BR', 'en'], true, undefined],
+    ['Film.2021.1080p.Dual.Audio', ['en'], true, true],
+    ['Film.2021.1080p.Legendado', ['en'], true, true],
+    ['Film.2021.1080p.WEB.H264', ['en'], true, true],
+    ['Film.2021.English.1080p', ['en'], undefined, undefined],
+  ]
+  const streams = releases.map(([title], i) => ({
+    title,
+    infoHash: String(i + 1).repeat(40),
+  }))
+  stub({ torrentio: () => Response.json({ streams }) })
+  const { choices } = await torrentSources(film, pt, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+  ])
+  expect(
+    streams.map(({ title, infoHash }) => {
+      const found = choices?.find((choice) => choice.hash === infoHash)
+      return [title, found?.audio, found?.ambiguousAudio, found?.assumedAudio]
+    }),
+  ).toEqual(releases)
+})
+
+test('Latin American Spanish is told apart when the release says so, and still ranks and matches as Spanish (#3645)', async () => {
+  const releases: [string, string][] = [
+    ['Film.2021.Latino.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois', 'es-419'],
+    ['Film.2021.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois\n🇲🇽', 'es-419'],
+    // One track, whose two words the addon draws as two flags.
+    [
+      'Film.2021.Spanish.Latino.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois\n🇪🇸 / 🇲🇽',
+      'es-419',
+    ],
+    ['Film.2021.Spanish.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois', 'es'],
+    ['Film.2021.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois\n🇪🇸', 'es'],
+    [
+      'Film.2021.Castellano.Latino.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois',
+      'es es-419',
+    ],
+    ['Film.2021.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois\n🇪🇸 / 🇲🇽', 'es es-419'],
+    // Latin American subtitles are not Spanish audio, whichever the flag.
+    [
+      'Film.2021.ITA.1080p.WEB.H264.Sub.Latino.mkv\n👤 9 ⚙️ IndiceDois\n🇮🇹 / 🇪🇸',
+      'it',
+    ],
+    ['Film.2021.English.2160p.WEB.H265.mkv\n👤 90 ⚙️ IndiceDois', 'en'],
+  ]
+  const streams = releases.map(([title], i) => ({
+    name: 'Torrentio ' + (title.includes('2160p') ? '2160p' : '1080p'),
+    title,
+    infoHash: (i + 1).toString(16).repeat(40),
+  }))
+  stub({ torrentio: () => Response.json({ streams }) })
+  const { choices } = await torrentSources(film, { language: 'es' }, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+  ])
+  const audio = streams.map(({ infoHash }) =>
+    choices
+      ?.find((choice) => choice.hash === infoHash)
+      ?.audio.toSorted()
+      .join(' '),
+  )
+  expect(audio).toEqual(releases.map(([, languages]) => languages))
+  // Asked for Spanish, every Spanish one leads the larger English picture.
+  expect(
+    choices
+      ?.slice(0, 7)
+      .every((c) => c.audio.some((tag) => tag.startsWith('es'))),
+  ).toBe(true)
+})
+
 test('a browser on Real-Debrid plays a German release the account holds before uncached ones over HTTP (#2638)', async () => {
   const titles = [clarao, gerEng, russian('Eng'), filmesDuna]
   const streams = titles.map((title, i) => ({

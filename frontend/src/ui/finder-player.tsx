@@ -868,7 +868,11 @@ function useSpeedGroup(): PanelGroup {
 }
 
 /** Opções › Fonte (#2046): the sources by resolution, with what each is. */
-function sourceRow(source: Source, player: PlayerControls): MenuRow {
+function sourceRow(
+  source: Source,
+  player: PlayerControls,
+  profile: FinderPlayerProps['profile'],
+): MenuRow {
   return {
     label: optionRowLabel('source'),
     value: playingSource(source),
@@ -876,6 +880,10 @@ function sourceRow(source: Source, player: PlayerControls): MenuRow {
     page: (
       <SourceList
         source={source}
+        languages={[
+          profile.preferredAudioLanguage,
+          profile.fallbackAudioLanguage,
+        ]}
         disabled={player.pending}
         choose={(next) => void player.chooseSource(next)}
       />
@@ -1000,7 +1008,13 @@ const reportRow = (
 
 type PanelProps = Pick<
   Props,
-  'source' | 'player' | 'details' | 'episode' | 'advance' | 'onDetails'
+  | 'source'
+  | 'player'
+  | 'profile'
+  | 'details'
+  | 'episode'
+  | 'advance'
+  | 'onDetails'
 > & {
   picture: PanelGroup
   /** What is said of the language she wanted while another plays. */
@@ -1044,7 +1058,7 @@ function Panel(props: PanelProps) {
     )
   if (kind === 'options') {
     const rows = optionRows(
-      sourceRow(props.source, player),
+      sourceRow(props.source, player, props.profile),
       speed,
       qualityGroup(player, (quality) => void player.chooseQuality(quality)),
       props.picture,
