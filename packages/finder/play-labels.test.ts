@@ -24,7 +24,7 @@ const golden = JSON.parse(
     summary: string
     label: string
   }[]
-  spoken: { audio: string[]; channels?: string; label: string }[]
+  spoken: { audio: string[]; label: string }[]
   audioTracks: { track: Parameters<typeof audioTrackLabel>[0]; label: string }[]
   notices: { change: Switch; notice: string }[]
 }
@@ -37,8 +37,8 @@ void test('each source is numbered, with its picture, size and provider', () => 
 })
 
 void test('a source speaks its languages by name', () => {
-  for (const { audio, channels, label } of golden.spoken)
-    assert.equal(spokenLabel(audio, channels), label)
+  for (const { audio, label } of golden.spoken)
+    assert.equal(spokenLabel(audio), label)
 })
 
 void test('an audio track says its number, language, channels and codec', () => {

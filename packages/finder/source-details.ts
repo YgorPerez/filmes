@@ -140,14 +140,11 @@ const AND = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
 
 export { languageBase, namesLanguage }
 
-/** The languages a source speaks, by name, then its channels: `Inglês e
- * Português 7.1`. "e", not "·": the file carries both. */
-export function spokenLabel(audio: readonly string[] = [], channels?: string) {
-  const names = AND.format(
-    [...new Set(audio.map(languageBase))].map(languageName),
-  )
-  return [names, names && channels].filter(Boolean).join(' ') || undefined
-}
+/** The languages a source speaks, by name: `Inglês e Português`. "e", not
+ * "·": the file carries both. */
+export const spokenLabel = (audio: readonly string[] = []) =>
+  AND.format([...new Set(audio.map(languageBase))].map(languageName)) ||
+  undefined
 
 /** The languages of the source playing (`Inglês`), and for each one it lacks,
  * the best ranked source that has it (#2049). A `blocked` source, by its

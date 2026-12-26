@@ -315,6 +315,13 @@ class SourceTest {
         assertEquals(listOf("posicao"), phone.posts.map { it.first })
         assertEquals(phone.store.localFile("bruno", film.id)!!.absolutePath, player.url)
         assertEquals(17000L, player.currentPosition)
+        // Detalhes tells of the file on this device, which is no source of the list.
+        ready()
+        bar("Detalhes").performClick()
+        fun shown() = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        assertTrue(shown().toString(), shown().containsAll(listOf("Em reprodução", "720p", "0 MB", "baixado neste aparelho")))
+        shownButton("Dados técnicos").performClick()
+        assertTrue(shown().toString(), "Legenda" in shown() && shown().none { it.startsWith("Fonte") })
     }
 
     // Stay before the credits. This fixture rejects completion saves, which would block replacement.

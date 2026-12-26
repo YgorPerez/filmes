@@ -128,12 +128,11 @@ internal fun sourceAudioSection(data: JSONObject, choices: List<Int>, active: In
         note = "Em cinza, o Finder ainda precisa procurar uma fonte.".takeIf { all.any { it.unsure } })
 }
 
-/** The languages a source speaks, by name, then its channels: `Inglês e Português 7.1`. */
-internal fun spokenLabel(audio: List<String>, channels: String? = null): String? {
+/** The languages a source speaks, by name: `Inglês e Português`. */
+internal fun spokenLabel(audio: List<String>): String? {
     val names = audio.map(::spokenName).distinct()
     if (names.isEmpty()) return null
-    val joined = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " e " + names.last()
-    return listOfNotNull(joined, channels?.takeIf { it.isNotBlank() }).joinToString(" ")
+    return inOneBreath(names)
 }
 
 /** A source in short: `Fonte 2 · 1080p · HEVC · 2,8 GB`. */

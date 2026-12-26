@@ -36,7 +36,7 @@ class PlayLabelsTest {
 
     @Test fun aSourceSpeaksItsLanguagesByName() {
         for (case in golden.getJSONArray("spoken").objects())
-            assertEquals(case.getString("label"), spokenLabel(case.getJSONArray("audio").texts(), case.text("channels")))
+            assertEquals(case.getString("label"), spokenLabel(case.getJSONArray("audio").texts()))
     }
 
     @Test fun anAudioTrackSaysItsNumberLanguageChannelsAndCodec() {

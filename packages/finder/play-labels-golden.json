@@ -51,8 +51,7 @@
   "spoken": [
     {
       "audio": ["en", "pt-BR"],
-      "channels": "7.1",
-      "label": "Inglês e Português 7.1"
+      "label": "Inglês e Português"
     },
     {
       "audio": ["pt", "en", "es"],
