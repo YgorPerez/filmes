@@ -157,7 +157,8 @@ function Bar({
   }
   const film = { currentTime: position, duration, disabled: false }
   return (
-    <div className="w-full">
+    // Room over it for what a drag says, clear of the words.
+    <div className="mt-4 w-full remote-over:mt-0">
       <div
         {...bar({ onPointerUp: go }, film)}
         className="relative flex h-control cursor-pointer touch-none items-center"
