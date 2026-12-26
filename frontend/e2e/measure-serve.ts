@@ -1,9 +1,10 @@
 // The fixture's site for the measurements: `finder-fixture.ts`, with a login for the Casa of Bruno.
+import { writeFileSync } from 'node:fs'
 import { isMainThread } from 'node:worker_threads'
 import './finder-fixture.ts'
 
 if (isMainThread) {
-  const { makeEngine, setHouseholdLogin } = await import('@filmes/engine')
+  const { makeEngine, recommendSession, setHouseholdLogin } = await import('@filmes/engine')
   const engine = makeEngine({
     FILMES_CONFIG: process.env.FILMES_CONFIG!,
     FILMES_DADOS: process.env.DATA_REPO_PATH!,
@@ -15,5 +16,11 @@ if (isMainThread) {
     { owner: 'bruno' },
   )
   console.log('login of the Casa', login.exitCode)
+  // A Sessão of Bruno and Iara, whose vote the app opens (#3482).
+  const opened = await engine.run(
+    recommendSession({ attendees: ['bruno', 'iara'], count: 10 }),
+    { owner: 'bruno' },
+  )
+  writeFileSync('/tmp/session', opened.session.id)
   await engine.dispose()
 }

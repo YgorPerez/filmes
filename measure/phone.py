@@ -1,5 +1,5 @@
 """Drives the fixture app on the emulator and prints what each version of its JavaScript costs."""
-import base64, os, re, shutil, statistics, subprocess, sys, time, zipfile
+import base64, json, urllib.request, os, re, shutil, statistics, subprocess, sys, time, zipfile
 import xml.etree.ElementTree as X
 sys.path.insert(0, os.path.dirname(__file__))
 import trace as T
@@ -14,12 +14,13 @@ def sh(*a, check=True, **k):
     return r.stdout
 def adb(cmd, check=False): return sh('adb', 'shell', cmd, check=check)
 
+NATIVE = dict((l.split() + ['-', 'base'])[:1] + [(l.split() + ['', '', 'base'])[3] if len(l.split()) > 3 else 'base'] for l in open(os.path.join(os.path.dirname(__file__), 'variants.txt')) if l.strip())
 def apk(name):
     """The one native app with this version's JavaScript in it."""
     out = f'{APK}/{name}.apk'
     if os.path.exists(out): return out
     raw = out + '.raw'
-    with zipfile.ZipFile(f'{APK}/base.apk') as a, zipfile.ZipFile(raw, 'w') as b:
+    with zipfile.ZipFile(f'{APK}/native-{NATIVE.get(name, "base")}.apk') as a, zipfile.ZipFile(raw, 'w') as b:
         for i in a.infolist():
             if i.filename.startswith('META-INF/') and i.filename.endswith(('.RSA', '.SF', '.MF')): continue
             data = open(f'{JS}/{name}.hbc', 'rb').read() if i.filename == 'assets/index.android.bundle' else a.read(i)
@@ -37,7 +38,7 @@ def ui():
             nodes = []
             for n in X.fromstring(s[s.index('<?xml'):] if '<?xml' in s else s).iter('node'):
                 b = [int(v) for v in re.findall(r'\d+', n.get('bounds', '')) ]
-                nodes.append((n.get('text') or n.get('content-desc') or '', n.get('class', ''), b, n.get('content-desc') or '', n.get('resource-id') or ''))
+                nodes.append((n.get('text') or n.get('content-desc') or '', n.get('class', ''), b, n.get('content-desc') or '', n.get('focused') == 'true'))
             return nodes
         time.sleep(1)
     return []
@@ -164,12 +165,101 @@ def looks(first):
     for n in range(4): adb('input swipe 540 1800 540 600 150')
     time.sleep(2); shot('large-text-down'); adb('settings put system font_scale 1.0')
     return {}
-SCENARIOS = {'looks': looks, 'series': series, 'pages': pages}
+def site(path): return urllib.request.urlopen('http://localhost:5190' + path).read().decode()
+def focused(): return next((t[:80] for t, c, b, d, f in ui() if f), 'nothing')
+DOWN, UP, RIGHT, LEFT = 20, 19, 22, 21
+def keys(code, n, gap=.12): return f'for i in $(seq {n}); do input keyevent {code}; sleep {gap}; done'
+
+def tvhome():
+    launch(10)
+    if find('^Bruno'): tap('^Bruno'); time.sleep(10)
+
+def tvseries(look):
+    """Mil Marés on the television: opened, then the remote down its list and up again, and where the focus is."""
+    tvhome()
+    got = record([('opening', f'am start -a android.intent.action.VIEW -d finder://serie/tt9347401 {PKG} > /dev/null', 14)])
+    got['open'] = memory(); print('FOCUS open:', focused(), flush=True)
+    if look: show('Mil Marés'); shot('series')
+    adb(f'dumpsys gfxinfo {PKG} reset > /dev/null')
+    got |= record([('down', keys(DOWN, 40), 2)]); got['down'] |= frames(); print('FOCUS down 40:', focused(), flush=True)
+    if look: show('down'); shot('down')
+    adb(f'dumpsys gfxinfo {PKG} reset > /dev/null')
+    # Held: Android repeats the key faster than a finger can.
+    got |= record([('held', 'input keyevent ' + ' '.join(['20'] * 40), 2)]); got['held'] |= frames(); print('FOCUS held 40:', focused(), flush=True)
+    if look: shot('held')
+    got |= record([('up', keys(UP, 20), 2)]); print('FOCUS up 20:', focused(), flush=True)
+    got['after'] = memory()
+    if look:
+        shot('up')
+        adb('input keyevent 23'); time.sleep(4); show('the pressed card'); shot('pressed'); adb('input keyevent 4'); time.sleep(3); print('FOCUS back:', focused(), flush=True); shot('after-back')
+    return got
+
+def tvposters(look):
+    """The television's Início: along its first shelves and down them."""
+    tvhome(); got = {'open': memory()}; print('FOCUS open:', focused(), flush=True)
+    if look: show('Início'); shot('tv-home')
+    adb(f'dumpsys gfxinfo {PKG} reset > /dev/null')
+    walk = '; '.join([keys(RIGHT, 10), keys(DOWN, 1, .3)] * 6)
+    got |= record([('along six shelves', walk, 2)]); got['along six shelves'] |= frames(); got['after'] = memory(); print('FOCUS after:', focused(), flush=True)
+    if look: show('after'); shot('tv-shelves')
+    s = adb(f'dumpsys meminfo {PKG}'); g = lambda r: int((re.search(r, s) or [0, 0])[1]) / 1024
+    got['after'] |= {'Graphics MB': g(r'Graphics:\s+(\d+)'), 'GL mtrack MB': g(r'GL mtrack\s+(\d+)')}
+    return got
+
+def queue(look):
+    """A title's page is held by the network for 8 s; she goes back and opens Explorar. When does its request leave?"""
+    home(); at = find('^Explorar$')
+    if look: site('/__asked')
+    site('/__hold?ms=8000&path=' + 'tt9000601'); site('/__asked')
+    adb(f'am start -a android.intent.action.VIEW -d finder://filme/tt9000601 {PKG}'); time.sleep(1.5)
+    adb('input keyevent 4'); time.sleep(.8)
+    start = time.time() * 1000; adb(f'input tap {at[0]} {at[1]}'); time.sleep(1.2)
+    if look: shot('explorar-2s')
+    time.sleep(9)
+    if look: shot('explorar-late'); show('Explorar')
+    asked = json.loads(site('/__asked')); site('/__hold')
+    if look: print('ASKED', [(round(t - start), p) for t, p in asked], flush=True)
+    after = [round(t - start) for t, p in asked if t > start and 'tt9000601' not in p]
+    return {'Explorar': {'first request after the tap': min(after, default=99999), 'requests in the first 3 s': sum(a < 3000 for a in after)}}
+
+def vote(look):
+    """The card of a vote under a finger: slow drags that come back, then a pull that votes."""
+    home(); session = open('/tmp/session').read().strip()
+    adb(f'am start -a android.intent.action.VIEW -d finder://sessoes/{session} {PKG}'); time.sleep(7)
+    if look: show('the Sessão'); shot('session')
+    for label in ('^Votar$', '^Começar com Bruno', '^Pular'):
+        at = find(label)
+        if at: adb(f'input tap {at[0]} {at[1]}'); time.sleep(4)
+        if look: show(f'after {label}'); shot('vote-' + re.sub(r'\W', '', label))
+    adb(f'dumpsys gfxinfo {PKG} reset > /dev/null')
+    drag = 'input swipe 540 1000 760 1000 700; sleep 0.7; input swipe 540 1000 320 1000 700; sleep 0.7; ' * 4
+    got = record([('eight drags', drag + 'true', 1)]); got['eight drags'] |= frames()
+    if look: shot('vote-dragged')
+    adb(f'dumpsys gfxinfo {PKG} reset > /dev/null')
+    got |= record([('a vote', 'input swipe 540 1000 1000 1000 250', 3)]); got['a vote'] |= frames()
+    if look: show('after a vote'); shot('voted')
+    return got
+
+def zoom(look):
+    """The poster over the whole screen: opened, closer by two taps, and left by Back."""
+    home(); adb(f'am start -a android.intent.action.VIEW -d finder://filme/tt9000601 {PKG}'); time.sleep(8)
+    at = find('^Ampliar o pôster')
+    if not at: show('no poster'); shot('missing'); raise SystemExit('no poster')
+    got = record([('the poster opens', f'input tap {at[0]} {at[1]}', 3)])
+    if look: show('poster'); shot('poster')
+    got |= record([('two taps', 'input tap 540 1100; sleep 0.08; input tap 540 1100', 2)])
+    if look: shot('poster-closer')
+    got |= record([('a finger along it', 'input swipe 540 1100 300 800 600', 1)])
+    if look: shot('poster-moved')
+    adb('input keyevent 4'); time.sleep(2); print('back on the title:', bool(find('^Ampliar o pôster')), flush=True)
+    if look: shot('poster-left')
+    return got
+SCENARIOS = {'tvseries': tvseries, 'tvposters': tvposters, 'queue': queue, 'vote': vote, 'zoom': zoom, 'looks': looks, 'series': series, 'pages': pages}
 
 if __name__ == '__main__':
     what, variants = sys.argv[1], sys.argv[2].split(',')
     runs = int(os.environ.get('RUNS', 5))
-    adb('settings put global hidden_api_policy 1'); sh('adb', 'reverse', 'tcp:5182', 'tcp:5182'); sh('adb', 'reverse', 'tcp:5181', 'tcp:5181')
+    adb('settings put global hidden_api_policy 1'); sh('adb', 'reverse', 'tcp:5182', 'tcp:5190'); sh('adb', 'reverse', 'tcp:5181', 'tcp:5181')
     names = variants
     sign_in(names[0])
     rows = {n: [] for n in names}
