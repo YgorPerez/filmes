@@ -6,11 +6,13 @@ import {
 } from './playback-trace'
 import {
   describePlaying,
+  errorCode,
   reportFailure,
   reportsLeave,
   type FailureFile,
   type FailureStep,
 } from './failure-report'
+import { NOT_HERE } from './from-tv'
 import { testLink } from './link-test'
 import { STREAM_CHANGES, watchPlay } from './play-watch'
 import {
@@ -27,6 +29,7 @@ import {
   continuationPlace,
   finderLinks,
   playbackLinks,
+  type PlayerLink,
   playbackTarget,
   type PlaybackResume,
 } from './handoff'
@@ -86,7 +89,12 @@ import {
   type KeptSource,
 } from './kept-links'
 import { keepQuality, keptQuality } from './kept-quality'
-import { fallbackTiers, qualityNotice } from './quality-list'
+import {
+  fallbackTiers,
+  namesNone,
+  qualityHas,
+  qualityNotice,
+} from './quality-list'
 import { browserTimers, Exhausted, raceSources } from './source-race'
 import {
   CHECKED_BESIDE,
@@ -790,6 +798,9 @@ export type FilmPlayerProps = {
     /** Her strongest Evidência for the film, as the ficha words it: the
      * pause screen's one line under the synopsis (#2052). */
     evidence?: string | null
+    /** The languages it was made in, for Voz while it opens; `code` when the
+     * server can look for one. */
+    originalLanguages?: readonly { code?: string }[]
   }
   advance?: (id: string) => void
   shared?: {
@@ -799,6 +810,16 @@ export type FilmPlayerProps = {
   episode?: { episodeId: string; season: number; episode: number; code: string }
   /** An episode waits for her: its sheet offers her own file (#2977). */
   idle?: boolean
+  /** Ver aqui (#3767): the title a TV plays, on its way here. */
+  fromTv?: {
+    /** The TV's place, in ms, once, when this is the title. */
+    take: () => number | undefined
+    /** Its picture is here. Ends when this player may save, and says whether
+     * the TV answered. */
+    shown: () => Promise<boolean>
+    /** She closed the player before that. */
+    gaveUp: () => void
+  }
   household: string
   person: string
   film: string
@@ -1348,6 +1369,8 @@ function checkpointWriter(
   let pending: (Sample & { checkpoint: string }) | undefined
   let queued: Sample | undefined
   let failed: typeof pending
+  /** Why the last save did not get there. */
+  let why: string | undefined
 
   async function send(sample: Sample, previous?: string) {
     const checkpoint =
@@ -1374,14 +1397,17 @@ function checkpointWriter(
       if (error instanceof LeftHousehold) return left()
       if (pending !== writing) return
       failed = writing
+      why = kindOf(error)
     }
     pending = undefined
     const next = queued
     queued = undefined
-    if (next && !samePoint(next, saved)) void send(next)
+    if (next && !samePoint(next, saved)) await send(next)
   }
+  /** The last save, with the one queued after it. */
+  let sending = Promise.resolve()
 
-  return (sample: Sample | undefined, exiting: boolean) => {
+  function write(sample: Sample | undefined, exiting: boolean) {
     // On exit Chrome can already have detached the media. Flush the last
     // confirmed seek even if the element can no longer supply a fresh sample.
     sample ??= queued
@@ -1394,13 +1420,42 @@ function checkpointWriter(
       // POST has committed but its response has not reached this tab.
       if (exiting) void send(sample, pending.checkpoint)
       else queued = sample
-    } else if (!samePoint(sample, saved)) void send(sample)
+    } else if (!samePoint(sample, saved)) sending = send(sample)
+  }
+  return {
+    write,
+    /** Saves it, and says why the server does not have it. */
+    async keep(sample: Sample) {
+      write(sample, false)
+      await sending
+      return samePoint(sample, saved) ? undefined : (why ?? 'not_saved')
+    },
+  }
+}
+
+/** The kind of `error`, the one thing told of it: `post` keeps the status of
+ * a refusal as its cause. */
+function kindOf(error: unknown) {
+  const { name, cause } = error as Error
+  return typeof cause === 'number' ? `http_${cause}` : errorCode(name)
+}
+
+function sampleOf(video: HTMLVideoElement): Sample {
+  const completed = video.ended || watched(video)
+  const duration = Math.round(video.duration * 1000)
+  return {
+    position: completed ? 0 : Math.round(video.currentTime * 1000),
+    completed,
+    duration:
+      Number.isSafeInteger(duration) && duration > 0 ? duration : undefined,
   }
 }
 
 /** Seconds into a play from the kept link after which another device's
  * position no longer moves her. */
 const NEAR = 15
+/** Between two tries to read where her place is kept, after Ver aqui. */
+const SAVES_AGAIN_MS = 10_000
 
 function useCheckpoint(props: FilmPlayerProps) {
   const [finished, setFinished] = useState(false)
@@ -1424,9 +1479,55 @@ function useCheckpoint(props: FilmPlayerProps) {
   const setOpened = useCallback((video?: HTMLVideoElement) => {
     opened.current = video
   }, [])
+  /** Ver aqui (#3767): the title is on its way from a TV, which has the place
+   * until this device shows the picture and it lets go. */
+  const coming = useRef<{ shown?: boolean }>(undefined)
+  const { fromTv } = props
+  function come() {
+    const at = fromTv?.take()
+    if (at === undefined) return
+    coming.current = {}
+    write.current = undefined
+    position.current = at / 1000
+  }
+  /** The picture is here: once the TV let go, this play saves. */
+  async function arrived(
+    left: () => void,
+    note: (said: { step: string; reason: string }) => void,
+  ) {
+    const mine = coming.current
+    if (!mine || mine.shown) return
+    mine.shown = true
+    const step = 'from_tv'
+    if (!(await fromTv?.shown())) note({ step, reason: 'no_answer' })
+    let told = false
+    while (coming.current === mine)
+      try {
+        const saved = (await (
+          await post(props, 'posicao', {})
+        ).json()) as Checkpoint
+        if (coming.current !== mine) return
+        write.current = checkpointWriter(props, saved, setFinished, left)
+        coming.current = undefined
+      } catch (error) {
+        if (error instanceof LeftHousehold) return left()
+        if (!told) note({ step, reason: kindOf(error) })
+        told = true
+        // The film goes on, and the place is kept once the server answers.
+        await new Promise((again) => setTimeout(again, SAVES_AGAIN_MS))
+      }
+  }
+  /** The TV has the place still, and the film did not show here. */
+  const onItsWay = () => coming.current && !coming.current.shown
+  /** The player closed, or its page did. */
+  const stay = useCallback(() => {
+    const mine = coming.current
+    coming.current = undefined
+    if (mine && !mine.shown) fromTv?.gaveUp()
+  }, [fromTv])
   /** `left`: the Casa took her out, now or at a save of this play. */
   async function restore(left: () => void) {
-    if (write.current || unsaved.current) return
+    if (write.current || unsaved.current || coming.current) return
     const saved = await post(props, 'posicao', {})
     const current = (await saved.json()) as Checkpoint
     position.current = localPosition(props, current) / 1000
@@ -1439,6 +1540,7 @@ function useCheckpoint(props: FilmPlayerProps) {
     live: () => HTMLVideoElement | undefined,
     left: () => void,
   ) {
+    if (coming.current) return () => Promise.resolve()
     const at = devicePosition(props) / 1000
     position.current = at
     return async () => {
@@ -1458,32 +1560,34 @@ function useCheckpoint(props: FilmPlayerProps) {
   }
   const save = useCallback(
     (video: HTMLVideoElement, exiting = false) => {
-      if (!isOpen(video) || video.seeking) {
-        if (exiting) write.current?.(undefined, true)
-        return
-      }
-      const completed = video.ended || watched(video)
-      const ms = completed ? 0 : Math.round(video.currentTime * 1000)
-      const duration = Math.round(video.duration * 1000)
-      write.current?.(
-        {
-          position: ms,
-          completed,
-          duration:
-            Number.isSafeInteger(duration) && duration > 0
-              ? duration
-              : undefined,
-        },
-        exiting,
-      )
+      if (isOpen(video) && !video.seeking)
+        write.current?.write(sampleOf(video), exiting)
+      else if (exiting) write.current?.write(undefined, true)
     },
     [isOpen],
   )
+  /** Ver na TV (#3768): saves where `video` stopped and gives it, in ms, or
+   * why the server does not have it. */
+  async function keep(video: HTMLVideoElement) {
+    if (video.seeking)
+      await new Promise((ended) =>
+        video.addEventListener('seeked', ended, { once: true }),
+      )
+    if (!isOpen(video) || !write.current) return 'not_open'
+    const lost = await write.current.keep(sampleOf(video))
+    return lost ?? Math.round(video.currentTime * 1000)
+  }
+  /** The place is another player's now: this one saves no more, and reads it
+   * again before it plays. */
+  function handOver() {
+    write.current = undefined
+  }
   function rememberPosition(video: HTMLVideoElement) {
     if (isOpen(video)) position.current = video.currentTime
   }
   /** Saves the place as she leaves the player, and gives it, in ms. */
   function leave(video: HTMLVideoElement | null) {
+    stay()
     if (video && isOpen(video)) {
       rememberPosition(video)
       if (video.ended || watched(video)) position.current = 0
@@ -1493,9 +1597,16 @@ function useCheckpoint(props: FilmPlayerProps) {
   }
   return {
     leave,
+    come,
+    onItsWay,
+    arrived,
+    stay,
     position,
     restore,
     save,
+    keep,
+    keeps: () => write.current !== undefined,
+    handOver,
     rememberPosition,
     setOpened,
     isOpen,
@@ -1521,7 +1632,7 @@ type Failure = {
    * "Começar do início" (#2092). */
   position?: boolean
   resume?: PlaybackResume
-  links?: ReturnType<typeof playbackLinks>
+  links?: PlayerLink[]
   /** Abrir no Finder with her place (#2571): the link to open once the
    * server holds it, else [plain], the title's own link. */
   continueInApp?: (plain: string) => Promise<string>
@@ -1803,7 +1914,13 @@ function useSource(
   playbackResume: (source: Source, nativeOnly?: boolean) => PlaybackResume,
   checkpoint: Pick<
     ReturnType<typeof useCheckpoint>,
-    'restore' | 'startOver' | 'startHere'
+    | 'restore'
+    | 'startOver'
+    | 'startHere'
+    | 'come'
+    | 'arrived'
+    | 'onItsWay'
+    | 'stay'
   >,
   remember: (language?: string, switching?: boolean) => void,
   key: string,
@@ -2221,13 +2338,11 @@ function useSource(
     const wanted = exact.current?.anyAudio
       ? undefined
       : automaticLanguage(props, chosen)
-    const files = chosen.sourceDetails!.filter((d) => d.resolution === picked)
-    const hers = files.some((d) => !wanted || speaks(d.audio, wanted))
-    return qualityNotice(
+    const has = qualityHas(chosen.sourceDetails!, {
       picked,
-      detail.resolution,
-      hers ? 'hers' : files.length ? 'other' : 'none',
-    )
+      languages: wanted ? [wanted] : [],
+    })
+    return qualityNotice(picked, detail.resolution, has)
   }
   /** The list, fetched again while `shown` plays: a file keeps what was
    * found out about it, and the playing one its place. None when it came
@@ -2501,7 +2616,7 @@ function useSource(
   ) {
     const cap = capOf(maxResolution)
     const seen = new Set([first.fileId])
-    return tiersOf(files ?? [], wanted)
+    const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
         if (!d.fileId || seen.has(d.fileId)) return false
@@ -2516,6 +2631,9 @@ function useSource(
           keepsLanguage(d, first, wanted)
         )
       })
+    // Nobody reads one prepared here: what names no language waits for hers.
+    const hers = left.some((d) => wanted && speaks(d.audio, wanted))
+    return hers ? left.filter((d) => !namesNone(d)) : left
   }
   /** No answer from the converter yet: the next source in the same language
    * is prepared beside this one, and the first with a picture plays. One she
@@ -3516,35 +3634,51 @@ function useSource(
           (d) => (refreshed || !attempted.has(d.next)) && eligible(d),
         )
       }
-      function automaticFiles(wanted?: string) {
+      function automaticFiles() {
         const seen = new Set<string>()
         return details.filter(
           (d) =>
             automaticAlternative(d) &&
-            (!wanted || speaks(d.audio, wanted)) &&
             !seen.has(d.fileId!) &&
             seen.add(d.fileId!),
         )
       }
+      /** The ones of `files` to prepare here: those before the first that names
+       * no language, when this play looks for one. That one, and what comes
+       * after it, is left to the server's own step, which reads it before it
+       * plays (#3778). */
+      function untilUnstated(files: SourceDetail[], wanted?: string) {
+        const at = wanted ? files.findIndex(namesNone) : -1
+        return at < 0
+          ? { known: files, unstated: false }
+          : { known: files.slice(0, at), unstated: true }
+      }
       if (mediaFailed && automatic && exact.current) {
         // The whole of a quality fails before another one plays (#3652).
-        for (const tier of tiersOf(automaticFiles(), preferredLanguage())) {
-          const prepared = await prepareAlternatives(tier, undefined, 1)
+        const wanted = preferredLanguage()
+        for (const tier of tiersOf(automaticFiles(), wanted)) {
+          const { known, unstated } = untilUnstated(tier, wanted)
+          const prepared = await prepareAlternatives(known, undefined, 1)
           if (prepared) return prepared
           // It ended before every file did: the server's own step goes on.
-          if (tier.some((d) => !recovery.failedFiles.includes(d.fileId!))) break
+          if (
+            unstated ||
+            known.some((d) => !recovery.failedFiles.includes(d.fileId!))
+          )
+            break
         }
       } else if (mediaFailed && automatic) {
         // Every file in her language, then the others (#2703).
         const wanted = preferredLanguage()
+        const { known, unstated } = untilUnstated(
+          automaticFiles().filter(
+            (d) => wanted && (speaks(d.audio, wanted) || namesNone(d)),
+          ),
+          wanted,
+        )
         const prepared =
-          (wanted &&
-            (await prepareAlternatives(
-              automaticFiles(wanted),
-              undefined,
-              1,
-            ))) ||
-          (await prepareAlternatives(automaticFiles()))
+          (await prepareAlternatives(known, undefined, 1)) ||
+          (!unstated && (await prepareAlternatives(automaticFiles())))
         if (prepared) return prepared
       }
       const skip =
@@ -3780,14 +3914,15 @@ function useSource(
     await resume(waiting, revision.current)
     setPending(false)
   }
-  const startOnce = useEffectEvent(() => {
+  const startOnce = useEffectEvent((opening = false) => {
+    if (opening) checkpoint.come()
     void play(0)
   })
   const started = useRef(false)
   useEffect(() => {
     if (props.resumeNow && !started.current) {
       started.current = true
-      startOnce()
+      startOnce(true)
     }
   }, [props.resumeNow])
   useEffect(() => {
@@ -3980,7 +4115,24 @@ function useSource(
     },
     /** Offered only while an automatic play looks for a language. */
     watchAnotherLanguage: pending && looking ? watchAnotherLanguage : undefined,
-    recovered: () => {
+    /** `picture`: the film shows, and is not its sound alone. False when that
+     * leaves it on the TV it was to come from (#3767). */
+    recovered: (picture = true) => {
+      if (!picture && checkpoint.onItsWay()) {
+        checkpoint.stay()
+        trace.note({ step: 'from_tv', reason: 'no_picture' })
+        if (source?.fileId) {
+          failedFiles.current.add(source.fileId)
+          unplayableHere.current.add(source.fileId)
+        }
+        fail({
+          mediaFailed: true,
+          code: 'media_decoding_format_unsupported',
+          message: NOT_HERE,
+          actions: ['sources', 'retry'],
+        })
+        return false
+      }
       pictured.current = source?.url ?? ''
       replaying.current = false
       asksAnew.current = false
@@ -3992,6 +4144,7 @@ function useSource(
       if (attempt.current?.fileId === source?.fileId) report(true)
       endPlay('firstFrame')
       if (!pending) seekPreferred()
+      void checkpoint.arrived(leftCasa, trace.note)
     },
   }
 }
@@ -5075,7 +5228,11 @@ export function usePlayer(
    * picked for this viewing alone. */
   const keeps = useRef(true)
   /** Where she closed the player, in ms. */
-  const [left, setLeft] = useState<{ position: number }>()
+  const [left, setLeft] = useState<{
+    position: number
+    /** The film went on on a TV, whose remote is here instead (#3768). */
+    onTv?: boolean
+  }>()
   const checkpoint = useCheckpoint(props)
   const { position, save, rememberPosition, setOpened, isOpen, finished } =
     checkpoint
@@ -5086,6 +5243,8 @@ export function usePlayer(
   const successful = useRef<HTMLVideoElement | null>(null)
   const [key] = useState(() => playbackKey(given))
   const resume = useRef(true)
+  /** It played when Ver na TV stopped it. */
+  const held = useRef(false)
   const { profile } = props
   function playbackResume(source: Source, nativeOnly = false): PlaybackResume {
     const video = current.current
@@ -5295,9 +5454,16 @@ export function usePlayer(
       remove?.()
     }
   }, [shown, video, initialTracks])
+  const { stay } = checkpoint
+  // Another page: the TV goes on when the picture did not come here.
+  useEffect(() => stay, [stay])
+  function comeAndPlay() {
+    checkpoint.come()
+    void controls.play(0)
+  }
   const startEpisode = useEffectEvent(() => {
     // Her own file may be what took it out of `idle`: it plays already.
-    if (props.episode && !controls.source) void controls.play(0)
+    if (props.episode && !controls.source) comeAndPlay()
   })
   const { idle = false } = props
   useEffect(() => {
@@ -5453,6 +5619,16 @@ export function usePlayer(
     },
     [position, profile, original, fileId, note],
   )
+  /** Plays `video`. When the browser refuses, it waits paused for her tap,
+   * with the focus. */
+  function playNow(video: HTMLVideoElement) {
+    void video.play().catch((error: unknown) => {
+      note({ step: 'play', reason: kindOf(error) })
+      video.focus()
+      if ((error as Error).name === 'NotAllowedError')
+        whenReady(video, controls.awaitingTap)
+    })
+  }
   /** The track of the file she turned to by hand, or why it did not play
    * and another one goes on. */
   function audioChosen(language?: string, failed?: string, reader?: string) {
@@ -5503,8 +5679,8 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   return {
     ...shared,
-    recovered: () => {
-      shared.recovered()
+    recovered: (picture = true) => {
+      if (shared.recovered(picture) === false) return
       playback.started()
       successful.current = current.current
       pickedTracks.current = {}
@@ -5533,6 +5709,44 @@ export function usePlayer(
       close()
     },
     left,
+    /** Ver aqui (#3767), from the remote in this player's place. */
+    comeAndPlay,
+    /** Ver na TV (#3768): the film stops here while the TV decides, and this
+     * player closes only once the TV has it. */
+    toTv: {
+      /** What plays has a place a TV can go on from. Her own file or link
+       * never leaves the browser. */
+      ready: () => {
+        const video = current.current
+        return (
+          Boolean(shown && !shown.supplied) &&
+          isOpen(video) &&
+          !video?.ended &&
+          checkpoint.keeps()
+        )
+      },
+      hold: async () => {
+        const video = current.current
+        if (!video) return
+        held.current = !video.paused
+        video.pause()
+        const kept = await checkpoint.keep(video)
+        if (typeof kept === 'number') return kept
+        note({ step: 'to_tv', reason: kept })
+      },
+      /** `reason`: why the film stays here; none when she gave up. */
+      goOn: (reason?: string) => {
+        if (reason) note({ step: 'to_tv', reason })
+        if (held.current && current.current) playNow(current.current)
+      },
+      handOver: () => {
+        checkpoint.handOver()
+        // A failed Fonte's list would keep the picture the remote takes.
+        shared.dismissFailure()
+        setLeft({ position: checkpoint.leave(current.current), onTv: true })
+        close()
+      },
+    },
     cacheScope: cacheScope(props),
     /** While another language stands in for the profile's, which did not
      * play in this browser: the app, at this place, in that one (#2578). */
@@ -5611,11 +5825,7 @@ export function usePlayer(
       resuming.current = position.current
       video.currentTime = position.current
       if (!resume.current) return
-      void video.play().catch((error: unknown) => {
-        video.focus()
-        if ((error as Error).name === 'NotAllowedError')
-          whenReady(video, controls.awaitingTap)
-      })
+      playNow(video)
     },
     ended,
     end(video: HTMLVideoElement) {
@@ -5626,6 +5836,9 @@ export function usePlayer(
         void document.exitFullscreen()
     },
     seeking: () => setEnded(false),
+    /** Whether the film plays once its source is there: not one she paused
+     * before another source took its place. */
+    resumes: () => resume.current,
     started: () => {
       setEnded(false)
       resume.current = true

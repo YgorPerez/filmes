@@ -29,10 +29,14 @@ import {
   type Owner,
   type RequestLimit,
 } from './owners'
-import { approveOwnProfile, failureReportSettings } from './households'
+import {
+  approveOwnProfile,
+  failureReportSettings,
+  ownToWatch,
+} from './households'
 import { personalShowProgress } from './title-page'
 import { phoneHouseholdShare } from './finder-household-share'
-import { invalid, reply } from './app-reply'
+import { invalid, reply, unavailable } from './app-reply'
 import {
   readHouseholdPeriod,
   readPersonalStats,
@@ -90,14 +94,17 @@ const bearerToken = (request: Request) =>
     request.headers.get('authorization') ?? '',
   )?.[1]
 
+/** The ChatGPT pilot has the Sessions tools only (ADR 0007). */
+const opensPersonal = ({ scopes, extra }: AuthInfo) =>
+  scopes.includes(FINDER_SCOPE) && extra?.chatgpt !== true
+
 /** Her Conta and Pessoa from what the OAuth server knows of a token, or the refusal. */
 function holderOf(auth: AuthInfo | null) {
   const account = auth?.extra?.account
   const owner = auth?.extra?.owner as Owner | undefined
   if (!auth || typeof account !== 'string' || !owner)
     return reply({ error: 'unauthorized' }, 401)
-  if (!auth.scopes.includes(FINDER_SCOPE))
-    return reply({ error: 'insufficient_scope' }, 403)
+  if (!opensPersonal(auth)) return reply({ error: 'insufficient_scope' }, 403)
   return {
     account,
     owner,
@@ -200,8 +207,20 @@ async function changeProgress(
   return changeEpisodes(body, engine, owner, account, key)
 }
 
+/** Her Para ver (#3682), by the words of the site's address. */
+async function readToWatch(url: URL, engine: Engine, { owner }: SocialCaller) {
+  const page = await ownToWatch(
+    engine,
+    { person: owner.person },
+    Object.fromEntries(url.searchParams),
+  )
+  if (page.exitCode === 0) return reply(page.output)
+  return page.output.error.code === 'invalid_usage' ? invalid() : unavailable()
+}
+
 const READERS = {
   progresso: readProgress,
+  'para-ver': readToWatch,
   ...SOCIAL_READERS,
   ...SESSION_READERS,
   estatisticas: readStats,

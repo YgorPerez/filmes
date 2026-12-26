@@ -4,13 +4,15 @@
 // written out when they are too few for a menu (map #2937, D37).
 import { type ReactNode, useEffect, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
+import { announceTrouble, NOT_SAVED, TRY_AGAIN, type Told } from './announce'
 import { More } from './card-menu'
 import { CARD_MENU } from './card-menu-words'
 import type { finderClient } from './client'
-import { editResult, storageFailed } from './edit-feedback'
+import { editResult } from './edit-feedback'
 import type { FilmInput } from './edits'
 import { MarkGlyph, type MarkIcon } from './mark-glyph'
 import type { ViewNode } from './native-refs'
+import { optimisticWrites } from './optimistic'
 import type { PersonalClient } from './personal'
 import { Stars, StarScale } from './star-scale'
 import {
@@ -18,6 +20,7 @@ import {
   actionLabel,
   inMenu,
   TITLE_PAGE,
+  UNDO_MS,
   type TitleAction,
   type TitleActionDone,
   type TitlePage,
@@ -28,18 +31,41 @@ import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
 import { PageFrameContext } from './use-landing'
+import { useHere } from './use-here'
 import { useViewport } from './viewport-root'
 import { RING } from './focus-ring'
 
 const quiet = 'text-body-m text-fg-2'
 
-/** How long Não vi's Desfazer lasts, as the server holds it. */
-const UNDO_MS = 10_000
-
 export type ActionClient = Pick<
   ReturnType<typeof finderClient>,
   'rateTitle' | 'seenTitle' | 'unseeTitle' | 'titleAction'
 >
+
+type Shown = { page: TitlePage; notice?: string }
+
+/** What a mark of hers changes on the page before the site answers (#3789). */
+type Marked = Pick<TitleYou, 'watched' | 'rating' | 'derived'>
+
+const marksOf = ({ you }: TitlePage): Marked => ({
+  watched: you?.watched,
+  rating: you?.rating,
+  derived: you?.derived,
+})
+
+const marked = (page: TitlePage, marks: Marked): TitlePage => ({
+  ...page,
+  you: page.you && { ...page.you, ...marks },
+})
+
+const NOT_WATCHED: Marked = {
+  watched: false,
+  rating: undefined,
+  derived: undefined,
+}
+
+/** Não vi's Desfazer: how long it lasts, and what it brings back. */
+type Held = { ms: number; before: Marked }
 
 type Asked = {
   client: ActionClient
@@ -52,14 +78,15 @@ type Asked = {
   title: string
   /** Já vi today, as this Casa logs it. */
   watched?: () => Promise<unknown>
-  /** Shows the page the site answered with. */
-  show: (done: { page: TitlePage; notice?: string }) => void
+  /** Shows a page, and what the site said of it. */
+  show: (done: Shown) => void
   /** Reads the page again. */
   again: () => void
 }
 
-/** Her marks on the title: one at a time, the page and what the site said in
- * the answer. */
+/** Her marks on the title. Já vi and her Nota show at once and go back if they
+ * are not saved (#3789); the rest waits for the answer. An edit of her own
+ * Conta goes one at a time: each needs the version the last one left. */
 export function useTitleActions({
   client,
   account,
@@ -72,67 +99,166 @@ export function useTitleActions({
   show,
   again,
 }: Asked) {
+  const here = useHere()
   const [busy, setBusy] = useState(false)
-  const [undoMs, hold] = useState<number>()
+  const [held, hold] = useState<Held>()
+  const [retry, setRetry] = useState<() => Promise<Told>>()
+  const [write] = useState(() =>
+    optimisticWrites<Shown & { held?: Held }>((_film, { held, ...shown }) => {
+      show(shown)
+      hold(held)
+    }),
+  )
   const you = page?.you
   const mine = personal && !!you?.version
   function once(send: () => Promise<unknown>) {
     if (busy || !page) return
     setBusy(true)
-    hold(undefined)
     void send().finally(() => setBusy(false))
   }
-  /** Her own edit, which this phone keeps while there is no connection. */
-  const save = (input: FilmInput) =>
-    account
-      .edits(person)
-      .save({ film, input: { ...input, title }, version: you!.version! })
-      .then((result) => {
-        if (!editResult(result)) return
-        if (input.action === 'nao-vi') hold(UNDO_MS)
-        again()
-      }, storageFailed)
-  const ask = (answer: Promise<TitleActionDone>) =>
-    answer.then(
-      (done) => {
-        show(done)
-        hold(done.undoMs)
+  /** Offers to ask again what was not saved: here, or at the foot of the
+   * screen once she left the page. */
+  const settle = async (asked: Promise<Told>) => {
+    setRetry(undefined)
+    const told = await asked
+    if (!here.current) announceTrouble(title, told)
+    else if (told.retry) setRetry(() => told.retry)
+  }
+  /** Asks the site. With `marks`, the page has them before it answers. */
+  const put = async (
+    from: TitlePage,
+    send: () => Promise<TitleActionDone>,
+    marks?: Marked,
+    undoMs?: number,
+  ): Promise<Told> => {
+    const before = marksOf(from)
+    const next = marks && {
+      page: marked(from, marks),
+      held: undoMs ? { ms: undoMs, before } : undefined,
+    }
+    const { saved, passed, sure } = await write(
+      film,
+      { page: from },
+      next,
+      async () => {
+        const { page, notice, undoMs: ms } = await send()
+        return { page, notice, held: ms ? { ms, before } : undefined }
       },
-      () => show({ page: page!, notice: TITLE_PAGE.failed }),
+    )
+    if (saved || (passed && marks)) return { notice: '' }
+    if (!passed) show({ page: sure.page, notice: NOT_SAVED })
+    return {
+      notice: NOT_SAVED,
+      retry: () => put(sure.page, send, marks, undoMs),
+    }
+  }
+  /** What this phone or the Casa logs: the page says it at once, and is read
+   * again once it is kept. `keep` answers with what to say when it waits for a
+   * connection, or `refused` once it said why it was not kept. */
+  const log = async (
+    from: TitlePage,
+    marks: Marked | undefined,
+    keep: () => Promise<{ waits?: string; refused?: boolean } | void>,
+    undoMs?: number,
+  ): Promise<Told> => {
+    hold(undefined)
+    const next = marks ? marked(from, marks) : from
+    show({ page: next })
+    return keep().then(
+      (kept): Told => {
+        if (kept?.refused) show({ page: from })
+        else if (kept?.waits !== undefined)
+          show({ page: next, notice: kept.waits })
+        else {
+          if (undoMs) hold({ ms: undoMs, before: marksOf(from) })
+          again()
+        }
+        return { notice: '' }
+      },
+      (): Told => {
+        show({ page: from, notice: NOT_SAVED })
+        return {
+          notice: NOT_SAVED,
+          retry: () => log(from, marks, keep, undoMs),
+        }
+      },
+    )
+  }
+  /** Her own edit, which this phone keeps while there is no connection. */
+  const save = (from: TitlePage, input: FilmInput, marks?: Marked) =>
+    log(
+      from,
+      marks,
+      async () => {
+        const result = await account.edits(person).save({
+          film,
+          input: { ...input, title },
+          version: from.you!.version!,
+        })
+        if (editResult(result)) return
+        // Kept on this phone until there is a connection.
+        return !result.to && !result.locked ? { waits: '' } : { refused: true }
+      },
+      input.action === 'nao-vi' ? UNDO_MS : undefined,
     )
   function see() {
-    if (mine && page?.kind !== 'show')
-      return save({ action: you.watched ? 'nao-vi' : 'registrar' })
-    if (you?.watched) return ask(client.unseeTitle(person, film))
+    if (!page) return
+    const seen = !!you?.watched
+    const marks = seen ? NOT_WATCHED : { ...marksOf(page), watched: true }
+    if (mine && page.kind !== 'show')
+      return once(() =>
+        settle(save(page, { action: seen ? 'nao-vi' : 'registrar' }, marks)),
+      )
+    if (seen)
+      return void settle(
+        put(page, () => client.unseeTitle(person, film), marks, UNDO_MS),
+      )
     // No one saw a whole series today.
-    if (!watched) return ask(client.seenTitle(person, film))
-    return watched().then(
-      (kept) =>
-        kept === 'pending'
-          ? show({ page: page!, notice: TITLE_PAGE.pending })
-          : again(),
-      () => show({ page: page!, notice: TITLE_PAGE.failed }),
+    if (!watched)
+      return void settle(put(page, () => client.seenTitle(person, film), marks))
+    once(() =>
+      settle(
+        log(page, marks, async () => {
+          if ((await watched()) === 'pending')
+            return { waits: TITLE_PAGE.pending }
+        }),
+      ),
     )
+  }
+  function rate(rating: number) {
+    if (!page) return
+    const marks: Marked = { watched: true, rating, derived: undefined }
+    if (mine)
+      return once(() =>
+        settle(save(page, { action: 'nota', rating: String(rating) }, marks)),
+      )
+    void settle(put(page, () => client.rateTitle(person, film, rating), marks))
   }
   return {
     busy,
-    undoMs,
-    see: () => once(see),
-    undo: () => once(() => ask(client.unseeTitle(person, film, true))),
-    rate: (rating: number) =>
-      once(() =>
-        mine
-          ? save({ action: 'nota', rating: String(rating) })
-          : ask(client.rateTitle(person, film, rating)),
-      ),
+    undoMs: held?.ms,
+    see,
+    undo: () => {
+      if (!page || !held) return
+      void settle(
+        put(page, () => client.unseeTitle(person, film, true), held.before),
+      )
+    },
+    rate,
+    /** Asks again what was not saved. */
+    retry: retry && (() => void settle(retry())),
     run: (action: TitleAction) =>
-      once(() =>
-        mine && (action.kind === 'want' || action.kind === 'unwant')
-          ? save({
-              action: action.kind === 'want' ? 'quero-ver' : 'tirar-da-lista',
-            })
-          : ask(client.titleAction(person, film, action)),
-      ),
+      once(async () => {
+        if (!page) return
+        const list = action.kind === 'want' || action.kind === 'unwant'
+        await settle(
+          mine && list
+            ? save(page, {
+                action: action.kind === 'want' ? 'quero-ver' : 'tirar-da-lista',
+              })
+            : put(page, () => client.titleAction(person, film, action)),
+        )
+      }),
   }
 }
 
@@ -205,7 +331,7 @@ export function TitleMarks({
   /** What the site said of the last one. */
   notice?: string
 }) {
-  const { busy, undoMs } = actions
+  const { busy, undoMs, retry } = actions
   const list = you.actions.find(isWant)
   const together = group && !show
   const seen = !!you.watched
@@ -258,7 +384,7 @@ export function TitleMarks({
         </View>
         {beside && <View className="w-82">{stars}</View>}
       </View>
-      {(!!notice || !!undoMs) && (
+      {(!!notice || !!undoMs || !!retry) && (
         <View className="flex-row flex-wrap items-center gap-3">
           {!!notice && (
             <Text accessibilityLiveRegion="polite" className={quiet}>
@@ -266,6 +392,11 @@ export function TitleMarks({
             </Text>
           )}
           {!!undoMs && <Undo ms={undoMs} press={actions.undo} />}
+          {retry && (
+            <Button focusable onPress={retry}>
+              <Text>{TRY_AGAIN}</Text>
+            </Button>
+          )}
         </View>
       )}
       {!beside && stars}

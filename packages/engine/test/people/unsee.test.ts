@@ -13,6 +13,7 @@ import {
   importTrakt,
   makeEngine,
   personSeen,
+  personSeenElsewhereOf,
   restoreUnseen,
   Sqlite,
   unseeFilm,
@@ -203,6 +204,12 @@ test('a Já visto from an import stays, and the refusal and the page name where 
   expect(await facts(fixture, TRAKT_FILM)).toEqual(before)
   const page = await fixture.ok(filmPage({ id: TRAKT_FILM, viewer: 'teo' }))
   expect(page.viewer?.seenElsewhere).toEqual(['Trakt de Teo'])
+  // The cards say the same, and leave out a film with nothing from elsewhere.
+  expect(
+    await fixture.ok(
+      personSeenElsewhereOf({ person: 'teo', films: [TRAKT_FILM, FILM] }),
+    ),
+  ).toEqual({ [TRAKT_FILM]: ['Trakt de Teo'] })
 })
 
 type Post = { path: string; body: unknown; response: unknown }

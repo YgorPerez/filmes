@@ -14,6 +14,7 @@ import {
   createHousehold,
   personView,
   readHousehold,
+  watchlistAdd,
 } from '@filmes/engine'
 import type { setResponseHeader } from '@tanstack/react-start/server'
 import {
@@ -466,6 +467,14 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   const credited = () => read(null, (owner) => appFacetPage(northlight, owner))
   expect(await named()).toEqual([free])
   expect(await credited()).toMatchObject({ total: 1 })
+
+  // So is her Para ver, whatever is on her list.
+  const unseen = 'tt9000102'
+  for (const film of [unseen, twelve!])
+    await fixture.ok(watchlistAdd({ person: 'teo', film }))
+  const { appToWatch } = await import('./sessions')
+  const left = await read(null, async (owner) => appToWatch(owner.person, {}))
+  expect(left).toMatchObject({ films: [{ id: unseen }], total: 1, next: null })
 
   // A grown-up's profile has no limit.
   await vera.open('iara')

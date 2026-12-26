@@ -1,8 +1,8 @@
 // Opções in the player (#2098, map #2090): one order and one set of labels for
 // the web's `PlayerMenu` and Android's `optionRows` (phone and TV). A host
 // leaves out a row it cannot offer (only the phone has Baixar, a browser without
-// a device to cast to has no Transmitir, only a TV
-// has Conectar celular and Controles conectados), never reorders or renames one. Android reads
+// a device to cast to has no Transmitir, one with no TV
+// open has no Ver na TV, only a TV has Conectar celular and Controles conectados), never reorders or renames one. Android reads
 // player-options-golden.json, which player-options.test.ts keeps in step.
 
 import timing from './player-timing.json' with { type: 'json' }
@@ -20,6 +20,7 @@ export const PLAYER_OPTION_ROWS = [
   { key: 'download', label: 'Baixar' },
   { key: 'float', label: 'Janela flutuante' },
   { key: 'cast', label: 'Transmitir' },
+  { key: 'tv', label: 'Ver na TV' },
   { key: 'connect', label: 'Conectar celular' },
   { key: 'remote', label: 'Controles conectados' },
   { key: 'settings', label: 'Você › Reprodução' },
@@ -40,8 +41,9 @@ export const SOURCES_LABEL = 'Fonte'
 
 /** The bar's buttons at the right, in order, on a touch screen and on a TV,
  * web and Android: Velocidade is only in Opções. Volume here is the TV's
- * (#3556): the web and the phone have mute and a level at the left. With a
- * mouse the web has Velocidade before Opções, and Tela cheia last. */
+ * (#3556): the web and the phone have mute and a level at the left. On the web
+ * Episódios is the first row of Opções (#3780), and with a mouse Velocidade
+ * is before Opções, and Tela cheia last. */
 export const PLAYER_BAR_ACTIONS = [
   'Volume',
   'Qualidade',
@@ -86,7 +88,7 @@ export function playerEpisodes(
       {
         ...e,
         season: e.season,
-        label: e.code + ' · ' + e.title,
+        label: [e.code, e.title].filter(Boolean).join(' · '),
         current,
         unavailable: !current && !available(e.season, e.number),
       },

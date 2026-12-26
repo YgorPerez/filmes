@@ -12,8 +12,8 @@ import {
 import type { FacetSearch } from '@filmes/finder/facet-search'
 import { readFacetPage } from '#/content/facet-page'
 import { asksForAPessoa, visitorSearch } from '#/content/gallery-search'
+import { useKeptListPages } from './cursor-list'
 import { galleryQuery, galleryViewOf } from './gallery-query'
-import { useKeptListPages } from './social-queries'
 
 // What the page of a studio, a country or a language reads before it draws (#3817).
 

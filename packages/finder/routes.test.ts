@@ -115,6 +115,7 @@ void test('every other page has a path, the site one when the site has it', () =
     sessions: '/sessoes',
     you: '/voce',
     menu: '/voce',
+    toWatch: '/para-ver',
     friends: '/amigos',
     connect: '/voce/conectar-celular',
     remote: '/controle-remoto',
@@ -199,6 +200,7 @@ void test('a link to a site page, from the site or as finder://, opens that page
     '/buscar': 'search',
     '/sessoes': 'sessions',
     '/voce': 'you',
+    '/para-ver': 'toWatch',
     '/amigos': 'friends',
     '/downloads': 'downloads',
   }

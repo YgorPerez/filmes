@@ -81,7 +81,7 @@ internal class LiveHost(
         val token = store.deviceToken() ?: return
         open = false
         // A grant starts with its Casa.
-        val hello = JSONObject().put("type", "open").put("household", token.substringBefore('.'))
+        val hello = JSONObject().put("type", "open").put("household", token.substringBefore('.')).put("accepts", JSONArray(ACCEPTS))
         socket.connect(token, hello.toString())
     }
 
@@ -119,6 +119,11 @@ internal class LiveHost(
         if (open && this.viewing === viewing) send(state.fitting())
     }
 
+    /** What a phone asked of the player on the screen, such as a panel (#3765). */
+    fun say(viewing: Viewing, frame: JSONObject) {
+        if (open && this.viewing === viewing) send(frame)
+    }
+
     /** The server closes a connection over a longer frame: a title with dozens of tracks goes without their names. */
     private fun JSONObject.fitting() = apply { if (toString().length > FRAME_LIMIT) NAMES.forEach(::remove) }
 
@@ -130,8 +135,11 @@ internal class LiveHost(
     private fun send(message: JSONObject) = socket.send(message.toString())
 
     /** Says what this TV did with a phone's title (#3037). */
-    private fun answer(controller: String, answer: String) =
+    fun answer(controller: String, answer: String) =
         send(JSONObject().put("type", "title").put("controller", controller).put("answer", answer))
+
+    /** Says to a phone that this TV plays its title no more (#3767): it keeps the place from here on. */
+    fun letGo(controller: String) = send(JSONObject().put("type", "here").put("controller", controller))
 
     /** The pages of the app ask through the bridge: `open` for what is known now, `send` for these three only. */
     fun page(action: String, body: String) {
@@ -197,6 +205,11 @@ internal class LiveHost(
                 commanded = clock()
                 if (viewing == null) tell(frame) else answer(frame.getString("controller"), "busy")
             }
+            // With no player open there is nothing to close.
+            "here" -> {
+                commanded = clock()
+                viewing?.receive(frame) ?: letGo(frame.getString("controller"))
+            }
             else -> {
                 commanded = clock()
                 viewing?.receive(frame)
@@ -205,6 +218,12 @@ internal class LiveHost(
     }
 
     companion object {
+        /**
+         * What this TV takes beyond the first remote (`TV_ACCEPTS`, packages/finder/live.ts). `place`: a title with the
+         * place to go on from, which it answers however it comes (#3768). `here`: Ver aqui, closing the
+         * player once the phone shows the title (#3767). The others are the player's panels (#3765).
+         */
+        private val ACCEPTS = listOf("place", "here") + RemotePanels.NAMES
         private const val FIRST_WAIT = 3_000L
         private const val LAST_WAIT = 60_000L
         private const val FRAME_LIMIT = 2_000

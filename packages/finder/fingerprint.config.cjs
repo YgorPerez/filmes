@@ -59,6 +59,7 @@ module.exports = {
       .sort()
       .map((name) => file(`${FONTS}/${name}`)),
     file(DRAWING),
+    file('player-drawable.ts'),
     file('../../frontend/public/brand/finder.svg'),
     {
       type: 'contents',

@@ -15,6 +15,7 @@ import {
 } from './check-entries'
 import { resource, type Addon, type Media, type Stream } from './addons/stremio'
 import { knownTracks } from './file-tracks'
+import { isUnstated } from './heard-audio'
 import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
 import { afterPlays } from './play-first'
@@ -444,10 +445,15 @@ async function currentCheck(
  * file, and nothing in their name rules them out for this browser. */
 function unknownFiles(files: Judged[], { capabilities = {} }: SourceOptions) {
   const known = knownTracks(files.map(({ fileId }) => fileId))
-  return files.filter(
+  const unknown = files.filter(
     ({ source, fileId }) =>
       !known.has(fileId) && maySuffice(source, capabilities),
   )
+  // Few are looked at: the ones that name a language are the likely ones.
+  return [
+    ...unknown.filter(({ source }) => !isUnstated(source)),
+    ...unknown.filter(({ source }) => isUnstated(source)),
+  ]
 }
 
 /** Which keys failed in the check, as this request knows them: whoever joined

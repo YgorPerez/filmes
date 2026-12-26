@@ -1,4 +1,7 @@
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
+// The player loads at the first film. On a busy machine that took longer than a
+// query waits (#3889), so its tests load it before they start.
+import './finder-player'
 
 /** What the player of a film gets, for its tests. */
 export const film: FilmPlayerProps = {

@@ -33,7 +33,7 @@ import {
 import { GALLERY, galleryQuery, galleryViewOf } from './gallery-query'
 import { useKeptChoice } from './kept-choice'
 import { usePageClient } from './page-client'
-import { useKeptListPages } from './social-queries'
+import { useKeptListPages } from './cursor-list'
 
 // "Todos" of the Parecidos past its first titles (#3841): up to 100, the next ones read as she scrolls, under
 // Explorar's own filters. `film-similar.tsx` reads this file once the tab is open, and shows the first ones meanwhile.

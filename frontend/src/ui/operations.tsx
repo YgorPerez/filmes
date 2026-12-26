@@ -35,7 +35,7 @@ import type {
   PushStatus,
   SessionsReplay,
 } from '@filmes/engine'
-import { MODERATION_ACTION, profilePath } from '#/content/person-action'
+import { MODERATION_ACTION, profilePath } from '#/content/moderation-form'
 import { buttonClass } from './ds/button-class'
 import { ValidatedForm, useHydrated } from './post-form'
 import {

@@ -63,7 +63,7 @@ describe('the page an address opens', () => {
   test('a language opens its page by name, as a title', async () => {
     expect(
       await useFixture().ok(facetPage({ kind: 'language', id: 'Q5146' })),
-    ).toMatchObject({ name: 'Português', total: 8 })
+    ).toMatchObject({ name: 'Português', total: 13 })
   })
 
   test.for([

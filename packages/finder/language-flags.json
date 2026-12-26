@@ -4,7 +4,8 @@
     "pt-PT": { "code": "PT-PT", "flag": "PT", "name": "português de Portugal" },
     "en": { "code": "EN", "flag": "US" },
     "es": { "code": "ES", "flag": "ES" },
-    "es-419": { "code": "LAT", "flag": "MX", "name": "espanhol latino" }
+    "es-419": { "code": "LAT", "flag": "MX", "name": "espanhol latino" },
+    "hi": { "code": "HI", "name": "hindi" }
   },
   "width": 28,
   "height": 20,

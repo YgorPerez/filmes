@@ -118,6 +118,11 @@ test('the title page says the Ficha, the cast, the rating and the related films'
     { label: 'Direção de arte', value: 'Olga Serra' },
     { label: 'Figurino', value: 'Tito Vidal' },
   ])
+  // For Voz in the player of a Casa.
+  expect(ficha.about.originalLanguages).toMatchObject([
+    { code: 'en' },
+    { code: 'pt' },
+  ])
   // Only the FSK's 6, on ClassInd's scale (#1222): another country's, in words.
   expect((await read('tt9000103')).about.ageRating).toBe('10 (Alemanha)')
   // Fronteira II's series, as cards with Bruno's 5 of 5 on Fronteira.

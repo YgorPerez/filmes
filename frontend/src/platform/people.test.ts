@@ -16,7 +16,7 @@ import {
   parseAction,
   type PersonAction,
   type NewPersonForm,
-} from '#/content/person-action'
+} from '#/content/person-form'
 import type { Owner } from './owners'
 import {
   ownerAuthor,

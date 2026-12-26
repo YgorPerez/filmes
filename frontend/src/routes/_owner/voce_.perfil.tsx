@@ -4,7 +4,7 @@ import { readAudioProfile } from '#/content/people'
 import { readProfileSwitch } from '#/content/profile-reads'
 import { MyProfile } from '#/ui/my-profile-page'
 
-// Meu perfil (#2961), from Ajustes: her Avatar, her PIN and the theme, or
+// Editar perfil (#2961, #3685), from Você: her Avatar, her PIN and the theme, or
 // those of a Pessoa she keeps (`?pessoa=`). In a profile someone else opened,
 // the switches of its Perfil too (`?perfil=` says what they did): Conta, where
 // they are, does not open there (#3671).

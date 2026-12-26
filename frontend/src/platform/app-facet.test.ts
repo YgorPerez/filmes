@@ -75,6 +75,14 @@ test('its header counts the whole page, whatever the filters', async () => {
   expect(total).toBe(2)
 })
 
+test('its cards say where a Já vi came from, as Explorar’s do', async () => {
+  const { open } = await phone(useFixture())
+
+  const { films } = await open(BRASIL, { visto: 'sim' }, 'bruno')
+
+  expect(films.some((film) => film.seenElsewhere)).toBe(true)
+})
+
 test('offers only the page’s two orders, and neither its own value nor a group', async () => {
   const { open } = await phone(useFixture())
 

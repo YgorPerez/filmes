@@ -27,6 +27,9 @@ export async function loadFaces() {
         own: face.person === own?.person,
       })),
     })),
-    ...(households[0] && { inviteHref: householdPath(households[0].id) }),
+    // Only her own sign-in puts someone in the Casa: on its browser, where
+    // nobody signed in, the page would refuse.
+    ...(own &&
+      households[0] && { inviteHref: householdPath(households[0].id) }),
   }
 }

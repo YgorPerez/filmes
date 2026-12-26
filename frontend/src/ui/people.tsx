@@ -19,13 +19,9 @@ import {
   useId,
   type Ref,
 } from 'react'
-import {
-  type TypedPerson,
-  FAVORITES_MAX,
-  CHOICE_PATH,
-  choicePathOf,
-  type ShowDone,
-} from '#/content/person-action'
+import { type ShowDone } from '#/content/person-action'
+import { CHOICE_PATH, choicePathOf } from '#/content/choice-form'
+import { FAVORITES_MAX, type TypedPerson } from '#/content/person-form'
 import {
   isPersonCreateRefusal,
   type PersonCreateRefusal,
@@ -93,7 +89,7 @@ import { OwnerTag } from './owner-tag'
 import { FavoritesEditor } from './favorites-editor'
 import { siteFavorites } from './favorites-source'
 import { PROFILE_WORDS } from '@filmes/finder/profile-words'
-import { Breakable } from './ds/avatar'
+import { Breakable } from './ds/breakable'
 import { RowArrow } from './ds/row-arrow'
 import { cx } from './ds/cx'
 import { Halves } from './ds/halves'
@@ -105,7 +101,7 @@ import { useSearchCovers } from './search-covers'
 import { ScreenBackLink } from './ds/screen-back-link'
 import type { SetupView } from '#/platform/sessions'
 import { ConnectorBody, CopyAddress, StepList } from './home-guide'
-import { guideSteps, isSkipped } from './session-actions'
+import { guideSteps, isSkipped } from './home-setup'
 import type {
   Keeper,
   FilmSource,

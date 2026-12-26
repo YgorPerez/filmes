@@ -162,7 +162,7 @@ export const TVDestinations = {
       ].map((item) => item.getAttribute('aria-label'))
       if (
         names.join('; ') !==
-        'Perfil de Ana, trocar perfil; Início; Explorar; Sessões; Buscar; Você'
+        'Perfil de Ana, trocar perfil; Início; Explorar; Para ver; Sessões; Buscar; Você'
       )
         throw new Error(page + ' has the menu ' + names.join(', '))
     }

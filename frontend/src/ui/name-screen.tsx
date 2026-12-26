@@ -17,7 +17,7 @@ import type {
 import { SORT_LABELS } from '@filmes/finder/filter-options'
 import type { ExploreChoice } from '@filmes/finder/explore-chrome'
 import type { SeenMark } from '@filmes/finder/title-card'
-import { CHOICE_PATH } from '#/content/person-action'
+import { CHOICE_PATH } from '#/content/choice-form'
 import { kindsHeld } from '@filmes/engine/title-word'
 import { NONE_OF_KINDS } from '@filmes/finder/kind-choices'
 import type { NameSearch } from '#/content/name-search'

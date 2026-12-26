@@ -1,6 +1,7 @@
 // The player's bar, its panels, the phone's layout, and what the Casa's viewers record.
 import {
   browseSeason,
+  expectApart,
   keepPositionsInPage,
   openPlayerPanel,
   playerChoices,
@@ -25,6 +26,7 @@ import {
 } from './support'
 import {
   advancingVideo,
+  barPointer,
   choosePlaying,
   closeDuringPause,
   enterCasa,
@@ -49,15 +51,19 @@ test.beforeEach(({ isMobile }, info) =>
   ),
 )
 
-/** The bar (#2043): the title in the middle, Qualidade, Voz, Legenda, Velocidade,
- * Opções and Tela cheia on the right, Detalhes up top. */
+/** The bar (#2043): Qualidade, Voz, Legenda, Velocidade, Opções and Tela cheia
+ * on the right; up top, the way back, the title, Detalhes and the × (#3780). */
 async function expectBar(
   page: Page,
   info: TestInfo,
   row: Locator,
   video: Locator,
 ) {
-  await expect(row.getByText('O Farol de Areia')).toBeVisible()
+  const top = page.locator('[data-controls-top]')
+  await expect(top.getByText('O Farol de Areia')).toBeVisible()
+  await expect(row.getByText('O Farol de Areia')).toHaveCount(0)
+  for (const name of ['Voltar', 'Detalhes', 'Fechar o player'])
+    await expect(top.getByRole('button', { name, exact: true })).toBeVisible()
   const right = [
     'Qualidade: 48p',
     'Voz',
@@ -76,9 +82,6 @@ async function expectBar(
   expect(names.slice(-right.length)).toEqual(right)
   for (const moved of ['Janela flutuante', 'Transmitir', 'Detalhes'])
     await expect(row.getByRole('button', { name: moved })).toHaveCount(0)
-  await expect(
-    page.getByRole('button', { name: 'Detalhes', exact: true }),
-  ).toBeVisible()
   await snap(page, info, 'bar', video.locator('..'))
 }
 
@@ -243,7 +246,7 @@ test('a quality picked in an episode is there in the next one, from the same pla
   await expect(kept.getByRole('radio', { name: '96p' })).toBeChecked()
 })
 
-test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
+test('the bar at the top has the title and Opções opens a menu whose rows show their value and open their own list', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
@@ -657,6 +660,9 @@ test('a tap outside a side panel only closes it and gives the focus back (#2891)
     ? [
         page.getByRole('button', { name: 'Voltar', exact: true }),
         page.getByRole('button', { name: 'Detalhes', exact: true }),
+        page
+          .locator('[data-player]')
+          .getByRole('button', { name: 'Fechar o player' }),
       ]
     : ['Voz', 'Legenda', 'Tela cheia', 'Opções'].map((name) =>
         row.getByRole('button', { name, exact: true }),
@@ -759,6 +765,36 @@ async function playUpright(page: Page) {
   return { video, frame: video.locator('..') }
 }
 
+test('the × of the picture closes the film, upright, sideways and in full screen (#3780) @layout', async ({
+  page,
+  isMobile,
+}, info) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  const start = await filmPage(page)
+  const frame = page.locator('[data-player]')
+  for (const held of isMobile ? ['upright', 'sideways', 'whole'] : ['whole']) {
+    if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+    const video = await startFilm(page, start)
+    if (held === 'whole') {
+      await frame.getByRole('button', { name: 'Tela cheia' }).click()
+      await expect.poll(() => inFullscreen(page)).toBe(true)
+    } else if (held === 'sideways') {
+      // Paused, it stays in the page.
+      await video.evaluate((v: HTMLVideoElement) => v.pause())
+      await page.setViewportSize({ width: 844, height: 390 })
+    }
+    await video.dispatchEvent('pointermove', { pointerType: 'mouse' })
+    await expectApart(frame)
+    await snap(page, info, 'close-' + held, frame)
+    await frame.getByRole('button', { name: 'Fechar o player' }).click()
+    await expect(page.locator('video')).toHaveCount(0)
+    await expect.poll(() => inFullscreen(page)).toBe(false)
+    await expect(start).toBeVisible()
+    await expect(page).toHaveURL(/\/filme\//)
+  }
+})
+
 test('Tela cheia turns the phone sideways and leaving lets it go; full screen by turning holds nothing @layout', async ({
   page,
   isMobile,
@@ -832,24 +868,39 @@ test('play and the two jumps sit at the picture’s centre, upright, sideways an
     const box = (await part.boundingBox())!
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   }
-  const expectCentred = async (name: string) => {
-    await snap(page, info, 'centre-' + name, frame)
-    const picture = await centre(frame)
-    const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
-    expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
-    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(1)
-    // Play covers none of the bar under it.
+  /** Play and the jumps cover none of the bar under them. */
+  const expectClear = async (name: string) => {
     const bar = (await frame.locator('[data-controls-bottom]').boundingBox())!
     const middle = (await frame
       .locator('[data-controls-middle]')
       .boundingBox())!
     expect(middle.y + middle.height, name).toBeLessThanOrEqual(bar.y)
   }
+  const expectCentred = async (name: string) => {
+    await snap(page, info, 'centre-' + name, frame)
+    const picture = await centre(frame)
+    const play = await centre(frame.getByRole('button', { name: 'Reproduzir' }))
+    expect(Math.abs(play.x - picture.x), name).toBeLessThanOrEqual(1)
+    expect(Math.abs(play.y - picture.y), name).toBeLessThanOrEqual(1)
+    await expectClear(name)
+  }
   await expectCentred('upright')
   await page.setViewportSize({ width: 360, height: 780 })
   await expectCentred('narrow')
   await page.setViewportSize({ width: 844, height: 390 })
   await expectCentred('sideways')
+  // Lower, with the browser's bars: play goes up from the centre, not onto the
+  // bar (#3779).
+  for (const [width, height] of [
+    [640, 300],
+    [640, 280],
+    [568, 260],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await snap(page, info, `centre-low-${height}`, frame)
+    await expectClear(`${width}x${height}`)
+  }
+  await page.setViewportSize({ width: 844, height: 390 })
   await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   await expect.poll(() => inFullscreen(page)).toBe(true)
   await expectCentred('fullscreen')
@@ -891,6 +942,8 @@ test('on an upright phone the subtitle keeps the picture’s width with a panel 
   await expectWhole('inline')
   await frame.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   await expect.poll(() => inFullscreen(page)).toBe(true)
+  // The whole bar takes the place of the small one a moment later.
+  await expect(playerChoices(page)).toHaveCount(0)
   await expectWhole('fullscreen')
 })
 
@@ -1880,3 +1933,92 @@ async function closeGroupFilm(
     expect(saved.position).toBe(31000)
   }
 }
+
+/** The film at a second of it, with the bar under a mouse or a finger;
+ * `data-seeks` counts the seeks from there on. */
+async function atSecond(page: Page, second: number, finger: boolean) {
+  await loginAsBruno(page)
+  const video = await startFilm(page, await filmPage(page))
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  await video.evaluate((v: HTMLVideoElement, to) => {
+    v.currentTime = to
+  }, second)
+  await expect.poll(time).toBeGreaterThan(second)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.dataset.seeks = '0'
+    v.addEventListener('seeking', () => {
+      v.dataset.seeks = String(Number(v.dataset.seeks) + 1)
+    })
+  })
+  const pointer = await barPointer(page, video, finger)
+  const mark = pointer.bar.locator('[data-seek-mark]')
+  return { video, time, pointer, mark, says: pointer.bar.getByRole('status') }
+}
+
+test(
+  'the film goes on while she drags the bar and seeks once when she lets go (#3762)',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    const { video, time, pointer, mark, says } = await atSecond(
+      page,
+      10,
+      isMobile,
+    )
+    await pointer.press(10)
+    for (const second of [20, 30, 40]) await pointer.move(second)
+    await expect(mark).toBeVisible()
+    await expect(says).toHaveText(/^0:\d\d \(\+0:\d\d\)$/)
+    const dragging = await time()
+    await expect.poll(time).toBeGreaterThan(dragging + 0.5)
+    await expect(video).toHaveAttribute('data-seeks', '0')
+    await snap(page, info, 'drag', video.locator('..'))
+    await pointer.release()
+    await expect.poll(time).toBeGreaterThan(38)
+    await expect(video).toHaveAttribute('data-seeks', '1')
+    await expect(mark).toHaveCount(0)
+  },
+)
+
+test(
+  'a drag that ends near where she was does not move the film, in full screen (#3762)',
+  { tag: '@layout' },
+  async ({ page, isMobile }, info) => {
+    const { video, time, pointer, mark, says } = await atSecond(
+      page,
+      10,
+      isMobile,
+    )
+    // Stopped, so that the mark is a place the test knows.
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.pause()
+      v.currentTime = 30
+    })
+    await expect(video).toHaveAttribute('data-seeks', '1')
+    await page.getByRole('button', { name: 'Tela cheia' }).click()
+    await expect.poll(() => inFullscreen(page)).toBe(true)
+    await pointer.press(30)
+    await pointer.move(50.5)
+    await expect(says).toHaveText('0:50 (+0:20)')
+    await pointer.move(30, 4)
+    await expect(says).toHaveText('0:30')
+    await snap(page, info, 'drag-held', video.locator('..'))
+    await pointer.release()
+    await expect(mark).toHaveCount(0)
+    // Nor does a small slip of the hand that takes the thumb.
+    await pointer.press(30)
+    await pointer.move(30, 6)
+    await expect(mark).toBeVisible()
+    await expect(says).toHaveText('0:30')
+    await pointer.release()
+    await expect(mark).toHaveCount(0)
+    if (isMobile) {
+      await pointer.press(30)
+      await pointer.move(50.5)
+      await expect(mark).toBeVisible()
+      await pointer.cancel()
+      await expect(mark).toHaveCount(0)
+    }
+    expect(await time()).toBe(30)
+    await expect(video).toHaveAttribute('data-seeks', '1')
+  },
+)
