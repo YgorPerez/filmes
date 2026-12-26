@@ -275,7 +275,8 @@ internal class SeekThumbnails(
     /** The frame at or before [positionMs], once read: this file's own, unless an earlier file has a closer one. */
     fun frameAt(positionMs: Long): Bitmap? {
         val plan = current ?: return null
-        val place = (positionMs / plan.intervalMs).toInt()
+        // The last place runs to the end: an earlier file may have one more.
+        val place = (positionMs / plan.intervalMs).toInt().coerceAtMost(plan.count - 1)
         val own = plan.ready.floor(place)
         // Files of the same cut have nearly the same places.
         val kept = earlier.floorEntry(place)

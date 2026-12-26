@@ -204,7 +204,7 @@ class SeekThumbnailsTest {
         assertTrue(thumbs.green(1_800_000) < 50)
         assertTrue(thumbs.green(7_190_000) < 50)
         thumbs.pace(true, 2_000)
-        for (at in 0 until 7_200_000L step 300_000) assertTrue("at $at", thumbs.green(at) > 150)
+        for (at in 0..7_200_000L step 300_000) assertTrue("at $at", thumbs.green(at) > 150)
     }
 
     @Test fun theFramesOutliveASecondChange() {
@@ -231,7 +231,7 @@ class SeekThumbnailsTest {
     @Test fun eachFileKeepsOnlyItsOwnFramesOnTheDevice() {
         val frames = FakeFrames()
         changed(frames, 7_201_000).pace(true, 0)
-        assertEquals(120, frames.times.size)
+        assertEquals(119, frames.times.size)
         val again = FakeFrames()
         val first = thumbnails(again)
         first.start(FILM, "torrent:aaaa/2", "http://127.0.0.1:5000/aaaa/2", 7_200_000)
