@@ -3,10 +3,10 @@ import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import {
   followNotice,
-  readFollowState,
   asFollowerSearch,
   PROFILE_HEADERS,
 } from '#/content/owner'
+import { readFollowState } from '#/content/profile-reads'
 import { MY_LISTS, publicListPath } from '#/content/session-request'
 import { HISTORY_PATH } from '#/content/history-paths'
 import { moderationSearch } from '#/content/moderation-search'

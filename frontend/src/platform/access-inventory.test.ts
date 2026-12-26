@@ -1,6 +1,6 @@
 // Every way into the site, and whose it is (#3676): `acting` is an ordinary page or write, of the Pessoa whose profile
-// is in use; `signed` takes who signed in with Google, in her own profile; `public` asks no login of the browser. A
-// new one is listed here, or this fails.
+// is in use; `signed` takes who signed in with Google, in her own profile; `login` answers the same of who signed in
+// whatever profile is open; `public` asks no login of the browser. A new one is listed here, or this fails.
 //
 // The lists say what may be opened to someone else's profile, and the code what is. Everything is strict until it opts
 // in: a server function by `profileMiddleware`, a form by `actingIdentity`, a raw route by `currentActor`.
@@ -26,8 +26,6 @@ const WAYS = {
     'deleteAccount',
     'readConsentStep',
     'readGoogleWait',
-    // The faces of who signed in, to go on or to change: `currentProfile` alone.
-    'readProfileFaces',
     'POST /auth/confirmar',
     'POST /auth/aceite',
     'POST /auth/perfil',
@@ -157,6 +155,7 @@ const WAYS = {
     'showHistoryMutation',
     // content/owner.ts
     'readOwner',
+    // content/profile-reads.ts
     'readPeopleSearch',
     'readFriendsLanding',
     'readProfilePage',
@@ -263,6 +262,14 @@ const WAYS = {
     '/api/tv/controle',
     '/api/tv/impressao',
     '/api/tv/PERSONAL_ACTIONS',
+  ],
+  /** Of the login alone, the same in any profile and with none open. It is the
+   * way out of a profile, so it cannot refuse in one as `signed` does; and it
+   * gives nothing of the one in use. Only what the menu shows whoever holds the
+   * browser belongs here. */
+  login: [
+    // The faces of her Casas, to change to or to go on with (#3678).
+    'readProfileFaces',
   ],
   /** Asks no login of the browser: a visitor's page, a link with its own key,
    * a shared browser's cookie, a token, or the login itself. */
@@ -468,6 +475,7 @@ const OPENED = [
   `${OWNERS}#currentActor`,
   `${OWNERS}#currentProfile`,
 ]
+const LOGIN = [`${OWNERS}#currentLogin`]
 
 /** The text of each way in, by how the lists call it. */
 const found = new Map<string, { file: string; text: string }>()
@@ -577,7 +585,11 @@ test('what is signed never opens to another profile, and what is public asks no 
   expect(asks(WAYS.signed, STRICT)).toEqual(known(WAYS.signed))
   expect(asks(WAYS.acting, OPENED)).toEqual(known(WAYS.acting))
   expect(asks(WAYS.acting, STRICT)).toEqual([])
-  expect(asks(WAYS.public, [...STRICT, ...OPENED])).toEqual([])
+  expect(asks(WAYS.login, [...STRICT, ...OPENED])).toEqual([])
+  expect(asks(WAYS.login, LOGIN)).toEqual(known(WAYS.login))
+  for (const others of [WAYS.signed, WAYS.acting])
+    expect(asks(others, LOGIN)).toEqual([])
+  expect(asks(WAYS.public, [...STRICT, ...OPENED, ...LOGIN])).toEqual([])
 })
 
 test('one place reads what the session keeps of the profile', () => {

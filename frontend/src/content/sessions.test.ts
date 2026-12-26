@@ -4,9 +4,9 @@ import {
   draftFor,
   sessionPageInput,
   surpriseInput,
-  surpriseParam,
   toldSession,
 } from './sessions'
+import { surpriseParam } from './session-request'
 import { showSearch } from './show-search'
 import { moderationSearch } from './moderation-search'
 import { commentParam, isReactionAnswer } from './reaction-search'

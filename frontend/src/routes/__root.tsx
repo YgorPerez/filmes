@@ -172,25 +172,12 @@ const readsFirst = (pathname: string, visitor: boolean) =>
 
 function Root() {
   const { owner } = Route.useRouteContext()
-  const { pathname } = useLocation()
-  const staticLogin = import.meta.env.SSR && pathname === '/entrar'
-  const contentFirst = staticLogin || readsFirst(pathname, !owner)
   useServiceWorker()
   useTrackCameFrom()
   useEffect(sendWaitingFailures, [])
   useEffect(pageReady, [])
   return (
-    <Document
-      owner={owner}
-      head={contentFirst ? <ContentFirstHead /> : <HeadContent />}
-      scripts={
-        staticLogin ? (
-          <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
-        ) : (
-          <Scripts />
-        )
-      }
-    >
+    <Document owner={owner}>
       <Intro />
       <Outlet />
       <NavigationRecovery />
@@ -211,7 +198,7 @@ function Root() {
  * the picker (#3678). In a document of its own, as nothing else draws one. */
 function RootFailed({ error }: { error: unknown }) {
   return (
-    <Document owner={null} head={<HeadContent />} scripts={<Scripts />}>
+    <Document owner={null} failed>
       <LoadFailed error={error} />
     </Document>
   )
@@ -219,16 +206,17 @@ function RootFailed({ error }: { error: unknown }) {
 
 function Document({
   owner,
-  head,
-  scripts,
+  failed = false,
   children,
 }: {
   owner: { person: string; theme?: ThemePreference } | null
-  head: ReactNode
-  scripts: ReactNode
+  /** Not the page of this address: it always comes alive. */
+  failed?: boolean
   children: ReactNode
 }) {
   const { pathname } = useLocation()
+  const staticLogin = import.meta.env.SSR && !failed && pathname === '/entrar'
+  const contentFirst = !failed && (staticLogin || readsFirst(pathname, !owner))
   return (
     // `data-build` is the version this tab is on (`ui/next-version.ts`).
     // Two scripts mark <html> before hydration: the size of the posters and
@@ -241,12 +229,16 @@ function Document({
       data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
       suppressHydrationWarning
     >
-      <head>{head}</head>
+      <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>
       <body>
         <script>{POSTER_SIZE_SCRIPT}</script>
         <script>{HIDE_ANDROID_PROMPT}</script>
         {children}
-        {scripts}
+        {staticLogin ? (
+          <script>{`try {for (const k of ['pages.v1','failures','profile']) localStorage.removeItem('finder.'+k)} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+        ) : (
+          <Scripts />
+        )}
       </body>
     </html>
   )

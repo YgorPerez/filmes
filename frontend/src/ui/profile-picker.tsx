@@ -18,7 +18,7 @@ import type {
 } from './ds/profile-menu-props'
 import { Page } from './lost-page-frame'
 import { leaving, useProfileFollow } from './profile-follow'
-import { loadFaces } from './site-profile-menu'
+import { loadFaces } from '#/content/profile-faces'
 
 // Signed in, with nobody's profile open (#3678): "Quem vai assistir?" in the place of whatever page she asked for. And
 // the page of who signed in, asked for in someone else's profile: her own first (`routes/voltar.tsx`).

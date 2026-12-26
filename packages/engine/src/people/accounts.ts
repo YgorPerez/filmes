@@ -1362,6 +1362,17 @@ const ownerCache = connectionCache<{
   file: string | null
 }>()
 
+/** That `whose` profile has a PIN. Apart from the login's cache, which a new PIN
+ * does not renew. */
+const pinOf = (
+  db: Parameters<typeof noticeOf>[0],
+  whose: { readonly person: string | null } | null,
+) =>
+  whose &&
+  db
+    .prepare('SELECT 1 FROM profile_pins WHERE person = ?')
+    .get(whose.person) && { pinned: true as const }
+
 /** The `self` Pessoa of a logged-in account, while she is Dono; null for an
  * account that is not there, whose Pessoa is gone or not Dono, or that has
  * not given the sign-up step (#2534, `accountConsent`). `beforeConsent`
@@ -1372,7 +1383,7 @@ export const accountLogin = (
   options: { readonly beforeConsent?: boolean } = {},
 ) =>
   Effect.gen(function* () {
-    const { cache, version, hit, account, notice, pinned, pending } =
+    const { cache, version, hit, account, notice, pin, pending } =
       yield* readAccounts((db) => {
         const state = ownerCache(db)
         const cached = state.cache.get(id, state.version)
@@ -1386,10 +1397,7 @@ export const accountLogin = (
           pending: missing,
           account: found,
           notice: noticeOf(db, found),
-          // Apart from the cache, which a new PIN does not renew.
-          pinned: db
-            .prepare('SELECT 1 FROM profile_pins WHERE person = ?')
-            .get(cached?.login.person ?? found?.person ?? ''),
+          pin: pinOf(db, cached?.login ?? found),
         }
       })
     const slug = hit?.login.person ?? account?.person
@@ -1403,7 +1411,6 @@ export const accountLogin = (
           .pipe(Effect.orElseSucceed(() => null))
       : null
     if (store.fileVersion && !file) return null
-    const pin = pinned && { pinned: true as const }
     if (hit && hit.file === file) return { ...hit.login, ...pin }
     const person = yield* readPersonBySlug(slug).pipe(
       Effect.orElseSucceed(() => null),

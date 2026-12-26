@@ -145,20 +145,23 @@ test('a page of hers opens by /voltar in her own profile alone (#3678)', async (
 
 test('the faces offered are of who signed in, in any profile and in none (#3678)', async () => {
   const { vera, pin, owners, browser } = await site(useFixture())
-  const faces = async () => {
-    const found = await vera.asks(owners.openableFaces)
-    return {
-      own: found!.own!.person,
-      people: found!.households.flatMap((h) => h.faces.map((f) => f.person)),
-    }
-  }
+  const faces = async () => (await vera.asks(owners.openableFaces))!
+  const people = (found: Awaited<ReturnType<typeof faces>>) =>
+    found.households.flatMap((h) => h.faces.map((f) => f.person)).toSorted()
   const hers = await faces()
-  expect(hers.own).toBe('vera')
-  expect(hers.people.toSorted()).toEqual(['bruno', 'iara', 'teo', 'vera'])
+  expect(hers.own!.person).toBe('vera')
+  expect(people(hers)).toEqual(['bruno', 'iara', 'teo', 'vera'])
+  // Whoever holds the browser learns what the menu draws, and nothing else.
+  const drawn = ['person', 'name', 'avatar', 'child', 'pin']
+  for (const face of hers.households.flatMap((h) => h.faces))
+    expect(drawn).toEqual(expect.arrayContaining(Object.keys(face)))
+  // The same answer in his profile: not even that it is open.
   await vera.open('bruno')
   expect(await faces()).toEqual(hers)
   await pin('bruno', PIN)
   expect(await vera.inUse()).toBe('choose')
-  expect(await faces()).toEqual(hers)
+  const closed = await faces()
+  expect(closed.own).toEqual(hers.own)
+  expect(people(closed)).toEqual(people(hers))
   expect(await browser().asks(owners.openableFaces)).toBeNull()
 })

@@ -775,3 +775,30 @@ export const householdDefaultsSearch = (search: Record<string, unknown>) => ({
     ? search['padroes-erro']
     : undefined,
 })
+
+// What the Sessões' and the Casa's pages read of their addresses.
+
+/** The address's `surpresa`: `sim` for the first draw, or the films drawn
+ * so far, comma-separated. Undefined for anything else. */
+export function surpriseParam(value: unknown): string[] | undefined {
+  if (value === 'sim') return []
+  if (typeof value !== 'string' || value.length > 2000) return undefined
+  const films = value.split(',')
+  return films.every((film) => /^tt\d+$/u.test(film)) ? films : undefined
+}
+
+/** The words of `?filtro=`, each a list filter the Cartaz's acrescentar
+ * read (#1221): short and few. */
+export const filterWords = (value: unknown): string[] | undefined => {
+  const all = (Array.isArray(value) ? value : [value]).filter(
+    (word): word is string =>
+      typeof word === 'string' && word.trim() !== '' && word.length <= 200,
+  )
+  return all.length > 0 ? all.slice(0, 10) : undefined
+}
+
+/** What the Casa's page keeps of its query for the list: the notice
+ * (`?lista=`). */
+export const householdListSearch = (search: Record<string, unknown>) => ({
+  lista: within(LIST_NOTICES)(search.lista) ? search.lista : undefined,
+})

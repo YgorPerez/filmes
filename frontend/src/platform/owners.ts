@@ -42,6 +42,7 @@ import {
   listHouseholds,
   openableProfiles,
   pairTv,
+  type OpenedProfile,
   type PersonLogin,
 } from '@filmes/engine'
 import {
@@ -2185,16 +2186,8 @@ export class Auth {
     // before the PIN, or was opened again since.
     if (opened === 'own') return signed.owner.pinned ? choose : own
     if (opened === 'closed') return choose
-    const found = await this.options.profiles?.inUse(signed.account, opened)
-    if (found?.exitCode !== 0) {
-      if (found) logEngineError(found)
-      return choose
-    }
-    const profile = found.output
-    if (profile === null) {
-      this.withDatabase((db) => closeProfile(db, session, opened))
-      return choose
-    }
+    const profile = await this.stillInUse(session, signed, opened)
+    if (!profile) return choose
     if (profile.own) return own
     const { person, name, theme } = profile
     return {
@@ -2212,6 +2205,24 @@ export class Auth {
       borrowed: true,
       household: opened.household,
     }
+  }
+
+  /** The profile `opened` in the session, while it stands; null for one that
+   * does not, which closes, or that nobody could check, which stays shut for
+   * this request. */
+  private async stillInUse(
+    session: string,
+    signed: SignedConta,
+    opened: OpenedProfile,
+  ) {
+    const found = await this.options.profiles?.inUse(signed.account, opened)
+    if (found?.exitCode !== 0) {
+      if (found) logEngineError(found)
+      return null
+    }
+    if (found.output === null)
+      this.withDatabase((db) => closeProfile(db, session, opened))
+    return found.output
   }
 
   private withDatabase<A>(task: (db: AuthDatabase) => A): A {
@@ -2892,12 +2903,19 @@ export const withinProfile = <A>(
  * the only answer with a login whose profile closed. */
 export const currentProfile = (request: Request) => sessionOf(request)
 
+/** The Conta that signed in, the same in any profile and with none open
+ * (#3678): for what goes on to another profile. It says nothing of the one in
+ * use, nor whether there is one. */
+const currentLogin = async (request: Request) => {
+  const session = await sessionOf(request)
+  return session.state === 'none' ? null : session.signed.account
+}
+
 /** The faces the menu and the picker offer (#3678), of whoever signed in, in
  * whatever profile: never those of the one in use. Null with no login. */
 export async function openableFaces(request: Request) {
-  const session = await currentProfile(request)
-  if (session.state === 'none') return null
-  const { account } = session.signed
+  const account = await currentLogin(request)
+  if (account === null) return null
   const found = await appSignedEngine().run(openableProfiles, { account })
   if (found.exitCode === 0) return found.output
   logEngineError(found)

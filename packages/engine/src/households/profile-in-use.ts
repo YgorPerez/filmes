@@ -129,7 +129,9 @@ export const profileInUse = Effect.fnUntraced(function* (
 })
 
 /** The profiles a signed-in Conta may open (#3678): hers, and those of each
- * Casa she is in, by the Casa's name. `pin`: asked at each change to her. */
+ * Casa she is in, by the Casa's name. `pin`: asked at each change to her.
+ * `child` says only that the face is a child's: whoever holds the browser reads
+ * this in any profile, and the age and the limit are not for them. */
 export const openableProfiles = Effect.gen(function* () {
   const self = yield* signed
   const people = new Map((yield* readPeople).map((p) => [p.slug, p]))
@@ -146,9 +148,15 @@ export const openableProfiles = Effect.gen(function* () {
   const facesOf = (members: readonly string[]) =>
     members.flatMap((slug) => {
       const person = people.get(slug)
-      return person
-        ? [{ ...faceOf(person, today), ...(pins.has(slug) && { pin: true }) }]
-        : []
+      if (!person) return []
+      const { child, ...face } = faceOf(person, today)
+      return [
+        {
+          ...face,
+          ...(child && { child: true }),
+          ...(pins.has(slug) && { pin: true }),
+        },
+      ]
     })
   return {
     own: facesOf([self])[0] ?? null,

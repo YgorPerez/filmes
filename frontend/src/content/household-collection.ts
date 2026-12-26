@@ -1,6 +1,4 @@
 import { searchYear } from './stats-search'
-import { within } from './form-fields'
-import { LIST_NOTICES } from './session-request'
 import { createServerFn } from '@tanstack/react-start'
 import {
   ownerMiddleware,
@@ -35,12 +33,6 @@ export const readHouseholdSeen = createServerFn({ method: 'GET' })
     const { appHouseholdSeenLines } = await import('#/platform/lists')
     return appHouseholdSeenLines(data.household, data.ids, context.owner)
   })
-
-/** What the Casa's page keeps of its query for the list: the notice
- * (`?lista=`). */
-export const householdListSearch = (search: Record<string, unknown>) => ({
-  lista: within(LIST_NOTICES)(search.lista) ? search.lista : undefined,
-})
 
 // The Progresso da Casa (#526) on a Casa's page: what the page reads of the Casa's shows, as the logged-in Dono. Its
 // forms are the ones of a Pessoa's Continuar assistindo (`show-progress.ts`), sent to the Casa's address

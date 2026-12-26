@@ -6489,13 +6489,24 @@ async function savePin(
   const saved = await appEngine().run(setProfilePin(person, value), options)
   const done = remove ? 'feito=removido' : 'feito=pin'
   const query = person === owner.person ? '' : 'pessoa=' + person + '&'
-  const status = saved.exitCode === 0 ? done : 'erro=pin'
-  const page = sharedRedirect(MY_PROFILE_PATH + '?' + query + status + '#pin')
-  // A new PIN closes her profile everywhere but here (#3678).
-  if (saved.exitCode === 0 && person === owner.person) {
-    const proof = await authFromEnvironment().keepOwnOpen(request)
-    if (proof) page.headers.append('set-cookie', proof)
-  }
+  const to = (status: string) =>
+    sharedRedirect(MY_PROFILE_PATH + '?' + query + status + '#pin')
+  return saved.exitCode === 0
+    ? stillOpen(request, owner, person, to(done))
+    : to('erro=pin')
+}
+
+/** A new PIN closes her profile everywhere but in the browser she set it in
+ * (#3678): `page` with the proof of it, for her own alone. */
+async function stillOpen(
+  request: Request,
+  owner: Owner,
+  person: string,
+  page: Response,
+) {
+  if (person !== owner.person) return page
+  const proof = await authFromEnvironment().keepOwnOpen(request)
+  if (proof) page.headers.append('set-cookie', proof)
   return page
 }
 

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readAudioProfile } from '#/content/people'
-import { isProfileDone, MyProfile } from '#/ui/my-profile-page'
+import { MyProfile } from '#/ui/my-profile-page'
 
 // Meu perfil (#2961), from Ajustes: her Avatar, her PIN and the theme, or
 // those of a Pessoa she keeps (`?pessoa=`).
@@ -21,7 +21,7 @@ function MyProfileRoute() {
     <MyProfile
       profile={Route.useLoaderData()}
       other={!!pessoa}
-      done={isProfileDone(feito) ? feito : undefined}
+      done={feito}
       refusal={!!erro}
     />
   )

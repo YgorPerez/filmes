@@ -532,9 +532,8 @@ test('the faces she may open are those of every Casa of hers, and hers without o
   expect(faces.find(({ person }) => person === 'bruno')).toMatchObject({
     pin: true,
   })
-  expect(faces.find(({ person }) => person === 'teo')).toMatchObject({
-    child: { age: 9 },
-  })
+  // That he is a child, and neither his age nor his limit.
+  expect(faces.find(({ person }) => person === 'teo')?.child).toBe(true)
   // Out of them all, only hers is left; nobody else reads her list.
   await f.ok(
     deleteHousehold({ household: households[0]!.id }),

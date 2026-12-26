@@ -4,7 +4,7 @@ import { signInPath, loginBack } from '#/content/paths'
 import { BackToOwn } from '#/ui/profile-picker'
 import { changeSiteProfile } from '#/content/profile-change'
 import { leaving, useProfileFollow } from '#/ui/profile-follow'
-import { loadFaces } from '#/ui/site-profile-menu'
+import { loadFaces } from '#/content/profile-faces'
 import { OutsideShell } from '#/ui/outside-shell'
 
 // A page of who signed in, whatever profile is open (#3678): `?ir=` says which. With nobody's open the root draws the
