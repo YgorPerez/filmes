@@ -926,6 +926,8 @@ function playedFile(
     /** The id its Faixas do arquivo are kept by (#3314), when it has one. */
     tracksId,
     linkId: step ? linkId : undefined,
+    /** The app reads both ends of the file at once with it (#3640). */
+    size: opened.size,
     download,
     /** A page reads only the links of a debrid that converts. */
     converts: client.converted ? undefined : (false as const),

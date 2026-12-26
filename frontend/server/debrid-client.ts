@@ -31,6 +31,8 @@ export type OpenedFile = {
   url: string | null
   position: number
   onlyVideo?: boolean
+  /** How many bytes it has, as the service says with the link. */
+  size?: number
   /** The service's name for the download, as `converted` and `tracks` take
    * it. */
   download?: string

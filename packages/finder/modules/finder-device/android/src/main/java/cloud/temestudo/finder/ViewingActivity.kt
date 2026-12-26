@@ -2162,7 +2162,7 @@ open class ViewingActivity : Activity() {
         val under = last.source.optString("keptUnder").takeIf { it.isNotBlank() && VideoCache.keeps(this, it) }
         val video = if (headers != null) VideoCache.linked(this, headers)
             else if (under != null) VideoCache.phone(this, kept.url, "", keptUnder = under)
-            else openingBytes(kept.url)?.let {
+            else openingBytes(kept.url, last.source)?.let {
                 VideoCache.phone(this, kept.url, key, opening = it, fileId = last.source.getString("fileId"))
             }
         val source = kept.copy(video = video)
@@ -2651,7 +2651,7 @@ open class ViewingActivity : Activity() {
         // Both ends of the file come while the engine and the subtitles are asked.
         // A link with headers of its own is read with them alone, by the player (#3602).
         val headers = linkHeaders(response)
-        val opening = if (response.has("torrent") || headers != null) null else openingBytes(link)
+        val opening = if (response.has("torrent") || headers != null) null else openingBytes(link, response)
         // The engine relays one file: the pieces of a list are at other addresses.
         val relays = headers == null && !response.has("torrent") && link.toHttpUrlOrNull()?.let(::isPieces) == false
         torrentWorker.execute {
@@ -2688,9 +2688,9 @@ open class ViewingActivity : Activity() {
     }
 
     /** What opens the file behind a Real-Debrid [link] starts to come (#3235); none for a stream in parts, or no link. */
-    private fun openingBytes(link: String) = link.toHttpUrlOrNull()
+    private fun openingBytes(link: String, source: JSONObject) = link.toHttpUrlOrNull()
         ?.takeUnless(::isPieces)
-        ?.let { OpeningBytes(LiveSocket.http, link) }
+        ?.let { OpeningBytes(LiveSocket.http, link, source.optLong("size").takeIf { size -> size > 0 }) }
 
     /** A stream in parts (HLS). */
     private fun isPieces(link: okhttp3.HttpUrl) = link.encodedPath.endsWith(".m3u8", ignoreCase = true)

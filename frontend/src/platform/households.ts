@@ -2545,6 +2545,7 @@ async function addonPlayback(
     remaining: resolved.remaining,
     more: resolved.more,
     linkId: resolved.linkId,
+    size: resolved.size,
     // What later asks about this file, `conversao`, say of the key (#3450).
     debridRef: reference,
     fileId: resolved.fileId,

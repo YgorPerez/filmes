@@ -54,14 +54,18 @@ const HOUSEHOLD = new RegExp(
 export function redirectSystemPath({
   path,
   initial,
+  returning = false,
 }: {
   path: string
   initial: boolean
+  /** Android made the activity again, with the link that first opened it
+   * (#3633): its page was already opened. */
+  returning?: boolean
 }) {
   const household = HOUSEHOLD.test(path)
   const place = household ? null : linkPlace(path)
   if (household) households.put(path)
   else if (RETURN.test(path)) returns.put(path)
-  else if (place) pages.put(place)
+  else if (place && !(initial && returning)) pages.put(place)
   return initial ? '/' : null
 }
