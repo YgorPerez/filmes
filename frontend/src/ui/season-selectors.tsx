@@ -15,10 +15,10 @@ import {
 } from 'react'
 import { Button } from './ds/button'
 import { buttonClass, MENU_ROW } from './ds/button-class'
+import { OptionsSheet } from './ds/card-menu'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Popover } from './ds/popover'
-import { preloadSheet, Sheet } from './ds/sheet'
 import type { Reading } from './season-reading'
 
 // What chooses the Temporada and, in a long one, the Faixa de episódios (#3474): a sheet from the foot of a phone, a
@@ -170,12 +170,11 @@ function ChoiceSheet({ title, label, trigger, select, ...rows }: Opened) {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={label}
-        onPointerDown={() => void preloadSheet()}
         onClick={() => setOpen(true)}
       >
         {trigger}
       </Button>
-      <Sheet
+      <OptionsSheet
         open={open}
         onClose={() => setOpen(false)}
         title={title}
@@ -189,7 +188,7 @@ function ChoiceSheet({ title, label, trigger, select, ...rows }: Opened) {
             select(value)
           }}
         />
-      </Sheet>
+      </OptionsSheet>
     </>
   )
 }
