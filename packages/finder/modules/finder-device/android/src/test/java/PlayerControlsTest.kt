@@ -43,7 +43,7 @@ class PlayerControlsTest {
         return controls
     }
 
-    private fun PlayerControls.texts() = allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+    private fun PlayerControls.texts() = allViews.filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }.toList()
 
     private fun PlayerControls.button(label: String) =
         allViews.filterIsInstance<Button>().single { it.isShown && it.text.toString() == label }
