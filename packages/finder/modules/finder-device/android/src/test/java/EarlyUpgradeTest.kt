@@ -516,9 +516,9 @@ class EarlyUpgradeTest {
     /** She picked Fonte 2, which leaves none ready beside it, and jumps to a part it does not have. */
     private fun pickedAndJumped(): Viewing {
         val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080))
-        viewing.tap { it.contentDescription == "Opções" }
-        viewing.tap { it.tag == "menu:Fonte" }
-        viewing.tap { it is Button && it.text.startsWith("Fonte 2") }
+        viewing.sources()
+        viewing.screen().allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.elementAt(1).performClick()
+        idle()
         viewing.answer(answer(files[1]))
         idle()
         plays()
