@@ -13,13 +13,17 @@ jobs:
   boot:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [tv, androidtv]
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: bash measure/emulator.sh tv
+      - run: bash measure/emulator.sh ${{ matrix.kind }}
       - run: |
           pip install -q pillow; export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb shell 'input keyevent 224; sleep 2; am start -W -a android.settings.SETTINGS; sleep 8; dumpsys power | grep -E "mWakefulness=|Display Power"; dumpsys window | grep -E "mCurrentFocus|mAwake|Keyguard|mScreenOn" | head; input keyevent 20; input keyevent 20'
           cd measure; python3 -c "import phone; phone.show('settings'); phone.shot('settings'); print('FOCUS', phone.focused())"
-          adb logcat -d -b crash | tail -5
+          adb logcat -d -b crash | grep -A3 'Process:' | cut -c1-300 | tail -12; adb shell 'getprop ro.product.cpu.abilist; pm list features | grep -E "television|leanback"; ps -A | wc -l'
