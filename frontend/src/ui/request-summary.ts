@@ -420,7 +420,7 @@ export const FEEDBACK = {
         : 'Fica visto, para cada um, do primeiro episódio que nem todos tinham visto até este.',
     episodeLabel: 'Último episódio visto',
     episodeOption: (code: string | null, title: string) =>
-      code === null ? title : `${code} · ${title}`,
+      [code, title].filter(Boolean).join(' · '),
     reactionsLead:
       'A nota vai para o último episódio. Sem nota, os episódios ficam só como vistos.',
     refusals: {

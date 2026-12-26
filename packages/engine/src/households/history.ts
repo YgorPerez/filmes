@@ -1,7 +1,8 @@
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
-import { cachedBackdrops, seasonDetails } from '../catalog/same-work.ts'
+import { cachedBackdrops } from '../catalog/same-work.ts'
+import { labelOfEpisode, seasonWithNames } from '../catalog/episode-names.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -1845,7 +1846,7 @@ const recordEpisode = Effect.fnUntraced(function* (
   if (!item) return null
   const showLabel = yield* targetLabel(db, show)
   date ??= yield* requestToday
-  const episodeLabel = item.code + ' ' + item.title
+  const episodeLabel = labelOfEpisode(item)
   const { episode } = item
   const line = { date, show, showLabel, episode, episodeLabel, rating }
   let added = false
@@ -1893,22 +1894,11 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   show: string,
   season: number,
 ) {
+  // First the names, which the list then has.
+  const { details, failure } = yield* seasonWithNames(show, season)
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
-  const { details, broke } = yield* seasonDetails(show, season, episodes).pipe(
-    Effect.map((read) => ({ details: read, broke: undefined })),
-    Effect.catch((error) =>
-      Effect.succeed({
-        details: undefined,
-        broke: 'code' in error ? error.code : error._tag,
-      }),
-    ),
-  )
-  // A source that did not answer breaks nothing here: the request says it.
-  const failure = (yield* (yield* Run).failure) ?? broke
-  // The kind alone: the season keeps the Catálogo's titles.
-  if (failure) yield* Effect.logWarning(`season details: ${failure}`)
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
       'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
@@ -1924,9 +1914,9 @@ export const seasonPreviews = Effect.fnUntraced(function* (
     /** Something of it did not come, and may at another try. */
     ...(failure && { sourceFailed: true }),
     episodes: episodes.map((item) => ({
+      ...(item.number === null ? undefined : details?.get(item.number)),
       ...item,
       runtime: runtimes.get(item.episode) ?? null,
-      ...(item.number === null ? undefined : details?.get(item.number)),
     })),
   }
 })
