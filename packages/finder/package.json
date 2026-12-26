@@ -86,6 +86,7 @@
     "./trailer": "./trailer.ts",
     "./use-trailer": "./use-trailer.ts",
     "./title-card": "./title-card.ts",
+    "./to-watch": "./to-watch.ts",
     "./session-view": "./session-view.ts",
     "./session-list": "./session-list.ts",
     "./tell": "./tell.ts",

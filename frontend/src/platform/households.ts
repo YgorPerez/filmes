@@ -325,7 +325,8 @@ import { reply as response } from './app-reply'
 import { triedPin } from './pin-tries'
 import { sessionResponse } from './session-response'
 import { sessionTelling, tellsWhole } from './session-tell'
-import { TV_SOCIAL } from './finder-tv-social'
+import { forProfile, TV_SOCIAL } from './finder-tv-social'
+import { toWatchPage } from './to-watch'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
 import type { TitlePage } from '@filmes/finder/title-page'
@@ -2283,6 +2284,14 @@ export async function episodeHouseholds(
   }
   return available
 }
+
+/** A page of the Biblioteca (#3682), for each of its routes: with what plays
+ * here, and the engine's refusal in the log. */
+export const ownToWatch = (
+  engine: Engine,
+  whose: Parameters<typeof toWatchPage>[1],
+  asked: Readonly<Record<string, unknown>>,
+) => toWatchPage(engine, whose, asked, episodeAvailability(), logEngineError)
 
 export function episodeAvailability() {
   const key = (...parts: unknown[]) => JSON.stringify(parts)
@@ -4429,6 +4438,17 @@ const PLAY: Readonly<Record<string, Play>> = {
     typeof person === 'string' && typeof film === 'string'
       ? result(await engine.run(dismissPlayback(token, person, film)))
       : invalid(),
+  // The Biblioteca (#3682) of the profile the device has open, narrowed by
+  // `attendees` as the shelves below are.
+  biblioteca: forProfile(
+    async ({ as, owner: { person } }, body, _engine, token) => {
+      const { attendees } = body
+      if (attendees !== undefined && !strings(attendees)) return invalid()
+      return result(
+        await ownToWatch(as, { access: token, person, attendees }, body),
+      )
+    },
+  ),
   // In a group's home, `attendees` narrows the chooser's rows to the
   // youngest child among them (#1957).
   prateleiras: async (engine, token, { person, attendees }) =>

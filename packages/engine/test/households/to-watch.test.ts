@@ -1,0 +1,331 @@
+import { Effect } from 'effect'
+import { TestClock } from 'effect/testing'
+import { DatabaseSync } from 'node:sqlite'
+import { expect, onTestFinished, test } from 'vite-plus/test'
+import {
+  childBirthYearSet,
+  computePredictions,
+  dismissPlayback,
+  type EngineServices,
+  makeEngine,
+  markEpisodes,
+  pairTv,
+  personRate,
+  personSeen,
+  type Run,
+  setProfilePin,
+  toWatch,
+  type ToWatchRequest,
+  tvPosition,
+  watchlistAdd,
+  watchlistRemove,
+} from '../../src/index.ts'
+import { type Fixture, useFixture } from '../fixture.ts'
+import { makeAnime } from '../make-anime.ts'
+import { addReleases, ORIGINAL, PARTS, RELEASE } from '../releases.ts'
+import { tasteWeights } from '../recommendation/support.ts'
+import { AS_BRUNO, asBruno, CASA, refuses, signUp, VILA } from './support.ts'
+
+const VALE = 'tt9050702'
+/** Films Bruno has not seen, the most voted first. */
+const HORAS = 'tt9000104'
+const SAL = 'tt9000105'
+const VENTO = 'tt9000302'
+const MILAGRES = 'tt9000601'
+const HOUR = 3_600_000
+
+/** `effect` on the day, as the app would have run it then. */
+const on = <A, E>(
+  day: string,
+  effect: Effect.Effect<A, E, EngineServices | Run>,
+) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse(`${day}T15:00Z`))
+    return yield* effect
+  }).pipe(Effect.provide(TestClock.layer()))
+
+/** Bruno's Casa on a TV, with what he does there. */
+async function biblioteca(f: Fixture) {
+  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const read = (request?: ToWatchRequest) => asBruno(f, toWatch(request))
+  return {
+    f,
+    token,
+    read,
+    ids: async (request?: ToWatchRequest) =>
+      (await read(request)).titles.map((title) => title.id),
+    list: (film: string, date?: string) =>
+      f.ok(watchlistAdd({ person: 'bruno', film, date })),
+    play: (film: string, position: number, day: string, revision = 0) =>
+      f.ok(
+        on(
+          day,
+          tvPosition(
+            token,
+            ['bruno'],
+            film,
+            position,
+            [revision],
+            '',
+            'bruno',
+            2 * HOUR,
+          ),
+        ),
+      ),
+    watch: (show: string, episodes: string[], date?: string) =>
+      f.ok(markEpisodes({ person: 'bruno', show, episodes, date })),
+    remove: (film: string) => f.ok(dismissPlayback(token, 'bruno', film)),
+    see: (film: string) =>
+      f.ok(personRate({ person: 'bruno', ratings: [], seen: [film] })),
+  }
+}
+
+test('her list and what she started are one list, the latest touched first, a title in both once and as started', async () => {
+  const b = await biblioteca(useFixture())
+  expect(await b.read()).toEqual({ titles: [], total: 0, next: null })
+  await b.list(HORAS, '2026-11-02')
+  await b.list(SAL, '2026-11-08')
+  await b.play(VENTO, HOUR, '2026-11-05')
+  await b.play(SAL, HOUR / 2, '2026-11-01')
+  // Under 3% she only opened it.
+  await b.play('tt9000303', 60_000, '2026-11-09')
+  await b.f.ok(watchlistAdd({ person: 'iara', film: MILAGRES }))
+
+  const page = await b.read()
+  expect(page).toMatchObject({ total: 3, next: null })
+  expect(page.titles).toMatchObject([
+    {
+      id: SAL,
+      kind: 'film',
+      started: { household: CASA, position: HOUR / 2, lengthMs: 2 * HOUR },
+    },
+    { id: VENTO, started: { position: HOUR } },
+    { id: HORAS, imdbRating: 7.4 },
+  ])
+  expect(page.titles[2]).not.toHaveProperty('started')
+})
+
+test('a title of an imported Watchlist is there, and one of her list leaves when she watches it', async () => {
+  const b = await biblioteca(useFixture())
+  {
+    using db = new DatabaseSync(b.f.database)
+    db.exec(
+      `INSERT INTO watchlist VALUES ('letterboxd:x', 'bruno', '${VENTO}', '2026-10-01', 'Letterboxd')`,
+    )
+  }
+  await b.list(HORAS)
+  expect(await b.ids()).toEqual([HORAS, VENTO])
+  await b.see(HORAS)
+  expect(await b.ids()).toEqual([VENTO])
+})
+
+test('a started film leaves with a Já vi, and one she had seen before is there while she sees it again', async () => {
+  const b = await biblioteca(useFixture())
+  await b.f.ok(
+    on(
+      '2026-11-01',
+      personSeen({ person: 'bruno', film: SAL, date: '2026-11-01' }),
+    ),
+  )
+  await b.play(SAL, HOUR, '2026-11-19')
+  await b.play(VENTO, HOUR, '2026-11-20')
+  expect(await b.ids()).toEqual([VENTO, SAL])
+  await b.see(VENTO)
+  expect(await b.ids()).toEqual([SAL])
+})
+
+test('Remover de Continuar assistindo takes a title away, unless it is on her list', async () => {
+  const b = await biblioteca(useFixture())
+  await b.list(SAL)
+  await b.play(SAL, HOUR, '2026-11-19')
+  await b.play(VENTO, HOUR, '2026-11-20')
+  await b.remove(SAL)
+  await b.remove(VENTO)
+  const { titles } = await b.read()
+  expect(titles.map((title) => title.id)).toEqual([SAL])
+  expect(titles[0]).not.toHaveProperty('started')
+})
+
+test('a série is there while it has an episode to continue with', async () => {
+  const b = await biblioteca(useFixture())
+  const [first, ...rest] = [
+    'tt9050711',
+    'tt9050712',
+    'tt9050713',
+    'tt9050714',
+    'tt9050715',
+  ]
+  await b.watch(VILA, [first!], '2026-11-03')
+  expect((await b.read()).titles).toMatchObject([
+    { id: VILA, kind: 'show', started: { episode: { code: 'T1E2' } } },
+  ])
+  // Out of Continuar assistindo, it is there only as one of her list.
+  await b.remove(VILA)
+  expect(await b.ids()).toEqual([])
+  await b.list(VILA)
+  expect(await b.ids({ situation: 'list' })).toEqual([VILA])
+  await b.watch(VILA, rest)
+  expect(await b.ids()).toEqual([])
+})
+
+test('a Já vi of the whole série takes it away, until she sees another episode', async () => {
+  const b = await biblioteca(useFixture())
+  await b.list(VILA, '2026-11-01')
+  await b.watch(VILA, ['tt9050711'], '2026-11-03')
+  await b.f.ok(personSeen({ person: 'bruno', film: VILA, date: '2026-11-04' }))
+  expect(await b.ids()).toEqual([])
+  await b.watch(VILA, ['tt9050712'], '2026-11-06')
+  expect(await b.ids()).toEqual([VILA])
+})
+
+test('two releases of a work are one card, the one she plays', async () => {
+  const b = await biblioteca(addReleases(useFixture()))
+  await b.list(ORIGINAL)
+  expect(await b.ids()).toEqual([ORIGINAL])
+  await b.watch(RELEASE, [PARTS[0]!])
+  const page = await b.read()
+  expect(page.total).toBe(1)
+  expect(page.titles).toMatchObject([{ id: RELEASE, started: {} }])
+})
+
+test('the situation and the kinds narrow it, and the total is of what is left', async () => {
+  const b = await biblioteca(useFixture())
+  makeAnime(b.f, VENTO)
+  await b.list(HORAS, '2026-11-01')
+  await b.list(VENTO, '2026-11-02')
+  await b.list(VALE, '2026-11-03')
+  await b.play(SAL, HOUR, '2026-11-04')
+  const both = async (request: ToWatchRequest) => {
+    const { titles, total } = await b.read(request)
+    expect(total).toBe(titles.length)
+    return titles.map((title) => title.id)
+  }
+  expect(await both({ situation: 'started' })).toEqual([SAL])
+  expect(await both({ situation: 'list' })).toEqual([VALE, VENTO, HORAS])
+  expect(await both({ kinds: { include: ['show', 'anime'] } })).toEqual([
+    VALE,
+    VENTO,
+  ])
+  expect(
+    await both({
+      situation: 'list',
+      kinds: { include: ['film'], exclude: ['anime'] },
+    }),
+  ).toEqual([HORAS])
+  await refuses(b.f.run(toWatch({ situation: 'x' as 'all' }), {}, AS_BRUNO))
+  await refuses(b.f.run(toWatch({ sort: 'votes' as 'title' }), {}, AS_BRUNO))
+})
+
+test('the shortest and the title order it, a title with none last', async () => {
+  const b = await biblioteca(useFixture())
+  {
+    using db = new DatabaseSync(b.f.database)
+    db.exec(
+      `UPDATE filmes SET duracao_min = 90 WHERE id IN ('${VENTO}', '${SAL}');
+       UPDATE filmes SET duracao_min = NULL WHERE id = '${VALE}';
+       UPDATE filmes SET chave_titulo = 'b' WHERE id = '${HORAS}';
+       UPDATE filmes SET chave_titulo = 'a' WHERE id = '${VALE}';
+       UPDATE filmes SET chave_titulo = 'c' WHERE id IN ('${VENTO}', '${SAL}')`,
+    )
+  }
+  for (const id of [VALE, VENTO, SAL, HORAS]) await b.list(id)
+  expect(await b.ids({ sort: 'shortest' })).toEqual([SAL, VENTO, HORAS, VALE])
+  expect(await b.ids({ sort: 'title' })).toEqual([VALE, HORAS, SAL, VENTO])
+})
+
+test('by Nota prevista, a title she has rated or with none comes last, by votes', async () => {
+  const b = await biblioteca(useFixture())
+  const DESERTO = 'tt9000701'
+  for (const id of [HORAS, VALE, DESERTO, MILAGRES]) await b.list(id)
+  // Bruno gave it a 4 before.
+  await b.play('tt9000301', HOUR, '2026-11-20')
+  const vars = tasteWeights(b.f, 3, 5)
+  await b.f.ok(computePredictions({ person: 'bruno' }), vars)
+  const read = (cursor?: string) =>
+    b.f.ok(toWatch({ sort: 'predicted', limit: 2, cursor }), vars, AS_BRUNO)
+  const first = await read()
+  // Whoever rates as Bruno does likes one and not the other.
+  expect(first.titles).toMatchObject([
+    { id: MILAGRES, predicted: { value: expect.any(Number) } },
+    { id: DESERTO, predicted: { value: expect.any(Number) } },
+  ])
+  expect(first).not.toHaveProperty('computing')
+  const second = await read(first.next!)
+  const last = await read(second.next!)
+  const rest = [...second.titles, ...last.titles]
+  expect(rest.map((title) => title.id)).toEqual([HORAS, VALE, 'tt9000301'])
+  expect(rest.every((title) => title.predicted === undefined)).toBe(true)
+})
+
+test('before her first Notas previstas it goes by votes, and says so', async () => {
+  const b = await biblioteca(useFixture())
+  for (const id of [HORAS, SAL, VENTO]) await b.list(id)
+  const asked: string[] = []
+  const engine = makeEngine(b.f.vars, { predictions: (who) => asked.push(who) })
+  onTestFinished(engine.dispose)
+  const outcome = await engine.run(
+    toWatch({ sort: 'predicted', limit: 1 }),
+    AS_BRUNO,
+  )
+  if (outcome.exitCode !== 0) throw new Error('refused')
+  const first = outcome.output
+  expect(first.computing).toBe(true)
+  expect(asked).toEqual(['bruno'])
+  // The set arrives between two pages: the order she began in goes on.
+  await b.f.ok(computePredictions({ person: 'bruno' }))
+  const rest = await b.read({ sort: 'predicted', cursor: first.next! })
+  expect(rest.computing).toBe(true)
+  const votes = [first, rest].flatMap((page) => page.titles.map((t) => t.id))
+  expect(votes).toEqual([HORAS, SAL, VENTO])
+})
+
+test('a title that leaves between two pages neither repeats nor skips another', async () => {
+  const b = await biblioteca(useFixture())
+  const listed = [HORAS, SAL, VENTO, VALE, MILAGRES]
+  for (const [n, id] of listed.entries()) await b.list(id, `2026-11-0${n + 1}`)
+  const first = await b.read({ limit: 2 })
+  expect(first.titles.map((t) => t.id)).toEqual([MILAGRES, VALE])
+  expect(first.total).toBe(5)
+  await b.f.ok(watchlistRemove({ person: 'bruno', film: VALE }))
+  const second = await b.read({ limit: 2, cursor: first.next! })
+  expect(second.titles.map((t) => t.id)).toEqual([VENTO, SAL])
+  const last = await b.read({ limit: 2, cursor: second.next! })
+  expect(last).toMatchObject({ titles: [{ id: HORAS }], total: 4, next: null })
+  await refuses(
+    b.f.run(toWatch({ sort: 'title', cursor: first.next! }), {}, AS_BRUNO),
+  )
+})
+
+test('a device reads it for a profile of its Casa, within the age of the youngest child there', async () => {
+  const b = await biblioteca(useFixture())
+  const of = (person: string, attendees?: string[]) =>
+    toWatch({ profile: { access: b.token, person, attendees } })
+  const ids = async (person: string, attendees?: string[]) =>
+    (await b.f.ok(of(person, attendees))).titles.map((title) => title.id)
+  // As Horas Lentas is for 12 and over; Maré Baixa is for everyone.
+  const FREE = 'tt9000102'
+  await b.f.ok(watchlistAdd({ person: 'iara', film: HORAS }))
+  await b.f.ok(watchlistAdd({ person: 'iara', film: FREE, date: '2026-11-01' }))
+  await b.f.ok(watchlistAdd({ person: 'teo', film: HORAS }))
+  expect(await ids('iara')).toEqual([HORAS, FREE])
+  await asBruno(b.f, childBirthYearSet({ person: 'teo', birthYear: 2018 }))
+  expect(await ids('teo')).toEqual([])
+  expect(await ids('iara', ['iara', 'teo'])).toEqual([FREE])
+  expect(await ids('iara')).toEqual([HORAS, FREE])
+
+  await refuses(b.f.run(of('vera')))
+  await refuses(b.f.run(of('iara', ['teo'])))
+  await refuses(b.f.run(of('iara', ['iara', 'vera'])))
+  await refuses(b.f.run(toWatch({ profile: { access: 'x', person: 'iara' } })))
+  // With no profile it is the logged-in Pessoa's, and a request of no one has none.
+  await refuses(b.f.run(toWatch()))
+})
+
+test('a profile with a PIN keeps it closed until the PIN is given', async () => {
+  const b = await biblioteca(useFixture())
+  await signUp(b.f, 'bruno', 'Bruno')
+  await asBruno(b.f, setProfilePin('iara', '0482'))
+  const profile = { access: b.token, person: 'iara' }
+  const refused = await b.f.run(toWatch({ profile }))
+  expect(refused.output).toMatchObject({ error: { reason: 'profile_locked' } })
+})

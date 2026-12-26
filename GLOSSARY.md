@@ -281,6 +281,10 @@ O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Cas
 **Evento de reprodução** [playback event, `PlaybackEvent`, `playbackEvents`]:
 Uma pausa, conclusão ou Nota registrada no aparelho para uma Pessoa. O identificador acompanha o evento até o Finder confirmar que o recebeu, mesmo que o aparelho fique dias sem conexão.
 
+**Biblioteca** [to watch, `toWatch`; situação [situation: começado `started`, minha lista `list`]]:
+O que falta uma Pessoa ver, numa grade só: a Watchlist dela sem o Já visto e o que Continuar assistindo mostra, cada título uma vez. O que está nos dois conta como começado. Uma Série de TV da lista fica enquanto há um Episódio para continuar. O que ela já terminou é do Diário (#3539). Na tela, Biblioteca também é a aba que reúne o que falta ver, Diário, Listas e, no aplicativo, os Downloads (#3671); `toWatch` é só a primeira parte. Não é a Coleção, que é o que uma Casa tem, nem os Downloads, que no código do aplicativo são `library`.
+_Evitar_: para ver, pendentes, salvos
+
 **Download** [download, `Download`]:
 Uma cópia local de um título para uma Pessoa assistir sem internet em um aparelho compatível, fora do cache temporário.
 
@@ -375,7 +379,7 @@ O que a resposta de uma reprodução diz da chave que abriu o arquivo: um códig
 
 **Coleção** [collection, `household-collections/<slug>.json`; formato [format: disco `disc`, arquivo `file`]]:
 Os filmes que uma Casa tem em disco (DVD, Blu-ray) ou em arquivo, cada um com o formato. Qualquer Dono membro a edita. O Só o que temos deixa passar o filme da Coleção mesmo sem oferta no Brasil, com a linha "na coleção da Casa"; não é Fato e não soma utilidade (#656).
-_Evitar_: acervo, biblioteca, estante
+_Evitar_: acervo, estante; e biblioteca, que é o que falta uma Pessoa ver (Biblioteca), não o que a Casa tem
 
 **Onde assistir** [watch providers, `watchProviders`; tipo [kind: assinatura `flatrate`, grátis `free`, com anúncios `ads`, aluguel `rent`, compra `buy`]]:
 As ofertas de um filme no Brasil, do TMDB com dados da JustWatch: por assinatura, grátis, com anúncios, aluguel e compra, com o link para a página do TMDB que leva à JustWatch. Pedido sob demanda e guardado 7 dias. Filme que o TMDB conhece sem nada no Brasil tem todos os tipos vazios e nenhum link; filme que o TMDB não conhece, ou sem a chave, não tem (#478). No Cartaz, na ficha do filme e em Hoje é este, um bloco com uma linha por tipo (grátis e com anúncios juntos), a logo de cada Serviço e "dados: JustWatch" (#482).

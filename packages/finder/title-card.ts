@@ -3,6 +3,7 @@
 // (frontend/src/platform/title-cards.ts) and every host reads the same
 // fields, so a field added here reaches the three together.
 
+import { continues } from '@filmes/engine/continuing'
 import { titleWord } from '@filmes/engine/title-word'
 import { predictedLabel, starsLabel } from './stars.ts'
 
@@ -95,8 +96,7 @@ export function cardInfo(film: CardProgress) {
       : ''
   const prediction = film.predicted?.value
   const imdb = film.imdbRating != null && imdbText(film.imdbRating)
-  const continuing =
-    !film.dismissed && (!!film.episode || (percent >= 3 && percent <= 95))
+  const continuing = continues(film, percent)
   return {
     percent,
     continuing,
