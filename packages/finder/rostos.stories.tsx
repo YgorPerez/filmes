@@ -133,6 +133,15 @@ const closed = () => {
   if (sheet()) throw new Error('The menu is open: ' + sheet()!.textContent)
 }
 
+/** The sheet's window is wholly in. react-native-web calls the window a dialog,
+ * around the sheet's own, from the end of its fade in to the end of its fade
+ * out. From here on `closed` waits for the window to be gone, and with it the
+ * sheet's Back listener, which Android takes out as soon as the sheet closes. */
+const opened = () => {
+  if (!document.querySelector('[role="dialog"] [role="dialog"]'))
+    throw new Error('The sheet is not wholly open')
+}
+
 const faceNames = () =>
   [...document.querySelectorAll('[data-testid="faces"] [role="button"]')].map(
     (face) => face.getAttribute('aria-label'),
@@ -367,6 +376,7 @@ export const PinGone = story({}, async (press, room) => {
 export const BackSteps = story({}, async (press) => {
   await press(TEO_LABEL)
   await settles(() => says('PIN de Teo'))
+  await settles(opened)
   hardwareBack()
   await settles(closed)
   pageSays('Início de Ana')

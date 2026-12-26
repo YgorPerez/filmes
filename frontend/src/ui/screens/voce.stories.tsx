@@ -63,6 +63,6 @@ export const BorrowedSettings: StoryObj<typeof YouLanding> = {
     const rows = within(canvasElement.querySelector('main')!)
       .getAllByRole('link')
       .map((row) => row.getAttribute('href'))
-    await expect(rows).toEqual(['/voce', '/voce/perfil', '/reproducao'])
+    await expect(rows).toEqual(['/voce', '/reproducao'])
   },
 }
