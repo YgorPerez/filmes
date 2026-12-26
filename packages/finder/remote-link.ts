@@ -4,6 +4,7 @@ import type {
   PhoneReply,
   RemoteFrame,
   TitleAnswer,
+  TvAccepts,
   TvScreen,
 } from './live.ts'
 import { isTvCode } from './tv-code.ts'
@@ -19,6 +20,8 @@ export type RemoteLinkState = {
   tvs?: readonly RemoteTv[]
   /** The one it controls. */
   tv?: RemoteTv
+  /** What that TV takes beyond the first remote. */
+  accepts?: readonly TvAccepts[]
   /** The one it controlled, away for now: it takes it again by itself. */
   lost?: RemoteTv
   /** What that TV said last. */
@@ -139,6 +142,9 @@ export function remoteLink(
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
+    /** Whether `tvs` is what is open now: a paused connection keeps the last
+     * ones it was told. */
+    connected: () => connected,
     /** Follows the TVs as this Pessoa, for as long as her pages are open. */
     follow(next: Viewer) {
       if (viewer?.household === next.household && viewer.person === next.person)
@@ -211,7 +217,11 @@ export function remoteLink(
           answered()
           code = undefined
           wanted = frame.tv
-          return set({ tvs: state.tvs, tv: { id: frame.tv, name: frame.name } })
+          return set({
+            tvs: state.tvs,
+            tv: { id: frame.tv, name: frame.name },
+            accepts: frame.accepts,
+          })
         case 'screen':
           if (state.tv) set({ ...state, screen: frame })
           return

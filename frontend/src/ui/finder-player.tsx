@@ -146,6 +146,7 @@ import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
+import { useHandToTv, type HandedTo, type ToTv } from './hand-to-tv'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
@@ -219,6 +220,9 @@ export type FinderPlayerProps = {
   markers?: Source['markers']
   /** Leaves the player for what the page says of the title (#3466). */
   onDetails?: () => void
+  /** Ver na TV (#3768): who watches, and what takes the player's place once
+   * the TV has the film. */
+  tv?: HandedTo
   /** The Aparência da legenda changed in Legenda: save it for her. */
   onAppearance?: (appearance: SubtitleAppearance) => void
 }
@@ -964,9 +968,10 @@ function optionRows(
   report: MenuRow,
   app: PlayerControls['inApp'],
   floats: boolean,
+  tv: MenuRow | false,
 ): MenuRow[] {
   const rows: Record<
-    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number]>,
+    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number] | 'tv'>,
     MenuRow
   > = {
     speed: {
@@ -987,6 +992,7 @@ function optionRows(
   // Only the web leads to the app.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
     if (isElsewhere(key)) return []
+    if (key === 'tv') return tv ? [tv] : []
     if (key === 'float' && !floats) return []
     return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
   })
@@ -1044,6 +1050,17 @@ const ACTION_ROWS = {
   },
 } satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
+/** Ver na TV (#3768): the film goes on there from here. */
+const tvRow = (start: () => void): MenuRow => ({
+  label: optionRowLabel('tv'),
+  render: ({ className, children }) => (
+    <button type="button" className={className} onClick={start}>
+      {children}
+    </button>
+  ),
+  icon: <Icon name="tv" size={20} />,
+})
+
 /** "Relatar problema" (#2928): a report is about what is on the screen,
  * so the film stops there while she writes. */
 const reportRow = (
@@ -1083,6 +1100,7 @@ type PanelProps = Pick<
   look: ReturnType<typeof useLook>
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
+  toTv?: ToTv
   /** Draws the sheet of "Relatar problema" outside the panel, which a turned
    * phone draws again from nothing, her words with it. */
   report: (sheet: ReactNode) => void
@@ -1091,7 +1109,7 @@ type PanelProps = Pick<
 }
 
 function Panel(props: PanelProps) {
-  const { kind, video, player, styled, look, tell, onClose } = props
+  const { kind, video, player, styled, look, tell, toTv, onClose } = props
   const store = useMediaStore()
   const voice = toldVoice(
     useAudioGroup(video, props.source, player, props.embedded),
@@ -1103,6 +1121,11 @@ function Panel(props: PanelProps) {
   )
   const speed = useSpeedGroup()
   const drawn = Boolean(useDrawing(video))
+  const lookForTvs = toTv?.look
+  useEffect(
+    () => (kind === 'options' ? lookForTvs?.() : undefined),
+    [kind, lookForTvs],
+  )
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
   if (kind === 'episodes')
@@ -1139,6 +1162,7 @@ function Panel(props: PanelProps) {
       reportRow(video, props.report),
       player.inApp,
       !drawn,
+      Boolean(toTv?.offered) && tvRow(() => toTv?.start(onClose)),
     )
     return (
       <PlayerMenu
@@ -2604,6 +2628,7 @@ function PlaybackControls({
   )
   const { panel, open, close, back } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
+  const toTv = useHandToTv(props)
   const keyList = useKeyList(video)
   const sheet = useSmallPlayer()
   return (
@@ -2636,11 +2661,13 @@ function PlaybackControls({
             wait={wait}
             onClose={close}
             report={setReport}
+            toTv={toTv}
           />
         </PanelBack>
       )}
       {keyList}
       {report}
+      {toTv.dialog}
     </>
   )
 }

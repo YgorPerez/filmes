@@ -1104,8 +1104,12 @@ class FinderRequestsTest {
         }
     }
 
-    /** A player opened for a title Teo's phone sent as [chooser] (#3037). */
-    private fun sentTitle(chooser: String, check: QueuedPlayer.() -> Unit) {
+    /** What the TV of [sentTitle] said to its phones. */
+    private val answered = mutableListOf<JSONObject>()
+    private fun answers() = answered.filter { it.getString("type") == "title" }.map { it.getString("answer") }.also { answered.clear() }
+
+    /** A player opened for a title Teo's phone sent as [chooser] (#3037), from [place] when it was playing there (#3768). */
+    private fun sentTitle(chooser: String, place: Int? = null, check: QueuedPlayer.() -> Unit) {
         org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
         val paired = store
         paired.pair(token)
@@ -1113,7 +1117,7 @@ class FinderRequestsTest {
         val socket = object : okhttp3.WebSocket {
             override fun request(): okhttp3.Request = error("Unused")
             override fun queueSize() = 0L
-            override fun send(text: String) = true
+            override fun send(text: String) = answered.add(JSONObject(text))
             override fun send(bytes: okio.ByteString) = true
             override fun close(code: Int, reason: String?) = true
             override fun cancel() = Unit
@@ -1130,7 +1134,7 @@ class FinderRequestsTest {
         val intent = android.content.Intent().putExtra("viewing", """{"films":[],"household":"home","chooser":"iara","attendees":["bruno","iara"],
             "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
             "autoplay":false,"subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"},
-            "cast":{"type":"title","film":"tt9000101","chooser":"$chooser","controller":"phone"}}""")
+            "cast":{"type":"title","film":"tt9000101","chooser":"$chooser","controller":"phone"${place?.let { ""","position":$it""" }.orEmpty()}}}""")
         val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
         controller.get().store = paired
         controller.get().live = live
@@ -1243,6 +1247,58 @@ class FinderRequestsTest {
         drain()
         assertEquals(15000, bodies.last().getInt("position"))
         assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aTitleSentWithItsPlaceStartsThere() = sentTitle("iara", 21_000) {
+        repeat(3) { drain() }
+        assertEquals(21_000, settledMedia().currentPosition.toInt())
+        assertEquals(listOf("opening"), answers())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aTitleWithNoPlaceIsNotAnswered() = sentTitle("iara") {
+        repeat(3) { drain() }
+        assertEquals(0, settledMedia().currentPosition.toInt())
+        receive(state().apply { remove("position") }.put("type", "replace").put("film", "tt9000102").put("chooser", "iara").put("controller", "phone"))
+        repeat(4) { drain() }
+        assertEquals("tt9000102", resolutions().last().getString("film"))
+        assertEquals(emptyList<String>(), answers())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aPlaceTakesTheOneOfWhatPlaysAndTheNextTitleHasItsOwn() = sentTitle("iara") {
+        repeat(3) { drain() }
+        settledMedia().seekTo(5000)
+        fun replace(film: String) = state().apply { remove("position") }.put("type", "replace").put("film", film).put("chooser", "iara").put("controller", "phone")
+        // The same film, from the phone's place.
+        receive(replace("tt9000101").put("position", 33_000))
+        repeat(4) { drain() }
+        assertEquals(33_000, settledMedia().currentPosition.toInt())
+        assertEquals(listOf("opening"), answers())
+        receive(replace("tt9000102"))
+        repeat(4) { drain() }
+        assertEquals(0, settledMedia().currentPosition.toInt())
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aPlaceForAnotherProfileWaitsForTheTvAndIsToldEitherWay() {
+        fun question() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        sentTitle("teo", 21_000) {
+            answers()
+            question().getButton(-2).performClick()
+            drain()
+            assertEquals(listOf("declined"), answers())
+            assertTrue(isFinishing)
+        }
+        sentTitle("teo", 21_000) {
+            question().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("0042")
+            answers()
+            question().getButton(-1).performClick()
+            repeat(5) { drain() }
+            assertEquals(listOf("opening"), answers())
+            assertEquals(21_000, settledMedia().currentPosition.toInt())
+        }
     }
 
     /** Enviar on the phone, or the keyboard's Enter, leaves the TV one OK away from the answer (#3034). */

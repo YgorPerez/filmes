@@ -1,12 +1,15 @@
 import { useWait } from './player-loading'
 import type { FinderPlayerProps } from './finder-player'
+import type { BrowserLink } from './browser-link'
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -433,7 +436,8 @@ function useLeaving(
 ) {
   const closed = useRef(false)
   useEffect(() => {
-    if (!left) return
+    // The TV's remote took the player's place, and the focus with it.
+    if (!left || left.onTv) return
     if (closed.current)
       root.current?.querySelector('button')?.focus({ preventScroll: true })
     else showTitle(root.current)
@@ -513,6 +517,21 @@ function usePlace(player: ReturnType<typeof usePlayer>) {
   return { opened, stuck, root, close }
 }
 
+const TvRemote = lazy(() => import('./tv-remote'))
+
+/** The remote of the TV the film went on on (#3768), where the player was. A
+ * small player was at the top of the screen, and its place may be off it. */
+const RemoteInPlace = (props: ComponentProps<typeof TvRemote>) => (
+  <div
+    className="w-full"
+    ref={(place) => place?.scrollIntoView({ block: 'nearest' })}
+  >
+    <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
+      <TvRemote {...props} />
+    </Suspense>
+  </div>
+)
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -536,6 +555,12 @@ export function FilmPlayer({
   const { profile } = player.viewing
   const { opened, stuck, root, close } = usePlace(player)
   const inPicture = !opened && still
+  const { household, person } = props
+  const [onTv, setOnTv] = useState<BrowserLink>()
+  const handed = useMemo(
+    () => ({ viewer: { household, person }, accepted: setOnTv }),
+    [household, person],
+  )
   const actions = (
     <SourceActions
       fullWidth={fullWidth}
@@ -568,8 +593,16 @@ export function FilmPlayer({
             ended={player.ended}
             markers={markers}
             overlay={nextOffer(source, profile.autoplay, props.advance)}
+            tv={handed}
           />
         </PlayerPlace>
+      )}
+      {onTv && !opened && (
+        <RemoteInPlace
+          {...handed.viewer}
+          connection={onTv}
+          close={() => setOnTv(undefined)}
+        />
       )}
       {inPicture && (
         <InPicture player={player} still={inPicture}>

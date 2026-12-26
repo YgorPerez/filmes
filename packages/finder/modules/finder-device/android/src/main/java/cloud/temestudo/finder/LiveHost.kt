@@ -81,7 +81,7 @@ internal class LiveHost(
         val token = store.deviceToken() ?: return
         open = false
         // A grant starts with its Casa.
-        val hello = JSONObject().put("type", "open").put("household", token.substringBefore('.'))
+        val hello = JSONObject().put("type", "open").put("household", token.substringBefore('.')).put("accepts", JSONArray(ACCEPTS))
         socket.connect(token, hello.toString())
     }
 
@@ -130,7 +130,7 @@ internal class LiveHost(
     private fun send(message: JSONObject) = socket.send(message.toString())
 
     /** Says what this TV did with a phone's title (#3037). */
-    private fun answer(controller: String, answer: String) =
+    fun answer(controller: String, answer: String) =
         send(JSONObject().put("type", "title").put("controller", controller).put("answer", answer))
 
     /** The pages of the app ask through the bridge: `open` for what is known now, `send` for these three only. */
@@ -205,6 +205,11 @@ internal class LiveHost(
     }
 
     companion object {
+        /**
+         * What this TV takes beyond the first remote (`TV_ACCEPTS`, packages/finder/live.ts). `place`: a title with the
+         * place to go on from, which it answers however it comes (#3768).
+         */
+        private val ACCEPTS = listOf("place")
         private const val FIRST_WAIT = 3_000L
         private const val LAST_WAIT = 60_000L
         private const val FRAME_LIMIT = 2_000
