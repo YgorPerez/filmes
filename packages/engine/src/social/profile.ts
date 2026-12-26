@@ -824,6 +824,12 @@ const accountOf = (handle: string) =>
     return yield* readAccounts((db) => accountByPerson(db, handle))
   })
 
+/** Whether `person` has a Conta of her own, without which `publicProfile` finds
+ * no Perfil, hers included, and she follows no one. A list of her follows does
+ * not tell: to herself it is only empty. */
+export const hasAccount = (person: string) =>
+  Effect.map(accountOf(person), (account) => account !== null)
+
 /** The Perfil `viewer` may see at `handle`. */
 export const publicProfile = (
   input: PublicProfileInput,

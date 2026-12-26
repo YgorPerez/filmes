@@ -141,18 +141,35 @@ test('who watches has every page of hers there, and nobody is signed in', async 
 
 test('Amigos says who has no Conta to follow with', async () => {
   const { casa, owners } = await casaSite(useFixture())
-  const { appProfileSearch } = await import('./lists')
-  const people = (person: string) =>
+  const { appProfileSearch, appFollowState } = await import('./lists')
+  const people = (person: string, text = '') =>
     casa.asks(async (request) => {
       await owners.currentActor(request)
-      return appProfileSearch(person, '')
+      return appProfileSearch(person, text)
     })
+  // The Seguir of Vera's Perfil.
+  const button = () =>
+    casa.asks(async (request) =>
+      appFollowState('vera', await owners.currentActor(request)),
+    )
   await casa.page('iara')
-  expect(await people('iara')).toMatchObject({ noConta: true, suggestions: [] })
+  for (const text of ['', 'Vera'])
+    expect(await people('iara', text)).toEqual({
+      query: text,
+      results: [],
+      suggestions: [],
+      follows: null,
+      noConta: true,
+    })
+  expect(await button()).toBeNull()
   await casa.page('bruno')
   const his = await people('bruno')
   expect(his).toMatchObject({ follows: 0 })
   expect(his).not.toHaveProperty('noConta')
+  expect((await people('bruno', 'Vera')).results).toMatchObject([
+    { handle: 'vera' },
+  ])
+  expect(await button()).toEqual({ following: false })
 })
 
 test('nothing of a login comes with it: no code for an app, no change of login, no action of her own', async () => {
