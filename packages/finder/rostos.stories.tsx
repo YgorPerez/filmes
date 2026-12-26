@@ -4,6 +4,7 @@ import { AccountFace, type FaceAccount } from './account-face'
 import { PhoneHeader } from './phone-header'
 import type { Profile } from './client'
 import type { ProfileMenuRow } from './profile-menu'
+import { PROFILE_MENU } from './profile-menu-words'
 import type { ProfileMenuSource } from './profile-menu-view'
 import { Button } from './ui/button'
 import { HOUSEHOLD, householdOf, LONG_NAMES } from './story-household'
@@ -37,10 +38,21 @@ export default {
 const [ANA, IARA, TEO] = HOUSEHOLD as [Profile, Profile, Profile]
 const PIN = '1234'
 
-type Casa = { profiles?: Profile[]; start?: Profile[]; casa?: boolean }
+type Casa = {
+  profiles?: Profile[]
+  start?: Profile[]
+  casa?: boolean
+  /** The server never answers a PIN. */
+  slow?: boolean
+}
 
 /** Who is watching, what the menu does and what the page says of it. */
-function useCasa({ profiles = HOUSEHOLD, start = [ANA], casa = true }: Casa) {
+function useCasa({
+  profiles = HOUSEHOLD,
+  start = [ANA],
+  casa = true,
+  slow,
+}: Casa) {
   const [viewers, setViewers] = useState(start)
   const [went, go] = useState('Início')
   // The page's own Back, as the app's (`use-app.ts`).
@@ -57,6 +69,7 @@ function useCasa({ profiles = HOUSEHOLD, start = [ANA], casa = true }: Casa) {
     viewers,
     casa,
     unlock: async (_, pin) => {
+      if (slow) await new Promise(() => undefined)
       if (pin !== PIN) throw new Error('Wrong PIN')
     },
     everyone: () => go('todos os perfis'),
@@ -271,6 +284,27 @@ export const RightPin = story({}, async (press, room) => {
   pageSays(`Início de ${TEO.name}`)
 })
 
+/** The server is checking it: the button says so, and her PIN stays. */
+const checksPin = async (press: ReturnType<typeof pressOn>) => {
+  const label = PROFILE_MENU.opening
+  const button = () => sheet()?.querySelector(`[aria-label="${label}"]`)
+  await settles(() => {
+    // A block in the place of its words.
+    if (!button() || button()!.textContent)
+      throw new Error('Nothing says that it is working')
+  })
+  await press(label)
+  says('Cancelar')
+}
+export const PinOnItsWay = story({ slow: true }, async (press, room) => {
+  await press(TEO_LABEL)
+  await type(room, PIN)
+  await press('Desbloquear')
+  await checksPin(press)
+  const field = sheet()!.querySelector('input')
+  if (field?.value !== PIN) throw new Error('The PIN is gone')
+})
+
 /** Her PIN may be gone since the app read the profiles: after one that opens
  * nobody, the way to the picker, which reads them again (#3671). */
 export const PinGone = story({}, async (press, room) => {
@@ -422,6 +456,16 @@ export const TVWrongPin = tvStory({}, async (press, room) => {
   await settles(() => says('Confira o PIN ou tente de novo'))
   await settles(remoteOnPin)
   pageSays('Início de Ana')
+})
+/** The remote stays on the button meanwhile. */
+export const TVPinOnItsWay = tvStory({ slow: true }, async (press, room) => {
+  await press(TEO_LABEL)
+  await typeOnTv(press, room, PIN)
+  await checksPin(press)
+  if (
+    document.activeElement?.getAttribute('aria-label') !== PROFILE_MENU.opening
+  )
+    throw new Error('The remote left the button')
 })
 export const TVRightPin = tvStory({}, async (press, room) => {
   await press(TEO_LABEL)

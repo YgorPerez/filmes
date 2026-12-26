@@ -423,7 +423,7 @@ No navegador da Casa, a marca à esquerda e o rosto de quem assiste à direita, 
 
 ### Rosto e o menu dele: `profile-menu.tsx` (site)
 
-O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 288px a partir daí, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Desbloquear e Cancelar, as palavras do app, e "Ver todos os perfis" depois de um PIN errado. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma.
+O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 288px a partir daí, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Desbloquear e Cancelar, as palavras do app, e "Ver todos os perfis" depois de um PIN errado. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma. Enquanto o servidor confere o PIN, ele fica no campo e o botão mostra que trabalha: no site, a linha que pulsa embaixo das palavras (`BusyLabel`); no app, a forma do texto no lugar dele, como no botão dos Filtros enquanto conta (`busy` do `Choice`). O leitor de tela ouve "Desbloqueando…".
 
 ### Lista de lugares: `link-list.tsx`
 

@@ -76,6 +76,7 @@ function app({
     shelf: ana,
     selected: 'tt1',
     playback: { film: 'tt1' },
+    play: { film: 'tt1' },
     snapshot: { key: 'explorar:{}' },
   }
   const asked: string[] = []
@@ -115,6 +116,7 @@ function app({
     changes: screenNavigation(),
     lastShelf: { keep: (screen: undefined) => void (kept.shelf = screen) },
     place,
+    dropPlay: () => void (kept.play = undefined),
     setSelected: (id: undefined) => void (kept.selected = id),
     setPlayback: (playback: undefined) => void (kept.playback = playback),
     setSnapshot: (snapshot: undefined) => void (kept.snapshot = snapshot),
@@ -216,6 +218,7 @@ const NOTHING = {
   shelf: undefined,
   selected: undefined,
   playback: undefined,
+  play: undefined,
   snapshot: undefined,
 }
 

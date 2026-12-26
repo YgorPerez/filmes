@@ -29,6 +29,8 @@ type App = {
   changes: Pick<ReturnType<typeof screenNavigation>, 'begin'>
   lastShelf: { keep(screen: undefined): void }
   place: Pick<ReturnType<typeof homePlace>, 'clear'>
+  /** Gives up a play that waits for the Termos de reprodução. */
+  dropPlay: () => void
   setSelected: (id: undefined) => void
   setPlayback: (playback: undefined) => void
   setSnapshot: (snapshot: undefined) => void
@@ -56,11 +58,17 @@ export function beginChange({
   client,
   changes,
   lastShelf,
+  dropPlay,
   setSelected,
   setPlayback,
 }: Pick<
   App,
-  'client' | 'changes' | 'lastShelf' | 'setSelected' | 'setPlayback'
+  | 'client'
+  | 'changes'
+  | 'lastShelf'
+  | 'dropPlay'
+  | 'setSelected'
+  | 'setPlayback'
 >) {
   // A failed roster refresh or Back must not restore the previous viewer.
   lastShelf.keep(undefined)
@@ -68,6 +76,8 @@ export function beginChange({
   void client
     .leaveProfile()
     .catch((error) => actionFailed('leave_profile', error, []))
+  // It would open the player as whoever was in.
+  dropPlay()
   setSelected(undefined)
   setPlayback(undefined)
   return changes.begin()

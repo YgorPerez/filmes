@@ -13,6 +13,17 @@ export type ReleaseNote = {
 /** The newest first. */
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
+    date: '2026-12-26',
+    title: 'Trocar de perfil num toque',
+    notes: [
+      'No aplicativo do celular e no navegador que entrou com a senha da Casa, seu rosto fica no alto da página. Toque nele para ver quem é da Casa.',
+      'Na TV, seu rosto é o primeiro item do menu e abre a mesma lista.',
+      'Toque em outro rosto e o Início dessa pessoa abre. Se ela tem PIN, você digita ali mesmo.',
+      'Para ver com mais gente, escolha Assistir em grupo na mesma lista.',
+      'No celular que ainda não está numa Casa, o rosto leva a criar uma ou a entrar em uma.',
+    ],
+  },
+  {
     date: '2026-12-24',
     title: 'Filtros por toque e telas novas',
     notes: [

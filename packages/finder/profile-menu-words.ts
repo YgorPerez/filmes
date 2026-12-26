@@ -7,6 +7,8 @@ export const PROFILE_MENU = {
   hasPin: 'PIN',
   pin: (name: string) => `PIN de ${name}`,
   open: 'Desbloquear',
+  /** While the server checks it, for the screen reader. */
+  opening: 'Desbloqueando…',
   back: 'Cancelar',
   /** After a PIN that did not open her: the full picker, which reads the
    * profiles again. Hers may be gone, or she may have left the Casa. */

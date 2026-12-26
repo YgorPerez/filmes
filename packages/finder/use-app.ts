@@ -963,6 +963,7 @@ export function useApp() {
     client,
     changes,
     lastShelf,
+    dropPlay: playbackTerms.decline,
     place,
     setSelected,
     setPlayback,

@@ -5,7 +5,7 @@ import {
 } from '@filmes/finder/profile-menu-words'
 import { CHILD_BADGE } from '@filmes/finder/words'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { AppLink, Button } from './button'
+import { AppLink, BusyLabel, Button } from './button'
 import { buttonClass, MENU_ROW } from './button-class'
 import { cx } from './cx'
 import { RequiredField } from '../household-field'
@@ -304,8 +304,12 @@ function PinActions({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <Button type="submit" aria-busy={busy || undefined}>
-        {PROFILE_MENU.open}
+      <Button type="submit" disabled={busy}>
+        <BusyLabel
+          busy={busy}
+          label={PROFILE_MENU.open}
+          pending={PROFILE_MENU.opening}
+        />
       </Button>
       {pickerHref && (
         <AppLink

@@ -155,6 +155,23 @@ export const Pin: Story = {
   },
 }
 
+/** While the server checks it: the button says so, and the PIN stays. */
+export const PinOnItsWay: Story = {
+  args: { change: fn<ProfileMenuProps['change']>(() => new Promise(() => {})) },
+  play: async ({ args, canvasElement }) => {
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
+    await userEvent.click(await menu.findByRole('button', { name: /^Iara/ }))
+    await userEvent.type(menu.getByLabelText('PIN de Iara'), '0482{Enter}')
+    const button = await menu.findByRole('button', { name: 'Desbloqueando…' })
+    await expect(button).toHaveAttribute('aria-busy', 'true')
+    await expect(menu.getByText('Desbloquear')).toBeVisible()
+    await expect(menu.getByLabelText('PIN de Iara')).toHaveValue('0482')
+    await expect(button).toBeDisabled()
+    await userEvent.type(menu.getByLabelText('PIN de Iara'), '{Enter}')
+    await expect(args.change).toHaveBeenCalledTimes(1)
+  },
+}
+
 /** Too many PINs: what to do, in words. */
 export const PinRefused: Story = {
   args: { change: refuses('limite') },
