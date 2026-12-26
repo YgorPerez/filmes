@@ -27,6 +27,7 @@ import {
   type SchemaMigration,
   validateMigrations,
   recommend,
+  searchTitles,
   update,
   filmPage,
   filmDetails,
@@ -600,6 +601,51 @@ describe('catalog dumps', () => {
     ])
   })
 
+  test("title.akas's titles of other countries are searched, and the Brazilian title stays (#3816)", async () => {
+    const pinned = usePinnedDumps((dumps) =>
+      dumps.map(([file, bytes]) =>
+        file === 'title.akas.tsv.gz'
+          ? ([
+              file,
+              gzipSync(
+                gunzipSync(bytes).toString() +
+                  'tt0108052\t5\tSchindlers Liste\tDE\t\\N\timdbDisplay\t\\N\t0\n' +
+                  'tt0108052\t6\tSchindlers Liste\tAT\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t7\tSchindlers Liste\t\\N\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t8\tシンドラーのリスト\t\\N\t\\N\t\\N\t\\N\t0\n' +
+                  "tt0108052\t9\tSchindler's List\tUS\t\\N\timdbDisplay\t\\N\t0\n",
+              ),
+            ] as const)
+          : ([file, bytes] as const),
+      ),
+    )
+    const query = await rebuilt(pinned)
+
+    expect(
+      await query(
+        "SELECT titulo, paises, chave IS NULL FROM titulos_de_paises WHERE filme_id = 'tt0108052' ORDER BY titulo",
+      ),
+    ).toEqual([
+      ['La lista de Schindler', 'ES', 0],
+      // The film's own title, already searched.
+      ["Schindler's List", 'US', 1],
+      ['Schindlers Liste', 'AT,DE', 0],
+      ['シンドラーのリスト', '', 0],
+    ])
+    expect(
+      await query("SELECT titulo_br FROM filmes WHERE id = 'tt0108052'"),
+    ).toEqual([['A Lista de Schindler']])
+    for (const words of ['schindlers liste', 'シンドラー']) {
+      const { titles } = await pinned.fixture.ok(
+        searchTitles({ query: words }),
+        pinned.vars,
+      )
+      expect(titles.map((t) => [t.id, t.title])).toEqual([
+        ['tt0108052', "Schindler's List"],
+      ])
+    }
+  })
+
   test("a Filme acrescentado under the floor takes the dump's data; one the dump lacks takes TMDB's (#2460)", async () => {
     const appended =
       (name: string, line: string) =>
@@ -1005,7 +1051,12 @@ describe('update', () => {
             order: 0,
           },
         ],
+        crew: [
+          { id: 9339, name: 'Zach Staenberg', job: 'Editor' },
+          { id: 9340, name: 'Mali Finn', job: 'Casting' },
+        ],
       },
+      production_companies: [{ id: 79, name: 'Village Roadshow Pictures' }],
       release_dates: {
         results: [
           {
@@ -1145,6 +1196,8 @@ describe('update', () => {
       character: 'Neo',
       photo: 'https://image.tmdb.org/t/p/w185/keanu.jpg',
     })
+    // Of the crew, what the dumps' Wikidata does not have (#3813).
+    expect(details!.crew.casting).toEqual([{ id: null, name: 'Mali Finn' }])
     expect(details!.backdrop).toBe('https://image.tmdb.org/t/p/w1280/fundo.jpg')
     expect(details!.ageRating).toBe('16')
     expect(details!.ageRatingSource).toBe('TMDB')

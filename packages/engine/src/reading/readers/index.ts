@@ -1263,10 +1263,13 @@ interface Split {
 const search = (words: Words, start: number, end: number) =>
   Effect.gen(function* () {
     const query = words.text(start, end)
-    const films =
+    const found =
       searchKey(query).length < SEARCH_MIN_LENGTH
         ? []
         : (yield* searchCatalog({ query, kinds: ['film'] })).films
+    // A title of another country (#3816) makes no name ambiguous.
+    const own = found.filter((f) => !f.otherCountry)
+    const films = own.length > 0 ? own : found
     const whole = films.filter((f) => f.exact)
     const [only] = whole.length > 0 ? whole : films
     const clear = whole.length === 1 || films.length === 1 ? only : undefined

@@ -498,3 +498,7 @@ Rolo Perdido (`tt9061001`, 1975) não tem duração e tem 0 votos, para nunca se
 O progresso (#617) monta um Catálogo à parte com `tests/fixture/awards`, `tests/fixture/curated_lists` e `tests/fixture/stats_progress`, que traz Topo Um (`tt9061701`, 50.000 votos, 9), Topo Dois (`tt9061702`, 30.000, 9), Topo Três (`tt9061703`, 25.000, 8) e Quase no Topo (`tt9061704`, 24.999, 9,5, fora pelos votos). Com As Horas Lentas e Sombra Morna, 5 filmes passam do mínimo de votos. Na competição de Cannes estão A Coleção e A Palma, e O Pátio e A Travessia foram indicados à Palma de Ouro: 4 filmes. Na Série de filmes, a Olga vê 3 dos 4 Cais (falta Cais: Origens) e os 2 Lados; Estelar é franquia e não conta.
 
 Anime (#2713): uma animação do IMDb (Animation) em japonês ou do Japão (`Q17`, o QID real, como o japonês `Q5287`). Lanterna do Vale (`tt9271301`), filme do Japão, e Pequenos Espíritos (`tt9271302`), Série de TV em japonês, são anime; Caixa de Lápis (`tt9271303`), animação em português, não é, nem Chuva em Quioto (`tt9115502`), em japonês e sem Animation. Os três têm menos de 1.000 votos e nunca são Candidatos.
+
+## Títulos de outros países (#3816)
+
+`titulos_de_paises.csv` dá a O Farol de Areia (101) um título em alemão (Áustria e Alemanha, `AT,DE`), um em japonês, um em árabe e um em russo, para a busca e para "Outros títulos".

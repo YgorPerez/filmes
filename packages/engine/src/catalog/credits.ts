@@ -648,7 +648,9 @@ export const loadImdb = (
 
 // IMDb's title.akas (#467): the Brazilian titles of each film in the Catálogo, the best source of
 // `filmes.titulo_br` after TMDB's, and the original title. The dump is optional in the manifest; without it the
-// Brazilian title comes from the Wikidata labels.
+// Brazilian title comes from the Wikidata labels. Every other title goes into `titulos_de_paises` (#3816), one row
+// for each title of a film with the countries that use it. The real dump has millions of them, so they wait in a TEMP
+// table, not in the heap.
 
 /** The Fonte of a title.akas row of region BR. */
 export const IMDB_BR_TITLE = 'IMDb BR'
@@ -682,9 +684,46 @@ const typeRank = (types: string): number =>
  * of the decompressed dump and the build ran out of heap (#1067). */
 const own = (text: string): string => Buffer.from(text, 'utf8').toString('utf8')
 
+const COUNTRY_TITLES = `CREATE TEMP TABLE country_titles (
+  filme_id TEXT NOT NULL, titulo TEXT NOT NULL, pais TEXT NOT NULL)`
+
+/** The waiting rows, one for each title of a film. */
+const COUNTRY_TITLES_SQL = `
+  INSERT INTO titulos_de_paises (filme_id, titulo, paises)
+  SELECT filme_id, titulo,
+         coalesce(group_concat(nullif(pais, ''), ',' ORDER BY pais), '')
+  FROM (SELECT DISTINCT filme_id, titulo, pais FROM temp.country_titles)
+  GROUP BY filme_id, titulo ORDER BY filme_id, titulo`
+
 /** One kept aka: its film, its rank, its ordering in the file, the title
  * and the Fonte. */
 type Aka = readonly [string, number, number, string, string]
+
+/** A batch's rows of the Catálogo's films: the Brazilian and original
+ * titles, and the ones of other countries, as `country_titles` takes them. */
+const akasOf = (
+  rows: ReadonlyArray<ReadonlyArray<string | undefined>>,
+  films: ReadonlyMap<string, string>,
+) => {
+  const mine: Aka[] = []
+  const elsewhere: Array<[string, string, string]> = []
+  for (const [id, ordering, title, region, types, original] of rows) {
+    const film = films.get(id!)
+    if (film === undefined) continue
+    if (region === 'BR')
+      mine.push([
+        film,
+        typeRank(types!),
+        int(ordering!),
+        own(title!),
+        IMDB_BR_TITLE,
+      ])
+    else if (original === '1')
+      mine.push([film, 0, int(ordering!), own(title!), IMDB_ORIGINAL_TITLE])
+    else elsewhere.push([film, title!, region === NULL ? '' : region!])
+  }
+  return { own: mine, elsewhere }
+}
 
 export const loadAkas = (
   db: Connection,
@@ -703,6 +742,7 @@ export const loadAkas = (
       }),
     )
     const kept: Aka[] = []
+    yield* db.run(COUNTRY_TITLES)
     yield* forEachBatch(
       tsvColumns(dumpPath(catalog, IMDB_AKAS, akas), [
         'titleId',
@@ -713,27 +753,13 @@ export const loadAkas = (
         'isOriginalTitle',
       ]),
       (rows) =>
-        Effect.sync(() => {
-          for (const [id, ordering, title, region, types, original] of rows) {
-            const film = films.get(id!)
-            if (film === undefined) continue
-            if (region === 'BR')
-              kept.push([
-                film,
-                typeRank(types!),
-                int(ordering!),
-                own(title!),
-                IMDB_BR_TITLE,
-              ])
-            else if (original === '1')
-              kept.push([
-                film,
-                0,
-                int(ordering!),
-                own(title!),
-                IMDB_ORIGINAL_TITLE,
-              ])
-          }
+        Effect.suspend(() => {
+          const { own, elsewhere } = akasOf(rows, films)
+          for (const aka of own) kept.push(aka)
+          return db.runMany(
+            'INSERT INTO temp.country_titles (filme_id, titulo, pais) VALUES (?, ?, ?)',
+            elsewhere,
+          )
         }),
     )
     // The rows of a Fonte in order of preference: the step of the titles
@@ -743,6 +769,8 @@ export const loadAkas = (
       'INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte) VALUES (?, ?, ?)',
       kept.map(([film, , , title, source]) => [film, title, source]),
     )
+    yield* db.run(COUNTRY_TITLES_SQL)
+    yield* db.run('DROP TABLE temp.country_titles')
   })
 
 // `catalogo/grafo.py`: ties the Wikidata triples to the tconst and loads the Catalog's Fatos (edges, original
