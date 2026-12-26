@@ -658,6 +658,11 @@ open class ViewingActivity : Activity() {
             broughtToEnd = titleView.takeIf { television && nearEnd(value) }
             seekTo(value)
         }
+        if (!television) overlay.onJump = { value ->
+            broughtToEnd = titleView.takeIf { nearEnd(value) }
+            if (broughtToEnd != null && nextEpisode.counting) nextEpisode.cancelCountdown()
+            seekTo(value)
+        }
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
@@ -1117,7 +1122,7 @@ open class ViewingActivity : Activity() {
         titleView?.player?.takeIf { download != null }?.seekTo(value.toLong())
     }
 
-    /** The title she took to its end with the TV's arrows (#3554): the next episode is offered there and starts only on OK. */
+    /** The title she took to its end with the TV's arrows (#3554) or the phone's taps (#3650): the next episode is offered there and starts only on OK. */
     private var broughtToEnd: PlayerView? = null
 
     /** In the credits, or so close to the end that it comes before she could tell. */
