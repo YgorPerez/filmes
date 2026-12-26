@@ -53,3 +53,15 @@ export type ToWatchView = {
   /** In the order of the Nota prevista, while her first one is computed: the page is by votes. */
   computing?: true
 }
+
+/** The answer of a route, as an app reads it. */
+export function toWatchView(answer: unknown): ToWatchView {
+  const view = answer as ToWatchView | null
+  if (
+    !Array.isArray(view?.films) ||
+    typeof view.total !== 'number' ||
+    (view.next !== null && typeof view.next !== 'string')
+  )
+    throw new Error('Invalid to-watch response')
+  return view
+}

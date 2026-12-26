@@ -9,6 +9,7 @@ void test('only what a page reads has the limit: never a change, a play or a Dow
     ['prateleiras', { person: 'ana' }],
     ['titulo', { person: 'ana', film: 'tt1' }],
     ['explorar', { person: 'ana', filters: {} }],
+    ['biblioteca', { person: 'ana', situacao: 'comecados' }],
     ['conta', { op: 'ler', path: 'perfil' }],
     ['amigos', { op: 'ler', path: 'feed', person: 'ana' }],
     ['diario', { person: 'ana' }],

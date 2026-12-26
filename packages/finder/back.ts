@@ -113,6 +113,9 @@ function nextStep<S extends BackScreen>(
       return screen.back
         ? { step: 'shelf', to: screen.back as S }
         : { step: 'return-home' }
+    // Você on the phone, and what was behind it on the TV.
+    case 'toWatch':
+      return show(screen.menu ?? screen.back)
     case 'accounts':
       return screen.menu ? show(screen.menu) : { step: 'return-home' }
     case 'household':

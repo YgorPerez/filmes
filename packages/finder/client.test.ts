@@ -2278,3 +2278,25 @@ await test('external playback refuses embedded credentials and intent fragments'
     }
   }
 })
+
+await test('Para ver on the TV is of who chooses, with who watches too (#3684)', async () => {
+  const asked: unknown[] = []
+  const client = finderClient(async (action, body) => {
+    asked.push([action, body])
+    return { films: [], total: 0, next: null }
+  })
+  await client.toWatch('ana', { ordem: 'curtos' }, '40', ['ana', 'theo'])
+  await client.toWatch('ana', {})
+  assert.deepEqual(asked, [
+    [
+      'biblioteca',
+      {
+        person: 'ana',
+        attendees: ['ana', 'theo'],
+        ordem: 'curtos',
+        cursor: '40',
+      },
+    ],
+    ['biblioteca', { person: 'ana' }],
+  ])
+})

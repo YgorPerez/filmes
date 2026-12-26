@@ -568,20 +568,18 @@ export const TVGroupClosed = {
   },
 }
 
-/** Room for one item more than today: under the logo, inside the safe area. */
+/** Her face and the six destinations, Para ver among them (#3684): under the
+ * logo, inside the safe area. */
 export const TVSevenItems = {
   ...tv,
   render: () => (
     <View className="flex-1">
       <TvMenu
         current="today"
-        items={[
-          ...deviceDestinations(true),
-          { id: 'one-more', label: 'Mais um', icon: 'film' },
-        ].map(({ id, label, icon }) => ({
+        items={deviceDestinations(true).map(({ id, label, icon }) => ({
           id,
           name: label,
-          icon: id === 'one-more' ? 'lists' : icon,
+          icon,
           go: () => undefined,
         }))}
       />
@@ -589,7 +587,7 @@ export const TVSevenItems = {
   ),
   play: async () => {
     railFace().focus()
-    await find('[role=tab]', 'Mais um')
+    await find('[role=tab]', 'Para ver')
     const items = [
       ...document.querySelectorAll<HTMLElement>('[data-testid^="menu/"]'),
     ].map((item) => item.getBoundingClientRect())

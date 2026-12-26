@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 private val PERSONAL_READS = setOf(
     "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "bloco", "resenhas", "estatisticas",
-    "seguidores", "seguindo", "pessoas", "convite", "favoritos-titulos", "reacoes", "sessoes", "sessao",
+    "seguidores", "seguindo", "pessoas", "convite", "favoritos-titulos", "reacoes", "sessoes", "sessao", "biblioteca",
 )
 
 /** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and O que
@@ -24,8 +24,10 @@ private val SIGNED_ACTS = setOf("casa", "autorizar-perfil")
 
 /** The query a read may carry: a page's cursor, a Perfil's handle, a Lista's id, the Estatísticas' year, her Perfil
  * as a follower sees it, a follow list's page, a people search's text, the item of its Curtidas, the revision of a
- * Sessão she already shows (#2172) and that this Finder draws the Feed's blocks (#2960). */
-private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "retrospectiva", "como", "pag", "q", "alvo", "revisao", "blocos")
+ * Sessão she already shows (#2172), that this Finder draws the Feed's blocks (#2960), and the filters, the order and
+ * the next page of Para ver (#3684). */
+private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "retrospectiva", "como", "pag", "q", "alvo", "revisao", "blocos",
+    "situacao", "ordem", "tipo", "sem-tipo", "cursor")
 
 private val JSON = "application/json".toMediaType()
 

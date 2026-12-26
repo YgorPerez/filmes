@@ -133,7 +133,7 @@ function Title({
   const films = film.kind !== 'show' && plays
   const remove = (close: () => void) => () => {
     close()
-    removeContinue(app, screen, film.id, true)
+    void removeContinue(app, screen, film.id, true)
   }
   const rare: RareActions = (menu, close) => [
     films && (

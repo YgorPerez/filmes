@@ -13,6 +13,7 @@ import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
 import type { TitleCard } from './title-card.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
+import { toWatchView, type ToWatchFields } from './to-watch.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import type { ReadTags, TagMenu } from './tag-menu'
@@ -339,6 +340,7 @@ type Request = (
     | 'administrar'
     | 'meu-perfil'
     | 'explorar'
+    | 'biblioteca'
     | 'sessao'
     | 'sessoes'
     | 'sessao-ler'
@@ -1106,6 +1108,24 @@ export function finderClient(request: Request) {
       if (!Array.isArray(page.films) || !Array.isArray(page.groups))
         throw new Error('Invalid discovery response')
       return page
+    },
+    /** A page of Para ver [to watch] on the TV, in its Casa (#3684); in a
+     * group, `attendees` keeps it to the youngest child among them. */
+    async toWatch(
+      this: void,
+      person: string,
+      fields: ToWatchFields,
+      cursor?: string,
+      attendees?: readonly string[],
+    ) {
+      return toWatchView(
+        await request('biblioteca', {
+          person,
+          ...(attendees && { attendees }),
+          ...fields,
+          ...(cursor && { cursor }),
+        }),
+      )
     },
     async options(
       this: void,

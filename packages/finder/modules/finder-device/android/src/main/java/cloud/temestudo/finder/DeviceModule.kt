@@ -854,7 +854,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     "entrar" -> login(action, requireNotNull(body))
                     "amigos", "gosto",
                     "lista-criar", "lista-salvar",
-                    "nome", "importar", "baixar", "administrar", "meu-perfil", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "nome", "importar", "baixar", "administrar", "meu-perfil", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "biblioteca", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
                     "desmarcar-episodio", "diario", "termos-reproducao", "relatorios" ->
                         requests.request(action, requireNotNull(token), body)

@@ -42,12 +42,20 @@ export type PageEvent =
  * out. */
 export const HERS = 'dela:'
 
-/** Her Conta's pages: Você, Histórico, Listas and one Lista. */
-const PERSONAL = new Set(['perfil', 'historico', 'listas', 'lista'])
+/** Her Conta's pages: Você, Histórico, Listas and one Lista, and Para ver
+ * [to watch] as it opens, with no filter (#3684). */
+const PERSONAL = new Set([
+  'perfil',
+  'historico',
+  'listas',
+  'lista',
+  'biblioteca',
+])
 
 const personalPage = (body: Body) =>
   body?.op === 'ler' &&
   PERSONAL.has(String(body.path)) &&
+  !(body.path === 'biblioteca' && body.query) &&
   !(body.query instanceof Object && 'antes' in body.query)
 
 /** Whether `action` is about what is hers: as her own Conta (`conta`), or in
@@ -71,7 +79,33 @@ const PAGES: Readonly<Record<string, (body: Body) => boolean>> = {
   titulo: () => true,
   conta: personalPage,
   pessoal: personalPage,
+  // The TV's Para ver, as it opens.
+  biblioteca: (body) =>
+    Object.keys(body ?? {}).every((key) =>
+      ['person', 'attendees'].includes(key),
+    ),
 }
+
+/** What the keys of `person`'s Para ver start with: the TV's, the phone's by
+ * the Casa, and as her own Conta. */
+const toWatchKeys = (person: string) => {
+  const who = `{"person":${JSON.stringify(person)}`
+  const read = '"op":"ler","path":"biblioteca"'
+  return [`biblioteca:${who}`, `pessoal:${who},${read}`, `conta:{${read}`]
+}
+
+/** Whether `key` is of a Para ver. */
+export const toWatchKey = (key: string) =>
+  key.startsWith('biblioteca:') ||
+  (personalKey(key) && key.includes('"op":"ler","path":"biblioteca"'))
+
+/** What else she does by the Casa that takes a title out of Para ver, or puts
+ * one in: out of Continuar assistindo, an episode not seen, an entry of the
+ * Diário changed. */
+const changesToWatch = (action: string, body: Record<string, unknown>) =>
+  action === 'remover' ||
+  action === 'desmarcar-episodio' ||
+  (action === 'diario' && 'entry' in body)
 
 /** The key a page is kept under, or nothing for a read that is not one. */
 export function pageKey(action: string, body?: Body) {
@@ -136,8 +170,10 @@ export function savedPages(
   // and so can shelves asked for before the live ones that came first (#3422).
   let viewingRevision = 0
   let shelvesRevision = 0
+  let toWatchRevision = 0
   const revisionOf = (key: string) => {
     if (key.startsWith('titulo:')) return viewingRevision
+    if (toWatchKey(key)) return toWatchRevision
     return key.startsWith('prateleiras:') ? shelvesRevision : 0
   }
   const listeners = new Set<(event: PageEvent) => void>()
@@ -237,12 +273,18 @@ export function savedPages(
       viewingRevision++
       return forget(pageKey('titulo', { person, film })!)
     },
+    /** Para ver of `person` is read again: she played or marked something. */
+    async forgetToWatch(this: void, person: string) {
+      toWatchRevision++
+      await Promise.all(toWatchKeys(person).map(forget))
+    },
     async request(this: void, action: string, body?: Body, fresh = false) {
       // What she does with what is hers (#2155) changes what its pages show.
       if (isPersonal(action) && body?.op === 'agir') {
         if (offline && body.path !== 'editar')
           throw Object.assign(new Error('Read only'), { code: 'offline' })
         const done = await request(action, body)
+        toWatchRevision++
         if (body.path === 'editar') {
           const edit = body.body as { film?: string; person: string }
           if (edit.film) viewingRevision++
@@ -512,7 +554,10 @@ export function authorizedPages(
         const film = body.film
         const viewers = body.viewers as readonly { person: string }[]
         await Promise.all(
-          viewers.map(({ person }) => cache.forgetTitle(person, film)),
+          viewers.map(async ({ person }) => {
+            await cache.forgetTitle(person, film)
+            await cache.forgetToWatch(person)
+          }),
         )
         return done
       }
@@ -525,6 +570,12 @@ export function authorizedPages(
       ) {
         const done = await request(action, body)
         await cache.forgetTitle(body.person, body.film)
+        await cache.forgetToWatch(body.person)
+        return done
+      }
+      if (typeof body?.person === 'string' && changesToWatch(action, body)) {
+        const done = await request(action, body)
+        await cache.forgetToWatch(body.person)
         return done
       }
       if (action === 'administrar') {

@@ -13,6 +13,7 @@ const READS: Readonly<
   titulo: true,
   episodios: true,
   explorar: true,
+  biblioteca: true,
   buscar: true,
   estatisticas: true,
   perfil: true,
