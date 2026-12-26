@@ -1,4 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { PlayerMenu, type MenuRow } from './finder-player-menu'
+import { PanelBack, useSmallPlayer } from './player-panel-shape'
 import {
   CaptionsOnIcon,
   GearIcon,
@@ -18,6 +20,8 @@ import {
   type PlayingFact,
 } from './finder-player-panel'
 import {
+  chosen,
+  choicesLabel,
   control,
   focusOpener,
   panelTitle,
@@ -37,6 +41,7 @@ import { episodeLine, type Wait } from './player-loading'
 // player-loading-screen.tsx.
 
 const ICONS: Record<Exclude<PanelKind, 'quality'>, ReactNode> = {
+  choices: <InlineIcon name="sliders" />,
   episodes: <Icon name="list" />,
   voice: <SpeechIcon />,
   subtitles: <CaptionsOnIcon />,
@@ -156,6 +161,46 @@ function ratingsOf({ score, imdbRating }: NonNullable<About['details']>) {
   )
 }
 
+/** The sheet of the small player's one button (#3654): Qualidade, Voz, Legenda
+ * and, once there is a film, Opções, each with what is chosen now. */
+export function ChoicesMenu({
+  wait,
+  quality,
+  voice,
+  subtitles,
+  options = false,
+}: {
+  wait: Wait
+  quality: string
+  voice: PanelGroup
+  subtitles: PanelGroup
+  options?: boolean
+}) {
+  const { enter, close } = usePanel(wait)
+  const row = (kind: keyof typeof ICONS | 'quality', value?: string) => ({
+    label: panelTitle(kind),
+    value,
+    icon: kind === 'quality' ? <Icon name="film" size={20} /> : ICONS[kind],
+    enter: () => enter(kind),
+  })
+  const rows: MenuRow[] = [
+    row('quality', quality),
+    row('voice', chosen(voice)),
+    row('subtitles', chosen(subtitles)),
+  ]
+  if (options) rows.push(row('options'))
+  const last = wait.panel?.last
+  return (
+    <PlayerMenu
+      title={choicesLabel}
+      kind="choices"
+      rows={rows}
+      last={last && panelTitle(last)}
+      onClose={close}
+    />
+  )
+}
+
 type Opening = About & {
   player: ReturnType<typeof usePlayer>
   wait: Wait
@@ -169,6 +214,13 @@ function OpeningChoices({
 }: Pick<Opening, 'player' | 'episode'> & {
   open: ReturnType<typeof usePanel>['open']
 }) {
+  if (useSmallPlayer())
+    return (
+      <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
+        <PanelButton kind="choices" open={open} />
+        <span className="size-11" />
+      </div>
+    )
   return (
     <div className="-mx-2 flex justify-end @lg:mx-0 @lg:gap-1 [&>button]:pointer-events-auto">
       <QualityButton now={qualityNow(player, player.source)} open={open} />
@@ -209,6 +261,7 @@ export function OpeningBar({
     },
     [],
   )
+  const small = useSmallPlayer()
   // Her own file or link was not searched for: there is nothing to pick.
   const chooses = !player.source?.supplied
   return (
@@ -224,7 +277,7 @@ export function OpeningBar({
     >
       <div className="flex gap-1 px-3 pt-3 @lg:px-5 [&>button]:pointer-events-auto">
         <span className="size-11" />
-        {details && <PanelButton kind="details" open={open} />}
+        {details && !small && <PanelButton kind="details" open={open} />}
       </div>
       {chooses && (
         <div data-controls-bottom className="mt-auto px-3 @lg:px-5 @lg:pb-3">
@@ -273,7 +326,7 @@ function languageGroup(
 
 /** The panel over the loading screen. */
 export function OpeningPanel({ player, wait, ...about }: Opening) {
-  const { close } = usePanel(wait)
+  const { close, back } = usePanel(wait)
   const { panel, show } = wait
   if (!panel?.opening) return null
   const { kind } = panel
@@ -292,15 +345,26 @@ export function OpeningPanel({ player, wait, ...about }: Opening) {
     voice: () => languageGroup('voice', player),
     subtitles: () => languageGroup('subtitles', player),
   }
+  if (kind === 'choices')
+    return (
+      <ChoicesMenu
+        wait={wait}
+        quality={qualityNow(player, source)}
+        voice={groups.voice()}
+        subtitles={groups.subtitles()}
+      />
+    )
   const group = kind in groups && groups[kind as keyof typeof groups]()
   return (
-    <PlayerPanel
-      key={kind}
-      title={panelTitle(kind)}
-      kind={kind}
-      groups={group ? [kept(group)] : []}
-      onClose={close}
-      footer={!group && <DetailsBody {...about} />}
-    />
+    <PanelBack value={back}>
+      <PlayerPanel
+        key={kind}
+        title={panelTitle(kind)}
+        kind={kind}
+        groups={group ? [kept(group)] : []}
+        onClose={close}
+        footer={!group && <DetailsBody {...about} />}
+      />
+    </PanelBack>
   )
 }

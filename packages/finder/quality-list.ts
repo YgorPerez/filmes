@@ -74,9 +74,9 @@ export function qualityLines({
   const hers = speaker({ picked, ...asked })
   const groups = new Map<number, SourceDetail>()
   for (const detail of [...details].sort((a, b) => a.next - b.next)) {
-    const { next, resolution } = detail
+    const { next, resolution, unplayable } = detail
     if (resolution === undefined || resolution > ceiling) continue
-    if (blocked.includes(next) && next !== playing) continue
+    if ((unplayable || blocked.includes(next)) && next !== playing) continue
     const opens = groups.get(resolution)
     if (!opens || (hers(detail) && !hers(opens))) groups.set(resolution, detail)
   }
@@ -140,7 +140,8 @@ export function fallbackTiers(
   const hers = speaker(asked)
   function placeOf(detail: SourceDetail) {
     if (picked === undefined) return []
-    const { resolution = 0 } = detail
+    const { resolution = 0, unplayable } = detail
+    if (unplayable) return [Infinity, Infinity]
     const other = Number(!hers(detail))
     const down = resolution > picked ? Infinity : picked - resolution
     return anyAudio ? [down, other] : [other, down]

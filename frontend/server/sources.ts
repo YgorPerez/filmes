@@ -915,8 +915,8 @@ export const beatsPeers = (
   file: Stream,
   asked: Omit<Ranking, 'debrid'>,
 ) =>
-  before(exactPlace(link, asked), exactPlace(file, asked)) <= 0 &&
-  missesOf(link, asked) <= missesOf(file, asked)
+  (before(exactPlace(link, asked), exactPlace(file, asked)) ||
+    missesOf(link, asked) - missesOf(file, asked)) <= 0
 
 /** Where a file or a link stands for the links to find their place. */
 function placeIn(asked: Ranking) {
@@ -1022,7 +1022,14 @@ function rankFiles(streams: readonly Stream[], asked: Ranking): Ranked[] {
     })
   keyed.sort((a, b) => before(a.key, b.key))
   return keyed.map(({ stream: { assumedEnglish, ...listed }, route }) => {
-    const stream = { ...listed, saysMulti: listed.ambiguousAudio }
+    // Known only of a device that says what it plays.
+    const unplayable =
+      asked.capabilities !== undefined && arrivalOf(listed, asked) === 'never'
+    const stream = {
+      ...listed,
+      saysMulti: listed.ambiguousAudio,
+      ...(unplayable && { unplayable }),
+    }
     const routed =
       asked.debrid && route === 'torrent'
         ? { ...stream, route: 'torrent' as const }

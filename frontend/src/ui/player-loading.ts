@@ -20,6 +20,7 @@ export const CUT_RECORD: CutRecord = {
 /** The panel over the picture. */
 export type OpenPanel = {
   kind:
+    | 'choices'
     | 'quality'
     | 'episodes'
     | 'voice'
@@ -32,6 +33,11 @@ export type OpenPanel = {
   opening?: boolean
   /** She picked something in it. */
   picked?: boolean
+  /** Opened from the small player's one button (#3654), whose sheet is the
+   * way back. */
+  within?: boolean
+  /** On that sheet: the panel she came back from. */
+  last?: OpenPanel['kind']
 }
 
 /** What outlives every tree that draws a loading screen (`Searching`, and
@@ -63,7 +69,10 @@ export function useWait(): Wait {
       },
       over() {
         setCut(undefined)
-        setPanel((open) => open && { kind: open.kind })
+        setPanel(
+          (open) =>
+            open && { kind: open.kind, within: open.within, last: open.last },
+        )
       },
       leave: () => setPanel((open) => (open?.opening ? open : undefined)),
     }),

@@ -8,6 +8,8 @@ import { useWait } from './player-loading'
 import clip from '../../e2e/fixture.webm?url'
 import { profile, storyPlayer } from './player.fixture'
 import { dark } from './ds/theme-decorators'
+import { choicesLabel } from './player-choices'
+import { hold, wholeBar } from './player-device.fixture'
 
 // Legenda (#3551): it opens on the subtitles; the languages, the time and the look are a page each. Which line is on
 // which page is in finder-player-subtitles.test.tsx, by the table the app reads too.
@@ -78,6 +80,7 @@ const meta = {
       </div>
     ),
   ],
+  beforeEach: wholeBar,
 } satisfies Meta<typeof Legenda>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -176,6 +179,8 @@ function HighPlayer() {
  * the height she chose still reads 80%. */
 export const Highest: Story = {
   decorators: [],
+  // The panel under the picture, which keeps its whole width.
+  beforeEach: hold('upright'),
   render: () => <HighPlayer />,
   play: async ({ canvasElement }) => {
     // The film's own panel, once the loading screen leaves.
@@ -191,8 +196,10 @@ export const Highest: Story = {
     track.mode = 'showing'
     const frame = canvasElement.querySelector('[data-player]')!
     await userEvent.click(
-      within(canvasElement).getByRole('button', { name: 'Legenda' }),
+      within(canvasElement).getByRole('button', { name: choicesLabel }),
     )
+    const choices = within(await panel(choicesLabel))
+    await userEvent.click(choices.getByRole('button', { name: /^Legenda/ }))
     const page = within(await openPage(/^Aparência/, 'Aparência'))
     await expect(page.getByText(/80%/)).toBeVisible()
     for (const size of [

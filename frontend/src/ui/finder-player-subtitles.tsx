@@ -110,27 +110,19 @@ function linesGroup(
   }
 }
 
-export function SubtitlesMenu({
-  group,
-  time,
-  look,
-  busy = false,
-  onClose,
-}: {
+type SubtitlesProps = {
   group: SubtitleGroup
   time: SubtitleTime
   look: Look
   busy?: boolean
   onClose: () => void
-}) {
-  // An open page keeps the tracks it opened with: a pick there only moves the
-  // check, and the first page takes it in on the way back.
-  const [opened, setOpened] = useState<string>()
-  const pages = subtitlePages(
-    group.tracks,
-    group.languages,
-    opened ?? group.value,
-  )
+}
+
+/** The first page: the subtitles, then each line that opens a page. */
+function subtitleRows(
+  { group, time, look, busy = false }: SubtitlesProps,
+  pages: ReturnType<typeof subtitlePages>,
+) {
   const [off] = group.choices
   const first = linesGroup(group, pages.first)
   const rows: MenuRow[] = [
@@ -173,6 +165,20 @@ export function SubtitlesMenu({
       page: <TimePage time={time} />,
     })
   if (off) rows.push(appearanceRow(look))
+  return rows
+}
+
+export function SubtitlesMenu(props: SubtitlesProps) {
+  const { group, busy, onClose } = props
+  // An open page keeps the tracks it opened with: a pick there only moves the
+  // check, and the first page takes it in on the way back.
+  const [opened, setOpened] = useState<string>()
+  const pages = subtitlePages(
+    group.tracks,
+    group.languages,
+    opened ?? group.value,
+  )
+  const rows = subtitleRows(props, pages)
   return (
     <PlayerMenu
       title={subtitlesLabel}

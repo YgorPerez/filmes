@@ -9,6 +9,7 @@ import { DetailsBody } from './player-panels'
 import { PlayerPanel } from './finder-player-panel'
 import { profile, storyPlayer } from './player.fixture'
 import { dark } from './ds/theme-decorators'
+import { wholeBar } from './player-device.fixture'
 
 // The loading screen with the player's own buttons and panels over it
 // (#3466): each where the player has it.
@@ -78,6 +79,7 @@ const meta = {
     searched.mockClear()
     left.mockClear()
     localStorage.removeItem('finder.cut-game.record')
+    return wholeBar()
   },
 } satisfies Meta<typeof Opening>
 export default meta

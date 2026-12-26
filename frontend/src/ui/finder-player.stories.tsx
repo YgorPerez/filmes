@@ -18,6 +18,7 @@ import { dark } from './ds/theme-decorators'
 import { OverPicture, SkipButton } from './finder-skip'
 import { NextEpisodeCard } from './next-episode-card'
 import { profile, storyPlayer } from './player.fixture'
+import { wholeBar } from './player-device.fixture'
 
 // The skin with no media behind it (top bar, middle and bottom row, as when a file fails to load), the loading screen at
 // each step, then the side panels and the pause screen on their own.
@@ -27,6 +28,7 @@ const idle = () => undefined
 const meta = {
   title: 'Finder/Web player',
   component: FinderPlayer,
+  beforeEach: wholeBar,
   args: {
     film: 'story',
     player: storyPlayer,
