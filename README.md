@@ -23,7 +23,7 @@ pnpm check                    # formato, lint, tipos, testes, fallow e React Doc
 pnpm --filter frontend e2e    # o app no Chrome, sobre a fixture
 ```
 
-Os testes não usam rede: montam o banco a partir da fixture em `tests/fixture`, que já tem Bruno como Dono. O `AGENTS.md` descreve onde mora cada coisa e como verificar.
+Os testes não usam rede: montam o banco a partir da fixture em `tests/fixture`, que já tem Bruno como Dono. O `AGENTS.md` diz como verificar, e o `docs/agents/file-map.md`, onde mora cada coisa.
 
 ## Como sai cada filme
 
