@@ -185,7 +185,22 @@ function isPreConnectFailure(
   )
 }
 
-/** The short reason from a pre-connect line, without the host or port. */
+/** Whether `scp` lost its connection, before the files or among them. It is
+ * safe to send them again: they go to `upload/`, which the step before emptied
+ * and only the swap reads. */
+function isDroppedCopy({ error, status, stderr }: SshCommandResult) {
+  if (error) return false
+  if (/Permission denied|Host key verification failed/.test(stderr))
+    return false
+  // OpenSSH 9 leaves 255 when the connection falls, and older ones 1.
+  return (
+    isPreConnectFailure(stderr, { allowScpClose: true }) ||
+    status === 255 ||
+    stderr.split(/\r?\n/).some((line) => SCP_CLOSE_LINE.test(line.trim()))
+  )
+}
+
+/** The short reason in what OpenSSH wrote, without the host or port. */
 function connectionReason(log: string) {
   return (
     [
@@ -193,9 +208,18 @@ function connectionReason(log: string) {
       'Connection refused',
       'Connection closed by remote host',
       'Connection reset by peer',
+      'closed by remote host',
+      'Broken pipe',
+      'not responding',
+      'No route to host',
+      'Network is unreachable',
+      'Software caused connection abort',
+      'mux_client',
       'Temporary failure in name resolution',
       'Permission denied',
       'Host key verification failed',
+      'Connection closed',
+      'lost connection',
     ].find((reason) => log.includes(reason)) ?? 'connection failed'
   )
 }
@@ -318,7 +342,7 @@ type SshSession = {
 }
 
 /** Runs `attemptOnce` up to `1 + waitsMs.length` times, retrying only when
- * `canRetry` proves the connection failed before anything ran remotely. */
+ * `canRetry` proves that running it again is safe. */
 function runWithRetry(
   config: RetryConfig,
   command: 'ssh' | 'scp' | 'rsync',
@@ -393,11 +417,7 @@ function runScp(session: SshSession, folder: string, names: readonly string[]) {
       )
       return { result, log: result.stderr }
     },
-    (r, log) =>
-      !r.error &&
-      (r.status === 255 || r.status === 1) &&
-      r.stdout.length === 0 &&
-      isPreConnectFailure(log, { allowScpClose: true }),
+    isDroppedCopy,
     (r, attempts) =>
       `scp failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
   )
@@ -432,8 +452,9 @@ function runRsync(session: SshSession, args: string[], failed: string) {
  *
  * A connection that fails before anything runs on the VPS (DNS, TCP connect,
  * or banner exchange, proved by `ssh`'s own `-E` log and empty stdout) is
- * retried with growing waits (#1835). Any ambiguous failure or failure after
- * the command may have started stops immediately without replaying. */
+ * retried with growing waits (#1835), and so is a copy of files that lost its
+ * connection midway. Any other ambiguous failure, or failure after the command
+ * may have started, stops immediately without replaying. */
 export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
   const {
     waitsMs = SSH_RETRY_WAITS_MS,
