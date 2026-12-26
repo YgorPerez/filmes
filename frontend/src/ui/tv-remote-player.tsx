@@ -3,8 +3,8 @@
 // (`finder-player.tsx`), with its icons.
 import {
   useState,
+  type ChangeEvent,
   type ComponentProps,
-  type CSSProperties,
   type PointerEvent,
   type ReactNode,
 } from 'react'
@@ -32,7 +32,8 @@ import { barClock, seekText } from '@filmes/finder/seek-drag'
 import { Button } from './ds/button'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { Sheet } from './ds/sheet'
+// The remote loads on demand already, so it takes the sheet's own module.
+import Sheet from './ds/sheet-dialog'
 import { TmdbImage } from './ds/tmdb-image'
 import { useSeekDrag } from './seek-drag'
 
@@ -65,7 +66,7 @@ function Round({
         'grid shrink-0 place-items-center rounded-full',
         big
           ? 'size-18 bg-fg text-canvas hover:bg-fg-2 [&_svg]:size-10'
-          : 'size-13 bg-fg/10 hover:bg-fg/20 [&_svg]:size-7',
+          : 'size-13 bg-fg/10 hover:bg-fg/15 [&_svg]:size-7',
       )}
     />
   )
@@ -133,18 +134,17 @@ const STEP_MS = 10_000
 const percent = (part: number, whole: number) =>
   Math.min(1, part / whole) * 100 + '%'
 
-/** Where the title is, and the times under it. The drag is the player's
- * (`seek-drag.ts`): one seek, as she lets go. Each arrow moves it 10 seconds,
- * and the TV goes there once the key is up. */
-function Bar({
-  position,
-  duration,
-  seek,
-}: Pick<Playback, 'position' | 'duration'> & { seek: (to: number) => void }) {
+type Film = Pick<Playback, 'position' | 'duration'> & {
+  seek: (to: number) => void
+}
+
+/** Where she goes on the bar. The drag is the player's (`seek-drag.ts`): one
+ * seek, as she lets go. Each arrow moves it 10 seconds, and the TV goes there
+ * once the key is up. */
+function useBar({ position, duration, seek }: Film) {
   const { drag, bar } = useSeekDrag()
   const [aimed, aim] = useState<number>()
   const to = Math.min(drag?.to ?? aimed ?? position, duration)
-  const at = percent(to, duration)
   function commit() {
     if (aimed === undefined) return
     aim(undefined)
@@ -155,15 +155,37 @@ function Bar({
     const share = Math.min(1, Math.max(0, (clientX - left) / width))
     seek(Math.round(share * duration))
   }
-  const film = { currentTime: position, duration, disabled: false }
+  return {
+    to,
+    drag,
+    moving: drag !== undefined || aimed !== undefined,
+    bar: bar(
+      { onPointerUp: go },
+      { currentTime: position, duration, disabled: false },
+    ),
+    keys: {
+      onChange: (event: ChangeEvent<HTMLInputElement>) =>
+        aim(Number(event.target.value)),
+      onKeyUp: commit,
+      onBlur: commit,
+    },
+  }
+}
+
+/** Where the title is, and the times under it. */
+function Bar(film: Film) {
+  const { position, duration } = film
+  const { to, drag, moving, bar, keys } = useBar(film)
+  const at = percent(to, duration)
   return (
     // Room over it for what a drag says, clear of the words.
     <div className="mt-4 w-full remote-over:mt-0">
       <div
-        {...bar({ onPointerUp: go }, film)}
+        {...bar}
         className="relative flex h-control cursor-pointer touch-none items-center"
       >
         <input
+          {...keys}
           type="range"
           min={0}
           max={duration}
@@ -171,29 +193,10 @@ function Bar({
           value={to}
           aria-label="Posição"
           aria-valuetext={`${barClock(to)} de ${barClock(duration)}`}
-          onChange={(event) => aim(Number(event.target.value))}
-          onKeyUp={commit}
-          onBlur={commit}
           className="peer pointer-events-none absolute inset-0 opacity-0"
         />
-        <div className="relative h-1.5 w-full rounded-full bg-fg/30 outline-offset-6 outline-brand-ink peer-focus-visible:outline-2">
-          <div
-            className="h-full rounded-full bg-mark"
-            style={{ width: at } as CSSProperties}
-          />
-          {drag && (
-            <span
-              data-seek-mark
-              className="absolute -inset-y-1.5 w-0.75 -translate-x-1/2 rounded-full bg-fg"
-              style={{ left: percent(drag.from, duration) }}
-            />
-          )}
-          <span
-            className="absolute top-1/2 size-4 -translate-1/2 rounded-full bg-mark"
-            style={{ left: at }}
-          />
-        </div>
-        {(drag ?? aimed !== undefined) && (
+        <Track at={at} mark={drag && percent(drag.from, duration)} />
+        {moving && (
           // Along the bar with the thumb, and inside it at both ends.
           <span
             aria-hidden
@@ -214,6 +217,24 @@ function Bar({
     </div>
   )
 }
+
+/** The bar's drawing: the thumb, and the mark where a drag began. */
+const Track = ({ at, mark }: { at: string; mark?: string }) => (
+  <div className="relative h-1.5 w-full rounded-full bg-fg/30 outline-offset-2 outline-brand-ink peer-focus-visible:outline-2">
+    <div className="h-full rounded-full bg-mark" style={{ width: at }} />
+    {mark && (
+      <span
+        data-seek-mark
+        className="absolute -inset-y-1.5 w-0.75 -translate-x-1/2 rounded-full bg-fg"
+        style={{ left: mark }}
+      />
+    )}
+    <span
+      className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-mark"
+      style={{ left: at }}
+    />
+  </div>
+)
 
 const LIST_ICONS = {
   voice: <SpeechIcon />,
@@ -292,7 +313,7 @@ function Words({
   return (
     <div className="flex min-w-0 flex-col gap-0.5 remote-low:flex-row remote-low:items-baseline remote-low:gap-3">
       {title && (
-        <h4 className="line-clamp-2 text-title-l remote-over:line-clamp-1">
+        <h4 className="line-clamp-2 text-title-l remote-over:truncate">
           {title.title}
         </h4>
       )}
@@ -327,16 +348,41 @@ function Picture({ title }: Pick<RemotePlayerProps, 'title'>) {
   )
 }
 
-export function RemotePlayer({
-  tv,
+/** The bar and the row of play; the countdown's actions in their place. */
+function Controls({
   playing,
-  title,
   playback,
   mute,
   muted,
-}: RemotePlayerProps) {
+}: Omit<RemotePlayerProps, 'tv' | 'title'>) {
   const steps = playbackSteps(playing, playback)
   const { film, episodeId, generation, position, duration, countdown } = playing
+  if (countdown !== undefined)
+    return (
+      <div className="my-auto">
+        <Countdown steps={steps} />
+      </div>
+    )
+  return (
+    <>
+      <div className="order-1 remote-over:order-none remote-over:my-auto">
+        <Transport steps={steps} mute={mute} muted={muted} />
+      </div>
+      {duration > 0 && (
+        <Bar
+          // Another film ends the drag on the one before.
+          key={[film, episodeId, generation].join()}
+          position={position}
+          duration={duration}
+          seek={(to) => playback.command(playing, 'seek', to)}
+        />
+      )}
+    </>
+  )
+}
+
+export function RemotePlayer({ tv, title, ...player }: RemotePlayerProps) {
+  const { playing, playback } = player
   return (
     <section
       aria-label="Player da TV"
@@ -346,26 +392,7 @@ export function RemotePlayer({
       <Picture title={title} />
       <div className="relative flex grow flex-col gap-3 px-3 pb-3 remote-over:p-0 remote-low:gap-1">
         <Words tv={tv} playing={playing} title={title} />
-        {countdown === undefined ? (
-          <>
-            <div className="order-1 remote-over:order-none remote-over:my-auto">
-              <Transport steps={steps} mute={mute} muted={muted} />
-            </div>
-            {duration > 0 && (
-              <Bar
-                // Another film ends the drag on the one before.
-                key={[film, episodeId, generation].join()}
-                position={position}
-                duration={duration}
-                seek={(to) => playback.command(playing, 'seek', to)}
-              />
-            )}
-          </>
-        ) : (
-          <div className="my-auto">
-            <Countdown steps={steps} />
-          </div>
-        )}
+        <Controls {...player} />
         <div className="order-1">
           <Panels lists={playbackLists(playing, playback)} />
         </div>

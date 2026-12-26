@@ -149,7 +149,7 @@ function useKeptFocus(release: () => void) {
 }
 
 export function TvRemoteView(props: TvRemoteViewProps) {
-  const { tv, notice, keys, screen, frame, leave, close } = props
+  const { tv, notice, keys, screen, frame } = props
   const title = useId()
   const { root, pad } = useKeptFocus(() => keys.release())
   useRelease(keys)
@@ -176,29 +176,7 @@ export function TvRemoteView(props: TvRemoteViewProps) {
       onKeyDown={press}
       className="@container/remote flex w-full flex-col gap-3 rounded-md border border-line bg-raised p-3 outline-none"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={title} className="text-title-s">
-          {tv?.name ?? 'Controlar TV'}
-        </h3>
-        <div className="flex flex-wrap gap-2">
-          {change && (
-            // A phone lying down has no foot to spare.
-            <Button
-              {...change}
-              variant="quiet"
-              className="hidden remote-low:inline-flex"
-            />
-          )}
-          {tv && (
-            <Button variant="quiet" onClick={leave}>
-              Sair do controle
-            </Button>
-          )}
-          <Button variant="quiet" onClick={close}>
-            Fechar
-          </Button>
-        </div>
-      </div>
+      <Top {...props} title={title} change={change} />
       {notice && <Alert>{notice}</Alert>}
       {tv ? (
         <div className="flex flex-col gap-3 @min-[38rem]/remote:flex-row @min-[38rem]/remote:gap-4">
@@ -215,6 +193,47 @@ export function TvRemoteView(props: TvRemoteViewProps) {
       ) : (
         <Picker {...props} />
       )}
+    </div>
+  )
+}
+
+type Change = { children: string; onClick: () => void }
+
+/** The TV's name and the ways out. */
+function Top({
+  tv,
+  title,
+  change,
+  leave,
+  close,
+}: Pick<TvRemoteViewProps, 'tv' | 'leave' | 'close'> & {
+  /** The id that names the remote. */
+  title: string
+  change?: Change
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 id={title} className="text-title-s">
+        {tv?.name ?? 'Controlar TV'}
+      </h3>
+      <div className="flex flex-wrap gap-2">
+        {change && (
+          // A phone lying down has no foot to spare.
+          <Button
+            {...change}
+            variant="quiet"
+            className="hidden remote-low:inline-flex"
+          />
+        )}
+        {tv && (
+          <Button variant="quiet" onClick={leave}>
+            Sair do controle
+          </Button>
+        )}
+        <Button variant="quiet" onClick={close}>
+          Fechar
+        </Button>
+      </div>
     </div>
   )
 }
@@ -416,21 +435,19 @@ function Keys({
   )
 }
 
+type Face = ReturnType<typeof useRemoteFace>
+
 /** What the TV takes now besides the keys: its field, and what it plays. */
 function Now({
   tv,
   now: { note, field, playing, waiting, idle, face },
-  screen,
-  title,
-  playback,
-  volume,
   write,
   submit,
+  ...props
 }: TvRemoteViewProps & {
   tv: NonNullable<TvRemoteViewProps['tv']>
-  now: ReturnType<typeof useRemoteFace>
+  now: Face
 }) {
-  const onKeys = face === 'keys'
   return (
     <div className="flex min-w-0 grow flex-col gap-3">
       {waiting && (
@@ -439,7 +456,7 @@ function Now({
         </p>
       )}
       {note && <Alert>{note}</Alert>}
-      {field && onKeys && (
+      {field && face === 'keys' && (
         // Another field starts empty: the TV never says what one holds.
         <TvField
           key={JSON.stringify(field)}
@@ -448,39 +465,67 @@ function Now({
           submit={submit}
         />
       )}
-      {playing && onKeys && (
-        // The player says it, where it is beside the keys.
-        <div className="flex flex-col gap-3 remote-beside:hidden">
-          <div>
-            {title && <h4 className="text-title-s">{title.title}</h4>}
-            <p className="text-fg-2 tabular-nums">
-              {playbackStatus({ ...playing, source: undefined })}
-            </p>
-          </div>
-          {playing.countdown !== undefined && (
-            <Countdown steps={playbackSteps(playing, playback)} />
-          )}
-        </div>
-      )}
       {playing && (
-        <div className={onKeys ? 'hidden remote-beside:block' : undefined}>
-          <RemotePlayer
-            // An open list goes with the face.
-            key={face}
-            tv={tv.name}
-            playing={playing}
-            title={title}
-            playback={playback}
-            mute={() => volume('mute')}
-            muted={screen?.volume?.muted ?? false}
-          />
-        </div>
+        <Playing {...props} tv={tv.name} playing={playing} face={face} />
       )}
       {idle && (
         <p className="text-pretty text-fg-2">
           Use as setas para andar pela TV. Quando ela estiver num campo de
           texto, ele aparece aqui para você digitar.
         </p>
+      )}
+    </div>
+  )
+}
+
+type PlayingProps = Pick<TvRemoteViewProps, 'title' | 'playback'> & {
+  playing: NonNullable<Face['playing']>
+}
+
+/** The player, which is beside the keys where both fit; where they do not,
+ * the keys have a line about it. */
+function Playing({
+  tv,
+  face,
+  volume,
+  screen,
+  ...film
+}: PlayingProps &
+  Pick<TvRemoteViewProps, 'volume' | 'screen'> & {
+    tv: string
+    face: Face['face']
+  }) {
+  const onKeys = face === 'keys'
+  return (
+    <>
+      {onKeys && <PlayingLine {...film} />}
+      <div
+        className={cx('remote-stage', onKeys && 'hidden remote-beside:block')}
+      >
+        <RemotePlayer
+          {...film}
+          // An open list goes with the face.
+          key={face}
+          tv={tv}
+          mute={() => volume('mute')}
+          muted={screen?.volume?.muted ?? false}
+        />
+      </div>
+    </>
+  )
+}
+
+function PlayingLine({ title, playing, playback }: PlayingProps) {
+  return (
+    <div className="flex flex-col gap-3 remote-beside:hidden">
+      <div>
+        {title && <h4 className="text-title-s">{title.title}</h4>}
+        <p className="text-fg-2 tabular-nums">
+          {playbackStatus({ ...playing, source: undefined })}
+        </p>
+      </div>
+      {playing.countdown !== undefined && (
+        <Countdown steps={playbackSteps(playing, playback)} />
       )}
     </div>
   )

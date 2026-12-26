@@ -2,7 +2,8 @@
  * a Casa's page gives it less than the window has (#3764).
  * `remote-beside`: the keys and the player side by side.
  * `remote-low`: a phone lying down, where one face takes the screen.
- * `remote-over`: in both, the controls lie over the picture. */
+ * `remote-over`: in both, the controls lie over the picture. The player's box
+ * (`remote-stage`) takes the name `over` then, so each class is written once. */
 @custom-variant remote-beside {
   @container remote (width >= 38rem) {
     @media (min-height: 501px) {
@@ -16,15 +17,22 @@
   }
 }
 @custom-variant remote-over {
-  @container remote (width >= 38rem) {
-    @slot;
-  }
-  @media (max-height: 500px) and (orientation: landscape) {
+  @container over (width > 0px) {
     @slot;
   }
 }
 
 @layer components {
+  .remote-stage {
+    container-type: inline-size;
+    @container remote (width >= 38rem) {
+      container-name: over;
+    }
+    @media (max-height: 500px) and (orientation: landscape) {
+      container-name: over;
+    }
+  }
+
   /* The room over the picture, for the words and the bar on it. */
   .remote-shade {
     background-image: linear-gradient(
