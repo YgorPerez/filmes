@@ -1767,7 +1767,12 @@ type BarActionsProps = {
 function BarActions({ open, next, quality }: BarActionsProps) {
   return (
     <>
-      <QualityButton now={quality} open={open} />
+      <QualityButton
+        now={quality}
+        open={open}
+        // Seven buttons do not fit an episode's card on a computer.
+        className={next ? ' @max-[20rem]:hidden' : ''}
+      />
       <PanelButton kind="voice" open={open} />
       <PanelButton kind="subtitles" open={open} />
       {next && (

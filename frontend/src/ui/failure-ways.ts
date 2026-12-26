@@ -26,9 +26,14 @@ export const appOf = ({ links }: Failure) =>
 export const playersOf = ({ links = [] }: Failure) =>
   links.filter(({ kind }) => kind === 'vlc')
 
-/** The other files of a title whose file did not play. */
+/** The other files of a title whose file did not play, unless the failure
+ * has another way on: with the debrid out, they would all fail the same. */
 export const filesOf = ({ source, failure }: Player) =>
-  failure?.mediaFailed ? (source?.sources ?? []) : []
+  failure?.mediaFailed &&
+  !failure.discoverAgain &&
+  (!failure.actions || failure.actions.includes('sources'))
+    ? (source?.sources ?? [])
+    : []
 
 /** Whether there is anything to press under the picture. */
 export const hasOptions = (player: Player, failure: Failure) =>
