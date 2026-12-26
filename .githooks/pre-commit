@@ -1,0 +1,24 @@
+#!/bin/sh
+# The commit's own format and lint (`scripts/pre-commit.ts`, #3864). Git runs
+# this at the worktree root. `git commit --no-verify` skips it.
+#
+# Like `pre-push`, it hands off to the hook of the worktree that commits.
+if [ -z "$FILMES_PRE_COMMIT_FORWARDED" ]; then
+  root=$(git rev-parse --show-toplevel) || exit 1
+  here=$(cd -P "$(dirname "$0")" && pwd)
+  theirs=$(cd -P "$root/.githooks" 2>/dev/null && pwd)
+  if [ "$here" != "$theirs" ]; then
+    # A branch from before the hook has none.
+    [ -f "$root/.githooks/pre-commit" ] || exit 0
+    FILMES_PRE_COMMIT_FORWARDED=1
+    export FILMES_PRE_COMMIT_FORWARDED
+    exec sh "$root/.githooks/pre-commit" "$@"
+  fi
+fi
+unset FILMES_PRE_COMMIT_FORWARDED
+# The tools come from the install. The CI still fixes what is committed without.
+if [ ! -d node_modules/vite-plus ]; then
+  echo "[pre-commit] no node_modules here: the CI will fix format and lint." >&2
+  exit 0
+fi
+exec node scripts/pre-commit.ts
