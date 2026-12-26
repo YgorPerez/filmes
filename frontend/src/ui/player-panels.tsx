@@ -170,7 +170,7 @@ function OpeningChoices({
           <PanelButton kind="subtitles" open={open} />
         </>
       )}
-      <span className="hidden pointer-fine:@lg:contents">
+      <span className="hidden pointer-fine:@min-[36rem]:contents">
         <span className="size-11" />
       </span>
       {/* Next, then Opções, which has nothing to pick yet. */}

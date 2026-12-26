@@ -99,6 +99,38 @@ export const LevelOutOfReach: Story = {
   },
 }
 
+const playingEpisode = {
+  advance: () => undefined,
+  episode: { episodeId: 'tt9000601', season: 1, episode: 2, code: 'T1E2' },
+  source: {
+    url: clip,
+    next: 1,
+    sources: [1, 2, 3],
+    nextEpisode: episode,
+    seasonEpisodes: [{ ...episode, label: 'T1E3', current: false }],
+  },
+}
+
+/** Every button of the bar, as wide as a finger and inside a frame of this
+ * width. */
+async function expectFits(canvas: HTMLElement, wide: number, buttons: number) {
+  const row = await bar(canvas)
+  await row.findByRole('button', { name: 'Silenciar' })
+  const frame = canvas.querySelector('[data-player]')!
+  await waitFor(() => expect(frame.getBoundingClientRect().width).toBe(wide))
+  const { left, right } = frame.getBoundingClientRect()
+  const boxes = row
+    .getAllByRole('button')
+    .map((button) => button.getBoundingClientRect())
+  await expect(boxes).toHaveLength(buttons)
+  for (const box of boxes) {
+    await expect(box.width).toBeGreaterThanOrEqual(44)
+    await expect(box.left).toBeGreaterThanOrEqual(left)
+    await expect(box.right).toBeLessThanOrEqual(right)
+  }
+  return row
+}
+
 /** Every button of an episode's bar fits a 320 px phone (#3652, #3780). */
 export const NarrowestPhone: Story = {
   decorators: [
@@ -108,32 +140,38 @@ export const NarrowestPhone: Story = {
       </div>
     ),
   ],
-  args: {
-    advance: () => undefined,
-    episode: { episodeId: 'tt9000601', season: 1, episode: 2, code: 'T1E2' },
-    source: {
-      url: clip,
-      next: 1,
-      sources: [1, 2, 3],
-      nextEpisode: episode,
-      seasonEpisodes: [{ ...episode, label: 'T1E3', current: false }],
-    },
-  },
+  args: playingEpisode,
   play: async ({ canvasElement }) => {
-    const row = await bar(canvasElement)
-    await row.findByRole('button', { name: 'Silenciar' })
-    const frame = canvasElement
-      .querySelector('[data-player]')!
-      .getBoundingClientRect()
-    const boxes = row
-      .getAllByRole('button')
-      .map((button) => button.getBoundingClientRect())
-    await expect(boxes).toHaveLength(7)
-    await waitFor(() => expect(frame.width).toBe(320))
-    for (const box of boxes) {
-      await expect(box.width).toBeGreaterThanOrEqual(44)
-      await expect(box.left).toBeGreaterThanOrEqual(frame.left)
-      await expect(box.right).toBeLessThanOrEqual(frame.right)
-    }
+    await expectFits(canvasElement, 320, 7)
+  },
+}
+
+/** An episode's card on a computer (#3753): the level leaves first, then
+ * Velocidade, which Opções has too, and Tela cheia never leaves the frame. */
+export const EpisodeCard: Story = {
+  decorators: [
+    (Story) => (
+      <div data-card style={{ width: 612 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  args: playingEpisode,
+  play: async ({ canvasElement }) => {
+    const card = canvasElement.querySelector<HTMLElement>('[data-card]')!
+    const speed = { name: 'Velocidade' }
+    const level = { name: 'Volume' }
+
+    const row = await expectFits(canvasElement, 612, 11)
+    await expect(row.getByRole('button', speed)).toBeVisible()
+    await expect(row.queryByRole('slider', level)).toBeNull()
+
+    card.style.width = '512px'
+    await expectFits(canvasElement, 512, 10)
+    await expect(row.queryByRole('button', speed)).toBeNull()
+
+    card.style.width = '656px'
+    await expectFits(canvasElement, 656, 11)
+    await expect(row.getByRole('slider', level)).toBeVisible()
   },
 }
