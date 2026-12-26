@@ -48,6 +48,7 @@ export const ProfilesPage = memo(function ProfilesPage({
       origin={device.origin}
       profiles={screen.profiles}
       last={screen.last}
+      group={'group' in screen && screen.group}
       pinProfile={'pinProfile' in screen ? screen.pinProfile : undefined}
       editing={device.editingForm}
       cancelTarget={target ? forgetTarget : undefined}

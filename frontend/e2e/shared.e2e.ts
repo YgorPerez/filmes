@@ -497,10 +497,12 @@ test(
 
     // The face stays in sight wherever she is on the page.
     await page.locator('ol a').last().scrollIntoViewIfNeeded()
-    const face = page.getByRole('button', { name: 'Menu do perfil: Bruno' })
+    const face = page.getByRole('button', {
+      name: 'Perfil de Bruno, trocar perfil',
+    })
     await expect(face).toBeInViewport()
     await face.click()
-    const menu = page.getByRole('dialog', { name: 'Trocar perfil' })
+    const menu = page.getByRole('dialog', { name: 'está assistindo' })
     await expect(menu.getByRole('button', { name: /^Bruno/ })).toHaveAttribute(
       'aria-current',
       'true',
@@ -522,7 +524,9 @@ test(
     await expect(shelves(name)).toBeVisible()
 
     // Back with one tap; her PIN is asked again after it.
-    await page.getByRole('button', { name: 'Menu do perfil: ' + name }).click()
+    await page
+      .getByRole('button', { name: `Perfil de ${name}, trocar perfil` })
+      .click()
     await menu.getByRole('button', { name: /^Bruno/ }).click()
     await expect(shelves('Bruno')).toBeVisible()
     await face.click()
@@ -554,7 +558,7 @@ test(
 
 /** The settings live behind the avatars in the bar (#1953). */
 async function openProfileMenu(page: Page) {
-  await page.getByLabel('Menu do perfil').click()
+  await page.getByLabel('trocar perfil').click()
 }
 
 /** The profile follows the viewer, the quality stays here, and administration needs a Conta. */
@@ -666,7 +670,7 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)
   // The page has remembered who watches once it is alive.
-  await reactHydrated(page.getByLabel('Menu do perfil'))
+  await reactHydrated(page.getByLabel('trocar perfil'))
   await page.goto('/perfis')
 }
 

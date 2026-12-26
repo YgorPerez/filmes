@@ -40,6 +40,7 @@ import {
 import { FollowsScreen, ProfileScreen, ReactionsScreen } from './social-screens'
 import { ask } from './question'
 import { toast } from './toast'
+import { CONNECT_ROW } from './profile-menu'
 import { usePageBack } from './use-page-back'
 
 type State =
@@ -237,8 +238,8 @@ function YouTab({
     <>
       {connect && (
         <ListRow
-          title="Conectar este celular a uma Casa"
-          detail="Para assistir com o seu perfil"
+          title={CONNECT_ROW.label}
+          detail={CONNECT_ROW.detail}
           onPress={connect}
         />
       )}

@@ -2,15 +2,35 @@
 // known only some hundred milliseconds in, and the header and the tab bar that
 // came then pushed the skeleton down. The device keeps that the last launch
 // opened in her shell, and the next one draws it from its first frame.
+import type { Profile } from './client.ts'
 import { screenTab } from './loading.ts'
 import { HERS, type PageStore } from './page-cache.ts'
 
 /** Whose Sessões Início shows, and whether as her own Conta. */
 export type SessionsViewer = { person: string; asOwn: boolean }
 
-/** What the last launch says of this one: her face on Você's tab, and whose
- * Início it was. */
-export type LaunchShell = { image?: string; viewer?: SessionsViewer }
+/** What the last launch says of this one: her face, for the header and Você's
+ * tab, and whose Início it was. */
+export type LaunchShell = {
+  face?: Pick<Profile, 'name' | 'avatar'>
+  viewer?: SessionsViewer
+}
+
+/** What the launch after `chooser` came in expects: null when it opens on
+ * "Quem vai assistir?", for her PIN, and undefined when it opens on someone
+ * else, the one whose Conta (`account`) is on this phone. */
+export function nextLaunch(
+  { person, name, avatar }: Pick<Profile, 'person' | 'name' | 'avatar'>,
+  profiles: readonly Pick<Profile, 'person' | 'locked'>[],
+  account: string | undefined,
+): LaunchShell | null | undefined {
+  if (account && account !== person) return undefined
+  if (profiles.some((p) => p.person === person && p.locked)) return null
+  return {
+    face: { name, avatar },
+    viewer: { person, asOwn: account === person },
+  }
+}
 
 /** Gone with what is kept of her Conta or of the Casa. */
 const KEY = `${HERS}${JSON.stringify({ path: 'casca' })}`

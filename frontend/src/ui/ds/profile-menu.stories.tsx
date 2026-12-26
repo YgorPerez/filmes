@@ -75,7 +75,7 @@ async function open(canvasElement: HTMLElement, name: string) {
   await userEvent.click(trigger)
   const menu = await within(canvasElement.ownerDocument.body).findByRole(
     'dialog',
-    { name: 'Trocar perfil' },
+    { name: /assistindo$|^Quem vai assistir\?$/ },
   )
   await waitFor(() => expect(menu).toBeVisible())
   return within(menu)
@@ -84,7 +84,7 @@ async function open(canvasElement: HTMLElement, name: string) {
 /** One in use, one with a PIN, a child. Esc closes back onto the face. */
 export const Several: Story = {
   play: async ({ args, canvasElement }) => {
-    const label = 'Menu do perfil: Bruno'
+    const label = 'Perfil de Bruno, trocar perfil'
     const menu = await open(canvasElement, label)
     await expect(
       await menu.findByRole('button', { name: 'Bruno , em uso' }),
@@ -120,7 +120,7 @@ export const Pin: Story = {
     change: refuses('pin'),
   },
   play: async ({ args, canvasElement }) => {
-    const menu = await open(canvasElement, 'Menu do perfil: Bruno')
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
     const iara = { name: /^Iara/ }
     await userEvent.click(await menu.findByRole('button', iara))
     await waitFor(() =>
@@ -152,7 +152,7 @@ export const Pin: Story = {
 export const PinRefused: Story = {
   args: { change: refuses('limite') },
   play: async ({ canvasElement }) => {
-    const menu = await open(canvasElement, 'Menu do perfil: Bruno')
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
     await userEvent.click(await menu.findByRole('button', { name: /^Iara/ }))
     await userEvent.type(menu.getByLabelText('PIN de Iara'), '0000{Enter}')
     await expect(
@@ -165,7 +165,10 @@ export const PinRefused: Story = {
 export const Group: Story = {
   args: { households: [casa([BRUNO, IARA, { ...CAIO, current: true }])] },
   play: async ({ args, canvasElement }) => {
-    const menu = await open(canvasElement, 'Menu do perfil: Bruno e Caio')
+    const menu = await open(
+      canvasElement,
+      'Perfil de Bruno e Caio, trocar perfil',
+    )
     const caio = await menu.findByRole('button', { name: /^Caio/ })
     await expect(caio).toHaveAttribute('aria-current', 'true')
     await userEvent.click(menu.getByRole('button', { name: /^Bruno/ }))
@@ -180,7 +183,7 @@ export const Group: Story = {
 export const Alone: Story = {
   args: { households: [casa([BRUNO])] },
   play: async ({ canvasElement }) => {
-    const menu = await open(canvasElement, 'Menu do perfil: Bruno')
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
     await expect(
       await menu.findByRole('link', { name: 'Adicionar alguém à Casa' }),
     ).toHaveAttribute('href', '#casa')
@@ -202,7 +205,7 @@ export const SeveralHouseholds: Story = {
     ],
   },
   play: async ({ canvasElement }) => {
-    const menu = await open(canvasElement, 'Menu do perfil: Bruno')
+    const menu = await open(canvasElement, 'Perfil de Bruno, trocar perfil')
     await expect(
       within(
         await menu.findByRole('region', { name: 'Casa da Vera' }),
@@ -218,7 +221,7 @@ export const SeveralHouseholds: Story = {
 export const NobodyYet: Story = {
   args: { households: [] },
   play: async ({ canvasElement }) => {
-    const menu = await open(canvasElement, 'Menu do perfil')
+    const menu = await open(canvasElement, 'Escolher perfil')
     await expect(
       await menu.findByRole('link', { name: 'Meu perfil' }),
     ).toBeVisible()
@@ -231,7 +234,7 @@ export const NobodyYet: Story = {
 /** What the menu holds, on its own: long names and one with no Avatar. */
 export const Panel: Story = {
   render: (args) => (
-    <div className="w-80">
+    <div className="w-72">
       <ProfileMenuPanel {...args} close={() => {}} focus={false} />
     </div>
   ),

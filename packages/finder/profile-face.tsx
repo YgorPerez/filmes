@@ -28,7 +28,7 @@ export function ProfileFace({
   television = Platform.isTV,
   onPress,
 }: {
-  profile: Profile
+  profile: Omit<Profile, 'playbackProfile'>
   origin: string
   /** The Avatar's, and her whole place's. */
   size: number
@@ -71,7 +71,7 @@ export function ProfileFace({
       <View className={role === 'out' ? 'opacity-60' : undefined}>
         <ProfileAvatar profile={profile} size={size} origin={origin} />
       </View>
-      {role && <GroupMark on={role !== 'out'} />}
+      {role && <GroupMark on={role !== 'out'} small={size < 80} />}
     </>
   )
   const words = (
@@ -132,11 +132,13 @@ export function ProfileFace({
 }
 
 /** Whether she is in the group, on her Avatar's foot. */
-function GroupMark({ on }: { on: boolean }) {
+function GroupMark({ on, small }: { on: boolean; small: boolean }) {
   return (
     <View
       className={cn(
-        'absolute right-0 bottom-0 size-8 items-center justify-center rounded-full border-2',
+        'absolute items-center justify-center rounded-full border-2',
+        // Clear of the initial of a small face.
+        small ? '-right-1 -bottom-1 size-6' : 'right-0 bottom-0 size-8',
         on ? 'border-brand bg-brand-tint' : 'border-line-strong bg-canvas',
       )}
     >

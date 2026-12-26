@@ -1,7 +1,5 @@
-import {
-  PROFILE_MENU,
-  type ProfileChange,
-} from '@filmes/finder/profile-menu-words'
+import { faceLabel, menuTitle } from '@filmes/finder/profile-menu'
+import type { ProfileChange } from '@filmes/finder/profile-menu-words'
 import { useState, type ReactNode } from 'react'
 import { Avatar } from './avatar'
 import { HERO_FOCUS } from './button-class'
@@ -81,13 +79,14 @@ export function ProfileMenu(props: ProfileMenuProps) {
   const viewers = props.households
     .flatMap(({ faces }) => faces)
     .filter(({ current }) => current)
+  const title = menuTitle(viewers)
   const draw = (close: () => void, focus: boolean) =>
     panel.draw(panel.isLoaded(), { ...props, close, focus }, null)
   return (
     <>
       <Popover
-        label={PROFILE_MENU.label(viewers.map(({ name }) => name))}
-        title={PROFILE_MENU.title}
+        label={faceLabel(viewers)}
+        title={title}
         align="end"
         triggerClassName={cx(
           'inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-full px-1.5 text-fg hover:bg-sunken',
@@ -109,7 +108,7 @@ export function ProfileMenu(props: ProfileMenuProps) {
       >
         {(close) => draw(close, true)}
       </Popover>
-      <Sheet open={sheet} onClose={closeSheet} title={PROFILE_MENU.title}>
+      <Sheet open={sheet} onClose={closeSheet} title={title}>
         {draw(closeSheet, false)}
       </Sheet>
     </>

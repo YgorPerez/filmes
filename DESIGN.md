@@ -421,9 +421,9 @@ Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e 
 
 No navegador da Casa, a marca à esquerda e o rosto de quem assiste à direita, presos no alto: 57px no celular, com o fio, e 64px a partir de 900px, onde as abas ficam na mesma barra (#3674). O que prende no alto da página usa `--page-top` e fica embaixo dela; no celular, âncora e foco param abaixo dela pelo `scroll-padding` do `base.css`, e a seção não soma essa altura de novo. Com barra de ação na página, o topo some no celular junto com as abas.
 
-### Menu do perfil: `profile-menu.tsx`
+### Rosto e o menu dele: `profile-menu.tsx` (site)
 
-O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 320px a partir daí. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Voltar. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma.
+O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 288px a partir daí, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Voltar. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma.
 
 ### Lista de lugares: `link-list.tsx`
 
@@ -432,6 +432,10 @@ O que mora numa aba, uma linha por tela: o nome e a seta. A seta é sempre o íc
 ### Quem vai assistir?: `profiles-view.tsx`, `profile-face.tsx` (app), `web-discovery.tsx` (site)
 
 Os rostos são a tela (#3312): o Avatar grande e redondo, sem caixa, o nome embaixo e uma linha caption para o resto (Infantil, PIN, Última vez). No celular, dois por linha até quatro perfis e três a partir de cinco, com a última linha no meio; na TV, uma linha só. O que marca um perfil é o anel no Avatar: velvet no da última vez e em quem está no grupo, que ganha também o ✓ no canto, e branco no foco da TV. Embaixo, uma ação secundária, "Assistir em grupo"; o grupo se escolhe na mesma grade, e no app do celular "Quem escolhe" e o Continuar, o único velvet, ficam num pé preso. O resto é uma lista só (`RowGroup`), com Relatar problema por último.
+
+### Rosto e o menu dele: `profile-menu-view.tsx` (app)
+
+O Avatar de 32px no topo do celular, à direita da marca, num alvo de 48px que passa da margem para o rosto terminar nela (#3672); num grupo, até três, um sobre o outro com fio da cor da sala. Abre uma folha embaixo no celular e um painel no meio na TV: em title, quem está assistindo; os rostos de 64px (88px na TV), com o anel velvet e o ✓ em quem assiste; e o que vem depois deles numa lista (`RowGroup`). O PIN toma o lugar dos rostos na mesma folha, e Voltar passa por eles antes de fechar.
 
 ### Diário: `diary-grid.tsx`
 

@@ -67,6 +67,7 @@ import {
   pairingWatch,
   type PhonePlayback,
   type Profile,
+  screenNavigation,
 } from './client'
 import { usePredictionRetry } from './discovery'
 import { exploreSearch } from './explore-search'
@@ -94,8 +95,11 @@ import { similarDraft, type AskDraft } from './request-guide'
 import { placePath, screenPath, type Place } from './routes'
 import { useArrived, useFollowPage } from './follow-page'
 import { casaSessions } from './session-access'
+import { changeProfile, clearProfile } from './profile-change'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
+import { nextLaunch } from './launch-shell'
 import { FRESH_MS } from './page-cache'
+import type { ProfileMenuSource } from './profile-menu-view'
 import { filledFilm } from './title-page'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
@@ -130,6 +134,12 @@ async function readTerms() {
 const TERMS_RECOVERY = 'terms '
 /** A launch with no answer opens her downloads, when she has some. */
 const LAUNCH = { instead: client.keptDownloads }
+/** Who is watching, whoever chooses first. */
+export const watching = ({ viewers, chooser }: ShelfScreen) => [
+  chooser,
+  ...viewers.filter((p) => p.person !== chooser.person),
+]
+
 const askHouseholdLink = (body: object) => network('link-da-casa', { ...body })
 function homeResumeState() {
   let pending: string | undefined
@@ -247,11 +257,20 @@ export function useApp() {
   const [lastHome] = useVisitState('lastHome', () =>
     homeMemory<ProfilesHome>(FRESH_MS),
   )
+  /** The Casa's profiles, read again and kept: the menu of the face shows the
+   * last ones (#3672). */
+  const readHome = useCallback(async () => {
+    const next = await home()
+    if (next.kind === 'profiles') lastHome.keep(next)
+    return next
+  }, [lastHome])
   const visits = useRef(0)
+  /** The changes of profile: a new one gives up the one on its way. */
+  const [changes] = useState(screenNavigation)
   const restart = useCallback(() => {
     lastShelf.keep(undefined)
-    void open(home, { shelves: true })
-  }, [open, lastShelf])
+    void open(readHome, { shelves: true })
+  }, [open, lastShelf, readHome])
   const { offline } = useKeptPages(reread, restart)
   useNewerShelves(screen, shelfShell)
   // Whether Início's own question, every few seconds, went unanswered: a
@@ -509,14 +528,8 @@ export function useApp() {
       if (next.kind !== 'profiles') return next
       lastHome.keep(next)
       if (!start) return next
-      const image = faceOf(start.chooser)
-      const viewer = {
-        person: start.chooser.person,
-        asOwn: 'verified' in next && next.verified === start.chooser.person,
-      }
-      lastLaunch.keep({ ...(image && { image }), viewer })
-      const load = () =>
-        openViewers(next, start.viewers, start.chooser, viewer.asOwn)
+      const asOwn = 'verified' in next && next.verified === start.chooser.person
+      const load = () => openViewers(next, start.viewers, start.chooser, asOwn)
       const shell: ShelfScreen = {
         kind: 'shelf',
         household: next.household,
@@ -556,7 +569,12 @@ export function useApp() {
   }, [canRestart])
   useEffect(() => {
     if (device.television) {
-      if (!returned) void open(() => client.startPhone(), LAUNCH)
+      if (!returned)
+        void open(async () => {
+          const next = await client.startPhone()
+          if (next.kind === 'profiles') lastHome.keep(next)
+          return next
+        }, LAUNCH)
       return
     }
     return listenHandoff(
@@ -583,9 +601,9 @@ export function useApp() {
       },
       pendingLink,
     )
-  }, [open, launchPhone, returned])
+  }, [open, launchPhone, lastHome, returned])
   const cameBack = useEffectEvent(() => {
-    if (screen.kind === 'profiles' && !device.television) void open(home)
+    if (screen.kind === 'profiles' && !device.television) void open(readHome)
     // The player has just moved where a download goes on from (#2918).
     if (screen.kind === 'library')
       void client
@@ -691,8 +709,7 @@ export function useApp() {
     const back = from ?? lastShelf.last()
     void open(
       async () => {
-        const next = await home()
-        if (next.kind === 'profiles') lastHome.keep(next)
+        const next = await readHome()
         return next.kind === 'profiles'
           ? {
               kind: 'menu',
@@ -714,9 +731,8 @@ export function useApp() {
     const isCurrent = interrupt()
     setScreen({ kind: 'menu', home: last.home, back: shell })
     if (last.stale)
-      void home()
+      void readHome()
         .then((next) => {
-          if (next.kind === 'profiles') lastHome.keep(next)
           if (!isCurrent()) return
           setScreen((current) =>
             next.kind !== 'profiles'
@@ -737,7 +753,7 @@ export function useApp() {
       'FinderPlaybackSettings',
       (person: string) =>
         void open(async () => {
-          const next = await home()
+          const next = await readHome()
           if (next.kind !== 'profiles' || !next.id) return next
           if (!next.profiles.some((p) => p.person === person))
             return {
@@ -754,7 +770,7 @@ export function useApp() {
           }
         }),
     )
-  }, [open, lastShelf])
+  }, [open, lastShelf, readHome])
   // The next step of a failed play (#2171), as the web's link: "Abrir a
   // Casa" opens its Ajustes técnicos here (#2988), "Entrar de novo" reads the start again,
   // which asks for the login when this device left the account. "Ver os
@@ -765,7 +781,7 @@ export function useApp() {
       action.startsWith(TERMS_RECOVERY)
         ? void askTerms(action.slice(TERMS_RECOVERY.length))
         : void open(async () => {
-            const next = await home()
+            const next = await readHome()
             if (action !== 'casa' || next.kind !== 'profiles' || !next.id)
               return next
             return {
@@ -777,7 +793,7 @@ export function useApp() {
             }
           }),
     )
-  }, [open, askTerms])
+  }, [open, askTerms, readHome])
   /** The Casa's page (#2988), or its Ajustes técnicos, read again. */
   function openHousehold(menu: Menu, at?: HouseholdScreen) {
     const { id } = menu.home
@@ -905,13 +921,68 @@ export function useApp() {
       screen.kind === 'start' && shelfShell ? returnToShelf(shelfShell) : screen
     if (screen.kind !== 'remote') setScreen({ kind: 'remote', back: under })
   }
-  function switchProfile() {
-    // A failed roster refresh or Back must not restore the previous viewer.
-    lastShelf.keep(undefined)
-    void client.leaveProfile().catch(() => undefined)
-    setSelected(undefined)
-    setPlayback(undefined)
-    void open(home, { switching: true })
+  const changing = {
+    client,
+    changes,
+    lastShelf,
+    place,
+    setSelected,
+    setPlayback,
+    setSnapshot,
+    setScreen,
+    open,
+    interrupt,
+    openViewers,
+    recall: (person: string) =>
+      device.television ? undefined : lastShelves.recall([person], person),
+  }
+  /** Quem vai assistir?; `group`: ready to choose several (#3672). */
+  function switchProfile(group = false) {
+    clearProfile(changing)
+    void open(
+      async () => {
+        const next = await readHome()
+        return group && next.kind === 'profiles' ? { ...next, group } : next
+      },
+      { switching: true },
+    )
+  }
+  /** The Casa's profiles as the app has them, without a new reading, which
+   * locks the one in use. */
+  const rosterOf = (shell: ShelfScreen): ProfilesHome =>
+    lastHome.last(shell.household)?.home ?? {
+      kind: 'profiles',
+      household: shell.household,
+      profiles: shell.profiles,
+      ...(shell.playback === false && { playback: shell.playback }),
+    }
+  /** The menu of the face (#3672). */
+  function profileMenu(shell: ShelfScreen): ProfileMenuSource {
+    const { id } = rosterOf(shell)
+    return {
+      profiles: () => rosterOf(shell).profiles,
+      viewers: watching(shell),
+      casa: true,
+      unlock: client.unlock,
+      editing: device.editingForm,
+      change: (person, pin) =>
+        changeProfile(changing, rosterOf(shell), person, {
+          pin,
+          account: verifiedPerson,
+        }),
+      rows: {
+        group: () => switchProfile(true),
+        ...(id && {
+          add: () =>
+            openHousehold({
+              kind: 'menu',
+              home: rosterOf(shell),
+              back: shell,
+              focus: 'household',
+            }),
+        }),
+      },
+    }
   }
   function accountChanged() {
     setVerifiedPerson(undefined)
@@ -939,7 +1010,7 @@ export function useApp() {
     if (!device.television) return accountChanged()
     lastShelf.keep(undefined)
     setPlayback(undefined)
-    void open(home, { switching: true })
+    void open(readHome, { switching: true })
   }
   useEffect(() => {
     if (screen.kind === 'shelf') lastShelf.keep(screen)
@@ -1081,13 +1152,20 @@ export function useApp() {
     if (!device.television) return accountChanged()
     lastShelf.keep(undefined)
     setPlayback(undefined)
-    void open(home, { switching: true })
+    void open(readHome, { switching: true })
   })
   useEffect(() => {
     return visit.listen('FinderLeftCasa', () => leftCasa())
   }, [])
   const system = useColorScheme()
   const viewer = shelfShell?.chooser
+  const roster = shelfShell?.profiles
+  // Whose face the next launch opens with, whichever way she came in.
+  useEffect(() => {
+    if (device.television || !viewer || !roster) return
+    const next = nextLaunch(viewer, roster, verifiedPerson)
+    if (next !== undefined) lastLaunch.keep(next)
+  }, [viewer, roster, verifiedPerson])
   useEffect(
     () =>
       pages.listen((event) => {
@@ -1395,7 +1473,7 @@ export function useApp() {
     settings,
     shortcut,
     showShelf,
-    switchProfile,
+    switchProfile: () => switchProfile(),
   } satisfies Record<(typeof ACTIONS)[number], unknown>
   const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
   useLayoutEffect(() => latest.keep(actions))
@@ -1475,6 +1553,7 @@ export function useApp() {
     phone,
     playbackTerms,
     preference,
+    profileMenu,
     rail,
     report,
     screen,

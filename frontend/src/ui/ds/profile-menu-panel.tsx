@@ -1,3 +1,4 @@
+import { MENU_ROWS, pressedFace } from '@filmes/finder/profile-menu'
 import {
   PROFILE_MENU,
   type ProfileChangeError,
@@ -77,9 +78,10 @@ export function ProfileMenuPanel({
     faces.filter(({ current }) => current),
   )
   const press = (face: ProfileFace) => {
+    const next = pressedFace({ ...face, locked: face.pin }, inUse)
     // Alone in it already: there is nothing to change.
-    if (face.current && inUse.length === 1) close()
-    else if (face.pin) {
+    if (next === 'stay') close()
+    else if (next === 'pin') {
       forget()
       setAsked(face)
     } else void ask(face)
@@ -109,12 +111,12 @@ export function ProfileMenuPanel({
       <Rows first={count === 0}>
         {count > 1 && groupHref && (
           <AppLink data-reload href={groupHref} className={MENU_ROW}>
-            {PROFILE_MENU.group}
+            {MENU_ROWS.group.label}
           </AppLink>
         )}
         {count === 1 && inviteHref && (
           <AppLink data-reload href={inviteHref} className={MENU_ROW}>
-            {PROFILE_MENU.invite}
+            {MENU_ROWS.add.label}
           </AppLink>
         )}
         {children}

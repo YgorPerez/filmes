@@ -273,7 +273,7 @@ test('a keeper protects a profile and switching viewers locks it again', async (
   await page.getByRole('link', { name: 'Início', exact: true }).click()
   await expect(page.getByText('Prateleiras de Iara')).toBeVisible()
   // The page has remembered who watches once it is alive.
-  await reactHydrated(page.getByLabel('Menu do perfil'))
+  await reactHydrated(page.getByLabel('trocar perfil'))
   await page.goto('/perfis')
   await checkCancelledSwitch(page)
   await checkGroupUnlock(page, submit)
