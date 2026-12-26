@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { BackHandler, View } from 'react-native'
 import { PhoneHeader } from './phone-header'
 import type { Profile } from './client'
 import type { ProfileMenuRow } from './profile-menu'
 import { HOUSEHOLD, householdOf, LONG_NAMES } from './story-household'
 import { find, press as pressOn, settles, type Play } from './story-press'
+import { hardwareBack } from './story-react-native'
 import { framed, framedLargeText, phone } from './story-rooms'
 import { ORIGIN } from './story-you'
 import { Text } from './ui/text'
@@ -35,6 +36,14 @@ function Header({
   const [viewers, setViewers] = useState(start)
   const [went, go] = useState('Início')
   const { height } = useViewport()
+  // The page's own Back, as the app's (`use-app.ts`).
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      go('Início, de volta')
+      return true
+    })
+    return () => listener.remove()
+  }, [])
   const row = (id: ProfileMenuRow) => ({ [id]: () => go(id) })
   return (
     <View className="bg-canvas" style={{ height }}>
@@ -201,25 +210,17 @@ export const RightPin = story({}, async (press, room) => {
   pageSays(`Início de ${TEO.name}`)
 })
 
-/** Back (Esc here), until `check` passes: the Modal hears it once its fade
- * ended. */
-async function back(check: () => void) {
-  for (let tries = 0; ; tries++) {
-    try {
-      return check()
-    } catch (missing) {
-      if (tries > 120) throw missing
-    }
-    document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }))
-    await new Promise(requestAnimationFrame)
-  }
-}
-
-/** It closes the PIN, then the menu, and the page is as it was. */
+/** Each Back of the device takes one step: the PIN, then the menu, and only
+ * then the page, which is as it was. */
 export const BackSteps = story({}, async (press) => {
   await press(TEO_LABEL)
   await settles(() => says('PIN de Teo'))
-  await back(() => says('Ana está assistindo'))
-  await back(closed)
+  hardwareBack()
+  await settles(() => says('Ana está assistindo'))
   pageSays('Início de Ana')
+  hardwareBack()
+  await settles(closed)
+  pageSays('Início de Ana')
+  hardwareBack()
+  await settles(() => pageSays('Início, de volta de Ana'))
 })

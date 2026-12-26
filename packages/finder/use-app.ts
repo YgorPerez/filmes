@@ -67,6 +67,7 @@ import {
   pairingWatch,
   type PhonePlayback,
   type Profile,
+  screenNavigation,
 } from './client'
 import { usePredictionRetry } from './discovery'
 import { exploreSearch } from './explore-search'
@@ -94,6 +95,7 @@ import { similarDraft, type AskDraft } from './request-guide'
 import { placePath, screenPath, type Place } from './routes'
 import { useArrived, useFollowPage } from './follow-page'
 import { casaSessions } from './session-access'
+import { changeProfile, clearProfile } from './profile-change'
 import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
 import { nextLaunch } from './launch-shell'
 import { FRESH_MS } from './page-cache'
@@ -263,6 +265,8 @@ export function useApp() {
     return next
   }, [lastHome])
   const visits = useRef(0)
+  /** The changes of profile: a new one gives up the one on its way. */
+  const [changes] = useState(screenNavigation)
   const restart = useCallback(() => {
     lastShelf.keep(undefined)
     void open(readHome, { shelves: true })
@@ -917,17 +921,24 @@ export function useApp() {
       screen.kind === 'start' && shelfShell ? returnToShelf(shelfShell) : screen
     if (screen.kind !== 'remote') setScreen({ kind: 'remote', back: under })
   }
-  /** Nothing of whoever was in stays on the screen. */
-  function clearProfile() {
-    // A failed roster refresh or Back must not restore the previous viewer.
-    lastShelf.keep(undefined)
-    void client.leaveProfile().catch(() => undefined)
-    setSelected(undefined)
-    setPlayback(undefined)
+  const changing = {
+    client,
+    changes,
+    lastShelf,
+    place,
+    setSelected,
+    setPlayback,
+    setSnapshot,
+    setScreen,
+    open,
+    interrupt,
+    openViewers,
+    recall: (person: string) =>
+      device.television ? undefined : lastShelves.recall([person], person),
   }
   /** Quem vai assistir?; `group`: ready to choose several (#3672). */
   function switchProfile(group = false) {
-    clearProfile()
+    clearProfile(changing)
     void open(
       async () => {
         const next = await readHome()
@@ -945,63 +956,6 @@ export function useApp() {
       profiles: shell.profiles,
       ...(shell.playback === false && { playback: shell.playback }),
     }
-  /** Another profile with the shell still drawn (#3672), from the menu of the
-   * face; `pin`: the one she has just typed there. */
-  function changeProfile(shell: ShelfScreen, person: string, pin?: string) {
-    const home = rosterOf(shell)
-    const profile = home.profiles.find((p) => p.person === person)
-    if (!profile) return
-    const chooser = { ...profile, locked: false }
-    const viewers = [chooser]
-    const asOwn = verifiedPerson === chooser.person
-    clearProfile()
-    place.clear()
-    setSnapshot(undefined)
-    const load = async () => {
-      await client.closeOthers(home.profiles, chooser.person, pin)
-      return openViewers(home, viewers, chooser, asOwn)
-    }
-    const next: ShelfScreen = {
-      kind: 'shelf',
-      household: home.household,
-      ...(home.playback === false && { playback: home.playback }),
-      shelf: { title: '', films: [] },
-      viewers,
-      chooser,
-      profiles: home.profiles,
-      pending: load,
-    }
-    // Behind a PIN her last shelves wait for it to be given again.
-    const saved =
-      device.television || pin
-        ? undefined
-        : lastShelves.recall([chooser.person], chooser.person)
-    if (saved) {
-      interrupt()
-      setScreen({ ...next, shelf: saved, pending: undefined })
-      void load().then(
-        ({ shelf }) =>
-          setScreen((current) =>
-            current.kind === 'shelf' && current.viewers === viewers
-              ? { ...current, shelf }
-              : current,
-          ),
-        // As on the picker, the last ones stay.
-        () => undefined,
-      )
-      return
-    }
-    void open(
-      (isCurrent) => {
-        if (isCurrent())
-          setScreen((current) =>
-            current.kind === 'start' ? { ...current, shell: next } : current,
-          )
-        return load()
-      },
-      { shelves: true, tab: 'today' },
-    )
-  }
   /** The menu of the face (#3672). */
   function profileMenu(shell: ShelfScreen): ProfileMenuSource {
     const { id } = rosterOf(shell)
@@ -1011,7 +965,11 @@ export function useApp() {
       casa: true,
       unlock: client.unlock,
       editing: device.editingForm,
-      change: (person, pin) => changeProfile(shell, person, pin),
+      change: (person, pin) =>
+        changeProfile(changing, rosterOf(shell), person, {
+          pin,
+          account: verifiedPerson,
+        }),
       rows: {
         group: () => switchProfile(true),
         ...(id && {
