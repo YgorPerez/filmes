@@ -4,7 +4,12 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
-import { withOtherTitles, withReleases, withSimilar } from './similar.fixture'
+import {
+  withOtherTitles,
+  withReleases,
+  withSimilar,
+  withVideos,
+} from './similar.fixture'
 import { FILM_PAGE, playable } from './title-samples.fixture'
 
 // `/filme/$id`, a film's page (#472) as a Dono reads it in the app shell:
@@ -135,6 +140,27 @@ export const OutrosTitulos: StoryObj<typeof FilmScreen> = {
   },
 }
 
+/** Its other videos (#3838), closed: nothing of YouTube is asked for until
+ * she taps one, which a story never does. */
+export const Videos: StoryObj<typeof FilmScreen> = {
+  args: { page: { ...FILM_PAGE, otherVideos: true } },
+  decorators: [withVideos(FILM_PAGE.id)],
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const fold = canvas.getByText('Vídeos')
+    await expect(canvas.queryByText('Bastidores')).not.toBeVisible()
+    await userEvent.click(fold)
+    await expect(
+      canvas.getByRole('button', { name: /O Farol de Areia \| Teaser/ }),
+    ).toBeVisible()
+    await expect(canvas.getByText('Bastidores')).toBeVisible()
+    await expect(canvas.getByText(/The storm arrives/)).toHaveAttribute(
+      'lang',
+      'en',
+    )
+    await expect(canvasElement.querySelector('iframe')).toBeNull()
+  },
+}
+
 /** TMDB has no date of it: the page says nothing of releases, and
  * nothing of other names (#3815) where IMDb has none. */
 export const SemEstreiasNemTitulos: StoryObj<typeof FilmScreen> = {
@@ -143,6 +169,7 @@ export const SemEstreiasNemTitulos: StoryObj<typeof FilmScreen> = {
     await expect(canvas.queryByText(/No Brasil/)).toBeNull()
     await expect(canvas.queryByText('Estreias em outros países')).toBeNull()
     await expect(canvas.queryByText('Outros títulos')).toBeNull()
+    await expect(canvas.queryByText('Vídeos')).toBeNull()
   },
 }
 

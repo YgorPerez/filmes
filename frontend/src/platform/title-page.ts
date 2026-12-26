@@ -366,6 +366,7 @@ async function aboutOf(
       originalLanguages: details.originalLanguages,
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
+      otherVideos: page.otherVideos,
       ...releases,
       otherTitles:
         Array.isArray(titles) && titles.length > 0 ? (true as const) : null,
