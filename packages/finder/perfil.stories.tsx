@@ -181,7 +181,7 @@ export const FavoritesPhoneAccount = {
 export const NoHousehold = {
   ...phone,
   render: () => (
-    <ScreenFrame television={false}>
+    <ScreenFrame television={false} brand={false}>
       <PersonalArea
         viewer="ana"
         friendsOnly={false}

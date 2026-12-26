@@ -2172,7 +2172,7 @@ const settingsAnswer = (
   return destination(`${to}erro=${failureOf(saved)}`)
 }
 
-/** Saves what Reprodução sends, or only the theme, which Meu perfil sends
+/** Saves what Reprodução sends, or only the theme, which Editar perfil sends
  * alone (#2961), for the signed-in Dono or a Pessoa she keeps. */
 export const serveAudioProfile = async (request: {
   http: Request

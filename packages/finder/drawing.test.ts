@@ -22,7 +22,7 @@ const importers = (names: string, from: string) =>
     ),
   )
 
-void test('no page is drawn by a native stack, which changes it some frames after the bar and the header', () => {
+void test('no page is drawn by a native stack, which changes it some frames after the bar', () => {
   assert.ok(importers('View', 'react-native').includes('route-page.tsx'))
   assert.deepEqual(importers('Stack', 'expo-router'), [])
 })

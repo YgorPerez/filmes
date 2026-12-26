@@ -7,7 +7,7 @@ import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, ORIGIN } from './story-you'
 import { SAMPLE_CUE } from './subtitle-appearance'
 
-// Reprodução and Meu perfil on the phone and the TV (#2961), once Ana
+// Reprodução and Editar perfil on the phone and the TV (#2961), once Ana
 // authorized the change: the phone by her own Conta, the TV by the code.
 
 export default {
@@ -101,7 +101,8 @@ function Page({
 const page = (section: ProfileSection, television: boolean, wait = 0) => ({
   ...(television ? tv : phone),
   render: () => (
-    <ScreenFrame television={television}>
+    // A TV's code page stands alone; the phone's settings are pages of Você.
+    <ScreenFrame television={television} tab={television ? undefined : 'you'}>
       <Page section={section} television={television} wait={wait} />
     </ScreenFrame>
   ),

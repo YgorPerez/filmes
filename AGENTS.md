@@ -207,7 +207,7 @@ As decisões do Dono (e as do agente que ele aceitou) sobre o comportamento do m
 - `docs/decisions/catalog.md`: Catálogo, Explorar, Galeria, Filtros de lista, busca, página do filme e do nome, Ficha técnica, títulos, rótulos das tags, Onde assistir, Lançamentos, Prateleiras, Dica.
 - `docs/decisions/social.md`: Perfil, Visibilidade (`canSee`), Diário, Já viu, Listas, Favoritos, Seguir, Feed, Resenhas, Curtidas, comentários, Bloqueio, Denúncia, Oculto.
 - `docs/decisions/stats.md`: Estatísticas, Retrospectiva, Assistida, Reprise, Progresso, Comparar o gosto.
-- `docs/decisions/ratings-and-imports.md`: Notas, Letterboxd, Trakt, IMDb, Netflix, CSV, Watchlist, Lista do Finder, Sagas, Dar notas, Avaliar, Escala de nota.
+- `docs/decisions/ratings-and-imports.md`: Notas, Letterboxd, Trakt, IMDb, Netflix, CSV, Watchlist, Lista do Finder, Para ver (o que falta ver), Sagas, Dar notas, Avaliar, Escala de nota.
 - `docs/decisions/accounts.md`: Conta, Dono, Acesso, cadastro, reivindicar, limites, MCP nas Contas, Baixar meus dados, Restaurar, Excluir minha conta.
 - `docs/decisions/operations.md`: conexões ao banco, Cache de resultados, `Connection.memo`, worker do admin, banco servido, tempo das chamadas, `users.sqlite`, export da noite, Cloudflare, Repetir as Sessões.
 - `docs/decisions/tv-series.md`: Série de TV, Episódios, Progresso, imports de séries, página da série, Sessão de séries.

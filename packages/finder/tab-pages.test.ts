@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { exploreMemory, homeMemory, pageOwner, sameView } from './tab-pages.ts'
+import type { AccountPage } from './administration'
+import type { ProfilesHome } from './app-screens.ts'
+import {
+  exploreMemory,
+  homeMemory,
+  pageOwner,
+  profileVisit,
+  sameView,
+  withProfile,
+} from './tab-pages.ts'
 
 const results = (films: unknown, more: object = {}) => ({
   kind: 'shelf',
@@ -54,6 +63,25 @@ void test('Você opens with the last profiles of the same Casa and says when the
   assert.deepEqual(memory.last('casa'), { home, stale: true })
 })
 
+void test('Você does not ask the profiles again where someone has a PIN: it would close it (#3686)', () => {
+  type Roster = {
+    household: string
+    profiles: { locked?: boolean; pin?: boolean }[]
+  }
+  let now = 0
+  const memory = homeMemory<Roster>(60_000, () => now)
+  const staleWith = (...profiles: Roster['profiles']) => {
+    now = 0
+    memory.keep({ household: 'casa', profiles })
+    now = 60_000
+    return memory.last('casa')?.stale
+  }
+  assert.equal(staleWith({}, {}), true)
+  assert.equal(staleWith({}, { locked: true }), false)
+  // Open now, with the PIN of whoever is watching.
+  assert.equal(staleWith({ pin: true, locked: false }, {}), false)
+})
+
 void test('the profiles are the newest the server gave, whatever asked for them (#3671)', () => {
   let now = 0
   const memory = homeMemory<{ household: string }>(60_000, () => now)
@@ -65,6 +93,94 @@ void test('the profiles are the newest the server gave, whatever asked for them 
   const fresh = { kind: 'profiles', household: 'casa' }
   assert.equal(memory.passed(fresh), fresh)
   assert.deepEqual(memory.last('casa'), { home: fresh, stale: false })
+})
+
+/** Ana's Você, with Teo behind a PIN or not, and her page of Editar perfil
+ * as the server answers it. */
+function editing({ pin = false, teo = true } = {}) {
+  const PLAYS = {} as ProfilesHome['profiles'][number]['playbackProfile']
+  const home: ProfilesHome = {
+    kind: 'profiles',
+    household: 'casa',
+    profiles: [
+      {
+        person: 'ana',
+        name: 'Ana',
+        pin,
+        avatar: { initial: 'A', color: 2, id: 'fox' },
+        playbackProfile: PLAYS,
+      },
+      {
+        person: 'teo',
+        name: 'Teo',
+        locked: teo,
+        playbackProfile: PLAYS,
+      },
+    ],
+  }
+  const page: Exclude<AccountPage, { keeper: string }> = {
+    person: 'ana',
+    name: 'Ana',
+    public: null,
+    showHistory: false,
+    playback: PLAYS,
+    pin,
+    avatar: 'fox',
+    saved: true,
+  }
+  const memory = homeMemory<ProfilesHome>(60_000)
+  memory.keep(home)
+  const visit = profileVisit((next) =>
+    memory.change((last) => withProfile(last, next)),
+  )
+  visit.sent({ action: 'open' })
+  visit.answered(page)
+  return {
+    home,
+    page,
+    visit,
+    face: () => memory.last('casa')?.home.profiles[0],
+  }
+}
+
+void test('the way back from Editar perfil closes no PIN: nothing is read again (#3686)', () => {
+  for (const who of [{ pin: true, teo: false }, { teo: true }]) {
+    const { visit, home } = editing(who)
+    assert.deepEqual(visit.home(home), home)
+  }
+  // With nobody's PIN to lose, the profiles are read again.
+  const { visit, home } = editing({ teo: false })
+  assert.equal(visit.home(home), undefined)
+})
+
+void test('and Você has the Avatar, the name and the Reprodução she has just changed (#3686)', () => {
+  const { visit, home, page, face } = editing({ pin: true })
+  const playback = { ...page.playback, autoplay: false }
+  visit.sent({ action: 'avatar' })
+  visit.answered({ ...page, name: 'Bia', avatar: 'monkey', playback })
+  const bia = {
+    person: 'ana',
+    name: 'Bia',
+    pin: true,
+    avatar: { initial: 'B', color: 2, id: 'monkey' },
+    playbackProfile: playback,
+  }
+  assert.deepEqual(visit.home(home)?.profiles, [bia, home.profiles[1]])
+  // Her tab has it too, before she goes back.
+  assert.deepEqual(face(), bia)
+  // Without an Avatar she has her initial.
+  const { avatar: _, ...initial } = page
+  visit.answered(initial)
+  assert.deepEqual(visit.home(home)?.profiles[0]?.avatar, {
+    initial: 'A',
+    color: 2,
+  })
+})
+
+void test('another PIN, answered or not, has the profiles read again: the old one opens nothing (#3686)', () => {
+  const { visit, home } = editing({ pin: true })
+  visit.sent({ action: 'pin' })
+  assert.equal(visit.home(home), undefined)
 })
 
 void test('a page is the same whatever is under it and however often she came (#3416)', () => {

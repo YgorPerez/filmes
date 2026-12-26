@@ -8,6 +8,7 @@ import { Brand, Navigation } from './cinema'
 import { pageFrame } from './page-frame'
 import { PageFrameContext } from './use-landing'
 import { deviceDestinations, type Destination } from './navigation'
+import { PhoneTabs } from './phone-tabs'
 import { RailFace, type ProfileMenuSource } from './profile-menu-view'
 import { HOUSEHOLD } from './story-household'
 import { ORIGIN } from './story-you'
@@ -20,7 +21,7 @@ const press = () => undefined
 const PAGE = {}
 
 /** Ana, alone, whose menu presses nothing. */
-const ANAS: ProfileMenuSource = {
+export const ANAS: ProfileMenuSource = {
   profiles: () => HOUSEHOLD,
   viewers: HOUSEHOLD.slice(0, 1),
   casa: true,
@@ -48,6 +49,7 @@ export const TvMenu = ({
 export function ScreenFrame({
   television,
   tab,
+  brand = !tab,
   layout = 'compact',
   center = false,
   scrolls = true,
@@ -55,12 +57,14 @@ export function ScreenFrame({
   bar,
   beside = true,
   waits = false,
-  menu,
+  menu = ANAS,
   children,
 }: {
   television: boolean
   /** Her tab, for a page in her shell; none for one outside it. */
   tab?: Destination | 'search'
+  /** The logo over a page outside her shell. */
+  brand?: boolean
   layout?: PageLayout
   /** Entrar and Parear stand in the middle, as `framed` centres them. */
   center?: boolean
@@ -74,7 +78,8 @@ export function ScreenFrame({
   beside?: boolean
   /** Something waits in Você, on the TV (#3425). */
   waits?: boolean
-  /** The menu of the TV's face, for a story that uses it. */
+  /** Who is watching, and the menu of the TV's face, for a story that uses
+   * it. */
   menu?: ProfileMenuSource
   children: ReactNode
 }) {
@@ -96,7 +101,15 @@ export function ScreenFrame({
     (television ? (
       <TvMenu current={tab} items={items} menu={menu} />
     ) : (
-      <Navigation current={tab} items={items} />
+      <PhoneTabs
+        still={false}
+        current={tab}
+        items={items.map((item) => ({
+          ...item,
+          faces: item.id === 'you' ? menu.viewers : undefined,
+        }))}
+        origin={ORIGIN}
+      />
     ))
   const page = scrolls ? (
     <ScrollView
@@ -114,7 +127,7 @@ export function ScreenFrame({
         gap: 18,
       }}
     >
-      {!tab && <Brand />}
+      {brand && <Brand />}
       <View style={stage ? { flex: 1 } : { gap: 16 }}>
         <PageFrameContext value={frame}>{children}</PageFrameContext>
       </View>

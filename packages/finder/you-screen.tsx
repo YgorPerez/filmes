@@ -11,12 +11,14 @@ import {
   type ShelfScreen,
   type Shortcut,
 } from './app-screens'
-import { connectCasa, inNoCasa } from './own-face'
+import { connectCasa, inNoCasa } from './no-casa'
 import { PersonalArea } from './personal-screens'
 import { reportsOf } from './reports-screen'
 import { SettingsPage, type MenuRow } from './settings-screens'
 import { toast } from './toast'
 import { type Pages } from './use-app'
+import { menuSource } from './watching'
+import { YouFaces } from './you-faces'
 
 type MenuProps = { screen: Menu }
 
@@ -68,12 +70,14 @@ const PinPage = memo(function PinPage({
   )
 })
 
-/** Her Perfil, her pages and Ajustes. */
+/** Who is watching, her pages and Ajustes. */
 const YouPage = memo(function YouPage({
   back,
+  changeTo,
   downloadsFrom,
   notices,
   openHousehold,
+  profileSettings,
   report,
   scanQr,
   screen,
@@ -81,12 +85,30 @@ const YouPage = memo(function YouPage({
   shortcut,
   switchProfile,
   waiting,
+  watchTogether,
 }: Pages['you'] & MenuProps) {
   const { back: shelf, home } = screen
   const from = (focus: MenuRow) => ({ ...screen, focus })
   const to = (kind: Shortcut) => () => shortcut(screen, kind)
+  const edit = home.id
+    ? () => profileSettings(from('profile'), 'profile')
+    : undefined
+  // On the TV they are in the menu of her face (#3673).
+  const faces = shelf && !device.television && (
+    <YouFaces
+      {...menuSource(shelf, () => home, {
+        changeTo,
+        openHousehold,
+        switchProfile,
+        watchTogether,
+      })}
+      origin={device.origin}
+      edit={edit}
+    />
+  )
   return (
     <YouMenu
+      faces={faces}
       name={shelf?.chooser.name}
       avatar={
         shelf && (
@@ -120,6 +142,8 @@ const YouPage = memo(function YouPage({
           : undefined
       }
       rows={{
+        // Beside the faces, where they are.
+        profile: faces ? undefined : edit,
         ...(shelf && {
           preview: to('preview'),
           taste: to('taste'),
@@ -150,7 +174,6 @@ const YouPage = memo(function YouPage({
         report: () => report(),
       }}
     >
-      {/* Changing profile is in the menu of her face (#3672, #3673). */}
       {shelf &&
         !device.television &&
         way('Sair do perfil', () => {
@@ -188,7 +211,6 @@ const YouSettingsPage = memo(function YouSettingsPage({
       back={back}
       rows={{
         ...(home.id && {
-          profile: () => profileSettings(from('profile'), 'profile'),
           playback: () => profileSettings(from('playback'), 'playback'),
         }),
         device: () => setScreen({ kind: 'device', home, menu: from('device') }),
