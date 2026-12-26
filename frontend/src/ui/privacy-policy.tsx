@@ -125,16 +125,22 @@ function InTheHousehold() {
         Essa pessoa vê também o que é privado: o que você marcou como só seu no
         Diário, as Listas privadas, as notas e, no site, o Meu gosto, com os
         Vetos e o que você declarou. O que ela grava fica como seu: uma nota,
-        uma Lista, um comentário, seguir alguém e, no site, abrir ou fechar o
-        Perfil público. Não anotamos quem gravou. No celular e na TV, abrem as
-        páginas que o aplicativo tem.
+        uma Lista, um comentário, o Avatar, a reprodução, seguir alguém e abrir
+        ou fechar o Perfil público. Não anotamos quem gravou. No celular e na
+        TV, abrem as páginas que o aplicativo tem.
       </p>
       <p>
         Algumas coisas pedem sempre a sua própria conta Google: baixar, exportar
         ou restaurar os seus dados, excluir a conta, mudar o seu PIN, conectar o
         Trakt, um aparelho ou outro aplicativo, entregar a alguém um perfil de
-        que você cuida e, em seu nome, ver ou trocar a senha e o link da Casa. O
-        seu e-mail não aparece para quem abriu o seu perfil.
+        que você cuida e, em seu nome, criar uma Casa, pôr alguém nela e ver ou
+        trocar a senha e o link dela. O perfil de uma criança não muda a própria
+        idade. O seu e-mail não aparece para quem abriu o seu perfil.
+      </p>
+      <p>
+        Um Dono da Casa pode pôr nela alguém que já tem conta. Se for você, e se
+        você permitir os avisos, o Finder avisa quem pôs, em qual Casa, e leva
+        você ao PIN.
       </p>
       <p>
         <strong>Um PIN fecha o seu perfil.</strong> Você o cria em Meu perfil, e
@@ -148,9 +154,8 @@ function InTheHousehold() {
           perfil, por no máximo 6 horas;
         </li>
         <li>
-          fechar o aplicativo, ou o navegador em que alguém entrou com a própria
-          conta, também o fecha. No navegador que entrou com a senha ou o link
-          da Casa, não: troque de perfil ou saia da Casa ali;
+          fechar o aplicativo ou o navegador também o fecha, inclusive no
+          navegador que entrou com a senha ou o link da Casa;
         </li>
         <li>
           ele fecha antes disso se o PIN mudar, se você sair da Casa ou, para
@@ -504,7 +509,8 @@ function Cookies() {
         <li>o do login com o Google, que dura 10 minutos;</li>
         <li>
           o do navegador que entrou numa Casa com a senha ou o link dela, que
-          dura 1 dia;
+          dura 1 dia, e outro que acaba quando esse navegador fecha, para o PIN
+          ser pedido de novo;
         </li>
         <li>
           o que diz que o PIN de um perfil foi digitado, que acaba quando o

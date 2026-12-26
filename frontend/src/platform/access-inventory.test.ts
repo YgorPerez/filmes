@@ -546,7 +546,7 @@ const OWN_ROUTES = {
   handlePageSpeed: () => ['/api/velocidade'],
 }
 
-test('every way in is listed once, as acting, signed or public', () => {
+test('every way in is listed once, as acting, signed, login or public', () => {
   // None is written in a way this does not read.
   const written = [...sources.values()].flatMap((text) =>
     every(text, /(createServerFn\()/g),

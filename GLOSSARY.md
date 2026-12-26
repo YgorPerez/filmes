@@ -14,7 +14,7 @@ _Evitar_: usuário, amigo, perfil (o Perfil é a página pública dela)
 A figura da galeria do Finder que uma Pessoa escolhe em Meu perfil (#1951): um dos Bichos ou dos Retratos, desenhos nossos em `frontend/src/ui/avatars/`. Aparece no lugar da inicial em "Quem está assistindo?" e no menu, no navegador, no celular e na TV. Fica em `avatar:` no arquivo dela, pelo id da galeria (`fox`, `anime/amber`); sem ele, ou com um id que a galeria não tem mais, fica a inicial na cor dela.
 
 **Menu do rosto** [profile menu, `profileMenu`]:
-O que abre no rosto de quem assiste, no topo do celular (#3672) e do site (#3674) e no primeiro item do menu da TV (#3673): os rostos da Casa, para trocar de perfil ali mesmo, com o PIN digitado no próprio menu, e "Assistir em grupo". No site em que uma Conta entrou, são os rostos de todas as Casas dela (#3678). No site, vêm depois as linhas da página. As palavras e a ordem são as mesmas em todo cliente (`packages/finder/profile-menu.ts`).
+O que abre no rosto de quem assiste, no topo do celular (#3672) e do site (#3674) e no primeiro item do menu da TV (#3673): os rostos da Casa, para trocar de perfil ali mesmo, com o PIN digitado no próprio menu, e "Assistir em grupo". No site em que uma Conta entrou, são os rostos de todas as Casas dela (#3678), sem "Assistir em grupo", porque ali o perfil em uso é sempre o de uma Pessoa só. No site, vêm depois as linhas da página. As palavras e a ordem são as mesmas em todo cliente (`packages/finder/profile-menu.ts`).
 
 **Meu perfil** [my profile, `MyProfile`]:
 A página de Ajustes com o que é da Pessoa e não da reprodução: o Avatar, o PIN do perfil e o tema. O Perfil é outra coisa: a página pública dela.
@@ -811,8 +811,8 @@ _Evitar_: revisto, rever (são do Já vi, mas reveria)
 
 ## Avisos
 
-**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `failure`]]:
-Uma notificação push do app para uma Pessoa sobre uma Sessão ou um filme, com um tipo: o Lembrete, o Convite ou o Chegou. Um quarto tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou, que não é de Sessão, guarda na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`) ou a página do filme (`film`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
+**Aviso** [notification, `Notification`; tipo [kind, `NotificationKind`: `reminder`, `invite`, `arrival`, `newcomer`, `failure`]]:
+Uma notificação push do app para uma Pessoa sobre uma Sessão, um filme ou uma Casa, com um tipo: o Lembrete, o Convite, o Chegou ou o Pôs você na Casa. Outro tipo, `failure`, vai só aos admins e fala de uma Falha (#2927). Cada tipo diz quais Avisos vencem hoje e em que campo do arquivo da Sessão o enviado fica guardado, para ninguém receber o mesmo duas vezes; o Chegou e o Pôs você na Casa, que não são de Sessão, guardam na Casa. Tocar o Aviso abre a página Como foi da Pessoa (`quickReaction`), o Contar como foi da Sessão (`tell`), o Link da Sessão com ela escolhida (`sessionLink`), a página do filme (`film`) ou o PIN em Meu perfil (`pin`). Só em português, e só para quem tem uma Inscrição de aviso (mapa #457).
 _Evitar_: notificação, alerta, push
 
 **Lembrete** [reminder, `reminder`, `reminded`]:
@@ -826,6 +826,10 @@ _Evitar_: chamado, convocação
 **Chegou** [arrival, `arrival`, `arrivals`]:
 O Aviso de que um filme da Watchlist de alguém da Casa, ou da Lista da Casa (#1176), chegou a um dos Serviços dela: por assinatura, grátis ou com anúncios, onde na última conferência não estava. Vai a cada membro, "Sal e Ferrugem chegou na Netflix", e leva à página do filme; uma vez por filme e Casa, nunca mais (`arrivals:` no arquivo da Casa, com a data). A primeira conferência de um filme só anota o que viu (#657). A página Chegou (`/chegou`, `householdArrivals`, #1176) lista o que chegou às Casas do Dono, por dia.
 _Evitar_: alerta de chegada, disponível
+
+**Pôs você na Casa** [newcomer, `newcomer`, `newcomers`]:
+O Aviso a quem tem Conta própria e foi posto numa Casa por outra Pessoa: quem pôs, em qual Casa, que os membros dela abrem o perfil inteiro e que um PIN o fecha. Leva ao PIN, em Meu perfil. Quem ainda não foi avisado fica em `newcomers:` no arquivo da Casa, com quem a pôs, e sai de lá no envio (#3671).
+_Evitar_: convite (é da Sessão), aceite
 
 **Inscrição de aviso** [push subscription, `pushSubscription`]:
 Um navegador de uma Pessoa que aceitou receber Avisos: o endereço do serviço de push dele, as chaves com que a mensagem é cifrada e os tipos de Aviso que ele aceita. Uma Pessoa pode ter várias, uma por navegador; um navegador é de uma Pessoa só, e inscrevê-lo para outra o passa para ela. Fica no filmes-dados, em `push/<slug>.json`. Quem tem conta se inscreve em Meu gosto; um Presente sem conta, pelo Link da Sessão. Quando o serviço de push diz que o navegador saiu (404 ou 410), a Inscrição é apagada (mapa #457).
