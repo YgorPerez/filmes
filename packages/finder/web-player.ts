@@ -2507,7 +2507,7 @@ function useSource(
   ) {
     const cap = capOf(maxResolution)
     const seen = new Set([first.fileId])
-    return tiersOf(files ?? [], wanted)
+    const left = tiersOf(files ?? [], wanted)
       .flat()
       .filter((d) => {
         if (!d.fileId || seen.has(d.fileId)) return false
@@ -2522,6 +2522,9 @@ function useSource(
           keepsLanguage(d, first, wanted)
         )
       })
+    // Nobody reads one prepared here: what names no language waits for hers.
+    const hers = left.some((d) => wanted && speaks(d.audio, wanted))
+    return hers ? left.filter((d) => !namesNone(d)) : left
   }
   /** No answer from the converter yet: the next source in the same language
    * is prepared beside this one, and the first with a picture plays. One she
