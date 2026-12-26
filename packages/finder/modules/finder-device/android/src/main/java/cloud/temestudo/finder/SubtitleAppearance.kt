@@ -167,8 +167,8 @@ data class CuePlacement(val bottomFraction: Float, val topLine: Float?, val larg
     }
 }
 
-/** Opções' row, and its page in the panel. */
-internal const val APPEARANCE = "Aparência da legenda"
+/** Legenda's line, and its page in the panel (#3655). */
+internal const val APPEARANCE = "Aparência"
 
 internal class SubtitlePreset(val id: String, val label: String, val values: SubtitleAppearance)
 
@@ -194,7 +194,7 @@ internal val APPEARANCE_CHOICES: List<Triple<String, String, List<Pair<String, S
 )
 
 /**
- * Opções › Aparência da legenda, as the web's `appearanceRow`: the presets, then Personalizar with
+ * Legenda › Aparência, as the web's `appearanceRow`: the presets, then Personalizar with
  * each option. Personalizar starts open when the look is no preset; [customize] opens it.
  */
 internal fun appearanceRow(current: SubtitleAppearance, open: Boolean, customize: () -> Unit,

@@ -224,6 +224,22 @@ test('Finder playback: the cap holds for curated sources and their retries', asy
   expect((await resolve(3)).status).toBe(404)
 })
 
+test('Finder playback: an exact quality leads the curated sources too (#3652)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const { low } = phoneResolutions()
+  const resolve = (asked: object) =>
+    api('resolver', deviceToken, { ...playback, from: 0, ...asked })
+  expect(await (await resolve({ exactQuality: 480 })).json()).toMatchObject({
+    url: low,
+    next: 3,
+  })
+  // None of it: the next one down.
+  expect(await (await resolve({ exactQuality: 720 })).json()).toMatchObject({
+    url: low,
+    next: 3,
+  })
+})
+
 test('Finder playback: fallback stays within the title and Casa, rechecking viewers and the device on each retry', async () => {
   const { api, act, deviceToken, id } = await pairedDevice(useFixture())
   sources(
@@ -1779,6 +1795,42 @@ test('a browser that checks files gets the next torrents to try beside the chose
   expect(await resolve({ check: undefined })).not.toHaveProperty('beside')
 })
 
+test('no lower quality is tried beside the exact one she picked (#3652)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const torrent = (digit: string, height: string) => ({
+    name: 'Torrentio ' + height,
+    infoHash: digit.repeat(40),
+    fileIdx: 0,
+    sources: ['tracker:wss://tracker.webtorrent.dev/'],
+  })
+  stubRealDebrid('beside-exact', undefined, [
+    torrent('1', '1080p'),
+    torrent('2', '720p'),
+    torrent('3', '720p'),
+    torrent('4', '480p'),
+  ])
+  const triedFor = async (exactQuality?: number) => {
+    const answer = await post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      browser: true,
+      independent: true,
+      sources: true,
+      webTorrents: true,
+      failedFiles: [],
+      step: true,
+      check: true,
+      exactQuality,
+    })
+    type Tried = { torrent: { infoHash: string } }
+    const found = (await answer.json()) as Tried & { beside?: Tried[] }
+    return [found, ...(found.beside ?? [])].map((f) => f.torrent.infoHash[0])
+  }
+  expect(await triedFor()).toEqual(['1', '2', '3', '4'])
+  expect(await triedFor(720)).toEqual(['2', '3'])
+})
+
 test('a browser that plays torrents gets only one its WebRTC peers can reach, and the hand-off once none is left (#2573)', async () => {
   const { post } = personalPlayback(useFixture())
   const key = 'web-torrents'
@@ -2068,6 +2120,12 @@ test('an app from before #3240 leads with the highest quality on a phone, since 
     heights({ ...oldAppPlay, pickedQuality })
   expect(await said(false)).toEqual([1080, 2160])
   expect(await said(true)).toEqual([2160, 1080])
+  // The site, and an app from #3653 on, name the one height they want.
+  const exact = (exactQuality: unknown) =>
+    heights({ ...oldAppPlay, pickedQuality: false, exactQuality })
+  expect(await exact(2160)).toEqual([2160, 1080])
+  expect(await exact(1080)).toEqual([1080, 2160])
+  expect(await exact('4K')).toEqual([1080, 2160])
 })
 
 test('a player that goes on file by file starts before the slowest addon and then gets the rest of the list; an older one gets it whole (#3239)', async () => {
@@ -2185,6 +2243,17 @@ test("a profile that asks for the original audio gets a file in the title's own 
   const known = await post('resolver', { ...request, film: 'tt9000102' })
   expect(await known.json()).toMatchObject({
     torrent: { infoHash: original.infoHash },
+    originalAudio: ['pt'],
+  })
+  // Any profile is told it: "Dublado" depends on it (#3645). Only one that asks
+  // for the original has the files ordered by it.
+  const english = await post('resolver', {
+    ...request,
+    film: 'tt9000102',
+    audio: 'en',
+  })
+  expect(await english.json()).toMatchObject({
+    torrent: { infoHash: dub.infoHash },
     originalAudio: ['pt'],
   })
   // What the client claims never replaces what the Catálogo knows, and a
@@ -3186,6 +3255,7 @@ test('refreshing a cached browser listing asks the addons again without opening 
   expect(listing).toEqual({
     sources: [1],
     sourceDetails: initial.sourceDetails,
+    originalAudio: ['pt'],
   })
   expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
 

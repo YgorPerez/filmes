@@ -150,7 +150,7 @@ export type RecoveryKind =
 
 /** What the screen offers, in order. The hosts carry each out; none changes
  * a preference or the playback method without her tap:
- * - `sources`: Opções › Fonte, the other sources of the title.
+ * - `sources`: Qualidade › Fonte, the other sources of the title.
  * - `settings`: Você › Reprodução, to review the profile.
  * - `retry`: the same request again, by her hand.
  * - `casa`: the Casa's page, where its account and key are: on Android,

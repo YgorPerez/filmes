@@ -143,6 +143,11 @@ test.each<[string, Partial<Stream>, SourceOptions]>([
     {},
     { ...pt, cap: 2160, pickedQuality: true },
   ],
+  [
+    'above the exact quality she picked',
+    {},
+    { ...pt, exactQuality: 720, anyAudio: true },
+  ],
   ['other than her last', {}, { ...pt, preferredFile: fileOf('b') }],
 ])(
   'a file %s is not enough: the other addon is waited for',

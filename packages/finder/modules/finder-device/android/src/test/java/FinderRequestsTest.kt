@@ -1518,7 +1518,7 @@ class FinderRequestsTest {
         ready()
         activity.window.decorView.allViews.filterIsInstance<androidx.media3.ui.PlayerView>().single().player!!.seekTo(17000)
         val controls = activity.window.decorView.allViews
-        val seek = controls.filterIsInstance<android.widget.SeekBar>().single()
+        val seek = controls.filterIsInstance<android.widget.SeekBar>().single { it.contentDescription == "Posição de reprodução" }
         val toggle = controls.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Pausar" }
         assertTrue(toggle.isFocusable)
         assertEquals(60000, seek.max)

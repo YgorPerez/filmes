@@ -9,6 +9,7 @@ import { DetailsBody } from './player-panels'
 import { PlayerPanel } from './finder-player-panel'
 import { profile, storyPlayer } from './player.fixture'
 import { dark } from './ds/theme-decorators'
+import { wholeBar } from './player-device.fixture'
 
 // The loading screen with the player's own buttons and panels over it
 // (#3466): each where the player has it.
@@ -28,13 +29,14 @@ function Opening({
   const wait = useWait()
   const [audio, setAudio] = useState('pt-BR')
   const [subtitles, setSubtitles] = useState<string | null>()
-  const [maxResolution, setQuality] = useState(1080)
+  const [pickedQuality, setQuality] = useState<number>()
   const player: ReturnType<typeof usePlayer> = {
     ...storyPlayer,
     recovering,
     watchAnotherLanguage: other ? left : undefined,
     source: other ? { url: '', next: 1, sources: [1, 2] } : undefined,
-    maxResolution,
+    pickedQuality,
+    ceiling: 1080,
     viewing: {
       profile,
       audio,
@@ -77,6 +79,7 @@ const meta = {
     searched.mockClear()
     left.mockClear()
     localStorage.removeItem('finder.cut-game.record')
+    return wholeBar()
   },
 } satisfies Meta<typeof Opening>
 export default meta
@@ -93,7 +96,12 @@ export const Buttons: Story = {
     const names = within(canvasElement)
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'))
-    await expect(names).toEqual(['Detalhes', 'Voz', 'Legenda', 'Opções'])
+    await expect(names).toEqual([
+      'Detalhes',
+      'Qualidade: Auto',
+      'Voz',
+      'Legenda',
+    ])
   },
 }
 
@@ -173,14 +181,18 @@ export const Subtitles: Story = {
   },
 }
 
+/** Before the title has a list: what she can ask for, up to her ceiling. */
 export const Quality: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(button(canvasElement, 'Opções'))
-    const menu = within(await panel('Opções'))
-    await userEvent.click(menu.getByRole('button', { name: /Qualidade/ }))
+    await userEvent.click(button(canvasElement, 'Qualidade: Auto'))
     const list = within(await panel('Qualidade'))
-    await userEvent.click(list.getByRole('radio', { name: 'Até 720p' }))
+    await expect(
+      list.getAllByRole('radio').map((r) => r.closest('label')?.textContent),
+    ).toEqual(['Automática', '1080p', '720p'])
+    await userEvent.click(list.getByRole('radio', { name: '720p' }))
     await expect(searched).toHaveBeenLastCalledWith(720)
+    await expect(list.getByRole('radio', { name: '720p' })).toBeChecked()
+    await expect(button(canvasElement, 'Qualidade: 720p')).toBeVisible()
   },
 }
 

@@ -8,6 +8,37 @@ export const shownSubtitle = (video: Locator) =>
       Array.from(v.textTracks).find((t) => t.mode === 'showing')?.language,
   )
 
+/** The small player's one button (#3654). */
+export const playerChoices = (page: Page) =>
+  page.getByRole('button', { name: 'Qualidade, voz e legenda', exact: true })
+
+/** Puts the small player in full screen, which has what it leaves out:
+ * Detalhes, Episódios and next (#3654). Any other player stays as it is. */
+export async function wholePlayer(page: Page) {
+  const details = page.getByRole('button', { name: 'Detalhes', exact: true })
+  await expect(playerChoices(page).or(details).first()).toBeVisible()
+  if (await playerChoices(page).isVisible())
+    await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+}
+
+/** Opens a panel of the player: by its own button, or, on the small player of
+ * an upright phone, from the sheet of its one button. */
+export async function openPlayerPanel(
+  page: Page,
+  name: 'Qualidade' | 'Voz' | 'Legenda' | 'Opções',
+) {
+  // Qualidade says which one plays: "Qualidade: 1080p".
+  const own = page.getByRole('button', { name: new RegExp(`^${name}(: |$)`) })
+  const choices = playerChoices(page)
+  await expect(own.or(choices).first()).toBeVisible()
+  if (!(await choices.isVisible())) return own.click()
+  await choices.click()
+  await page
+    .getByRole('dialog', { name: 'Qualidade, voz e legenda' })
+    .getByRole('button', { name: new RegExp('^' + name) })
+    .click()
+}
+
 /** Answers the page's own position writes in the document, so a synthetic
  * position (a seek past the clip's end, a gap) never reaches Bruno's saved
  * progress, which the other tests and the other project read. A keepalive
