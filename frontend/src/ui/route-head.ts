@@ -10,6 +10,9 @@ const NOINDEX = { name: 'robots', content: 'noindex' } as const
 /** The `head` of a page out of the search engines. */
 export const noindexHead = () => ({ meta: [NOINDEX] })
 
+/** The same, in the answer's headers. */
+export const noindexHeaders = () => ({ 'X-Robots-Tag': 'noindex' })
+
 /** What a loader that built its page's preview (`meta`) gives its `head`. */
 type PreviewData = { readonly loaderData?: { readonly meta?: readonly Meta[] } }
 

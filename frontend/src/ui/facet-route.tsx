@@ -2,9 +2,11 @@ import type { QueryClient } from '@tanstack/react-query'
 import {
   notFound,
   redirect,
+  useLoaderData,
+  useMatch,
   useNavigate,
-  useParams,
   useRouteContext,
+  useSearch,
 } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import type { FacetPage } from '@filmes/engine'
@@ -13,10 +15,9 @@ import {
   facetHref,
   facetOf,
   facetOfGallery,
-  type Facet,
   type FacetKind,
 } from '@filmes/finder/facet-page'
-import type { FacetSearch } from '@filmes/finder/facet-search'
+import { facetSearch, type FacetSearch } from '@filmes/finder/facet-search'
 import { asksForAPessoa, visitorSearch } from '#/content/gallery-search'
 import { signInPath } from '#/content/paths'
 import { FacetScreen, UnknownFacet } from './facet-screen'
@@ -27,13 +28,27 @@ import { PageSkeleton } from './page-skeleton'
 import { OpenShell } from './shell'
 import { useKeptListPages } from './social-queries'
 
-// What the three routes of the page of a studio, a country or a language share (#3817): each route is its address.
+// What the three routes of the page of a studio, a country or a language share (#3817). Their options, which the entry
+// chunk carries, are in `facet-page-route.ts`.
 
-/** What the loader is given beside the address. */
-type Around = {
-  owner: { person: string } | null
-  origin: string
-  queryClient: QueryClient
+/** The page each route is. */
+const KINDS: Readonly<Record<string, FacetKind>> = {
+  '/estudio/$id': 'studio',
+  '/pais/$id': 'country',
+  '/idioma/$id': 'language',
+}
+
+/** What the loader is given. */
+export type FacetAsked = {
+  readonly route: { readonly id: string }
+  readonly params: { readonly id: string }
+  readonly search: FacetSearch
+  readonly context: {
+    readonly owner: { readonly person: string } | null
+    readonly origin: string
+    readonly queryClient: QueryClient
+  }
+  readonly cause: string
 }
 
 type Loaded = { page: FacetPage | null; origin: string }
@@ -42,13 +57,14 @@ type Loaded = { page: FacetPage | null; origin: string }
  * (`stay`) finds the header kept and does not wait for the new grid, which
  * waits in its place. A variant's address goes to the page of the whole, and
  * a visitor's says only what she reads. */
-export async function loadFacet(
-  asked: Facet,
-  search: FacetSearch,
-  { owner, origin, queryClient }: Around,
-  cause: string,
-): Promise<Loaded> {
-  const facet = facetOf(asked)
+export async function loadFacet({
+  route,
+  params,
+  search,
+  context: { owner, origin, queryClient },
+  cause,
+}: FacetAsked): Promise<Loaded> {
+  const facet = facetOf({ kind: KINDS[route.id], id: params.id })
   if (!facet) throw notFound()
   const gallery = facetGallery(search)
   if (!owner && asksForAPessoa(gallery))
@@ -70,18 +86,22 @@ export async function loadFacet(
   return { page, origin }
 }
 
-type Kind = { kind: FacetKind }
-
-/** The page of the address, for whoever looks: a route gives only its kind. */
-function useFacet({ kind }: Kind) {
-  const { id = '' } = useParams({ strict: false })
+/** The page of the address, for whoever looks. */
+function useFacet() {
   const { owner = null } = useRouteContext({ strict: false })
-  return { owner, facet: { kind, id } }
+  const facet = useMatch({
+    strict: false,
+    select: ({ routeId, params }) => ({
+      kind: KINDS[routeId ?? ''] ?? 'studio',
+      id: 'id' in params ? String(params.id) : '',
+    }),
+  })
+  return { owner, facet }
 }
 
 /** The page's frame, at its own path. */
-function Frame({ children, ...kind }: Kind & { children: ReactNode }) {
-  const { owner, facet } = useFacet(kind)
+function Frame({ children }: { children: ReactNode }) {
+  const { owner, facet } = useFacet()
   const path = facetHref(facet)
   return (
     <OpenShell owner={owner} path={path} signIn={signInPath(path)}>
@@ -92,28 +112,30 @@ function Frame({ children, ...kind }: Kind & { children: ReactNode }) {
 
 const Pending = pendingShape('grid')
 
-export const FacetPending = ({ kind }: Kind) => (
-  <Frame kind={kind}>
+export const FacetPending = () => (
+  <Frame>
     <Pending />
   </Frame>
 )
 
-export const FacetNotFound = ({ kind }: Kind) => (
-  <Frame kind={kind}>
-    <UnknownFacet kind={kind} />
+export const FacetNotFound = () => (
+  <Frame>
+    <Unknown />
   </Frame>
 )
 
-type RouteProps = Kind & { data: Loaded; search: FacetSearch }
+const Unknown = () => <UnknownFacet kind={useFacet().facet.kind} />
 
-export const FacetRoute = (props: RouteProps) => (
-  <Frame kind={props.kind}>
-    <Titles {...props} />
+export const FacetRoute = () => (
+  <Frame>
+    <Titles />
   </Frame>
 )
 
-function Titles({ kind, data: { page, origin }, search }: RouteProps) {
-  const { owner, facet } = useFacet({ kind })
+function Titles() {
+  const { owner, facet } = useFacet()
+  const { page, origin } = useLoaderData({ strict: false }) as Loaded
+  const search = useSearch({ strict: false, select: facetSearch })
   const navigate = useNavigate()
   const { list, failed } = useKeptListPages(
     galleryQuery(facetGallery(search), owner?.person, facet),
