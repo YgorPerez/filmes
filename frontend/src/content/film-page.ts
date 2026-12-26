@@ -354,19 +354,6 @@ export const readWriteupsPage = createServerFn({ method: 'GET' })
     return appWriteupsPage(context.owner.person, data.cursor)
   })
 
-/** A page of a title's Resenhas (#3832), for whoever reads the page, logged
- * in or not. */
-export const readTitleWriteups = createServerFn({ method: 'GET' })
-  .middleware([profileMiddleware])
-  .validator((data: unknown) => {
-    const { id, cursor } = (data ?? {}) as { id?: unknown; cursor?: unknown }
-    return { id: pathSlug(id), cursor: cursorOf(cursor) }
-  })
-  .handler(async ({ context, data }) => {
-    const { appTitleWriteups } = await import('#/platform/film-page')
-    return appTitleWriteups(data.id, context.owner?.person ?? null, data.cursor)
-  })
-
 export const removeEpisode = createServerFn({ method: 'POST' })
   .middleware([profileMiddleware])
   .validator((episode: string) => {

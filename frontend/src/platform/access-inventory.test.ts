@@ -102,7 +102,6 @@ const WAYS = {
     'readMyHistory',
     'readProfileHistory',
     'readWriteupsPage',
-    'readTitleWriteups',
     'removeEpisode',
     // content/follow.ts
     'followMutation',
@@ -257,6 +256,8 @@ const WAYS = {
     'readPublicStatsTitles',
     'readPublicStatsEntries',
     'readPublicYearInReviewPage',
+    // content/title-writeups.ts
+    'readTitleWriteups',
     // Routes of their own
     '/api/video/$token',
     '/u/$handle/retrospectiva/$ano/imagem.png',

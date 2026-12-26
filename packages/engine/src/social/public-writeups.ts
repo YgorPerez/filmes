@@ -400,6 +400,14 @@ const WRITTEN_SQL = `
     LEFT JOIN filmes f ON f.id = x.filme_id
    WHERE w.visibility = 'public' AND trim(coalesce(w.writeup, '')) <> ''`
 
+/** What a Curtida names: the Diário entry it was, or her watched mark. */
+const writtenTarget = (row: Record<string, unknown>) => {
+  const entry = text(row['entry'])
+  return entry === null
+    ? watchedTarget(String(row['person']), String(row['film']))
+    : `diary:${entry}`
+}
+
 /** Every watch with a text the viewer may read, in the tab's order, of one title when `film` names it. `shown` says whose
  * Histórico is on her Perfil. */
 const visibleRows = (
@@ -419,12 +427,6 @@ const visibleRows = (
     const reactions = yield* reactionsOf(db, rule)
     const recent = (list: readonly Reaction[]) =>
       list.filter((it) => it.on >= since && it.on <= today).length
-    const targetOf = (row: Record<string, unknown>) => {
-      const entry = text(row['entry'])
-      return entry === null
-        ? watchedTarget(String(row['person']), String(row['film']))
-        : `diary:${entry}`
-    }
     return written
       .filter((row) => {
         const owner = String(row['person'])
@@ -435,13 +437,13 @@ const visibleRows = (
             owner,
             visibility: 'public',
             hidden: false,
-            target: targetOf(row),
+            target: writtenTarget(row),
           })
         )
       })
       .map((row): PublicWriteupsRow => {
         const id = text(row['entry']) ?? String(row['fato_id'])
-        const target = targetOf(row)
+        const target = writtenTarget(row)
         const at = String(row['created'])
         const hearts = reactions.hearts.get(target) ?? []
         const comments = reactions.comments.get(target) ?? []

@@ -20,7 +20,8 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { linkKeys, pairedDevice, tvOrigin, tvOwner } from '../../test/finder'
 import * as engines from './engine'
-import { appTitleBundle, appTitleWriteups } from './film-page'
+import { appTitleBundle } from './film-page'
+import { appTitleWriteups } from './lists'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 

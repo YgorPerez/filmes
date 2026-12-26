@@ -6,6 +6,7 @@ import {
 } from '@filmes/finder/social-views'
 import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
+import { titleWriteupsPage } from './title-page'
 import {
   acceptInvite,
   cancelInvite,
@@ -1870,6 +1871,26 @@ export async function writeupsPage(
 /** The Resenhas for the app. */
 export const appWriteupsPage = (viewer: string, cursor?: string) =>
   writeupsPage(appEngine(), viewer, cursor)
+
+/** The Resenhas of title `id` (#3832) after `cursor`, for whoever reads its
+ * page; null when the engine failed (logged). */
+export const titleWriteupsAfter = (
+  engine: Engine,
+  id: string,
+  viewer: string | null,
+  cursor?: string,
+) =>
+  titleWriteupsPage(engine, id, viewer, {
+    log: logEngineError,
+    ...(cursor !== undefined && { cursor }),
+  })
+
+/** The same, for the site. */
+export const appTitleWriteups = (
+  id: string,
+  viewer: string | null,
+  cursor?: string,
+) => titleWriteupsAfter(appEngine(), id, viewer, cursor)
 
 // Curtidas and Comentários públicos (#602, map #459): what a page shows of an item (`socialCounts`, `publicComments`,
 // whose the item is) and the one form route that hearts, comments, edits and removes, as the logged-in Pessoa

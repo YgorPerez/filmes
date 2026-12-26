@@ -19,6 +19,7 @@ import {
   runFollow,
   runListCreate,
   runListSave,
+  titleWriteupsAfter,
   writeDiary,
   watchesPage,
   writeupsPage,
@@ -55,9 +56,7 @@ import {
   inviteView,
   makeInvite,
 } from './friend-invite'
-import { logEngineError } from './engine-log'
 import { ownerAuthor } from './people'
-import { titleWriteupsPage } from './title-page'
 import type { TitleWriteupsPage } from '@filmes/finder/title-page'
 import type { Owner } from './owners'
 import { favoriteAsk, favoriteTitles } from './favorites'
@@ -276,10 +275,7 @@ async function readTitleWriteups(
   const read = `resenhas:${id}`
   const cursor = caller.openCursor(read, url.searchParams.get('antes'))
   if (cursor === null) return invalid()
-  const page = await titleWriteupsPage(engine, id, caller.owner.person, {
-    log: logEngineError,
-    ...(cursor !== undefined && { cursor }),
-  })
+  const page = await titleWriteupsAfter(engine, id, caller.owner.person, cursor)
   if (page === null) return unavailable()
   const view: TitleWriteupsPage = {
     ...page,

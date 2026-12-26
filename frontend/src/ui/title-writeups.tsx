@@ -12,7 +12,7 @@ import {
 import { excerpt } from '@filmes/finder/excerpt'
 import { reportFailure } from '@filmes/finder/failure-report'
 import { useEffect, useRef, useState } from 'react'
-import { readTitleWriteups } from '#/content/film-page'
+import { readTitleWriteups } from '#/content/title-writeups'
 import { watchPagePath } from '#/content/person-action'
 import { shortDate } from './dates'
 import { AppLink } from './ds/button'

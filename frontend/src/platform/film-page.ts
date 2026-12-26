@@ -2,7 +2,7 @@ import { redoBillboard } from './billboard-redo'
 import { episodeReceipt, validRequestId } from './episode-marks'
 import { runFilmAction, type PersonFilmAction } from './film-action'
 import { playbackFractions } from './playback-fractions'
-import { titlePageOf, titleWriteupsPage } from './title-page'
+import { titlePageOf } from './title-page'
 import {
   householdView,
   includesTitle,
@@ -470,18 +470,6 @@ export async function appTitleBundle(
   })
   return { page, view }
 }
-
-/** The Resenhas of title `id` (#3832) after `cursor`, for whoever reads the
- * page; null when the engine failed (logged). */
-export const appTitleWriteups = (
-  id: string,
-  viewer: string | null,
-  cursor?: string,
-) =>
-  titleWriteupsPage(appEngine(), id, viewer, {
-    log: logEngineError,
-    ...(cursor !== undefined && { cursor }),
-  })
 
 /** The Parecidos of title `id` (#2978) for the page on the site; none when
  * they cannot be read, and then the page has no such tab. */
