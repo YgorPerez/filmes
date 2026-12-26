@@ -39,8 +39,9 @@ function LazyPopover(props: PopoverProps) {
       aria-haspopup={props.kind === 'menu' ? 'menu' : 'dialog'}
       aria-expanded={false}
       className={props.triggerClassName}
-      onPointerDown={() => void load()}
+      onPointerDown={() => props.instead || void load()}
       onClick={(event) => {
+        if (props.instead?.()) return
         setHost(sheetOf(event.currentTarget))
         setStartOpen(true)
       }}

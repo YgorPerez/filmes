@@ -1,7 +1,7 @@
 import type { FilmPage } from '@filmes/engine'
 import type { TitlePage, TitleTab } from '@filmes/finder/title-page'
 import type { ShowDone } from '#/content/person-action'
-import { type ReactNode, useState } from 'react'
+import { type CSSProperties, type ReactNode, useState } from 'react'
 import { useShowControls } from './show-controls'
 import { FilmHeaderSkeleton } from './ds/film-header'
 import { FilmHead, FilmWatch } from './film-head'
@@ -11,6 +11,7 @@ import { FilmAboutTab } from './film-about-tab'
 import { PageCast } from './film-cast'
 import { playerOf } from './episode-player'
 import { ShowSeasons } from './film-seasons'
+import { isRestored } from './kept-sheet'
 import { SimilarTitles } from './film-similar'
 import { useSimilarTitles } from './similar-titles'
 import { FilmTabPanel, FilmTabs } from './film-tabs'
@@ -59,6 +60,14 @@ export type FilmViewProps = OwnPartProps & {
 
 /** The page's column; the art alone runs past it, as wide as the window. */
 const PAGE = 'mx-auto w-full max-w-page px-gutter min-[900px]:max-w-wide'
+
+/** The room the tabs take over the Episódios, their line with it; in a sheet
+ * they cover its body's margin, and what stays under them has its ground. */
+const UNDER_TABS = { '--tabs-room': '49px' } as CSSProperties
+const UNDER_SHEET_TABS = {
+  '--tabs-room': '33px',
+  '--ground': 'var(--color-raised)',
+} as CSSProperties
 
 function usePageShowControls(
   page: FilmPage,
@@ -144,13 +153,14 @@ export function FilmView({
           <FilmTabPanel
             {...parts}
             name="episodes"
-            className="[--tabs-room:3rem]"
+            style={paged ? UNDER_TABS : UNDER_SHEET_TABS}
           >
             <ShowSeasons
               show={show}
               page={page}
               done={done}
               viewerProgress={view?.progress}
+              returns={paged || isRestored(page.id)}
             />
           </FilmTabPanel>
           <FilmTabPanel {...parts} name="about">

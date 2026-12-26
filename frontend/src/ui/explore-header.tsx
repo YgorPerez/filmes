@@ -72,7 +72,7 @@ export function ExploreHeader({
           has not, so Dar notas is there wherever she is in the list. */}
       <div
         className={cx(
-          'sticky top-0 z-[5] -mx-gutter border-b border-line bg-canvas px-gutter',
+          'sticky top-0 z-5 -mx-gutter border-b border-line bg-canvas px-gutter',
           tabs && 'min-[900px]:top-16',
         )}
       >
