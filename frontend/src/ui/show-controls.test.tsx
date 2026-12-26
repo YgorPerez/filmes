@@ -28,10 +28,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function Page({ page }: { page: FilmPage }) {
+/** With `next`, its main button plays that one. */
+function Page({ page, next }: { page: FilmPage; next?: string }) {
   const show = useShowControls(
     page.seasons.flatMap((s) => s.episodes),
     () => undefined,
+    next === undefined ? undefined : { next, watched: [] },
   )
   return (
     <>
@@ -57,13 +59,15 @@ const at = (n: number): FilmPage => ({
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 })
-const drawn = (page: FilmPage) => (
+const drawn = (page: FilmPage, next?: string) => (
   <QueryClientProvider client={client}>
-    <Page page={page} />
+    <Page page={page} next={next} />
   </QueryClientProvider>
 )
-const press = (name: string | RegExp) =>
-  act(async () => screen.getByRole('button', { name }).click())
+const press = async (name: string | RegExp) => {
+  const button = await screen.findByRole('button', { name })
+  await act(async () => button.click())
+}
 const list = (name: string) => screen.queryByRole('list', { name })
 const first = (name: string) =>
   within(list(name)!).getAllByRole('listitem')[0]!.textContent
@@ -84,6 +88,19 @@ test('from another range or Temporada, it opens hers at her next Episódio', asy
   await press('Escolher episódio')
   expect(first(HERS)).toMatch(/T1E150/)
   expect(shown).toEqual(['tt9100150', 'tt9100150'])
+})
+
+test('the main button brings back the one playing, wherever she went since', async () => {
+  render(drawn(LONG_SHOW, 'T1E150'))
+  const play = 'Assistir T1E150'
+  await press(play)
+  const card = document.getElementById('tt9100150')!
+  await press(/^Escolher faixa/)
+  await press('Episódios 201 a 250')
+  expect(card.hidden).toBe(true)
+  await press(play)
+  expect(card.hidden).toBe(false)
+  expect(document.getElementById('tt9100150')).toBe(card)
 })
 
 test('in her range, it reaches one that was not drawn yet, or was folded', async () => {

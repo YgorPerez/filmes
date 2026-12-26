@@ -483,6 +483,10 @@ Um cartão em `raised` por Sessão, inteiro um toque, sem botão dentro (#2981):
 
 As capas dos 4 primeiros filmes lado a lado, de borda a borda do cartão, e embaixo o nome (até duas linhas) e a contagem (#2986). O lugar do filme que a Lista ainda não tem fica vazio, no tom do próprio cartão, porque o sunken é de filme sem pôster (#2987). Assim todo cartão tem a mesma altura. O Perfil usa o mesmo cartão. Um por linha no celular, dois a partir de 560px e na TV. No app é o `ListCard` de `personal-lists.tsx`; o que os dois dizem está em `packages/finder/list-card.ts`.
 
+### Seletores de temporada e de faixa: `season-selectors.tsx`
+
+Um botão secundário de 48px com a escolha de agora e a seta. Abaixo de 900px ele abre a folha (`auto`); a partir daí, um `Popover` embaixo dele. As linhas são as mesmas nos dois (`MENU_ROW`), uma por opção, com ✓ na de agora, que recebe o foco. Sem escolha não há botão: uma temporada só não tem o dela, e a faixa sozinha diz “Episódios 1–100”. Numa temporada longa a fileira fica presa embaixo das abas, no tom do que está atrás dela, numa tela com 600px de altura ou mais.
+
 ### Cartão de episódio: `episode-card.tsx`
 
 A imagem em 16:9 por cima, com o disco de reproduzir no meio, e ela inteira é o botão (#2976). Embaixo, ou ao lado da imagem na página do desktop (#2975), o nome com o ⋯ ao lado, uma linha com o estado em `brand-ink` e os fatos em fg-2, e duas linhas da sinopse. Nenhuma ação tem linha própria no cartão: o ⋯ abre a folha do episódio (`episode-menu.tsx`, #2977), com o código e o nome no título, a sinopse inteira e cada ação num botão da largura da folha. Uma ação sozinha fica no lugar do ⋯, em texto. O que o player diz (a falha e a saída dela) ocupa o lugar da imagem, no tamanho dela. A largura para onde o player para (`--player-room`), para a imagem e o vídeo terem o mesmo tamanho numa janela baixa. Sem imagem, "Temporada N" e "Episódio N" em display sobre a arte da série a 25%. No app é o `PhoneEpisode` de `phone-episodes.tsx`; na TV e a partir de 600px, a imagem fica ao lado do texto.

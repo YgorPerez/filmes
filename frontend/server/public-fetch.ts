@@ -89,3 +89,34 @@ export async function fetchPublic(
     url = safeAddress(reply.headers.get('location'), url)
   }
 }
+
+/** How much of the start of a file is read, whatever its host sends. */
+const READ_BYTES = 256 * 1024
+
+/** The request headers for the start of a file. */
+export const HEADER_REQUEST = {
+  Range: `bytes=0-${READ_BYTES - 1}`,
+  'Accept-Encoding': 'identity',
+}
+
+/** The first bytes of a reply, at most `most`: the rest is refused. Undefined
+ * for a reply that is not the start of the file. */
+export async function headerBytes(reply: Response, most = READ_BYTES) {
+  const fromStart =
+    reply.status === 200 ||
+    (reply.status === 206 &&
+      reply.headers.get('Content-Range')?.startsWith('bytes 0-'))
+  if (!fromStart) {
+    await reply.body?.cancel()
+    return undefined
+  }
+  const chunks: Uint8Array[] = []
+  let length = 0
+  // Leaving the loop cancels the body.
+  for await (const chunk of reply.body ?? []) {
+    chunks.push(chunk)
+    length += chunk.length
+    if (length >= most) break
+  }
+  return new Uint8Array(Buffer.concat(chunks).subarray(0, most))
+}
