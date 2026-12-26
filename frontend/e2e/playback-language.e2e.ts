@@ -707,6 +707,8 @@ function linkLeaks(page: Page) {
 async function ownMedia(page: Page) {
   const more = page.getByRole('button', { name: 'Mais opções' })
   await reactHydrated(more)
+  // The page scrolled to the player may leave it under the app's fixed bar.
+  await more.evaluate((button) => button.scrollIntoView({ block: 'center' }))
   if ((await more.getAttribute('aria-expanded')) === 'false') await more.click()
   const own = page.getByRole('group', { name: 'Usar arquivo ou link próprio' })
   const link = own.getByLabel('Link HTTPS do vídeo')
