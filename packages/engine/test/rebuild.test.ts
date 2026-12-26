@@ -611,10 +611,19 @@ describe('catalog dumps', () => {
               gzipSync(
                 gunzipSync(bytes).toString() +
                   'tt0108052\t5\tSchindlers Liste\tDE\t\\N\timdbDisplay\t\\N\t0\n' +
-                  'tt0108052\t6\tSchindlers Liste\tAT\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t6\tSchindlers Liste\tAT\tde\t\\N\t\\N\t0\n' +
                   'tt0108052\t7\tSchindlers Liste\t\\N\t\\N\t\\N\t\\N\t0\n' +
                   'tt0108052\t8\tシンドラーのリスト\t\\N\t\\N\t\\N\t\\N\t0\n' +
-                  "tt0108052\t9\tSchindler's List\tUS\t\\N\timdbDisplay\t\\N\t0\n",
+                  "tt0108052\t9\tSchindler's List\tUS\t\\N\timdbDisplay\t\\N\t0\n" +
+                  "tt0108052\t10\tSchindler's List\tCA\ten\t\\N\t\\N\t0\n" +
+                  "tt0108052\t11\tSchindler's List\tCA\tfr\t\\N\t\\N\t0\n" +
+                  // Only Finland says Swedish, and Norway has it too.
+                  'tt0108052\t12\tSchindlers liste\tFI\tsv\t\\N\t\\N\t0\n' +
+                  'tt0108052\t13\tSchindlers liste\tNO\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t14\tDe lijst van Schindler\tBE\tqbn\t\\N\t\\N\t0\n' +
+                  'tt0108052\t15\tDe lijst van Schindler\tNL\t\\N\t\\N\t\\N\t0\n' +
+                  'tt0108052\t16\tLa liste de Schindler\tFR\tqal\t\\N\t\\N\t0\n' +
+                  'tt0108052\t17\tSchindlerova listina\tXYU\t\\N\t\\N\t\\N\t0\n',
               ),
             ] as const)
           : ([file, bytes] as const),
@@ -624,14 +633,19 @@ describe('catalog dumps', () => {
 
     expect(
       await query(
-        "SELECT titulo, paises, chave IS NULL FROM titulos_de_paises WHERE filme_id = 'tt0108052' ORDER BY titulo",
+        "SELECT titulo, paises, idioma, chave IS NULL FROM titulos_de_paises WHERE filme_id = 'tt0108052' ORDER BY titulo",
       ),
     ).toEqual([
-      ['La lista de Schindler', 'ES', 0],
+      ['De lijst van Schindler', 'BE,NL', 'nl', 0],
+      ['La lista de Schindler', 'ES', 'es', 0],
+      // A code of IMDb's own that nobody explains.
+      ['La liste de Schindler', 'FR', null, 0],
       // The film's own title, already searched.
-      ["Schindler's List", 'US', 1],
-      ['Schindlers Liste', 'AT,DE', 0],
-      ['シンドラーのリスト', '', 0],
+      ["Schindler's List", 'CA,US', null, 1],
+      ['Schindlerova listina', 'XYU', null, 0],
+      ['Schindlers Liste', 'AT,DE', 'de', 0],
+      ['Schindlers liste', 'FI,NO', null, 0],
+      ['シンドラーのリスト', '', null, 0],
     ])
     expect(
       await query("SELECT titulo_br FROM filmes WHERE id = 'tt0108052'"),

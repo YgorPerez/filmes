@@ -4,42 +4,23 @@ import {
   type ForeignRelease,
   type ReleaseOrder,
 } from '@filmes/finder/release-dates'
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Button, PendingLine } from './ds/button'
-import { FoldRow } from './ds/fold-row'
 import { Segmented } from './ds/segmented'
+import { FoldRead } from './film-fold-read'
 import { releasesQuery } from './film-releases-query'
-import { usePageClient } from './page-client'
 
 // "Estreias em outros países" (#3812), closed on the film's page: the dates load when it opens, by type of release and
 // date, and a switch lays the same ones out by country. Brazil's are in the header (`film-head`).
 
-export function FilmReleases({ film }: { film: string }) {
-  const [opened, setOpened] = useState(false)
-  const { data, isError, refetch } = useQuery(
-    { ...releasesQuery(film), enabled: opened },
-    usePageClient(),
-  )
-  return (
-    <FoldRow summary={RELEASES.title} onOpen={() => setOpened(true)}>
-      {data ? (
-        <Releases releases={data} />
-      ) : isError ? (
-        <div role="alert" className="flex flex-col items-start gap-2">
-          <p className="text-body-m">{RELEASES.failed}</p>
-          <Button variant="secondary" onClick={() => void refetch()}>
-            {RELEASES.again}
-          </Button>
-        </div>
-      ) : (
-        <p role="status" className="text-caption text-fg-2">
-          <PendingLine label={RELEASES.loading} />
-        </p>
-      )}
-    </FoldRow>
-  )
-}
+export const FilmReleases = ({ film }: { film: string }) => (
+  <FoldRead
+    title={RELEASES.title}
+    failed={RELEASES.failed}
+    query={releasesQuery(film)}
+  >
+    {(releases) => <Releases releases={releases} />}
+  </FoldRead>
+)
 
 function Releases({ releases }: { releases: readonly ForeignRelease[] }) {
   const [order, setOrder] = useState<ReleaseOrder>('date')

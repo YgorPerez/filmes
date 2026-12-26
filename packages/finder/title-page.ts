@@ -135,6 +135,9 @@ export type TitleAbout = {
   /** TMDB has its dates in other countries, which the page reads when she
    * opens their section. */
   readonly foreignReleases?: true
+  /** It has other names in other countries (#3815), which the page reads
+   * when she opens their section. */
+  readonly otherTitles?: true
   readonly ficha?: readonly FichaRow[]
   readonly cast?: readonly CastEntry[]
   /** A film series or TMDB collection: "Série: …", "Da coleção …". */

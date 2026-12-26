@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { akaLanguage } from './aka-language.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError, Connection } from '../sqlite/Sqlite.ts'
 import { searchCatalog, SEARCH_MIN_LENGTH } from './search.ts'
@@ -649,7 +650,7 @@ export const loadImdb = (
 // IMDb's title.akas (#467): the Brazilian titles of each film in the Catálogo, the best source of
 // `filmes.titulo_br` after TMDB's, and the original title. The dump is optional in the manifest; without it the
 // Brazilian title comes from the Wikidata labels. Every other title goes into `titulos_de_paises` (#3816), one row
-// for each title of a film with the countries that use it. The real dump has millions of them, so they wait in a TEMP
+// for each title of a film with the countries that use it and, when IMDb says one, its language (#3815). The real dump has millions of them, so they wait in a TEMP
 // table, not in the heap.
 
 /** The Fonte of a title.akas row of region BR. */
@@ -685,14 +686,16 @@ const typeRank = (types: string): number =>
 const own = (text: string): string => Buffer.from(text, 'utf8').toString('utf8')
 
 const COUNTRY_TITLES = `CREATE TEMP TABLE country_titles (
-  filme_id TEXT NOT NULL, titulo TEXT NOT NULL, pais TEXT NOT NULL)`
+  filme_id TEXT NOT NULL, titulo TEXT NOT NULL, pais TEXT NOT NULL,
+  idioma TEXT, dito INTEGER NOT NULL)`
 
 /** The waiting rows, one for each title of a film. */
 const COUNTRY_TITLES_SQL = `
-  INSERT INTO titulos_de_paises (filme_id, titulo, paises)
+  INSERT INTO titulos_de_paises (filme_id, titulo, paises, idioma)
   SELECT filme_id, titulo,
-         coalesce(group_concat(nullif(pais, ''), ',' ORDER BY pais), '')
-  FROM (SELECT DISTINCT filme_id, titulo, pais FROM temp.country_titles)
+         coalesce(group_concat(DISTINCT nullif(pais, '') ORDER BY nullif(pais, '')), ''),
+         CASE WHEN max(dito) AND min(idioma) = max(idioma) THEN max(idioma) END
+  FROM temp.country_titles
   GROUP BY filme_id, titulo ORDER BY filme_id, titulo`
 
 /** One kept aka: its film, its rank, its ordering in the file, the title
@@ -706,8 +709,10 @@ const akasOf = (
   films: ReadonlyMap<string, string>,
 ) => {
   const mine: Aka[] = []
-  const elsewhere: Array<[string, string, string]> = []
-  for (const [id, ordering, title, region, types, original] of rows) {
+  const elsewhere: Array<
+    readonly [string, string, string, string | null, 0 | 1]
+  > = []
+  for (const [id, ordering, title, region, language, types, original] of rows) {
     const film = films.get(id!)
     if (film === undefined) continue
     if (region === 'BR')
@@ -720,7 +725,16 @@ const akasOf = (
       ])
     else if (original === '1')
       mine.push([film, 0, int(ordering!), own(title!), IMDB_ORIGINAL_TITLE])
-    else elsewhere.push([film, title!, region === NULL ? '' : region!])
+    else
+      elsewhere.push([
+        film,
+        title!,
+        region === NULL ? '' : region!,
+        ...akaLanguage(
+          language === NULL ? null : language!,
+          region === NULL ? null : region!,
+        ),
+      ])
   }
   return { own: mine, elsewhere }
 }
@@ -749,6 +763,7 @@ export const loadAkas = (
         'ordering',
         'title',
         'region',
+        'language',
         'types',
         'isOriginalTitle',
       ]),
@@ -757,7 +772,7 @@ export const loadAkas = (
           const { own, elsewhere } = akasOf(rows, films)
           for (const aka of own) kept.push(aka)
           return db.runMany(
-            'INSERT INTO temp.country_titles (filme_id, titulo, pais) VALUES (?, ?, ?)',
+            'INSERT INTO temp.country_titles (filme_id, titulo, pais, idioma, dito) VALUES (?, ?, ?, ?, ?)',
             elsewhere,
           )
         }),

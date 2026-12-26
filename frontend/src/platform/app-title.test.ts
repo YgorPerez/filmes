@@ -850,15 +850,39 @@ test('the dates of Brazil are on the page, and the other countries come apart (#
   expect((await ask('teo', FICHA_COMPLETA, 'releases')).status).toBe(404)
 })
 
+test('the names in other countries come apart from the page, and keep to the age of a child (#3815)', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const ask = (person: string, film: string, part?: string) =>
+    api('titulo', deviceToken, { person, film, ...(part && { part }) })
+  const page = (await (await ask('bruno', 'tt9000101')).json()) as TitlePage
+  expect(page.about.otherTitles).toBe(true)
+  const read = await ask('bruno', 'tt9000101', 'titles')
+  expect(await read.json()).toMatchObject({
+    titles: [
+      { title: 'Der Sandleuchtturm', countries: ['Alemanha', 'Áustria'] },
+      { title: 'منارة الرمال' },
+      { title: '砂の灯台' },
+      { title: 'Маяк из песка' },
+    ],
+  })
+  const none = (await (await ask('bruno', FICHA_COMPLETA)).json()) as TitlePage
+  expect(none.about).not.toHaveProperty('otherTitles')
+
+  // Ficha Completa is 14: out of a child's reach.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  expect((await ask('teo', FICHA_COMPLETA, 'titles')).status).toBe(404)
+})
+
 test('Parecidos keeps to what the age of a child allows', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
   const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
   expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
   const read = async (film: string, part = 'similar') =>
     api('titulo', deviceToken, { person: 'teo', film, part })
-  // Fronteira is R: neither it nor what is like it, nor its rows by theme or
-  // its dates.
-  for (const part of ['similar', 'themes', 'releases'])
+  // Fronteira is R: neither it nor what is like it, nor its rows by theme,
+  // its dates or its names in other countries.
+  for (const part of ['similar', 'themes', 'releases', 'titles'])
     expect((await read('tt9000401', part)).status).toBe(404)
   const all = (await similarCards(engine, 'tt9000104', 'teo', {
     log: () => {},
