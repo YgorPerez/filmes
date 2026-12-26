@@ -396,7 +396,10 @@ test(
 
     // From there she jumps, and lands on it.
     await range.click()
-    const wanted = page.getByRole('button', { name: 'Episódios 301 a 400' })
+    const wanted = page.getByRole('button', {
+    name: 'Episódios 301 a 400',
+    exact: true,
+  })
     await expect(
       page.getByRole('button', { name: 'Episódios 101 a 200', exact: true }),
     ).toBeFocused()
