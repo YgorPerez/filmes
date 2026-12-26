@@ -1,4 +1,5 @@
 import { initialsOf } from '@filmes/finder/words'
+import { facetHref, type FacetKind } from '@filmes/finder/facet-page'
 import { personHref } from './ficha-words'
 import { firstNames, moreNames } from '@filmes/finder/title-page'
 import { hasFicha } from './ficha-words'
@@ -234,8 +235,8 @@ function SectionBody({ loaded }: { loaded: Loaded }) {
 
 // The Ficha técnica (#561): what the Catalog knows of a film beyond its card, from the engine's `filmDetails` (#558).
 // A row only for what is known, never "desconhecido"; a film with nothing known shows nothing. Each person links to
-// her page (`/nome/<QID>`); countries, languages, studios and distributors are plain words. The cast is a row of
-// round photos, the initials where there is none, with the character below. Tags are quiet chips, outlined and
+// her page (`/nome/<QID>`), and each country, original language and studio to its own (#3817), unless only TMDB knows
+// it; distributors are plain words. The cast is a row of round photos, the initials where there is none, with the character below. Tags are quiet chips, outlined and
 // without a dot, so a tag never reads as a genre.
 //
 // Two densities: `full` for the film page and the film sheet; `compact` for the Cartaz's card, one line of country ·
@@ -263,23 +264,25 @@ const PERSON_LINK =
 const names = (list: ReadonlyArray<{ readonly name: string }>) =>
   list.map(({ name }) => name).join(', ')
 
-/** People, each a link to her page when she has a QID. The comma stays
+/** Names, each a link to its page (`hrefOf`; a person's) when it has a QID. The comma stays
  * with the name before it (#1239): the link is an inline-block, and a
  * comma after one could start the next line. The name inside the link
  * still wraps, so a long one keeps to the column. */
-function People({
+function LinkedNames({
   list,
   page,
+  hrefOf = personHref,
 }: {
   page: boolean
   list: ReadonlyArray<DetailEntity>
+  hrefOf?: (id: string) => string
 }) {
   return list.map((person, index) => (
     <span key={person.id || person.name}>
       <span className={page || person.id ? 'whitespace-nowrap' : undefined}>
         {person.id ? (
           <AppLink
-            href={personHref(person.id)}
+            href={hrefOf(person.id)}
             className={page ? PAGE_LINK : `${PERSON_LINK} whitespace-normal`}
           >
             {person.name}
@@ -306,6 +309,29 @@ const wordsRow = (
 ): Row[] =>
   list.length > 0 ? [{ label: counted(label, list), content: names(list) }] : []
 
+/** The countries, the languages or the studios, each a link to its page
+ * (#3817). */
+const facetRow = (
+  kind: FacetKind,
+  label: readonly [string, string],
+  list: ReadonlyArray<DetailEntity>,
+  page: boolean,
+): Row[] =>
+  list.length > 0
+    ? [
+        {
+          label: counted(label, list),
+          content: (
+            <LinkedNames
+              list={list}
+              page={page}
+              hrefOf={(id) => facetHref({ kind, id })}
+            />
+          ),
+        },
+      ]
+    : []
+
 const crewRows = (crew: FilmCrew, page: boolean): Row[] =>
   CREW_ROLES.flatMap((role) =>
     crew[role].length > 0
@@ -315,7 +341,7 @@ const crewRows = (crew: FilmCrew, page: boolean): Row[] =>
             content: page ? (
               <FewPeople role={FILM_DETAILS.crew[role]} list={crew[role]} />
             ) : (
-              <People page={false} list={crew[role]} />
+              <LinkedNames page={false} list={crew[role]} />
             ),
           },
         ]
@@ -326,6 +352,8 @@ const crewRows = (crew: FilmCrew, page: boolean): Row[] =>
  * out what its line and the card already say. */
 function rowsOf(details: Details, density: Density | 'page'): Row[] {
   const full = density !== 'compact'
+  const page = density === 'page'
+  const { countries, originalLanguages, studios } = details
   return [
     ...(full && details.runtime
       ? [{ label: FILM_DETAILS.runtime, content: details.runtime }]
@@ -338,12 +366,14 @@ function rowsOf(details: Details, density: Density | 'page'): Row[] {
           },
         ]
       : []),
-    ...(full ? wordsRow(FILM_DETAILS.countries, details.countries) : []),
     ...(full
-      ? wordsRow(FILM_DETAILS.languages, details.originalLanguages)
+      ? facetRow('country', FILM_DETAILS.countries, countries, page)
       : []),
-    ...crewRows(details.crew, density === 'page'),
-    ...wordsRow(FILM_DETAILS.studios, details.studios),
+    ...(full
+      ? facetRow('language', FILM_DETAILS.languages, originalLanguages, page)
+      : []),
+    ...crewRows(details.crew, page),
+    ...facetRow('studio', FILM_DETAILS.studios, studios, page),
     ...wordsRow(FILM_DETAILS.distributors, details.distributors),
   ]
 }
@@ -569,7 +599,7 @@ function FewPeople({
   const { shown, more } = firstNames(list)
   return (
     <>
-      <People page list={all ? list : shown} />
+      <LinkedNames page list={all ? list : shown} />
       {more > 0 && !all && (
         <>
           {' '}

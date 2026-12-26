@@ -96,6 +96,7 @@ const WAYS = {
     'readFilmLists',
     'readPredictionBreakdown',
     'readNamePage',
+    'readFacetPage',
     'readWatchedPage',
     'readArrivalsPage',
     'readFeedPage',

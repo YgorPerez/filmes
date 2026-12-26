@@ -51,6 +51,8 @@ import {
   shelfOptions,
   type ShelfOptions,
   type ShelfRequest,
+  FACET_FIELD,
+  type FacetRef,
   listFilterClauses,
   type Clause,
   type ListFilter,
@@ -170,6 +172,10 @@ export type BrowseKind = (typeof BROWSE_KINDS)[number]
 
 export interface BrowseRequest extends ShelfRequest {
   readonly requiredCuratedList?: string
+  /** Only the titles of a studio, a country or an original language, whose
+   * page this is (#3817). It narrows whatever the filters ask, one of its
+   * own field too, which `include` would join. */
+  readonly within?: FacetRef
   /** Films, Séries de TV (#531), every Título (`all`) or the Anime
    * (#2713); each title on the page says its kind. It joins the kinds of
    * `include` (#3172). With no kind here, in `include` or in `exclude`, a
@@ -989,6 +995,17 @@ const peopleOf = (q: string | undefined) =>
     return { people: yield* browsePeople(q) }
   })
 
+/** The clause of the page the titles are of, by the rule of its filter. */
+const withinClauses = (within: FacetRef | undefined) =>
+  Effect.gen(function* () {
+    if (within === undefined) return []
+    const include = { [FACET_FIELD[within.kind]]: [within.id] }
+    const { clauses } = yield* (yield* Sqlite).read((db) =>
+      listFilterClauses(db, { include }),
+    )
+    return clauses
+  })
+
 /** The WHERE of the request's filters, with its parameters, and the
  * services part, which no WHERE can hold. */
 const whereOf = (request: BrowseRequest, person: string | null) =>
@@ -1004,6 +1021,7 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
       ),
     )
     const { where, params } = filtersOf(request, person, [
+      ...(yield* withinClauses(request.within)),
       ...lists.clauses,
       ...(yield* shelfClauses({
         topRated: request.topRated,

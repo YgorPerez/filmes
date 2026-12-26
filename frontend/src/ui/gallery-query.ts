@@ -18,6 +18,7 @@ import {
 import { asOn, matching, optionOf } from '@filmes/finder/option-names'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import type { Filters } from '@filmes/finder/discovery'
+import type { Facet } from '@filmes/finder/facet-page'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { KIND_WORDS, kindSlot, singleKind } from '@filmes/finder/kind-choices'
 import {
@@ -30,6 +31,7 @@ import {
   readTagsFound,
   searchTagsFor,
 } from '#/content/gallery'
+import { readFacetPage } from '#/content/film-page'
 import { useState } from 'react'
 import {
   GALLERY_NOMINATE,
@@ -110,6 +112,7 @@ export async function findOptions(
   text: string,
   filters: Filters = {},
   rating?: string,
+  within?: Facet,
 ) {
   if (key === GALLERY_PARAMS.tags.include)
     return readTagsFound({
@@ -117,6 +120,7 @@ export async function findOptions(
         search: gallerySearch(filters),
         query: text,
         ...(rating && { pessoa: rating }),
+        ...(within && { within }),
       },
     })
   const group = LIST_GROUPS.find((each) => GALLERY_PARAMS[each].include === key)
@@ -771,10 +775,15 @@ export const cardSends = (person: string): CardSends => ({
 const COMPUTING_REFETCH_MS = 5000
 
 /** The Galeria of `search`, a page at a time. */
-export const galleryQuery = (search: GallerySearch, person?: string) => ({
+export const galleryQuery = (
+  search: GallerySearch,
+  person?: string,
+  /** The page of a studio, a country or a language it is on (#3817). */
+  within?: Facet,
+) => ({
   ...cursorListQuery(
-    ['galeria', { search, person }],
-    (cursor) => readGallery({ data: { search, cursor } }),
+    ['galeria', { search, person, within }],
+    (cursor) => readGallery({ data: { search, cursor, within } }),
     (page: GalleryPage) => page.next,
   ),
   refetchInterval: (query: {
@@ -784,6 +793,15 @@ export const galleryQuery = (search: GallerySearch, person?: string) => ({
       ? COMPUTING_REFETCH_MS
       : false,
 })
+
+/** The header of the page of a studio, a country or a language (#3817). A
+ * change of filters keeps it: it is of the whole page. */
+export const facetQuery = (facet: Facet, person?: string) =>
+  queryOptions({
+    queryKey: ['galeria', 'pagina', { ...facet, person }],
+    queryFn: () => readFacetPage({ data: facet }),
+    staleTime: Number.POSITIVE_INFINITY,
+  })
 
 /** The open Sessions she may nominate a film to (#506). Explorar seeds
  * this query on entry and the menu can refresh it independently. */

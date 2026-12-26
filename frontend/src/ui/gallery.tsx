@@ -1,6 +1,7 @@
 import { stateWord } from '@filmes/finder/filter-cycle'
 import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
+import type { Facet } from '@filmes/finder/facet-page'
 import { titlePath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
@@ -281,7 +282,7 @@ type QuickFiltersProps = {
   openFacet: (facet: string) => void
 }
 
-function GalleryQuickFilters({
+export function GalleryQuickFilters({
   options,
   search,
   go,
@@ -693,6 +694,8 @@ type GridProps = {
   focusOn: number | null
   /** The end of the grid nears the screen. */
   onEnd?: () => void
+  /** The poster of another page than Explorar's (#3817). */
+  poster?: (film: GalleryFilm, n: number) => ReactNode
 }
 
 /** The poster "Mais filmes" asked for, once: the virtual grid draws its
@@ -724,7 +727,7 @@ const PosterActions = createContext<
   | null
 >(null)
 
-function Grid({ films, label, focusOn, onEnd }: GridProps) {
+function Grid({ films, label, focusOn, onEnd, poster }: GridProps) {
   useFocusPoster(films, focusOn)
   const grid = usePosterGrid()
   return (
@@ -735,9 +738,15 @@ function Grid({ films, label, focusOn, onEnd }: GridProps) {
       onEnd={onEnd}
       label={label}
       className="poster-grid relative"
-      renderItem={(film, i) => (
-        <GalleryPoster film={film} n={i + 1} anchor={posterAnchor(i + 1)} />
-      )}
+      renderItem={(film, i) =>
+        poster ? (
+          <div id={posterAnchor(i + 1)} className="min-w-0">
+            {poster(film, i + 1)}
+          </div>
+        ) : (
+          <GalleryPoster film={film} n={i + 1} anchor={posterAnchor(i + 1)} />
+        )
+      }
     />
   )
 }
@@ -819,17 +828,19 @@ function Empty({
   search,
   stopped,
   go,
+  page,
 }: {
   search: GallerySearch
   stopped: boolean
   go?: (next: GallerySearch) => void
+  page?: ResultsPage
 }) {
   const words = titleWords(search)
   // A search with filters on, nothing left: the search alone (#1478).
   const searched = search.q !== undefined && filtersOn(search) > 0 && !stopped
   // With no filter to drop, what leaves nothing is the kinds (#3172).
   const kinds = filtersOn(search) > 0 || search.q ? kindFields(search) : {}
-  const target = searched ? searchOnly(search) : kinds
+  const target = page?.cleared ?? (searched ? searchOnly(search) : kinds)
   return (
     <EmptyState
       icon={searched ? 'search' : 'filter'}
@@ -842,7 +853,7 @@ function Empty({
       }
       action={
         <GoLink
-          href={galleryHref(target)}
+          href={(page?.hrefOf ?? galleryHref)(target)}
           go={go && (() => go(target))}
           className={buttonClass({ variant: 'secondary' })}
         >
@@ -854,7 +865,7 @@ function Empty({
         ? GALLERY.emptySoFarHint
         : searched
           ? GALLERY.searchEmptyHint
-          : words.emptyHint}
+          : (page?.emptyHint ?? words.emptyHint)}
     </EmptyState>
   )
 }
@@ -932,7 +943,7 @@ function Foot({ reply }: Pick<Nominations, 'reply'>) {
 }
 
 /** The count and the grid while a change of filters is on its way. */
-function PendingResults({ label }: { label: string }) {
+export function PendingResults({ label }: { label: string }) {
   return (
     <section
       aria-label={label}
@@ -952,14 +963,27 @@ function PendingResults({ label }: { label: string }) {
   )
 }
 
+/** Another page than Explorar whose titles these are (#3817). */
+type ResultsPage = {
+  readonly hrefOf: HrefOf
+  /** Its query with every filter off, for a list they leave empty. */
+  readonly cleared: GallerySearch
+  /** Under the list they leave empty. */
+  readonly emptyHint: string
+  /** A filter or a kind is on: the count is not the page's own. */
+  readonly narrowed: boolean
+  readonly poster: NonNullable<GridProps['poster']>
+}
+
 type ResultsProps = {
   gallery: GalleryView
   search: GallerySearch
   go?: (next: GallerySearch) => void
   more?: MorePages
+  page?: ResultsPage
 }
 
-function Results({ gallery, search, go, more }: ResultsProps) {
+export function Results({ gallery, search, go, more, page }: ResultsProps) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
   const words = titleWords(search)
@@ -973,16 +997,19 @@ function Results({ gallery, search, go, more }: ResultsProps) {
       className="flex min-w-0 flex-col gap-3 min-[560px]:gap-4"
     >
       <PeopleRow people={gallery.people} />
-      <ResultsHeader gallery={gallery} search={search} />
+      {page?.narrowed !== false && (
+        <ResultsHeader gallery={gallery} search={search} />
+      )}
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (
-        <Empty search={search} stopped={stopped} go={go} />
+        <Empty search={search} stopped={stopped} go={go} page={page} />
       ) : (
         <Grid
           films={gallery.films}
           label={words.list}
           focusOn={focusOn}
           onEnd={auto}
+          poster={page?.poster}
         />
       )}
       {gallery.more && more && (
@@ -1128,12 +1155,15 @@ export function GalleryFilters({
   search,
   onSearch,
   rating,
+  within,
   opener,
 }: {
   options?: GalleryView['options']
   search: GallerySearch
   onSearch: GoSearch
   rating?: Pick<NonNullable<CatalogFiltersProps['rating']>, 'person'>
+  /** The page the filters narrow (#3817). */
+  within?: Facet
   opener: (open: (start?: string) => void, band: ReactNode) => ReactNode
 }) {
   const { learned, learn } = useLearned(galleryListState(search))
@@ -1156,6 +1186,7 @@ export function GalleryFilters({
           options={options}
           visitor={visitor}
           rating={rating?.person}
+          within={within}
           named={named}
           onFound={learn}
           onApply={(next) => onSearch(next, false, true)}

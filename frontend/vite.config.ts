@@ -217,7 +217,7 @@ export default defineConfig({
                   // and route shell. Compress their thin wrappers together,
                   // with the one line of a preview only they read.
                   name: 'title-pages',
-                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?|\/ui\/name-preview\.ts$/,
+                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|(?:nome|estudio|pais|idioma)\/\$id)\.tsx\?|\/ui\/name-preview\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
