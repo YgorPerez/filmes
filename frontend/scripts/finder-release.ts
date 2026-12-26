@@ -26,7 +26,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import {
   run,
@@ -199,13 +199,19 @@ function lastBefore(world: ReleaseWorld, code: number, teste: number) {
   const last = finished(world).find((folder) => codeIn(folder) < code)
   if (last === undefined) throw new Error('there is no last release here')
   if (![codeIn(last), code].includes(teste))
-    throw new Error(`teste is at ${teste}, and the last one here is not`)
-  // The next one is made from these.
-  const file = FILES.map((name) => `web/${codeIn(last)}/${name}`).find(
-    (path) => !existsSync(join(last, path)),
-  )
-  if (file !== undefined) throw new Error(`${last} has no ${file}`)
+    throw new Error(
+      `teste is at ${teste}, and ${basename(last)} is at ${codeIn(last)}`,
+    )
   return last
+}
+
+/** What the next one takes from the last: a build is long to find out then.
+ * `release.sh check` compares the sums. */
+function handsOn(last: string, codes: number[]) {
+  const file = codes
+    .flatMap((code) => FILES.map((name) => `web/${code}/${name}`))
+    .find((path) => !existsSync(join(last, path)))
+  if (file !== undefined) throw new Error(`${last} has no ${file}`)
 }
 
 /** Only its own: the ones made by hand are their makers'. */
@@ -337,6 +343,7 @@ async function publish(world: ReleaseWorld, commit: string, who: string) {
       timeoutMs: 90 * 60_000,
     })
   if (!ready) {
+    handsOn(last, [before, stable])
     await step('check')
     await step('prepare', commit)
     // One the routine began stays the routine's, whoever ends it.
