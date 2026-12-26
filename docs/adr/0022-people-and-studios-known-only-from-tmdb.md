@@ -42,3 +42,6 @@ A page never writes to the database. A write under the Catálogo's scope would e
 - `tmdb-person-<n>` in an address, a saved choice or an API answer is permanent.
 - Without the `wikidata-tmdb` dump the pages still work. People match only when their page opens, and no studio matches. The dump is optional in the manifest, as every group added after the first.
 - A title Wikidata has no TMDB id for can be missing from an unmatched person's page if TMDB is out.
+- `creditos_tmdb` adds about 60 MB to the served database (14 thousand Candidatos at some 30 credits each) and `itens_tmdb` at most 14 MB, on 2.8 GB. The first is an estimate from synthetic rows at the real counts, since the dump on hand predates the crew and studios of #3813.
+- A matched studio's page lists Wikidata's titles and the stored TMDB credits. It does not ask TMDB for the rest, so a title outside the Candidatos that only TMDB ties to that studio is missing.
+- An entry with no title in the Catálogo has no page, and neither has an unmatched person TMDB marks as an adult performer.

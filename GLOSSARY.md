@@ -595,6 +595,13 @@ O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas
 Todos os que o TMDB credita por trás das câmeras num filme ou numa Série de TV, por departamento, cada pessoa uma vez com todas as funções dela. Abre pela Ficha técnica, que mostra só as dez funções principais.
 _Evitar_: créditos completos, elenco (quem atua)
 
+**Pessoa e estúdio só do TMDB** [TMDB entry, `tmdb-person-<n>`, `tmdb-company-<n>`]:
+Quem o TMDB credita e o Catálogo não conhece. O ID é o número do TMDB com o tipo na frente, e tem página como qualquer outro (`/nome/`, `/estudio/`). Quando passa a casar com alguém do Catálogo, por um ID e nunca pelo nome, o endereço antigo leva à página dessa pessoa ou estúdio (ADR 0022).
+_Evitar_: pessoa sem página
+
+**Crédito do TMDB** [TMDB credit, `creditos_tmdb`]:
+Um Fato que liga um título a uma pessoa ou a um estúdio do TMDB, com a função, a Fonte e o dia. Está nas páginas e na Ficha técnica. Não é Elo nem está em `arestas`: a Recomendação não o lê (ADR 0022).
+
 **Autoria original** [original author, `originalAuthor`]:
 Quem escreveu a obra de que o filme saiu: o livro, o conto, a peça, o quadrinho. Vem só do TMDB, está na Ficha técnica e não é Elo.
 _Evitar_: roteiro (quem escreveu o filme), autor original

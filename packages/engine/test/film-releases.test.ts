@@ -212,7 +212,7 @@ test('one TMDB answer gives the Ficha its crew and studios, and the dates', asyn
     { id: 'tmdb-person-9055911', name: 'Irene Faria' },
   ])
   expect(details!.studios).toEqual([
-    { id: 'tmdb-company-9055921', name: 'Estúdio Ficha' },
+    { id: 'tmdb-company-9055807', name: 'Estúdio Ficha' },
   ])
   expect(out.brazil).toEqual({ cinema: '2019-08-01', digital: null })
   expect(out.elsewhere).toMatchObject([
