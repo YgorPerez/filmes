@@ -168,3 +168,5 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - Os arquivos da escolha são tentados um por vez, e não mais em corrida: o filme já toca, e dois downloads ao lado o fariam parar.
   - O aviso fica no alto do player, não recebe o foco da TV e o TalkBack o lê uma vez. Os controles ficam como estavam: escondidos, continuam escondidos.
   - Automática, depois de uma Fonte escolhida por ela, volta a escolher. Antes o toque não fazia nada.
+  - Com Ver na TV em andamento, no app e no site, o arquivo novo espera a resposta da TV: entra se o filme fica aqui, e é largado se a TV aceita. Em Ver aqui, a TV larga a escolha ao guardar o ponto.
+  - A leitura da legenda embutida (#3917) também espera enquanto o arquivo escolhido se apronta.

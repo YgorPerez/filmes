@@ -18,7 +18,12 @@ import {
 } from '@filmes/finder/title-page'
 import { useEarlySources } from '@filmes/finder/web-player'
 import { useRouter } from '@tanstack/react-router'
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import {
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import type {
   SharedHouseholdAsk,
   SharedSelection,
@@ -29,7 +34,7 @@ import { cx } from './ds/cx'
 import { Stars } from './ds/stars'
 import { FilmPlayer } from './film-watch'
 import { MoreMenu } from './film-more'
-import { usePlayNow } from './play-now'
+import { usePlayNow } from './use-play-now'
 import { CLEAR } from './film-tabs'
 import { EpisodeCard, type EpisodePlay } from './episode-card'
 import { MarkAction, type MarkPlace } from './episode-menu'
@@ -98,11 +103,16 @@ function CasaTitle({
   )
 }
 
-/** Whether the address still asks to play. The server has only what the router
- * read of it. */
-const inAddress = () =>
-  typeof window === 'undefined' ||
-  new URLSearchParams(window.location.search).has('continuar')
+const unfollowed = () => () => undefined
+
+/** Whether the address still asks to play. The server, and the page as it
+ * takes over from it, have only what the router read. */
+const useInAddress = () =>
+  useSyncExternalStore(
+    unfollowed,
+    () => new URLSearchParams(window.location.search).has('continuar'),
+    () => true,
+  )
 
 type CasaPlayerProps = {
   household: string
@@ -152,7 +162,8 @@ export function CasaPlayer(
   // `continuar=sim` plays at once: where she stopped, or a film from the
   // start, as the hero's Assistir asks (#2103). Once (#3912): the router goes
   // on saying it after the address dropped it.
-  const asked = usePlayNow(continuar === 'sim' && inAddress())
+  const inAddress = useInAddress()
+  const asked = usePlayNow(continuar === 'sim' && inAddress)
   const chooser = activeViewer(selected)
   if (!chooser) return null
   const details = title && (

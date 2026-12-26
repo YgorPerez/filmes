@@ -252,6 +252,22 @@ _Evitar_: parear o celular, Receber do celular
 Um celular que leu o QR de Conectar celular e que a TV aceita de novo sem outra leitura, até alguém o remover em "Controles conectados", o celular ou a TV sair da Casa, ou quem leu o QR deixar de ser membro. Vale para uma Casa (#3035). Um navegador também: cada login dele no site é um controle lembrado [`isBrowserRemote`], que sair do site encerra (#3040).
 _Evitar_: celular pareado, controle aprovado
 
+**Face do controle** [remote face, `RemoteFace`]:
+O que o controle remoto mostra: o player [`player`], com a imagem e os botões do que a TV toca, ou o controle completo [`keys`], com as setas, o OK e o volume. Num computador largo, o site mostra as duas (#3764).
+_Evitar_: modo do controle, aba
+
+**Painel no controle** [remote panel, `RemotePanel`, `PanelFrame`]:
+Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
+_Evitar_: lista do controle, menu remoto
+
+**Ver na TV** [`handToTv`, `HandToTv`, `toTv`]:
+O título que toca neste aparelho continua numa TV, do ponto em que está. O filme para aqui enquanto a TV decide, e este player só fecha quando ela aceita [accepted, `accepted`] (#3768).
+_Evitar_: transmitir, espelhar
+
+**Ver aqui** [`here`, `watchHere`, `fromTv`]:
+O título que toca na TV continua no player do aparelho que a controla, do mesmo ponto. A TV toca até a imagem aparecer no aparelho; então guarda o ponto e larga o título [let go, `letGo`] (#3767). É o contrário de Ver na TV.
+_Evitar_: puxar da TV, transferir para o celular
+
 **Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:
 O controle remoto do celular fora do Finder: o início da TV, os outros apps e desligar, pelo protocolo do controle remoto do Google na rede local. Cada celular configura a TV uma vez [setup, `TvSetups`], com o código do Google que ela mostra. O caminho de uma tecla [path, `tvPath`] é o do Finder enquanto ele está aberto na TV, e o do Google fora dele (#3145).
 _Evitar_: controle do Google, pareamento do Google

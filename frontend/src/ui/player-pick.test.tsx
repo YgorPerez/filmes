@@ -307,3 +307,28 @@ it('goes on to another file when the one in play dies and the pick fails', async
   await act(async () => resolve())
   expect(file()).toBe('e')
 })
+
+it('a file ready while a TV decides waits for the answer (#3768)', async () => {
+  const film = await playing()
+  film.video.pause = () => {}
+  film.video.play = () => Promise.resolve()
+  await film.quality(1080)
+  await act(async () => void film.player().toTv.hold())
+  await film.opens()
+  expect(film.file()).toBe('a')
+  expect(film.said()?.changing).toBe(true)
+  await act(async () => film.player().toTv.goOn('declined'))
+  expect(film.file()).toBe('b')
+  expect(film.said()).toBeUndefined()
+})
+
+it('a file ready while a TV decides never plays once the TV has the film', async () => {
+  const film = await playing()
+  film.video.pause = () => {}
+  await film.quality(1080)
+  await act(async () => void film.player().toTv.hold())
+  await film.opens()
+  await act(async () => film.player().toTv.handOver())
+  expect(film.player().source).toBeUndefined()
+  expect(film.player().left?.onTv).toBe(true)
+})

@@ -49,10 +49,10 @@ class PickOverTheFilmTest {
     private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     /** The film is in 720p, in German, 17 s in. */
-    private fun watching(tv: Boolean = false): LanguageOrderTest.Viewing {
+    private fun watching(tv: Boolean = false, player: Class<out LanguageOrderTest.Viewing> = LanguageOrderTest.Viewing::class.java): LanguageOrderTest.Viewing {
         if (tv) androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        val viewing = screens.open(LanguageOrderTest.Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9050701",
+        val viewing = screens.open(player, Intent().putExtra("viewing", """{"film":"tt9050701",
             "household":"home","attendees":["bruno"],"playbackProfile":{"preferredAudioLanguage":"de","fallbackAudioLanguage":"en",
             "subtitleLanguage":"pt","maxResolution":2160,"subtitlesOnlyWhenAudioDiffers":true,"subtitleSize":"medium",
             "subtitleStyle":"white"}}""")).get()
@@ -133,6 +133,79 @@ class PickOverTheFilmTest {
         assertEquals("Tocando em 1080p.", viewing.notice())
         assertFalse(viewing.buttons().single { it.contentDescription?.startsWith("Qualidade") == true }.isShown)
         idle(4_000)
+        assertEquals("", viewing.notice())
+    }
+
+    /** A TV with a phone connected, and what that hears. */
+    class Controlled : LanguageOrderTest.Viewing() {
+        val heard = mutableListOf<JSONObject>()
+        private lateinit var server: okhttp3.WebSocketListener
+        private val socket = object : okhttp3.WebSocket {
+            override fun request(): okhttp3.Request = error("Unused")
+            override fun queueSize() = 0L
+            override fun send(text: String) = heard.add(JSONObject(text))
+            override fun send(bytes: okio.ByteString) = true
+            override fun close(code: Int, reason: String?) = true
+            override fun cancel() = Unit
+        }
+        override val host by lazy {
+            LiveHost(this, { store }, object : okhttp3.WebSocket.Factory {
+                override fun newWebSocket(request: okhttp3.Request, listener: okhttp3.WebSocketListener) = socket.also { server = listener }
+            }, {}).also {
+                it.onScreen(true)
+                server.onMessage(socket, """{"type":"opened","id":"tv","remotes":[{"id":"phone","name":"Celular","connected":true}]}""")
+            }
+        }
+        fun ask(what: String, more: JSONObject.() -> Unit = {}): JSONObject {
+            receive(JSONObject().put("type", "panel").put("name", "quality").put("do", what).put("controller", "phone").apply(more))
+            return heard.last { it.getString("type") == "panel" }
+        }
+        fun takes(label: String) {
+            val panel = ask("open")
+            val rows = panel.getJSONArray("sections").getJSONObject(0).getJSONArray("rows")
+            val row = List(rows.length(), rows::getJSONObject).single { it.getString("label") == label }
+            heard.clear()
+            assertTrue(ask("take") { put("sample", panel.getLong("sample")).put("row", row.getInt("row")) }.getBoolean("closed"))
+        }
+    }
+
+    @Test fun aPickFromThePhoneIsSaidThereAtOnceAndNotOverTheFilm() {
+        val viewing = watching(tv = true, player = Controlled::class.java) as Controlled
+        fun states() = viewing.heard.filter { it.getString("type") != "panel" }
+        fun said() = states().last().run { if (has("pick")) getString("pick") else null }
+        viewing.takes("1080p")
+        assertEquals("Mudando para 1080p…", said())
+        assertEquals("", viewing.notice())
+        assertEquals("Qualidade: 1080p, mudando", viewing.says("Qualidade"))
+        // Another tap takes its place, and one on what plays cancels it.
+        viewing.takes("4K")
+        assertEquals("Mudando para 4K…", said())
+        viewing.takes("720p")
+        assertEquals("Continua em 720p.", said())
+        viewing.takes("1080p")
+        viewing.finds(better)
+        ready()
+        assertEquals(better.url, viewing.player().url)
+        // The remote keeps the player on it while the picture changes.
+        idle(600)
+        ready()
+        idle(600)
+        assertTrue("${states()}", states().all { it.getString("type") == "state" })
+        assertEquals("Tocando em 1080p.", said())
+        assertEquals("", viewing.notice())
+        idle(4_600)
+        assertNull(said())
+    }
+
+    @Test fun aPickOnTheTvIsSaidOnBothAndOneFromThePhoneTakesItsNoticeAway() {
+        val viewing = watching(tv = true, player = Controlled::class.java) as Controlled
+        viewing.quality("1080p")
+        assertEquals("Mudando para 1080p…", viewing.notice())
+        assertEquals("Mudando para 1080p…", viewing.heard.last { it.getString("type") == "state" }.getString("pick"))
+        viewing.takes("4K")
+        assertEquals("", viewing.notice())
+        viewing.answers(nothing)
+        assertEquals("4K não abriu. Continua em 720p.", viewing.heard.last { it.getString("type") == "state" }.getString("pick"))
         assertEquals("", viewing.notice())
     }
 

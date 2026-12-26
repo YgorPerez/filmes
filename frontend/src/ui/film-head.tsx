@@ -11,7 +11,7 @@ import { buttonClass, HEAD_COLUMN } from './ds/button-class'
 import { FilmTrailer } from './film-trailer'
 import { FilmPlayer } from './film-watch'
 import { PlayIcon } from './ds/icons'
-import { usePlayNow } from './play-now'
+import { usePlayNow } from './use-play-now'
 
 // The title page's poster opens over the whole screen (#3495). The screen it opens comes on the first tap, with the
 // zoom library, so the page loads neither.

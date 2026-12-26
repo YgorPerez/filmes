@@ -21,7 +21,7 @@ import { type Preview, useSeason } from './season-previews'
 import { runtimeText } from '@filmes/finder/title-card'
 import { EpisodeCard } from './episode-card'
 import { playerOf } from './episode-player'
-import { useDropPlayNow } from './play-now'
+import { useDropPlayNow } from './use-play-now'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
 import { useEarlySources } from '@filmes/finder/web-player'
 

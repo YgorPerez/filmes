@@ -47,7 +47,7 @@ internal class PickNotice(context: Context) : TextView(context) {
         super.onDetachedFromWindow()
     }
 
-    private companion object {
+    companion object {
         /** As long as the web's. */
         const val SAID_MS = 4_000L
     }

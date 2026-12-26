@@ -25,6 +25,7 @@ import {
   playbackLinks,
   readHandoff,
   handoffViewing,
+  viewingFromTv,
   listenHandoff,
   playbackTarget,
   viewingSelection,
@@ -884,6 +885,39 @@ await test('the player hands off only the show and selected ordinals', () => {
   assert.deepEqual(playbackTarget({ film: props.film }), { film: props.film })
 })
 
+await test('what the TV plays opens here at its place, for this profile alone (#3767)', async () => {
+  const episode = {
+    episode: 'tt9000700',
+    season: 2,
+    number: 7,
+    code: 'T2E7',
+    title: 'Fim',
+  }
+  const played = {
+    film: 'tt9000102',
+    episodeId: episode.episode,
+    season: 2,
+    episode: 7,
+  }
+  const viewing = await viewingFromTv(
+    { ...played, position: 754_000 },
+    'casa',
+    profile,
+    finderClient(async () => ({ show: played.film, episodes: [episode] })),
+  )
+  assert.deepEqual(viewing, {
+    film: played.film,
+    household: 'casa',
+    attendees: [profile.person],
+    chooser: profile.person,
+    films: [],
+    playbackProfile: profile.playbackProfile,
+    episode,
+    resume: { position: 754_000, paused: false },
+    fromTv: played,
+  })
+})
+
 await test('only a unique catalog episode for the selected profile reaches the player', async () => {
   const target = { film: 'tt9000102', season: 2, episode: 7 }
   const entry = {
@@ -1038,6 +1072,10 @@ await test('a controller shows only the prepared source reported by the TV', asy
   const { playbackStatus } = await import('./live.ts')
   const state = { playing: false, position: 12000, duration: 60000 }
   assert.equal(playbackStatus(state), 'Em pausa · 0:12 / 1:00')
+  assert.equal(
+    playbackStatus({ ...state, position: 1_520_000, duration: 6_300_000 }),
+    'Em pausa · 25:20 / 1:45:00',
+  )
   assert.equal(
     playbackStatus({ ...state, source: 3 }),
     'Em pausa · 0:12 / 1:00 · Fonte 3',

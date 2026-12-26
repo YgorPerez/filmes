@@ -130,9 +130,9 @@ function connection(headers: Record<string, string>) {
     leave: () => live.close(peer),
   }
 }
-async function openTv() {
+async function openTv(accepts?: string[]) {
   const tv = connect('tv')
-  tv.say({ type: 'open', household })
+  tv.say({ type: 'open', household, accepts })
   await tv.next('opened')
   return tv
 }
@@ -304,8 +304,8 @@ test('an app that cannot answer as the access changes closes nobody', async () =
   tv.leave()
 })
 
-async function controlled() {
-  const tv = await openTv()
+async function controlled(accepts?: string[]) {
+  const tv = await openTv(accepts)
   tv.say({ type: 'invite' })
   const { code } = await tv.next('invite')
   const phone = connect('celular')
@@ -391,6 +391,244 @@ test('the phone hears the names of the audios, the subtitles and the sources', a
   expect(state).not.toHaveProperty('subtitleNames')
   tv.leave()
   phone.leave()
+})
+
+const panel = {
+  type: 'panel',
+  name: 'subtitles',
+  sample: 4,
+  title: 'Legenda',
+  sections: [
+    {
+      title: 'Legenda',
+      note: 'Nenhuma',
+      rows: [
+        { row: 0, label: 'Desligada', selected: true },
+        {
+          row: 1,
+          label: 'Português 1',
+          spoken: 'Português do Brasil 1',
+          note: 'combina com este arquivo',
+          mark: { code: 'PT', flag: 'BR' },
+        },
+        { row: 2, label: 'Outros idiomas (57)', opens: true },
+      ],
+      credit: { text: 'Subtitles provided', url: 'https://example.test' },
+    },
+    {
+      title: 'Aparência',
+      slider: {
+        row: 3,
+        name: 'Altura da legenda',
+        min: 5,
+        max: 80,
+        step: 1,
+        value: 8,
+        said: '8%',
+      },
+    },
+    {
+      title: 'Legenda fora de tempo?',
+      stepper: { row: 4, value: '0,0 s', less: '−', more: '+', holds: true },
+    },
+    {
+      title: '1080p',
+      rows: [
+        {
+          row: 5,
+          label: '1080p, 4,1 GB, áudio em inglês',
+          card: {
+            quality: '1080p',
+            size: '4,1 GB',
+            languages: [{ code: 'EN', flag: 'US' }],
+            more: 2,
+            notes: ['recomendada'],
+          },
+        },
+      ],
+    },
+  ],
+}
+
+test('a panel is asked of the TV by who asks, and its answer goes to that remote alone', async () => {
+  const { tv, phone } = await controlled()
+  const other = connect('outro')
+  tv.say({ type: 'invite' })
+  other.say(claim((await tv.next('invite')).code))
+  await other.next('connected')
+  phone.say({ type: 'panel', name: 'subtitles', do: 'open', url: 'private' })
+  expect(await tv.next('panel')).toEqual({
+    type: 'panel',
+    name: 'subtitles',
+    do: 'open',
+    controller: 'celular',
+  })
+  tv.say({ ...panel, controller: 'celular', url: 'private' })
+  expect(await phone.next('panel')).toEqual(panel)
+  // None of these is something a remote asks.
+  phone.say({ type: 'panel', name: '../x', do: 'open' })
+  phone.say({ type: 'panel', name: 'subtitles', do: 'take', row: 1 })
+  phone.say({ type: 'panel', name: 'subtitles', do: 'erase', sample: 4 })
+  const step = { type: 'panel', name: 'subtitles', do: 'take', sample: 4 }
+  phone.say({ ...step, row: 4, by: 5000 })
+  phone.say({ ...step, row: 4, by: -5 })
+  expect(await tv.next('panel')).toEqual({
+    ...step,
+    row: 4,
+    by: -5,
+    controller: 'celular',
+  })
+  tv.say({
+    type: 'panel',
+    name: 'subtitles',
+    controller: 'celular',
+    closed: true,
+  })
+  expect(await phone.next('panel')).toEqual({
+    type: 'panel',
+    name: 'subtitles',
+    closed: true,
+  })
+  expect(other.heard()).not.toContain('panel')
+  for (const each of [tv, phone, other]) each.leave()
+})
+
+test('a panel can be long, a row that says nothing known is left out, and no other frame grows', async () => {
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { tv, phone } = await controlled()
+  const rows = Array.from({ length: 60 }, (_, row) => ({
+    row,
+    label: `Português ${row + 1}, legenda para surdos e ensurdecidos`,
+  }))
+  const long = {
+    ...panel,
+    sections: [{ title: 'Legenda', rows: [...rows, { row: 60 }, 'texto'] }],
+  }
+  tv.say({ ...long, controller: 'celular' })
+  expect((await phone.next('panel')).sections).toEqual([
+    { title: 'Legenda', rows },
+  ])
+  // A panel of no shape is not passed on, and closes nobody.
+  tv.say({ ...panel, sample: 'a', controller: 'celular' })
+  tv.say({ type: 'screen', at: 'app' })
+  await phone.next('screen')
+  expect(phone.heard().filter((type) => type === 'panel')).toHaveLength(1)
+  expect(warned.mock.calls).toEqual([
+    ['Live control dropped:', 'panel malformed'],
+  ])
+  tv.say({ type: 'screen', at: 'app', more: 'x'.repeat(3000) })
+  expect(await tv.closed()).toBe(LIVE_CLOSE.revoked)
+  phone.say({
+    type: 'panel',
+    name: 'voice',
+    do: 'open',
+    more: 'x'.repeat(3000),
+  })
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  // Only the kind of each, never the frame.
+  expect(warned.mock.calls.slice(1)).toEqual([
+    ['Live control dropped:', 'frame too long'],
+    ['Live control dropped:', 'frame too long'],
+  ])
+  warned.mockRestore()
+})
+
+test('Detalhes goes with all it says, and a page of every episode', async () => {
+  const { tv, phone } = await controlled()
+  const synopsis = 'Uma plataforma vazia. '.repeat(40)
+  const details = {
+    type: 'panel',
+    name: 'details',
+    sample: 1,
+    title: 'Detalhes',
+    sections: [
+      {
+        title: 'Filme',
+        facts: [
+          { value: 'Estação Norte', kind: 'title' },
+          { value: '2015', kind: 'quiet', seal: '14' },
+          { value: synopsis },
+          { value: 'Nota prevista: 4 de 5 estrelas · IMDb 7,5', marked: 30 },
+          { value: 'Fonte 2', label: 'Fonte', notes: ['no lugar de outra'] },
+        ],
+      },
+      {
+        title: 'Em reprodução',
+        card: {
+          quality: '1080p',
+          languages: [{ code: 'EN', flag: 'US' }],
+          notes: [],
+          spoken: '1080p, áudio em inglês',
+        },
+      },
+    ],
+  }
+  tv.say({ ...details, controller: 'celular' })
+  expect(await phone.next('panel')).toEqual(details)
+  const odd = { value: 'a', kind: 'huge', seal: '21', marked: -1, link: 'x' }
+  tv.say({
+    ...details,
+    sections: [{ title: 'Filme', facts: [odd, { label: 'Direção' }] }],
+    controller: 'celular',
+  })
+  expect((await phone.next('panel')).sections).toEqual([
+    { title: 'Filme', facts: [{ value: 'a' }] },
+  ])
+  const rows = Array.from({ length: 700 }, (_, row) => ({
+    row,
+    label: `T1E${row + 1}`,
+  }))
+  tv.say({
+    ...details,
+    sections: [{ title: 'Episódios', rows }],
+    controller: 'celular',
+  })
+  expect((await phone.next('panel')).sections).toEqual([
+    { title: 'Episódios', rows },
+  ])
+  tv.leave()
+  phone.leave()
+})
+
+test('a panel over the limit closes the TV', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ ...panel, more: 'x'.repeat(70_000) })
+  expect(await tv.closed()).toBe(LIVE_CLOSE.revoked)
+  phone.leave()
+})
+
+test('the state says the mark the player offers to skip, and where it ends', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  const state = {
+    type: 'state',
+    film: 'tt9000102',
+    playing: true,
+    position: 0,
+    duration: 60000,
+    generation: 1,
+  }
+  const skip = { label: 'Pular abertura', to: 30000 }
+  tv.say({ ...state, sample: 1, skip: { ...skip, more: 1 } })
+  expect((await phone.next('state')).skip).toEqual(skip)
+  tv.say({ ...state, sample: 2, skip: { ...skip, to: -1 } })
+  expect(await phone.next('state')).not.toHaveProperty('skip')
+  // And what it says of a pick on its way (#3911).
+  tv.say({ ...state, sample: 3, pick: 'Mudando para 1080p…' })
+  expect((await phone.next('state')).pick).toBe('Mudando para 1080p…')
+  tv.say({ ...state, sample: 4, pick: null })
+  expect(await phone.next('state')).not.toHaveProperty('pick')
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone that left the Casa asks for no panel', async () => {
+  const { tv, phone } = await controlled()
+  members = ['bruno']
+  phone.say({ type: 'panel', name: 'voice', do: 'open' })
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  expect(tv.heard()).not.toContain('panel')
+  tv.leave()
 })
 
 test('a title reaches a TV with nothing open, as the phone that sent it, and the answer goes back', async () => {
@@ -493,4 +731,154 @@ test('a browser no longer asks an old TV for its approval', async () => {
   const page = browser('browser-1')
   page.say({ type: 'list', household, person: 'iara' })
   expect(await page.closed()).toBe(LIVE_CLOSE.revoked)
+})
+
+const seaside = { film: 'tt9000102' }
+const reported = {
+  type: 'state',
+  film: 'tt9000101',
+  playing: true,
+  position: 0,
+  duration: 60_000,
+  generation: 1,
+  sample: 1,
+}
+
+test('a phone hears what its TV accepts as it takes it, and an older TV says nothing', async () => {
+  const older = await controlled()
+  older.phone.say({ type: 'control', id: 'tv-da-sala' })
+  expect(await older.phone.next('connected')).not.toHaveProperty('accepts')
+  older.phone.leave()
+  older.tv.leave()
+  const tv = connect('tv')
+  tv.say({ type: 'open', household, accepts: ['place', 'voice', 'dance', 7] })
+  await tv.next('opened')
+  const phone = connect('celular')
+  phone.say({ type: 'watch', household, person: 'iara' })
+  await phone.next('tvs')
+  phone.say({ type: 'control', id: 'tv-da-sala' })
+  // Only what this server knows goes through.
+  expect(await phone.next('connected')).toMatchObject({
+    accepts: ['place', 'voice'],
+  })
+  phone.leave()
+  tv.leave()
+})
+
+test('the place goes with a title, a start and a replacement, and only as a time', async () => {
+  const { tv, phone } = await controlled()
+  phone.say({ type: 'title', ...seaside, position: 754_000 })
+  expect(await tv.next('title')).toEqual({
+    type: 'title',
+    ...seaside,
+    position: 754_000,
+    chooser: 'iara',
+    controller: 'celular',
+  })
+  for (const position of [-1, 1.5, '9', null]) {
+    phone.say({ type: 'title', ...seaside, position })
+    expect(await tv.next('title')).not.toHaveProperty('position')
+  }
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  for (const [frame, type] of [
+    [{ type: 'ready', generation: 0, sample: 1 }, 'start'],
+    [reported, 'replace'],
+  ] as const) {
+    tv.say(frame)
+    const { nonce } = await phone.next(frame.type)
+    phone.say({ type, ...seaside, position: 754_000, nonce })
+    expect(await tv.next(type)).toMatchObject({ ...seaside, position: 754_000 })
+  }
+  tv.say({ type: 'title', controller: 'celular', answer: 'declined' })
+  expect(await phone.next('title')).toEqual({
+    type: 'title',
+    answer: 'declined',
+  })
+  phone.leave()
+  tv.leave()
+})
+
+test('Ver aqui: the TV hears whose picture is on, and its answer goes to that remote alone', async () => {
+  const { tv, phone } = await controlled(['here'])
+  tv.say({ type: 'viewing', attendees: ['bruno', 'iara'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: true })
+  const other = browser('browser-1')
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  other.say(claim(code, 'bruno'))
+  await other.next('connected')
+  phone.say({ type: 'here', ...seaside, position: 9, extra: 1 })
+  expect(await tv.next('here')).toEqual({
+    type: 'here',
+    ...seaside,
+    controller: 'celular',
+  })
+  // Its player closed before it says so.
+  tv.say({ type: 'viewing', attendees: [] })
+  tv.say({ type: 'here', controller: 'celular', extra: 1 })
+  expect(await phone.next('here')).toEqual({ type: 'here' })
+  expect(other.heard()).not.toContain('here')
+  phone.say({ type: 'here', film: 'Fronteira' })
+  phone.say({ type: 'here', film: 'tt9050703', episodeId: 'tt9050733' })
+  tv.say({ type: 'viewing', attendees: ['bruno'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: false })
+  expect(tv.heard().filter((type) => type === 'here')).toHaveLength(1)
+  phone.leave()
+  other.leave()
+  tv.leave()
+})
+
+test('a TV that hands its film to another profile says who watches now', async () => {
+  const { tv, phone } = await controlled(['here'])
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: true })
+  // Bruno sent the film as himself, and the TV took his profile.
+  tv.say({ type: 'viewing', attendees: ['bruno'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: false })
+  phone.leave()
+  tv.leave()
+})
+
+test('only Sair do controle tells the TV that a remote gave it up', async () => {
+  const { tv, phone } = await controlled()
+  await tv.next('remotes')
+  phone.leave()
+  expect((await tv.next('remotes')).remotes).toMatchObject([
+    { id: 'celular', connected: true },
+  ])
+  expect((await tv.next('remotes')).remotes).toMatchObject([
+    { id: 'celular', connected: false },
+  ])
+  const back = connect('celular')
+  back.say({ type: 'watch', household, person: 'iara' })
+  await back.next('tvs')
+  back.say({ type: 'control', id: 'tv-da-sala' })
+  await back.next('connected')
+  expect(tv.heard()).not.toContain('left')
+  back.say({ type: 'release' })
+  expect(await tv.next('left')).toEqual({ type: 'left', controller: 'celular' })
+  // It is still connected, and controls nothing.
+  back.say({ type: 'key', key: 'up', action: 'down' })
+  back.say({ type: 'control', id: 'tv-da-sala' })
+  await back.next('connected')
+  expect(tv.heard()).not.toContain('key')
+  back.leave()
+  tv.leave()
+})
+
+test('a TV from before Ver aqui hears nothing of it, and its remote no word of who watches', async () => {
+  const { tv, phone } = await controlled()
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  tv.say(reported)
+  expect(await phone.next('state')).not.toHaveProperty('mine')
+  phone.say({ type: 'here', ...seaside })
+  phone.say({ type: 'title', ...seaside })
+  await tv.next('title')
+  expect(tv.heard()).not.toContain('here')
+  phone.leave()
+  tv.leave()
 })

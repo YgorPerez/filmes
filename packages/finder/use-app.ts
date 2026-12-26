@@ -58,7 +58,7 @@ import {
   lastShelfMemory,
   newerHome,
 } from './app-shelves'
-import { showViewing, withShelf } from './app-viewing'
+import { showFromTv, showViewing, withShelf } from './app-viewing'
 import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
 import {
@@ -112,6 +112,7 @@ import { filledFilm, type TitlePage } from './title-page'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
+import type { TvTitle } from './live'
 import { useAccountReturn } from './use-account-return'
 import { toWatchList } from './to-watch-list'
 import { useExitHint } from './use-exit-hint'
@@ -1579,10 +1580,14 @@ export function useApp() {
     openHousehold,
     openPlace,
     openSearch,
-    /** A row of a Histórico opens its title once her shelves are behind it;
+    /** A row of a Histórico, or the TV's remote, opens its title once her shelves are behind it;
      * Back returns to `from`. */
-    openTitleFrom: (from: ShelfScreen['from'], id: string) => {
-      if (shelfShell) openTitle(shelfShell, id, from)
+    openTitleFrom: (
+      from: ShelfScreen['from'],
+      id: string,
+      lookupCode?: string,
+    ) => {
+      if (shelfShell) openTitle(shelfShell, id, from, lookupCode)
     },
     profileSettings,
     report,
@@ -1591,6 +1596,9 @@ export function useApp() {
     shortcut,
     showShelf,
     switchProfile: () => switchProfile(),
+    watchHere: (title: TvTitle) => {
+      if (shelfShell) void showFromTv(title, shelfShell, watch)
+    },
     watchTogether: () => switchProfile(true),
   } satisfies Record<(typeof ACTIONS)[number], unknown>
   const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
