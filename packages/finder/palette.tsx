@@ -43,3 +43,13 @@ export function Palette({
 }
 
 export const useColors = () => useContext(Colors)
+
+/** The page's room over the picture, `alpha` of it. */
+export function useRoom() {
+  const { canvas } = useColors()
+  return (alpha: number) =>
+    canvas +
+    Math.round(alpha * 255)
+      .toString(16)
+      .padStart(2, '0')
+}

@@ -500,14 +500,26 @@ test('the list of the open TVs arrives under a click on Conectar and does not lo
 test('the site controls what the TV plays, and another tab takes the TV over', async ({
   page,
   baseURL,
-}) => {
+}, info) => {
   const tv = await connect(baseURL!, true)
   await openTv(tv)
-  const { panel } = await controlledFromSite(tv, page)
+  const { panel, pad } = await controlledFromSite(tv, page)
   tv.send({ type: 'viewing', attendees: ['iara'] })
   tv.send({ type: 'screen', at: 'player' })
   const state = { ...film, hasNext: true, audio: [1, 2], selectedAudio: 1 }
   tv.send({ ...state, audioNames: ['Inglês', 'Português'] })
+  // The TV says only the id: the browser reads the title itself.
+  const player = panel.getByRole('region', { name: 'Player da TV' })
+  await expect(player.getByRole('heading')).toHaveText('Maré Baixa')
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [1280, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await expect(pad).toBeVisible({ visible: width === 1280 })
+    await snap(page, info, `controlar-tv-player-${width}`, panel)
+  }
   await panel.getByRole('button', { name: 'Pausar' }).click()
   expect(await heard(tv)).toEqual({ type: 'pause', generation: 1, sample: 1 })
   tv.send({ ...state, playing: false, sample: 2 })
@@ -516,7 +528,11 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
   await panel.getByRole('slider', { name: 'Posição' }).press('ArrowRight')
   expect(await heard(tv)).toMatchObject({ type: 'seek', position: 10_000 })
   tv.send({ ...state, audioNames: ['Inglês', 'Português'], sample: 3 })
-  await panel.getByRole('button', { name: 'Áudio 2 · Português' }).click()
+  await panel.getByRole('button', { name: 'Voz' }).click()
+  await panel
+    .getByRole('dialog', { name: 'Voz' })
+    .getByRole('button', { name: 'Português' })
+    .click()
   expect(await heard(tv)).toMatchObject({ type: 'audio', value: 2 })
   tv.send({ ...state, playing: false, countdown: true, sample: 4 })
   await panel.getByRole('button', { name: 'Cancelar contagem' }).click()

@@ -1,0 +1,52 @@
+/* The layouts of the TV's remote on the site (`tv-remote-view.tsx`), which
+ * follow its own width: a Casa's page gives it less than the window has
+ * (#3764). Plain rules, not variants: every page loads this file, and each
+ * variant repeats its queries.
+ * Upright, one face shows and the switch is at the foot. From 36rem, as on a
+ * phone lying down, the controls lie over the picture and the switch is on
+ * top. From 38rem, in a window with the height for it, both faces show. */
+@layer utilities {
+  .remote {
+    container: remote / inline-size;
+  }
+  @container remote (width >= 36rem) {
+    .remote-player {
+      min-height: min(360px, 100dvh - 10rem);
+    }
+    .remote-picture {
+      position: absolute;
+      height: 100%;
+    }
+    .remote-shade,
+    .remote-top {
+      display: block;
+    }
+    .remote-foot {
+      display: none;
+    }
+    .remote-low {
+      order: 1;
+    }
+  }
+  @container remote (width >= 38rem) {
+    .remote-faces {
+      flex-direction: row;
+    }
+    .remote-keys {
+      flex: 0 0 17rem;
+    }
+    @media (min-height: 501px) {
+      .remote-other {
+        display: flex;
+      }
+      .remote-alone {
+        display: none;
+      }
+    }
+  }
+  @media (max-height: 500px) {
+    .remote-words {
+      flex-direction: row;
+    }
+  }
+}

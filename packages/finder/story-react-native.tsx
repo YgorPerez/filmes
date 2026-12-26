@@ -28,6 +28,7 @@ import {
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Icon, InlineIcon, type IconName } from '../../frontend/src/ui/ds/icons'
 import { Logo } from '../../frontend/src/ui/ds/logo'
+import { drawableSvg, REMOTE_ICONS } from './player-drawable'
 import { theme } from './theme'
 
 export * from 'react-native'
@@ -259,6 +260,21 @@ const WORDMARK =
       .replace('currentColor', fg),
   )
 
+/** The Android player's own icons, on the TV's remote (#3764). */
+const DRAWABLES = import.meta.glob<string>(
+  './modules/finder-device/android/src/main/res/drawable/player_*.xml',
+  { query: '?raw', import: 'default', eager: true },
+)
+const playerIcon = (name: string) =>
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    drawableSvg(
+      Object.entries(DRAWABLES).find(([file]) =>
+        file.endsWith(`/player_${name}.xml`),
+      )![1],
+    ),
+  )
+
 const STAR = '3 3 18 18'
 
 const DRAWN: Record<string, string> = {
@@ -274,6 +290,9 @@ const DRAWN: Record<string, string> = {
       `asset:/${name}.png`,
       drawn(name),
     ]),
+  ),
+  ...Object.fromEntries(
+    REMOTE_ICONS.map((name) => [`asset:/player-${name}.png`, playerIcon(name)]),
   ),
   // The TV menu's (#3263).
   'asset:/finder.png': WORDMARK,

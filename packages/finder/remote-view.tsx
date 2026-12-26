@@ -1,23 +1,36 @@
-// The TV's remote on the phone (#3036, spec #3034), full screen: what the TV
-// takes now on top (the field it is on, what it plays) and the keys always at
-// the same place under it, for a thumb that does not look.
+// The TV's remote on the phone (#3036, spec #3034), full screen. While the
+// TV plays it opens on the player's controls (#3764, `remote-player.tsx`), and
+// one button changes to the keys: what the TV takes now on top (the field it
+// is on) and the keys always at the same place under it, for a thumb that
+// does not look.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Keyboard, ScrollView, View } from 'react-native'
-import { clockText } from './clock'
 import {
   playbackStatus,
   playbackSteps,
   type liveController,
-  type Playback,
   type RemoteFrame,
   type RemoteKey,
   type TvScreen,
 } from './live'
 import { PageTitle, SectionTitle } from './page-parts'
-import { playbackLists, remoteNow, type remoteKeys } from './remote-control'
+import {
+  FACE_BUTTON,
+  type RemoteFace,
+  type RemoteTitle,
+  type remoteKeys,
+} from './remote-control'
+import {
+  Countdown,
+  PlayingGround,
+  PlayingPicture,
+  PlayingWords,
+  RemoteControls,
+} from './remote-player'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Text } from './ui/text'
+import { useRemoteFace } from './use-remote-face'
 import { useViewport } from './viewport-root'
 
 export type RemoteViewProps = {
@@ -25,6 +38,8 @@ export type RemoteViewProps = {
   tv?: string
   screen?: TvScreen
   frame?: RemoteFrame
+  /** The title it plays, once this phone read it. */
+  title?: RemoteTitle
   playback: ReturnType<typeof liveController>
   keys: ReturnType<typeof remoteKeys>
   volume: (change: 'up' | 'down' | 'mute') => void
@@ -48,14 +63,33 @@ export type RemoteViewProps = {
 const SHORT = 720
 
 export function RemoteView(props: RemoteViewProps) {
-  const { tv, back, leave, picker, outside, whole, setup } = props
+  const { tv, screen, frame, keys, title, back, leave, outside, setup } = props
   const typing = useKeyboardShown()
   const { width, height } = useViewport()
   // Lying down, the keys go beside the rest.
   const beside = width > height
+  const controlled = tv !== undefined && !outside
+  const now = useRemoteFace(
+    keys,
+    screen,
+    controlled && !setup ? frame : undefined,
+  )
+  const { face, playing } = now
+  const onPlayer = tv !== undefined && face === 'player' && playing
+  const change = playing && !typing && (
+    <FaceButton face={face} press={now.change} beside={beside} />
+  )
   return (
     <View className="flex-1 bg-canvas">
-      <View className="flex-row items-center justify-between gap-2 border-b border-line px-gutter py-2">
+      {onPlayer && beside && <PlayingGround title={title} />}
+      <View
+        className={
+          'flex-row items-center justify-between gap-2 px-gutter py-2' +
+          // The system's largest text takes a second line.
+          (beside ? '' : ' flex-wrap') +
+          (onPlayer ? '' : ' border-b border-line')
+        }
+      >
         <Button
           variant="quiet"
           onPress={back}
@@ -63,31 +97,160 @@ export function RemoteView(props: RemoteViewProps) {
         >
           <Text className="text-brand-ink">‹ Fechar</Text>
         </Button>
+        {onPlayer && beside && (
+          <PlayingWords tv={tv} playing={playing} title={title} beside />
+        )}
+        {beside && change}
         {tv !== undefined && (
           <Button variant="quiet" onPress={leave}>
             <Text>Sair do controle</Text>
           </Button>
         )}
       </View>
-      <View className={beside ? 'flex-1 flex-row' : 'flex-1'}>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          style={{ flex: 1 }}
-          contentContainerClassName="gap-4 p-gutter"
-        >
-          {setup ?? (
-            <>
-              <PageTitle>{tv ?? 'Controlar TV'}</PageTitle>
-              {tv === undefined ? picker : !outside && <Now {...props} />}
-              {whole}
-            </>
-          )}
-        </ScrollView>
-        {/* The keyboard needs the room, and she is not pressing keys then. */}
-        {tv !== undefined && !typing && !setup && (
-          <Keys {...props} short={height < SHORT} beside={beside} />
-        )}
+      {onPlayer ? (
+        <PlayerFace
+          {...props}
+          {...now}
+          tv={tv}
+          playing={playing}
+          beside={beside}
+        />
+      ) : (
+        <KeysFace
+          {...props}
+          now={now}
+          typing={typing}
+          short={height < SHORT}
+          beside={beside}
+        />
+      )}
+      {!beside && change && (
+        <View className="border-t border-line px-gutter py-2">{change}</View>
+      )}
+    </View>
+  )
+}
+
+type Now = ReturnType<typeof useRemoteFace>
+
+/** The one button between the two faces, always at the same place: the foot
+ * of a phone held up, the top bar of one lying down. */
+function FaceButton({
+  face,
+  press,
+  beside,
+}: {
+  face: RemoteFace
+  press: () => void
+  beside: boolean
+}) {
+  return (
+    <Button
+      variant={beside ? 'quiet' : 'secondary'}
+      onPress={press}
+      className="items-center"
+    >
+      <Text>{FACE_BUTTON[face]}</Text>
+    </Button>
+  )
+}
+
+/** What the controls take under the picture, on a phone held up. */
+const CONTROLS = 480
+
+/** The picture on top and the controls at the foot, under the thumb; lying
+ * down, the player's own place for each. */
+function PlayerFace({
+  tv,
+  playing,
+  title,
+  note,
+  playback,
+  volume,
+  screen,
+  beside,
+}: RemoteViewProps & {
+  tv: string
+  playing: NonNullable<Now['playing']>
+  note?: string
+  beside: boolean
+}) {
+  const { width, height } = useViewport()
+  const controls = (
+    <RemoteControls
+      playing={playing}
+      playback={playback}
+      mute={() => volume('mute')}
+      muted={screen?.volume?.muted}
+      beside={beside}
+    />
+  )
+  const said = note && <Note>{note}</Note>
+  if (beside)
+    return (
+      <View className="flex-1 px-gutter pb-2">
+        {said}
+        {controls}
       </View>
+    )
+  // A short phone gives the picture's height to the controls.
+  const picture = Math.min((width * 9) / 16, Math.max(96, height - CONTROLS))
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
+      <View className="overflow-hidden bg-sunken" style={{ height: picture }}>
+        <PlayingPicture title={title} />
+      </View>
+      <View className="grow justify-between gap-4 p-gutter">
+        <View className="gap-group">
+          <PlayingWords tv={tv} playing={playing} title={title} />
+          {said}
+        </View>
+        <View className="gap-4">{controls}</View>
+      </View>
+    </ScrollView>
+  )
+}
+
+const Note = ({ children }: { children: string }) => (
+  <Text accessibilityRole="alert" className="text-fg-2">
+    {children}
+  </Text>
+)
+
+function KeysFace({
+  now,
+  typing,
+  short,
+  beside,
+  ...props
+}: RemoteViewProps & {
+  now: Now
+  typing: boolean
+  short: boolean
+  beside: boolean
+}) {
+  const { tv, picker, outside, whole, setup } = props
+  return (
+    <View className={beside ? 'flex-1 flex-row' : 'flex-1'}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        style={{ flex: 1 }}
+        contentContainerClassName="gap-4 p-gutter"
+      >
+        {setup ?? (
+          <>
+            <PageTitle>{tv ?? 'Controlar TV'}</PageTitle>
+            {tv === undefined
+              ? picker
+              : !outside && <Taken {...props} {...now} />}
+            {whole}
+          </>
+        )}
+      </ScrollView>
+      {/* The keyboard needs the room, and she is not pressing keys then. */}
+      {tv !== undefined && !typing && !setup && (
+        <Keys {...props} short={short} beside={beside} />
+      )}
     </View>
   )
 }
@@ -107,8 +270,17 @@ function useKeyboardShown() {
 }
 
 /** What the TV takes now besides the keys. */
-function Now({ screen, frame, playback, write, submit }: RemoteViewProps) {
-  const { note, field, playing, waiting, idle } = remoteNow(screen, frame)
+function Taken({
+  note,
+  field,
+  playing,
+  waiting,
+  idle,
+  title,
+  playback,
+  write,
+  submit,
+}: RemoteViewProps & Now) {
   return (
     <>
       {waiting && (
@@ -116,11 +288,7 @@ function Now({ screen, frame, playback, write, submit }: RemoteViewProps) {
           Esperando a TV. Se as setas não funcionarem, atualize o Finder nela.
         </Text>
       )}
-      {note && (
-        <Text accessibilityRole="alert" className="text-fg-2">
-          {note}
-        </Text>
-      )}
+      {note && <Note>{note}</Note>}
       {field && (
         // Another field starts empty: the TV never says what one holds.
         <TvField
@@ -130,7 +298,17 @@ function Now({ screen, frame, playback, write, submit }: RemoteViewProps) {
           submit={submit}
         />
       )}
-      {playing && <Playing state={playing} remote={playback} />}
+      {playing && (
+        <View>
+          {title && <Text variant="h3">{title.title}</Text>}
+          <Text className="tabular-nums text-fg-2">
+            {playbackStatus({ ...playing, source: undefined })}
+          </Text>
+        </View>
+      )}
+      {playing?.countdown !== undefined && (
+        <Countdown steps={playbackSteps(playing, playback)} overKeys />
+      )}
       {idle && (
         <Text className="text-fg-2">
           Use as setas para andar pela TV. Num campo de texto, o teclado do
@@ -183,106 +361,6 @@ function TvField({
       <Button onPress={send} accessibilityLabel="Enviar na TV">
         <Text>Enviar</Text>
       </Button>
-    </View>
-  )
-}
-
-type Remote = RemoteViewProps['playback']
-
-function Playing({ state, remote }: { state: Playback; remote: Remote }) {
-  return (
-    <View className="gap-4">
-      <View className="gap-1">
-        <Text className="tabular-nums text-fg-2">{playbackStatus(state)}</Text>
-        {state.duration > 0 && state.countdown === undefined && (
-          <Progress state={state} remote={remote} />
-        )}
-      </View>
-      <View className="flex-row flex-wrap gap-2">
-        {playbackSteps(state, remote).map(({ label, run }) => (
-          <Button key={label} onPress={run} className="grow">
-            <Text>{label}</Text>
-          </Button>
-        ))}
-      </View>
-      {playbackLists(state, remote).map(({ label, options }) => (
-        <View key={label} className="gap-2">
-          <SectionTitle>{label}</SectionTitle>
-          <View className="flex-row flex-wrap gap-2">
-            {options.map((option) => (
-              <Button
-                key={option.label}
-                size="chip"
-                selected={option.selected}
-                accessibilityState={{ selected: option.selected }}
-                onPress={option.run}
-              >
-                <Text>{option.label}</Text>
-              </Button>
-            ))}
-          </View>
-        </View>
-      ))}
-    </View>
-  )
-}
-
-const STEP_MS = 10_000
-
-/** Where the title is: a touch goes there when the finger comes up, and the
- * screen reader moves it 10 seconds at a time. */
-function Progress({ state, remote }: { state: Playback; remote: Remote }) {
-  const { position, duration } = state
-  const [width, setWidth] = useState(0)
-  const [aimed, aim] = useState<number>()
-  const shown = aimed ?? position
-  const at = (x: number) =>
-    width > 0
-      ? Math.round(Math.min(1, Math.max(0, x / width)) * duration)
-      : position
-  const seek = (to: number) =>
-    remote.command(state, 'seek', Math.min(duration, Math.max(0, to)))
-  return (
-    <View
-      accessible
-      accessibilityRole="adjustable"
-      accessibilityLabel="Posição"
-      accessibilityValue={{
-        text: `${clockText(position)} de ${clockText(duration)}`,
-      }}
-      accessibilityActions={[
-        { name: 'increment', label: 'Avançar 10 s' },
-        { name: 'decrement', label: 'Voltar 10 s' },
-      ]}
-      onAccessibilityAction={({ nativeEvent }) =>
-        seek(
-          position +
-            (nativeEvent.actionName === 'increment' ? STEP_MS : -STEP_MS),
-        )
-      }
-      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
-      onStartShouldSetResponder={() => true}
-      onResponderTerminationRequest={() => false}
-      onResponderGrant={({ nativeEvent }) => aim(at(nativeEvent.locationX))}
-      onResponderMove={({ nativeEvent }) => aim(at(nativeEvent.locationX))}
-      onResponderRelease={({ nativeEvent }) => {
-        aim(undefined)
-        seek(at(nativeEvent.locationX))
-      }}
-      onResponderTerminate={() => aim(undefined)}
-      className="min-h-control-lg justify-center"
-    >
-      <View className="pointer-events-none h-1.5 overflow-hidden rounded-full bg-sunken">
-        <View
-          className="h-full bg-fg"
-          style={{ width: `${(shown / duration) * 100}%` }}
-        />
-      </View>
-      {aimed !== undefined && (
-        <Text className="pointer-events-none text-caption tabular-nums text-fg-2">
-          {clockText(aimed)}
-        </Text>
-      )}
     </View>
   )
 }

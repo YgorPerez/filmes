@@ -6,7 +6,7 @@ import {
 } from 'react'
 import { seekDrag, type SeekDrag } from '@filmes/finder/seek-drag'
 
-/** What the player's bar knows of the film; its times are in seconds. */
+/** What a bar knows of the film; its times are all in the same unit. */
 type Bar = { currentTime: number; duration: number; disabled: boolean }
 
 /** A drag on the bar: from the mark, where she was, to where she goes. */
@@ -42,7 +42,7 @@ function pressed(event: Pointer, film: Bar): Press {
   const bar = event.currentTarget
   bar.setPointerCapture(event.pointerId)
   bar
-    .querySelector<HTMLElement>('[role=slider]')
+    .querySelector<HTMLElement>('[role=slider], input')
     ?.focus({ preventScroll: true, focusVisible: false })
   const from = film.currentTime
   return {
