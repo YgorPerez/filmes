@@ -205,7 +205,6 @@ export function changeProfile(
       shelves: true,
       tab: 'today',
       entering: true,
-      own: account === person,
     },
   )
 }

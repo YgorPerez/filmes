@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { casefold } from '../compat/text.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import { AccountAccess, Run } from '../runtime/Run.ts'
+import { AccountAccess, accountBehind, ownSignIn, Run } from '../runtime/Run.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { PLAYBACK_TERMS } from '../people/terms.ts'
 import { readHouseholdFile, readHouseholds } from './Household.ts'
@@ -66,7 +66,7 @@ export const playbackGate = Effect.fnUntraced(function* (
   household: string,
   players: readonly string[] = [],
 ) {
-  const requester = (yield* AccountAccess)?.account ?? null
+  const requester = (yield* accountBehind)?.account ?? null
   return yield* readAccounts((db): PlaybackGate => {
     if (enabledOn(db, household) === null) return 'off'
     return players.every((person) => termsAccepted(db, person, requester))
@@ -108,7 +108,7 @@ export const recordPlaybackTerms = Effect.fnUntraced(function* (input: {
   if (input.version !== PLAYBACK_TERMS.version)
     return yield* playbackRefusal('terms')
   const { today } = yield* Run
-  const requester = (yield* AccountAccess)?.account
+  const requester = (yield* accountBehind)?.account
   const accounts = yield* writeAccounts((db) => {
     const own = responsibleAccounts(db, input.person)
     const found = own.length || requester === undefined ? own : [requester]
@@ -141,6 +141,7 @@ export const playbackTermsOf = (household: string, people: readonly string[]) =>
 /** Fails with `not_admin` and `refusal` unless the Conta's own Pessoa is an
  * admin. */
 export const requireAdmin = Effect.fnUntraced(function* (refusal: string) {
+  yield* ownSignIn
   const access = yield* AccountAccess
   const person = access === null ? null : yield* readPersonBySlug(access.self)
   if (!person?.admin)

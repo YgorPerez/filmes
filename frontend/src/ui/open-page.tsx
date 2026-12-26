@@ -80,10 +80,10 @@ export function OpenPagePending() {
 
 /** An open page's `errorComponent` (#2710): the error in its frame, so the
  * tab bar stays. */
-export function OpenPageFailed() {
+export function OpenPageFailed({ error }: { error?: unknown }) {
   return (
     <OpenPage>
-      <LoadFailed />
+      <LoadFailed error={error} />
     </OpenPage>
   )
 }

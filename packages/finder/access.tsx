@@ -30,6 +30,7 @@ import {
 import type { ViewNode } from './native-refs'
 import { HouseholdSignIn, ViewerRating } from './screens'
 import { pinAttempt, chooseViewer, type Profile } from './client'
+import { pinRefusal } from './pin-wait'
 import { avatarImage } from './avatars'
 import { PROFILE_MENU } from './profile-menu-words'
 import { cn } from './cn'
@@ -385,7 +386,9 @@ export function PinPrompt({
   const attempt = useMemo(() => pinAttempt(profile.person), [profile.person])
   useEffect(() => attempt.cancel, [attempt])
   const [pin, setPin] = useState('')
-  const [status, setStatus] = useState<'idle' | 'failed' | 'busy'>('idle')
+  const [status, setStatus] = useState<'idle' | 'busy' | { failed: string }>(
+    'idle',
+  )
   /** How many PINs opened nobody. */
   const [failures, fail] = useState(0)
   useEffect(() => {
@@ -399,9 +402,9 @@ export function PinPrompt({
   return (
     <>
       <PageTitle>{PROFILE_MENU.pin(profile.name)}</PageTitle>
-      {status === 'failed' && (
+      {typeof status === 'object' && (
         <Text accessibilityRole="alert" className={alert}>
-          Confira o PIN ou tente de novo em um minuto.
+          {status.failed}
         </Text>
       )}
       <Credential
@@ -429,16 +432,16 @@ export function PinPrompt({
         }
         onPress={() => {
           setStatus('busy')
-          void attempt.submit(unlock, pin, done, () => {
+          void attempt.submit(unlock, pin, done, (error) => {
             setPin('')
-            setStatus('failed')
+            setStatus({ failed: pinRefusal(error) })
             fail((count) => count + 1)
           })
         }}
       >
         <Text className={primaryLabel}>{PROFILE_MENU.open}</Text>
       </Choice>
-      {everyone && status === 'failed' && (
+      {everyone && typeof status === 'object' && (
         <Choice onPress={everyone}>
           <Text className={label}>{PROFILE_MENU.everyone}</Text>
         </Choice>

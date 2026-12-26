@@ -10,8 +10,8 @@ const reads = vi.hoisted(() => ({
   reactions: vi.fn<Read>(),
 }))
 
-vi.mock('#/content/owner', async (actual) => ({
-  ...(await actual<typeof import('#/content/owner')>()),
+vi.mock('#/content/profile-reads', async (actual) => ({
+  ...(await actual<typeof import('#/content/profile-reads')>()),
   readHistoryWatchPage: reads.entry,
 }))
 vi.mock('#/content/lists', () => ({ readPublicList: reads.list }))

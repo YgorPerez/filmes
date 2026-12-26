@@ -84,15 +84,13 @@ export function ScreenFrame({
   const { top, bottom } = useInsets()
   const items =
     tab &&
-    deviceDestinations({ television, person: 'ana', account: 'ana' }).map(
-      ({ id, label, icon }) => ({
-        id,
-        name: label,
-        icon,
-        go: press,
-        waits: waits && id === 'you',
-      }),
-    )
+    deviceDestinations(television).map(({ id, label, icon }) => ({
+      id,
+      name: label,
+      icon,
+      go: press,
+      waits: waits && id === 'you',
+    }))
   const navigation =
     items &&
     (television ? (

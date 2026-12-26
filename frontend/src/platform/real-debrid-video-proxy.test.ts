@@ -107,7 +107,7 @@ async function casa(fixture: Fixture, whose: Whose) {
     : saveDebrid(engine, 'real-debrid', 'fake-own-key'))
   const rd = realDebrid([['a', { name: 'Filme 1080p E-AC-3' }]])
   vi.stubEnv('APP_ORIGIN', tvOrigin)
-  vi.spyOn(owners, 'currentOwner').mockResolvedValue(tvOwner)
+  vi.spyOn(owners, 'currentActor').mockResolvedValue(tvOwner)
   const ask = async (
     action: string,
     ip: string,
@@ -243,17 +243,17 @@ test("a browser of the Casa's shared access counts too", async () => {
   expect((await video(played.proxy!, 'local', mine)).status).toBe(409)
   later(2 * MINUTE)
   await read(await shared('resolver', asked))
-  vi.mocked(owners.currentOwner).mockResolvedValue(tvOwner)
+  vi.mocked(owners.currentActor).mockResolvedValue(tvOwner)
   const { proxy } = await site(HOME)
   expect(await status(proxy!)).toBe(409)
   later(2 * MINUTE)
-  vi.mocked(owners.currentOwner).mockResolvedValue(null)
+  vi.mocked(owners.currentActor).mockResolvedValue(null)
   const { revisions } = await read(await shared('posicao', playing))
   const position = { position: 5000, revisions }
   expect((await shared('posicao', { ...playing, ...position })).status).toBe(
     200,
   )
-  vi.mocked(owners.currentOwner).mockResolvedValue(tvOwner)
+  vi.mocked(owners.currentActor).mockResolvedValue(tvOwner)
   expect(await status(proxy!)).toBe(409)
 })
 

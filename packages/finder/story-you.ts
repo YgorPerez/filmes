@@ -957,6 +957,20 @@ export const CLOSED_ACCOUNT: PersonalClient = {
       : ACCOUNT.act(action, body),
 }
 
+/** A profile of the Casa without a Conta (#3680): her Listas, and no Perfil. */
+export const WITHOUT_CONTA: PersonalClient = {
+  ...ACCOUNT,
+  profile: async (...of) => {
+    const page = await ACCOUNT.profile(...of)
+    return {
+      ...page,
+      noConta: true,
+      profile: { ...page.profile, memberSince: '', public: false },
+      favorites: [],
+    }
+  },
+}
+
 type FinderClient = ReturnType<typeof finderClient>
 
 const TASTE_ITEMS: TasteItem[] = [
@@ -1064,6 +1078,14 @@ export const TV_CLIENT: Pick<
   socialList: async () => LIST,
   favorites: () => ACCOUNT.favorites,
   friends: () => ACCOUNT,
+}
+
+export const TV_WITHOUT_CONTA: typeof TV_CLIENT = {
+  ...TV_CLIENT,
+  socialProfile: async () => ({
+    profile: await WITHOUT_CONTA.profile(),
+    history: await ACCOUNT.history(),
+  }),
 }
 
 /** The TV's Estatísticas reads, as `PersonalStatsArea` takes them. */
