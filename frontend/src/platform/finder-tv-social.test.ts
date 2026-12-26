@@ -1,5 +1,5 @@
 import { finderClient } from '@filmes/finder/client'
-import { expect, test } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   type Engine,
   markEpisodes,
@@ -9,6 +9,7 @@ import {
   listCreate,
   personSeen,
   avatarSet,
+  childBirthYearSet,
   setProfilePublic,
 } from '@filmes/engine'
 import {
@@ -121,9 +122,9 @@ test('TV: asked for the preview, her Perfil and Listas come as her followers see
     (await api('lista', deviceToken, { person: 'bruno', id: hidden })).status,
   ).toBe(404)
   // A profile outside the Casa, or a malformed body, is refused.
-  expect(
-    (await api('perfil', deviceToken, { person: 'ninguem' })).status,
-  ).toBeGreaterThanOrEqual(400)
+  const outside = await api('perfil', deviceToken, { person: 'ninguem' })
+  expect(outside.status).toBe(403)
+  expect(await outside.json()).toEqual({ error: 'locked' })
   expect((await api('lista', deviceToken, { person: 'bruno' })).status).toBe(
     400,
   )
@@ -519,7 +520,7 @@ test('TV: a locked profile opens neither its Perfil nor its Listas without the P
     ).status,
   ).toBe(403)
   expect(denied.status).toBe(403)
-  expect(await denied.text()).toBe('')
+  expect(await denied.json()).toEqual({ error: 'forbidden' })
   expect(
     (await api('perfil', partial, { person: 'iara', personal: true })).status,
   ).toBe(403)
@@ -539,6 +540,61 @@ test('TV: a locked profile opens neither its Perfil nor its Listas without the P
   ).toBe(403)
 })
 
+test("TV: a child's Estatísticas come without what is over her limit, as her other pages (#3671)", async () => {
+  const { api, deviceToken, engine, as } = await pairedWithLists(useFixture())
+  // L, and 12.
+  const [free, twelve] = ['tt9000101', 'tt9000104'] as const
+  for (const film of [free, twelve]) {
+    const seen = await engine.run(
+      personSeen({ person: 'iara', film, watched: '2026-11-10' }),
+      { owner: 'iara' },
+    )
+    expect(seen.exitCode).toBe(0)
+  }
+  const read = async (query: Record<string, string>) =>
+    (
+      await api('estatisticas', deviceToken, {
+        person: 'iara',
+        people: ['iara'],
+        query: { como: 'pagina', alvo: 'tudo', ...query },
+      })
+    ).text()
+  const listed = { como: 'titulos', id: 'total', antes: '0' }
+  expect(await read(listed)).toContain(twelve)
+  const child = await engine.run(
+    childBirthYearSet({ person: 'iara', birthYear: 2016 }),
+    as,
+  )
+  expect(child.exitCode).toBe(0)
+  expect(await read(listed)).toContain(free)
+  expect(await read(listed)).not.toContain(twelve)
+  expect(await read({})).not.toContain(twelve)
+  const over = await api('desmarcar-episodio', deviceToken, {
+    person: 'iara',
+    episode: twelve,
+  })
+  expect(await over.json()).toEqual({ error: 'child_limit' })
+})
+
+test('TV: only a token the Casa does not know signs the device out (#3671)', async () => {
+  const { api, engine, deviceToken } = await pairedWithLists(useFixture())
+  const status = async (token: string) =>
+    (await api('perfil', token, { person: 'bruno' })).status
+  expect(await status(tvCasa + '.x')).toBe(401)
+  const run = vi.spyOn(engine, 'run')
+  const log = vi.spyOn(console, 'error').mockReturnValue()
+  onTestFinished(() => {
+    run.mockRestore()
+    log.mockRestore()
+  })
+  run.mockResolvedValueOnce({
+    exitCode: 1,
+    output: { error: { code: 'internal', message: 'busy' } },
+  })
+  expect(await status(deviceToken)).toBe(503)
+  expect(log).toHaveBeenCalled()
+})
+
 test('Você opens private lists for the unlocked viewer only, separately from the public preview', async () => {
   const { api, deviceToken, hidden } = await pairedWithLists(useFixture())
   const body = { person: 'bruno', personal: true }
@@ -555,7 +611,7 @@ test('Você opens private lists for the unlocked viewer only, separately from th
   ).toBe(200)
   expect(
     (await api('perfil', deviceToken, { ...body, person: 'ninguém' })).status,
-  ).toBe(400)
+  ).toBe(403)
 })
 
 test('TV: behind her PIN are her private entries too, and a profile without a Conta has her pages (#3680)', async () => {

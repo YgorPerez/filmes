@@ -2014,7 +2014,7 @@ function profileNotOpened(
 
 /** Her, in a profile someone else opened: neither her e-mail nor what she is
  * as an admin goes to who opened it. */
-const borrowedActor = ({
+export const borrowedActor = ({
   person,
   name,
   avatar,

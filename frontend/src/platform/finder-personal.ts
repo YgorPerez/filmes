@@ -11,16 +11,14 @@
 // there, so what takes her own sign-in is closed (`OPEN_TO_CASA`).
 
 import { PAGE_PROFILE } from '@filmes/finder/web-profile'
-import { BORROWED_PROFILE, CHILD_LIMIT } from '#/content/profile-reasons'
-import { withinChild } from './child-profile'
-import { ProfileRefused } from './profile-session'
+import { BORROWED_PROFILE } from '#/content/profile-reasons'
+import { deviceProfile, withinLimit } from './device-profile'
 import { statsKindOf } from '@filmes/finder/stats-kind'
 import { asHolder, cursorsOf } from './finder-cursors'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import {
   correctEpisode,
   subtitleAppearanceSet,
-  tvProfiles,
   type Engine,
 } from '@filmes/engine'
 import type { AuthInfo } from '@modelcontextprotocol/server'
@@ -34,7 +32,7 @@ import {
 import { approveOwnProfile, failureReportSettings } from './households'
 import { personalShowProgress } from './title-page'
 import { phoneHouseholdShare } from './finder-household-share'
-import { invalid, reply, unavailable } from './app-reply'
+import { invalid, reply } from './app-reply'
 import {
   readHouseholdPeriod,
   readPersonalStats,
@@ -342,43 +340,6 @@ const opensToCasa = (action: string) =>
   isSocialAction(action) ||
   OPEN_TO_CASA.has(action)
 
-/** Whose profile the device with this Casa's token has open, or the refusal. Only a token the Casa no longer takes is
- * a 401: a device signs out on it. */
-async function openedProfile(request: Request, engine: Engine, person: string) {
-  const token = bearerToken(request)
-  if (!token) return reply({ error: 'unauthorized' }, 401)
-  const casa = await engine.run(tvProfiles(token))
-  if (casa.exitCode !== 0)
-    return casa.output.error.code === 'not_found'
-      ? reply({ error: 'unauthorized' }, 401)
-      : unavailable()
-  const profile = casa.output.profiles.find((p) => p.person === person)
-  if (!profile || profile.locked) return reply({ error: 'locked' }, 403)
-  const { name } = profile
-  return { person, name, email: '', admin: false, borrowed: true } as const
-}
-
-/** The answer of `run` within a child's limit (`child-profile.ts`). */
-async function withinLimit(
-  engine: Engine,
-  owner: Owner,
-  asked: unknown,
-  run: () => Promise<Response>,
-) {
-  let answer: Response | undefined
-  try {
-    const body = await withinChild(engine, owner, asked, async () => {
-      answer = await run()
-      return (await answer.json()) as unknown
-    })
-    return reply(body, answer!.status)
-  } catch (error) {
-    if (error instanceof ProfileRefused)
-      return reply({ error: CHILD_LIMIT }, 403)
-    throw error
-  }
-}
-
 /** One request of a device in the profile of `person`. */
 async function openedRequest(
   request: Request,
@@ -389,14 +350,9 @@ async function openedRequest(
   const { engine, cursorKey, now = Date.now } = deps
   const read = isRead(action)
   if (!opensToCasa(action)) return reply({ error: BORROWED_PROFILE }, 403)
-  const owner = await openedProfile(request, engine, person)
-  if (owner instanceof Response) return owner
-  // The engine is told, and refuses the rest by itself.
-  const as: Engine = {
-    run: (effect, options) =>
-      engine.run(effect, { ...options, borrowed: person }),
-    dispose: engine.dispose,
-  }
+  const profile = await deviceProfile(engine, bearerToken(request), person)
+  if (profile instanceof Response) return profile
+  const { owner, as } = profile
   // Apart from her own phone's, which nobody here can hold back.
   const key = 'casa:' + person
   const limit = read ? deps.reads : (deps.writes ?? appWrites)
@@ -410,7 +366,7 @@ async function openedRequest(
           .clone()
           .json()
           .catch(() => null)) as unknown)
-  return withinLimit(as, owner, asked, () =>
+  return withinLimit(profile, asked, () =>
     read
       ? READERS[action](url, as, {
           owner,
