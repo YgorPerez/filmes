@@ -73,6 +73,9 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
     /** The level of the title's own sound (#3556), kept across sources. */
     internal var volume = TitleVolume()
 
+    /** The player still fetches the film ahead of the picture: what else reads the file waits. */
+    @Volatile var loading = true
+
     /** Velocidade (#2053), kept across sources; 1 is Normal. */
     var speed = 1f
 
@@ -404,9 +407,11 @@ fun PlayerView.createTitlePlayer(playback: TitlePlayback? = null, url: String = 
         .build()
     player = media
     playback?.volume?.attach(media)
+    playback?.loading = true
     media.addListener(object : Player.Listener {
         override fun onEvents(source: Player, events: Player.Events) {
             if (player !== source) return
+            playback?.loading = source.isLoading || source.playbackState == Player.STATE_BUFFERING
             keepScreenOn = source.playWhenReady &&
                 source.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
                 (source.playbackState == Player.STATE_READY || source.playbackState == Player.STATE_BUFFERING)
