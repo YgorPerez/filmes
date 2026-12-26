@@ -389,3 +389,34 @@ test(
     await leavesHerCasa(page, token.household)
   },
 )
+
+test("in someone else's profile, what takes her own sign-in answers 403 until she is back (#3676)", async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  await loginAs(page, 'bruno@example.org')
+  await expect(await youTab(page)).toBeVisible()
+  const open = (pessoa: string) =>
+    page.evaluate(
+      async (body) => {
+        const answer = await fetch('/auth/perfil', {
+          method: 'POST',
+          body: new URLSearchParams(body),
+        })
+        return answer.status
+      },
+      { pessoa, casa: 'casa-do-bruno' },
+    )
+  const download = async (path: string) =>
+    (await page.request.get(path, { maxRedirects: 0 })).status()
+  expect(await download('/meus-dados.zip')).toBe(200)
+  expect(await open('iara')).toBe(200)
+  for (const path of [
+    '/meus-dados.zip',
+    '/exportar/imdb.csv',
+    '/operacoes/relatorio.md',
+  ])
+    expect(await download(path)).toBe(403)
+  expect(await open('bruno')).toBe(200)
+  expect(await download('/meus-dados.zip')).toBe(200)
+})
