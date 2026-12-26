@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import { BackHandler, View } from 'react-native'
+import { AccountFace, type FaceAccount } from './account-face'
 import { PhoneHeader } from './phone-header'
 import type { Profile } from './client'
 import type { ProfileMenuRow } from './profile-menu'
+import { PROFILE_MENU } from './profile-menu-words'
+import { pinWaitWords } from './pin-wait'
 import type { ProfileMenuSource } from './profile-menu-view'
 import { Button } from './ui/button'
 import { HOUSEHOLD, householdOf, LONG_NAMES } from './story-household'
@@ -18,7 +21,7 @@ import { hardwareBack } from './story-react-native'
 import { deviceDestinations } from './navigation'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame, TvMenu } from './story-screen'
-import { ORIGIN } from './story-you'
+import { ACCOUNT, ORIGIN } from './story-you'
 import { Text } from './ui/text'
 import { useViewport } from './viewport-root'
 
@@ -36,10 +39,24 @@ export default {
 const [ANA, IARA, TEO] = HOUSEHOLD as [Profile, Profile, Profile]
 const PIN = '1234'
 
-type Casa = { profiles?: Profile[]; start?: Profile[]; casa?: boolean }
+type Casa = {
+  profiles?: Profile[]
+  start?: Profile[]
+  casa?: boolean
+  /** The server never answers a PIN. */
+  slow?: boolean
+  /** The seconds she waits after a wrong PIN (#3675). */
+  wait?: number
+}
 
 /** Who is watching, what the menu does and what the page says of it. */
-function useCasa({ profiles = HOUSEHOLD, start = [ANA], casa = true }: Casa) {
+function useCasa({
+  profiles = HOUSEHOLD,
+  start = [ANA],
+  casa = true,
+  slow,
+  wait,
+}: Casa) {
   const [viewers, setViewers] = useState(start)
   const [went, go] = useState('Início')
   // The page's own Back, as the app's (`use-app.ts`).
@@ -56,8 +73,13 @@ function useCasa({ profiles = HOUSEHOLD, start = [ANA], casa = true }: Casa) {
     viewers,
     casa,
     unlock: async (_, pin) => {
-      if (pin !== PIN) throw new Error('Wrong PIN')
+      if (slow) await new Promise(() => undefined)
+      if (pin === PIN) return
+      throw wait
+        ? Object.assign(new Error(String(wait)), { code: 'wait' })
+        : new Error('Wrong PIN')
     },
+    everyone: () => go('todos os perfis'),
     change: (person) => setViewers(profiles.filter((p) => p.person === person)),
     rows: {
       ...row('group'),
@@ -186,6 +208,55 @@ export const NoCasa = story(
   },
 )
 
+/** Who signed in, in no Casa (#3671). */
+const signedIn = (more: Partial<FaceAccount> = {}) => ({
+  ...phone,
+  render: () => (
+    <View className="flex-row justify-end bg-canvas px-gutter">
+      <AccountFace
+        account={{
+          signedIn: async () => true,
+          profile: ACCOUNT.profile,
+          openSite: async () => undefined,
+          ...more,
+        }}
+        origin={ORIGIN}
+        connect={() => undefined}
+      />
+    </View>
+  ),
+})
+
+export const OwnFace = {
+  ...signedIn(),
+  play: async (room: Play) => {
+    const press = pressOn(room.userEvent)
+    await press(`Perfil de ${ANA.name}, trocar perfil`)
+    await settles(() => says('Criar uma Casa'))
+    says(ANA.name)
+  },
+}
+
+/** Her profile did not come: the face keeps its place, and the menu works. */
+export const OwnFaceUnread = {
+  ...signedIn({ profile: () => Promise.reject(new Error('offline')) }),
+  play: async (room: Play) => {
+    await pressOn(room.userEvent)('Sua Conta')
+    await settles(() => says('Criar uma Casa'))
+    says('Conectar este celular a uma Casa')
+  },
+}
+
+/** Nobody signed in: Sua Conta is the login, with no face. */
+export const NobodySignedIn = {
+  ...signedIn({ signedIn: async () => false }),
+  play: () =>
+    settles(() => {
+      if (document.querySelector('[data-testid="face"]'))
+        throw new Error('A face for nobody')
+    }),
+}
+
 const TEO_LABEL = 'Teo, protegido por PIN'
 
 export const Pin = story({}, async (press) => {
@@ -208,7 +279,26 @@ export const WrongPin = story({}, async (press, room) => {
   await press(TEO_LABEL)
   await type(room, '9999')
   await press('Desbloquear')
-  await settles(() => says('Confira o PIN ou tente de novo'))
+  await settles(() => says('Confira o PIN'))
+  pageSays('Início de Ana')
+})
+
+const LONG_WAIT = pinWaitWords(3601)
+/** The longest wait (#3675), whole, with the way out still on the screen. */
+const saysTheWait = () => {
+  says(LONG_WAIT)
+  const alert = sheet()!.querySelector('[role="alert"]')!
+  if (alert.scrollWidth > alert.clientWidth) throw new Error('The wait is cut')
+  const out = [...sheet()!.querySelectorAll('[role="button"]')].at(-1)!
+  const { bottom } = out.getBoundingClientRect()
+  if (bottom > innerHeight)
+    throw new Error(`The way out ends at ${bottom} of ${innerHeight}`)
+}
+export const PinWait = story({ wait: 3601 }, async (press, room) => {
+  await press(TEO_LABEL)
+  await type(room, '9999')
+  await press('Desbloquear')
+  await settles(saysTheWait)
   pageSays('Início de Ana')
 })
 
@@ -218,6 +308,41 @@ export const RightPin = story({}, async (press, room) => {
   await press('Desbloquear')
   await settles(closed)
   pageSays(`Início de ${TEO.name}`)
+})
+
+/** The server is checking it: the button says so, and her PIN stays. */
+const checksPin = async (press: ReturnType<typeof pressOn>) => {
+  const label = PROFILE_MENU.opening
+  const button = () => sheet()?.querySelector(`[aria-label="${label}"]`)
+  await settles(() => {
+    // A block in the place of its words.
+    if (!button() || button()!.textContent)
+      throw new Error('Nothing says that it is working')
+  })
+  await press(label)
+  says('Cancelar')
+}
+export const PinOnItsWay = story({ slow: true }, async (press, room) => {
+  await press(TEO_LABEL)
+  await type(room, PIN)
+  await press('Desbloquear')
+  await checksPin(press)
+  const field = sheet()!.querySelector('input')
+  if (field?.value !== PIN) throw new Error('The PIN is gone')
+})
+
+/** Her PIN may be gone since the app read the profiles: after one that opens
+ * nobody, the way to the picker, which reads them again (#3671). */
+export const PinGone = story({}, async (press, room) => {
+  await press(TEO_LABEL)
+  await settles(() => says('PIN de Teo'))
+  if (sheet()!.textContent!.includes('Ver todos os perfis'))
+    throw new Error('The picker is offered before any PIN')
+  await type(room, '9999')
+  await press('Desbloquear')
+  await press('Ver todos os perfis')
+  await settles(closed)
+  pageSays('todos os perfis de Ana')
 })
 
 /** Each Back of the device takes one step: the PIN, then the menu, and only
@@ -354,15 +479,40 @@ async function typeOnTv(
 export const TVWrongPin = tvStory({}, async (press, room) => {
   await press(TEO_LABEL)
   await typeOnTv(press, room, '9999')
-  await settles(() => says('Confira o PIN ou tente de novo'))
+  await settles(() => says('Confira o PIN'))
   await settles(remoteOnPin)
   pageSays('Início de Ana')
+})
+/** The remote stays on the button meanwhile. */
+export const TVPinWait = tvStory({ wait: 3601 }, async (press, room) => {
+  await press(TEO_LABEL)
+  await typeOnTv(press, room, '9999')
+  await settles(saysTheWait)
+  await settles(remoteOnPin)
+  pageSays('Início de Ana')
+})
+
+export const TVPinOnItsWay = tvStory({ slow: true }, async (press, room) => {
+  await press(TEO_LABEL)
+  await typeOnTv(press, room, PIN)
+  await checksPin(press)
+  if (
+    document.activeElement?.getAttribute('aria-label') !== PROFILE_MENU.opening
+  )
+    throw new Error('The remote left the button')
 })
 export const TVRightPin = tvStory({}, async (press, room) => {
   await press(TEO_LABEL)
   await typeOnTv(press, room, PIN)
   await settles(remoteOnFace)
   pageSays(`Início de ${TEO.name}`)
+})
+export const TVPinGone = tvStory({}, async (press, room) => {
+  await press(TEO_LABEL)
+  await typeOnTv(press, room, '9999')
+  await press('Ver todos os perfis')
+  await settles(closed)
+  pageSays('todos os perfis de Ana')
 })
 /** Back goes to the faces, and then to the face in the menu. */
 export const TVBackSteps = tvStory({}, async (press) => {

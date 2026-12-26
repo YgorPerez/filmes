@@ -44,15 +44,17 @@
     html:has([data-slim-header]):not(
         :has([data-slim-header] ~ * [data-action-bar])
       ) {
+      scroll-padding-top: var(--page-top);
       --page-top: 57px;
-      --bar-clear: 0px;
+      /* `--page-top` and 1rem: change it with that one. The sum in a calc()
+       * passes the CSS weight limit. */
       --bar-room: 73px;
-      scroll-padding-top: 57px;
+      --bar-clear: 0px;
     }
 
     /* What is in it is above that room already. */
     [data-slim-header] * {
-      scroll-margin-top: -57px;
+      scroll-margin-top: calc(-1 * var(--page-top));
     }
   }
 

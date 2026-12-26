@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 // press loads (`profile-menu-panel.tsx`) both read it.
 
 /** A profile the menu offers. */
-export type ProfileFace = {
+export type MenuFace = {
   person: string
   name: string
   avatar?: { initial: string; color?: number; id?: string }
@@ -13,8 +13,6 @@ export type ProfileFace = {
   child?: unknown
   /** Asked at each change to her. */
   pin?: boolean
-  /** Who watches now: one, or the whole group. */
-  current?: boolean
 }
 
 export type ProfileMenuProps = {
@@ -22,12 +20,17 @@ export type ProfileMenuProps = {
   households: readonly {
     id: string
     name: string
-    faces: readonly ProfileFace[]
+    faces: readonly MenuFace[]
   }[]
+  /** Who watches now: one, or the whole group. */
+  viewers: readonly MenuFace[]
   /** Opens her profile, with what she typed when she has a PIN. The menu goes
    * where the answer says, and stays on a refusal; a failure is an answer
    * too, never a throw. */
-  change: (face: ProfileFace, pin?: string) => Promise<ProfileChange>
+  change: (face: MenuFace, pin?: string) => Promise<ProfileChange>
+  /** "Quem vai assistir?", for a PIN that opens nobody: the faces here may
+   * be old. */
+  pickerHref?: string
   /** Where a group is put together. */
   groupHref?: string
   /** The way to a second face, for whoever is alone in her Casa. */

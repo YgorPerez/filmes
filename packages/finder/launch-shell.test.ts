@@ -56,6 +56,23 @@ void test('a launch in her shell is what the next one expects, until one opens e
   assert.equal(await launchMemory(store).ready, null)
 })
 
+void test('the first launch after the update reads what the app before it kept (#3671)', async () => {
+  const viewer = { person: 'bruno', asOwn: true }
+  const launchOf = async (page: unknown) => {
+    const store = files()
+    launchMemory(store).keep({})
+    for (const key of store.pages.keys())
+      store.pages.set(key, { page, savedAt: '2026-12-26T12:00:00.000Z' })
+    return launchMemory(store).ready
+  }
+  const image = 'https://finder.temestudo.cloud/avatares/anime/amber.png'
+  const shell = await launchOf({ image, viewer })
+  assert.equal(shell?.face?.avatar?.id, 'anime/amber')
+  assert.deepEqual(shell?.viewer, viewer)
+  // Without an Avatar it kept no face: her place waits for it.
+  assert.deepEqual(await launchOf({ viewer }), { viewer })
+})
+
 void test('signing out or leaving the Casa drops it; what she does with her Conta does not', async () => {
   for (const [body, left] of [
     [{ op: 'agir', path: 'seguir', body: {} }, true],

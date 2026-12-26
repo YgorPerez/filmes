@@ -303,6 +303,7 @@ import {
   isHouseholdShareAction,
   type HouseholdShareAction,
 } from '#/content/household-share'
+import { waitSeconds } from '@filmes/finder/pin-wait'
 import { searchWithin } from './child-profile'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { valueOrCode } from './engine-log'
@@ -6374,26 +6375,19 @@ async function unlockSharedProfile(
   person: string,
   previous: string | null | undefined,
 ) {
-  const entry = currentSession(previous)
-  if (!entry) return forbidden()
-  const checked = await checkPin(
-    appLinkEngine(),
-    entry.access,
-    person,
-    form.get('pin'),
-    request,
-  )
+  const entered = await enterPin(request, previous, form, person)
+  if (!entered) return forbidden()
+  const { entry, proof, status, wait } = entered
   const target = unlockTarget(entry, form, person)
   if (!target) return forbidden()
   const { primary, session, chooser, people } = target
   const path = profilePath(primary, form.get('explorar'), session, chooser)
-  if (typeof checked !== 'string') {
-    const wait = checked.headers.get('retry-after')
-    return sharedRedirect(
-      path + (wait ? '&erro=limite&espera=' + wait : '&erro=pin'),
-    )
+  if (proof === undefined) {
+    const query = new URLSearchParams({ erro: PIN_REFUSALS[status] ?? 'pin' })
+    if (wait) query.set('espera', String(wait))
+    return sharedRedirect(path + '&' + query.toString())
   }
-  entry.access.proofs.set(person, checked)
+  entry.access.proofs.set(person, proof)
   if (chooser) return filteredGroup(entry, people, form, chooser)
   return sharedRedirect(path)
 }
@@ -6405,11 +6399,38 @@ async function changeProfile(
   request: Request,
   previous: string | null | undefined,
 ) {
-  const entry = currentSession(previous)
-  if (!entry) return forbidden()
   const form = await request.formData().catch(() => new FormData())
   const person = form.get('pessoa')
   if (!validId(person, /^[a-z0-9-]+$/)) return invalid()
+  const entered = await enterPin(request, previous, form, person)
+  if (!entered) return response({ error: 'unauthorized' }, 401)
+  const { entry, proof, status, wait } = entered
+  if (proof === undefined)
+    return response(
+      { error: PIN_REFUSALS[status], ...(wait && { wait }) },
+      status,
+    )
+  selectProfiles(entry, person)
+  entry.access.proofs.set(person, proof)
+  return response({ href: profilePath(person, null, null, null) })
+}
+
+/** The page's word for each refusal of `checkPin`; none is a failure. */
+const PIN_REFUSALS: Partial<Record<number, string>> = {
+  403: 'pin',
+  429: 'limite',
+}
+
+/** The PIN of `person` as this Casa browser sent it: her proof, or the
+ * status of the refusal, with the seconds until another is taken (#3675). Null when the browser is in no Casa. */
+async function enterPin(
+  request: Request,
+  previous: string | null | undefined,
+  form: FormData,
+  person: string,
+) {
+  const entry = currentSession(previous)
+  if (!entry) return null
   const checked = await checkPin(
     appLinkEngine(),
     entry.access,
@@ -6417,17 +6438,13 @@ async function changeProfile(
     form.get('pin'),
     request,
   )
-  if (typeof checked !== 'string')
-    return response({ error: CHANGE_ERRORS[checked.status] }, checked.status)
-  selectProfiles(entry, person)
-  entry.access.proofs.set(person, checked)
-  return response({ href: profilePath(person, null, null, null) })
-}
-
-/** The menu's word for each refusal of `checkPin`; none is a failure. */
-const CHANGE_ERRORS: Partial<Record<number, string>> = {
-  403: 'pin',
-  429: 'limite',
+  return typeof checked === 'string'
+    ? { entry, proof: checked, status: 200 }
+    : {
+        entry,
+        status: checked.status,
+        wait: waitSeconds(checked.headers.get('retry-after')),
+      }
 }
 
 function unlockTarget(entry: SharedSession, form: FormData, person: string) {

@@ -417,13 +417,13 @@ No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/qu
 
 Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
 
-### Topo do celular: `slim-header.tsx`
+### Topo do site: `slim-header.tsx`
 
 No navegador da Casa, a marca à esquerda e o rosto de quem assiste à direita, presos no alto: 57px no celular, com o fio, e 64px a partir de 900px, onde as abas ficam na mesma barra (#3674). O que prende no alto da página usa `--page-top` e fica embaixo dela; no celular, âncora e foco param abaixo dela pelo `scroll-padding` do `base.css`, e a seção não soma essa altura de novo. Com barra de ação na página, o topo some no celular junto com as abas.
 
 ### Rosto e o menu dele: `profile-menu.tsx` (site)
 
-O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 288px a partir daí, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Voltar. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma.
+O rosto de 32px (até três, num grupo) e a seta, num alvo de 44px. Abre uma folha `auto` abaixo de 900px e um `Popover` de 288px a partir daí, com quem está assistindo em title. Dentro, os rostos de 56px, três por linha, com o nome e uma linha caption (Infantil, PIN); o anel velvet marca quem está em uso. O PIN toma o lugar dos rostos, com Desbloquear e Cancelar, as palavras do app, e "Ver todos os perfis" depois de um PIN errado. Depois de um fio, as linhas da página (`MENU_ROW`). O nome da Casa só aparece quando há mais de uma. Enquanto o servidor confere o PIN, ele fica no campo e o botão mostra que trabalha: no site, a linha que pulsa embaixo das palavras (`BusyLabel`); no app, a forma do texto no lugar dele, como no botão dos Filtros enquanto conta (`busy` do `Choice`). O leitor de tela ouve "Desbloqueando…".
 
 ### Lista de lugares: `link-list.tsx`
 
@@ -435,7 +435,7 @@ Os rostos são a tela (#3312): o Avatar grande e redondo, sem caixa, o nome emba
 
 ### Rosto e o menu dele: `profile-menu-view.tsx` (app)
 
-O Avatar de 32px no topo do celular, à direita da marca, num alvo de 48px que passa da margem para o rosto terminar nela (#3672); num grupo, até três, um sobre o outro com fio da cor da sala. Abre uma folha embaixo no celular e um painel no meio na TV: em title, quem está assistindo; os rostos de 64px (88px na TV), com o anel velvet e o ✓ em quem assiste; e o que vem depois deles numa lista (`RowGroup`). O PIN toma o lugar dos rostos na mesma folha, e Voltar passa por eles antes de fechar.
+O Avatar de 32px no topo do celular, à direita da marca, num alvo de 48px que passa da margem para o rosto terminar nela (#3672); num grupo, até três, um sobre o outro com fio da cor da sala. Abre uma folha embaixo no celular e um painel no meio na TV: em title, quem está assistindo; os rostos de 64px (88px na TV), com o anel velvet e o ✓ em quem assiste; e o que vem depois deles numa lista (`RowGroup`). O PIN toma o lugar dos rostos na mesma folha, e Voltar passa por eles antes de fechar. Depois de um PIN errado, "Ver todos os perfis" leva a "Quem vai assistir?". Em Sua Conta, enquanto o perfil dela não chega, o lugar do rosto fica com um círculo sunken, e o menu já abre.
 
 Na TV ele é o primeiro item do menu (#3673), na coluna dos ícones: 32px sozinho e 24px num grupo. Aberto, o nome em title-s e "Trocar perfil" em caption ao lado; o foco é o dos outros itens, e ele nunca fica marcado como a página atual.
 

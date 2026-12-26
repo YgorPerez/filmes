@@ -1,5 +1,6 @@
 // The wait after many wrong PINs on a profile (#3675), as the site and the
 // app say it.
+import { PROFILE_MENU, type ProfileRefusal } from './profile-menu-words.ts'
 
 /** The seconds in an address or in the device's answer, or nothing. */
 export function waitSeconds(value: unknown): number | undefined {
@@ -27,6 +28,12 @@ export function pinWaitWords(seconds: number): string {
     : words
 }
 
+/** Why a profile did not open from the face's menu, or from its own page. */
+export const changeRefusal = ({ error, wait }: ProfileRefusal): string =>
+  error === 'limite' && wait !== undefined
+    ? pinWaitWords(wait)
+    : PROFILE_MENU.errors[error]
+
 /** Why a PIN did not open the profile, by what the device rejected with. An
  * app from before #3675 and the Downloads, whose limit is the device's, do
  * not say how long. */
@@ -38,7 +45,5 @@ export function pinRefusal(error: unknown): string {
     'message' in error
       ? waitSeconds(error.message)
       : undefined
-  return seconds === undefined
-    ? 'Confira o PIN. Depois de muitas tentativas, é preciso esperar um pouco.'
-    : pinWaitWords(seconds)
+  return seconds === undefined ? PROFILE_MENU.unsure : pinWaitWords(seconds)
 }

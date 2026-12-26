@@ -699,3 +699,27 @@ void test('returning from playback replaces even a recent shelf and keeps it off
     { position: 900 },
   )
 })
+
+void test('a PIN given while the profiles are read stays given (#3671)', async () => {
+  const asked: string[] = []
+  let answer = () => {}
+  const pages = authorizedPages(async (action) => {
+    asked.push(action)
+    if (action === 'perfis' && asked.length > 1)
+      await new Promise<void>((done) => (answer = done))
+    return action === 'perfis'
+      ? { profiles: [{ person: 'ana' }, { person: 'teo', locked: true }] }
+      : {}
+  }, memoryStore())
+  await pages.request('perfis')
+  // A play asks for the terms again, and she changes to Teo meanwhile.
+  const terms = pages.request('perfis')
+  const unlocking = pages.request('desbloquear', { person: 'teo', pin: '1234' })
+  await new Promise(setImmediate)
+  // The device drops the PIN it holds when the older answer says "locked".
+  assert.deepEqual(asked, ['perfis', 'perfis'])
+  answer()
+  await Promise.all([terms, unlocking])
+  assert.deepEqual(asked, ['perfis', 'perfis', 'desbloquear'])
+  assert.equal(pages.locked(['teo']), false)
+})
