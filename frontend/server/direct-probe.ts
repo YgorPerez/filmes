@@ -3,6 +3,17 @@
 // way to the file has to be a public one (`public-fetch.ts`). The log says how
 // a link failed, and never which one.
 import { isDirect, isHls, type DirectHttp } from './direct-http'
+import {
+  askedLanguages,
+  forgetLinkTracks,
+  lacksAudio,
+  learnLinkTracks,
+  linkTracks,
+  speaksAny,
+  unproven,
+  type AskedAudio,
+  type LinkTracks,
+} from './direct-tracks'
 import { fetchPublic, LinkFailure, linkFailureOf } from './public-fetch'
 
 /** What is read here of a file of a play, link or not. */
@@ -10,6 +21,10 @@ type Stream = {
   hash: string
   direct?: DirectHttp
   filename?: string
+  /** The languages its listing names. */
+  audio: readonly string[]
+  /** Its listing says it has several, and maybe not which. */
+  saysMulti?: boolean
   /** The addons that list it, by name. */
   addons: string[]
 }
@@ -30,6 +45,7 @@ const plays = new Map<string, number>()
 export function forgetDirectLinks() {
   dead.clear()
   plays.clear()
+  forgetLinkTracks()
 }
 
 function keep<V>(map: Map<string, V>, key: string, value: V, most: number) {
@@ -44,6 +60,8 @@ export type OpenLink = {
    * plays. */
   url: string
   headers?: Record<string, string>
+  /** What its header or its playlist says it has, for a play that asks for a language. */
+  tracks?: LinkTracks
 }
 
 async function probe(
@@ -88,13 +106,14 @@ function deviceTakes(
   return filename !== undefined || /^video\/(?:mp4|webm)\b/.test(type)
 }
 
-type Asked = Device & {
-  /** The play the request is part of, when the client names it. */
-  play?: string
-  /** She picked the file by hand: that one is always asked for. */
-  manual?: boolean
-  signal?: AbortSignal
-}
+type Asked = Device &
+  AskedAudio & {
+    /** The play the request is part of, when the client names it. */
+    play?: string
+    /** She picked the file by hand: that one is always asked for. */
+    manual?: boolean
+    signal?: AbortSignal
+  }
 
 /** Counts one more link of the play; false once it had all of them. */
 function mayAsk({ play, manual }: Asked, inThis: number) {
@@ -116,7 +135,11 @@ async function openLink(file: Stream, asked: Asked) {
   try {
     const found = await probe(file.direct!, signal)
     if (!deviceTakes(file, found, asked)) throw new LinkFailure('unplayable')
-    return { url: found.url.href, headers: file.direct!.headers }
+    const tracks = askedLanguages(asked)
+      ? await learnLinkTracks(file, found, signal)
+      : undefined
+    asked.signal?.throwIfAborted()
+    return { url: found.url.href, headers: file.direct!.headers, tracks }
   } catch (error) {
     // Whoever asked is gone: it says nothing of the link.
     asked.signal?.throwIfAborted()
@@ -132,24 +155,86 @@ async function openLink(file: Stream, asked: Asked) {
   }
 }
 
+/** A link in another language than the one asked for, open once it was. */
+type Behind<F> = { file: F; link?: OpenLink }
+
+/** The links of one request: which it asks for, and which do not answer. */
+class Links<F extends Stream> {
+  readonly failed: F[] = []
+  /** The links that do not have her language, best first. */
+  private readonly behind: Behind<F>[] = []
+  private count = 0
+
+  constructor(private readonly asked: Asked) {}
+
+  async open(file: F) {
+    if (isDead(file)) this.failed.push(file)
+    else if (mayAsk(this.asked, this.count)) {
+      this.count++
+      const link = await openLink(file, this.asked)
+      if (!link) this.failed.push(file)
+      return link
+    }
+  }
+
+  /** Leaves the link for when nothing speaks her language; for good when she
+   * asked for that one in this play. */
+  putBehind(one: Behind<F>) {
+    if (this.asked.requestedAudio === undefined) this.behind.push(one)
+  }
+
+  /** The best link in another language that answers. */
+  async another() {
+    for (const { file, link } of this.behind) {
+      const open = link ?? (await this.open(file))
+      if (open) return { file, link: open }
+    }
+  }
+
+  left() {
+    const failed = new Set(this.failed)
+    return this.behind
+      .map(({ file }) => file)
+      .filter((file) => !failed.has(file))
+  }
+}
+
 /** The first of `files` that is no link, or whose link answers, and the links
  * before it that do not. One left unasked, with the play's share spent, is
- * passed over too. */
+ * passed over too. A link whose own tracks lack the language asked for goes
+ * after every link and every file that may have it (#3661): `behind` has the
+ * ones passed over that way. One that only says "Multi" has to prove the
+ * language she picked in the player. What she picked by hand plays as it is. */
 export async function firstAnswering<F extends Stream>(
   files: readonly F[],
   asked: Asked,
-): Promise<{ file?: F; link?: OpenLink; failed: F[] }> {
-  const failed: F[] = []
-  let count = 0
+): Promise<{ file?: F; link?: OpenLink; failed: F[]; behind: F[] }> {
+  const links = new Links<F>(asked)
+  const { failed } = links
+  const languages = asked.manual ? undefined : askedLanguages(asked)
+  const picked = asked.manual ? undefined : asked.requestedAudio
   for (const file of files) {
-    if (!isDirect(file)) return { file, failed }
-    if (!isDead(file)) {
-      if (!mayAsk(asked, count)) continue
-      count++
-      const link = await openLink(file, asked)
-      if (link) return { file, link, failed }
+    if (!isDirect(file)) {
+      const sooner =
+        languages && !speaksAny(file.audio, languages)
+          ? await links.another()
+          : undefined
+      return { ...(sooner ?? { file }), failed, behind: links.left() }
     }
-    failed.push(file)
+    if (lacksAudio(linkTracks(file.hash), languages, file.saysMulti)) {
+      links.putBehind({ file })
+      continue
+    }
+    const link = await links.open(file)
+    if (!link) continue
+    const lacks = lacksAudio(link.tracks, languages, file.saysMulti)
+    if (!lacks && !unproven(file, link.tracks, picked))
+      return { file, link, failed, behind: [] }
+    console.info(
+      'Finder resolver direct tracks',
+      lacks ? 'other language' : 'unproven',
+    )
+    links.putBehind({ file, link })
   }
-  return { failed }
+  return { ...(await links.another()), failed, behind: [] }
 }
