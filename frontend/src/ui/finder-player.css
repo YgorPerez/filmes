@@ -14,6 +14,7 @@
 @source './finder-player-menu.tsx';
 @source './finder-skip.tsx';
 @source './finder-player-appearance.tsx';
+@source './finder-player-subtitles.tsx';
 @source './finder-player-language.tsx';
 @source './next-episode-card.tsx';
 @source './subtitle-cue.tsx';

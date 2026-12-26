@@ -392,7 +392,7 @@ test('Opções › Fonte groups the sources by resolution and says what each one
     tracks.getByText('Nenhuma legenda disponível nesta fonte.'),
   ).toBeVisible()
   await expect(
-    tracks.getByRole('button', { name: '0,1 s depois' }),
+    tracks.getByRole('button', { name: /^(Legenda fora|Aparência)/ }),
   ).toHaveCount(0)
   await tracks.getByRole('button', { name: 'Fechar' }).click()
   const { panel, best, uhd } = await sourceGroups(page)

@@ -135,6 +135,9 @@ export type ListedTrack = {
   value: string
   language: string
   description: string
+  /** The one short note of its line in Legenda (`subtitleNote`);
+   * `description` is for Detalhes. */
+  short?: string
   /** Who provided it; none for the file's own. */
   provider?: string
 }

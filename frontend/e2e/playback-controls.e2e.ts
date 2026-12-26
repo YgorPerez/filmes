@@ -476,10 +476,10 @@ async function expectSidePanel(page: Page, info: TestInfo, frame: Locator) {
 async function expectHeadStays(page: Page) {
   await page
     .getByRole('group', { name: 'Controles' })
-    .getByRole('button', { name: 'Opções' })
+    .getByRole('button', { name: 'Legenda' })
     .click()
-  await page.getByRole('button', { name: /^Aparência da legenda/ }).click()
-  const panel = page.getByRole('dialog', { name: 'Aparência da legenda' })
+  await page.getByRole('button', { name: /^Aparência/ }).click()
+  const panel = page.getByRole('dialog', { name: 'Aparência' })
   await panel.getByText('Personalizar', { exact: true }).click()
   await panel.evaluate((dialog) => (dialog.scrollTop = dialog.scrollHeight))
   // Measured against the panel: a click may scroll the page itself.
@@ -1030,11 +1030,11 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   const list = await subtitlesPanel(page)
   await expect(
     list.getByRole('radio', {
-      name: /Português 1.*deste arquivo.*OpenSubtitles/,
+      name: 'Português 1, combina com este arquivo',
     }),
   ).toBeChecked()
   const second = list.getByRole('radio', {
-    name: /Português 2.*do título.*OpenSubtitles.*Sal.1080p/,
+    name: /^Português 2/,
   })
   await second.press('Space')
   await expect(second).toBeChecked()
@@ -1045,11 +1045,15 @@ async function chooseSubtitleRelease(page: Page, video: Locator) {
   await video.evaluate((v: HTMLVideoElement) => {
     v.addTextTrack('captions', 'English', 'en')
   })
-  await expect(list.getByText('Mostrar mais')).toBeVisible()
-  const english = list.getByRole('radio', { name: /Inglês 1.*embutida/ })
-  await expect(english).toBeHidden()
-  await list.getByText('Mostrar mais').click()
-  await expect(english).toBeVisible()
+  const others = list.getByRole('button', { name: 'Outros idiomas (1)' })
+  await others.click()
+  await page.getByRole('button', { name: 'Inglês (1)' }).click()
+  await expect(
+    page.getByRole('radio', { name: 'Inglês 1, embutida' }),
+  ).toBeFocused()
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
+  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
+  await expect(others).toBeFocused()
   await expect(second).toBeChecked()
 }
 

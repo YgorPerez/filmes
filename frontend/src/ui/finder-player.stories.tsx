@@ -10,8 +10,6 @@ import {
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
-  DelayStepper,
-  SyncControls,
   type PanelGroup,
 } from './finder-player-panel'
 import { PlayerMenu, type MenuRow } from './finder-player-menu'
@@ -204,29 +202,16 @@ export const LoadingSteps: StoryObj<typeof meta> = {
 
 const choose = () => undefined
 
-const [voice, subtitles]: [PanelGroup, PanelGroup] = [
-  {
-    label: 'Voz',
-    value: 'pt',
-    choices: [
-      { value: 'pt', label: 'Português' },
-      { value: 'en', label: 'Inglês' },
-    ],
-    empty: '',
-    choose,
-  },
-  {
-    label: 'Legenda',
-    value: 'ass0',
-    choices: [
-      { value: 'off', label: 'Sem legendas' },
-      { value: 'en', label: 'Inglês' },
-      { value: 'ass0', label: 'Português', note: 'com estilo' },
-    ],
-    empty: '',
-    choose,
-  },
-]
+const voice: PanelGroup = {
+  label: 'Voz',
+  value: 'pt',
+  choices: [
+    { value: 'pt', label: 'Português' },
+    { value: 'en', label: 'Inglês' },
+  ],
+  empty: '',
+  choose,
+}
 
 const [source, speed]: PanelGroup[] = [
   {
@@ -307,74 +292,6 @@ export const VoiceAlone: StoryObj<typeof meta> = {
   ),
 }
 
-/** Legenda (#2949): the subtitles and their delay. */
-export const SubtitlesPanel: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      groups={[subtitles]}
-      onClose={choose}
-      footer={<DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />}
-    />
-  ),
-}
-
-/** A subtitle the server aligned (#2048): the sync above the delay. */
-export const SyncedSubtitle: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      groups={[subtitles]}
-      onClose={choose}
-      footer={
-        <>
-          <SyncControls state="synced" onUndo={idle} onAgain={idle} />
-          <DelayStepper value="+0,3 s" onLess={idle} onMore={idle} />
-        </>
-      }
-    />
-  ),
-}
-
-/** A subtitle synced by the audio in the browser (#2641). */
-export const SpeechSyncedSubtitle: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      groups={[subtitles]}
-      onClose={choose}
-      footer={
-        <>
-          <SyncControls state="speech" onUndo={idle} onAgain={idle} />
-          <DelayStepper value="0,0 s" onLess={idle} onMore={idle} />
-        </>
-      }
-    />
-  ),
-}
-
-/** The audio of another site that this page cannot read (#2641): the
- * delay is left to her. */
-export const UnreadableAudio: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      groups={[subtitles]}
-      onClose={choose}
-      footer={
-        <>
-          <SyncControls state="unreadable" onUndo={idle} onAgain={idle} />
-          <DelayStepper value="0,0 s" onLess={idle} onMore={idle} />
-        </>
-      }
-    />
-  ),
-}
-
 /** Opções (#2043): each row shows its value and opens its list; Janela
  * flutuante acts at once. */
 const optionRows: MenuRow[] = [
@@ -395,12 +312,6 @@ const optionRows: MenuRow[] = [
     label: 'Imagem',
     value: 'Ajustar',
     icon: <Icon name="picture" size={20} />,
-    list: speed,
-  },
-  {
-    label: 'Aparência da legenda',
-    value: 'Padrão',
-    icon: <Icon name="textSize" size={20} />,
     list: speed,
   },
   {
@@ -496,26 +407,6 @@ export const PanelAudioBySource: StoryObj<typeof meta> = {
             { value: '2', label: 'Português' },
           ],
           empty: '',
-          choose,
-        },
-      ]}
-    />
-  ),
-}
-
-/** A source with no subtitle. */
-export const NoSubtitles: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Legenda"
-      onClose={choose}
-      groups={[
-        {
-          label: 'Legenda',
-          value: '',
-          choices: [],
-          empty: 'Nenhuma legenda disponível nesta fonte.',
           choose,
         },
       ]}

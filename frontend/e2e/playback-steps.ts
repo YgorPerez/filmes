@@ -70,6 +70,14 @@ export async function subtitlesPanel(page: Page) {
   return page.getByRole('dialog', { name: 'Legenda', exact: true })
 }
 
+const TIME = 'Legenda fora de tempo?'
+
+/** From Legenda, already open: the page that moves the subtitle in time. */
+export async function subtitleTime(page: Page) {
+  await page.getByRole('button', { name: TIME }).press('Enter')
+  return page.getByRole('dialog', { name: TIME })
+}
+
 export async function pauseWithSubtitles(video: Locator, position = 56) {
   await video.evaluate((v: HTMLVideoElement, time) => {
     v.pause()

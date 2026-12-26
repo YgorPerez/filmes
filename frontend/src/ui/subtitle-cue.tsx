@@ -35,31 +35,38 @@ export type CueRoom = {
   }
 }
 
-const NO_ROOM: CueRoom = { bottom: 0, top: 0 }
+/** Three rows of a subtitle, each a cue of its own: the line's height and the
+ * cue's padding (subtitle-cue.css), and the gaps between and over them. */
+const THREE_ROWS = '4.14em - 16px'
 
 /** Where the lines sit: near the bottom, a little higher or at the top,
- * and never under the controls. */
-function placement(position: string, room: CueRoom): CSSProperties {
+ * never under the controls, and no higher than three rows fit in the film
+ * (#3551). A still, with its one line, has no `room` to keep to. */
+function placement(position: string, room?: CueRoom): CSSProperties {
   const gap = 8
+  if (!room)
+    return position === 'top'
+      ? { top: '6%' }
+      : { bottom: `${subtitleHeight(position)}%` }
   const { top = 0, bottom = 0 } = room.film ?? {}
   const inFilm = (edge: number, part: number) =>
     `${edge}px + (100% - ${top + bottom}px) * ${part / 100}`
   if (position === 'top')
     return { top: `max(${inFilm(top, 6)}, ${room.top + gap}px)` }
-  const base = inFilm(bottom, subtitleHeight(position))
+  const base = `min(${inFilm(bottom, subtitleHeight(position))}, 100% - ${top}px - ${THREE_ROWS})`
   return {
     bottom: `max(${base}, ${Math.max(room.bottom, room.foot ?? 0) + gap}px)`,
   }
 }
 
 /** How small the film is beside a side panel, for the size of its lines. */
-const filmPart = ({ film }: CueRoom) =>
+const filmPart = (film: CueRoom['film']) =>
   film && ({ '--cue-film': film.part } as CSSProperties)
 
 /** The lines of a cue, in the Aparência da legenda, over a picture. */
 export function CueArea({
   appearance,
-  room = NO_ROOM,
+  room,
   children,
 }: {
   appearance: SubtitleAppearance
@@ -72,11 +79,12 @@ export function CueArea({
       data-cue-area
       style={{
         ...placement(appearance.subtitlePosition, room),
-        ...filmPart(room),
+        ...filmPart(room?.film),
+        ...cueData(appearance).style,
         paddingInline: '5%',
-        left: room.film?.left,
-        right: (room.film?.right ?? room.right) || undefined,
-        visibility: room.covered ? 'hidden' : undefined,
+        left: room?.film?.left,
+        right: (room?.film?.right ?? room?.right) || undefined,
+        visibility: room?.covered ? 'hidden' : undefined,
       }}
       className="pointer-events-none absolute inset-x-0 z-[11] flex flex-col items-center gap-1 text-center transition-[top,bottom] duration-200"
     >
@@ -236,7 +244,7 @@ export function SubtitleCues({
             right: room.film?.right,
             top: room.film?.top,
             bottom: room.film?.bottom,
-            ...filmPart(room),
+            ...filmPart(room.film),
           }}
         >
           {signs.map((cue) => (
