@@ -341,7 +341,7 @@ class LoadingChoicesTest {
         assertTrue(viewing.isFinishing)
     }
 
-    @Test fun duringTheFilmVerMaisDetalhesComesBeforeFonteAndKeepsThePlace() = details { opened ->
+    @Test fun duringTheFilmVerMaisDetalhesComesBeforeTheFilmAndKeepsThePlace() = details { opened ->
         val viewing = open(true)
         viewing.reply(source(1))
         // Never playing: the simulated audio could take the title to its end.
@@ -350,7 +350,8 @@ class LoadingChoicesTest {
         viewing.player.seekTo(31_000)
         viewing.bar("Detalhes").press()
         val shown = viewing.texts()
-        assertTrue(shown.toString(), shown.indexOf("Ver mais detalhes") in 0 until shown.indexOf("Fonte"))
+        assertTrue(shown.toString(), shown.indexOf("Ver mais detalhes") in 0 until shown.lastIndexOf("Vila Serena"))
+        assertTrue(shown.toString(), shown.lastIndexOf("Vila Serena") < shown.indexOf("Em reprodução"))
         val way = viewing.row("Ver mais detalhes")
         assertTrue(way.hasFocus())
         way.press()

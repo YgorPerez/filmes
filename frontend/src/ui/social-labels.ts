@@ -166,13 +166,13 @@ export const PROFILE = {
   },
   entry: {
     of: 'Diário de',
-    private: 'Só você vê esta vez, e ninguém curte nem comenta.',
+    private: 'Fora do seu Perfil: ninguém curte nem comenta.',
   },
   /** The page of what she watched close together (#2960). */
   watches: {
     films: 'Títulos',
     private:
-      'Só você vê estes títulos: seu Diário não aparece no Perfil, e ninguém curte nem comenta.',
+      'Seu Diário não aparece no Perfil, e ninguém curte nem comenta estes títulos.',
     wrote: 'com Resenha',
     more: 'Mais títulos',
   },
@@ -187,7 +187,7 @@ export const PROFILE_SWITCH = {
   lists: 'Listas',
   notices: {
     aberto: 'Seu Perfil está aberto: qualquer pessoa com o link o vê.',
-    fechado: 'Seu Perfil está fechado: só você o vê.',
+    fechado: 'Seu Perfil está fechado para os outros.',
     falha: 'Não deu para mudar o Perfil agora. Tente de novo daqui a pouco.',
   },
 } as const
@@ -231,7 +231,7 @@ export const WRITEUPS = {
 export const SHOW_HISTORY = {
   notices: {
     mostra: 'Seu Diário aparece no seu Perfil.',
-    esconde: 'Só você vê seu Diário. O Perfil continua aberto.',
+    esconde: 'Seu Diário saiu do Perfil, que continua aberto.',
   },
 } as const
 

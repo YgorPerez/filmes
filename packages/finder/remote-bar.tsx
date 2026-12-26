@@ -45,7 +45,8 @@ function useBarDrag({ position, duration, seek }: Bar) {
       now.rule,
     )
     if (now.rule.back) Vibration.vibrate(12)
-    const { dragging, held } = now.rule
+    const { dragging, near } = now.rule
+    const held = dragging && near
     const to = held ? now.from : Math.round((x / width.current) * duration)
     return { from: now.from, to, dragging, held }
   }

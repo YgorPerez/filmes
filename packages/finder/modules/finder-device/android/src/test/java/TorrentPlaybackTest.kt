@@ -87,6 +87,7 @@ class TorrentPlaybackTest {
     private val video by lazy { screen.getChildAt(0) as PhoneVideo }
 
     @After fun reset() {
+        PlayerEvents.held = null
         fake.create = 200
         fake.dead = ""
         fake.silent = ""
@@ -212,6 +213,8 @@ class TorrentPlaybackTest {
     @Test fun twoSourcesStayReadyForAsLongAsTheFilmPlaysAndTakeOverWhenItStops() {
         answerSix()
         playing('a')
+        // The first of the race to open took nobody's place.
+        assertNull(org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         video.view!!.player!!.seekTo(20_000)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
         assertTrue(removed().none { it in "abc" })
@@ -531,14 +534,71 @@ class TorrentPlaybackTest {
         return screen.allViews.filterIsInstance<android.widget.ImageView>().single { it.tag == "seek-thumbnail" }.isShown
     }
 
-    @Test fun aTorrentsThumbnailsAreReadFromTheEngineAfterAWarmUp() {
+    private fun after(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
+
+    @Test fun aTorrentsThumbnailsAreReadFromTheEngineOnceTheFilmIsAhead() {
+        PlayerEvents.held = PlayerEvents.Held(19_000)
         phone.answer(torrent('d', 1))
         ready()
+        after(30)
         assertTrue(phone.frames.opened.isEmpty())
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        PlayerEvents.held = PlayerEvents.Held(20_000)
+        after(1)
         assertEquals(listOf(fake.url("/" + "d".repeat(40) + "/2").toString()), phone.frames.opened)
         assertEquals(6, phone.frames.times.size)
         assertTrue(scrubbed())
+        controller.pause().stop().destroy()
+    }
+
+    /** She jumps after the first frame: the film has nothing to play until the part she asked for comes. */
+    @Test fun aJumpGivesTheNetworkBackToTheFilm() {
+        PlayerEvents.held = PlayerEvents.Held(40_000)
+        phone.answer(torrent('d', 1))
+        phone.frames.onFrame = {
+            PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+            after(1)
+            phone.frames.onFrame = {}
+        }
+        ready()
+        after(2)
+        assertEquals(1, phone.frames.times.size)
+        PlayerEvents.held = PlayerEvents.Held(5_000)
+        after(2)
+        assertEquals(1, phone.frames.times.size)
+        PlayerEvents.held = PlayerEvents.Held(20_000)
+        after(1)
+        assertEquals(6, phone.frames.times.size)
+        controller.pause().stop().destroy()
+    }
+
+    /** #3719: the engine counts all it gets of the torrent, and a thumbnail's bytes kept a stuck film on. */
+    @Test fun aJumpEndsTheThumbnailBeingRead() {
+        PlayerEvents.held = PlayerEvents.Held(40_000)
+        phone.answer(torrent('d', 1))
+        var ended = false
+        phone.frames.onFrame = {
+            fun at(ms: Long) = Player.PositionInfo(null, 0, null, null, 0, ms, ms, -1, -1)
+            PlayerEvents.listener.onPositionDiscontinuity(at(2_000), at(30_000), Player.DISCONTINUITY_REASON_SEEK)
+            ended = phone.frames.stop.cancelled
+            phone.frames.onFrame = {}
+        }
+        ready()
+        after(2)
+        assertTrue(ended)
+        controller.pause().stop().destroy()
+    }
+
+    /** Near the end, or with a file too heavy for the player's memory, 20 seconds ahead never come. */
+    @Test fun aFilmThatHoldsAllItCanHasThumbnailsToo() {
+        // A jump empties the player before it asks for more.
+        PlayerEvents.held = PlayerEvents.Held(0, loading = false, state = Player.STATE_BUFFERING)
+        phone.answer(torrent('d', 1))
+        ready()
+        after(1)
+        assertTrue(phone.frames.opened.isEmpty())
+        PlayerEvents.held = PlayerEvents.Held(6_000, loading = false)
+        after(1)
+        assertEquals(6, phone.frames.times.size)
         controller.pause().stop().destroy()
     }
 
@@ -546,12 +606,52 @@ class TorrentPlaybackTest {
         val link = "https://28.download.real-debrid.com/d/ABCDEF/Film.2026.mkv"
         phone.answer(JSONObject().put("url", link).put("next", 1).put("sources", JSONArray().put(1)))
         ready()
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
         // The engine relays the link (#1942): the frames come through it, like the video's bytes.
         val read = phone.frames.opened.single().toHttpUrlOrNull()!!
         assertEquals("/proxy/stream", read.encodedPath)
         assertEquals(link, read.queryParameter("d"))
         assertTrue(scrubbed())
+        controller.pause().stop().destroy()
+    }
+
+    /** #3724: the new source has nothing to spare yet, and the bar is not empty. */
+    @Test fun afterAChangeOfSourceTheBarStillHasItsThumbnails() {
+        PlayerEvents.held = PlayerEvents.Held(40_000)
+        phone.answer(torrent('d', 1))
+        ready()
+        after(1)
+        assertEquals(6, phone.frames.times.size)
+        PlayerEvents.held = PlayerEvents.Held(5_000)
+        for (start in listOf("Qualidade: ", "Ver todas as fontes"))
+            screen.allViews.single { it.isShown && it.contentDescription?.startsWith(start) == true }.performClick()
+        screen.allViews.filterIsInstance<SourceCardView>().single { it.isShown && it.contentDescription.startsWith("Fonte 2") }.performClick()
+        idle()
+        phone.answer(torrent('b', 2))
+        ready()
+        after(1)
+        assertEquals(6, phone.frames.times.size)
+        assertTrue(scrubbed())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun theNextEpisodeShowsNoThumbnailOfTheLastOne() {
+        intent.putExtra("viewing", """{"film":"tt9000200","household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9000202","season":1,"number":2,"code":"T1E2","title":"Dois"}}""")
+        PlayerEvents.held = PlayerEvents.Held(40_000)
+        phone.answer(torrent('d', 1).put("nextEpisode",
+            JSONObject("""{"episode":"tt9000203","season":1,"number":3,"code":"T1E3","title":"Três"}""")))
+        ready()
+        after(1)
+        assertTrue(scrubbed())
+        PlayerEvents.held = PlayerEvents.Held(5_000)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_ENDED)
+        after(11)
+        assertEquals("tt9000203", phone.asked.last().getString("episodeId"))
+        phone.answer(torrent('b', 1))
+        ready()
+        after(1)
+        assertFalse(scrubbed())
         controller.pause().stop().destroy()
     }
 }

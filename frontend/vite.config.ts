@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { STORE_ID } from '@filmes/extension/store'
 import { localWorkers } from '../scripts/local-workers'
+import { compactHevcWorker } from './scripts/hevc-worker'
 import { routePreloads } from './scripts/route-preloads'
 import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
 import { thirdPartyNotices } from './scripts/third-party-notices'
@@ -83,6 +84,7 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
       }
     },
   },
+  compactHevcWorker(),
   // The maps a Relatório de falha reads (#2929), never beside the files.
   sourceMapFiles(),
   nitro({
@@ -299,10 +301,19 @@ export default defineConfig({
                 { name: 'startup', tags: ['$initial'], priority: 10 },
                 // These small server function references, the mark that follows one on a poster
                 // and what was typed before a page was ready: most screens read them, each a few lines.
+                // So are the head of a sheet and how it closes, which a screen with the rating strip reads before
+                // any sheet opens: one file of them all, since the entry names each file once for each page.
                 {
                   name: 'reads',
-                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|season-previews)|ui\/(?:gallery-stamp|ds\/typed-early))\.ts$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in|profile-reasons|profile-reads|sessions|household-collection|season-previews)|ui\/(?:gallery-stamp|profile-refused|ds\/(?:typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
+                },
+                // Both ask her face before a page opens (#3678).
+                {
+                  name: 'profile-door',
+                  test: /\/routes\/voltar\.tsx\?|\/ui\/profile-picker\.tsx$|\/content\/own-profile-path\.ts$/,
+                  minSize: 0,
+                  priority: 7,
                 },
                 // Both public account entry points use the same login UI and
                 // router. Keep the profile shelves out of the login request.
@@ -318,14 +329,14 @@ export default defineConfig({
                 // one always loads both. Only the Temporadas read several queries at once.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|language-flags|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|language-flags|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
                   priority: 7,
                 },
                 // What the title page and the player's own chunks both read while a film opens (#3237), with the
                 // icons, the bar's drag, the flag and the source's card that the TV's remote shares with the player (#3764, #3765).
                 {
                   name: 'opening',
-                  test: /\/ui\/(?:drawn-picture\/drawing|player-(?:frame|loading|panel-shape))\.ts$|\/ui\/(?:next-episode-card|source-card-face|ds\/language-flag)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/seek-drag\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  test: /\/ui\/(?:drawn-picture\/drawing|film-ahead|player-(?:frame|loading|panel-shape))\.ts$|\/ui\/(?:next-episode-card|source-card-face|ds\/language-flag)\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/(?:finder|ui)\/seek-drag\.ts$|\/icons\/dist\/react\/default\/(?:captions-on|pause|play|seek|speech|volume-(?:high|off))\.js$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   minSize: 0,
                   priority: 8,
                 },
@@ -376,10 +387,11 @@ export default defineConfig({
                 // The open sheet and the open modal (#2870) are one popup on the
                 // same Dialog, loaded at the first press of a button. The question
                 // of the vote is a few lines on that modal, not a file of its own,
-                // and so is what a card's sheet holds. shadcn's Sheet is under both.
+                // and so is what a card's sheet holds, with the form of a new Lista, which Amigos does
+                // without. shadcn's Sheet is under both.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|shadcn\/sheet|voting-prompt)\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options|new-list-form)|shadcn\/sheet|voting-prompt)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -387,14 +399,6 @@ export default defineConfig({
                 {
                   name: 'converted-stream',
                   test: /\/(?:converted-stream|embedded-(?:audio|file))\.ts$/,
-                  minSize: 0,
-                  priority: 7,
-                },
-                // The head of a sheet and how it closes: a screen with the rating
-                // strip reads them before any sheet opens.
-                {
-                  name: 'sheet-parts',
-                  test: /\/ui\/ds\/sheet-(?:header\.tsx|behaviour\.ts)$/,
                   minSize: 0,
                   priority: 7,
                 },

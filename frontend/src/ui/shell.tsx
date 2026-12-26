@@ -1,25 +1,27 @@
 import { PendingEdits } from './pending-edits'
-import { AppLink } from './ds/button'
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
-import { Icon } from './ds/icons'
+import { SlimHeader } from './ds/slim-header'
+import type { MenuFace } from './ds/profile-menu-props'
+import { SiteProfileMenu } from './site-profile-menu'
+import { useProfileFollow } from './profile-follow'
 import { FRAME } from './ds/page-title'
 import {
+  Brand,
   OutsideShell,
   SkipLink,
   SkipTarget,
   VisitorNotFound,
 } from './outside-shell'
-import { NotFound } from './not-found'
 import { ReportProblem } from './report-button'
-import { SHELL, TAB_HREFS, tabOf } from './came-from'
+import { TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
 import { reportFailure } from '@filmes/finder/failure-report'
 
 // The signed-in shell uses the same destinations on wide and narrow screens,
-// fixed at the bottom on the phone and a bar at the top from 900px, with the Finder mark beside them. There is no other
-// menu: every screen is under one tab (`tab-of.ts`), at most two taps from it, and the tab's landing lists what lives
+// fixed at the bottom on the phone and a bar at the top from 900px, with the Finder mark beside them. Her face
+// (`site-profile-menu.tsx`, #3678) ends that bar, and the slim one a phone has at the top. There is no other menu: every screen is under one tab (`tab-of.ts`), at most two taps from it, and the tab's landing lists what lives
 // there; the Dono's name, Sair and Operações are under Você. A screen with its own action bar (the Cartaz's Enviar,
 // Contar, Dar notas, the Galeria's, Nova Sessão), marked `data-action-bar`, hides the bottom tabs on the phone while
 // the bar is on the page: one fixed bar at the bottom, never two. An admin also sees, over the page, the strip of a
@@ -29,6 +31,16 @@ import { reportFailure } from '@filmes/finder/failure-report'
 // Once per Conta: every other page goes without it (`perf-budget.e2e.ts`).
 const FailureNoticeStrip = lazy(async () => ({
   default: (await import('./failure-report-choice')).FailureNoticeStrip,
+}))
+
+// Only an admin's page has it, while pushes fail.
+const PushStrip = lazy(async () => ({
+  default: (await import('./failure-report-choice')).PushStrip,
+}))
+
+/** The 404's words load with a 404 alone. */
+export const NotFound = lazy(async () => ({
+  default: (await import('./not-found')).NotFound,
 }))
 
 /** Reports each request of this page that the server says failed (#2929), the
@@ -92,38 +104,21 @@ function useActionBarRoom() {
   }, [])
 }
 
-/** The strip over the page while pushes keep failing (`alert`, after
- * three in a row), for an admin: the sunken tone, the alert mark and the
- * way to Operações. */
-function PushStrip({ status }: { status: PushStatus }) {
-  return (
-    <div className="border-b border-line bg-sunken font-ui text-fg">
-      <p
-        role="alert"
-        className={`mx-auto flex items-start gap-2 px-gutter py-3 text-body-m ${FRAME}`}
-      >
-        <Icon name="alert" size={20} className="mt-px shrink-0" />
-        <span>
-          {SHELL.pushBanner(status.pending, status.failures)}{' '}
-          <AppLink
-            href="/operacoes#envio"
-            className="font-semibold text-brand-ink underline underline-offset-3"
-          >
-            {SHELL.pushBannerLink}
-          </AppLink>
-        </span>
-      </p>
-    </div>
-  )
-}
-
 /** The Dono logged in: her name, her slug (her own pages are Você's) and
- * the e-mail she entered with, which Você shows. */
+ * the e-mail she entered with, which Você shows her alone: none in a profile
+ * someone else opened (#3677). */
 export type ShellOwner = {
   name: string
   person: string
   admin: boolean
-  email: string
+  email?: string | undefined
+  borrowed?: boolean | undefined
+  /** On a Casa's browser (#3679): the Casa's own page of who watches. */
+  casa?: string | undefined
+  /** There too: the group that watches. */
+  group?: readonly MenuFace[] | undefined
+  /** Her Avatar of the gallery. */
+  avatar?: string | undefined
   /** The strip about the Relatórios de falha she still has (#2925). */
   failureNotice?: 'new' | 'shown' | undefined
 }
@@ -157,6 +152,7 @@ export function AppShell({
 }) {
   useActionBarRoom()
   useFailedRequests()
+  useProfileFollow(owner.person)
   const tab = useShellTab(path, owner.person)
   return (
     <div className="group/shell flex min-h-dvh flex-col min-[900px]:[--page-top:4rem]">
@@ -166,10 +162,22 @@ export function AppShell({
         data-tab-bar=""
         className="contents max-[899px]:group-has-[[data-action-bar]]/shell:hidden"
       >
-        <TabBar current={tab} hrefs={TAB_HREFS} />
+        <TabBar
+          current={tab}
+          hrefs={TAB_HREFS}
+          end={<SiteProfileMenu owner={owner} />}
+        />
       </div>
+      <SlimHeader phone>
+        <Brand />
+        <SiteProfileMenu owner={owner} />
+      </SlimHeader>
       {/* On Operações the push's own section says it, first. */}
-      {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
+      {alert && !path.startsWith('/operacoes') && (
+        <Suspense fallback={null}>
+          <PushStrip status={alert} />
+        </Suspense>
+      )}
       {owner.failureNotice && (
         <Suspense fallback={null}>
           <FailureNoticeStrip state={owner.failureNotice} frame={FRAME} />

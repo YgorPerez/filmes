@@ -38,10 +38,8 @@ function Row({
         name="check"
         className="mt-1 size-[18px] shrink-0 opacity-0 peer-checked:opacity-100"
       />
-      <SourceCardFace
-        card={card}
-        recommended={card.notes.includes('recomendada')}
-      />
+      {/* A screen reader hears the card once, in words, from the radio. */}
+      <SourceCardFace card={card} />
     </label>
   )
 }

@@ -41,7 +41,7 @@ export type PanelRow = {
   spoken?: string
   mark?: LanguageMark
   /** Drawn in place of the label, which says it in words. */
-  card?: Omit<SourceCard, 'notes' | 'spoken'> & { recommended?: boolean }
+  card?: Omit<SourceCard, 'spoken'>
 }
 export type PanelStepper = {
   row: number

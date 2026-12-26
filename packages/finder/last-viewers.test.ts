@@ -167,32 +167,53 @@ await test('the Back that brought her to Início neither warns nor closes (#3327
   assert.equal(exit.press(2300), 'exit')
 })
 
-await test('a signed-in phone launches as herself even after a group watched last', async () => {
-  const account = personalClient(async (_, body) =>
+/** Her Conta on this phone, as the site answers for it. */
+const signedInAs = (handle: string) =>
+  personalClient(async (_, body) =>
     body.op === 'estado'
       ? { signedIn: true }
-      : { profile: { handle: 'iara' }, lists: [] },
+      : { profile: { handle }, lists: [] },
   )
-  const client = finderClient(async () => {
-    return {
-      household: 'casa',
-      profiles: people,
-      last: { household: 'casa', chooser: 'bruno', people: ['bruno', 'iara'] },
-    }
-  })
-  const screen = await client.startPhone(account)
-  assert.equal(screen.kind, 'profiles')
-  assert.ok('start' in screen)
-  assert.deepEqual(screen.start?.viewers, [{ person: 'iara' }])
-})
-
-await test('a phone asks for a choice without a confirmed member and keeps her PIN', async () => {
-  const client = finderClient(async () => ({
+/** The Casa, with who was in last on this phone. */
+const casaAfter = (chooser?: string) =>
+  finderClient(async () => ({
     household: 'casa',
     profiles: people,
-    last: { household: 'casa', chooser: 'bruno', people: ['bruno'] },
+    ...(chooser && { last: { household: 'casa', chooser, people: [chooser] } }),
   }))
-  for (const handle of [null, 'vera', 'teo', 'revoked']) {
+
+await test('a phone with a Conta reopens on whoever was in last, and still knows whose the Conta is (#3680)', async () => {
+  for (const [last, opens] of [
+    ['bruno', 'bruno'],
+    ['iara', 'iara'],
+    // Gone from the Casa, or nobody remembered: the Conta's own.
+    ['vera', 'iara'],
+    [undefined, 'iara'],
+  ] as const) {
+    const screen = await casaAfter(last).startPhone(signedInAs('iara'))
+    assert.ok('start' in screen)
+    assert.deepEqual(screen.start?.viewers, [{ person: opens }])
+    assert.equal(screen.verified, 'iara')
+  }
+})
+
+await test('with a PIN on the last person the phone opens on the whole picker (#3680)', async () => {
+  for (const [last, conta] of [
+    ['teo', 'iara'],
+    ['teo', 'teo'],
+  ] as const) {
+    const screen = await casaAfter(last).startPhone(signedInAs(conta))
+    assert.equal(screen.kind, 'profiles')
+    assert.ok('start' in screen)
+    assert.equal(screen.start, undefined)
+    assert.equal(screen.verified, conta)
+    assert.equal(pickerStart(screen.profiles, screen.last).focus, 'teo')
+  }
+})
+
+await test('a phone asks for a choice without a Conta of the Casa', async () => {
+  const client = casaAfter('bruno')
+  for (const handle of [null, 'vera', 'revoked']) {
     const account = personalClient(async (_, body) => {
       if (body.op === 'estado') return { signedIn: handle !== null }
       if (!handle || handle === 'revoked') throw new Error('No account')
@@ -201,11 +222,6 @@ await test('a phone asks for a choice without a confirmed member and keeps her P
     const screen = await client.startPhone(account)
     assert.equal(screen.kind, 'profiles')
     assert.ok(!('start' in screen) || !screen.start)
-    if (handle === 'teo') {
-      assert.ok('pinProfile' in screen)
-      assert.equal(screen.pinProfile.person, 'teo')
-    } else assert.ok(!('pinProfile' in screen))
-    // Cancelling a PIN returns to the last accepted Casa choice.
     assert.equal(pickerStart(screen.profiles, screen.last).focus, 'bruno')
   }
 })
@@ -249,15 +265,12 @@ await test('with no answer from the site the phone opens on whom it last read, u
     })
     const screen = await client.startPhone(account)
     const start = 'start' in screen ? screen.start : undefined
-    const asked = 'pinProfile' in screen ? screen.pinProfile.person : undefined
     // Her own pages wait for the site to say it is her.
     assert.equal('verified' in screen ? screen.verified : undefined, undefined)
     assert.equal(
       start?.chooser.person,
       person === 'iara' && !refused ? 'iara' : undefined,
     )
-    // Her PIN is still asked.
-    assert.equal(asked, person === 'teo' ? 'teo' : undefined)
   }
 })
 

@@ -25,7 +25,14 @@ import {
   engineError,
   type EngineError,
 } from '../runtime/EngineError.ts'
-import { Owner, requestToday, Run, AccountAccess } from '../runtime/Run.ts'
+import {
+  Owner,
+  requestToday,
+  Run,
+  AccountAccess,
+  accountBehind,
+  ownSignIn,
+} from '../runtime/Run.ts'
 import {
   missingDatabase,
   releasesIn,
@@ -385,8 +392,14 @@ export const personCreate = (
 ): Effect.Effect<PersonSummary, PersonWriteError, PersonServices> =>
   Effect.andThen(
     // Past the Conta's quota, nothing is written (#527); nor with a birth
-    // year that is no child's (#1222).
-    Effect.andThen(checkPeopleQuota(), () => newBirthYear(input)),
+    // year that is no child's (#1222), nor in an opened profile with no
+    // Conta, where no one would keep her (#3676).
+    Effect.andThen(
+      Effect.flatMap(accountBehind, (access) =>
+        access === null ? ownSignIn : checkPeopleQuota(),
+      ),
+      () => newBirthYear(input),
+    ),
     writePerson(
       input,
       `pessoa criar ${input.name}`,

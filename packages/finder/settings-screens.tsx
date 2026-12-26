@@ -426,9 +426,7 @@ export function PinSettings({
     <View style={{ gap: 10 }}>
       <SectionTitle>PIN do perfil</SectionTitle>
       <Text className={body}>
-        {pin
-          ? 'Este perfil pede um PIN de quatro dígitos para abrir.'
-          : SETTINGS.withoutPin}
+        {pin ? SETTINGS.withPin : SETTINGS.withoutPin}
       </Text>
       <Text className={hint}>{SETTINGS.pinAccess}</Text>
       <FieldsForm

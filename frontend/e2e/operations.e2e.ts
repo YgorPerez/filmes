@@ -445,7 +445,7 @@ test('the admin sees which Stremio addon rests, never an address, and nobody els
   const vera = await other.newPage()
   await loginAs(vera, 'vera@example.org')
   const refused = await vera.request.get(answer.url(), {
-    headers: await answer.request().allHeaders().then(withoutSession),
+    headers: await answer.request().allHeaders().then(fromVera),
   })
   // The framework answers a refusal with a 200 whose body is the error.
   const said = await refused.text()
@@ -454,10 +454,13 @@ test('the admin sees which Stremio addon rests, never an address, and nobody els
   await other.close()
 })
 
-/** A request's headers for somebody else to send: her own cookie goes. */
-const withoutSession = (headers: Record<string, string>) =>
-  Object.fromEntries(
+/** A request's headers for Vera to send: its own cookie goes, and the profile
+ * the page was drawn for is hers, or the refusal would be of that (#3677). */
+const fromVera = (headers: Record<string, string>) => ({
+  ...Object.fromEntries(
     Object.entries(headers).filter(
       ([name]) => !name.startsWith(':') && name !== 'cookie',
     ),
-  )
+  ),
+  'x-finder-profile': 'vera',
+})

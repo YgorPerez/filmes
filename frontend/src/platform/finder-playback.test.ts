@@ -1230,7 +1230,7 @@ test('equivalent sources follow how each provider played on comparable devices (
   expect(await providers()).toEqual(['torrentio', 'brazuca'])
 })
 
-test('a phone that says what she picked gets 1080p before 4K, unless she picked 4K; a tablet or a client that says nothing gets 4K (#3240)', async () => {
+test('a phone with 4K allowed gets 4K before 1080p without pickedQuality, like a tablet or a client that says nothing (#3735)', async () => {
   const { providers } = await aggregatePlayback(useFixture(), '2160p')
   const fourK = ['torrentio', 'brazuca']
   const phone = {
@@ -1238,7 +1238,7 @@ test('a phone that says what she picked gets 1080p before 4K, unless she picked 
     maxResolution: 2160,
     pickedQuality: false,
   }
-  expect(await providers(phone)).toEqual(['brazuca', 'torrentio'])
+  expect(await providers(phone)).toEqual(fourK)
   expect(await providers({ ...phone, pickedQuality: true })).toEqual(fourK)
   const tablet = { device: 'tablet', network: 'wifi' }
   expect(await providers({ context: tablet })).toEqual(fourK)
@@ -2115,17 +2115,17 @@ test('an app from before #3240 leads with the highest quality on a phone, since 
   }
   expect(await heights(oldAppPlay)).toEqual([2160, 1080])
   expect(await heights({ ...oldAppPlay, maxResolution: 1080 })).toEqual([1080])
-  // One that tells her choice from a start gets 1080p first (#3240).
+  // Newer clients also lead with 4K on a phone when 4K is within the cap (#3735).
   const said = (pickedQuality: boolean) =>
     heights({ ...oldAppPlay, pickedQuality })
-  expect(await said(false)).toEqual([1080, 2160])
+  expect(await said(false)).toEqual([2160, 1080])
   expect(await said(true)).toEqual([2160, 1080])
   // The site, and an app from #3653 on, name the one height they want.
   const exact = (exactQuality: unknown) =>
     heights({ ...oldAppPlay, pickedQuality: false, exactQuality })
   expect(await exact(2160)).toEqual([2160, 1080])
   expect(await exact(1080)).toEqual([1080, 2160])
-  expect(await exact('4K')).toEqual([1080, 2160])
+  expect(await exact('4K')).toEqual([2160, 1080])
 })
 
 test('a player that goes on file by file starts before the slowest addon and then gets the rest of the list; an older one gets it whole (#3239)', async () => {

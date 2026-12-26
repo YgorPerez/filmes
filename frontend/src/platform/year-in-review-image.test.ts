@@ -79,7 +79,7 @@ afterEach(async () => {
 
 /** `GET .../imagem.png` as nobody, or as `person`. */
 const image = (query = '', person: string | null = null, handle = 'ana') => {
-  vi.spyOn(owners, 'currentOwner').mockResolvedValue(
+  vi.spyOn(owners, 'currentActor').mockResolvedValue(
     person === null
       ? null
       : { person, name: person, email: `${person}@example.org`, admin: false },

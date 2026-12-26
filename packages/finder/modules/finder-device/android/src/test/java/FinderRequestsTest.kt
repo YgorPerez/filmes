@@ -615,7 +615,9 @@ class FinderRequestsTest {
                 .code(if (input.getString("pin") == "0042") 200 else 403)
                 .message("result").body(response.toResponseBody()).build()
         }.build(), store)
-        assertFalse(api.unlockDownloads("iara", "0041"))
+        // The site says that it was wrong; about a device it no longer knows, it does not.
+        val wrong = runCatching { api.unlockDownloads("iara", "0041") }
+        if (revoked) assertFalse(wrong.getOrThrow()) else assertNull((wrong.exceptionOrNull() as PinRefused).wait)
         assertNull(store.localFile("iara", film.id))
         assertTrue(api.unlockDownloads("iara", "0042"))
         assertEquals(token, store.bearer(token))
@@ -788,6 +790,26 @@ class FinderRequestsTest {
                 .code(200).message("OK").body("""{"unlock":"$proof"}""".toResponseBody()).build()
         }.build()
         FinderRequests(client, store).request("desbloquear", token, """{"person":"iara","pin":"0042"}""")
+    }
+
+    @Test fun aProfileThatWaitsSaysForHowLong() {
+        store.pair(token)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(429).message("Busy").body("{\"error\":\"busy\",\"wait\":300}".toResponseBody()).build()
+        }.build()
+        val api = FinderRequests(client, store)
+        val (status, data) = api.request("desbloquear", token, "{\"person\":\"iara\",\"pin\":\"0042\"}")
+        assertEquals(300, pinRefused(status, data)!!.wait)
+        val refused = runCatching { api.castPin(token, "iara", "0042") }.exceptionOrNull() as PinRefused
+        assertEquals("Muitas tentativas. Tente de novo em 5 minutos.", pinRefusalWords(refused))
+        assertEquals("Muitas tentativas. Tente de novo em 1 minuto.", pinRefusalWords(PinRefused(1)))
+        assertEquals("Muitas tentativas. Tente de novo em 6 horas.", pinRefusalWords(PinRefused(21600)))
+        assertEquals("Confira o PIN e tente de novo.", pinRefusalWords(pinRefused(403, "{}")!!))
+        assertEquals(60, pinRefused(429, "")!!.wait)
+        // Not the site's: nothing says whether the PIN was wrong.
+        assertNull(pinRefused(403, ""))
+        assertNull(pinRefused(503, "{}"))
     }
 
     @Test fun unlockIsOnlySentToFinderUntilThePickerReopens() {
@@ -1259,7 +1281,7 @@ class FinderRequestsTest {
         // A wrong PIN says so and leaves the question open for another try.
         assertTrue(question.isShowing)
         assertEquals("", pin.text.toString())
-        assertTrue(question.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && "PIN incorreto" in it.text })
+        assertTrue(question.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && "Confira o PIN e tente de novo." in it.text })
         pin.setText("0042")
         dialog().getButton(-1).performClick()
         repeat(4) { drain() }
@@ -1741,5 +1763,82 @@ class FinderRequestsTest {
         // At the picker nobody is in: the Casa's login names no one.
         assertEquals(List(2) { "Bearer fixture.grant" }, loginsOf(false, emptyList(), account))
         assertEquals(List(2) { "Bearer conta" }, loginsOf(false, emptyList(), account, token = null))
+    }
+
+    /** The site for one Casa of Iara, with no PIN, and Bruno, with one: what each request asked, by path. */
+    private fun openedSite(answers: MutableList<Pair<Int, String>>, asked: MutableList<okhttp3.Request>, casa: () -> Int = { 200 }) =
+        OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            asked.add(request)
+            val (code, text) = when (request.url.encodedPath) {
+                "/api/tv/perfis" -> casa() to """{"household":"home","profiles":[{"person":"iara"},{"person":"bruno","locked":true}]}"""
+                "/api/tv/desbloquear" -> 200 to """{"unlock":"$proof"}"""
+                else -> answers.removeAt(0)
+            }
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(code).message("").body(text.toResponseBody()).build()
+        }.build()
+
+    @Test fun aProfileOfTheCasaReadsAndWritesAsHerselfWithNoContasTokenAndOnlyWhileItIsOpen() {
+        val device = store
+        device.pair(token)
+        val asked = mutableListOf<okhttp3.Request>()
+        val answers = mutableListOf(200 to """{"items":[]}""", 200 to """{"ok":true}""")
+        val requests = FinderRequests(openedSite(answers, asked), device)
+        requests.request("perfis", token)
+        asked.clear()
+        // Behind her PIN nothing is asked of the site.
+        assertEquals(403, requests.personal("bruno", "historico", emptyMap(), null).first)
+        assertEquals(403, requests.personal("ninguem", "historico", emptyMap(), null).first)
+        assertEquals(0, asked.size)
+        requests.request("desbloquear", token, """{"person":"bruno","pin":"0123"}""")
+        asked.clear()
+        assertEquals(200 to """{"items":[]}""", requests.personal("bruno", "historico", mapOf("antes" to "x"), null))
+        assertEquals(200, requests.personal("bruno", "seguir", emptyMap(), """{"handle":"iara","on":true}""").first)
+        assertEquals(listOf("/api/pessoal/historico", "/api/pessoal/seguir"), asked.map { it.url.encodedPath })
+        assertEquals(listOf("GET", "POST"), asked.map { it.method })
+        asked.forEach {
+            assertEquals("Bearer $token.$proof", it.header("Authorization"))
+            assertEquals("bruno", it.header("X-Finder-Profile"))
+        }
+        // What takes her own sign-in never leaves this phone.
+        for (path in listOf("site", "casa", "autorizar-perfil", "exportar", "pacote", "relatorios"))
+            assertThrows(IllegalArgumentException::class.java) { requests.personal("bruno", path, emptyMap(), "{}") }
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun onlyTheCasasOwnRouteEndsTheAccessWhenAPersonalOneRefusesIt() {
+        val device = store
+        device.pair(token)
+        var casa = 200
+        val answers = mutableListOf(401 to "", 401 to "")
+        val requests = FinderRequests(openedSite(answers, mutableListOf()) { casa }, device)
+        requests.request("perfis", token)
+        // A site that does not know the Casa here yet.
+        assertEquals(503, requests.personal("iara", "listas", emptyMap(), null).first)
+        assertEquals(token, device.deviceToken())
+        casa = 401
+        assertEquals(401, requests.personal("iara", "listas", emptyMap(), null).first)
+        assertNull(device.deviceToken())
+    }
+
+    @Test fun editsWaitByPessoaAndOnlyAnOpenProfileReadsOrChangesThem() {
+        val device = store
+        device.pair(token)
+        val requests = FinderRequests(openedSite(mutableListOf(), mutableListOf()), device)
+        requests.request("perfis", token)
+        val account = PersonalAccount(OkHttpClient(), queue)
+        fun rows(person: String, rows: String? = null) = account.edits(
+            JSONObject().put("person", person).apply { rows?.let { put("rows", org.json.JSONArray(it)) } }, device::opens,
+        ).getJSONArray("rows").length()
+        assertEquals(1, rows("iara", """[{"id":"one"}]"""))
+        assertThrows(IllegalArgumentException::class.java) { rows("bruno") }
+        requests.request("desbloquear", token, """{"person":"bruno","pin":"0123"}""")
+        assertEquals(0, rows("bruno"))
+        assertEquals(1, rows("bruno", """[{"id":"two"}]"""))
+        assertEquals(1, rows("iara"))
+        device.lockProfiles()
+        assertThrows(IllegalArgumentException::class.java) { rows("bruno") }
+        assertThrows(IllegalArgumentException::class.java) { rows("iara"); device.disconnect(); rows("iara") }
     }
 }

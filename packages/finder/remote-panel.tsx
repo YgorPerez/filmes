@@ -63,7 +63,7 @@ const Badge = ({ children }: { children: string }) => (
 
 /** A source as its card: the picture and the size, then what it speaks. */
 function Card({ card }: { card: NonNullable<PanelRow['card']> }) {
-  const { quality, hdr, size, languages, more, channels } = card
+  const { quality, hdr, size, languages, more, dubbed, channels, notes } = card
   return (
     <View className="grow gap-1">
       <View className="flex-row items-baseline justify-between gap-2">
@@ -72,7 +72,7 @@ function Card({ card }: { card: NonNullable<PanelRow['card']> }) {
             {quality}
           </Text>
           {hdr && <Badge>{hdr}</Badge>}
-          {card.recommended && (
+          {notes.includes('recomendada') && (
             <Text variant="small" className="font-semibold text-mark-ink">
               recomendada
             </Text>
@@ -80,14 +80,16 @@ function Card({ card }: { card: NonNullable<PanelRow['card']> }) {
         </View>
         {size && <Text className="tabular-nums">{size}</Text>}
       </View>
-      <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-        {languages.map((mark) => (
-          <LanguageMark key={mark.code} mark={mark} unsure={card.guessed} />
-        ))}
-        {!!more && <Text variant="small">+{more}</Text>}
-        {card.dubbed && <Badge>Dublado</Badge>}
-        {channels && <Text variant="small">{channels}</Text>}
-      </View>
+      {(languages.length > 0 || dubbed || channels) && (
+        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+          {languages.map((mark) => (
+            <LanguageMark key={mark.code} mark={mark} unsure={card.guessed} />
+          ))}
+          {!!more && <Text variant="small">+{more}</Text>}
+          {dubbed && <Badge>Dublado</Badge>}
+          {channels && <Text variant="small">{channels}</Text>}
+        </View>
+      )}
     </View>
   )
 }

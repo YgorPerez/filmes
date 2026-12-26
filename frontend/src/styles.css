@@ -22,6 +22,7 @@
 @source not './ui/finder-player.tsx';
 @source not './ui/finder-player-panel.tsx';
 @source not './ui/player-loading-screen.tsx';
+@source not './ui/player-details.tsx';
 @source not './ui/player-frame.ts';
 @source not './ui/finder-player-menu.tsx';
 @source not './ui/finder-player-appearance.tsx';

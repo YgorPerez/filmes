@@ -16,7 +16,7 @@ import {
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
-import { friendsExpected, phoneShell } from './launch-shell'
+import { phoneShell } from './launch-shell'
 import { nobodyIn } from './loading'
 import { leaveByLink } from './household-leave'
 import { leavingAs } from './household-link-flow'
@@ -205,15 +205,7 @@ function Finder({ children }: { children: ReactNode }) {
           items={
             shelfShell
               ? navigation(shelfShell)
-              : launchTabs(
-                  launching ?? {},
-                  friendsExpected({
-                    screen,
-                    launching,
-                    online: device.online(),
-                  }),
-                  device.origin,
-                )
+              : launchTabs(launching ?? {}, device.origin)
           }
         >
           <OpenTvs openRemote={openRemote} />

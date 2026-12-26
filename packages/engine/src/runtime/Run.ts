@@ -5,7 +5,12 @@ import {
   type CacheScope,
   Sqlite,
 } from '../sqlite/Sqlite.ts'
-import { Today, Environment, type EngineError } from './EngineError.ts'
+import {
+  Today,
+  Environment,
+  engineError,
+  type EngineError,
+} from './EngineError.ts'
 
 // The account of a request and the Pessoas it may see (#516, map #458, ADR 0010): the edge passes the Conta
 // (`engine.run(op, { account })`), or the logged-in Pessoa (`owner`), whose own Conta it is. Without either (a
@@ -16,10 +21,15 @@ import { Today, Environment, type EngineError } from './EngineError.ts'
  * and those of the Sessions it opened in this request. Mutable for the run
  * only: a Pessoa it creates, or the Presentes of a Session it sees, join it. */
 export interface Access {
+  /** '' for a profile someone else opened that has no Conta. */
   readonly account: string
   /** Her own Pessoa (`self`). */
   readonly self: string
   readonly people: Set<string>
+  /** Someone else opened her profile (`RunOptions.borrowed`, #3676). */
+  readonly borrowed?: true
+  /** Who did (`RunOptions.openedBy`), by her slug. */
+  readonly openedBy?: string
 }
 
 /** The request's Acesso, or `null` when it sees everything. */
@@ -29,6 +39,30 @@ export const AccountAccess = Context.Reference<Access | null>(
     defaultValue: () => null,
   },
 )
+
+/** The request's Acesso when a Conta is behind it, or `null`: with none, or
+ * in a profile that has no Conta. What takes one asks this. */
+export const accountBehind = Effect.map(AccountAccess, (access) =>
+  access?.account ? access : null,
+)
+
+/** Fails in a profile someone else opened (#3676): what follows takes her
+ * own sign-in. */
+export const ownSignIn = Effect.flatMap(AccountAccess, (access) =>
+  access?.borrowed
+    ? engineError(
+        'invalid_usage',
+        'Isto só abre com a entrada da própria Pessoa.',
+        'borrowed_profile',
+      )
+    : Effect.void,
+)
+
+/** Who asks, for a cache key. */
+const viewerKey = (owner: string | null, access: Access | null) => [
+  owner,
+  access && [access.account, access.self, access.borrowed === true],
+]
 
 // The Dono of a request (#76 §6.4): who "dono" is, who opens a Session, and who signs the filmes-dados commit, and
 // "Você" on the Cartaz. Several Pessoas may be Donos (#131): it is the one logged in to the app or the MCP, which
@@ -282,9 +316,7 @@ export const cachedRead = <A, E, R>(
       resolveScope(rawScope, owner),
     )
     const access = yield* AccountAccess
-    const viewer = options.perViewer
-      ? [owner, access === null ? null : [access.account, access.self]]
-      : null
+    const viewer = options.perViewer ? viewerKey(owner, access) : null
     const key = JSON.stringify([name, input, version, run.today, viewer])
     const clone = options.clone === true
     const kept = cache.get(key, { clone })
@@ -361,9 +393,7 @@ const sharedKey = (name: string, input: unknown, options: SharedOptions) =>
     )
     const perViewer = options.perViewer ?? true
     const access = yield* AccountAccess
-    const viewer = perViewer
-      ? [owner, access === null ? null : [access.account, access.self]]
-      : null
+    const viewer = perViewer ? viewerKey(owner, access) : null
     return JSON.stringify([name, input, version, run.today, viewer])
   })
 

@@ -26,7 +26,7 @@ import { SourceCardFace } from './source-card-face'
 type Take = RemotePanelLink['take']
 
 function RowName({ label, mark, card }: PanelRow) {
-  if (card) return <SourceCardFace card={card} recommended={card.recommended} />
+  if (card) return <SourceCardFace card={card} />
   if (!mark) return <span>{label}</span>
   return (
     <span className="flex flex-wrap items-center gap-x-2">

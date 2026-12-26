@@ -723,3 +723,39 @@ void test('a PIN given while the profiles are read stays given (#3671)', async (
   assert.deepEqual(asked, ['perfis', 'perfis', 'desbloquear'])
   assert.equal(pages.locked(['teo']), false)
 })
+
+void test('the pages of an opened profile stay hers: kept only while it opens, and changed only by what is done in it (#3680)', async () => {
+  const store = memoryStore()
+  let locked = false
+  let reads = 0
+  const pages = authorizedPages(async (action, body) => {
+    if (action === 'perfis')
+      return { profiles: [{ person: 'ana', locked }, { person: 'bia' }] }
+    if (body?.op === 'agir') return { ok: true }
+    return { of: body?.person, read: ++reads }
+  }, store)
+  const lists = (person: string) =>
+    pages.request('pessoal', { person, op: 'ler', path: 'listas' })
+  // Not before the Casa says that her profile opens.
+  await lists('ana')
+  assert.equal(store.pages.size, 0)
+  await pages.request('perfis')
+  assert.deepEqual(await lists('ana'), { of: 'ana', read: 2 })
+  assert.deepEqual(await lists('bia'), { of: 'bia', read: 3 })
+  assert.deepEqual(await lists('ana'), { of: 'ana', read: 2 })
+  await pages.request('pessoal', {
+    person: 'ana',
+    op: 'agir',
+    path: 'lista-criar',
+    body: { title: 'Noite' },
+  })
+  assert.deepEqual(await lists('ana'), { of: 'ana', read: 4 })
+  assert.deepEqual(await lists('bia'), { of: 'bia', read: 3 })
+  // A PIN set meanwhile: what was kept goes, and nothing is kept until it is given.
+  locked = true
+  await pages.request('perfis')
+  assert.deepEqual(store.forgotten, ['ana'])
+  const kept = store.pages.size
+  await lists('ana')
+  assert.equal(store.pages.size, kept)
+})

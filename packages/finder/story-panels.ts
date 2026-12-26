@@ -35,10 +35,10 @@ const OTHERS: [name: string, mark: LanguageMark, count: number][] = [
 const LOOKS = ['Padrão', 'Grande e legível', 'Amarelo clássico', 'Com fundo']
 const SOURCES = [
   { quality: '4K', hdr: 'HDR', size: '18,2 GB', channels: '5.1' },
-  { quality: '1080p', size: '4,1 GB', channels: '5.1', recommended: true },
+  { quality: '1080p', size: '4,1 GB', channels: '5.1', notes: ['recomendada'] },
   { quality: '1080p', size: '2,3 GB', channels: 'estéreo', guessed: true },
   { quality: '720p', size: '1,8 GB', channels: 'estéreo' },
-] as const
+] satisfies Partial<NonNullable<PanelRow['card']>>[]
 
 function pages() {
   const now = {
@@ -117,7 +117,12 @@ function pages() {
         label: `${card.quality}, ${card.size}`,
         section: card.quality,
         selected: at === 1,
-        card: { ...card, languages: [EN, PT, LAT], more: at ? undefined : 2 },
+        card: {
+          notes: [],
+          ...card,
+          languages: [EN, PT, LAT],
+          more: at ? undefined : 2,
+        },
       })),
     },
   ]

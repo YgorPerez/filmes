@@ -8,12 +8,8 @@ import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
 import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching } from './player-loading-screen'
-import {
-  ChoicesMenu,
-  DetailsBody,
-  PanelButton,
-  QualityButton,
-} from './player-panels'
+import { ChoicesMenu, PanelButton, QualityButton } from './player-panels'
+import { DetailsBody } from './player-details'
 import { PanelBack, useSmallPlayer } from './player-panel-shape'
 import {
   chosen,
@@ -30,7 +26,7 @@ import {
   type PanelKind,
 } from './player-choices'
 import { openStorage } from './billboard-marks'
-import { useSeekDrag, type BarDrag } from './seek-drag'
+import { spokenPlace, useSeekDrag, type BarDrag } from './seek-drag'
 import {
   lazy,
   Suspense,
@@ -92,7 +88,9 @@ import {
   type Source,
   type StyledSubtitle,
   type usePlayer,
+  useKeptThumbnails,
   useSeekThumbnails,
+  type KeptThumbnails,
   delayLabel,
   NUDGE_STEP,
   steppedDelay,
@@ -106,14 +104,13 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
-import { barClock, seekText } from '@filmes/finder/seek-drag'
+import { seekText } from '@filmes/finder/seek-drag'
 import './finder-player.css'
 import {
   PauseScreen,
   PlayerPanel,
   type PanelChoice,
   type PanelGroup,
-  type PlayingFact,
   Choices,
 } from './finder-player-panel'
 import { EpisodeMenu, PlayerMenu, type MenuRow } from './finder-player-menu'
@@ -132,9 +129,11 @@ import {
   spokenLabel,
   languageBase,
   namesLanguage,
-  playingDetails,
+  detailsOf,
   playingSourceLabel,
 } from '@filmes/finder/source-details'
+import type { NowPlaying } from '@filmes/finder/details-panel'
+import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
@@ -219,8 +218,6 @@ export type FinderPlayerProps = {
   /** The skip buttons' markers: the source's (IntroDB's), or those the
    * episode's audio fingerprint found (#1947). */
   markers?: Source['markers']
-  /** Leaves the player for what the page says of the title (#3466). */
-  onDetails?: () => void
   /** Ver na TV (#3768): who watches, and what takes the player's place once
    * the TV has the film. */
   tv?: HandedTo
@@ -939,10 +936,7 @@ function QualityMenu({
           page: (
             <SourceList
               source={source}
-              languages={[
-                profile.preferredAudioLanguage,
-                profile.fallbackAudioLanguage,
-              ]}
+              languages={audioLanguages(profile)}
               disabled={player.pending}
               choose={(next) => void player.chooseSource(next)}
             />
@@ -1083,13 +1077,7 @@ const reportRow = (
 
 type PanelProps = Pick<
   Props,
-  | 'source'
-  | 'player'
-  | 'profile'
-  | 'details'
-  | 'episode'
-  | 'advance'
-  | 'onDetails'
+  'source' | 'player' | 'profile' | 'details' | 'episode' | 'advance'
 > & {
   picture: PanelGroup
   /** What is said of the language she wanted while another plays. */
@@ -1344,7 +1332,7 @@ function VlcOptions({
 }
 
 function panelFooter(
-  { kind, player, source, details, episode, onDetails }: PanelProps,
+  { kind, player, source, profile, details, episode }: PanelProps,
   voice: PanelGroup,
   subtitles: PanelGroup,
 ) {
@@ -1379,10 +1367,10 @@ function panelFooter(
       <DetailsBody
         details={details}
         episode={episode}
-        onDetails={onDetails}
-        playing={playingFacts(
+        playing={nowPlaying(
           source,
-          voice,
+          audioLanguages(profile),
+          voice.playing,
           subtitles,
           player.subtitleDelay.value,
         )}
@@ -1423,44 +1411,41 @@ const toldSubtitle = (group: SubtitleGroup, tell: PanelProps['tell']) =>
     tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
   })
 
-/** The source, audio and subtitle in play, named as the list of sources and
- * Legenda name them; the audio by its technical name, which Voz leaves out
- * (#3185). Without the browser's audio tracks, it is what the source says it
- * carries. */
-function playingFacts(
+/** Her audio languages, the first wanted first, for a source's card. */
+const audioLanguages = (profile: FilmPlayerProps['profile']) => [
+  profile.preferredAudioLanguage,
+  profile.fallbackAudioLanguage,
+]
+
+/** What `detailsPanel` tells of what plays: the source, the audio track by its
+ * technical name (#3185) and the subtitle as Legenda names it. Of her own file
+ * or link nobody described anything. */
+function nowPlaying(
   source: Source,
-  audio: PanelGroup,
+  languages: readonly string[],
+  track: string | undefined,
   subtitles: PanelGroup,
   delay: number,
-): PlayingFact[] {
-  const playing = playingDetails(source)
+): NowPlaying {
   // The first choice is none.
   const subtitle = subtitles.choices
     .slice(1)
     .find((c) => c.value === subtitles.value)
-  return [
-    {
-      label: 'Fonte',
-      value: playing.picture,
-      notes: [
-        playing.provider,
-        playing.release,
-        source.replaced && 'no lugar de uma fonte que não abriu',
-      ],
-    },
-    {
-      label: voiceLabel,
-      value: audio.playing ?? playing.audio ?? audioTrackLabel({ position: 1 }),
-    },
-    {
-      label: subtitlesLabel,
-      value: subtitle?.label ?? 'Sem legendas',
-      notes: [
-        subtitle?.note,
-        delay !== 0 && subtitle && 'Atraso de ' + delayLabel(delay),
-      ],
-    },
-  ]
+  const shown = {
+    track,
+    subtitle: subtitle && { label: subtitle.label, note: subtitle.note, delay },
+  }
+  if (source.supplied)
+    return { ...shown, own: source.url.startsWith('blob:') ? 'file' : 'link' }
+  const { next, audio } = source
+  const listed = detailsOf(source).find((d) => d.next === next)
+  return {
+    ...shown,
+    // Without a description, the server may still have read its languages.
+    detail: { next, audio: audio ? [...audio] : undefined, ...listed },
+    listener: { languages, original: source.originalAudio },
+    previous: source.previous,
+  }
 }
 
 /** True once the film has sat paused about 5 s with no move, tap or key
@@ -1619,12 +1604,26 @@ function Center() {
   )
 }
 
+/** What the seek bar's frames are read for. */
+type SeekFrames = {
+  video: HTMLVideoElement | null
+  /** What the player reads, for the frames. */
+  src?: string
+  /** Those of the title's earlier sources. */
+  kept: KeptThumbnails
+}
+
 /** Over the bar, where the pointer is: the frame there, when the Motor on
  * this computer made it (#1948), over the time, which in a drag also says how
  * far that is (#3762). */
-function SeekPreview({ src, drag }: { src?: string; drag?: BarDrag }) {
+function SeekPreview({
+  video,
+  src,
+  kept,
+  drag,
+}: SeekFrames & { drag?: BarDrag }) {
   const duration = useMediaStore((s) => s.duration)
-  const frames = useSeekThumbnails(src, duration)
+  const frames = useSeekThumbnails(video, src, duration, kept)
   return (
     <TimeSlider.Preview className="pointer-events-none absolute bottom-full mb-2 flex flex-col items-center gap-1 opacity-0 transition-opacity group-data-pointing:opacity-100">
       {frames.length > 0 && (
@@ -1650,8 +1649,8 @@ function SeekPreview({ src, drag }: { src?: string; drag?: BarDrag }) {
 
 /** While she drags, the thumb is where she goes and a mark stays where she
  * was; the film goes there when she lets go (#3762). */
-function Progress({ src }: { src?: string }) {
-  const { drag, bar } = useSeekDrag()
+function Progress(frames: SeekFrames) {
+  const { drag, bar } = useSeekDrag(useMediaStore((s) => s.duration))
   const time = 'min-w-12 text-caption tabular-nums'
   return (
     <div data-dpad className="flex items-center gap-3">
@@ -1676,11 +1675,11 @@ function Progress({ src }: { src?: string }) {
         <TimeSlider.Thumb
           {...(drag && {
             'aria-valuenow': drag.to,
-            'aria-valuetext': `${barClock(drag.to * 1000)} de ${barClock(drag.duration * 1000)}`,
+            'aria-valuetext': spokenPlace(drag),
           })}
           className="absolute left-(--media-slider-fill) size-3.5 -translate-x-1/2 scale-0 rounded-full bg-mark transition-transform group-hover:scale-100 group-data-dragging:left-(--media-slider-pointer) group-data-dragging:scale-100 focus-visible:scale-100"
         />
-        <SeekPreview src={src} drag={drag} />
+        <SeekPreview {...frames} drag={drag} />
       </TimeSlider.Root>
       <Time.Value type="remaining" className={time + ' text-right'} />
     </div>
@@ -2055,8 +2054,8 @@ type ChromeProps = Pick<Props, 'details' | 'episode'> &
     covered: boolean
     /** The loading screen, with buttons of its own, is over them. */
     opening: boolean
-    /** What the player reads, for the seek-bar thumbnails. */
-    src?: string
+    /** The seek-bar thumbnails'. */
+    frames: SeekFrames
   }
 
 /** The controls over the picture: back and title on top, play in the middle,
@@ -2068,7 +2067,7 @@ function Chrome({
   panel,
   covered,
   opening,
-  src,
+  frames,
   ...row
 }: ChromeProps) {
   const idle = useFade(frame, panel)
@@ -2099,7 +2098,7 @@ function Chrome({
           data-controls-bottom
           className="pointer-events-auto mt-auto flex flex-col px-3 @lg:gap-1 @lg:px-5 @lg:pb-3"
         >
-          <Progress src={src} />
+          <Progress {...frames} />
           <Row
             {...row}
             small={small}
@@ -2199,6 +2198,16 @@ function Media({
     ? 'Reprodução de ' + episode.code
     : `Reprodução do ${titleWord({ anime: details?.anime }).toLowerCase()}`
   const hls = HLS.test(source.url)
+  // hls.js loads the playlist itself, after the element is in the page, and
+  // holds less when the browser's buffer is full. Another `engine` here would
+  // open the film again: `holdsWithNetwork` changes the one that plays.
+  const playlist = useMemo(
+    () => ({
+      src: source.url,
+      engine: { hlsJs: { maxBufferLength: secondsAhead() } },
+    }),
+    [source.url],
+  )
   const { converted, proxy } = source
   // The same object while the file is: the element's ref depends on it.
   const others = useMemo(() => ({ converted, proxy }), [converted, proxy])
@@ -2230,8 +2239,6 @@ function Media({
     playsInline: true,
     // The engine on this computer answers only this site's origin (#1938).
     crossOrigin: source.local ? ('anonymous' as const) : undefined,
-    // hls.js loads the playlist itself, after the element is in the page.
-    src: hls ? source.url : undefined,
     ref: hls ? attach : committed,
     fallback: null,
   }
@@ -2268,7 +2275,7 @@ function Media({
       }
   return hls ? (
     <Suspense fallback={null}>
-      <HlsJsVideo {...props} />
+      <HlsJsVideo {...props} source={playlist} mediaRef={holdsWithNetwork} />
     </Suspense>
   ) : (
     <Video {...props} />
@@ -2631,7 +2638,8 @@ function PlaybackControls({
     | 'toTv'
     | 'embedded'
     | 'way'
-  > & {
+  > &
+  Pick<SeekFrames, 'kept'> & {
     frame: HTMLElement | null
     /** The loading screen is over the picture, with the panel it opened. */
     opening: boolean
@@ -2653,7 +2661,7 @@ function PlaybackControls({
         covered={Boolean(keyList) || (Boolean(wait.panel) && !sheet)}
         opening={opening}
         // A remuxed file's frames come from the file, not the playlist.
-        src={source.file ?? source.url}
+        frames={{ video, src: source.file ?? source.url, kept: props.kept }}
         details={details}
         episode={episode}
         next={requestNext}
@@ -2702,7 +2710,9 @@ function loadingStatus(
   return step && note ? note + ' · ' + step : step
 }
 
-function Skin(props: Props & StyledChoice & { wait: Wait }) {
+function Skin(
+  props: Props & StyledChoice & { wait: Wait } & Pick<SeekFrames, 'kept'>,
+) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
   const preview = player.replacement?.source === source
@@ -2768,7 +2778,6 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
                 local={Boolean(source.local)}
                 status={status}
                 details={details}
-                onDetails={props.onDetails}
               />
               <PlaybackControls
                 picture={picture}
@@ -2802,16 +2811,16 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
 const NOTICE_MS = 4000
 
 /** The short notice after a switch (#2097): which source took over, made by
- * her or by the player when the last one did not open, or the audio or the
- * subtitle she chose. It waits for the picture, then stays a few seconds. */
+ * her or by the player when the last one did not open or stopped, or the
+ * audio or the subtitle she chose. It waits for the picture, then stays a few seconds. */
 function useSwitchNotice(source: Source, loading: boolean) {
   const sourceNotice = () =>
     [source.otherQuality, source.missed].filter(Boolean).join(' ') ||
     switchNotice({
       kind: 'source',
       label: playingSourceLabel(source),
-      // The play passed over sources that did not open (#2052, #2092).
-      automatic: Boolean(source.replaced || source.skipped),
+      // Why the play left the last one by itself (#2052, #2092, #3721).
+      previous: source.previous,
     })
   // A list fetched again moves the file's number, not the file.
   const key = (source.fileId ?? source.next) + ' ' + source.url
@@ -2819,11 +2828,7 @@ function useSwitchNotice(source: Source, loading: boolean) {
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
   const [text, setText] = useState(() =>
-    source.replaced ||
-    source.skipped ||
-    source.chosen ||
-    source.missed ||
-    source.otherQuality
+    source.previous || source.chosen || source.missed || source.otherQuality
       ? sourceNotice()
       : null,
   )
@@ -3009,6 +3014,7 @@ function Subtitles({
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
   const { source } = props
+  const kept = useKeptThumbnails(props.player.cacheScope)
   const [track, select] = useState<StyledSubtitle | null>()
   // "Desligada" on the loading screen holds for the styled ones too (#3466).
   const manual =
@@ -3020,6 +3026,7 @@ export default function FinderPlayer(props: FinderPlayerProps) {
         <Skin
           manual={manual}
           select={select}
+          kept={kept}
           key={item.fileId ?? item.next}
           {...props}
           source={item}

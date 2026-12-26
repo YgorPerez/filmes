@@ -237,6 +237,23 @@ class FailureReportTest {
         goOn(40)
         assertEquals("media_stalled", codes().single())
         assertEquals(1, screen.linksRead.size)
+        assertEquals("no_jump", stall().getString("origin"))
+    }
+
+    /** What the report says of the stall among its steps. */
+    private fun stall() = reports().single().getJSONArray("steps").let { steps -> List(steps.length()) { steps.getJSONObject(it) } }
+        .single { it.getString("step") == "media" }
+
+    /** #3720: with no title, link or name, only that she had jumped. */
+    @Test fun aStallAfterAJumpSaysSo() {
+        play()
+        openedPlayback!!.sounded = true
+        goOn(4)
+        fun at(ms: Long) = Player.PositionInfo(null, 0, null, null, 0, ms, ms, -1, -1)
+        Played.listener.onPositionDiscontinuity(at(2_000), at(30_000), Player.DISCONTINUITY_REASON_SEEK)
+        become(Player.STATE_BUFFERING)
+        goOn(40)
+        assertEquals("after_jump", stall().getString("origin"))
     }
 
     /** The source stops before its first frame and is tried again: the game goes on beside the choices (#3238). */
