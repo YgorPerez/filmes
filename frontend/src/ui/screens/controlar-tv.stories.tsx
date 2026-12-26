@@ -1,5 +1,6 @@
 import {
   liveController,
+  TV_ACCEPTS,
   type Playback,
   type TvScreen,
 } from '@filmes/finder/live'
@@ -346,21 +347,13 @@ export const Faces: Story = {
 }
 
 /** A TV that opens its panels here (#3765, #3766). */
-const names = [
-  'voice',
-  'subtitles',
-  'quality',
-  'episodes',
-  'details',
-  'options',
-]
 const panels: Story = {
   ...live,
-  args: { title: film, frame: { ...playing, panels: names } },
+  args: { title: film, frame: playing, accepts: TV_ACCEPTS },
 }
 const series: Story = {
   ...live,
-  args: { title: show, frame: { ...episode, panels: names } },
+  args: { title: show, frame: episode, accepts: TV_ACCEPTS },
 }
 const row = (name: string | RegExp) =>
   within(document.body).findByRole('button', { name })
@@ -563,9 +556,9 @@ export const SkipIntro: Story = {
   ...live,
   args: {
     title: show,
+    accepts: TV_ACCEPTS,
     frame: {
       ...episode,
-      panels: names,
       skip: { label: 'Pular abertura', to: 1_600_000 },
     },
   },

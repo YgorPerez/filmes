@@ -181,9 +181,6 @@ export const skipOffer = record<{ label: string; to: number }>({
   to: count,
 })
 
-/** The names of the panels the TV has. */
-export const panelNames = list(named, 20)
-
 /** A step at most as long as one the remote holds for. */
 const steps: Shape<number> = (value) =>
   Math.abs(whole(value) ?? Infinity) <= 100 ? Number(value) : undefined

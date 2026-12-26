@@ -62,6 +62,12 @@ export const storyPlayer = {
   attach: () => undefined,
   dismissFailure: () => undefined,
   inApp: undefined,
+  toTv: {
+    ready: () => true,
+    hold: () => Promise.resolve(754_000),
+    goOn: idle,
+    handOver: idle,
+  },
   languageLine: { leave: idle, close: idle },
   preferredInApp: undefined,
   subtitleDelay: { value: 0, shift: idle },

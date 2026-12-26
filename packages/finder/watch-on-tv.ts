@@ -19,6 +19,23 @@ const ANSWERS: Record<TitleAnswer, (tv: string) => string> = {
   asking: () => 'Outro perfil está escolhido lá. Confirme na TV.',
   nobody: () => 'Na TV, escolha quem vai assistir e tente de novo.',
   busy: () => OPENING,
+  declined: () => 'A TV não aceitou o título.',
+}
+/** The TV closed, or its connection did. */
+export const AWAY = (tv = 'A TV') =>
+  `${tv} não respondeu. Veja se o Finder está aberto nela.`
+
+/** Who asked for the title, and hears how it goes. */
+type Asker = {
+  ask: (q: Question) => void
+  /** `answer`: the TV's, when the words are of one. */
+  say: (words: string, answer?: TitleAnswer) => void
+  /** The question of several TVs. */
+  which?: string
+  /** The TV it goes to, once there is one to wait for. */
+  taking?: (tv: string) => void
+  /** Right before the TV gets it. */
+  sent?: () => void
 }
 
 /** Assistir na TV: takes the TV, then plays there as the TV allows. It asks
@@ -29,8 +46,11 @@ export function watchOnTv(
     ReturnType<typeof remoteLink>,
     'state' | 'subscribe' | 'control' | 'send'
   >,
-  { ask, say }: { ask: (q: Question) => void; say: (words: string) => void },
+  page: Asker,
 ) {
+  /** The answers are for the last one who asked. */
+  let asker = page
+  const say = (words: string, given?: TitleAnswer) => asker.say(words, given)
   const playback = liveController(link.send)
   let frame: RemoteFrame | undefined
   let answer: RemoteLinkState['answer']
@@ -45,7 +65,8 @@ export function watchOnTv(
     }
     if (state.answer !== answer) {
       answer = state.answer
-      if (answer && state.tv) say(ANSWERS[answer.answer](state.tv.name))
+      if (answer && state.tv)
+        say(ANSWERS[answer.answer](state.tv.name), answer.answer)
     }
     if (waiting) settle(waiting, state)
   })
@@ -61,53 +82,76 @@ export function watchOnTv(
       deliver(title, name)
     } else if (!state.tvs?.some(({ id }) => id === tv.id)) {
       waiting = undefined
-      say(`${tv.name} não respondeu. Veja se o Finder está aberto nela.`)
+      say(AWAY(tv.name))
     }
   }
 
-  function deliver(title: TvTitle, name: string) {
-    const { screen } = link.state()
-    if (frame?.type === 'ready') return void playback.cast(title)
+  function deliver(given: TvTitle, name: string) {
+    const { screen, accepts = [] } = link.state()
+    const { position, ...plain } = given
+    // One from before #3768 starts where the server knows.
+    const title =
+      position !== undefined && accepts.includes('place') ? given : plain
+    if (frame?.type === 'ready') {
+      asker.sent?.()
+      return void playback.cast(title)
+    }
     if (frame?.type === 'state') {
       const replace = playback.cast(title)
       if (!replace) return say(OPENING)
-      return ask({
+      return asker.ask({
         title: 'Substituir o que está passando na TV?',
         text: `${name} entra no lugar.`,
         answers: [
           {
             text: 'Substituir na TV',
             onPress: () => {
-              if (!replace())
-                say('A TV mudou de título. Toque em Assistir na TV de novo.')
+              asker.taking?.(link.state().tv?.name ?? '')
+              asker.sent?.()
+              if (!replace()) say('A TV mudou de título. Tente de novo.')
             },
           },
         ],
       })
     }
     if (screen?.at === 'player') return say(OPENING)
+    asker.sent?.()
     link.send({ type: 'title', ...title })
   }
 
   function take(tv: RemoteTv, title: TvTitle, name: string) {
     waiting = { tv, title, name }
+    asker.taking?.(tv.name)
     link.control(tv.id)
   }
 
-  return (title: TvTitle, name: string) => {
+  const drop = () => {
     waiting = undefined
+  }
+  /** `by`: the player's own Ver na TV (#3768), which asks and says over it.
+   * Gives back what forgets a title still on its way to the TV. */
+  return (title: TvTitle, name: string, by = page) => {
+    waiting = undefined
+    asker = by
     const { tv, tvs = [] } = link.state()
-    if (tv) return deliver(title, name)
+    if (tv) {
+      // Over what plays it asks first.
+      if (frame?.type !== 'state') asker.taking?.(tv.name)
+      deliver(title, name)
+      return drop
+    }
     const [only, ...others] = tvs
-    if (!only) return
-    if (!others.length) return take(only, title, name)
-    ask({
-      title: 'Assistir em qual TV?',
-      answers: tvs.map((each) => ({
-        text: each.name,
-        onPress: () => take(each, title, name),
-      })),
-    })
+    if (!only) say('Nenhuma TV com o Finder aberto agora.')
+    else if (!others.length) take(only, title, name)
+    else
+      asker.ask({
+        title: asker.which ?? 'Assistir em qual TV?',
+        answers: tvs.map((each) => ({
+          text: each.name,
+          onPress: () => take(each, title, name),
+        })),
+      })
+    return drop
   }
 }
 

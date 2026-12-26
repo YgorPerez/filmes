@@ -330,11 +330,12 @@ function Panels({
   title,
 }: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel' | 'title'>) {
   const [opened, open] = useState<List['icon']>()
-  const { ask, lists } = panelButtons(playing, playback)
+  const { ask, lists } = panelButtons(playing, playback, panel.accepts)
   // Gone once the next episode counts down.
   const list = lists.find(({ icon }) => icon === opened)
   const close = () => open(undefined)
   const page = titlePage(playing, title)
+  const more = page && (page.show ? '/serie/' : '/filme/') + page.id
   return (
     <>
       <div className="remote-low mx-auto flex w-full max-w-md flex-wrap">
@@ -359,7 +360,8 @@ function Panels({
       <RemotePanel
         label={ask.find(({ name }) => name === panel.name)?.label}
         link={panel}
-        more={page && (page.show ? '/serie/' : '/filme/') + page.id}
+        // Ver na TV leaves the remote on the title's own page.
+        more={more === location.pathname ? undefined : more}
       />
       <Sheet
         open={!!list}

@@ -1,23 +1,18 @@
 import { finderQrUrl } from '@filmes/finder/finder-qr'
-import { LIVE_CLOSE, type TvScreen } from '@filmes/finder/live'
+import { LIVE_CLOSE, type TvAccepts, type TvScreen } from '@filmes/finder/live'
 import { randomUUID } from 'node:crypto'
 import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
 import { attemptLimit } from '#/platform/attempt-limit'
 import { onAccessChange } from './access-changes'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
-import {
-  panelAsk,
-  panelFrame,
-  panelNames,
-  skipOffer,
-  tooLong,
-} from './panel-frames'
+import { panelAsk, panelFrame, skipOffer, tooLong } from './panel-frames'
 import {
   choiceNames,
   isInput,
   isTitleAnswer,
   remoteInput,
+  tvAccepts,
   tvScreen,
 } from './remote-frames'
 
@@ -46,6 +41,8 @@ type LiveTv = {
   /** What an `open` TV is and remembers, as last read; none on a `host`. */
   app?: {
     name: string
+    /** What it takes beyond the first remote; an older one does not say. */
+    accepts?: TvAccepts[]
     remotes: readonly SavedRemote[]
     /** The last list the TV was told. */
     told?: string
@@ -277,6 +274,8 @@ function episodeFields(m: Frame) {
   if (filmId(m.episodeId) && [m.season, m.episode].every(sourceNumber))
     return { episodeId: m.episodeId, season: m.season, episode: m.episode }
 }
+/** Where a title goes on from (#3768), in ms. */
+const place = ({ position }: Frame) => (integer(position) ? { position } : {})
 function playbackOptions(m: Frame) {
   return {
     ...episodeFields(m),
@@ -287,7 +286,6 @@ function playbackOptions(m: Frame) {
     sourceNames: choiceNames(m.sourceNames),
     audioNames: choiceNames(m.audioNames),
     subtitleNames: choiceNames(m.subtitleNames),
-    panels: panelNames(m.panels),
     skip: skipOffer(m.skip),
     selectedAudio: sourceNumber(m.selectedAudio),
     selectedSubtitles: integer(m.selectedSubtitles)
@@ -388,7 +386,8 @@ function cast(m: Frame, state: Frame) {
   const type = castType(state)
   if (m.type !== type) return
   const target = episodeFields(m)
-  if (target && filmId(m.film)) return { type, film: m.film, ...target }
+  if (target && filmId(m.film))
+    return { type, film: m.film, ...target, ...place(m) }
 }
 const choiceType = (type: unknown): type is keyof typeof optionKeys =>
   typeof type === 'string' && Object.hasOwn(optionKeys, type)
@@ -454,7 +453,14 @@ async function sendTitle(c: Controller, { film, ...m }: Frame) {
   const target = episodeFields(m)
   if (!target || !filmId(film)) return
   const { person: chooser, remote: controller } = c
-  await pass(c, { type: 'title', film, ...target, chooser, controller })
+  await pass(c, {
+    type: 'title',
+    film,
+    ...target,
+    ...place(m),
+    chooser,
+    controller,
+  })
 }
 /** A panel of the TV's player, or a row of it (#3765). The TV answers to the
  * remote that asked, so the frame names it. */
@@ -610,7 +616,7 @@ function tellRemotes(tv: LiveTv) {
   send(tv.peer, { type: 'remotes', remotes })
 }
 
-async function openTv(peer: Peer, household: string) {
+async function openTv(peer: Peer, household: string, accepts: unknown) {
   const saved = await savedRemotes(peer, {})
   if (saved?.household !== household) return reject(peer)
   // It may have closed while the app answered.
@@ -619,6 +625,7 @@ async function openTv(peer: Peer, household: string) {
   const { remotes } = saved
   const app: NonNullable<LiveTv['app']> = {
     name: tvName(saved),
+    accepts: tvAccepts(accepts),
     remotes,
     work: Promise.resolve(),
   }
@@ -772,7 +779,8 @@ function attach(remote: LiveRemote, tv: LiveTv) {
   const c = { peer, tv, person, approved: true, active: Date.now(), remote: id }
   tv.controllers.set(peer.id, c)
   controls.set(peer.id, c)
-  send(peer, { type: 'connected', tv: tv.id, name: tv.app?.name })
+  const { name, accepts } = tv.app ?? {}
+  send(peer, { type: 'connected', tv: tv.id, name, accepts })
   if (tv.app?.screen) send(peer, tv.app.screen)
   show(c)
   tellRemotes(tv)
@@ -848,7 +856,7 @@ function join(peer: Peer, m: Frame) {
   const { household, attendees, person } = m
   if (!householdId(household)) return reject(peer)
   if (m.type === 'host') return host(peer, household, attendees)
-  if (m.type === 'open') return openTv(peer, household)
+  if (m.type === 'open') return openTv(peer, household, m.accepts)
   if (typeof person !== 'string') return reject(peer)
   if (m.type === 'watch' || m.type === 'claim')
     return joinRemote(peer, m, household, person)

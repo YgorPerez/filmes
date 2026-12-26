@@ -12,8 +12,6 @@ export type Playback = {
   audioNames?: string[]
   subtitleNames?: string[]
   sourceNames?: string[]
-  /** The panels it answers with (`remote-panels.ts`); none on an older TV. */
-  panels?: string[]
   /** The mark its player offers to skip now, and where it ends (#3766). */
   skip?: { label: string; to: number }
   selectedAudio?: number
@@ -69,8 +67,9 @@ export type RemoteInput =
 
 /** Assistir na TV with nothing playing there (#3037): `film` is the series'
  * for an episode. The server adds who sends it. It has no nonce, since it
- * replaces nothing: a TV whose player is open answers `busy`. */
-export type TvTitle = { film: string } & (
+ * replaces nothing: a TV whose player is open answers `busy`. `position`, in
+ * ms, is Ver na TV's (#3768), only for a TV that accepts `place`. */
+export type TvTitle = { film: string; position?: number } & (
   | { episodeId?: never; season?: never; episode?: never }
   | { episodeId: string; season: number; episode: number }
 )
@@ -80,8 +79,26 @@ export type SentTitle = {
   controller: string
 } & TvTitle
 /** What the TV did with it. `asking`: the phone's profile is not the one
- * chosen there, and the TV asks. `nobody`: no one is chosen on it. */
-export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy'
+ * chosen there, and the TV asks. `nobody`: no one is chosen on it.
+ * `declined`: only for a title with its place, whose sender waits to close its
+ * own player. */
+export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy' | 'declined'
+
+/** What a TV takes beyond the first remote: it says it as it opens, and a
+ * phone hears it as it takes the TV. One from before says nothing.
+ * `place`: a title with the place to go on from, started, replaced or with
+ * nothing on. The TV answers each one, `opening` once it plays it. The others:
+ * the panels of its player it answers with (`remote-panels.ts`). */
+export const TV_ACCEPTS = [
+  'place',
+  'voice',
+  'subtitles',
+  'quality',
+  'episodes',
+  'details',
+  'options',
+] as const
+export type TvAccepts = (typeof TV_ACCEPTS)[number]
 
 /** Where the TV is, sent on change and relayed to its remotes. The field is
  * the focused one, never with its value. */
@@ -114,7 +131,7 @@ export const LIVE_CLOSE = {
 
 /** From the TV: open while Finder is on the screen, with no Presentes. */
 export type TvFrame =
-  | { type: 'open'; household: string }
+  | { type: 'open'; household: string; accepts?: TvAccepts[] }
   /** The player opened for these Presentes, and reports as it always did;
    * with none, it closed. */
   | { type: 'viewing'; attendees: string[] }
@@ -146,7 +163,7 @@ export type PhoneFrame =
 
 /** To the phone. */
 export type PhoneReply =
-  | { type: 'connected'; tv: string; name: string }
+  | { type: 'connected'; tv: string; name: string; accepts?: TvAccepts[] }
   | { type: 'refused'; reason: ClaimRefusal }
   | { type: 'tvs'; tvs: { id: string; name: string }[] }
   | { type: 'title'; answer: TitleAnswer }

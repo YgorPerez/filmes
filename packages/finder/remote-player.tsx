@@ -260,7 +260,7 @@ function Panels({
   beside: boolean
 }) {
   const [opened, open] = useState<List['icon']>()
-  const { ask, lists } = panelButtons(playing, playback)
+  const { ask, lists } = panelButtons(playing, playback, panel.accepts)
   // Gone once the next episode counts down.
   const list = lists.find(({ icon }) => icon === opened)
   const close = () => open(undefined)

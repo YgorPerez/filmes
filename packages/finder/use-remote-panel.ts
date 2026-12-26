@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { TvAccepts } from './live'
 import {
   HOLD_MS,
   openPanel,
@@ -16,6 +17,8 @@ export function useRemotePanel(
   ask: (ask: PanelAsk) => void,
   /** The last one the TV said. */
   frame?: PanelFrame,
+  /** What the TV takes, its panels among it. */
+  accepts?: readonly TvAccepts[],
 ) {
   const [opened, setOpened] = useState<OpenedPanel>()
   useEffect(() => {
@@ -28,6 +31,7 @@ export function useRemotePanel(
   const name = opened?.name
   const panel = shown?.panel
   return {
+    accepts,
     /** The one she opened, until the TV or she closes it. */
     name: shown && name,
     /** None while the TV has not answered. */

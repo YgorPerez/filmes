@@ -145,6 +145,8 @@ import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import type { OtherReaders } from './open-file'
 import { Icon, InlineIcon } from './ds/icons'
+import { useHandToTv, type ToTv } from './hand-to-tv'
+import type { HandedTo } from './handing'
 import { AppLink } from './outside-shell'
 import { ReportProblem } from './report-button'
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
@@ -216,6 +218,9 @@ export type FinderPlayerProps = {
   /** The skip buttons' markers: the source's (IntroDB's), or those the
    * episode's audio fingerprint found (#1947). */
   markers?: Source['markers']
+  /** Ver na TV (#3768): who watches, and what takes the player's place once
+   * the TV has the film. */
+  tv?: HandedTo
   /** The Aparência da legenda changed in Legenda: save it for her. */
   onAppearance?: (appearance: SubtitleAppearance) => void
 }
@@ -958,9 +963,10 @@ function optionRows(
   report: MenuRow,
   app: PlayerControls['inApp'],
   floats: boolean,
+  tv: MenuRow | false,
 ): MenuRow[] {
   const rows: Record<
-    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number]>,
+    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number] | 'tv'>,
     MenuRow
   > = {
     speed: {
@@ -981,6 +987,7 @@ function optionRows(
   // Only the web leads to the app.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
     if (isElsewhere(key)) return []
+    if (key === 'tv') return tv ? [tv] : []
     if (key === 'float' && !floats) return []
     return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
   })
@@ -1038,6 +1045,17 @@ const ACTION_ROWS = {
   },
 } satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
+/** Ver na TV (#3768): the film goes on there from here. */
+const tvRow = (start: () => void): MenuRow => ({
+  label: optionRowLabel('tv'),
+  render: ({ className, children }) => (
+    <button type="button" className={className} onClick={start}>
+      {children}
+    </button>
+  ),
+  icon: <Icon name="tv" size={20} />,
+})
+
 /** "Relatar problema" (#2928): a report is about what is on the screen,
  * so the film stops there while she writes. */
 const reportRow = (
@@ -1071,11 +1089,43 @@ type PanelProps = Pick<
   look: ReturnType<typeof useLook>
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
+  toTv: ToTv
   /** Draws the sheet of "Relatar problema" outside the panel, which a turned
    * phone draws again from nothing, her words with it. */
   report: (sheet: ReactNode) => void
   wait: Wait
   onClose: () => void
+}
+
+/** Opções, which looks for the open TVs while it is there (#3768). */
+function OptionsMenu({
+  video,
+  player,
+  picture,
+  report,
+  speed,
+  toTv,
+  onClose,
+}: PanelProps & { speed: PanelGroup }) {
+  const drawn = Boolean(useDrawing(video))
+  const { look, offered, start } = toTv
+  useEffect(look, [look])
+  return (
+    <PlayerMenu
+      title={optionsLabel}
+      kind="options"
+      rows={optionRows(
+        speed,
+        picture,
+        reportRow(video, report),
+        player.inApp,
+        !drawn,
+        offered && tvRow(() => start(onClose)),
+      )}
+      busy={player.pending}
+      onClose={onClose}
+    />
+  )
 }
 
 function Panel(props: PanelProps) {
@@ -1090,7 +1140,6 @@ function Panel(props: PanelProps) {
     tell,
   )
   const speed = useSpeedGroup()
-  const drawn = Boolean(useDrawing(video))
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
   if (kind === 'episodes')
@@ -1120,24 +1169,7 @@ function Panel(props: PanelProps) {
         onClose={onClose}
       />
     )
-  if (kind === 'options') {
-    const rows = optionRows(
-      speed,
-      props.picture,
-      reportRow(video, props.report),
-      player.inApp,
-      !drawn,
-    )
-    return (
-      <PlayerMenu
-        title={optionsLabel}
-        kind={kind}
-        rows={rows}
-        busy={player.pending}
-        onClose={onClose}
-      />
-    )
-  }
+  if (kind === 'options') return <OptionsMenu {...props} speed={speed} />
   const busy = player.pending && !player.selectedSource
   if (kind === 'subtitles')
     return (
@@ -2598,7 +2630,14 @@ function PlaybackControls({
 }: Props &
   Pick<
     PanelProps,
-    'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded' | 'way'
+    | 'picture'
+    | 'video'
+    | 'styled'
+    | 'look'
+    | 'tell'
+    | 'toTv'
+    | 'embedded'
+    | 'way'
   > &
   Pick<SeekFrames, 'kept'> & {
     frame: HTMLElement | null
@@ -2691,6 +2730,7 @@ function Skin(
   const status = loadingStatus(player, source, step)
   useDrawnStart(video, drawing, player.recovered)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
+  const { dialog, ...toTv } = useHandToTv({ ...props, tell: notice.tell })
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {
@@ -2748,6 +2788,7 @@ function Skin(
                 styled={styled}
                 look={look}
                 tell={notice.tell}
+                toTv={toTv}
                 embedded={embedded}
                 way={way}
               />
@@ -2759,6 +2800,9 @@ function Skin(
           )}
         </Container>
         {line.under}
+        {/* Out of the player, which hears every tap inside it and would play the
+            film. */}
+        {dialog}
       </Player>
     </I18nProvider>
   )

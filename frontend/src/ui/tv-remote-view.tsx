@@ -41,7 +41,7 @@ import { Countdown, RemotePlayer } from './tv-remote-player'
 
 export type TvRemoteViewProps = Pick<
   RemoteLinkState,
-  'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame' | 'panel'
+  'tv' | 'tvs' | 'lost' | 'notice' | 'screen' | 'frame' | 'panel' | 'accepts'
 > & {
   /** The title it plays, once this browser read it. */
   title?: RemoteTitle
@@ -493,9 +493,10 @@ function Playing({
   screen,
   ask,
   panel,
+  accepts,
   ...film
 }: PlayingProps &
-  Pick<TvRemoteViewProps, 'volume' | 'screen' | 'ask' | 'panel'> & {
+  Pick<TvRemoteViewProps, 'volume' | 'screen' | 'ask' | 'panel' | 'accepts'> & {
     tv: string
     face: Face['face']
   }) {
@@ -510,6 +511,7 @@ function Playing({
           key={face}
           ask={ask}
           said={panel}
+          accepts={accepts}
           tv={tv}
           mute={() => volume('mute')}
           muted={screen?.volume?.muted ?? false}
@@ -522,12 +524,14 @@ function Playing({
 function PlayerFace({
   ask,
   said,
+  accepts,
   ...props
 }: Omit<ComponentProps<typeof RemotePlayer>, 'panel'> & {
   ask: TvRemoteViewProps['ask']
   said: TvRemoteViewProps['panel']
+  accepts: TvRemoteViewProps['accepts']
 }) {
-  return <RemotePlayer {...props} panel={useRemotePanel(ask, said)} />
+  return <RemotePlayer {...props} panel={useRemotePanel(ask, said, accepts)} />
 }
 
 function PlayingLine({ title, playing, playback }: PlayingProps) {

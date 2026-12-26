@@ -6,7 +6,13 @@ import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { device, network } from './app-device'
-import { tvLink, useFollowTvs, useTvLink, useTvNotice } from './app-remote'
+import {
+  tvLink,
+  useFollowTvs,
+  usePlayerToTv,
+  useTvLink,
+  useTvNotice,
+} from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
@@ -109,6 +115,7 @@ function Finder({ children }: { children: ReactNode }) {
   const follower = device.television ? undefined : shelfShell
   useFollowTvs(follower?.household, follower?.chooser.person)
   useTvNotice(screen.kind === 'remote')
+  usePlayerToTv(openRemote)
   const launching = useLaunchShell(screen)
   const chrome = phoneShell({
     screen,
