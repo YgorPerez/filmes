@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { remoteNow } from '@filmes/finder/remote-control'
 import { usePlaybackRemote } from '@filmes/finder/use-playback-remote'
 import { useRemoteTitle } from '@filmes/finder/use-remote-title'
-import { readRemoteTitle } from '#/content/remote-title'
+import { readRemoteTitle } from '#/content/season-previews'
 import { browserLink, type BrowserLink, type Viewer } from './browser-link'
 import { TvRemoteView } from './tv-remote-view'
 
