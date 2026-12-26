@@ -1,0 +1,135 @@
+import type { Facet } from './facet-page'
+import { framed, framedLargeText, phone, tv } from './story-rooms'
+import { ScreenFrame } from './story-screen'
+import {
+  account,
+  ANA,
+  FILM,
+  FILM_PAGE,
+  listen,
+  titleClient,
+} from './story-titles'
+import type { TitlePage } from './title-page'
+import { TitleSections } from './title-sections'
+import { pageRoom, pageWidth } from './viewport'
+import { useViewport } from './viewport-root'
+
+// The Ficha técnica of a title (#3818): on the phone each country, language
+// and studio opens its page, but for a studio only TMDB knows; on the TV the
+// same rows are words. The whole page is Screens/Filme.
+
+export default {
+  title: 'Screens/Ficha técnica',
+  decorators: [framed],
+  parameters: { layout: 'fullscreen' },
+}
+
+const country = (id: string): Facet => ({ kind: 'country', id })
+
+const PAGE: TitlePage = {
+  ...FILM_PAGE,
+  about: {
+    imdbUrl: FILM_PAGE.about.imdbUrl,
+    ficha: [
+      { label: 'Duração', value: '1h44' },
+      {
+        label: 'Países',
+        value: 'Brasil, Portugal, França',
+        links: [
+          { name: 'Brasil', facet: country('Q155') },
+          { name: 'Portugal', facet: country('Q45') },
+          { name: 'França', facet: country('Q142') },
+        ],
+      },
+      {
+        label: 'Idioma original',
+        value: 'português',
+        links: [
+          { name: 'português', facet: { kind: 'language', id: 'Q5146' } },
+        ],
+      },
+      { label: 'Direção', value: 'Helena Prates' },
+      {
+        label: 'Estúdios',
+        value: 'Maré Filmes, Estúdio Azul',
+        links: [
+          { name: 'Maré Filmes', facet: { kind: 'studio', id: 'Q1' } },
+          { name: 'Estúdio Azul' },
+        ],
+      },
+    ],
+  },
+}
+
+const client = titleClient(PAGE)
+const press = () => undefined
+
+let opened: unknown[] = []
+
+function Ficha({ television }: { television: boolean }) {
+  const { width } = useViewport()
+  return (
+    <ScreenFrame television={television} tab="today" scrolls={false}>
+      <TitleSections
+        title={FILM.title}
+        group={false}
+        rare={() => []}
+        account={account}
+        name={ANA.name}
+        listen={listen}
+        person={ANA.person}
+        film={FILM.id}
+        client={client}
+        television={television}
+        open={press}
+        explore={press}
+        openFacet={television ? undefined : (...facet) => void (opened = facet)}
+        askSimilar={press}
+        room={pageRoom(pageWidth(width, television), television, 'film')}
+      >
+        {({ draw }) => draw(null)}
+      </TitleSections>
+    </ScreenFrame>
+  )
+}
+
+type Play = {
+  canvas: {
+    findByText: (text: string) => Promise<HTMLElement>
+    findByLabelText: (text: string) => Promise<HTMLElement>
+    queryByLabelText: (text: string) => HTMLElement | null
+  }
+  userEvent: { click: (element: Element) => Promise<void> }
+}
+
+export const Phone = {
+  ...phone,
+  render: () => <Ficha television={false} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    const studio = await canvas.findByLabelText('Estúdios: Maré Filmes')
+    if (studio.getBoundingClientRect().height < 44)
+      throw new Error('A name is too small to tap')
+    await userEvent.click(studio)
+    const said = JSON.stringify(opened)
+    if (said !== '[{"kind":"studio","id":"Q1"},"Maré Filmes"]')
+      throw new Error('Opened ' + said)
+    await canvas.findByText('Estúdio Azul')
+    if (canvas.queryByLabelText('Estúdios: Estúdio Azul'))
+      throw new Error('A studio only TMDB knows opens a page')
+    studio.scrollIntoView({ block: 'end' })
+  },
+}
+
+export const PhoneLargeText = {
+  ...phone,
+  decorators: [framedLargeText],
+  render: () => <Ficha television={false} />,
+}
+
+export const TV = {
+  ...tv,
+  render: () => <Ficha television />,
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText('Maré Filmes, Estúdio Azul')
+  },
+}

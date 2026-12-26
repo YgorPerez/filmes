@@ -1,5 +1,4 @@
 import {
-  facetPage,
   filmPage,
   firstSentence,
   titleWord,
@@ -11,6 +10,7 @@ import { childRating, type Who } from './child-profile'
 import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
+import { facetHeader } from './facet-header'
 import { titlesElsewhere } from './other-titles'
 import { foreignReleases } from './title-page'
 
@@ -149,18 +149,7 @@ export async function appFacetPage(
 ): Promise<FacetPage | 'unknown' | null> {
   const engine = appEngine()
   const maxAgeRating = await childRating(engine, owner)
-  const outcome = await engine.run(
-    facetPage({
-      ...facet,
-      ...(owner && { viewer: owner.person }),
-      ...(maxAgeRating && { maxAgeRating }),
-    }),
-    owner ? { owner: owner.person } : {},
-  )
-  if (outcome.exitCode === 0) return outcome.output
-  if (outcome.output.error.code === 'unknown_target') return 'unknown'
-  logEngineError(outcome)
-  return null
+  return facetHeader(engine, facet, owner?.person, maxAgeRating, logEngineError)
 }
 
 /** A page's tags from a preview its server function built as a visitor
