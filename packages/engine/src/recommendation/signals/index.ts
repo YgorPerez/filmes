@@ -1513,28 +1513,77 @@ const contentPaths = Effect.fnUntraced(function* (
   return paths
 })
 
+/** What `evaluate` takes out of the content path one at a time: each link,
+ * and TMDB's collections apart from the Wikidata series. */
+type ContentPart = Link | 'tmdb_collection'
+
+/** Walks the Pessoa's links in order, each part's Evidence into what `into`
+ * gives for it. */
+const walkContent = Effect.fnUntraced(function* (
+  round: Round,
+  person: string,
+  into: (part: ContentPart) => EvidenceOutput,
+) {
+  // One link at a time, not in one batch: read together, the edges of
+  // every link hold the event loop for seconds (#2632).
+  const turns = candidateTurns(round)
+  for (const path of yield* contentPaths(round, person)) {
+    yield* linkEvidence(path, turns, into(path.link))
+    if (path.link === 'series')
+      yield* collectionEvidence(
+        { ...path, wording: TMDB_COLLECTION_WORDING },
+        into('tmdb_collection'),
+      )
+  }
+})
+
+const emptyOutput = (): EvidenceOutput => ({ out: [], seeds: new Map() })
+
 const content: Signal = {
   module: 'conteudo',
   forPerson: (round, person) =>
     Effect.gen(function* () {
-      const out: Evidence[] = []
-      const seeds = new Map<string, Evidence>()
-      // One link at a time, not in one batch: read together, the edges of
-      // every link hold the event loop for seconds (#2632).
-      const turns = candidateTurns(round)
-      for (const path of yield* contentPaths(round, person)) {
-        yield* linkEvidence(path, turns, { out, seeds })
-        if (path.link === 'series')
-          yield* collectionEvidence(
-            {
-              ...path,
-              wording: TMDB_COLLECTION_WORDING,
-            },
-            { out, seeds },
-          )
-      }
-      return [...out, ...seeds.values()]
+      const all = emptyOutput()
+      yield* walkContent(round, person, () => all)
+      return [...all.out, ...all.seeds.values()]
     }),
+}
+
+/** The content Evidence apart by part (#3822). A Nota that reaches a
+ * Candidate through two parts is in both: `strongestSeeds` keeps the one the
+ * signal would. */
+export const contentByPart = (round: Round, person: string) =>
+  Effect.gen(function* () {
+    const parts = new Map<ContentPart, EvidenceOutput>()
+    yield* walkContent(round, person, (part) => {
+      const output = parts.get(part) ?? emptyOutput()
+      parts.set(part, output)
+      return output
+    })
+    return [...parts].map(([part, { out, seeds }]) => ({
+      part,
+      nodes: out,
+      seeds: [...seeds.values()],
+    }))
+  })
+
+/** One film's seed Evidence from several parts, each Nota once, by its
+ * strongest link, as `seedEvidence` keeps it. */
+export const strongestSeeds = (
+  seeds: ReadonlyArray<Evidence>,
+  weights: Round['weights'],
+): ReadonlyArray<Evidence> => {
+  const kept = new Map<string | null, Evidence>()
+  for (const seed of seeds) {
+    const before = kept.get(seed.factId)
+    if (
+      before === undefined ||
+      Math.abs(contribution(seed, weights)) >
+        Math.abs(contribution(before, weights))
+    )
+      kept.set(seed.factId, seed)
+  }
+  return [...kept.values()]
 }
 
 // Declarados and Relatos about an entity: "adoro os filmes da Sofia Rangel" (`recomendacao/sinais/declarados.py`).
@@ -1661,3 +1710,25 @@ export const SIGNALS: ReadonlyArray<Signal> = [
   panel,
   tmdbRecommendations,
 ]
+
+/** Each signal's name in the `evaluate` report (#3822); the content path has
+ * one per part instead. */
+export const SIGNAL_NAMES: ReadonlyMap<Signal, string> = new Map([
+  [mood, 'moods'],
+  [stated, 'stated'],
+  [group, 'group'],
+  [seen, 'seen'],
+  [curatedLists, 'curated_lists'],
+  [imdbRating, 'imdb_rating'],
+  [awards, 'awards'],
+  [neighbors, 'neighbors'],
+  [tasteNeighbors, 'taste_neighbors'],
+  [watchlist, 'watchlist'],
+  [groupPick, 'group_pick'],
+  [householdList, 'household_list'],
+  [recentSwaps, 'recent_swaps'],
+  [groupEra, 'era'],
+  [tag, 'tags'],
+  [panel, 'panel'],
+  [tmdbRecommendations, 'tmdb_recommendations'],
+])
