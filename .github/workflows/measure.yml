@@ -21,7 +21,8 @@ jobs:
           - { name: player, mobile: '', args: playback-recovery playback-controls stats }
           - { name: casa, mobile: '', args: shared household shows spacing people one-entry }
           - { name: back, mobile: '1', args: popovers global-search home name-page billboard profile follow-feed }
-          - { name: back2, mobile: '1', args: sessions slow-navigation web-loading pwa ask catalog-search playback-start subtitle-appearance }
+          - { name: back2, mobile: '', args: sessions slow-navigation web-loading pwa ask catalog-search playback-start subtitle-appearance }
+          - { name: pwa, mobile: '', args: "pwa -g 'a waiting version holds' --repeat-each 10" }
           - { name: often, mobile: '1', args: "playback-layout show-page popovers -g 'giant Temporada|next Temporada is read|chip' --repeat-each 12" }
     name: e2e ${{ matrix.name }}
     runs-on: ubuntu-latest
