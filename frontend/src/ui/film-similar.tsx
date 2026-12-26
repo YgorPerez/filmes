@@ -4,6 +4,7 @@ import {
   SIMILAR_VIEW_LABEL,
   SIMILAR_VIEWS,
   TITLE_PAGE,
+  themeFilters,
   type SimilarThemeRow,
   type SimilarView,
 } from '@filmes/finder/title-page'
@@ -87,16 +88,17 @@ function AllTitles({ titles }: { titles: readonly TitleCard[] }) {
   )
 }
 
-/** A row per theme; its name opens Explorar with the tag. */
+/** A row per theme, or per themes together; its name opens Explorar with its
+ * tags. */
 function Themes({ themes }: { themes: readonly SimilarThemeRow[] }) {
   return (
     <div className="flex w-full min-w-0 flex-col gap-section">
-      {themes.map(({ tag, label, titles }) => (
+      {themes.map(({ tags, label, titles }) => (
         <ShelfRow
-          key={tag}
+          key={tags.join()}
           deferDrag
           title={capitalized(label)}
-          href={galleryHref({ tag })}
+          href={galleryHref(themeFilters(tags))}
         >
           {titles.map((film) => (
             <ShelfItem key={film.id}>

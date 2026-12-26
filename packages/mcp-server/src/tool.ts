@@ -338,6 +338,7 @@ const resolveListFilter = (filter: ListFilterInput | undefined) =>
 export const resolveListFilters = (filters: {
   readonly include?: ListFilterInput | undefined
   readonly exclude?: ListFilterInput | undefined
+  readonly allTags?: boolean | undefined
 }) =>
   Effect.gen(function* () {
     const include = yield* resolveListFilter(filters.include)
@@ -345,6 +346,7 @@ export const resolveListFilters = (filters: {
     const resolved: ListFilters = {
       ...(include !== undefined && { include }),
       ...(exclude !== undefined && { exclude }),
+      ...(filters.allTags === true && { allTags: true }),
     }
     return resolved
   })

@@ -145,7 +145,7 @@ export function TitleSections({
   /** Opens a page of the site the app has none for: a person's. */
   openWeb: (path: string) => void
   /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
-  explore: (tag: string) => void
+  explore: (tags: readonly string[]) => void
 }) {
   const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
