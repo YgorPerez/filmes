@@ -34,11 +34,22 @@ internal fun speedLabel(speed: Float): String =
 internal fun speedSection(current: Float, choose: (Float) -> Unit) = PanelSection("speed", "Velocidade",
     PLAYBACK_SPEEDS.map { speed -> PanelChoice(speedLabel(speed), speed == current) { choose(speed) } })
 
-/** Qualidade's caps, `PLAYBACK_QUALITIES` in packages/finder/settings.ts; 0 is Auto, the device's own limit. */
-internal val PLAYBACK_QUALITIES = listOf(0 to "Auto", 2160 to "Até 4K", 1080 to "Até 1080p", 720 to "Até 720p")
+/** The page of Qualidade with every source of the title. */
+internal const val SOURCES = "Fonte"
 
-internal fun qualitySection(current: Int, choose: (Int) -> Unit) = PanelSection("quality", "Qualidade",
-    PLAYBACK_QUALITIES.map { (cap, label) -> PanelChoice(label, cap == current) { choose(cap) } })
+/**
+ * Qualidade (#3653): its [lines], the one she [picked] marked, over the way to the page of all the [sources]. [choose]
+ * gets the line she took.
+ */
+internal fun qualitySection(lines: List<QualityLine>, picked: Int?, sources: PanelSection?, choose: (QualityLine) -> Unit): PanelSection {
+    val all = sources?.let {
+        val label = "Ver todas as fontes (${it.choices.size})"
+        PanelChoice(label, false, page = PanelPage(SOURCES, label) { listOf(it) }) {}
+    }
+    return PanelSection("quality", PlayerOptions.QUALITY, lines.map { line ->
+        PanelChoice(line.label, line.quality == picked, note = listOfNotNull(line.size, line.note).joinToString(" · ").ifEmpty { null }) { choose(line) }
+    } + listOfNotNull(all))
+}
 
 /**
  * The rows of Opções and the bar's buttons, in the order and with the labels of
@@ -47,11 +58,8 @@ internal fun qualitySection(current: Int, choose: (Int) -> Unit) = PanelSection(
  */
 internal object PlayerOptions {
     val rows = listOf(
-        "source" to "Fonte",
         "speed" to "Velocidade",
-        "quality" to "Qualidade",
         "picture" to "Imagem",
-        "appearance" to APPEARANCE,
         "download" to "Baixar",
         "float" to "Janela flutuante",
         "cast" to "Transmitir",
@@ -60,25 +68,26 @@ internal object PlayerOptions {
         "settings" to "Você › Reprodução",
         "report" to "Relatar problema"
     )
-    /** The bar's buttons at the right: Velocidade is only in Opções, on phone and TV alike. */
-    val bar = listOf("Próximo episódio", "Episódios", "Voz", "Legenda", TitleVolume.LABEL, "Opções")
+    /** The button that says the quality playing now, and its panel. */
+    const val QUALITY = "Qualidade"
+
+    /**
+     * The bar's buttons at the right: Velocidade is only in Opções, on phone and TV alike. Volume is the TV's: the
+     * phone has mute and the level at the left (#3649).
+     */
+    val bar = listOf(TitleVolume.LABEL, QUALITY, "Voz", "Legenda", "Episódios", "Próximo episódio", "Opções")
 
     fun label(key: String) = rows.first { it.first == key }.second
 }
 
 /**
- * The rows of Opções, in the shared order: Fonte, Velocidade, Qualidade, Aparência da legenda
- * (#2057), then the rows that act at once, Baixar on a phone ([download], #2973), Conectar celular
+ * The rows of Opções, in the shared order: Velocidade, Imagem, then the rows that act at once,
+ * Baixar on a phone ([download], #2973), Conectar celular
  * ([connect]) and Controles conectados ([remote]) on a TV, the way out of the player and Relatar problema. Android does not cast. A row this viewing cannot
- * offer is left out: no [source] nor [quality] for a download, no [float] on a phone without the
- * floating window.
+ * offer is left out, such as [float] on a phone without the floating window. Qualidade and Fonte are the bar's (#3653).
  */
 internal fun optionRows(
-    source: PanelSection? = null,
-    sourceValue: String? = null,
     speed: PanelSection,
-    quality: PanelSection? = null,
-    appearance: MenuRow? = null,
     float: (() -> Unit)? = null,
     settings: (() -> Unit)? = null,
     connect: (() -> Unit)? = null,
@@ -88,11 +97,8 @@ internal fun optionRows(
     report: (() -> Unit)? = null
 ): List<MenuRow> {
     val rows = mapOf(
-        "source" to source?.let { MenuRow(PlayerOptions.label("source"), R.drawable.player_list, sourceValue ?: it.chosen(), list = it) },
         "speed" to MenuRow(PlayerOptions.label("speed"), R.drawable.player_speed, speed.chosen(), list = speed),
-        "quality" to quality?.let { MenuRow(PlayerOptions.label("quality"), R.drawable.player_quality, it.chosen(), list = it) },
         "picture" to picture?.let { MenuRow(it.title, R.drawable.player_picture, it.chosen(), list = it) },
-        "appearance" to appearance,
         "download" to download,
         "float" to float?.let { MenuRow(PlayerOptions.label("float"), R.drawable.player_float, act = it) },
         "connect" to connect?.let { MenuRow(PlayerOptions.label("connect"), R.drawable.player_connect, act = it) },

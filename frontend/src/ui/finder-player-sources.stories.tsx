@@ -1,15 +1,18 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, within } from 'storybook/test'
 import { PanelFrame } from './finder-player-panel'
 import { SourceList } from './finder-player-sources'
+import type { ListedSources } from '@filmes/finder/source-details'
 import { dark } from './ds/theme-decorators'
 
-// Opções › Fonte (#2046): the sources by resolution, as the addons described them.
+// Qualidade › Ver todas as fontes (#2046, #3645, #3652): the sources by resolution, each a card of two lines.
 
 const idle = () => undefined
 
 const source = {
   next: 2,
-  sources: [1, 2, 3, 4],
+  sources: [1, 2, 3, 4, 5, 6],
+  originalAudio: ['en'],
   sourceDetails: [
     {
       next: 1,
@@ -44,15 +47,30 @@ const source = {
       channels: '5.1',
       addons: ['torrentio'],
     },
-    { next: 4 },
+    {
+      next: 4,
+      resolution: 1080,
+      size: 1_932_735_283,
+      audio: ['en'],
+      ambiguousAudio: true,
+      assumedAudio: true,
+      channels: '2.0',
+    },
+    {
+      next: 5,
+      resolution: 1080,
+      size: 4_509_715_660,
+      audio: ['de', 'es-419', 'es', 'fr', 'en', 'it'],
+      channels: '5.1',
+    },
+    { next: 6 },
   ],
-}
+} satisfies ListedSources
 
 const meta = {
   title: 'Finder/Web player sources',
   component: SourceList,
   decorators: [
-    dark,
     (Story: () => React.ReactNode) => (
       <div className="relative aspect-video w-full overflow-hidden rounded-md bg-sunken">
         <PanelFrame title="Fonte" onClose={idle} onBack={idle}>
@@ -60,13 +78,37 @@ const meta = {
         </PanelFrame>
       </div>
     ),
+    dark,
   ],
-  args: { source, choose: idle },
+  parameters: { axe: true },
+  args: { source, languages: ['pt-BR', 'en'], choose: idle },
 } satisfies Meta<typeof SourceList>
 
 export default meta
 
-export const Grouped: StoryObj<typeof meta> = {}
+export const Grouped: StoryObj<typeof meta> = {
+  play: async ({ canvasElement }) => {
+    // On a phone the panel is a sheet over the page, outside the canvas.
+    const page = within(canvasElement.ownerDocument.body)
+    const list = page.getByRole('dialog', { name: 'Fonte' })
+    const cards = within(list).getAllByRole('radio')
+    // One stop each, in words.
+    await expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
+      '4K, Dolby Vision, 88,6 GB, áudio em português, inglês, japonês e mais 1, dublado, 7.1, em reprodução',
+      '1080p, 2,8 GB, áudio em português e inglês, dublado, 5.1, recomendada',
+      '1080p, 1,8 GB, talvez áudio em inglês, estéreo',
+      '1080p, 4,2 GB, áudio em inglês, alemão, espanhol latino e mais 3, 5.1',
+      '720p, 1,5 GB, áudio em português, dublado, 5.1',
+      'Fonte 6',
+    ])
+    await expect(cards[0]).toBeChecked()
+    // The rest is in Detalhes.
+    await expect(list).toHaveTextContent('EN?')
+    await expect(list).not.toHaveTextContent(
+      /HEVC|H\.264|Torrentio|CINEFAROL|Fonte [1-5]/,
+    )
+  },
+}
 
 /** A source is loading: the list waits for it. */
 export const Busy: StoryObj<typeof meta> = { args: { disabled: true } }

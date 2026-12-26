@@ -55,6 +55,7 @@ import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
   capabilitiesOf,
+  groupOf,
   observedOf,
   playsAsItIs,
 } from '../../server/sources'
@@ -2685,7 +2686,7 @@ function addonSource(
   }
 }
 
-/** The title's original languages, which `sourceAnswer` read for a profile
+/** The title's original languages, which `sourceAnswer` read, for a profile
  * that asks for the original (#2702); `original` alone when nobody knows. */
 const originalOf = ({ originalAudio: known }: Record<string, unknown>) =>
   strings(known) && known.length ? known : 'original'
@@ -2704,12 +2705,14 @@ const listing = (body: Record<string, unknown>) =>
 function playOf(body: Record<string, unknown>) {
   const title = playedTitle(body)
   if (title === undefined) return undefined
-  const { avoidAudio, maxResolution, pickedQuality } = body
+  const { avoidAudio, maxResolution, pickedQuality, exactQuality } = body
   return JSON.stringify([
     title,
     avoidAudio,
     maxResolution,
     Boolean(pickedQuality),
+    exactQuality,
+    Boolean(body.anyAudio),
   ])
 }
 
@@ -2748,7 +2751,7 @@ const asksReadyDebrid = (body: Record<string, unknown>) =>
   typeof body.expectedFile === 'string'
 
 function sourceOptions(body: Record<string, unknown>) {
-  const { audio, maxResolution } = body
+  const { audio, maxResolution, exactQuality } = body
   return {
     preferredFile:
       body.manual !== true &&
@@ -2785,6 +2788,8 @@ function sourceOptions(body: Record<string, unknown>) {
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     device: playbackContextOf(body.context)?.device,
     pickedQuality: qualityPicked(body),
+    exactQuality: validResolution(exactQuality) ? exactQuality : undefined,
+    anyAudio: body.anyAudio === true,
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,
@@ -3005,6 +3010,12 @@ function besideTorrents(
     .slice(0, link < 0 ? undefined : link)
     .filter((c): c is Stream & Choice => Boolean(c.hash))
     .filter((c) => webReachable(c) && compatibleTorrent(c, request, options))
+    // A lower quality does not race the one she picked (#3652).
+    .filter(
+      (c) =>
+        options.exactQuality === undefined ||
+        c.resolution === selected.resolution,
+    )
   // One torrent holds several files: it is opened once.
   const first = new Map([[selected.hash, selected]])
   for (const c of torrents) if (!first.has(c.hash)) first.set(c.hash, c)
@@ -3512,10 +3523,11 @@ async function sourceAnswer(
     recovery,
   )
 }
-/** The original languages of the title a play in the original asks for; none
- * when the Catálogo does not know them, and the order stays as it was. */
+/** The title's original languages, for any play: only one that asks for the
+ * original is ordered by them, and the card of a Fonte says "Dublado" by them
+ * (#3645). None when the Catálogo does not know them. */
 async function originals(engine: Engine, body: Record<string, unknown>) {
-  if (body.audio !== 'original' || typeof body.film !== 'string') return
+  if (typeof body.film !== 'string') return
   const read = await engine.run(originalLanguages(body.film))
   return read.exitCode === 0 && read.output.length ? read.output : undefined
 }
@@ -3776,6 +3788,22 @@ function curatedAuthorization(
   }
 }
 
+/** The choices of the quality she picked first, then the next ones down
+ * (`groupOf`); as they came when she picked none. */
+function byQuality<T extends { resolution?: unknown }>(
+  choices: readonly T[],
+  exactQuality: number | undefined,
+): T[] {
+  if (exactQuality === undefined) return [...choices]
+  const place = ({ resolution }: T) =>
+    groupOf(
+      { resolution: validResolution(resolution) ? resolution : undefined },
+      exactQuality,
+    )
+  // Two above it are Infinity both, whose difference is no number.
+  return choices.toSorted((a, b) => place(a) - place(b) || 0)
+}
+
 async function curatedPlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -3787,7 +3815,7 @@ async function curatedPlayback(
   recovery: PlaybackRecovery,
 ) {
   const { from } = request
-  const { cap, failedFiles, step, preparingOnly, preferredFile } =
+  const { cap, failedFiles, step, preparingOnly, preferredFile, exactQuality } =
     sourceOptions(body)
   const choices = playbackChoices(options, credential).filter(
     ({ resolution }) =>
@@ -3796,7 +3824,7 @@ async function curatedPlayback(
       (validResolution(resolution) && resolution <= cap),
   )
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
-  const ranked = [...choices]
+  const ranked = byQuality(choices, exactQuality)
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),
@@ -3854,11 +3882,12 @@ function audioDetail(stream: Omit<Choice, 'next' | 'resolution'>) {
   const confirmed = linkAudio(stream)
   if (confirmed)
     return { audio: confirmed, audioEvidence: 'confirmed' as const }
-  const { audio, ambiguousAudio } = stream
+  const { audio, ambiguousAudio, assumedAudio } = stream
   return {
     audio,
     audioEvidence: audio?.length ? ('advertised' as const) : undefined,
     ambiguousAudio,
+    assumedAudio,
   }
 }
 
@@ -3878,6 +3907,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     channels: stream.channels,
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,
+    unplayable: stream.unplayable,
   }) satisfies SourceDetail
 
 /** The torrent behind a file the device plays by its own peers, for it to
@@ -3900,8 +3930,10 @@ function playbackOptions(
   const sourceDetails = listed
     ? choices.map((c) => ({ ...sourceDetail(c), torrent: checked(c, body) }))
     : undefined
-  // The language "Áudio original" stands for, for the player's tracks (#2702).
-  const { originalAudio } = body
+  // The language "Áudio original" stands for, for the player's tracks (#2702),
+  // and what the list of sources says "Dublado" by (#3645).
+  const originalAudio =
+    listed || body.audio === 'original' ? body.originalAudio : undefined
   if (body.qualities !== true) return { sources, sourceDetails, originalAudio }
   const heights = choices.map((c) => c.resolution).filter(validResolution)
   return {

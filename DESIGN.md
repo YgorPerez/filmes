@@ -611,6 +611,10 @@ A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como fo
 
 Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; a aba atual preenche o ícone. Nenhum pacote de ícones.
 
+### Bandeiras: `language-flag.tsx`
+
+O idioma de um áudio ou de uma legenda é uma bandeira pequena com o código ao lado (PT, PT-PT, EN, ES, LAT); sem bandeira própria, só o código. As bandeiras são desenhos nossos, em `packages/finder/language-flags.json`, nunca emoji, que o Windows mostra como duas letras. As cores são as da bandeira e não contam na regra das duas luzes. Um idioma que é só palpite fica apagado, com "?" (#3645).
+
 ## Browser surfaces
 
 - Foco: anel de 2px em brand-ink, afastado 2px, em todo controle; o campo de texto, um anel de 2px em fg, rente à caixa (#1458). Na TV, um anel de 3px em fg, um só na tela, desenhado pelo Android sobre o que o OK apertaria (`FocusOutline.kt`, #3327): o JavaScript não pinta outro.

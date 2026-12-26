@@ -13,7 +13,6 @@
       },
       "summary": "Fonte 1 · 1080p · H.264 · 2,8 GB",
       "label": "Fonte 1 · 1080p · H.264 · 2,8 GB · Torrentio",
-      "badges": ["Fonte 1", "H.264", "2,8 GB", "PT-BR · EN 5.1", "Torrentio"],
       "playing": {
         "picture": "Fonte 1 · 1080p · H.264 · 2,8 GB",
         "provider": "Torrentio",
@@ -35,14 +34,6 @@
       },
       "summary": "Fonte 2 · 4K · HEVC · DV · 88,6 GB",
       "label": "Fonte 2 · 4K · HEVC · DV · 88,6 GB · Torrentio + MediaFusion",
-      "badges": [
-        "Fonte 2",
-        "HEVC",
-        "DV · HDR10",
-        "88,6 GB",
-        "EN · PT-BR 7.1",
-        "Torrentio + MediaFusion"
-      ],
       "playing": {
         "picture": "Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB",
         "provider": "Torrentio + MediaFusion",
@@ -56,7 +47,6 @@
       },
       "summary": "Fonte 3",
       "label": "Fonte 3",
-      "badges": ["Fonte 3"],
       "playing": {
         "picture": "Fonte 3"
       }
@@ -71,7 +61,6 @@
       },
       "summary": "Fonte 4 · 720p · 700 MB",
       "label": "Fonte 4 · 720p · 700 MB · Brazuca",
-      "badges": ["Fonte 4", "700 MB", "4 idiomas", "Brazuca"],
       "playing": {
         "picture": "Fonte 4 · 720p · 700 MB",
         "provider": "Brazuca",

@@ -106,13 +106,14 @@ class LoadingChoicesTest {
         }
         val loading = places()
         assertFalse(viewing.bar("Reproduzir").isShown)
-        assertFalse(viewing.screen.allViews.filterIsInstance<android.widget.SeekBar>().single().isShown)
+        fun seek() = viewing.screen.allViews.single { it.contentDescription == "Posição de reprodução" }
+        assertFalse(seek().isShown)
         assertTrue("Cancelar" in viewing.texts())
         viewing.reply(source(1))
         ready()
         settle()
         assertEquals(loading, places())
-        assertTrue(viewing.screen.allViews.filterIsInstance<android.widget.SeekBar>().single().isShown)
+        assertTrue(seek().isShown)
     }
 
     /** No button lies over another, nor over the game. */
@@ -125,6 +126,9 @@ class LoadingChoicesTest {
         val under = listOf(loading.action, loading.alternative, viewing.game)
         for (label in listOf("Voltar", "Detalhes", "Voz", "Legenda", "Volume", "Opções")) for (view in under)
             assertFalse("$label ${at(viewing.bar(label))} ${at(view)}", android.graphics.Rect.intersects(at(viewing.bar(label)), at(view)))
+        viewing.screen.allViews.filterIsInstance<LevelBar>().filter { it.isShown }.forEach { level ->
+            for (view in under) assertFalse("${at(level)} ${at(view)}", android.graphics.Rect.intersects(at(level), at(view)))
+        }
     }
 
     @Config(qualifiers = "w640dp-h360dp-land-mdpi")
@@ -158,6 +162,34 @@ class LoadingChoicesTest {
         assertEquals(.4f, next.player.volume)
     }
 
+    @Config(qualifiers = "w640dp-h360dp-land-mdpi")
+    @Test fun onThePhoneTheBarsVolumeIsTheSeriesAndLeavesTheDevicesAlone() {
+        val device = RuntimeEnvironment.getApplication().getSystemService(android.media.AudioManager::class.java)
+        val before = device.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+        fun Viewing.level() = screen.allViews.filterIsInstance<LevelBar>().single()
+        val viewing = open(false, episode)
+        settle()
+        // While the title is on its way, too.
+        assertTrue(viewing.level().isShown)
+        repeat(6) { viewing.level().performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null) }
+        viewing.reply(source(1))
+        ready()
+        settle()
+        assertEquals(.4f, viewing.player.volume)
+        viewing.bar("Volume").press()
+        assertEquals(0f, viewing.player.volume)
+        assertTrue(viewing.bar("Volume, mudo").isShown)
+        assertFalse(viewing.panel.isOpen)
+        assertEquals(before, device.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+        screens.close(viewing)
+        // The next episode, on another day: her level, and never muted.
+        val next = open(false, episode.replace("tt9050713", "tt9050714"))
+        next.reply(source(1))
+        assertTrue(next.bar("Volume").isShown)
+        assertEquals(4, next.level().progress)
+        assertEquals(.4f, next.player.volume)
+    }
+
     @Test fun aFailureTakesThemAway() {
         val viewing = open(false)
         viewing.reply(JSONObject().put("error", "provider_denied"))
@@ -170,13 +202,15 @@ class LoadingChoicesTest {
         val viewing = open(false)
         viewing.reply(JSONObject("""{"advance":{"next":2,"fileId":"${"1".repeat(64)}","reason":"no_source","remaining":4}}"""))
         val before = viewing.asked.size
-        viewing.bar("Opções").press()
-        assertTrue(viewing.panel.allViews.none { it.tag == "menu:Fonte" })
-        viewing.panel.allViews.single { it.tag == "menu:Qualidade" }.press()
-        viewing.row("Até 720p").press()
+        viewing.bar("Qualidade: Auto").press()
+        // Nobody knows yet what the title has.
+        assertEquals(listOf("✓  Automática", "4K", "1080p", "720p"),
+            viewing.panel.allViews.filterIsInstance<Button>().filter { it.isShown && (it.tag as? String)?.startsWith("quality:") == true }.map { it.text.toString() }.toList())
+        viewing.row("720p").press()
         assertEquals(before + 1, viewing.asked.size)
         val asked = viewing.asked.last()
-        assertEquals(720, asked.getInt("maxResolution"))
+        assertEquals(720, asked.getInt("exactQuality"))
+        assertTrue(viewing.bar("Qualidade: 720p").isShown)
         assertEquals("1".repeat(64), asked.getJSONArray("failedFiles").getString(0))
         assertFalse(viewing.panel.isOpen)
         assertTrue("Procurando fonte" in viewing.texts())
@@ -259,11 +293,20 @@ class LoadingChoicesTest {
         viewing.key(KeyEvent.KEYCODE_DPAD_DOWN)
         val loading = viewing.screen.allViews.filterIsInstance<PlayerLoading>().single()
         assertTrue(loading.action.hasFocus())
-        repeat(2) { if (!viewing.bar("Voz").hasFocus()) viewing.key(KeyEvent.KEYCODE_DPAD_DOWN) }
-        assertTrue(viewing.bar("Voz").hasFocus())
+        repeat(2) { if (!viewing.bar("Volume").hasFocus()) viewing.key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertTrue(viewing.bar("Volume").hasFocus())
         // Sideways is Android's own search, which the window runs when the player does not take the key.
         assertFalse(viewing.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
-        assertSame(viewing.bar("Legenda"), viewing.bar("Voz").focusSearch(View.FOCUS_RIGHT))
+        val row = listOf("Volume", "Qualidade: Auto", "Voz", "Legenda").map { viewing.bar(it) }
+        for ((from, to) in row.zipWithNext()) assertSame(to, from.focusSearch(View.FOCUS_RIGHT))
+        // Qualidade opens on the choice in use, and Back returns to its button (#3653).
+        assertTrue(row[1].requestFocus())
+        viewing.key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("✓  Automática", (viewing.panel.findFocus() as Button).text.toString())
+        viewing.key(KeyEvent.KEYCODE_BACK)
+        assertFalse(viewing.panel.isOpen)
+        assertTrue(row[1].hasFocus())
+        assertTrue(viewing.bar("Voz").requestFocus())
         viewing.key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTrue(viewing.panel.isOpen)
         // The steps under the panel leave the focus in it.

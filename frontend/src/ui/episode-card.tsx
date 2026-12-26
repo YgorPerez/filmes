@@ -194,7 +194,7 @@ function Scene({
       idle={!playing}
       position={0}
       still={(start) => (
-        <Picture {...picture} play={playing ? start : select} />
+        <Picture {...picture} play={start && (playing ? start : select)} />
       )}
     />
   )

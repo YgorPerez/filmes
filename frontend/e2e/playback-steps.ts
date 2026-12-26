@@ -1,5 +1,5 @@
 // What more than one of the `playback-*.e2e.ts` files does with the player.
-import { shownSubtitle } from './playback-support'
+import { shownSubtitle, openPlayerPanel, wholePlayer } from './playback-support'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { setHouseholdLogin } from '@filmes/engine'
 import { engineRun, expect, reactHydrated } from './support'
@@ -58,7 +58,7 @@ export async function describedSources(
 
 /** Voz' tracks. */
 export async function audioGroup(page: Page) {
-  await page.getByRole('button', { name: 'Voz', exact: true }).click()
+  await openPlayerPanel(page, 'Voz')
   return page
     .getByRole('dialog', { name: 'Voz', exact: true })
     .getByRole('group', { name: 'Voz', exact: true })
@@ -66,8 +66,16 @@ export async function audioGroup(page: Page) {
 
 /** Legenda, open. */
 export async function subtitlesPanel(page: Page) {
-  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await openPlayerPanel(page, 'Legenda')
   return page.getByRole('dialog', { name: 'Legenda', exact: true })
+}
+
+const TIME = 'Legenda fora de tempo?'
+
+/** From Legenda, already open: the page that moves the subtitle in time. */
+export async function subtitleTime(page: Page) {
+  await page.getByRole('button', { name: TIME }).press('Enter')
+  return page.getByRole('dialog', { name: TIME })
 }
 
 export async function pauseWithSubtitles(video: Locator, position = 56) {
@@ -87,6 +95,7 @@ export async function expectPlaying(
   facts: Record<string, (string | RegExp)[]>,
 ) {
   await page.keyboard.press('Escape')
+  await wholePlayer(page)
   await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
   const playing = page
     .getByRole('dialog', { name: 'Detalhes' })
@@ -114,22 +123,27 @@ export const CUT_PROMPT = /^Acertar o corte · Toque ou Espaço/
 export const inFullscreen = (page: Page) =>
   page.evaluate(() => Boolean(document.fullscreenElement))
 
-/** Opções › Fonte, the list of the other sources (#1939, #2043). */
+/** Qualidade › Ver todas as fontes, the list of the other sources (#3652). */
 export async function openSources(page: Page) {
-  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await openPlayerPanel(page, 'Qualidade')
   await page
-    .getByRole('dialog', { name: 'Opções' })
-    .getByRole('button', { name: /^Fonte/ })
-    .click()
+    .getByRole('dialog', { name: 'Qualidade' })
+    .getByRole('button', { name: /^Ver todas as fontes/ })
+    // A new player may take the panel away here: `choosePlaying` opens it again.
+    .click({ timeout: 5000 })
   return page.getByRole('dialog', { name: 'Fonte' })
 }
+
+/** A source of the list, by its number: the card does not say it (#3645). */
+export const sourceRadio = (panel: Locator, next: number) =>
+  panel.locator(`input[type="radio"][value="${next}"]`)
 
 /** The player's side panel offers the other sources (#1939). */
 export async function switchSource(page: Page, shown?: () => Promise<void>) {
   const panel = await openSources(page)
-  await expect(panel.getByRole('radio', { name: /Fonte 1/ })).toBeChecked()
+  await expect(sourceRadio(panel, 1)).toBeChecked()
   await shown?.()
-  await panel.getByRole('radio', { name: /Fonte 2/ }).click()
+  await sourceRadio(panel, 2).click()
 }
 
 /** The new source plays in a new player, whose panel has it checked. */
@@ -138,7 +152,7 @@ export async function choosePlaying(page: Page) {
   // A fallback after a media error swaps the player on its own time.
   await expect(async () => {
     if (!(await panel.count())) await openSources(page)
-    await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toBeChecked({
+    await expect(sourceRadio(panel, 2)).toBeChecked({
       timeout: 1000,
     })
   }).toPass()
@@ -185,12 +199,11 @@ export const ANDROID_PHONE = {
 /** Plays another source from the panel: the new player has it checked. */
 export async function chooseSource(page: Page, name: string) {
   const panel = await openSources(page)
-  await panel.getByRole('radio', { name: new RegExp(name) }).click()
+  const source = sourceRadio(panel, Number(name.replace('Fonte ', '')))
+  await source.click()
   await expect(panel).toHaveCount(0)
   await openSources(page)
-  await expect(
-    panel.getByRole('radio', { name: new RegExp(name) }),
-  ).toBeChecked()
+  await expect(source).toBeChecked()
   await page.keyboard.press('Escape')
 }
 

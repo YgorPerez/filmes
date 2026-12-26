@@ -13,7 +13,7 @@ import {
   position,
   type Tone,
 } from './embedded-audio-support'
-import { clearOfControls, shownSubtitle } from './playback-support'
+import { clearOfControls, shownSubtitle, wholePlayer } from './playback-support'
 import { expect, loginAsBruno, onMobileData, snap, test } from './support'
 
 // Chrome plays an MKV's first audio track and lists none (#2570, map #2567),
@@ -87,6 +87,7 @@ test(
     await expectMoving(video)
 
     // The technical name of what plays is in Detalhes (#3185).
+    await wholePlayer(page)
     await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
     await expect(
       page

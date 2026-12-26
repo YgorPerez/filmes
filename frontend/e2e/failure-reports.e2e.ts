@@ -18,6 +18,7 @@ import {
   snap,
   test,
 } from './support'
+import { openPlayerPanel } from './playback-support'
 
 /** The two projects share this file's server: the film may have been started. */
 const PLAY = /^(Assistir filme|Continuar de)/
@@ -376,7 +377,7 @@ test('from the player’s Opções a problem goes with the file and the last ste
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
     .toBeGreaterThan(0)
   await page.mouse.move(100, 200)
-  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await openPlayerPanel(page, 'Opções')
   const menu = page.getByRole('dialog', { name: 'Opções' })
   const row = menu.getByRole('button', { name: 'Relatar problema' })
   await row.scrollIntoViewIfNeeded()
