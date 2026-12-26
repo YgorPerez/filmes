@@ -6,8 +6,14 @@ import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { asset } from './asset'
 import { cn } from './cn'
 import { RING } from './focus-ring'
+import { watchHere } from './from-tv'
 import { Image } from './image'
-import { playbackSteps, type liveController, type Playback } from './live'
+import {
+  playbackSteps,
+  type liveController,
+  type Playback,
+  type TvTitle,
+} from './live'
 import { useColors, useRoom } from './palette'
 import type { REMOTE_ICONS } from './player-drawable'
 import { RemoteBar } from './remote-bar'
@@ -117,6 +123,8 @@ export type RemotePlayerProps = {
   panel: RemotePanelLink
   /** Opens the page of what plays on this phone; none before it is read. */
   more?: () => void
+  /** Ver aqui (#3767): the title goes on on this phone. */
+  watchHere: (title: TvTitle) => void
 }
 
 /** Pular abertura, and the other marks the TV's player offers: over the
@@ -255,12 +263,17 @@ function Panels({
   playback,
   panel,
   more,
+  watchHere: bring,
   beside,
-}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel' | 'more'> & {
+}: Pick<
+  RemotePlayerProps,
+  'playing' | 'playback' | 'panel' | 'more' | 'watchHere'
+> & {
   beside: boolean
 }) {
   const [opened, open] = useState<List['icon']>()
   const { ask, lists } = panelButtons(playing, playback, panel.accepts)
+  const here = watchHere(playing, panel.accepts)
   // Gone once the next episode counts down.
   const list = lists.find(({ icon }) => icon === opened)
   const close = () => open(undefined)
@@ -288,6 +301,7 @@ function Panels({
         label={ask.find(({ name }) => name === panel.name)?.label}
         link={panel}
         more={more}
+        here={here && { ...here, go: () => bring(here.title) }}
         beside={beside}
       />
       <Dialog open={!!list} onOpenChange={(next) => next || close()}>
@@ -369,6 +383,7 @@ export function RemoteControls({
   muted,
   panel,
   more,
+  watchHere: bring,
   beside,
 }: Omit<RemotePlayerProps, 'tv' | 'title'> & { beside: boolean }) {
   const steps = playbackSteps(playing, playback)
@@ -403,6 +418,7 @@ export function RemoteControls({
         playback={playback}
         panel={panel}
         more={more}
+        watchHere={bring}
         beside={beside}
       />
     </>

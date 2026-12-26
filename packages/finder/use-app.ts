@@ -57,7 +57,7 @@ import {
   lastShelfMemory,
   newerHome,
 } from './app-shelves'
-import { showViewing } from './app-viewing'
+import { showFromTv, showViewing } from './app-viewing'
 import { avatarImage } from './avatars'
 import { backStep, leavesWithCasa } from './back'
 import { useCardMarks } from './card-marks'
@@ -105,6 +105,7 @@ import { filledFilm, type TitlePage } from './title-page'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
+import type { TvTitle } from './live'
 import { useAccountReturn } from './use-account-return'
 import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
@@ -1518,6 +1519,9 @@ export function useApp() {
     shortcut,
     showShelf,
     switchProfile: () => switchProfile(),
+    watchHere: (title: TvTitle) => {
+      if (shelfShell) void showFromTv(title, shelfShell, watch)
+    },
   } satisfies Record<(typeof ACTIONS)[number], unknown>
   const [latest] = useState(() => latestActions<typeof actions>(ACTIONS))
   useLayoutEffect(() => latest.keep(actions))

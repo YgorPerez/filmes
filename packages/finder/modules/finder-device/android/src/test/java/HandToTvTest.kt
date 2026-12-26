@@ -42,6 +42,9 @@ class HandToTvTest {
         /** The places saved, and whether the site takes them. */
         val saved = mutableListOf<Int>()
         var saves = true
+        /** What was asked of the place, and whether the site says it. */
+        val asked = mutableListOf<JSONObject>()
+        var reads = true
         override val requests by lazy {
             FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
@@ -49,6 +52,8 @@ class HandToTvTest {
                 val answer = when (request.url.pathSegments.last()) {
                     "resolver" -> """{"url":"https://fixture.test/1","next":1,"sources":[1]}"""
                     "posicao" -> {
+                        asked += body
+                        if (!reads) throw java.io.IOException("Offline")
                         if (body.has("revisions")) {
                             if (!saves) throw java.io.IOException("Offline")
                             saved += body.getInt("position")
@@ -243,6 +248,72 @@ class HandToTvTest {
         assertEquals(emptyList<String>(), did())
         assertTrue(viewing.player().playWhenReady)
         assertTrue(ShadowToast.showedToast("Não foi possível guardar o ponto agora. Tente de novo."))
+    }
+
+    /** Opens what the TV played (#3767), up to its picture when it is [shown]. */
+    private fun fromTheTv(shown: Boolean = true): Viewing {
+        viewing = screens.open(Viewing::class.java, Intent().putExtra("viewing", """{"film":"tt9000102","household":"home",
+            "attendees":["bruno"],"resume":{"position":31000,"paused":false},"fromTv":{"film":"tt9000102"}}""")).get()
+        idle()
+        if (shown) picture()
+        return viewing
+    }
+    private fun picture() {
+        PlayerEvents.listener.onRenderedFirstFrame()
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        idle()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTitleFromTheTvOpensAtItsPlaceAndSavesOnlyOnceTheTvLetGo() {
+        val viewing = fromTheTv(shown = false)
+        assertEquals(31_000L, viewing.player().currentPosition)
+        assertFalse("here" in did())
+        picture()
+        assertEquals("tt9000102", told.last { it.getString("do") == "here" }.getJSONObject("title").getString("film"))
+        viewing.player().seekTo(35_000)
+        idle()
+        assertTrue(viewing.asked.none { it.has("position") || it.has("revisions") })
+        assertEquals("The server's place is the TV's still", 0, viewing.asked.size)
+        did()
+        pages("""{"step":"letGo"}""")
+        assertEquals(listOf(35_000), viewing.saved)
+        assertEquals(35_000L, viewing.player().currentPosition)
+        // Another picture of the same title is no news for the TV.
+        picture()
+        assertFalse("here" in did())
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTvThatNeverLetsGoLeavesThePlaceToThisPlayerInTime() {
+        val viewing = fromTheTv()
+        idle(14)
+        idle()
+        assertEquals(emptyList<Int>(), viewing.saved)
+        idle(2)
+        idle()
+        assertEquals(1, viewing.saved.size)
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aPlaceTheSiteDoesNotReadIsReadAgain() {
+        val viewing = fromTheTv()
+        viewing.reads = false
+        pages("""{"step":"letGo"}""")
+        assertEquals(emptyList<Int>(), viewing.saved)
+        viewing.reads = true
+        idle(5)
+        idle()
+        assertEquals(1, viewing.saved.size)
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun closedBeforeThePictureTheTvHearsNothing() {
+        val viewing = fromTheTv(shown = false)
+        viewing.finish()
+        idle()
+        assertFalse("here" in did())
+        assertEquals(0, viewing.asked.size)
     }
 
     @Test fun closingThePlayerTellsThePages() {

@@ -70,8 +70,24 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
         dialog = null
     }
 
+    /** What waits for the TV to let go of a title that is here now (#3767). */
+    private var letGo: Runnable? = null
+
+    /** The picture of [title], which came from the TV, is on: the TV hears it, and [then] this player keeps the place. */
+    fun here(title: JSONObject, then: () -> Unit) {
+        letGo = Runnable {
+            letGo = null
+            then()
+        }.also { main.postDelayed(it, LET_GO_MS) }
+        say("here", JSONObject().put("title", title))
+    }
+
     private fun receive(frame: JSONObject) {
         when (frame.getString("step")) {
+            "letGo" -> letGo?.let {
+                main.removeCallbacks(it)
+                it.run()
+            }
             "tvs" -> {
                 open = frame.getBoolean("open")
                 film.offered()
@@ -121,12 +137,16 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     /** The player closed. What was still on its way to the TV stays here. */
     fun closed() {
         settle()
+        letGo?.let(main::removeCallbacks)
+        letGo = null
         if (player == ::receive) player = null
         say("closed")
     }
 
     /** Between the player and the app's pages, as [PlaybackSettingsLink]. */
     companion object {
+        /** `LET_GO_MS` of `from-tv.ts`. */
+        const val LET_GO_MS = 15_000L
         /** To the pages; none without them. */
         @Volatile var tell: ((String) -> Unit)? = null
         @Volatile var player: ((JSONObject) -> Unit)? = null

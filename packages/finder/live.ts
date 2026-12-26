@@ -29,6 +29,9 @@ export type Playback = {
   position: number
   duration: number
   source?: number
+  /** Who holds this remote is among those who watch there (#3767); only from
+   * a TV that accepts `here`. */
+  mine?: boolean
   nonce: string
 }
 export type RemoteFrame =
@@ -88,9 +91,12 @@ export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy' | 'declined'
  * phone hears it as it takes the TV. One from before says nothing.
  * `place`: a title with the place to go on from, started, replaced or with
  * nothing on. The TV answers each one, `opening` once it plays it. The others:
- * the panels of its player it answers with (`remote-panels.ts`). */
+ * the panels of its player it answers with (`remote-panels.ts`).
+ * `here`: Ver aqui (#3767), closing its player once another one has the
+ * title. */
 export const TV_ACCEPTS = [
   'place',
+  'here',
   'voice',
   'subtitles',
   'quality',
@@ -138,6 +144,8 @@ export type TvFrame =
   | { type: 'invite' }
   | { type: 'forget'; remote: string }
   | { type: 'title'; controller: string; answer: TitleAnswer }
+  /** It let go of the title the remote plays now, its place saved. */
+  | { type: 'here'; controller: string }
   | TvScreen
 
 /** To the TV. `expiresIn` is in seconds. */
@@ -150,6 +158,9 @@ export type TvReply =
    * is only in `remotes`. */
   | { type: 'claimed'; code: string; name: string }
   | SentTitle
+  /** The remote shows this title's picture (#3767): if it is what plays
+   * here, this player saves the place, closes and answers. */
+  | ({ type: 'here'; controller: string } & TvTitle)
   | RemoteInput
 
 /** From the phone, or the site's remote (#3040): `claim` spends a code, `watch` follows the open TVs that
@@ -158,7 +169,7 @@ export type PhoneFrame =
   | { type: 'claim'; household: string; person: string; code: string }
   | { type: 'watch'; household: string; person: string }
   | { type: 'control'; id: string }
-  | ({ type: 'title' } & TvTitle)
+  | ({ type: 'title' | 'here' } & TvTitle)
   | RemoteInput
 
 /** To the phone. */
@@ -167,6 +178,7 @@ export type PhoneReply =
   | { type: 'refused'; reason: ClaimRefusal }
   | { type: 'tvs'; tvs: { id: string; name: string }[] }
   | { type: 'title'; answer: TitleAnswer }
+  | { type: 'here' }
   | TvScreen
   | PanelFrame
 

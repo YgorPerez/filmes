@@ -22,7 +22,9 @@ import {
   playbackSteps,
   type liveController,
   type Playback,
+  type TvTitle,
 } from '@filmes/finder/live'
+import { watchHere } from '@filmes/finder/from-tv'
 import {
   episodeOf,
   playingOn,
@@ -56,6 +58,8 @@ export type RemotePlayerProps = {
   muted: boolean
   /** The panel of the TV's player open here. */
   panel: RemotePanelLink
+  /** Ver aqui (#3767): the title goes on in this browser. */
+  watchHere: (title: TvTitle) => void
 }
 
 type Step = ReturnType<typeof playbackSteps>[number]
@@ -328,13 +332,18 @@ function Panels({
   playback,
   panel,
   title,
-}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel' | 'title'>) {
+  watchHere: bring,
+}: Pick<
+  RemotePlayerProps,
+  'playing' | 'playback' | 'panel' | 'title' | 'watchHere'
+>) {
   const [opened, open] = useState<List['icon']>()
   const { ask, lists } = panelButtons(playing, playback, panel.accepts)
   // Gone once the next episode counts down.
   const list = lists.find(({ icon }) => icon === opened)
   const close = () => open(undefined)
   const page = titlePage(playing, title)
+  const here = watchHere(playing, panel.accepts)
   const more = page && (page.show ? '/serie/' : '/filme/') + page.id
   return (
     <>
@@ -362,6 +371,7 @@ function Panels({
         link={panel}
         // Ver na TV leaves the remote on the title's own page.
         more={more === location.pathname ? undefined : more}
+        here={here && { ...here, go: () => bring(here.title) }}
       />
       <Sheet
         open={!!list}

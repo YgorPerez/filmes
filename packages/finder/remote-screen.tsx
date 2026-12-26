@@ -146,6 +146,7 @@ export const RemotePage = memo(function RemotePage({
   back,
   viewer,
   openTitleFrom,
+  watchHere,
   screen: page,
 }: Pages['remote'] & { screen: Extract<Screen, { kind: 'remote' }> }) {
   const link = useTvLink()
@@ -179,6 +180,7 @@ export const RemotePage = memo(function RemotePage({
       back={() => void back()}
       leave={() => tvLink.release()}
       openTitle={({ id, code }) => openTitleFrom(page, id, code)}
+      watchHere={watchHere}
       outside={tv ? undefined : { muted: whole.muted }}
       whole={whole.part}
       setup={whole.setup}

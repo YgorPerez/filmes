@@ -61,9 +61,21 @@ export function browserLink(viewer: Viewer) {
     const timer = setInterval(run, RENEW_MS)
     return () => clearInterval(timer)
   })
+  /** Remotes that show it, and a title on its way from the TV to a player
+   * here (#3767), which goes on with it. */
+  let shown = 0
+  let held = false
   return {
     link,
     keys,
+    hold(on: boolean) {
+      held = on
+      // The remote may be on its way back to the player's place.
+      if (!on)
+        setTimeout(() => {
+          if (!held && !shown) link.leave()
+        }, 1000)
+    },
     /** Follows the TVs while the remote is open, and takes the only one there
      * is, as the phone's bar does. */
     start: () => {
@@ -75,9 +87,11 @@ export function browserLink(viewer: Viewer) {
         if (only && !tv && others.length === 0) link.control(only.id)
       })
       link.follow(viewer)
+      shown += 1
       return () => {
         listed()
-        link.leave()
+        shown -= 1
+        if (!held) link.leave()
       }
     },
   }

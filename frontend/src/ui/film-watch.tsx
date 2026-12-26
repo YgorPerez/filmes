@@ -2,6 +2,7 @@ import { siteFetch } from '@filmes/finder/web-profile'
 import { useWait } from './player-loading'
 import type { FinderPlayerProps } from './finder-player'
 import type { BrowserLink } from './browser-link'
+import { comingTo } from './from-tv'
 import {
   lazy,
   Suspense,
@@ -22,7 +23,7 @@ import {
 import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks, PlaybackResume } from '@filmes/finder/handoff'
-import { clockText } from '@filmes/finder/live'
+import { clockText, type TvTitle } from '@filmes/finder/live'
 import { titleWord } from '@filmes/engine/title-word'
 import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
@@ -510,18 +511,37 @@ const RemoteInPlace = (props: ComponentProps<typeof TvRemote>) => (
   </Suspense>
 )
 
+type RemoteHere = ReturnType<typeof useState<BrowserLink>>
+
 /** Ver na TV (#3768): who watches, for the player to send the film as, and the
  * remote once the TV has it. */
-function useOnTv({ household, person }: FilmPlayerProps, opened: boolean) {
-  const [onTv, setOnTv] = useState<BrowserLink>()
+function useOnTv(
+  { household, person, ...props }: FilmPlayerProps,
+  { comeAndPlay }: Pick<ReturnType<typeof usePlayer>, 'comeAndPlay'>,
+  opened: boolean,
+  [onTv, setOnTv]: RemoteHere,
+) {
   const handed = useMemo(
     () => ({ viewer: { household, person }, accepted: setOnTv }),
-    [household, person],
+    [household, person, setOnTv],
   )
+  /** Ver aqui (#3767): this title, or another episode of the page's show. */
+  function here({ film, episodeId }: TvTitle) {
+    if (film !== props.film) return false
+    if (episodeId === props.episode?.episodeId) {
+      comeAndPlay()
+      return true
+    }
+    if (!episodeId || !props.advance) return false
+    setOnTv(undefined)
+    props.advance(episodeId)
+    return true
+  }
   const remote = onTv && !opened && (
     <RemoteInPlace
       {...handed.viewer}
       connection={onTv}
+      here={here}
       close={() => setOnTv(undefined)}
     />
   )
@@ -538,7 +558,9 @@ export function FilmPlayer({
   ...props
 }: FilmPlayerProps & FilmPlayerSlots & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
-  const player = usePlayer(props, viewing.progress, readSpeech)
+  const onTv = useState<BrowserLink>()
+  const [fromTv] = useState(() => comingTo(props, onTv[1]))
+  const player = usePlayer({ ...props, fromTv }, viewing.progress, readSpeech)
   // An episode's player is there only once she picked it: its page looks.
   useEarlySources(
     props.episode ? undefined : props,
@@ -551,7 +573,7 @@ export function FilmPlayer({
   const { profile } = player.viewing
   const { opened, stuck, root } = usePlace(player)
   const inPicture = !opened && still
-  const { handed, remote } = useOnTv(props, opened)
+  const { handed, remote } = useOnTv(props, player, opened, onTv)
   const actions = (
     <SourceActions
       fullWidth={fullWidth}

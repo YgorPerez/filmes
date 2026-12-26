@@ -13,6 +13,7 @@ import {
   type RemoteKey,
   type TvAccepts,
   type TvScreen,
+  type TvTitle,
 } from './live'
 import { PageTitle, SectionTitle } from './page-parts'
 import {
@@ -60,6 +61,8 @@ export type RemoteViewProps = {
   leave: () => void
   /** Opens the page of what plays on this phone. */
   openTitle: (page: NonNullable<ReturnType<typeof titlePage>>) => void
+  /** Ver aqui (#3767): what plays goes on on this phone. */
+  watchHere: (title: TvTitle) => void
   /** The TVs to choose from, with none in control. */
   picker: ReactNode
   /** The keys go to the TV outside Finder (#3145), which says nothing of a
@@ -184,6 +187,7 @@ function PlayerFace({
   volume,
   screen,
   openTitle,
+  watchHere,
   beside,
 }: RemoteViewProps & {
   tv: string
@@ -202,6 +206,7 @@ function PlayerFace({
       muted={screen?.volume?.muted}
       panel={opened}
       more={page && (() => openTitle(page))}
+      watchHere={watchHere}
       beside={beside}
     />
   )
