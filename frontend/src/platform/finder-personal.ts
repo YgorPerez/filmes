@@ -22,10 +22,15 @@ import {
   type Owner,
   type RequestLimit,
 } from './owners'
-import { approveOwnProfile, failureReportSettings } from './households'
+import {
+  approveOwnProfile,
+  episodeAvailability,
+  failureReportSettings,
+} from './households'
 import { personalShowProgress } from './title-page'
 import { phoneHouseholdShare } from './finder-household-share'
-import { reply } from './app-reply'
+import { invalid, reply, unavailable } from './app-reply'
+import { toWatchPage } from './to-watch'
 import {
   readHouseholdPeriod,
   readPersonalStats,
@@ -194,8 +199,21 @@ async function changeProgress(
   return changeEpisodes(body, engine, owner, account, key)
 }
 
+/** Her Biblioteca (#3682), by the words of the site's address. */
+async function readToWatch(url: URL, engine: Engine, { owner }: SocialCaller) {
+  const page = await toWatchPage(
+    engine,
+    { person: owner.person },
+    Object.fromEntries(url.searchParams),
+    episodeAvailability(),
+  )
+  if (page.exitCode === 0) return reply(page.output)
+  return page.output.error.code === 'invalid_usage' ? invalid() : unavailable()
+}
+
 const READERS = {
   progresso: readProgress,
+  biblioteca: readToWatch,
   ...SOCIAL_READERS,
   ...SESSION_READERS,
   estatisticas: readStats,

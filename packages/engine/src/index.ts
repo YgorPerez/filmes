@@ -730,6 +730,7 @@ export {
   type SpeedTimes,
 } from './speed/speed.ts'
 export * from './households/history.ts'
+export * from './households/to-watch.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'
 export { originalLanguages } from './catalog/original-languages.ts'

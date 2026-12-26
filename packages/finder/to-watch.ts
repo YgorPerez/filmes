@@ -1,0 +1,55 @@
+import { kindFieldsOf, kindStateOf, type KindFields } from './kind-choices.ts'
+import type { CardProgress, TitleCard } from './title-card.ts'
+
+// The Biblioteca's view model [to watch] (#3682, ADR 0017): what a Pessoa still has to watch, the same on the site, the
+// phone and the TV. The server builds it once (frontend/src/platform/to-watch.ts). Client-safe.
+
+/** What an address and a request say of the page; a field left out is every title, the latest touched first. */
+export type ToWatchFields = KindFields & {
+  readonly situacao?: 'comecados' | 'minha-lista'
+  /** Explorar's words. */
+  readonly ordem?: 'prevista' | 'curtos' | 'titulo'
+}
+
+const oneOf = <T extends string>(words: readonly T[], value: unknown) =>
+  words.find((word) => word === value)
+
+/** The fields of an address or of an app's request, without what is none of them. */
+export function toWatchFields(
+  source: Readonly<Record<string, unknown>>,
+): ToWatchFields {
+  const situacao = oneOf(['comecados', 'minha-lista'], source.situacao)
+  const ordem = oneOf(['prevista', 'curtos', 'titulo'], source.ordem)
+  return {
+    ...kindFieldsOf(kindStateOf(source)),
+    ...(situacao && { situacao }),
+    ...(ordem && { ordem }),
+  }
+}
+
+/** One title. A started one says where she stopped, as Continuar assistindo does, and pressing it resumes; pressing any
+ * other opens its page. */
+export type ToWatchCard = TitleCard &
+  Pick<CardProgress, 'position' | 'lengthMs'> & {
+    started?: true
+    /** The Casa she played it in. */
+    household?: string
+    /** The episode to watch, of a started série. */
+    episode?: {
+      episode: string
+      code: string
+      season: number | null
+      number: number | null
+      title: string
+    }
+  }
+
+export type ToWatchView = {
+  films: ToWatchCard[]
+  /** How many titles there are under the filters, on every page. */
+  total: number
+  /** The `cursor` of the next page; null on the last. */
+  next: string | null
+  /** In the order of the Nota prevista, while her first one is computed: the page is by votes. */
+  computing?: true
+}

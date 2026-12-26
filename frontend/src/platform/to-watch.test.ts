@@ -1,0 +1,188 @@
+import { randomBytes } from 'node:crypto'
+import {
+  type Engine,
+  type EngineServices,
+  type Run,
+  tvPosition,
+  watchlistAdd,
+} from '@filmes/engine'
+import type { ToWatchView } from '@filmes/finder/to-watch'
+import type { Effect } from 'effect'
+import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { signedUp } from '../../../packages/engine/test/consent.ts'
+import {
+  type Fixture,
+  useFixture,
+} from '../../../packages/engine/test/fixture.ts'
+import {
+  pairedDevice,
+  protectedPair,
+  tvOrigin,
+  tvOwner,
+} from '../../test/finder'
+import * as engines from './engine'
+import { personalRequest } from './finder-personal'
+import { requestLimit } from './owners'
+import { OWNER_REQUIRED } from '#/content/required'
+import { readToWatch } from '#/content/film-page'
+
+// What the compiler and the router do around a server function: check what the browser sent, then run it for who is
+// signed in (`ownerMiddleware`).
+type Handler = (call: { context: object; data: unknown }) => unknown
+vi.mock('@tanstack/react-start', async (original) => ({
+  ...(await original<object>()),
+  createServerFn: () => {
+    let check = (value: unknown) => value
+    const built = {
+      middleware: () => built,
+      validator: (next: typeof check) => {
+        check = next
+        return built
+      },
+      handler:
+        (run: Handler) =>
+        async ({ context, data }: { context: object; data?: unknown }) =>
+          run({ context, data: check(data) }),
+    }
+    return built
+  },
+}))
+
+/** The page as the site asks for it, signed in as `person`. */
+const site = (person: string | null, data?: object) =>
+  readToWatch({
+    context: { owner: person === null ? null : { ...tvOwner, person } },
+    data,
+  } as never)
+
+afterEach(() => void vi.restoreAllMocks())
+
+const HORAS = 'tt9000104'
+const JARDIM = 'tt9000301'
+
+/** Bruno's list has one film and he stopped another; Iara's has a third. */
+async function biblioteca(fixture: Fixture) {
+  const { engine, api, deviceToken } = await pairedDevice(fixture)
+  const ok = async <A, E>(effect: Effect.Effect<A, E, EngineServices | Run>) =>
+    expect((await engine.run(effect)).exitCode).toBe(0)
+  await ok(
+    tvPosition(
+      deviceToken,
+      ['bruno'],
+      JARDIM,
+      3_600_000,
+      [0],
+      '',
+      'bruno',
+      7_200_000,
+    ),
+  )
+  await ok(watchlistAdd({ person: 'bruno', film: HORAS }))
+  await ok(watchlistAdd({ person: 'iara', film: 'tt9000105' }))
+  const done = await engine.run(signedUp({ ...tvOwner, sub: 'bruno' }))
+  if (done.exitCode !== 0 || done.output?.kind !== 'account')
+    throw new Error('no account')
+  const { account } = done.output
+  const tv = (body: object, token = deviceToken) =>
+    api('biblioteca', token, body)
+  return {
+    engine,
+    tv,
+    phone: (query = '', token?: string) =>
+      phoneOf(engine, account, query, token),
+  }
+}
+
+/** The phone of Bruno's Conta. */
+const phoneOf = (
+  engine: Engine,
+  account: string,
+  query: string,
+  token = 'phone',
+) =>
+  personalRequest(
+    new Request(`${tvOrigin}/api/pessoal/biblioteca${query}`, {
+      headers: { authorization: `Bearer ${token}` },
+    }),
+    'biblioteca',
+    {
+      verify: async (given) => {
+        if (given !== 'phone') throw new Error('invalid token')
+        return {
+          token: given,
+          clientId: 'phone',
+          scopes: ['finder'],
+          extra: { account, owner: tvOwner },
+        }
+      },
+      engine,
+      reads: requestLimit({ max: 100, windowMs: 60_000, waitMs: 60_000 }),
+      cursorKey: randomBytes(32),
+    },
+  )
+
+test('the site, the phone and the TV answer the same Biblioteca, of the Pessoa who asks', async () => {
+  const { engine, tv, phone } = await biblioteca(useFixture())
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  const page = await site('bruno')
+
+  expect(page).toMatchObject({ total: 2, next: null })
+  expect(page?.films).toMatchObject([
+    {
+      id: JARDIM,
+      title: 'Jardim Suspenso',
+      progress: 0.5,
+      started: true,
+      household: 'casa-do-bruno',
+      position: 3_600_000,
+      lengthMs: 7_200_000,
+    },
+    {
+      id: HORAS,
+      title: 'As Horas Lentas',
+      imdbRating: 7.4,
+      watchlist: 'filmes',
+    },
+  ])
+  expect(page?.films[1]).not.toHaveProperty('started')
+  expect(await (await phone()).json()).toEqual(page)
+  expect(await (await tv({ person: 'bruno' })).json()).toEqual(page)
+  await expect(site(null)).rejects.toThrow(OWNER_REQUIRED)
+  const iara = (await (await tv({ person: 'iara' })).json()) as ToWatchView
+  expect(iara.films.map((film) => film.id)).toEqual(['tt9000105'])
+})
+
+test('the filters and the order go by the words of the address on each route', async () => {
+  const { engine, tv, phone } = await biblioteca(useFixture())
+  const asked = {
+    situacao: 'minha-lista',
+    ordem: 'titulo',
+    tipo: 'filme',
+    'sem-tipo': 'anime',
+  }
+  const ids = async (response: Response) =>
+    ((await response.json()) as ToWatchView).films.map((film) => film.id)
+  expect(await ids(await tv({ person: 'bruno', ...asked }))).toEqual([HORAS])
+  vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  expect((await site('bruno', asked))?.films.map((f) => f.id)).toEqual([HORAS])
+  const query = '?' + new URLSearchParams(asked)
+  expect(await ids(await phone(query))).toEqual([HORAS])
+  expect(await ids(await phone('?tipo=serie'))).toEqual([])
+  expect(await ids(await phone('?situacao=comecados'))).toEqual([JARDIM])
+})
+
+test('a cursor of no page, a stranger and a profile behind its PIN are refused', async () => {
+  const { tv, phone } = await biblioteca(useFixture())
+  expect((await phone('?cursor=x')).status).toBe(400)
+  expect((await phone('', 'other')).status).toBe(401)
+  expect((await tv({ person: 'bruno', cursor: 'x' })).status).toBe(400)
+  expect((await tv({ person: 'vera' })).status).toBe(400)
+  expect((await tv({})).status).toBe(400)
+  expect((await tv({ person: 'bruno' }, 'other')).status).toBe(401)
+
+  const casa = await protectedPair(useFixture())
+  const read = (person: string) =>
+    casa.api('biblioteca', casa.partial, { person })
+  expect((await read('bruno')).status).toBe(200)
+  expect((await read('iara')).status).toBe(403)
+})

@@ -1,0 +1,89 @@
+import {
+  toWatch,
+  type Engine,
+  type Outcome,
+  type ProfileAsked,
+  type ToWatchRequest,
+} from '@filmes/engine'
+import { kindSides } from '@filmes/finder/kind-choices'
+import {
+  toWatchFields,
+  type ToWatchFields,
+  type ToWatchView,
+} from '@filmes/finder/to-watch'
+import { logEngineError } from './engine-log'
+import { titleCards } from './title-cards'
+
+// The Biblioteca's builder (#3682, ADR 0017): the one place the server fills `ToWatchView`. The site's server function,
+// the phone's `/api/pessoal/biblioteca` and the TV's `/api/tv/biblioteca` answer what this builds. Server only.
+
+const SITUATION = {
+  comecados: 'started',
+  'minha-lista': 'list',
+} as const satisfies Record<
+  NonNullable<ToWatchFields['situacao']>,
+  ToWatchRequest['situation']
+>
+
+const SORT = {
+  prevista: 'predicted',
+  curtos: 'shortest',
+  titulo: 'title',
+} as const satisfies Record<
+  NonNullable<ToWatchFields['ordem']>,
+  ToWatchRequest['sort']
+>
+
+/** Whose Biblioteca: the logged-in Pessoa's, or a profile's through its device or the Casa's browser. */
+type Whose = { readonly person: string } | ProfileAsked
+
+/** The page `asked` names, by an address's words and the `cursor` of the page before; `available` says whether an
+ * episode plays. */
+export async function toWatchPage(
+  engine: Engine,
+  whose: Whose,
+  asked: Readonly<Record<string, unknown>>,
+  available: Parameters<typeof toWatch>[1],
+): Promise<Outcome<ToWatchView>> {
+  const { person } = whose
+  const { situacao, ordem, ...kinds } = toWatchFields(asked)
+  const { cursor } = asked
+  const read = await engine.run(
+    toWatch(
+      {
+        ...('access' in whose && { profile: whose }),
+        ...(situacao && { situation: SITUATION[situacao] }),
+        ...(ordem && { sort: SORT[ordem] }),
+        kinds: kindSides(kinds),
+        ...(typeof cursor === 'string' && cursor !== '' && { cursor }),
+      },
+      available,
+    ),
+    { owner: person },
+  )
+  if (read.exitCode !== 0) return read
+  const { titles, ...page } = read.output
+  const cards = await titleCards(
+    engine,
+    person,
+    titles.map(({ id, predicted, started: _, ...known }) => ({
+      id,
+      known,
+      ...(predicted && { predicted }),
+    })),
+    logEngineError,
+  )
+  const startedOf = new Map(
+    titles.flatMap(({ id, started }) => (started ? [[id, started]] : [])),
+  )
+  return {
+    ...read,
+    output: {
+      ...page,
+      films: cards.map((card) => {
+        const started = startedOf.get(card.id)
+        return started ? { ...card, ...started, started: true as const } : card
+      }),
+    },
+  }
+}

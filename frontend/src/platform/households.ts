@@ -306,6 +306,7 @@ import { reply as response } from './app-reply'
 import { sessionResponse } from './session-response'
 import { sessionTelling, tellsWhole } from './session-tell'
 import { TV_SOCIAL } from './finder-tv-social'
+import { toWatchPage } from './to-watch'
 import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
 import type { TitlePage } from '@filmes/finder/title-page'
@@ -4352,6 +4353,20 @@ const PLAY: Readonly<Record<string, Play>> = {
   remover: async (engine, token, { person, film }) =>
     typeof person === 'string' && typeof film === 'string'
       ? result(await engine.run(dismissPlayback(token, person, film)))
+      : invalid(),
+  // The Biblioteca (#3682) of whoever chooses, narrowed by `attendees` as the
+  // shelves below are.
+  biblioteca: async (engine, token, { person, attendees, ...asked }) =>
+    typeof person === 'string' &&
+    (attendees === undefined || strings(attendees))
+      ? result(
+          await toWatchPage(
+            engine,
+            { access: token, person, attendees },
+            asked,
+            episodeAvailability(),
+          ),
+        )
       : invalid(),
   // In a group's home, `attendees` narrows the chooser's rows to the
   // youngest child among them (#1957).

@@ -947,6 +947,12 @@ export const databasePath: Effect.Effect<string, EngineError, Environment> =
 
 export const TIME_ZONE = 'America/Sao_Paulo'
 
+/** The day of an instant there, as `YYYY-MM-DD`. */
+export const dayThere = (instant: DateTime.DateTime.Input): string =>
+  DateTime.formatIsoDate(
+    DateTime.setZoneNamedUnsafe(DateTime.makeUnsafe(instant), TIME_ZONE),
+  )
+
 export class Today extends Context.Service<
   Today,
   {
@@ -962,11 +968,7 @@ export class Today extends Context.Service<
       const { fixedToday } = yield* Environment
       const date =
         fixedToday === undefined
-          ? Effect.map(DateTime.now, (now) =>
-              DateTime.formatIsoDate(
-                DateTime.setZoneNamedUnsafe(now, TIME_ZONE),
-              ),
-            )
+          ? Effect.map(DateTime.now, dayThere)
           : Effect.succeed(fixedToday)
       return Today.of({ date })
     }),
