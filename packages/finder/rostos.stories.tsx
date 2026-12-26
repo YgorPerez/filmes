@@ -19,7 +19,7 @@ import { hardwareBack } from './story-react-native'
 import { deviceDestinations } from './navigation'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import { ScreenFrame, TvMenu } from './story-screen'
-import { ORIGIN } from './story-you'
+import { ACCOUNT, ORIGIN } from './story-you'
 import { Text } from './ui/text'
 import { useViewport } from './viewport-root'
 
@@ -196,7 +196,7 @@ const signedIn = (more: Partial<FaceAccount> = {}) => ({
       <AccountFace
         account={{
           signedIn: async () => true,
-          profile: async () => PROFILE,
+          profile: ACCOUNT.profile,
           openSite: async () => undefined,
           ...more,
         }}
@@ -211,9 +211,9 @@ export const OwnFace = {
   ...signedIn(),
   play: async (room: Play) => {
     const press = pressOn(room.userEvent)
-    await press(`Perfil de ${PROFILE.profile.name}, trocar perfil`)
+    await press(`Perfil de ${ANA.name}, trocar perfil`)
     await settles(() => says('Criar uma Casa'))
-    says(PROFILE.profile.name)
+    says(ANA.name)
   },
 }
 

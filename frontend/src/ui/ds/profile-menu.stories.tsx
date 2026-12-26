@@ -4,7 +4,7 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { MENU_ROW } from './button-class'
 import { ProfileMenu } from './profile-menu'
 import { ProfileMenuPanel } from './profile-menu-panel'
-import type { ProfileFace, ProfileMenuProps } from './profile-menu-props'
+import type { MenuFace, ProfileMenuProps } from './profile-menu-props'
 import { SlimHeader } from './slim-header'
 import { light } from './theme-decorators'
 import { WatcherFace } from './watcher-face'
@@ -16,8 +16,8 @@ const face = (
   person: string,
   name: string,
   color: number,
-  more: Partial<ProfileFace> = {},
-): ProfileFace => ({
+  more: Partial<MenuFace> = {},
+): MenuFace => ({
   person,
   name,
   avatar: { initial: name[0]!, color },

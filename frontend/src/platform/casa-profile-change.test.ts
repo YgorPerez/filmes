@@ -170,10 +170,15 @@ test('a browser the Casa no longer knows goes to the login, and its refusal is t
   await engine.run(setHouseholdLogin(tvCasa, 'sala-bruno', 'outra senha 1'), {
     owner: 'bruno',
   })
-  const gone = { answer: login, told: ['refused_401'] }
-  expect(await fromMenu('iara', '0482')).toEqual(gone)
+  expect(await fromMenu('iara', '0482')).toEqual({
+    answer: login,
+    told: ['refused_400'],
+  })
   expect(await page('bruno')).toBeUndefined()
   // A deploy drops every session.
   forgotten()
-  expect(await fromMenu('iara', '0482')).toEqual(gone)
+  expect(await fromMenu('iara', '0482')).toEqual({
+    answer: login,
+    told: ['refused_401'],
+  })
 })

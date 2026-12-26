@@ -40,8 +40,7 @@ async function askChange(person: string, pin: string): Promise<ProfileChange> {
     href?: string
     error?: unknown
   }
-  if (ok)
-    return answer.href ? { href: answer.href } : failed('network_error')
+  if (ok) return answer.href ? { href: answer.href } : failed('network_error')
   if (isRefusal(answer.error)) return { error: answer.error }
   // This browser is no longer in the Casa: trying again here never works
   // (#3671).

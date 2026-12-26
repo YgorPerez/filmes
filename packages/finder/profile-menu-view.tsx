@@ -289,28 +289,28 @@ function Choices({
     <>
       <SectionTitle>{menu.title}</SectionTitle>
       {menu.faces.length > 0 && (
-      <View className="flex-row flex-wrap gap-x-2 gap-y-4">
-        {menu.faces.map(({ profile, inUse }) => (
-          <ProfileFace
-            key={profile.person}
-            profile={profile}
-            origin={origin}
-            size={television ? 88 : 64}
-            // Three or four on a line; a name in a large font needs the room.
-            width={television ? 120 : fontScale < 1.3 ? 86 : 132}
-            last={false}
-            role={inUse ? 'in' : undefined}
-            preferred={television && profile === first}
-            television={television}
-            onPress={() => {
-              const does = pressedFace(profile, viewers)
-              if (does === 'pin') return ask(profile)
-              close()
-              if (does === 'change') change(profile.person)
-            }}
-          />
-        ))}
-      </View>
+        <View className="flex-row flex-wrap gap-x-2 gap-y-4">
+          {menu.faces.map(({ profile, inUse }) => (
+            <ProfileFace
+              key={profile.person}
+              profile={profile}
+              origin={origin}
+              size={television ? 88 : 64}
+              // Three or four on a line; a name in a large font needs the room.
+              width={television ? 120 : fontScale < 1.3 ? 86 : 132}
+              last={false}
+              role={inUse ? 'in' : undefined}
+              preferred={television && profile === first}
+              television={television}
+              onPress={() => {
+                const does = pressedFace(profile, viewers)
+                if (does === 'pin') return ask(profile)
+                close()
+                if (does === 'change') change(profile.person)
+              }}
+            />
+          ))}
+        </View>
       )}
       {shown.length > 0 && (
         <RowGroup>

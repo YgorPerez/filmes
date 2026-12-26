@@ -97,17 +97,20 @@ export function ProfileMenuPanel({
             <h3 className="px-1 text-title-s text-fg">{name}</h3>
           )}
           <ul className="flex flex-wrap gap-y-2">
-            {menu.faces.map(({ profile: face, inUse }) => faces.includes(face) && (
-              <li key={face.person} className="flex w-1/3">
-                <Face
-                  face={face}
-                  inUse={inUse}
-                  busy={busy === face.person}
-                  focus={focused === face.person}
-                  press={() => press(face)}
-                />
-              </li>
-            ))}
+            {menu.faces.map(
+              ({ profile: face, inUse }) =>
+                faces.includes(face) && (
+                  <li key={face.person} className="flex w-1/3">
+                    <Face
+                      face={face}
+                      inUse={inUse}
+                      busy={busy === face.person}
+                      focus={focused === face.person}
+                      press={() => press(face)}
+                    />
+                  </li>
+                ),
+            )}
           </ul>
         </section>
       ))}

@@ -38,13 +38,13 @@ type OldShell = { image?: string; viewer?: SessionsViewer }
 
 /** The shell as this app reads it. The old one has no name, which only a
  * screen reader hears, and not while the launch goes on. */
-function shellOf({
-  image,
-  ...shell
-}: LaunchShell & OldShell): LaunchShell {
+function shellOf({ image, ...shell }: LaunchShell & OldShell): LaunchShell {
   const avatar = AVATARS.find(({ id }) => image?.endsWith(`/${id}.png`))
   if (!avatar) return shell
-  return { ...shell, face: { name: '', avatar: { id: avatar.id, initial: '' } } }
+  return {
+    ...shell,
+    face: { name: '', avatar: { id: avatar.id, initial: '' } },
+  }
 }
 
 /** Gone with what is kept of her Conta or of the Casa. */

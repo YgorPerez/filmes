@@ -31,6 +31,7 @@ import type { ViewNode } from './native-refs'
 import { HouseholdSignIn, ViewerRating } from './screens'
 import { pinAttempt, chooseViewer, type Profile } from './client'
 import { avatarImage } from './avatars'
+import { PROFILE_MENU } from './profile-menu-words'
 import { cn } from './cn'
 import { personFill } from './person-mark'
 

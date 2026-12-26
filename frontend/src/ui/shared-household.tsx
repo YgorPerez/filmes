@@ -310,11 +310,7 @@ const quiet = buttonClass({ variant: 'quiet' })
 function accessError(error: string | undefined, message: string) {
   return (
     error && (
-      <Alert>
-        {error === 'limite'
-          ? PROFILE_MENU.errors.limite
-          : message}
-      </Alert>
+      <Alert>{error === 'limite' ? PROFILE_MENU.errors.limite : message}</Alert>
     )
   )
 }
