@@ -1,0 +1,251 @@
+import type { FilmPlayerProps } from '@filmes/finder/web-player'
+import { clockText } from '@filmes/finder/live'
+import {
+  POSITION_FAILURE,
+  RECOVERY_LABELS,
+  type RecoveryAction,
+} from '@filmes/finder/playback-recovery'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
+import { FinderLink } from './continue-in-app'
+import { AppLink, Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
+import { Icon } from './ds/icons'
+import { external, hasOptions, type Failure, type Player } from './failure-ways'
+import { frameClass, tap } from './player-frame'
+import { useWholePlayer } from './player-panel-shape'
+import { leaveWhole } from './player-whole'
+
+// A play that ended without a film keeps the player's place (#3777): the title's wide picture, what failed and the way on
+// are where she was looking, at the top of an upright phone or over the whole screen. The lists stay in the page, under
+// it (failure-options.tsx).
+
+/** The focus stays in the player while what is drawn in it changes. */
+function holdFocus(from: Element) {
+  const whole = from.closest<HTMLElement>('[data-whole]')
+  if (!whole) return
+  whole.tabIndex = -1
+  whole.style.outline = 'none'
+  whole.focus({ preventScroll: true })
+}
+
+type Pressed = MouseEvent<HTMLButtonElement>
+/** A press that starts the search again, in the same picture. */
+const going = (act: () => unknown) => (event: Pressed) => {
+  holdFocus(event.currentTarget)
+  void act()
+}
+
+/** What the app does, with the place it keeps. */
+const appWayOut = ({ resume }: Failure) =>
+  resume?.position
+    ? `O app do Finder continua de ${clockText(resume.position)}.`
+    : 'O app do Finder toca este título.'
+
+/** What failed, with the episode's code when an episode failed (#2121). */
+function FailureMessage({
+  failure,
+  episode,
+  quiet = false,
+}: {
+  failure: Failure
+  episode?: string
+  /** Another line is the one that says it now. */
+  quiet?: boolean
+}) {
+  const { message, links = [] } = failure
+  if (!message) return null
+  // Beside another player, what the app would do is said too.
+  const app = links.some(external) && links.find((link) => !external(link))
+  return (
+    <p role={quiet ? undefined : 'alert'} className="pr-10 text-body-m">
+      {episode && <strong>{episode} · </strong>}
+      {message}
+      {app && ' ' + appWayOut(failure)}
+    </p>
+  )
+}
+
+/** The app first, where it plays what this browser does not (#2577, #2762). */
+function AppWay({ failure }: { failure: Failure }) {
+  const app = failure.links?.find((link) => !external(link))
+  if (!app) return null
+  return (
+    <FinderLink
+      href={app.href}
+      label={failure.continueInApp ? 'Continuar no app' : app.label}
+      continueInApp={failure.continueInApp}
+      className={buttonClass()}
+    />
+  )
+}
+
+/** The next steps that leave the player: the profile's settings, a refused
+ * account, fixed in the Casa (#2092), and a browser that left the account,
+ * which signs in again, back on this page (#2171). */
+function PageWays({
+  failure,
+  household,
+}: {
+  failure: Failure
+  household: string
+}) {
+  const offered = new Set(failure.actions)
+  const links: [RecoveryAction, string][] = [
+    ['settings', AUDIO_PROFILE_PATH],
+    ['casa', '/casas/' + encodeURIComponent(household)],
+    [
+      'signin',
+      signInPath(
+        typeof window === 'undefined' ? '/' : window.location.pathname,
+      ),
+    ],
+  ]
+  return links
+    .filter(([action]) => offered.has(action))
+    .map(([action, href]) => (
+      <AppLink
+        key={action}
+        href={href}
+        className={buttonClass({
+          variant: action === 'settings' ? 'primary' : 'secondary',
+        })}
+      >
+        {RECOVERY_LABELS[action]}
+      </AppLink>
+    ))
+}
+
+/** The source was found, but not where she stopped (#2092): she reads it
+ * again or starts over, and the saved position stays either way. */
+function PositionWays({ settle }: Player) {
+  return (
+    <>
+      <Button onClick={going(() => settle(false))}>
+        {POSITION_FAILURE.retry}
+      </Button>
+      <Button variant="secondary" onClick={going(() => settle(true))}>
+        {POSITION_FAILURE.start}
+      </Button>
+    </>
+  )
+}
+
+/** Looks again, unless a second try would fail the same. */
+function Retry({ player, failure }: { player: Player; failure: Failure }) {
+  const { discoverAgain, actions, links } = failure
+  if (failure.terms || (!discoverAgain && actions?.length === 0)) return null
+  const second =
+    actions?.includes('settings') || links?.some((link) => !external(link))
+  return (
+    <Button
+      variant={second ? 'secondary' : undefined}
+      disabled={player.pending}
+      onClick={going(() => player.play(0))}
+    >
+      {discoverAgain ? 'Buscar novas fontes' : RECOVERY_LABELS.retry}
+    </Button>
+  )
+}
+
+/** What failed while the film goes on, in the page under it. */
+export function PlayingFailure({
+  player,
+  failure,
+  household,
+  episode,
+}: Pick<FailedProps, 'player' | 'failure' | 'household' | 'episode'>) {
+  return (
+    <>
+      <FailureMessage failure={failure} episode={episode} />
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        <AppWay failure={failure} />
+        <PageWays failure={failure} household={household} />
+        {failure.actions?.includes('settings') && (
+          <Retry player={player} failure={failure} />
+        )}
+      </div>
+    </>
+  )
+}
+
+type FailedProps = Pick<FilmPlayerProps, 'details' | 'household'> & {
+  player: Player
+  failure: Failure
+  episode?: string
+  /** At the top of an upright phone, away from what is under it in the page. */
+  stuck: boolean
+  /** Brings what is under it in the page into view. */
+  showOptions: () => void
+  close: () => void
+}
+
+function Ways({ player, failure, household, stuck, showOptions }: FailedProps) {
+  const whole = useWholePlayer()
+  if (failure.position) return <PositionWays {...player} />
+  const pages = <PageWays failure={failure} household={household} />
+  // Her settings are what may change the answer.
+  const first = failure.actions?.includes('settings')
+  return (
+    <>
+      <AppWay failure={failure} />
+      {first && pages}
+      <Retry player={player} failure={failure} />
+      {!first && pages}
+      {(whole || stuck) && hasOptions(player, failure) && (
+        <Button
+          variant="secondary"
+          onClick={({ currentTarget }) =>
+            void leaveWhole(currentTarget).then(showOptions)
+          }
+        >
+          Mais opções
+        </Button>
+      )}
+    </>
+  )
+}
+
+/** The player's frame once the play ended without a film. */
+export function FailedPlayer(props: FailedProps) {
+  const { player, failure, details, episode, close } = props
+  const frame = useRef<HTMLDivElement>(null)
+  const [broken, setBroken] = useState<string>()
+  useEffect(() => {
+    // It was on a button that left with the loading screen or the film.
+    if (document.activeElement === document.body) holdFocus(frame.current!)
+  }, [])
+  const backdrop = details?.backdrop
+  return (
+    <div ref={frame} data-player data-theme="dark" className={frameClass}>
+      {backdrop && backdrop !== broken && (
+        <img
+          src={backdrop}
+          onError={() => setBroken(backdrop)}
+          alt=""
+          className="absolute inset-0 size-full object-cover opacity-30"
+        />
+      )}
+      <div className="absolute inset-0 overflow-auto">
+        <div className="flex min-h-full flex-col items-start justify-center gap-2 p-3 @lg:px-5">
+          <FailureMessage
+            failure={failure}
+            episode={episode}
+            quiet={player.torrents?.chosen !== undefined && !failure.position}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Ways {...props} />
+          </div>
+        </div>
+      </div>
+      <button
+        type="button"
+        aria-label="Fechar o player"
+        onClick={close}
+        className={tap + ' absolute top-1 right-1 size-11'}
+      >
+        <Icon name="close" size={22} />
+      </button>
+    </div>
+  )
+}

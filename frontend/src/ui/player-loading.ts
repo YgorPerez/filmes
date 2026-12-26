@@ -55,10 +55,14 @@ export type Wait = {
   leave: () => void
 }
 
-export function useWait(): Wait {
-  const [cut, setCut] = useState<CutPlay | undefined>(() =>
-    cutIdle(performance.now(), CUT_RECORD.read()),
-  )
+const newCut = () => cutIdle(performance.now(), CUT_RECORD.read())
+
+export function useWait(): Wait & {
+  /** The play failed (#3777): the next one starts with no panel open and a new
+   * game. */
+  fail: () => void
+} {
+  const [cut, setCut] = useState<CutPlay | undefined>(newCut)
   const [panel, setPanel] = useState<OpenPanel>()
   const acts = useMemo(
     () => ({
@@ -73,6 +77,10 @@ export function useWait(): Wait {
           (open) =>
             open && { kind: open.kind, within: open.within, last: open.last },
         )
+      },
+      fail() {
+        setCut(newCut())
+        setPanel(undefined)
       },
       leave: () => setPanel((open) => (open?.opening ? open : undefined)),
     }),

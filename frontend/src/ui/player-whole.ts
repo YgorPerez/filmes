@@ -107,6 +107,14 @@ export async function toggleWhole(from: Element) {
   if (document.fullscreenElement) holdSideways()
 }
 
+/** Back to its place in the page, however it went whole. */
+export async function leaveWhole(from: Element) {
+  const whole = wholeOf(from)
+  if (!whole) return
+  collapse(whole)
+  if (isNative(whole)) await leaveNative(whole).catch(() => undefined)
+}
+
 /** Leaves fullscreen, or the page, as a streaming app's back arrow does. */
 export function back(from: Element) {
   const whole = wholeOf(from)
