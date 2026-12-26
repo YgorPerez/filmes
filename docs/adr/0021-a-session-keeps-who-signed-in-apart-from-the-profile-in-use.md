@@ -8,6 +8,10 @@ A browser where a Conta signed in may open the profile of someone who shares a C
 
 **Closed unless opened.** What already asked who is logged in (`currentOwner`, `identity`, `ownerMiddleware`) now fails with a 403 in a profile someone else opened. An ordinary route opts in, through `currentActor`, `actingIdentity` or `profileMiddleware`. A route that nobody thought about refuses. `frontend/src/platform/access-inventory.test.ts` lists every way into the site as `acting`, `signed` or `public`, and fails on one that is missing.
 
+**A page says whose it is.** All tabs of a browser share the profile, so a tab may be behind. Each request of a page carries the Pessoa it was drawn for (`x-finder-profile`, `packages/finder/web-profile.ts`), and the site refuses one for another with a 409. A write that names nobody passes only in one's own profile: that is a page from before the header.
+
+**A child's limit is on the answer.** `profileMiddleware` takes every title over her limit out of what a server function returns (`platform/child-profile.ts`), so a new page is within it without a rule of its own. A page of the Catálogo narrows its filters too, or its counts and pages would be wrong. A Session is narrowed in the engine, where its request is read.
+
 **The engine is told too.** `RunOptions.borrowed` names the Pessoa instead of an `account`, and the engine refuses with `borrowed_profile` what takes a sign-in. It is a name and not a flag because a Pessoa without a Conta has no `account` to pass, and a run without one sees everything.
 
 **Each opening is a snapshot.** The session keeps the revision of both memberships and the salt of the PIN. Someone who leaves the Casa and comes back, or sets the same PIN again, has another revision, so the profile stays closed. When the engine says the opening is over, the row is marked closed and the browser chooses. When the engine cannot answer, nothing opens and nothing is marked.

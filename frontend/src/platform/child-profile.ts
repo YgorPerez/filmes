@@ -63,22 +63,21 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null
 }
 
-/** The fields an answer names a title in. */
-const TITLE_FIELDS = ['id', 'film', 'filmId', 'show', 'showId', 'title']
-
-const titlesNamed = (value: unknown): string[] =>
-  isRecord(value)
-    ? TITLE_FIELDS.flatMap((field) => {
-        const named = value[field]
-        return isTitle(named)
-          ? named
-          : isRecord(named) && isTitle(named.id)
-            ? named.id
-            : []
-      })
-    : isTitle(value)
-      ? [value]
-      : []
+/** The titles an item of a list is about: what a field of its own holds, a
+ * title in it, or the key of a pair. */
+function titlesNamed(item: unknown): string[] {
+  if (isTitle(item)) return [item]
+  if (Array.isArray(item))
+    return isTitle(item[0]) && !item.every(isTitle) ? [item[0]] : []
+  if (!isRecord(item)) return []
+  return Object.values(item).flatMap((value) =>
+    isTitle(value)
+      ? value
+      : isRecord(value) && isTitle(value.id)
+        ? value.id
+        : [],
+  )
+}
 
 /** Every title id in `value`, a key or a text. */
 function titlesIn(value: unknown, found = new Set<string>()) {

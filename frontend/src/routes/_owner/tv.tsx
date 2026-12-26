@@ -1,3 +1,4 @@
+import { ownSignInOnly } from '#/content/required'
 import { isTvCode } from '@filmes/finder/tv-code'
 import { createFileRoute } from '@tanstack/react-router'
 import { readHouseholdsList } from '#/content/household-collection'
@@ -22,6 +23,7 @@ export const Route = createFileRoute('/_owner/tv')({
         ? erro
         : undefined,
   }),
+  beforeLoad: ownSignInOnly,
   loader: () => readHouseholdsList(),
   headers: () => sessionLinkHeaders,
   component: TvPage,

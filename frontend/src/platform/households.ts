@@ -1,4 +1,3 @@
-import { BORROWED_PROFILE } from '#/content/required'
 import { installationOf } from './server-env'
 import { accessChanged } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
@@ -963,8 +962,8 @@ export type HouseholdPage = HouseholdHome & {
   createdBy: string
   /** `YYYY-MM-DD`. */
   createdOn: string
-  /** Her profile was opened by someone who is not in it (#3677): how it is set
-   * up, below, was not read. */
+  /** How it is set up, below, was not read: someone else opened this profile
+   * (#3677), and either she is not in this Casa or its Pessoa manages none. */
   closed?: true
   /** The Pessoas not in it, who the Dono can put in. */
   others: HouseholdPerson[]
@@ -987,7 +986,7 @@ export type HouseholdPage = HouseholdHome & {
 }
 
 /** Who reads a Casa: a Dono in it. */
-type Reader = Pick<Owner, 'person'>
+type Reader = Pick<Owner, 'person' | 'borrowed'>
 
 /** What the pages and the forms need from the engine, as the Dono. */
 interface Households {
@@ -1452,10 +1451,8 @@ async function readHome(
     household: found.output,
     people: people.output,
     services,
-    ...(technical[0].exitCode !== 0 &&
-      technical[0].output.error.reason === BORROWED_PROFILE && {
-        closed: true as const,
-      }),
+    ...(owner.borrowed &&
+      technical[0].exitCode !== 0 && { closed: true as const }),
     ...technicalReads(technical),
   }
   return {

@@ -100,6 +100,7 @@ test('what holds or guards a secret, and what the routine itself relies on, is t
     'frontend/server/viewing-grants.ts',
     'frontend/src/platform/owners.ts',
     'frontend/src/platform/profile-session.ts',
+    'frontend/src/platform/child-profile.ts',
     'frontend/src/platform/pin-tries.ts',
     'frontend/src/platform/access-inventory.test.ts',
     'packages/engine/src/export/csv.ts',

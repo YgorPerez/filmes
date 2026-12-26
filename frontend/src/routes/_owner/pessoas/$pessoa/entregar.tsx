@@ -1,3 +1,4 @@
+import { ownSignInOnly } from '#/content/required'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { claimKeeperSearch } from '#/content/paths'
 import { readClaimKeeperPage } from '#/content/household-collection'
@@ -9,6 +10,7 @@ import { UnknownPerson } from '#/ui/people'
 export const Route = createFileRoute('/_owner/pessoas/$pessoa/entregar')({
   validateSearch: claimKeeperSearch,
   loaderDeps: ({ search }) => ({ chave: search.chave }),
+  beforeLoad: ownSignInOnly,
   loader: async ({ params, deps }) => {
     const page = await readClaimKeeperPage({
       data: { person: params.pessoa, chave: deps.chave },

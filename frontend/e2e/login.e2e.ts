@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { childBirthYearSet } from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
 import {
+  engineRun,
   openVia,
   reactHydrated,
   snap,
@@ -390,23 +392,26 @@ test(
   },
 )
 
+/** Opens `pessoa`'s profile in this browser, as the switch will (#3678). */
+const openProfile = (page: Page, pessoa: string) =>
+  page.evaluate(
+    async (body) => {
+      const answer = await fetch('/auth/perfil', {
+        method: 'POST',
+        body: new URLSearchParams(body),
+      })
+      return answer.status
+    },
+    { pessoa, casa: 'casa-do-bruno' },
+  )
+
 test("in someone else's profile, what takes her own sign-in answers 403 until she is back (#3676)", async ({
   page,
 }) => {
   await page.goto('/entrar')
   await loginAs(page, 'bruno@example.org')
   await expect(await youTab(page)).toBeVisible()
-  const open = (pessoa: string) =>
-    page.evaluate(
-      async (body) => {
-        const answer = await fetch('/auth/perfil', {
-          method: 'POST',
-          body: new URLSearchParams(body),
-        })
-        return answer.status
-      },
-      { pessoa, casa: 'casa-do-bruno' },
-    )
+  const open = (pessoa: string) => openProfile(page, pessoa)
   const download = async (path: string) =>
     (await page.request.get(path, { maxRedirects: 0 })).status()
   expect(await download('/meus-dados.zip')).toBe(200)
@@ -420,3 +425,100 @@ test("in someone else's profile, what takes her own sign-in answers 403 until sh
   expect(await open('bruno')).toBe(200)
   expect(await download('/meus-dados.zip')).toBe(200)
 })
+
+test(
+  'the pages are hers in a profile someone else opened, and a page of the one before writes nothing (#3677)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await page.goto('/entrar')
+    await loginAs(page, 'bruno@example.org')
+    await expect(await youTab(page)).toBeVisible()
+    await page.goto('/voce')
+    await expect(page.getByText('bruno@example.org')).toBeVisible()
+    await snap(page, info, 'voce-own')
+    // This tab stays behind, on Bruno's page.
+    const behind = await page.context().newPage()
+    await behind.goto('/filme/tt9000104')
+    await reactHydrated(behind.getByRole('button').first())
+
+    expect(await openProfile(page, 'iara')).toBe(200)
+    await page.goto('/voce')
+    await expect(page.getByText('Iara').first()).toBeVisible()
+    await expect(page.getByText('bruno@example.org')).toHaveCount(0)
+    await snap(page, info, 'voce-borrowed')
+    for (const path of [
+      '/',
+      '/explorar',
+      '/diario',
+      '/historico',
+      '/meu-gosto',
+      '/meu-gosto/importar',
+      '/pessoas/iara',
+      '/amigos',
+      '/casas',
+      '/filme/tt9000104',
+      '/sessoes/nova',
+    ]) {
+      await page.goto(path)
+      await expect(page.locator('html')).toHaveAttribute('data-profile', 'iara')
+      await expect(page.getByRole('main').first(), path).toBeVisible()
+      await expect(
+        page.getByRole('heading', {
+          name: /não abriu|login próprio|Outro perfil|perfil fechou/,
+        }),
+        path,
+      ).toHaveCount(0)
+    }
+    for (const path of [
+      '/meu-gosto/dados',
+      '/meu-gosto/conta',
+      '/meu-gosto/excluir-conta',
+      '/tv',
+      '/trakt',
+      '/pessoas/iara/entregar',
+    ]) {
+      expect((await page.goto(path))?.status(), path).toBe(403)
+      await expect(
+        page.getByRole('heading', { name: 'Esta página pede o login próprio' }),
+        path,
+      ).toBeVisible()
+    }
+    await snap(page, info, 'closed-page')
+    await page.goto('/casas/casa-do-bruno')
+    await expect(page.getByText(/Os ajustes desta Casa só abrem/)).toBeVisible()
+    await snap(page, info, 'casa-closed')
+
+    // What the tab behind asks is for Bruno, and Iara is open.
+    const wrote = await behind.evaluate(async () => {
+      const answer = await fetch('/api/tv/controle', {
+        method: 'POST',
+        headers: { 'x-finder-profile': 'bruno' },
+        body: '{}',
+      })
+      return answer.status
+    })
+    expect(wrote).toBe(409)
+    await behind.getByRole('button', { name: /Já vi/ }).first().click()
+    await snap(behind, info, 'stale-tab')
+
+    // A child's profile opens no title over her limit.
+    const age = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+    await engineRun((engine) => engine.run(age, { owner: 'bruno' }))
+    expect(await openProfile(page, 'teo')).toBe(200)
+    await page.goto('/filme/tt9000101')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'O Farol de Areia',
+    )
+    await page.goto('/filme/tt9000104')
+    await expect(
+      page.getByRole('heading', {
+        name: 'Acima da classificação deste perfil',
+      }),
+    ).toBeVisible()
+    await snap(page, info, 'child-limit')
+    await page.goto('/explorar')
+    await expect(page.locator('a[href*="tt9000101"]').first()).toBeVisible()
+    await expect(page.locator('a[href*="tt9000104"]')).toHaveCount(0)
+    await snap(page, info, 'child-explore')
+  },
+)

@@ -20,7 +20,10 @@ export async function siteFetch(url: string, init: RequestInit = {}) {
   const response = await fetch(url, { ...init, headers })
   const refused = response.headers.get(PROFILE_REFUSED)
   // A page that does not open says so itself.
-  if (refused && (refused === 'other_profile' || (init.method ?? 'GET') !== 'GET'))
+  if (
+    refused &&
+    (refused === 'other_profile' || (init.method ?? 'GET') !== 'GET')
+  )
     hear(refused)
   return response
 }

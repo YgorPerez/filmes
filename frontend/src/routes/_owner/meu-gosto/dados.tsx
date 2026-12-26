@@ -1,3 +1,4 @@
+import { ownSignInOnly } from '#/content/required'
 import { createFileRoute } from '@tanstack/react-router'
 import { MyTastePage } from '#/ui/my-taste-page'
 import { loadMyTaste } from '#/ui/my-taste-queries'
@@ -10,6 +11,7 @@ import { pendingShape } from '#/ui/page-pending'
 export const Route = createFileRoute('/_owner/meu-gosto/dados')({
   validateSearch: myTasteSearch,
   loaderDeps: ({ search }) => ({ restaurar: search.restaurar }),
+  beforeLoad: ownSignInOnly,
   loader: ({ context, deps, cause }) =>
     loadMyTaste({
       queryClient: context.queryClient,

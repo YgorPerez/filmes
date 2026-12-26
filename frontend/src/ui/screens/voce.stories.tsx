@@ -22,6 +22,16 @@ export default {
 
 export const Web: StoryObj<typeof YouLanding> = {}
 
+/** Iara's profile, opened by Bruno (#3677): no e-mail. */
+export const Borrowed: StoryObj<typeof YouLanding> = {
+  args: {
+    name: 'Iara',
+    email: undefined,
+    handle: 'iara',
+    stats: '/pessoas/iara/estatisticas',
+  },
+}
+
 export const Settings: StoryObj<typeof YouLanding> = {
   ...onScreen('/voce/ajustes'),
   render: () => (
