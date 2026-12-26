@@ -45,11 +45,13 @@ type Play = (
 ) => Promise<Response>
 
 /** One operation of the profile the TV shows. `engine` is the site's own, for
- * what is not of her: her Conta behind the profile. */
+ * what is not of her: her Conta behind the profile; `token`, the device's, for
+ * what the engine answers of its Casa. */
 type Shown = (
   profile: DeviceProfile,
   body: Record<string, unknown>,
   engine: Engine,
+  token: string,
 ) => Promise<Response>
 
 const denied = () => json({ error: 'forbidden' }, 403)
@@ -306,13 +308,15 @@ const askedOf = ({ query, body, ...rest }: Record<string, unknown>) => ({
 
 /** `shown` for the profile the TV has open, within a child's limit: every
  * operation here goes through it. */
-const forProfile =
+export const forProfile =
   (shown: Shown): Play =>
   async (engine, token, body) => {
     const profile = await deviceProfile(engine, token, body.person)
     return profile instanceof Response
       ? profile
-      : withinLimit(profile, askedOf(body), () => shown(profile, body, engine))
+      : withinLimit(profile, askedOf(body), () =>
+          shown(profile, body, engine, token),
+        )
   }
 
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */

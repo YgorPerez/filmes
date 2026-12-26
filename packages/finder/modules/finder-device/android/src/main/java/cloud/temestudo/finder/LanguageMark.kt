@@ -41,7 +41,7 @@ private fun known(language: String) = drawn.getJSONObject("languages").optJSONOb
 /** `pt-BR` is PT with Brazil's flag, `es-419` is LAT with Mexico's, `de` is only DE. */
 internal fun languageMark(tag: String): LanguageMark {
     val language = regional(tag)
-    return known(language)?.let { LanguageMark(it.getString("code"), it.getString("flag")) }
+    return known(language)?.let { LanguageMark(it.getString("code"), it.optString("flag").ifEmpty { null }) }
         ?: LanguageMark(language.uppercase(Locale.ROOT))
 }
 

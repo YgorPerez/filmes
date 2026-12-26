@@ -2,7 +2,7 @@
 // resumo" and "Pular abertura" from the episode's Marcadores (#1946), up even
 // while the controls fade, as a streaming service shows them, and the page's
 // next-episode countdown, from where the credits start or, without a credits
-// marker, at the end. On narrow screens the skip sits above the playback controls.
+// marker, at the end. In a narrow picture the skip is in the top bar, in the title's place.
 import {
   useCallback,
   useEffect,
@@ -49,7 +49,7 @@ export function SkipButton({
       type="button"
       data-skip
       onClick={onSkip}
-      className="absolute top-1 right-2 z-30 min-h-11 rounded-sm bg-scrim/50 px-3 @lg:top-auto @lg:right-4 @lg:bottom-32 @lg:px-5 text-control-m text-fg transition-colors hover:bg-scrim focus-visible:outline-2 focus-visible:outline-fg"
+      className="absolute top-3 right-28 z-30 min-h-11 rounded-sm bg-scrim/50 px-3 @lg:top-auto @lg:right-4 @lg:bottom-32 @lg:px-5 text-control-m text-fg transition-colors hover:bg-scrim focus-visible:outline-2 focus-visible:outline-fg"
     >
       {label}
     </button>

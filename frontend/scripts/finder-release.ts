@@ -48,6 +48,9 @@ const SCRIPT = resolve(
 const FILES = ['Finder.apk', 'index.html', 'versions.json', 'source.tar.gz']
 /** Of its own folders, how many stay: each has about 1 GB. */
 const KEPT = 2
+/** On the server, how many of the newest stay, beside what the channels point to: each has about 560 MB, and a phone
+ * may still ask for the version its last check found. */
+const KEPT_ONLINE = 5
 /** How the lock names the Falhas routine's releases. */
 export const ROUTINE = 'failure '
 const NOTES = 'Correção de uma falha relatada pelo app.'
@@ -214,8 +217,41 @@ function handsOn(last: string, codes: number[]) {
   if (file !== undefined) throw new Error(`${last} has no ${file}`)
 }
 
-/** Only its own: the ones made by hand are their makers'. */
+/** Deletes the old releases of the server, once `code` is in `teste`. It stops before the first one when a channel is
+ * not a link to a release up to `code`. A folder leaves its address whole, so no APK stays without its source; what
+ * an earlier run renamed and did not delete goes too. */
+const withoutOld = (code: number) => `set -euo pipefail
+cd ${SERVER}
+test "$(readlink teste)" = ${code}
+estavel=$(readlink estavel)
+[[ $estavel =~ ^[1-9][0-9]*$ ]]
+test "$estavel" -le ${code}
+for kept in ${code} "$estavel"; do
+  test ! -L "$kept"
+  test -f "$kept/Finder.apk"
+  test -f "$kept/source.tar.gz"
+done
+old=$(find . -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort -rn |
+  awk -v stable="$estavel" '/^[1-9][0-9]*$/ && $1 <= ${code} && ++n > ${KEPT_ONLINE} && $1 != stable')
+for release in $old; do mv -T "$release" ".$release.old"; done
+find . -mindepth 1 -maxdepth 1 -type d -regex '\\./\\.[1-9][0-9]*\\.old' -exec rm -rf {} +
+`
+
+/** The release is live by now: a cleaning that fails is only said. */
+function tidyServer(world: ReleaseWorld, code: number) {
+  try {
+    world.vps().run(withoutOld(code))
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error)
+    console.error(
+      `finder-release: ${code} is live, but the cleaning of old releases on the server failed: ${why}`,
+    )
+  }
+}
+
+/** Here, only its own: the ones made by hand are their makers'. */
 function tidy(world: ReleaseWorld, folder: string) {
+  tidyServer(world, codeIn(folder))
   const old = finished(world).filter((path) => markOf(path) !== null)
   for (const path of [
     join(folder, 'src'),

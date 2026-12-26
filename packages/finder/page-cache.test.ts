@@ -759,3 +759,64 @@ void test('the pages of an opened profile stay hers: kept only while it opens, a
   await lists('ana')
   assert.equal(store.pages.size, kept)
 })
+
+void test('Para ver is kept as it opens, and read again after what changes it (#3684)', async () => {
+  const store = memoryStore()
+  const person = 'iara'
+  let asked = 0
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person }] }
+    if (['para-ver', 'pessoal'].includes(action))
+      return { films: [], total: asked++, next: null }
+    return {}
+  }, store)
+  await pages.request('perfis')
+  const phone = { person, op: 'ler', path: 'para-ver' }
+  const opened = [
+    ['para-ver', { person }],
+    ['pessoal', phone],
+  ] as const
+  for (const [action, body] of opened) await pages.request(action, body)
+  for (const [action, body] of opened) await pages.request(action, body)
+  assert.equal(asked, 2)
+  // A filter and a next page are asked each time, and not kept.
+  await pages.request('para-ver', { person, situacao: 'comecados' })
+  await pages.request('para-ver', { person, cursor: 'two' })
+  await pages.request('pessoal', { ...phone, query: { ordem: 'titulo' } })
+  assert.equal(asked, 5)
+  assert.equal(store.pages.size, 2)
+  for (const [action, change] of [
+    ['remover', { film: 'tt1' }],
+    ['acao', { film: 'tt1', acao: 'quero' }],
+    ['assistida', { film: 'tt1', viewers: [{ person }] }],
+    ['desmarcar-episodio', { episode: 'tt2' }],
+    ['diario', { entry: {} }],
+  ] as const) {
+    asked = 0
+    await pages.request(action, { person, ...change })
+    for (const [read, body] of opened) await pages.request(read, body)
+    assert.equal(asked, 2, action)
+  }
+})
+
+void test('a Para ver asked for before a change does not come back after it (#3684)', async () => {
+  const person = 'iara'
+  let finish!: (value: unknown) => void
+  const late = new Promise((resolve) => {
+    finish = resolve
+  })
+  let removed = false
+  const pages = authorizedPages(async (action) => {
+    if (action === 'perfis') return { profiles: [{ person }] }
+    if (action === 'remover') removed = true
+    if (action !== 'para-ver') return {}
+    return removed ? 'new' : late
+  }, memoryStore())
+  await pages.request('perfis')
+  const before = pages.request('para-ver', { person })
+  await settle()
+  await pages.request('remover', { person, film: 'tt1' })
+  finish('old')
+  await before
+  assert.equal(await pages.request('para-ver', { person }), 'new')
+})

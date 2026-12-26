@@ -24,7 +24,7 @@ import {
   galleryViewOf,
   ratingModeQuery,
 } from './gallery-query'
-import { useListPages } from './social-queries'
+import { useListPages } from './cursor-list'
 import { useOwnerSagas } from './my-taste-queries'
 import { Button, AppLink } from './ds/button'
 import type { FilmCard, RatingQueue } from '@filmes/engine'

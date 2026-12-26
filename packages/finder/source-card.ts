@@ -1,6 +1,6 @@
 // The card of a Fonte de reprodução in the list (#3645, spec #3644): what
 // decides between two of them, in two lines. The number, codec, addons and
-// release name are in Detalhes (`playingDetails`). source-card-golden.json
+// release name are in Detalhes (details-panel.ts). source-card-golden.json
 // holds the examples, which the Android port reads too.
 
 import {
@@ -59,9 +59,10 @@ function distinct(audio: readonly string[]) {
   return [...marks.values()]
 }
 
-/** Hers first, in her order; the others as the server lists them. */
-function hersFirst(
-  audio: readonly string[],
+/** Every language of a source, one tag each: hers first, in her order; the
+ * others as the server lists them. */
+export function listedLanguages(
+  { audio = [] }: SourceDetail,
   { languages, original = [] }: Listener,
 ) {
   const hers = languages
@@ -114,7 +115,7 @@ export function sourceCard(
   listener: Listener,
   notes: string[] = [],
 ): SourceCard {
-  const audio = hersFirst(detail.audio ?? [], listener)
+  const audio = listedLanguages(detail, listener)
   const shown = audio.slice(0, SHOWN)
   const more = audio.length - shown.length || undefined
   const guessed = (detail.assumedAudio && shown.length > 0) || undefined

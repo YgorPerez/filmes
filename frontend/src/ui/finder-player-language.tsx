@@ -160,7 +160,11 @@ function useSmallPicture(frame: HTMLElement | null) {
   useEffect(() => {
     if (!frame) return
     const measure = () =>
-      setSmall(frame.clientWidth < ROOMY_PX && !document.fullscreenElement)
+      setSmall(
+        frame.clientWidth < ROOMY_PX &&
+          !document.fullscreenElement &&
+          !frame.closest('[data-expanded]'),
+      )
     const resized = new ResizeObserver(measure)
     resized.observe(frame)
     document.addEventListener('fullscreenchange', measure)

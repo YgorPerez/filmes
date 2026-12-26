@@ -4,6 +4,7 @@ import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
 import {
   engineRun,
+  expectYouOf,
   openVia,
   reactHydrated,
   snap,
@@ -48,10 +49,10 @@ test(
     await expect(page).toHaveURL(/\/$/)
 
     const you = await youTab(page)
+    await expectYouOf(page, 'Bruno')
     await expect(
-      you.getByRole('heading', { level: 1, name: 'Bruno' }),
-    ).toBeVisible()
-    await expect(you.getByText('bruno@example.org')).toBeVisible()
+      you.getByText('bruno@example.org').filter({ visible: true }),
+    ).toHaveCount(1)
     await expect(
       you.getByRole('link', { name: /^Sobre o Finder/ }),
     ).toHaveAttribute('href', '/voce/sobre')
@@ -438,12 +439,14 @@ test(
   async ({ page }, info) => {
     await signIn(page)
     await page.goto('/voce')
-    await expect(page.getByText('bruno@example.org')).toBeVisible()
+    await expect(
+      page.getByText('bruno@example.org').filter({ visible: true }),
+    ).toHaveCount(1)
     await snap(page, info, 'voce-own')
 
     expect(await openProfile(page, 'iara')).toBe(200)
     await page.goto('/voce')
-    await expect(page.getByText('Iara').first()).toBeVisible()
+    await expectYouOf(page, 'Iara')
     await expect(page.getByText('bruno@example.org')).toHaveCount(0)
     await snap(page, info, 'voce-borrowed')
     for (const path of [

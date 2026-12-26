@@ -48,6 +48,7 @@ import {
   primaryLabel,
 } from './access'
 import { SETTINGS } from './settings'
+import type { ProfileVisit } from './tab-pages'
 import { ServiceSite } from './service-site'
 import {
   PROFILE_TITLES,
@@ -64,6 +65,8 @@ import { toast } from './toast'
 type Command = Record<string, unknown>
 type Props = {
   onTheme: (person: string, value: ThemePreference) => void
+  /** What she changes, for the page she goes back to. */
+  visit?: ProfileVisit
   account: PersonalClient
   television: boolean
   id: string
@@ -81,7 +84,7 @@ type Props = {
   inUse?: string
   /** What of her profile the page is about (#2961). */
   section?: ProfileSection
-  /** Meu perfil also leads to Reprodução, under the same authorization. */
+  /** Editar perfil also leads to Reprodução, under the same authorization. */
   both?: boolean
   /** The app's address, where the Avatars are (#1951). */
   origin: string
@@ -123,6 +126,7 @@ const withStatus = (
 
 export function Manage({
   onTheme,
+  visit,
   account,
   id,
   code,
@@ -212,6 +216,7 @@ export function Manage({
   }
   async function deliver(command: Command) {
     const hers = opened && command.action !== 'open'
+    visit?.sent(command)
     if (!hers) hooks.opening()
     await (hers ? openedProfile!(personal!, command) : send(command))
       .then((next) => {
@@ -230,6 +235,7 @@ export function Manage({
     )
     if (!next || !hooks.active()) return
     setOpened(true)
+    visit?.answered(next)
     setData(next)
   }
   function answered(
@@ -238,6 +244,7 @@ export function Manage({
   ) {
     if (!hooks.active()) return
     if ('kind' in next) return signedOut(next)
+    if ('person' in next) visit?.answered(next)
     if (!next.saved && command.action !== 'open')
       toast('Não foi possível salvar. Confira os dados e tente novamente.')
     setMessage(
@@ -419,7 +426,13 @@ export function Manage({
           }}
         >
           <BackLink
-            label={shown === section ? 'Ajustes' : PROFILE_TITLES[section]}
+            label={
+              shown !== section
+                ? PROFILE_TITLES[section]
+                : section === 'profile'
+                  ? 'Você'
+                  : 'Ajustes'
+            }
             preferred={checkingSession || Boolean(data)}
             onPress={back}
           />

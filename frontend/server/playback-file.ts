@@ -126,24 +126,27 @@ export type LastFile = {
  * that language come first (#2705). So do the ones known to play by themselves
  * on the website, ahead of one she did not pick that is not known to (#3317). */
 export function preferLastFile<
-  T extends Pick<Stream, 'hash' | 'index' | 'audio'> & {
+  T extends Pick<Stream, 'hash' | 'index' | 'audio' | 'heard'> & {
     selfSufficient?: true
   },
 >(
   files: T[],
   { preferredFile, pickedFile, language, requestedAudio, avoidAudio }: LastFile,
 ) {
-  const speaks = ({ audio }: T, wanted: string | readonly string[]) =>
+  const audioOf = ({ audio, heard }: T) => heard ?? audio
+  const speaks = (file: T, wanted: string | readonly string[]) =>
     [wanted]
       .flat()
-      .some((l) => audio.some((tag) => languageBase(tag) === languageBase(l)))
+      .some((l) =>
+        audioOf(file).some((tag) => languageBase(tag) === languageBase(l)),
+      )
   preferFile(files, preferredFile, playbackFile, (item, last) => {
     if (avoidAudio) return speaks(last, avoidAudio)
     if (pickedFile || last.selfSufficient) return false
     if (item.selfSufficient) return true
     const wanted = requestedAudio ?? language
     return (
-      last.audio.length > 0 && !speaks(last, wanted) && speaks(item, wanted)
+      audioOf(last).length > 0 && !speaks(last, wanted) && speaks(item, wanted)
     )
   })
 }

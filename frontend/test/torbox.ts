@@ -222,7 +222,7 @@ export function fakeTorBox(listed: [string, TorBoxFile][]) {
       .filter(([, file]) => (file.late ?? false) === late)
       .map(([letter, { name, usenet, unplaced }]) => ({
         name: late ? 'Brazuca' : 'Torrentio',
-        title: name ?? 'Filme 1080p',
+        title: name ?? 'Filme Dublado 1080p',
         ...(usenet ? { nzbUrl: nzbOf(letter) } : { infoHash: hashOf(letter) }),
         ...(!unplaced && { fileIdx: 0 }),
         behaviorHints: { filename: nameOf(letter) },
