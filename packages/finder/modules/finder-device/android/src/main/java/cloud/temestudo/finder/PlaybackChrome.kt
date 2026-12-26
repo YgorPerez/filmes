@@ -92,6 +92,12 @@ internal fun Button.iconStyle(icon: Int, size: Int, label: String, number: Strin
     setIcon(icon, number)
 }
 
+/** A card over the player keeps the touches on it, between its buttons too; the remote's focus passes it by. */
+internal fun View.holdTouches() {
+    isClickable = true
+    isFocusable = false
+}
+
 /** Swaps the icon of an [iconStyle] button, centred. */
 internal fun Button.setIcon(icon: Int, number: String? = null) {
     // By its height: a crowded bar narrows its buttons, not their icons.

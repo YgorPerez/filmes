@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import cloud.temestudo.finder.device.R
 
 import android.content.Context
+import android.view.MotionEvent
 import android.widget.FrameLayout
 
 /**
@@ -17,6 +18,11 @@ internal class PlayerFrame(context: Context, private val stage: FrameLayout, pri
         // Beside the camera too, where the film stops short of the edge.
         stage.setBackgroundColor(token(R.color.finder_subtitle_edge))
         addView(stage, LayoutParams(-1, -1))
+    }
+
+    /** The skip and the offers stand over the controls, which have to know of a touch there too (#3650). */
+    override fun dispatchTouchEvent(event: MotionEvent) = super.dispatchTouchEvent(event).also {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) controls.touched(event)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
