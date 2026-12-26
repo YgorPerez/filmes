@@ -42,10 +42,10 @@ left_out = [
 # (#3843), com os rótulos do tag_labels.toml lidos. "abuso de drogas", "abuso de
 # poder", "missão suicida" e "homem-bomba" são outro assunto e ficam.
 not_to_browse_by = [
-  # Violência sexual.
+  # Violência sexual, e o aviso "conteúdo sexual" (#3841).
   "acusação de estupro", "agressão sexual", "aliciamento", "assédio", "assédio físico",
-  "assédio no trabalho", "assédio sexual", "chantagem sexual", "crime sexual", "criminoso sexual",
-  "culpar a vítima", "cultura do estupro", "escravidão sexual", "estuprador",
+  "assédio no trabalho", "assédio sexual", "chantagem sexual", "conteúdo sexual", "crime sexual",
+  "criminoso sexual", "culpar a vítima", "cultura do estupro", "escravidão sexual", "estuprador",
   "estuprador em série", "estupro", "estupro coletivo", "estupro conjugal",
   "estupro de adolescente", "estupro de homem", "estupro de vulnerável", "estupro e assassinato",
   "estupro e vingança", "estupro masculino", "estupro na prisão", "exploração infantil",
