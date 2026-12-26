@@ -487,6 +487,7 @@ const Weights = Schema.Struct({
    * a row, the most it shows, the most rows, and from what share of titles in
    * common, of all in either, two rows are one. */
   similar_themes: Schema.Struct({
+    min_relevance: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
     min_titles: Count.check(Schema.isGreaterThan(0)),
     titles: Count.check(Schema.isGreaterThan(0)),
     rows: Count,

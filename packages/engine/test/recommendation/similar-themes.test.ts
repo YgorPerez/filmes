@@ -53,8 +53,9 @@ test('a row is a theme of its own, with the similar titles that share it', async
   // No row for "feriado" (the titles of "Natal"), "Papai Noel" (the same
   // theme as "Natal"), "neve" (three titles), "fotografia" and Criterion
   // (they rate), nor the hidden "great". Coreto has "family" at 0.5, which
-  // is no tag of its own. More of the Catálogo has "family" than "small
-  // town", so it sets this title apart less.
+  // is no tag of its own. Nor for Steven Spielberg (a name), "visceral" (a
+  // tone) and "cassino" (the others barely have it). More of the Catálogo
+  // has "family" than "small town", so it sets this title apart less.
   expect(await rowsOf(themed(), CHRISTMAS)).toEqual([
     [
       'Natal',

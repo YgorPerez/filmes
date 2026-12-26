@@ -354,7 +354,10 @@ people = 0.1
 # Os Parecidos em linhas por tema (#3842): o mínimo de títulos de uma linha,
 # quantos ela mostra e quantas linhas a aba tem. Duas linhas com esta parte dos
 # títulos em comum, entre os de uma e da outra, são uma só: fica a da tag mais
-# própria do título.
+# própria do título. `min_relevance` é a relevância que uma tag do Tag Genome
+# precisa ter no título e nos da linha: a partir da de uma Tag própria (0,6),
+# "cassino" era uma linha de O Poderoso Chefão.
+min_relevance = 0.8
 min_titles = 4
 titles = 12
 rows = 10

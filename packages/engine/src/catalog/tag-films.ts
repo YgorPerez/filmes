@@ -93,11 +93,13 @@ export const tagFilms = (db: Connection, { mood, model_tags }: Weights) =>
 
 /** The Tags próprias of each of `films`, the ones that most set it apart
  * first: the Tag Genome's, then MovieLens's, then the TMDB keywords of a
- * title with no genome, the rarest first. Never a Tag do modelo. */
+ * title with no genome, the rarest first; a genome tag from `minRelevance`,
+ * or from an own tag's when that is more. Never a Tag do modelo. */
 export const ownTags = (
   db: Connection,
   films: ReadonlyArray<string>,
   { mood }: Weights,
+  minRelevance: number,
 ): Effect.Effect<
   ReadonlyMap<string, ReadonlyMap<string, string>>,
   SqliteError
@@ -123,7 +125,7 @@ export const ownTags = (
        ORDER BY source, place, tag`,
       ids,
       mood.genome_own_tags,
-      GENOME_MIN_RELEVANCE,
+      Math.max(GENOME_MIN_RELEVANCE, minRelevance),
       ids,
       mood.movielens_own_tags,
       MOVIELENS_TAG_MIN_USERS,

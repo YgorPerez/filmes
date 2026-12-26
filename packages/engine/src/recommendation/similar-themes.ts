@@ -1,6 +1,7 @@
 import { Effect, Schema } from 'effect'
 import { searchKey } from '../catalog/search-key.ts'
 import { ownTags } from '../catalog/tag-films.ts'
+import { readTagGroups } from '../catalog/tag-groups.ts'
 import { keywordLabels } from '../catalog/title.ts'
 import { forChildren } from '../households/child-limit.ts'
 import {
@@ -32,6 +33,8 @@ export interface SimilarTheme {
 }
 
 const ThemeRowsToml = Schema.Struct({
+  left_out_groups: Schema.Array(Schema.String),
+  kept: Schema.Array(Schema.String),
   left_out: Schema.Array(Schema.String),
   same: Schema.Array(Schema.Array(Schema.String)),
 })
@@ -44,12 +47,17 @@ const labelKey = (label: string): string =>
 /** What each label is about: one key for the labels that say the same,
  * undefined for one that is no theme. */
 const readMeanings = Effect.gen(function* () {
-  const { left_out, same } = yield* (yield* Environment).readConfig(
-    'theme_rows',
-    ThemeRowsToml,
-  )
+  const { left_out_groups, kept, left_out, same } =
+    yield* (yield* Environment).readConfig('theme_rows', ThemeRowsToml)
   const ofAList = yield* namesAList
-  const out = new Set(left_out.map(labelKey))
+  const grouped = (yield* readTagGroups)
+    .filter(({ id }) => left_out_groups.includes(id))
+    .flatMap(({ tags }) => tags)
+  const stays = new Set(kept.map(labelKey))
+  const out = new Set([
+    ...grouped.map(labelKey).filter((key) => !stays.has(key)),
+    ...left_out.map(labelKey),
+  ])
   const groups = new Map(
     same.flatMap((labels) =>
       labels.map((label) => [labelKey(label), labelKey(labels[0]!)] as const),
@@ -107,7 +115,12 @@ const computeSimilarThemes = (
       viewer === undefined ? found : yield* forChildren([viewer], found)
     const { weights } = yield* Environment
     const own = yield* (yield* Sqlite).read((db) =>
-      ownTags(db, [film, ...similar.map(({ id }) => id)], weights),
+      ownTags(
+        db,
+        [film, ...similar.map(({ id }) => id)],
+        weights,
+        weights.similar_themes.min_relevance,
+      ),
     )
     const labelOf = yield* keywordLabels
     const meaningOf = yield* readMeanings

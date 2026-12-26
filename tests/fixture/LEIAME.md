@@ -501,4 +501,4 @@ Anime (#2713): uma animação do IMDb (Animation) em japonês ou do Japão (`Q17
 
 ### Linhas por tema (#3842)
 
-`tests/fixture/theme_rows` entra por cima do Catálogo só no teste dos Parecidos por tema. São 13 filmes de Natal com genoma, `tt9384200` a `tt9384212`: Natal na Serra (`tt9384200`) é o título da página, A Ceia (`tt9384201`) é para 16 anos e fica fora para uma criança, e `tt9384211` e `tt9384212` só têm `christmas` como Tag do modelo, então não entram na linha.
+`tests/fixture/theme_rows` entra por cima do Catálogo só no teste dos Parecidos por tema. São 13 filmes de Natal com genoma, `tt9384200` a `tt9384212`: Natal na Serra (`tt9384200`) é o título da página, A Ceia (`tt9384201`) é para 16 anos e fica fora para uma criança, e `tt9384211` e `tt9384212` só têm `christmas` como Tag do modelo, então não entram na linha. `spielberg` (um nome), `visceral` (um tom) e `casino` (relevância 0,7 nos outros) não dão linha.
