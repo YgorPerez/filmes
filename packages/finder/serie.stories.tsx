@@ -128,7 +128,7 @@ export const LONG: Series = {
   reads: titleClient(LONG_PAGE),
 }
 
-/** The same with 401, and a second Temporada. */
+/** The same with 350, and a second Temporada. */
 export const LONGER: Series = { ...LONG, seasons: LONGER_SEASONS }
 
 /** She never saw it, and looked for its 250th Episódio. */

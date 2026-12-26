@@ -277,7 +277,7 @@ const leagues = (season: number, length: number): Season => ({
 export const LONG_SEASONS = [leagues(1, 291)]
 
 /** More than three ranges, and a Temporada after it (#3475). */
-export const LONGER_SEASONS = [leagues(1, 401), leagues(2, 3)]
+export const LONGER_SEASONS = [leagues(1, 350), leagues(2, 3)]
 
 /** She is far into it. */
 export const LONG_PROGRESS = {
