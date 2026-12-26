@@ -1939,7 +1939,9 @@ test('a failed manual switch keeps the working source without handoff', async ({
   )
   const choice = sourceRadio(await openSources(page), 2)
   await choice.click()
-  await expect(page.getByText(/^Não há outra fonte que combine/)).toBeVisible()
+  await expect(
+    page.getByText('Fonte 2 não abriu. Continua na Fonte 1.'),
+  ).toBeVisible()
   await expect(page.getByRole('link', { name: 'Abrir no VLC' })).toHaveCount(0)
   await expect(video).toHaveJSProperty('paused', false)
   await expect(video).toHaveJSProperty('videoHeight', 48)

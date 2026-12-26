@@ -159,6 +159,6 @@ Parte de `docs/decisions/finder-tv.md`. Uma decisão nova deste tema entra no fi
   - As palavras e os estados saem de uma regra só, `packages/finder/player-pick.ts`, com os exemplos em `player-pick-golden.json`, que o app também vai ler.
   - Cancelar diz só "Continua em 720p.".
   - Sem a qualidade pedida, a busca desce até a que toca e para ali: uma qualidade pior que a de agora não entra no lugar dela.
-  - Numa falha de Voz ou de Fonte, o motivo vem depois do aviso, quando há um a dizer.
+  - Numa falha de Voz ou de Fonte, o motivo vem depois do aviso, quando há um a dizer. Um arquivo que o serviço de debrid bloqueou continua com a mensagem dele, que leva a “Onde assistir”.
   - Se o filme que toca falha durante a troca, o arquivo que ela pediu ainda pode entrar no lugar dele. Se esse também não abre, o player segue para a próxima fonte.
 - **O filme só começa por um toque, no site.** Assistir e Continuar assistindo começam o filme na hora; voltar à página ou recarregá-la deixa o player fechado, também quando a Pessoa saiu com o filme tocando. O pedido de tocar que vem no endereço (`#continuar`, o episódio em `/serie`, `continuar=sim` em `/perfis`) vale uma vez: o endereço o perde quando o filme começa, na mesma entrada do histórico, e o resto dele fica. Assistir segue do ponto em que ela parou. O app abre o player pelo toque, sem endereço, e já era assim. Decisão do Dono de 2026-12-26 (#3912, spec #3911).

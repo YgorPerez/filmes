@@ -837,7 +837,7 @@ for (const episode of [true, false])
           page
             .getByRole('group', { name: 'Voz', exact: true })
             .getByRole('alert'),
-        ).toContainText('indisponível')
+        ).toContainText('não abriu. Continua em inglês.')
         await expect(video).toHaveAttribute('data-original', 'yes')
         const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
         await snap(page, info, episode ? 'vlc-exhausted' : 'vlc-film', panel)

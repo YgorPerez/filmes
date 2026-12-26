@@ -2695,8 +2695,9 @@ function useNoticePlace() {
   const small = useSmallPlayer()
   return {
     style: small ? { insetInline: '4rem' } : undefined,
-    className:
-      'absolute inset-x-2 m-auto size-fit rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m ' +
+    look: 'rounded-sm bg-canvas/85 px-2 text-center text-caption text-fg @lg:px-3 @lg:py-2 @lg:text-body-m',
+    place:
+      'absolute inset-x-2 m-auto size-fit ' +
       (small ? 'top-3 group-has-[[data-skip]]/player:top-14' : 'top-14'),
   }
 }
@@ -2704,22 +2705,19 @@ function useNoticePlace() {
 /** A screen reader hears what enters a region it knows, so the region is there
  * before its first text. */
 function SwitchNotice({ text }: { text: string | null }) {
-  const { style, className } = useNoticePlace()
+  const { style, place, look } = useNoticePlace()
   const [known, setKnown] = useState(false)
   useEffect(() => {
     const frame = requestAnimationFrame(() => setKnown(true))
     return () => cancelAnimationFrame(frame)
   }, [])
   return (
-    <div role="status">
-      {known && text && (
-        <p
-          style={style}
-          className={className + ' pointer-events-none z-30 line-clamp-2'}
-        >
-          {text}
-        </p>
-      )}
+    <div
+      role="status"
+      style={style}
+      className={place + ' pointer-events-none z-30'}
+    >
+      {known && text && <p className={look + ' line-clamp-2'}>{text}</p>}
     </div>
   )
 }
@@ -2727,10 +2725,14 @@ function SwitchNotice({ text }: { text: string | null }) {
 /** The change of source that failed, in the same place, with its way on. It
  * shows over a loading screen too. */
 function RefusedSwitch({ children }: { children?: ReactNode }) {
-  const place = useNoticePlace()
+  const { style, place, look } = useNoticePlace()
   return (
     children && (
-      <div data-refused {...place} className={place.className + ' z-40 py-2'}>
+      <div
+        data-refused
+        style={style}
+        className={place + ' ' + look + ' z-40 py-2'}
+      >
         {children}
       </div>
     )
