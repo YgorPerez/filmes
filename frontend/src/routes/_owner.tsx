@@ -1,15 +1,15 @@
+import { Suspense } from 'react'
 import {
   createFileRoute,
   Outlet,
   redirect,
   useLocation,
 } from '@tanstack/react-router'
-import { readSearchCovers } from '#/content/film-page'
+import { readSearchCovers } from '#/content/search-covers'
 import { adminPushAlert } from '#/content/push-alert'
 import { loginBack, tabPath } from '#/content/paths'
 import { SearchCoversProvider } from '#/ui/search-covers'
-import { NotFound } from '#/ui/not-found'
-import { AppShell } from '#/ui/shell'
+import { AppShell, NotFound } from '#/ui/shell'
 
 // The Dono gate for the pages: every route under `_owner/` needs a Dono
 // logged in, and the others go to `/entrar`. Server functions check again on
@@ -54,7 +54,9 @@ function OwnerNotFound() {
   const { owner } = Route.useRouteContext()
   return (
     <AppShell owner={owner} path="" alert={null}>
-      <NotFound />
+      <Suspense fallback={null}>
+        <NotFound />
+      </Suspense>
     </AppShell>
   )
 }

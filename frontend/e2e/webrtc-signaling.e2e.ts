@@ -210,10 +210,10 @@ const transport = (page: Page) =>
     }
     type Report = Record<string, never>
     type Candidate = Record<string, string> | undefined
+    // Whatever its `state`: Chrome puts the pair in use back to
+    // `in-progress` from each keep-alive ping to its answer (#3635).
     const carried = (report: Report) =>
-      report.type === 'candidate-pair' &&
-      report.state === 'succeeded' &&
-      Boolean(report.nominated)
+      report.type === 'candidate-pair' && Boolean(report.nominated)
     const pairOf = (stats: RTCStatsReport, report: Report) => {
       const local = stats.get(report.localCandidateId) as Candidate
       const remote = stats.get(report.remoteCandidateId) as Candidate

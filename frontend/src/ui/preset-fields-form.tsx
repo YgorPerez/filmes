@@ -2,7 +2,8 @@ import { MAX_CHILD_AGE } from '@filmes/finder/ask-fields'
 import { type FilterState, FILTER_SHEET, cycle } from './ds/filter-state'
 import type { Submit as SubmitAction } from './mutation-submit'
 import { ValidatedForm } from './post-form'
-import { controlValues, STALE_SESSIONS } from './session-actions'
+import { controlValues } from './control-values'
+import { relativeDay } from '@filmes/finder/relative-day'
 import { SESSIONS } from './billboard-lines'
 import { useState, type ReactNode, useEffect } from 'react'
 import { type HouseholdDefaults } from '#/content/session-request'
@@ -561,6 +562,24 @@ export function PassingCount({
 
 // Como foi? on O que assistir? (#1655): one thin line. One Sessão asks how it went and leads to its Feedback;
 // more lead to the Sessões left to tell.
+
+/** "domingo", "ontem", "sexta, 21 nov": the day inside a sentence, where
+ * Portuguese writes it in lower case (#1298). */
+const midDay = (date: string, today: string | null) => {
+  const said = relativeDay(date, today)
+  return said.charAt(0).toLowerCase() + said.slice(1)
+}
+
+const STALE_SESSIONS = {
+  title: (film: string | null, date: string, today: string | null) =>
+    `Como foi ${film ?? `a Sessão de ${midDay(date, today)}`}?`,
+  /** O que assistir?'s thin line (#1655): Hoje has the cards. */
+  line: {
+    count: (n: number) => `${n} Sessões para contar.`,
+    tell: 'Contar',
+    all: 'Ver',
+  },
+} as const
 
 const LINK =
   'font-semibold text-brand-ink underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'

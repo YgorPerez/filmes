@@ -79,7 +79,7 @@ import {
   GROUP_PICK,
   withListsOf,
 } from './request-summary'
-import { controlValues } from './session-actions'
+import { controlValues } from './control-values'
 import { PROGRAMS, SESSIONS, spoken, SESSION_EDIT } from './billboard-lines'
 import { Option, MarkText, OptionHint } from './ds/option'
 import {

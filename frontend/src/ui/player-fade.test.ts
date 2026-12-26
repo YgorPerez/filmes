@@ -26,3 +26,39 @@ test('a key starts a fresh five seconds before the controls fade', () => {
   expect(store.toggleControls).toHaveBeenCalledWith(false)
   dispose()
 })
+
+test('the controls stay while a finger drags the bar, and fade after it', () => {
+  vi.useFakeTimers()
+  const frame = document.createElement('div')
+  const bar = frame.appendChild(document.createElement('div'))
+  let idle = false
+  const dispose = fadeControls(
+    frame,
+    { requestControlsLock: () => () => {}, toggleControls: () => {} },
+    (hidden) => {
+      idle = hidden
+    },
+  )
+  bar.dataset.dragging = ''
+  vi.advanceTimersByTime(12_000)
+  expect(idle).toBe(false)
+  bar.dispatchEvent(
+    new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }),
+  )
+  delete bar.dataset.dragging
+  expect(idle).toBe(false)
+  vi.advanceTimersByTime(5000)
+  expect(idle).toBe(true)
+
+  // A finger on the faded bar brings them back as it drags.
+  const move = () =>
+    bar.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, pointerType: 'touch' }),
+    )
+  move()
+  expect(idle).toBe(true)
+  bar.dataset.dragging = ''
+  move()
+  expect(idle).toBe(false)
+  dispose()
+})
