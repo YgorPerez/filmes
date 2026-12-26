@@ -621,5 +621,7 @@ export async function writeTvList(
     return done(made, made.exitCode === 0 ? made.output.id : undefined)
   }
   const list = listBody(data)
-  return list ? done(await runListSave(engine, { person }, list)) : invalid()
+  return list
+    ? done(await runListSave(engine, { person, borrowed: true }, list))
+    : invalid()
 }

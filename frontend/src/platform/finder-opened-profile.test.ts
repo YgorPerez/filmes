@@ -7,11 +7,12 @@ import {
   history,
   listCreate,
   personSeen,
+  listGet,
   setProfilePin,
   type Engine,
 } from '@filmes/engine'
 import { PAGE_PROFILE } from '@filmes/finder/web-profile'
-import type { HistoryView } from '@filmes/finder/social-views'
+import type { HistoryView, ListView } from '@filmes/finder/social-views'
 import { expect, test, vi } from 'vite-plus/test'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
@@ -249,6 +250,57 @@ test("a child's profile reads and opens nothing over her limit", async () => {
   const opened = await ask(`progresso?id=${twelve}`, deviceToken, 'iara')
   expect(opened.status).toBe(403)
   expect(await opened.json()).toEqual({ error: 'child_limit' })
+})
+
+test("a save from a child's profile keeps what her Lista has over her limit", async () => {
+  const { ask, api, deviceToken, engine, as } = await device(useFixture())
+  const child = await engine.run(
+    childBirthYearSet({ person: 'iara', birthYear: 2016 }),
+    as,
+  )
+  expect(child.exitCode).toBe(0)
+  // 12, and L.
+  const items = [
+    { film: 'tt9000104', note: 'Depois' },
+    { film: 'tt9000101', note: null },
+  ]
+  const made = await engine.run(listCreate({ title: 'Noite', items }), {
+    owner: 'iara',
+  })
+  if (made.exitCode !== 0) throw new Error('no list')
+  const { id } = made.output
+  const read = await api('lista', deviceToken, {
+    person: 'iara',
+    id,
+    personal: true,
+  })
+  const { list } = (await read.json()) as ListView
+  expect(list.items.map((item) => item.film)).toEqual(['tt9000101'])
+  const shown = {
+    id,
+    description: null,
+    ranked: false,
+    visibility: 'private',
+    items: [{ film: 'tt9000101', note: 'Hoje' }],
+  }
+  const saves = {
+    Celular: () =>
+      ask('lista-salvar', deviceToken, 'iara', { ...shown, title: 'Celular' }),
+    TV: () =>
+      api('lista-salvar', deviceToken, {
+        person: 'iara',
+        list: { ...shown, title: 'TV' },
+      }),
+  }
+  for (const [title, save] of Object.entries(saves)) {
+    expect((await save()).status).toBe(200)
+    const kept = await engine.run(listGet({ id, viewer: 'iara' }))
+    if (kept.exitCode !== 0) throw new Error('no list')
+    expect(kept.output.title).toBe(title)
+    expect(kept.output.items.map(({ film, note }) => ({ film, note }))).toEqual(
+      [items[0], { film: 'tt9000101', note: 'Hoje' }],
+    )
+  }
 })
 
 test('the reads of a device in her profile are counted apart from the other ones', async () => {

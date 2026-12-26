@@ -34,6 +34,7 @@ import {
   listEdit,
   listGet,
   listsOf,
+  titlesOverLimit,
   publicProfile,
   type Engine,
   type ErrorOutput,
@@ -350,27 +351,65 @@ export const runListCreate = (
     as(poster),
   )
 
-/** The whole Lista as `poster` saves it: the site's editor and the phone's (#2155). */
-export const runListSave = (
+type ListItems = readonly { film: string; note: string | null }[]
+
+/** `items` with the titles over the limit of a child's profile someone else opened (`child-profile.ts`), each after
+ * the one it followed: her editor never got them, so a Lista without them is not her taking them out (#3680). The failure
+ * when the engine cannot say: saved without them, they would be gone. */
+async function withUnseen(
   engine: Engine,
-  poster: Pick<Owner, 'person'>,
+  poster: Pick<Owner, 'person' | 'borrowed'>,
+  id: string,
+  items: ListItems,
+) {
+  if (!poster.borrowed) return { items }
+  const { person } = poster
+  const stored = await engine.run(listGet({ id, viewer: person }))
+  if (stored.exitCode !== 0) return { failed: stored }
+  const before = stored.output.items
+  const over = await engine.run(
+    titlesOverLimit(
+      [person],
+      before.map((item) => item.film),
+    ),
+  )
+  if (over.exitCode !== 0) return { failed: over }
+  const unseen = new Set<string>(over.output)
+  const all = items.filter((item) => !unseen.has(item.film))
+  before.forEach(({ film, note }, at) => {
+    if (!unseen.has(film)) return
+    const after = before[at - 1]?.film
+    // Not found is -1: it goes first.
+    const place = all.findIndex((item) => item.film === after) + 1
+    all.splice(place, 0, { film, note })
+  })
+  return { items: all }
+}
+
+/** The whole Lista as `poster` saves it: the site's editor and the phone's (#2155). */
+export const runListSave = async (
+  engine: Engine,
+  poster: Pick<Owner, 'person' | 'borrowed'>,
   list: {
     id: string
     title: string
     description: string | null
     ranked: boolean
     visibility: 'public' | 'private'
-    items: readonly { film: string; note: string | null }[]
+    items: ListItems
   },
-) =>
-  engine.run(
+) => {
+  const whole = await withUnseen(engine, poster, list.id, list.items)
+  if (whole.failed) return whole.failed
+  return engine.run(
     listEdit({
       ...list,
       description: list.description || null,
-      items: [...list.items],
+      items: [...whole.items],
     }),
     as(poster),
   )
+}
 
 /** "Nova lista": a private Lista with the title, in her editor. She makes
  * it public when it is ready. */
