@@ -22,6 +22,8 @@ type Stream = {
   filename?: string
   /** The languages its listing names. */
   audio: readonly string[]
+  /** Its listing says it has several, and maybe not which. */
+  multi?: boolean
   /** The addons that list it, by name. */
   addons: string[]
 }
@@ -57,7 +59,7 @@ export type OpenLink = {
    * plays. */
   url: string
   headers?: Record<string, string>
-  /** What its header says it has, for a play that asks for a language. */
+  /** What its header or its playlist says it has, for a play that asks for a language. */
   tracks?: LinkTracks
 }
 
@@ -215,13 +217,13 @@ export async function firstAnswering<F extends Stream>(
           : undefined
       return { ...(sooner ?? { file }), failed, behind: links.left() }
     }
-    if (lacksAudio(linkTracks(file.hash), languages)) {
+    if (lacksAudio(linkTracks(file.hash), languages, file.multi)) {
       links.putBehind({ file })
       continue
     }
     const link = await links.open(file)
     if (!link) continue
-    if (!lacksAudio(link.tracks, languages))
+    if (!lacksAudio(link.tracks, languages, file.multi))
       return { file, link, failed, behind: [] }
     console.info('Finder resolver direct tracks other language')
     links.putBehind({ file, link })

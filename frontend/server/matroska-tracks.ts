@@ -14,9 +14,8 @@ export const HEADER_REQUEST = {
   'Accept-Encoding': 'identity',
 }
 
-/** The first bytes of a reply to `HEADER_REQUEST`, at most `READ_BYTES`: the
- * rest is refused. Undefined for a reply that is not the start of the file. */
-export async function headerBytes(reply: Response) {
+/** The first bytes of a reply, at most `most`: the rest is refused. Undefined for a reply that is not the start of the file. */
+export async function headerBytes(reply: Response, most = READ_BYTES) {
   const fromStart =
     reply.status === 200 ||
     (reply.status === 206 &&
@@ -31,9 +30,9 @@ export async function headerBytes(reply: Response) {
   for await (const chunk of reply.body ?? []) {
     chunks.push(chunk)
     length += chunk.length
-    if (length >= READ_BYTES) break
+    if (length >= most) break
   }
-  return new Uint8Array(Buffer.concat(chunks).subarray(0, READ_BYTES))
+  return new Uint8Array(Buffer.concat(chunks).subarray(0, most))
 }
 
 const EBML = 0x1a45dfa3
@@ -143,6 +142,7 @@ export function statedLanguage(tag: string | undefined) {
   try {
     return Intl.getCanonicalLocales(tag)[0] ?? null
   } catch {
+    // No language tag at all: the file states none.
     return null
   }
 }
