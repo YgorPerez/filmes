@@ -25,8 +25,8 @@ for (const { from, to, text } of golden.texts)
     assert.equal(seekText(to, from), text)
   })
 
-const thumb = ({ dragging, held, back }: SeekDrag) =>
-  back ? 'back' : held ? 'held' : dragging ? 'follows' : 'click'
+const thumb = ({ dragging, near, back }: SeekDrag) =>
+  !dragging ? 'click' : back ? 'back' : near ? 'held' : 'follows'
 
 for (const { name, steps } of golden.drags)
   void test('the hold near the mark: ' + name, () => {
