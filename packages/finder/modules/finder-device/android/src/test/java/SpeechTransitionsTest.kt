@@ -158,7 +158,7 @@ class SpeechTransitionsTest {
         checkChoice()
         assertNotEquals("Oi", dialogue.at(47_010_000))
         val original = collect()
-        views.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fechar" }.performClick()
+        views.allViews.filterIsInstance<Button>().single { it.isShown && it.contentDescription == "Fechar" }.performClick()
         openTracks("Voz")
         pick("Português")
         tracks(true, true)

@@ -375,11 +375,11 @@ class SourceTest {
     }
 
     private fun closePanel() {
-        screen.allViews.filterIsInstance<Button>().singleOrNull { it.isShown && it.text == "Fechar" }?.performClick()
+        screen.allViews.filterIsInstance<Button>().singleOrNull { it.isShown && it.contentDescription == "Fechar" }?.performClick()
     }
 
     private fun shownButton(label: String) =
-        screen.allViews.filterIsInstance<Button>().single { it.isShown && (it.text == label || it.text == "✓  $label") }
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && (it.text == label || it.text == "✓  $label" || it.tag == "close" && it.contentDescription == label) }
 
     /** Opções' [row], opened; then its choice [label]. */
     private fun option(row: String, label: String): Button {
@@ -875,11 +875,11 @@ class SourceTest {
         assertTrue(shown().containsAll(listOf("Você está assistindo", "Farol", "Uma noite no mar.")))
         // Voz and Legenda, each with its own (#2949).
         bar("Voz").performClick()
-        assertTrue(shown().containsAll(listOf("Fechar", "Voz")))
+        assertTrue(shown().containsAll(listOf("Voz")))
         assertFalse("Aparência da legenda" in shown())
         closePanel()
         bar("Legenda").performClick()
-        assertTrue(shown().containsAll(listOf("Fechar", "Legenda", "Nenhuma legenda disponível nesta fonte.")))
+        assertTrue(shown().containsAll(listOf("Legenda", "Nenhuma legenda disponível nesta fonte.")))
         assertEquals(1, phone.resolutions)
         assertEquals("https://fixture.test/1", player.url)
     }

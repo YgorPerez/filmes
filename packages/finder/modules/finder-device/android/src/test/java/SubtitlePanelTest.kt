@@ -102,8 +102,8 @@ class SubtitlePanelTest {
 
     /** The panel's lines, top to bottom, as the table writes them: the title, the time's controls and the notes left out. */
     private fun PlayerPanel.lines(): List<String> {
-        val texts = allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString().removePrefix("✓  ") }.toList()
-        return texts.drop(texts.indexOf("Fechar") + 1).filterNot {
+        val shown = allViews.filterIsInstance<TextView>().filter { it.isShown }.toList()
+        return shown.drop(shown.indexOfFirst { it.tag == "close" } + 1).map { it.text.toString().removePrefix("✓  ") }.filterNot {
             it in setOf("−0,1 s", "0,0 s", "+0,1 s", "Para mais tarde, +; para antes, −.", "Desfazer", "Sincronizar de novo") ||
                 it.contains("acerta a legenda pelo trecho") || it.startsWith("Legenda em imagem.")
         }.map { if (it.startsWith("Subtitles provided")) it.lines().first() else it.replace("\n", " · ") }
@@ -228,7 +228,7 @@ class SubtitlePanelTest {
         val on = panel(playback).focused()
         tracks = Tracks.EMPTY
         val panel = panel(playback)
-        assertEquals("Fechar", panel.focused())
+        assertEquals("Fechar", panel.findFocus().contentDescription)
         tracks = found
         panel.refresh()
         assertEquals(on, panel.focused())

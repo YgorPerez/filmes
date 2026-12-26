@@ -606,7 +606,7 @@ open class ViewingActivity : Activity() {
     private fun attach(view: PlayerView) {
         // The tracks on a second page of Legenda were the last file's; Aparência da legenda is about any.
         if (overlay.panel.page != APPEARANCE) overlay.panel.first()
-        picture().applyTo(view)
+        picture().applyTo(view, overlay.panel.isOpen)
         titleView = view
         placeCues(view)
         // The picture takes its shape once the video says it, under controls that stay where they are.
@@ -649,12 +649,11 @@ open class ViewingActivity : Activity() {
         }
         val television = isTelevision()
         if (!television && !session.has("film")) return finish()
-        val layout = FrameLayout(this).apply { setBackgroundColor(token(R.color.finder_canvas)) }
         val phone = if (television) null else PhoneVideo(this) { offline || !ended }
         stage = phone ?: FrameLayout(this)
-        layout.addView(stage, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
-        layout.addView(loading, FrameLayout.LayoutParams(-1, -1))
         overlay = PlayerControls(this, television)
+        val layout = PlayerFrame(this, stage, overlay)
+        layout.addView(loading, FrameLayout.LayoutParams(-1, -1))
         overlay.onSeek = { value ->
             broughtToEnd = titleView.takeIf { television && nearEnd(value) }
             seekTo(value)
@@ -662,7 +661,10 @@ open class ViewingActivity : Activity() {
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
-        overlay.onPanel = loading::hold
+        overlay.onPanel = { open ->
+            loading.hold(open)
+            titleView?.let { picture().applyTo(it, open) }
+        }
         overlay.onUnfocused = { if (loading.isShown) loading.holdFocus() }
         loading.above = overlay::focusTop
         loading.below = overlay::focusBar
@@ -951,7 +953,6 @@ open class ViewingActivity : Activity() {
         val playback = media ?: return
         val captions = view.subtitleView ?: return
         playback.captionRoom = overlay.captionRoom(captions)
-        captions.setPadding(0, 0, overlay.captionInset, 0)
         playback.style(view)
     }
 
@@ -1040,7 +1041,7 @@ open class ViewingActivity : Activity() {
         return optionRows(source, sourceSummary(details, active),
             speedPanel(), quality, if (phone == null) appearanceMenu() else null, float, settings,
             host?.let { tv -> { connectPhone(tv) } }, host?.let { tv -> remoteRow(remotes, tv::forget) },
-            picture = titleView?.let { picture().section(it) }, download = playerDownload?.row(), report = ::reportProblem)
+            picture = titleView?.let { picture().section(it, overlay.panel.isOpen) }, download = playerDownload?.row(), report = ::reportProblem)
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
