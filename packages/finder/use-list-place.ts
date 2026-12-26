@@ -1,0 +1,156 @@
+// Where she is on a title's page drawn by a list (#3472): whether the tabs are
+// stuck, the place she left in each tab, and the row the page is to go to. A
+// list has only the rows near what she sees, so a place is a row, never a
+// number of pixels past rows nobody measured.
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import type { PageFrame } from './page-frame'
+import type { EpisodesPart } from './season-part'
+import type { TitleListHandle } from './title-list'
+import type { TitleTab } from './title-page'
+import type { TitleRow } from './title-rows'
+import { useViewport } from './viewport-root'
+
+/** The least height of a page whose tabs, at `top`, are to stand at the top
+ * of a `view` that tall, however short the open part is. The pixel is what a
+ * layout rounds. */
+export const leastHeight = (top: number, view: number) =>
+  Math.ceil(top + view) + 1
+
+/** A row under the tabs, or, before the second one, how far down the tab. */
+type Kept = { key: string; part: number } | { down: number }
+
+export function useListPlace({
+  frame,
+  many,
+  tab,
+  choose,
+  listed,
+  going,
+}: {
+  frame: PageFrame | null
+  /** Whether there are tabs. */
+  many: boolean
+  tab: TitleTab
+  choose: (tab: TitleTab) => void
+  /** The rows the list has. */
+  listed: readonly TitleRow[]
+  going: EpisodesPart['going']
+}) {
+  const { width } = useViewport()
+  const list = useRef<TitleListHandle>(null)
+  // Where the tabs start and how tall they are, what she sees of the page, and
+  // how far down it is.
+  const at = useRef({ tabs: Infinity, bar: 0, view: 0, offset: 0 })
+  const [laidOut, layOut] = useState(false)
+  const [stuck, stick] = useState(false)
+  const [least, setLeast] = useState(0)
+  const isStuck = () => at.current.offset >= at.current.tabs - 1
+  const hold = () =>
+    setLeast(isStuck() ? leastHeight(at.current.tabs, at.current.view) : 0)
+
+  // Her place in each tab whose start is past the page's top.
+  const kept = useRef(new Map<TitleTab, Kept>())
+  const keepPlace = () => {
+    const { bar, offset, tabs } = at.current
+    if (!isStuck()) return kept.current.delete(tab)
+    const place = list.current?.place(bar)
+    const row = place?.index ? listed[place.index] : undefined
+    kept.current.set(
+      tab,
+      place && row
+        ? { key: row.key, part: place.part }
+        : { down: offset - tabs },
+    )
+  }
+  const goTo = (place: Kept = { down: 0 }) => {
+    const { bar, tabs } = at.current
+    if ('down' in place) return list.current?.toOffset(tabs + place.down)
+    const index = listed.findIndex((row) => row.key === place.key)
+    if (index < 0) list.current?.toOffset(tabs)
+    else list.current?.to({ index, part: place.part }, bar)
+  }
+
+  useLayoutEffect(() => {
+    frame?.attach(list.current?.node() ?? null)
+    return () => frame?.attach(null)
+  }, [frame, list])
+  // The width her places are of: while the page takes another, a scroll says
+  // nothing of hers.
+  const drawnAt = useRef(width)
+  const scrolled = useEffectEvent((offset: number) => {
+    at.current.offset = offset
+    stick(isStuck())
+    if (drawnAt.current === width) keepPlace()
+  })
+  useEffect(() => frame?.watch((offset) => scrolled(offset)), [frame])
+
+  // A tab opens right under the stuck tabs, where she left it, once its rows
+  // are the list's.
+  const landing = useRef<TitleTab>(undefined)
+  useLayoutEffect(() => {
+    if (landing.current !== tab) return
+    landing.current = undefined
+    goTo(kept.current.get(tab))
+  })
+  const change = (next: TitleTab) => {
+    // The open one again goes back to its start.
+    if (next === tab) return isStuck() ? goTo() : undefined
+    keepPlace()
+    landing.current = isStuck() ? next : undefined
+    hold()
+    choose(next)
+  }
+
+  // The phone on its side: the same row, whose place comes with the new
+  // heights, a frame later.
+  const turned = useEffectEvent(() => {
+    const place = isStuck() ? kept.current.get(tab) : undefined
+    if (place) goTo(place)
+    if (least) hold()
+  })
+  useLayoutEffect(() => {
+    if (drawnAt.current === width) return
+    const frame = requestAnimationFrame(() => {
+      drawnAt.current = width
+      turned()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [width])
+
+  // Escolher episódio and a code she looked for: its row may not be drawn.
+  const gone = useRef(0)
+  useLayoutEffect(() => {
+    // Clear of the tabs, once they say how tall they are.
+    if (!going || gone.current === going.turn || (many && !laidOut)) return
+    const row = listed.find((row) => row.key === going.row)
+    if (!row) return
+    gone.current = going.turn
+    // The page opens with the first one in sight already.
+    if (going.opening && row.kind === 'episode' && row.first) return
+    goTo({ key: row.key, part: 0 })
+  })
+
+  return {
+    list,
+    /** The tabs are at the page's top. */
+    stuck,
+    /** The least the page's height is, for a short tab under stuck tabs. */
+    least,
+    onTabs: (top: number, height: number) => {
+      at.current.tabs = top
+      at.current.bar = height
+      layOut(true)
+      stick(isStuck())
+    },
+    onView: (height: number) => {
+      at.current.view = height
+    },
+    change,
+  }
+}

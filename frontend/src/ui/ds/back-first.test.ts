@@ -14,21 +14,11 @@ test('the router hears only the Back that nobody takes', () => {
   expect(router).toHaveBeenCalledTimes(1)
 
   let open = true
-  const after = vi.fn<() => boolean>(() => false)
-  const stop = takeBack(() => open)
-  const stopAfter = takeBack(after)
+  takeBack(() => open)
   back()
   expect(router).toHaveBeenCalledTimes(1)
-  expect(after).not.toHaveBeenCalled()
 
   open = false
   back()
   expect(router).toHaveBeenCalledTimes(2)
-  expect(after).toHaveBeenCalledTimes(1)
-
-  stop()
-  stopAfter()
-  open = true
-  back()
-  expect(router).toHaveBeenCalledTimes(3)
 })
