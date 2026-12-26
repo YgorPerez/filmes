@@ -130,6 +130,7 @@ export default {
     submit: fn(),
     control: fn(),
     claim: fn(),
+    watchHere: fn(),
     leave: fn(),
     close: fn(),
   },
@@ -503,6 +504,56 @@ export const Options: Story = {
     await expect(
       within(await row(/^Velocidade/)).getByText('1,5×'),
     ).toBeVisible()
+  },
+}
+
+/** Ver aqui (#3767): she watches there, so it goes on in her place at once. */
+export const WatchHere: Story = {
+  ...panels,
+  args: { ...panels.args, frame: { ...playing, mine: true } },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Opções' }))
+    await userEvent.click(await row('Ver aqui'))
+    await expect(args.watchHere).toHaveBeenCalledWith({
+      film: 'tt9000102',
+      position: 1_520_000,
+    })
+  },
+}
+
+/** Others watch there: it asks before it writes in her profile. */
+export const WatchHereAsks: Story = {
+  ...series,
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Opções' }))
+    await userEvent.click(await row('Ver aqui'))
+    await expect(args.watchHere).not.toHaveBeenCalled()
+    const confirm = await row('Ver aqui no meu perfil')
+    await expect(confirm).toHaveFocus()
+    await userEvent.click(confirm)
+    await expect(args.watchHere).toHaveBeenCalledWith({
+      film: 'tt9050701',
+      episodeId: 'tt9050712',
+      season: 1,
+      episode: 2,
+      position: 1_520_000,
+    })
+  },
+}
+
+/** One from before it offers nothing. */
+export const WatchHereOlderTv: Story = {
+  ...panels,
+  args: {
+    ...panels.args,
+    accepts: TV_ACCEPTS.filter((name) => name !== 'here'),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Opções' }))
+    await row(/^Velocidade/)
+    await expect(
+      within(document.body).queryByRole('button', { name: 'Ver aqui' }),
+    ).toBeNull()
   },
 }
 

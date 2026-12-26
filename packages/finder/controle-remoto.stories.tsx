@@ -85,6 +85,7 @@ function Page(props: Props) {
         back={press}
         leave={press}
         openTitle={press}
+        watchHere={press}
         picker={<TvPicker control={press} claim={press} tvs={[]} />}
         {...props}
       />
@@ -176,6 +177,7 @@ function Live({
         keys={held}
         title={film}
         openTitle={(page) => sent.push(page)}
+        watchHere={(title) => sent.push(title)}
         volume={(change) => sent.push({ type: 'volume', do: change })}
         {...props}
       />
@@ -485,6 +487,53 @@ export const Options = {
     await tap('1,5×')
     await tap('Voltar a Opções')
     await settles(() => has('1,5×'))
+  },
+}
+
+/** Ver aqui (#3767): she watches there, so it goes on in her place at once. */
+export const WatchHere = {
+  ...phone,
+  render: () => <Live {...withPanels} frame={{ ...playing, mine: true }} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Opções')
+    said()
+    await tap('Ver aqui')
+    same(said(), [{ film: playing.film, position: playing.position }])
+  },
+}
+
+/** Others watch there: it asks before it writes in her profile. */
+export const WatchHereAsks = {
+  ...phone,
+  render: () => <Live {...series} />,
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Opções')
+    said()
+    await tap('Ver aqui')
+    await settles(() => has('Outro perfil está assistindo na TV.'))
+    same(said(), [])
+  },
+}
+
+/** One from before it offers nothing. */
+export const WatchHereOlderTv = {
+  ...phone,
+  render: () => (
+    <Live
+      {...withPanels}
+      accepts={TV_ACCEPTS.filter((name) => name !== 'here')}
+    />
+  ),
+  play: async ({ userEvent }: Play) => {
+    const tap = presses(userEvent)
+    await onFace('player')
+    await tap('Opções')
+    await settles(() => has('Velocidade'))
+    if (shows('Ver aqui')) throw new Error('Offered on an older TV')
   },
 }
 

@@ -20,7 +20,11 @@ import {
 } from './live-device'
 import { endOwnServers, startServer } from './own-server'
 import { filmPage, START, startFilm } from './playback-steps'
-import { keepPositionsInPage, openPlayerPanel } from './playback-support'
+import {
+  holdResolver,
+  keepPositionsInPage,
+  openPlayerPanel,
+} from './playback-support'
 import {
   engineRoot,
   engineRun,
@@ -728,6 +732,172 @@ test('an older TV starts where the server knows, and one that closes leaves the 
   // No TV is open now.
   const now = await openOptions(page)
   await expect(now.getByRole('button', { name: 'Ver na TV' })).toHaveCount(0)
+})
+
+/** The remote of a TV that plays `title` for `attendees`, with Ver aqui. */
+async function watchesOnTv(
+  page: Page,
+  tv: LiveDevice,
+  title: object,
+  attendees: string[],
+) {
+  await openTv(tv, ['here', 'options'])
+  const { panel } = await controlledFromSite(tv, page)
+  tv.send({ type: 'viewing', attendees })
+  tv.send({ type: 'screen', at: 'player' })
+  // It reports as it plays, and each report is good for one touch.
+  let sample = 0
+  const report = () => tv.send({ ...film, ...title, sample: ++sample })
+  report()
+  return {
+    report,
+    options: async (remote: Page | Locator = panel) => {
+      await remote.getByRole('button', { name: 'Opções' }).click()
+      const { controller } = await until(tv, 'panel')
+      tv.send({
+        type: 'panel',
+        controller,
+        name: 'options',
+        title: 'Opções',
+        sample: 1,
+        sections: [
+          { title: 'Opções', rows: [{ row: 0, label: 'Velocidade' }] },
+        ],
+      })
+      const dialog = page.getByRole('dialog', { name: 'Opções' })
+      await expect(
+        dialog.getByRole('button', { name: 'Velocidade' }),
+      ).toBeVisible()
+      return dialog
+    },
+  }
+}
+/** The places this page asked the server to save. */
+function savedPlaces(page: Page) {
+  const places: Record<string, unknown>[] = []
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/api/tv/posicao')) return
+    const body = request.postDataJSON() as Record<string, unknown>
+    if (body.position !== undefined) places.push(body)
+  })
+  return places
+}
+const at = (video: Locator) =>
+  video.evaluate((v: HTMLVideoElement) => v.currentTime)
+const stop = (video: Locator) =>
+  video.evaluate((v: HTMLVideoElement) => v.pause())
+
+test('the film comes from the TV to here, which closes it only once the picture is here (#3767)', async ({
+  page,
+  baseURL,
+}, info) => {
+  const tv = await connect(baseURL!, true)
+  const places = savedPlaces(page)
+  const { options } = await watchesOnTv(
+    page,
+    tv,
+    { film: 'tt9000101', position: 21_000 },
+    ['iara', 'bruno'],
+  )
+  // Nothing opens yet: the TV hears nothing, and goes on.
+  const answer = await holdResolver(page)
+  const dialog = await options()
+  await snap(page, info, 'ver-aqui-opcoes')
+  await dialog.getByRole('button', { name: 'Ver aqui' }).click()
+  await expect(page).toHaveURL(/\/filme\/tt9000101/)
+  const video = page.getByLabel('Reprodução do filme')
+  await expect(page.locator('[data-playing]')).toBeVisible()
+  await snap(page, info, 'ver-aqui-abrindo')
+  expect(await heard(tv)).toMatchObject({ type: 'panel', do: 'close' })
+  answer()
+
+  const here = await heard(tv)
+  expect(here).toEqual({
+    type: 'here',
+    film: 'tt9000101',
+    controller: expect.any(String),
+  })
+  expect(await at(video)).toBeGreaterThanOrEqual(21)
+  // The place is still the TV's: a pause here writes nothing.
+  await stop(video)
+  await expect
+    .poll(() => video.evaluate((v) => (v as HTMLVideoElement).paused))
+    .toBe(true)
+  expect(places).toEqual([])
+  const read = page.waitForResponse((r) => r.url().endsWith('/api/tv/posicao'))
+  tv.send({ type: 'viewing', attendees: [] })
+  tv.send({ type: 'here', controller: here.controller })
+  await read
+  await snap(page, info, 'ver-aqui-tocando')
+  const saved = page.waitForRequest(
+    (r) =>
+      r.url().endsWith('/api/tv/posicao') &&
+      r.postDataJSON().position !== undefined,
+  )
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await stop(video)
+  const place = (await saved).postDataJSON() as Record<string, unknown>
+  expect(place).toMatchObject({ film: 'tt9000101', person: 'bruno' })
+  // Hers alone: the others who watched keep the place of the TV.
+  expect(place.attendees).toBeUndefined()
+})
+
+test('a film that does not open here stays on the TV, whose remote is in its place (#3767)', async ({
+  page,
+  baseURL,
+}, info) => {
+  const tv = await connect(baseURL!, true)
+  const { options, report } = await watchesOnTv(
+    page,
+    tv,
+    { film: 'tt9000101', position: 21_000 },
+    ['iara'],
+  )
+  await page.route('**/api/tv/resolver', (route) =>
+    route.fulfill({ status: 404, json: { error: 'no_source' } }),
+  )
+  const dialog = await options()
+  await dialog.getByRole('button', { name: 'Ver aqui' }).click()
+  // Iara watches there, and this is Bruno's profile.
+  await expect(dialog.getByRole('status')).toContainText('fica no seu perfil')
+  await snap(page, info, 'ver-aqui-pergunta')
+  await dialog.getByRole('button', { name: 'Ver aqui no meu perfil' }).click()
+  await expect(page).toHaveURL(/\/filme\/tt9000101/)
+  await expect(page.getByRole('alert').first()).toBeVisible()
+  expect(await heard(tv)).toMatchObject({ type: 'panel', do: 'close' })
+  report()
+  await page.getByRole('button', { name: 'Pausar' }).click()
+  // The next thing the TV hears is the remote: never that the film is here.
+  expect(await heard(tv)).toMatchObject({ type: 'pause' })
+  await snap(page, info, 'ver-aqui-nao-abriu')
+})
+
+test('an episode comes from the TV into its place in the series page (#3767)', async ({
+  page,
+  baseURL,
+}, info) => {
+  const tv = await connect(baseURL!, true)
+  await keepPositionsInPage(page)
+  const episode = { episodeId: 'tt9050733', season: 2, episode: 1 }
+  const { options } = await watchesOnTv(
+    page,
+    tv,
+    { film: 'tt9050703', ...episode, position: 12_000 },
+    ['bruno'],
+  )
+  const dialog = await options()
+  await dialog.getByRole('button', { name: 'Ver aqui' }).click()
+  await expect(page).toHaveURL(/\/serie\/tt9050703#tt9050733$/)
+  expect(await heard(tv)).toMatchObject({ type: 'panel', do: 'close' })
+  expect(await heard(tv)).toMatchObject({
+    type: 'here',
+    film: 'tt9050703',
+    ...episode,
+  })
+  const video = page.locator('video')
+  expect(await at(video)).toBeGreaterThanOrEqual(12)
+  await expect(video).toBeInViewport()
+  await snap(page, info, 'ver-aqui-episodio')
 })
 
 test('a browser is removed on the TV, and signing out of the site forgets it', async ({

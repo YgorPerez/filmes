@@ -808,6 +808,15 @@ export type FilmPlayerProps = {
   episode?: { episodeId: string; season: number; episode: number; code: string }
   /** An episode waits for her: its sheet offers her own file (#2977). */
   idle?: boolean
+  /** Ver aqui (#3767): the title a TV plays, on its way here. */
+  fromTv?: {
+    /** The TV's place, in ms, once, when this is the title. */
+    take: () => number | undefined
+    /** Its picture is here. Ends when this player may save. */
+    shown: () => Promise<unknown>
+    /** She closed the player before that. */
+    gaveUp: () => void
+  }
   household: string
   person: string
   film: string
@@ -1432,6 +1441,8 @@ function sampleOf(video: HTMLVideoElement): Sample {
 /** Seconds into a play from the kept link after which another device's
  * position no longer moves her. */
 const NEAR = 15
+/** Between two tries to read where her place is kept, after Ver aqui. */
+const SAVES_AGAIN_MS = 10_000
 
 function useCheckpoint(props: FilmPlayerProps) {
   const [finished, setFinished] = useState(false)
@@ -1455,9 +1466,46 @@ function useCheckpoint(props: FilmPlayerProps) {
   const setOpened = useCallback((video?: HTMLVideoElement) => {
     opened.current = video
   }, [])
+  /** Ver aqui (#3767): the title is on its way from a TV, which has the place
+   * until this device shows the picture and it lets go. */
+  const coming = useRef<{ shown?: boolean }>(undefined)
+  const { fromTv } = props
+  function come() {
+    const at = fromTv?.take()
+    if (at === undefined) return
+    coming.current = {}
+    write.current = undefined
+    position.current = at / 1000
+  }
+  /** The picture is here: once the TV let go, this play saves. */
+  async function arrived(left: () => void) {
+    const mine = coming.current
+    if (!mine || mine.shown) return
+    mine.shown = true
+    await fromTv?.shown()
+    while (coming.current === mine)
+      try {
+        const saved = (await (
+          await post(props, 'posicao', {})
+        ).json()) as Checkpoint
+        if (coming.current !== mine) return
+        write.current = checkpointWriter(props, saved, setFinished, left)
+        coming.current = undefined
+      } catch (error) {
+        if (error instanceof LeftHousehold) return left()
+        // The film goes on, and the place is kept once the server answers.
+        await new Promise((again) => setTimeout(again, SAVES_AGAIN_MS))
+      }
+  }
+  /** The player closed, or its page did. */
+  const stay = useCallback(() => {
+    const mine = coming.current
+    coming.current = undefined
+    if (mine && !mine.shown) fromTv?.gaveUp()
+  }, [fromTv])
   /** `left`: the Casa took her out, now or at a save of this play. */
   async function restore(left: () => void) {
-    if (write.current || unsaved.current) return
+    if (write.current || unsaved.current || coming.current) return
     const saved = await post(props, 'posicao', {})
     const current = (await saved.json()) as Checkpoint
     position.current = localPosition(props, current) / 1000
@@ -1470,6 +1518,7 @@ function useCheckpoint(props: FilmPlayerProps) {
     live: () => HTMLVideoElement | undefined,
     left: () => void,
   ) {
+    if (coming.current) return () => Promise.resolve()
     const at = devicePosition(props) / 1000
     position.current = at
     return async () => {
@@ -1516,6 +1565,7 @@ function useCheckpoint(props: FilmPlayerProps) {
   }
   /** Saves the place as she leaves the player, and gives it, in ms. */
   function leave(video: HTMLVideoElement | null) {
+    stay()
     if (video && isOpen(video)) {
       rememberPosition(video)
       if (video.ended || watched(video)) position.current = 0
@@ -1525,6 +1575,9 @@ function useCheckpoint(props: FilmPlayerProps) {
   }
   return {
     leave,
+    come,
+    arrived,
+    stay,
     position,
     restore,
     save,
@@ -1838,7 +1891,7 @@ function useSource(
   playbackResume: (source: Source, nativeOnly?: boolean) => PlaybackResume,
   checkpoint: Pick<
     ReturnType<typeof useCheckpoint>,
-    'restore' | 'startOver' | 'startHere'
+    'restore' | 'startOver' | 'startHere' | 'come' | 'arrived'
   >,
   remember: (language?: string, switching?: boolean) => void,
   key: string,
@@ -3832,14 +3885,15 @@ function useSource(
     await resume(waiting, revision.current)
     setPending(false)
   }
-  const startOnce = useEffectEvent(() => {
+  const startOnce = useEffectEvent((opening = false) => {
+    if (opening) checkpoint.come()
     void play(0)
   })
   const started = useRef(false)
   useEffect(() => {
     if (props.resumeNow && !started.current) {
       started.current = true
-      startOnce()
+      startOnce(true)
     }
   }, [props.resumeNow])
   useEffect(() => {
@@ -4044,6 +4098,7 @@ function useSource(
       if (attempt.current?.fileId === source?.fileId) report(true)
       endPlay('firstFrame')
       if (!pending) seekPreferred()
+      void checkpoint.arrived(leftCasa)
     },
   }
 }
@@ -5353,9 +5408,16 @@ export function usePlayer(
       remove?.()
     }
   }, [shown, video, initialTracks])
+  const { stay } = checkpoint
+  // Another page: the TV goes on when the picture did not come here.
+  useEffect(() => stay, [stay])
+  function comeAndPlay() {
+    checkpoint.come()
+    void controls.play(0)
+  }
   const startEpisode = useEffectEvent(() => {
     // Her own file may be what took it out of `idle`: it plays already.
-    if (props.episode && !controls.source) void controls.play(0)
+    if (props.episode && !controls.source) comeAndPlay()
   })
   const { idle = false } = props
   useEffect(() => {
@@ -5591,6 +5653,8 @@ export function usePlayer(
       close()
     },
     left,
+    /** Ver aqui (#3767), from the remote in this player's place. */
+    comeAndPlay,
     /** Ver na TV (#3768): the film stops here while the TV decides, and this
      * player closes only once the TV has it. */
     toTv: {

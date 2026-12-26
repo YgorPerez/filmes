@@ -1282,6 +1282,48 @@ class FinderRequestsTest {
         assertEquals("tt9050714", resolutions().last().getString("episodeId"))
     }
 
+    /** The places this TV asked the site to keep. */
+    private fun QueuedPlayer.kept() = paths.indices.filter { paths[it].endsWith("posicao") && bodies[it].has("revisions") }
+        .map { bodies[it].getInt("position") }
+    private fun letGo() = said.count { it.getString("type") == "here" }
+    private fun here(film: String = "tt9000101") =
+        JSONObject().put("type", "here").put("film", film).put("controller", "phone")
+
+    /** Ver aqui (#3767). */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aFilmThePhoneShowsNowIsKeptAndClosedOnItsPageBeforeTheTvSaysSo() = sentTitle("iara") {
+        repeat(2) { drain() }
+        settledMedia().seekTo(13_000)
+        drain()
+        settledMedia()
+        drain()
+        said.clear()
+        // It moved on by itself: what plays goes on.
+        receive(here("tt9000102"))
+        assertEquals(1, letGo())
+        assertFalse(isFinishing)
+        said.clear()
+
+        val pages = mutableListOf<JSONObject>()
+        PlaybackSettingsLink.details = { pages += JSONObject(it) }
+        try {
+            receive(here())
+            assertEquals("The place is not kept yet", 0, letGo())
+            assertFalse(settledMedia().playWhenReady)
+            drain()
+            assertTrue(isFinishing)
+            assertEquals(13_000, kept().last())
+            assertEquals("tt9000101", pages.single().getString("film"))
+            assertEquals("phone", said.single { it.getString("type") == "here" }.getString("controller"))
+            // From here only the phone writes.
+            val writes = kept().size
+            drain()
+            assertEquals(writes, kept().size)
+        } finally {
+            PlaybackSettingsLink.details = null
+        }
+    }
+
     @Config(shadows = [PausedTitle::class])
     @Test fun leavingAnUnlockedCastDoesNotReturnItsPositionToTheTvProfile() = episodeTv {
         pinRequired = false

@@ -21,6 +21,7 @@ import {
   type liveController,
   type RemoteKey,
   type TvScreen,
+  type TvTitle,
 } from '@filmes/finder/live'
 import {
   FACE_BUTTON,
@@ -57,6 +58,8 @@ export type TvRemoteViewProps = Pick<
   /** Spends the code of a TV's Conectar celular. */
   claim: (code: string) => void
   /** Stops controlling the TV, which still remembers the browser. */
+  /** Ver aqui (#3767): the title goes on in this browser. */
+  watchHere: (title: TvTitle) => void
   leave: () => void
   close: () => void
 }
@@ -494,9 +497,13 @@ function Playing({
   ask,
   panel,
   accepts,
+  watchHere,
   ...film
 }: PlayingProps &
-  Pick<TvRemoteViewProps, 'volume' | 'screen' | 'ask' | 'panel' | 'accepts'> & {
+  Pick<
+    TvRemoteViewProps,
+    'volume' | 'screen' | 'ask' | 'panel' | 'accepts' | 'watchHere'
+  > & {
     tv: string
     face: Face['face']
   }) {
@@ -512,6 +519,7 @@ function Playing({
           ask={ask}
           said={panel}
           accepts={accepts}
+          watchHere={watchHere}
           tv={tv}
           mute={() => volume('mute')}
           muted={screen?.volume?.muted ?? false}

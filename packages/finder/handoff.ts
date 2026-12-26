@@ -1,6 +1,7 @@
 import type { Episode, finderClient, Profile } from './client'
 import type { Film } from './screens'
 import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
+import type { TvTitle } from './live.ts'
 
 /** A title to open; `handoff`, a Continuar no app (#2571), only names the
  * place the server holds for 30 minutes: never a media link or a credential. */
@@ -412,6 +413,25 @@ export async function handoffViewing(
     ?.episodes.find((entry) => entry.number === target.episode)
   if (!episode || !/^tt\d{7,10}$/.test(episode.episode)) return null
   return { ...viewing, episode }
+}
+
+/** Ver aqui (#3767): what the TV plays, at its place, for the one whose phone
+ * this is and nobody else who watches there. `fromTv`: the TV has the place
+ * until the picture is here. */
+export async function viewingFromTv(
+  { position, ...title }: TvTitle,
+  household: string,
+  viewer: Profile,
+  client: ReturnType<typeof finderClient>,
+) {
+  const viewing = await handoffViewing(title, household, [viewer], client)
+  return (
+    viewing && {
+      ...viewing,
+      resume: { position, paused: false },
+      fromTv: title,
+    }
+  )
 }
 
 /** Resolve a browser handoff only after the live account and the Casa agree. */

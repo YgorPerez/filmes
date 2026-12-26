@@ -86,7 +86,7 @@ class LiveHostTest {
         first.listener.onOpen(first, okhttp3.Response.Builder().request(Request.Builder().url("$ORIGIN/").build())
             .protocol(okhttp3.Protocol.HTTP_1_1).code(101).message("").build())
         later()
-        assertEquals("""{"type":"open","household":"home","accepts":["place","voice","subtitles","quality","episodes","details","options"]}""", first.sent.single().toString())
+        assertEquals("""{"type":"open","household":"home","accepts":["place","here","voice","subtitles","quality","episodes","details","options"]}""", first.sent.single().toString())
         server("""{"type":"opened","id":"tv",${phones(false)}}""")
         assertEquals(listOf(Remote("p1", "Celular da Iara", false)), host.remotes)
         host.onScreen(false)
@@ -239,6 +239,20 @@ class LiveHostTest {
         assertEquals(heard, told.size)
         assertTrue(player.received.isEmpty())
         assertEquals("busy", connections.last().sent.last().getString("answer"))
+    }
+
+    @Test fun aTitleOnThePhoneClosesThePlayerAndWithNoneTheTvSaysSoAtOnce() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val here = """{"type":"here","film":"tt9000101","controller":"p1"}"""
+        server(here)
+        assertEquals("""{"type":"here","controller":"p1"}""", connections.last().sent.last().toString())
+        val player = Player()
+        host.attach(player)
+        val sent = connections.last().sent.size
+        server(here)
+        assertEquals(here, player.received.last().toString())
+        assertEquals(sent, connections.last().sent.size)
     }
 
     @Test fun onlyARecentCommandHoldsAnUpdate() {

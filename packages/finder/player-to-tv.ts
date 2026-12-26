@@ -1,3 +1,4 @@
+import { tellHere } from './from-tv.ts'
 import { handToTv, tvToOffer, type HandStep } from './hand-to-tv.ts'
 import type { TvTitle } from './live.ts'
 import type { remoteLink } from './remote-link.ts'
@@ -14,8 +15,14 @@ export type PlayerAsks =
   | { do: 'cancel' }
   /** The time of the last wait is over. */
   | { do: 'late' }
+  /** The picture of a title that came from the TV is on (#3767). */
+  | { do: 'here'; title: TvTitle }
   | { do: 'closed' }
-type PlayerHears = { step: 'tvs'; open: boolean } | HandStep
+type PlayerHears =
+  | { step: 'tvs'; open: boolean }
+  /** The TV let go of that title: this player keeps the place from now on. */
+  | { step: 'letGo' }
+  | HandStep
 
 export function playerToTv(
   link: ReturnType<typeof remoteLink>,
@@ -33,6 +40,7 @@ export function playerToTv(
 ) {
   let looking = false
   let told: boolean | undefined
+  let telling: (() => void) | undefined
   const hand = handToTv(link, play, (step) => {
     // Before the player closes over it.
     if (step.step === 'accepted') accepted()
@@ -48,6 +56,8 @@ export function playerToTv(
   function closed() {
     looking = false
     hand.cancel()
+    telling?.()
+    telling = undefined
     if (hidden()) link.pause()
   }
   return {
@@ -66,13 +76,17 @@ export function playerToTv(
           return hand.cancel()
         case 'late':
           return hand.late()
+        case 'here':
+          telling?.()
+          telling = tellHere(link, frame.title, () => tell({ step: 'letGo' }))
+          return
         case 'closed':
           return closed()
       }
     },
     end() {
       unsubscribe()
-      if (looking) closed()
+      if (looking || telling) closed()
     },
   }
 }

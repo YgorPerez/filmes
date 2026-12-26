@@ -1,7 +1,7 @@
 // A panel of the TV's player on the phone's remote (#3765): the TV says its
 // rows (`remote-panels.ts`), and here is only how they look, as in the
 // phone's own player (`PlayerPanel.kt`).
-import { useRef, useState } from 'react'
+import { useRef, useState, type ComponentProps } from 'react'
 import {
   Linking,
   Pressable,
@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { asset } from './asset'
 import { RING } from './focus-ring'
+import { WATCH_HERE } from './from-tv'
 import { Image } from './image'
 import {
   aimedWords,
@@ -408,10 +409,30 @@ const Waiting = () => (
 
 /** The panel over the remote, whose head stays while the rows scroll;
  * `label` is its button's, until the TV says its title. */
+/** Ver aqui (#3767). In the profile of someone who is not watching on the TV
+ * it asks first, in the same button. */
+function WatchHere({ asks, go }: { asks: boolean; go: () => void }) {
+  const [asking, ask] = useState(false)
+  return (
+    <View className="gap-3">
+      {asking && (
+        <Text accessibilityLiveRegion="polite">{WATCH_HERE.asks}</Text>
+      )}
+      <Button
+        onPress={asks && !asking ? () => ask(true) : go}
+        className="items-center"
+      >
+        <Text>{asking ? WATCH_HERE.confirm : WATCH_HERE.label}</Text>
+      </Button>
+    </View>
+  )
+}
+
 export function RemotePanel({
   label,
   link: { panel, back, close, take },
   more,
+  here,
   beside,
 }: {
   /** None while no panel is open. */
@@ -419,6 +440,8 @@ export function RemotePanel({
   link: RemotePanelLink
   /** Opens the title's page on this phone, from Detalhes. */
   more?: () => void
+  /** What plays goes on on this phone, from Opções. */
+  here?: ComponentProps<typeof WatchHere>
   /** A phone lying down. */
   beside: boolean
 }) {
@@ -457,6 +480,9 @@ export function RemotePanel({
             <Button onPress={more} className="items-center">
               <Text>Ver mais detalhes</Text>
             </Button>
+          )}
+          {here && panel?.name === 'options' && under === undefined && (
+            <WatchHere asks={here.asks} go={here.go} />
           )}
         </ScrollView>
       </DialogContent>

@@ -1,7 +1,14 @@
 // A panel of the TV's player on the site's remote (#3765): the TV says its
 // rows (`remote-panels.ts`), and here is only how they look, as in the site's
 // own player (`finder-player-panel.tsx`).
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
+import { WATCH_HERE } from '@filmes/finder/from-tv'
 import {
   aimedWords,
   inkOf,
@@ -283,16 +290,36 @@ const Sections = ({
 
 /** The panel over the remote; `label` is its button's, until the TV says
  * its title. */
+/** Ver aqui (#3767). In the profile of someone who is not watching on the TV
+ * it asks first, in the same button. */
+function WatchHere({ asks, go }: { asks: boolean; go: () => void }) {
+  const [asking, ask] = useState(false)
+  return (
+    <>
+      {asking && <p role="status">{WATCH_HERE.asks}</p>}
+      <Button
+        variant="secondary"
+        onClick={asks && !asking ? () => ask(true) : go}
+      >
+        {asking ? WATCH_HERE.confirm : WATCH_HERE.label}
+      </Button>
+    </>
+  )
+}
+
 export function RemotePanel({
   label,
   link: { panel, back, close, take },
   more,
+  here,
 }: {
   /** None while no panel is open. */
   label?: string
   link: RemotePanelLink
   /** The title's page, from Detalhes. */
   more?: string
+  /** What plays goes on in this browser, from Opções. */
+  here?: ComponentProps<typeof WatchHere>
 }) {
   const under = panel?.back
   return (
@@ -322,6 +349,9 @@ export function RemotePanel({
             >
               Ver mais detalhes
             </AppLink>
+          )}
+          {here && panel.name === 'options' && under === undefined && (
+            <WatchHere asks={here.asks} go={here.go} />
           )}
         </Page>
       ) : (

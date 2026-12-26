@@ -260,6 +260,10 @@ _Evitar_: modo do controle, aba
 Um painel do player da TV aberto no controle remoto: Voz, Legenda, Qualidade, Episódios, Detalhes ou Opções. O controle o pede pelo nome, e a TV responde com as linhas do próprio player e uma amostra [`sample`], que diz de que linhas são os números. Uma linha de amostra antiga é recusada, e a TV manda o painel de novo (#3765).
 _Evitar_: lista do controle, menu remoto
 
+**Ver aqui** [`here`, `watchHere`, `fromTv`]:
+O título que toca na TV continua no player do aparelho que a controla, do mesmo ponto. A TV toca até a imagem aparecer no aparelho; então guarda o ponto e larga o título [let go, `letGo`] (#3767). O caminho contrário é Ver na TV [`handToTv`] (#3768).
+_Evitar_: puxar da TV, transferir para o celular
+
 **Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:
 O controle remoto do celular fora do Finder: o início da TV, os outros apps e desligar, pelo protocolo do controle remoto do Google na rede local. Cada celular configura a TV uma vez [setup, `TvSetups`], com o código do Google que ela mostra. O caminho de uma tecla [path, `tvPath`] é o do Finder enquanto ele está aberto na TV, e o do Google fora dele (#3145).
 _Evitar_: controle do Google, pareamento do Google

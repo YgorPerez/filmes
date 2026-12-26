@@ -25,6 +25,7 @@ import {
   playbackLinks,
   readHandoff,
   handoffViewing,
+  viewingFromTv,
   listenHandoff,
   playbackTarget,
   viewingSelection,
@@ -882,6 +883,39 @@ await test('the player hands off only the show and selected ordinals', () => {
     episode: 7,
   })
   assert.deepEqual(playbackTarget({ film: props.film }), { film: props.film })
+})
+
+await test('what the TV plays opens here at its place, for this profile alone (#3767)', async () => {
+  const episode = {
+    episode: 'tt9000700',
+    season: 2,
+    number: 7,
+    code: 'T2E7',
+    title: 'Fim',
+  }
+  const played = {
+    film: 'tt9000102',
+    episodeId: episode.episode,
+    season: 2,
+    episode: 7,
+  }
+  const viewing = await viewingFromTv(
+    { ...played, position: 754_000 },
+    'casa',
+    profile,
+    finderClient(async () => ({ show: played.film, episodes: [episode] })),
+  )
+  assert.deepEqual(viewing, {
+    film: played.film,
+    household: 'casa',
+    attendees: [profile.person],
+    chooser: profile.person,
+    films: [],
+    playbackProfile: profile.playbackProfile,
+    episode,
+    resume: { position: 754_000, paused: false },
+    fromTv: played,
+  })
 })
 
 await test('only a unique catalog episode for the selected profile reaches the player', async () => {
