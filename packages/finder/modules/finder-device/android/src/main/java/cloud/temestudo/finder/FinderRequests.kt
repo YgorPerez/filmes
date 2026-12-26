@@ -107,6 +107,25 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             .any { it.getString("person") == person && !it.optBoolean("locked") }
     }
 
+    private val routes = PersonalRoutes(client, importFile)
+
+    /** What is hers, in the profile of [person] that this phone has open (#3680): the Casa's bearer with the proofs of
+     * the PINs, and whose profile it is. No Conta's token takes part. With [body], an action; else a read. */
+    fun personal(person: String, path: String, query: Map<String, String>, body: String?): Pair<Int, String> {
+        if (body == null) routes.checkRead(path, query) else routes.checkAct(path, signed = false)
+        val token = store.deviceToken() ?: return 401 to ""
+        if (!store.opens(person)) return 403 to ""
+        val caller = PersonalRoutes.Caller(store.bearer(token), person)
+        val answer = if (body == null) routes.get(path, query, caller) else routes.post(path, body, caller)
+        if (answer.first == 401) {
+            // Only the Casa's own route ends the access: a site from before #3680 does not know this bearer here.
+            confirmAccess(token)
+            return (if (store.deviceToken() == token) 503 else 401) to ""
+        }
+        // Left the Casa, or locked again, while it was on its way.
+        return if (store.deviceToken() == token && store.opens(person)) answer else 403 to ""
+    }
+
     private fun administer(token: String, body: JSONObject): Pair<Int, String> {
         val action = body.getString("action")
         if (action == "start") {

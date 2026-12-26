@@ -34,6 +34,7 @@ import {
   listEdit,
   listGet,
   listsOf,
+  titlesOverLimit,
   publicProfile,
   type Engine,
   type ErrorOutput,
@@ -108,6 +109,7 @@ import {
   type HouseholdProgressResult,
   type MarkHouseholdEpisodesResult,
   type ShowEpisodesResult,
+  resolvePerson,
 } from '@filmes/engine'
 import type {
   ListEdit,
@@ -282,6 +284,30 @@ async function listPosters(
   return { covers: covers.exitCode === 0 ? covers.output : {}, fractions }
 }
 
+/** The builder's answer to an engine that refused: what is not there, or null after the log says why. */
+function unseen(outcome: { exitCode: number; output: ErrorOutput }) {
+  if (outcome.output.error.code === 'not_found') return 'unknown' as const
+  logEngineError(outcome)
+  return null
+}
+
+/** Whose Perfil `handle` is, as `viewer` sees it. A Pessoa without a Conta has none, but what is hers opens to
+ * herself, in her profile of the Casa (#3680); to anyone else she stays unknown. */
+async function listOwner(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+) {
+  const profile = await engine.run(publicProfile({ handle, viewer }))
+  if (profile.exitCode === 0) return profile.output
+  const refusal = unseen(profile)
+  if (refusal !== 'unknown' || viewer !== handle) return refusal
+  const own = await engine.run(resolvePerson(handle))
+  return own.exitCode === 0
+    ? { handle: own.output.slug, name: own.output.name }
+    : unseen(own)
+}
+
 /** The Lista at `handle`'s Perfil, as `viewer` sees it. */
 export async function publicList(
   engine: Engine,
@@ -290,20 +316,15 @@ export async function publicList(
   viewer: string | null,
 ): Promise<PublicList | 'unknown' | null> {
   const [profile, list] = await Promise.all([
-    engine.run(publicProfile({ handle, viewer })),
+    listOwner(engine, handle, viewer),
     engine.run(listGet({ id, viewer })),
   ])
-  for (const outcome of [profile, list])
-    if (outcome.exitCode !== 0) {
-      if (outcome.output.error.code === 'not_found') return 'unknown'
-      logEngineError(outcome)
-      return null
-    }
-  if (profile.exitCode !== 0 || list.exitCode !== 0) return null
-  if (list.output.owner !== profile.output.handle) return 'unknown'
+  if (profile === 'unknown' || profile === null) return profile
+  if (list.exitCode !== 0) return unseen(list)
+  if (list.output.owner !== profile.handle) return 'unknown'
   return {
     list: list.output,
-    name: profile.output.name,
+    name: profile.name,
     ...(await listPosters(engine, list.output, viewer)),
     viewer:
       viewer === null
@@ -349,27 +370,65 @@ export const runListCreate = (
     as(poster),
   )
 
-/** The whole Lista as `poster` saves it: the site's editor and the phone's (#2155). */
-export const runListSave = (
+type ListItems = readonly { film: string; note: string | null }[]
+
+/** `items` with the titles over the limit of a child's profile someone else opened (`child-profile.ts`), each after
+ * the one it followed: her editor never got them, so a Lista without them is not her taking them out (#3680). The failure
+ * when the engine cannot say: saved without them, they would be gone. */
+async function withUnseen(
   engine: Engine,
-  poster: Pick<Owner, 'person'>,
+  poster: Pick<Owner, 'person' | 'borrowed'>,
+  id: string,
+  items: ListItems,
+) {
+  if (!poster.borrowed) return { items }
+  const { person } = poster
+  const stored = await engine.run(listGet({ id, viewer: person }))
+  if (stored.exitCode !== 0) return { failed: stored }
+  const before = stored.output.items
+  const over = await engine.run(
+    titlesOverLimit(
+      [person],
+      before.map((item) => item.film),
+    ),
+  )
+  if (over.exitCode !== 0) return { failed: over }
+  const unseen = new Set<string>(over.output)
+  const all = items.filter((item) => !unseen.has(item.film))
+  before.forEach(({ film, note }, at) => {
+    if (!unseen.has(film)) return
+    const after = before[at - 1]?.film
+    // Not found is -1: it goes first.
+    const place = all.findIndex((item) => item.film === after) + 1
+    all.splice(place, 0, { film, note })
+  })
+  return { items: all }
+}
+
+/** The whole Lista as `poster` saves it: the site's editor and the phone's (#2155). */
+export const runListSave = async (
+  engine: Engine,
+  poster: Pick<Owner, 'person' | 'borrowed'>,
   list: {
     id: string
     title: string
     description: string | null
     ranked: boolean
     visibility: 'public' | 'private'
-    items: readonly { film: string; note: string | null }[]
+    items: ListItems
   },
-) =>
-  engine.run(
+) => {
+  const whole = await withUnseen(engine, poster, list.id, list.items)
+  if (whole.failed) return whole.failed
+  return engine.run(
     listEdit({
       ...list,
       description: list.description || null,
-      items: [...list.items],
+      items: [...whole.items],
     }),
     as(poster),
   )
+}
 
 /** "Nova lista": a private Lista with the title, in her editor. She makes
  * it public when it is ready. */
@@ -937,6 +996,48 @@ export async function profilePage(
     ...(avatar !== undefined && { avatar }),
     ...(day.exitCode === 0 && { today: day.output }),
     ...(as === 'follower' && { asFollower: 'open' as const }),
+  }
+}
+
+/** Her own page of `profilePage`, for a profile opened in its Casa (#3680).
+ * A Pessoa without a Conta has no Perfil, but her Listas are hers: the page
+ * comes closed and with no day (`memberSince`). */
+export async function ownProfilePage(
+  engine: Engine,
+  person: string,
+): Promise<ProfilePage | 'unknown' | null> {
+  const page = await profilePage(engine, person, person)
+  if (page !== 'unknown') return page
+  const [found, lists, avatar] = await Promise.all([
+    engine.run(resolvePerson(person)),
+    listsView(engine, person, person),
+    avatarIn(engine, person),
+  ])
+  if (found.exitCode !== 0) {
+    logEngineError(found)
+    return null
+  }
+  if (lists === null || lists === 'unknown') return lists
+  return {
+    profile: {
+      handle: person,
+      name: found.output.name,
+      memberSince: '',
+      public: false,
+      counts: {
+        lists: lists.lists.length,
+        followers: 0,
+        following: 0,
+        watched: 0,
+        history: 0,
+        shows: 0,
+      },
+      favorites: [],
+    },
+    lists: lists.lists,
+    listCovers: await listCovers(engine, lists.lists),
+    favorites: [],
+    ...(avatar !== undefined && { avatar }),
   }
 }
 

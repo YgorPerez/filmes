@@ -240,6 +240,7 @@ export type ProfileView = {
   readonly profile: {
     readonly handle: string
     readonly name: string
+    /** Empty for a profile of the Casa without a Conta (#3680). */
     readonly memberSince: string
     /** `false` only for her own closed Perfil. */
     readonly public: boolean

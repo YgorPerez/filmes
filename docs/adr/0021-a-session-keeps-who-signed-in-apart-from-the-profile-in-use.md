@@ -18,6 +18,14 @@ A browser where a Conta signed in may open the profile of someone who shares a C
 
 **The proof of the PIN is a second cookie**, HttpOnly and with no Max-Age, whose hash is on the row for six hours. The server's limit is there because a browser that restores its tabs also restores such cookies.
 
+## On a device (#3680)
+
+A phone or a TV has no session row. It has the token of its Casa and the proofs of the PINs typed on it. `/api/pessoal/*` takes that token when the request names the profile in `x-finder-profile`, and answers as that Pessoa with `RunOptions.borrowed`. Without the header the route is as before: only her own `finder` token opens it, so an app from before keeps working.
+
+- **An allowlist, checked before the token.** `OPEN_TO_CASA` and the reads, Sessão and Amigos actions in `finder-personal.ts` are what a borrowed profile may ask. Everything else is a 403 `borrowed_profile`: the site link, the data export, the Casa's password, an approval. The app's own list (`PersonalRoutes.kt`) says the same, and the server does not trust it.
+- **A 401 here does not sign the device out.** The app asks `/api/tv/perfis` first, because a site rolled back to before this knows no Casa's token on this route.
+- **An edit's receipt is by account.** A borrowed run has no e-mail, so the receipt is kept under the Pessoa's own account. A Pessoa without a Conta has none: the version checks of the edit make a second delivery harmless.
+
 ## Consequences
 
 - The previous image does not know the columns, and would read a browser in someone else's profile as the Conta that signed in, without its PIN. So while a session has a profile, `expires_at` is 0 and `login_expires_at` keeps the real one: after a rollback, that image sees a login that ended, and asks for Google. The same goes for a closed profile and for one's own opened with a PIN. Every query on when a login ends uses `LOGIN_ENDS`. During a deploy, a sign-in on the old image may sweep such a session, which signs that browser out.

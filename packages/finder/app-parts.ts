@@ -39,6 +39,7 @@ const PARTS = {
     'requestAndReread',
     'setScreen',
     'setViewingRevision',
+    'verifiedPerson',
     'viewingRevision',
     'watch',
     'width',
@@ -99,6 +100,7 @@ const PARTS = {
     'open',
     'openPlace',
     'openTitleFrom',
+    'verifiedPerson',
   ],
   /** Her Perfil, Diário, Listas and the rest, on the TV. */
   social: [

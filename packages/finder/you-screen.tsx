@@ -4,7 +4,7 @@ import { Linking, View } from 'react-native'
 import { YouMenu } from './about-screen'
 import { PinPrompt, ProfileAvatar } from './access'
 import { button } from './app-buttons'
-import { device, pages, client, account } from './app-device'
+import { device, pages, client, account, accountOf } from './app-device'
 import {
   type Menu,
   type Screen,
@@ -216,7 +216,16 @@ const YouSettingsPage = memo(function YouSettingsPage({
   )
 })
 
-/** Her Conta, or her friends, on the phone. */
+/** What changes the pages of a profile opened by the Casa: nothing that is of
+ * the Conta on this phone. */
+const openedEvents: typeof pages.listen = (listener) =>
+  pages.listen((event) => {
+    if (event.kind === 'refused') return
+    if ('key' in event && event.key.startsWith('conta:')) return
+    listener(event)
+  })
+
+/** Her Conta, or what is hers in the profile in use, on the phone. */
 export const PersonalPage = memo(function PersonalPage({
   accountChanged,
   back,
@@ -225,9 +234,18 @@ export const PersonalPage = memo(function PersonalPage({
   openPlace,
   openTitleFrom,
   screen,
+  verifiedPerson,
 }: Pages['personal'] & {
   screen: Extract<Screen, { kind: 'you' | 'friends' }>
 }) {
+  // Sua Conta is always of who signed in on this phone.
+  const person =
+    screen.kind === 'friends'
+      ? screen.back.chooser.person
+      : screen.initial?.person
+  const reads =
+    person === undefined ? account : accountOf(person, verifiedPerson)
+  const own = reads === account
   return (
     <PersonalArea
       initial={screen.kind === 'you' ? screen.initial : undefined}
@@ -238,7 +256,8 @@ export const PersonalPage = memo(function PersonalPage({
             : 'Ajustes'
           : undefined
       }
-      key={screen.kind}
+      key={`${screen.kind}:${own ? '' : person}`}
+      opened={!own}
       friendsOnly={screen.kind === 'friends'}
       visit={screen.kind === 'friends' ? screen.visit : undefined}
       viewer={
@@ -255,8 +274,8 @@ export const PersonalPage = memo(function PersonalPage({
       {...(inNoCasa(screen) && {
         connect: connectCasa(open, screen.back),
       })}
-      account={account}
-      listen={device.television ? undefined : pages.listen}
+      account={reads}
+      listen={own ? pages.listen : openedEvents}
       back={back}
       accountChanged={accountChanged}
       openTitle={inShell ? (id) => openTitleFrom(screen, id) : undefined}

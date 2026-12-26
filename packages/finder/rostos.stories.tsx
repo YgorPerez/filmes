@@ -552,7 +552,7 @@ export const TVSevenItems = {
       <TvMenu
         current="today"
         items={[
-          ...deviceDestinations({ television: true, person: ANA.person }),
+          ...deviceDestinations(true),
           { id: 'one-more', label: 'Mais um', icon: 'film' },
         ].map(({ id, label, icon }) => ({
           id,

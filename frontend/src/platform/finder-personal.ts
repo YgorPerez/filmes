@@ -5,13 +5,22 @@
 // token never opens these. Only the bearer counts: no cookie, so no other site can make a browser ask. Each read and
 // action runs as her Conta, as the web's, and the engine's `canSee` rules stay the engine's. A TV never holds such a
 // token: it pairs with a Casa (ADR 0014).
+//
+// The other bearer is the Casa's (#3680, ADR 0021): a device in the profile of someone of the Casa, named by
+// `x-finder-profile` and with the proof of her PIN when she has one, reads and writes what is hers. Nobody signed in
+// there, so what takes her own sign-in is closed (`OPEN_TO_CASA`).
 
+import { PAGE_PROFILE } from '@filmes/finder/web-profile'
+import { BORROWED_PROFILE, CHILD_LIMIT } from '#/content/profile-reasons'
+import { withinChild } from './child-profile'
+import { ProfileRefused } from './profile-session'
 import { statsKindOf } from '@filmes/finder/stats-kind'
 import { asHolder, cursorsOf } from './finder-cursors'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import {
   correctEpisode,
   subtitleAppearanceSet,
+  tvProfiles,
   type Engine,
 } from '@filmes/engine'
 import type { AuthInfo } from '@modelcontextprotocol/server'
@@ -25,7 +34,7 @@ import {
 import { approveOwnProfile, failureReportSettings } from './households'
 import { personalShowProgress } from './title-page'
 import { phoneHouseholdShare } from './finder-household-share'
-import { reply } from './app-reply'
+import { invalid, reply, unavailable } from './app-reply'
 import {
   readHouseholdPeriod,
   readPersonalStats,
@@ -280,13 +289,13 @@ async function confirmedZip(
 async function edited(
   request: Request,
   as: Engine,
-  signed: Holder,
+  owner: Owner,
   deps: PersonalDeps,
 ) {
   const edit = (await request.json()) as import('@filmes/finder/edits').Edit
   return reply(
     await applyEdit(edit, {
-      owner: signed.owner,
+      owner,
       engine: as,
       path: deps.editLock ?? serverEnv().AUTH_DATABASE_PATH + '.edits.lock',
     }),
@@ -323,7 +332,117 @@ async function sharedHousehold(
   return reply(body, status)
 }
 
-/** One request of a phone with the Entrada pessoal: a GET reads, a POST does. */
+/** What a device does in a profile of its Casa besides the reads, the Sessões and Amigos. What is not here takes her
+ * own sign-in: her data, a page of the site, an approval, the Casa's password, what her Conta chose to report. */
+const OPEN_TO_CASA = new Set(['importar', 'editar', 'marcar', 'aparencia'])
+
+const opensToCasa = (action: string) =>
+  isRead(action) ||
+  isSessionAction(action) ||
+  isSocialAction(action) ||
+  OPEN_TO_CASA.has(action)
+
+/** Whose profile the device with this Casa's token has open, or the refusal. Only a token the Casa no longer takes is
+ * a 401: a device signs out on it. */
+async function openedProfile(request: Request, engine: Engine, person: string) {
+  const token = bearerToken(request)
+  if (!token) return reply({ error: 'unauthorized' }, 401)
+  const casa = await engine.run(tvProfiles(token))
+  if (casa.exitCode !== 0)
+    return casa.output.error.code === 'not_found'
+      ? reply({ error: 'unauthorized' }, 401)
+      : unavailable()
+  const profile = casa.output.profiles.find((p) => p.person === person)
+  if (!profile || profile.locked) return reply({ error: 'locked' }, 403)
+  const { name } = profile
+  return { person, name, email: '', admin: false, borrowed: true } as const
+}
+
+/** The answer of `run` within a child's limit (`child-profile.ts`). */
+async function withinLimit(
+  engine: Engine,
+  owner: Owner,
+  asked: unknown,
+  run: () => Promise<Response>,
+) {
+  let answer: Response | undefined
+  try {
+    const body = await withinChild(engine, owner, asked, async () => {
+      answer = await run()
+      return (await answer.json()) as unknown
+    })
+    return reply(body, answer!.status)
+  } catch (error) {
+    if (error instanceof ProfileRefused)
+      return reply({ error: CHILD_LIMIT }, 403)
+    throw error
+  }
+}
+
+/** One request of a device in the profile of `person`. */
+async function openedRequest(
+  request: Request,
+  action: string,
+  person: string,
+  deps: PersonalDeps,
+) {
+  const { engine, cursorKey, now = Date.now } = deps
+  const read = isRead(action)
+  if (!opensToCasa(action)) return reply({ error: BORROWED_PROFILE }, 403)
+  const owner = await openedProfile(request, engine, person)
+  if (owner instanceof Response) return owner
+  // The engine is told, and refuses the rest by itself.
+  const as: Engine = {
+    run: (effect, options) =>
+      engine.run(effect, { ...options, borrowed: person }),
+    dispose: engine.dispose,
+  }
+  // Apart from her own phone's, which nobody here can hold back.
+  const key = 'casa:' + person
+  const limit = read ? deps.reads : (deps.writes ?? appWrites)
+  if (!allowed(limit, key, now())) return reply({ error: 'busy' }, 429)
+  const url = new URL(request.url)
+  const asked = read
+    ? Object.fromEntries(url.searchParams)
+    : action === 'importar'
+      ? undefined
+      : ((await request
+          .clone()
+          .json()
+          .catch(() => null)) as unknown)
+  return withinLimit(as, owner, asked, () =>
+    read
+      ? READERS[action](url, as, {
+          owner,
+          account: key,
+          ...cursorsOf(cursorKey, key),
+        })
+      : ordinaryWrite(request, action, as, { owner, account: key }, deps),
+  )
+}
+
+/** What she does with what is hers, whoever opened her profile. */
+async function ordinaryWrite(
+  request: Request,
+  action: string,
+  as: Engine,
+  signed: Pick<Holder, 'owner' | 'account'>,
+  deps: PersonalDeps,
+) {
+  const { owner } = signed
+  if (action === 'importar')
+    return finderImport(as, owner, await importBody(request))
+  if (action === 'editar') return edited(request, as, owner, deps)
+  if (action === 'marcar')
+    return changeProgress(request, as, signed, deps.cursorKey)
+  if (action === 'aparencia') return saveAppearance(request, as, owner.person)
+  if (isSocialAction(action)) return socialAction(action, request, as, owner)
+  return isSessionAction(action)
+    ? sessionAction(action, request, as, owner)
+    : invalid()
+}
+
+/** One request of an app under `/api/pessoal`: a GET reads, a POST does. */
 export async function personalRequest(
   request: Request,
   action: string,
@@ -334,6 +453,8 @@ export async function personalRequest(
   if (!read && !isWrite(action)) return reply({ error: 'not_found' }, 404)
   if (request.method !== (read ? 'GET' : 'POST'))
     return reply({ error: 'method' }, 405)
+  const opened = request.headers.get(PAGE_PROFILE)
+  if (opened !== null) return openedRequest(request, action, opened, deps)
   const signed = await holder(request, verify)
   if (signed instanceof Response) return signed
   if (action === SITE) return siteLinkFor(request, signed, deps)
@@ -342,9 +463,6 @@ export async function personalRequest(
     if (!allowed(deps.writes ?? appWrites, signed.account, now()))
       return reply({ error: 'busy' }, 429)
     if (action === 'pacote') return confirmedZip(request, as, signed, deps)
-    if (action === 'importar')
-      return finderImport(as, signed.owner, await importBody(request))
-    if (action === 'editar') return edited(request, as, signed, deps)
     if (action === 'exportar')
       return personCsv(
         as,
@@ -352,22 +470,16 @@ export async function personalRequest(
         signed.owner.person,
         await request.json().catch(() => null),
       )
-    if (action === 'marcar')
-      return changeProgress(request, as, signed, cursorKey)
     if (action === 'relatorios')
       return reportSettings(request, as, signed.owner.person)
     if (action === HOUSEHOLD) return sharedHousehold(request, as, signed, deps)
-    if (action === 'aparencia')
-      return saveAppearance(request, as, signed.owner.person)
     if (action === 'autorizar-perfil')
       return approveOwnProfile(
         engine,
         signed.owner,
         await request.json().catch(() => null),
       )
-    return isSocialAction(action)
-      ? socialAction(action, request, as, signed.owner)
-      : sessionAction(action, request, as, signed.owner)
+    return ordinaryWrite(request, action, as, signed, deps)
   }
   if (!allowed(reads, signed.account, now()))
     return reply({ error: 'busy' }, 429)

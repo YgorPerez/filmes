@@ -82,9 +82,11 @@ export function ProfileTop({
           />
           <View className="flex-1 gap-1">
             <PageTitle>{profile.name}</PageTitle>
-            <Text className="text-body-m text-fg-2">
-              {PROFILE_WORDS.since(profile.memberSince)}
-            </Text>
+            {!!profile.memberSince && (
+              <Text className="text-body-m text-fg-2">
+                {PROFILE_WORDS.since(profile.memberSince)}
+              </Text>
+            )}
           </View>
           {menu && <View className="-mr-[9px]">{menu}</View>}
         </View>

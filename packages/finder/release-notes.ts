@@ -21,6 +21,8 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'Toque em outro rosto e o Início dessa pessoa abre. Se ela tem PIN, você digita ali mesmo.',
       'Para ver com mais gente, escolha Assistir em grupo na mesma lista.',
       'No celular que ainda não está numa Casa, o rosto leva a criar uma ou a entrar em uma.',
+      'No aplicativo do celular, Amigos, Diário, Listas e Estatísticas agora são de quem está assistindo, em qualquer perfil.',
+      'O aplicativo do celular reabre na última pessoa que usou. Se ela tem PIN, ele pergunta quem vai assistir.',
     ],
   },
   {

@@ -122,6 +122,32 @@ class DeviceCallsTest {
         }
     }
 
+    /** What is hers in an open profile, by the Casa (#3680): read beside other pages, and never with the PIN from
+     * before the profiles locked again. */
+    @Test fun herPagesInAnOpenProfileAreReadAsPagesAndLockWithIt() {
+        val phone = phone()
+        site.hold("historico")
+        val waiting = phone.ask("pessoal", """{"person":"ana","op":"ler","path":"historico"}""")
+        assertEquals("historico", site.next())
+        assertEquals("{}", phone.ask("episodios").await().value)
+        assertEquals("episodios", site.next())
+        assertTrue(waiting.waiting)
+        site.letGo("historico")
+        assertEquals("{}", waiting.await().value)
+        site.answers["desbloquear"] = 200 to JSONObject().put("unlock", proof).toString()
+        site.answers["perfis"] = 200 to roster(locked = true)
+        assertEquals("{}", phone.ask("desbloquear", """{"person":"bia","pin":"1234"}""").await().value)
+        val listas = """{"person":"bia","op":"ler","path":"listas"}"""
+        assertEquals("{}", phone.ask("pessoal", listas).await().value)
+        assertEquals("Bearer $token.$proof", site.bearers["listas"])
+        site.seen.clear()
+        val profiles = phone.ask("perfis", null)
+        val after = phone.ask("pessoal", listas)
+        assertNull(profiles.await().refused)
+        assertEquals("missing", after.await().refused)
+        assertFalse(">listas" in site.seen)
+    }
+
     /** So a page asked for after a change shows it, and one asked for before it does not come later. */
     @Test fun aChangeRunsAloneAndInItsOrder() {
         val phone = phone()

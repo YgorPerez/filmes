@@ -24,6 +24,7 @@ const READS: Readonly<
   // `favorites` saves the four of them (#3197).
   gosto: (body) => !body.action && !body.favorites,
   conta: (body) => body.op === 'ler',
+  pessoal: (body) => body.op === 'ler',
   amigos: (body) => body.op === 'ler',
   administrar: (body) => body.action === 'home',
 }

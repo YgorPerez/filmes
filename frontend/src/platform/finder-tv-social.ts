@@ -30,7 +30,8 @@ import {
   reply as json,
   viewRefusal,
 } from './app-reply'
-import { historyPage, profilePage, publicList } from './lists'
+import { historyPage, ownProfilePage, profilePage, publicList } from './lists'
+import { withinChild } from './child-profile'
 
 /** A paired TV's operation: its Casa token and the body it posted. */
 type Play = (
@@ -320,6 +321,17 @@ function friendsUrl(query: unknown) {
   return url
 }
 
+/** The page of `person`, without what is over a child's limit (#3680). */
+const within = async (engine: Engine, person: string, page: unknown) =>
+  json(
+    await withinChild(
+      engine,
+      { person, borrowed: true },
+      null,
+      async () => page,
+    ),
+  )
+
 /** Only the preview uses follower visibility. Personal shortcuts and statistics require unlocked profiles. */
 export const TV_SOCIAL = {
   importar: async (engine, token, body) => {
@@ -413,12 +425,16 @@ export const TV_SOCIAL = {
     if (typeof shown !== 'string') return shown
     const as = personal === true ? 'self' : 'follower'
     const [profile, history] = await Promise.all([
-      profilePage(engine, shown, shown, as),
+      as === 'self'
+        ? ownProfilePage(engine, shown)
+        : profilePage(engine, shown, shown, as),
       historyPage(engine, shown, shown, undefined, as, true),
     ])
     if (profile === null || profile === 'unknown')
       return answer(profile) ?? unavailable()
-    return answer(history) ?? json({ profile, history })
+    return (
+      answer(history) ?? (await within(engine, shown, { profile, history }))
+    )
   },
   /** A page of her Diário after `before`, or, with `entry`, the edit or the removal of one (#2983). */
   diario: async (engine, token, body) => {
@@ -440,7 +456,7 @@ export const TV_SOCIAL = {
       true,
       kindSides(body),
     )
-    return answer(page) ?? json(page)
+    return answer(page) ?? within(engine, shown, page)
   },
   amigos: friends,
   lista: async (engine, token, { person, id, personal, owner = person }) => {
@@ -452,6 +468,6 @@ export const TV_SOCIAL = {
     if (!validListOwner(owner, shown, viewer))
       return json({ error: 'invalid_request' }, 400)
     const list = await publicList(engine, owner, id, viewer)
-    return answer(list) ?? json(list)
+    return answer(list) ?? within(engine, shown, list)
   },
 } satisfies Record<string, Play>

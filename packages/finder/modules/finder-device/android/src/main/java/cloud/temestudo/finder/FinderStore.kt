@@ -266,6 +266,11 @@ class FinderStore internal constructor(
         return true
     }
 
+    /** Whether what is hers may open here by the Casa: she is of it, with no PIN or with the one just given. */
+    fun opens(person: String) = synchronized(DownloadStore.lock) {
+        deviceToken() != null && member(person) && !locked(person)
+    }
+
     private class OnlineOperation(val allowed: () -> Boolean, val cancel: () -> Unit)
 
     fun monitor(token: String, body: JSONObject, cancel: () -> Unit): AutoCloseable? = synchronized(DownloadStore.lock) {

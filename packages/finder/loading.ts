@@ -11,7 +11,6 @@ export type Tab = Destination
 type Screen = {
   switching?: boolean
   entering?: boolean
-  own?: boolean
   kind: string
   search?: unknown
   tab?: Tab
@@ -36,8 +35,6 @@ export type Opening = {
   /** Another profile, which the server has not taken yet (#3671): the shell
    * keeps its place, with nobody in it. */
   entering?: boolean
-  /** Whether that one is whose Conta is on this device, who has Amigos. */
-  own?: boolean
 }
 
 const TABS: Readonly<Record<string, Tab>> = {
@@ -136,14 +133,12 @@ export function opening(
   {
     switching = false,
     entering = false,
-    own = false,
     shelves = false,
     shape,
     tab,
   }: {
     switching?: boolean
     entering?: boolean
-    own?: boolean
     shelves?: boolean
     shape?: PageShape
     tab?: Tab
@@ -153,7 +148,7 @@ export function opening(
     kind: 'start',
     shape: shape ?? (shelves ? 'home' : 'text'),
     shelves,
-    ...(entering && { entering, own }),
+    ...(entering && { entering }),
     ...(switching ? { switching } : { tab: tab ?? screenTab(current) }),
   }
 }

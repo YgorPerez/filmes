@@ -18,13 +18,20 @@ export default {
 
 const press = () => undefined
 
-function PhoneLists({ account = ACCOUNT }: { account?: PersonalClient }) {
+function PhoneLists({
+  account = ACCOUNT,
+  opened,
+}: {
+  account?: PersonalClient
+  opened?: boolean
+}) {
   return (
     <ScreenFrame television={false} tab="you">
       <PersonalArea
         initial={{ person: 'ana', kind: 'lists' }}
         viewer="ana"
         friendsOnly={false}
+        opened={opened}
         account={account}
         openUrl={press}
         back={press}
@@ -62,8 +69,35 @@ const NEW_TV: typeof TV_CLIENT = {
   },
 }
 
+/** With a new Lista that waits for the network. */
+const WAITING: PersonalClient = {
+  ...ACCOUNT,
+  edits: (person) => ({
+    ...ACCOUNT.edits(person),
+    pending: async () => [
+      {
+        id: 'espera',
+        person,
+        version: '',
+        operation: 'create',
+        list: {
+          id: '',
+          title: 'Para o feriado',
+          description: null,
+          ranked: false,
+          visibility: 'private',
+          items: [],
+        },
+      },
+    ],
+  }),
+}
+
 type Play = {
-  canvas: { findByLabelText: (text: string) => Promise<HTMLElement> }
+  canvas: {
+    findByLabelText: (text: string) => Promise<HTMLElement>
+    findByText: (text: RegExp) => Promise<HTMLElement>
+  }
   canvasElement: HTMLElement
   userEvent: { click: (element: HTMLElement) => Promise<void> }
 }
@@ -95,6 +129,14 @@ export const Phone = { ...phone, render: () => <PhoneLists /> }
 export const PhoneEmpty = {
   ...phone,
   render: () => <PhoneLists account={NEW_ACCOUNT} />,
+}
+/** In a profile the Casa opened (#3680), with one of her changes still here. */
+export const PhoneOpenedWaiting = {
+  ...phone,
+  render: () => <PhoneLists account={WAITING} opened />,
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText(/^Salvo neste aparelho/)
+  },
 }
 export const PhoneCreating = {
   ...phone,
