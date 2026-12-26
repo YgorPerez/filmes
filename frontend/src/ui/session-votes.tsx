@@ -1,4 +1,5 @@
 import { Textarea } from './shadcn/textarea'
+import { buzz } from './buzz'
 import { SessionButton } from './session-button'
 import {
   practiceSteps,
@@ -3264,10 +3265,7 @@ function rise(element: HTMLElement | null) {
 }
 
 /** The phone says it too, where it can. */
-function buzz() {
-  if (typeof navigator !== 'undefined' && 'vibrate' in navigator)
-    navigator.vibrate([40, 60, 120])
-}
+const buzzMatch = () => buzz([40, 60, 120])
 
 /** A promise already settled: nothing waits yet. */
 const SETTLED: Promise<unknown> = Promise.resolve()
@@ -3322,7 +3320,7 @@ function Match({
   status,
 }: MatchProps) {
   const { match } = PHONE_SWIPE
-  useEffect(buzz, [film?.id])
+  useEffect(buzzMatch, [film?.id])
   const leave = useConfirmMatch(film?.id, settled, confirm, close)
   if (!film) return null
   return (

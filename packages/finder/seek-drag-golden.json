@@ -1,0 +1,271 @@
+{
+  "texts": [
+    {
+      "from": 937000,
+      "to": 923000,
+      "text": "15:23 (−0:14)"
+    },
+    {
+      "from": 937000,
+      "to": 951000,
+      "text": "15:51 (+0:14)"
+    },
+    {
+      "from": 937000,
+      "to": 937000,
+      "text": "15:37"
+    },
+    {
+      "from": 937900,
+      "to": 937100,
+      "text": "15:37"
+    },
+    {
+      "from": 937900,
+      "to": 923100,
+      "text": "15:23 (−0:14)"
+    },
+    {
+      "from": 937100,
+      "to": 922900,
+      "text": "15:22 (−0:15)"
+    },
+    {
+      "from": 0,
+      "to": 5000,
+      "text": "0:05 (+0:05)"
+    },
+    {
+      "from": 65000,
+      "to": 0,
+      "text": "0:00 (−1:05)"
+    },
+    {
+      "from": 3590000,
+      "to": 3605000,
+      "text": "1:00:05 (+0:15)"
+    },
+    {
+      "from": 7384000,
+      "to": 61000,
+      "text": "1:01 (−2:02:03)"
+    }
+  ],
+  "drags": [
+    {
+      "name": "she takes the thumb, moves 6 and lets go: it stays",
+      "steps": [
+        {
+          "distance": 0,
+          "moved": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 3,
+          "moved": 3,
+          "thumb": "click"
+        },
+        {
+          "distance": 6,
+          "moved": 6,
+          "thumb": "held"
+        }
+      ]
+    },
+    {
+      "name": "she takes the thumb and leaves: past 16 it follows the finger",
+      "steps": [
+        {
+          "distance": 0,
+          "moved": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": -9,
+          "moved": 9,
+          "thumb": "held"
+        },
+        {
+          "distance": -16,
+          "moved": 16,
+          "thumb": "held"
+        },
+        {
+          "distance": -17,
+          "moved": 17,
+          "thumb": "follows"
+        },
+        {
+          "distance": -40,
+          "moved": 40,
+          "thumb": "follows"
+        }
+      ]
+    },
+    {
+      "name": "away from the mark and back: it holds at 8, buzzes once and lets go past 16",
+      "steps": [
+        {
+          "distance": 0,
+          "moved": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": -40,
+          "moved": 40,
+          "thumb": "follows"
+        },
+        {
+          "distance": -9,
+          "moved": 9,
+          "thumb": "follows"
+        },
+        {
+          "distance": -8,
+          "moved": 8,
+          "thumb": "back"
+        },
+        {
+          "distance": 0,
+          "moved": 0,
+          "thumb": "held"
+        },
+        {
+          "distance": 12,
+          "moved": 12,
+          "thumb": "held"
+        },
+        {
+          "distance": 16,
+          "moved": 16,
+          "thumb": "held"
+        },
+        {
+          "distance": 17,
+          "moved": 17,
+          "thumb": "follows"
+        },
+        {
+          "distance": 8,
+          "moved": 8,
+          "thumb": "back"
+        }
+      ]
+    },
+    {
+      "name": "from far away to the mark",
+      "steps": [
+        {
+          "distance": 120,
+          "moved": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 60,
+          "moved": 60,
+          "thumb": "follows"
+        },
+        {
+          "distance": 9,
+          "moved": 111,
+          "thumb": "follows"
+        },
+        {
+          "distance": 7,
+          "moved": 113,
+          "thumb": "back"
+        }
+      ]
+    },
+    {
+      "name": "past the mark in one move",
+      "steps": [
+        {
+          "distance": -50,
+          "moved": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 50,
+          "moved": 100,
+          "thumb": "follows"
+        }
+      ]
+    },
+    {
+      "name": "from beside the mark, it follows the finger until 8",
+      "steps": [
+        {
+          "distance": 12,
+          "moved": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 18,
+          "moved": 6,
+          "thumb": "follows"
+        },
+        {
+          "distance": 10,
+          "moved": 2,
+          "thumb": "follows"
+        },
+        {
+          "distance": 8,
+          "moved": 4,
+          "thumb": "back"
+        }
+      ]
+    },
+    {
+      "name": "a tap on the mark, with a finger that shakes",
+      "steps": [
+        {
+          "distance": 0,
+          "moved": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 3,
+          "moved": 3,
+          "thumb": "click"
+        },
+        {
+          "distance": -2,
+          "moved": 2,
+          "thumb": "click"
+        }
+      ]
+    },
+    {
+      "name": "a tap beside the mark, with a finger that shakes",
+      "steps": [
+        {
+          "distance": 10,
+          "moved": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 7,
+          "moved": 3,
+          "thumb": "click"
+        }
+      ]
+    },
+    {
+      "name": "the finger slides off the bar over the mark",
+      "steps": [
+        {
+          "distance": 0,
+          "moved": 0,
+          "thumb": "click"
+        },
+        {
+          "distance": 1,
+          "moved": 30,
+          "thumb": "held"
+        }
+      ]
+    }
+  ]
+}
