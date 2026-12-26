@@ -7,6 +7,7 @@ import {
   householdView,
   includesTitle,
   episodeAvailability,
+  ownToWatch,
   addonHousehold,
   episodeHouseholds,
   hasFilmSource,
@@ -146,7 +147,6 @@ import { cartazWanted } from './lists'
 import type { SessionView } from '@filmes/finder/session-view'
 import { sessionView } from './session-view'
 import { similarCards } from './similar-titles'
-import { toWatchPage } from './to-watch'
 import { withMarks } from './title-cards'
 
 // The Notas de conteúdo of one film (#639), for the section that loads them when it opens: the film sheet of the Link
@@ -1378,15 +1378,8 @@ export async function appToWatch(
   owner: string,
   asked: Readonly<Record<string, unknown>>,
 ) {
-  const page = await toWatchPage(
-    appEngine(),
-    { person: owner },
-    asked,
-    episodeAvailability(),
-  )
-  if (page.exitCode === 0) return page.output
-  logEngineError(page)
-  return null
+  const page = await ownToWatch(appEngine(), { person: owner }, asked)
+  return page.exitCode === 0 ? page.output : null
 }
 
 export const appPlaybackFractions = (owner: string) =>

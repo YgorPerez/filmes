@@ -1,6 +1,7 @@
 import {
   toWatch,
   type Engine,
+  type ErrorOutput,
   type Outcome,
   type ProfileAsked,
   type ToWatchRequest,
@@ -11,7 +12,6 @@ import {
   type ToWatchFields,
   type ToWatchView,
 } from '@filmes/finder/to-watch'
-import { logEngineError } from './engine-log'
 import { titleCards } from './title-cards'
 
 // The Biblioteca's builder (#3682, ADR 0017): the one place the server fills `ToWatchView`. The site's server function,
@@ -38,12 +38,13 @@ const SORT = {
 type Whose = { readonly person: string } | ProfileAsked
 
 /** The page `asked` names, by an address's words and the `cursor` of the page before; `available` says whether an
- * episode plays. */
+ * episode plays, and `log` why the engine refused. The routes call it as `ownToWatch` (`households.ts`). */
 export async function toWatchPage(
   engine: Engine,
   whose: Whose,
   asked: Readonly<Record<string, unknown>>,
   available: Parameters<typeof toWatch>[1],
+  log: (outcome: { output: ErrorOutput }) => void,
 ): Promise<Outcome<ToWatchView>> {
   const { person } = whose
   const { situacao, ordem, ...kinds } = toWatchFields(asked)
@@ -61,7 +62,10 @@ export async function toWatchPage(
     ),
     { owner: person },
   )
-  if (read.exitCode !== 0) return read
+  if (read.exitCode !== 0) {
+    log(read)
+    return read
+  }
   const { titles, ...page } = read.output
   const cards = await titleCards(
     engine,
@@ -71,7 +75,7 @@ export async function toWatchPage(
       known: title,
       ...(title.predicted && { predicted: title.predicted }),
     })),
-    logEngineError,
+    log,
   )
   const startedOf = new Map(
     titles.flatMap(({ id, started }) => (started ? [[id, started]] : [])),

@@ -31,13 +31,12 @@ import {
 } from './owners'
 import {
   approveOwnProfile,
-  episodeAvailability,
   failureReportSettings,
+  ownToWatch,
 } from './households'
 import { personalShowProgress } from './title-page'
 import { phoneHouseholdShare } from './finder-household-share'
 import { invalid, reply, unavailable } from './app-reply'
-import { toWatchPage } from './to-watch'
 import {
   readHouseholdPeriod,
   readPersonalStats,
@@ -207,11 +206,10 @@ async function changeProgress(
 
 /** Her Biblioteca (#3682), by the words of the site's address. */
 async function readToWatch(url: URL, engine: Engine, { owner }: SocialCaller) {
-  const page = await toWatchPage(
+  const page = await ownToWatch(
     engine,
     { person: owner.person },
     Object.fromEntries(url.searchParams),
-    episodeAvailability(),
   )
   if (page.exitCode === 0) return reply(page.output)
   return page.output.error.code === 'invalid_usage' ? invalid() : unavailable()

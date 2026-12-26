@@ -2285,6 +2285,14 @@ export async function episodeHouseholds(
   return available
 }
 
+/** A page of the Biblioteca (#3682), for each of its routes: with what plays
+ * here, and the engine's refusal in the log. */
+export const ownToWatch = (
+  engine: Engine,
+  whose: Parameters<typeof toWatchPage>[1],
+  asked: Readonly<Record<string, unknown>>,
+) => toWatchPage(engine, whose, asked, episodeAvailability(), logEngineError)
+
 export function episodeAvailability() {
   const key = (...parts: unknown[]) => JSON.stringify(parts)
   const sources = Map.groupBy(configuredSources() ?? [], (s) =>
@@ -4437,12 +4445,7 @@ const PLAY: Readonly<Record<string, Play>> = {
       const { attendees } = body
       if (attendees !== undefined && !strings(attendees)) return invalid()
       return result(
-        await toWatchPage(
-          as,
-          { access: token, person, attendees },
-          body,
-          episodeAvailability(),
-        ),
+        await ownToWatch(as, { access: token, person, attendees }, body),
       )
     },
   ),
