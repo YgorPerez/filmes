@@ -965,6 +965,9 @@ function ShelfTrack({
       ref={scroll}
       horizontal
       contentOffset={{ x: along, y: 0 }}
+      // An arrow only moves the focus. Without this, Right on the last card
+      // scrolled the row into the room after it, away from the ring (#3955).
+      snapToAlignment={tv ? 'item' : undefined}
       onScroll={(event) => {
         place.scrolledAlong(row.key, event.nativeEvent.contentOffset.x)
         look()
