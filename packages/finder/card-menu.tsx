@@ -58,10 +58,15 @@ type CardMenuProps = {
   resume: () => void
   /** Takes it out of Continuar assistindo, on that shelf alone (#3464). */
   remove?: () => void
+  /** On a page that takes it out as the sheet closes, whether she asked it:
+   * the same button takes it back. Without it, a press closes the sheet. */
+  removing?: boolean
   /** None for a profile that cannot mark. */
   marks?: CardMarks
   /** The trailer in the TV's hero, which has no button (#3421). */
   trailers?: TrailerSwitch
+  /** Its sheet opened or closed, for a page a card may leave (#3684). */
+  sheet?: (open: boolean) => void
   /** The card. */
   children: (hold: Hold) => ReactNode
 }
@@ -88,7 +93,12 @@ function openers() {
   }
 }
 
-export function CardMenu({ dots = true, children, ...menu }: CardMenuProps) {
+export function CardMenu({
+  dots = true,
+  sheet,
+  children,
+  ...menu
+}: CardMenuProps) {
   const { film, tv } = menu
   const beside = dots && !tv
   const { held: heldOk } = use(HoldHintContext)
@@ -97,6 +107,7 @@ export function CardMenu({ dots = true, children, ...menu }: CardMenuProps) {
   const openFrom = (piece: 'card' | 'dots') => () => {
     opener.by(piece)
     setOpen(true)
+    sheet?.(true)
   }
   const hold = () => {
     heldOk()
@@ -105,6 +116,7 @@ export function CardMenu({ dots = true, children, ...menu }: CardMenuProps) {
   /** Back on what opened it, as the remote left it. */
   function close() {
     setOpen(false)
+    sheet?.(false)
     landFocus(tv, opener.node())
   }
   const more = (
@@ -184,7 +196,7 @@ export function More({ bare = false }: { bare?: boolean }) {
   )
 }
 
-type OptionsProps = Omit<CardMenuProps, 'dots' | 'children'> & {
+type OptionsProps = Omit<CardMenuProps, 'dots' | 'sheet' | 'children'> & {
   close: () => void
 }
 
@@ -195,6 +207,7 @@ function Options({
   select,
   resume,
   remove,
+  removing,
   marks,
   trailers,
   close,
@@ -296,8 +309,13 @@ function Options({
         <Text>{actions.details}</Text>
       </Button>
       {remove && (
-        <Button focusable onPress={leave(remove)}>
-          <Text>{REMOVE_CONTINUE.remove}</Text>
+        <Button
+          focusable
+          selected={removing}
+          accessibilityState={{ selected: removing }}
+          onPress={removing === undefined ? leave(remove) : remove}
+        >
+          <Text>{(removing ? '✓ ' : '') + REMOVE_CONTINUE.remove}</Text>
         </Button>
       )}
       {/* The last: it may come with the sheet open, and moves nothing. */}

@@ -8,6 +8,10 @@ import { ANAS, ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { press as pressOn, type Play } from './story-press'
 import { ANA, ORIGIN } from './story-you'
+import type { ToWatchCard, ToWatchView } from './to-watch'
+import { ToWatchRow } from './to-watch-row'
+import { TO_WATCH } from './to-watch-words'
+import { FILMS } from './story-films'
 import { waitingCount, waitingNotices } from './waiting-notices'
 import { YouFaces } from './you-faces'
 import type { YouNoticesProps } from './you-notices'
@@ -33,13 +37,22 @@ const choice = (text: string) => (
   </View>
 )
 
+/** The phone's first posters of Para ver (#3684). */
+const TO_SEE: ToWatchView = {
+  films: [...(FILMS as readonly ToWatchCard[])],
+  total: FILMS.length,
+  next: null,
+}
+
 function Voce({
   television,
   updateReady = false,
   waiting,
+  toWatch = TO_SEE,
 }: {
   television: boolean
   updateReady?: boolean
+  toWatch?: ToWatchView | 'busy' | 'failed'
   waiting?: YouNoticesProps
 }) {
   return (
@@ -57,6 +70,9 @@ function Voce({
         back={television ? press : undefined}
         version="1.2.0"
         waiting={waiting}
+        lead={
+          !television && <ToWatchRow view={toWatch} all={press} press={press} />
+        }
         notice={updateReady && <UpdateNotice update={press} />}
         rows={{
           ...(television && { profile: press }),
@@ -116,8 +132,35 @@ export const Phone = {
       'Ana',
       'Iara',
       'Assistir em grupo',
+      TO_WATCH.allLabel,
+      FILMS[0]!.title!,
       ...PHONE_ROWS,
     ]),
+}
+
+export const PhoneToWatchOnItsWay = {
+  ...phone,
+  render: () => <Voce television={false} toWatch="busy" />,
+}
+
+/** With no title, the row says how one gets there. */
+export const PhoneNothingToWatch = {
+  ...phone,
+  render: () => (
+    <Voce television={false} toWatch={{ films: [], total: 0, next: null }} />
+  ),
+  play: ({ canvasElement }: Room) => {
+    if (!canvasElement.textContent?.includes(TO_WATCH.empty.body))
+      throw new Error('The empty row says nothing')
+  },
+}
+
+/** Not read: the way to the page stays, and the rest of Você too. */
+export const PhoneToWatchFailed = {
+  ...phone,
+  render: () => <Voce television={false} toWatch="failed" />,
+  play: ({ canvasElement }: Room) =>
+    inOrder(canvasElement, [TO_WATCH.allLabel, ...PHONE_ROWS]),
 }
 
 /** The notice stands after the faces and before the rows. */
@@ -125,7 +168,12 @@ export const PhoneUpdateReady = {
   ...phone,
   render: () => <Voce television={false} updateReady />,
   play: ({ canvasElement }: Room) =>
-    inOrder(canvasElement, ['Assistir em grupo', 'Atualizar', ...PHONE_ROWS]),
+    inOrder(canvasElement, [
+      'Assistir em grupo',
+      'Atualizar',
+      TO_WATCH.allLabel,
+      ...PHONE_ROWS,
+    ]),
 }
 
 const pressable = (room: HTMLElement) =>

@@ -1,7 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import type { QueryClient } from '@tanstack/react-query'
 import { kindSides } from '@filmes/finder/kind-choices'
-import { toWatchFields } from '@filmes/finder/to-watch'
 import { filmParam } from './catalog-search'
 import { profileMiddleware, requireOwner, pathSlug } from './owner'
 import { sessionLinkSearch, listsPage } from './paths'
@@ -246,24 +245,6 @@ export const readFeedPage = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appFeedPage } = await import('#/platform/lists')
     return appFeedPage(context.owner.person, data.before)
-  })
-
-/** A page of Para ver (#3682) of the profile in use, or null when the engine cannot run or the cursor is of another
- * order. Shared by the page and the server, so nothing here imports the engine outside the handler. */
-export const readToWatch = createServerFn({ method: 'GET' })
-  .middleware([profileMiddleware])
-  .validator((value: unknown) => {
-    const fields = (value ?? {}) as Record<string, unknown>
-    const { cursor } = fields
-    return {
-      ...toWatchFields(fields),
-      ...(typeof cursor === 'string' && { cursor }),
-    }
-  })
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appToWatch } = await import('#/platform/film-page')
-    return appToWatch(context.owner.person, data)
   })
 
 // The Histórico's reads (#1743, map #1740): the logged-in Dono's own (`/historico`) and a Perfil's. Shared by the pages and

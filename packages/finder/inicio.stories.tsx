@@ -348,7 +348,7 @@ async function menuHasLogo({ canvasElement }: Room) {
   const names = items.map((item) => item.getAttribute('aria-label')).join('; ')
   if (
     names !==
-    'Perfil de Ana, trocar perfil; Início; Explorar; Sessões; Buscar; Você'
+    'Perfil de Ana, trocar perfil; Início; Explorar; Para ver; Sessões; Buscar; Você'
   )
     throw new Error('The menu has ' + names)
   if (top - bottom < 20)

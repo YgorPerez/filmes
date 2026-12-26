@@ -2,6 +2,8 @@ import { readYou } from '#/content/profile-reads'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { statsPath, yearInReviewPath } from '#/content/paths'
 import { facesQuery, siteMenu } from '#/ui/site-menu'
+import { toWatchQuery } from '#/ui/to-watch-queries'
+import { OwnToWatchRow } from '#/ui/to-watch-row'
 import { YouLanding, YouPending } from '#/ui/you-landing'
 
 // Você's landing (#987, #2972): who watches and the faces of the Casa (#3685), her pages and Sair.
@@ -16,6 +18,8 @@ export const Route = createFileRoute('/_owner/voce')({
     const [page] = await Promise.all([
       readYou(),
       queryClient.prefetchQuery(facesQuery),
+      // Without it, the way to Para ver alone, and the page itself says why.
+      queryClient.prefetchInfiniteQuery(toWatchQuery()),
     ])
     if (deps.review && page.year)
       throw redirect({
@@ -40,6 +44,7 @@ function YouRoute() {
       email={me.email}
       handle={me.person}
       stats={statsPath(me.person)}
+      toWatch={<OwnToWatchRow />}
       casa={me.casa}
       menu={siteMenu(me)}
     />

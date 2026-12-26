@@ -16,7 +16,7 @@ import {
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { useRouter } from '@tanstack/react-router'
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, type ReactNode } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
 import { WaitingUpdate } from './updates'
@@ -101,6 +101,7 @@ export function YouLanding({
   email,
   handle,
   stats,
+  toWatch,
   casa,
   menu,
 }: {
@@ -114,6 +115,8 @@ export function YouLanding({
   handle: string
   /** Her Estatísticas' address. */
   stats: string
+  /** Para ver: the row of its posters (#3683). */
+  toWatch: ReactNode
   /** On a Casa's browser (#3679): the Casa's own page of who watches. */
   casa?: string | undefined
   /** The faces she may change to, as in the bar's menu. */
@@ -135,6 +138,7 @@ export function YouLanding({
       }
       notice={<WaitingUpdate />}
     >
+      {toWatch}
       <YouRows perfil={perfil} stats={stats} />
       <div className="flex flex-col gap-group">
         {email && (

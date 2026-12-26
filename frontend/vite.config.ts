@@ -161,10 +161,10 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The release calendar and named shelves share the catalog grid.
+                // The release calendar, named shelves and Para ver share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
+                  test: /\/routes\/(?:lancamentos|_owner\/(?:prateleiras\/\$nome|para-ver))\.tsx\?|\/ui\/to-watch\.tsx$|\/finder\/to-watch\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -175,10 +175,11 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // Você, Ajustes and Sobre o Finder both read the version and its news.
+                // Você, Ajustes and Sobre o Finder both read the version and its news. Para ver opens from Você, and
+                // what the two read of it stays here: with the list controls, Amigos would load it.
                 {
                   name: 'you-pages',
-                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/(?:release-notes|about-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
+                  test: /\/ui\/(?:about-page|you-landing|to-watch-row|updates)\.tsx$|\/ui\/to-watch-queries\.ts$|\/content\/to-watch-link\.ts$|\/packages\/finder\/(?:release-notes|about-words|to-watch-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },

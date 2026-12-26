@@ -2,7 +2,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import type { ProfileMenuProps } from '../ds/profile-menu-props'
 import { SettingsLanding, YouLanding } from '../you-landing'
+import { ToWatchRow } from '../to-watch-row'
 import { onScreen, STORY_OWNER } from './screen.fixture'
+import { SAMPLE_CARDS } from './title-samples.fixture'
 
 // `/voce`, Você's landing (#987): on a phone, the faces of the Casa to change
 // profile (#3685); from 900px, Bruno's face and name; then a row for each of
@@ -41,11 +43,22 @@ export default {
     email: STORY_OWNER.email,
     handle: STORY_OWNER.person,
     stats: '/pessoas/bruno/estatisticas',
+    toWatch: <ToWatchRow films={[]} />,
     menu: MENU,
   },
 } satisfies Meta<typeof YouLanding>
 
+const toWatch = (
+  <ToWatchRow
+    films={SAMPLE_CARDS.map((film, i) => ({
+      ...film,
+      ...(i === 1 && { started: true, household: 'casa' }),
+    }))}
+  />
+)
+
 export const Web: StoryObj<typeof YouLanding> = {
+  args: { toWatch },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.querySelector('main')!)
     await expect(page.getAllByRole('heading', { level: 1 })).toHaveLength(1)
@@ -78,6 +91,25 @@ export const Web: StoryObj<typeof YouLanding> = {
     ).toHaveAttribute('aria-current', 'page')
   },
 }
+
+/** What she touched last, and the way to all of it; a started film resumes. */
+export const ToWatchPosters: StoryObj<typeof YouLanding> = {
+  args: { toWatch },
+  play: async ({ canvasElement }) => {
+    const row = within(
+      within(canvasElement).getByRole('region', { name: 'Para ver' }),
+    )
+    await expect(
+      row.getByRole('link', { name: 'Ver todos: Para ver' }),
+    ).toHaveAttribute('href', '/para-ver')
+    await expect(
+      row.getByRole('link', { name: /^Milagres de Domingo/ }),
+    ).toHaveAttribute('href', '/filme/tt9000601#continuar')
+  },
+}
+
+/** Nothing to watch yet: the way to Para ver alone. */
+export const NothingToWatch: StoryObj<typeof YouLanding> = {}
 
 /** In no Casa: her face, and the way to create one. */
 export const NoHousehold: StoryObj<typeof YouLanding> = {

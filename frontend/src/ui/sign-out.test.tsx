@@ -27,6 +27,7 @@ test.each([
     () => (
       <YouLanding
         avatar={undefined}
+        toWatch={null}
         profile
         name="Ana"
         email="ana@example.test"

@@ -606,3 +606,25 @@ await test('the profile of someone else reads and writes by the Casa, and opens 
   await assert.rejects(bruno.askBrowser(), refused)
   assert.deepEqual(calls, [])
 })
+
+await test('Para ver is read by her Conta, in all her Casas (#3684)', async () => {
+  const asked: unknown[] = []
+  const view = { films: [], total: 0, next: null }
+  const account = personalClient(async (action, body) => {
+    asked.push([action, body])
+    return view
+  })
+  assert.deepEqual(await account.toWatch({ situacao: 'comecados' }, '40'), view)
+  assert.deepEqual(asked, [
+    [
+      'conta',
+      {
+        op: 'ler',
+        path: 'para-ver',
+        query: { situacao: 'comecados', cursor: '40' },
+      },
+    ],
+  ])
+  const old = personalClient(async () => ({ error: 'x' }))
+  await assert.rejects(old.toWatch({}))
+})

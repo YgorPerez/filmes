@@ -8,7 +8,7 @@ import type { useRouter } from '@tanstack/react-router'
 const key = 'finder.pages.v1'
 const week = 7 * 86400000
 const eligible =
-  /^\/(?:$|(?:explorar|filme|serie|nome|u|listas|sessoes|casas|lancamentos|amigos|voce)(?:\/|$))/u
+  /^\/(?:$|(?:explorar|filme|serie|nome|u|listas|sessoes|casas|lancamentos|amigos|voce|para-ver)(?:\/|$))/u
 type SavedPage = {
   path: string
   at: number

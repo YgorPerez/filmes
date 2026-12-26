@@ -88,6 +88,7 @@ export function YouMenuPage({
   back,
   waiting,
   notice,
+  lead,
   version,
   children,
 }: MenuRows & {
@@ -102,6 +103,8 @@ export function YouMenuPage({
   waiting?: YouNoticesProps
   /** Over the rows: an update that waits. */
   notice?: ReactNode
+  /** Over the rows on the phone, under what waits: Para ver (#3684). */
+  lead?: ReactNode
   /** The running version, beside Sobre o Finder (#2945). */
   version?: string
   /** The phone's Sair do perfil: an action, not a page. */
@@ -154,6 +157,7 @@ export function YouMenuPage({
           <YouNotices {...waiting} opens={opens} top={!focus} start={first} />
         )}
         {notice}
+        {lead}
         <RowGroup>
           {shown.map(({ id, label: words, open }) => (
             <ListRow

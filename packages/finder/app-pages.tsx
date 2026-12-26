@@ -32,6 +32,7 @@ import { RemotePage } from './remote-screen'
 import { ReportsPage } from './reports-screen'
 import { AskPage, sessionPage, SessionsPage } from './session-pages'
 import { TitlePage } from './title-screen'
+import { ToWatchPage } from './to-watch-screen'
 import { ImportPage, SitePage, SocialPage } from './tv-you-screens'
 import { type Pages } from './use-app'
 import { focusRoom, PageFrameContext } from './use-landing'
@@ -65,6 +66,9 @@ const views: Views = {
   you: (pages, screen) => <PersonalPage {...pages.personal} screen={screen} />,
   friends: (pages, screen) => (
     <PersonalPage {...pages.personal} screen={screen} />
+  ),
+  toWatch: (pages, screen) => (
+    <ToWatchPage {...pages.toWatch} screen={screen} />
   ),
   connect: (pages) => <ConnectPage {...pages.connect} />,
   remote: (pages) => <RemotePage {...pages.remote} />,
@@ -231,7 +235,7 @@ function scrolled(pages: Pages, screen: Screen, frame: PageFrame) {
     pages.around
   const page = pageOf(screen)
   const layout = layoutOf(screen)
-  const compact = !['shelf', 'search', 'film'].includes(layout)
+  const compact = !['shelf', 'search', 'film', 'toWatch'].includes(layout)
   // The vote fills the page and nothing scrolls (#3313).
   const voting = screen.kind === 'session' && stage === screen.id
   // The filters keep their foot under what scrolls (#2770).
