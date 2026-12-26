@@ -499,6 +499,12 @@ function showPanel(tv: LiveTv, m: Frame) {
   const panel = panelFrame(m)
   if (panel) return answerTo(tv, m.controller, panel)
 }
+/** What the TV answers to the one remote it names. */
+const answers = new Map<unknown, (tv: LiveTv, m: Frame) => unknown>([
+  ['title', answerTitle],
+  ['panel', showPanel],
+  ['here', (tv, m) => answerTo(tv, m.controller, { type: 'here' })],
+])
 
 const matches = (c: Controller, m: Frame) =>
   Boolean(c.nonce) && c.nonce === m.nonce
@@ -664,9 +670,8 @@ function receiveApp(tv: LiveTv, m: Frame) {
     return forget(tv, m.remote)
   if (m.type === 'viewing') return startViewing(tv, m.attendees)
   if (m.type === 'screen') return showScreen(tv, tvScreen(m))
-  if (m.type === 'title') return answerTitle(tv, m)
-  if (m.type === 'panel') return showPanel(tv, m)
-  if (m.type === 'here') return answerTo(tv, m.controller, { type: 'here' })
+  const answer = answers.get(m.type)
+  if (answer) return answer(tv, m)
   if (isReport(tv, m)) return publish(tv, m)
 }
 function forget(tv: LiveTv, remote: string) {
