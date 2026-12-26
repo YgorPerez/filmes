@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         of: [before, after]
-        n: [1, 2, 3, 4]
+        n: [1]
     name: layout ${{ matrix.of }} ${{ matrix.n }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -33,6 +33,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env: { FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key, FINDER_EXTENSION: e2e-extension }
-      - run: pnpm exec playwright test playback-layout playback-language
+      - run: pnpm exec playwright test playback-layout -g 'giant Temporada' --repeat-each 6
         working-directory: frontend
         env: { E2E_BUILT: '1', E2E_ALL_MOBILE: '1' }

@@ -392,7 +392,7 @@ test('a paused film keeps subtitles off across a broken file and a new audio cho
 
 test('an episode of a giant Temporada plays on while she looks at another range', async ({
   page,
-}) => {
+}, info) => {
   await loginAsBruno(page)
   await keepPositionsInPage(page)
   await page.goto('/serie/tt9347401')
@@ -421,17 +421,20 @@ test('an episode of a giant Temporada plays on while she looks at another range'
     'visible',
   )
 
+  await page.evaluate(() => (window as unknown as { log: string[] }).log.push('OPEN 1'))
   await open('Episódios 1 a 100')
   await expect(video).toBeHidden()
   const left = await time()
   await expect.poll(time).toBeGreaterThan(left)
 
+  await page.evaluate(() => (window as unknown as { log: string[] }).log.push('OPEN 101 ' + performance.now()))
   await open('Episódios 101 a 200')
   await expect(video).toBeVisible()
+  await page.evaluate(() => (window as unknown as { log: string[] }).log.push('VISIBLE ' + performance.now()))
   const then = await time()
   await page.waitForTimeout(500)
-  console.log('GIANT', then > left ? 'good' : 'BAD', left, then, await time())
-  if (then <= left) for (const l of await page.evaluate(() => (window as unknown as { log: string[] }).log)) console.log('GIANTLOG', l)
+  console.log('GIANT', info.project.name, then > left ? 'good' : 'BAD', left, then, await time())
+  for (const l of await page.evaluate(() => (window as unknown as { log: string[] }).log)) console.log('GIANTLOG', info.project.name, l)
   expect(then).toBeGreaterThan(left)
 })
 
