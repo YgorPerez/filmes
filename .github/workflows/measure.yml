@@ -85,6 +85,7 @@ jobs:
       - name: The numbers
         run: |
           python3 measure/phone.py ${{ matrix.of }} $(echo ${{ matrix.of == 'vote' && 'base swipe' || matrix.js }} | tr ' ' ',') || true
+          ${{ matrix.of == 'vote' && 'RUNS=7 python3 measure/phone.py start base,swipe || true' || 'true' }}
           ${{ matrix.of == 'vote' && 'RUNS=1 python3 measure/phone.py zoom zoom || true' || 'true' }}
           sort -u /tmp/proxy.log | head -80; adb logcat -d -b crash | tail -40
         env:

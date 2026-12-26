@@ -258,7 +258,15 @@ def zoom(look):
     adb('input keyevent 4'); time.sleep(2); print('back on the title:', bool(find('^Ampliar o pôster')), flush=True)
     if look: shot('poster-left')
     return got
-SCENARIOS = {'tvseries': tvseries, 'tvposters': tvposters, 'queue': queue, 'vote': vote, 'zoom': zoom, 'looks': looks, 'series': series, 'pages': pages}
+def start(look):
+    """A cold start, to the choice of a profile: what the libraries in the file cost before anyone uses them."""
+    adb(f'am force-stop {PKG}'); time.sleep(2)
+    script = f'atrace --async_start -b 200000 -c sched gfx view am > /dev/null; am start -W -n $(cmd package resolve-activity --brief {PKG} | tail -1) | grep -E "TotalTime"; sleep 6'
+    said = adb(script); adb('atrace --async_stop > /data/local/tmp/t.txt'); sh('adb', 'pull', '/data/local/tmp/t.txt', '/tmp/t.txt')
+    p = pid(); marks, fr, runs, names = T.parse('/tmp/t.txt', p); first = min(s for v in runs.values() for s, e in v)
+    n = T.between((marks, fr, runs, names), p, first, first + 6)
+    return {'start': {'first picture': int(re.search(r'TotalTime: (\d+)', said)[1]), 'busy until': n['busy until'], 'JS thread': n['JS thread'], 'UI thread': n['UI thread']}, 'at rest': memory()}
+SCENARIOS = {'start': start, 'tvseries': tvseries, 'tvposters': tvposters, 'queue': queue, 'vote': vote, 'zoom': zoom, 'looks': looks, 'series': series, 'pages': pages}
 
 if __name__ == '__main__':
     what, variants = sys.argv[1], sys.argv[2].split(',')
