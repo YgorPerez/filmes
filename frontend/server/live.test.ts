@@ -494,6 +494,7 @@ test('a panel is asked of the TV by who asks, and its answer goes to that remote
 })
 
 test('a panel can be long, a row that says nothing known is left out, and no other frame grows', async () => {
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const { tv, phone } = await controlled()
   const rows = Array.from({ length: 60 }, (_, row) => ({
     row,
@@ -512,6 +513,9 @@ test('a panel can be long, a row that says nothing known is left out, and no oth
   tv.say({ type: 'screen', at: 'app' })
   await phone.next('screen')
   expect(phone.heard().filter((type) => type === 'panel')).toHaveLength(1)
+  expect(warned.mock.calls).toEqual([
+    ['Live control dropped:', 'panel malformed'],
+  ])
   tv.say({ type: 'screen', at: 'app', more: 'x'.repeat(3000) })
   expect(await tv.closed()).toBe(LIVE_CLOSE.revoked)
   phone.say({
@@ -521,6 +525,12 @@ test('a panel can be long, a row that says nothing known is left out, and no oth
     more: 'x'.repeat(3000),
   })
   expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  // Only the kind of each, never the frame.
+  expect(warned.mock.calls.slice(1)).toEqual([
+    ['Live control dropped:', 'frame too long'],
+    ['Live control dropped:', 'frame too long'],
+  ])
+  warned.mockRestore()
 })
 
 test('Detalhes goes with all it says, and a page of every episode', async () => {
@@ -812,6 +822,46 @@ test('Ver aqui: the TV hears whose picture is on, and its answer goes to that re
   expect(tv.heard().filter((type) => type === 'here')).toHaveLength(1)
   phone.leave()
   other.leave()
+  tv.leave()
+})
+
+test('a TV that hands its film to another profile says who watches now', async () => {
+  const { tv, phone } = await controlled(['here'])
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: true })
+  // Bruno sent the film as himself, and the TV took his profile.
+  tv.say({ type: 'viewing', attendees: ['bruno'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: false })
+  phone.leave()
+  tv.leave()
+})
+
+test('only Sair do controle tells the TV that a remote gave it up', async () => {
+  const { tv, phone } = await controlled()
+  await tv.next('remotes')
+  phone.leave()
+  expect((await tv.next('remotes')).remotes).toMatchObject([
+    { id: 'celular', connected: true },
+  ])
+  expect((await tv.next('remotes')).remotes).toMatchObject([
+    { id: 'celular', connected: false },
+  ])
+  const back = connect('celular')
+  back.say({ type: 'watch', household, person: 'iara' })
+  await back.next('tvs')
+  back.say({ type: 'control', id: 'tv-da-sala' })
+  await back.next('connected')
+  expect(tv.heard()).not.toContain('left')
+  back.say({ type: 'release' })
+  expect(await tv.next('left')).toEqual({ type: 'left', controller: 'celular' })
+  // It is still connected, and controls nothing.
+  back.say({ type: 'key', key: 'up', action: 'down' })
+  back.say({ type: 'control', id: 'tv-da-sala' })
+  await back.next('connected')
+  expect(tv.heard()).not.toContain('key')
+  back.leave()
   tv.leave()
 })
 

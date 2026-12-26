@@ -167,8 +167,8 @@ export function remoteLink(
       stop()
       set({})
     },
-    /** The app left the screen. A TV in control keeps its phone: what plays
-     * there as her would end with it. */
+    /** The app left the screen. A TV in control keeps its phone, for her to
+     * come back to. */
     pause() {
       if (viewer && !state.tv) stop()
     },
@@ -193,12 +193,13 @@ export function remoteLink(
       wanted = tv.id
       set({ ...state, lost: tv, notice: undefined })
     },
-    /** Stops controlling, still remembered. */
+    /** Stops controlling, still remembered. The TV ends what it plays with
+     * her profile, which a connection that only falls leaves on. */
     release() {
+      const { tv, tvs } = state
       wanted = undefined
-      set({ tvs: state.tvs })
-      // The server ties a control to its connection.
-      connect()
+      set({ tvs })
+      if (tv) wire.send({ type: 'release' })
     },
     send: wire.send,
     receive(

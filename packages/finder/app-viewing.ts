@@ -1,4 +1,5 @@
 // What a play sends to the player, for the pages that start one.
+import { actionFailed } from './app-failure-report'
 import { client, device, request } from './app-device'
 import {
   nextVisit,
@@ -9,6 +10,7 @@ import {
 } from './app-screens'
 import { newerHome } from './app-shelves'
 import { discoveryViewers, type Episode, type ShelfData } from './client'
+import { NOT_HERE } from './from-tv'
 import {
   playbackChooser,
   playbackDetails,
@@ -84,7 +86,10 @@ export const showFromTv = (
       viewing
         ? watch(JSON.stringify(viewing))
         : toast('Não foi possível encontrar esse episódio.'),
-    () => toast('Não foi possível abrir aqui. O título continua na TV.'),
+    (error) => {
+      toast(NOT_HERE)
+      actionFailed('watch_here', error, [chooser.person])
+    },
   )
 
 /** Remover de Continuar assistindo, from a card or the title's page, for the

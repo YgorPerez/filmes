@@ -2,6 +2,7 @@ package cloud.temestudo.finder
 
 import android.app.Application
 import android.os.Looper
+import java.io.File
 import java.time.Duration
 import javax.crypto.KeyGenerator
 import okhttp3.Request
@@ -86,7 +87,11 @@ class LiveHostTest {
         first.listener.onOpen(first, okhttp3.Response.Builder().request(Request.Builder().url("$ORIGIN/").build())
             .protocol(okhttp3.Protocol.HTTP_1_1).code(101).message("").build())
         later()
-        assertEquals("""{"type":"open","household":"home","accepts":["place","here","voice","subtitles","quality","episodes","details","options"]}""", first.sent.single().toString())
+        // packages/finder/tv-accepts-golden.json, which the web's live.ts and remote-panels.ts follow too.
+        val golden = JSONObject(listOf("../../../tv-accepts-golden.json", "packages/finder/tv-accepts-golden.json").map(::File)
+            .first { it.exists() }.readText())
+        assertEquals(golden.getJSONArray("panels").toString(), JSONArray(RemotePanels.NAMES).toString())
+        assertEquals("""{"type":"open","household":"home","accepts":${golden.getJSONArray("accepts")}}""", first.sent.single().toString())
         server("""{"type":"opened","id":"tv",${phones(false)}}""")
         assertEquals(listOf(Remote("p1", "Celular da Iara", false)), host.remotes)
         host.onScreen(false)

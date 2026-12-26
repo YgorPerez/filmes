@@ -25,11 +25,14 @@ const ANSWERS: Record<TitleAnswer, (tv: string) => string> = {
 export const AWAY = (tv = 'A TV') =>
   `${tv} não respondeu. Veja se o Finder está aberto nela.`
 
+/** What came of a title: the TV's answer or, without one, `away`: it is
+ * gone, `changed`: it plays another by now, `no_tv`: none is open. */
+export type Said = TitleAnswer | 'away' | 'changed' | 'no_tv'
+
 /** Who asked for the title, and hears how it goes. */
 type Asker = {
   ask: (q: Question) => void
-  /** `answer`: the TV's, when the words are of one. */
-  say: (words: string, answer?: TitleAnswer) => void
+  say: (words: string, answer: Said) => void
   /** The question of several TVs. */
   which?: string
   /** The TV it goes to, once there is one to wait for. */
@@ -50,7 +53,7 @@ export function watchOnTv(
 ) {
   /** The answers are for the last one who asked. */
   let asker = page
-  const say = (words: string, given?: TitleAnswer) => asker.say(words, given)
+  const say = (words: string, given: Said) => asker.say(words, given)
   const playback = liveController(link.send)
   let frame: RemoteFrame | undefined
   let answer: RemoteLinkState['answer']
@@ -82,7 +85,7 @@ export function watchOnTv(
       deliver(title, name)
     } else if (!state.tvs?.some(({ id }) => id === tv.id)) {
       waiting = undefined
-      say(AWAY(tv.name))
+      say(AWAY(tv.name), 'away')
     }
   }
 
@@ -98,7 +101,7 @@ export function watchOnTv(
     }
     if (frame?.type === 'state') {
       const replace = playback.cast(title)
-      if (!replace) return say(OPENING)
+      if (!replace) return say(OPENING, 'busy')
       return asker.ask({
         title: 'Substituir o que está passando na TV?',
         text: `${name} entra no lugar.`,
@@ -108,13 +111,14 @@ export function watchOnTv(
             onPress: () => {
               asker.taking?.(link.state().tv?.name ?? '')
               asker.sent?.()
-              if (!replace()) say('A TV mudou de título. Tente de novo.')
+              if (!replace())
+                say('A TV mudou de título. Tente de novo.', 'changed')
             },
           },
         ],
       })
     }
-    if (screen?.at === 'player') return say(OPENING)
+    if (screen?.at === 'player') return say(OPENING, 'busy')
     asker.sent?.()
     link.send({ type: 'title', ...title })
   }
@@ -141,7 +145,7 @@ export function watchOnTv(
       return drop
     }
     const [only, ...others] = tvs
-    if (!only) say('Nenhuma TV com o Finder aberto agora.')
+    if (!only) say('Nenhuma TV com o Finder aberto agora.', 'no_tv')
     else if (!others.length) take(only, title, name)
     else
       asker.ask({

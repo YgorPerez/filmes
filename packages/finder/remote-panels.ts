@@ -129,6 +129,11 @@ export function panelButtons(
   return { ask, lists: ask.length ? [] : playbackLists(state, remote) }
 }
 
+/** How long the TV has to answer with a panel, and what is said then. A late
+ * answer still opens it. */
+export const PANEL_MS = 15_000
+export const SILENT_TV = 'A TV não respondeu. Feche e tente de novo.'
+
 /** The panel she opened, and what the TV had said until then. */
 export type OpenedPanel = { name: PanelName; before?: PanelFrame }
 

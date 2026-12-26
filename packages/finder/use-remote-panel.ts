@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { TvAccepts } from './live'
 import {
+  PANEL_MS,
   HOLD_MS,
   openPanel,
   panelHold,
@@ -28,6 +29,13 @@ export function useRemotePanel(
     return () => ask({ type: 'panel', name, do: 'close' })
   }, [opened, ask])
   const shown = openPanel(opened, frame)
+  const waiting = shown?.waiting
+  const [late, setLate] = useState<OpenedPanel>()
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => setLate(opened), PANEL_MS)
+    return () => clearTimeout(timer)
+  }, [opened, waiting])
   const name = opened?.name
   const panel = shown?.panel
   return {
@@ -36,6 +44,8 @@ export function useRemotePanel(
     name: shown && name,
     /** None while the TV has not answered. */
     panel,
+    /** The TV had its time to answer. */
+    late: waiting && late === opened,
     open: (next: PanelName) => setOpened({ name: next, before: frame }),
     close: () => setOpened(undefined),
     back: () => {

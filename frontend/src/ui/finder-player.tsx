@@ -2020,9 +2020,11 @@ function Shortcuts({ floats }: { floats: boolean }) {
 /** What an element that plays says, unless only its sound does: the film then
  * begins with `useDrawnStart`. */
 const begins =
-  (recovered: () => void) =>
-  ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
-    if (drawingOf(currentTarget)?.state !== 'starting') recovered()
+  (recovered: (picture: boolean) => void) =>
+  ({ currentTarget: video }: { currentTarget: HTMLVideoElement }) => {
+    const drawing = drawingOf(video)
+    if (drawing?.state !== 'starting')
+      recovered(Boolean(drawing ?? video.videoWidth))
   }
 
 function Media({

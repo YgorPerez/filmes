@@ -45,6 +45,11 @@ class HandToTvTest {
         /** What was asked of the place, and whether the site says it. */
         val asked = mutableListOf<JSONObject>()
         var reads = true
+        /** The Relatórios de falha the site took. */
+        val reports = mutableListOf<JSONObject>()
+        /** The places of a download the site took, and whether it takes them. */
+        val synced = mutableListOf<Int>()
+        var syncs = true
         override val requests by lazy {
             FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request()
@@ -60,6 +65,13 @@ class HandToTvTest {
                         }
                         """{"position":${saved.lastOrNull() ?: 0},"revisions":[${saved.size}]}"""
                     }
+                    "falhas" -> """{"automatic":true}""".also { body.optJSONObject("report")?.let(reports::add) }
+                    "perfis" -> PEOPLE
+                    "sincronizar" -> {
+                        if (!syncs) throw java.io.IOException("Offline")
+                        synced += body.getInt("position")
+                        "{}"
+                    }
                     else -> "{}"
                 }
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
@@ -72,6 +84,7 @@ class HandToTvTest {
         override val store by lazy { FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") } }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         companion object {
+            const val PEOPLE = """{"household":"home","target":true,"profiles":[{"person":"bruno","name":"Bruno"}]}"""
             val key: javax.crypto.SecretKey = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
         }
     }
@@ -186,7 +199,7 @@ class HandToTvTest {
         pages("""{"step":"tvs","open":true}""")
         viewing.send()
         pages("""{"step":"wait","words":"Esperando TV da sala…","seconds":15}""")
-        pages("""{"step":"refused","words":"Na TV, escolha quem vai assistir e tente de novo."}""")
+        pages("""{"step":"refused","words":"Na TV, escolha quem vai assistir e tente de novo.","reason":"declined"}""")
         assertFalse(viewing.isFinishing)
         assertFalse(question().isShowing)
         assertTrue(viewing.player().playWhenReady)
@@ -197,7 +210,7 @@ class HandToTvTest {
         val viewing = playing()
         pages("""{"step":"tvs","open":true}""")
         viewing.send(playing = false)
-        pages("""{"step":"refused","words":"A TV não aceitou o título."}""")
+        pages("""{"step":"refused","words":"A TV não aceitou o título.","reason":"declined"}""")
         assertFalse(viewing.player().playWhenReady)
     }
 
@@ -248,6 +261,37 @@ class HandToTvTest {
         assertEquals(emptyList<String>(), did())
         assertTrue(viewing.player().playWhenReady)
         assertTrue(ShadowToast.showedToast("Não foi possível guardar o ponto agora. Tente de novo."))
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aDownloadGoesOnlyOnceTheSiteHasItsPlace() {
+        val app = RuntimeEnvironment.getApplication()
+        FinderStore(app) { Viewing.key }.apply {
+            pair("fixture")
+            rememberLocks("fixture", "fixture", JSONObject(Viewing.PEOPLE))
+        }
+        DownloadStore(app).Pending(Download("bruno", "Bruno", "tt9000102", "Sal e Ferrugem", 720)) { true }.use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        viewing = screens.open(Viewing::class.java, Intent()
+            .putExtra("viewing", """{"offline":true,"person":"bruno","film":"tt9000102"}""")).get()
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        idle()
+        pages("""{"step":"tvs","open":true}""")
+        did()
+        viewing.syncs = false
+        viewing.player().seekTo(42_000)
+        viewing.send()
+        assertEquals(emptyList<String>(), did())
+        assertTrue(ShadowToast.showedToast("Não foi possível guardar o ponto agora. Tente de novo."))
+        assertTrue(viewing.player().playWhenReady)
+        viewing.syncs = true
+        viewing.player().playWhenReady = false
+        viewing.player().seekTo(50_000)
+        viewing.send(playing = false)
+        assertEquals(50_000, viewing.synced.last())
+        assertEquals(50_000, told.single { it.getString("do") == "start" }.getJSONObject("title").getInt("position"))
     }
 
     /** Opens what the TV played (#3767), up to its picture when it is [shown]. */
@@ -305,6 +349,23 @@ class HandToTvTest {
         idle(5)
         idle()
         assertEquals(1, viewing.saved.size)
+    }
+
+    /** A file whose picture this phone does not decode plays its sound alone, and Media3 calls that ready. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFileWithSoundAndNoPictureStaysOnTheTv() {
+        val viewing = fromTheTv(shown = false)
+        viewing.player().settle()
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        idle()
+        assertTrue(viewing.isFinishing)
+        assertEquals("Não foi possível abrir aqui. O título continua na TV.", ShadowToast.getTextOfLatestToast())
+        assertFalse("here" in did())
+        assertEquals(emptyList<Int>(), viewing.saved)
+        val report = viewing.reports.single()
+        assertEquals("media_decoding_format_unsupported", report.getString("code"))
+        val steps = report.getJSONArray("steps").let { list -> List(list.length(), list::getJSONObject) }
+        assertEquals("no_picture", steps.single { it.getString("step") == "from_tv" }.getString("reason"))
     }
 
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])

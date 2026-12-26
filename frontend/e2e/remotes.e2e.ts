@@ -687,6 +687,7 @@ test('the film goes on on the TV from here, and this player closes only once the
   await page.keyboard.press('Escape')
   await expect(asking).toHaveCount(0)
   await expect.poll(paused).toBe(false)
+  expect(await heard(tv)).toMatchObject({ type: 'left' })
 
   const accept = await send()
   accept('opening')
@@ -703,7 +704,17 @@ test('the film goes on on the TV from here, and this player closes only once the
   expect(await heard(tv)).toMatchObject({ type: 'pause' })
   await snap(page, info, 'ver-na-tv-controle')
   await page.getByRole('button', { name: 'Fechar', exact: true }).click()
-  await expect(page.getByRole('button', { name: START })).toBeVisible()
+  // Fechar left the page: the focus is not lost with it.
+  await expect(page.getByRole('button', { name: START })).toBeFocused()
+  // The page let the TV go without giving it up: the film goes on there.
+  const after: unknown[] = []
+  for (;;) {
+    const frame = await tv.next()
+    after.push(frame.type)
+    const remotes = frame.remotes as { connected: boolean }[] | undefined
+    if (remotes?.every(({ connected }) => !connected)) break
+  }
+  expect(after).not.toContain('left')
 })
 
 test('an older TV starts where the server knows, and one that closes leaves the film here (#3768)', async ({
@@ -863,9 +874,13 @@ test('a film that does not open here stays on the TV, whose remote is in its pla
   await snap(page, info, 'ver-aqui-pergunta')
   await dialog.getByRole('button', { name: 'Ver aqui no meu perfil' }).click()
   await expect(page).toHaveURL(/\/filme\/tt9000101/)
-  await expect(page.getByRole('alert').first()).toBeVisible()
+  const failed = page.getByRole('alert').first()
+  await expect(failed).toBeVisible()
   expect(await heard(tv)).toMatchObject({ type: 'panel', do: 'close' })
   report()
+  await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
+  // The remote under it does not push what failed off the screen.
+  await expect(failed).toBeInViewport()
   await page.getByRole('button', { name: 'Pausar' }).click()
   // The next thing the TV hears is the remote: never that the film is here.
   expect(await heard(tv)).toMatchObject({ type: 'pause' })

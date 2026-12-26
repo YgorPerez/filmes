@@ -84,15 +84,15 @@ export function handing(viewer: Viewer, { now, offer, show }: Around) {
     over.clear()
   }
   /** The film stays here. */
-  function stay(words?: string) {
+  function stay(words?: string, reason?: string) {
     if (state.is !== 'going') return
     end()
     link.leave()
-    now().player.toTv.goOn()
+    now().player.toTv.goOn(reason)
     if (words !== undefined) now().tell(words)
   }
   function step(next: HandStep) {
-    if (next.step === 'refused') return stay(next.words)
+    if (next.step === 'refused') return stay(next.words, next.reason)
     if (next.step !== 'accepted') return over.show(next, hand.late)
     end()
     now().player.toTv.handOver()

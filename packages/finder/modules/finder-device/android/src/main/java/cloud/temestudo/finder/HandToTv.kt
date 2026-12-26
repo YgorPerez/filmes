@@ -14,13 +14,13 @@ import org.json.JSONObject
 internal class HandToTv(private val screen: ViewingActivity, private val film: Film) {
     /** What plays on this phone. */
     internal interface Film {
-        /** Stops here and keeps the place; [done] gets the title as a TV takes it and its name, or null when it was not
-         * kept. */
+        /** Stops here and keeps the place; [done] gets the title as a TV takes it, and its name. [failed]: the server does
+         * not have the place. */
         fun hold(done: (title: JSONObject, name: String) -> Unit, failed: () -> Unit)
-        /** Goes on as it was before [hold]. */
-        fun goOn()
+        /** Goes on as it was before [hold]. [reason]: why it stays here, only its kind; none when she gave up. */
+        fun goOn(reason: String?)
         /** The TV has it. */
-        fun handedOver()
+        fun accepted()
         /** Whether there is a TV changed. */
         fun offered()
     }
@@ -46,13 +46,13 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
         going = true
         film.hold({ title, name ->
             if (going) say("start", JSONObject().put("title", title).put("name", name))
-        }) { stay("Não foi possível guardar o ponto agora. Tente de novo.") }
+        }) { stay("Não foi possível guardar o ponto agora. Tente de novo.", "not_saved") }
     }
 
     /** The film stays on this phone. */
-    private fun stay(words: String?) {
+    private fun stay(words: String?, reason: String?) {
         settle()
-        film.goOn()
+        film.goOn(reason)
         words?.let { Toast.makeText(screen, it, Toast.LENGTH_LONG).show() }
     }
 
@@ -71,23 +71,28 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     }
 
     /** What waits for the TV to let go of a title that is here now (#3767). */
-    private var letGo: Runnable? = null
+    private var letGo: ((Boolean) -> Unit)? = null
+    private val silent = Runnable { letGo?.invoke(false) }
 
-    /** The picture of [title], which came from the TV, is on: the TV hears it, and [then] this player keeps the place. */
-    fun here(title: JSONObject, then: () -> Unit) {
-        letGo = Runnable {
-            letGo = null
-            then()
-        }.also { main.postDelayed(it, LET_GO_MS) }
+    /** The picture of [title], which came from the TV, is on: the TV hears it, and [then] this player keeps the place,
+     * whether the TV answered or not. */
+    fun here(title: JSONObject, then: (answered: Boolean) -> Unit) {
+        letGo = { answered ->
+            forget()
+            then(answered)
+        }
+        main.postDelayed(silent, LET_GO_MS)
         say("here", JSONObject().put("title", title))
+    }
+
+    private fun forget() {
+        main.removeCallbacks(silent)
+        letGo = null
     }
 
     private fun receive(frame: JSONObject) {
         when (frame.getString("step")) {
-            "letGo" -> letGo?.let {
-                main.removeCallbacks(it)
-                it.run()
-            }
+            "letGo" -> letGo?.invoke(true)
             "tvs" -> {
                 open = frame.getBoolean("open")
                 film.offered()
@@ -97,10 +102,10 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
                 main.postDelayed(late, frame.getLong("seconds") * 1000)
             }
             "ask" -> if (going) ask(frame)
-            "refused" -> if (going) stay(frame.getString("words"))
+            "refused" -> if (going) stay(frame.getString("words"), frame.getString("reason"))
             "accepted" -> if (going) {
                 settle()
-                film.handedOver()
+                film.accepted()
             }
         }
     }
@@ -126,7 +131,7 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
         val cancel = { _: DialogInterface ->
             dialog = null
             say("cancel")
-            stay(null)
+            stay(null, null)
         }
         dialog = AlertDialog.Builder(screen).apply(fill)
             .setNegativeButton("Cancelar") { shown, _ -> cancel(shown) }
@@ -137,8 +142,7 @@ internal class HandToTv(private val screen: ViewingActivity, private val film: F
     /** The player closed. What was still on its way to the TV stays here. */
     fun closed() {
         settle()
-        letGo?.let(main::removeCallbacks)
-        letGo = null
+        forget()
         if (player == ::receive) player = null
         say("closed")
     }
