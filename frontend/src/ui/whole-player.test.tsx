@@ -168,6 +168,22 @@ it('a search that fails in full screen is told there, and looks again there (#37
   expect(whole?.contains(await picture())).toBe(true)
 })
 
+it('Voltar on what failed leaves full screen, and then the page, as on the loading screen (#3777)', async () => {
+  const left = vi.spyOn(history, 'back').mockImplementation(() => {})
+  await open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Tela cheia' }))
+  await answer(BLOCKED)
+  const failed = await screen.findByRole('alert')
+  const back = screen.getByRole('button', { name: 'Voltar' })
+  await act(async () => fireEvent.click(back))
+  expect(whole).toBeNull()
+  expect(failed.isConnected).toBe(true)
+  expect(left).not.toHaveBeenCalled()
+  fireEvent.click(back)
+  expect(left).toHaveBeenCalledOnce()
+  left.mockRestore()
+})
+
 it('Mais opções leaves the whole screen for the list in the page (#3777)', async () => {
   refuses = true
   await open()

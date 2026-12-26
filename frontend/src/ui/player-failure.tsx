@@ -14,7 +14,7 @@ import { Icon } from './ds/icons'
 import { external, hasOptions, type Failure, type Player } from './failure-ways'
 import { frameClass, tap } from './player-frame'
 import { useWholePlayer } from './player-panel-shape'
-import { leaveWhole } from './player-whole'
+import { back, leaveWhole } from './player-whole'
 
 // A play that ended without a film keeps the player's place (#3777): the title's wide picture, what failed and the way on
 // are where she was looking, at the top of an upright phone or over the whole screen. The lists stay in the page, under
@@ -47,18 +47,20 @@ function FailureMessage({
   failure,
   episode,
   quiet = false,
+  className = 'text-body-m',
 }: {
   failure: Failure
   episode?: string
   /** Another line is the one that says it now. */
   quiet?: boolean
+  className?: string
 }) {
   const { message, links = [] } = failure
   if (!message) return null
   // Beside another player, what the app would do is said too.
   const app = links.some(external) && links.find((link) => !external(link))
   return (
-    <p role={quiet ? undefined : 'alert'} className="pr-10 text-body-m">
+    <p role={quiet ? undefined : 'alert'} className={className}>
       {episode && <strong>{episode} · </strong>}
       {message}
       {app && ' ' + appWayOut(failure)}
@@ -226,12 +228,23 @@ export function FailedPlayer(props: FailedProps) {
           className="absolute inset-0 size-full object-cover opacity-30"
         />
       )}
+      <button
+        type="button"
+        aria-label="Voltar"
+        onClick={({ currentTarget }) => back(currentTarget)}
+        className={tap + ' absolute top-1 left-1 z-10 size-11'}
+      >
+        <Icon name="back" />
+      </button>
       <div className="absolute inset-0 overflow-auto">
         <div className="flex min-h-full flex-col items-start justify-center gap-2 p-3 @lg:px-5">
           <FailureMessage
             failure={failure}
             episode={episode}
             quiet={player.torrents?.chosen !== undefined && !failure.position}
+            // Clear of the buttons in the corners; a phone's picture has room
+            // for three lines over two rows of buttons.
+            className="px-10 text-caption @lg:text-body-m"
           />
           <div className="flex flex-wrap items-center gap-2">
             <Ways {...props} />

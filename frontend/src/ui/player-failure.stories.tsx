@@ -11,7 +11,7 @@ import './finder-player.css'
 import { FailedPlayer } from './player-failure'
 
 // What a play that ended without a film says in the player's own picture (#3777). On a 360 px phone the picture is about
-// 200 px high: the message, the ways on and the × fit it whole, clear of each other.
+// 200 px high: the message, the ways on, Voltar and the × fit it whole, clear of each other.
 
 type Args = Parameters<typeof FailedPlayer>[0] & { width?: number }
 
@@ -67,7 +67,7 @@ async function fits(canvas: HTMLElement) {
   const boxes = [inside.getByRole('alert'), ...presses].map((element) =>
     element.getBoundingClientRect(),
   )
-  // The message leaves the ×'s corner free.
+  // The message leaves the corners of Voltar and the × free.
   const words = document.createRange()
   words.selectNodeContents(inside.getByRole('alert'))
   boxes[0] = words.getBoundingClientRect()
@@ -89,7 +89,11 @@ const named = (canvas: HTMLElement) =>
 
 const offers = (...names: string[]): Story['play'] =>
   async function play({ canvasElement }) {
-    await expect(named(canvasElement)).toEqual([...names, 'Fechar o player'])
+    await expect(named(canvasElement)).toEqual([
+      'Voltar',
+      ...names,
+      'Fechar o player',
+    ])
     await fits(canvasElement)
   }
 
