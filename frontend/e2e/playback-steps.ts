@@ -124,12 +124,16 @@ export async function openSources(page: Page) {
   return page.getByRole('dialog', { name: 'Fonte' })
 }
 
+/** A source of the list, by its number: the card does not say it (#3645). */
+export const sourceRadio = (panel: Locator, next: number) =>
+  panel.locator(`input[type="radio"][value="${next}"]`)
+
 /** The player's side panel offers the other sources (#1939). */
 export async function switchSource(page: Page, shown?: () => Promise<void>) {
   const panel = await openSources(page)
-  await expect(panel.getByRole('radio', { name: /Fonte 1/ })).toBeChecked()
+  await expect(sourceRadio(panel, 1)).toBeChecked()
   await shown?.()
-  await panel.getByRole('radio', { name: /Fonte 2/ }).click()
+  await sourceRadio(panel, 2).click()
 }
 
 /** The new source plays in a new player, whose panel has it checked. */
@@ -138,7 +142,7 @@ export async function choosePlaying(page: Page) {
   // A fallback after a media error swaps the player on its own time.
   await expect(async () => {
     if (!(await panel.count())) await openSources(page)
-    await expect(panel.getByRole('radio', { name: /Fonte 2/ })).toBeChecked({
+    await expect(sourceRadio(panel, 2)).toBeChecked({
       timeout: 1000,
     })
   }).toPass()
@@ -185,12 +189,11 @@ export const ANDROID_PHONE = {
 /** Plays another source from the panel: the new player has it checked. */
 export async function chooseSource(page: Page, name: string) {
   const panel = await openSources(page)
-  await panel.getByRole('radio', { name: new RegExp(name) }).click()
+  const source = sourceRadio(panel, Number(name.replace('Fonte ', '')))
+  await source.click()
   await expect(panel).toHaveCount(0)
   await openSources(page)
-  await expect(
-    panel.getByRole('radio', { name: new RegExp(name) }),
-  ).toBeChecked()
+  await expect(source).toBeChecked()
   await page.keyboard.press('Escape')
 }
 

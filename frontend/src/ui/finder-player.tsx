@@ -260,6 +260,8 @@ async function restyle(
 
 /** Out of the controls' way, as the plain cues (`CueArea`). */
 const lift = (appearance: SubtitleAppearance, room: CueRoom) =>
+  // Beside a side panel, the canvas is as small as the film: only a window
+  // moves it.
   `-${(room.right ?? 0) / 2}px ` +
   (appearance.subtitlePosition === 'top'
     ? `${room.top}px`
@@ -868,7 +870,11 @@ function useSpeedGroup(): PanelGroup {
 }
 
 /** Opções › Fonte (#2046): the sources by resolution, with what each is. */
-function sourceRow(source: Source, player: PlayerControls): MenuRow {
+function sourceRow(
+  source: Source,
+  player: PlayerControls,
+  profile: FinderPlayerProps['profile'],
+): MenuRow {
   return {
     label: optionRowLabel('source'),
     value: playingSource(source),
@@ -876,6 +882,10 @@ function sourceRow(source: Source, player: PlayerControls): MenuRow {
     page: (
       <SourceList
         source={source}
+        languages={[
+          profile.preferredAudioLanguage,
+          profile.fallbackAudioLanguage,
+        ]}
         disabled={player.pending}
         choose={(next) => void player.chooseSource(next)}
       />
@@ -1000,7 +1010,13 @@ const reportRow = (
 
 type PanelProps = Pick<
   Props,
-  'source' | 'player' | 'details' | 'episode' | 'advance' | 'onDetails'
+  | 'source'
+  | 'player'
+  | 'profile'
+  | 'details'
+  | 'episode'
+  | 'advance'
+  | 'onDetails'
 > & {
   picture: PanelGroup
   /** What is said of the language she wanted while another plays. */
@@ -1044,7 +1060,7 @@ function Panel(props: PanelProps) {
     )
   if (kind === 'options') {
     const rows = optionRows(
-      sourceRow(props.source, player),
+      sourceRow(props.source, player, props.profile),
       speed,
       qualityGroup(player, (quality) => void player.chooseQuality(quality)),
       props.picture,
@@ -1056,6 +1072,7 @@ function Panel(props: PanelProps) {
     return (
       <PlayerMenu
         title={optionsLabel}
+        kind={kind}
         rows={rows}
         busy={player.pending}
         view={props.view}
@@ -1066,6 +1083,7 @@ function Panel(props: PanelProps) {
   return (
     <PlayerPanel
       title={panelTitle(kind)}
+      kind={kind}
       groups={
         {
           voice: tracks.slice(0, 1),
@@ -2671,6 +2689,37 @@ function useControlsRoom(frame: HTMLElement | null): CueRoom {
 const cueHeight = (frame: HTMLElement) =>
   frame.querySelector('[data-cue-area]')?.getBoundingClientRect().height || 40
 
+/** The film's own size; with no picture yet, the element's. */
+function filmSize(frame: HTMLElement, video: HTMLVideoElement) {
+  if (video.videoWidth)
+    return { width: video.videoWidth, height: video.videoHeight }
+  // A picture the page draws is not in the element (#3159).
+  const drawn = frame.querySelector<HTMLCanvasElement>('[data-drawn] canvas')
+  if (drawn) return { width: drawn.width, height: drawn.height }
+  return { width: video.clientWidth, height: video.clientHeight }
+}
+
+/** Where the film is in the player's frame, whole inside its element: how far
+ * it is from each edge, and how much smaller than in the whole frame. */
+function filmRoom(frame: HTMLElement): CueRoom['film'] {
+  const video = frame.querySelector('video')
+  if (!video?.clientWidth || !video.clientHeight) return undefined
+  const { clientWidth, clientHeight } = video
+  const { width, height } = filmSize(frame, video)
+  const scaleIn = (box: HTMLElement) =>
+    Math.min(box.clientWidth / width, box.clientHeight / height)
+  const scale = scaleIn(video)
+  const side = (clientWidth - width * scale) / 2
+  const above = (clientHeight - height * scale) / 2
+  return {
+    left: side,
+    right: frame.clientWidth - clientWidth + side,
+    top: above,
+    bottom: above,
+    part: scale / scaleIn(frame),
+  }
+}
+
 /** The listeners behind useControlsRoom; returns their cleanup. */
 function watchControls(frame: HTMLElement, setRoom: (room: CueRoom) => void) {
   const shown = (part: string) => {
@@ -2680,16 +2729,18 @@ function watchControls(frame: HTMLElement, setRoom: (room: CueRoom) => void) {
       ? bar?.getBoundingClientRect()
       : undefined
   }
-  // A side panel covers the picture's right: the lines center on the rest.
-  // Under the picture, on an upright phone, it takes its foot (#3183).
-  const panel = () => {
-    const box = frame
-      .querySelector(':scope > dialog[open]')
-      ?.getBoundingClientRect()
-    if (!box) return {}
-    return box.width < frame.clientWidth
-      ? { right: box.width }
-      : { foot: box.height }
+  // At the side, the lines stay inside the smaller film (#3647); a window on
+  // the picture's right has them center on the rest; and under the picture, on
+  // an upright phone, the panel takes its foot (#3183).
+  const panel = (): Partial<CueRoom> => {
+    const dialog = frame.querySelector<HTMLElement>(':scope > dialog[open]')
+    if (!dialog) return {}
+    const { shape } = dialog.dataset
+    if (shape === 'side') return { film: filmRoom(frame) }
+    const box = dialog.getBoundingClientRect()
+    if (shape === 'foot') return { foot: box.height }
+    const { left, right, width } = frame.getBoundingClientRect()
+    return box.left - left > width * 0.4 ? { right: right - box.left } : {}
   }
   const measure = () => {
     const bottom = shown('bottom')
@@ -2712,7 +2763,7 @@ function watchControls(frame: HTMLElement, setRoom: (room: CueRoom) => void) {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['data-visible', 'data-idle'],
+    attributeFilter: ['data-visible', 'data-idle', 'data-shape'],
   })
   measure()
   return () => {

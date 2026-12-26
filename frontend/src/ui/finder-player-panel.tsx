@@ -3,33 +3,23 @@ import type { SyncState } from '@filmes/finder/web-player'
 import type { CutPlay } from '@filmes/finder/cut-game'
 import { loadingLine, loadingPhase } from '@filmes/finder/loading-screen'
 import { useEstimate } from '@filmes/finder/progress'
-import {
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
 import { Stars } from './ds/stars'
 import { CutGame } from './ds/cut-game'
-import { CUT_RECORD } from './player-loading'
+import { CUT_RECORD, type OpenPanel } from './player-loading'
 import { usePanelDismiss } from './panel-dismiss'
+import { focusInPanel, usePanelShape } from './player-panel-shape'
 import { AgeRating } from './film-details'
 import { EvidenceText } from './ds/film-header'
 import './finder-player.css'
 
-// The player's side panel (#1939, map #1932): what a button of the bottom row opens (#1972), in one column at the right
-// of the picture, as on the Android player: audio and subtitles, the details or the speed; Opções is a menu of submenus in
-// the same frame (finder-player-menu.tsx, #2043). It sits inside the player's container, so it stays on screen in
-// fullscreen. It only draws: the skin hands it the choices and what each one does. On a phone in portrait (#2051) the
-// picture is a strip across the page, too short for a column: there the frame is a sheet from the picture's foot to the
-// screen's, over the page and its tabs, so the film stays in view above it; in landscape and fullscreen it is the side
-// panel again.
+// The player's panel (#1939, map #1932): what a button of the bottom row opens (#1972): audio and subtitles, the details
+// or the speed; Opções is a menu of submenus in the same frame (finder-player-menu.tsx, #2043). It only draws: the skin
+// hands it the choices and what each one does. The device gives it its shape (player-panel-shape.ts, #3647), and all but
+// the sheet sit inside the player's container, so they stay on screen in fullscreen.
 
 export type PanelChoice = {
   value: string
@@ -178,65 +168,10 @@ export function Choices({
 }
 
 const round =
-  'grid size-12 shrink-0 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
+  'grid size-11 shrink-0 place-items-center rounded-full hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg'
 
-/** A phone held upright (the app's phone width, under 900px). */
-const PORTRAIT = '(orientation: portrait) and (max-width: 899px)'
-
-function watchSheet(change: () => void) {
-  const query = matchMedia(PORTRAIT)
-  query.addEventListener('change', change)
-  document.addEventListener('fullscreenchange', change)
-  return () => {
-    query.removeEventListener('change', change)
-    document.removeEventListener('fullscreenchange', change)
-  }
-}
-
-/** True on a phone held upright, out of fullscreen: the panel is a sheet. */
-function useSheet() {
-  return useSyncExternalStore(
-    watchSheet,
-    () => matchMedia(PORTRAIT).matches && !document.fullscreenElement,
-    () => false,
-  )
-}
-
-/** The sheet's top: the picture's foot, brought into the upper half of the
- * screen as the sheet opens, and followed as the page scrolls; never lower
- * than 60% of the screen, so a short page still leaves the sheet room. */
-function useSheetTop(sheet: boolean) {
-  const anchor = useRef<HTMLSpanElement>(null)
-  const [top, setTop] = useState(0)
-  useLayoutEffect(() => {
-    const picture = anchor.current?.parentElement
-    if (!sheet || !picture) return
-    const { top, bottom } = picture.getBoundingClientRect()
-    if (top < 0 || bottom > innerHeight / 2)
-      picture.scrollIntoView({ block: 'start' })
-    const place = () =>
-      setTop(
-        Math.min(
-          Math.max(picture.getBoundingClientRect().bottom, 0),
-          innerHeight * 0.6,
-        ),
-      )
-    place()
-    addEventListener('scroll', place, { passive: true })
-    addEventListener('resize', place)
-    return () => {
-      removeEventListener('scroll', place)
-      removeEventListener('resize', place)
-    }
-  }, [sheet])
-  return { anchor, top }
-}
-
-const SIDE =
-  'absolute inset-y-0 right-0 left-auto z-40 h-full max-w-80 border-l'
-
-/** Fechar takes the focus as the panel opens; a menu then moves it to its
- * row. One function, so React calls it only as the button arrives. */
+/** The × takes the focus as the panel opens; the choice in use, or a menu's
+ * row, then takes it. One function, so React calls it only as the button arrives. */
 const focusOnOpen = (button: HTMLButtonElement | null) =>
   button?.focus({ preventScroll: true })
 
@@ -245,10 +180,10 @@ const HEAD = {
   top: '-1rem',
   zIndex: 1,
   margin: '-1rem -1rem 0',
-  padding: '1rem 1rem 0.5rem',
+  padding: '0.25rem 0.25rem 0 1rem',
 } as const
 
-/** The frame's top: the way back from a submenu, the heading and Fechar. */
+/** The frame's top: the way back from a submenu, the heading and the ×. */
 function FrameHead({
   heading,
   title,
@@ -261,7 +196,7 @@ function FrameHead({
   onBack?: () => void
 }) {
   return (
-    // Stays on top while a long list scrolls, so the way back and Fechar
+    // Stays on top while a long list scrolls, so the way back and the ×
     // never leave (a phone held sideways shows three rows). Inline: a
     // `sticky` utility here would beat the app's own variants of it.
     <div style={HEAD} className="flex items-center gap-1 bg-raised">
@@ -275,10 +210,7 @@ function FrameHead({
           <Icon name="back" size={20} />
         </button>
       )}
-      <h2
-        id={heading}
-        className={'flex-1 ' + (onBack ? 'text-title-s' : 'text-title-m')}
-      >
+      <h2 id={heading} className="flex-1 text-title-s">
         {title}
       </h2>
       <button
@@ -288,54 +220,48 @@ function FrameHead({
         onClick={onClose}
         className={round}
       >
-        <InlineIcon name="close" className="size-5" />
+        <InlineIcon name="close" className="size-4" />
       </button>
     </div>
   )
 }
 
-/** The side panel's frame: a dialog at the right of the picture with its
- * heading, the way back when it shows a submenu (`onBack`), and Fechar. Esc
- * and a tap outside close it too. */
+/** The panel's frame, in the shape of the device: a dialog with its heading,
+ * the way back when it shows a submenu (`onBack`), and a small ×. Esc and a
+ * tap outside close it too. */
 export function PanelFrame({
   title,
+  kind,
   onClose,
   onBack,
   frame,
   children,
 }: {
   title: string
+  /** What its button opens: a window goes over that button. */
+  kind?: OpenPanel['kind']
   onClose: () => void
   onBack?: () => void
-  /** The dialog element, for a caller that moves focus inside it. */
+  /** The dialog element in its place, for a caller that moves focus inside
+   * it. */
   frame?: (dialog: HTMLDialogElement | null) => void
   children: ReactNode
 }) {
   const heading = useId()
-  const own = useRef<HTMLDialogElement>(null)
-  const sheet = useSheet()
-  // The sheet is another dialog: the caller hears of each.
-  const hold = useCallback(
-    (dialog: HTMLDialogElement | null) => {
-      own.current = dialog
-      frame?.(dialog)
-    },
-    [frame],
-  )
+  const { shape, page, anchor, own, hold } = usePanelShape(kind, frame)
   usePanelDismiss(own, onClose)
-  const { anchor, top } = useSheetTop(sheet)
   const dialog = (
     <dialog
       open
       ref={hold}
       aria-labelledby={heading}
-      data-theme={sheet ? 'dark' : undefined}
-      style={sheet ? { top } : undefined}
+      data-shape={shape}
+      data-theme={page ? 'dark' : undefined}
       className={
-        'm-0 flex max-h-none w-full flex-col gap-6 overflow-y-auto border-line bg-raised p-4 text-fg ' +
+        'm-0 flex w-full flex-col gap-4 overflow-y-auto border-line bg-raised p-4 text-fg ' +
         // Out of the player, the sheet brings its colours and font along
         // (finder-player.css).
-        (sheet ? 'finder-player-sheet' : SIDE)
+        (page ? 'finder-player-sheet' : 'absolute z-40')
       }
     >
       <FrameHead
@@ -347,46 +273,42 @@ export function PanelFrame({
       {children}
     </dialog>
   )
-  if (!sheet) return dialog
+  if (!page) return dialog
   return (
     <>
       {/* Where the panel would be: its parent is the picture. */}
       <span ref={anchor} hidden />
-      {createPortal(dialog, document.body)}
+      {createPortal(dialog, page)}
     </>
   )
 }
 
-const focusPicked = (dialog: HTMLDialogElement | null) =>
-  dialog
-    ?.querySelector<HTMLElement>('input:checked')
-    ?.focus({ preventScroll: true })
+/** The choice in use takes the focus; with none to take it, the × keeps it. */
+function focusPicked(dialog: HTMLDialogElement | null) {
+  const picked = dialog?.querySelector<HTMLElement>('input:checked:enabled')
+  if (dialog && picked) focusInPanel(dialog, picked)
+}
 
 export function PlayerPanel({
   title,
+  kind,
   groups,
   busy = false,
-  atChoice = false,
   onClose,
   footer,
   children,
 }: {
   title: string
+  kind?: OpenPanel['kind']
   groups: readonly PanelGroup[]
   /** A source is loading: the choices wait for it. */
   busy?: boolean
-  /** The focus starts on the choice in use, not on Fechar. */
-  atChoice?: boolean
   onClose: () => void
   children?: ReactNode
   footer?: ReactNode
 }) {
   return (
-    <PanelFrame
-      title={title}
-      onClose={onClose}
-      frame={atChoice ? focusPicked : undefined}
-    >
+    <PanelFrame title={title} kind={kind} onClose={onClose} frame={focusPicked}>
       {children}
       {groups.map((group) => (
         <Choices
