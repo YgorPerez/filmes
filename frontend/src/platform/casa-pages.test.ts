@@ -139,6 +139,22 @@ test('who watches has every page of hers there, and nobody is signed in', async 
   expect(seen.exitCode === 0 && seen.output.map((p) => p.slug)).toEqual(['teo'])
 })
 
+test('Amigos says who has no Conta to follow with', async () => {
+  const { casa, owners } = await casaSite(useFixture())
+  const { appProfileSearch } = await import('./lists')
+  const people = (person: string) =>
+    casa.asks(async (request) => {
+      await owners.currentActor(request)
+      return appProfileSearch(person, '')
+    })
+  await casa.page('iara')
+  expect(await people('iara')).toMatchObject({ noConta: true, suggestions: [] })
+  await casa.page('bruno')
+  const his = await people('bruno')
+  expect(his).toMatchObject({ follows: 0 })
+  expect(his).not.toHaveProperty('noConta')
+})
+
 test('nothing of a login comes with it: no code for an app, no change of login, no action of her own', async () => {
   const { casa, owners, engine, scope } = await casaSite(useFixture())
   const { profileRefusal } = await import('./profile-session')

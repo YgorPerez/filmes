@@ -915,6 +915,9 @@ export async function profileSearch(
     engine.run(followSuggestions({ viewer }), options),
     engine.run(following({ handle: viewer, viewer }), options),
   ])
+  // Her own Perfil always opens to her, so it is missing only without a Conta.
+  if (follows.exitCode !== 0 && follows.output.error.code === 'not_found')
+    return { query, results: [], suggestions: [], follows: null, noConta: true }
   return {
     query,
     results: [],

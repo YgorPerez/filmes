@@ -184,9 +184,14 @@ export async function loadFeed(client: QueryClient, reviews = false) {
     })
 }
 
-/** Adicionar amigos' loader: what `?pessoa=` asks. */
+/** Adicionar amigos' loader: what `?pessoa=` asks, and the suggestions, which
+ * say whether she may follow at all. */
 export const loadPeople = (client: QueryClient, query: string) =>
-  client.ensureQueryData(peopleQuery(query))
+  Promise.all(
+    [...new Set(['', query])].map((asked) =>
+      client.ensureQueryData(peopleQuery(asked)),
+    ),
+  )
 
 /** What `query` finds; the last answer stays while the next one comes. */
 export function usePeople(query: string) {

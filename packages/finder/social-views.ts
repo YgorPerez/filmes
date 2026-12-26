@@ -295,6 +295,8 @@ export type ProfileSearchView = {
   })[]
   /** How many she follows, read with the suggestions; null when it could not be. */
   readonly follows?: number | null
+  /** She has no Conta, and only a Conta follows; read with the suggestions. */
+  readonly noConta?: true
 }
 
 export type CommentView = {
