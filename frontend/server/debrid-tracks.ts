@@ -15,7 +15,7 @@ import {
   type AskedAudio,
 } from './direct-tracks'
 import { knownTracks, type FileTracks } from './file-tracks'
-import { isUntold, mayHaveOneOf, yieldsUnread } from './heard-audio'
+import { isUnstated, mayHaveOneOf, yieldsUnread } from './heard-audio'
 import { learnTracks } from './learn-tracks'
 import { definiteFile, mayBeDefinite, playbackFile } from './playback-file'
 import { playCounter } from './play-counter'
@@ -23,12 +23,12 @@ import type { SourceKind } from './source-kind'
 
 /** How long a play waits for the tracks of one file. */
 const WAIT_MS = 2500
-/** The files whose tracks one request waits for, with the untold ones that did
+/** The files whose tracks one request waits for, with the unstated ones that did
  * not open to be read. */
 const MOST_READ = 6
-/** The untold files that each play tried, over all its requests: while one that
+/** The unstated files that each play tried, over all its requests: while one that
  * names her language is left, no more than `MOST_READ` go ahead of it. */
-const untoldTries = playCounter()
+const unstatedTries = playCounter()
 
 /** What is read here of a file of a play, link or not. */
 type Listed = {
@@ -90,7 +90,7 @@ function sink<F>(
 export class FileLanguages<F extends Listed, O extends Opened> {
   /** The files without her language, with what opened of each. */
   readonly #behind = new Map<F, O | undefined>()
-  /** The untold files that nobody could read. */
+  /** The unstated files that nobody could read. */
   readonly #unread = new Map<F, O | undefined>()
   /** Those of them that only the device's own peers bring now. */
   readonly #forPeers = new Set<F>()
@@ -100,7 +100,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
   #files: readonly F[]
   #reads = 0
 
-  /** `enough`: the time to look for her language in untold files is over, and
+  /** `enough`: the time to look for her language in unstated files is over, and
    * what is left of the request is for the ones that name it. */
   constructor(
     files: readonly F[],
@@ -139,7 +139,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     )
   }
 
-  /** Whether the file is untold and was not read yet. */
+  /** Whether the file is unstated and was not read yet. */
   #toRead(file: F) {
     return (
       yieldsUnread(file, this.asked) &&
@@ -148,7 +148,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     )
   }
 
-  /** Whether nobody is to read the untold file any more. */
+  /** Whether nobody is to read the unstated file any more. */
   #late(file: F): boolean {
     return (
       this.#toRead(file) &&
@@ -156,22 +156,22 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     )
   }
 
-  /** Whether the play tried all the untold files that may go ahead of one that
+  /** Whether the play tried all the unstated files that may go ahead of one that
    * names her language, which is still there. */
   #triedEnough() {
     return (
-      untoldTries.of(this.asked.play) >= MOST_READ &&
-      this.#files.some((file) => !isUntold(file) && this.#mayHave(file))
+      unstatedTries.of(this.asked.play) >= MOST_READ &&
+      this.#files.some((file) => !isUnstated(file) && this.#mayHave(file))
     )
   }
 
   /** Counts a file that is read, or that took as long and did not open. */
   #tried(file: F) {
     this.#reads++
-    if (isUntold(file)) untoldTries.add(this.asked.play)
+    if (isUnstated(file)) unstatedTries.add(this.asked.play)
   }
 
-  /** An untold file did not open to be read. */
+  /** An unstated file did not open to be read. */
   unopened(file: F) {
     if (this.#toRead(file)) this.#tried(file)
   }
@@ -190,7 +190,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
       .some((other) => this.#mayHave(other))
   }
 
-  /** Whether an untold file that nobody can tell gives way: another one may have
+  /** Whether an unstated file that nobody can tell gives way: another one may have
    * her language, or gave way for the same before it. */
   #givesWay(file: F) {
     return (
@@ -199,8 +199,8 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     )
   }
 
-  /** `files` with the ones that lack her language, and the untold ones that
-   * nobody read, after all that may have it, the untold first; without the
+  /** `files` with the ones that lack her language, and the unstated ones that
+   * nobody read, after all that may have it, the unstated first; without the
    * ones that lack it when she picked that language in the player. */
   arrange(files: readonly F[]) {
     this.#files = files
@@ -224,7 +224,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     return this.#behind.get(file) ?? this.#unread.get(file)
   }
 
-  /** Whether an untold file is opened to be read, while another one may have
+  /** Whether an unstated file is opened to be read, while another one may have
    * her language: only until `enough`. */
   hurries(file: F) {
     return this.#toRead(file) && this.#othersMay(file)
@@ -236,7 +236,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     return this.enough.aborted ? 'time over' : 'enough tried'
   }
 
-  /** Leaves an untold file behind; the log says why, and of no file. */
+  /** Leaves an unstated file behind; the log says why, and of no file. */
   leave(file: F, why: string, opened?: O) {
     console.info('Finder resolver debrid tracks', why)
     this.#unread.set(file, opened)
@@ -269,7 +269,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
   }
 
   /** Throws `OtherLanguage` for an opened file that is proven to lack her
-   * language, or for an untold one not proven to have it while another may. */
+   * language, or for an unstated one not proven to have it while another may. */
   async check(file: F, opened: O, signal: AbortSignal) {
     const fileId = definiteFile(file, opened)
     const { url, download, client } = opened

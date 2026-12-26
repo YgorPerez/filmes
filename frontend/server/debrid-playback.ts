@@ -7,7 +7,7 @@ import { FileLanguages, OtherLanguage } from './debrid-tracks'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
-import { audioOf, isUnclear, isUntold, knownAudio } from './heard-audio'
+import { audioOf, isUnclear, isUnstated, knownAudio } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
@@ -75,7 +75,7 @@ const CACHED_BATCH = 5
 /** How long a play searches, and how much of that may go to files whose listing
  * names no language: the rest is for the ones that name hers (#3778). */
 const SEARCH_MS = 15_000
-const UNTOLD_MS = 9000
+const UNSTATED_MS = 9000
 
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   signal?: AbortSignal
@@ -112,7 +112,7 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
  * (#3778). */
 const mayHaveAudio = (source: Stream, wanted: string) =>
   source.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
-  (isDirect(source) ? isUnclear(source) : isUntold(source)) ||
+  (isDirect(source) ? isUnclear(source) : isUnstated(source)) ||
   speaksAny(linkAudio(source) ?? source.heard ?? [], [wanted])
 
 export function compatibleTorrent(
@@ -347,7 +347,7 @@ function whyUnopened(error: unknown) {
   return how === 'timeout' ? 'time over' : `refused, ${how}`
 }
 
-/** `error`, or that the untold file goes behind for it: the time to read such
+/** `error`, or that the unstated file goes behind for it: the time to read such
  * files was over, or only the device's own peers have it. */
 function orLeftUnread(
   error: unknown,
@@ -364,7 +364,7 @@ function orLeftUnread(
 }
 
 /** Opens the file through the first of `ways` that does. Throws
- * `OtherLanguage` when it turns out to lack her language, or to be untold and
+ * `OtherLanguage` when it turns out to lack her language, or to be unstated and
  * not read in time. */
 async function openThrough(
   selected: Candidate,
@@ -587,7 +587,7 @@ async function rankedCandidates(
   whole = false,
 ) {
   const deadline = AbortSignal.timeout(SEARCH_MS)
-  const enough = AbortSignal.timeout(UNTOLD_MS)
+  const enough = AbortSignal.timeout(UNSTATED_MS)
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
     : deadline

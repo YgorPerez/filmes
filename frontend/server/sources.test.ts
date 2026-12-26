@@ -1086,7 +1086,7 @@ test('on a title that is not in English, a release that names no language comes 
   ).toEqual(unsaidByHeight)
 })
 
-test('an untold file the debrid holds goes ahead of a lower one it holds in her language, and not of one in it of its height or above, held or not (#3778)', async () => {
+test('an unstated file the debrid holds goes ahead of a lower one it holds in her language, and not of one in it of its height or above, held or not (#3778)', async () => {
   const heldHere = (...names: string[]) =>
     untagged.flatMap(({ file }, i) => (names.includes(file) ? [hashOf(i)] : []))
   const without = (name: string) =>
@@ -1122,7 +1122,7 @@ test('an untold file the debrid holds goes ahead of a lower one it holds in her 
   }
 })
 
-test('an untold release waits behind every file in her language when nobody can read it first (#3778)', async () => {
+test('an unstated release waits behind every file in her language when nobody can read it first (#3778)', async () => {
   const list = async (more: object) => {
     const streams = untagged.map(({ name, title, file }, i) => ({
       name,
@@ -1151,7 +1151,7 @@ test('an untold release waits behind every file in her language when nobody can 
   ])
 })
 
-test('a quality kept from another play takes an untold release of that height before a lower one in her language (#3778)', async () => {
+test('a quality kept from another play takes an unstated release of that height before a lower one in her language (#3778)', async () => {
   const kept = { language: 'de', original: ['de'], exactQuality: 2160 }
   expect(await ranking(untagged.slice(0, 5), kept)).toEqual([
     'unsaid-2160.mkv',

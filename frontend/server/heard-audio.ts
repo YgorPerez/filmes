@@ -81,13 +81,13 @@ export function withHeardAudio<S extends Listed & Told>(
   reads: (stream: S) => boolean,
 ): S[] {
   const known = knownAudio(streams)
-  const unstated = namesNothing(asked)
+  const silent = namesNothing(asked)
   return streams.map((stream) => {
     const heard = known.get(stream)
-    const untold = unstated && !stream.audio.length
-    if (!heard && !untold) return stream
+    const unstated = silent && !stream.audio.length
+    if (!heard && !unstated) return stream
     // Once she stopped waiting for a language, any other will do.
-    const asks = untold && asked.avoidAudio === undefined && reads(stream)
+    const asks = unstated && asked.avoidAudio === undefined && reads(stream)
     return {
       ...stream,
       assumedEnglish: undefined,
@@ -98,14 +98,14 @@ export function withHeardAudio<S extends Listed & Told>(
 }
 
 /** Whether only reading the file says which language it has. */
-export const isUntold = (file: Pick<Told, 'unstatedAudio' | 'heard'>) =>
+export const isUnstated = (file: Pick<Told, 'unstatedAudio' | 'heard'>) =>
   file.unstatedAudio === true && !file.heard
 
 /** Whether its listing leaves the languages open: it says "Multi", or
  * nothing. */
 export const isUnclear = (
   file: Pick<Told, 'unstatedAudio' | 'heard'> & { saysMulti?: boolean },
-) => file.saysMulti === true || isUntold(file)
+) => file.saysMulti === true || isUnstated(file)
 
 /** The languages the file has, as far as anyone knows. */
 export const audioOf = ({ audio, heard }: Pick<Told, 'audio' | 'heard'>) =>
@@ -124,13 +124,13 @@ export function mayHaveOneOf(file: File, languages: readonly string[]) {
   if (learned) return speaksAny(learned, languages)
   return (
     speaksAny(audioOf(file), languages) ||
-    (isDirect(file) ? isUnclear(file) : isUntold(file))
+    (isDirect(file) ? isUnclear(file) : isUnstated(file))
   )
 }
 
-/** Whether the file is untold, and so gives way unread. Not the last one she
+/** Whether the file is unstated, and so gives way unread. Not the last one she
  * watched of the title: that one waits only for proof (#2705). */
 export const yieldsUnread = (
   file: File,
   { preferredFile }: { preferredFile?: string },
-) => isUntold(file) && playbackFile(file) !== preferredFile
+) => isUnstated(file) && playbackFile(file) !== preferredFile
