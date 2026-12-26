@@ -48,6 +48,8 @@ import {
   writeHousehold,
   removeHousehold,
   membership,
+  newcomersOf,
+  withNewcomers,
   tvGrants,
   withTvGrants,
   type Household,
@@ -263,6 +265,19 @@ export interface CreateHouseholdInput {
   readonly members?: readonly string[]
 }
 
+/** Of `people`, who was not asked and must be told: she has a Conta of her
+ * own, and `by` is someone else. */
+const untold = (
+  people: readonly Person[],
+  by: Person,
+  claimed: ReadonlySet<string>,
+) =>
+  new Map(
+    people
+      .filter(({ slug }) => slug !== by.slug && claimed.has(slug))
+      .map(({ slug }) => [slug, by.slug]),
+  )
+
 /** A new Casa, with the Dono who creates it as its first member. It takes her
  * own sign-in, as `addHouseholdMember` does. */
 export const createHousehold = Effect.fnUntraced(function* (
@@ -294,7 +309,9 @@ export const createHousehold = Effect.fnUntraced(function* (
           rest: new Map(),
         }
         yield* removeHousehold(household.slug)
-        yield* writeHousehold(household)
+        yield* writeHousehold(
+          withNewcomers(household, untold(others, dono, claimed)),
+        )
         yield* followAcross(db, claimed, members, members, today)
         return toJson(household)
       }),
@@ -562,13 +579,16 @@ export const addHouseholdMember = Effect.fnUntraced(function* (
   return yield* changeSettings(
     input.household,
     `pôr ${input.person} em`,
-    (h, _, db) =>
+    (h, dono, db) =>
       Effect.gen(function* () {
         const person = yield* resolvePerson(input.person)
         if (h.members.includes(person.slug)) return toJson(h)
         const rest = new Map(h.rest)
         rest.set(membership(person.slug), randomBytes(16).toString('hex'))
-        const added = { ...h, rest, members: [...h.members, person.slug] }
+        const added = withNewcomers(
+          { ...h, rest, members: [...h.members, person.slug] },
+          new Map([...newcomersOf(h), ...untold([person], dono, claimed)]),
+        )
         yield* writeHousehold(added)
         yield* followAcross(db, claimed, [person.slug], added.members, today)
         return toJson(added)
@@ -602,7 +622,12 @@ export const removeHouseholdMember = (
       const rest = new Map(h.rest)
       rest.delete(membership(person.slug))
       // The TVs forget the phones she brought (#3035).
-      const removed = withTvGrants({ ...h, members, rest }, tvGrants(h))
+      const newcomers = new Map(newcomersOf(h))
+      newcomers.delete(person.slug)
+      const removed = withNewcomers(
+        withTvGrants({ ...h, members, rest }, tvGrants(h)),
+        newcomers,
+      )
       yield* writeHousehold(removed)
       return toJson(removed)
     }),

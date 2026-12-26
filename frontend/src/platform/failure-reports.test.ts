@@ -590,5 +590,10 @@ test('only an admin is offered the notice of failures', async () => {
   const kinds = async (admin: boolean) =>
     (await appPushSettings({ person: 'bruno', admin }))!.kinds
   expect(await kinds(true)).toContain('failure')
-  expect(await kinds(false)).toEqual(['reminder', 'invite', 'arrival'])
+  expect(await kinds(false)).toEqual([
+    'reminder',
+    'invite',
+    'arrival',
+    'newcomer',
+  ])
 })

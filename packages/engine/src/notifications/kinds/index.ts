@@ -3,9 +3,12 @@ import { DataStore, ENGINE_AUTHOR } from '../../data/DataStore.ts'
 import {
   readHouseholdFile,
   readHouseholds,
+  newcomersOf,
+  withNewcomers,
   writeHousehold,
   type Household,
 } from '../../households/Household.ts'
+import { pinnedAmong } from '../../households/profile-in-use.ts'
 import {
   readHouseholdOffers,
   writeHouseholdOffers,
@@ -208,7 +211,8 @@ const arrival: NotificationKind = {
  * Session and the Pessoa (`quickReaction`), Contar como foi of the Session
  * (`tell`), or the Session link with the Pessoa chosen (`sessionLink`); an
  * Aviso about a film leads to the film's page (`film`, the Chegou, #657), and
- * one about a Falha to its page in Operações (`failure`, #2927).
+ * one about a Falha to its page in Operações (`failure`, #2927); one about
+ * who put her in a Casa, to her PIN (`pin`, #3671).
  * The sender builds the URL. */
 export type NotificationTarget =
   | 'quickReaction'
@@ -216,6 +220,7 @@ export type NotificationTarget =
   | 'sessionLink'
   | 'film'
   | 'failure'
+  | 'pin'
 
 interface NotificationBase {
   readonly kind: string
@@ -230,7 +235,7 @@ interface NotificationBase {
 /** An Aviso about a Session, remembered in its file (`notified.ts`). */
 export interface SessionNotification extends NotificationBase {
   readonly session: string
-  readonly target: Exclude<NotificationTarget, 'film' | 'failure'>
+  readonly target: Exclude<NotificationTarget, 'film' | 'failure' | 'pin'>
 }
 
 /** An Aviso about a film, which its kind remembered when it found it due:
@@ -249,7 +254,15 @@ export interface FailureNotification extends NotificationBase {
   readonly target: 'failure'
 }
 
+/** An Aviso to whom someone put in a Casa; the Casa forgets that she was not
+ * told when its kind finds it due. */
+interface NewcomerNotification extends NotificationBase {
+  readonly session: null
+  readonly target: 'pin'
+}
+
 export type Notification =
+  | NewcomerNotification
   | SessionNotification
   | FilmNotification
   | FailureNotification
@@ -489,12 +502,71 @@ const failureNotification = (
   tag: `${FailureNAME}:${failure}`,
 })
 
+// The newcomer (#3671): whoever has a Conta of her own and was put in a Casa by someone else learns it, since its
+// members then open her whole profile and only a PIN of hers closes it. Nothing waits for her answer. The Casa keeps
+// who was not told (`newcomers:`), and this takes them out as it finds them, so each is told once. The app sends it
+// right after the change (`sendNewcomers`), and the daily run sends what was left, as after a crash. Like the
+// Convite, one that reached no browser is not tried again.
+
+const NewcomerNAME = 'newcomer'
+
+/** Takes who was not told out of a Casa, those still in it with who put them
+ * there. */
+const takeNewcomers = (slug: string) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    return yield* store.transactionFiles(
+      { author: ENGINE_AUTHOR, message: `newcomers told in ${slug}` },
+      () =>
+        Effect.gen(function* () {
+          const now = yield* readHouseholdFile(slug)
+          if (now === null) return []
+          const untold = [...newcomersOf(now)]
+          if (untold.length === 0) return []
+          yield* writeHousehold(withNewcomers(now, new Map()))
+          return untold
+            .filter(([person]) => now.members.includes(person))
+            .map(([person, by]) => ({ person, by, name: now.name }))
+        }),
+    )
+  })
+
+const dueNewcomers = Effect.gen(function* () {
+  const due: Notification[] = []
+  const names = new Map((yield* readPeople).map((p) => [p.slug, p.name]))
+  for (const household of yield* readHouseholds) {
+    if (newcomersOf(household).size === 0) continue
+    const told = yield* takeNewcomers(household.slug)
+    const pinned = yield* pinnedAmong(told.map(({ person }) => person))
+    for (const { person, by, name } of told)
+      due.push({
+        kind: NewcomerNAME,
+        session: null,
+        person,
+        title: `${names.get(by) ?? 'Alguém'} pôs você na Casa "${name}"`,
+        body: pinned.has(person)
+          ? 'Quem é desta Casa abre seu perfil inteiro com o seu PIN.'
+          : 'Quem é desta Casa abre seu perfil inteiro. Crie um PIN para fechar.',
+        target: 'pin',
+        tag: `${NewcomerNAME}:${household.slug}`,
+      })
+  }
+  return due
+})
+
+const newcomer: NotificationKind = {
+  name: NewcomerNAME,
+  field: null,
+  due: () => dueNewcomers,
+}
+
 // Deliver Avisos in this order.
 
 export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
   reminder,
   invite,
   arrival,
+  newcomer,
   failureKind,
 ]
 
@@ -897,7 +969,7 @@ export interface Tally {
 const subject = (notification: Notification) =>
   notification.target === 'film'
     ? notification.film
-    : notification.target === 'failure'
+    : notification.target === 'failure' || notification.target === 'pin'
       ? notification.tag
       : notification.session
 
@@ -1170,6 +1242,10 @@ const sendAtOnce = (
  * opened it or changed its Presentes; the Session stays as it was. */
 export const sendSessionInvites = (session: string, send: NotificationSend) =>
   sendAtOnce(`invites of ${session}`, sessionInvites(session), send)
+
+/** Tells who was put in a Casa and does not know it yet (#3671). */
+export const sendNewcomers = (send: NotificationSend) =>
+  sendAtOnce('newcomers', dueNewcomers, send)
 
 /** Tells the admins what `keepFailureReport` said is news (#2927). */
 export const sendFailureNews = (news: FailureNews, send: NotificationSend) =>

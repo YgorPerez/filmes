@@ -13,6 +13,7 @@ import {
 } from './history.ts'
 import { membershipOf, readHouseholdFile, readHouseholds } from './Household.ts'
 import { checkPin, invalidPin } from './pin-limit.ts'
+import { pinSalt } from './pin-salt.ts'
 
 // The profile in use of a signed-in browser (#3676, spec #3671): a Conta opens the profile of someone in one of its
 // Casas, whole, and her PIN is what protects her. The app keeps `OpenedProfile` with the login and asks
@@ -32,19 +33,13 @@ export interface OpenedProfile {
   readonly pin: string | null
 }
 
-const pinOf = (person: string) =>
-  readAccounts((db) => {
-    const salt = db
-      .prepare('SELECT salt FROM profile_pins WHERE person = ?')
-      .get(person)?.['salt']
-    return salt === undefined ? null : String(salt)
-  })
+const pinOf = (person: string) => readAccounts((db) => pinSalt(db, person))
 
-const pinnedAmong = (people: readonly string[]) =>
-  readAccounts((db) => {
-    const has = db.prepare('SELECT 1 FROM profile_pins WHERE person = ?')
-    return new Set(people.filter((person) => has.get(person)))
-  })
+/** Of `people`, who has a PIN. */
+export const pinnedAmong = (people: readonly string[]) =>
+  readAccounts(
+    (db) => new Set(people.filter((person) => pinSalt(db, person) !== null)),
+  )
 
 const personOf = (slug: string) =>
   Effect.map(readPeople, (people) => people.find((p) => p.slug === slug))

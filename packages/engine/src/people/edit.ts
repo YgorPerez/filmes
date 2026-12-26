@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { pinSalt } from '../households/pin-salt.ts'
 import { profileApproval } from './profile-approval.ts'
 import { dropInvite } from '../social/friend-invite.ts'
 import { closeUnownedHouseholds } from '../social/moderation.ts'
@@ -393,12 +394,8 @@ export const audioProfile = (
 ): Effect.Effect<PlaybackProfileJson, EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    const hasPin = yield* readAccounts((db) =>
-      Boolean(
-        db
-          .prepare('SELECT 1 FROM profile_pins WHERE person = ?')
-          .get(person.slug),
-      ),
+    const hasPin = yield* readAccounts(
+      (db) => pinSalt(db, person.slug) !== null,
     )
     return {
       person: person.slug,

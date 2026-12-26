@@ -52,6 +52,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 //     arrivals: {tt9000105: 2026-11-28}
 //     tv_devices:
 //       3f2a9c0d1e4b5a68: {hash: <sha-256 of the device token>, paired_on: 2026-11-20}
+//     newcomers: {iara: bruno}
 //     ---
 //
 // `defaults` (#489) are the Programa fields of `presets.toml`, with its keys, the Painel's steps off the default
@@ -61,7 +62,8 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 // Série de TV (#526, `episodes.ts`): one entry per night watched with every member, or marked "pela Casa", in the
 // order they came; written only when it has one. `arrivals` (#657) are the films the Chegou already told the Casa
 // about, with the day: once per film and Casa, ever. `tv_devices` (#1810, ADR 0014) are its paired Finder TVs by
-// public id: the SHA-256 of each device token, receiver permission and pairing day, kept with the other keys in `rest`. The keys this version does not know are kept as they are and
+// public id: the SHA-256 of each device token, receiver permission and pairing day, kept with the other keys in `rest`. `newcomers` (#3671), there
+// too, are who was put in the Casa and not told yet, with who did it. The keys this version does not know are kept as they are and
 // written back after these.
 
 const HOUSEHOLDS_FOLDER = 'households'
@@ -83,6 +85,29 @@ export const membership = (person: string) => 'membership_' + person
 export const membershipOf = (h: Household, person: string) => {
   const value = h.rest.get(membership(person))
   return typeof value === 'string' ? value : ''
+}
+
+const NEWCOMERS = 'newcomers'
+
+/** Who someone else put in the Casa and was not told yet (#3671), with who
+ * did: the Aviso takes them. */
+export const newcomersOf = (h: Household): ReadonlyMap<string, string> => {
+  const kept = h.rest.get(NEWCOMERS)
+  return new Map(
+    isMapping(kept)
+      ? [...kept].map(([slug, by]) => [pyStrValue(slug), pyStrValue(by)])
+      : [],
+  )
+}
+
+export const withNewcomers = (
+  h: Household,
+  newcomers: ReadonlyMap<string, string>,
+): Household => {
+  const rest = new Map(h.rest)
+  if (newcomers.size === 0) rest.delete(NEWCOMERS)
+  else rest.set(NEWCOMERS, new Map(newcomers))
+  return { ...h, rest }
 }
 
 /** A film on the Lista da Casa: who put it there, and when. */
