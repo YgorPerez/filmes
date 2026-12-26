@@ -13,6 +13,7 @@ import { type Filters } from './discovery'
 import { type opening, type Opening, type Tab } from './loading'
 import { type AskDraft } from './request-guide'
 import { type Facet } from './facet-page'
+import { similarOn } from './similar-list'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
 import { type ProfileSection } from './profile-sections'
@@ -183,6 +184,8 @@ export type Screen =
        * studio, a country or a language (#3818): Back out of the search
        * returns to it. */
       exploredFrom?: Extract<Screen, { kind: 'shelf' | 'facet' }>
+      /** The filters over the Parecidos of `film` (#3841). */
+      similar?: SimilarSearch
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
       viewers: Profile[]
@@ -194,6 +197,9 @@ export type Screen =
       pending?: ScreenLoader
     }
   | FacetScreen
+
+/** The filters over the Parecidos of the title `film` (#3841). */
+export type SimilarSearch = Search & { film: string; filters: Filters }
 
 /** The page of a studio, a country or a language on the phone (#3818), over the
  * title or the shelves that opened it. */
@@ -233,7 +239,7 @@ export type OpenOptions = Parameters<typeof opening>[1] & {
 export function pageOf(screen: Screen) {
   if (screen.kind === 'facet' && screen.search.editing) return 'filters'
   if (screen.kind !== 'shelf') return screen.kind
-  if (screen.film) return 'film'
+  if (screen.film) return similarOn(screen)?.editing ? 'filters' : 'film'
   if (screen.search?.editing && screen.search.filters) return 'filters'
   return screen.search ? 'search' : 'shelf'
 }

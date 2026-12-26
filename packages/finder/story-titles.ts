@@ -71,7 +71,7 @@ const related = [
 ] as const
 
 /** The Parecidos of either page. */
-const SIMILAR = [
+export const SIMILAR = [
   { ...related[0], seen: 8, imdbRating: 7.4 },
   ...related.slice(1),
   { id: 'tt9000403', title: 'A Volta do Mar', year: 2011, imdbRating: 6.9 },

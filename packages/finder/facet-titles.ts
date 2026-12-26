@@ -22,10 +22,12 @@ export type FacetTitles = {
   readonly offered?: FacetAnswer
 }
 
-/** The page opens. */
-export function opened(first: FacetAnswer): FacetTitles {
-  // A site from before the page answers with the whole of Explorar.
-  if (first.page === undefined) throw new Error('No facet page')
+/** The page opens; the Parecidos of a title (#3841) have no `page`. */
+export function opened(first: FacetAnswer, page = true): FacetTitles {
+  // A site from before the page answers with the whole of Explorar, whose
+  // titles have an order of hers.
+  if (page ? first.page === undefined : first.chrome?.sort)
+    throw new Error('No facet page')
   return { first, films: first.films, next: first.next }
 }
 

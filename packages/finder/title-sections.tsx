@@ -41,6 +41,8 @@ import {
   useSimilarTitles,
   type SimilarClient,
 } from './title-similar'
+import type { Film } from './screens'
+import type { SimilarList } from './similar-all'
 import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
 import {
@@ -97,6 +99,7 @@ export function TitleSections({
   askSimilar,
   openWeb,
   explore,
+  similarList,
 }: {
   group: boolean
   title: string
@@ -136,7 +139,7 @@ export function TitleSections({
   client: TitleClient
   television: boolean
   /** Opens the page of another title, from a card on this one. */
-  open: (card: TitleCard) => void
+  open: (card: Film) => void
   /** Opens the page of a country, a language or a studio (#3818); the TV has
    * none of them. */
   openFacet?: (facet: Facet, name: string) => void
@@ -146,6 +149,8 @@ export function TitleSections({
   openWeb: (path: string) => void
   /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
   explore: (tags: readonly string[]) => void
+  /** Its Parecidos past the first ones (#3841). */
+  similarList: SimilarList
 }) {
   const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
@@ -195,7 +200,11 @@ export function TitleSections({
       stop()
     }
   }, [client, person, film, attempt, listen])
-  const [chosen, choose] = useState<TitleTab>()
+  const [chosen, setChosen] = useState<TitleTab>()
+  const choose = (tab: TitleTab) => {
+    setChosen(tab)
+    if (tab === 'similar') similarList.opened?.()
+  }
   const unfolded = useUnfolded()
   const page = shown?.page
   const similar = useSimilarTitles({
@@ -276,6 +285,7 @@ export function TitleSections({
         return (
           <SimilarTitles
             {...similar}
+            list={similarList}
             view={similarView}
             choose={chooseView}
             kind={page?.anime ? 'anime' : show ? 'show' : 'film'}

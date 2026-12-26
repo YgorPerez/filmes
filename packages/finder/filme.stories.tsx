@@ -1,6 +1,7 @@
 import { AccessibilityInfo, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
+import type { Filters } from './discovery'
 import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
@@ -12,6 +13,7 @@ import { menuOver } from './story-menu'
 import { pinnedLogo, settles } from './story-press'
 import { ScreenFrame } from './story-screen'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
+import { useStorySimilar } from './story-similar'
 import {
   account,
   ANA,
@@ -93,13 +95,16 @@ function Filme({
   film = FILM,
   reads = client,
   openWeb = press,
+  similar: similarOf = {},
 }: {
   television: boolean
   tvOpen?: boolean
   film?: typeof FILM
   reads?: typeof client
   openWeb?: (path: string) => void
+  similar?: { filters?: Filters; failed?: boolean }
 }) {
+  const similarList = useStorySimilar({ television, ...similarOf })
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
@@ -130,6 +135,7 @@ function Filme({
         television={television}
         open={press}
         askSimilar={press}
+        similarList={similarList}
         openWeb={openWeb}
         explore={press}
         room={pageRoom(pageWidth(width, television), television, 'film')}
@@ -177,7 +183,10 @@ function Filme({
 type Play = {
   canvas: {
     findByText: (text: string | RegExp) => Promise<HTMLElement>
+    findByLabelText: (text: string) => Promise<HTMLElement>
     getByLabelText: (text: string) => HTMLElement
+    queryByLabelText: (text: string) => HTMLElement | null
+    getByText: (text: string) => HTMLElement
     queryByText: (text: string | RegExp) => HTMLElement | null
     getByRole: (role: string, options?: { name: string }) => HTMLElement
   }
@@ -290,6 +299,53 @@ export const PhoneParecidos = {
     )
     button('O que assistir parecido com este?')
     similar()
+  },
+}
+
+const parecidos = async (play: Play) => {
+  await sections(play)
+  await play.canvas.findByText('Parecidos')
+  await play.userEvent.click(
+    play.canvas.getByRole('tab', { name: 'Parecidos' }),
+  )
+}
+const NEXT = 'Aquele Querido Mês de Agosto em que Ninguém Voltou para Casa'
+
+/** Explorar's filters over the longer list (#3841): Já vi leaves three of
+ * them, and Não vi none, which says so and gives the way back. */
+export const PhoneParecidosFiltros = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await parecidos(play)
+    await play.canvas.findByLabelText('Filtros')
+    await play.canvas.findByText(NEXT)
+    await play.userEvent.click(play.canvas.getByLabelText('Já vi'))
+    await play.canvas.findByText('3 resultados')
+    if (play.canvas.queryByText(NEXT)) throw new Error('The filter left it')
+  },
+}
+export const PhoneParecidosNenhum = {
+  ...phone,
+  render: () => (
+    <Filme television={false} similar={{ filters: { visto: 'nao' } }} />
+  ),
+  play: async (play: Play) => {
+    await parecidos(play)
+    await play.canvas.findByText('Nenhum parecido com esses filtros')
+    await play.userEvent.click(play.canvas.getByText('Limpar filtros'))
+    similar()
+  },
+}
+/** The list did not come: the first ones stay, with nothing to filter. */
+export const PhoneParecidosSemLista = {
+  ...phone,
+  render: () => <Filme television={false} similar={{ failed: true }} />,
+  play: async (play: Play) => {
+    await parecidos(play)
+    similar()
+    if (play.canvas.queryByLabelText('Filtros'))
+      throw new Error('Filters over a list that did not come')
   },
 }
 
@@ -768,6 +824,10 @@ export const TVParecidos = {
     play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
     await play.userEvent.keyboard('{Enter}')
     similar()
+    // The next ones come by themselves, and the filters stay on the phone.
+    await play.canvas.findByText(NEXT)
+    if (play.canvas.queryByLabelText('Filtros'))
+      throw new Error('Filters on the TV')
   },
 }
 

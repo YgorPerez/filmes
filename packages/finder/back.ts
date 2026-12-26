@@ -6,6 +6,7 @@ import {
   back as filterBack,
   type FilterNavigation,
 } from './filter-navigation.ts'
+import { similarOn } from './similar-list.ts'
 
 type Search = {
   query?: string
@@ -32,6 +33,8 @@ export type BackScreen = {
   from?: unknown
   /** The title whose theme opened this Explorar (#3842). */
   exploredFrom?: unknown
+  /** The filters over the Parecidos of its title (#3841). */
+  similar?: Search & { film: string; filters?: unknown }
   pending?: unknown
   search?: Search
   back?: unknown
@@ -187,6 +190,12 @@ function outOfFilters(search: Search): Search {
 
 /** Início, Explorar and a title page, all on her shelves. */
 function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
+  const similar = similarOn(screen)
+  if (similar?.editing)
+    return {
+      step: 'show',
+      to: { ...screen, similar: { ...similar, ...outOfFilters(similar) } },
+    }
   if (screen.film) {
     if (screen.fromSession) return { step: 'show', to: screen.fromSession as S }
     if (screen.from) return { step: 'show', to: screen.from as S }

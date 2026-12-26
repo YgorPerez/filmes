@@ -67,6 +67,32 @@ void test('the page of a country goes back to the title that opened it, and its 
   })
 })
 
+void test('the filters of a title’s Parecidos go back to its page (#3841)', () => {
+  const similar = {
+    film: 'tt9000102',
+    query: '',
+    filters: { genero: 'Drama' },
+    editing: true,
+    draft: { filters: {} },
+  }
+  const title = { ...home, film: { id: 'tt9000102' }, similar }
+  const facet = { ...title, similar: { ...similar, facet: 'genero' } }
+  const facets = { ...title, similar: { ...similar, facet: undefined } }
+  assert.deepEqual(backStep(facet, true), { step: 'show', to: facets })
+  const left = backStep(facets, true)
+  assert.ok(left.step === 'show')
+  assert.deepEqual(left.to.film, title.film)
+  assert.equal(left.to.similar?.editing, false)
+  assert.deepEqual(left.to.similar?.filters, { genero: 'Drama' })
+  // Then out of the title, as before.
+  const out = backStep(left.to, true)
+  assert.ok(out.step === 'show')
+  assert.equal(out.to.film, undefined)
+  // Another title over it has none of them.
+  const other = { ...facet, film: { id: 'tt9000103' }, from: title }
+  assert.deepEqual(backStep(other, true), { step: 'show', to: title })
+})
+
 void test('a facet goes back to the facets, keeping what she chose (#2770)', () => {
   const draft = { filters: { genero: 'drama' }, found: [] }
   const search = { query: '', filters: {}, editing: true, draft }

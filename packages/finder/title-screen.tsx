@@ -30,6 +30,7 @@ import { type Film } from './screens'
 import { phoneDestination } from './send-to-phone'
 import { afterFilm, type SessionAccess } from './session-access'
 import { ShowEpisodes } from './show-episodes'
+import { useSimilarList } from './similar-screen'
 import { SuppliedChoice } from './supplied-choice'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
@@ -76,6 +77,7 @@ function Title({
     app,
     screen,
   )
+  const similarList = useSimilarList({ screen, film: film.id, setScreen })
   const resume = shelf.unfinished?.find((item) => item.id === film.id)
   const sendToPhone = phoneDestination(
     household,
@@ -240,6 +242,7 @@ function Title({
         }
         askSimilar={() => askSimilar(screen, film)}
         openWeb={openWeb}
+        similarList={similarList}
         explore={(tags) => exploreFrom(screen, themeFilters(tags))}
       >
         {({ page, actions, more, draw, openTab, cutSynopsis }) => {

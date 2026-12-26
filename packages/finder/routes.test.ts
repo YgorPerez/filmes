@@ -51,6 +51,21 @@ void test("the TV's remote covers her shell and leaves the page under it (#3036)
   assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
 })
 
+void test('the filters of a title’s Parecidos are pages over it (#3841)', () => {
+  const similar = { film: 'tt9000102', filters: {}, editing: true }
+  const title = { ...shelf, film: { id: 'tt9000102', kind: 'movie' } }
+  assert.equal(screenPath({ ...title, similar }, false), '/explorar/filtros')
+  assert.equal(
+    screenPath({ ...title, similar: { ...similar, facet: 'genero' } }, false),
+    '/explorar/filtros/genero',
+  )
+  const other = { ...title, film: { id: 'tt9000103', kind: 'movie' } }
+  assert.equal(screenPath({ ...other, similar }, false), '/filme/tt9000103')
+  const opened = routeMove(['/', '/filme/tt9000102'], '/explorar/filtros')
+  assert.equal(opened.move, 'push')
+  assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
+})
+
 void test('the filters are two pages over Explorar, the facets and one facet (#2770)', () => {
   const search = { query: '', filters: {}, editing: true }
   assert.equal(screenPath({ ...shelf, search }, false), '/explorar/filtros')

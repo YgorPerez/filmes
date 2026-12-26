@@ -14,13 +14,13 @@ import {
   type FacetAnswer,
   type FacetTitles,
 } from './facet-titles'
-import type { Facet } from './facet-page'
+import type { Within } from './similar-list'
 import { pageKey } from './page-cache'
 
 type Request = typeof request
 
 /** Explorar's reads, all `within` the page. */
-const readsWithin = (facet: Facet, ask: Request) =>
+const readsWithin = (facet: Within, ask: Request) =>
   finderClient((action, body) => ask(action, { ...body, within: facet }))
 
 /** Asks the site, whatever the device keeps. */
@@ -32,9 +32,9 @@ const made = new Map<
 >()
 
 /** The reads of a page, the same ones at each drawing. */
-export function facetReads({ kind, id }: Facet) {
+export function facetReads({ kind, id }: Within) {
   const key = `${kind}/${id}`
-  const facet = { kind, id }
+  const facet = { kind, id } as Within
   const reads = made.get(key) ?? {
     kept: readsWithin(facet, request),
     live: readsWithin(facet, live),
@@ -51,7 +51,14 @@ type Waiting = {
   failed: boolean
 }
 
-export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
+/** `asked`, whether to read them yet: the Parecidos of a title (#3841) wait for
+ * her to come to them. */
+export function useFacetTitles(
+  facet: Within,
+  person: string,
+  filters: Filters,
+  asked = true,
+) {
   const { kind, id } = facet
   const read = JSON.stringify({ person, filters, within: { kind, id } })
   const [shown, setShown] = useState<{ read: string; titles: FacetTitles }>()
@@ -74,17 +81,19 @@ export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
       from?: 'kept' | 'live'
     }) => {
       const body = JSON.parse(read) as { person: string; filters: Filters }
-      return facetReads({ kind, id })[from].explore(body.person, {
+      return facetReads({ kind, id } as Within)[from].explore(body.person, {
         ...body.filters,
         ...(cursor && { cursor }),
       }) as Promise<FacetAnswer>
     },
     [read, kind, id],
   )
+  const page = kind !== 'similar'
   useEffect(() => {
+    if (!asked) return
     let active = true
-    const asked = ask({}).then(opened)
-    void asked.then(
+    const answer = ask({}).then((first) => opened(first, page))
+    void answer.then(
       (titles) => {
         if (active) setShown({ read, titles })
       },
@@ -92,12 +101,12 @@ export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
         if (active) setWaiting({ read, attempt, what: 'page', failed: true })
       },
     )
-    const leave = listRead(asked)
+    const leave = listRead(answer)
     return () => {
       active = false
       leave()
     }
-  }, [ask, read, attempt])
+  }, [ask, read, attempt, asked, page])
   /** The first titles again; the page she sees stays when they do not come. */
   const again = useEffectEvent((from: 'kept' | 'live') => {
     if (titles)
@@ -147,6 +156,8 @@ export function useFacetTitles(facet: Facet, person: string, filters: Filters) {
     stopped: now?.what === 'more' && now.failed,
     retry: () => retry((n) => n + 1),
     reorder: () =>
-      change((titles) => (titles.offered ? opened(titles.offered) : titles)),
+      change((titles) =>
+        titles.offered ? opened(titles.offered, page) : titles,
+      ),
   }
 }
