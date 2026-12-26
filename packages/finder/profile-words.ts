@@ -6,7 +6,7 @@ import { plural } from './words.ts'
 
 export const PROFILE_WORDS = {
   since: (day: string) => `No Finder desde ${shortDate(day)}`,
-  closed: 'Seu Perfil está fechado: só você vê esta página.',
+  closed: 'Seu Perfil está fechado para os outros.',
   /** Her numbers, each opening what it counts. */
   counts: {
     label: 'Em números',
@@ -67,7 +67,7 @@ export const PROFILE_WORDS = {
   nothingYet: 'Nada público no Diário nem nas Listas ainda.',
   asFollower: {
     label: 'Como os outros me veem',
-    hint: 'Sem o que só você vê',
+    hint: 'Sem o que é privado',
   },
   more: (name: string) => `Mais sobre ${name}`,
 } as const

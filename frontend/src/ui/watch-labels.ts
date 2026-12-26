@@ -7,5 +7,5 @@ export const FILM_WATCH = {
   title: 'Quando você viu e o que achou',
   dayHint: 'dd/mm/aaaa; em branco é hoje',
   onlyMeHint:
-    'Marcado, só você vê esta vez no seu Diário; sem marcar, ela aparece no seu Perfil.',
+    'Marcado, esta vez não aparece no seu Perfil; sem marcar, aparece.',
 } as const

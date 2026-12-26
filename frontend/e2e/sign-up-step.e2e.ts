@@ -83,7 +83,9 @@ test(
     await expect(
       page.getByText(/^Qualquer pessoa abre o seu Perfil/u),
     ).toBeVisible()
-    await expect(page.getByText(/^Só você abre o seu Perfil\./u)).toBeVisible()
+    await expect(
+      page.getByText(/^Os outros não abrem o seu Perfil/u),
+    ).toBeVisible()
     // Without a choice the browser asks for one.
     await page.getByRole('button', { name: 'Continuar' }).click()
     await expect(page).toHaveURL(/\/aceite/)

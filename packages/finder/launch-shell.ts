@@ -18,15 +18,14 @@ export type LaunchShell = {
 }
 
 /** What the launch after `chooser` came in expects: null when it opens on
- * "Quem vai assistir?", for her PIN, and undefined when it opens on someone
- * else, the one whose Conta (`account`) is on this phone. */
+ * "Quem vai assistir?", for her PIN. `account`: whose Conta is on this phone. */
 export function nextLaunch(
   { person, name, avatar }: Pick<Profile, 'person' | 'name' | 'avatar'>,
-  profiles: readonly Pick<Profile, 'person' | 'locked'>[],
+  profiles: readonly Pick<Profile, 'person' | 'locked' | 'pin'>[],
   account: string | undefined,
-): LaunchShell | null | undefined {
-  if (account && account !== person) return undefined
-  if (profiles.some((p) => p.person === person && p.locked)) return null
+): LaunchShell | null {
+  if (profiles.some((p) => p.person === person && (p.locked || p.pin)))
+    return null
   return {
     face: { name, avatar },
     viewer: { person, asOwn: account === person },
@@ -81,23 +80,6 @@ export function launchMemory(
 }
 
 type Screen = Parameters<typeof screenTab>[0]
-
-/** Whether the tabs that only take their place have Amigos, as the ones that
- * come will: only whose Conta is on this phone has it (#3671). */
-export function friendsExpected({
-  screen,
-  launching,
-  online,
-}: {
-  screen: Screen
-  launching: LaunchShell | null | undefined
-  /** With no connection a launch does not hear whose Conta it is. */
-  online: boolean
-}) {
-  if (screen.entering) return !!screen.own
-  // What an app of before #3416 kept may not say whose Início it was.
-  return online && launching?.viewer?.asOwn !== false
-}
 
 /** Her shell around the phone's page: `live` once it is known whose it is,
  * and `still`, drawn in its place and answering no tap, while a launch only

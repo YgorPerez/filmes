@@ -265,6 +265,8 @@ export interface McpServerOptions {
   readonly failureLinks?: FailureLinks
   /** Pushes where a Falha stands to the admins (`set_failure_state`). */
   readonly tellAdmins?: ToolContext['tellAdmins']
+  /** Tells who `households` just put in a Casa (#3671). */
+  readonly tellNewcomers?: ToolContext['tellNewcomers']
 }
 
 export const SERVER_INFO = { name: 'filmes', version: '0.2.0' }
@@ -288,9 +290,14 @@ const contextOf = (
     adminJobs,
     failureLinks,
     tellAdmins,
+    tellNewcomers,
   }: Pick<
     McpServerOptions,
-    'sessionLink' | 'adminJobs' | 'failureLinks' | 'tellAdmins'
+    | 'sessionLink'
+    | 'adminJobs'
+    | 'failureLinks'
+    | 'tellAdmins'
+    | 'tellNewcomers'
   >,
 ): ToolContext => {
   const token = ctx.mcpReq._meta?.progressToken
@@ -299,6 +306,7 @@ const contextOf = (
     ...(adminJobs && { adminJobs }),
     ...(failureLinks && { failureLinks }),
     ...(tellAdmins && { tellAdmins }),
+    ...(tellNewcomers && { tellNewcomers }),
     progress: (event: EvaluationProgress) =>
       token === undefined
         ? Effect.void
@@ -353,6 +361,7 @@ export function createMcpServer({
   adminJobs,
   failureLinks,
   tellAdmins,
+  tellNewcomers,
 }: McpServerOptions): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
   for (const tool of tools.filter((t) => !t.admin || admin !== false))
@@ -386,6 +395,7 @@ export function createMcpServer({
               adminJobs,
               failureLinks,
               tellAdmins,
+              tellNewcomers,
             }),
           ),
           options,

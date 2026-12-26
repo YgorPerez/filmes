@@ -208,6 +208,16 @@ await test('a Retrospectiva of many tells what they liked most, and how each end
       ['mais-dividiu', 'A maior distância entre a reação de um e a de outro.'],
     ],
   )
+  // A film a child's limit took out has no part of its own.
+  const without = groupPage(
+    {
+      ...values,
+      chosen: [],
+      review: { liked: { session: 's3', mean: 9 }, divided: null },
+    },
+    2025,
+  )
+  assert.ok(!without.parts.some(({ id }) => id === 'mais-querido'))
   const standing = partOf(page.parts, 'satisfacao', 'lines')
   assert.deepEqual(
     standing.lines.map(({ caption }) => caption),

@@ -60,27 +60,12 @@ void test('a new screen shows, over the shell she was in (#3470)', () => {
   assert.equal(shownAfter(shown, { kind: 'you', back: shelf }).shell, shelf)
 })
 
-void test('the phone limits the feed to its active account, while the TV has a search shortcut', () => {
-  const menu = { television: false, person: 'bruno', account: 'bruno' }
-  const phone = deviceDestinations(menu)
+void test('the phone has Amigos in every profile, and the TV has the search in its place (#3680)', () => {
   assert.deepEqual(
-    phone.map((item) => item.label),
+    deviceDestinations(false).map((item) => item.label),
     ['Início', 'Explorar', 'Sessões', 'Amigos', 'Você'],
   )
-  for (const restricted of [
-    { ...menu, person: 'teo' },
-    { ...menu, account: undefined },
-  ]) {
-    assert.deepEqual(
-      deviceDestinations(restricted).map((item) => item.label),
-      ['Início', 'Explorar', 'Sessões', 'Você'],
-    )
-  }
-  const tv = deviceDestinations({
-    ...menu,
-    television: true,
-    account: undefined,
-  })
+  const tv = deviceDestinations(true)
   assert.deepEqual(
     tv.map((item) => item.label),
     ['Início', 'Explorar', 'Sessões', 'Buscar', 'Você'],

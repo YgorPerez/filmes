@@ -1,3 +1,4 @@
+import { BORROWED_PROFILE } from '#/content/profile-reasons'
 import { dirname, join } from 'node:path'
 import {
   makeAdminJobs,
@@ -17,7 +18,13 @@ import {
 } from '@filmes/engine'
 import { logEngineError } from './engine-log'
 import { peopleDirectory } from './people-directory'
-import { requestAccount, serverEnv, timedEngine } from './server-env'
+import {
+  borrowedProfile,
+  noteRefusal,
+  requestAccount,
+  serverEnv,
+  timedEngine,
+} from './server-env'
 import { traktConnection } from './trakt'
 
 export { logEngineError, normalizeEmail }
@@ -86,9 +93,21 @@ export const appAdminJobs = (): AdminJobs => {
 
 /** `base` as the request's Conta (#516): it sees only her Pessoas and
  * Sessions. A request with no Conta (no login, the start-up reload) runs
- * as the caller says: as the logged-in Pessoa's Conta, or seeing all. */
+ * as the caller says: as the logged-in Pessoa's Conta, or seeing all. In a
+ * profile someone else opened (#3676), every operation says so, and one that
+ * names another Conta or Pessoa is refused. */
 export const asRequestAccount = (base: Engine): Engine => ({
   run: (effect, options) => {
+    const borrowed = borrowedProfile()
+    if (borrowed)
+      return base.run(effect, { ...options, ...borrowed }).then((outcome) => {
+        if (
+          outcome.exitCode !== 0 &&
+          outcome.output.error.reason === BORROWED_PROFILE
+        )
+          noteRefusal(BORROWED_PROFILE)
+        return outcome
+      })
     const account = requestAccount()
     return base.run(
       effect,
@@ -108,6 +127,7 @@ export const asSessionLink = (base: Engine): Engine => ({
 
 let app: Engine | undefined
 let link: Engine | undefined
+let signed: Engine | undefined
 
 /** The process's engine, as the request's Conta, each call timed into
  * the request's `Server-Timing` (#888). */
@@ -117,6 +137,11 @@ export const appEngine = (): Engine =>
 /** The process's engine, for the links, timed as `appEngine`. */
 export const appLinkEngine = (): Engine =>
   (link ??= timedEngine(asSessionLink(processEngine())))
+
+/** The process's engine for what asks who signed in, whatever profile is in
+ * use: each call says its `account`. */
+export const appSignedEngine = (): Engine =>
+  (signed ??= timedEngine(processEngine()))
 
 /** Reloads filmes-dados into the live database (#104): the database
  * `db:publish` swapped in was built from an older filmes-dados than the one

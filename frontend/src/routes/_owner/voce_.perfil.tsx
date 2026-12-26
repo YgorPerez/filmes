@@ -1,27 +1,41 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { profileNotice } from '#/content/owner'
 import { readAudioProfile } from '#/content/people'
+import { readProfileSwitch } from '#/content/profile-reads'
 import { MyProfile } from '#/ui/my-profile-page'
 
 // Meu perfil (#2961), from Ajustes: her Avatar, her PIN and the theme, or
-// those of a Pessoa she keeps (`?pessoa=`).
+// those of a Pessoa she keeps (`?pessoa=`). In a profile someone else opened,
+// the switches of its Perfil too (`?perfil=` says what they did): Conta, where
+// they are, does not open there (#3671).
 export const Route = createFileRoute('/_owner/voce_/perfil')({
   validateSearch: (search: {
     pessoa?: string
     feito?: string
     erro?: string
+    perfil?: string
   }) => search,
   loaderDeps: ({ search }) => ({ pessoa: search.pessoa }),
-  loader: ({ deps }) => readAudioProfile({ data: deps.pessoa }),
+  loader: async ({ deps, context }) => {
+    const switches = context.owner.borrowed && deps.pessoa === undefined
+    const [profile, visibility] = await Promise.all([
+      readAudioProfile({ data: deps.pessoa }),
+      switches ? readProfileSwitch() : null,
+    ])
+    return { profile, visibility }
+  },
   component: MyProfileRoute,
 })
 
 function MyProfileRoute() {
-  const { pessoa, feito, erro } = Route.useSearch()
+  const { pessoa, feito, erro, perfil } = Route.useSearch()
   return (
     <MyProfile
-      profile={Route.useLoaderData()}
+      {...Route.useLoaderData()}
       other={!!pessoa}
-      done={feito === 'pin' || feito === 'removido' ? feito : undefined}
+      borrowed={Route.useRouteContext().owner.borrowed}
+      notice={profileNotice(perfil)}
+      done={feito}
       refusal={!!erro}
     />
   )

@@ -78,7 +78,8 @@ internal class DeviceCalls {
             "titulo", "episodios", "explorar", "buscar", "estatisticas", "perfil", "lista", "sessoes", "sessao-ler" -> pages
             "diario" -> if (has("entry")) changes else pages
             "gosto" -> if (has("action") || has("favorites")) changes else pages
-            "amigos" -> if (op == "ler") pages else changes
+            // `pessoal`: what is hers, by the Casa (#3680).
+            "amigos", "pessoal" -> if (op == "ler") pages else changes
             // `estado` and `leitor` are kept here, but a sign-in or a sign-out before them decides what they say. Her
             // edits (`edicoes`) are read to be written again.
             "conta" -> if (op == "ler" || op == "estado" || op == "leitor") pages else changes

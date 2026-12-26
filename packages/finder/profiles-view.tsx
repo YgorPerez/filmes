@@ -29,8 +29,6 @@ type Props = {
   last?: LastViewers
   /** It opens ready to choose several (#3672). */
   group?: boolean
-  /** Her PIN is asked at once. */
-  pinProfile?: Profile
   unlock: (person: string, pin: string) => Promise<void>
   choose: (viewers: Profile[], chooser: Profile) => void
   /** She came to go on with what her browser plays. */
@@ -51,12 +49,10 @@ const FOOT_SCALE = 1.4
 type Choosing = { viewers: Profile[]; chooser: Profile }
 
 export function ProfilesView(props: Props) {
-  const { television, frame, room, profiles, last, pinProfile } = props
+  const { television, frame, room, profiles, last } = props
   const { attach, scrolled } = frame
   const picker = useViewerChoice(profiles, last, props.group)
-  const [pending, setPending] = useState<Choosing | undefined>(
-    pinProfile && { viewers: [pinProfile], chooser: pinProfile },
-  )
+  const [pending, setPending] = useState<Choosing>()
   // Whose PIN she gave up on: the TV's focus comes back to what asked it.
   const [left, setLeft] = useState<string>()
   const locked = pending?.viewers.find((p) => p.locked)

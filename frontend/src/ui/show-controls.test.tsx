@@ -3,7 +3,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import type { FilmPage } from '@filmes/engine'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { ShowSeasons } from './film-seasons'
 import { LONG_SHOW } from './screens/title-samples.fixture'
 import { useShowControls } from './show-controls'
@@ -12,6 +19,9 @@ vi.mock('#/content/season-previews', async (original) => ({
   ...(await original<object>()),
   readSeason: async () => null,
 }))
+
+// The choices load at the first press. On a busy machine that took longer than a query waits (#3677).
+beforeAll(() => import('./ds/overlay-parts'))
 
 /** What was brought into view. */
 const shown: string[] = []

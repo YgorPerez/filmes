@@ -1,8 +1,15 @@
 import { Effect } from 'effect'
+import { pinSalt } from '../households/pin-salt.ts'
 import { profileApproval } from './profile-approval.ts'
 import { dropInvite } from '../social/friend-invite.ts'
 import { closeUnownedHouseholds } from '../social/moderation.ts'
-import { requestToday, Run, Owner } from '../runtime/Run.ts'
+import {
+  AccountAccess,
+  Owner,
+  ownSignIn,
+  requestToday,
+  Run,
+} from '../runtime/Run.ts'
 import {
   childAgeOn,
   finderSource,
@@ -119,7 +126,8 @@ export interface ChildBirthYearResult {
 
 /** Sets the year a child was born, or takes it out: anyone who sees her
  * (#516), as her Como o app escolhe; never on a Dono. The year gives an age of 0 to
- * 17 today. */
+ * 17 today. A child's profile that someone else opened does not touch its
+ * own: that would open what the year keeps from her (#3671). */
 export const childBirthYearSet = (
   input: ChildBirthYearSetInput,
 ): Effect.Effect<
@@ -129,6 +137,8 @@ export const childBirthYearSet = (
 > =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
+    const access = yield* AccountAccess
+    if (access?.self === person.slug) yield* ownSignIn
     const today = yield* requestToday
     const year = input.birthYear
     if (year !== null) yield* checkBirthYear(year, person, today)
@@ -207,6 +217,7 @@ export const grantAccess = (
 ): Effect.Effect<AccessResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa dar acesso ${input.person}`, (db) =>
     Effect.gen(function* () {
+      yield* ownSignIn
       const person = yield* resolvePerson(input.person)
       if (person.owner)
         return yield* engineError(
@@ -233,6 +244,7 @@ export const revokeAccess = (
 ): Effect.Effect<AccessResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa tirar acesso ${input.person}`, (db) =>
     Effect.gen(function* () {
+      yield* ownSignIn
       const person = yield* resolvePerson(input.person)
       if (person.slug === (yield* Owner))
         return yield* engineError(
@@ -382,12 +394,8 @@ export const audioProfile = (
 ): Effect.Effect<PlaybackProfileJson, EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
-    const hasPin = yield* readAccounts((db) =>
-      Boolean(
-        db
-          .prepare('SELECT 1 FROM profile_pins WHERE person = ?')
-          .get(person.slug),
-      ),
+    const hasPin = yield* readAccounts(
+      (db) => pinSalt(db, person.slug) !== null,
     )
     return {
       person: person.slug,
