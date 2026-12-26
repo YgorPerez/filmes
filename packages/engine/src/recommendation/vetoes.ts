@@ -167,6 +167,17 @@ const entityPaths = (
     ] as const
   })
 
+/** The same, with the films of the `entries` only TMDB has already read. */
+const targetPaths = (
+  db: Connection,
+  target: string,
+  entries: ReadonlyMap<string, ReadonlySet<string>>,
+  scope: Scope,
+): Effect.Effect<Paths, SqliteError> =>
+  isTmdbEntry(target)
+    ? Effect.succeed([['direct', entries.get(target) ?? new Set()]])
+    : entityPaths(db, target, scope)
+
 /** The minimums for a tag to remove a film: `[tag_vetoes]`, and
  * `[model_tags] min_removal` for a Tag do modelo (#390). */
 export type TagMinimums = Pick<Weights, 'tag_vetoes' | 'model_tags'>
@@ -292,11 +303,9 @@ export const applyVetoes = <A>(
       const tagged = isTagGroup(target)
         ? yield* taggedByGroup(db, target, minimums, within)
         : new Map<string, string>()
-      let paths: Paths
-      if (isTagGroup(target)) paths = [['tags', new Set(tagged.keys())]]
-      else if (isTmdbEntry(target))
-        paths = [['direct', entries.get(target) ?? new Set()]]
-      else paths = yield* entityPaths(db, target, scopeOf(within))
+      const paths: Paths = isTagGroup(target)
+        ? [['tags', new Set(tagged.keys())]]
+        : yield* targetPaths(db, target, entries, scopeOf(within))
       const { byPath, removed } = removedBy(paths, candidates)
       for (const film of removed) {
         remaining.delete(film)
