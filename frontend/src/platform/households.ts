@@ -124,6 +124,7 @@ import {
 } from '../../server/fingerprints'
 import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { viewerFilters } from '@filmes/finder/filter-fields'
+import { facetOf, type Facet } from '@filmes/finder/facet-page'
 import { discoverySearch } from '@filmes/finder/filter-query'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
@@ -270,7 +271,6 @@ import {
   readRequest,
   childMayPlay,
   originalLanguages,
-  groupLimit,
   forChildren,
   householdArrivals,
   releases,
@@ -312,7 +312,8 @@ import {
   type HouseholdShareAction,
 } from '#/content/household-share'
 import { waitSeconds } from '@filmes/finder/pin-wait'
-import { searchWithin } from './child-profile'
+import { facetDiscovery, facetTags } from './app-facet'
+import { childSearch } from './child-search'
 import {
   appEngine,
   appLinkEngine,
@@ -4381,6 +4382,9 @@ const PLAY: Readonly<Record<string, Play>> = {
     const profile = access.output.profiles.find((p) => p.person === person)
     if (!profile) return invalid()
     if (profile.locked) return forbidden()
+    // The page of a studio, a country or a language (#3818).
+    const within = facetOf(asked.within)
+    if (asked.within !== undefined && !within) return invalid()
     if (typeof field === 'string' && validLookupQuery(query))
       return response({
         options: await discoveryOptions(engine, {
@@ -4388,6 +4392,7 @@ const PLAY: Readonly<Record<string, Play>> = {
           field,
           query,
           filters,
+          within,
         }),
       })
     if (!object(filters)) return invalid()
@@ -4395,10 +4400,16 @@ const PLAY: Readonly<Record<string, Play>> = {
       return response({
         tags: await tagMenu(
           engine,
-          await tagsOf(engine, person, filters),
+          await tagsOf(engine, person, filters, within),
           tagsAsked(asked),
         ),
       })
+    if (within) {
+      const titles = await facetDiscovery(engine, person, within, filters)
+      return titles
+        ? response(titles)
+        : response({ error: 'unavailable' }, 503)
+    }
     const page = await discovery(engine, person, filters, access.output)
     return discoveryResponse(page)
   },
@@ -6917,21 +6928,6 @@ function groupCards(
   )
 }
 
-/** `search` with "Classificação até" no higher than the youngest child's
- * among `people` allows (#1957); L, the strictest, when the ages could not
- * be read. */
-async function childSearch(
-  engine: Engine,
-  people: readonly string[],
-  search: GallerySearch,
-) {
-  const limit = await engine.run(groupLimit(people))
-  const child =
-    limit.exitCode === 0 ? limit.output : { maxRating: 'L' as const }
-  if (!child) return search
-  return searchWithin(search, child.maxRating)
-}
-
 function discoveryResponse(page: Awaited<ReturnType<typeof discovery>>) {
   if (page === false) return invalid()
   if (!page) return response({ error: 'unavailable' }, 503)
@@ -7038,8 +7034,10 @@ async function tagsOf(
   engine: Engine,
   person: string,
   filters: unknown,
+  within?: Facet,
 ): Promise<TagsOf> {
   const { grupo, ...own } = object(filters) ? filters : {}
+  if (within) return facetTags(engine, person, within, own)
   const group = typeof grupo === 'string' && grupo ? grupo.split(',') : []
   const search = await childSearch(
     engine,
@@ -7075,11 +7073,12 @@ type OptionsAsked = {
   field: string
   query: string
   filters: unknown
+  within?: Facet
 }
 
 async function discoveryOptions(
   engine: Engine,
-  { person, field, query, filters }: OptionsAsked,
+  { person, field, query, filters, within }: OptionsAsked,
 ) {
   const lookup = {
     saga: 'sagas',
@@ -7088,8 +7087,11 @@ async function discoveryOptions(
   } as const
   if (field === 'tag')
     return (
-      (await tagsFound(engine, await tagsOf(engine, person, filters), query)) ??
-      []
+      (await tagsFound(
+        engine,
+        await tagsOf(engine, person, filters, within),
+        query,
+      )) ?? []
     )
   if (field === 'com') {
     const names = await engine.run(searchCatalog({ query, kinds: ['person'] }))

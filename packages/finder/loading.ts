@@ -19,6 +19,7 @@ type Screen = {
   film?: unknown
   from?: unknown
   fromSession?: unknown
+  back?: unknown
 }
 
 /** The page on its way, in place of the content. */
@@ -65,6 +66,8 @@ export function screenTab(screen: Screen): Tab | undefined {
     if (screen.film && screen.from) return screenTab(screen.from as Screen)
     return screen.search ? 'explore' : 'today'
   }
+  // Over the title that opened it (#3818).
+  if (screen.kind === 'facet') return screenTab(screen.back as Screen)
   // An error keeps the tab of the page that failed (#2170).
   if (screen.kind === 'start' || screen.kind === 'error') return screen.tab
   return TABS[screen.kind]

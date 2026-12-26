@@ -39,6 +39,7 @@ import {
 import { ACTIONS, latestActions, pageParts } from './app-parts'
 import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
+  facetScreen,
   pageOf,
   type ProfilesHome,
   type ShelfScreen,
@@ -1344,14 +1345,19 @@ export function useApp() {
   function openPlace(place: Place) {
     // The TV shows this QR, it never opens one.
     if (place.page === 'control' && device.television) return
-    if (place.page === 'site') {
+    if (
+      place.page === 'site' ||
+      // The TV has none of these pages (#3818).
+      (place.page === 'facet' && device.television)
+    ) {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
       openWeb(placePath(place))
       return
     }
-    const filters = place.page === 'explore' ? place.filters : undefined
-    if (!filters && placePath(place) === shownPath) return
+    const asked = 'filters' in place ? place.filters : undefined
+    const filters = place.page === 'explore' ? asked : undefined
+    if (!asked && placePath(place) === shownPath) return
     if (place.page === 'downloads') return downloads()
     const shell = shelfShell
     // Início is where her launch lands anyway.
@@ -1376,6 +1382,11 @@ export function useApp() {
     switch (place.page) {
       case 'title':
         return openTitle(shell, place.id)
+      case 'facet':
+        interrupt()
+        return setScreen(
+          facetScreen(returnToShelf(shell), place.facet, { filters: asked }),
+        )
       case 'control':
         // The remote says how it went.
         claimRemote(place.code)

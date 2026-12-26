@@ -72,6 +72,19 @@ const PARTS = {
     'setScreen',
     'width',
   ],
+  /** The page of a studio, a country or a language, on the phone. */
+  facet: [
+    'back',
+    'choosePosters',
+    'household',
+    'marks',
+    'openPlace',
+    'playback',
+    'posterSize',
+    'setScreen',
+    'watch',
+    'width',
+  ],
   /** The open Sessões. */
   sessions: ['back', 'enterSession', 'setScreen'],
   /** O que assistir? */

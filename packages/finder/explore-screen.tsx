@@ -19,7 +19,7 @@ import {
 import { EXPLORE_WORDS } from './explore-words'
 import { viewerFilters } from './filter-fields'
 import { GridRating } from './grid-rating'
-import { HeldGrid } from './poster-grid'
+import { HeldGrid } from './held-grid'
 import { SORT_FACET } from './filter-facets'
 import { restoreCard, cardLabel, withProgress } from './home'
 import { NotOpened } from './not-opened'

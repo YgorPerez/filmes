@@ -13,7 +13,7 @@ import {
   accountOf,
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
-import { type ShelfScreen } from './app-screens'
+import { facetScreen, type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
@@ -230,6 +230,11 @@ function Title({
             from: screen,
             fromSession: undefined,
           })
+        }
+        openFacet={
+          device.television
+            ? undefined
+            : (facet, name) => setScreen(facetScreen(screen, facet, { name }))
         }
         askSimilar={() => askSimilar(screen, film)}
       >

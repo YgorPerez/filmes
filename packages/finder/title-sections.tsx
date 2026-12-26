@@ -13,6 +13,8 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { cn } from './cn'
 import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
+import type { Facet } from './facet-page.ts'
+import { FichaNames } from './ficha-names'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
@@ -84,6 +86,7 @@ export function TitleSections({
   listen,
   television,
   open,
+  openFacet,
   askSimilar,
 }: {
   group: boolean
@@ -125,6 +128,9 @@ export function TitleSections({
   television: boolean
   /** Opens the page of another title, from a card on this one. */
   open: (card: TitleCard) => void
+  /** Opens the page of a country, a language or a studio (#3818); the TV has
+   * none of them. */
+  openFacet?: (facet: Facet, name: string) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
 }) {
@@ -244,6 +250,7 @@ export function TitleSections({
             page={page}
             television={television}
             open={open}
+            openFacet={openFacet}
             unfolded={unfolded}
             releases={{ client, person, film }}
           />
@@ -331,6 +338,7 @@ function AboutPart({
   page,
   television,
   open,
+  openFacet,
   unfolded,
   releases,
 }: {
@@ -338,6 +346,7 @@ function AboutPart({
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
+  openFacet?: (facet: Facet, name: string) => void
   unfolded: Unfolded
   /** What reads the dates in other countries. */
   releases: { client: ReleasesClient; person: string; film: string }
@@ -384,7 +393,12 @@ function AboutPart({
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
           <Related page={page} television={television} open={open} />
           <Social page={page} />
-          <Ficha page={page} television={television} unfolded={unfolded} />
+          <Ficha
+            page={page}
+            television={television}
+            unfolded={unfolded}
+            open={openFacet}
+          />
           {!television && page.about.foreignReleases && (
             <ForeignReleases
               {...releases}
@@ -714,7 +728,11 @@ function Ficha({
   page,
   television,
   unfolded,
-}: SectionProps & { unfolded: Unfolded }) {
+  open,
+}: SectionProps & {
+  unfolded: Unfolded
+  open?: (facet: Facet, name: string) => void
+}) {
   const rows = page.about.ficha
   if (!rows) return null
   return (
@@ -727,6 +745,7 @@ function Ficha({
             television={television}
             all={unfolded.has('ficha ' + row.label)}
             show={() => unfolded.open('ficha ' + row.label)}
+            open={open}
           />
         ))}
       </View>
@@ -735,17 +754,20 @@ function Ficha({
 }
 
 function FichaLine({
-  row: { label: role, value, names = [] },
+  row: { label: role, value, names = [], links },
   television,
   all,
   show,
+  open,
 }: {
   row: FichaRow
   television: boolean
   /** Every name, not the first three. */
   all: boolean
   show: () => void
+  open?: (facet: Facet, name: string) => void
 }) {
+  if (open && links) return <FichaNames role={role} links={links} open={open} />
   const { shown, more } = firstNames(names)
   const folded = more > 0 && !all
   return (
