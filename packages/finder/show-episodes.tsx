@@ -6,6 +6,7 @@ import { listRead } from './app-openings'
 import { Choice, label, PinPrompt, primaryLabel } from './access'
 import { device, network, pages, client, liveAccount } from './app-device'
 import { type Episode, type Season, type Profile } from './client'
+import type { EpisodeRange } from './episode-ranges'
 import { confirmEpisodes, episodeCounts, MARK_WORDS } from './episode-marks'
 import type { EpisodeExtras } from './episode-menu'
 import { savedOn, pageKey } from './page-cache'
@@ -14,6 +15,7 @@ import { SeasonSelector } from './phone-episodes'
 import { PlayLabel } from './play-action'
 import { ask } from './question'
 import {
+  firstCard,
   SeasonRowView,
   SeasonSheet,
   useKeptSeason,
@@ -112,9 +114,6 @@ export function ShowEpisodes({
   const attendees = device.television ? tvAttendees : initialAttendees
   const [locked, setLocked] = useState<Profile>()
   const [step, setStep] = useState<EpisodesStep>('opened')
-  // A list goes to the row, which may not be drawn (#3472). A code she looked
-  // for is the first turn: the page opens on it.
-  const [turn, setTurn] = useState(lookupCode ? 1 : 0)
   const viewer = progress?.person === chooser.person ? progress : viewerProgress
   const interrupted = resume?.position ? resume.episode?.episode : undefined
   const { play: primary, caughtUp } = showAction(
@@ -168,7 +167,7 @@ export function ShowEpisodes({
     interrupted,
     viewer,
   })
-  const kept = useKeptSeason(selectedSeason, places)
+  const kept = useKeptSeason(selectedSeason, places, { lookupCode })
   const [details, setDetails] = useState<ReadonlyMap<string, Episode>>()
   useEffect(() => {
     if (seasonNumber === undefined) return
@@ -225,12 +224,7 @@ export function ShowEpisodes({
       episodes: NO_ROWS,
     })
   const chosen = selectedSeason
-  const opening = turn === 1 && !!lookupCode
   const focus = episodesFocus(step, !!primary)
-  const going =
-    target && turn > 0 && !(opening && target.code !== lookupCode)
-      ? { row: target.episode, turn, opening }
-      : undefined
   const said = history.busy ? (
     <Text accessibilityLiveRegion="polite" className={label}>
       Salvando…
@@ -254,7 +248,7 @@ export function ShowEpisodes({
   )
   const rows = seasonRows(kept, {
     progress: !!said,
-    earlier: kept.earlier,
+    next: seasons[seasons.indexOf(chosen) + 1]?.number,
     details,
     viewer,
     watched: new Set((progress ?? viewer)?.watched),
@@ -270,7 +264,7 @@ export function ShowEpisodes({
   const landing = focus.episode
     ? target?.episode
     : focus.first
-      ? rows.find((row) => row.kind === 'episode')?.key
+      ? firstCard(rows)
       : undefined
   /** Vi até aqui on a row, what takes it back, or how it goes. */
   function historyOf({ listed, mark: state, count }: EpisodeRow) {
@@ -296,6 +290,22 @@ export function ShowEpisodes({
     }
     return { state, name: chooser.name, press: press[state] }
   }
+  const selector = {
+    seasons,
+    chosen,
+    select: (number: number) => {
+      setStep('season')
+      setCurrent(number)
+      kept.choseSeason()
+    },
+    ranges: kept.whole.ranges,
+    first: kept.window.first,
+    selectRange: (range: EpisodeRange) => {
+      setStep('range')
+      kept.chooseRange(range)
+    },
+    reading: kept.reading,
+  }
   return layout({
     play: (
       <>
@@ -320,7 +330,6 @@ export function ShowEpisodes({
               // It may be in another range than the one open.
               kept.reach(target?.episode)
               setStep('episode')
-              setTurn((now) => now + 1)
             }}
           >
             <Text className={primary ? label : primaryLabel}>
@@ -381,8 +390,11 @@ export function ShowEpisodes({
     ),
     episodes: {
       rows,
-      going,
+      going: kept.going(rows, target),
       landing,
+      long: kept.whole.ranges.length
+        ? { reading: kept.reading, bar: <SeasonSelector {...selector} /> }
+        : undefined,
       draw: (row) => (
         <SeasonRowView
           row={row}
@@ -391,23 +403,14 @@ export function ShowEpisodes({
           more={more}
           progress={said}
           controls={
-            <SeasonSelector
-              seasons={seasons}
-              chosen={chosen}
-              select={(number) => {
-                setStep('season')
-                setCurrent(number)
-              }}
-              ranges={kept.ranges}
-              range={kept.range}
-              selectRange={(first) => {
-                setStep('range')
-                kept.chooseRange(first)
-              }}
-              download={download(chosen)}
-            />
+            <SeasonSelector {...selector} download={download(chosen)} />
           }
           play={(item) => play(item, attendees)}
+          onward={(to) => {
+            setStep('range')
+            if ('season' in to) setCurrent(to.season)
+            kept.wentOn('range' in to ? to.range : undefined)
+          }}
           seriesImage={seriesImage}
           landing={landing}
           landed={() => setStep('landed')}

@@ -288,6 +288,7 @@ export function TitleSections({
       }
       episodes={episodes?.rows ?? []}
       going={episodes?.going}
+      long={episodes?.long}
       landing={episodes?.landing}
       draw={(row) => drawRow(row, episodes)}
       over={episodes?.over}

@@ -13,6 +13,7 @@ import {
 } from 'react'
 import type { PageFrame } from './page-frame'
 import type { EpisodesPart } from './season-part'
+import type { SeasonReading } from './season-reading'
 import type { TitleListHandle } from './title-list'
 import type { TitleTab } from './title-page'
 import type { TitleRow } from './title-rows'
@@ -23,6 +24,20 @@ import { useViewport } from './viewport-root'
  * layout rounds. */
 export const leastHeight = (top: number, view: number) =>
   Math.ceil(top + view) + 1
+
+/** The room over and under a long Temporada's buttons where they stay. */
+export const BAR_ROOM = 8
+
+/** The share of what she sees, from its top, whose row says where she is: the
+ * site's (`season-reading.ts`). */
+const LINE = 0.4
+
+/** The Episódio at `index` or the next one, or the last there is. */
+const episodeFrom = (listed: readonly TitleRow[], index: number) =>
+  (
+    listed.slice(index).find(({ kind }) => kind === 'episode') ??
+    listed.filter(({ kind }) => kind === 'episode').at(-1)
+  )?.key
 
 /** A row under the tabs, or, before the second one, how far down the tab. */
 type Kept = { key: string; part: number } | { down: number }
@@ -35,6 +50,8 @@ export function useListPlace({
   choose,
   listed,
   going,
+  reading,
+  stays,
 }: {
   frame: PageFrame | null
   television: boolean
@@ -45,25 +62,45 @@ export function useListPlace({
   /** The rows the list has. */
   listed: readonly TitleRow[]
   going: EpisodesPart['going']
+  /** Hears where she is in a long Temporada, while its tab is open. */
+  reading: SeasonReading | undefined
+  /** Its buttons stay under the stuck tabs. */
+  stays: boolean
 }) {
   const { width } = useViewport()
   const list = useRef<TitleListHandle>(null)
   // Where the tabs start and how tall they are, what she sees of the page, and
   // how far down it is.
-  const at = useRef({ tabs: Infinity, bar: 0, view: 0, offset: 0 })
+  const at = useRef({
+    tabs: Infinity,
+    bar: 0,
+    buttons: Infinity,
+    view: 0,
+    offset: 0,
+  })
   const [laidOut, layOut] = useState(false)
   const [stuck, stick] = useState(false)
+  const [past, pass] = useState(false)
   const [least, setLeast] = useState(0)
   const isStuck = () => !television && at.current.offset >= at.current.tabs - 1
   const hold = () =>
     setLeast(isStuck() ? leastHeight(at.current.tabs, at.current.view) : 0)
 
+  /** What covers the page's top once a row of the tab is there. */
+  const over = () =>
+    at.current.bar + (stays && reading ? reading.tall() + 2 * BAR_ROOM : 0)
+  const stickAll = () => {
+    const { bar, buttons, offset } = at.current
+    stick(isStuck())
+    pass(offset + bar >= buttons - BAR_ROOM)
+  }
+
   // Her place in each tab whose start is past the page's top.
   const kept = useRef(new Map<TitleTab, Kept>())
   const keepPlace = () => {
-    const { bar, offset, tabs } = at.current
+    const { offset, tabs } = at.current
     if (!isStuck()) return kept.current.delete(tab)
-    const place = list.current?.place(bar)
+    const place = list.current?.place(over())
     const row = place?.index ? listed[place.index] : undefined
     kept.current.set(
       tab,
@@ -73,11 +110,11 @@ export function useListPlace({
     )
   }
   const goTo = (place: Kept = { down: 0 }) => {
-    const { bar, tabs } = at.current
+    const { tabs } = at.current
     if ('down' in place) return list.current?.toOffset(tabs + place.down)
     const index = listed.findIndex((row) => row.key === place.key)
     if (index < 0) list.current?.toOffset(tabs)
-    else list.current?.to({ index, part: place.part }, bar)
+    else list.current?.to({ index, part: place.part }, over())
   }
 
   useLayoutEffect(() => {
@@ -89,8 +126,12 @@ export function useListPlace({
   const drawnAt = useRef(width)
   const scrolled = useEffectEvent((offset: number) => {
     at.current.offset = offset
-    stick(isStuck())
-    if (drawnAt.current === width) keepPlace()
+    stickAll()
+    if (drawnAt.current !== width) return
+    keepPlace()
+    if (!reading) return
+    const seen = list.current?.place(Math.max(over(), LINE * at.current.view))
+    if (seen) reading.read(episodeFrom(listed, seen.index))
   })
   useEffect(() => frame?.watch((offset) => scrolled(offset)), [frame])
 
@@ -132,6 +173,10 @@ export function useListPlace({
   useLayoutEffect(() => {
     // Clear of the tabs, once they say how tall they are.
     if (!going || gone.current === going.turn || (many && !laidOut)) return
+    if (going.row === undefined) {
+      gone.current = going.turn
+      return isStuck() ? goTo() : undefined
+    }
     const row = listed.find((row) => row.key === going.row)
     if (!row) return
     gone.current = going.turn
@@ -146,13 +191,20 @@ export function useListPlace({
     list,
     /** The tabs are at the page's top. */
     stuck,
+    /** A long Temporada's buttons are under them. */
+    below: stays && past,
     /** The least the page's height is, for a short tab under stuck tabs. */
     least,
     onTabs: (top: number, height: number) => {
       at.current.tabs = top
       at.current.bar = television ? 0 : height
       layOut(true)
-      stick(isStuck())
+      stickAll()
+    },
+    /** Where those buttons start, in their own place. */
+    onButtons: (top: number) => {
+      at.current.buttons = top
+      stickAll()
     },
     onView: (height: number) => {
       at.current.view = height

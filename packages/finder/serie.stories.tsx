@@ -2,6 +2,7 @@ import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
+import type { EpisodeRange } from './episode-ranges'
 import { EPISODE_MENU, episodeMark } from './episode-marks'
 import { BackLink } from './page-parts'
 import type { Season, ShelfData } from './client'
@@ -11,6 +12,7 @@ import { PlayLabel } from './play-action'
 import { phoneDestination } from './send-to-phone'
 import type { Film } from './screens'
 import {
+  firstCard,
   SeasonRowView,
   SeasonSheet,
   useKeptSeason,
@@ -30,6 +32,7 @@ import {
   LONG_PAGE,
   LONG_PROGRESS,
   LONG_SEASONS,
+  LONGER_SEASONS,
   LONG_SHOW,
   noChoices,
   SEASONS,
@@ -69,7 +72,7 @@ import { ViewingChoices } from './viewing-choices'
 export default {
   title: 'Screens/Serie',
   // The long Temporada has a file of its own.
-  excludeStories: ['Serie', 'LONG', 'LOOKED_FOR'],
+  excludeStories: ['Serie', 'LONG', 'LONGER', 'LOOKED_FOR'],
   decorators: [framed],
   parameters: { layout: 'fullscreen' },
 }
@@ -124,6 +127,9 @@ export const LONG: Series = {
   progress: LONG_PROGRESS,
   reads: titleClient(LONG_PAGE),
 }
+
+/** The same with 401, and a second Temporada. */
+export const LONGER: Series = { ...LONG, seasons: LONGER_SEASONS }
 
 /** She never saw it, and looked for its 250th Episódio. */
 export const LOOKED_FOR: Series = {
@@ -189,7 +195,10 @@ function Episodes({
   const interrupted = resume?.episode?.episode
   const [current, setCurrent] = useState<number>()
   const [undo, setUndo] = useState<string>()
-  const [turn, setTurn] = useState(lookupCode ? 1 : 0)
+  // The TV's remote goes to a card: hers, or the first there is.
+  const [landing, land] = useState<'hers' | 'first' | undefined>(
+    lookupCode ? 'hers' : undefined,
+  )
   const progress = marked(series, undo)
   const now = viewer && progress
   const { play: primary } = showAction(
@@ -207,10 +216,10 @@ function Episodes({
     interrupted,
     viewer: now,
   })
-  const kept = useKeptSeason(chosen, places, television)
+  const kept = useKeptSeason(chosen, places, { television, lookupCode })
   const rows = seasonRows(kept, {
     progress: true,
-    earlier: kept.earlier,
+    next: seasons[seasons.indexOf(chosen) + 1]?.number,
     // Every other one has a still, at an address of its own.
     details: new Map(
       chosen.episodes
@@ -258,6 +267,22 @@ function Episodes({
         )
       : undefined,
   }
+  const selector = {
+    seasons,
+    chosen,
+    select: (number: number) => {
+      setCurrent(number)
+      kept.choseSeason()
+    },
+    ranges: kept.whole.ranges,
+    first: kept.window.first,
+    selectRange: (range: EpisodeRange) => {
+      land('first')
+      kept.chooseRange(range)
+    },
+    reading: kept.reading,
+    television,
+  }
   return layout({
     play: (
       <View className="flex-row flex-wrap items-center gap-2">
@@ -271,7 +296,7 @@ function Episodes({
           onPress={() => {
             open()
             kept.reach(target?.episode)
-            setTurn((now) => now + 1)
+            land('hers')
           }}
         >
           <Text className={label}>{chooseEpisode}</Text>
@@ -281,15 +306,12 @@ function Episodes({
     under: null,
     episodes: {
       rows,
-      going:
-        target && turn > 0
-          ? {
-              row: target.episode,
-              turn,
-              opening: turn === 1 && !!lookupCode,
-            }
-          : undefined,
-      landing: turn > 0 ? target?.episode : undefined,
+      going: kept.going(rows, target),
+      landing:
+        landing && (landing === 'first' ? firstCard(rows) : target?.episode),
+      long: kept.whole.ranges.length
+        ? { reading: kept.reading, bar: <SeasonSelector {...selector} /> }
+        : undefined,
       draw: (row) => (
         <SeasonRowView
           {...shared}
@@ -302,12 +324,7 @@ function Episodes({
           }
           controls={
             <SeasonSelector
-              seasons={seasons}
-              chosen={chosen}
-              select={setCurrent}
-              ranges={kept.ranges}
-              range={kept.range}
-              selectRange={kept.chooseRange}
+              {...selector}
               download={
                 plays && (
                   <DownloadAction
@@ -322,6 +339,11 @@ function Episodes({
             />
           }
           play={press}
+          onward={(to) => {
+            land('first')
+            if ('season' in to) setCurrent(to.season)
+            kept.wentOn('range' in to ? to.range : undefined)
+          }}
           seriesImage={show.backdrop}
         />
       ),

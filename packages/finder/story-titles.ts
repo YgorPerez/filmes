@@ -257,24 +257,27 @@ export const longSynopsis = (number: number) =>
     ? `A caravana chega à légua ${number}.`
     : `Na légua ${number}, a caravana perde a ponte para a cheia, divide o que resta da farinha e descobre que o mapa comprado na feira desenha uma serra que ninguém ali atravessou.`
 
-export const LONG_SEASONS: Season[] = [
-  {
-    number: 1,
-    episodes: Array.from({ length: 291 }, (_, at): Episode => {
-      const number = at + 1
-      return {
-        episode: 'tt93491' + String(number).padStart(3, '0'),
-        season: 1,
-        number,
-        code: 'T1:E' + number,
-        title: 'Légua ' + number,
-        synopsis: longSynopsis(number),
-        runtime: 24,
-        playable: true,
-      }
-    }),
-  },
-]
+const leagues = (season: number, length: number): Season => ({
+  number: season,
+  episodes: Array.from({ length }, (_, at): Episode => {
+    const number = at + 1
+    return {
+      episode: `tt93${50 - season}1` + String(number).padStart(3, '0'),
+      season,
+      number,
+      code: `T${season}:E${number}`,
+      title: 'Légua ' + number,
+      synopsis: longSynopsis(number),
+      runtime: 24,
+      playable: true,
+    }
+  }),
+})
+
+export const LONG_SEASONS = [leagues(1, 291)]
+
+/** More than three ranges, and a Temporada after it (#3475). */
+export const LONGER_SEASONS = [leagues(1, 401), leagues(2, 3)]
 
 /** She is far into it. */
 export const LONG_PROGRESS = {

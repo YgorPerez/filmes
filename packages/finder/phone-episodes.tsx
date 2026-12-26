@@ -2,6 +2,7 @@ import { Image } from './image'
 import {
   closeRanges,
   type EpisodeRange,
+  rangeAt,
   rangeLabel,
   rangeName,
   rangeText,
@@ -27,7 +28,10 @@ import {
   type EpisodeHistory,
 } from './episode-menu'
 import { cutShort, SYNOPSIS_LINES, type KeptCards } from './kept-cards'
+import type { SeasonReading } from './season-reading'
 import type { EpisodeRow } from './title-rows'
+import { Dialog, DialogContent } from './ui/dialog'
+import { PageFrameContext } from './use-landing'
 import { ProgressBar } from './cinema'
 import { runtimeText } from './title-card'
 import { useColors } from './palette'
@@ -42,28 +46,48 @@ type Option = {
   name?: string
 }
 
-/** The season's button and, beside it, the one of its Faixas de episódios
- * (#3475), when it has them. The options of the one she pressed open under
- * them. */
-export function SeasonSelector({
-  seasons,
-  chosen,
-  select,
-  ranges,
-  range,
-  selectRange,
-  download,
-}: {
+type SelectorProps = {
   seasons: readonly Season[]
   chosen: Season
   select: (number: number) => void
+  /** None with 100 Episódios or fewer. */
   ranges: readonly EpisodeRange[]
-  range?: EpisodeRange
-  /** By its first number. On the TV the remote then goes to the range's first
-   * card, not back to the button. */
-  selectRange: (first: number) => void
-  download: ReactNode
+  /** The place of the first card there is, whose range it is until she
+   * scrolls. */
+  first: number
+  selectRange: (range: EpisodeRange) => void
+  reading: SeasonReading
+  television?: boolean
+}
+
+/** The range before her, by the row the page is at. */
+function useRangeRead({ chosen, ranges, first, reading }: SelectorProps) {
+  const row = useSyncExternalStore(reading.watch, reading.now)
+  const at = chosen.episodes.findIndex(({ episode }) => episode === row)
+  return rangeAt(ranges, at < 0 ? first : at)
+}
+
+/** The season's button and, beside it, the one of its Faixas de episódios
+ * (#3475), when it has them; a season alone has none. As on the site, what
+ * they open is a sheet on the phone. On the TV it is a line under them. */
+export function SeasonSelector({
+  download,
+  ...selector
+}: SelectorProps & {
+  /** Beside them, where they stand on the page. */
+  download?: ReactNode
 }) {
+  const {
+    seasons,
+    chosen,
+    select,
+    ranges,
+    selectRange,
+    reading,
+    television = Platform.isTV,
+  } = selector
+  const range = useRangeRead(selector)
+  const alone = seasons.length < 2
   const [choosing, open] = useState<'season' | 'range'>()
   // The button that opened the options takes the remote back once they are gone.
   const [left, leave] = useState<ViewNode | null>(null)
@@ -72,67 +96,139 @@ export function SeasonSelector({
     open(undefined)
     leave(trigger.current)
   }
-  usePageBack(!!choosing, close)
-  useEffect(() => landFocus(Platform.isTV, left), [left])
+  // The phone's sheet hears Back itself.
+  usePageBack(television && !!choosing, close)
+  useEffect(() => landFocus(television, left), [television, left])
   const turn = (which: typeof choosing) => (button: ViewNode | null) => {
     if (choosing === which) return close()
     trigger.current = button
     leave(null)
     open(which)
   }
+  const choices: Choices = {
+    season: {
+      title: 'Temporada',
+      closing: 'Fechar temporadas',
+      current: chosen.number,
+      options: seasons.map(({ number }) => ({
+        value: number,
+        text: 'Temporada ' + number,
+      })),
+      select: (number) => {
+        select(number)
+        close()
+      },
+    },
+    range: range && {
+      title: 'Faixa de episódios',
+      closing: closeRanges,
+      current: range.first,
+      options: ranges.map((each) => ({
+        value: each.first,
+        text: rangeText(each),
+        name: rangeName(each),
+      })),
+      // The remote goes to the range's first card, not back to the button.
+      select: (first) => {
+        open(undefined)
+        selectRange(ranges.find((each) => each.first === first)!)
+      },
+    },
+  }
+  const Rows = television ? OptionsLine : OptionsSheet
   return (
     <>
       <View className="flex-row flex-wrap items-center gap-2">
-        <SelectorButton
-          label={seasonLabel(chosen.number)}
-          text={'Temporada ' + chosen.number}
-          open={choosing === 'season'}
-          press={turn('season')}
-        />
-        {range && (
-          <SelectorButton
-            label={rangeLabel(range)}
-            text={rangeText(range)}
-            open={choosing === 'range'}
-            press={turn('range')}
-          />
+        {(!alone || range) && (
+          <View
+            className="grow flex-row flex-wrap gap-2"
+            onLayout={({ nativeEvent }) =>
+              reading.laidOut(nativeEvent.layout.height)
+            }
+          >
+            {!alone && (
+              <SelectorButton
+                label={seasonLabel(chosen.number)}
+                text={'Temporada ' + chosen.number}
+                open={choosing === 'season'}
+                press={turn('season')}
+              />
+            )}
+            {range && (
+              <SelectorButton
+                label={rangeLabel(range)}
+                text={(alone ? 'Episódios ' : '') + rangeText(range)}
+                open={choosing === 'range'}
+                press={turn('range')}
+              />
+            )}
+          </View>
         )}
         {download}
       </View>
-      {choosing === 'season' && (
-        <Options
-          options={seasons.map(({ number }) => ({
-            value: number,
-            text: 'Temporada ' + number,
-          }))}
-          current={chosen.number}
-          select={(number) => {
-            select(number)
-            close()
-          }}
-          closing="Fechar temporadas"
-          close={close}
-        />
-      )}
-      {choosing === 'range' && range && (
-        <Options
-          options={ranges.map((each) => ({
-            value: each.first,
-            text: rangeText(each),
-            name: rangeName(each),
-          }))}
-          current={range.first}
-          select={(first) => {
-            selectRange(first)
-            open(undefined)
-          }}
-          closing={closeRanges}
-          close={close}
-        />
-      )}
+      <Rows chosen={choosing && choices[choosing]} close={close} />
     </>
   )
 }
+
+type Options = {
+  title: string
+  closing: string
+  options: readonly Option[]
+  current: number
+  select: (value: number) => void
+}
+type Choices = { season: Options; range?: Options }
+
+/** A sheet from the phone's foot, one option under the other. */
+function OptionsSheet({
+  chosen,
+  close,
+}: {
+  chosen?: Options
+  close: () => void
+}) {
+  return (
+    <Dialog open={!!chosen} onOpenChange={(next) => next || close()}>
+      <DialogContent side="bottom">
+        {/* The sheet has a scroll of its own, not the page's. */}
+        <PageFrameContext value={null}>
+          {chosen && (
+            <ScrollView
+              className="grow-0"
+              contentContainerClassName="gap-2 p-4"
+            >
+              <Text accessibilityRole="header" className="text-title-m text-fg">
+                {chosen.title}
+              </Text>
+              {chosen.options.map(({ value, text, name }) => (
+                <Choice
+                  key={value}
+                  selected={value === chosen.current}
+                  accessibilityLabel={name}
+                  onPress={() => chosen.select(value)}
+                >
+                  <Text className={label}>
+                    {(value === chosen.current ? '✓ ' : '') + text}
+                  </Text>
+                </Choice>
+              ))}
+            </ScrollView>
+          )}
+        </PageFrameContext>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** The TV's: a line of them, at the one chosen. */
+const OptionsLine = ({
+  chosen,
+  close,
+}: {
+  chosen?: Options
+  close: () => void
+}) => chosen && <Line {...chosen} close={close} />
 
 function SelectorButton({
   label: name,
@@ -164,20 +260,13 @@ function SelectorButton({
   )
 }
 
-/** What a button opens: its options in a line, at the one chosen. */
-function Options({
+function Line({
   options,
   current,
   select,
   closing,
   close,
-}: {
-  options: readonly Option[]
-  current: number
-  select: (value: number) => void
-  closing: string
-  close: () => void
-}) {
+}: Options & { close: () => void }) {
   const scroll = useRef<ScrollNode>(null)
   return (
     <View className="gap-2">

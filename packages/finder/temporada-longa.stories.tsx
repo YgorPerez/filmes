@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { LONG, LOOKED_FOR, Serie } from './serie.stories'
+import { LONG, LONGER, LOOKED_FOR, Serie } from './serie.stories'
 import { find, press as pressing, settles, type Play } from './story-press'
 import { StoryFrame } from './story-frame'
 import { FontScale } from './story-react-native'
@@ -109,12 +109,28 @@ const cards = () =>
     }))
     .sort((a, b) => a.box.top - b.box.top)
 
-/** The ones whose picture is in sight, under the tabs, which on the TV scroll
- * with the page. The 12 is the ring's room, which the picture gives back. */
+/** A button that a screen reader finds: not the copy under the bar. */
+const BUTTON = '[role=button]:not([aria-hidden=true] *)'
+
+/** Where what covers the page's top ends: the tabs, and under them the buttons
+ * of the ranges, with the room around them. On the TV both scroll with the
+ * page. */
+function cover() {
+  const range = document.querySelector(
+    `${BUTTON}[aria-label^="Escolher faixa"]`,
+  )
+  return Math.max(
+    scroller().getBoundingClientRect().top,
+    tabsRow().getBoundingClientRect().bottom,
+    (range?.getBoundingClientRect().bottom ?? -Infinity) + 8,
+  )
+}
+
+/** The ones whose picture is in sight, under what covers the page's top. The
+ * 12 is the ring's room, which the picture gives back. */
 function inSight() {
-  const page = scroller().getBoundingClientRect()
-  const top = Math.max(page.top, tabsRow().getBoundingClientRect().bottom)
-  const { bottom } = page
+  const top = cover()
+  const { bottom } = scroller().getBoundingClientRect()
   return cards().filter(
     ({ box }) => box.bottom > top + 12 && box.top < bottom - 12,
   )
@@ -142,7 +158,7 @@ const under = async (number: number) => {
   const [card] = inSight()
   if (Math.abs(row.top - top) > 2)
     throw new Error(`The tabs are ${row.top - top} from the top`)
-  if (card!.box.top < row.bottom - 12)
+  if (card!.box.top < cover() - 12)
     throw new Error(`${number} is behind the tabs`)
 }
 
@@ -155,13 +171,7 @@ async function scrollTo(number: number) {
     const sight = inSight()
     const card = sight.find((item) => item.number === number)
     if (card) {
-      scroller().scrollTop +=
-        card.box.top -
-        Math.max(
-          scroller().getBoundingClientRect().top,
-          tabsRow().getBoundingClientRect().bottom,
-        ) -
-        16
+      scroller().scrollTop += card.box.top - cover() - 16
       return first(number)
     }
     // None: what is over the cards is all she sees.
@@ -191,39 +201,57 @@ const reaches = (piece: Element) => {
 const ready = (page: Page) => page.canvas.findByText('Assistir T1:E250')
 
 const EARLIER = 'Ver os 49 episódios anteriores'
+/** The range before that one. */
+const MORE = 'Ver os 100 episódios anteriores'
 const LATER = 'Recolher os anteriores'
 
 const inRange = (from: number, to: number) =>
   `Escolher faixa de episódios. Episódios ${from} a ${to}`
 const IN_HERS = inRange(201, 291)
 
-/** Her next Episódio first, the 49 before it one press away, right there and
- * back, and the last at the page's end: a few cards all along. */
+/** `number` is the first card there is. */
+const starts = (number: number) =>
+  settles(() => {
+    if (cards()[0]?.number !== number)
+      throw new Error(`From ${cards()[0]?.number}, not ${number}`)
+    few()
+  })
+
+/** The page's end, with `number` the last card there is. */
+const ends = (number: number) =>
+  settles(() => {
+    scroller().scrollTop = scroller().scrollHeight
+    if (cards().at(-1)?.number !== number)
+      throw new Error(`To ${cards().at(-1)?.number}, not ${number}`)
+    few()
+  })
+
+/** Her next Episódio first, the ones before it a range at a time, right there,
+ * and back, and the last at the page's end: a few cards all along. */
 async function opens(page: Page) {
   await ready(page)
   const click = pressing(page.userEvent)
-  const starts = (number: number) =>
-    settles(() => {
-      if (cards()[0]?.number !== number)
-        throw new Error(`From ${cards()[0]?.number}, not ${number}`)
-      few()
-    })
   await starts(250)
   const button = await find('[role=button]', EARLIER)
   await reaches(button)
   const { top } = button.getBoundingClientRect()
+  const stands = async (words: string) => {
+    const now = (await find('[role=button]', words)).getBoundingClientRect()
+    if (Math.abs(now.top - top) > 2)
+      throw new Error(`${words} moved ${now.top - top}`)
+  }
   await click(EARLIER)
   await starts(201)
-  const now = (await find('[role=button]', LATER)).getBoundingClientRect().top
-  if (Math.abs(now - top) > 2) throw new Error(`It moved ${now - top}`)
+  await stands(MORE)
+  await click(MORE)
+  await starts(101)
+  await stands(MORE)
+  await click(MORE)
+  await starts(1)
+  await stands(LATER)
   await click(LATER)
   await starts(250)
-  await settles(() => {
-    const page = scroller()
-    page.scrollTop = page.scrollHeight
-    if (cards().at(-1)?.number !== 291) throw new Error('Not at the end')
-    few()
-  })
+  await ends(291)
 }
 
 /** Escolher episódio, from the top of the page, with its row far from what is
@@ -245,7 +273,7 @@ async function chooses(page: Page) {
  * its range, from it on. */
 async function looksFor(page: Page) {
   await page.canvas.findByText('Assistir T1:E1')
-  await find('[role=button]', IN_HERS)
+  await find(BUTTON, IN_HERS)
   await under(250)
 }
 
@@ -369,7 +397,7 @@ async function flick() {
 async function keepsItsOwn(page: Page) {
   await ready(page)
   await pressing(page.userEvent)(EARLIER)
-  await find('[role=button]', LATER)
+  await find('[role=button]', MORE)
   await flick()
   await settles(() => {
     few()
@@ -423,40 +451,52 @@ async function synopsis(page: Page) {
 
 /** Opens the ranges and picks one: its first card is the first. */
 async function picks(page: Page, open: string, from: number, to: number) {
-  const click = pressing(page.userEvent)
-  await click(open)
-  await click(`Episódios ${from} a ${to}`)
-  await find('[role=button]', inRange(from, to))
+  await page.userEvent.click(await find(BUTTON, open))
+  await pressing(page.userEvent)(`Episódios ${from} a ${to}`)
+  await find(BUTTON, inRange(from, to))
+  await starts(from)
   await settles(() => {
-    if (cards()[0]?.number !== from)
-      throw new Error(`From ${cards()[0]?.number}, not ${from}`)
     if (document.querySelector('[aria-label^="Episódios "]'))
       throw new Error('The ranges are still open')
-    few()
   })
 }
 
-const ends = (number: number) =>
-  settles(() => {
-    scroller().scrollTop = scroller().scrollHeight
-    if (cards().at(-1)?.number !== number)
-      throw new Error(`To ${cards().at(-1)?.number}, not ${number}`)
-    few()
-  })
-
-/** Her range is the one open. Another is two presses away, from its first card
- * to its last, and Escolher episódio goes back to hers from there. */
+/** Another range is two presses away. The list goes on past its end, the button
+ * says the one before her, and Escolher episódio goes back to hers. */
 async function ranges(page: Page) {
   await ready(page)
   await picks(page, IN_HERS, 1, 100)
-  await ends(100)
+  await scrollTo(110)
+  await find(BUTTON, inRange(101, 200))
+  await scrollTo(90)
+  await find(BUTTON, inRange(1, 100))
+  await ends(291)
+  await find(BUTTON, IN_HERS)
   await pressing(page.userEvent)('Escolher episódio')
-  await find('[role=button]', IN_HERS)
   await settles(() => {
     if (!inSight().some(({ number }) => number === 250))
       throw new Error('T1:E250 is not in sight')
     few()
   })
+}
+
+/** After three ranges in a row, a button goes on to the next, and from the last
+ * one to the next Temporada. */
+async function goesOn(page: Page) {
+  await ready(page)
+  const click = pressing(page.userEvent)
+  await picks(page, inRange(201, 300), 1, 100)
+  await ends(300)
+  await click('Ver os episódios 301 a 401')
+  await starts(301)
+  await find(BUTTON, inRange(301, 401))
+  await ends(401)
+  await click('Ir para a Temporada 2')
+  await find(BUTTON, 'Escolher temporada. Temporada 2')
+  await starts(1)
+  await ends(3)
+  if (document.querySelector('[aria-label^="Escolher faixa"]'))
+    throw new Error('Three Episódios have ranges')
 }
 
 /** Vi até aqui on the last card of a range leaves her on it, though her next
@@ -465,23 +505,24 @@ async function marksLast(page: Page) {
   await page.canvas.findByText('Assistir T1:E1')
   const click = pressing(page.userEvent)
   await picks(page, IN_HERS, 101, 200)
-  await ends(200)
+  await scrollTo(200)
   await click('Mais sobre T1:E200')
   await click(`Vi até aqui, T1:E200, ${ANA.name}`)
   await closes()
   await page.canvas.findByText('Assistir T1:E201')
-  await find('[role=button]', inRange(101, 200))
-  if (cards().at(-1)?.number !== 200) throw new Error('T1:E200 left')
+  await first(200)
 }
 
 const noPlay = { plays: false }
 const large = { fontScale: 2 }
 const lookedFor = { series: LOOKED_FOR }
+const longer = { series: LONGER }
 
 export const Opens = on(opens)
 export const Chooses = on(chooses)
 export const LooksFor = on(looksFor, lookedFor)
 export const Ranges = on(ranges)
+export const GoesOn = on(goesOn, longer)
 export const MarksLast = on(marksLast, lookedFor)
 export const Marks = on(marks)
 export const ChangesTabs = on(changesTabs)
@@ -518,7 +559,7 @@ async function tvChooses(page: Page) {
 async function walks(page: Page) {
   await ready(page)
   await pressing(page.userEvent)(EARLIER)
-  await find('[role=button]', LATER)
+  await find('[role=button]', MORE)
   await settles(few)
   let on = 201
   const reach = async (number: number) => {
@@ -578,6 +619,7 @@ const tvNoPlay = { television: true, plays: false }
 export const TvOpens = on(opens, onTv)
 export const TvChooses = on(tvChooses, onTv)
 export const TvRanges = on(ranges, onTv)
+export const TvGoesOn = on(goesOn, { ...longer, ...onTv })
 export const TvWalks = on(walks, onTv)
 export const TvMarksLast = on(marksLast, { ...lookedFor, ...onTv })
 export const TvMarks = on(tvMarks, onTv)
