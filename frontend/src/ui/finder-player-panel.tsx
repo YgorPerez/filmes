@@ -25,6 +25,8 @@ export type PanelChoice = {
   value: string
   label: string
   details?: ReactNode
+  /** At the row's right, such as a size. */
+  detail?: string
   /** A line under the label, such as "atual" for the source in play. */
   note?: string
   /** The heading it sits under, such as a subtitle's language (#2047). */
@@ -82,6 +84,9 @@ function ChoiceRow({
           </span>
         )}
       </span>
+      {choice.detail && (
+        <span className="ml-auto text-fg-2">{choice.detail}</span>
+      )}
     </label>
   )
 }

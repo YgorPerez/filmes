@@ -93,6 +93,7 @@
     "./supplied-media": "./supplied-media.ts",
     "./source-details": "./source-details.ts",
     "./source-card": "./source-card.ts",
+    "./quality-list": "./quality-list.ts",
     "./language-flags": "./language-flags.ts",
     "./playback-recovery": "./playback-recovery.ts",
     "./play-labels": "./play-labels.ts",

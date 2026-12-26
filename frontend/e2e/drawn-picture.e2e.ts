@@ -322,7 +322,11 @@ test('an HDR film fills the screen in its proportions, with a styled subtitle ov
   await showsSquare()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Opções', exact: true }).click()
-  await expect(page.getByRole('button', { name: /^Qualidade/ })).toBeVisible()
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Opções' })
+      .getByRole('button', { name: /^Velocidade/ }),
+  ).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Janela flutuante' }),
   ).toHaveCount(0)

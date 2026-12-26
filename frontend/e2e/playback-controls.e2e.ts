@@ -44,7 +44,7 @@ test.beforeEach(({ isMobile }, info) =>
   ),
 )
 
-/** The bar (#2043): the title in the middle, Voz, Legenda, Velocidade,
+/** The bar (#2043): the title in the middle, Qualidade, Voz, Legenda, Velocidade,
  * Opções and Tela cheia on the right, Detalhes up top. */
 async function expectBar(
   page: Page,
@@ -53,7 +53,14 @@ async function expectBar(
   video: Locator,
 ) {
   await expect(row.getByText('O Farol de Areia')).toBeVisible()
-  const right = ['Voz', 'Legenda', 'Velocidade', 'Opções', 'Tela cheia']
+  const right = [
+    'Qualidade: 48p',
+    'Voz',
+    'Legenda',
+    'Velocidade',
+    'Opções',
+    'Tela cheia',
+  ]
   const names = await row
     .getByRole('button')
     .evaluateAll((buttons) =>
@@ -96,9 +103,10 @@ async function walkOptions(
   const opener = row.getByRole('button', { name: 'Opções' })
   await opener.click()
   const menu = page.getByRole('dialog', { name: 'Opções' })
-  await expect(menu.getByRole('button', { name: /^Fonte/ })).toContainText(
-    '48p',
-  )
+  // Both are in the quality button's panel (#3652).
+  await expect(
+    menu.getByRole('button', { name: /^(Fonte|Qualidade)/ }),
+  ).toHaveCount(0)
   await expectWindow(menu, opener, video.locator('..'))
   const speed = menu.getByRole('button', { name: /^Velocidade/ })
   await expect(speed).toContainText('Normal')
@@ -121,12 +129,8 @@ async function walkOptions(
   await expect(speed).toContainText('1,5×')
 
   // The keyboard reaches every row: down the menu, right into a list, left back.
-  await page.keyboard.press('ArrowUp')
-  const source = menu.getByRole('button', { name: /^Fonte/ })
-  await expect(source).toBeFocused()
   await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('ArrowDown')
-  await expect(menu.getByRole('button', { name: /^Qualidade/ })).toBeFocused()
+  await expect(menu.getByRole('button', { name: /^Imagem/ })).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowRight')
   await expect(speeds.getByRole('radio', { name: '1,5×' })).toBeFocused()
@@ -139,9 +143,15 @@ async function walkOptions(
   return { opener, menu, speeds }
 }
 
-test('Qualidade switches to the best source under the cap at the paused time for this film only', async ({
+/** Qualidade, from the bar's button, which says the quality playing now. */
+async function openQualities(page: Page, now: string) {
+  await page.getByRole('button', { name: 'Qualidade: ' + now }).click()
+  return page.getByRole('dialog', { name: 'Qualidade' })
+}
+
+test('Qualidade plays the exact quality from the paused time, and keeps it for this film (#3652)', async ({
   page,
-}) => {
+}, info) => {
   await loginAsBruno(page)
   await page.goto('/filme/tt9000106')
   const start = page.getByRole('button', {
@@ -160,35 +170,72 @@ test('Qualidade switches to the best source under the cap at the paused time for
   await page.getByRole('button', { name: /^Imagem.*Ajustar/ }).click()
   await page.getByRole('radio', { name: 'Preencher' }).click()
   await expect(video).toHaveCSS('object-fit', 'cover')
-  await page.getByRole('button', { name: 'Voltar ao menu' }).click()
-  await page.getByRole('button', { name: /^Qualidade.*Auto/ }).click()
+  await page.keyboard.press('Escape')
+  const list = await openQualities(page, '4K')
+  await expect(list.getByRole('radio')).toHaveCount(3)
+  await expect(
+    list.getByRole('radio', { name: 'Automática agora em 4K' }),
+  ).toBeChecked()
+  await snap(page, info, 'quality', video.locator('..'))
   const request = page.waitForRequest('**/api/tv/resolver')
-  // A cap, and it reads as one (#2052).
-  await page.getByRole('radio', { name: 'Até 1080p' }).click()
-  expect((await request).postDataJSON()).toMatchObject({
-    maxResolution: 1080,
-    from: 0,
-  })
+  await list.getByRole('radio', { name: '720p' }).click()
+  const asked = (await request).postDataJSON() as Record<string, unknown>
+  expect(asked).toMatchObject({ exactQuality: 720, anyAudio: true, from: 0 })
+  // The file that played last does not come back in its place (#3240).
+  expect(asked).not.toHaveProperty('preferredFile')
   await expect(video).toHaveAttribute('src', /fixture-96.webm$/)
   await expect(video).toHaveCSS('object-fit', 'cover')
   await expect(video).toHaveJSProperty('currentTime', 18)
   await expect(video).toHaveJSProperty('paused', true)
-  await page.getByRole('button', { name: 'Opções', exact: true }).click()
-  await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
-    'Até 1080p',
-  )
-  // Above 1080p she asks for more than a play starts with: the file that
-  // played last does not come back in its place (#3240).
-  await page.getByRole('button', { name: /^Qualidade/ }).click()
-  const higher = page.waitForRequest('**/api/tv/resolver')
-  await page.getByRole('radio', { name: 'Até 4K' }).click()
-  const asked = (await higher).postDataJSON() as Record<string, unknown>
-  expect(asked).toMatchObject({ maxResolution: 2160, pickedQuality: true })
-  expect(asked).not.toHaveProperty('preferredFile')
+  const picked = await openQualities(page, '720p')
+  await expect(picked.getByRole('radio', { name: '720p' })).toBeChecked()
+
+  // Automática lets it go.
+  const back = page.waitForRequest('**/api/tv/resolver')
+  await picked.getByRole('radio', { name: 'Automática' }).click()
+  expect((await back).postDataJSON()).not.toHaveProperty('exactQuality')
+  await expect(video).toHaveAttribute('src', /fixture.webm$/)
+  // The ceiling stays in Ajustes.
   await page.goto('/reproducao')
   await expect(
     page.getByRole('combobox', { name: 'Qualidade', exact: true }),
   ).toHaveValue('0')
+})
+
+test('a quality picked in an episode is there in the next one, from the same place (#3652)', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await keepPositionsInPage(page)
+  await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  const first = page.getByLabel('Reprodução de T1E2')
+  await advancingVideo(first, 0)
+  await expect(first).toHaveAttribute('src', /fixture.webm$/)
+  await first.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 18
+  })
+  const list = await openQualities(page, '48p')
+  await list.getByRole('radio', { name: '96p' }).click()
+  await expect(first).toHaveAttribute('src', /fixture-96.webm$/)
+  await expect(first).toHaveJSProperty('currentTime', 18)
+
+  const request = page.waitForRequest('**/api/tv/resolver')
+  await page.locator('[data-player]').hover()
+  await page.getByRole('button', { name: 'Próximo episódio' }).click()
+  const asked = (await request).postDataJSON() as Record<string, unknown>
+  expect(asked).toMatchObject({ exactQuality: 96 })
+  expect(asked).not.toHaveProperty('anyAudio')
+  await expect(page.getByLabel('Reprodução de T2E1')).toHaveAttribute(
+    'src',
+    /fixture-96.webm$/,
+  )
+  const kept = await openQualities(page, '96p')
+  await expect(kept.getByRole('radio', { name: '96p' })).toBeChecked()
 })
 
 test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({
@@ -421,6 +468,7 @@ async function expectSheets(page: Page, info: TestInfo, frame: Locator) {
   const row = page.getByRole('group', { name: 'Controles' })
   const panels: Array<[Locator, string]> = [
     [row.getByRole('button', { name: 'Opções' }), 'Opções'],
+    [row.getByRole('button', { name: /^Qualidade: / }), 'Qualidade'],
     [row.getByRole('button', { name: 'Voz', exact: true }), 'Voz'],
     [row.getByRole('button', { name: 'Legenda', exact: true }), 'Legenda'],
     [page.getByRole('button', { name: 'Detalhes', exact: true }), 'Detalhes'],
@@ -516,10 +564,15 @@ test('on a phone the panels rise as a sheet under the picture in portrait and st
   // The bar's buttons fit the narrowest phone too (#2949).
   await page.setViewportSize({ width: 360, height: 780 })
   const narrow = (await frame.boundingBox())!
-  for (const name of ['Silenciar', 'Voz', 'Legenda', 'Opções', 'Tela cheia']) {
-    const at = (await row
-      .getByRole('button', { name, exact: true })
-      .boundingBox())!
+  for (const name of [
+    /^Silenciar$/,
+    /^Qualidade: /,
+    /^Voz$/,
+    /^Legenda$/,
+    /^Opções$/,
+    /^Tela cheia$/,
+  ]) {
+    const at = (await row.getByRole('button', { name }).boundingBox())!
     expect(at.x).toBeGreaterThanOrEqual(narrow.x)
     expect(at.x + at.width).toBeLessThanOrEqual(narrow.x + narrow.width)
   }
