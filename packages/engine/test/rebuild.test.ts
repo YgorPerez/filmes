@@ -691,6 +691,44 @@ describe('catalog dumps', () => {
     expect(await query('SELECT count(*) FROM episodios')).toEqual([[0]])
   })
 
+  // #3811: Wikidata's P1040, P2515 and P2554. The content dump also has a
+  // P915, the filming location, which used to come out as the editor.
+  const SCHINDLER = 'tt0108052'
+
+  test('the crew dump gives the editor, costume designer and production designer, never a filming location', async () => {
+    const pinned = usePinnedDumps()
+    await rebuilt(pinned)
+
+    const [details] = await pinned.fixture.ok(
+      filmDetails({ films: [SCHINDLER] }),
+      pinned.vars,
+    )
+
+    expect(details!.crew).toMatchObject({
+      editor: [{ id: 'Q692550', name: 'Michael Kahn' }],
+      costumeDesigner: [{ id: 'Q585823', name: 'Anna B. Sheppard' }],
+      productionDesigner: [{ id: 'Q513625', name: 'Ewa Braun' }],
+    })
+    expect(JSON.stringify(details)).not.toContain('Q31487')
+  })
+
+  test('takes a manifest without the crew dump', async () => {
+    const pinned = usePinnedDumps(without('wikidata-equipe.json.gz'))
+    await rebuilt(pinned)
+
+    const [details] = await pinned.fixture.ok(
+      filmDetails({ films: [SCHINDLER] }),
+      pinned.vars,
+    )
+
+    expect(details!.crew).toMatchObject({
+      director: [{ id: 'Q8877' }],
+      editor: [],
+      costumeDesigner: [],
+      productionDesigner: [],
+    })
+  })
+
   test('the genres of a recommendation come from title.basics', async () => {
     const pinned = usePinnedDumps()
     await rebuilt(pinned)

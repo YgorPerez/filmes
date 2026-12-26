@@ -1560,6 +1560,10 @@ const LINK: Readonly<Record<string, string>> = {
   diretor: 'dirigido por {}',
   elenco: 'com {} no elenco',
   genero: 'do gênero {}',
+  // "role: name", the form the Motivo reads (`reason.ts`).
+  montador: 'montagem: {}',
+  figurinista: 'figurino: {}',
+  diretor_de_arte: 'direção de arte: {}',
 }
 
 const TABLES = [
@@ -1597,7 +1601,11 @@ const stated: Signal = {
            JOIN arestas a   ON a.entidade_id = d.alvo
            JOIN entidades e ON e.id = d.alvo
            WHERE d.pessoa = ? AND d.reacao IS NOT NULL
-           ORDER BY d.fato_id, a.filme_id, a.predicado`,
+           -- The roles of #3811 come last: a director who also edits is
+           -- still named as the director.
+           ORDER BY d.fato_id, a.filme_id,
+             a.predicado IN ('montador', 'figurinista', 'diretor_de_arte'),
+             a.predicado`,
           person,
         )) {
           const filmId = text(row, 'filme_id')

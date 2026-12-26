@@ -35,13 +35,9 @@ export const foreignRating = (rating: ClassIndRating, country: string | null) =>
 export const foreignRatingPrefix = 'Classificação de outro país: '
 
 /** The crew the Ficha técnica shows, in its order. */
-export const CREW_ROLES: ReadonlyArray<keyof FilmCrew> = [
-  'director',
-  'writer',
-  'cinematography',
-  'producer',
-  'music',
-]
+export const CREW_ROLES: ReadonlyArray<
+  keyof FilmCrew & keyof typeof FILM_DETAILS.crew
+> = ['director', 'writer', 'cinematography', 'producer', 'music']
 
 /** Whether the Ficha técnica has anything to show; the Elenco has a tab of
  * its own. */

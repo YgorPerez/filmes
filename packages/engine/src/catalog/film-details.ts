@@ -651,6 +651,9 @@ export interface FilmCrew {
   readonly cinematography: ReadonlyArray<DetailEntity>
   readonly producer: ReadonlyArray<DetailEntity>
   readonly music: ReadonlyArray<DetailEntity>
+  readonly editor: ReadonlyArray<DetailEntity>
+  readonly costumeDesigner: ReadonlyArray<DetailEntity>
+  readonly productionDesigner: ReadonlyArray<DetailEntity>
 }
 
 /** One own tag of the film: the tag as its source has it, for a link, and
@@ -709,6 +712,9 @@ const ROLES = {
   fotografia: 'cinematography',
   produtor: 'producer',
   musica: 'music',
+  montador: 'editor',
+  figurinista: 'costumeDesigner',
+  diretor_de_arte: 'productionDesigner',
   elenco: 'cast',
 } as const
 type Role = (typeof ROLES)[keyof typeof ROLES]
@@ -935,6 +941,9 @@ const catalogDetails = (
             cinematography: role('cinematography'),
             producer: role('producer'),
             music: role('music'),
+            editor: role('editor'),
+            costumeDesigner: role('costumeDesigner'),
+            productionDesigner: role('productionDesigner'),
           },
           cast: castOf(principals.get(film) ?? [], role('cast')),
           ...ratingFor(film),
