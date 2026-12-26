@@ -74,6 +74,8 @@ async function launchPerson(account: LaunchAccount) {
 
 export type Profile = {
   locked?: boolean
+  /** She has a PIN, asked at each change to her, also when it is in. */
+  pin?: boolean
   /** Her initial and colour, and the gallery's Avatar she chose (#1951),
    * by its id: `avatarImage` says where its picture is. */
   avatar?: { initial: string; color?: number; id?: string }
@@ -84,9 +86,6 @@ export type Profile = {
   child?: { age: number; maxRating: string }
   playbackProfile: PlaybackPreferences
 }
-/** The badge a child profile carries on the picker (#1957). */
-export const CHILD_BADGE = 'Infantil'
-
 /** What the Finder keeps a group to: the youngest child's badge among
  * `viewers`, or null with no child. */
 export function childRating(viewers: readonly Pick<Profile, 'child'>[]) {

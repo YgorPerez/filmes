@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { pickerStart, type LastViewers } from './last-viewers'
+import { MENU_ROWS } from './profile-menu'
 
 type Person = { person: string; name: string }
 
@@ -67,7 +68,7 @@ export function useViewerChoice<T extends Person>(
     },
     /** From alone to a group and back; none in a Casa of one. */
     mode: profiles.length > 1 && {
-      title: ids ? 'Assistir sozinho' : 'Assistir em grupo',
+      title: ids ? 'Assistir sozinho' : MENU_ROWS.group.label,
       toggle: () => change(ids ? undefined : []),
     },
   }

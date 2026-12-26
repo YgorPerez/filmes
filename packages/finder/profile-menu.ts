@@ -11,7 +11,8 @@ export const names = (list: readonly Pick<Face, 'name'>[]) =>
     .join(', ')
     .replace(/, ([^,]*)$/, ' e $1')
 
-const ROWS = {
+/** What comes after the faces. */
+export const MENU_ROWS = {
   group: { id: 'group', label: 'Assistir em grupo' },
   add: {
     id: 'add',
@@ -30,16 +31,28 @@ const ROWS = {
   },
 } as const
 
-export const CONNECT_ROW = ROWS.connect
+export const CONNECT_ROW = MENU_ROWS.connect
 
-export type ProfileMenuRow = keyof typeof ROWS
+export type ProfileMenuRow = keyof typeof MENU_ROWS
 
 /** What the face does, under her name in the TV's open menu. */
 export const CHANGE_PROFILE = 'Trocar perfil'
 
 /** What the face is called: it opens the menu. */
 export const faceLabel = (viewers: readonly Pick<Face, 'name'>[]) =>
-  `Perfil de ${names(viewers)}, trocar perfil`
+  viewers.length
+    ? `Perfil de ${names(viewers)}, trocar perfil`
+    : 'Escolher perfil'
+
+/** The menu's title: who watches now, by name outside a Casa. */
+export const menuTitle = (
+  viewers: readonly Pick<Face, 'name'>[],
+  casa = true,
+) => {
+  if (!viewers.length) return 'Quem vai assistir?'
+  if (!casa) return names(viewers)
+  return `${names(viewers)} ${viewers.length > 1 ? 'estão assistindo' : 'está assistindo'}`
+}
 
 /** What the menu shows. `profiles` in the order of "Quem vai assistir?", so
  * each face keeps its place; `casa`: she is in one. */
@@ -52,18 +65,17 @@ export function profileMenu<P extends Face>({
   viewers: readonly Face[]
   casa: boolean
 }) {
-  const watching = viewers.length > 1 ? 'estão assistindo' : 'está assistindo'
   return {
-    title: casa ? `${names(viewers)} ${watching}` : names(viewers),
+    title: menuTitle(viewers, casa),
     faces: profiles.map((profile) => ({
       profile,
       inUse: viewers.some(({ person }) => person === profile.person),
     })),
     rows: !casa
-      ? [ROWS.create, ROWS.connect]
+      ? [MENU_ROWS.create, MENU_ROWS.connect]
       : profiles.length > 1
-        ? [ROWS.group]
-        : [ROWS.add],
+        ? [MENU_ROWS.group]
+        : [MENU_ROWS.add],
   }
 }
 

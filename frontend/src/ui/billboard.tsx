@@ -1827,7 +1827,7 @@ function Legend() {
       align="end"
       triggerClassName="grid size-control cursor-pointer place-items-center self-end rounded-full border border-line bg-raised text-control-m text-fg"
       trigger="?"
-      popupClassName="w-max max-w-[320px]"
+      popupClassName="w-max max-w-80"
     >
       <LegendKey kind={kind} />
     </Popover>
