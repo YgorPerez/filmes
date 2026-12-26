@@ -141,3 +141,28 @@ test('the steps that the players write are all known', async () => {
   )
   expect(report.steps!.map(({ step }) => step)).not.toContain('other')
 })
+
+test('why a title did not go to the TV, or come from it, is known', async () => {
+  const reasons = [
+    'nobody',
+    'busy',
+    'declined',
+    'away',
+    'changed',
+    'no_tv',
+    'no_answer',
+    'no_picture',
+    'not_saved',
+    'not_allowed_error',
+    'type_error',
+    'timeout_error',
+    'http_503',
+    'refusal',
+  ]
+  const { report } = await evidenceOf(
+    { ...REAL, steps: reasons.map((reason) => ({ step: 'to_tv', reason })) },
+    git,
+    'HEAD',
+  )
+  expect(report.steps!.map(({ reason }) => reason)).toEqual(reasons)
+})

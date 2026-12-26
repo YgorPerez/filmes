@@ -21,6 +21,10 @@
       "label": "Transmitir"
     },
     {
+      "key": "tv",
+      "label": "Ver na TV"
+    },
+    {
       "key": "connect",
       "label": "Conectar celular"
     },

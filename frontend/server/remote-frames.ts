@@ -1,8 +1,10 @@
-import type {
-  RemoteInput,
-  RemoteKey,
-  TitleAnswer,
-  TvScreen,
+import {
+  TV_ACCEPTS,
+  type RemoteInput,
+  type RemoteKey,
+  type TitleAnswer,
+  type TvAccepts,
+  type TvScreen,
 } from '@filmes/finder/live'
 
 // What the remote for all of Finder says to the TV and hears back (#3036).
@@ -53,9 +55,15 @@ const ANSWERS: Record<TitleAnswer, true> = {
   asking: true,
   nobody: true,
   busy: true,
+  declined: true,
 }
 export const isTitleAnswer = (answer: unknown): answer is TitleAnswer =>
   typeof answer === 'string' && Object.hasOwn(ANSWERS, answer)
+
+/** What a TV says it takes beyond the first remote; none from one before it. */
+export function tvAccepts(value: unknown): TvAccepts[] | undefined {
+  if (Array.isArray(value)) return TV_ACCEPTS.filter((a) => value.includes(a))
+}
 
 const record = (value: unknown) =>
   typeof value === 'object' && value !== null ? (value as Frame) : undefined

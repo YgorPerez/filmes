@@ -236,11 +236,21 @@ const SCP_RETRYABLE: readonly [string, number, string][] = [
     1,
     'ssh: connect to host 203.0.113.7 port 2222: Connection refused\nlost connection\n',
   ],
+  ['mid-transfer close', 255, 'scp: Connection closed\n'],
+  ['mid-transfer lost connection', 1, 'lost connection\n'],
+  [
+    'mid-transfer broken pipe',
+    255,
+    'client_loop: send disconnect: Broken pipe\r\nscp: Connection closed\r\n',
+  ],
 ]
 
 const SCP_NON_RETRYABLE: readonly [string, number, string][] = [
-  ['mid-transfer scp close', 255, 'scp: Connection closed\n'],
-  ['mid-transfer lost connection', 1, 'lost connection\n'],
+  [
+    'a refused key',
+    255,
+    'root@203.0.113.7: Permission denied (publickey).\r\nscp: Connection closed\r\n',
+  ],
   [
     'remote permission denied',
     1,
@@ -470,7 +480,7 @@ describe('never replays on ambiguous or post-connect failure (#1835)', () => {
 
 describe('scp upload retries (#1835)', () => {
   it.each(SCP_RETRYABLE)(
-    'retries scp on pre-connect failure: %s',
+    'retries scp when its connection falls: %s',
     (_label, status, stderr) => {
       const { vps, calls, waits } = scriptedVps([
         { status, stderr },
@@ -496,6 +506,23 @@ describe('scp upload retries (#1835)', () => {
       expect(waits).toEqual([])
     },
   )
+
+  it('says why each copy fell, and stops after 3 retries', () => {
+    const dropped = {
+      status: 255,
+      stderr:
+        'client_loop: send disconnect: Broken pipe\r\nscp: Connection closed\r\n',
+    }
+    const { vps, log, err } = scriptedVps([dropped, dropped, dropped, dropped])
+
+    expect(() => vps.upload('/tmp/nginx', ['filmes.conf'])).toThrow(
+      'scp failed after 4 attempts (exited with 255).',
+    )
+    expect(log[0]).toBe(
+      'scp connection failed (Broken pipe); retrying in 2.0 s (1/3).',
+    )
+    expect(err.join('')).toContain('Broken pipe')
+  })
 })
 
 describe('rsync transfer retries and ssh options (#1835)', () => {

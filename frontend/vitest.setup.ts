@@ -23,6 +23,16 @@ if (typeof HTMLImageElement !== 'undefined')
     },
   })
 
+// No test uses the network: a connection to the TVs opens and hears nothing.
+// One that wants an answer stubs its own.
+if (typeof document !== 'undefined')
+  globalThis.WebSocket = class extends EventTarget {
+    static readonly OPEN = 1
+    readonly readyState = 0
+    send() {}
+    close() {}
+  } as unknown as typeof WebSocket
+
 /** The controls a disabled fieldset turns off that say nothing themselves
  * (the ones in its first legend stay on). */
 function fieldsetDisabled(form: HTMLFormElement) {

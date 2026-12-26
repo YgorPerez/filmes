@@ -125,7 +125,7 @@ const SHOWS: Record<Page, Change[]> = {
   reports: [],
   error: [],
   about: ['phone'],
-  remote: [],
+  remote: ['viewer'],
   connect: [],
   start: [
     'cardWidth',

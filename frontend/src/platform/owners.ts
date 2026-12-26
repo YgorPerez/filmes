@@ -644,9 +644,9 @@ export type OAuthServerOptions = {
 /** The scope of the MCP connector's tokens; `offline_access` is accepted
  * and adds nothing (a refresh token always comes). */
 export const MCP_SCOPE = 'mcp'
-/** The Entrada pessoal of the Android phone (#2102): her Perfil and
- * Histórico through `/api/pessoal/*`, never the MCP. A token gets it only
- * when asked, and then without `mcp`. */
+/** The Entrada pessoal of the Android phone (#2102): her screens and actions
+ * through `/api/pessoal/*`, and the site signed in as her, never the MCP. A
+ * token gets it only when asked, and then without `mcp`. */
 export const FINDER_SCOPE = 'finder'
 const SCOPES = [MCP_SCOPE, FINDER_SCOPE, 'offline_access']
 /** How often a checked token marks its grant used (#2112). */
@@ -1069,12 +1069,16 @@ export class OAuthServer {
 
   /** The scopes asked for, or null if one is unknown. A token gets `mcp`
    * unless it asks for `finder`, which never comes with `mcp`: the phone
-   * gets no more than its own screens. */
-  private scope(requested: string | undefined) {
+   * gets no more than its own screens. A client registered with the ChatGPT
+   * callback never gets `finder`: it has the Sessions tools only (ADR 0007). */
+  private scope(requested: string | undefined, clientId: string | undefined) {
     const asked = (requested ?? '').split(' ').filter(Boolean)
     if (!asked.every((scope) => SCOPES.includes(scope))) return null
     if (asked.includes(FINDER_SCOPE))
-      return asked.includes(MCP_SCOPE) ? null : [...new Set(asked)].join(' ')
+      return asked.includes(MCP_SCOPE) ||
+        this.client(clientId)?.includes(CHATGPT_CALLBACK)
+        ? null
+        : [...new Set(asked)].join(' ')
     return [...new Set([MCP_SCOPE, ...asked])].join(' ')
   }
 
@@ -1119,7 +1123,7 @@ export class OAuthServer {
       !CHALLENGE.test(codeChallenge)
     )
       return back('invalid_request', 'PKCE with S256 is required.')
-    const scope = this.scope(single(params, 'scope'))
+    const scope = this.scope(single(params, 'scope'), clientId)
     // The app's own screens for the app, and for no other client: a `finder`
     // token elsewhere comes only from the code typed by hand.
     if (
@@ -1409,7 +1413,7 @@ export class OAuthServer {
     const clientId = single(form, 'client_id')
     if (!clientId || !this.client(clientId))
       return oauthError('invalid_client', 'Unknown client.', 401)
-    const scope = this.scope(single(form, 'scope'))
+    const scope = this.scope(single(form, 'scope'), clientId)
     if (scope === null) return oauthError('invalid_scope', 'Unknown scope.')
     if (!this.sameResource(single(form, 'resource')))
       return oauthError('invalid_target', 'Unknown resource.')
@@ -1732,19 +1736,21 @@ export class OAuthServer {
     )
   }
 
-  /** Her grants (#2112): each phone and connector that holds tokens of her
-   * Conta, with the client's name, the scope, when it was made and when it
-   * was last used, the last used first. */
+  /** Her grants (#2112): each phone and connector that holds a live token of
+   * her Conta, with the client's name, the scope, when it was made and when it
+   * was last used, the last used first. One whose tokens all expired connects
+   * nothing. */
   grantsOf(holder: GrantHolder): GrantRow[] {
     return this.db((db) =>
       db
         .prepare(
           `SELECT g.grant_id, c.name, g.scope, g.created_at, g.used_at
             FROM oauth_grants g JOIN oauth_clients c USING (client_id)
-            WHERE ${OF_HOLDER}
+            WHERE ${OF_HOLDER} AND EXISTS (SELECT 1 FROM oauth_tokens t
+              WHERE t.grant_id = g.grant_id AND t.expires_at > ?)
             ORDER BY coalesce(g.used_at, g.created_at) DESC, g.grant_id`,
         )
-        .all(holder.account, holder.email),
+        .all(holder.account, holder.email, this.options.now()),
     ).map((row) => ({
       id: String(row.grant_id),
       client: String(row.name),

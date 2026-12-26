@@ -243,6 +243,23 @@ class FilmAheadTest {
         reader.close()
     }
 
+    /** The text of the file is read beside the film (#3917): the player rests, and the disk still wants more. */
+    @Test fun theFilesTextWaitsForTheReadingAhead() {
+        val stream = Stream(blocks = 97)
+        val source = reading(stream)
+        val reader = source.begin()
+        assertTrue(stream.dry.await(10, TimeUnit.SECONDS))
+        playback.loading = false
+        playback.ahead = source
+        val text = FixtureReading()
+        text.file.start(playback)
+        text.assertWaits()
+        stream.blocks.release(10_000)
+        text.assertSent()
+        assertFalse(source.more)
+        reader.close()
+    }
+
     /** On mobile data nothing more is wanted: what is on its way to the disk ends there. */
     @Test fun whatIsNoLongerWantedIsNotRead() {
         val network = AtomicLong()
