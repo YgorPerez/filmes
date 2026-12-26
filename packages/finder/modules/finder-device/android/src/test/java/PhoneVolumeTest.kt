@@ -129,6 +129,21 @@ class PhoneVolumeTest {
         media.release()
     }
 
+    /** They are at the side where two taps on the picture skip (#3650). */
+    @Test fun quickTapsOnMuteAndOnTheLevelNeverMoveTheFilm() {
+        val controls = controls()
+        repeat(2) { controls.tap(controls.mute) }
+        assertFalse(volume.silent)
+        repeat(3) { controls.tap(controls.level) }
+        volume.heard(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_E_AC3).build())
+        idle()
+        repeat(2) { controls.tap(controls.level) }
+        repeat(2) { controls.tap(controls.mute) }
+        idle(1_500)
+        assertEquals(emptyList<Int>(), seeks)
+        assertTrue(controls.shown)
+    }
+
     @Test fun theControlsStayWhileTheFingerIsOnTheBarEvenStill() {
         val controls = controls()
         controls.finger(MotionEvent.ACTION_DOWN, 20)
