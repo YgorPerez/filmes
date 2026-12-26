@@ -1268,7 +1268,7 @@ function EpisodeGap({
     <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
       <p role="status">
         {missing.code} indisponível nesta Casa. O próximo disponível é{' '}
-        {next.code} · {next.title}.
+        {[next.code, next.title].filter(Boolean).join(' · ')}.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button

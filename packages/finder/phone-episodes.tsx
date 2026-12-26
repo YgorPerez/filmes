@@ -388,7 +388,7 @@ export function PhoneEpisode({
   const name = (
     <View className="min-w-0 shrink grow basis-0 gap-1">
       <Text className={label}>
-        {item.code} · {item.title}
+        {[item.code, item.title].filter(Boolean).join(' · ')}
       </Text>
       <Facts {...{ item, position, next, watched }} />
       {beside && synopsis}

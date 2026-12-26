@@ -215,6 +215,7 @@ import {
   playbackGate,
   castTitles,
   filmTileMeta,
+  nameEpisodes,
   showEpisodes,
   unambiguousEpisodes,
   markEpisodes,
@@ -3234,6 +3235,11 @@ async function playbackEpisodes(
 ) {
   const { film, household, season, episode } = request
   if (!positive(season) || !positive(episode)) return {}
+  // For the next screen: playback waits for no name (#3790).
+  void engine.run(nameEpisodes(film, { first: season })).then((named) => {
+    if (named.exitCode !== 0)
+      console.error(`engine: episode names: ${named.output.error.code}`)
+  })
   const result = await engine.run(showEpisodes({ show: film }))
   if (result.exitCode !== 0) return {}
   const available = episodeAvailability()

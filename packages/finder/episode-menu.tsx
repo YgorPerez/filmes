@@ -126,7 +126,7 @@ export function EpisodeSheet({
             contentContainerClassName="gap-3 p-4"
           >
             <Text accessibilityRole="header" className="text-title-m text-fg">
-              {item.code} · {item.title}
+              {[item.code, item.title].filter(Boolean).join(' · ')}
             </Text>
             {item.synopsis && (
               <Text className="text-body-m text-fg">{item.synopsis}</Text>
