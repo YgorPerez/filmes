@@ -299,9 +299,11 @@ export default defineConfig({
                 { name: 'startup', tags: ['$initial'], priority: 10 },
                 // These small server function references, the mark that follows one on a poster
                 // and what was typed before a page was ready: most screens read them, each a few lines.
+                // So are the head of a sheet and how it closes, which a screen with the rating strip reads before
+                // any sheet opens: one file of them all, since the entry names each file once for each page.
                 {
                   name: 'reads',
-                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark)|ui\/(?:gallery-stamp|ds\/typed-early))\.ts$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark|own-sign-in)|ui\/(?:gallery-stamp|ds\/(?:typed-early|sheet-(?:header|behaviour))))\.tsx?$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
@@ -386,14 +388,6 @@ export default defineConfig({
                 {
                   name: 'converted-stream',
                   test: /\/(?:converted-stream|embedded-(?:audio|file))\.ts$/,
-                  minSize: 0,
-                  priority: 7,
-                },
-                // The head of a sheet and how it closes: a screen with the rating
-                // strip reads them before any sheet opens.
-                {
-                  name: 'sheet-parts',
-                  test: /\/ui\/ds\/sheet-(?:header\.tsx|behaviour\.ts)$/,
                   minSize: 0,
                   priority: 7,
                 },

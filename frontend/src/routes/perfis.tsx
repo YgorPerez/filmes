@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { waitSeconds } from '@filmes/finder/pin-wait'
 import { readSharedHousehold, searchText } from '#/content/shared-household'
 import { SharedHouseholdPage } from '#/ui/shared-household'
 
@@ -15,8 +14,8 @@ export const Route = createFileRoute('/perfis')({
     erro: ['perfis', 'limite', 'pin', 'entrada'].find(
       (error) => error === search.erro,
     ),
-    /** The seconds until another PIN is taken (#3675). */
-    espera: waitSeconds(search.espera),
+    /** The seconds until another PIN is taken (#3675): the page reads them. */
+    espera: search.espera,
     grupo: search.grupo === 'sim' ? ('sim' as const) : undefined,
     ajustes: (['perfil', 'aparelho', 'casa'] as const).find(
       (area) => area === search.ajustes,

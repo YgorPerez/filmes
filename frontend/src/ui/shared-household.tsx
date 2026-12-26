@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react'
 import { forgetLinks } from '@filmes/finder/kept-links'
-import { pinWaitWords } from '@filmes/finder/pin-wait'
+import { pinWaitWords, waitSeconds } from '@filmes/finder/pin-wait'
 import { browserStorage } from '@filmes/finder/settings'
 import {
   createWebDiscovery,
@@ -54,7 +54,7 @@ type SharedHouseholdSearch = {
   filme?: string
   continuar?: string
   erro?: string
-  espera?: number
+  espera?: unknown
   ajustes?: SettingsArea
   /** The picker, ready to choose several (#3674). */
   grupo?: 'sim'
@@ -391,13 +391,14 @@ function Unlock({
   name: string
   search: SharedHouseholdSearch
 }) {
+  const wait = erro === 'limite' ? waitSeconds(espera) : undefined
   return (
     <form method="post" action="/api/casa/desbloquear" className={panel}>
       <h1 className="text-display font-stretch-condensed">
         Desbloquear perfil
       </h1>
-      {erro === 'limite' && espera !== undefined ? (
-        <Alert>{pinWaitWords(espera)}</Alert>
+      {wait ? (
+        <Alert>{pinWaitWords(wait)}</Alert>
       ) : (
         accessError(erro, 'Confira o PIN e tente de novo.')
       )}

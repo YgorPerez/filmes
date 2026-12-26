@@ -5,7 +5,7 @@ import { isNotFound, isRedirect } from '@tanstack/react-router'
 import {
   ADMIN_REQUIRED,
   OWNER_REQUIRED,
-  PROFILE_REFUSALS,
+  refusedByProfile,
 } from '#/content/required'
 
 // A failure of the server (#2929): an error nobody expected, once for each request, on its way to the Relatórios de
@@ -60,20 +60,15 @@ export function serverFailed(error: unknown, caller?: Error): string {
   return request
 }
 
-/** Refusals the page expects: a login that ended, a page of admins, what the
- * profile in use does not open. */
-const EXPECTED = new Set<unknown>([
-  OWNER_REQUIRED,
-  ADMIN_REQUIRED,
-  ...PROFILE_REFUSALS,
-  'Forbidden',
-])
+/** Refusals the page expects: a login that ended, a page of admins. */
+const EXPECTED = new Set([OWNER_REQUIRED, ADMIN_REQUIRED, 'Forbidden'])
 
 const isExpected = (error: unknown) =>
   isRedirect(error) ||
   isNotFound(error) ||
   error instanceof Response ||
-  (error instanceof Error && EXPECTED.has(error.message))
+  (error instanceof Error &&
+    (EXPECTED.has(error.message) || refusedByProfile(error)))
 
 /** Reports what a server function throws and nobody expected. The page gets
  * the request's number in place of the error, so the two reports are one,

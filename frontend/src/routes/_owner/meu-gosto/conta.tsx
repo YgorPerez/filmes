@@ -1,4 +1,4 @@
-import { ownSignInOnly } from '#/content/required'
+import { ownSignInOnly } from '#/content/own-sign-in'
 import { createFileRoute } from '@tanstack/react-router'
 import { MyTastePage } from '#/ui/my-taste-page'
 import { loadMyTaste } from '#/ui/my-taste-queries'
@@ -11,14 +11,15 @@ import { pendingShape } from '#/ui/page-pending'
 // which redirects here.
 export const Route = createFileRoute('/_owner/meu-gosto/conta')({
   validateSearch: myTasteSearch,
-  beforeLoad: ownSignInOnly,
-  loader: ({ context, cause }) =>
-    loadMyTaste({
+  loader: async ({ context, cause }) => {
+    await ownSignInOnly(context.owner)
+    return loadMyTaste({
       queryClient: context.queryClient,
       person: context.owner.person,
       part: 'conta',
       switching: cause === 'stay',
-    }),
+    })
+  },
   component: AccountRoute,
   pendingComponent: pendingShape('person'),
 })

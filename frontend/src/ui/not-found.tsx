@@ -2,6 +2,8 @@ import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Page } from './lost-page'
 
+export { ProfileRefused as default, refusedLine } from './profile-refused'
+
 // The 404 of whoever is signed in, always inside the app shell, so its texts stay out of the entry. The visitor's is
 // `VisitorNotFound` (`outside-shell.tsx`).
 

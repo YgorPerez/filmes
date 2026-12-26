@@ -1,5 +1,6 @@
 import { useRouteContext } from '@tanstack/react-router'
-import { useEffect } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import {
   BORROWED_PROFILE,
   CHILD_LIMIT,
@@ -10,7 +11,7 @@ import { buttonClass } from './ds/button-class'
 import { Page } from './lost-page'
 
 // What the profile in use does not open (#3677): the page in its place, and the line over the page for what she did
-// there. `profile-refusals.tsx` loads it when the site refuses something.
+// there. `profile-refusals.tsx` and `lost-page.tsx` load it when the site refuses something.
 
 const reload = () => window.location.reload()
 
@@ -81,12 +82,6 @@ export function RefusedPage({
   )
 }
 
-export function RefusedRoute({ reason }: { reason: string }) {
-  // The root itself may be what did not open: it has no owner then.
-  const { owner } = useRouteContext({ strict: false })
-  return <RefusedPage reason={reason} name={owner?.name} />
-}
-
 const LINES: Readonly<Record<string, string>> = {
   [BORROWED_PROFILE]:
     'Só quem entra com a própria conta Google muda isto. Nada foi gravado.',
@@ -100,29 +95,41 @@ const LINES: Readonly<Record<string, string>> = {
 const PASSING = [BORROWED_PROFILE, CHILD_LIMIT]
 
 /** The line over the page, for a moment, or until she reloads a page that no
- * longer shows whose profile is open. */
-export function RefusedLine({
-  reason,
-  gone,
-}: {
-  reason: string
-  gone?: () => void
-}) {
+ * longer shows whose profile is open. A new object `refused` is another one. */
+function Line({ refused }: { refused: Refused }) {
+  const [seen, setSeen] = useState<Refused>()
+  const passes = PASSING.includes(refused.reason)
   useEffect(() => {
-    if (!gone || !PASSING.includes(reason)) return
-    const timer = window.setTimeout(gone, 8000)
+    if (!passes) return
+    const timer = window.setTimeout(() => setSeen(refused), 8000)
     return () => window.clearTimeout(timer)
-  }, [gone, reason])
-  const line = LINES[reason]
-  return (
-    line && (
-      <div
-        role="alert"
-        className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-3 border-b border-line bg-raised p-4 text-center text-body-m text-fg"
-      >
-        <p>{line}</p>
-        {!PASSING.includes(reason) && <Reload />}
-      </div>
-    )
+  }, [passes, refused])
+  if (seen === refused) return null
+  // Over the top layer when a dialog is open.
+  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
+  const line = (
+    <div
+      role="alert"
+      className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-3 border-b border-line bg-raised p-4 text-center text-body-m text-fg"
+    >
+      <p>{LINES[refused.reason]}</p>
+      {!passes && <Reload />}
+    </div>
   )
+  return dialog ? createPortal(line, dialog) : line
+}
+
+type Refused = { readonly reason: string }
+
+/** The line for what the site refused, or none: a page that does not open says so itself. */
+export const refusedLine = (reason: string, method = 'GET'): ReactNode =>
+  reason === OTHER_PROFILE || method !== 'GET' ? (
+    <Line refused={{ reason }} />
+  ) : undefined
+
+/** The page the server refused, in its place. */
+export function ProfileRefused({ reason }: Refused) {
+  // The root itself may be what did not open: it has no owner then.
+  const { owner } = useRouteContext({ strict: false })
+  return <RefusedPage reason={reason} name={owner?.name} />
 }

@@ -1,5 +1,7 @@
 import { Link, useLocation, useRouter } from '@tanstack/react-router'
 import {
+  lazy,
+  Suspense,
   useEffect,
   useState,
   useSyncExternalStore,
@@ -9,8 +11,7 @@ import { NOT_OPENED, PAGE_LIMIT_MS } from '@filmes/finder/page-read'
 import { OFFLINE } from '#/content/offline-path'
 import { buttonClass } from './ds/button-class'
 import { PAGE_TITLE } from './ds/page-title'
-import { PROFILE_REFUSALS } from '#/content/required'
-import { RefusedRoute } from './profile-refusals'
+import { refusedByProfile } from '#/content/required'
 
 // The frame of a page for an address that leads nowhere (`outside-shell.tsx`'s 404) and the error of a page that did
 // not open (#3169), apart from the shells so that the open pages (`open-page.tsx`) draw the error in theirs (#2710).
@@ -48,13 +49,16 @@ function onOffline(changed: () => void) {
   return () => removeEventListener('offline', changed)
 }
 
+const Refused = lazy(() => import('./not-found'))
+
 /** A page that did not open: what the profile in use does not open says why
  * (#3677); any other, the way home alone; with no connection, it
  * waits and opens the page when that returns. */
 export function LoadFailed({ error }: { error?: unknown }) {
-  const reason = error instanceof Error ? error.message : ''
-  return PROFILE_REFUSALS.includes(reason) ? (
-    <RefusedRoute reason={reason} />
+  return refusedByProfile(error) ? (
+    <Suspense>
+      <Refused reason={(error as Error).message} />
+    </Suspense>
   ) : (
     <NotOpened />
   )

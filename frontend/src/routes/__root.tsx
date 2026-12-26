@@ -71,12 +71,6 @@ function AppInvite() {
   return path && Invite ? <Invite path={path} /> : null
 }
 
-/** The page on the screen is a profile's that is no longer the one open. */
-function drawnForAnother(person: string | undefined) {
-  const { profile } = document.documentElement.dataset
-  return profile !== undefined && profile !== person
-}
-
 /** What every route reads from the router's context. */
 interface RouterContext {
   /** TanStack Query's client of this router (#894). */
@@ -96,9 +90,12 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     ])
     // Another tab opened another profile (#3677): nothing on this page is of
     // it, so the next one starts from nothing.
-    if (!import.meta.env.SSR && !preload && drawnForAnother(owner?.person)) {
-      window.location.assign(location.href)
-      await new Promise(() => {})
+    if (!import.meta.env.SSR && !preload) {
+      const { profile } = document.documentElement.dataset
+      if (profile && profile !== owner?.person) {
+        window.location.assign(location.href)
+        await new Promise(() => {})
+      }
     }
     return { owner, origin }
   },

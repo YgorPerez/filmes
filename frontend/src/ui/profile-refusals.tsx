@@ -1,43 +1,18 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useState, type ReactNode } from 'react'
 import { onProfileRefused } from '@filmes/finder/web-profile'
 
-// Where what the profile in use refuses comes in (#3677): in the entry, with the error of every page. What she reads is
-// in `profile-refused.tsx`.
-
-const Refused = lazy(() =>
-  import('./profile-refused').then((m) => ({ default: m.RefusedRoute })),
-)
-const Line = lazy(() =>
-  import('./profile-refused').then((m) => ({ default: m.RefusedLine })),
-)
-
-/** The page the server refused, `reason` why. */
-export const RefusedRoute = ({ reason }: { reason: string }) => (
-  <Suspense>
-    <Refused reason={reason} />
-  </Suspense>
-)
-
-const NONE = { reason: '', times: 0 }
-
-/** Says over the page each refusal of what it asked. */
+/** Says over the page what the site refused of what she did there (#3677). In the entry: the words
+ * (`profile-refused.tsx`) load with the other pages that do not open. */
 export function ProfileRefusals() {
-  const [{ reason, times }, setRefused] = useState(NONE)
+  const [line, setLine] = useState<ReactNode>()
   useEffect(
     () =>
-      onProfileRefused((said) =>
-        setRefused((last) => ({ reason: said, times: last.times + 1 })),
+      onProfileRefused((reason, method) =>
+        import('./not-found').then(({ refusedLine }) =>
+          setLine((shown) => refusedLine(reason, method) ?? shown),
+        ),
       ),
     [],
   )
-  if (!reason) return null
-  // Over the top layer when a dialog is open.
-  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1)
-  const line = (
-    <Suspense>
-      <Line key={times} reason={reason} gone={() => setRefused(NONE)} />
-    </Suspense>
-  )
-  return dialog ? createPortal(line, dialog) : line
+  return line
 }

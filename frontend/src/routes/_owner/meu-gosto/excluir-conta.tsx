@@ -1,4 +1,4 @@
-import { ownSignInOnly } from '#/content/required'
+import { ownSignInOnly } from '#/content/own-sign-in'
 import { createFileRoute } from '@tanstack/react-router'
 import { readAccountDeletion } from '#/content/people'
 import { isAccountDeletionError } from '#/content/paths'
@@ -10,8 +10,10 @@ export const Route = createFileRoute('/_owner/meu-gosto/excluir-conta')({
   validateSearch: (search) => ({
     erro: isAccountDeletionError(search.erro) ? search.erro : undefined,
   }),
-  beforeLoad: ownSignInOnly,
-  loader: () => readAccountDeletion(),
+  loader: async ({ context }) => {
+    await ownSignInOnly(context.owner)
+    return readAccountDeletion()
+  },
   component: AccountDeletionRoute,
 })
 

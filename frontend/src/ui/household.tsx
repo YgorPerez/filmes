@@ -1,5 +1,5 @@
 import { BORROWED_PROFILE } from '#/content/required'
-import { RefusedRoute } from './profile-refusals'
+import { ProfileRefused } from './profile-refused'
 import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { Input } from './shadcn/input'
 import { pairedPhoneLink, returnToPhone } from '@filmes/finder/handoff'
@@ -1655,7 +1655,7 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
     )
   if (props.technical || approval)
     return household.closed ? (
-      <RefusedRoute reason={BORROWED_PROFILE} />
+      <ProfileRefused reason={BORROWED_PROFILE} />
     ) : (
       <TechnicalScreen
         household={household}
