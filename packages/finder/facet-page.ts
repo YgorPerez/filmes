@@ -1,10 +1,10 @@
 import {
   GALLERY_PATH,
   galleryHref,
-  gallerySearch,
   type GallerySearch,
 } from './filter-query.ts'
 import { SORT_LABELS } from './filter-options.ts'
+import { facetSearch, type FacetSearch } from './facet-search.ts'
 
 // The page of a studio, a country or an original language (#3817): its address, and how it says what it has. Its
 // filters are Explorar's query, without the title search, and its orders are a person's page's: the newest first,
@@ -31,21 +31,6 @@ export function facetOf(value: unknown): Facet | undefined {
   return isFacetKind(kind) && typeof id === 'string' && /^Q\d{1,12}$/.test(id)
     ? { kind, id }
     : undefined
-}
-
-export type FacetSearch = Omit<GallerySearch, 'q' | 'lista_id' | 'ordem'> & {
-  readonly ordem?: 'votos'
-}
-
-/** The page's query from the address. */
-export function facetSearch(search: Record<string, unknown>): FacetSearch {
-  const {
-    q: _title,
-    lista_id: _list,
-    ordem: _order,
-    ...filters
-  } = gallerySearch(search)
-  return { ...filters, ...(search.ordem === 'votos' && { ordem: 'votos' }) }
 }
 
 /** The page's query as Explorar's, which reads its titles. */

@@ -15,8 +15,8 @@ import {
   facetOfGallery,
   type Facet,
   type FacetKind,
-  type FacetSearch,
 } from '@filmes/finder/facet-page'
+import type { FacetSearch } from '@filmes/finder/facet-search'
 import { asksForAPessoa, visitorSearch } from '#/content/gallery-search'
 import { signInPath } from '#/content/paths'
 import { FacetScreen, UnknownFacet } from './facet-screen'

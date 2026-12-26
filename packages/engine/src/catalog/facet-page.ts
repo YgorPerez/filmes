@@ -21,6 +21,7 @@ export interface FacetPage extends FacetRef {
   /** The id of the whole: a variant's page is the page of what
    * `config/origins.toml` joins it to. */
   readonly id: string
+  /** As a title: a filter says "inglês", the page "Inglês". */
   readonly name: string
   /** Every title of the page, films and Séries de TV, whatever the
    * filters on it. */
@@ -61,7 +62,8 @@ const named = (db: Connection, { kind, id: asked }: FacetRef) =>
         `${asked} não está no Catálogo`,
       )
     const names = yield* listFilterNames(db, { include: { [field]: [id] } })
-    return { kind, id, name: names[id] ?? id }
+    const name = names[id] ?? id
+    return { kind, id, name: name.charAt(0).toUpperCase() + name.slice(1) }
   })
 
 /** The header of the page. Fails `unknown_target` on an id no title of the

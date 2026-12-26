@@ -52,6 +52,7 @@
     "./tag-menu": "./tag-menu.ts",
     "./typed-search": "./typed-search.ts",
     "./facet-page": "./facet-page.ts",
+    "./facet-search": "./facet-search.ts",
     "./filter-facets": "./filter-facets.ts",
     "./filter-query": "./filter-query.ts",
     "./filter-fields": "./filter-fields.ts",

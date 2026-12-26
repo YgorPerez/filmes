@@ -62,7 +62,7 @@ test('the grid reads on, and Back finds the filters and the scroll', async ({
   await loginAsBruno(page)
   await page.goto(`/idioma/${INVENTED}`)
   await expect(
-    page.getByRole('heading', { level: 1, name: 'invenção' }),
+    page.getByRole('heading', { level: 1, name: 'Invenção' }),
   ).toBeVisible()
   const said = page.getByText(/^\d+ títulos, \d+% vistos$/)
   const whole = await said.textContent()

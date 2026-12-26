@@ -9,8 +9,8 @@ import {
   facetOfGallery,
   facetOrders,
   type FacetKind,
-  type FacetSearch,
 } from '@filmes/finder/facet-page'
+import type { FacetSearch } from '@filmes/finder/facet-search'
 import { kindFields } from '@filmes/finder/kind-choices'
 import { filtersOn, type GallerySearch } from '#/content/gallery-search'
 import type { GalleryView } from '#/platform/people'

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { facetSearch } from '@filmes/finder/facet-page'
+import { facetSearch } from '@filmes/finder/facet-search'
 import { TITLE_HEADERS } from '#/content/film-page'
 import {
   FacetNotFound,

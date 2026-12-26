@@ -74,6 +74,12 @@ describe('the header of a page', () => {
     expect((await fixture.ok(facetPage(BRASIL))).seen).toBeNull()
   })
 
+  test('a language opens its page by name, as a title', async () => {
+    expect(
+      await useFixture().ok(facetPage({ kind: 'language', id: 'Q5146' })),
+    ).toMatchObject({ name: 'Português', total: 8 })
+  })
+
   test('says what she saw as soon as she sees it', async () => {
     const { vars } = useFixture()
     const engine = makeEngine(vars)

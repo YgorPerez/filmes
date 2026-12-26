@@ -6,8 +6,8 @@ import {
   facetInExplore,
   facetOf,
   facetOfGallery,
-  facetSearch,
 } from './facet-page.ts'
+import { facetSearch } from './facet-search.ts'
 
 // The page of a studio, a country or an original language (#3817).
 
