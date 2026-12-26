@@ -238,14 +238,15 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     return this.#toRead(file) && this.#othersMay(file)
   }
 
-  /** Whether that one is not even opened: nobody would read it. */
+  /** Why that one is not even opened, when nobody would read it. */
   passes(file: F) {
-    return this.#late(file) && this.#othersMay(file)
+    if (!this.#late(file) || !this.#othersMay(file)) return undefined
+    return this.enough.aborted ? 'time over' : 'enough tried'
   }
 
-  /** Leaves an untold file behind, unread. */
-  leave(file: F, opened?: O) {
-    console.info('Finder resolver debrid tracks unproven')
+  /** Leaves an untold file behind; the log says why, and of no file. */
+  leave(file: F, why: string, opened?: O) {
+    console.info('Finder resolver debrid tracks', why)
     this.#unread.set(file, opened)
     return new OtherLanguage<F>('unproven')
   }
@@ -259,7 +260,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
     if (this.asked.requestedAudio === undefined && !this.#givesWay(file))
       return undefined
     this.#forPeers.add(file)
-    return this.leave(file)
+    return this.leave(file, 'not ready')
   }
 
   /** Whether to wait for the tracks: not when nothing after the file could
@@ -296,6 +297,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
       throw new OtherLanguage<F>('other language')
     }
     if (this.#proves(tracks)) this.#proven.add(file)
-    else if (this.#givesWay(file)) throw this.leave(file, opened)
+    else if (this.#givesWay(file))
+      throw this.leave(file, tracks ? 'no language' : 'unread', opened)
   }
 }

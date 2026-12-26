@@ -46,7 +46,13 @@ import {
   unlessRefused,
 } from './debrid-files'
 import { asRanked, heldByKeys, type PlayKey } from './held-files'
-import { throughPool, throughWays, type Way, type Ways } from './key-pool'
+import {
+  KeyFailed,
+  throughPool,
+  throughWays,
+  type Way,
+  type Ways,
+} from './key-pool'
 import {
   beatsPeers,
   debridWays,
@@ -60,6 +66,7 @@ import {
 import { heardFirst } from './self-sufficient'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
+import { kindOf } from './outside-failure'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 /** The same through a Chave do Finder: a file it does not have ready is no
@@ -333,6 +340,13 @@ async function openFile(
   })
 }
 
+/** Why a file did not open before the time to read it was over, for the log. */
+function whyUnopened(error: unknown) {
+  if (notReady(error)) return 'not ready'
+  const how = kindOf(error instanceof KeyFailed ? error.failure : error)
+  return how === 'timeout' ? 'time over' : `refused, ${how}`
+}
+
 /** `error`, or that the untold file goes behind for it: the time to read such
  * files was over, or only the device's own peers have it. */
 function orLeftUnread(
@@ -344,7 +358,7 @@ function orLeftUnread(
   if (error instanceof OtherLanguage) return error
   opening.languages.unopened(selected)
   if (limit?.aborted && !opening.signal.aborted)
-    return opening.languages.leave(selected)
+    return opening.languages.leave(selected, whyUnopened(error))
   const peers = forPeers(error, selected, opening.options)
   return (peers && opening.languages.leaveToPeers(selected)) || error
 }
@@ -361,7 +375,8 @@ async function openThrough(
   const { signal, turn, languages } = opening
   const before = languages.opened(selected)
   if (before) return before
-  if (languages.passes(selected)) throw languages.leave(selected)
+  const passed = languages.passes(selected)
+  if (passed) throw languages.leave(selected, passed)
   const limit = languages.hurries(selected) ? opening.enough : undefined
   const work = limit ? AbortSignal.any([signal, limit]) : signal
   try {

@@ -32,7 +32,8 @@ function debridKind(error: DebridFailure) {
   )
 }
 
-function kindOf(error: unknown) {
+/** How it failed, in fixed words. */
+export function kindOf(error: unknown) {
   if (error instanceof DebridFailure) return debridKind(error)
   if (error instanceof AnswerError)
     return typeof error.said === 'number' ? status(error.said) : error.said

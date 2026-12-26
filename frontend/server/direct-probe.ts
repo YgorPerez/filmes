@@ -294,6 +294,10 @@ export async function firstAnswering<F extends Stream>(
       playbackFile(file) !== asked.preferredFile &&
       files.slice(i + 1).some((other) => mayHave(other, languages))
     if (yields && links.untoldOver()) {
+      console.info(
+        'Finder resolver direct tracks',
+        asked.enough?.aborted ? 'time over' : 'enough tried',
+      )
       links.putBehind({ file, untold: true })
       continue
     }
