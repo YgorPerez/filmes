@@ -4,7 +4,7 @@
 
 import { useState } from 'react'
 import { Linking, Text, View } from 'react-native'
-import { Choice, label, link } from './access'
+import { Choice, link } from './access'
 import { cn } from './cn'
 import {
   reading,
@@ -12,7 +12,7 @@ import {
   type PlacedBlock,
   type ReviewRunView,
 } from './outside-reviews'
-import { READING, ReadingRow, SectionTitle } from './page-parts'
+import { ListRow, READING, ReadingRow } from './page-parts'
 import { Busy, Failed } from './social-parts'
 import { TITLE_PAGE } from './title-page'
 
@@ -67,18 +67,7 @@ export function OutsideReviews({
 }) {
   return (
     <View className="gap-2">
-      <SectionTitle>{WORDS.title}</SectionTitle>
-      <View className="flex-row">
-        <Choice
-          accessibilityLabel={WORDS.of(
-            WORDS.turn[open ? 'hide' : 'show'],
-            WORDS.title,
-          )}
-          onPress={turn}
-        >
-          <Text className={label}>{WORDS.turn[open ? 'hide' : 'show']}</Text>
-        </Choice>
-      </View>
+      <ListRow title={WORDS.title} expanded={open} onPress={turn} />
       {open && reviews === 'busy' && <Busy />}
       {open && reviews === 'failed' && <Failed>{WORDS.failed}</Failed>}
       {open && typeof reviews === 'object' && (

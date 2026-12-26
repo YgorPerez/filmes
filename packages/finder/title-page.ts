@@ -407,8 +407,6 @@ export const TITLE_PAGE = {
       more: 'Ler mais',
       inline: 'Mostrar spoilers do texto',
     } satisfies Record<ReviewStep, string>,
-    /** The app's button over the closed section. */
-    turn: { show: 'Mostrar', hide: 'Esconder' },
     open: 'Abrir no Trakt',
     /** What a screen reader hears of a button of one review. */
     of: (words: string, author: string) => `${words}: ${author}`,

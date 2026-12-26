@@ -51,10 +51,7 @@ export function OutsideReviews({
     )
   }
   return (
-    <FoldRow
-      summary={<h2 className="text-title-m">{WORDS.title}</h2>}
-      onOpen={open}
-    >
+    <FoldRow summary={WORDS.title} onOpen={open}>
       {typeof loaded === 'object' && loaded.length > 0 ? (
         <ul className="flex flex-col">
           {loaded.map((review) => (

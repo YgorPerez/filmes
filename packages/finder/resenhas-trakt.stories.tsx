@@ -35,7 +35,7 @@ function Trakt({
 const has = (words: string) => document.body.textContent.includes(words)
 const press = async ({ userEvent }: Play, words: string) =>
   userEvent.click(await find('[role="button"]', words))
-const open = (play: Play) => press(play, 'Mostrar: Resenhas do Trakt')
+const open = (play: Play) => press(play, 'Resenhas do Trakt')
 
 const closed = () => {
   if (has('Sample Long')) throw new Error('Read before she opens it')
@@ -83,7 +83,13 @@ export const PhoneReads = { ...PhoneSeveral, play: reads }
 /** In Arabic: from the right, though it starts with the film's name. */
 const fromRight = async (play: Play) => {
   await open(play)
-  await find('[dir="rtl"]', 'Sand Lighthouse')
+  await find('[role="button"]', 'Abrir no Trakt: sample_arabic')
+  const text = [...document.querySelectorAll('div, span')]
+    .filter((node) => node.textContent.includes('Sand Lighthouse'))
+    .at(-1)
+  const { direction, textAlign } = getComputedStyle(text!)
+  if (direction !== 'rtl' || textAlign !== 'right')
+    throw new Error(`Read from ${direction}, against ${textAlign}`)
 }
 export const PhoneRightToLeft = {
   ...phone,
