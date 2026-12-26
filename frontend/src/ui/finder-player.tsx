@@ -104,6 +104,7 @@ import {
   SyncControls,
   PauseScreen,
   PlayerPanel,
+  useSheet,
   type PanelGroup,
   type PlayingFact,
 } from './finder-player-panel'
@@ -1869,14 +1870,17 @@ function Chrome({
   details,
   episode,
   panel,
+  covered,
   opening,
   src,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
   Omit<Parameters<typeof Row>[0], 'title'> & {
     frame: HTMLElement | null
-    /** A side panel is open: it takes the place of the pause screen. */
+    /** A panel is open: it keeps the controls up and hides the pause screen. */
     panel: boolean
+    /** A panel covers the picture itself: hide the centre play/pause controls. */
+    covered: boolean
     /** The loading screen, with buttons of its own, is over them. */
     opening: boolean
     /** What the player reads, for the seek-bar thumbnails. */
@@ -1908,7 +1912,7 @@ function Chrome({
         }
       >
         <TopBar open={details && row.open} />
-        {!panel && <Center />}
+        {!covered && <Center />}
         <div
           data-controls-bottom
           className="pointer-events-auto mt-auto flex flex-col px-3 @lg:gap-1 @lg:px-5 @lg:pb-3"
@@ -2450,11 +2454,13 @@ function PlaybackControls({
   const { panel, open, close } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   const keyList = useKeyList(video)
+  const sheet = useSheet()
   return (
     <>
       <Chrome
         frame={frame}
         panel={Boolean(wait.panel ?? keyList)}
+        covered={Boolean(keyList) || (Boolean(wait.panel) && !sheet)}
         opening={opening}
         // A remuxed file's frames come from the file, not the playlist.
         src={source.file ?? source.url}
