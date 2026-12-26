@@ -291,8 +291,8 @@ _Evitar_: link direto (na interface), HTTP stream
 O caminho do próprio Finder por onde a página lê um arquivo que o servidor de origem não deixa nenhuma página ler. O servidor repassa os trechos pedidos sem guardar nem converter nada, e a página só conhece uma senha que vale para aquela Conta ou Casa, nunca o endereço de origem. Vale para o TorBox e o Direct HTTP, só depois que a leitura direta é recusada (#3619), e para o Real-Debrid, só depois que o conversor dele também falha (#3620).
 _Evitar_: remux (é do Motor), conversor (é do Real-Debrid)
 
-**Qualidade escolhida** [picked quality, `pickedQuality`]:
-A Qualidade acima de 1080p que a Pessoa escolheu no player, naquela reprodução: a maior vem primeiro. A Qualidade do perfil é só um limite e não conta como escolhida (#3240).
+**Qualidade escolhida** [picked quality, `exactQuality`]:
+A Qualidade exata que a Pessoa escolheu no player para um título: as fontes dela vêm primeiro, depois a qualidade de baixo. Fica guardada no aparelho, por perfil e título, até ela voltar para Automática. A Qualidade do perfil é só um limite e não conta como escolhida (#3240, #3652). Quando ela a escolheu nesta mesma reprodução, vale em qualquer idioma [`anyAudio`]. Um app antigo manda só `pickedQuality`: a maior até o limite vem primeiro.
 _Evitar_: qualidade preferida
 
 **Via** [route, `PlaybackRoute`: debrid `debrid`, pares do aparelho `torrent`]:

@@ -20,6 +20,8 @@ import { focusInPanel } from './player-panel-shape'
 export type MenuRow = {
   /** Unique in the menu: names the row and the submenu it opens. */
   label: string
+  /** The submenu's heading, when it is not the label. */
+  heading?: string
   /** What is chosen now, at the row's right. */
   value?: string
   icon?: ReactNode
@@ -105,11 +107,14 @@ function Row({
 
 const visible = (element: HTMLElement) => element.getClientRects().length > 0
 
-/** Whether the focused control answers the key itself: a select, or a slider's
+/** Whether the focused control answers the key itself: a select, a list's
+ * radio (up and down), or a slider's
  * arrows, which the player's hotkeys must not take either. */
 function keepsKey(event: KeyboardEvent) {
   const { target } = event
   if (target instanceof HTMLSelectElement) return true
+  if (target instanceof HTMLInputElement && target.type === 'radio')
+    return event.key === 'ArrowUp' || event.key === 'ArrowDown'
   const slides =
     target instanceof HTMLInputElement &&
     target.type === 'range' &&
@@ -183,9 +188,10 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
   if (target) focusInPanel(dialog, target)
 }
 
-/** Which submenu is open, by the rows that led to it, with the menu's keys and the focus each view takes. */
-function useMenuView(first?: string, onView?: (view?: string) => void) {
-  const [path, setPath] = useState(first === undefined ? [] : [first])
+/** Which submenu is open, by the rows that led to it, with the menu's keys and
+ * the focus each view takes. */
+function useMenuView(onView?: (view?: string) => void) {
+  const [path, setPath] = useState<string[]>([])
   const opened = path.at(-1)
   // Turning the phone draws the panel anew, as a sheet or beside the picture:
   // its keys and the place she had in it go to the new one.
@@ -246,7 +252,7 @@ export function PlayerMenu({
   kind,
   rows,
   busy = false,
-  view,
+  top,
   onView,
   onClose,
 }: {
@@ -255,24 +261,26 @@ export function PlayerMenu({
   rows: readonly MenuRow[]
   /** A source is loading: the lists wait for it. */
   busy?: boolean
-  /** The submenu it starts in, for who draws the menu anew. */
-  view?: string
+  /** Over the rows. */
+  top?: ReactNode
+  /** Told the submenu that opens, or none back at the menu. */
   onView?: (view?: string) => void
   onClose: () => void
 }) {
-  const { path, open, setDialog, back } = useMenuView(view, onView)
+  const { path, open, setDialog, back } = useMenuView(onView)
   const row = openRow(rows, path)
   const menu = row ? 'rows' in row && row.rows : rows
   const icons = rows.some((r) => r.icon)
   return (
     <PanelFrame
-      title={row?.label ?? title}
+      title={row ? (row.heading ?? row.label) : title}
       kind={kind}
       frame={setDialog}
       onClose={onClose}
       onBack={row && back}
     >
       <div data-menu-body className="flex flex-col gap-1">
+        {!row && top}
         {menu &&
           menu.map((r) => (
             <Row

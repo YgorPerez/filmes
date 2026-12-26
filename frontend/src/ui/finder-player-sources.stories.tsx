@@ -5,7 +5,7 @@ import { SourceList } from './finder-player-sources'
 import type { ListedSources } from '@filmes/finder/source-details'
 import { dark } from './ds/theme-decorators'
 
-// Opções › Fonte (#2046, #3645): the sources by resolution, each a card of two lines.
+// Qualidade › Ver todas as fontes (#2046, #3645, #3652): the sources by resolution, each a card of two lines.
 
 const idle = () => undefined
 

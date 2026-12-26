@@ -102,8 +102,8 @@ it('another quality searches again with it, also when a source was starting', as
   expect(opened.player().source).toBeUndefined()
   expect(opened.player().pending).toBe(true)
   expect(asked).toHaveLength(2)
-  expect(asked[1]!.body.maxResolution).toBe(720)
-  expect(opened.player().maxResolution).toBe(720)
+  expect(asked[1]!.body).toMatchObject({ exactQuality: 720, anyAudio: true })
+  expect(opened.player().pickedQuality).toBe(720)
 })
 
 it('another subtitle restarts nothing, and shows with the film', async () => {

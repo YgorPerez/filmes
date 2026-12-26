@@ -37,6 +37,10 @@ export function languageBase(tag: string) {
   return /^[a-z]{3}$/.test(code) ? Intl.getCanonicalLocales(code)[0] : code
 }
 
+/** Whether the file says which language the track speaks. */
+export const namesLanguage = (code?: string) =>
+  !['', 'mul', 'zxx'].includes(languageBase(code ?? ''))
+
 /** Which subtitle starts showing, or null for none. With the audio in the
  * profile's language, only a forced track, unless the profile asks for
  * subtitles always. Otherwise, in that language: embedded > external by the

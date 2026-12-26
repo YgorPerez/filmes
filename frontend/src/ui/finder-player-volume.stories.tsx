@@ -97,8 +97,7 @@ export const LevelOutOfReach: Story = {
   },
 }
 
-/** Every button of an episode's bar on a 360 px phone, with room for one more
- * (Qualidade, #3652). */
+/** Every button of an episode's bar fits a 360 px phone (#3652). */
 export const NarrowestPhone: Story = {
   decorators: [width('w-[360px]')],
   args: {
@@ -121,15 +120,12 @@ export const NarrowestPhone: Story = {
     const boxes = row
       .getAllByRole('button')
       .map((button) => button.getBoundingClientRect())
-    await expect(boxes).toHaveLength(7)
+    await expect(boxes).toHaveLength(8)
     await waitFor(() => expect(frame.width).toBe(360))
-    let taken = 0
     for (const box of boxes) {
       await expect(box.width).toBeGreaterThanOrEqual(44)
       await expect(box.left).toBeGreaterThanOrEqual(frame.left)
       await expect(box.right).toBeLessThanOrEqual(frame.right)
-      taken += box.width
     }
-    await expect(frame.width - taken).toBeGreaterThanOrEqual(44)
   },
 }

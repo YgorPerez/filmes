@@ -54,6 +54,7 @@ import { isUsenet } from '../../server/source-kind'
 import {
   browserOpens,
   capabilitiesOf,
+  groupOf,
   observedOf,
   playsAsItIs,
 } from '../../server/sources'
@@ -2703,12 +2704,14 @@ const listing = (body: Record<string, unknown>) =>
 function playOf(body: Record<string, unknown>) {
   const title = playedTitle(body)
   if (title === undefined) return undefined
-  const { avoidAudio, maxResolution, pickedQuality } = body
+  const { avoidAudio, maxResolution, pickedQuality, exactQuality } = body
   return JSON.stringify([
     title,
     avoidAudio,
     maxResolution,
     Boolean(pickedQuality),
+    exactQuality,
+    Boolean(body.anyAudio),
   ])
 }
 
@@ -2747,7 +2750,7 @@ const asksReadyDebrid = (body: Record<string, unknown>) =>
   typeof body.expectedFile === 'string'
 
 function sourceOptions(body: Record<string, unknown>) {
-  const { audio, maxResolution } = body
+  const { audio, maxResolution, exactQuality } = body
   return {
     preferredFile:
       body.manual !== true &&
@@ -2784,6 +2787,8 @@ function sourceOptions(body: Record<string, unknown>) {
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     device: playbackContextOf(body.context)?.device,
     pickedQuality: qualityPicked(body),
+    exactQuality: validResolution(exactQuality) ? exactQuality : undefined,
+    anyAudio: body.anyAudio === true,
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,
@@ -3004,6 +3009,12 @@ function besideTorrents(
     .slice(0, link < 0 ? undefined : link)
     .filter((c): c is Stream & Choice => Boolean(c.hash))
     .filter((c) => webReachable(c) && compatibleTorrent(c, request, options))
+    // A lower quality does not race the one she picked (#3652).
+    .filter(
+      (c) =>
+        options.exactQuality === undefined ||
+        c.resolution === selected.resolution,
+    )
   // One torrent holds several files: it is opened once.
   const first = new Map([[selected.hash, selected]])
   for (const c of torrents) if (!first.has(c.hash)) first.set(c.hash, c)
@@ -3776,6 +3787,22 @@ function curatedAuthorization(
   }
 }
 
+/** The choices of the quality she picked first, then the next ones down
+ * (`groupOf`); as they came when she picked none. */
+function byQuality<T extends { resolution?: unknown }>(
+  choices: readonly T[],
+  exactQuality: number | undefined,
+): T[] {
+  if (exactQuality === undefined) return [...choices]
+  const place = ({ resolution }: T) =>
+    groupOf(
+      { resolution: validResolution(resolution) ? resolution : undefined },
+      exactQuality,
+    )
+  // Two above it are Infinity both, whose difference is no number.
+  return choices.toSorted((a, b) => place(a) - place(b) || 0)
+}
+
 async function curatedPlayback(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -3787,7 +3814,7 @@ async function curatedPlayback(
   recovery: PlaybackRecovery,
 ) {
   const { from } = request
-  const { cap, failedFiles, step, preparingOnly, preferredFile } =
+  const { cap, failedFiles, step, preparingOnly, preferredFile, exactQuality } =
     sourceOptions(body)
   const choices = playbackChoices(options, credential).filter(
     ({ resolution }) =>
@@ -3796,7 +3823,7 @@ async function curatedPlayback(
       (validResolution(resolution) && resolution <= cap),
   )
   if (listing(body)) return response(playbackOptions(choices, body, undefined))
-  const ranked = [...choices]
+  const ranked = byQuality(choices, exactQuality)
   preferFile(ranked, preferredFile, (c) => playbackFile(c.authorized))
   const [extras, selected] = await Promise.all([
     episodeExtras(engine, request, body, credential),

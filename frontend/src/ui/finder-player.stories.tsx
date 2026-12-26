@@ -60,7 +60,7 @@ export const Keys: StoryObj<typeof meta> = {
       })
     const { video, button } = await waitFor(() => ({
       video: canvasElement.querySelector('video')!,
-      button: within(canvasElement).getByRole('button', { name: 'Opções' }),
+      button: within(canvasElement).getByRole('button', { name: 'Voz' }),
     }))
     button.focus()
     await userEvent.keyboard('?')
@@ -213,17 +213,7 @@ const voice: PanelGroup = {
   choose,
 }
 
-const [source, speed]: PanelGroup[] = [
-  {
-    label: 'Fonte',
-    value: '1',
-    choices: [
-      { value: '1', label: 'Fonte 1', note: 'em reprodução' },
-      { value: '2', label: 'Fonte 2' },
-    ],
-    empty: '',
-    choose,
-  },
+const [speed]: PanelGroup[] = [
   {
     label: 'Velocidade',
     value: '1',
@@ -295,19 +285,7 @@ export const VoiceAlone: StoryObj<typeof meta> = {
 /** Opções (#2043): each row shows its value and opens its list; Janela
  * flutuante acts at once. */
 const optionRows: MenuRow[] = [
-  {
-    label: 'Fonte',
-    value: 'Fonte 1',
-    icon: <Icon name="list" size={20} />,
-    list: source,
-  },
   { label: 'Velocidade', value: 'Normal', list: speed },
-  {
-    label: 'Qualidade',
-    value: 'Melhor disponível',
-    icon: <Icon name="film" size={20} />,
-    list: speed,
-  },
   {
     label: 'Imagem',
     value: 'Ajustar',

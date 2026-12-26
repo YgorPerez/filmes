@@ -3,10 +3,13 @@ import {
   PLAYER_BAR_ACTIONS,
   optionRowLabel,
 } from '@filmes/finder/player-options'
-import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
-import { Icon } from './ds/icons'
+import { openingQualities, qualityLines } from '@filmes/finder/quality-list'
+import {
+  detailsOf,
+  resolutionLabel,
+  type ListedSources,
+} from '@filmes/finder/source-details'
 import type { PanelGroup } from './finder-player-panel'
-import type { MenuRow } from './finder-player-menu'
 import { shownOpener, tap } from './player-frame'
 import type { OpenPanel, Wait } from './player-loading'
 
@@ -23,9 +26,12 @@ export const voiceLabel = voice
 export const subtitlesLabel = subtitles
 export const optionsLabel = options
 
+export const qualityLabel = optionRowLabel('quality')
+
 export type PanelKind = OpenPanel['kind']
 
 const TITLES: Record<PanelKind, string> = {
+  quality: qualityLabel,
   episodes,
   voice,
   subtitles,
@@ -51,24 +57,71 @@ export function usePanel({ panel, show }: Wait, opening = false) {
   }
 }
 
-export const qualityGroup = (
-  { maxResolution }: Pick<ReturnType<typeof usePlayer>, 'maxResolution'>,
-  choose: (quality: number) => void,
-): PanelGroup => ({
-  label: optionRowLabel('quality'),
-  value: String(maxResolution),
-  choices: PLAYBACK_QUALITIES,
-  empty: '',
-  choose: (value) => choose(Number(value)),
-})
+type Playing = Pick<
+  ReturnType<typeof usePlayer>,
+  'pickedQuality' | 'ceiling' | 'viewing' | 'audioResults'
+>
+type Listed = ListedSources & { failed?: readonly string[] }
+
+/** What the quality button says: the quality playing now, or, before there is
+ * one, what she asked for. */
+export function qualityNow(
+  { pickedQuality }: Pick<Playing, 'pickedQuality'>,
+  source?: Listed,
+) {
+  const playing =
+    source && detailsOf(source).find((d) => d.next === source.next)?.resolution
+  const height = playing ?? pickedQuality
+  return height === undefined ? 'Auto' : resolutionLabel(height)
+}
+
+const AUTOMATIC = 'auto'
+const REFUSED = ['restricted', 'incompatible', 'missing']
+
+/** Qualidade (#3652): Automática, then each quality that plays here; before
+ * the title has a list, what she can ask for. */
+export function qualityGroup(
+  { pickedQuality, ceiling, viewing, audioResults }: Playing,
+  source: Listed | undefined,
+  choose: (quality?: number, foreign?: boolean) => void,
+): PanelGroup {
+  const details = source?.sourceDetails ?? []
+  const failed = new Set(source?.failed)
+  const lines = details.length
+    ? qualityLines({
+        details,
+        playing: source?.next,
+        picked: pickedQuality,
+        blocked: details
+          .filter(
+            ({ next, fileId = '' }) =>
+              failed.has(fileId) || REFUSED.includes(audioResults[next] ?? ''),
+          )
+          .map((d) => d.next),
+        ceiling,
+        languages: [viewing.audio],
+        original: source?.originalAudio,
+      })
+    : openingQualities(ceiling)
+  return {
+    label: qualityLabel,
+    value: String(pickedQuality ?? AUTOMATIC),
+    choices: lines.map(({ quality, label, size, note }) => ({
+      value: String(quality ?? AUTOMATIC),
+      label,
+      detail: size,
+      note,
+    })),
+    empty: '',
+    choose(value) {
+      if (value === AUTOMATIC) return choose()
+      const line = lines.find((l) => String(l.quality) === value)
+      // The one note of a quality is the language it has instead of hers.
+      choose(line?.quality, line?.note !== undefined)
+    },
+  }
+}
 
 /** The current choice's label, for the row of Opções that opens the list. */
 export const chosen = (group: PanelGroup) =>
   group.choices.find((choice) => choice.value === group.value)?.label
-
-export const qualityRow = (quality: PanelGroup): MenuRow => ({
-  label: quality.label,
-  value: chosen(quality),
-  icon: <Icon name="film" size={20} />,
-  list: quality,
-})

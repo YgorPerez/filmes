@@ -8,7 +8,7 @@ import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
 import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching } from './player-loading-screen'
-import { DetailsBody, PanelButton } from './player-panels'
+import { DetailsBody, PanelButton, QualityButton } from './player-panels'
 import {
   chosen,
   control,
@@ -16,7 +16,8 @@ import {
   optionsLabel,
   panelTitle,
   qualityGroup,
-  qualityRow,
+  qualityLabel,
+  qualityNow,
   subtitlesLabel,
   usePanel,
   voiceLabel,
@@ -104,6 +105,7 @@ import {
   type PanelChoice,
   type PanelGroup,
   type PlayingFact,
+  Choices,
 } from './finder-player-panel'
 import { EpisodeMenu, PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
@@ -120,16 +122,12 @@ import {
   type SourceDetail,
   spokenLabel,
   languageBase,
+  namesLanguage,
   playingDetails,
-  playingSource,
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
-import {
-  namesLanguage,
-  voiceName,
-  voiceRows,
-} from '@filmes/finder/voice-labels'
+import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
@@ -900,54 +898,79 @@ function useSpeedGroup(): PanelGroup {
   }
 }
 
-/** Opções › Fonte (#2046): the sources by resolution, with what each is. */
-function sourceRow(
-  source: Source,
-  player: PlayerControls,
-  profile: FinderPlayerProps['profile'],
-): MenuRow {
-  return {
-    label: optionRowLabel('source'),
-    value: playingSource(source),
-    icon: <Icon name="list" size={20} />,
-    page: (
-      <SourceList
-        source={source}
-        languages={[
-          profile.preferredAudioLanguage,
-          profile.fallbackAudioLanguage,
-        ]}
-        disabled={player.pending}
-        choose={(next) => void player.chooseSource(next)}
-      />
-    ),
-  }
+/** Qualidade (#3652): the qualities, then every source (#2046). */
+function QualityMenu({
+  source,
+  player,
+  profile,
+  onClose,
+}: Pick<PanelProps, 'source' | 'player' | 'profile' | 'onClose'>) {
+  const group = qualityGroup(
+    player,
+    source,
+    (quality, foreign) => void player.chooseQuality(quality, foreign),
+  )
+  return (
+    <PlayerMenu
+      title={qualityLabel}
+      kind="quality"
+      top={<Choices group={group} legend={false} />}
+      rows={[
+        {
+          label: `Ver todas as fontes (${source.sources.length})`,
+          heading: optionRowLabel('source'),
+          icon: <Icon name="list" size={20} />,
+          page: (
+            <SourceList
+              source={source}
+              languages={[
+                profile.preferredAudioLanguage,
+                profile.fallbackAudioLanguage,
+              ]}
+              disabled={player.pending}
+              choose={(next) => void player.chooseSource(next)}
+            />
+          ),
+        },
+      ]}
+      onClose={onClose}
+    />
+  )
 }
+
+/** Rows the web's Opções leaves out: Fonte and Qualidade are in the quality
+ * button's panel (#3652), Conectar celular and Controles conectados are a
+ * TV's, and Baixar the phone app's. */
+const ELSEWHERE = [
+  'source',
+  'quality',
+  'connect',
+  'remote',
+  'download',
+] as const
+const isElsewhere = (key: PlayerOptionKey): key is (typeof ELSEWHERE)[number] =>
+  (ELSEWHERE as readonly PlayerOptionKey[]).includes(key)
 
 /** Opções (#2043): a row per submenu, each with its current value, then
  * the rows that act at once or leave the player, in the order and with the
  * labels Android uses too (`PLAYER_OPTION_ROWS`, #2098). */
 function optionRows(
-  source: MenuRow,
   speed: PanelGroup,
-  quality: PanelGroup,
   picture: PanelGroup,
   report: MenuRow,
   app: PlayerControls['inApp'],
   floats: boolean,
 ): MenuRow[] {
   const rows: Record<
-    Exclude<PlayerOptionKey, 'connect' | 'remote' | 'download'>,
+    Exclude<PlayerOptionKey, (typeof ELSEWHERE)[number]>,
     MenuRow
   > = {
-    source,
     speed: {
       label: optionRowLabel('speed'),
       value: chosen(speed),
       icon: <SpeedIcon />,
       list: speed,
     },
-    quality: qualityRow(quality),
     picture: {
       label: picture.label,
       value: chosen(picture),
@@ -957,10 +980,9 @@ function optionRows(
     ...ACTION_ROWS,
     report,
   }
-  // Conectar celular and Controles conectados are a TV's, and Baixar the
-  // phone app's: the web has none of them. Only the web leads to the app.
+  // Only the web leads to the app.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
-    if (key === 'connect' || key === 'remote' || key === 'download') return []
+    if (isElsewhere(key)) return []
     if (key === 'float' && !floats) return []
     return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
   })
@@ -1051,8 +1073,6 @@ type PanelProps = Pick<
   /** What is said of the language she wanted while another plays. */
   way: LanguageWay
   kind: PanelKind
-  /** The submenu of Opções it starts in. */
-  view?: string
   video: HTMLVideoElement | null
   embedded: EmbeddedAudio
   styled: ReturnType<typeof useStyledChoice>
@@ -1088,11 +1108,18 @@ function Panel(props: PanelProps) {
         onClose={onClose}
       />
     )
+  if (kind === 'quality')
+    return (
+      <QualityMenu
+        source={props.source}
+        player={player}
+        profile={props.profile}
+        onClose={onClose}
+      />
+    )
   if (kind === 'options') {
     const rows = optionRows(
-      sourceRow(props.source, player, props.profile),
       speed,
-      qualityGroup(player, (quality) => void player.chooseQuality(quality)),
       props.picture,
       reportRow(video, props.report),
       player.inApp,
@@ -1104,7 +1131,6 @@ function Panel(props: PanelProps) {
         kind={kind}
         rows={rows}
         busy={player.pending}
-        view={props.view}
         onClose={onClose}
       />
     )
@@ -1346,7 +1372,7 @@ const toldSubtitle = (group: SubtitleGroup, tell: PanelProps['tell']) =>
     tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
   })
 
-/** The source, audio and subtitle in play, named as Opções › Fonte and
+/** The source, audio and subtitle in play, named as the list of sources and
  * Legenda name them; the audio by its technical name, which Voz leaves out
  * (#3185). Without the browser's audio tracks, it is what the source says it
  * carries. */
@@ -1686,11 +1712,22 @@ type BarActionsProps = {
   open: (panel: PanelKind) => void
   next?: () => void
   episodes: boolean
+  /** The quality playing now, as its button says it. */
+  quality: string
 }
 
-function BarActions({ open, next, episodes }: BarActionsProps) {
+function BarActions({ open, next, episodes, quality }: BarActionsProps) {
   return (
     <>
+      <QualityButton
+        now={quality}
+        open={open}
+        // Eight buttons do not fit a card's frame on a 360 px phone.
+        className={next && episodes ? ' @max-[22rem]:hidden' : ''}
+      />
+      <PanelButton kind="voice" open={open} />
+      <PanelButton kind="subtitles" open={open} />
+      {episodes && <PanelButton kind="episodes" open={open} />}
       {next && (
         <button
           type="button"
@@ -1702,9 +1739,6 @@ function BarActions({ open, next, episodes }: BarActionsProps) {
           {nextIcon}
         </button>
       )}
-      {episodes && <PanelButton kind="episodes" open={open} />}
-      <PanelButton kind="voice" open={open} />
-      <PanelButton kind="subtitles" open={open} />
       {/* With a mouse, as the volume: one click to Velocidade. On a touch
             screen and on a TV it is only in Opções (#2098). */}
       <span className="hidden pointer-fine:@lg:contents">
@@ -2509,6 +2543,7 @@ function PlaybackControls({
         episode={episode}
         next={requestNext}
         episodes={episodes}
+        quality={qualityNow(props.player, source)}
         open={open}
       />
       <DelayKeys delay={props.player.subtitleDelay} tell={props.tell} />
@@ -2520,7 +2555,6 @@ function PlaybackControls({
       {panel && (
         <Panel
           kind={panel.kind}
-          view={panel.view}
           {...props}
           onClose={close}
           report={setReport}
@@ -2649,7 +2683,7 @@ const NOTICE_MS = 4000
  * subtitle she chose. It waits for the picture, then stays a few seconds. */
 function useSwitchNotice(source: Source, loading: boolean) {
   const sourceNotice = () =>
-    source.missed ??
+    [source.otherQuality, source.missed].filter(Boolean).join(' ') ||
     switchNotice({
       kind: 'source',
       label: playingSourceLabel(source),
@@ -2662,7 +2696,11 @@ function useSwitchNotice(source: Source, loading: boolean) {
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
   const [text, setText] = useState(() =>
-    source.replaced || source.skipped || source.chosen || source.missed
+    source.replaced ||
+    source.skipped ||
+    source.chosen ||
+    source.missed ||
+    source.otherQuality
       ? sourceNotice()
       : null,
   )

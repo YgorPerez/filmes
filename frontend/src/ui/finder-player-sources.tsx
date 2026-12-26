@@ -9,7 +9,7 @@ import {
 import { InlineIcon } from './ds/icons'
 import { LanguageMark } from './ds/language-flag'
 
-// Opções › Fonte (#2046, #3645): the Fontes de reprodução by resolution, each a card of two lines: the picture and the
+// Qualidade › Ver todas as fontes (#2046, #3645, #3652): the Fontes de reprodução by resolution, each a card of two lines: the picture and the
 // size, then the languages and the channels. The number, codec, addons and release name are in Detalhes. What a card
 // says is `sourceCard`'s, the same in the app.
 
