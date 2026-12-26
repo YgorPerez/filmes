@@ -158,8 +158,11 @@ function ListPage({
                   aria-hidden={(below && row.kind === 'season') || undefined}
                   onLayout={
                     row.kind === 'season'
-                      ? ({ nativeEvent: { layout } }) =>
-                          place.onButtons(paddingTop + layout.y + UNDER_TABS)
+                      ? ({ nativeEvent: { layout } }) => {
+                          // It has no place while another tab is open.
+                          if (layout.height > 0)
+                            place.onButtons(paddingTop + layout.y + UNDER_TABS)
+                        }
                       : undefined
                   }
                   className={
