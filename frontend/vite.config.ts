@@ -161,10 +161,11 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The release calendar and named shelves share the catalog grid.
+                // The release calendar, named shelves and the pages of a studio, a
+                // country and a language (#3817) share the catalog grid.
                 {
                   name: 'shelf-pages',
-                  test: /\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
+                  test: /\/ui\/facet-(?:load|route|screen)\.tsx?$|\/content\/facet-page\.ts$|\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -327,7 +328,7 @@ export default defineConfig({
                 // one always loads both. Only the Temporadas read several queries at once.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|crew|details|evidence|form|head|more|own-part|rating|reasons|releases|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|keep-sheet|film-sections|film-marks|film-releases-query|full-crew-query|page-client|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:film-releases|full-crew|player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|kept-quality|language-flags|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|release-dates|full-crew|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|crew|details|evidence|form|head|more|own-part|rating|reasons|releases|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|title-link-card|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-(?:list|previews|selectors)|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media|stuck-player)\.tsx$|\/ui\/(?:(?:episode-player|kept-choice|many-cards|season-(?:place|reading)|title-back|title-tabs|keep-sheet|film-sections|film-marks|film-releases-query|full-crew-query|page-client|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:film-releases|full-crew|player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:facet-page|web-player|kept-quality|language-flags|quality-list|source-details|episode-(?:marks|ranges)|play-labels|local-service|subtitles|season-window|title-page|release-dates|full-crew|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|background-check|ask-first|picture-conversion|native-containers|source-race|language-search|browser-torrent|subtitle-delay|local-reading|seek-thumbnails|speech-sync|supplied-media)\.tsx?$|\/finder\/language-flags\.json|\/@tanstack\/(?:react-query|query-core)\/.*\/(?:useQueries|queriesObserver)\.js$/,
                   priority: 7,
                 },
                 // What the title page and the player's own chunks both read while a film opens (#3237).

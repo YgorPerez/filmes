@@ -23,7 +23,8 @@ function unavailable(outcome: Parameters<typeof logEngineError>[0]) {
   return new Error('unavailable')
 }
 
-type Who = { readonly person: string; readonly borrowed?: true } | null
+/** Whose profile is in use, or nobody. */
+export type Who = { readonly person: string; readonly borrowed?: true } | null
 
 /** What a child's profile that someone else opened may see, or null: a
  * grown-up's, or her own sign-in. */

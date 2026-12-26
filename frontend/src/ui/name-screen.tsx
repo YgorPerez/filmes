@@ -16,9 +16,8 @@ import type {
 } from '@filmes/engine'
 import { SORT_LABELS } from '@filmes/finder/filter-options'
 import type { ExploreChoice } from '@filmes/finder/explore-chrome'
-import { type SeenMark, cardLabel } from '@filmes/finder/title-card'
+import type { SeenMark } from '@filmes/finder/title-card'
 import { CHOICE_PATH } from '#/content/person-action'
-import { titlePath } from '#/content/paths'
 import { kindsHeld } from '@filmes/engine/title-word'
 import { NONE_OF_KINDS } from '@filmes/finder/kind-choices'
 import type { NameSearch } from '#/content/name-search'
@@ -36,11 +35,11 @@ import { useTitleBack } from './title-back'
 import { PageHeader } from './ds/page-header'
 import { AppLink, Button } from './ds/button'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
-import { CARD_LINK, FinderCard } from './ds/finder-card'
+import { TitleLinkCard } from './title-link-card'
 import { VirtualGrid } from './ds/virtual-grid'
 import { DisplayButton, ShelfChips } from './explore-header'
 import { KindRow } from './kind-row'
-import { usePosterGrid, usePosterImage } from './poster-grid'
+import { usePosterGrid } from './poster-grid'
 import { initialsOf } from './social-queries'
 
 // The name page (#474), `/nome/<id>`: a director's, writer's or actor's titles in one grid of posters, each once (#3179),
@@ -535,7 +534,6 @@ function NameTitle({
     staleTime: Infinity,
     retry: false,
   })
-  const sizes = usePosterImage()
   const seen: SeenMark | null =
     film.viewer?.rating ?? (film.viewer?.seen ? 'seen' : null)
   const card = {
@@ -548,15 +546,7 @@ function NameTitle({
     imdbRating: film.imdbRating,
     seen,
   }
-  return (
-    <AppLink
-      href={titlePath(film.id, film.kind)}
-      aria-label={cardLabel(card)}
-      className={CARD_LINK}
-    >
-      <FinderCard film={card} sizes={sizes} priority={priority} />
-    </AppLink>
-  )
+  return <TitleLinkCard film={card} priority={priority} />
 }
 
 /** The 404 of `/nome/<id>`: no name of the Catálogo has the id. */

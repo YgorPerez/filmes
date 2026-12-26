@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { Facet } from '@filmes/finder/facet-page'
 import { clearAll } from '@filmes/finder/filter-facets'
 import {
   excludeOf,
@@ -201,6 +202,7 @@ export function GalleryPanel({
   options,
   visitor,
   rating,
+  within,
   named,
   onFound,
   onApply,
@@ -211,6 +213,8 @@ export function GalleryPanel({
   visitor: boolean
   /** Whose Notas, in Dar notas. */
   rating?: string
+  /** The page the filters narrow (#3817). */
+  within?: Facet
   onApply: (next: GallerySearch) => void
 }) {
   const count = useCallback(
@@ -219,9 +223,10 @@ export function GalleryPanel({
         data: {
           search: gallerySearch(draft),
           ...(rating && { pessoa: rating }),
+          within,
         },
       }),
-    [rating],
+    [rating, within],
   )
   /** Every tag with a title under the draft, in its group (#3371). */
   const readTags: ReadTags = useCallback(
@@ -230,15 +235,16 @@ export function GalleryPanel({
         data: {
           search: gallerySearch(draft),
           ...(rating && { pessoa: rating }),
+          within,
           ...asked,
         },
       }),
-    [rating],
+    [rating, within],
   )
   const find = useCallback(
     (key: string, text: string, draft?: Filters) =>
-      findOptions(key, text, draft, rating),
-    [rating],
+      findOptions(key, text, draft, rating, within),
+    [rating, within],
   )
   return (
     <FiltersPanel

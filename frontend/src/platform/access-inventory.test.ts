@@ -86,6 +86,8 @@ const WAYS = {
     'readCatalogSearch',
     // content/edits.ts
     'post',
+    // content/facet-page.ts
+    'readFacetPage',
     // content/favorites.ts
     'readFavoriteTitles',
     // content/full-crew.ts
