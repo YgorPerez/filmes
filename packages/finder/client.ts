@@ -780,6 +780,20 @@ export function finderClient(request: Request) {
     async unlock(this: void, person: string, pin: string) {
       await request('desbloquear', { person, pin })
     },
+    /** Closes on the device every PIN but the one of `person`, who comes in
+     * without a new reading of the profiles (#3672): what is behind the PIN
+     * of who leaves, her downloads too, asks it again. */
+    async closeOthers(
+      this: void,
+      profiles: readonly Pick<Profile, 'person' | 'locked'>[],
+      person: string,
+      pin?: string,
+    ) {
+      if (!profiles.some((p) => p.locked && p.person !== person)) return
+      // Kept on the device: it waits for no server, and closes them all.
+      await request('downloads', { kept: true })
+      if (pin) await request('desbloquear', { person, pin })
+    },
     /** The profile accepts the Termos de reprodução of `version` (#2611). */
     async acceptPlaybackTerms(
       this: void,

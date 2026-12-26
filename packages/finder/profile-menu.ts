@@ -1,0 +1,75 @@
+// The menu of the face (#3671): whose profile is open, the faces of the Casa
+// and what comes after them. The words, the order and what a tap does, the
+// same on the phone, the TV and the site; each draws it in its own shape.
+
+type Face = { person: string; name: string; locked?: boolean }
+
+const names = (list: readonly Pick<Face, 'name'>[]) =>
+  list
+    .map(({ name }) => name)
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' e $1')
+
+const ROWS = {
+  group: { id: 'group', label: 'Assistir em grupo' },
+  add: {
+    id: 'add',
+    label: 'Adicionar alguém à Casa',
+    detail: 'Cada pessoa assiste com o próprio perfil',
+  },
+  create: {
+    id: 'create',
+    label: 'Criar uma Casa',
+    detail: 'No navegador, já com a sua Conta',
+  },
+  connect: {
+    id: 'connect',
+    label: 'Conectar este celular a uma Casa',
+    detail: 'Para assistir com o seu perfil',
+  },
+} as const
+
+export const CONNECT_ROW = ROWS.connect
+
+export type ProfileMenuRow = keyof typeof ROWS
+
+/** What the face is called: it opens the menu. */
+export const faceLabel = (viewers: readonly Pick<Face, 'name'>[]) =>
+  `Perfil de ${names(viewers)}, trocar perfil`
+
+/** What the menu shows. `profiles` in the order of "Quem vai assistir?", so
+ * each face keeps its place; `casa`: she is in one. */
+export function profileMenu<P extends Face>({
+  profiles,
+  viewers,
+  casa,
+}: {
+  profiles: readonly P[]
+  viewers: readonly Face[]
+  casa: boolean
+}) {
+  const watching = viewers.length > 1 ? 'estão assistindo' : 'está assistindo'
+  return {
+    title: casa ? `${names(viewers)} ${watching}` : names(viewers),
+    faces: profiles.map((profile) => ({
+      profile,
+      inUse: viewers.some(({ person }) => person === profile.person),
+    })),
+    rows: !casa
+      ? [ROWS.create, ROWS.connect]
+      : profiles.length > 1
+        ? [ROWS.group]
+        : [ROWS.add],
+  }
+}
+
+/** What a tap on a face does. A PIN is asked at every change, also of one of
+ * a group who goes on alone. */
+export function pressedFace(
+  profile: Face,
+  viewers: readonly Pick<Face, 'person'>[],
+): 'stay' | 'pin' | 'change' {
+  if (viewers.length === 1 && viewers[0]!.person === profile.person)
+    return 'stay'
+  return profile.locked ? 'pin' : 'change'
+}
