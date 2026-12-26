@@ -412,6 +412,20 @@ test('an episode of a giant Temporada plays on while she looks at another range'
       log.push([performance.now() | 0, what, v.currentTime, v.paused, v.readyState, v.networkState, v.isConnected, v.buffered.length ? v.buffered.end(0) : '-'].join(' '))
     for (const e of ['pause', 'play', 'playing', 'waiting', 'stalled', 'seeking', 'seeked', 'emptied', 'loadstart', 'loadedmetadata', 'canplay', 'error', 'suspend', 'ratechange'])
       v.addEventListener(e, () => say(e))
+    const own = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime')!
+    Object.defineProperty(v, 'currentTime', {
+      get() { return own.get!.call(v) as number },
+      set(to: number) { log.push('SET ' + to + ' ' + new Error().stack); own.set!.call(v, to) },
+    })
+    for (const k of ['insertBefore', 'appendChild', 'removeChild'] as const) {
+      const real = Node.prototype[k] as (...a: unknown[]) => unknown
+      ;(Node.prototype as unknown as Record<string, unknown>)[k] = function (this: Node, ...a: unknown[]) {
+        const n = a[0] as Node
+        if (n.contains?.(v) || this === v || v.contains(this)) log.push('DOM ' + k + ' ' + (n as Element).outerHTML?.slice(0, 80) + new Error().stack)
+        return real.apply(this, a)
+      }
+    }
+    new ResizeObserver(() => say('resize ' + v.getBoundingClientRect().width)).observe(v)
     setInterval(() => say('tick'), 50)
   })
   await expect.poll(time).toBeGreaterThan(0)
@@ -434,7 +448,7 @@ test('an episode of a giant Temporada plays on while she looks at another range'
   const then = await time()
   await page.waitForTimeout(500)
   console.log('GIANT', info.project.name, then > left ? 'good' : 'BAD', left, then, await time())
-  for (const l of await page.evaluate(() => (window as unknown as { log: string[] }).log)) console.log('GIANTLOG', info.project.name, l)
+  for (const l of await page.evaluate(() => (window as unknown as { log: string[] }).log)) console.log('GIANTLOG', info.project.name, l.replaceAll('\n', ' | '))
   expect(then).toBeGreaterThan(left)
 })
 
