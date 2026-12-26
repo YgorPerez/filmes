@@ -29,12 +29,12 @@ import { Practice } from './vote-practice'
 import {
   ReactionDeck,
   StageHeader,
-  LEAVES,
   StageNotice,
   StageProgress,
   VoteDeck,
   type VotedCard,
 } from './vote-stage'
+import { LEAVES } from './vote-swipe'
 import { useVisitState, visit } from './use-visit'
 
 export function useInvitation(origin: string) {

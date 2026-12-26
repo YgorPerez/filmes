@@ -352,6 +352,7 @@ export function Artwork({
   lettering = false,
   square = false,
   fills = false,
+  onNoPicture,
   children,
 }: {
   film: Film
@@ -363,6 +364,8 @@ export function Artwork({
   square?: boolean
   /** As tall as what holds it, whatever that cuts from the sides. */
   fills?: boolean
+  /** Its picture did not come. */
+  onNoPicture?: () => void
   children?: ReactNode
 }) {
   const url = wide ? film.backdrop || film.poster : film.poster
@@ -382,7 +385,14 @@ export function Artwork({
         src={url}
         title={film.title}
         image={(uri, onError) => (
-          <Image source={{ uri }} onError={onError} className="size-full" />
+          <Image
+            source={{ uri }}
+            onError={() => {
+              onError()
+              onNoPicture?.()
+            }}
+            className="size-full"
+          />
         )}
         // Leave the corners free for the menu, episode and seen mark.
         lettering={(title) =>
@@ -521,6 +531,7 @@ export function TitleCard({
   lettering = caption,
   release,
   seal,
+  onNoPicture,
 }: {
   film: Film
   caption?: boolean
@@ -531,13 +542,14 @@ export function TitleCard({
   /** Over the poster's upper corner: the one thing the card must not
    * lose (Escolha do app, Novo). */
   seal?: string
+  onNoPicture?: () => void
 }) {
   const { percent } = cardInfo(film)
   /** It leaves them their room. */
   const dots = use(DotsBeside)
   return (
     <View className="gap-1.5">
-      <Artwork film={film} lettering={lettering}>
+      <Artwork film={film} lettering={lettering} onNoPicture={onNoPicture}>
         {percent > 0 && <ProgressBar percent={percent} />}
         {!!seal && (
           <Badge

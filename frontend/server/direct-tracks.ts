@@ -151,8 +151,9 @@ export const speaksAny = (
   languages: readonly string[],
 ) => audio.some((tag) => languages.some((wanted) => sameLanguage(tag, wanted)))
 
+/** A track whose role nobody says (Real-Debrid's list) may be dialogue. */
 const dialogue = ({ audio }: LinkTracks) =>
-  audio.filter(({ role }) => role === 'main')
+  audio.filter(({ role }) => role === 'main' || role === null)
 
 /** The languages of the dialogue, as far as the file states them. */
 export const heardIn = (tracks: LinkTracks) => [
