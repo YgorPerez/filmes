@@ -39,6 +39,7 @@ import { Alert } from './ds/notice'
 import { Input } from './shadcn/input'
 import { Label } from './shadcn/label'
 import { Countdown, RemotePlayer } from './tv-remote-player'
+import './tv-remote-player.css'
 
 export type TvRemoteViewProps = Pick<
   RemoteLinkState,
@@ -182,16 +183,17 @@ export function TvRemoteView(props: TvRemoteViewProps) {
       aria-labelledby={title}
       tabIndex={-1}
       onKeyDown={press}
-      className="remote flex w-full flex-col gap-3 rounded-md border border-line bg-raised p-3 outline-none"
+      data-remote="whole"
+      className="flex w-full flex-col gap-3 rounded-md border border-line bg-raised p-3 outline-none"
     >
       <Top {...props} title={title} change={change} />
       {notice && <Alert>{notice}</Alert>}
       {tv ? (
-        <div className="remote-faces flex flex-col gap-3">
+        <div data-remote="faces" className="flex flex-col gap-3">
           <Keys {...props} pad={pad} away={now.face === 'player'} />
           <Now {...props} now={now} tv={tv} />
           {change && (
-            <div className="remote-foot grid">
+            <div data-remote="foot" className="grid">
               <Button {...change} variant="secondary" />
             </div>
           )}
@@ -225,7 +227,7 @@ function Top({
       <div className="flex flex-wrap gap-2">
         {change && (
           // Lying down, a phone has no foot to spare.
-          <div className="remote-top remote-alone hidden">
+          <div data-remote="top alone" className="hidden">
             <Button {...change} variant="quiet" />
           </div>
         )}
@@ -344,10 +346,8 @@ function Keys({
   const muted = screen?.volume?.muted ?? false
   return (
     <div
-      className={cx(
-        'remote-keys w-full flex-col gap-2.5',
-        away ? 'remote-other hidden' : 'flex',
-      )}
+      data-remote={away ? 'keys other' : 'keys'}
+      className={cx('w-full flex-col gap-2.5', away ? 'hidden' : 'flex')}
     >
       <div
         ref={pad}
@@ -511,7 +511,10 @@ function Playing({
   return (
     <>
       {onKeys && <PlayingLine {...film} />}
-      <div className={cx('flex-col', onKeys && 'remote-other hidden')}>
+      <div
+        data-remote={onKeys ? 'other' : undefined}
+        className={cx('flex-col', onKeys && 'hidden')}
+      >
         <PlayerFace
           {...film}
           // An open panel goes with the face.
@@ -544,7 +547,7 @@ function PlayerFace({
 
 function PlayingLine({ title, playing, playback }: PlayingProps) {
   return (
-    <div className="remote-alone flex flex-col gap-3">
+    <div data-remote="alone" className="flex flex-col gap-3">
       <div>
         {title && <h4 className="text-title-s">{title.title}</h4>}
         <p className="text-fg-2 tabular-nums">
