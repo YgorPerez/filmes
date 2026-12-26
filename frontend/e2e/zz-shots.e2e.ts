@@ -31,12 +31,15 @@ test('pictures', async ({ page }, info) => {
     await page.getByRole('button', { name: 'Episódios 1 a 100', exact: true }).click()
     const card = (n: number) =>
       page.locator(`[id="${ids}${show === 'tt9347101' ? '1' : '0'}${String(n).padStart(3, '0')}"]`)
-    for (let n = 1; n <= 100; n += 8)
-      await card(n)
-        .evaluate((el) => el.scrollIntoView({ block: 'center' }), null, { timeout: 5000 })
-        .catch(() => undefined)
-    await card(100).evaluate((el) => el.scrollIntoView({ block: 'center' }))
-    await page.waitForTimeout(500)
+    for (let n = 1; n <= 100; n += n === 97 ? 3 : 8) {
+      const there = await card(n).count()
+      console.log(process.env.OF, info.project.name, show, n, there, await page.locator('li[id^="tt934"]').count())
+      if (!there) await page.waitForTimeout(1000)
+      await page.evaluate((id) => {
+        document.getElementById(id)?.scrollIntoView({ block: 'center' })
+      }, `${ids}${show === 'tt9347101' ? '1' : '0'}${String(n).padStart(3, '0')}`)
+      await page.waitForTimeout(150)
+    }
     await page.mouse.wheel(0, 700)
     await snap(show + '-3-depois-do-100')
     console.log(show, info.project.name, 'cards', await page.locator('li[id^="tt934"]').count(), 'faixa', await range.textContent())
