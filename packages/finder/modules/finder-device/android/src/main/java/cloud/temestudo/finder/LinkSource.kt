@@ -29,6 +29,10 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
     private var spec: DataSpec? = null
     private var left = 0L
     private var open = false
+    /** How long the host kept the player waiting, how much came, and since when (#3694). */
+    private var waited = 0L
+    private var came = 0L
+    private var began = 0L
 
     override fun open(spec: DataSpec): Long {
         this.spec = spec
@@ -37,14 +41,14 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
         val request = Request.Builder().url(spec.uri.toString()).header("Accept-Encoding", "identity").apply {
             if (spec.position > 0 || last.isNotEmpty()) header("Range", "bytes=${spec.position}-$last")
         }.build()
-        val began = SystemClock.elapsedRealtime()
+        val asked = SystemClock.elapsedRealtime()
         val reply = try {
             client.newCall(request).also { call = it }.execute()
         } catch (error: IOException) {
             throw HttpDataSourceException.createForIOException(error, spec, HttpDataSourceException.TYPE_OPEN)
         }
         response = reply
-        say("host", spec.position, SystemClock.elapsedRealtime() - began)
+        say("host", spec.position, SystemClock.elapsedRealtime() - asked)
         // A host that sends the whole file for a later place would play the wrong one.
         val elsewhere = reply.code == 200 && spec.position > 0
         if (!reply.isSuccessful || elsewhere) {
@@ -58,6 +62,9 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
         left = if (spec.length != C.LENGTH_UNSET.toLong()) spec.length else if (length >= 0) length else C.LENGTH_UNSET.toLong()
         body = reply.body!!.byteStream()
         open = true
+        waited = 0
+        came = 0
+        began = SystemClock.elapsedRealtime()
         transferStarted(spec)
         return left
     }
@@ -66,15 +73,27 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
         if (length == 0) return 0
         if (left == 0L) return C.RESULT_END_OF_INPUT
         val most = if (left < 0) length else minOf(left, length.toLong()).toInt()
+        val before = SystemClock.elapsedRealtimeNanos()
         val read = try {
             checkNotNull(body).read(buffer, offset, most)
         } catch (error: IOException) {
             throw HttpDataSourceException.createForIOException(error, checkNotNull(spec), HttpDataSourceException.TYPE_READ)
         }
+        waited += SystemClock.elapsedRealtimeNanos() - before
         if (read < 0) return C.RESULT_END_OF_INPUT
         if (left > 0) left -= read
+        came += read
+        if (came >= TELL) tell()
         bytesTransferred(read)
         return read
+    }
+
+    private fun tell() {
+        val now = SystemClock.elapsedRealtime()
+        say("read ${came shr 20} MB, ${waited / 1_000_000} ms of it waiting for the host,", checkNotNull(spec).position, now - began)
+        waited = 0
+        came = 0
+        began = now
     }
 
     override fun getUri(): Uri? = response?.let { Uri.parse(it.request.url.toString()) }
@@ -96,6 +115,7 @@ internal class LinkSource(private val client: OkHttpClient) : BaseDataSource(tru
     companion object {
         /** The site's own client follows no redirect; a file's link may. The connections are the same. */
         val client by lazy { LiveSocket.http.newBuilder().followRedirects(true).build() }
+        private const val TELL = 64L shl 20
         val factory = DataSource.Factory { LinkSource(client) }
 
         /** How long what opens a film took, in the device's own log (#3640): never which film, nor its address. */

@@ -38,6 +38,13 @@ class EmbeddedTextTest {
         assertNull(embeddedText(FileDataSource(), Uri.fromFile(file), speed = Double.POSITIVE_INFINITY))
     }
 
+    /** #3694: a heavy film needs the whole network. */
+    @Test(timeout = 20_000) fun theReadingStandsStillWhileThePlayerFetchesTheFilm() {
+        var asked = 0
+        assertNotNull(embeddedText(FileDataSource(), fixture("embedded-en.mkv"), speed = Double.POSITIVE_INFINITY, waits = { ++asked < 3 })!!.track)
+        assertTrue(asked >= 3)
+    }
+
     @Test fun aClosedViewingStopsTheReading() {
         assertNull(embeddedText(FileDataSource(), fixture("embedded-en.mkv"), cancelled = { true }))
     }
