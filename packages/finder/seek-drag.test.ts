@@ -8,7 +8,16 @@ const golden = JSON.parse(
   readFileSync(new URL('./seek-drag-golden.json', import.meta.url), 'utf8'),
 ) as {
   texts: { from: number; to: number; text: string }[]
-  drags: { name: string; distances: number[]; held: boolean[] }[]
+  // The thumb waits for more than a click, follows the finger, comes back to
+  // the mark (with a buzz) or is held there.
+  drags: {
+    name: string
+    steps: {
+      distance: number
+      moved: number
+      thumb: 'click' | 'follows' | 'back' | 'held'
+    }[]
+  }[]
 }
 
 for (const { from, to, text } of golden.texts)
@@ -16,12 +25,18 @@ for (const { from, to, text } of golden.texts)
     assert.equal(seekText(to, from), text)
   })
 
-for (const { name, distances, held } of golden.drags)
+const thumb = ({ dragging, held, back }: SeekDrag) =>
+  back ? 'back' : held ? 'held' : dragging ? 'follows' : 'click'
+
+for (const { name, steps } of golden.drags)
   void test('the hold near the mark: ' + name, () => {
     let drag: SeekDrag | undefined
-    const seen = distances.map((distance) => {
-      drag = seekDrag(distance, drag)
-      return drag.held
+    const seen = steps.map(({ distance, moved }) => {
+      drag = seekDrag(distance, moved, drag)
+      return thumb(drag)
     })
-    assert.deepEqual(seen, held)
+    assert.deepEqual(
+      seen,
+      steps.map((step) => step.thumb),
+    )
   })

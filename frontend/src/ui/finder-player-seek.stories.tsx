@@ -152,12 +152,43 @@ export const Holding: Story = {
   },
 }
 
-/** A click goes there, however near the mark. */
+/** She takes the thumb, moves a little and lets go: the film stays, and
+ * nothing vibrates. Farther, the thumb follows the finger. */
+export const SmallSlip: Story = {
+  play: async ({ canvasElement }) => {
+    const buzzes: unknown[] = []
+    Object.defineProperty(navigator, 'vibrate', {
+      configurable: true,
+      value: (pattern: unknown) => buzzes.push(pattern) > 0,
+    })
+    const bar = await atTheMark(canvasElement, 'touch')
+    bar.press(MARK)
+    bar.move(MARK, 6)
+    await bar.says(/^15:37$/)
+    await expect(bar.center(bar.slider)).toBeCloseTo(bar.x(MARK), 0)
+    bar.release()
+    await waitFor(() => expect(bar.mark()).toBeNull())
+    await stays(bar)
+    await expect(buzzes).toEqual([])
+    bar.press(MARK)
+    bar.move(MARK, 6)
+    bar.move(MARK, 20)
+    await waitFor(() =>
+      expect(bar.center(bar.slider)).toBeCloseTo(bar.x(MARK, 20), 0),
+    )
+    bar.release()
+    await waitFor(() => expect(bar.seeks).toHaveLength(1))
+    Reflect.deleteProperty(navigator, 'vibrate')
+  },
+}
+
+/** A click goes there, however near the mark, and with a hand that shakes. */
 export const Clicking: Story = {
   play: async ({ canvasElement }) => {
     const bar = await atTheMark(canvasElement)
     const to = MARK + (5 / bar.bar.clientWidth) * bar.video.duration
-    bar.press(MARK, 5)
+    bar.press(MARK, 3)
+    bar.move(MARK, 5)
     bar.release()
     await waitFor(() => expect(bar.video.currentTime).toBeCloseTo(to, 0))
     await expect(bar.seeks).toHaveLength(1)

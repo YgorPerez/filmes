@@ -1935,6 +1935,12 @@ test(
     await snap(page, info, 'drag-held', video.locator('..'))
     await pointer.release()
     await expect(mark).toHaveCount(0)
+    // Nor does a small slip of the hand that takes the thumb.
+    await pointer.press(30)
+    await pointer.move(30, 6)
+    await expect(says).toHaveText('0:30')
+    await pointer.release()
+    await expect(mark).toHaveCount(0)
     if (isMobile) {
       await pointer.press(30)
       await pointer.move(50.5)

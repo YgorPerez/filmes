@@ -20,12 +20,8 @@ type Press = {
   x: number
   y: number
   from: number
-  moved: boolean
   rule: SeekDrag
 }
-
-/** A press that moves less than this is a click, as for Video.js. */
-const CLICK = 3
 
 /** A short buzz, where the browser has one. */
 const buzz = () => {
@@ -54,24 +50,19 @@ function pressed(event: Pointer, film: Bar): Press {
     x: event.clientX,
     y: event.clientY,
     from,
-    moved: false,
-    rule: seekDrag(placed(event, from, film.duration).distance),
+    rule: seekDrag(placed(event, from, film.duration).distance, 0),
   }
 }
 
-const clicking = (press: Press, event: Pointer) =>
-  !press.moved &&
-  Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK
-
-/** Moves the drag: where it goes, and where on the screen the thumb is. */
+/** Moves the press: where she goes, and where on the screen the thumb is. */
 function dragged(press: Press, event: Pointer, duration: number) {
-  const { from, rule } = press
-  const { mark, distance, to } = placed(event, from, duration)
-  press.moved = true
-  press.rule = seekDrag(distance, rule)
-  if (!press.rule.held) return { to, clientX: event.clientX }
-  if (!rule.held) buzz()
-  return { to: from, clientX: mark }
+  const { mark, distance, to } = placed(event, press.from, duration)
+  const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y)
+  press.rule = seekDrag(distance, moved, press.rule)
+  if (press.rule.back) buzz()
+  return press.rule.held
+    ? { to: press.from, clientX: mark }
+    : { to, clientX: event.clientX }
 }
 
 /** A mouse let go where the browser did not see it. */
@@ -106,9 +97,10 @@ export function useSeekDrag() {
     onPointerMove(event) {
       const now = press.current
       if (!now) return props.onPointerMove?.(event)
-      if (event.pointerId !== now.pointer || clicking(now, event)) return
+      if (event.pointerId !== now.pointer) return
       if (letGoAway(event)) return end()
       const { to, clientX } = dragged(now, event, film.duration)
+      if (!now.rule.dragging) return
       setDrag({ from: now.from, to, duration: film.duration })
       props.onPointerMove?.({ ...event, clientX })
     },

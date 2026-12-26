@@ -3,25 +3,43 @@
 // The site's bar, the Android player and the TV's remote follow it, held to
 // seek-drag-golden.json. Its distances are on the screen, in CSS pixels or dp.
 
+/** A finger that moved less than this since the press is a click. */
+const CLICK = 4
 /** The thumb holds this near the mark. */
 const HOLD = 8
-/** The finger has left the mark, or the hold, beyond this. */
+/** Held, it follows the finger again beyond this. */
 const LEAVE = 16
 
 export type SeekDrag = {
-  /** The finger has been away from the mark: near it, the thumb may hold. */
-  away: boolean
+  /** More than a click, for the rest of the press. Letting go of a click
+   * always seeks. */
+  dragging: boolean
+  /** The finger is at the mark. */
+  near: boolean
   /** The thumb is at the mark, and letting go does not seek. */
   held: boolean
+  /** The thumb came back to the mark just now: the device vibrates. */
+  back: boolean
 }
 
-/** One more place of the finger, `distance` from the mark; the press is the
+/** One more place of the finger: its `distance` from the mark along the bar,
+ * and how far it `moved` from the press, in any direction. The press is the
  * first, with no `before`. */
-export function seekDrag(distance: number, before?: SeekDrag): SeekDrag {
+export function seekDrag(
+  distance: number,
+  moved: number,
+  before?: SeekDrag,
+): SeekDrag {
   const far = Math.abs(distance)
-  if (far > LEAVE) return { away: true, held: false }
-  if (!before?.away) return { away: false, held: false }
-  return { away: true, held: before.held || far <= HOLD }
+  const press = before ?? {
+    dragging: false,
+    near: far <= HOLD,
+    held: false,
+    back: false,
+  }
+  if (!press.dragging && moved < CLICK) return press
+  const near = far <= (press.near ? LEAVE : HOLD)
+  return { dragging: true, near, held: near, back: near && !press.near }
 }
 
 /** "15:23", and "1:02:03" from the first hour on. */
