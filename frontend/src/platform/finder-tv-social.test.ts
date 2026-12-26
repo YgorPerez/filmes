@@ -576,6 +576,40 @@ test("TV: a child's Estatísticas come without what is over her limit, as her ot
   expect(await over.json()).toEqual({ error: 'child_limit' })
 })
 
+test("TV: a child's Retrospectiva says nothing of a first and last title over her limit (#3671)", async () => {
+  const { api, deviceToken, engine, as } = await pairedWithLists(useFixture())
+  const twelve = 'tt9000104'
+  for (const watched of ['2025-01-01', '2025-12-31']) {
+    const seen = await engine.run(
+      personSeen({ person: 'iara', film: twelve, watched }),
+      { owner: 'iara' },
+    )
+    expect(seen.exitCode).toBe(0)
+  }
+  const read = async () => {
+    const reply = await api('estatisticas', deviceToken, {
+      person: 'iara',
+      people: ['iara'],
+      year: 2025,
+      review: true,
+      kind: 'films',
+    })
+    expect(reply.status).toBe(200)
+    return reply.json()
+  }
+  const both = { first: { filmId: twelve }, last: { filmId: twelve } }
+  expect(await read()).toMatchObject({ ...both, values: both })
+  const child = await engine.run(
+    childBirthYearSet({ person: 'iara', birthYear: 2016 }),
+    as,
+  )
+  expect(child.exitCode).toBe(0)
+  const none = { first: null, last: null }
+  const story = await read()
+  expect(story).toMatchObject({ ...none, values: none })
+  expect(JSON.stringify(story)).not.toMatch(/tt9000104|As Horas Lentas/)
+})
+
 test('Meu perfil and Reprodução open in a profile of the Casa, and its PIN does not (#3671)', async () => {
   const { api, partial, complete, engine } = await protectedPair(useFixture())
   const ask = (token: string, person: string, body: object) =>

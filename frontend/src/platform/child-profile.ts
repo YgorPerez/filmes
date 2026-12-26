@@ -68,6 +68,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null
 }
 
+/** The title an object is, by the key each answer names it with (the
+ * Retrospectiva says `filmId` and `film`). */
+const titleOf = ({ id, filmId, film }: Record<string, unknown>) =>
+  [id, filmId, film].find(isTitle)
+
 /** The titles an item of a list is about: what a field of its own holds, a
  * title in it, or the key of a pair. */
 function titlesNamed(item: unknown): string[] {
@@ -76,11 +81,7 @@ function titlesNamed(item: unknown): string[] {
     return isTitle(item[0]) && !item.every(isTitle) ? [item[0]] : []
   if (!isRecord(item)) return []
   return Object.values(item).flatMap((value) =>
-    isTitle(value)
-      ? value
-      : isRecord(value) && isTitle(value.id)
-        ? value.id
-        : [],
+    isTitle(value) ? value : (isRecord(value) && titleOf(value)) || [],
   )
 }
 
@@ -109,7 +110,7 @@ function without(value: unknown, hidden: ReadonlySet<string>): unknown {
       .filter(([key]) => !hidden.has(key))
       .map(([key, item]) => [
         key,
-        isRecord(item) && isTitle(item.id) && hidden.has(item.id)
+        isRecord(item) && hidden.has(titleOf(item) ?? '')
           ? null
           : without(item, hidden),
       ]),
