@@ -427,6 +427,16 @@ test('an episode of a giant Temporada plays on while she looks at another range'
     }
     new ResizeObserver(() => say('resize ' + v.getBoundingClientRect().width)).observe(v)
     const net = window.fetch
+    Error.stackTraceLimit = 60
+    const r = (window as unknown as { __TSR_ROUTER__?: { subscribe: (e: string, f: (v: unknown) => void) => void; preloadRoute: (...a: unknown[]) => unknown; load: (...a: unknown[]) => unknown } }).__TSR_ROUTER__
+    log.push('ROUTER ' + Boolean(r))
+    if (r) {
+      r.subscribe('onBeforeLoad', () => log.push('ONBEFORELOAD ' + performance.now()))
+      const p = r.preloadRoute, l = r.load
+      r.preloadRoute = (...a) => { log.push('PRELOAD ' + JSON.stringify(a[0])?.slice(0, 200) + new Error().stack); return p.apply(r, a) }
+      r.load = (...a) => { log.push('LOAD ' + new Error().stack); return l.apply(r, a) }
+    }
+    for (const e of ['mouseover', 'focusin']) document.addEventListener(e, (v) => { const t = (v.target as Element).closest('a'); if (t) log.push('OVER ' + e + ' ' + performance.now() + ' ' + t.outerHTML.slice(0, 250)) }, true)
     window.fetch = (...a) => {
       log.push('FETCH ' + (a[0] instanceof Request ? a[0].url : String(a[0])).slice(0, 200) + ' ' + performance.now() + new Error().stack)
       return net(...a)
