@@ -169,8 +169,11 @@ export function BlockList<T>({
   )
   const all = [
     ...shown.flatMap(({ block, at }, index) => [
-      // Named by the block under it: a card drawn before never changes places,
-      // which would take the remote from it.
+      // Named by the block beside it, so it is another view once that changes. A
+      // card drawn before never changes places, which would take the remote from
+      // it. And when she outruns the cards, the room is the first view in sight,
+      // by which Android holds the page: the same one, pushed down by each card
+      // drawn over it, took the page with it to the end of the list.
       ...room('over ' + block.key, (shown[index - 1]?.at ?? -1) + 1, at),
       <Drawn
         key={block.key}
@@ -180,7 +183,11 @@ export function BlockList<T>({
         focused={focused}
       />,
     ]),
-    ...room('under', (shown.at(-1)?.at ?? -1) + 1, blocks.length),
+    ...room(
+      'under ' + shown.at(-1)?.block.key,
+      (shown.at(-1)?.at ?? -1) + 1,
+      blocks.length,
+    ),
   ]
   if (start !== undefined) return all
   return (
