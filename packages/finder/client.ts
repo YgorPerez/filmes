@@ -12,6 +12,7 @@ import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
 import type { TitleCard } from './title-card.ts'
+import type { CrewSection } from './full-crew.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
@@ -1298,6 +1299,16 @@ export function finderClient(request: Request) {
         titles?: TitleCard[]
       }
       return titles
+    },
+    /** Everyone who worked on it (#3814), read once she opens the list:
+     * under `titulo`, as the Parecidos. */
+    async fullCrew(person: string, film: string) {
+      const body = { person, film, part: 'crew' }
+      const { crew } = (await request('titulo', body)) as {
+        crew?: CrewSection[]
+      }
+      if (!crew) throw new Error('Invalid crew response')
+      return crew
     },
     /** An action of the title page as her; answers with the page again. */
     async titleAction(

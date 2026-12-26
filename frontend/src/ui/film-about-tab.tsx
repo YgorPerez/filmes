@@ -8,7 +8,9 @@ import {
   FilmViewWatch,
   OtherRelease,
 } from './film-about'
+import { FullCrew } from './film-crew'
 import { FilmViewDetails } from './film-details'
+import { hasCrew } from './ficha-words'
 import { WhyLines } from './film-reasons'
 import { fichaOf, hasWhy } from './film-sections'
 import { FilmSocial, FriendsWatched } from './film-social'
@@ -56,7 +58,9 @@ export function FilmAboutTab({
         </div>
         <div className={COLUMN}>
           {full && around}
-          <FilmViewDetails details={fichaOf(page)} />
+          <FilmViewDetails details={fichaOf(page)}>
+            {hasCrew(page.details) && <FullCrew film={page.id} />}
+          </FilmViewDetails>
           <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
           <OtherRelease page={page} />
         </div>

@@ -92,11 +92,13 @@ function Filme({
   tvOpen = false,
   film = FILM,
   reads = client,
+  openWeb = press,
 }: {
   television: boolean
   tvOpen?: boolean
   film?: typeof FILM
   reads?: typeof client
+  openWeb?: (path: string) => void
 }) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
@@ -128,6 +130,7 @@ function Filme({
         television={television}
         open={press}
         askSimilar={press}
+        openWeb={openWeb}
         room={pageRoom(pageWidth(width, television), television, 'film')}
         synopsis={film.synopsis}
       >
@@ -637,8 +640,78 @@ export const PhoneFicha = {
   play: tenRoles,
 }
 
+const WHOLE_CREW = 'Ver toda a equipe'
+
+const wentTo: string[] = []
+
+/** Ver toda a equipe (#3814): a sheet of more than a hundred people, of whom
+ * only those near the screen are drawn; a person with a page opens it on the
+ * site, and the focus goes back to the button after. */
+export const PhoneEquipe = {
+  ...phone,
+  render: () => (
+    <Filme television={false} openWeb={(path) => wentTo.push(path)} />
+  ),
+  play: async (play: Play) => {
+    await sections(play)
+    const opener = button(WHOLE_CREW)
+    opener.focus()
+    await play.userEvent.click(opener)
+    const sheet = () => document.querySelector('[role="dialog"]')
+    const says = (words: string) => sheet()?.textContent.includes(words)
+    await until(
+      'the crew is listed',
+      () => !!says('Direção, Roteiro, Produção'),
+    )
+    // Caio Quadros has no photo.
+    if (!says('CQ')) throw new Error('No initials')
+    if (says('Zuleica Maia')) throw new Error('It draws the whole list')
+    wentTo.length = 0
+    await play.userEvent.click(
+      button('Helena Prates, Direção, Roteiro, Produção'),
+    )
+    if (wentTo.join() !== '/nome/Q9000001') throw new Error('No page of hers')
+    await play.userEvent.click(button('Fechar'))
+    await until('the focus is back', () => document.activeElement === opener)
+    await play.userEvent.click(opener)
+    await until('it opens again', () => !!says('Helena Prates'))
+  },
+}
+
+/** The crew did not come: she asks again. */
+export const PhoneEquipeFailed = {
+  ...phone,
+  render: () => <Filme television={false} reads={crewFailsOnce()} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.userEvent.click(button(WHOLE_CREW))
+    const says = (words: string) =>
+      !!document.querySelector('[role="dialog"]')?.textContent.includes(words)
+    await until('it says so', () => says('Não deu para carregar a equipe.'))
+    await play.userEvent.click(button('Tentar de novo'))
+    await until('the crew is listed', () => says('Helena Prates'))
+  },
+}
+
+function crewFailsOnce(): typeof client {
+  let failed = false
+  return {
+    ...client,
+    fullCrew: async () => {
+      if (failed) return client.fullCrew()
+      failed = true
+      throw new Error('offline')
+    },
+  }
+}
+
 export const TVFicha = {
   ...tv,
   render: () => <Filme television reads={wholeCrew} />,
-  play: tenRoles,
+  play: async (play: Play) => {
+    await tenRoles(play)
+    // The long list is not for the remote (#3814).
+    if (play.canvas.queryByText(WHOLE_CREW))
+      throw new Error('The TV offers the whole crew')
+  },
 }

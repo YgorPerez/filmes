@@ -6,6 +6,7 @@ import backdrop from '../../frontend/src/ui/fixture-posters/tt9000101-backdrop.s
 import type { Episode, Profile, Season, ShelfData } from './client'
 import { personalClient } from './personal'
 import type { Film } from './screens'
+import { MANY_CREW } from './story-crew'
 import { FILMS } from './story-films'
 import type { TitlePage } from './title-page'
 
@@ -78,6 +79,7 @@ export const FILM_PAGE: TitlePage = {
     ageRating: '14 anos',
     votes: '81 mil votos',
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
+    fullCrew: true,
     ficha: [
       { label: 'Direção', value: 'Helena Prates' },
       {
@@ -422,6 +424,7 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
+  fullCrew: async () => MANY_CREW,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),

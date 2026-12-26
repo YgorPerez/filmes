@@ -29,6 +29,7 @@ import {
   type ActionClient,
   type RareActions,
 } from './title-actions'
+import { FullCrew, type CrewReader } from './title-crew'
 import { TitleScroll } from './title-scroll'
 import {
   SimilarTitles,
@@ -57,7 +58,8 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
-  SimilarClient & {
+  SimilarClient &
+  CrewReader['client'] & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -83,6 +85,7 @@ export function TitleSections({
   television,
   open,
   askSimilar,
+  openWeb,
 }: {
   group: boolean
   title: string
@@ -125,6 +128,8 @@ export function TitleSections({
   open: (card: TitleCard) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
+  /** Opens a page of the site the app has none for: a person's. */
+  openWeb: (path: string) => void
 }) {
   const [cut, cutSynopsis] = useState(false)
   const [personal, setPersonal] = useState(false)
@@ -243,6 +248,7 @@ export function TitleSections({
             television={television}
             open={open}
             unfolded={unfolded}
+            crew={{ client, person, film, openWeb }}
           />
         )
       case 'cast':
@@ -329,12 +335,14 @@ function AboutPart({
   television,
   open,
   unfolded,
+  crew,
 }: {
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
   unfolded: Unfolded
+  crew: CrewReader
 }) {
   return (
     <View className="gap-section">
@@ -378,7 +386,9 @@ function AboutPart({
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
           <Related page={page} television={television} open={open} />
           <Social page={page} />
-          <Ficha page={page} television={television} unfolded={unfolded} />
+          <Ficha page={page} television={television} unfolded={unfolded}>
+            {!television && page.about.fullCrew && <FullCrew {...crew} />}
+          </Ficha>
           {!television && <Links page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>
@@ -701,7 +711,12 @@ function Ficha({
   page,
   television,
   unfolded,
-}: SectionProps & { unfolded: Unfolded }) {
+  children,
+}: SectionProps & {
+  unfolded: Unfolded
+  /** Under its rows: the way to the whole crew. */
+  children?: ReactNode
+}) {
   const rows = page.about.ficha
   if (!rows) return null
   return (
@@ -717,6 +732,7 @@ function Ficha({
           />
         ))}
       </View>
+      {children}
     </Section>
   )
 }

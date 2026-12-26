@@ -161,6 +161,27 @@ await test('Parecidos are read under titulo, and a server from before them has n
   assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [])
 })
 
+await test('the app asks for the whole crew under titulo, and a server from before it fails the read', async () => {
+  const crew = [
+    {
+      title: 'Direção',
+      people: [{ key: 1, name: 'Helena Prates', jobs: 'Direção, Roteiro' }],
+    },
+  ]
+  const asked: unknown[] = []
+  let answer: unknown = { crew }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return answer
+  })
+  assert.deepEqual(await client.fullCrew('bruno', 'tt9055801'), crew)
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'bruno', film: 'tt9055801', part: 'crew' }],
+  ])
+  answer = { id: 'tt9055801', about: {} }
+  await assert.rejects(client.fullCrew('bruno', 'tt9055801'))
+})
+
 await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {
   assert.deepEqual(titleTabs({ kind: 'film', cast: 3, similar: 0 }), [
     'about',

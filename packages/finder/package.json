@@ -90,6 +90,7 @@
     "./session-list": "./session-list.ts",
     "./tell": "./tell.ts",
     "./title-page": "./title-page.ts",
+    "./full-crew": "./full-crew.ts",
     "./navigation": "./navigation.ts",
     "./home-link": "./home-link.ts",
     "./title-facts": "./title-facts.ts",

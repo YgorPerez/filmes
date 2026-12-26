@@ -34,6 +34,7 @@ import {
   CREW_ROLES,
   FILM_DETAILS,
   foreignRating,
+  hasCrew,
   ratingCountry,
 } from '#/ui/ficha-words'
 import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
@@ -318,6 +319,7 @@ async function aboutOf(
       otherRelease: await otherReleaseOf(engine, page, person, allowed),
       distinctions: [...page.awards, ...page.curatedLists],
       critics: page.critics,
+      fullCrew: hasCrew(details) ? (true as const) : null,
     }),
   }
 }

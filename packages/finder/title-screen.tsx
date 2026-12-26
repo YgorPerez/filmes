@@ -11,6 +11,7 @@ import {
   client,
   account,
   accountOf,
+  openWeb,
 } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
 import { type ShelfScreen } from './app-screens'
@@ -232,6 +233,7 @@ function Title({
           })
         }
         askSimilar={() => askSimilar(screen, film)}
+        openWeb={openWeb}
       >
         {({ page, actions, more, draw, openTab, cutSynopsis }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.

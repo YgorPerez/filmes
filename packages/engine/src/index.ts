@@ -184,6 +184,13 @@ export {
   tip,
 } from './recommendation/shelves.ts'
 export {
+  fullCrew,
+  type CrewDepartment,
+  type FullCrew,
+  type FullCrewMember,
+  type FullCrewRequest,
+} from './catalog/full-crew.ts'
+export {
   filmDetails,
   type CastMember,
   type DetailEntity,
