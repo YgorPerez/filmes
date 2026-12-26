@@ -469,6 +469,14 @@ test(
         path,
       ).toHaveCount(0)
     }
+    await page.addInitScript(() => {
+      let shown = false
+      new MutationObserver(() => {
+        const now = document.querySelector('h1') !== null
+        if (shown && !now) document.documentElement.dataset['blank'] = 'yes'
+        shown ||= now
+      }).observe(document, { childList: true, subtree: true })
+    })
     for (const path of [
       '/meu-gosto/dados',
       '/meu-gosto/conta',
@@ -483,6 +491,11 @@ test(
         path,
       ).toBeVisible()
     }
+    // Nor does it leave the screen while the page comes alive.
+    await reactHydrated(page.getByRole('link', { name: 'Ir para o início' }))
+    expect(
+      await page.evaluate(() => document.documentElement.dataset['blank']),
+    ).toBeUndefined()
     await snap(page, info, 'closed-page')
     await page.goto('/casas/casa-do-bruno')
     await expect(page.getByText(/Os ajustes desta Casa só abrem/)).toBeVisible()

@@ -20,7 +20,7 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
   onTestFinished(engine.dispose)
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
-  const currentOwner = vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
+  const currentActor = vi.spyOn(owners, 'currentActor').mockResolvedValue(null)
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.restoreAllMocks()
@@ -72,7 +72,7 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
     expect(answer.headers.get('cache-control')).toContain('no-store')
     return { status: answer.status, body: (await answer.json()) as unknown }
   }
-  return { engine, post, page, change, currentOwner }
+  return { engine, post, page, change, currentActor }
 }
 
 test('a right PIN opens her profile, and leaving it closes it again', async () => {
@@ -118,13 +118,13 @@ test('the PINs of the menu and of the page count for one limit', async () => {
 })
 
 test('only a browser inside the Casa changes, and never from another site or with a Conta', async () => {
-  const { post, currentOwner } = await casaBrowser(useFixture(), '192.0.2.34')
+  const { post, currentActor } = await casaBrowser(useFixture(), '192.0.2.34')
   const right = { pessoa: 'iara', pin: '0482' }
   expect((await post('trocar', right, 'https://other.example')).status).toBe(
     403,
   )
   const outsider = await post('trocar', { pessoa: 'vera', pin: '0482' })
   expect(outsider.status).toBe(403)
-  currentOwner.mockResolvedValue(tvOwner)
+  currentActor.mockResolvedValue(tvOwner)
   expect((await post('trocar', right)).status).toBe(403)
 })

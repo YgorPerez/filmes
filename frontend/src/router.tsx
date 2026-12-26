@@ -5,6 +5,7 @@ import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query
 import { arrive } from './ui/came-from'
 import { OutsideShell, VisitorNotFound } from './ui/outside-shell'
 import { LoadFailed } from './ui/lost-page'
+import { refusedStays } from './ui/profile-refusals'
 import { pageFailed, watchPage } from './ui/page-failures'
 import { watchOpeningsOf } from './ui/page-openings'
 import { PageSkeleton } from './ui/page-skeleton'
@@ -58,6 +59,7 @@ export function getRouter() {
     ),
     defaultErrorComponent: LoadFailed,
     defaultOnCatch: pageFailed,
+    hydrate: refusedStays,
   })
   // The router's first render, as the page hydrates, would scroll to the
   // top: whoever scrolled before it (to tap a link low on the Cartaz) saw

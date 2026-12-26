@@ -24,6 +24,7 @@ import {
   type RunOptions,
 } from '@filmes/engine'
 import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
+import { signedInAs } from './signed-in.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
 import { asAdmin } from '../../packages/engine/test/data/accounts.ts'
 import {
@@ -66,15 +67,15 @@ export function householdRequests(fixture: Fixture, ip: string) {
   const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   const confirmed = vi.spyOn(owners, 'confirmation').mockReturnValue(null)
-  const currentOwner = vi.spyOn(owners, 'currentOwner')
+  const signOut = signedInAs(null)
   onTestFinished(() => {
     app.mockRestore()
     confirmed.mockRestore()
-    currentOwner.mockRestore()
+    signOut()
     vi.unstubAllEnvs()
   })
   return async (action: 'salvar' | 'entrar', senha: string, client = ip) => {
-    currentOwner.mockResolvedValueOnce(action === 'salvar' ? tvOwner : null)
+    signedInAs(action === 'salvar' ? tvOwner : null)
     const request = new Request(tvOrigin + '/api/casa/' + action, {
       method: 'POST',
       headers: { origin: tvOrigin, 'x-forwarded-for': client },
@@ -799,7 +800,7 @@ export const point = (position: number, ...revisions: number[]) => ({
 export async function casaBrowser(engine: Engine) {
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
-  vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
+  signedInAs(null)
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.restoreAllMocks()

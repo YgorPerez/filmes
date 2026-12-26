@@ -126,7 +126,12 @@ type Refused = { readonly reason: string }
 function InPlace({ reason }: Refused) {
   // The root itself may be what did not open: it has no owner then.
   const { owner } = useRouteContext({ strict: false })
-  return <RefusedPage reason={reason} name={owner?.name} />
+  return (
+    // `refusedStays` looks for it (`profile-refusals.tsx`).
+    <div id="refused" className="contents">
+      <RefusedPage reason={reason} name={owner?.name} />
+    </div>
+  )
 }
 
 /** What the site refused, over the page (`line`) or in its place. */
