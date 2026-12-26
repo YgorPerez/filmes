@@ -4,7 +4,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import type { Stream } from './addons/stremio'
 import { knownTracks } from './file-tracks'
-import { playbackFile } from './playback-file'
+import { mayBeDefinite, playbackFile } from './playback-file'
 import { selfSufficient, wantsSelfSufficient } from './self-sufficient'
 import type { Ranking } from './sources'
 
@@ -22,7 +22,7 @@ export function knownSufficient<S extends Stream>(
   const { capabilities = {}, requestedAudio } = asked
   const language = requestedAudio ?? asked.language
   const files = streams
-    .filter(({ index }) => index !== undefined)
+    .filter(mayBeDefinite)
     .map((stream) => ({ stream, id: playbackFile(stream) }))
   const known = knownTracks(files.map(({ id }) => id))
   for (const { stream, id } of files) {

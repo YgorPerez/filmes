@@ -109,12 +109,12 @@ import { Breakable } from './ds/avatar'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
 import {
   filmOptions,
-  useSearchCovers,
   filmItem,
   foundTitle,
   searchFilms,
   searchTitles,
 } from './film-search'
+import { useSearchCovers } from './search-covers'
 import { controlValues } from './session-actions'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'

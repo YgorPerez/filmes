@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { openStorage } from '#/ui/billboard-marks'
+import { openStorage } from '#/ui/open-storage'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement, type ReactElement } from 'react'
 import { viewingPath } from '@filmes/finder/viewer-theme'

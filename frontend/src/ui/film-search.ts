@@ -3,16 +3,10 @@ import { titleWord } from '@filmes/engine/title-word'
 import { searchFor, type CatalogScope } from '#/content/catalog-search'
 import { titlePath } from '#/content/paths'
 import type { FoundTitle, SearchAnswer, SearchRefusal } from '#/platform/people'
-import type { Link, EntityMatch } from '@filmes/engine'
-import {
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  createContext,
-  useContext,
-} from 'react'
+import type { EntityMatch } from '@filmes/engine'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ComboOption } from './catalog-combobox'
+import { LINK_WORDS } from './link-words'
 
 // The Catálogo search the page runs as the Dono types (#235): the server function of the pages' `?buscar=`.
 
@@ -68,16 +62,7 @@ export const CATALOG_SEARCH = {
   none: 'Nada no Catálogo com esse nome. Tente o título original, ou o ano: Matrix (1999).',
   pick: 'Usar',
   pickLabel: (title: string) => `Usar ${title}`,
-  links: {
-    director: 'direção',
-    writer: 'roteiro',
-    cast: 'elenco',
-    series: 'série',
-    genre: 'gênero',
-    cinematography: 'fotografia',
-    producer: 'produção',
-    creator: 'criação',
-  } satisfies Record<Link, string>,
+  links: LINK_WORDS,
   films,
   votes: (n: number) => `${votesText(n)} votos`,
   refusals: {
@@ -170,41 +155,6 @@ export function useLiveSearch(
   const text = query.trim()
   const searching = on && text !== '' && text !== result.answered
   return { query, setQuery, fill, ...result, searching }
-}
-
-// The posters of a Catálogo search's films (#924): the app's layouts give the server function that reads them; a test
-// or a story gives its own, or none, and the rows show the title's initial on the cover.
-
-/** The posters of some films, by id. */
-type LoadCovers = (
-  films: readonly string[],
-) => Promise<Readonly<Record<string, string | null>>>
-
-const Covers = createContext<LoadCovers | null>(null)
-
-/** What gives the rows below it their posters. */
-export const SearchCoversProvider = Covers.Provider
-
-/** The posters of `films` known so far: each film is asked once, after it
- * shows, so a search never waits on them. */
-export function useSearchCovers(
-  films: readonly string[],
-): Readonly<Record<string, string | null>> {
-  const load = useContext(Covers)
-  const [covers, setCovers] = useState<Record<string, string | null>>({})
-  const [asked] = useState(() => new Set<string>())
-  const shown = films.join(' ')
-  useEffect(() => {
-    if (!load) return
-    const fresh = shown.split(' ').filter((id) => id !== '' && !asked.has(id))
-    if (fresh.length === 0) return
-    for (const id of fresh) asked.add(id)
-    load(fresh).then(
-      (found) => setCovers((all) => ({ ...all, ...found })),
-      () => undefined,
-    )
-  }, [load, shown, asked])
-  return covers
 }
 
 // What a Catálogo search field says of a film or a name the search found (#476), and where each leads. Code, not a

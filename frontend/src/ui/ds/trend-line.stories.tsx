@@ -57,8 +57,8 @@ export default {
 type Story = StoryObj<typeof Chosen>
 
 /** Opens on the last month. The slider goes to any other (its keys are the
- * browser's own, which only the e2e can press), and touching the line says
- * the month under the finger. */
+ * browser's own, which only the e2e can press), and touching the line, or
+ * passing the mouse over it, says the month there. */
 export const Dark: Story = {
   decorators: [dark],
   play: async ({ canvasElement }) => {
@@ -72,21 +72,18 @@ export const Dark: Story = {
     await fireEvent.change(slider, { target: { value: '0' } })
     await said('Mês 1: 6 filmes e 2 séries')
 
-    const drawing = canvasElement.querySelector('.tap-bar')!
-    const { left, width, top } = drawing.getBoundingClientRect()
-    await fireEvent.pointerDown(drawing, {
-      buttons: 1,
-      clientX: left + (width * 2) / 5 + 3,
-      clientY: top + 5,
-    })
-    await said('Mês 3: 21 filmes e 3 séries')
-    // Only passing over it, with no button down, changes nothing.
-    await fireEvent.pointerMove(drawing, {
-      buttons: 0,
-      clientX: left,
-      clientY: top + 5,
-    })
-    await said('Mês 3: 21 filmes e 3 séries')
+    // The months stand as far apart as their names say: the first and the last.
+    const drawing = canvasElement.querySelector('svg[role="img"]')!
+    // A finger along it chooses a month, and never goes back a page.
+    await expect(
+      getComputedStyle(drawing.closest('.touch-pan-y')!).touchAction,
+    ).toBe('pan-y')
+    const { left, right, top, height } = drawing.getBoundingClientRect()
+    const over = (clientX: number) => ({ clientX, clientY: top + height / 2 })
+    await fireEvent.pointerMove(drawing, over(right - 2))
+    await said('Mês 6: 12 filmes e 1 séries')
+    await fireEvent.pointerMove(drawing, over(left + 2))
+    await said('Mês 1: 6 filmes e 2 séries')
   },
 }
 

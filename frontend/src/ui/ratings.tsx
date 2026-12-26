@@ -48,11 +48,11 @@ import type {
 import {
   CATALOG_SEARCH,
   filmOptions,
-  useSearchCovers,
   filmItem,
   foundTitle,
   searchTitles,
 } from './film-search'
+import { useSearchCovers } from './search-covers'
 import { SagaPicker } from './film-lookup'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
 import {

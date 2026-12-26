@@ -1495,6 +1495,13 @@ export const namePage = (request: NamePageRequest) =>
   cachedRead(
     'namePage',
     request,
-    { perViewer: false },
+    {
+      perViewer: false,
+      // Her Notas and what she saw show on its films.
+      scope: {
+        catalog: true,
+        people: request.viewer === undefined ? [] : [request.viewer],
+      },
+    },
     computeNamePage(request),
   )

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
+  countPlatformCheck,
   countPlatformOpen,
   createHousehold,
   deleteHousehold,
@@ -16,6 +17,7 @@ import {
   platformKeyCredentials,
   platformKeys,
   removePlatformKey,
+  orderHouseholdDebrid,
   setHouseholdDebrid,
   setHouseholdPlatformKey,
   setHouseholdPlayback,
@@ -247,14 +249,14 @@ const plays = (f: Fixture, env: Record<string, string> = ENV) =>
 test('an authorized Casa without a key that plays gets the Chave do Finder, and its own as soon as it has one', async () => {
   const f = useFixture()
   const as = await asAdmin(f)
-  await save(f, as, 'torbox')
+  await save(f, as, 'alldebrid')
   await save(f, as, 'real-debrid')
   // Not authorized: as before there was one.
   expect(await plays(f)).toBeNull()
   expect(await f.ok(playsThroughDebrid(CASA), ENV, AS_BRUNO)).toBe(false)
 
   await f.ok(authorize(CASA), {}, as)
-  // TorBox does not play yet, wherever it is in the order.
+  // AllDebrid does not play yet, wherever it is in the order.
   const lent = await plays(f)
   expect(lent).toMatchObject({
     service: 'real-debrid',
@@ -264,13 +266,13 @@ test('an authorized Casa without a key that plays gets the Chave do Finder, and 
   })
   expect(await f.ok(playsThroughDebrid(CASA), ENV, AS_BRUNO)).toBe(true)
 
-  const own = (service: 'torbox' | 'real-debrid') =>
+  const own = (service: 'alldebrid' | 'real-debrid') =>
     f.ok(
       setHouseholdDebrid({ household: CASA, service, key: `own-${service}` }),
       ENV,
       AS_BRUNO,
     )
-  await own('torbox')
+  await own('alldebrid')
   expect(await plays(f)).toEqual(lent)
   await own('real-debrid')
   const mine = await plays(f)
@@ -286,6 +288,37 @@ test('an authorized Casa without a key that plays gets the Chave do Finder, and 
   expect(mine!.reference).toMatch(/^[\w-]{43}$/)
   expect(lent!.reference).toMatch(/^[\w-]{43}$/)
   expect(mine!.reference).not.toBe(lent!.reference)
+})
+
+test('a Casa plays with every key of a service that plays, in its order, and the Chave do Finder after them', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  await save(f, as, 'real-debrid')
+  await f.ok(authorize(CASA), {}, as)
+  for (const service of ['alldebrid', 'torbox', 'real-debrid'] as const)
+    await f.ok(
+      setHouseholdDebrid({ household: CASA, service, key: `own-${service}` }),
+      ENV,
+      AS_BRUNO,
+    )
+  const mine = await plays(f)
+  expect(mine).toMatchObject({
+    key: 'own-torbox',
+    others: [{ service: 'real-debrid', key: 'own-real-debrid', plays: true }],
+    fallback: { platform: true },
+  })
+  // Each one is named on its own.
+  const names = [mine, ...mine!.others!, mine!.fallback].map(
+    (k) => k!.reference,
+  )
+  expect(new Set(names).size).toBe(3)
+
+  const services = ['real-debrid', 'alldebrid', 'torbox'] as const
+  await f.ok(orderHouseholdDebrid({ household: CASA, services }), ENV, AS_BRUNO)
+  expect(await plays(f)).toMatchObject({
+    key: 'own-real-debrid',
+    others: [{ key: 'own-torbox' }],
+  })
 })
 
 test('without the authorization, Reprodução liberada or the secret, no Casa plays through the Chave do Finder', async () => {
@@ -330,8 +363,8 @@ test('the opens of a Casa through the Chave do Finder count by day, the latest f
   for (const day of ['2026-11-19', '2026-11-20', '2026-11-20'])
     await opened(f, day)
   const counted = [
-    { day: '2026-11-20', opens: 2 },
-    { day: '2026-11-19', opens: 1 },
+    { day: '2026-11-20', opens: 2, checks: 0 },
+    { day: '2026-11-19', opens: 1, checks: 0 },
   ]
   expect(await opens(f, as)).toEqual({ [CASA]: counted })
 
@@ -347,19 +380,42 @@ test('the opens of a Casa through the Chave do Finder count by day, the latest f
     })
 })
 
+test('the checks of a Casa count apart from its opens, for as long and only while it may use the key (#3456)', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  const checked = (day: string) =>
+    f.ok(countPlatformCheck(CASA), { FILMES_HOJE: day })
+  await checked('2026-11-19')
+  expect(await opens(f, as)).toEqual({ [CASA]: [] })
+
+  await f.ok(authorize(CASA), {}, as)
+  await checked('2026-08-21')
+  await checked('2026-11-19')
+  await checked('2026-11-20')
+  await checked('2026-11-20')
+  await opened(f, '2026-11-20')
+  // Read as of August: the first one is gone, not only left out.
+  expect(await opens(f, as, '2026-08-21')).toEqual({
+    [CASA]: [
+      { day: '2026-11-20', opens: 1, checks: 2 },
+      { day: '2026-11-19', opens: 0, checks: 1 },
+    ],
+  })
+})
+
 test('the opens of more than 90 days ago are gone with the next one', async () => {
   const f = useFixture()
   const as = await asAdmin(f)
   await f.ok(authorize(CASA), {}, as)
   await opened(f, '2026-08-21')
   await opened(f, '2026-08-22')
-  const kept = { day: '2026-08-22', opens: 1 }
+  const kept = { day: '2026-08-22', opens: 1, checks: 0 }
   expect(await opens(f, as)).toEqual({ [CASA]: [kept] })
 
   await opened(f, '2026-11-20')
   // Read as of August: what is still kept, not what the page leaves out.
   expect(await opens(f, as, '2026-08-22')).toEqual({
-    [CASA]: [{ day: '2026-11-20', opens: 1 }, kept],
+    [CASA]: [{ day: '2026-11-20', opens: 1, checks: 0 }, kept],
   })
 })
 
@@ -374,7 +430,7 @@ test.skipIf(!onSqlite)(
     // With no clone to export to, the night goes no further than the copy.
     await f.run(nightlyBackup, { FILMES_BACKUPS: join(f.root, 'backups') })
     expect(await opens(f, as, '2026-08-22')).toEqual({
-      [CASA]: [{ day: '2026-08-22', opens: 1 }],
+      [CASA]: [{ day: '2026-08-22', opens: 1, checks: 0 }],
     })
   },
 )
@@ -401,9 +457,9 @@ test('a Dono of the Casa reads whether it may use a Chave do Finder that plays (
   const as = await asAdmin(f)
   const may = () =>
     f.ok(householdPlatformKey({ household: CASA }), ENV, AS_BRUNO)
-  await save(f, as, 'torbox')
+  await save(f, as, 'alldebrid')
   await f.ok(authorize(CASA), {}, as)
-  // TorBox does not play yet.
+  // AllDebrid does not play yet.
   expect(await may()).toBe(false)
   await save(f, as, 'real-debrid')
   expect(await may()).toBe(true)

@@ -2,7 +2,7 @@
 // that its loader and its component share would keep the page in the entry
 // chunk.
 
-import type { InfiniteData, QueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { PAGE_LIMIT_MS } from '@filmes/finder/page-read'
 import type { readHomeShelves } from '#/content/gallery'
@@ -87,19 +87,19 @@ export function homeSends(client: QueryClient, person: string): CardSends {
     newList: async (film, title) => (await sends()).newList?.(film, title),
     keep: (film, facts) => {
       const marked = <L extends Listed>(list: L) => withFacts(list, film, facts)
-      client.setQueriesData<HomeShelves | InfiniteData<Listed>>(
+      client.setQueriesData<HomeShelves | Listed>(
         { queryKey: shelvesKey(person) },
         (kept) =>
           kept &&
-          ('pages' in kept
-            ? { ...kept, pages: kept.pages.map(marked) }
-            : { ...kept, shelves: kept.shelves.map(marked) }),
+          ('shelves' in kept
+            ? { ...kept, shelves: kept.shelves.map(marked) }
+            : marked(kept)),
       )
     },
   }
 }
 
-/** A shelf, or a page its row brought. */
+/** A shelf, or what its row brought. */
 type Listed = Pick<HomeShelves['shelves'][number], 'films'>
 
 /** `list` with `facts` on the card of `film`. */

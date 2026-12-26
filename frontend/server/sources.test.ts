@@ -980,6 +980,35 @@ const dolby = [
   { name: '1080p', title: 'Film 🇩🇪 DTS-HD MA 👤 80', file: 'de-1080-dts.mkv' },
 ]
 
+test('A film still in cinemas: a fake leaves the list, and a camera recording waits behind any other copy in the language (#3598)', async () => {
+  const listed = [
+    ['CAM\n', 'Quermesse 2026 1080p x264 👤 900', 'Quermesse.2026.1080p.mkv'],
+    [
+      '1080p\n',
+      'Quermesse.2026.1080p.WEB.h264-FALSO 👤 800',
+      'readme/readme.mkv',
+    ],
+    ['1080p\n', 'Quermesse 2026 1080p TELESYNC 👤 700', 'Quermesse.mkv'],
+    ['1080p\n', 'Quermesse.2026.1080p.CAM 👤 600', 'Quermesse.ts'],
+    ['720p\n', 'Quermesse 2026 720p WEB 👤 5', 'Quermesse.2026.720p.ts'],
+    ['1080p\n', 'Quermesse 2026 1080p WEB Dublado 👤 4', 'Quermesse.dub.mkv'],
+    ['1080p\n', 'Cam 2018 1080p WEB 👤 3', 'Cam.2018.1080p.WEB.mkv'],
+  ]
+  const streams = listed.map(([name, title, filename], i) => ({
+    name,
+    title,
+    infoHash: String(i + 1).repeat(40),
+    behaviorHints: { filename },
+  }))
+  stub({ torrentio: () => Response.json({ streams }) })
+  const { choices } = await torrentSources(film, { language: 'en' }, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+  ])
+  expect(choices?.map(({ hash }) => Number(hash[0]))).toEqual([
+    7, 5, 1, 3, 4, 6,
+  ])
+})
+
 test('A browser that converts the audio and repackages MKV takes 1080p over direct 720p; one it cannot convert stays behind', async () => {
   const converting = await ranking(dolby, {
     ...pt,

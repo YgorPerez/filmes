@@ -13,8 +13,9 @@ export type CheckAnswer = { fileId?: string; failed?: true }
 export type TitleCheck = {
   /** Who watches what. */
   title: string
-  /** What else changes the answer: the language and the quality. What the
-   * browser plays is the same in the whole life of a page. */
+  /** What else changes the answer: the language, the quality, and whether the
+   * Extension reads all the Casa's links. What the browser plays is the same in
+   * the whole life of a page. */
   about: string
   ask: (signal: AbortSignal) => Promise<CheckAnswer>
 }

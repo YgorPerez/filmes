@@ -4,6 +4,7 @@
 // Extensions is here, apart from Mediabunny, which is heavy.
 
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
+import { STREAM_CHANGES } from '@filmes/finder/play-watch'
 
 /** How long a switch may take to show its first frame. */
 const SWITCH_MS = 15_000
@@ -92,6 +93,12 @@ export type EmbeddedFile = {
 
 export type EmbeddedPlayback = { stop(): void }
 
+/** Gives the element another stream of its file. */
+export function changeStream(element: HTMLVideoElement, url: string) {
+  element.dispatchEvent(new Event(STREAM_CHANGES))
+  element.src = url
+}
+
 /** The element plays `media`; its URL goes once the two are bound, or the
  * element refuses it. */
 export async function attach(element: HTMLVideoElement, media: MediaSource) {
@@ -105,7 +112,7 @@ export async function attach(element: HTMLVideoElement, media: MediaSource) {
         () => reject(new EmbeddedSwitchError('format')),
         stop,
       )
-      element.src = url
+      changeStream(element, url)
     })
   } finally {
     stop.abort()
@@ -113,10 +120,15 @@ export async function attach(element: HTMLVideoElement, media: MediaSource) {
   }
 }
 
-/** Whether the element holds the picture at `time`. */
-export function covers({ buffered }: HTMLVideoElement, time: number) {
+/** Whether the element holds the picture at `time`, or from `early` seconds
+ * after it: a stream may begin a little past the place it was asked for. */
+export function covers(
+  { buffered }: HTMLVideoElement,
+  time: number,
+  early = 0.5,
+) {
   for (let index = 0; index < buffered.length; index++)
-    if (buffered.start(index) <= time + 0.5 && buffered.end(index) > time)
+    if (buffered.start(index) <= time + early && buffered.end(index) > time)
       return true
   return false
 }
