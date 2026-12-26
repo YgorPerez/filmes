@@ -1,7 +1,7 @@
 // The bar of what the TV plays, on its remote (#3764): the drag of the
 // player's bar (`seek-drag.ts`), and one seek, when she lets go.
 import { useRef, useState } from 'react'
-import { Vibration, View, type GestureResponderEvent } from 'react-native'
+import { View, type GestureResponderEvent } from 'react-native'
 import { barClock, seekDrag, seekText, type SeekDrag } from './seek-drag'
 import { Text } from './ui/text'
 
@@ -44,7 +44,6 @@ function useBarDrag({ position, duration, seek }: Bar) {
       Math.hypot(pageX - now.pageX, pageY - now.pageY),
       now.rule,
     )
-    if (now.rule.back) Vibration.vibrate(12)
     const { dragging, near } = now.rule
     const held = dragging && near
     const to = held ? now.from : Math.round((x / width.current) * duration)

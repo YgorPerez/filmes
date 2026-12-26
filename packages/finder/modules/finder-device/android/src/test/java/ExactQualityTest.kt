@@ -29,15 +29,16 @@ import org.robolectric.shadows.ShadowToast
 class ExactQualityTest {
     @get:Rule val screens = Screens()
 
-    private class File(val n: Int, val height: Int, val audio: String = "de") {
+    private class File(val n: Int, val height: Int, val audio: String? = "de") {
         val id = "$n".repeat(64)
         val url = "https://fixture.test/$n"
-        fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height).put("audio", JSONArray().put(audio))
+        fun detail() = JSONObject().put("next", n).put("fileId", id).put("resolution", height)
+            .put("audio", JSONArray(listOfNotNull(audio)))
     }
 
     private val files = listOf(File(1, 1080), File(2, 1080), File(3, 1080, "en"), File(4, 720), File(5, 720))
     private fun source(file: File, listed: List<File> = files): JSONObject = JSONObject().put("url", file.url).put("next", file.n)
-        .put("fileId", file.id).put("audio", JSONArray().put(file.audio)).put("sources", JSONArray(listed.map { it.n }))
+        .put("fileId", file.id).put("audio", JSONArray(listOfNotNull(file.audio))).put("sources", JSONArray(listed.map { it.n }))
         .put("sourceDetails", JSONArray(listed.map { it.detail() }))
 
     private fun open(tv: Boolean = false, episode: Int = 0, cap: Int = 2160): LanguageOrderTest.Viewing {
@@ -174,6 +175,28 @@ class ExactQualityTest {
         // She knew: nothing is said of the language, and hers is not looked for.
         assertEquals("Tocando: Fonte 3 · 1080p", notice())
         assertTrue(viewing.beside.isEmpty())
+    }
+
+    /** #3844: a file that names no language may have hers. */
+    @Test fun aQualityKeptOfASourceThatNamesNoLanguageIsNotOnlyInAnother() {
+        KeptQualities(RuntimeEnvironment.getApplication()).keep("home", "bruno", "tt9050701", 1080)
+        val viewing = open()
+        viewing.plays(files[3], listOf(files[2], files[3], File(6, 1080, null)))
+        assertEquals("Nenhuma fonte em 1080p abriu. Tocando em 720p.", notice())
+    }
+
+    /** #3844: the server reads it before it plays, so it does not get ready here. */
+    @Test fun inTheQualityShePickedOneThatNamesNoLanguageIsLeftToTheServerBeforeTheOthers() {
+        val listed = listOf(File(1, 1080), File(2, 1080, null), File(3, 1080, "en"), File(4, 1080, "en"), File(5, 720))
+        val viewing = open()
+        viewing.plays(listed[4], listed)
+        viewing.pick("1080p")
+        viewing.answer(source(listed[0], listed))
+        idle()
+        fails()
+        assertTrue(viewing.beside.isEmpty())
+        assertEquals(1080, viewing.asked.last().getInt("exactQuality"))
+        assertEquals("""["${listed[0].id}"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
     }
 
     /** The last card of the list: the second 720p. */
