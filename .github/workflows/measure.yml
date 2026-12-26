@@ -15,11 +15,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: page, mobile: '1', args: show-page gallery desktop-width }
+          - { name: page, mobile: '1', args: show-page gallery desktop-width film-page }
           - { name: layout, mobile: '1', args: playback-layout playback-language }
           - { name: handoff, mobile: '', args: playback-handoff drawn-picture }
           - { name: player, mobile: '', args: playback-recovery playback-controls stats }
-          - { name: casa, mobile: '', args: shared household }
+          - { name: casa, mobile: '', args: shared household shows spacing people one-entry }
     name: e2e ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40

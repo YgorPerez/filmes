@@ -24,7 +24,7 @@ test('pictures', async ({ page }, info) => {
     await snap(show + '-1-seletores')
     await range.click()
     await snap(show + '-2-faixas')
-    await page.getByRole('button', { name: 'Episódios 1 a 100' }).click()
+    await page.getByRole('button', { name: 'Episódios 1 a 100', exact: true }).click()
     const card = (n: number) =>
       page.locator(`[id="${ids}${show === 'tt9347101' ? '1' : '0'}${String(n).padStart(3, '0')}"]`)
     for (let n = 1; n <= 100; n += 8)
