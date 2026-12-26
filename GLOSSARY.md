@@ -630,6 +630,10 @@ O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não �
 O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota, que ela também pode tirar (`topRated`, `notTopRated`) (os Destaques da Galeria, #658, que não são Prateleiras) e, para uma Pessoa, visto ou não e na Watchlist ou fora dela (`onWatchlist`, `notOnWatchlist`). Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
+**Página de estúdio, país ou idioma** [facet page, `FacetPage`]:
+A página dos Títulos de um estúdio, de um País do filme ou de um idioma original, no site em `/estudio/<id>`, `/pais/<id>` e `/idioma/<id>` (#3817). Os Títulos e os filtros são os da Galeria, com `within` dizendo a página; o total e quanto a Pessoa já viu são da página inteira. Uma variante que os filtros juntam abre a página do conjunto.
+_Evitar_: categoria, coleção
+
 **Barra de Explorar** [explore chrome, `ExploreChrome`]:
 O que fica em cima dos resultados de Explorar, a tela da Galeria no site, no celular e na TV: a ordem, os chips rápidos (gênero, década, nota, serviço, Já vi), os chips dos filtros ligados, cada um com o jeito de tirá-lo, e quantos filtros estão ligados no botão Filtros. Sai da busca uma vez (`exploreChrome`, em `packages/finder`) e cada tela a desenha (ADR 0017); visitante não tem a ordem da Nota prevista, Onde assistir nem Já vi. A fileira de chips tem uma ordem só, a de `EXPLORE_ROW`: tipo, Destaques, filtros rápidos e o que está ligado (#2715). Ordenar fica fora dela, ao lado de Filtros, e guarda também o Tamanho dos pôsteres (#2942).
 _Evitar_: toolbar, cabeçalho de filtros
