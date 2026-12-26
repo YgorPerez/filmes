@@ -200,6 +200,7 @@ const WAYS = {
     // content/reactions.ts
     'reactionsMutation',
     // content/season-previews.ts
+    'readRemoteTitle',
     'readSeason',
     // content/session-link.ts
     'readSessionLink',
