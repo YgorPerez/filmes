@@ -364,6 +364,9 @@ export const TITLE_PAGE = {
   failed: 'Não foi possível salvar. Tente novamente.',
 } as const
 
+/** How long Não vi's Desfazer lasts, as the server holds it. */
+export const UNDO_MS = 10_000
+
 /** A menu exists only for three actions or more (map #2937, D37); fewer are
  * written out. */
 export const inMenu = (actions: number) => actions >= 3

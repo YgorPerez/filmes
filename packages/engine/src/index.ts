@@ -556,6 +556,7 @@ export {
   type CurrentRating,
   personRatingOf,
   type SeenMark,
+  personSeenElsewhereOf,
   personSeenOf,
   RATING_SCREEN_SOURCE,
   type GivenRating,

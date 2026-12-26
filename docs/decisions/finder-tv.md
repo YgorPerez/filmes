@@ -456,3 +456,9 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - **Miniaturas.** A página só as pede ao Motor quando há 20 segundos adiantados, quando o resto do filme já chegou ou quando o navegador não pede mais nada. O Motor não sabe parar no meio: depois de pedidas, ele faz todas.
   - Quando a fonte muda, as que ela já tinha ficam se a duração difere em até 2 segundos, e as do arquivo novo entram no lugar, como no app (#3724).
   - O aviso de troca de fonte já é o mesmo do app (#3721).
+- **A nota e o Já vi aparecem na hora, no app.** No celular e na TV, dar uma nota, "Vi sem nota", "Não vi" e Já vi mudam o Pôster e a página na hora, e o servidor grava depois. Dar notas abre sem carregar nada, com o que o Pôster já sabe, e fecha assim que ela escolhe. Se não salvou, a tela volta ao que era e um aviso no pé da tela oferece "Tentar novamente". "Não vi" também fecha na hora, e o aviso oferece Desfazer por 10 segundos. Vale em Dar notas, nas opções do Pôster e na página do título; o site fica como está. Decisão do Dono de 2026-12-26 (#3789), que muda no app o #2841 e o #2853. Do agente:
+  - Duas marcas seguidas no mesmo título vão uma de cada vez, na ordem em que ela fez. Só a última mexe na tela.
+  - Nas opções do Pôster e na página do título, o aviso fica no lugar, com "Tentar novamente"; se ela já saiu dali, vai para o pé da tela.
+  - Na TV, o controle começa no botão do aviso. Voltar fecha o aviso, e o controle volta para onde estava.
+  - O cartão leva de onde veio o Já visto de um import ou de uma Sessão. As opções do Pôster mostram isso em vez de deixar tirar.
+  - Minha lista continua esperando a resposta.
