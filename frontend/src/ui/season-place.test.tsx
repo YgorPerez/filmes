@@ -7,7 +7,14 @@ import {
   createRouter,
   RouterContextProvider,
 } from '@tanstack/react-router'
-import { act, cleanup, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import type { FilmPage } from '@filmes/engine'
 import { afterEach, expect, test } from 'vite-plus/test'
 import { ShowSeasons } from './film-seasons'
@@ -16,9 +23,17 @@ import { useShowControls } from './show-controls'
 
 afterEach(cleanup)
 
-function Seasons({ page }: { page: FilmPage }) {
-  const show = useShowControls([], () => undefined)
-  return <ShowSeasons show={show} page={page} />
+function Seasons({ page, returns }: { page: FilmPage; returns?: boolean }) {
+  const show = useShowControls(
+    page.seasons.flatMap((s) => s.episodes),
+    () => undefined,
+  )
+  return (
+    <>
+      {show.controls}
+      <ShowSeasons show={show} page={page} returns={returns} />
+    </>
+  )
 }
 
 /** The page of a visitor, at an entry of the history of its own. */
@@ -30,10 +45,10 @@ function visit() {
   Object.assign(router.state.location.state, {
     __TSR_key: crypto.randomUUID(),
   })
-  return () =>
+  return (returns = true) =>
     render(
       <RouterContextProvider router={router}>
-        <Seasons page={{ ...LONG_SHOW, viewer: null }} />
+        <Seasons page={{ ...LONG_SHOW, viewer: null }} returns={returns} />
       </RouterContextProvider>,
     )
 }
@@ -74,4 +89,43 @@ test('a Temporada she chooses again opens at its start, not where she had been i
   await press(/^Escolher temporada/)
   await press('Temporada 1')
   expect(first('Temporada 1, episódios 1 a 100')).toMatch(/T1E1 /)
+})
+
+test('Back finds what she chose last, before or after Escolher episódio', async () => {
+  const open = visit()
+  const page = open()
+  await press(/^Escolher temporada/)
+  await press('Temporada 2')
+  await press('Escolher episódio')
+  page.unmount()
+  const again = open()
+  expect(first('Temporada 1, episódios 1 a 100')).toMatch(/T1E1 /)
+
+  await press('Escolher episódio')
+  await press(/^Escolher temporada/)
+  await press('Temporada 2')
+  again.unmount()
+  open()
+  expect(first('Temporada 2')).toMatch(/T2E1 /)
+})
+
+test('a sheet opened anew is no return, on the same page of the Galeria', async () => {
+  const open = visit()
+  const sheet = open(false)
+  await press(/^Escolher faixa/)
+  await press('Episódios 201 a 250')
+  sheet.unmount()
+  open(false)
+  expect(first('Temporada 1, episódios 1 a 100')).toMatch(/T1E1 /)
+})
+
+test('the focus comes back to the selector from a long Temporada to a short one', async () => {
+  visit()()
+  await press(/^Escolher temporada/)
+  await press('Temporada 2')
+  await waitFor(() =>
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Escolher temporada. Temporada 2',
+    ),
+  )
 })

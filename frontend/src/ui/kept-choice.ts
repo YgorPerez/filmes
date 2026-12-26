@@ -25,7 +25,7 @@ export function useKeptEntry<T>(part: string) {
     key === null ? undefined : (kept.get(key) as T | undefined),
   )
   const keep = useCallback(
-    (next: T) => {
+    (next: T | undefined) => {
       if (key === null) return
       kept.delete(key)
       kept.set(key, next)

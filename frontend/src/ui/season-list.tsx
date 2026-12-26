@@ -29,14 +29,23 @@ import {
 // Faixas de episódios (#3474), so a screen reader hears which one it is in, and they follow one another as she
 // scrolls. The card of the one playing stays in the page wherever the list is open, so it plays on.
 
+/** What she asked for with the selectors. */
+export type Jump = {
+  /** A range, by its first number. */
+  readonly range?: number
+  /** At its first card, though hers is in it: the list goes on there. */
+  readonly atStart?: boolean
+}
+
 type ListProps = {
   number: number
   episodes: readonly { episode: string }[]
   ranges: readonly EpisodeRange[]
-  /** What she asked for with the selector; each time is another object. */
-  jump?: { readonly range?: number }
+  jump?: Jump
   /** How many times she asked for hers (Escolher episódio). */
   recalls: number
+  /** The one she pressed play of, another object each time. */
+  selection?: object
   /** It opens with the page, which Back may have brought: then it is as she
    * left it. */
   asLeft: boolean
@@ -53,49 +62,56 @@ type ListProps = {
 /** The place she asked for: hers, when it is in the range she chose. */
 function placeAsked(
   { ranges, start, playing }: ListProps,
-  chose: number | undefined,
+  { range: chose, atStart }: Jump = {},
 ) {
   // Without ranges the list holds the one playing as well, so it starts there
   // only when that comes before.
   if (ranges.length === 0) return playing < 0 ? start : Math.min(start, playing)
   const hers = playing < 0 ? start : playing
   const range = ranges.find(({ first }) => first === chose)
-  if (!range || (hers >= range.start && hers < range.end)) return hers
+  if (!range) return hers
+  if (!atStart && hers >= range.start && hers < range.end) return hers
   return range.start
 }
 
-type Asked = Pick<ListProps, 'jump' | 'recalls' | 'playing'>
+type Asked = Pick<ListProps, 'jump' | 'recalls' | 'selection' | 'playing'>
 
 const same = (a: Asked, b: Asked) =>
-  a.jump === b.jump && a.recalls === b.recalls && a.playing === b.playing
+  a.jump === b.jump &&
+  a.recalls === b.recalls &&
+  a.selection === b.selection &&
+  a.playing === b.playing
 
 /** The place she asked for since what was `seen`, if any. */
 function askedSince(seen: Asked, props: ListProps) {
   const { jump, recalls } = props
-  if (seen.recalls !== recalls) return placeAsked(props, undefined)
-  return jump && seen.jump !== jump ? placeAsked(props, jump.range) : undefined
+  if (seen.recalls !== recalls) return placeAsked(props)
+  return jump && seen.jump !== jump ? placeAsked(props, jump) : undefined
 }
 
 /** The cards drawn. Where they start holds while the season is open, until
  * she asks for another place: a card must not leave from over the one
  * playing. Back finds the page as long as she left it. */
 function useSeasonWindow(props: ListProps) {
-  const { episodes, ranges, jump, recalls, playing } = props
+  const { episodes, ranges, jump, recalls, selection, playing } = props
   const season = { length: episodes.length, ranges, playing }
   const [kept, keep] = useKeptEntry<SeasonWindow>(
     `episodios ${episodes[0]?.episode}`,
   )
   const [window, set] = useState(
-    () =>
-      (props.asLeft && kept) || openAt(season, placeAsked(props, jump?.range)),
+    () => (props.asLeft && kept) || openAt(season, placeAsked(props, jump)),
   )
-  const now = { jump, recalls, playing }
+  const now = { jump, recalls, selection, playing }
   const [seen, see] = useState(now)
   if (!same(seen, now)) {
     see(now)
     const place = askedSince(seen, props)
     if (place !== undefined) set(openAt(season, place))
-    else if (seen.playing !== playing && playing >= 0)
+    // Play brings it back from out of sight too, when it was playing already.
+    else if (
+      playing >= 0 &&
+      (seen.playing !== playing || (selection && seen.selection !== selection))
+    )
       set(reach(season, window))
   }
   useEffect(() => keep(window), [keep, window])
