@@ -27,10 +27,12 @@ import {
   PlayingWords,
   RemoteControls,
 } from './remote-player'
+import type { PanelAsk, PanelFrame } from './remote-panels'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Text } from './ui/text'
 import { useRemoteFace } from './use-remote-face'
+import { useRemotePanel } from './use-remote-panel'
 import { useViewport } from './viewport-root'
 
 export type RemoteViewProps = {
@@ -41,6 +43,9 @@ export type RemoteViewProps = {
   /** The title it plays, once this phone read it. */
   title?: RemoteTitle
   playback: ReturnType<typeof liveController>
+  /** The panel of its player that the TV said last, and what asks for one. */
+  panel?: PanelFrame
+  ask: (ask: PanelAsk) => void
   keys: ReturnType<typeof remoteKeys>
   volume: (change: 'up' | 'down' | 'mute') => void
   write: (value: string) => void
@@ -166,6 +171,8 @@ function PlayerFace({
   title,
   note,
   playback,
+  panel,
+  ask,
   volume,
   screen,
   beside,
@@ -176,12 +183,14 @@ function PlayerFace({
   beside: boolean
 }) {
   const { width, height } = useViewport()
+  const opened = useRemotePanel(ask, panel)
   const controls = (
     <RemoteControls
       playing={playing}
       playback={playback}
       mute={() => volume('mute')}
       muted={screen?.volume?.muted}
+      panel={opened}
       beside={beside}
     />
   )

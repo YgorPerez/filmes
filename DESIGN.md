@@ -517,9 +517,11 @@ A capa em 2:3, cantos md. Sem imagem, o título escrito na capa, estreito. Sobre
 
 A barra de progresso (`PlaybackBar`, #2032): no pé da capa, 4px, o trilho em line e o assistido em brand, nunca cheio (até 99%); o leitor de tela ouve "assistido 49%". Vem só com a fração que o motor dá, estritamente entre 0 e 1 e nunca de um título que ela tirou de Continuar assistindo; sem fração, nada. Toda capa a mostra igual: a página do filme, as Prateleiras, Explorar, as Listas e as Sessões.
 
-### Controle da TV: `tv-remote-view.tsx`, `tv-remote-player.tsx` (site), `remote-view.tsx`, `remote-player.tsx` (app)
+### Controle da TV: `tv-remote-view.tsx`, `tv-remote-player.tsx`, `tv-remote-panel.tsx` (site), `remote-view.tsx`, `remote-player.tsx`, `remote-panel.tsx` (app)
 
 Duas faces e um botão que troca entre elas, sempre no mesmo lugar (#3764). O player tem a imagem em 16:9, os ícones do player e a barra em `mark`. Reproduzir é um disco cheio em fg, porque o veludo do controle é do OK. Cada painel abre de um ícone com o nome embaixo; um botão novo entra nessa linha. Em pé, os botões ficam embaixo da imagem; deitado e ao lado das teclas, sobre ela, com a sala escurecendo a imagem.
+
+O painel abre numa folha, com as linhas que a TV manda (#3765): a bandeira e o código, o nome, uma nota e a marca na que está em uso; uma Fonte usa o cartão dela. Uma página abre no lugar da outra, com "Voltar" ao lado do título. Enquanto a TV não responde, ficam as linhas em esqueleto.
 
 ### Cabeçalho da tela: `page-header.tsx`
 

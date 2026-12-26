@@ -11,15 +11,13 @@ import { playbackSteps, type liveController, type Playback } from './live'
 import { useColors, useRoom } from './palette'
 import type { REMOTE_ICONS } from './player-drawable'
 import { RemoteBar } from './remote-bar'
-import {
-  episodeOf,
-  playbackLists,
-  playingOn,
-  type RemoteTitle,
-} from './remote-control'
+import { episodeOf, playingOn, type RemoteTitle } from './remote-control'
+import { RemotePanel } from './remote-panel'
+import { OLDER_TV, panelButtons, type PanelName } from './remote-panels'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
+import type { RemotePanelLink } from './use-remote-panel'
 
 type PlayerIcon = (typeof REMOTE_ICONS)[number]
 
@@ -110,6 +108,8 @@ export type RemotePlayerProps = {
   /** Takes the TV's sound out, or gives it back. */
   mute: () => void
   muted?: boolean
+  /** The panel of the TV's player open here. */
+  panel: RemotePanelLink
 }
 
 /** Its sound at the left, play between the two jumps, and the next episode
@@ -174,13 +174,14 @@ export function Countdown({
   )
 }
 
-const LIST_ICONS = {
+type List = ReturnType<typeof panelButtons>['lists'][number]
+
+const PANEL_ICONS = {
   voice: 'speech',
   subtitles: 'tracks',
+  quality: 'quality',
   source: 'list',
-} as const satisfies Record<string, PlayerIcon>
-
-type List = ReturnType<typeof playbackLists>[number]
+} as const satisfies Record<PanelName | List['icon'], PlayerIcon>
 
 /** What opens a panel: the player's icon over its name. */
 function PanelButton({
@@ -206,22 +207,44 @@ function PanelButton({
   )
 }
 
-/** The buttons of the panels, and the one that is open. */
-function Panels({ lists, beside }: { lists: List[]; beside: boolean }) {
+/** The buttons of the panels, and the one that is open: the TV's own or, on
+ * an older one, a list of what it plays. */
+function Panels({
+  playing,
+  playback,
+  panel,
+  beside,
+}: Pick<RemotePlayerProps, 'playing' | 'playback' | 'panel'> & {
+  beside: boolean
+}) {
   const [opened, open] = useState<List['icon']>()
+  const { ask, lists } = panelButtons(playing, playback)
   // Gone once the next episode counts down.
   const list = lists.find(({ icon }) => icon === opened)
   const close = () => open(undefined)
   return (
     <View className="w-full max-w-md flex-row flex-wrap self-center">
+      {ask.map(({ name, label }) => (
+        <PanelButton
+          key={name}
+          icon={PANEL_ICONS[name]}
+          label={label}
+          press={() => panel.open(name)}
+        />
+      ))}
       {lists.map(({ icon, label }) => (
         <PanelButton
           key={icon}
-          icon={LIST_ICONS[icon]}
+          icon={PANEL_ICONS[icon]}
           label={label}
           press={() => open(icon)}
         />
       ))}
+      <RemotePanel
+        label={ask.find(({ name }) => name === panel.name)?.label}
+        link={panel}
+        beside={beside}
+      />
       <Dialog open={!!list} onOpenChange={(next) => next || close()}>
         <DialogContent side={beside ? 'center' : 'bottom'}>
           {list && <Choices list={list} close={close} />}
@@ -238,6 +261,7 @@ function Choices({ list, close }: { list: List; close: () => void }) {
       contentContainerClassName="gap-group p-gutter"
     >
       <Text variant="h2">{list.label}</Text>
+      <Text className="text-fg-2">{OLDER_TV}</Text>
       {list.options.map(({ label, selected, run }) => (
         <Button
           key={label}
@@ -298,6 +322,7 @@ export function RemoteControls({
   playback,
   mute,
   muted,
+  panel,
   beside,
 }: Omit<RemotePlayerProps, 'tv' | 'title'> & { beside: boolean }) {
   const steps = playbackSteps(playing, playback)
@@ -322,7 +347,12 @@ export function RemoteControls({
         />
       )}
       {!beside && transport}
-      <Panels lists={playbackLists(playing, playback)} beside={beside} />
+      <Panels
+        playing={playing}
+        playback={playback}
+        panel={panel}
+        beside={beside}
+      />
     </>
   )
 }

@@ -418,3 +418,10 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - O controle completo diz o que toca e em que ponto, e mostra as ações da contagem.
   - "Tocando na <TV>" continua quando o filme está em pausa.
   - No site, as teclas ficam à esquerda do player, para não mudarem de lugar quando um filme começa.
+- **Voz, Legenda e Qualidade no controle são as do player da TV, no app e no site.** O controle pede o painel quando a Pessoa o abre, e a TV responde com o que o player dela tem: as mesmas seções, nomes, notas e páginas, na mesma ordem. Um título com 60 legendas mostra o nome de todas, com os outros idiomas atrás de uma linha. Legenda tem também o tempo e a Aparência, com o filme inteiro na TV: nada abre nela. A marca segue o que a TV toca, mesmo quando a mudança veio de outro lugar. Uma linha de uma lista que já mudou não faz nada, e a lista nova aparece. Qualidade entra no lugar de Fonte, e as fontes ficam em "Ver todas as fontes", como no player. Uma TV antiga continua com as listas do #3764 e a linha "Atualize o Finder na TV para ver aqui as mesmas opções do player."; um controle antigo continua funcionando com uma TV nova. Muda as listas do #3764, do #3036 (app) e do #3040 (site). Decisão do Dono de 2026-12-26 (#3765, spec #3758). Do agente:
+  - Cada controle tem a própria página aberta: dois celulares não mexem na folha um do outro.
+  - Escolher no controle não mostra aviso na TV. O aviso de troca de fonte e "Legenda salva só neste aparelho" ficam de fora.
+  - A linha de exemplo da Aparência não aparece na TV; a legenda do filme já muda na hora.
+  - Escolher uma qualidade, uma fonte ou um idioma de outra fonte fecha a folha do controle, como fecha o painel na TV.
+  - A altura da legenda muda quando a Pessoa solta o ponto. Segurar − ou + move o tempo no mesmo ritmo do player, de 0,5 em 0,5 segundo.
+  - Durante a contagem do próximo episódio, os três botões somem, como as listas já sumiam.

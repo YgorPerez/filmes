@@ -542,7 +542,7 @@ open class ViewingActivity : Activity() {
             override fun onTracksChanged(tracks: Tracks) {
                 if (titleView !== view) return
                 // A pick in the panel applies only once Media3 reselects: its check follows here.
-                overlay.panel.refresh()
+                refreshPanels()
                 if (tracks.groups.isNotEmpty()) playback.selectTracks(player, tracks)
             }
 
@@ -614,6 +614,7 @@ open class ViewingActivity : Activity() {
     private fun attach(view: PlayerView) {
         // The tracks on a second page of Legenda were the last file's; Aparência da legenda is about any.
         if (overlay.panel.page != APPEARANCE) overlay.panel.first()
+        remotePanels.first()
         picture().applyTo(view, overlay.panel.isOpen)
         titleView = view
         placeCues(view)
@@ -805,7 +806,7 @@ open class ViewingActivity : Activity() {
     /** Volume (#3556), as [person] left it for [film], a série's for all its episodes. */
     private fun volumeOf(person: String, film: String) = TitleVolume(this, person, film).apply {
         changed = ::showVolume
-        rerouted = { overlay.panel.refresh() }
+        rerouted = { refreshPanels() }
     }
 
     private fun showVolume() {
@@ -863,6 +864,38 @@ open class ViewingActivity : Activity() {
             }
     }
 
+    /** The panels open in the phones' remotes (#3765): the same rows, with nothing over the film here. */
+    private val remotePanels = RemotePanels({ name ->
+        if (ended || replacing || controls.player == null) null else when (name) {
+            "voice" -> RemotePanels.Source("Voz", ::voiceSections)
+            "subtitles" -> RemotePanels.Source("Legenda", ::subtitleSections)
+            "quality" -> RemotePanels.Source(PlayerOptions.QUALITY, ::qualitySections)
+            else -> null
+        }
+    }, { generation }) { frame -> host?.say(controlled, frame) }
+
+    /** A phone's row is being taken: its remote shows what changed, and the TV says nothing over the film. */
+    private var fromPhone = false
+
+    private fun askedPanel(frame: JSONObject) {
+        fromPhone = true
+        try {
+            remotePanels.receive(frame)
+        } finally {
+            fromPhone = false
+        }
+    }
+
+    private fun refreshPanels() {
+        overlay.panel.refresh()
+        remotePanels.follow()
+    }
+
+    private fun closePanels() {
+        overlay.panel.close()
+        remotePanels.close()
+    }
+
     /** Voz (#2949): one list, of the file's audio, the other sources' and the languages the app can look for. */
     private fun voiceSections() = panelSections().filter { it.key == "audio" }
 
@@ -903,7 +936,7 @@ open class ViewingActivity : Activity() {
      */
     private fun pickAudio(code: String) {
         if (ended || replacing || offline) return
-        overlay.panel.close()
+        closePanels()
         beforePick = BeforePick(pickedAudio, language, exact)
         pickedAudio = code
         language = playLanguage()
@@ -991,7 +1024,8 @@ open class ViewingActivity : Activity() {
         return appearanceRow(playback.appearance, customizing, { customizing = true }) { look ->
             playback.appearance = look
             val person = download?.person ?: chooser
-            changedAppearance = person to look
+            // Said as she leaves the page on the TV, which a phone never opened.
+            if (!fromPhone) changedAppearance = person to look
             worker.execute { runCatching { store.saveAppearance(person, look) } }
             titleView?.let(::placeCues)
         }
@@ -1067,7 +1101,7 @@ open class ViewingActivity : Activity() {
     /** The best source of [height] from the same point, now and in the title's other episodes; without one, Automática. */
     private fun pickQuality(height: Int?, foreign: Boolean) {
         if (ended || replacing || offline) return
-        overlay.panel.close()
+        closePanels()
         val source = prepared?.takeIf { controls.prepared != null && !it.manual && height != null && playingHeight() == height }
         // The one already marked, in play.
         if (height == exact?.height && (height == null || source != null)) return
@@ -1128,7 +1162,7 @@ open class ViewingActivity : Activity() {
 
     private fun switchSource(number: Int) {
         if (ended || replacing || number == active || number !in choices) return
-        overlay.panel.close()
+        closePanels()
         chosenSource = true
         resolve(titleId, number - 1, manual = true)
     }
@@ -1351,6 +1385,7 @@ open class ViewingActivity : Activity() {
                     .also { episode?.report(it) }
             else -> controls.state().also {
                 if (controls.player != null) {
+                    it.put("panels", org.json.JSONArray(RemotePanels.NAMES))
                     it.put("sources", org.json.JSONArray(choices))
                     prepared?.data?.optJSONArray("sourceDetails")?.let { details ->
                         // Without the number, which the remote says itself.
@@ -1368,12 +1403,14 @@ open class ViewingActivity : Activity() {
     internal open fun report() {
         val tv = host?.takeIf { it.open && !ended } ?: return
         tv.report(controlled, state())
+        remotePanels.follow()
     }
 
     /** A phone came, left or was removed. What one asked for ends with its connection. */
     private fun phonesChanged(next: List<Remote>) {
         fun here(id: String) = next.any { it.id == id && it.connected }
         remotes = next
+        remotePanels.keep(next.filter { it.connected }.map { it.id }.toSet())
         if (::overlay.isInitialized) overlay.panel.renewList(PlayerOptions.label("remote"))
         incoming?.takeIf { !here(it.controller) }?.let {
             it.cancel()
@@ -1447,6 +1484,7 @@ open class ViewingActivity : Activity() {
                 connecting = null
                 tell("${frame.getString("name")} conectado.")
             }
+            "panel" -> askedPanel(frame)
             "start" -> if (acceptsStart) ready.accept(frame, generation)?.let { cast(frame) }
             "source" -> {
                 val player = controls.player ?: return
@@ -2031,7 +2069,7 @@ open class ViewingActivity : Activity() {
                 retries.retire(previous)
             }
         }
-        overlay.panel.close()
+        closePanels()
         trace = PlaybackTrace()
         operation = "start"
         titleId = id
@@ -3379,7 +3417,7 @@ open class ViewingActivity : Activity() {
             sourceAction(failed = false)
             controls.prepared = current
             // A panel she opened while it loaded stays, now about what plays (#3466).
-            overlay.panel.refresh()
+            refreshPanels()
             loading.done()
             if (!shown.manual && !hers && exact?.anyAudio != true) language.preferred?.let { seekLanguage(shown, it) }
             showTransport()
@@ -3485,7 +3523,7 @@ open class ViewingActivity : Activity() {
                 going?.join(joining(beyond { file -> going.has { it.getString("fileId") == file } }))
                 val source = prepared ?: return@requestAlternative
                 if (list(id) != null && (again || source.data.optBoolean("more"))) join(id, source, response)
-                if (again) overlay.panel.refresh()
+                if (again) refreshPanels()
             }
         }
 
@@ -3523,6 +3561,7 @@ open class ViewingActivity : Activity() {
 
     /** A short notice over the player: which source, audio or subtitle took over (#2097). */
     private fun tell(notice: String) {
+        if (fromPhone) return
         Toast.makeText(this, notice, Toast.LENGTH_SHORT).show()
     }
 
@@ -3772,7 +3811,7 @@ open class ViewingActivity : Activity() {
         val device = token
         playback.speechSync = if (query == null || device == null) null else
             SpeechSync(playback, query, source.subtitles, main, torrentWorker,
-                { alignSpeech(device, it) }, { overlay.panel.refresh() })
+                { alignSpeech(device, it) }, { refreshPanels() })
         val journey = trace
         val watching = PlayWatch(media, playback, { language.preferred }, { source.promises(it) },
             { step, reason, said -> journey.note(step, reason, *said) }) { code, chosen -> tellFailure(code, chosen = chosen) }
@@ -3804,7 +3843,7 @@ open class ViewingActivity : Activity() {
                     playback.selectTracks(media, tracks, source.audioHint)
                 }
                 // A pick in the panel applies only once Media3 reselects: its check follows here.
-                overlay.panel.refresh()
+                refreshPanels()
                 watching.tracks(tracks)
                 report()
             }
