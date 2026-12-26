@@ -15,6 +15,8 @@ export const playerChoices = (page: Page) =>
 /** Puts the small player in full screen, which has what it leaves out:
  * Detalhes, Episódios and next (#3654). Any other player stays as it is. */
 export async function wholePlayer(page: Page) {
+  const details = page.getByRole('button', { name: 'Detalhes', exact: true })
+  await expect(playerChoices(page).or(details).first()).toBeVisible()
   if (await playerChoices(page).isVisible())
     await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
 }

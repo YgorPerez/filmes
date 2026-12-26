@@ -282,6 +282,20 @@ test('a paused HDR film shows the frame of each seek, and changes its audio and 
   ).toBe(1.5)
 })
 
+/** A blue block in the left quarter, tall enough for the controls to lift. */
+const BLUE_BLOCK = [
+  '[Script Info]',
+  'ScriptType: v4.00+',
+  'PlayResX: 640',
+  'PlayResY: 360',
+  '[V4+ Styles]',
+  'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+  'Style: Default,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1',
+  '[Events]',
+  'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  'Dialogue: 0,0:00:07.00,0:00:19.00,Default,,0,0,0,,{\\pos(40,80)\\p1\\c&HFF0000&}m 0 0 l 80 0 80 200 0 200',
+].join('\n')
+
 test('an HDR film fills the screen in its proportions, with a styled subtitle over it and no floating window (#3159)', async ({
   page,
 }) => {
@@ -291,19 +305,7 @@ test('an HDR film fills the screen in its proportions, with a styled subtitle ov
     language: 'de',
     position: 5000,
     remux: true,
-    // A blue block in the left quarter, tall enough for the controls to lift.
-    styledSubtitles: [
-      '[Script Info]',
-      'ScriptType: v4.00+',
-      'PlayResX: 640',
-      'PlayResY: 360',
-      '[V4+ Styles]',
-      'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-      'Style: Default,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1',
-      '[Events]',
-      'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
-      'Dialogue: 0,0:00:07.00,0:00:19.00,Default,,0,0,0,,{\\pos(40,80)\\p1\\c&HFF0000&}m 0 0 l 80 0 80 200 0 200',
-    ].join('\n'),
+    styledSubtitles: BLUE_BLOCK,
   })
   await listen(video)
   await expectTone(page, GERMAN)
