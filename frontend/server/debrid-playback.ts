@@ -7,7 +7,7 @@ import { FileLanguages, OtherLanguage } from './debrid-tracks'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
 import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
-import { audioOf, isUnclear, isUntold, knownAudio } from './heard-audio'
+import { audioOf, isUnclear, isUnstated, knownAudio } from './heard-audio'
 import { withLiveSeeds } from './live-seeds'
 import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
@@ -28,6 +28,7 @@ import {
 } from './addons/stremio'
 import {
   DebridFailure,
+  debridKind,
   Failure,
   fail,
   notReady,
@@ -46,7 +47,13 @@ import {
   unlessRefused,
 } from './debrid-files'
 import { asRanked, heldByKeys, type PlayKey } from './held-files'
-import { throughPool, throughWays, type Way, type Ways } from './key-pool'
+import {
+  KeyFailed,
+  throughPool,
+  throughWays,
+  type Way,
+  type Ways,
+} from './key-pool'
 import {
   beatsPeers,
   debridWays,
@@ -68,7 +75,7 @@ const CACHED_BATCH = 5
 /** How long a play searches, and how much of that may go to files whose listing
  * names no language: the rest is for the ones that name hers (#3778). */
 const SEARCH_MS = 15_000
-const UNTOLD_MS = 9000
+const UNSTATED_MS = 9000
 
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
   signal?: AbortSignal
@@ -105,7 +112,7 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached' | 'keys'> & {
  * (#3778). */
 const mayHaveAudio = (source: Stream, wanted: string) =>
   source.audio.some((tag) => languageBase(tag) === languageBase(wanted)) ||
-  (isDirect(source) ? isUnclear(source) : isUntold(source)) ||
+  (isDirect(source) ? isUnclear(source) : isUnstated(source)) ||
   speaksAny(linkAudio(source) ?? source.heard ?? [], [wanted])
 
 export function compatibleTorrent(
@@ -333,7 +340,18 @@ async function openFile(
   })
 }
 
-/** `error`, or that the untold file goes behind for it: the time to read such
+/** Why a file did not open before the time to read it was over, for the log. */
+function whyUnopened(error: unknown) {
+  const failure = error instanceof KeyFailed ? error.failure : error
+  if (notReady(failure)) return 'not ready'
+  // Any other error is the search's own, cut by the time.
+  if (!(failure instanceof Failure)) return 'time over'
+  const how =
+    failure instanceof DebridFailure ? debridKind(failure) : failure.message
+  return how === 'timeout' ? 'time over' : `refused, ${how}`
+}
+
+/** `error`, or that the unstated file goes behind for it: the time to read such
  * files was over, or only the device's own peers have it. */
 function orLeftUnread(
   error: unknown,
@@ -342,14 +360,15 @@ function orLeftUnread(
   limit: AbortSignal | undefined,
 ) {
   if (error instanceof OtherLanguage) return error
+  opening.languages.unopened(selected)
   if (limit?.aborted && !opening.signal.aborted)
-    return opening.languages.leave(selected)
+    return opening.languages.leave(selected, whyUnopened(error))
   const peers = forPeers(error, selected, opening.options)
   return (peers && opening.languages.leaveToPeers(selected)) || error
 }
 
 /** Opens the file through the first of `ways` that does. Throws
- * `OtherLanguage` when it turns out to lack her language, or to be untold and
+ * `OtherLanguage` when it turns out to lack her language, or to be unstated and
  * not read in time. */
 async function openThrough(
   selected: Candidate,
@@ -360,8 +379,9 @@ async function openThrough(
   const { signal, turn, languages } = opening
   const before = languages.opened(selected)
   if (before) return before
-  const limit = languages.limit(selected)
-  if (limit?.aborted) throw languages.leave(selected)
+  const passed = languages.passes(selected)
+  if (passed) throw languages.leave(selected, passed)
+  const limit = languages.hurries(selected) ? opening.enough : undefined
   const work = limit ? AbortSignal.any([signal, limit]) : signal
   try {
     const { way, got } = await throughWays(ways, work, (one) =>
@@ -571,7 +591,7 @@ async function rankedCandidates(
   whole = false,
 ) {
   const deadline = AbortSignal.timeout(SEARCH_MS)
-  const enough = AbortSignal.timeout(UNTOLD_MS)
+  const enough = AbortSignal.timeout(UNSTATED_MS)
   const signal = options.signal
     ? AbortSignal.any([deadline, options.signal])
     : deadline

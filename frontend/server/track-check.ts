@@ -15,7 +15,7 @@ import {
 } from './check-entries'
 import { resource, type Addon, type Media, type Stream } from './addons/stremio'
 import { knownTracks } from './file-tracks'
-import { isUntold } from './heard-audio'
+import { isUnstated } from './heard-audio'
 import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
 import { afterPlays } from './play-first'
@@ -451,8 +451,8 @@ function unknownFiles(files: Judged[], { capabilities = {} }: SourceOptions) {
   )
   // Few are looked at: the ones that name a language are the likely ones.
   return [
-    ...unknown.filter(({ source }) => !isUntold(source)),
-    ...unknown.filter(({ source }) => isUntold(source)),
+    ...unknown.filter(({ source }) => !isUnstated(source)),
+    ...unknown.filter(({ source }) => isUnstated(source)),
   ]
 }
 

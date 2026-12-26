@@ -16,7 +16,7 @@ export const frameClass =
 
 /** `Toque para tela cheia` (whole-player.tsx), under the player's top bar. */
 export const fullscreenPill =
-  'absolute inset-x-0 top-16 z-40 m-auto size-fit min-h-11 rounded-full bg-canvas/90 px-4 font-ui text-control-m text-fg transition-opacity duration-300 focus-visible:outline-2 focus-visible:outline-fg'
+  'absolute inset-x-0 top-16 z-40 m-auto size-fit min-h-11 rounded-full bg-canvas/90 px-4 font-ui text-control-m text-fg transition-opacity duration-200 focus-visible:outline-2 focus-visible:outline-fg'
 
 /** The button of the panel `kind` on the screen: the one pressed may have left
  * with the loading screen. */

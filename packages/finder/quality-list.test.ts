@@ -5,6 +5,7 @@ import type { SourceDetail } from './source-details.ts'
 import {
   fallbackTiers,
   openingQualities,
+  qualityHas,
   qualityLines,
   qualityNotice,
   type QualityLine,
@@ -45,7 +46,52 @@ for (const { name, lines, ...asked } of golden.lists)
     assert.deepEqual(plain(qualityLines(asked)), lines)
   })
 
-// The Android port does not have this one yet (#3778).
+// The Android port does not have these yet (#3778): its ticket is #3844, and
+// they move to the table with it.
+void test('what a play tries after another: files that name no language come after the ones in hers of their height, and before lower ones (#3778)', () => {
+  const details = [
+    { next: 1, resolution: 1080, audio: ['de'] },
+    { next: 2, resolution: 2160, audio: [] },
+    { next: 3, resolution: 2160, audio: ['en'] },
+    { next: 4, resolution: 1080 },
+    { next: 5, resolution: 2160, audio: ['de'] },
+    { next: 6, resolution: 720, audio: ['de'] },
+  ]
+  const order = (asked: Asked) =>
+    fallbackTiers(details, asked).map((tier) => tier.map((d) => d.next))
+  const kept = { picked: 2160, languages: ['original'], original: ['de'] }
+  assert.deepEqual(order(kept), [[5], [2], [1], [4], [6], [3]])
+  assert.deepEqual(order({ ...kept, anyAudio: true }), [
+    [5],
+    [2],
+    [3],
+    [1],
+    [4],
+    [6],
+  ])
+})
+
+void test('the notice of another quality: one that a source without a language has is not only in another language (#3778)', () => {
+  const asked = { picked: 2160, languages: ['de'] }
+  const has = (...audio: (string[] | undefined)[]) =>
+    qualityHas(
+      audio.map((spoken, next) => ({ next, resolution: 2160, audio: spoken })),
+      asked,
+    )
+  assert.equal(has(['en'], []), 'hers')
+  assert.equal(has(['en'], undefined), 'hers')
+  assert.equal(has(['en'], ['fr']), 'other')
+  assert.equal(has(['en'], ['de']), 'hers')
+  assert.equal(has(), 'none')
+  assert.equal(
+    qualityHas([{ next: 1, resolution: 2160, audio: ['en'] }], {
+      ...asked,
+      languages: [],
+    }),
+    'hers',
+  )
+})
+
 void test('Qualidade: a quality is not only in another language while one of its sources names none, though a late addon numbered it last', () => {
   const lines = qualityLines({
     details: [

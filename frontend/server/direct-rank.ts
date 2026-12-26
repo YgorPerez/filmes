@@ -12,16 +12,16 @@ export type Place = {
   /** The picture's own height. */
   picture: number
   /** Its listing names no language, and it is read before it plays (#3778). */
-  untold: boolean
+  unstated: boolean
   /** How a file arrives: from a debrid that may have it ready, from one that
    * has to fetch it or from the device's peers, or not at all. */
   arrives: 'ready' | 'later' | 'never'
 }
 
-/** Whether an untold file is no better a picture than a link that names the
+/** Whether an unstated file is no better a picture than a link that names the
  * language. */
 const isDoubted = (file: Place, link: Place) =>
-  file.untold && !link.untold && file.picture <= link.picture
+  file.unstated && !link.unstated && file.picture <= link.picture
 
 /** Whether `file` goes after a link at `link`: never one that is ready and all
  * that was asked for. */

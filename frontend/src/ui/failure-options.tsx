@@ -1,4 +1,4 @@
-import type { playbackLinks, PlaybackResume } from '@filmes/finder/handoff'
+import type { PlayerLink, PlaybackResume } from '@filmes/finder/handoff'
 import {
   torrentLabel,
   TORRENT_REASONS,
@@ -8,7 +8,13 @@ import {
 import { InstallFinder } from './continue-in-app'
 import { AppLink, BusyLabel, Button, FormButton } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { external, filesOf, type Failure, type Player } from './failure-ways'
+import {
+  appOf,
+  filesOf,
+  playersOf,
+  type Failure,
+  type Player,
+} from './failure-ways'
 import { VlcGuidance } from './vlc-guidance'
 
 // What a play that failed offers besides its way on (player-failure.tsx), in the page under the picture (#3777): the
@@ -22,8 +28,8 @@ export function FailureOptions({
   failure: Failure
 }) {
   const { torrents } = player
-  const { links = [], installers = [], blocked } = failure
-  const app = links.some((link) => !external(link))
+  const { installers = [], blocked } = failure
+  const app = appOf(failure) !== undefined
   // The Motor is for who has no app here (#2880).
   const motor = !app || torrents ? installers : []
   const files = torrents ? [] : filesOf(player)
@@ -36,7 +42,7 @@ export function FailureOptions({
     >
       {app && !torrents && <InstallFinder />}
       <OtherPlayers
-        players={links.filter(external)}
+        players={playersOf(failure)}
         resume={failure.resume}
         folded={app || motor.length > 0}
       />
@@ -78,7 +84,7 @@ function OtherPlayers({
   resume,
   folded = false,
 }: {
-  players: ReturnType<typeof playbackLinks>
+  players: PlayerLink[]
   resume?: PlaybackResume
   folded?: boolean
 }) {

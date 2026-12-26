@@ -112,6 +112,7 @@ export async function leaveWhole(from: Element) {
   const whole = wholeOf(from)
   if (!whole) return
   collapse(whole)
+  // Leaving says no only when it was left meanwhile.
   if (isNative(whole)) await leaveNative(whole).catch(() => undefined)
 }
 
@@ -155,6 +156,7 @@ export function watchTurns(
       if (taps && whole.hasAttribute('data-expanded')) tell(true)
     } else if (matchMedia(UPRIGHT).matches) {
       collapse(whole)
+      // The browser may leave by itself as the phone turns, and then says no.
       if (document.fullscreenElement)
         await document.exitFullscreen().catch(() => undefined)
     }
@@ -173,6 +175,7 @@ export function watchTurns(
       document.fullscreenElement === whole &&
       matchMedia('(pointer: coarse)').matches
     )
+      // It says no when `turned` left it first.
       void document.exitFullscreen().catch(() => undefined)
   }
   const expanded = new MutationObserver(() => {

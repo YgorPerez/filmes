@@ -5,16 +5,28 @@ import {
   RECOVERY_LABELS,
   type RecoveryAction,
 } from '@filmes/finder/playback-recovery'
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react'
 import { AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { FinderLink } from './continue-in-app'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { external, hasOptions, type Failure, type Player } from './failure-ways'
+import {
+  appOf,
+  hasOptions,
+  playersOf,
+  type Failure,
+  type Player,
+} from './failure-ways'
 import { frameClass, tap } from './player-frame'
 import { useWholePlayer } from './player-panel-shape'
-import { leaveWhole } from './player-whole'
+import { back, leaveWhole } from './player-whole'
 
 // A play that ended without a film keeps the player's place (#3777): the title's wide picture, what failed and the way on
 // are where she was looking, at the top of an upright phone or over the whole screen. The lists stay in the page, under
@@ -47,18 +59,20 @@ function FailureMessage({
   failure,
   episode,
   quiet = false,
+  className = 'text-body-m',
 }: {
   failure: Failure
   episode?: string
   /** Another line is the one that says it now. */
   quiet?: boolean
+  className?: string
 }) {
-  const { message, links = [] } = failure
+  const { message } = failure
   if (!message) return null
   // Beside another player, what the app would do is said too.
-  const app = links.some(external) && links.find((link) => !external(link))
+  const app = playersOf(failure).length > 0 && appOf(failure)
   return (
-    <p role={quiet ? undefined : 'alert'} className="pr-10 text-body-m">
+    <p role={quiet ? undefined : 'alert'} className={className}>
       {episode && <strong>{episode} · </strong>}
       {message}
       {app && ' ' + appWayOut(failure)}
@@ -66,9 +80,9 @@ function FailureMessage({
   )
 }
 
-/** The app first, where it plays what this browser does not (#2577, #2762). */
+/** The app first. */
 function AppWay({ failure }: { failure: Failure }) {
-  const app = failure.links?.find((link) => !external(link))
+  const app = appOf(failure)
   if (!app) return null
   return (
     <FinderLink
@@ -133,10 +147,9 @@ function PositionWays({ settle }: Player) {
 
 /** Looks again, unless a second try would fail the same. */
 function Retry({ player, failure }: { player: Player; failure: Failure }) {
-  const { discoverAgain, actions, links } = failure
+  const { discoverAgain, actions } = failure
   if (failure.terms || (!discoverAgain && actions?.length === 0)) return null
-  const second =
-    actions?.includes('settings') || links?.some((link) => !external(link))
+  const second = actions?.includes('settings') || appOf(failure)
   return (
     <Button
       variant={second ? 'secondary' : undefined}
@@ -148,17 +161,34 @@ function Retry({ player, failure }: { player: Player; failure: Failure }) {
   )
 }
 
-/** What failed while the film goes on, in the page under it. */
+type PlayingFailed = Pick<
+  FailedProps,
+  'player' | 'failure' | 'household' | 'episode'
+>
+
+/** What failed while the film goes on: over it first (`RefusedOverFilm`), then
+ * in the page under it, where it is not told again. */
 export function PlayingFailure({
   player,
   failure,
   household,
   episode,
-}: Pick<FailedProps, 'player' | 'failure' | 'household' | 'episode'>) {
+  over = false,
+}: PlayingFailed & { over?: boolean }) {
   return (
     <>
-      <FailureMessage failure={failure} episode={episode} />
-      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+      <FailureMessage
+        failure={failure}
+        episode={episode}
+        quiet={!over}
+        className={over ? '' : undefined}
+      />
+      <div
+        className={
+          'flex flex-wrap items-center gap-2 empty:hidden' +
+          (over ? ' mt-2 justify-center' : '')
+        }
+      >
         <AppWay failure={failure} />
         <PageWays failure={failure} household={household} />
         {failure.actions?.includes('settings') && (
@@ -166,6 +196,30 @@ export function PlayingFailure({
         )}
       </div>
     </>
+  )
+}
+
+/** Long enough to read it and to press its way on. */
+const REFUSED_MS = 8000
+
+/** The same over the picture, which full screen shows too, for a few seconds,
+ * and while the focus is in it. */
+export function RefusedOverFilm({
+  gone,
+  ...failed
+}: PlayingFailed & { gone: (failure: Failure) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const leave = useEffectEvent(() => {
+    if (!box.current?.contains(document.activeElement)) gone(failed.failure)
+  })
+  useEffect(() => {
+    const timer = setInterval(() => leave(), REFUSED_MS)
+    return () => clearInterval(timer)
+  }, [])
+  return (
+    <div ref={box}>
+      <PlayingFailure {...failed} over />
+    </div>
   )
 }
 
@@ -226,12 +280,23 @@ export function FailedPlayer(props: FailedProps) {
           className="absolute inset-0 size-full object-cover opacity-30"
         />
       )}
+      <button
+        type="button"
+        aria-label="Voltar"
+        onClick={({ currentTarget }) => back(currentTarget)}
+        className={tap + ' absolute top-1 left-1 z-10 size-11'}
+      >
+        <Icon name="back" />
+      </button>
       <div className="absolute inset-0 overflow-auto">
         <div className="flex min-h-full flex-col items-start justify-center gap-2 p-3 @lg:px-5">
           <FailureMessage
             failure={failure}
             episode={episode}
             quiet={player.torrents?.chosen !== undefined && !failure.position}
+            // Clear of the buttons in the corners; a phone's picture has room
+            // for three lines over two rows of buttons.
+            className="px-10 text-caption @lg:text-body-m"
           />
           <div className="flex flex-wrap items-center gap-2">
             <Ways {...props} />
