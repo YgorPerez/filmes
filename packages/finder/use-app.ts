@@ -1319,6 +1319,20 @@ export function useApp() {
   /** O que assistir? for more like the title of `screen`. */
   const askSimilar = (screen: ShelfScreen, film: Film) =>
     ask(screen, similarDraft(film))
+  /** Explorar with the tag of a theme of the Parecidos of `screen` (#3842);
+   * Back returns to the title. Hers alone, as a link's filters. */
+  const exploreTheme = (screen: ShelfScreen, tag: string) => {
+    interrupt()
+    const filters = { tag }
+    discoverFilms(
+      {
+        ...returnToShelf(screen),
+        exploredFrom: screen,
+        search: { query: '', filters },
+      },
+      filters,
+    )
+  }
   /** A title with no card to bring its name: the page itself says it. `from`:
    * the page Back returns to. */
   function openTitle(
@@ -1490,6 +1504,7 @@ export function useApp() {
     downloadsFrom,
     /** Tenho um código de Sessão. */
     enterSession: invitation.enter,
+    exploreTheme,
     goHome,
     /** The page of a tab, as its button in the menu opens it. */
     goTo: (shell: ShelfScreen, id: Destination) =>

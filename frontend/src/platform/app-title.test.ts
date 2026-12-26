@@ -24,8 +24,9 @@ import {
 import { weightsWith } from '../../../packages/engine/test/recommendation/support.ts'
 import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
 import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
-import { similarCards } from './similar-titles'
+import { similarCards, similarThemeCards } from './similar-titles'
 import { titlePage } from './title-page'
+import type { SimilarThemeRow } from '@filmes/finder/title-page'
 import type { TitleCard } from '@filmes/finder/title-card'
 
 // The title page on the phone and the TV (#2153): `titulo` answers the
@@ -752,6 +753,40 @@ test('Parecidos on the app: the Parecido in its order, with what she saw marked 
   expect(
     await similarCards(engine, WRITING_LETTERS, null, { log: () => {} }),
   ).toEqual(titles.map(({ watchlist: _list, ...card }) => card))
+  expect((await read('bruno', 'tt0000000')).status).toBe(404)
+  expect((await read('ana', WRITING_LETTERS)).status).toBe(400)
+})
+
+test('the Parecidos by theme are rows of cards, for who may open the title', async () => {
+  const fixture = useFixture()
+  // Three titles of the fixture share "family" with it.
+  const vars = weightsWith(fixture, 'min_titles = 4', 'min_titles = 3')
+  const { engine, api, deviceToken } = await pairedDevice({
+    ...fixture,
+    vars: { ...fixture.vars, ...vars },
+  })
+  const read = (person: string, film: string) =>
+    api('titulo', deviceToken, { person, film, part: 'themes' })
+  const { themes } = (await (await read('bruno', WRITING_LETTERS)).json()) as {
+    themes: SimilarThemeRow[]
+  }
+  expect(
+    themes.map(({ tag, label, titles }) => [
+      tag,
+      label,
+      titles.map(({ title }) => title),
+    ]),
+  ).toEqual([
+    ['family', 'família', ['Tinta e Papel', 'Mesa de Domingo', 'Rascunho']],
+  ])
+  // A visitor of the site reads the same rows, with no one's marks.
+  const visitor = await similarThemeCards(engine, WRITING_LETTERS, null, {
+    log: () => {},
+  })
+  expect(visitor).toMatchObject([{ tag: 'family', label: 'família' }])
+  expect(await (await read('bruno', 'tt9000101')).json()).toEqual({
+    themes: [],
+  })
   expect((await read('bruno', 'tt0000000')).status).toBe(404)
   expect((await read('ana', WRITING_LETTERS)).status).toBe(400)
 })

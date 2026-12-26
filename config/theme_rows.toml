@@ -1,0 +1,84 @@
+# As linhas de "Por tema" nos Parecidos de um título (#3842). Uma linha é uma
+# Tag própria do título, pelo rótulo dela em português (tag_labels.toml). Aqui
+# ficam os rótulos que não são tema e os que dizem o mesmo, conferidos à mão e
+# comparados sem acento, maiúscula nem o "s" do fim de cada palavra ("fantasma"
+# e "fantasmas" já são um só). As tags de prêmio e de lista saem pelo
+# popular_tags.toml. Quantas linhas e quantos títulos: [similar_themes] de
+# weights.toml.
+
+# Só elogiam, dão nota ou falam da produção: não dizem de que o filme trata.
+left_out = [
+  "3D", "70mm", "ação com efeitos digitais", "arte", "artístico", "atuação", "baixo orçamento",
+  "brega", "CGI", "cinema de arte", "cinema independente", "clássico", "clássico cult", "clichê",
+  "complexo", "complicado", "confuso", "continuação", "cult", "design gráfico", "diálogos",
+  "divertido", "efeitos especiais", "emocionante", "empolgante", "engraçado sem querer",
+  "estiloso", "estreia na direção", "estupidez", "exagerado", "ficção científica cult",
+  "ficção científica inteligente", "filme cult", "final fora do padrão", "final marcante",
+  "fotografia", "franquia", "frases marcantes", "independente", "língua estrangeira", "longo",
+  "muito diálogo", "narrativa", "paisagens bonitas", "personagens complexos", "polêmico",
+  "prazer culposo", "prequel", "refilmagem", "roteiro", "sem enredo", "série", "superprodução",
+  "tão ruim que é bom", "tão ruim que é engraçado", "trama complicada", "trilha sonora",
+  "trilha sonora marcante", "trilogia",
+]
+
+# Cada grupo diz a mesma coisa: do grupo, só a mais própria do título vira
+# linha.
+same = [
+  ["adaptação literária", "adaptado de livro", "baseado em livro"],
+  ["adaptado de quadrinhos", "baseado em quadrinhos", "quadrinhos"],
+  ["adaptação de videogame", "adaptado de videogame", "baseado em videogame"],
+  ["adolescência", "adolescentes", "filme adolescente", "juventude"],
+  ["alienígena", "contato alienígena", "primeiro contato"],
+  ["amadurecimento", "autodescoberta"],
+  ["androide", "androides e ciborgues", "ciborgue", "robôs"],
+  ["animação por computador", "animado", "desenho animado"],
+  ["anos 80", "anos 1980"],
+  ["apocalipse", "fim do mundo", "pós-apocalíptico", "futuro pós-apocalíptico"],
+  ["apocalipse zumbi", "zumbis", "mortos-vivos"],
+  ["assalto", "assalto a banco"],
+  ["assassino", "assassinato"],
+  ["assassino de aluguel", "assassinos de aluguel"],
+  ["baseado em fatos", "baseado em fatos reais"],
+  ["biográfico", "cinebiografia"],
+  ["bruxaria", "bruxas"],
+  ["casa mal-assombrada", "assombração", "fantasma", "fantasmas e além", "história de fantasma"],
+  ["comédia romântica", "romance leve"],
+  ["comovente", "de chorar", "de partir o coração", "triste"],
+  ["conto de fadas", "contos de fadas"],
+  ["crime organizado", "máfia", "gângster", "gângsteres"],
+  ["demônio", "possessão", "possessão demoníaca", "exorcismo"],
+  ["detetive", "detetive particular", "investigação", "investigação policial"],
+  ["distopia", "futuro distópico"],
+  ["dragão", "dragões"],
+  ["engraçado", "hilário", "humor"],
+  ["espaço", "espaço sideral", "nave espacial", "viagem espacial", "astronautas"],
+  ["espionagem", "espiões", "agente secreto", "thriller de espionagem"],
+  ["família", "laços familiares", "relações familiares"],
+  ["feminismo", "feminista"],
+  ["filme de época", "drama de época"],
+  ["final com reviravolta", "final surpreendente", "reviravolta", "reviravoltas"],
+  ["fuga", "fugitivo", "em fuga"],
+  ["golpe elaborado", "golpista", "golpistas"],
+  ["hipnótico", "onírico", "surreal", "surrealismo"],
+  ["horrores da guerra", "tempo de guerra"],
+  ["loop temporal", "paradoxo temporal", "viagem no tempo"],
+  ["magia", "mágica", "magos"],
+  ["melancolia", "melancólico"],
+  ["meloso", "sentimental"],
+  ["monstro", "filme de monstro"],
+  ["músico", "músicos", "banda"],
+  ["Natal", "Papai Noel"],
+  ["nazismo", "nazistas", "Alemanha nazista"],
+  ["neo-noir", "noir", "thriller noir"],
+  ["nostalgia", "nostálgico"],
+  ["paródia", "sátira"],
+  ["polícia", "policial", "policiais"],
+  ["prisão", "fuga da prisão"],
+  ["relação gay", "romance gay", "temática gay", "homossexualidade"],
+  ["road movie", "viagem de carro"],
+  ["sangrento", "sangue", "gore", "violento", "violência"],
+  ["serial killer", "psicopata"],
+  ["terror psicológico", "thriller psicológico", "psicológico"],
+  ["vício", "vício em drogas", "drogas"],
+  ["vingança", "justiceiro"],
+]

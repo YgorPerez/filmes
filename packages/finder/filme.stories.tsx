@@ -127,6 +127,7 @@ function Filme({
         television={television}
         open={press}
         askSimilar={press}
+        explore={press}
         room={pageRoom(pageWidth(width, television), television, 'film')}
         synopsis={film.synopsis}
       >
@@ -284,6 +285,26 @@ export const PhoneParecidos = {
       play.canvas.getByRole('tab', { name: 'Parecidos' }),
     )
     button('O que assistir parecido com este?')
+    similar()
+  },
+}
+
+/** "Por tema" (#3842), a row per theme with its name over it. */
+export const PhoneParecidosPorTema = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.canvas.findByText('Parecidos')
+    await play.userEvent.click(
+      play.canvas.getByRole('tab', { name: 'Parecidos' }),
+    )
+    await play.canvas.findByText('Por tema')
+    await play.userEvent.click(
+      play.canvas.getByRole('tab', { name: 'Por tema' }),
+    )
+    button('Cidade pequena')
+    button('Família')
     similar()
   },
 }
@@ -606,6 +627,27 @@ export const TVParecidos = {
     play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
     await play.userEvent.keyboard('{Enter}')
     similar()
+  },
+}
+
+/** The remote opens "Por tema" and stays on it. */
+export const TVParecidosPorTema = {
+  ...tv,
+  render: () => <Filme television />,
+  play: async (play: Play) => {
+    await sections(play)
+    await play.canvas.findByText('Parecidos')
+    play.canvas.getByRole('tab', { name: 'Parecidos' }).focus()
+    await play.userEvent.keyboard('{Enter}')
+    await play.canvas.findByText('Por tema')
+    const tab = play.canvas.getByRole('tab', { name: 'Por tema' })
+    tab.focus()
+    await play.userEvent.keyboard('{Enter}')
+    button('Cidade pequena')
+    button('Família')
+    similar()
+    if (!document.activeElement?.textContent.includes('Por tema'))
+      throw new Error('The focus left Por tema')
   },
 }
 

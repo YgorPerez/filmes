@@ -46,6 +46,7 @@ import {
   breakdownLines,
   type CastEntry,
   type FichaRow,
+  type SimilarView,
   type TitlePage,
   type TitleTab,
   type TitleYou,
@@ -83,6 +84,7 @@ export function TitleSections({
   television,
   open,
   askSimilar,
+  explore,
 }: {
   group: boolean
   title: string
@@ -125,7 +127,10 @@ export function TitleSections({
   open: (card: TitleCard) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
+  /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
+  explore: (tag: string) => void
 }) {
+  const [similarView, chooseView] = useState<SimilarView>('all')
   const [cut, cutSynopsis] = useState(false)
   const [personal, setPersonal] = useState(false)
   useEffect(() => {
@@ -224,7 +229,7 @@ export function TitleSections({
   const tabs = titleTabs({
     kind: show || page?.kind === 'show' ? 'show' : 'film',
     cast: page?.about.cast?.length ?? 0,
-    similar: similar.length,
+    similar: similar.titles.length,
   })
   const drawRow = (row: TitleRow, episodes?: EpisodesPart) => {
     switch (row.kind) {
@@ -250,10 +255,13 @@ export function TitleSections({
       case 'similar':
         return (
           <SimilarTitles
-            titles={similar}
+            {...similar}
+            view={similarView}
+            choose={chooseView}
             kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
+            explore={explore}
             open={open}
           />
         )

@@ -1,18 +1,39 @@
 import type { FilmPage } from '@filmes/engine'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { similarQuery } from '../similar-titles'
+import { similarQuery, similarThemesQuery } from '../similar-titles'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
+const titled = (...ids: string[]) =>
+  SAMPLE_CARDS.filter((card) => ids.includes(card.id))
+
+/** The rows of "Por tema" (#3842). */
+const THEMES = [
+  {
+    tag: 'small town',
+    label: 'cidade pequena',
+    titles: titled('tt9000601', 'tt0140888', 'tt14961016', 'tt0455944'),
+  },
+  {
+    tag: 'family',
+    label: 'família',
+    titles: titled('tt9000601', 'tt0317248', 'tt0140888', 'tt14961016'),
+  },
+]
+
 /** A decorator: the Parecidos of `page` are read already (#2978). */
-export const withSimilar = ({ id, viewer }: FilmPage) =>
+export const withSimilar = ({ id, viewer }: FilmPage, themes = THEMES) =>
   function Similar(Story: () => ReactNode) {
     const client = useQueryClient()
-    useState(() =>
+    useState(() => {
       client.setQueryData(
         similarQuery(id, viewer?.person).queryKey,
         SAMPLE_CARDS.filter((card) => card.id !== id),
-      ),
-    )
+      )
+      client.setQueryData(
+        similarThemesQuery(id, viewer?.person).queryKey,
+        themes,
+      )
+    })
     return <Story />
   }

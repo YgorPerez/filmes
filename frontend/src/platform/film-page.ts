@@ -145,7 +145,7 @@ import {
 import { cartazWanted } from './lists'
 import type { SessionView } from '@filmes/finder/session-view'
 import { sessionView } from './session-view'
-import { similarCards } from './similar-titles'
+import { similarCards, similarThemeCards } from './similar-titles'
 import { withMarks } from './title-cards'
 
 // The Notas de conteúdo of one film (#639), for the section that loads them when it opens: the film sheet of the Link
@@ -477,6 +477,14 @@ export async function appSimilarTitles(id: string, viewer: string | null) {
   const log = logEngineError
   const cards = await similarCards(appEngine(), id, viewer, { log })
   return cards === 'unknown' || cards === null ? [] : cards
+}
+
+/** The same Parecidos in rows by theme (#3842); none when they cannot be
+ * read, and then the tab has the one view. */
+export async function appSimilarThemes(id: string, viewer: string | null) {
+  const log = logEngineError
+  const rows = await similarThemeCards(appEngine(), id, viewer, { log })
+  return rows === 'unknown' || rows === null ? [] : rows
 }
 
 /** A page of every public Lista with film `id` that `viewer` may see

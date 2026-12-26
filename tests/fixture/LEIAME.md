@@ -498,3 +498,7 @@ Rolo Perdido (`tt9061001`, 1975) não tem duração e tem 0 votos, para nunca se
 O progresso (#617) monta um Catálogo à parte com `tests/fixture/awards`, `tests/fixture/curated_lists` e `tests/fixture/stats_progress`, que traz Topo Um (`tt9061701`, 50.000 votos, 9), Topo Dois (`tt9061702`, 30.000, 9), Topo Três (`tt9061703`, 25.000, 8) e Quase no Topo (`tt9061704`, 24.999, 9,5, fora pelos votos). Com As Horas Lentas e Sombra Morna, 5 filmes passam do mínimo de votos. Na competição de Cannes estão A Coleção e A Palma, e O Pátio e A Travessia foram indicados à Palma de Ouro: 4 filmes. Na Série de filmes, a Olga vê 3 dos 4 Cais (falta Cais: Origens) e os 2 Lados; Estelar é franquia e não conta.
 
 Anime (#2713): uma animação do IMDb (Animation) em japonês ou do Japão (`Q17`, o QID real, como o japonês `Q5287`). Lanterna do Vale (`tt9271301`), filme do Japão, e Pequenos Espíritos (`tt9271302`), Série de TV em japonês, são anime; Caixa de Lápis (`tt9271303`), animação em português, não é, nem Chuva em Quioto (`tt9115502`), em japonês e sem Animation. Os três têm menos de 1.000 votos e nunca são Candidatos.
+
+### Linhas por tema (#3842)
+
+`tests/fixture/theme_rows` entra por cima do Catálogo só no teste dos Parecidos por tema. São 13 filmes de Natal com genoma, `tt9384200` a `tt9384212`: Natal na Serra (`tt9384200`) é o título da página, A Ceia (`tt9384201`) é para 16 anos e fica fora para uma criança, e `tt9384211` e `tt9384212` só têm `christmas` como Tag do modelo, então não entram na linha.
