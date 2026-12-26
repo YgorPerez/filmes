@@ -29,7 +29,7 @@ import {
   vi,
 } from 'vite-plus/test'
 import { Route as Inicio } from '#/routes/index'
-import type { readHomeShelves, readShelfPage } from '#/content/gallery'
+import type { readHomeShelves, readShelfPage } from '#/content/home-shelves'
 import { homeSends } from './last-shelves'
 import { ValidatedForm } from './post-form'
 
@@ -40,7 +40,7 @@ const reads = vi.hoisted(() => ({
   shelves: vi.fn<() => Promise<HomeShelves>>(),
   page: vi.fn<(asked: { data: { cursor: number } }) => Promise<ShelfPage>>(),
 }))
-vi.mock('#/content/gallery', async (original) => ({
+vi.mock('#/content/home-shelves', async (original) => ({
   ...(await original<object>()),
   readHomeShelves: reads.shelves,
   readShelfPage: reads.page,

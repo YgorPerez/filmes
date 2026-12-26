@@ -310,8 +310,9 @@ const tabsIn = (within: Page | Locator) =>
 const topOf = (it: Locator) =>
   it.evaluate((node) => Math.round(node.getBoundingClientRect().top))
 
-/** The site's bar is over the page on a desktop, and a phone's is below. */
-const underBar = (project: string) => (project === 'desktop' ? 64 : 0)
+/** The site's bar is over the page: a phone's is the slim one, with its line,
+ * since its tabs are below. */
+const underBar = (project: string) => (project === 'desktop' ? 64 : 57)
 
 /** The fixture's film with four people in its cast. */
 const FICHA = 'tt9055801'

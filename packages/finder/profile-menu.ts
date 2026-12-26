@@ -2,13 +2,9 @@
 // and what comes after them. The words, the order and what a tap does, the
 // same on the phone, the TV and the site; each draws it in its own shape.
 
-import { listed } from './words.ts'
+import { menuTitle } from './face-words.ts'
 
 type Face = { person: string; name: string; locked?: boolean }
-
-/** Who is watching, as a sentence says them. */
-export const names = (list: readonly Pick<Face, 'name'>[]) =>
-  listed(list.map(({ name }) => name))
 
 /** What comes after the faces. */
 export const MENU_ROWS = {
@@ -36,28 +32,6 @@ export type ProfileMenuRow = keyof typeof MENU_ROWS
 
 /** What the face does, under her name in the TV's open menu. */
 export const CHANGE_PROFILE = 'Trocar perfil'
-
-/** Her menu outside a Casa while her name has not come. */
-const NO_NAME = 'Sua Conta'
-
-/** What the face is called: it opens the menu. */
-export const faceLabel = (
-  viewers: readonly Pick<Face, 'name'>[],
-  casa = true,
-) => {
-  if (viewers.length) return `Perfil de ${names(viewers)}, trocar perfil`
-  return casa ? 'Escolher perfil' : NO_NAME
-}
-
-/** The menu's title: who watches now, by name outside a Casa. */
-export const menuTitle = (
-  viewers: readonly Pick<Face, 'name'>[],
-  casa = true,
-) => {
-  if (!casa) return names(viewers) || NO_NAME
-  if (!viewers.length) return 'Quem vai assistir?'
-  return `${names(viewers)} ${viewers.length > 1 ? 'estão assistindo' : 'está assistindo'}`
-}
 
 /** What the menu shows. `profiles` in the order of "Quem vai assistir?", so
  * each face keeps its place; none on the site's picker. `casa`: she is in

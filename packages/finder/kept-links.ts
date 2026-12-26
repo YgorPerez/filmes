@@ -2,6 +2,7 @@
 // its next play starts from it while the server is asked, as on the phone
 // and the TV (#2846). Signing out forgets them all.
 
+import { LINKS_KEY as KEY, forgetLinks } from './forget-links.ts'
 import type { Source } from './web-player'
 
 type BrowserStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -37,7 +38,6 @@ type Kept = {
   better?: KeptSource
 }
 
-const KEY = 'finder:links'
 const KEPT = 20
 const KEPT_MS = 7 * 24 * 3_600_000
 
@@ -60,7 +60,7 @@ function read(storage: BrowserStorage | undefined, now: number): Kept[] {
 function write(storage: BrowserStorage | undefined, kept: Kept[]) {
   try {
     if (kept.length) storage?.setItem(KEY, JSON.stringify(kept))
-    else storage?.removeItem(KEY)
+    else forgetLinks(storage)
   } catch {
     /* The next play searches, as before. */
   }
@@ -158,6 +158,3 @@ export function forgetLink(storage: BrowserStorage | undefined, key: string) {
     read(storage, Date.now()).filter((k) => k.key !== key),
   )
 }
-
-export const forgetLinks = (storage: BrowserStorage | undefined) =>
-  write(storage, [])

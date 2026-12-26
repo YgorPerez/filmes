@@ -12,12 +12,11 @@ import { ListRow, RowGroup, SectionTitle } from './page-parts'
 import { ProfileFace } from './profile-face'
 import {
   CHANGE_PROFILE,
-  faceLabel,
-  names,
   pressedFace,
   profileMenu,
   type ProfileMenuRow,
 } from './profile-menu'
+import { faceLabel, names } from './face-words'
 import { landFocus } from './tv-focus'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'

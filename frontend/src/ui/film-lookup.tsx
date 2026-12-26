@@ -5,7 +5,7 @@ import { Button as SagaPickerButton, BusyLabel } from './ds/button'
 import { controlValues } from './session-actions'
 import type { EntityMatch, FilmRef } from '@filmes/engine'
 import { useEffect, useRef, useState } from 'react'
-import { searchFieldOf } from '#/content/person-action'
+import { searchFieldOf } from '#/content/person-form'
 import {
   CATALOG_SEARCH,
   filmItem,
@@ -22,7 +22,7 @@ import { PERSON } from './account-labels'
 import { CHOSEN_PRESSED } from './ds/button-class'
 import { ValidatedForm, PostAnswers } from './post-form'
 import { FormButton as Button } from './shadcn/button'
-import { InlineIcon as Icon, Icon as SagaPickerIcon } from './ds/icons'
+import { Icon as SagaPickerIcon, InlineIcon as Icon } from './ds/icons'
 import { Alert, Notice } from './ds/notice'
 import { CatalogCombobox, type ComboOption } from './catalog-combobox'
 import { useFieldProblem } from './person-parts'

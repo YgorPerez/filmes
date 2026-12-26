@@ -48,9 +48,9 @@ import { CARDS, COLUMN, POSTERS } from './ds/page-title'
 import { Panel } from './ds/panel'
 import { Poster } from './ds/poster'
 import {
-  InlineIcon,
   Icon as DsIcon,
   Icon,
+  InlineIcon,
   InlineIcon as QueueIcon,
   InlineIcon as OnlyOursIcon,
 } from './ds/icons'
@@ -105,7 +105,7 @@ import {
   FilmTitle as QueueFilmTitle,
 } from './ds/film-cover'
 import { Alert, Submit, ActionTextField } from './person-parts'
-import { Breakable } from './ds/avatar'
+import { Breakable } from './ds/breakable'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
 import {
   filmOptions,

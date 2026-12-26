@@ -21,7 +21,7 @@ import type {
 } from '#/platform/sessions'
 import { buttonClass, CARD_ACTION, PAGE_ACTION } from './ds/button-class'
 import { cx } from './ds/cx'
-import { HOME, SHELF_PAGE, SHELVES, isFirstVisit } from './session-actions'
+import { HOME, SHELVES, isFirstVisit } from './session-actions'
 
 import { Icon as DsIcon } from './ds/icons'
 
@@ -353,10 +353,10 @@ function Row({
       {failed && (
         <ShelfItem>
           <button type="button" onClick={more} className={END_CARD}>
-            <EndWords title={RETRY}>{SHELF_PAGE.pages.failed}</EndWords>
+            <EndWords title={RETRY}>{SHELVES.moreFailed}</EndWords>
           </button>
           <span role="status" className="sr-only">
-            {SHELF_PAGE.pages.failed}
+            {SHELVES.moreFailed}
           </span>
         </ShelfItem>
       )}

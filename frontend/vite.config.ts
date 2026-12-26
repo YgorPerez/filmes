@@ -458,7 +458,7 @@ export default defineConfig({
                   // The Casa's fields are built on the ones here, and
                   // `service-ids` names the services they toggle.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|new-list-form|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

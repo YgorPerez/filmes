@@ -83,7 +83,7 @@ test('Enter in Feedback keeps the reaction and comment', async ({ page }) => {
   await nine.check()
   await page.getByText('comentar', { exact: true }).click()
   await page.getByLabel('Seu comentário').fill('vale rever')
-  await page.getByRole('button', { name: 'Trocar' }).click()
+  await page.getByRole('button', { name: 'Trocar', exact: true }).click()
   await openOther(page)
   await (await readyLookup(page)).fill('fronteira (2012)')
   await lookup(page).press('Enter')

@@ -6,9 +6,7 @@ import {
   type ButtonVariant,
 } from './ds/button-class'
 import { ASK_TITLE } from '@filmes/finder/words'
-import { relativeDay } from '@filmes/finder/relative-day'
 import { cx } from './ds/cx'
-import type { ImportSource } from '#/content/gallery-search'
 
 export type ControlValues =
   | [string, string][]
@@ -129,39 +127,6 @@ export function buttonVariants({
   return buttonClass(sessionLook(variant, className))
 }
 
-// "Traga o seu gosto" (#1512) and, for another Pessoa, "Traga o gosto de João" (#1538): every source the import
-// reads.
-
-export const BRING_TASTE = {
-  title: (name: string, self: boolean) =>
-    self ? 'Traga o seu gosto' : `Traga o gosto de ${name}`,
-  text: (name: string, self: boolean) =>
-    self
-      ? 'Traga as notas e o que você já viu de outro site: tudo entra direto no seu gosto.'
-      : `Traga as notas e o que ${name} já viu de outro site: tudo entra direto no gosto de ${name}.`,
-  sources: (self: boolean) =>
-    ({
-      letterboxd: { name: 'Letterboxd', hint: 'o perfil ou o ZIP do export' },
-      trakt: { name: 'Trakt', hint: 'a conta, o perfil ou o ZIP' },
-      imdb: {
-        name: 'IMDb',
-        hint: self ? 'o CSV das suas notas' : 'o CSV das notas',
-      },
-      netflix: { name: 'Netflix', hint: 'o histórico de um perfil' },
-      tvtime: {
-        name: 'TV Time',
-        hint: self ? 'o backup que você guardou' : 'o backup guardado',
-      },
-      simkl: { name: 'Simkl', hint: 'o ZIP do export' },
-      csv: { name: 'Outro CSV', hint: 'uma planilha de qualquer lugar' },
-    }) satisfies Record<ImportSource, { name: string; hint: string }>,
-  sourcesLabel: 'De onde trazer',
-  /** On Avaliar, the link to the import page and its sources (#2970). */
-  link: 'Trazer de outro site',
-  /** On the home, under the sources: the rating mode is the button below. */
-  orRate: 'Não usa nenhum desses? Dê nota ao que você já viu.',
-} as const
-
 // Where each step of the setup guide stands, for the home (`home-parts.tsx`) and Meu gosto (`person.tsx`). Code, not
 // a component: it stays out of the component files, as Fast Refresh needs.
 //
@@ -224,54 +189,6 @@ const together = (names: readonly string[]) =>
 export const HOME = {
   request: ASK_TITLE,
   ask: 'O que vai ser hoje?',
-  guide: {
-    title: 'Para começar',
-    firstPayoff:
-      'Você já pode explorar o catálogo. Dê notas ao que já viu para ajudar o Finder a conhecer seu gosto.',
-    state: { done: 'feito', skipped: 'pulado', pending: 'falta fazer' },
-    skip: 'Pular',
-    skipping: 'Pulando…',
-    skipLabel: (name: string) => `Pular: ${name}`,
-    resume: 'Retomar',
-    close: 'Fechar',
-    quick: 'Leva uns 2 minutos.',
-    /** The one count and goal every screen says (#923). */
-    counter: (n: number, goal: number) => `${Math.min(n, goal)} de ${goal}`,
-    counterLabel: (n: number, goal: number) =>
-      `${Math.min(n, goal)} de ${goal} Notas`,
-    copied: 'Copiado',
-    pasteIt: 'Copiado. Cole no Claude, em Conectores.',
-    copyAddress: 'Copiar endereço',
-    copyFailed: 'Não deu para copiar. Selecione o endereço e copie.',
-    steps: {
-      taste: {
-        name: 'Meu gosto',
-        title: 'Meu gosto: dê notas ou importe',
-        text: 'Dê nota ao que você já viu, ou traga as suas notas do Letterboxd, do Trakt, do IMDb ou do Simkl.',
-        rate: 'Dar notas',
-        import: 'Importar',
-        /** The first visit's step, after her name (#1512). */
-        bring: {
-          title: BRING_TASTE.title('', true),
-          text: BRING_TASTE.text('', true),
-        },
-      },
-      connector: {
-        name: 'Conector no Claude',
-        title: 'Conector no Claude',
-        text: 'Para perguntar o que assistir ao Claude, numa conversa, também no celular.',
-      },
-    } satisfies Record<
-      GuideStep['step'],
-      { name: string; title: string; text: string; [action: string]: unknown }
-    >,
-    how: [
-      'Abra o claude.ai no navegador (ou o app do computador) e vá em Configurações, Conectores.',
-      'Escolha Adicionar conector personalizado e cole o endereço.',
-      'Entre com a sua conta Google. Depois o conector aparece também no app do Claude no celular.',
-    ],
-    auto: 'Este passo se marca sozinho quando o Claude entrar com o seu e-mail.',
-  },
   tonight: {
     title: 'Sessão de hoje',
     people: (names: readonly string[]) => together(names),
@@ -292,42 +209,5 @@ export const SHELVES = {
   seeAllCount: (total: number) => `${total} títulos`,
   /** For the screen reader while the row brings more. */
   loadingMore: 'Trazendo mais títulos…',
+  moreFailed: 'Não deu para trazer mais títulos.',
 }
-
-/** The shelf's own page (#1479). */
-export const SHELF_PAGE = {
-  back: 'Início',
-  lead: (total: number) =>
-    total === 1
-      ? '1 título, na ordem do seu gosto.'
-      : `${total} títulos, na ordem do seu gosto.`,
-  grid: (title: string) => `Títulos de ${title}`,
-  pages: {
-    more: 'Mais títulos',
-    loading: 'Trazendo mais títulos…',
-    failed: 'Não deu para trazer mais títulos.',
-  },
-  unknown: {
-    title: 'Esta Prateleira não está aqui hoje',
-    lead: 'As Prateleiras de Clima mudam com as suas Sessões. As de hoje estão no Início.',
-    home: 'Ver as Prateleiras',
-  },
-}
-
-/** "domingo", "ontem", "sexta, 21 nov": the day inside a sentence, where
- * Portuguese writes it in lower case (#1298). */
-const midDay = (date: string, today: string | null) => {
-  const said = relativeDay(date, today)
-  return said.charAt(0).toLowerCase() + said.slice(1)
-}
-
-export const STALE_SESSIONS = {
-  title: (film: string | null, date: string, today: string | null) =>
-    `Como foi ${film ?? `a Sessão de ${midDay(date, today)}`}?`,
-  /** O que assistir?'s thin line (#1655): Hoje has the cards. */
-  line: {
-    count: (n: number) => `${n} Sessões para contar.`,
-    tell: 'Contar',
-    all: 'Ver',
-  },
-} as const

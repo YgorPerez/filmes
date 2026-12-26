@@ -16,7 +16,7 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { formProblem } from '#/content/person-action'
+import { formProblem } from '#/content/person-form'
 import { isPersonRefusal, type FieldProblem } from '#/content/person-search'
 import { PERSON } from './account-labels'
 import {
