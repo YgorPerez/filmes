@@ -154,14 +154,15 @@ class FilmAheadTest {
         val source = FilmAhead(video(), { 64L * MB }) { true }
         val reader = source.createDataSource()
         val whole = reader.open(DataSpec(Uri.parse(film.url)))
-        assertEquals(film.bytes.size.toLong(), whole)
-        val read = java.io.ByteArrayOutputStream()
+        assertEquals(FilmServer.SIZE.toLong(), whole)
+        var read = 0
         val buffer = ByteArray(50_000)
         fun take(until: Int) {
-            while (read.size() < until) {
-                val count = reader.read(buffer, 0, minOf(buffer.size, until - read.size()))
+            while (read < until) {
+                val count = reader.read(buffer, 0, minOf(buffer.size, until - read))
                 assertTrue(count > 0)
-                read.write(buffer, 0, count)
+                assertArrayEquals("at $read", film.part(read, count), buffer.copyOf(count))
+                read += count
             }
         }
         take(3 * MB)
@@ -170,21 +171,25 @@ class FilmAheadTest {
         while (kept() < 80 && System.nanoTime() < deadline) Thread.sleep(20)
         assertTrue("${kept()} s", kept() >= 80)
         source.hold(full = false, share = 0.0)
-        take(film.bytes.size)
+        take(FilmServer.SIZE)
         assertEquals(-1, reader.read(buffer, 0, buffer.size))
         reader.close()
-        assertArrayEquals(film.bytes, read.toByteArray())
         assertEquals("the film came once", 1, film.asked.size)
     }
 }
 
 /** A film of five minutes, as sound with a fixed weight, on a source faster than it plays. */
 private class FilmServer : AutoCloseable {
-    val bytes = ByteArray(300 * SECOND) { ((it * 7 + (it shr 9)) and 255).toByte() }.also { film ->
-        ByteBuffer.wrap(film).order(ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(film.size - 8)
-            .put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(2).putInt(44_100).putInt(SECOND)
-            .putShort(4).putShort(16).put("data".toByteArray()).putInt(film.size - 44)
+    private val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).put("RIFF".toByteArray()).putInt(SIZE - 8)
+        .put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(2).putInt(44_100).putInt(SECOND)
+        .putShort(4).putShort(16).put("data".toByteArray()).putInt(SIZE - 44).array()
+
+    /** Made as it is asked: whole, the film would take a tenth of the tests' memory. */
+    fun part(from: Int, count: Int) = ByteArray(count) {
+        val at = from + it
+        if (at < header.size) header[at] else ((at * 7 + (at shr 9)) and 255).toByte()
     }
+
     /** Where each request began. */
     val asked = CopyOnWriteArrayList<Long>()
     @Volatile var slow = false
@@ -213,11 +218,11 @@ private class FilmServer : AutoCloseable {
         }
         asked += from.toLong()
         val out: OutputStream = socket.getOutputStream()
-        out.write(("HTTP/1.1 206 Partial Content\r\nContent-Length: ${bytes.size - from}\r\n" +
-            "Content-Range: bytes $from-${bytes.size - 1}/${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
-        for (at in from until bytes.size step PIECE) {
+        out.write(("HTTP/1.1 206 Partial Content\r\nContent-Length: ${SIZE - from}\r\n" +
+            "Content-Range: bytes $from-${SIZE - 1}/$SIZE\r\nConnection: close\r\n\r\n").toByteArray())
+        for (at in from until SIZE step PIECE) {
             if (slow) Thread.sleep(40)
-            out.write(bytes, at, minOf(PIECE, bytes.size - at))
+            out.write(part(at, minOf(PIECE, SIZE - at)))
         }
         out.flush()
     }
@@ -230,6 +235,7 @@ private class FilmServer : AutoCloseable {
     companion object {
         /** Bytes in a second of the film. */
         const val SECOND = 44_100 * 4
+        const val SIZE = 300 * SECOND
         private const val PIECE = 64 * 1024
     }
 }
