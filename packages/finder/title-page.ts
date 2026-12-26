@@ -18,6 +18,7 @@ import {
   starsAmount,
   starsText,
 } from './stars.ts'
+import type { OutsideReviewView, ReviewStep } from './outside-reviews.ts'
 import type { TitleCard } from './title-card.ts'
 import type { HiddenNoticeView, SocialCounts } from './social-views.ts'
 
@@ -257,6 +258,8 @@ export type TitlePage = {
   readonly friends?: FriendsWatchedView
   /** The first few of the Finder's Resenhas; absent with none. */
   readonly writeups?: TitleWriteupsView
+  /** The page has the reviews from Trakt, closed (#3833). */
+  readonly outside?: boolean
   readonly you?: TitleYou
 }
 
@@ -388,6 +391,28 @@ export const TITLE_PAGE = {
     /** What the app's page of its comments is about. */
     by: (name: string) => `Resenha de ${name}`,
     profile: (name: string) => `Ver o Perfil de ${name}`,
+  },
+  /** The reviews from Trakt (#3833), which it calls comments. */
+  outside: {
+    title: 'Resenhas do Trakt',
+    /** After the author's name: her rating, if she gave one, and the day. */
+    when: ({ rating, day }: Pick<OutsideReviewView, 'rating' | 'day'>) =>
+      [rating !== null && starsAmount(rating), shortDate(day)]
+        .filter(Boolean)
+        .join(' · '),
+    step: {
+      spoiler: 'Mostrar spoiler',
+      more: 'Ler mais',
+      inline: 'Mostrar spoilers do texto',
+    } satisfies Record<ReviewStep, string>,
+    /** The app's button over the closed section. */
+    turn: { show: 'Mostrar', hide: 'Esconder' },
+    open: 'Abrir no Trakt',
+    /** What a screen reader hears of a button of one review. */
+    of: (words: string, author: string) => `${words}: ${author}`,
+    loading: 'Carregando…',
+    none: 'Ninguém escreveu sobre este título no Trakt.',
+    failed: 'As resenhas do Trakt não abriram.',
   },
   spoiler: 'Tem spoiler',
   cast: 'Elenco',

@@ -6,6 +6,7 @@ import {
 } from '@filmes/finder/social-views'
 import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
+import { outsideReviewViews } from './outside-reviews'
 import { titleWriteupsPage } from './title-page'
 import {
   acceptInvite,
@@ -1891,6 +1892,14 @@ export const appTitleWriteups = (
   viewer: string | null,
   cursor?: string,
 ) => titleWriteupsAfter(appEngine(), id, viewer, cursor)
+
+/** The reviews from Trakt of title `id` (#3833), for the site; null when
+ * there is nothing to read. */
+export const appOutsideReviews = async (id: string, viewer: string | null) => {
+  const log = logEngineError
+  const reviews = await outsideReviewViews(appEngine(), id, viewer, { log })
+  return reviews === 'unknown' ? null : reviews
+}
 
 // Curtidas and Comentários públicos (#602, map #459): what a page shows of an item (`socialCounts`, `publicComments`,
 // whose the item is) and the one form route that hearts, comments, edits and removes, as the logged-in Pessoa

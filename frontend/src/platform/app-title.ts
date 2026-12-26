@@ -17,6 +17,7 @@ import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
+import { outsideReviewViews } from './outside-reviews'
 import { similarCards } from './similar-titles'
 import {
   personalShowProgress,
@@ -93,7 +94,7 @@ function pageReply<T extends object>(
 /** `titulo` with `part: 'similar'` (#2978): the titles most like it, which
  * the app asks for apart. Under `titulo`, an action every APK out there may
  * send. */
-export async function appSimilarTitles(
+async function appSimilarTitles(
   engine: Engine,
   token: string,
   { person, film }: Asked,
@@ -106,8 +107,23 @@ export async function appSimilarTitles(
   return pageReply(cards, refused, (titles) => ({ titles }))
 }
 
+/** `titulo` with `part: 'outside'` (#3833): the reviews from Trakt, which
+ * the app asks for when the section opens. */
+async function appOutsideReviews(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const found = await granted(engine, token, person, (allowed) =>
+    outsideReviewViews(engine, film, person, { log, allowed }),
+  )
+  return pageReply(found, refused, (reviews) => ({ reviews }))
+}
+
 /** `titulo`: the title page as the profile sees it. */
-export async function appTitle(
+async function appTitle(
   engine: Engine,
   token: string,
   asked: Asked,
@@ -116,6 +132,13 @@ export async function appTitle(
 ) {
   return pageReply(await pageFor(engine, token, asked, log), refused)
 }
+
+/** What each `part` of `titulo` answers with; without one, the page. */
+const PARTS = new Map<unknown, typeof appTitle>([
+  ['similar', appSimilarTitles],
+  ['outside', appOutsideReviews],
+])
+export const titlePart = (part: unknown) => PARTS.get(part) ?? appTitle
 
 /** Vi sem nota, from a card's menu and Dar notas (#2841). */
 const SEEN_ACTION = 'vi-sem-nota'

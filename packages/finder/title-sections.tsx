@@ -40,6 +40,11 @@ import {
   useTitleWriteups,
   type WriteupsReader,
 } from './title-writeups'
+import {
+  OutsideReviews,
+  useOutsideReviews,
+  type OutsideClient,
+} from './title-outside'
 import { type Unfolded, useUnfolded } from './use-unfolded'
 import type { TitleCard } from './title-card.ts'
 import type { TitleRow } from './title-rows'
@@ -63,7 +68,8 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
-  SimilarClient & {
+  SimilarClient &
+  OutsideClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -186,6 +192,7 @@ export function TitleSections({
   const unfolded = useUnfolded()
   const page = shown?.page
   const writeups = useTitleWriteups(film, page?.writeups, reader)
+  const outside = useOutsideReviews(client, person, film)
   const similar = useSimilarTitles({
     client,
     person,
@@ -263,6 +270,11 @@ export function TitleSections({
                 />
               )
             }
+            outside={
+              page?.outside && (
+                <OutsideReviews read={outside} television={television} />
+              )
+            }
           />
         )
       case 'cast':
@@ -333,6 +345,7 @@ function AboutPart({
   open,
   unfolded,
   writeups,
+  outside,
 }: {
   synopsis?: string | null
   page?: TitlePage
@@ -341,6 +354,8 @@ function AboutPart({
   unfolded: Unfolded
   /** The Finder's Resenhas (#3832); none, no section. */
   writeups: ReactNode
+  /** The ones from Trakt (#3833). */
+  outside: ReactNode
 }) {
   return (
     <View className="gap-section">
@@ -376,6 +391,7 @@ function AboutPart({
         <Friends page={page} television={television} />
       )}
       {writeups}
+      {outside}
       {page && (
         <>
           <Lines

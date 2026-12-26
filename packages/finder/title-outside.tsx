@@ -1,0 +1,217 @@
+// The reviews from Trakt (#3833, spec #3810), below the Finder's Resenhas on a title's page, as the site has them
+// (frontend/src/ui/outside-reviews.tsx): a closed section that asks for them when she opens it. The TV reads them
+// alone: it opens no page of another site.
+
+import { useState } from 'react'
+import { Linking, Text, View } from 'react-native'
+import { Choice, label, link } from './access'
+import { cn } from './cn'
+import {
+  reading,
+  type OutsideReviewView,
+  type ReviewBlockView,
+  type ReviewRunView,
+} from './outside-reviews'
+import { READING, ReadingRow, SectionTitle } from './page-parts'
+import { Busy, Failed } from './social-parts'
+import { TITLE_PAGE } from './title-page'
+
+const small = 'text-caption text-fg-2'
+const WORDS = TITLE_PAGE.outside
+
+export type OutsideClient = {
+  outsideReviews(
+    person: string,
+    film: string,
+  ): Promise<readonly OutsideReviewView[]>
+}
+
+/** The section's state, which the page keeps: Sobre may go while another
+ * tab is open (#3471). */
+export function useOutsideReviews(
+  client: OutsideClient,
+  person: string,
+  film: string,
+) {
+  const [open, setOpen] = useState(false)
+  const [reviews, setReviews] = useState<
+    readonly OutsideReviewView[] | 'busy' | 'failed'
+  >()
+  const [taken, setTaken] = useState<Readonly<Record<number, number>>>({})
+  const turn = () => {
+    setOpen(!open)
+    // One that failed is asked again when she opens it again.
+    if (open || (reviews && reviews !== 'failed')) return
+    setReviews('busy')
+    client.outsideReviews(person, film).then(setReviews, () =>
+      // The request reports why; here she opens it again.
+      setReviews('failed'),
+    )
+  }
+  return {
+    open,
+    turn,
+    reviews,
+    takenOf: (id: number) => taken[id] ?? 0,
+    take: (id: number) =>
+      setTaken((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 })),
+  }
+}
+
+export function OutsideReviews({
+  read: { open, turn, reviews, takenOf, take },
+  television,
+}: {
+  read: ReturnType<typeof useOutsideReviews>
+  television: boolean
+}) {
+  return (
+    <View className="gap-2">
+      <SectionTitle>{WORDS.title}</SectionTitle>
+      <View className="flex-row">
+        <Choice
+          accessibilityLabel={WORDS.of(
+            WORDS.turn[open ? 'hide' : 'show'],
+            WORDS.title,
+          )}
+          onPress={turn}
+        >
+          <Text className={label}>{WORDS.turn[open ? 'hide' : 'show']}</Text>
+        </Choice>
+      </View>
+      {open && reviews === 'busy' && <Busy />}
+      {open && reviews === 'failed' && <Failed>{WORDS.failed}</Failed>}
+      {open && typeof reviews === 'object' && (
+        <>
+          {reviews.length === 0 && <Text className={small}>{WORDS.none}</Text>}
+          {reviews.map((review) => (
+            <Review
+              key={review.id}
+              review={review}
+              taken={takenOf(review.id)}
+              take={() => take(review.id)}
+              television={television}
+            />
+          ))}
+        </>
+      )}
+    </View>
+  )
+}
+
+/** A phone with nothing to open it stays on the page, as with every link of
+ * the title. */
+const visit = (url: string) => void Linking.openURL(url).catch(() => undefined)
+
+function Review({
+  review,
+  taken,
+  take,
+  television,
+}: {
+  review: OutsideReviewView
+  taken: number
+  take: () => void
+  television: boolean
+}) {
+  const { next, blocks } = reading(review, taken)
+  // Its button may go with the press: the remote stands on what it opened.
+  const [pressed, press] = useState(false)
+  return (
+    <View className="gap-1">
+      <ReadingRow
+        television={television}
+        preferred={pressed}
+        // The phone's screen reader stops at each link of the text.
+        accessible={false}
+        className={cn('mx-[-3px] gap-0.5', READING)}
+      >
+        <Text className="text-title-s text-fg">{review.author}</Text>
+        <Text className={small}>{WORDS.when(review)}</Text>
+        {blocks.map((block, i) => (
+          <Block
+            key={i}
+            block={block}
+            language={review.language}
+            television={television}
+          />
+        ))}
+        {television && (
+          <Text className={small}>{review.url.replace('https://', '')}</Text>
+        )}
+      </ReadingRow>
+      <View className="flex-row flex-wrap gap-3">
+        {next && (
+          <Choice
+            quiet
+            accessibilityLabel={WORDS.of(WORDS.step[next], review.author)}
+            onPress={() => {
+              press(true)
+              take()
+            }}
+          >
+            <Text className={link}>{WORDS.step[next]}</Text>
+          </Choice>
+        )}
+        {!television && (
+          <Choice
+            quiet
+            accessibilityLabel={WORDS.of(WORDS.open, review.author)}
+            onPress={() => visit(review.url)}
+          >
+            <Text className={link}>{WORDS.open}</Text>
+          </Choice>
+        )}
+      </View>
+    </View>
+  )
+}
+
+const LOOKS = {
+  text: 'text-body-m text-fg',
+  heading: 'text-title-s text-fg',
+  quote: 'border-l border-line-strong pl-3 text-body-m text-fg-2',
+  item: 'pl-3 text-body-m text-fg',
+} as const
+
+const Block = ({
+  block: { kind, runs },
+  language,
+  television,
+}: {
+  block: ReviewBlockView
+  language: string
+  television: boolean
+}) => (
+  <Text accessibilityLanguage={language} className={LOOKS[kind]}>
+    {kind === 'item' && '• '}
+    {runs.map((run, i) => (
+      <Run key={i} run={run} television={television} />
+    ))}
+  </Text>
+)
+
+function Run({
+  run: { text, strong, em, href },
+  television,
+}: {
+  run: ReviewRunView
+  television: boolean
+}) {
+  const goes = href !== undefined && !television
+  return (
+    <Text
+      className={cn(
+        strong && 'font-bold',
+        em && 'italic',
+        goes && 'text-brand-ink underline',
+      )}
+      {...(goes && {
+        accessibilityRole: 'link' as const,
+        onPress: () => visit(href),
+      })}
+    >
+      {text}
+    </Text>
+  )
+}

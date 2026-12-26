@@ -197,6 +197,7 @@ const sections = async ({ canvas }: Play) => {
  * section, as on the pages below. */
 const written = titleClient({
   ...FILM_PAGE,
+  outside: true,
   writeups: {
     total: WRITTEN.length,
     canReact: true,

@@ -6,6 +6,7 @@ import {
   filmPage,
   friendsWatched,
   listsWithFilm,
+  outsideReviewsOffered,
   predictionBreakdown,
   titleWriteups,
   watchProviders,
@@ -205,6 +206,17 @@ async function firstWriteups(
   const { next: _, ...first } = page
   return first
 }
+
+/** Whether the page has the closed section of the reviews from Trakt
+ * (#3833). Asking takes none of Trakt's time. */
+const outsideOf = async (
+  engine: Engine,
+  film: string,
+  viewer: string | null,
+  log: Log,
+) =>
+  outputOf(await engine.run(outsideReviewsOffered({ film, viewer })), log) ||
+  null
 
 async function breakdownOf(
   engine: Engine,
@@ -471,7 +483,7 @@ export async function titlePageOf(
   { friends, log, allowed, owner }: Options,
 ): Promise<TitlePage> {
   const person = page.viewer?.person ?? null
-  const [about, watch, social, watched, writeups, breakdown] =
+  const [about, watch, social, watched, writeups, outside, breakdown] =
     await Promise.all([
       aboutOf(engine, page, person, allowed),
       watchOf(engine, page.id, log),
@@ -480,6 +492,7 @@ export async function titlePageOf(
         ? friendsOf(engine, page.id, person, log)
         : null,
       firstWriteups(engine, page.id, person, log),
+      outsideOf(engine, page.id, person, log),
       person !== null && page.viewer?.predicted
         ? breakdownOf(engine, person, page.id, log)
         : null,
@@ -496,6 +509,7 @@ export async function titlePageOf(
       social,
       friends: watched,
       writeups,
+      outside,
       viewerProgress: projectProgress(page),
       progress: owner && progressOf(page, owner),
     }),

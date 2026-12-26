@@ -78,6 +78,7 @@ export const Resenhas: StoryObj<typeof FilmScreen> = {
       id: FILM_PAGE.id,
       about: { imdbUrl: `https://www.imdb.com/title/${FILM_PAGE.id}/` },
       writeups: { total: 6, canReact: true, items: ALL.slice(0, 3) },
+      outside: true,
     },
   },
   play: async ({ canvas, canvasElement }) => {
