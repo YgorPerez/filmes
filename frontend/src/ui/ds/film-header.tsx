@@ -26,6 +26,8 @@ type FilmHeaderFilm = {
   originalTitle?: string | null
   /** "1994 · 2h 22 · Drama" */
   facts: string
+  /** "No Brasil: 1 ago 2019 nos cinemas" (#3812). */
+  brazil?: string
   fraction?: number
   posterUrl?: string | null
   /** A wide still from the film, behind the head. */
@@ -191,6 +193,9 @@ export function FilmHeader({
             className="border border-line @min-[58rem]/head:row-span-2"
           />
           <FilmIdentity film={film} heading={Heading} badge={badge}>
+            {film.brazil && (
+              <p className="pt-1 text-caption text-fg-2">{film.brazil}</p>
+            )}
             <Scores film={film} />
           </FilmIdentity>
           {children && <div className={REST}>{children}</div>}

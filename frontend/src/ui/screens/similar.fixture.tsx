@@ -1,6 +1,8 @@
 import type { FilmPage } from '@filmes/engine'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
+import { MANY_RELEASES } from '../../../../packages/finder/story-releases'
+import { releasesQuery } from '../film-releases-query'
 import { similarQuery, similarThemesQuery } from '../similar-titles'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
@@ -35,5 +37,16 @@ export const withSimilar = ({ id, viewer }: FilmPage, themes = THEMES) =>
         themes,
       )
     })
+    return <Story />
+  }
+
+/** A decorator: the dates of `film` in other countries are read already
+ * (#3812). */
+export const withReleases = (film: string) =>
+  function Releases(Story: () => ReactNode) {
+    const client = useQueryClient()
+    useState(() =>
+      client.setQueryData(releasesQuery(film).queryKey, [...MANY_RELEASES]),
+    )
     return <Story />
   }

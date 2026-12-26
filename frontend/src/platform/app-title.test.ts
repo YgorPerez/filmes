@@ -6,6 +6,7 @@ import * as signing from './signing-key'
 import { expect, test, vi } from 'vite-plus/test'
 import {
   childBirthYearSet,
+  filmPage,
   markEpisodes,
   personState,
   personView,
@@ -25,7 +26,7 @@ import { weightsWith } from '../../../packages/engine/test/recommendation/suppor
 import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
 import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
 import { similarCards, similarThemeCards } from './similar-titles'
-import { titlePage } from './title-page'
+import { foreignReleases, titlePage, titlePageOf } from './title-page'
 import type { SimilarThemeRow } from '@filmes/finder/title-page'
 import type { TitleCard } from '@filmes/finder/title-card'
 
@@ -110,6 +111,13 @@ test('the title page says the Ficha, the cast, the rating and the related films'
   expect(ficha.about.cast?.map((member) => member.name)).toContain(
     'Zeca Prates',
   )
+  // Of its crew, only who edited, designed and dressed it is known (#3813).
+  expect((await read('tt9381101')).about.ficha).toEqual([
+    { label: 'Duração', value: '1h37' },
+    { label: 'Montagem', value: 'Noemi Prado' },
+    { label: 'Direção de arte', value: 'Olga Serra' },
+    { label: 'Figurino', value: 'Tito Vidal' },
+  ])
   // Only the FSK's 6, on ClassInd's scale (#1222): another country's, in words.
   expect((await read('tt9000103')).about.ageRating).toBe('10 (Alemanha)')
   // Fronteira II's series, as cards with Bruno's 5 of 5 on Fronteira.
@@ -795,14 +803,63 @@ test('the Parecidos by theme are rows of cards, for who may open the title', asy
   expect((await read('ana', WRITING_LETTERS)).status).toBe(400)
 })
 
+test('the dates of Brazil are on the page, and the other countries come apart (#3812)', async () => {
+  const fixture = useFixture()
+  const recorded = { ...fixture, vars: { ...fixture.vars, ...RECORDED } }
+  const { engine, api, deviceToken } = await pairedDevice(recorded)
+  const ask = (person: string, film: string, part?: string) =>
+    api('titulo', deviceToken, { person, film, ...(part && { part }) })
+  const about = async (film: string) =>
+    ((await (await ask('bruno', film)).json()) as TitlePage).about
+
+  expect(await about(FICHA_COMPLETA)).toMatchObject({
+    brazil: 'No Brasil: 1\u00a0ago\u00a02019 nos cinemas',
+    foreignReleases: true,
+  })
+  const releases = [
+    {
+      country: 'Estados Unidos',
+      type: 'theatrical',
+      date: '2019-06-01',
+      rating: 'R',
+    },
+  ]
+  const read = await ask('bruno', FICHA_COMPLETA, 'releases')
+  expect(await read.json()).toEqual({ releases })
+  // A visitor of the site has the same.
+  const page = await engine.run(filmPage({ id: FICHA_COMPLETA }))
+  if (page.exitCode !== 0) throw new Error('no page')
+  const log = () => {}
+  const visitor = await titlePageOf(engine, page.output, {
+    friends: false,
+    log,
+  })
+  expect(visitor.about).toMatchObject({
+    brazil: 'No Brasil: 1\u00a0ago\u00a02019 nos cinemas',
+    foreignReleases: true,
+  })
+  expect(await foreignReleases(engine, FICHA_COMPLETA, log)).toEqual(releases)
+  // Vila Serena, a series.
+  const show = await about('tt9050701')
+  expect(show).not.toHaveProperty('brazil')
+  expect(show).not.toHaveProperty('foreignReleases')
+
+  // Ficha Completa is 14: out of a child's reach, its dates too.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2016 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  expect((await ask('teo', FICHA_COMPLETA, 'releases')).status).toBe(404)
+})
+
 test('Parecidos keeps to what the age of a child allows', async () => {
   const { engine, api, deviceToken } = await pairedDevice(useFixture())
   const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
   expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
-  const read = async (film: string) =>
-    api('titulo', deviceToken, { person: 'teo', film, part: 'similar' })
-  // Fronteira is R: neither it nor what is like it.
-  expect((await read('tt9000401')).status).toBe(404)
+  const read = async (film: string, part = 'similar') =>
+    api('titulo', deviceToken, { person: 'teo', film, part })
+  // Fronteira is R: neither it nor what is like it, nor its rows by theme or
+  // its dates.
+  for (const part of ['similar', 'themes', 'releases'])
+    expect((await read('tt9000401', part)).status).toBe(404)
   const all = (await similarCards(engine, 'tt9000104', 'teo', {
     log: () => {},
   })) as TitleCard[]

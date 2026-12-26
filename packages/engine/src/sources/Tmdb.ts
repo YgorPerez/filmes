@@ -131,7 +131,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //                                  release_dates,images,alternative_titles,keywords,
 //                                  recommendations&include_image_language=pt,null,en, for
 //                                  the Ficha técnica's cast photos, BR certification and
-//                                  backdrop (#563) and the similarity data of recent
+//                                  backdrop (#563), the dates of every country (#3812) and the similarity data of recent
 //                                  films (#1403: keywords, recommendations, collection),
 //                                  with the id the /find gave; an entry cached before
 //                                  #1403, with no `keywords`, is asked again
@@ -155,11 +155,13 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //                                  episode picture (#3368) and prove the order of a show
 //                                  TMDB splits in other seasons (#3397)
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
-//     extras-tv-<id>               GET /tv/<id>?language=pt-BR&append_to_response=credits,images
-//                                  &include_image_language=pt,null,en, for the Ficha técnica's
-//                                  cast photos and backdrop (#3178); `credits` is the cast of
-//                                  the latest season; its `seasons` say how TMDB splits the
-//                                  show (#3397)
+//     extras-tv-<id>               GET /tv/<id>?language=pt-BR&append_to_response=credits,images,
+//                                  aggregate_credits&include_image_language=pt,null,en, for the
+//                                  Ficha técnica's cast photos and backdrop (#3178), crew and
+//                                  studios (#3813); `credits` is the cast of the latest season,
+//                                  `aggregate_credits` the crew of them all; its `seasons` say
+//                                  how TMDB splits the show (#3397); the Ficha asks again an
+//                                  entry cached before #3813, with no `aggregate_credits`
 //
 // A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's P4835 does not place it, the import asks
 // the same SEARCH profile:
@@ -536,7 +538,13 @@ export interface Extras {
   readonly tmdbId: number
   /** The first `EXTRAS_CAST` by billing order. */
   readonly cast: ReadonlyArray<ExtrasCastMember>
+  /** The main crew (#3813), only the roles TMDB has someone for. */
+  readonly crew: TmdbCrew
+  /** The production companies, in TMDB's order. */
+  readonly studios: ReadonlyArray<TmdbCredit>
   readonly certificationBr: ClassIndRating | null
+  /** When it opens in each country (#3812). */
+  readonly releases: ReadonlyArray<CountryRelease>
   /** The backdrop's URL, at w1280. */
   readonly backdrop: string | null
   readonly alternativeTitlesBr: ReadonlyArray<string>
@@ -546,6 +554,58 @@ export interface Extras {
   /** `belongs_to_collection`. */
   readonly collection: TmdbCollection | null
 }
+
+/** One dated release of a film in a country. */
+export interface CountryRelease {
+  /** ISO 3166-1. */
+  readonly country: string
+  /** TMDB's: 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical,
+   * 6 TV. */
+  readonly type: number
+  /** `YYYY-MM-DD`. */
+  readonly date: string
+  /** The country's own label ("PG-13"), or empty. */
+  readonly certification: string
+}
+
+/** A person or a company, by TMDB's id. */
+export interface TmdbCredit {
+  readonly id: number
+  readonly name: string
+}
+
+/** TMDB's jobs of each role of the main crew, the roles in the Ficha
+ * técnica's order (#3813). */
+const CREW_JOBS = {
+  director: ['Director', 'Co-Director', 'Series Director'],
+  writer: ['Screenplay', 'Writer', 'Co-Writer', 'Teleplay'],
+  originalAuthor: [
+    'Novel',
+    'Book',
+    'Short Story',
+    'Original Story',
+    'Author',
+    'Comic Book',
+    'Graphic Novel',
+    'Theatre Play',
+    'Musical',
+    'Opera',
+    'Poem',
+  ],
+  cinematography: ['Director of Photography'],
+  editor: ['Editor'],
+  music: ['Original Music Composer'],
+  producer: ['Producer'],
+  casting: ['Casting'],
+  productionDesigner: ['Production Design'],
+  costumeDesigner: ['Costume Design'],
+} as const
+
+export type CrewRole = keyof typeof CREW_JOBS
+export const CREW_ROLES = Object.keys(CREW_JOBS) as ReadonlyArray<CrewRole>
+export type TmdbCrew = Readonly<
+  Partial<Record<CrewRole, ReadonlyArray<TmdbCredit>>>
+>
 
 /** A TMDB keyword. */
 export interface TmdbKeyword {
@@ -564,16 +624,21 @@ export interface TmdbCollection {
 const isCurrentExtras = (answer: CachedAnswer) =>
   !truthy(answer.body) || field(answer.body, 'keywords') !== undefined
 
-const idAndName = (entry: unknown): TmdbKeyword | null => {
+/** Whether a cached `extras-tv-<id>` answer has the crew of every season:
+ * an entry from before #3813 does not and counts as missing. */
+const isCurrentShowExtras = (answer: CachedAnswer) =>
+  !truthy(answer.body) || field(answer.body, 'aggregate_credits') !== undefined
+
+const idAndName = (entry: unknown): TmdbCredit | null => {
   const id = Number(field(entry, 'id'))
   const name = jsonText(field(entry, 'name'))
   return Number.isInteger(id) && id > 0 && name !== '' ? { id, name } : null
 }
 
 const EXTRAS_CAST = 10
-/** The BR release types whose certification counts, the first preferred:
+/** The release types whose certification counts, the first preferred:
  * theatrical, digital, physical, premiere, limited, TV. */
-const RELEASE_TYPES = [3, 4, 5, 1, 2, 6]
+export const RELEASE_TYPES: ReadonlyArray<number> = [3, 4, 5, 1, 2, 6]
 /** The backdrop's languages, the first preferred. */
 const BACKDROP_LANGUAGES = [null, 'pt', 'en']
 
@@ -594,6 +659,75 @@ const castOf = (body: unknown): ReadonlyArray<ExtrasCastMember> =>
         photo: photo === null ? null : `${IMAGES}${photo}`,
       }
     })
+
+/** The dated releases of TMDB's `results`, one entry per country. */
+const countryReleases = (countries: unknown): CountryRelease[] =>
+  list(countries).flatMap((entry) => {
+    const country = jsonText(field(entry, 'iso_3166_1'))
+    if (!/^[A-Z]{2}$/.test(country)) return []
+    return list(field(entry, 'release_dates')).flatMap((release) => {
+      const date = jsonText(field(release, 'release_date')).slice(0, 10)
+      const type = Number(field(release, 'type'))
+      return /^\d{4}-\d{2}-\d{2}$/.test(date) && RELEASE_TYPES.includes(type)
+        ? [
+            {
+              country,
+              type,
+              date,
+              certification: pyStrip(jsonText(field(release, 'certification'))),
+            },
+          ]
+        : []
+    })
+  })
+
+/** The most people a role takes from TMDB: a series credits everyone who
+ * directed or wrote an episode. */
+const EXTRAS_ROLE = 10
+
+const ROLE_OF_JOB: ReadonlyMap<string, CrewRole> = new Map(
+  CREW_ROLES.flatMap((role) => CREW_JOBS[role].map((job) => [job, role])),
+)
+
+/** A person in one role, and in how many episodes. */
+type Held = TmdbCredit & { readonly role: CrewRole; readonly times: number }
+
+/** The roles of the ten one entry of TMDB's crew gives its person:
+ * `aggregate_credits` has a list of jobs, `credits` one job an entry. */
+const heldBy = (entry: unknown): Held[] => {
+  const person = idAndName(entry)
+  if (person === null) return []
+  const jobs = list(field(entry, 'jobs'))
+  return (jobs.length > 0 ? jobs : [entry]).flatMap((job) => {
+    const role = ROLE_OF_JOB.get(jsonText(field(job, 'job')))
+    const times = Number(field(job, 'episode_count') ?? 0)
+    return role === undefined ? [] : [{ ...person, role, times }]
+  })
+}
+
+/** Who held a role, each person once: a film's in TMDB's order, a series'
+ * by how many episodes she did it in. */
+const peopleOf = (held: ReadonlyArray<Held>): TmdbCredit[] =>
+  [...Map.groupBy(held, ({ id }) => id).values()]
+    .map((own) => ({
+      person: own[0]!,
+      times: own.reduce((sum, { times }) => sum + times, 0),
+    }))
+    .toSorted((a, b) => b.times - a.times)
+    .slice(0, EXTRAS_ROLE)
+    .map(({ person: { id, name } }) => ({ id, name }))
+
+/** The main crew: a series' of every season, a film's. */
+const crewOf = (body: unknown): TmdbCrew => {
+  const credits = field(body, 'aggregate_credits') ?? field(body, 'credits')
+  const held = list(field(credits, 'crew')).flatMap(heldBy)
+  return Object.fromEntries(
+    [...Map.groupBy(held, ({ role }) => role)].map(([role, own]) => [
+      role,
+      peopleOf(own),
+    ]),
+  )
+}
 
 const certificationOf = (body: unknown): ClassIndRating | null => {
   const releases = list(field(field(body, 'release_dates'), 'results'))
@@ -637,7 +771,12 @@ const extrasOf = (
   return {
     tmdbId,
     cast: castOf(body),
+    crew: crewOf(body),
+    studios: list(field(body, 'production_companies'))
+      .map(idAndName)
+      .filter((studio) => studio !== null),
     certificationBr: certificationOf(body),
+    releases: countryReleases(field(field(body, 'release_dates'), 'results')),
     backdrop: backdropOf(body),
     alternativeTitlesBr: list(
       field(field(body, 'alternative_titles'), 'titles'),
@@ -657,20 +796,13 @@ const extrasOf = (
 
 /** The BR theatrical date (type 3), else the earliest premiere, limited
  * or theatrical one (#1971); `null` with neither. */
-const brReleaseDateOf = (answer: CachedAnswer | undefined): string | null => {
-  const dates = list(field(answer?.body, 'results'))
-    .filter(isBr)
-    .flatMap((country) => list(field(country, 'release_dates')))
-    .flatMap((release) => {
-      const day = jsonText(field(release, 'release_date')).slice(0, 10)
-      const type = field(release, 'type')
-      return /^\d{4}-\d{2}-\d{2}$/.test(day) &&
-        (type === 1 || type === 2 || type === 3)
-        ? [{ day, type }]
-        : []
-    })
-    .toSorted((a, b) => a.day.localeCompare(b.day))
-  return (dates.find((d) => d.type === 3) ?? dates[0])?.day ?? null
+export const brCinemaDate = (
+  releases: ReadonlyArray<CountryRelease>,
+): string | null => {
+  const dates = releases
+    .filter(({ country, type }) => country === 'BR' && type <= 3)
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+  return (dates.find((d) => d.type === 3) ?? dates[0])?.date ?? null
 }
 
 /** The `extras-<id>` request (#563, #1403): one page, asked again when
@@ -690,7 +822,7 @@ const extrasRequest = (id: string) =>
     isCurrentExtras,
   ] as const
 
-/** The `extras-tv-<id>` request (#3178). */
+/** The `extras-tv-<id>` request (#3178, #3813). */
 const showExtrasRequest = (id: string) =>
   [
     POSTERS,
@@ -698,7 +830,7 @@ const showExtrasRequest = (id: string) =>
     `/tv/${id}`,
     {
       language: 'pt-BR',
-      append_to_response: 'credits,images',
+      append_to_response: 'credits,images,aggregate_credits',
       include_image_language: 'pt,null,en',
     },
   ] as const
@@ -863,6 +995,15 @@ export class Tmdb extends Context.Service<
     readonly releaseDateBr: (
       tmdbId: number,
     ) => Effect.Effect<string | null, SourceError, Run>
+    /** The dates of every country the Lançamentos read for the film, when
+     * the cache has them (#3812); never asks TMDB nor creates the cache. */
+    readonly cachedReleases: (
+      tconst: string,
+    ) => Effect.Effect<
+      ReadonlyArray<CountryRelease> | undefined,
+      SourceError,
+      Run
+    >
     /** `imdbId` for the Lançamentos, which warn as their own. */
     readonly releaseImdbId: (
       tmdbId: string | number,
@@ -941,12 +1082,12 @@ export class Tmdb extends Context.Service<
       readonly imdb: string | null
       readonly wikidata: string
     }) => Effect.Effect<string | null, SourceError, Run>
-    /** Cast, BR certification, backdrop and BR titles, from the card's
+    /** Cast, main crew, studios, BR certification, backdrop and BR titles, from the card's
      * lookup and the film's extras; `null` with no answer. */
     readonly extras: (
       tconst: string,
     ) => Effect.Effect<Extras | null, SourceError, Run>
-    /** Cast and backdrop of a Série de TV (#3178); `null` for a film and
+    /** Cast, main crew, studios and backdrop of a Série de TV (#3178); `null` for a film and
      * with no answer. A slow answer is `null` too, with a warning, and goes
      * to the cache when it comes. */
     readonly showExtras: (
@@ -1078,9 +1219,21 @@ export class Tmdb extends Context.Service<
               `estreia-${id}-BR`,
               `/movie/${id}/release_dates`,
             ),
-            brReleaseDateOf,
+            (answer) =>
+              brCinemaDate(countryReleases(field(answer?.body, 'results'))),
           )
         },
+        cachedReleases: (tconst) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const peek = (profile: SourceProfile, key: string) =>
+              cache.peek(profile.folder, key, today)
+            const found = foundOf(yield* peek(POSTERS, `find-${tconst}-pt-BR`))
+            const id = idOf(found)
+            if (found?.path !== '/movie' || id === undefined) return undefined
+            const answer = yield* peek(RELEASE_DATES, `estreia-${id}-BR`)
+            return answer && countryReleases(field(answer.body, 'results'))
+          }),
         releaseImdbId: imdbIdWith(ask, RELEASES),
         runtime: (tmdbId) => {
           const id = String(tmdbId)
@@ -1296,7 +1449,7 @@ export class Tmdb extends Context.Service<
             const id = idOf(found)
             if (found?.path !== '/tv' || id === undefined) return null
             const asked = yield* Effect.forkIn(
-              ask(...showExtrasRequest(id)),
+              ask(...showExtrasRequest(id), 1, isCurrentShowExtras),
               scope,
             )
             const answer = yield* Effect.timeoutOption(
@@ -1305,7 +1458,7 @@ export class Tmdb extends Context.Service<
             )
             if (Option.isSome(answer)) return extrasOf(Number(id), answer.value)
             yield* (yield* Run).warn(
-              'TMDB demorou a responder; a série sai sem as fotos do elenco e sem a imagem larga',
+              'TMDB demorou a responder; a série sai sem as fotos do elenco, sem a imagem larga e só com a equipe e os estúdios do Catálogo',
             )
             return null
           }),

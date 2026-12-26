@@ -88,6 +88,8 @@ const WAYS = {
     'post',
     // content/favorites.ts
     'readFavoriteTitles',
+    // content/film-releases.ts
+    'readForeignReleases',
     // content/film-page.ts
     'readContentNotes',
     'readSearchCovers',

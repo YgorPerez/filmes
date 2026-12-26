@@ -11,6 +11,7 @@ import {
 import { FilmViewDetails } from './film-details'
 import { WhyLines } from './film-reasons'
 import { fichaOf, hasWhy } from './film-sections'
+import { FilmReleases } from './film-releases'
 import { FilmSocial, FriendsWatched } from './film-social'
 
 // Sobre, on a title's page (#2975): the synopsis, why it suits each person (hers, and in a Session each Presente's,
@@ -57,6 +58,7 @@ export function FilmAboutTab({
         <div className={COLUMN}>
           {full && around}
           <FilmViewDetails details={fichaOf(page)} />
+          {view?.about.foreignReleases && <FilmReleases film={page.id} />}
           <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
           <OtherRelease page={page} />
         </div>

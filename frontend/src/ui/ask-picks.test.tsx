@@ -4,6 +4,7 @@ import { receiveFailures } from '@filmes/finder/failure-report'
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   renderHook,
   screen,
@@ -20,7 +21,7 @@ import {
 } from 'vite-plus/test'
 import type { SeedLoaders } from '#/content/people'
 import { useSeedGrid } from './adjust'
-import { ChosenFilms, type ChosenFilm } from './film-lookup'
+import { ChosenFilms, TargetField, type ChosenFilm } from './film-lookup'
 
 const search = vi.hoisted(() => vi.fn<(id: string) => Promise<unknown>>())
 vi.mock('#/content/catalog-search', async (original) => ({
@@ -154,4 +155,41 @@ test('covers that failed are asked for the next time, and say why they failed', 
     null,
     'tt2.jpg',
   ])
+})
+
+test("a Pessoa's target keeps a whole title of another country among its five (#3816)", async () => {
+  const film = (n: number, more = {}) => ({
+    id: `tt${n}`,
+    title: `Alecrim ${n}`,
+    originalTitle: null,
+    year: 2000,
+    kind: 'film',
+    exact: false,
+    directors: [],
+    ...more,
+  })
+  const films = [1, 2, 3, 4, 5, 6, 7].map((n) => film(n))
+  search.mockResolvedValue({
+    query: 'alecrim',
+    found: {
+      films: [
+        ...films,
+        film(8, { title: 'Maré Baixa', exact: true, otherCountry: true }),
+      ],
+      people: [],
+      genres: [],
+      series: [],
+      shows: [],
+    },
+  })
+  render(<TargetField name="alvo" label="Alvo" scope="all" />)
+  fireEvent.change(screen.getByPlaceholderText('Busque pelo nome'), {
+    target: { value: 'alecrim' },
+  })
+  const options = await screen.findAllByRole('option', undefined, {
+    timeout: 10_000,
+  })
+  expect(options).toHaveLength(5)
+  expect(options[0]?.textContent).toContain('Alecrim 1')
+  expect(options[4]?.textContent).toContain('Maré Baixa')
 })

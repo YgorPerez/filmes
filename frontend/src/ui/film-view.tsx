@@ -121,6 +121,7 @@ export function FilmView({
     <article className="flex flex-col gap-section font-ui text-fg">
       <FilmHead
         page={page}
+        brazil={view?.about.brazil}
         heading={heading}
         column={column}
         top={

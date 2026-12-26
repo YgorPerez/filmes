@@ -181,6 +181,25 @@ CREATE VIRTUAL TABLE titulos_busca_fts USING fts5(
     chave, content = 'titulos_busca', content_rowid = 'rowid', tokenize = 'trigram'
 );
 
+-- Os títulos de um filme nos outros países (#3816), do title.akas do IMDb:
+-- uma linha por título, com os países dele. A busca só os lê depois dos de
+-- `titulos_busca`, e por isso eles ficam fora dela e de `titulos`. `paises` são
+-- os códigos do IMDb em ordem, com vírgula ("AT,DE"), vazio quando ele não diz.
+-- `chave` é a search_key(titulo), da etapa, nula quando o filme já a tem em
+-- `titulos`.
+CREATE TABLE titulos_de_paises (
+    filme_id TEXT NOT NULL REFERENCES filmes(id),
+    titulo   TEXT NOT NULL,
+    paises   TEXT NOT NULL,
+    chave    TEXT
+);
+CREATE INDEX titulos_de_paises_por_filme ON titulos_de_paises(filme_id);
+CREATE INDEX titulos_de_paises_por_chave ON titulos_de_paises(chave) WHERE chave IS NOT NULL;
+
+CREATE VIRTUAL TABLE titulos_de_paises_fts USING fts5(
+    chave, content = 'titulos_de_paises', content_rowid = 'rowid', tokenize = 'trigram'
+);
+
 -- Uma linha por tipo da busca (person, genre, series) em que a entidade
 -- tem filmes, com quantos.
 CREATE TABLE rotulos_busca (

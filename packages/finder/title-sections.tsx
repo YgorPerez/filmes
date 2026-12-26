@@ -30,6 +30,7 @@ import {
   type RareActions,
 } from './title-actions'
 import { TitleScroll } from './title-scroll'
+import { ForeignReleases, type ReleasesClient } from './title-releases'
 import {
   SimilarTitles,
   useSimilarTitles,
@@ -58,7 +59,8 @@ const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
-  SimilarClient & {
+  SimilarClient &
+  ReleasesClient & {
     title(person: string, film: string): Promise<TitlePage>
   }
 
@@ -248,6 +250,7 @@ export function TitleSections({
             television={television}
             open={open}
             unfolded={unfolded}
+            releases={{ client, person, film }}
           />
         )
       case 'cast':
@@ -337,12 +340,15 @@ function AboutPart({
   television,
   open,
   unfolded,
+  releases,
 }: {
   synopsis?: string | null
   page?: TitlePage
   television: boolean
   open: (card: TitleCard) => void
   unfolded: Unfolded
+  /** What reads the dates in other countries. */
+  releases: { client: ReleasesClient; person: string; film: string }
 }) {
   return (
     <View className="gap-section">
@@ -387,6 +393,13 @@ function AboutPart({
           <Related page={page} television={television} open={open} />
           <Social page={page} />
           <Ficha page={page} television={television} unfolded={unfolded} />
+          {!television && page.about.foreignReleases && (
+            <ForeignReleases
+              {...releases}
+              open={unfolded.has('releases')}
+              turn={() => unfolded.turn('releases')}
+            />
+          )}
           {!television && <Links page={page} />}
           <OtherRelease about={page.about} open={open} />
         </>

@@ -4,6 +4,7 @@ import { filmVersion } from '@filmes/finder/edits'
 import {
   favoritedBy,
   filmPage,
+  filmReleases,
   friendsWatched,
   listsWithFilm,
   predictionBreakdown,
@@ -28,9 +29,15 @@ import type {
 } from '@filmes/finder/title-page'
 import type { WatchOffers } from '@filmes/finder/watch-offers'
 import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
+import { brazilLine } from '@filmes/finder/release-dates'
 import { ownSourceText } from '#/ui/account-labels'
 import { FILM_ACTIONS } from '#/ui/film-declared'
-import { FILM_DETAILS, foreignRating, ratingCountry } from '#/ui/ficha-words'
+import {
+  CREW_ROLES,
+  FILM_DETAILS,
+  foreignRating,
+  ratingCountry,
+} from '#/ui/ficha-words'
 import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
 import { titleCards, type CardSource } from './title-cards'
 
@@ -130,6 +137,30 @@ async function watchOf(
   return null
 }
 
+/** When film `id` opens out of Brazil (#3812), for the section that asks
+ * when it opens; `unknown` out of the Catálogo, null when the engine failed
+ * (logged). */
+export async function foreignReleases(engine: Engine, id: string, log: Log) {
+  const outcome = await engine.run(filmReleases({ film: id }))
+  if (outcome.exitCode === 0) return outcome.output.elsewhere
+  if (outcome.output.error.code === 'unknown_target') return 'unknown'
+  log(outcome)
+  return null
+}
+
+/** When a film opens (#3812): Brazil's dates in words, and whether other
+ * countries have any. Nothing for a series, nor when the engine failed
+ * (logged). */
+async function releasesOf(engine: Engine, page: FilmPage, log: Log) {
+  if (page.kind === 'show') return {}
+  const found = outputOf(await engine.run(filmReleases({ film: page.id })), log)
+  if (!found) return {}
+  return {
+    brazil: brazilLine(found.brazil),
+    foreignReleases: found.elsewhere.length > 0 ? (true as const) : null,
+  }
+}
+
 async function friendsOf(
   engine: Engine,
   id: string,
@@ -179,14 +210,6 @@ const withNames = (
     ? rows.map((r) => ({ ...r, names: list.map(({ name }) => name) }))
     : rows
 
-const CREW = [
-  'director',
-  'writer',
-  'cinematography',
-  'producer',
-  'music',
-] as const
-
 /** The Ficha técnica in words, as the web's lays it out, the cast and
  * the rating apart. */
 function fichaOf(details: FilmDetails): FichaRow[] {
@@ -196,7 +219,7 @@ function fichaOf(details: FilmDetails): FichaRow[] {
       : []),
     ...row(FILM_DETAILS.countries, details.countries),
     ...row(FILM_DETAILS.languages, details.originalLanguages),
-    ...CREW.flatMap((role) =>
+    ...CREW_ROLES.flatMap((role) =>
       withNames(
         row(
           [FILM_DETAILS.crew[role], FILM_DETAILS.crew[role]],
@@ -309,15 +332,21 @@ async function aboutOf(
   page: FilmPage,
   person: string | null,
   allowed: Allowed | undefined,
+  log: Log,
 ): Promise<TitleAbout> {
   const { details } = page
+  const [releases, related] = await Promise.all([
+    releasesOf(engine, page, log),
+    relatedOf(engine, page, person, allowed),
+  ])
   return {
     imdbUrl: page.imdbUrl,
     ...present({
       ...catalogDetails(details),
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
-      related: await relatedOf(engine, page, person, allowed),
+      ...releases,
+      related,
       otherRelease: await otherReleaseOf(engine, page, person, allowed),
       distinctions: [...page.awards, ...page.curatedLists],
       critics: page.critics,
@@ -405,7 +434,7 @@ export async function titlePageOf(
 ): Promise<TitlePage> {
   const person = page.viewer?.person ?? null
   const [about, watch, social, watched, breakdown] = await Promise.all([
-    aboutOf(engine, page, person, allowed),
+    aboutOf(engine, page, person, allowed, log),
     watchOf(engine, page.id, log),
     socialOf(engine, page.id, person, log),
     friends && person !== null ? friendsOf(engine, page.id, person, log) : null,

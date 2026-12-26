@@ -25,7 +25,9 @@ import {
   rebuild,
   update,
   searchCatalog,
+  searchTitles,
   titleSuggestions,
+  readRequest,
   addToHouseholdList,
   listCreate,
   listGet,
@@ -66,7 +68,11 @@ import {
   film,
 } from './recommendation/support.ts'
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
-import { awardCatalog, titledCatalog } from './titled-catalog.ts'
+import {
+  awardCatalog,
+  crowdedCatalog,
+  titledCatalog,
+} from './titled-catalog.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { zipOf } from './imports/zip.ts'
 
@@ -1261,6 +1267,109 @@ describe('catalog search', () => {
 
       expect((await films('lo')).map((f) => f.title)).toEqual(['Maré Baixa'])
       expect((await films('ch')).map((f) => f.id)).not.toContain('tt9000102')
+    })
+
+    // The titles of other countries (#3816), in the fixture's
+    // `titulos_de_paises.csv`.
+    test('a title of another country finds the film, in any script', async () => {
+      const fixture = useFixture()
+
+      for (const query of [
+        'der sandleuchtturm',
+        'De',
+        '砂の灯台',
+        '砂の',
+        'منارة الرمال',
+        'МАЯК ИЗ ПЕСКА',
+      ]) {
+        const { films } = await fixture.ok(searchCatalog({ query }))
+        const { titles } = await fixture.ok(searchTitles({ query }))
+        const suggested = await fixture.ok(titleSuggestions([], query))
+        const gallery = await fixture.ok(browseCatalog({ q: query }))
+        const count = await fixture.ok(browseCount({ q: query }))
+
+        for (const found of [films, titles, suggested, gallery.films])
+          expect(found.map((f) => f.id)).toContain('tt9000101')
+        expect(count.total).toBe(gallery.total)
+      }
+    })
+
+    test('a film found by its own title comes before one found by a title of another country', async () => {
+      const fixture = useFixture()
+      // Cidade de Vidro has more votes than Maré Baixa, and the whole query.
+      const vars = await titledCatalog(fixture, {
+        files: {
+          'titulos_de_paises.csv':
+            'filme_id,titulo,paises\ntt9000103,Baixa,PT\ntt9000102,Baixa Mar,PT\n',
+        },
+      })
+      const order = ['tt9000102', 'tt9000103']
+      const ids = (films: ReadonlyArray<{ readonly id: string }>) =>
+        films.map((f) => f.id)
+      const query = 'baixa'
+
+      const { titles } = await fixture.ok(searchTitles({ query }), vars)
+      expect(
+        titles.map((t) => [t.id, t.title, t.exact, t.otherCountry]),
+      ).toEqual([
+        ['tt9000102', 'Maré Baixa', false, undefined],
+        ['tt9000103', 'Cidade de Vidro', true, true],
+      ])
+      expect(ids(await fixture.ok(titleSuggestions([], query), vars))).toEqual(
+        order,
+      )
+
+      const all = await fixture.ok(browseCatalog({ q: query }), vars)
+      expect(ids(all.films)).toEqual(order)
+      const pages: string[] = []
+      let cursor: string | undefined
+      do {
+        const page = await fixture.ok(
+          browseCatalog({ q: query, limit: 1, ...(cursor && { cursor }) }),
+          vars,
+        )
+        pages.push(...ids(page.films))
+        cursor = page.next ?? undefined
+      } while (cursor !== undefined && pages.length < 5)
+      expect(pages).toEqual(order)
+
+      // The words that named one film still do.
+      const { request } = await fixture.ok(
+        readRequest({ text: 'parecido com baixa' }),
+        vars,
+      )
+      expect(request.similar).toEqual(['tt9000102'])
+    })
+
+    test('partial matches that fill the list leave its last place to a whole title of another country', async () => {
+      const fixture = useFixture()
+      const { vars, partial } = await crowdedCatalog(fixture)
+      const query = 'alecrim'
+      const ids = (films: ReadonlyArray<{ readonly id: string }>) =>
+        films.map((f) => f.id)
+      const eight = [...partial.slice(0, 7), 'tt9000102']
+
+      const { films } = await fixture.ok(searchCatalog({ query }), vars)
+      const { titles } = await fixture.ok(searchTitles({ query }), vars)
+      expect(ids(films)).toEqual(eight)
+      expect(ids(titles)).toEqual(eight)
+      expect(ids(await fixture.ok(titleSuggestions([], query), vars))).toEqual(
+        eight,
+      )
+
+      // Explorar: on the first page, and on no other.
+      const first = await fixture.ok(browseCatalog({ q: query }), vars)
+      expect(ids(first.films)).toEqual([...partial.slice(0, 23), 'tt9000102'])
+      const second = await fixture.ok(
+        browseCatalog({ q: query, cursor: first.next! }),
+        vars,
+      )
+      expect(ids(second.films)).toEqual(partial.slice(23))
+      expect([second.next, first.total]).toEqual([null, 31])
+
+      // One place goes to the film's own title, and so does a whole one.
+      const one = await fixture.ok(searchTitles({ query, limit: 1 }), vars)
+      expect(ids(one.titles)).toEqual([partial[0]])
     })
   })
 
