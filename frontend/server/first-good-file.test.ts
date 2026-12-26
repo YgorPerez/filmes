@@ -676,3 +676,14 @@ test('an early list half an hour old is not used (#3241)', async () => {
   only.asked[1]!.resolve([stream('b')])
   expect(numbers(await found)).toEqual({ b: 1 })
 })
+
+test('a "Dual" debrid file does not stop the wait for slower addons when a language is asked (#3660)', async () => {
+  const fast = held('fast')
+  const slow = held('slow')
+  downloaded = ['a']
+  const found = play([fast.addon, slow.addon])
+  fast.answer(stream('a', { ambiguousAudio: true }))
+  expect(await waits(found)).toBe(true)
+  slow.answer(stream('b'))
+  expect(numbers(await found)).toEqual({ a: 1, b: 2 })
+})
