@@ -1,0 +1,58 @@
+{
+  "texts": [
+    { "from": 937000, "to": 923000, "text": "15:23 (−0:14)" },
+    { "from": 937000, "to": 951000, "text": "15:51 (+0:14)" },
+    { "from": 937000, "to": 937000, "text": "15:37" },
+    { "from": 937900, "to": 937100, "text": "15:37" },
+    { "from": 937900, "to": 923100, "text": "15:23 (−0:14)" },
+    { "from": 937100, "to": 922900, "text": "15:22 (−0:15)" },
+    { "from": 0, "to": 5000, "text": "0:05 (+0:05)" },
+    { "from": 65000, "to": 0, "text": "0:00 (−1:05)" },
+    { "from": 3590000, "to": 3605000, "text": "1:00:05 (+0:15)" },
+    { "from": 7384000, "to": 61000, "text": "1:01 (−2:02:03)" }
+  ],
+  "drags": [
+    {
+      "name": "away from the mark, back to it and away again",
+      "distances": [0, -9, -17, -40, -9, -8, 0, 12, 16, 17, 8],
+      "held": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        true
+      ]
+    },
+    {
+      "name": "a small move from the mark goes there",
+      "distances": [0, 4, 10, 16, 6],
+      "held": [false, false, false, false, false]
+    },
+    {
+      "name": "from far away, the first time at the mark holds",
+      "distances": [120, 60, 9, 7],
+      "held": [false, false, false, true]
+    },
+    {
+      "name": "past the mark in one move does not hold",
+      "distances": [-50, 50],
+      "held": [false, false]
+    },
+    {
+      "name": "a tap beside the mark, with a finger that shakes",
+      "distances": [12, 5, 7],
+      "held": [false, false, false]
+    },
+    {
+      "name": "a tap on the mark",
+      "distances": [0],
+      "held": [false]
+    }
+  ]
+}
