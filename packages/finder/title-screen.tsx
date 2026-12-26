@@ -35,7 +35,7 @@ import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
-import { filledFilm } from './title-page'
+import { filledFilm, themeFilters } from './title-page'
 import { TitleSections } from './title-sections'
 import { TvAction } from './tv-action'
 import { type Pages } from './use-app'
@@ -240,7 +240,7 @@ function Title({
         }
         askSimilar={() => askSimilar(screen, film)}
         openWeb={openWeb}
-        explore={(tag) => exploreFrom(screen, { tag })}
+        explore={(tags) => exploreFrom(screen, themeFilters(tags))}
       >
         {({ page, actions, more, draw, openTab, cutSynopsis }) => {
           // A series' wide image comes with its page (#3178): the player opens on it.

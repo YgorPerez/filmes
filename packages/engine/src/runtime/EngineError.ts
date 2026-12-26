@@ -492,6 +492,19 @@ const Weights = Schema.Struct({
     titles: Count.check(Schema.isGreaterThan(0)),
     rows: Count,
     same_titles: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    combined_rows: Count,
+    combined_min_users: Count,
+    combined_min_users_share: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
+    combined_well_tagged: Count,
+    combined_narrows: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
+    combined_theme_rows: Count,
+    combined_same_titles: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
   }),
   /** The Listas (#595): the most films one takes. */
   film_lists: Schema.Struct({

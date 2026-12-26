@@ -236,6 +236,12 @@ export const browseCatalogTool = defineTool({
     include: browseFilterInput
       .optional()
       .describe('os valores a incluir: o filme de um deles em cada campo'),
+    allTags: z
+      .boolean()
+      .optional()
+      .describe(
+        'true: só os títulos com todas as tags de `include` ("de Natal e com romance"); sem isto, uma delas basta. Os outros campos não mudam',
+      ),
     exclude: browseFilterInput
       .optional()
       .describe('os valores a excluir: sai o filme com qualquer um deles'),

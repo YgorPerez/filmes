@@ -7002,6 +7002,7 @@ function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
   const {
     include,
     exclude,
+    allTags,
     offerTypes,
     topRated,
     notTopRated,
@@ -7021,6 +7022,7 @@ function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
     filters: {
       include: ofGroupKind(include, kind, 'include'),
       exclude: ofGroupKind(exclude, kind, 'exclude'),
+      allTags,
       offerTypes,
       topRated,
       notTopRated,
