@@ -1,0 +1,743 @@
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { stremioAddon } from '../../server/addons/stremio'
+import { forgetDirectLinks } from '../../server/direct-probe'
+import { forgetKeyFailures } from '../../server/key-rests'
+import { forgetAddonAnswers } from '../../server/sources'
+import {
+  pairedDevice,
+  saveDebrid,
+  tvCasa,
+  tvOrigin,
+  tvOwner,
+} from '../../test/finder'
+import { hashOf, realDebrid, type Listed } from '../../test/real-debrid'
+import { fakeTorBox, type TorBoxFile } from '../../test/torbox'
+import { tvPairing, tvRequest } from './households'
+
+// Direct HTTP (#3602): an `https://` stream of an addon plays after what the
+// Casa's debrid has ready and before the device's own peers, once the server
+// asked the link for it.
+
+/** The addresses each name has; any other is public. */
+const { names } = vi.hoisted(() => ({ names: new Map<string, string[]>() }))
+vi.mock('node:dns/promises', async (original) => ({
+  ...(await original<typeof import('node:dns/promises')>()),
+  lookup: async (host: string) =>
+    (names.get(host) ?? ['93.184.215.14']).map((address) => ({
+      address,
+      family: address.includes(':') ? 6 : 4,
+    })),
+}))
+
+type Link = {
+  url?: string
+  name?: string
+  title?: string
+  filename?: string
+  headers?: Record<string, unknown>
+  hints?: object
+}
+const link = (path: string, more: Link = {}) => ({
+  name: more.name ?? '1080p',
+  title: more.title ?? 'Filme Dublado',
+  url: more.url ?? `https://vod.example/SECRET/${path}`,
+  behaviorHints: {
+    filename: more.filename,
+    ...(more.headers && { proxyHeaders: { request: more.headers } }),
+    ...more.hints,
+  },
+})
+const torrent = (letter: string, name = '1080p') => ({
+  name,
+  title: 'Filme Dublado 👤 40',
+  infoHash: hashOf(letter),
+  fileIdx: 0,
+  behaviorHints: { filename: letter + '.mkv' },
+})
+const at = (path: string) => `https://vod.example/SECRET/${path}`
+
+type Asked = { method: string; url: string; headers: Record<string, string> }
+type Probe = (asked: Asked, signal: AbortSignal) => Response | Promise<Response>
+const video = () =>
+  new Response(null, { headers: { 'content-type': 'video/mp4' } })
+
+type Answer = {
+  status: number
+  url?: string
+  headers?: Record<string, string>
+  error?: string
+  fileId: string
+  next?: number
+  torrent?: { infoHash: string }
+  rejectedFiles?: string[]
+  sourceDetails: { fileId: string; next: number; addons: string[] }[]
+}
+
+let logged: string[]
+beforeEach(() => {
+  logged = []
+  names.clear()
+  forgetDirectLinks()
+  forgetAddonAnswers()
+  forgetKeyFailures()
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 10, 20, 12) })
+  for (const level of ['log', 'info', 'warn', 'error'] as const)
+    vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
+      logged.push(line.map(String).join(' '))
+    })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    if (logged.some((line) => /SECRET|https?:|vod\.example|\.test/.test(line)))
+      throw new Error('an address in the log')
+  })
+})
+const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
+
+/** What the app says of itself: it sends a link's headers. */
+const app = { torrents: true, capabilities: { linkHeaders: true } }
+const stepped = { step: true, failedFiles: [] as string[], sources: true }
+
+/** Bruno's Casa, where Torrentio lists `streams`, with TorBox when there are
+ * `files`, or Real-Debrid when there are `held` ones. MediaFusion lists
+ * `theirs`. `probe` answers for the links. */
+async function casa(
+  fixture: Fixture,
+  streams: object[],
+  {
+    files,
+    held,
+    theirs = [],
+    probe = video,
+  }: {
+    files?: [string, TorBoxFile][]
+    held?: [string, Listed][]
+    theirs?: object[]
+    probe?: Probe
+  } = {},
+) {
+  const { api, engine, deviceToken } = await pairedDevice(fixture)
+  if (files) {
+    await saveDebrid(engine, 'torbox', 'fake-key-direct')
+    fakeTorBox(files)
+  }
+  if (held) await saveDebrid(engine, 'real-debrid', 'fake-key-direct')
+  const rd = held && realDebrid(held)
+  const others = files || held ? globalThis.fetch : undefined
+  const asked: Asked[] = []
+  const hooks = { probe }
+  vi.stubGlobal(
+    'fetch',
+    async (input: string | URL, init: RequestInit = {}) => {
+      const url = new URL(input)
+      if (url.host === 'torrentio.test') {
+        const listed = others
+          ? ((await (await others(input, init)).json()) as {
+              streams: object[]
+            })
+          : { streams: [] }
+        return Response.json({ streams: [...listed.streams, ...streams] })
+      }
+      if (url.pathname.startsWith('/public/stream/'))
+        return Response.json({ streams: theirs })
+      if (/^(?:torrentio|brazuca)\.test$|^api\./.test(url.host)) {
+        if (others) return others(input, init)
+        throw new TypeError('fetch failed')
+      }
+      const one = {
+        method: init.method ?? 'GET',
+        url: url.href,
+        headers: Object.fromEntries(new Headers(init.headers)),
+      }
+      expect(init.redirect).toBe('manual')
+      asked.push(one)
+      return hooks.probe(one, init.signal!)
+    },
+  )
+  const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
+  const read = async (reply: Response) =>
+    ({ status: reply.status, ...((await reply.json()) as object) }) as Answer
+  return {
+    rd,
+    asked,
+    hooks,
+    device: async (body: object = {}) =>
+      read(
+        await api('resolver', deviceToken, {
+          ...film,
+          ...app,
+          ...stepped,
+          ...body,
+        }),
+      ),
+    /** What a Download of the app asks. */
+    download: async (body: object = {}) =>
+      read(await api('resolver', deviceToken, { ...film, ...body })),
+    site: async (body: object = {}) =>
+      read(
+        await tvRequest(
+          new Request(`${tvOrigin}/api/tv/resolver`, {
+            method: 'POST',
+            headers: { origin: tvOrigin },
+            body: JSON.stringify({
+              ...film,
+              ...stepped,
+              browser: true,
+              independent: true,
+              ...body,
+            }),
+          }),
+          'resolver',
+          engine,
+          tvPairing(),
+          tvOrigin,
+          tvOwner,
+        ),
+      ),
+  }
+}
+
+test("a Casa without debrid plays a link ahead of the device's own peers", async () => {
+  const { device, asked } = await casa(useFixture(), [
+    torrent('a'),
+    link('one.mp4'),
+  ])
+  const played = await device()
+  expect(played).toMatchObject({ status: 200, url: at('one.mp4') })
+  expect(played.torrent).toBeUndefined()
+  expect(asked.map(({ method, url }) => [method, url])).toEqual([
+    ['HEAD', at('one.mp4')],
+  ])
+  // The player failed on it: her peers are next.
+  expect(await device({ failedFiles: [played.fileId] })).toMatchObject({
+    torrent: { infoHash: hashOf('a') },
+  })
+  expect(played.sourceDetails).toHaveLength(2)
+})
+
+test('a link in another language stays behind her language, and a lower one ahead of the peers', async () => {
+  const { device } = await casa(useFixture(), [
+    torrent('a', '2160p'),
+    link('en.mp4', { title: 'Film English', name: '2160p' }),
+    link('low.mp4', { name: '720p' }),
+  ])
+  const { url, sourceDetails } = await device()
+  expect(url).toBe(at('low.mp4'))
+  expect(sourceDetails.map(({ next }) => next)).toEqual([1, 2, 3])
+  const low = sourceDetails[0]!.fileId
+  const next = await device({ failedFiles: [low] })
+  expect(next.torrent?.infoHash).toBe(hashOf('a'))
+  expect(await device({ failedFiles: [low, next.fileId] })).toMatchObject({
+    url: at('en.mp4'),
+  })
+})
+
+const found = (body: object) => new Response(null, body as ResponseInit)
+const redirect = (location: string) =>
+  found({ status: 302, headers: { location } })
+
+test('what TorBox has ready in her language at 1080p plays first; a link fills what it lacks', async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [link('two.mp4', { name: '2160p' }), link('one.mp4')],
+    {
+      files: [
+        ['a', { cached: true, name: 'Filme Dublado 1080p' }],
+        ['b', { cached: true, name: 'Filme Dublado 720p' }],
+        ['c', { name: 'Filme Dublado 1080p' }],
+      ],
+    },
+  )
+  const order: string[] = []
+  const failedFiles: string[] = []
+  for (let i = 0; i < 3; i++) {
+    const { url, fileId } = await device({ failedFiles })
+    order.push(url!)
+    failedFiles.push(fileId)
+  }
+  expect(order).toEqual([
+    'https://cdn.example/a/film/0',
+    at('two.mp4'),
+    at('one.mp4'),
+  ])
+  // Then the order the files had without the links: her peers have the 1080p
+  // TorBox lacks, and TorBox a 720p.
+  const peers = await device({ failedFiles })
+  expect(peers.torrent?.infoHash).toBe(hashOf('c'))
+  expect(
+    await device({ failedFiles: [...failedFiles, peers.fileId] }),
+  ).toMatchObject({ url: 'https://cdn.example/b/film/0' })
+  // What the debrid opened asked for no link.
+  expect(asked).toHaveLength(2)
+})
+
+test('a cached NZB plays before a link, and one TorBox lacks waits behind it', async () => {
+  const { device } = await casa(useFixture(), [link('one.mp4')], {
+    files: [
+      ['a', { usenet: true, cached: true, name: 'Filme Dublado 1080p' }],
+      ['b', { usenet: true, name: 'Filme Dublado 1080p' }],
+      ['c', { cached: true, name: 'Filme Dublado 720p' }],
+    ],
+  })
+  const order: string[] = []
+  const failedFiles: string[] = []
+  for (let i = 0; i < 3; i++) {
+    const { url, fileId } = await device({ failedFiles })
+    order.push(url!)
+    failedFiles.push(fileId)
+  }
+  expect(order).toEqual([
+    'https://cdn.example/a/film/0',
+    at('one.mp4'),
+    'https://cdn.example/c/film/0',
+  ])
+})
+
+test('once the links are dead, TorBox fetches the NZB it lacks', async () => {
+  const { device, asked } = await casa(useFixture(), [link('one.mp4')], {
+    files: [['a', { usenet: true, name: 'Filme Dublado 1080p' }]],
+    probe: () => found({ status: 404 }),
+  })
+  expect(await device()).toMatchObject({
+    status: 202,
+    advance: { reason: 'preparing', remaining: 0 },
+  })
+  // For a client that does not go file by file too; the link stays dead.
+  expect(
+    await device({ step: undefined, failedFiles: undefined }),
+  ).toMatchObject({ status: 409, error: 'preparing' })
+  expect(asked).toHaveLength(1)
+})
+
+const dubbed = { name: 'Filme Dublado 1080p' }
+
+test('a 1080p that Real-Debrid may have is asked of it before a link, on a device with its own peers too', async () => {
+  const { device, asked } = await casa(useFixture(), [link('one.mp4')], {
+    held: [['a', dubbed]],
+  })
+  expect(await device()).toMatchObject({
+    status: 200,
+    url: 'https://cdn.example/a1.mkv',
+  })
+  expect(asked).toEqual([])
+})
+
+test('what Real-Debrid refuses with 451 file_restricted gives way to a link', async () => {
+  const { device, download, rd } = await casa(useFixture(), [link('one.mp4')], {
+    held: [['b', { ...dubbed, refused: true }]],
+  })
+  const step = await device()
+  expect(step).toMatchObject({
+    status: 202,
+    advance: { reason: 'file_restricted', remaining: 1 },
+  })
+  const { fileId } = (step as unknown as { advance: { fileId: string } })
+    .advance
+  expect(await device({ failedFiles: [fileId] })).toMatchObject({
+    status: 200,
+    url: at('one.mp4'),
+  })
+  // The refusal is remembered: the next play goes straight to the link.
+  expect(await device()).toMatchObject({ status: 200, url: at('one.mp4') })
+  expect(await download()).toMatchObject({ status: 200, url: at('one.mp4') })
+  expect(rd!.log.filter((path) => path === 'torrents/addMagnet')).toHaveLength(
+    1,
+  )
+})
+
+test("a file Real-Debrid still has to fetch gives way to a link, and to the device's own peers without one", async () => {
+  const { device, asked } = await casa(
+    useFixture(),
+    [link('one.mp4'), link('en.mp4', { title: 'Film English' })],
+    { held: [['c', { ...dubbed, neverReady: true }]] },
+  )
+  const played = await device()
+  expect(played).toMatchObject({ status: 200, url: at('one.mp4') })
+  // The player failed on it. One in another language stays behind her peers.
+  expect(await device({ failedFiles: [played.fileId] })).toMatchObject({
+    torrent: { infoHash: hashOf('c') },
+  })
+  expect(asked.map(({ url }) => url)).toEqual([at('one.mp4')])
+})
+
+test('a link in another language leaves the file to the peers, which bring it sooner', async () => {
+  const { device, rd } = await casa(
+    useFixture(),
+    [link('en.mp4', { title: 'Film English' })],
+    { held: [['d', dubbed]] },
+  )
+  expect(await device()).toMatchObject({ torrent: { infoHash: hashOf('d') } })
+  expect(rd!.log).toEqual(['torrents'])
+})
+
+test('a link goes ahead of a 1080p the debrid refused, for a client that does not go file by file too', async () => {
+  const { download } = await casa(useFixture(), [link('one.mp4')], {
+    files: [
+      [
+        'a',
+        {
+          cached: true,
+          name: 'Filme Dublado 1080p',
+          files: { 0: 'readme.txt', 1: 'other.txt' },
+        },
+      ],
+      [
+        'b',
+        {
+          cached: true,
+          name: 'Filme Dublado 1080p',
+          files: { 0: 'readme.txt', 1: 'other.txt' },
+        },
+      ],
+    ],
+  })
+  expect(await download()).toMatchObject({ status: 200, url: at('one.mp4') })
+})
+
+test('a dead link is skipped before the player, and not asked for again for 15 minutes', async () => {
+  const { device, asked, hooks } = await casa(
+    useFixture(),
+    [
+      link('gone.mp4'),
+      link('page.mp4'),
+      link('down.mp4'),
+      link('one.mp4'),
+      torrent('a'),
+    ],
+    {
+      probe: ({ url }) => {
+        if (url.endsWith('gone.mp4')) return found({ status: 404 })
+        if (url.endsWith('page.mp4'))
+          return found({ headers: { 'content-type': 'Text/HTML; charset=x' } })
+        if (url.endsWith('down.mp4')) throw new TypeError('SECRET refused')
+        return video()
+      },
+    },
+  )
+  const played = await device()
+  expect(played).toMatchObject({ url: at('one.mp4') })
+  expect(played.rejectedFiles).toHaveLength(3)
+  expect(asked).toHaveLength(4)
+  expect(logged.filter((line) => line.includes('resolver direct'))).toEqual([
+    'Finder resolver direct status 404',
+    'Finder resolver direct page',
+    'Finder resolver direct unreachable TypeError',
+  ])
+  hooks.probe = video
+  later(14 * 60_000)
+  expect(await device()).toMatchObject({ url: at('one.mp4') })
+  expect(asked).toHaveLength(5)
+  later(2 * 60_000)
+  expect(await device()).toMatchObject({ url: at('gone.mp4') })
+})
+
+test('a server that refuses HEAD is asked for the first byte', async () => {
+  const { device, asked } = await casa(useFixture(), [link('one.mp4')], {
+    probe: ({ method }) =>
+      method === 'HEAD' ? found({ status: 405 }) : found({ status: 206 }),
+  })
+  expect(await device()).toMatchObject({ url: at('one.mp4') })
+  expect(asked.map(({ method, headers }) => [method, headers.range])).toEqual([
+    ['HEAD', undefined],
+    ['GET', 'bytes=0-0'],
+  ])
+})
+
+test('a link that does not answer in 2.5 s gives way to the next', async () => {
+  const { device } = await casa(
+    useFixture(),
+    [link('slow.mp4'), link('one.mp4')],
+    {
+      probe: ({ url }, signal) =>
+        url.endsWith('one.mp4')
+          ? video()
+          : new Promise((_, reject) => {
+              signal.addEventListener('abort', () => reject(signal.reason))
+            }),
+    },
+  )
+  const began = performance.now()
+  expect(await device()).toMatchObject({ url: at('one.mp4') })
+  expect(performance.now() - began).toBeGreaterThan(2400)
+  expect(logged).toContain('Finder resolver direct timeout')
+})
+
+test('one play asks for at most five links, over all its requests', async () => {
+  const links = Array.from({ length: 7 }, (_, i) => link(`${i}.mp4`))
+  const { device, asked, hooks } = await casa(
+    useFixture(),
+    [...links, torrent('a')],
+    {
+      probe: () => found({ status: 503 }),
+    },
+  )
+  const peers = { torrent: { infoHash: hashOf('a') } }
+  expect(await device({ play: 'play-number-1' })).toMatchObject(peers)
+  expect(asked).toHaveLength(5)
+  hooks.probe = video
+  expect(await device({ play: 'play-number-1' })).toMatchObject(peers)
+  expect(asked).toHaveLength(5)
+  expect(await device({ play: 'play-number-2' })).toMatchObject({
+    url: at('5.mp4'),
+  })
+})
+
+test('the redirects are followed, at most three, and what plays is where they end', async () => {
+  const hop = (url: string) => /(\d)\.mp4$/.exec(url)![1]!
+  const { device } = await casa(useFixture(), [link('4.mp4'), link('3.mp4')], {
+    probe: ({ url }) =>
+      hop(url) === '0'
+        ? video()
+        : redirect(`/SECRET/${Number(hop(url)) - 1}.mp4`),
+  })
+  expect(await device()).toMatchObject({ url: at('0.mp4') })
+  expect(logged).toContain('Finder resolver direct redirects')
+})
+
+test('no address that is unsafe is asked for: the listed one, what its name resolves to, or a redirect', async () => {
+  const unsafe = [
+    'http://vod.example/SECRET.mp4',
+    'https://user:SECRET@vod.example/a.mp4',
+    'https://localhost/SECRET.mp4',
+    'https://127.0.0.1/SECRET.mp4',
+    'https://2130706433/SECRET.mp4',
+    'https://10.0.0.8/SECRET.mp4',
+    'https://192.168.0.1/SECRET.mp4',
+    'https://169.254.169.254/SECRET.mp4',
+    'https://[::1]/SECRET.mp4',
+    'https://[fd00::1]/SECRET.mp4',
+    'https://[::ffff:10.0.0.1]/SECRET.mp4',
+    'https://torrentio.test./SECRET.mp4',
+    'file:///SECRET.mp4',
+  ]
+  names.set('inside.example', ['93.184.215.14', '10.1.2.3'])
+  names.set('inside6.example', ['fe80::1'])
+  names.set('nowhere.example', [])
+  const { device, asked, hooks } = await casa(
+    useFixture(),
+    [
+      ...unsafe.map((url) => link('', { url })),
+      link('', { url: 'https://inside.example/SECRET.mp4' }),
+      link('', { url: 'https://inside6.example/SECRET.mp4' }),
+      link('', { url: 'https://nowhere.example/SECRET.mp4' }),
+      link('hop.mp4'),
+      torrent('a'),
+    ],
+    { probe: () => redirect('https://192.168.0.1/SECRET.mp4') },
+  )
+  const played = await device()
+  expect(played.torrent?.infoHash).toBe(hashOf('a'))
+  // Only the ones whose address says nothing are listed at all.
+  expect(played.sourceDetails).toHaveLength(5)
+  expect(asked.map(({ url }) => url)).toEqual([at('hop.mp4')])
+  for (const target of [
+    'http://vod.example/SECRET.mp4',
+    'https://user:SECRET@vod.example/b.mp4',
+    'https://inside.example/SECRET.mp4',
+  ]) {
+    forgetDirectLinks()
+    asked.length = 0
+    hooks.probe = () => redirect(target)
+    expect((await device()).torrent?.infoHash).toBe(hashOf('a'))
+    expect(asked.map(({ url }) => url)).toEqual([at('hop.mp4')])
+  }
+})
+
+test('the app gets the headers a link asks for, and none that is not on the list', async () => {
+  const { device, asked } = await casa(useFixture(), [
+    link('one.m3u8', {
+      headers: {
+        referer: 'https://site.example/',
+        Origin: 'https://site.example',
+        'User-Agent': 'Player',
+        Authorization: 'Bearer SECRET',
+        Cookie: 'SECRET',
+        'X-Key': 'SECRET',
+      },
+    }),
+  ])
+  const sent = {
+    Referer: 'https://site.example/',
+    Origin: 'https://site.example',
+    'User-Agent': 'Player',
+  }
+  const { url, headers } = await device()
+  expect({ url, headers }).toEqual({ url: at('one.m3u8'), headers: sent })
+  expect(asked[0]!.headers).toEqual({
+    referer: sent.Referer,
+    origin: sent.Origin,
+    'user-agent': sent['User-Agent'],
+  })
+})
+
+test('a Download, and an app that sends no headers, take one file that asks for none', async () => {
+  const headers = { Referer: 'https://site.example/' }
+  const { download, asked } = await casa(
+    useFixture(),
+    [
+      link('gated.mp4', { headers }),
+      link('key.mp4', { headers: { Authorization: 'Bearer SECRET' } }),
+      link('list.m3u8'),
+      link('hidden'),
+      link('one.mp4'),
+    ],
+    {
+      probe: ({ url }) =>
+        url.endsWith('hidden')
+          ? found({
+              headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+            })
+          : video(),
+    },
+  )
+  const { status, url, headers: sent } = await download({ quality: 1080 })
+  expect({ status, url, sent }).toEqual({
+    status: 200,
+    url: at('one.mp4'),
+    sent: undefined,
+  })
+  expect(asked.map((one) => one.url)).toEqual([at('hidden'), at('one.mp4')])
+})
+
+test('the website takes only a link its browser opens as it is', async () => {
+  const { site } = await casa(
+    useFixture(),
+    [
+      link('gated.mp4', { headers: { Referer: 'https://site.example/' } }),
+      link('list.m3u8'),
+      link('film.mkv'),
+      link('not-ready.mp4', { hints: { notWebReady: true } }),
+      link('unknown'),
+      link('dts.mp4', { title: 'Filme Dublado DTS' }),
+      link('one.mp4'),
+      torrent('a'),
+    ],
+    {
+      probe: ({ url }) =>
+        url.endsWith('unknown')
+          ? found({ headers: { 'content-type': 'video/x-matroska' } })
+          : video(),
+    },
+  )
+  const capabilities = {
+    video: ['H.264'],
+    audio: [],
+    nativeContainers: ['mp4', 'webm'],
+  }
+  const played = await site({ capabilities })
+  expect(played).toMatchObject({ status: 200, url: at('one.mp4') })
+  expect(played.headers).toBeUndefined()
+  // With no other left, the torrent goes to the app: no link in its list.
+  const none = await site({
+    capabilities,
+    failedFiles: played.sourceDetails.map(({ fileId }) => fileId),
+  })
+  expect(none).toMatchObject({ status: 422, error: 'torrent_only' })
+  expect(JSON.stringify(none)).not.toContain('SECRET')
+})
+
+test('a link under the address of the addon, which may carry a key, is left out', async () => {
+  const base = 'https://addon.example/SECRET-key/'
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      streams: [
+        link('', { url: base + 'play/one.mp4' }),
+        link('', { url: 'https://addon.example/play/two.mp4' }),
+        link('', { url: 'https://addon.example/proxy/SECRET%2Dkey/3.mp4' }),
+        link('', { url: 'https://addon.example/4.mp4?k=SECRET-key' }),
+      ],
+    }),
+  )
+  const streams = await stremioAddon('one', base).streams(
+    { film: 'tt9000102', from: 0 },
+    new AbortController().signal,
+  )
+  expect(streams.map(({ direct }) => direct?.url)).toEqual([
+    'https://addon.example/play/two.mp4',
+  ])
+  expect(logged).toEqual(['Addon one: links left out: addon address, 3'])
+})
+
+test('the key alone, out of the settings in the address of the addon, is found too', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({
+      streams: [link('', { url: 'https://addon.example/get/SECRETKEY/1.mp4' })],
+    }),
+  )
+  const streams = await stremioAddon(
+    'one',
+    'https://addon.example/sort=size%7Cdebrid=SECRETKEY/',
+  ).streams({ film: 'tt9000102', from: 0 }, new AbortController().signal)
+  expect(streams).toEqual([])
+})
+
+test('a link that ends at the address of its addon is dead, and the log names the addon', async () => {
+  const { device } = await casa(useFixture(), [torrent('a')], {
+    theirs: [link('one.mp4')],
+    probe: ({ url }) =>
+      url === at('one.mp4')
+        ? redirect('https://mediafusion.test/public/SECRET/one.mp4')
+        : video(),
+  })
+  const played = await device()
+  expect(played).toMatchObject({ torrent: { infoHash: hashOf('a') } })
+  expect(JSON.stringify(played)).not.toContain('SECRET')
+  expect(logged).toContain('Finder resolver direct addon mediafusion')
+})
+
+test('a play that goes file by file hears that links are left after the last file of the debrid', async () => {
+  const { device } = await casa(useFixture(), [link('one.mp4')], {
+    files: [
+      [
+        'a',
+        {
+          cached: true,
+          name: 'Filme Dublado 1080p',
+          files: { 0: 'readme.txt', 1: 'b.txt' },
+        },
+      ],
+    ],
+  })
+  // No peers of its own: it has only the debrid and the links.
+  const step = await device({ torrents: undefined })
+  expect(step).toMatchObject({
+    status: 202,
+    advance: { reason: 'no_source', remaining: 1 },
+  })
+  const { fileId } = (step as unknown as { advance: { fileId: string } })
+    .advance
+  expect(
+    await device({ torrents: undefined, failedFiles: [fileId] }),
+  ).toMatchObject({
+    url: at('one.mp4'),
+  })
+})
+
+test('a client that does not go file by file still gets her peers after the debrid, past dead links too', async () => {
+  const files: [string, TorBoxFile][] = [
+    [
+      'a',
+      {
+        cached: true,
+        name: 'Filme Dublado 1080p',
+        files: { 0: 'readme.txt', 1: 'b.txt' },
+      },
+    ],
+    ['b', { name: 'Filme Dublado 720p' }],
+  ]
+  const older = { step: undefined, failedFiles: undefined }
+  const peers = { torrent: { infoHash: hashOf('b') } }
+  const without = await casa(useFixture(), [], { files })
+  expect(await without.device(older)).toMatchObject(peers)
+  forgetAddonAnswers()
+  const dead = await casa(useFixture(), [link('one.mp4')], {
+    files,
+    probe: () => found({ status: 410 }),
+  })
+  expect(await dead.device(older)).toMatchObject(peers)
+})

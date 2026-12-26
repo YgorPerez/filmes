@@ -220,6 +220,11 @@ function debrid(path: string): Reply | null {
 async function route(request: IncomingMessage, url: URL): Promise<Reply> {
   if (url.pathname.startsWith('/opensubtitles-v3/'))
     return openSubtitles(decodeURIComponent(url.pathname))
+  // The addons of `operations.e2e.ts` (#3606).
+  if (url.pathname.startsWith('/addons/'))
+    return url.pathname.includes('/lotado/')
+      ? text(429, 'too many requests')
+      : json(200, { streams: [] })
   const account = debrid(url.pathname)
   if (account) return account
   switch (url.pathname) {

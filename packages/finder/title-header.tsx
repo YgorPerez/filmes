@@ -1,8 +1,8 @@
 // The first screen of a title's page on the phone and the TV (#2948): the
 // still, the poster beside the title, its facts and its two notes, then the play
 // and what she does with it (title-actions.tsx).
-import { useState, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { type ReactNode, useRef, useState } from 'react'
+import { type LayoutChangeEvent, Pressable, Text, View } from 'react-native'
 import { Image } from './image'
 import { TitleCard as Poster } from './cinema'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
@@ -163,6 +163,7 @@ export function TitleHeader({
   play,
   more,
   actions,
+  cutSynopsis,
 }: {
   film: Film
   /** The poster's own card, with how much she saw. */
@@ -175,6 +176,8 @@ export function TitleHeader({
   more?: ReactNode
   /** Her marks and her stars, under the play. */
   actions?: ReactNode
+  /** Told whether the TV's lines leave some of the synopsis out. */
+  cutSynopsis?: (cut: boolean) => void
 }) {
   const still = page?.about.backdrop ?? film.backdrop
   const trailer = useHeroTrailer(
@@ -183,7 +186,7 @@ export function TitleHeader({
   )
   const { fontScale } = useViewport()
   // What keeps the tabs on the TV's first screen (#3553). A series has more
-  // rows, and its whole synopsis is in Sobre.
+  // rows. Sobre has the whole of what they cut (#3576).
   const lines = film.kind === 'show' ? 2 : 3
   const trailerButtons = trailer.stop && (
     <>
@@ -262,19 +265,58 @@ export function TitleHeader({
             television={television}
           />
           {television && film.synopsis && (
-            <View className={READING}>
-              <Text
-                numberOfLines={fontScale > 1 ? undefined : lines}
-                className="font-regular text-body-l text-fg leading-[24px]"
-              >
-                {film.synopsis}
-              </Text>
-            </View>
+            <Synopsis
+              text={film.synopsis}
+              lines={fontScale > 1 ? undefined : lines}
+              cut={cutSynopsis}
+            />
           )}
           {television && <View className="gap-3">{first}</View>}
         </Identity>
       </View>
       {!television && first}
+    </View>
+  )
+}
+
+const synopsisText = 'font-regular text-body-l text-fg leading-[24px]'
+
+/** The TV's synopsis in up to `lines`. */
+function Synopsis({
+  text,
+  lines,
+  cut,
+}: {
+  text: string
+  lines?: number
+  cut?: (cut: boolean) => void
+}) {
+  const heights = useRef({ shown: 0, whole: 0 })
+  const measure = (part: 'shown' | 'whole') => (event: LayoutChangeEvent) => {
+    heights.current[part] = event.nativeEvent.layout.height
+    const { shown, whole } = heights.current
+    if (shown > 0 && whole > 0) cut?.(whole > shown + 1)
+  }
+  return (
+    <View className={READING}>
+      <Text
+        numberOfLines={lines}
+        onLayout={measure('shown')}
+        className={synopsisText}
+      >
+        {text}
+      </Text>
+      {/* The same words with no limit, only to be measured. */}
+      <Text
+        accessible={false}
+        aria-hidden
+        importantForAccessibility="no"
+        onLayout={measure('whole')}
+        className={synopsisText + ' absolute w-full opacity-0'}
+        style={{ pointerEvents: 'none' }}
+      >
+        {text}
+      </Text>
     </View>
   )
 }

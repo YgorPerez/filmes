@@ -268,7 +268,7 @@ export const OneDebridKey: Story = {
 const SEVERAL: typeof CONFIGURED_HOUSEHOLD = {
   ...CONFIGURED_HOUSEHOLD,
   debrid: [
-    { service: 'torbox', configuredOn: '2026-11-18', plays: false },
+    { service: 'torbox', configuredOn: '2026-11-18', plays: true },
     { service: 'real-debrid', configuredOn: '2026-11-12', plays: true },
     { service: 'alldebrid', configuredOn: '2026-11-19', plays: false },
   ],
@@ -309,10 +309,13 @@ export const SeveralDebridKeys: Story = {
       HTMLElement,
       HTMLElement,
     ]
-    await expect(torbox).toHaveTextContent('TorBox ainda não toca no Finder.')
+    await expect(torbox).not.toHaveTextContent('ainda não toca')
     await expect(torbox).toHaveTextContent('sem premium agora')
     await expect(realDebrid).not.toHaveTextContent('ainda não toca')
     await expect(allDebrid).toHaveTextContent('recusou a chave salva')
+    await expect(allDebrid).toHaveTextContent(
+      'AllDebrid ainda não toca no Finder.',
+    )
     // The ends move one way only.
     const moves = (item: HTMLElement) =>
       within(item)
@@ -355,8 +358,8 @@ export const PlatformKeyRow: Story = {
   },
 }
 
-/** Its own key needs fixing, though films still play: TorBox plays nothing
- * yet, so its good account covers for nothing. */
+/** Its own keys need fixing, though films still play: TorBox has no premium
+ * and Real-Debrid refuses. */
 export const PlatformKeyCovers: Story = {
   args: { technical: 'debrid', household: { ...SEVERAL, platformKey: true } },
   decorators: [

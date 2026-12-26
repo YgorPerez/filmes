@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { myTasteSearch } from '#/content/owner'
-import { SearchCoversProvider } from '../film-search'
+import { SearchCoversProvider } from '../search-covers'
 import { MyTastePage } from '../my-taste-page'
 import {
   FULL_TASTE,

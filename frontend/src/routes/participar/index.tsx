@@ -85,15 +85,18 @@ function useLinkSeenCheck(
   // Once the router is idle: the server computes it on the thread that
   // answers the page's other reads.
   const idle = useRouterState({ select: (state) => state.status === 'idle' })
-  const asked = useQuery({
+  const { data: asked, isPending } = useQuery({
     ...linkSeenCheckQuery(search, participation ?? { version: 0 }),
     enabled:
       loaded === undefined &&
       idle &&
       Boolean(selected) &&
       search.vistos !== 'feito',
-  }).data
-  return loaded ?? asked
+  })
+  return {
+    person: loaded ?? asked,
+    pending: loaded === undefined && isPending,
+  }
 }
 
 function SessionLinkFilms() {
@@ -114,10 +117,13 @@ function SessionLinkFilms() {
   // Once she voted, the invitations are rows of the "Se quiser" (#1355).
   const voted = hasVoted(participation.films)
   const seenLink = { sessao: participation.session, chave: search.chave }
-  const seen = seenSlots(voted, seenCheck, {
+  const seen = seenSlots(voted, seenCheck.person, {
     link: seenLink,
     answered: search.vistos,
     left: search.saiu,
+    // The par a par asks only a Presente with few Notas, as Quem já viu?
+    // does: with a question left for her, the card is coming (#3374).
+    waiting: seenCheck.pending && participation.questions > 0,
   })
   return (
     <>
@@ -172,6 +178,7 @@ function seenSlots(
     link: { sessao: string; chave: string }
     answered: 'feito' | 'erro' | undefined
     left: number | undefined
+    waiting: boolean
   },
 ) {
   if (props.answered === 'feito')

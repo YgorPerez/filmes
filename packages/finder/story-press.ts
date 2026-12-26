@@ -17,6 +17,26 @@ export async function find(selector: string, words: string) {
   throw new Error('No ' + words)
 }
 
+const frames = async (count: number) => {
+  for (let i = 0; i < count; i++) await new Promise(requestAnimationFrame)
+}
+
+/** `check` throws until what it looks for is there: a page that scrolls says
+ * so some frames later. Once there, it stays there. */
+export async function settles(check: () => void) {
+  for (let i = 0; i < 120; i++) {
+    try {
+      check()
+      break
+    } catch {
+      // The last try, below, says what is missing.
+      await frames(1)
+    }
+  }
+  await frames(12)
+  check()
+}
+
 /** The logo of the TV's menu, at the top of the safe area (5% of the
  * 960 by 540 page) on every page, open or closed (#3263). */
 export function pinnedLogo() {

@@ -7,9 +7,9 @@ import { PlayLabel } from './play-action'
 import { PlayRow } from './play-row'
 import { phoneDestination } from './send-to-phone'
 import { fingerOn } from './story-finger'
-import { pinnedLogo } from './story-press'
 import { readable, titleOnScreen, uncut } from './story-fit'
 import { menuOver } from './story-menu'
+import { pinnedLogo, settles } from './story-press'
 import { ScreenFrame } from './story-screen'
 import { framed, framedLargeText, phone, tv } from './story-rooms'
 import {
@@ -128,9 +128,9 @@ function Filme({
         open={press}
         askSimilar={press}
         room={pageRoom(pageWidth(width, television), television, 'film')}
-        synopsis={television ? null : FILM.synopsis}
+        synopsis={film.synopsis}
       >
-        {({ page, actions, more, draw }) =>
+        {({ page, actions, more, draw, cutSynopsis }) =>
           draw(
             <>
               {!television && (
@@ -146,6 +146,7 @@ function Filme({
                 television={television}
                 more={more}
                 actions={actions}
+                cutSynopsis={cutSynopsis}
                 play={
                   <PlayRow
                     tv={tvOpen && <TvAction play={press} />}
@@ -172,7 +173,7 @@ type Play = {
   canvas: {
     findByText: (text: string) => Promise<HTMLElement>
     getByLabelText: (text: string) => HTMLElement
-    getByText: (text: string) => HTMLElement
+    queryByText: (text: string) => HTMLElement | null
     getByRole: (role: string, options?: { name: string }) => HTMLElement
   }
   userEvent: {
@@ -236,20 +237,22 @@ export const PhoneElenco = {
   render: () => <Filme television={false} />,
   play: async (play: Play) => {
     await sections(play)
-    const row = play.canvas.getByRole('tablist')
-    const scroller = scrollerOf(row)
+    // A screen reader finds one row of tabs, wherever the page is.
+    const row = () => play.canvas.getByRole('tablist')
+    const scroller = scrollerOf(row())
     scroller.scrollTop = 700
-    await new Promise(requestAnimationFrame)
-    const top = () =>
-      Math.round(
-        row.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+    const atTop = () => {
+      const top = Math.round(
+        row().getBoundingClientRect().top -
+          scroller.getBoundingClientRect().top,
       )
-    if (top() !== 0) throw new Error(`The tabs are ${top()} from the top`)
+      if (top !== 0) throw new Error(`The tabs are ${top} from the top`)
+    }
+    await settles(atTop)
     await play.userEvent.click(play.canvas.getByRole('tab', { name: 'Elenco' }))
     await play.canvas.findByText('Marina Duarte')
-    await new Promise(requestAnimationFrame)
-    if (top() !== 0) throw new Error(`Elenco moved the tabs to ${top()}`)
-    if (play.canvas.getByText('Onde assistir').offsetParent)
+    await settles(atTop)
+    if (play.canvas.queryByText('Onde assistir')?.offsetParent)
       throw new Error('Sobre still shows under Elenco')
   },
 }
@@ -473,6 +476,8 @@ export const TV = {
       throw new Error('The remote stops on the poster')
     titleOnScreen(play.canvasElement, FILM.synopsis!)
     readable(play.canvasElement)
+    // It fits: Sobre does not say it again.
+    await shownIn(FILM.synopsis!, [true])
   },
 }
 
@@ -510,6 +515,57 @@ export const TVLargeText = {
   play: async (play: TvPlay) => {
     await sections(play)
     uncut(play.canvasElement.querySelector('[data-testid="title-header"]')!)
+  },
+}
+
+/** More of it than the header's three lines hold (#3576). */
+const LONG = {
+  ...FILM,
+  synopsis: Array.from({ length: 4 }, () => FILM.synopsis).join(' '),
+}
+
+/** Whether each place that shows the words has them whole, from the top. */
+const placesOf = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>('[dir="auto"]')]
+    .filter(
+      (piece) =>
+        piece.textContent === words && getComputedStyle(piece).opacity !== '0',
+    )
+    .map((piece) => piece.scrollHeight <= piece.clientHeight + 2)
+
+/** The words show in these places and no other. */
+async function shownIn(words: string, places: boolean[]) {
+  // The header is measured after it is drawn.
+  for (let frame = 0; frame < 10; frame++)
+    await new Promise(requestAnimationFrame)
+  const found = placesOf(words)
+  if (String(found) !== String(places))
+    throw new Error(`Whole: ${found.join()}, and not ${places.join()}`)
+}
+
+/** What the header cuts, Sobre has whole, and the remote gets there. */
+export const TVLongSynopsis = {
+  ...tv,
+  render: () => <Filme television film={LONG} />,
+  play: async (play: TvPlay) => {
+    await sections(play)
+    titleOnScreen(play.canvasElement, LONG.synopsis)
+    await shownIn(LONG.synopsis, [false, true])
+    const row = [
+      ...play.canvasElement.querySelectorAll<HTMLElement>('[tabindex="0"]'),
+    ].find((node) => node.textContent === LONG.synopsis)
+    if (!row) throw new Error('The remote does not reach it')
+  },
+}
+
+/** With a larger font the header has it whole, and Sobre does not repeat it. */
+export const TVLongSynopsisLargeText = {
+  ...tv,
+  decorators: [framedLargeText],
+  render: () => <Filme television film={LONG} />,
+  play: async (play: TvPlay) => {
+    await sections(play)
+    await shownIn(LONG.synopsis, [true])
   },
 }
 

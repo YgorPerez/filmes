@@ -15,6 +15,10 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -563,7 +567,7 @@ class SourceTest {
             putExtra("status", 451).putExtra("source", """{"error":"file_restricted"}""")
         }
         assertEquals(1, phone.posts.size)
-        assertTrue("O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." in texts)
+        assertTrue("O serviço de debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." in texts)
         assertNoCode(texts)
         assertFalse("Tentar novamente" in texts)
         assertFalse("Trocar fonte" in texts)
@@ -578,7 +582,7 @@ class SourceTest {
             putExtra("status", 502).putExtra("source", """{"error":"provider_unavailable"}""")
         }
         assertEquals(1, phone.posts.size)
-        assertTrue("O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos." in texts)
+        assertTrue("O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos." in texts)
         assertNoCode(texts)
         shownButton("Tentar novamente").performClick()
         phone.worker.runAll()
@@ -609,7 +613,7 @@ class SourceTest {
         settle()
         assertEquals(2, phone.posts.count { it.first == "resolver" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
-            it.isShown && it.text == "O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos."
+            it.isShown && it.text == "O serviço de debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos."
         })
         val retry = shownButton("Tentar novamente")
         if (television) assertTrue(retry.hasFocus())
@@ -627,7 +631,7 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun preparingWaitsForTheViewer() {
         val texts = failedResolution { putExtra("status", 409).putExtra("source", """{"error":"preparing"}""") }
-        assertTrue("O Real-Debrid está preparando o arquivo. Tente novamente em instantes." in texts)
+        assertTrue("O serviço de debrid está preparando o arquivo. Tente novamente em instantes." in texts)
         assertNoCode(texts)
         assertTrue("Tentar novamente" in texts)
         assertEquals(1, phone.posts.size)
@@ -645,7 +649,7 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun accountDenialDoesNotAdvance() {
         val texts = failedResolution { putExtra("status", 502).putExtra("source", """{"error":"provider_denied"}""") }
-        assertTrue("O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." in texts)
+        assertTrue("O serviço de debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." in texts)
         assertNoCode(texts)
         assertTrue("Tentar novamente" in texts)
         assertEquals(1, phone.posts.size)
@@ -1808,6 +1812,37 @@ class SourceTest {
         assertEquals(2, phone.resolutions)
     }
 
+    /** Fonte 2, chosen by hand after the first one failed, comes with [files] in its list and stops for good. */
+    private fun chosenSourceStalls(files: Int) {
+        fun answer(n: Int, files: Int) = source(n).put("fileId", "file-$n").put("sources", org.json.JSONArray((1..files).toList()))
+            .put("sourceDetails", org.json.JSONArray((1..files).map { JSONObject().put("next", it).put("fileId", "file-$it") }))
+        phone.answer(answer(1, 2))
+        ready()
+        error()
+        phone.answer(JSONObject("""{"error":"no_source"}"""))
+        shownButton("Trocar fonte").performClick()
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text.lines().first() == "Fonte 2" }.performClick()
+        assertTrue(phone.request.getBoolean("manual"))
+        phone.answer(answer(2, files))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class, Stalled::class])
+    @Test fun aChosenSourceThatStopsGivesWayToTheOthers() {
+        chosenSourceStalls(files = 3)
+        assertFalse(phone.request.has("manual"))
+        assertEquals(0, phone.request.getInt("from"))
+        assertTrue(phone.request.getJSONArray("failedFiles").toString().contains("file-2"))
+        assertFalse(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("tentativas automáticas") })
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class, Stalled::class])
+    @Test fun aChosenSourceThatStopsWithNoneLeftSaysSo() {
+        chosenSourceStalls(files = 2)
+        assertTrue(phone.request.getBoolean("manual"))
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("parou de avançar") })
+    }
+
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun replacementGatewayAfterMediaFailureIsDistinctFromStart() {
         intent.putExtra("post", true).putExtra("source", source(1).toString())
@@ -1913,7 +1948,7 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(2, phone.resolutions)
         phone.answer(JSONObject("""{"error":"invalid_key","status":403}"""))
-        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("chave do Real-Debrid") })
+        assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("chave do serviço de debrid") })
         // The other candidate's late answer changes nothing.
         phone.alternatives[1].second(source(3).put("fileId", file(3)))
         shadowOf(Looper.getMainLooper()).idle()
@@ -2062,5 +2097,50 @@ class SourceTest {
         assertEquals(0L, player.currentPosition)
         assertTrue(player.playWhenReady)
         assertEquals(1, phone.resolutions)
+    }
+
+    /** What the player asks a link that comes with headers for (#3602), on the phone or the TV: a list and its piece. */
+    private fun linkWithHeaders(tv: Boolean) {
+        shadowOf(org.robolectric.RuntimeEnvironment.getApplication().packageManager)
+            .setSystemFeature("amazon.hardware.fire_tv", tv)
+        MockWebServer().use { site ->
+            site.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse().setBody(
+                    if (request.path != "/film.m3u8") "piece"
+                    else "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\none.ts\n#EXT-X-ENDLIST\n")
+            }
+            val link = "http://localhost:${site.port}/film.m3u8"
+            phone.answer(JSONObject("""{"url":"$link","next":1,"headers":{"Referer":"https://site.example/",
+                "Origin":"https://site.example","User-Agent":"Player","Authorization":"Bearer key","Cookie":"key","X-Key":"key"}}"""))
+            shadowOf(Looper.getMainLooper()).idle()
+            for (path in listOf("/film.m3u8", "/one.ts")) {
+                val asked = checkNotNull(site.takeRequest(10, java.util.concurrent.TimeUnit.SECONDS)) { path }
+                assertEquals(path, asked.path)
+                assertEquals("https://site.example/", asked.getHeader("Referer"))
+                assertEquals("https://site.example", asked.getHeader("Origin"))
+                assertEquals(listOf("Player"), asked.headers.values("User-Agent"))
+                for (name in listOf("Authorization", "Cookie", "X-Key")) assertNull(asked.getHeader(name))
+            }
+            assertTrue(phone.request.getJSONObject("capabilities").getBoolean("linkHeaders"))
+            player.stop()
+        }
+    }
+
+    @Config(shadows = [PlayerEvents::class])
+    @Test fun thePhoneSendsALinkOnlyTheHeadersOnTheList() = linkWithHeaders(false)
+
+    @Config(shadows = [PlayerEvents::class])
+    @Test fun theTvSendsALinkOnlyTheHeadersOnTheList() = linkWithHeaders(true)
+
+    @Test fun theHeadersOfALinkDoNotGoWithItsSubtitles() {
+        MockWebServer().use { finder ->
+            finder.enqueue(MockResponse().setBody("WEBVTT"))
+            val at = android.net.Uri.parse("http://127.0.0.1:${finder.port}/legendas.vtt")
+            val source = VideoCache.linked(org.robolectric.RuntimeEnvironment.getApplication(),
+                mapOf("Referer" to "https://site.example/")).createDataSource()
+            source.open(androidx.media3.datasource.DataSpec(at))
+            source.close()
+            assertNull(finder.takeRequest().getHeader("Referer"))
+        }
     }
 }

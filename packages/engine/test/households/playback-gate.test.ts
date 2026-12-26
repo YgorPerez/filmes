@@ -167,7 +167,7 @@ test('the migration lets play the Casas that played before it: a debrid key or a
  * migration and the ones after it, the Termos de reprodução's (#2611), the
  * Relatórios de falha's (#2925), the Casa's password and link (#3205), the
  * Chaves do Finder (#3448), the several debrid keys (#3447) and the opens
- * through the Chaves do Finder (#3452), not applied.
+ * through the Chaves do Finder (#3452) with the checks (#3456), not applied.
  * The next engine applies them again. */
 function unmigrate(path: string) {
   const db = new DatabaseSync(path)
@@ -185,9 +185,9 @@ function unmigrate(path: string) {
     db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_closed_on')
     db.exec('ALTER TABLE accounts DROP COLUMN failure_reports_off_on')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 6,
+      version - 7,
     )
-    db.exec(`PRAGMA user_version = ${version - 7}`)
+    db.exec(`PRAGMA user_version = ${version - 8}`)
   } finally {
     db.close()
   }

@@ -1,4 +1,9 @@
-import { countPlatformOpen, type Engine } from '@filmes/engine'
+import {
+  countPlatformCheck,
+  countPlatformOpen,
+  type Engine,
+} from '@filmes/engine'
+import type { DebridClient } from '../../server/debrid-client'
 import { logEngineError } from './engine-log'
 
 // Which plays already counted as an open of the Chave do Finder (#3452). A
@@ -39,4 +44,21 @@ export async function countOpen(
   if (counted.exitCode === 0) return
   if (play !== undefined) plays.delete(play)
   logEngineError(counted)
+}
+
+/** Counts the Conferência do arquivo of one request, apart from the opens
+ * (#3456), when it looks at a file through a Chave do Finder. One that joins
+ * another Casa's asks nothing of the service, and counts nothing. */
+export function checkCounter(engine: Pick<Engine, 'run'>, household: string) {
+  let counting: Promise<void> | undefined
+  const count = async () => {
+    const counted = await engine.run(countPlatformCheck(household))
+    if (counted.exitCode !== 0) logEngineError(counted)
+  }
+  return {
+    looks: ({ cachedOnly }: DebridClient) => {
+      if (cachedOnly) counting ??= count()
+    },
+    counted: async () => await counting,
+  }
 }

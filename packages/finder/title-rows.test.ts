@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Episode } from './client.ts'
 import {
+  listParts,
   seasonPlace,
   seasonRows,
   settledStart,
@@ -158,4 +159,23 @@ await test('a title is one list of rows: its header, its tabs, then what each ta
     titleRows(['about'], []).map((row) => row.key),
     ['head', 'about'],
   )
+})
+
+await test("a list draws the rows of the open tab, and the season's controls stay on the page, whichever it is", () => {
+  const rows = titleRows(
+    ['episodes', 'about'],
+    seasonRows(season(3), {
+      progress: true,
+      earlier: { from: 1, open: false },
+    }),
+  )
+  const keys = (tab: 'episodes' | 'about') => {
+    const { held, listed } = listParts(rows, tab)
+    return [held.map((row) => row.key), listed.map((row) => row.key)]
+  }
+  assert.deepEqual(keys('episodes'), [
+    ['progress', 'season'],
+    ['earlier', 'e2', 'e3'],
+  ])
+  assert.deepEqual(keys('about'), [['progress', 'season'], ['about']])
 })

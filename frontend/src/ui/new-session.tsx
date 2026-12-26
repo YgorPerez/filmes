@@ -1796,7 +1796,6 @@ function useRequestForm(props: NewSessionFormProps) {
     post,
     films,
     heard,
-    today,
     choice,
     grid,
     panel,
@@ -2003,13 +2002,12 @@ const nightAsked = (
 function NewSessionForm(props: NewSessionFormProps) {
   const { note } = props
   const { state, alert, start } = useRequestForm(props)
-  const { post, heard, today, choice, pages } = state
+  const { post, heard, choice, pages } = state
   const saver = useDraftSaver(props)
   usePrepare(heard.data)
   const bar = {
     night: nightAsked(props, state),
     busy: post.busy,
-    today,
     choice,
   }
   return (
@@ -2703,22 +2701,27 @@ const overlapping = (
 /** With an open Session of today (#548), the choice between it and
  * another comes when the Dono sends the form (#933), not before: the
  * first Recomendar asks, "Continuar nela" goes to its edit with this form,
- * and "Abrir outra" sends this form as it is. */
+ * and "Abrir outra" sends this form as it is. The question keeps the
+ * Session it asked about: the page may read `today` again under it, and
+ * another opened meanwhile would take the buttons away (#3381). */
 function useTodayChoice(
   today: TodaySession | null,
   send: (form: HTMLFormElement, submitter: HTMLElement | null) => void,
 ) {
-  const [asking, setAsking] = useState<HTMLFormElement | null>(null)
+  const [asking, setAsking] = useState<{
+    form: HTMLFormElement
+    today: TodaySession
+  } | null>(null)
   return {
-    asking: asking !== null,
+    asking: asking?.today ?? null,
     submit: (form: HTMLFormElement, submitter: HTMLElement | null) => {
-      if (today !== null && opens(form, submitter)) setAsking(form)
+      if (today !== null && opens(form, submitter)) setAsking({ form, today })
       else send(form, submitter)
     },
     another: () => {
       if (asking === null) return
       setAsking(null)
-      send(asking, null)
+      send(asking.form, null)
     },
     /** Back to the form, asking nothing: a tap on the dimmed room. */
     dismiss: () => setAsking(null),
@@ -2745,13 +2748,17 @@ const ACTION_BAR_LINE =
 type RecommendBarProps = {
   night: ReturnType<typeof nightOf> | null
   busy: string | null
-  today: TodaySession | null
-  /** The choice at submit time. */
+  /** The choice at submit time, with the Session it asks about. */
   choice: {
-    asking: boolean
+    asking: TodaySession | null
     another: () => void
     dismiss: () => void
   }
+}
+
+type RecommendFootProps = RecommendBarProps & {
+  /** The Session its buttons ask about; null, plain Recomendar. */
+  today: TodaySession | null
 }
 
 /** The bar's buttons. The choice exists to bring her back to tonight's
@@ -2761,7 +2768,7 @@ function BarButtons({
   today,
   choice,
   busy,
-}: Pick<RecommendBarProps, 'today' | 'choice' | 'busy'>) {
+}: Pick<RecommendFootProps, 'today' | 'choice' | 'busy'>) {
   const { form } = SESSIONS
   const disabled = busy !== null
   return (
@@ -2802,7 +2809,7 @@ function BarButtons({
 
 /** The night so far and the button beside it: the bar's, and a page's
  * foot's. */
-function RecommendFoot({ night, busy, today, choice }: RecommendBarProps) {
+function RecommendFoot({ night, busy, today, choice }: RecommendFootProps) {
   return (
     // Recomendar keeps its corner whatever the night says (#1158): the
     // line takes the room left, on two lines at most, and only a pair of
@@ -2823,18 +2830,18 @@ function RecommendFoot({ night, busy, today, choice }: RecommendBarProps) {
 }
 
 /** Recomendar stays a thumb away, above the tabs, with the night so far
- * (#272). With an open Session of today (`today`, #548), the choice to
+ * (#272). With an open Session of today (#548), the choice to
  * continue in it ("Continuar nela", to its edit filled with this form) or
  * open another comes once the Dono presses Recomendar (`choice`, #933). */
-function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
+function RecommendBar({ night, busy, choice }: RecommendBarProps) {
   const { form } = SESSIONS
-  const asking = today !== null && choice.asking
+  const { asking } = choice
   return (
     <>
       {/* While Recomendar asks, the room dims behind the bar, as behind a
           sheet: the question is the one thing to answer, and a tap on the
           dimmed page goes back to the form (#1238). */}
-      {choice.asking && (
+      {asking && (
         <div
           aria-hidden="true"
           onClick={choice.dismiss}
@@ -2845,8 +2852,8 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
         {asking && (
           <p role="alert" className="text-fg">
             {form.today(
-              today.attendees.filter((p) => !p.owner).map((p) => p.name),
-              clockTime(today.openedAt),
+              asking.attendees.filter((p) => !p.owner).map((p) => p.name),
+              clockTime(asking.openedAt),
             )}
             {` ${form.todayAsk}`}
           </p>
@@ -2854,7 +2861,7 @@ function RecommendBar({ night, busy, today, choice }: RecommendBarProps) {
         <RecommendFoot
           night={night}
           busy={busy}
-          today={asking ? today : null}
+          today={asking}
           choice={choice}
         />
       </div>
