@@ -27,6 +27,7 @@ import {
   continuationPlace,
   finderLinks,
   playbackLinks,
+  type PlayerLink,
   playbackTarget,
   type PlaybackResume,
 } from './handoff'
@@ -1529,7 +1530,7 @@ type Failure = {
    * "Começar do início" (#2092). */
   position?: boolean
   resume?: PlaybackResume
-  links?: ReturnType<typeof playbackLinks>
+  links?: PlayerLink[]
   /** Abrir no Finder with her place (#2571): the link to open once the
    * server holds it, else [plain], the title's own link. */
   continueInApp?: (plain: string) => Promise<string>

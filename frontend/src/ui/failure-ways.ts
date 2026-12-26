@@ -22,19 +22,23 @@ export const refusedSwitch = (player: Player) =>
 export const endingFailure = ({ failure, torrents }: Player) =>
   failure?.position ? failure : (torrents?.failure ?? failure)
 
-/** A link to another player that gets the file itself. */
-export const external = ({ label }: { label: string }) =>
-  label === 'Abrir no VLC'
+/** The app, where it plays what this browser does not (#2577, #2762). */
+export const appOf = ({ links }: Failure) =>
+  links?.find(({ kind }) => kind === 'app')
+
+/** The players that get the file itself. */
+export const playersOf = ({ links = [] }: Failure) =>
+  links.filter(({ kind }) => kind === 'vlc')
 
 /** The other files of a title whose file did not play. */
 export const filesOf = ({ source, failure }: Player) =>
   failure?.mediaFailed ? (source?.sources ?? []) : []
 
 /** Whether there is anything to press under the picture. */
-export const hasOptions = (player: Player, { links, installers }: Failure) =>
+export const hasOptions = (player: Player, failure: Failure) =>
   Boolean(
     player.torrents ||
-    installers?.length ||
-    links?.some(external) ||
+    failure.installers?.length ||
+    playersOf(failure).length ||
     filesOf(player).length,
   )

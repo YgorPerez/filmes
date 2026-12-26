@@ -23,8 +23,16 @@ function Picture({ width = 360, ...props }: Args) {
   )
 }
 
-const app = { label: 'Abrir no Finder', href: 'intent://play/tt1' }
-const vlc = { label: 'Abrir no VLC', href: 'intent://vlc' }
+const app = {
+  kind: 'app' as const,
+  label: 'Abrir no Finder',
+  href: 'intent://play/tt1',
+}
+const vlc = {
+  kind: 'vlc' as const,
+  label: 'Abrir no VLC',
+  href: 'intent://vlc',
+}
 
 const meta = {
   title: 'Finder/Failed player',
