@@ -106,7 +106,7 @@ describe('catalog browse', () => {
   // Catalog browse
 
   // The Galeria (#554): the whole Catálogo, filtered and paged, on the
-  // fixture's 122 films. The nota-7 floor of the Candidatos does not apply.
+  // fixture's 123 films. The nota-7 floor of the Candidatos does not apply.
 
   const ids = async (fixture: Fixture, request: BrowseRequest) =>
     (await fixture.ok(browseCatalog(request))).films.map((f) => f.id)
@@ -491,7 +491,7 @@ describe('catalog browse', () => {
 
   // Catalog browse sorts
 
-  // The Galeria's orders of #1543, on the fixture's 122 films: Mais antigos
+  // The Galeria's orders of #1543, on the fixture's 123 films: Mais antigos
   // (by year here; in a year, by the release date of #1701),
   // Mais curtos and Mais longos (a film with no runtime last: Ficha Vazia and
   // Rolo Perdido have none), and the Pessoa's Nota prevista on every film
@@ -527,7 +527,7 @@ describe('catalog browse', () => {
 
       const films = await all(fixture, { sort: 'oldest' })
 
-      expect(films).toHaveLength(122)
+      expect(films).toHaveLength(123)
       // In a year, the release date orders (#1701, in its own test).
       const years = films.map((f) => f.year ?? 99999)
       expect(years).toEqual(years.toSorted((a, b) => a - b))
@@ -542,7 +542,7 @@ describe('catalog browse', () => {
       const page = await fixture.ok(browseCatalog({ sort: 'predicted' }))
       const rated = (await ratedBy(fixture, 'bruno')).size
 
-      expect(page.total).toBe(122 - rated)
+      expect(page.total).toBe(123 - rated)
       expect(page.films).toHaveLength(24)
     })
   })
@@ -553,7 +553,7 @@ describe('catalog browse', () => {
 
       const page = await fixture.ok(browseCatalog({ q: ' é ' }))
 
-      expect(page.total).toBe(122)
+      expect(page.total).toBe(123)
       expect(page.people).toBeUndefined()
     })
   })
@@ -1557,6 +1557,18 @@ describe('film page', () => {
     expect(page.viewer?.rating).toMatchObject({
       id: seen.seen.factId,
       value: 6,
+    })
+  })
+
+  test('the Ficha técnica gives the editor, the costume designer and the production designer (#3811)', async () => {
+    const fixture = useFixture()
+
+    const [details] = await fixture.ok(filmDetails({ films: ['tt9381101'] }))
+
+    expect(details!.crew).toMatchObject({
+      editor: [{ id: 'Q9381111', name: 'Noemi Prado' }],
+      costumeDesigner: [{ id: 'Q9381112', name: 'Tito Vidal' }],
+      productionDesigner: [{ id: 'Q9381113', name: 'Olga Serra' }],
     })
   })
 
