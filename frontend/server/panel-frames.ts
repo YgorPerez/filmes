@@ -149,9 +149,6 @@ export function panelFrame(m: Frame) {
   return frame && { type: 'panel', ...frame }
 }
 
-/** The names of the panels the TV has. */
-export const panelNames = list(named, 20)
-
 /** A step at most as long as one the remote holds for. */
 const steps: Shape<number> = (value) =>
   Math.abs(whole(value) ?? Infinity) <= 100 ? Number(value) : undefined

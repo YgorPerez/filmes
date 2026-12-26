@@ -146,7 +146,7 @@ export const RemotePage = memo(function RemotePage({
   viewer,
 }: Pages['remote']) {
   const link = useTvLink()
-  const { tv, lost, frame, screen, panel } = link
+  const { tv, lost, frame, screen, panel, accepts } = link
   const whole = useWholeTvParts(link)
   const playback = usePlaybackRemote(tvLink.send, frame)
   const title = useRemoteTitle(
@@ -167,6 +167,7 @@ export const RemotePage = memo(function RemotePage({
       title={title}
       playback={playback}
       panel={panel}
+      accepts={accepts}
       ask={tvLink.send}
       keys={keys}
       volume={changeVolume}
