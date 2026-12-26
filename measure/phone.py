@@ -193,6 +193,9 @@ def tvseries(look):
     # Held: Android repeats the key faster than a finger can.
     got |= record([('held', 'input keyevent ' + ' '.join(['20'] * 40), 2)]); got['held'] |= frames(); print('FOCUS held 40:', focused(), flush=True)
     if look: shot('held')
+    # As fast as one command after another goes: some 20 a second, a finger's hold.
+    got |= record([('hold', keys(DOWN, 40, 0), 2)]); print('FOCUS hold 40:', focused(), flush=True)
+    if look: shot('hold')
     got |= record([('up', keys(UP, 20), 2)]); print('FOCUS up 20:', focused(), flush=True)
     got['after'] = memory()
     if look:

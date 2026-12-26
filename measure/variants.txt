@@ -6,3 +6,5 @@ ximage c01bc47be - n3480
 queue 54ca12c2a - n3479
 swipe 1a82fd9d1 - base
 zoom 25c78d3fd - base
+gaps 3048e6bf8 - base
+ranges 5e397b6ba - base

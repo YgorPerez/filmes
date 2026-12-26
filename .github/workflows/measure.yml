@@ -18,8 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { of: tvseries, kind: androidtv, abi: -x86, js: 'page own phone', natives: 'base' }
-          - { of: tvposters, kind: androidtv, abi: -x86, js: 'base ximage', natives: 'base n3480' }
+          - { of: tvseries, kind: androidtv, abi: -x86, js: 'gaps ranges own', natives: 'base' }
     name: ${{ matrix.of }}
     env:
       JS: ${{ matrix.js }}
