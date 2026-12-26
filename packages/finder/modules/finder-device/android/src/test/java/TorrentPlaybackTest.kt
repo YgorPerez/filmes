@@ -87,6 +87,7 @@ class TorrentPlaybackTest {
     private val video by lazy { screen.getChildAt(0) as PhoneVideo }
 
     @After fun reset() {
+        PlayerEvents.held = null
         fake.create = 200
         fake.dead = ""
         fake.silent = ""
@@ -511,14 +512,54 @@ class TorrentPlaybackTest {
         return screen.allViews.filterIsInstance<android.widget.ImageView>().single { it.tag == "seek-thumbnail" }.isShown
     }
 
-    @Test fun aTorrentsThumbnailsAreReadFromTheEngineAfterAWarmUp() {
+    private fun after(seconds: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds))
+
+    @Test fun aTorrentsThumbnailsAreReadFromTheEngineOnceTheFilmIsAhead() {
+        PlayerEvents.held = PlayerEvents.Held(19_000)
         phone.answer(torrent('d', 1))
         ready()
+        after(30)
         assertTrue(phone.frames.opened.isEmpty())
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        PlayerEvents.held = PlayerEvents.Held(20_000)
+        after(1)
         assertEquals(listOf(fake.url("/" + "d".repeat(40) + "/2").toString()), phone.frames.opened)
         assertEquals(6, phone.frames.times.size)
         assertTrue(scrubbed())
+        controller.pause().stop().destroy()
+    }
+
+    /** She jumps after the first frame: the film has nothing to play until the part she asked for comes. */
+    @Test fun aJumpGivesTheNetworkBackToTheFilm() {
+        PlayerEvents.held = PlayerEvents.Held(40_000)
+        phone.answer(torrent('d', 1))
+        phone.frames.onFrame = {
+            PlayerEvents.held = PlayerEvents.Held(0, state = Player.STATE_BUFFERING)
+            after(1)
+            phone.frames.onFrame = {}
+        }
+        ready()
+        after(2)
+        assertEquals(1, phone.frames.times.size)
+        PlayerEvents.held = PlayerEvents.Held(5_000)
+        after(2)
+        assertEquals(1, phone.frames.times.size)
+        PlayerEvents.held = PlayerEvents.Held(20_000)
+        after(1)
+        assertEquals(6, phone.frames.times.size)
+        controller.pause().stop().destroy()
+    }
+
+    /** Near the end, or with a file too heavy for the player's memory, 20 seconds ahead never come. */
+    @Test fun aFilmThatHoldsAllItCanHasThumbnailsToo() {
+        // A jump empties the player before it asks for more.
+        PlayerEvents.held = PlayerEvents.Held(0, loading = false, state = Player.STATE_BUFFERING)
+        phone.answer(torrent('d', 1))
+        ready()
+        after(1)
+        assertTrue(phone.frames.opened.isEmpty())
+        PlayerEvents.held = PlayerEvents.Held(6_000, loading = false)
+        after(1)
+        assertEquals(6, phone.frames.times.size)
         controller.pause().stop().destroy()
     }
 
@@ -526,7 +567,7 @@ class TorrentPlaybackTest {
         val link = "https://28.download.real-debrid.com/d/ABCDEF/Film.2026.mkv"
         phone.answer(JSONObject().put("url", link).put("next", 1).put("sources", JSONArray().put(1)))
         ready()
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
         // The engine relays the link (#1942): the frames come through it, like the video's bytes.
         val read = phone.frames.opened.single().toHttpUrlOrNull()!!
         assertEquals("/proxy/stream", read.encodedPath)

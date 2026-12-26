@@ -356,3 +356,8 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - Nesse tempo, as paradas curtas (#3245) também não trocam a fonte, nem devolvem o vídeo à anterior.
   - Num torrent, o motor diz se chegam dados. Num link, o app conta o que o player lê da rede. Nos dois, contam a partir de 64 KB por segundo.
   - O Relatório de falha de uma parada diz se ela veio depois de um pulo (`after_jump` ou `no_jump`), sem título, link nem nome.
+- **As miniaturas da barra vêm quando o filme pode ceder a rede.** No celular e na TV, elas começam quando há 20 segundos de filme adiantados, no lugar da espera fixa de 10 segundos, e param abaixo disso, em qualquer rede. A ordem é a de antes: primeiro espalhadas pelo filme, depois as do meio. Decisão do Dono de 2026-12-26 (#3723, spec #3719); o resto é do agente:
+  - Também vale como adiantado o player que já tem tudo o que consegue guardar: perto do fim do filme, ou num arquivo tão pesado que enche a memória antes dos 20 segundos. Num arquivo assim, as miniaturas só andam nos momentos em que o player não pede mais nada.
+  - Depois de um salto, o filme carrega primeiro. A miniatura que já estava sendo lida termina, e nenhuma outra começa antes dos 20 segundos.
+  - Uma leitura que falha não acaba com as miniaturas do filme. O app abre o arquivo de novo depois de 10 segundos, e a espera dobra a cada falha seguida, até 2 minutos. Com 10 falhas seguidas, ele desiste daquele arquivo até a próxima vez que o filme abrir.
+  - Um filme baixado segue a mesma regra. Como nada vem da rede, os 20 segundos chegam logo.
