@@ -17,6 +17,8 @@ import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import {
   Tmdb,
   TMDB_ATTRIBUTION,
+  firstLines,
+  type Biography,
   type TmdbPerson,
   type Card,
   type TmdbMovie,
@@ -1242,8 +1244,19 @@ export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
 // app escolhe on the name's roles (#1300) and what she said of the name, read only. Since #1536, the person's
 // photo, birth and first lines of her biography from TMDB, which are not Fatos.
 
-/** What TMDB says of the name (#1536). */
-export type NamePerson = TmdbPerson
+/** The whole biography, as `nameBiography` gives it (#3837). */
+export type NameBiography = Biography
+
+/** What TMDB says of the name (#1536), with the first lines of her
+ * biography alone. */
+export interface NamePerson extends Omit<TmdbPerson, 'biography'> {
+  readonly biography: {
+    readonly text: string
+    readonly language: Biography['language']
+    /** Whether `text` leaves some of it out: `nameBiography` has it. */
+    readonly more: boolean
+  } | null
+}
 
 export interface NamePageRequest {
   /** The name's Wikidata id (Q...). */
@@ -1422,6 +1435,61 @@ const namePageViewerOf = (
     }
   })
 
+/** Her nconst in the Catálogo, which TMDB finds her by. */
+const nconstOf = (
+  db: Connection,
+  id: string,
+): Effect.Effect<string | null, SqliteError> =>
+  Effect.map(
+    db.get(
+      'SELECT imdb FROM atores_imdb WHERE item = ? ORDER BY imdb LIMIT 1',
+      id,
+    ),
+    (row) => (row === undefined ? null : text(row, 'imdb')),
+  )
+
+const outOfCatalog = (id: string) =>
+  engineError('unknown_target', `${id} não está no Catálogo`)
+
+/** What the page shows of the person TMDB found; null with nothing. */
+const namePersonOf = (found: TmdbPerson | null): NamePerson | null => {
+  if (found === null) return null
+  const { biography, ...rest } = found
+  if (biography === null)
+    return Object.values(rest).every((value) => value === null)
+      ? null
+      : { ...rest, biography }
+  const lines = firstLines(biography)
+  const more =
+    biography.paragraphs.length > 1 || lines !== biography.paragraphs[0]
+  return {
+    ...rest,
+    biography: { text: lines, language: biography.language, more },
+  }
+}
+
+/** The whole biography of the name `id` (#3837), which her page asks for on
+ * "Ler mais"; null when TMDB has none or is out. Fails `unknown_target` on
+ * an id with no film in the Catálogo in any of `NAME_ROLES`. */
+export const nameBiography = ({
+  id,
+}: Pick<NamePageRequest, 'id'>): Effect.Effect<
+  NameBiography | null,
+  EngineError | SqliteError,
+  Sqlite | Environment | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    const imdb = yield* (yield* Sqlite).read((db) =>
+      Effect.gen(function* () {
+        const rows = yield* db.all(FILMS_SQL, id, '')
+        if (rows.length === 0) return yield* outOfCatalog(id)
+        return yield* nconstOf(db, id)
+      }),
+    )
+    const found = yield* (yield* Tmdb).person({ imdb, wikidata: id })
+    return found?.biography ?? null
+  })
+
 /** The page of name `id`. Fails `unknown_target` on an id out of the
  * Catálogo or one with no film in any of `NAME_ROLES` (a genre). */
 const computeNamePage = (
@@ -1446,14 +1514,7 @@ const computeNamePage = (
         const rows = yield* db.all(FILMS_SQL, request.id, request.viewer ?? '')
         const roles = rolesOf(rows, request.viewer !== undefined)
         if (entity === undefined || roles.length === 0)
-          return yield* engineError(
-            'unknown_target',
-            `${request.id} não está no Catálogo`,
-          )
-        const imdb = yield* db.get(
-          'SELECT imdb FROM atores_imdb WHERE item = ? ORDER BY imdb LIMIT 1',
-          request.id,
-        )
+          return yield* outOfCatalog(request.id)
         return {
           id: request.id,
           name: text(entity, 'rotulo'),
@@ -1468,20 +1529,13 @@ const computeNamePage = (
                   roles,
                   factors,
                 ),
-          imdb: imdb === undefined ? null : text(imdb, 'imdb'),
+          imdb: yield* nconstOf(db, request.id),
         }
       }),
     )
     const { imdb, ...rest } = page
     const found = yield* (yield* Tmdb).person({ imdb, wikidata: request.id })
-    const person =
-      found === null ||
-      (found.photo === null &&
-        found.birthday === null &&
-        found.placeOfBirth === null &&
-        found.biography === null)
-        ? null
-        : found
+    const person = namePersonOf(found)
     return {
       ...rest,
       person,

@@ -1,6 +1,7 @@
-import { type ReactNode, useMemo } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type {
+  NameBiography,
   NamePage,
   NamePerson,
   NamePageViewer,
@@ -26,7 +27,7 @@ import { EmptyState } from './ds/notice'
 import { NAME_PAGE } from './name-words'
 import { useTitleBack } from './title-back'
 import { PageHeader } from './ds/page-header'
-import { AppLink } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { CARD_LINK, FinderCard } from './ds/finder-card'
 import { VirtualGrid } from './ds/virtual-grid'
@@ -45,14 +46,20 @@ import { initialsOf } from './social-queries'
 // for her, saying how (#1598), one short line per elo with "Mudar" on the box's heading (#1654). "O que assistir com <nome>"
 // opens the new Sessão with the name in "Com" (#650, #930), the screen's one red button (#992). Since #1536 the name opens
 // with her photo from TMDB (her initials without one), her birth and the first lines of her biography, the English one
-// marked `lang="en"`. Anyone opens it (#1633), as the film's page (#1175): a guest of the Link da Sessão taps a name in a
-// film's sheet and reads the Catálogo's part, with no Dono data, no "O que assistir com" and no way back into the app; from a
-// vote's card, the way back is "Voltar à votação" (#1585), and Back comes to that card.
+// marked `lang="en"`; "Ler mais" opens the rest there (#3837). Anyone opens it (#1633), as the film's page (#1175): a
+// guest of the Link da Sessão taps a name in a film's sheet and reads the Catálogo's part, with no Dono data, no "O que
+// assistir com" and no way back into the app; from a vote's card, the way back is "Voltar à votação" (#1585), and Back
+// comes to that card.
 
 type Covers = Readonly<Record<string, string | null>>
 
 /** The posters of some titles, by id. */
 type LoadCovers = (titles: readonly string[]) => Promise<Covers>
+
+/** The whole biography, asked on "Ler mais"; null when it did not come. */
+type LoadBiography = () => Promise<NameBiography | null>
+
+const noBiography: LoadBiography = async () => null
 
 const noCovers: LoadCovers = async () => ({})
 
@@ -83,9 +90,11 @@ type GridProps = {
 export function NameScreen({
   page,
   visitor = false,
+  loadBiography = noBiography,
   ...grid
 }: GridProps & {
   page: NamePage | null
+  loadBiography?: LoadBiography
   /** Nobody is logged in (#1633): the Catálogo's part, with no Sessão to open and no way back into the app. */
   visitor?: boolean
 }) {
@@ -98,14 +107,32 @@ export function NameScreen({
           </EmptyState>
         </div>
       ) : (
-        <NameBody page={page} visitor={visitor} grid={grid} />
+        <>
+          <NameHead
+            page={page}
+            visitor={visitor}
+            loadBiography={loadBiography}
+          />
+          {page.viewer && (
+            <NamePageViewerPart page={page} viewer={page.viewer} />
+          )}
+          <NameTitles page={page} {...grid} />
+        </>
       )}
     </Page>
   )
 }
 
 /** The head: the way back, the name and her roles, what TMDB says of her and, for a Dono, "O que assistir com" her. */
-function NameHead({ page, visitor }: { page: NamePage; visitor: boolean }) {
+function NameHead({
+  page,
+  visitor,
+  loadBiography,
+}: {
+  page: NamePage
+  visitor: boolean
+  loadBiography: LoadBiography
+}) {
   const roles = page.roles.map((role) => NAME_PAGE.roles[role.role])
   const back = useTitleBack(visitor)
   return (
@@ -115,7 +142,16 @@ function NameHead({ page, visitor }: { page: NamePage; visitor: boolean }) {
         lead={roles.length > 1 ? roles.join(' · ') : undefined}
         back={back}
       />
-      <PersonPart name={page.name} person={page.person} />
+      <PersonPart name={page.name} person={page.person}>
+        {page.person?.biography && (
+          <Biography
+            key={page.id}
+            id={page.id}
+            lines={page.person.biography}
+            load={loadBiography}
+          />
+        )}
+      </PersonPart>
       {!visitor && (
         <AppLink
           href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
@@ -124,24 +160,6 @@ function NameHead({ page, visitor }: { page: NamePage; visitor: boolean }) {
           {NAME_PAGE.newSession(page.name)}
         </AppLink>
       )}
-    </>
-  )
-}
-
-function NameBody({
-  page,
-  visitor,
-  grid,
-}: {
-  page: NamePage
-  visitor: boolean
-  grid: GridProps
-}) {
-  return (
-    <>
-      <NameHead page={page} visitor={visitor} />
-      {page.viewer && <NamePageViewerPart page={page} viewer={page.viewer} />}
-      <NameTitles page={page} {...grid} />
     </>
   )
 }
@@ -155,14 +173,87 @@ const birthday = (date: string) =>
     timeZone: 'UTC',
   })
 
-/** The photo, or the initials, beside the birth line and the first lines of the biography (#1536). Without anything from
+/** The first lines of the biography. "Ler mais" is there when they leave something out, or the screen cuts them, and
+ * opens the whole in their place, read on the tap (#3837). */
+function Biography({
+  id,
+  lines,
+  load,
+}: {
+  id: string
+  lines: NonNullable<NamePerson['biography']>
+  load: LoadBiography
+}) {
+  const text = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [cut, setCut] = useState(false)
+  const { data, isError, isFetching, refetch } = useQuery({
+    queryKey: ['name-biography', id],
+    queryFn: async () => {
+      const whole = await load()
+      if (whole === null) throw new Error('The biography was not read')
+      return whole
+    },
+    enabled: open && lines.more,
+    staleTime: Infinity,
+    retry: false,
+  })
+  const whole = open && (!lines.more || data !== undefined)
+  useEffect(() => {
+    const node = text.current
+    if (!node || whole) return
+    const observer = new ResizeObserver(() =>
+      setCut(node.scrollHeight > node.clientHeight),
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [whole])
+  const { paragraphs, language } =
+    whole && data
+      ? data
+      : { paragraphs: [lines.text], language: lines.language }
+  return (
+    <>
+      <div
+        ref={text}
+        lang={language}
+        className={`max-w-[60ch] text-body-m text-pretty text-fg-2 ${whole ? 'flex flex-col gap-3' : 'line-clamp-5'}`}
+      >
+        {paragraphs.map((paragraph) => (
+          <p key={paragraph}>{paragraph}</p>
+        ))}
+      </div>
+      {isError && !isFetching && (
+        <p role="alert" className="text-body-m text-fg">
+          {NAME_PAGE.biographyFailed}
+        </p>
+      )}
+      {(lines.more || cut) && (
+        <Button
+          variant="quiet"
+          aria-expanded={whole}
+          aria-busy={isFetching}
+          className="-ml-2 self-start"
+          onClick={() => (isError ? void refetch() : setOpen(!whole))}
+        >
+          {whole ? NAME_PAGE.less : NAME_PAGE.more}
+        </Button>
+      )}
+    </>
+  )
+}
+
+/** The photo, or the initials, beside the birth line and the biography (#1536). Without anything from
  * TMDB, the initials alone. */
 function PersonPart({
   name,
   person,
+  children,
 }: {
   name: string
   person: NamePerson | null
+  /** The biography. */
+  children: ReactNode
 }) {
   const born =
     person !== null &&
@@ -193,17 +284,10 @@ function PersonPart({
           {initialsOf(name)}
         </span>
       )}
-      {(born !== null || person?.biography) && (
+      {(born !== null || children) && (
         <div className="flex min-w-0 flex-col gap-1">
           {born !== null && <p className="text-body-m text-fg">{born}</p>}
-          {person?.biography && (
-            <p
-              lang={person.biography.language}
-              className="line-clamp-5 max-w-[60ch] text-body-m text-pretty text-fg-2"
-            >
-              {person.biography.text}
-            </p>
-          )}
+          {children}
         </div>
       )}
     </section>
