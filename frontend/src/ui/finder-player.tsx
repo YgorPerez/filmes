@@ -1989,6 +1989,19 @@ function useTurnToFullscreen(frame: HTMLElement | null) {
   }, [store, frame])
 }
 
+type ChromeProps = Pick<Props, 'details' | 'episode'> &
+  Omit<Parameters<typeof Row>[0], 'title' | 'small'> & {
+    frame: HTMLElement | null
+    /** A panel is open: it keeps the controls up and hides the pause screen. */
+    panel: boolean
+    /** A panel covers the picture itself: hide the centre play/pause controls. */
+    covered: boolean
+    /** The loading screen, with buttons of its own, is over them. */
+    opening: boolean
+    /** What the player reads, for the seek-bar thumbnails. */
+    src?: string
+  }
+
 /** The controls over the picture: back and title on top, play in the middle,
  * the progress and a row of named buttons at the bottom. */
 function Chrome({
@@ -1996,19 +2009,11 @@ function Chrome({
   details,
   episode,
   panel,
+  covered,
   opening,
   src,
   ...row
-}: Pick<Props, 'details' | 'episode'> &
-  Omit<Parameters<typeof Row>[0], 'title' | 'small'> & {
-    frame: HTMLElement | null
-    /** A side panel is open: it takes the place of the pause screen. */
-    panel: boolean
-    /** The loading screen, with buttons of its own, is over them. */
-    opening: boolean
-    /** What the player reads, for the seek-bar thumbnails. */
-    src?: string
-  }) {
+}: ChromeProps) {
   const idle = useFade(frame, panel)
   useTurnToFullscreen(frame)
   const small = useSmallPlayer()
@@ -2032,7 +2037,7 @@ function Chrome({
         }
       >
         {!small && <TopBar open={details && row.open} />}
-        {!panel && <Center />}
+        {!covered && <Center />}
         <div
           data-controls-bottom
           className="pointer-events-auto mt-auto flex flex-col px-3 @lg:gap-1 @lg:px-5 @lg:pb-3"
@@ -2575,11 +2580,13 @@ function PlaybackControls({
   const { panel, open, close, back } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   const keyList = useKeyList(video)
+  const sheet = useSmallPlayer()
   return (
     <>
       <Chrome
         frame={frame}
         panel={Boolean(wait.panel ?? keyList)}
+        covered={Boolean(keyList) || (Boolean(wait.panel) && !sheet)}
         opening={opening}
         // A remuxed file's frames come from the file, not the playlist.
         src={source.file ?? source.url}

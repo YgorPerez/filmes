@@ -142,7 +142,7 @@ export class FileLanguages<F extends Listed, O extends Opened> {
   async check(file: F, opened: O, signal: AbortSignal) {
     const fileId = definiteFile(file, opened)
     const { url, download, client } = opened
-    if (!fileId || !url || !this.#reading(file)) return
+    if (!url || !this.#reading(file)) return
     this.#reads++
     const limit = AbortSignal.timeout(WAIT_MS)
     const tracks = await learnTracks(

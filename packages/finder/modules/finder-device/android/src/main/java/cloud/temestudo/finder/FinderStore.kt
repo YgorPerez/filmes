@@ -309,8 +309,10 @@ class FinderStore internal constructor(
     fun beginDownload(token: String, film: Download) =
         downloads.Pending(film) { token == deviceToken() && member(film.person) }
 
-    fun revoke(token: String) = synchronized(DownloadStore.lock) {
-        if (token == deviceToken()) {
+    /** Whether [token] was this device's until now: of the requests refused at once, only the first says so. */
+    fun revoke(token: String): Boolean = synchronized(DownloadStore.lock) {
+        val current = token == deviceToken()
+        if (current) {
             guard.leaveCasa()
             inUse = null
             proofs.clear()
@@ -325,13 +327,12 @@ class FinderStore internal constructor(
             downloads.saveJobs(emptyList())
             check(downloads.discardInterrupted())
         }
+        current
     }
 
     fun revokeIfRejected(token: String, status: Int) {
         if (status != 401 && status != 410) return
-        val current = token == deviceToken()
-        revoke(token)
-        if (current) Refused.listener?.invoke()
+        if (revoke(token)) Refused.listener?.invoke()
     }
 
     /** Leaves the Casa. The Entrada pessoal (#2102) is her own and stays: "Sair da sua Conta" ends it. With a PIN on

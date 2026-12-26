@@ -65,7 +65,7 @@ internal class PersonalAccount(
     private val guard = AccountGuard(records)
 
     // Only a live self-profile read unlocks personal edits for this launch.
-    private var reader: String? = null
+    @Volatile private var reader: String? = null
 
     fun reader() = reader?.takeIf { signedIn() }
 
@@ -308,8 +308,14 @@ internal class PersonalAccount(
         return url.takeIf { it.startsWith("$ORIGIN/auth/app?chave=") }
     }
 
-    private fun refresh(tokens: JSONObject): JSONObject? {
+    private val renewing = Any()
+
+    /** Of the reads that run at once (#3479), one renews and the others take what it got: a refresh token works once,
+     * and a second try with it would sign this phone out. */
+    private fun refresh(tokens: JSONObject): JSONObject? = synchronized(renewing) {
         val clientId = tokens.getString("client")
+        val current = guard.open()?.takeIf { it.getString("client") == clientId } ?: return null
+        if (current.getString("access") != tokens.getString("access")) return current
         val (status, body) = send(
             "/oauth/token",
             form("grant_type" to "refresh_token", "refresh_token" to tokens.getString("refresh"), "client_id" to clientId),
@@ -322,7 +328,7 @@ internal class PersonalAccount(
         val renewed = JSONObject(body)
         guard.update(clientId) { renew(renewed) }
         // The Casa may have gone meanwhile.
-        return guard.open()
+        guard.open()
     }
 
     /** Leaves this phone: the record goes first, then the server ends the grant; offline, the record still goes. */

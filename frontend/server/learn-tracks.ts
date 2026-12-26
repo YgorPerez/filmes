@@ -40,12 +40,16 @@ export function learnBeside(
  * Answers what is known in the end; a header read before is not read again.
  * It never throws. */
 export async function learnTracks(
-  { fileId, url, download }: { fileId: string; url: string; download?: string },
+  {
+    fileId,
+    url,
+    download,
+  }: { fileId?: string; url: string; download?: string },
   access: DebridAccess,
   signal?: AbortSignal,
 ): Promise<FileTracks | undefined> {
   const client = clientOf(access)
-  const known = knownTracks([fileId]).get(fileId)
+  const known = fileId ? knownTracks([fileId]).get(fileId) : undefined
   if (known?.source === 'header') return known
   const reading = async (
     operation: string,
@@ -70,7 +74,7 @@ export async function learnTracks(
         )
       : undefined)
   if (!learned) return undefined
-  if (learned !== known) recordTracks(fileId, learned)
+  if (fileId && learned !== known) recordTracks(fileId, learned)
   // Someone else may have read the header meanwhile.
-  return knownTracks([fileId]).get(fileId) ?? learned
+  return (fileId ? knownTracks([fileId]).get(fileId) : undefined) ?? learned
 }
