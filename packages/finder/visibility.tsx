@@ -25,7 +25,7 @@ export function VisibilitySwitch({
         className={`relative inline-block h-[22px] w-[38px] shrink-0 rounded-full border-(length:--border-width-stroke) transition-colors duration-(--duration-state) ${shown ? 'border-fg bg-fg' : 'border-line bg-sunken'}`}
       >
         <span
-          className={`absolute top-[2px] size-[14px] rounded-full transition-[left] duration-(--duration-state) ${shown ? 'left-[19px] bg-raised' : 'left-[2px] bg-fg-2'}`}
+          className={`absolute top-[2px] size-3.5 rounded-full transition-[left] duration-(--duration-state) ${shown ? 'left-[19px] bg-raised' : 'left-[2px] bg-fg-2'}`}
         />
       </span>
       {title}

@@ -1757,7 +1757,7 @@ function HouseholdRow({ entry }: { entry: HouseholdEntry }) {
     <li>
       <AppLink
         href={householdPath(entry.household)}
-        className="flex min-h-[52px] items-stretch overflow-hidden rounded-md border border-line bg-raised text-fg no-underline hover:bg-sunken"
+        className="flex min-h-13 items-stretch overflow-hidden rounded-md border border-line bg-raised text-fg no-underline hover:bg-sunken"
       >
         <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 py-2 pl-3.5">
           <span className="text-title-s">{entry.name}</span>

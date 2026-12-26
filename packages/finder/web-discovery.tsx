@@ -378,7 +378,7 @@ function FaceWords({
       <span
         aria-hidden="true"
         className={
-          'relative rounded-full border-[3px] p-[3px] ' +
+          'relative rounded-full border-3 p-0.75 ' +
           (marked ? 'border-brand' : 'border-transparent')
         }
       >

@@ -59,7 +59,7 @@ const isWide = () => window.matchMedia('(min-width: 900px)').matches
 function BarFaces({ viewers }: { viewers: readonly ProfileFace[] }) {
   if (!viewers.length) return <Icon name="you" />
   return (
-    <span className="flex -space-x-2">
+    <span className="flex -space-x-1.5">
       {viewers.slice(0, 3).map((viewer) => (
         <Avatar key={viewer.person} bar person={personOf(viewer)} />
       ))}
@@ -99,7 +99,7 @@ export function ProfileMenu(props: ProfileMenuProps) {
             <Icon name="chevronDown" size={16} className="text-fg-2" />
           </>
         }
-        popupClassName="w-80 p-3"
+        popupClassName="w-72 p-3"
         instead={() => {
           const narrow = !isWide()
           void panel.preload()

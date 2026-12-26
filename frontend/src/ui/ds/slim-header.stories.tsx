@@ -21,7 +21,7 @@ const meta = {
     ),
   },
   render: (args) => (
-    <div className="flex flex-col bg-canvas">
+    <div className="group/shell flex flex-col bg-canvas min-[900px]:[--page-top:4rem]">
       <SlimHeader {...args} />
       <main className="flex flex-col gap-section p-gutter">
         <div
@@ -72,21 +72,15 @@ export const Phone: Story = {
   play: async ({ canvasElement }) => {
     const bar = canvasElement.querySelector('header')!
     await expect(getComputedStyle(bar).display).toBe(
-      isPhone() ? 'block' : 'none',
+      isPhone() ? 'flex' : 'none',
     )
-    if (!isPhone())
-      await expect(
-        getComputedStyle(document.documentElement).getPropertyValue(
-          '--page-top',
-        ),
-      ).toBe('')
   },
 }
 
 /** A phone's page with an action bar has no bar at the top. */
 export const UnderActionBar: Story = {
   render: (args) => (
-    <div className="flex flex-col bg-canvas">
+    <div className="group/shell flex flex-col bg-canvas min-[900px]:[--page-top:4rem]">
       <SlimHeader {...args} />
       <main className="p-gutter">
         <div data-action-bar="">Votar</div>
@@ -96,7 +90,7 @@ export const UnderActionBar: Story = {
   play: async ({ canvasElement }) => {
     const bar = canvasElement.querySelector('header')!
     await expect(getComputedStyle(bar).display).toBe(
-      isPhone() ? 'none' : 'block',
+      isPhone() ? 'none' : 'flex',
     )
   },
 }

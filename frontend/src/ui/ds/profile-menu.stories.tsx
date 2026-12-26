@@ -7,6 +7,7 @@ import {
   type ProfileFace,
   type ProfileMenuProps,
 } from './profile-menu'
+import { ProfileMenuPanel } from './profile-menu-panel'
 import { SlimHeader } from './slim-header'
 import { light } from './theme-decorators'
 
@@ -224,5 +225,19 @@ export const NobodyYet: Story = {
     await expect(
       menu.queryByRole('link', { name: 'Assistir em grupo' }),
     ).toBeNull()
+  },
+}
+
+/** What the menu holds, on its own: long names and one with no Avatar. */
+export const Panel: Story = {
+  render: (args) => (
+    <div className="w-80">
+      <ProfileMenuPanel {...args} close={() => {}} focus={false} />
+    </div>
+  ),
+  args: {
+    households: [
+      casa([BRUNO, IARA, CAIO, face('vera', 'Maria Aparecida Conceição', 4)]),
+    ],
   },
 }

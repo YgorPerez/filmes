@@ -532,6 +532,23 @@ test(
     await expect(menu).toBeHidden()
     await expect(face).toBeFocused()
     await expect(shelves('Bruno')).toBeVisible()
+
+    // A title's tabs stay under the bar as she reads on.
+    await page.locator('ol a').first().click()
+    const tabs = page.locator('[data-title-tabs]')
+    await page.setViewportSize({
+      width: page.viewportSize()!.width,
+      height: 420,
+    })
+    await tabs.evaluate((bar) => {
+      window.scrollTo(0, bar.getBoundingClientRect().top + window.scrollY + 40)
+    })
+    const bar = (await page.getByRole('banner').boundingBox())!
+    expect(bar.y).toBe(0)
+    await expect
+      .poll(async () => Math.round((await tabs.boundingBox())!.y))
+      .toBe(Math.round(bar.height))
+    await snap(page, info, 'face-title-tabs')
   },
 )
 
@@ -648,6 +665,8 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   await page.getByRole('link', { name: 'Iara', exact: true }).click()
   await exploreTitles(page, info)
   await exploreServicesAndGroup(page, info)
+  // The page has remembered who watches once it is alive.
+  await reactHydrated(page.getByLabel('Menu do perfil'))
   await page.goto('/perfis')
 }
 

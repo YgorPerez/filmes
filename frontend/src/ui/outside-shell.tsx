@@ -216,7 +216,9 @@ export function OutsideShell({
       data-theme={dark ? 'dark' : palette}
       className={cx(
         'flex min-h-dvh flex-col has-[[data-action-bar]]:pb-0',
-        tabs ? 'pb-tab-room min-[900px]:pb-section' : 'pb-section',
+        tabs
+          ? 'group/shell pb-tab-room min-[900px]:pb-section min-[900px]:[--page-top:4rem]'
+          : 'pb-section',
         (dark || palette) && 'bg-canvas font-ui text-fg',
         (dark || palette === 'dark') && 'scheme-dark',
         palette === 'light' && 'scheme-light',
