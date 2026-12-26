@@ -1282,6 +1282,11 @@ function told(
   }))
 }
 
+const REPLACED = {
+  unopened: 'no lugar de uma fonte que não abriu',
+  stopped: 'no lugar de uma fonte que parou de carregar',
+}
+
 /** The source, audio and subtitle in play, named as Opções › Fonte and
  * Legenda name them; the audio by its technical name, which Voz leaves out
  * (#3185). Without the browser's audio tracks, it is what the source says it
@@ -1300,7 +1305,7 @@ function playingFacts(
       notes: [
         playing.provider,
         playing.release,
-        source.replaced && 'no lugar de uma fonte que não abriu',
+        source.previous && REPLACED[source.previous],
       ],
     },
     {
@@ -2598,16 +2603,16 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
 const NOTICE_MS = 4000
 
 /** The short notice after a switch (#2097): which source took over, made by
- * her or by the player when the last one did not open, or the audio or the
- * subtitle she chose. It waits for the picture, then stays a few seconds. */
+ * her or by the player when the last one did not open or stopped, or the
+ * audio or the subtitle she chose. It waits for the picture, then stays a few seconds. */
 function useSwitchNotice(source: Source, loading: boolean) {
   const sourceNotice = () =>
     source.missed ??
     switchNotice({
       kind: 'source',
       label: playingSourceLabel(source),
-      // The play passed over sources that did not open (#2052, #2092).
-      automatic: Boolean(source.replaced || source.skipped),
+      // Why the play left the last one by itself (#2052, #2092, #3721).
+      previous: source.previous,
     })
   // A list fetched again moves the file's number, not the file.
   const key = (source.fileId ?? source.next) + ' ' + source.url
@@ -2615,9 +2620,7 @@ function useSwitchNotice(source: Source, loading: boolean) {
   // Each source mounts the player anew:
   // the source says whether it came by a switch.
   const [text, setText] = useState(() =>
-    source.replaced || source.skipped || source.chosen || source.missed
-      ? sourceNotice()
-      : null,
+    source.previous || source.chosen || source.missed ? sourceNotice() : null,
   )
   if (seen !== key) {
     setSeen(key)

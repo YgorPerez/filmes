@@ -351,3 +351,8 @@ Uma decisão nova desta área entra aqui, no fim, com a data e a issue. Valem pa
   - Uma faixa que não diz o idioma, ou uma leitura que falhou, não prova nada, e o arquivo toca. O que ela escolhe à mão toca sempre, e o último arquivo do título, se ela o escolheu à mão, também.
   - A espera é de no máximo 2,5 s por arquivo e três arquivos por pedido. O servidor não lê nada quando nenhum outro arquivo da lista pode ter o idioma, porque aquele tocaria do mesmo jeito. As faixas ficam guardadas, e na próxima vez o arquivo sem o idioma nem é aberto.
   - Só vale para o arquivo que o add-on identifica dentro do torrent, porque as faixas são guardadas por esse lugar.
+- **O aviso de troca de fonte diz o que aconteceu.** Vale para o celular, a TV e o site. "Trocamos de fonte: 6 fontes não abriram" contava também os arquivos que o debrid tinha recusado antes de qualquer um abrir. Decisão do Dono de 2026-12-26 (#3721, spec #3719); os detalhes são do agente:
+  - Conta só a fonte que chegou ao player e não mostrou imagem. O que o debrid recusou, o torrent sem ninguém e o que perdeu a disputa antes de tocar ficam de fora. Se só houve recusas, não há aviso.
+  - A fonte que já mostrava o filme e parou aparece como "a anterior parou de carregar", e a conta recomeça nela. Se a seguinte não abre, o aviso diz os dois: "a anterior parou de carregar e outra não abriu".
+  - O aviso curto sobre o vídeo e os Detalhes do site seguem a mesma regra: "A fonte anterior parou de carregar. Tocando: …".
+  - A mensagem do fim, "Tentamos 3 fontes deste título e nenhuma abriu", continua contando os arquivos recusados, porque ali eles são o motivo.

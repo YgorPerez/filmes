@@ -1371,6 +1371,12 @@ open class ViewingActivity : Activity() {
     /** Sources of this play that did not open on the device (#2092). */
     private val failedFiles = mutableSetOf<String>()
     private var deviceTried = 0
+    /** What the play says of its switches: only sources the player had count (#3721). */
+    private var change = PlaybackRecovery.SourceChange()
+    private fun leftByItself(played: Boolean) {
+        change = change.leaving(played)
+        if (sourceNote != PlaybackRecovery.Position.FROM_START) sourceNote = change.note
+    }
     /** Which try this is, from the second on: the first one is just the step, as on the site. */
     private fun attemptNote() = if (deviceTried == 0) null else PlaybackRecovery.attemptNote(deviceTried + 1)
     private var remaining = Int.MAX_VALUE
@@ -1389,6 +1395,7 @@ open class ViewingActivity : Activity() {
 
     private fun resetAttempts() {
         deviceTried = 0
+        change = PlaybackRecovery.SourceChange()
         remaining = Int.MAX_VALUE
         languageTried = 0
         missedLanguage = null
@@ -1562,6 +1569,7 @@ open class ViewingActivity : Activity() {
             rememberFailure(source.data)
             val from = move.from.data.optString("fileId")
             race?.swap { it.getString("fileId") == from }
+            leftByItself(played = true)
             giveBack(source, move.from)
             return true
         }
@@ -1645,6 +1653,7 @@ open class ViewingActivity : Activity() {
             return giveBack(source, from)
         }
         val at = player.currentPosition
+        val hadPicture = controls.prepared != null
         recovering = true
         active = source.next
         trace.media(stalled = true)
@@ -1652,7 +1661,7 @@ open class ViewingActivity : Activity() {
         testLink(source)
         tellFailure("media_stalled")
         if (replay != null) return leaveReplay(titleId, dead = true)
-        if (goOnWithOthers(source)) return
+        if (goOnWithOthers(source, hadPicture)) return
         // One she chose gives way as well, to any other file of the list (#3607).
         val last = if (source.manual) othersThan(source, null).isEmpty()
             else remaining <= 0 && deviceTried > 0 && language.requested == null
@@ -1678,6 +1687,7 @@ open class ViewingActivity : Activity() {
         if (remaining > 0 || language.requested != null) {
             fellBack = true
             deviceTried++
+            leftByItself(hadPicture)
             rememberFailure(source.data)
             operation = "replacement"
             // Those above the one she chose in the list count too: the search starts from the top.
@@ -1706,8 +1716,9 @@ open class ViewingActivity : Activity() {
     }
 
     /** [source] stopped while others the race got ready wait beside it: the next one takes over (#2780). */
-    private fun goOnWithOthers(source: Source): Boolean {
+    private fun goOnWithOthers(source: Source, hadPicture: Boolean): Boolean {
         val going = race?.takeIf { it.playing } ?: return false
+        leftByItself(hadPicture)
         outcomes.failed(lastMedia)
         // One that played goes to the end of the line; it is not given up.
         val played = source.data.optString("fileId") == settledFile
@@ -1757,11 +1768,12 @@ open class ViewingActivity : Activity() {
         titleView?.player?.playWhenReady = false
         val version = generation
         main.post {
-            if (ended || version != generation || goOnWithOthers(source)) return@post
+            if (ended || version != generation || goOnWithOthers(source, hadPicture = false)) return@post
             outcomes.failed(lastMedia)
             rememberFailure(source.data)
             stopSource()
             deviceTried++
+            leftByItself(played = false)
             fellBack = true
             operation = "replacement"
             raceFiles(titleId, source.data, source.next, { resolve(titleId, source.next) })
@@ -2239,6 +2251,7 @@ open class ViewingActivity : Activity() {
             testLink(it)
             if (dead) rememberFailure(it.data)
         }
+        if (dead && controls.prepared != null) leftByItself(played = true)
         trace.note("recovery", "new_search")
         remember()
         pictureStays = stops.ms > 0
@@ -2369,7 +2382,7 @@ open class ViewingActivity : Activity() {
                 // The play says what it switched on its own (#2092).
                 deviceTried += response.optInt("skipped")
                 if (sourceNote != PlaybackRecovery.Position.FROM_START)
-                    sourceNote = PlaybackRecovery.switchedNote(deviceTried)
+                    sourceNote = change.note
                 load(id, source, if (controls.prepared != null) prepared else null)
             } else {
                 if (controls.prepared == null) {
@@ -3038,7 +3051,7 @@ open class ViewingActivity : Activity() {
         countCandidate(opened)
         stalls = 0
         fellBack = true
-        if (sourceNote != PlaybackRecovery.Position.FROM_START) sourceNote = PlaybackRecovery.switchedNote(deviceTried)
+        if (sourceNote != PlaybackRecovery.Position.FROM_START) sourceNote = change.note
         load(id, source, null)
     }
 
@@ -3147,6 +3160,7 @@ open class ViewingActivity : Activity() {
             testLink(source)
             loadingTorrent = null
             val restore = rollback
+            val hadPicture = controls.prepared != null
             controls.prepared = null
             prepared = null
             if (race?.playing != true) releaseTorrents(keep = restore?.torrent)
@@ -3164,10 +3178,11 @@ open class ViewingActivity : Activity() {
                     return@post
                 }
                 val direct = source.direct
-                if (direct == null && restore == null && goOnWithOthers(source)) return@post
+                if (direct == null && restore == null && goOnWithOthers(source, hadPicture)) return@post
                 if (direct == null) {
                     rememberFailure(source.data)
                     deviceTried++
+                    if (restore == null) leftByItself(hadPicture)
                 }
                 if (direct != null) {
                     // The engine could not relay the link: the player reads it directly.
@@ -3336,7 +3351,7 @@ open class ViewingActivity : Activity() {
 
     /**
      * The notice after a source switch (#2097): the one she chose, or the one that took over from a
-     * source that did not open. The first source of a title is not a switch.
+     * source that did not open or that stopped. The first source of a title is not a switch.
      */
     private fun tellSource(source: Source) {
         val switched = active != 0 && active != source.next
@@ -3349,9 +3364,10 @@ open class ViewingActivity : Activity() {
                 return tell(PlaybackRecovery.missedNote(missed, playing))
             }
         }
-        if (chosenSource || fellBack || switched) {
+        val left = change.left.takeIf { !chosenSource }
+        if (chosenSource || fellBack && left != null || switched) {
             val label = sourceLabel(source.data.optJSONArray("sourceDetails"), source.next) ?: sourceNumber(source.next)
-            tell(switchNotice(Switch.Source(label, automatic = !chosenSource && (fellBack || switched))))
+            tell(switchNotice(Switch.Source(label, left)))
         }
         chosenSource = false
         fellBack = false

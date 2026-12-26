@@ -39,7 +39,11 @@ import {
   recoveryKind,
   RESOLVER_TIMEOUT_MS,
   resolverRecovery,
+  leaving,
+  leftSource,
+  NO_CHANGE,
   switchedNote,
+  type LeftSource,
   attemptNote,
   languageNote,
   missedNote,
@@ -873,6 +877,8 @@ export type Source = {
   /** Sources the server skipped before this one: their files did not open
    * (#2092). */
   skipped?: number
+  /** Why the play left the one before this by itself (#3721). */
+  previous?: LeftSource
   /** What the loading screen says before its step (#2092): the sources the
    * play switched on its own, or that it starts over without saving. */
   note?: string
@@ -1986,6 +1992,9 @@ function useSource(
   /** The language an automatic play still looks for. */
   const [looking, setLooking] = useState<string>()
   const tried = useRef(0)
+  /** What the play says of its switches, and the last file with a picture. */
+  const change = useRef(NO_CHANGE)
+  const pictured = useRef('')
   const revision = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const beside = useRef<Beside>(undefined)
@@ -2172,13 +2181,15 @@ function useSource(
     engine.activate(chosen.url)
     setMaxResolution(quality)
     // The play says what it switched on its own (#2052, #2092).
-    const skipped = tried.current + (chosen.skipped ?? 0)
-    const note = fromStart ? POSITION_FAILURE.fromStart : switchedNote(skipped)
+    const note = fromStart
+      ? POSITION_FAILURE.fromStart
+      : switchedNote(change.current)
     const refused = restrictions(chosen)
     setAudioResults((results) => ({ ...results, ...refused }))
     setSource({
       ...chosen,
       sources: chosen.sources.filter((n) => !refused[n]),
+      previous: leftSource(change.current),
       note,
     })
   }
@@ -2596,6 +2607,7 @@ function useSource(
       mediaFailure(failed)
       recover('next_file')
       tried.current += 1 + (first.skipped ?? 0)
+      change.current = leaving(change.current, false)
     }
     controller.current?.abort()
     const work = new AbortController()
@@ -3026,6 +3038,9 @@ function useSource(
     }
     // Her own play starts the count again; a failed file adds to it.
     tried.current = mediaFailed ? tried.current + 1 + (source?.skipped ?? 0) : 0
+    change.current = mediaFailed
+      ? leaving(change.current, pictured.current === source?.url)
+      : NO_CHANGE
     if (mediaFailed && source && (source.manual || source.remaining === 0)) {
       ranOut(source, torrents?.chosen, NOT_PLAYED)
       return
@@ -3747,6 +3762,7 @@ function useSource(
     revision.current++
     held.current = undefined
     tried.current = 0
+    change.current = NO_CHANGE
     stalled.current = 0
     setPending(false)
     setFailure(undefined)
@@ -3877,6 +3893,7 @@ function useSource(
     /** Offered only while an automatic play looks for a language. */
     watchAnotherLanguage: pending && looking ? watchAnotherLanguage : undefined,
     recovered: () => {
+      pictured.current = source?.url ?? ''
       replaying.current = false
       asksAnew.current = false
       if (recoveringFrom.current)

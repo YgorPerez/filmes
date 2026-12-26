@@ -118,7 +118,7 @@ class PlaybackRecoveryTest {
         for (i in 0 until switched.length()) {
             val case = switched.getJSONObject(i)
             val note = if (case.isNull("note")) null else case.getString("note")
-            assertEquals(note, PlaybackRecovery.switchedNote(case.getInt("skipped")))
+            assertEquals(note, PlaybackRecovery.SourceChange(case.getInt("unopened"), case.getBoolean("stopped")).note)
         }
     }
 
