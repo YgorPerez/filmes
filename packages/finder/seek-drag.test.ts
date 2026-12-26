@@ -116,7 +116,8 @@ function phoneBar(buzzes: number[]) {
   }
 }
 
-void test("the thumb back at the mark of the TV's remote buzzes the phone once, and the drag goes on", () => {
+// The app has no VIBRATE permission: Android refuses the module's call (#3769).
+void test("the thumb back at the mark of the TV's remote asks the phone for no buzz, and the drag goes on", () => {
   const buzzes: number[] = []
   const seeks: number[] = []
   const send = phoneBar(buzzes)({
@@ -128,11 +129,9 @@ void test("the thumb back at the mark of the TV's remote buzzes the phone once, 
   send('onLayout', { layout: { width: 100 } })
   send('onResponderGrant', finger(50))
   send('onResponderMove', finger(80))
-  assert.deepEqual(buzzes, [])
   send('onResponderMove', finger(52))
-  assert.deepEqual(buzzes, [12])
   send('onResponderMove', finger(90))
   send('onResponderRelease', finger(90))
-  assert.deepEqual(buzzes, [12])
+  assert.deepEqual(buzzes, [])
   assert.deepEqual(seeks, [90_000])
 })

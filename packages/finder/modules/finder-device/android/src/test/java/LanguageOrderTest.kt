@@ -219,6 +219,49 @@ class LanguageOrderTest {
         assertEquals("https://fixture.test/3", viewing.player().url)
     }
 
+    private class Listed(val file: String, val height: Int, val audio: String? = null, val shared: Boolean = false)
+
+    /** The first of [files] fails: those the app then gets ready side by side. */
+    private fun Viewing.besideAfterTheFirst(vararg files: Listed): List<String> {
+        reply(source(1, files[0].file, "de").put("sources", JSONArray(files.indices.map { it + 1 })).put("sourceDetails", details(*files)))
+        ready()
+        error()
+        return beside.map { it.first.getString("expectedFile") }
+    }
+
+    private fun details(vararg files: Listed) = JSONArray(files.mapIndexed { i, it ->
+        JSONObject().put("next", i + 1).put("fileId", it.file).put("resolution", it.height)
+            .put("audio", JSONArray(listOfNotNull(it.audio))).apply {
+                if (it.shared) put("torrent", JSONObject().put("infoHash", it.file.take(40)).put("fileIdx", 1))
+            }
+    })
+
+    /** #3844: the app cannot read it before it plays, and the server can. */
+    @Test fun aFileThatNamesNoLanguageIsLeftToTheServerBeforeLowerOnesInHers() {
+        val viewing = open()
+        val files = arrayOf(Listed(german, 2160, "de"), Listed("c".repeat(64), 2160), Listed(secondGerman, 1080, "de"),
+            Listed("b".repeat(64), 1080, "de"), Listed("f".repeat(64), 1080, "de"))
+        assertTrue(viewing.besideAfterTheFirst(*files).isEmpty())
+        assertEquals("de", viewing.asked.last().getString("requestedAudio"))
+        assertEquals("""["$german"]""", viewing.asked.last().getJSONArray("failedFiles").toString())
+        // The server went on to a lower one, so that file had its turn: the others in hers go side by side again.
+        viewing.reply(source(3, secondGerman, "de").put("sources", JSONArray("[1,2,3,4,5]")).put("sourceDetails", details(*files)))
+        ready()
+        error()
+        assertEquals(listOf("b".repeat(64), "f".repeat(64)), viewing.beside.map { it.first.getString("expectedFile") })
+    }
+
+    @Test fun thoseInHersOfTheSameHeightGoBeforeOneThatNamesNoLanguage() {
+        assertEquals(listOf(secondGerman, "b".repeat(64)), open().besideAfterTheFirst(Listed(german, 2160, "de"), Listed("c".repeat(64), 2160),
+            Listed(secondGerman, 2160, "de"), Listed("b".repeat(64), 2160, "de"), Listed("f".repeat(64), 1080, "de")))
+    }
+
+    /** Nobody can read it before it plays: it waits until no file in hers is left. */
+    @Test fun aTorrentThatNamesNoLanguageHoldsNobodyBack() {
+        assertEquals(listOf(secondGerman, "b".repeat(64)), open().besideAfterTheFirst(Listed(german, 2160, "de"),
+            Listed("c".repeat(64), 2160, shared = true), Listed(secondGerman, 1080, "de"), Listed("b".repeat(64), 1080, "de")))
+    }
+
     @Test fun theLanguageSheStoppedWaitingForDoesNotPassInFront() {
         val viewing = open()
         viewing.button("Assistir em outro idioma")!!.performClick()
