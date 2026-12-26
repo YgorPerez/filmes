@@ -10,7 +10,8 @@ import {
   type PageFailure,
 } from '@filmes/finder/failure-report'
 
-import { refusedByProfile } from '#/content/required'
+import { ownerQuery } from '#/content/owner'
+import { isRefusal, OWNER_REQUIRED } from '#/content/required'
 
 // What fails on any page of the site, on its way to the Relatórios de falha (#2929). In the entry, so it does the least:
 // what says and sends a failure (`web-failure-report`) loads only once there is one, since it shares a chunk with the
@@ -20,6 +21,8 @@ import { refusedByProfile } from '#/content/required'
 const VERSION = import.meta.env.FINDER_VERSION
 /** The page is on its way out: what it says now goes with the next one. */
 let leaving = false
+/** Sends to the login whoever has none by now. */
+let askLogin: (() => Promise<void>) | undefined
 let sender: () => Promise<
   ReturnType<typeof import('@filmes/finder/web-failure-report').siteFailures>
 >
@@ -29,6 +32,16 @@ export function watchPage(router: AnyRouter) {
   const page = () => {
     const { routeId, context } = router.state.matches.at(-1) ?? {}
     return { route: routeId, who: context?.owner?.person }
+  }
+  askLogin = async () => {
+    const { matches } = router.state
+    // Only a page that did not open: any other stays as she left it.
+    if (!matches.some(({ status }) => status === 'error')) return
+    const { queryClient } = router.options.context
+    const before = queryClient.getQueryData(ownerQuery.queryKey)
+    const owner = await queryClient.fetchQuery({ ...ownerQuery, staleTime: 0 })
+    // The gate of `_owner` runs again, now with nobody logged in.
+    if (before && !owner) await router.invalidate()
   }
   sender = async () =>
     (await import('@filmes/finder/web-failure-report')).siteFailures(
@@ -62,11 +75,12 @@ export function watchPage(router: AnyRouter) {
 /** A read that took a page's whole time is not told here: the opening says
  * that it was slow (`page-openings.ts`). */
 export function pageFailed(error: unknown) {
-  // What the profile does not open is no failure: the page says so.
-  if (
-    (error as { code?: unknown } | null)?.code !== 'timeout' &&
-    !refusedByProfile(error)
-  )
+  const { code, message } = (error ?? {}) as { code?: unknown } & Partial<Error>
+  if (message === OWNER_REQUIRED)
+    // Whoever cannot be asked for now stays on the page that did not open.
+    void askLogin?.().catch(() => {})
+  // What the profile or the login does not open is no failure.
+  if (code !== 'timeout' && !isRefusal(error))
     reportFailure({ operation: 'page', error })
 }
 

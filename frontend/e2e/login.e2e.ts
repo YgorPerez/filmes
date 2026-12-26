@@ -463,8 +463,10 @@ test(
       await page.goto(path)
       await expect(page.locator('html')).toHaveAttribute('data-profile', 'iara')
       await expect(page.getByRole('main').first(), path).toBeVisible()
+      // The page's own title: Nova Sessão has a "Quem vai assistir?" inside it.
       await expect(
         page.getByRole('heading', {
+          level: 1,
           name: /não abriu|login próprio|Outro perfil|Quem vai assistir/,
         }),
         path,
