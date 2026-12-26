@@ -1,8 +1,22 @@
 // Presses in the plays of the screen stories: a Modal is drawn outside the
 // canvas, so they look in the whole document.
 
+import { Platform } from 'react-native'
+
 export type Play = {
   userEvent: { click: (element: Element) => Promise<void> }
+}
+
+/** Runs a play as on a TV, where the app says where the remote starts and lands:
+ * a browser's `Platform` is no TV. */
+export async function onTv(play: () => Promise<void>) {
+  const platform = Platform as { isTV?: boolean }
+  platform.isTV = true
+  try {
+    await play()
+  } finally {
+    delete platform.isTV
+  }
 }
 
 /** The first of `selector` that says `words`, once it is there. */

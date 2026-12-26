@@ -150,19 +150,15 @@ const YouPage = memo(function YouPage({
         report: () => report(),
       }}
     >
-      {shelf && (
-        <>
-          {/* On the phone it is in the menu of her face (#3672). */}
-          {device.television && way('Trocar perfil', switchProfile)}
-          {!device.television &&
-            way('Sair do perfil', () => {
-              void client.forget(home.household).catch(() => {})
-              // The next person on a shared phone sees none of it (#2170).
-              void pages.forgetPerson(shelf.chooser.person)
-              switchProfile()
-            })}
-        </>
-      )}
+      {/* Changing profile is in the menu of her face (#3672, #3673). */}
+      {shelf &&
+        !device.television &&
+        way('Sair do perfil', () => {
+          void client.forget(home.household).catch(() => {})
+          // The next person on a shared phone sees none of it (#2170).
+          void pages.forgetPerson(shelf.chooser.person)
+          switchProfile()
+        })}
     </YouMenu>
   )
 })

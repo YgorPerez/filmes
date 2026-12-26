@@ -1426,7 +1426,8 @@ export function useApp() {
         go[id](again)
         if (!device.television && again) toTop()
       },
-      image: id === 'you' ? faceOf(chooser) : undefined,
+      // On the TV her face is the menu's first item (#3673).
+      image: id === 'you' && !device.television ? faceOf(chooser) : undefined,
       waits: id === 'you' && notices.mark,
     }))
   }

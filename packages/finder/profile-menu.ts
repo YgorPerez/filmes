@@ -4,7 +4,8 @@
 
 type Face = { person: string; name: string; locked?: boolean }
 
-const names = (list: readonly Pick<Face, 'name'>[]) =>
+/** Who is watching, as a sentence says them. */
+export const names = (list: readonly Pick<Face, 'name'>[]) =>
   list
     .map(({ name }) => name)
     .join(', ')
@@ -33,6 +34,9 @@ export const MENU_ROWS = {
 export const CONNECT_ROW = MENU_ROWS.connect
 
 export type ProfileMenuRow = keyof typeof MENU_ROWS
+
+/** What the face does, under her name in the TV's open menu. */
+export const CHANGE_PROFILE = 'Trocar perfil'
 
 /** What the face is called: it opens the menu. */
 export const faceLabel = (viewers: readonly Pick<Face, 'name'>[]) =>

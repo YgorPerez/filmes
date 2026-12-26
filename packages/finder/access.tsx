@@ -394,6 +394,9 @@ export function PinPrompt({
         title="PIN de 4 dígitos"
         limit={4}
         secret
+        // What the remote was on is gone, a face as this opens and
+        // Desbloquear as it asks: Android would leave it on nothing (#3673).
+        preferred={television && status !== 'busy'}
         value={pin}
         change={(value) => setPin(value.replace(/\D/g, '').slice(0, 4))}
       />

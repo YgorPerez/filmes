@@ -193,6 +193,15 @@ void test('a change takes away all that was of the last person, before the next 
   assert.equal(explored(), undefined)
 })
 
+void test('on the TV the remote passes by the last person’s card as the menu closes, and the next Início still opens at its start (#3673)', async () => {
+  const { to, place, answers } = app()
+  to('iara')
+  place.onCard({ id: 'tt1', row: 'para-voce', number: 0, index: 4 })
+  await settled()
+  await answers('iara', shelfOf('iara'))
+  assert.equal(place.last(), undefined)
+})
+
 void test('her last shelves of this run come at once, and the new ones in place', async () => {
   const { to, kept, page, answers } = app({
     saved: { iara: shelfOf('iara antes'), teo: shelfOf('teo antes') },

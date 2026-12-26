@@ -113,12 +113,16 @@ export function changeProfile(
     return
   }
   void app.open(
-    (isCurrent) => {
+    async (isCurrent) => {
       if (isCurrent())
         app.setScreen((current) =>
           current.kind === 'start' ? { ...current, shell: next } : current,
         )
-      return load()
+      const opened = await load()
+      // While it came, the TV's remote may have been left on a card of the
+      // Início that was still under it (#3673).
+      if (isCurrent()) app.place.clear()
+      return opened
     },
     { shelves: true, tab: 'today' },
   )

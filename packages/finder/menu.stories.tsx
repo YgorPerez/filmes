@@ -2,7 +2,7 @@ import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { Catalog, Navigation } from './cinema'
+import { Catalog } from './cinema'
 import { holdHint, HOLD_OK } from './hold-hint'
 import { homePlace } from './home-place'
 import { EXIT_HINT } from './last-viewers'
@@ -10,6 +10,7 @@ import { deviceDestinations } from './navigation'
 import { PageSkeleton } from './page-skeleton'
 import { holdOk } from './story-press'
 import { framed, tv } from './story-rooms'
+import { TvMenu } from './story-screen'
 import { ANA, SHELF } from './story-titles'
 import { TvShell } from './tv-shell'
 import { Button } from './ui/button'
@@ -115,8 +116,7 @@ function Shell({
         )
       }}
       menu={
-        <Navigation
-          vertical
+        <TvMenu
           current={beside ? 'you' : 'today'}
           items={items.map(({ id, label, icon }) => ({
             id,
@@ -145,7 +145,7 @@ async function until(what: string, found: () => boolean) {
     if (performance.now() - start > 10_000) throw new Error('No ' + what)
 }
 
-/** Only destinations, the same on Início and beside Você (#3424). It replaces
+/** Her face (#3673), then only destinations, the same on Início and beside Você (#3424). It replaces
  * the entries of #2194 and #3035, and the report's item of #2931. */
 export const TVDestinations = {
   ...tv,
@@ -155,7 +155,10 @@ export const TVDestinations = {
       const names = [
         ...canvasElement.querySelectorAll('[data-testid^="menu/"]'),
       ].map((item) => item.getAttribute('aria-label'))
-      if (names.join(', ') !== 'Início, Explorar, Sessões, Buscar, Você')
+      if (
+        names.join('; ') !==
+        'Perfil de Ana, trocar perfil; Início; Explorar; Sessões; Buscar; Você'
+      )
         throw new Error(page + ' has the menu ' + names.join(', '))
     }
     holds('Início')
