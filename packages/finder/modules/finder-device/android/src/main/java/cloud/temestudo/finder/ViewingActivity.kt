@@ -1443,7 +1443,6 @@ open class ViewingActivity : Activity() {
                     .also { episode?.report(it) }
             else -> controls.state().also {
                 if (controls.player != null) {
-                    it.put("panels", org.json.JSONArray(RemotePanels.NAMES))
                     it.put("sources", org.json.JSONArray(choices))
                     prepared?.data?.optJSONArray("sourceDetails")?.let { details ->
                         // Without the number, which the remote says itself.

@@ -1188,7 +1188,6 @@ class FinderRequestsTest {
         repeat(2) { drain() }
         settledMedia()
         val asked = resolutions().size
-        assertEquals("""["voice","subtitles","quality"]""", state().getJSONArray("panels").toString())
         fun ask(name: String, what: String, more: JSONObject.() -> Unit = {}): JSONObject {
             said.clear()
             receive(JSONObject().put("type", "panel").put("name", name).put("do", what).put("controller", "phone").apply(more))

@@ -2,7 +2,6 @@
 // open TVs while Opções is open, and the film stops here, under a question or
 // a wait, until a TV has it (`handing.ts`).
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { Button } from './ds/button'
 import ModalDialog from './ds/modal-dialog'
 import type { handing, Handing, Shown } from './handing'
@@ -42,17 +41,18 @@ export function useHandToTv(given: Handing) {
       current.current?.rest()
     }
   }, [household, person])
+  const start = useCallback((close: () => void) => {
+    void current.current?.start()
+    close()
+  }, [])
   return {
     look,
     offered,
-    start: (close: () => void) => {
-      void current.current?.start()
-      close()
-    },
+    start,
     dialog: shown && (
       <HandDialog
         shown={shown}
-        answer={(index) => current.current?.answer(index)}
+        answer={(id) => current.current?.answer(id)}
         cancel={() => current.current?.cancel()}
       />
     ),
@@ -65,19 +65,18 @@ export type ToTv = {
   start: (close: () => void) => void
 }
 
-/** Over the picture, the film stopped under it. Out of the player, which hears
- * every tap inside it and would play the film. */
+/** Over the picture, the film stopped under it. */
 export function HandDialog({
   shown,
   answer,
   cancel,
 }: {
   shown: Shown
-  answer: (index: number) => void
+  answer: (id: number) => void
   cancel: () => void
 }) {
   const title = shown.step === 'ask' ? shown.title : shown.words
-  return createPortal(
+  return (
     <ModalDialog open onClose={cancel} look="question" label={title}>
       <div className="grid gap-3">
         <p
@@ -90,16 +89,15 @@ export function HandDialog({
           <p className="text-body-m text-fg-2">{shown.text}</p>
         )}
         {shown.step === 'ask' &&
-          shown.answers.map((words, index) => (
-            <Button key={index} onClick={() => answer(index)}>
-              {words}
+          shown.answers.map(({ id, text }) => (
+            <Button key={id} onClick={() => answer(id)}>
+              {text}
             </Button>
           ))}
         <Button variant="secondary" onClick={cancel}>
           Cancelar
         </Button>
       </div>
-    </ModalDialog>,
-    document.body,
+    </ModalDialog>
   )
 }

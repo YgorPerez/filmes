@@ -69,8 +69,8 @@ async function heard(tv: LiveDevice) {
     if (frame.type !== 'remotes' && frame.type !== 'claimed') return frame
   }
 }
-async function openTv(tv: LiveDevice) {
-  tv.send({ type: 'open', household })
+async function openTv(tv: LiveDevice, accepts?: string[]) {
+  tv.send({ type: 'open', household, accepts })
   return until(tv, 'opened')
 }
 async function invite(tv: LiveDevice) {
@@ -503,7 +503,7 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
   page,
   baseURL,
 }, info) => {
-  const tv = await connect(baseURL!, true)
+  let tv = await connect(baseURL!, true)
   await openTv(tv)
   const { panel, pad } = await controlledFromSite(tv, page)
   tv.send({ type: 'viewing', attendees: ['iara'] })
@@ -537,9 +537,13 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
     .click()
   expect(await heard(tv)).toMatchObject({ type: 'audio', value: 2 })
 
-  // This one opens its player's panels here (#3765): asked by name, and
+  // Updated, it opens its player's panels here (#3765): asked by name, and
   // answered with the row she took.
-  tv.send({ ...state, panels: ['voice', 'subtitles'], sample: 4 })
+  tv = await again(tv)
+  await openTv(tv, ['voice', 'subtitles'])
+  tv.send({ type: 'viewing', attendees: ['iara'] })
+  tv.send({ type: 'screen', at: 'player' })
+  tv.send({ ...state, sample: 4 })
   await panel.getByRole('button', { name: 'Legenda' }).click()
   const asked = await heard(tv)
   expect(asked).toMatchObject({ type: 'panel', name: 'subtitles', do: 'open' })
@@ -593,8 +597,7 @@ test('the film goes on on the TV from here, and this player closes only once the
   baseURL,
 }, info) => {
   const tv = await connect(baseURL!, true)
-  tv.send({ type: 'open', household, accepts: ['place'] })
-  await until(tv, 'opened')
+  await openTv(tv, ['place'])
   tv.send({ type: 'screen', at: 'app' })
   // One code, and the TV remembers this browser.
   await controlledFromSite(tv, page)

@@ -35,7 +35,10 @@ export const WhichTv: Story = {
     shown: {
       step: 'ask',
       title: 'Ver em qual TV?',
-      answers: ['TV da sala', 'TV do quarto'],
+      answers: [
+        { id: 0, text: 'TV da sala' },
+        { id: 1, text: 'TV do quarto' },
+      ],
     },
   },
   play: async ({ args }) => {
@@ -51,7 +54,7 @@ export const Replaces: Story = {
       step: 'ask',
       title: 'Substituir o que está passando na TV?',
       text: 'Maré Baixa entra no lugar.',
-      answers: ['Substituir na TV'],
+      answers: [{ id: 0, text: 'Substituir na TV' }],
     },
   },
   play: async ({ args }) => {

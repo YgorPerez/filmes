@@ -11,6 +11,7 @@ import {
   type liveController,
   type RemoteFrame,
   type RemoteKey,
+  type TvAccepts,
   type TvScreen,
 } from './live'
 import { PageTitle, SectionTitle } from './page-parts'
@@ -43,6 +44,8 @@ export type RemoteViewProps = {
   /** The title it plays, once this phone read it. */
   title?: RemoteTitle
   playback: ReturnType<typeof liveController>
+  /** What the TV takes, its panels among it. */
+  accepts?: readonly TvAccepts[]
   /** The panel of its player that the TV said last, and what asks for one. */
   panel?: PanelFrame
   ask: (ask: PanelAsk) => void
@@ -172,6 +175,7 @@ function PlayerFace({
   note,
   playback,
   panel,
+  accepts,
   ask,
   volume,
   screen,
@@ -183,7 +187,7 @@ function PlayerFace({
   beside: boolean
 }) {
   const { width, height } = useViewport()
-  const opened = useRemotePanel(ask, panel)
+  const opened = useRemotePanel(ask, panel, accepts)
   const controls = (
     <RemoteControls
       playing={playing}

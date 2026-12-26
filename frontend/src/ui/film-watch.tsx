@@ -532,6 +532,24 @@ const RemoteInPlace = (props: ComponentProps<typeof TvRemote>) => (
   </Suspense>
 )
 
+/** Ver na TV (#3768): who watches, for the player to send the film as, and the
+ * remote once the TV has it. */
+function useOnTv({ household, person }: FilmPlayerProps, opened: boolean) {
+  const [onTv, setOnTv] = useState<BrowserLink>()
+  const handed = useMemo(
+    () => ({ viewer: { household, person }, accepted: setOnTv }),
+    [household, person],
+  )
+  const remote = onTv && !opened && (
+    <RemoteInPlace
+      {...handed.viewer}
+      connection={onTv}
+      close={() => setOnTv(undefined)}
+    />
+  )
+  return { handed, remote }
+}
+
 export function FilmPlayer({
   fullWidth,
   extras,
@@ -555,12 +573,7 @@ export function FilmPlayer({
   const { profile } = player.viewing
   const { opened, stuck, root, close } = usePlace(player)
   const inPicture = !opened && still
-  const { household, person } = props
-  const [onTv, setOnTv] = useState<BrowserLink>()
-  const handed = useMemo(
-    () => ({ viewer: { household, person }, accepted: setOnTv }),
-    [household, person],
-  )
+  const { handed, remote } = useOnTv(props, opened)
   const actions = (
     <SourceActions
       fullWidth={fullWidth}
@@ -597,13 +610,7 @@ export function FilmPlayer({
           />
         </PlayerPlace>
       )}
-      {onTv && !opened && (
-        <RemoteInPlace
-          {...handed.viewer}
-          connection={onTv}
-          close={() => setOnTv(undefined)}
-        />
-      )}
+      {remote}
       {inPicture && (
         <InPicture player={player} still={inPicture}>
           {actions}

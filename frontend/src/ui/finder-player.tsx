@@ -1101,7 +1101,7 @@ type PanelProps = Pick<
   look: ReturnType<typeof useLook>
   /** Says a switch in a short notice over the picture. */
   tell: (notice: string) => void
-  toTv?: ToTv
+  toTv: ToTv
   /** Draws the sheet of "Relatar problema" outside the panel, which a turned
    * phone draws again from nothing, her words with it. */
   report: (sheet: ReactNode) => void
@@ -1109,8 +1109,39 @@ type PanelProps = Pick<
   onClose: () => void
 }
 
+/** Opções, which looks for the open TVs while it is there (#3768). */
+function OptionsMenu({
+  video,
+  player,
+  picture,
+  report,
+  speed,
+  toTv,
+  onClose,
+}: PanelProps & { speed: PanelGroup }) {
+  const drawn = Boolean(useDrawing(video))
+  const { look, offered, start } = toTv
+  useEffect(look, [look])
+  return (
+    <PlayerMenu
+      title={optionsLabel}
+      kind="options"
+      rows={optionRows(
+        speed,
+        picture,
+        reportRow(video, report),
+        player.inApp,
+        !drawn,
+        offered && tvRow(() => start(onClose)),
+      )}
+      busy={player.pending}
+      onClose={onClose}
+    />
+  )
+}
+
 function Panel(props: PanelProps) {
-  const { kind, video, player, styled, look, tell, toTv, onClose } = props
+  const { kind, video, player, styled, look, tell, onClose } = props
   const store = useMediaStore()
   const voice = toldVoice(
     useAudioGroup(video, props.source, player, props.embedded),
@@ -1121,12 +1152,6 @@ function Panel(props: PanelProps) {
     tell,
   )
   const speed = useSpeedGroup()
-  const drawn = Boolean(useDrawing(video))
-  const lookForTvs = toTv?.look
-  useEffect(
-    () => (kind === 'options' ? lookForTvs?.() : undefined),
-    [kind, lookForTvs],
-  )
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
   if (kind === 'episodes')
@@ -1156,25 +1181,7 @@ function Panel(props: PanelProps) {
         onClose={onClose}
       />
     )
-  if (kind === 'options') {
-    const rows = optionRows(
-      speed,
-      props.picture,
-      reportRow(video, props.report),
-      player.inApp,
-      !drawn,
-      Boolean(toTv?.offered) && tvRow(() => toTv?.start(onClose)),
-    )
-    return (
-      <PlayerMenu
-        title={optionsLabel}
-        kind={kind}
-        rows={rows}
-        busy={player.pending}
-        onClose={onClose}
-      />
-    )
-  }
+  if (kind === 'options') return <OptionsMenu {...props} speed={speed} />
   const busy = player.pending && !player.selectedSource
   if (kind === 'subtitles')
     return (
@@ -2616,7 +2623,14 @@ function PlaybackControls({
 }: Props &
   Pick<
     PanelProps,
-    'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded' | 'way'
+    | 'picture'
+    | 'video'
+    | 'styled'
+    | 'look'
+    | 'tell'
+    | 'toTv'
+    | 'embedded'
+    | 'way'
   > & {
     frame: HTMLElement | null
     /** The loading screen is over the picture, with the panel it opened. */
@@ -2629,7 +2643,6 @@ function PlaybackControls({
   )
   const { panel, open, close, back } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
-  const toTv = useHandToTv(props)
   const keyList = useKeyList(video)
   const sheet = useSmallPlayer()
   return (
@@ -2662,13 +2675,11 @@ function PlaybackControls({
             wait={wait}
             onClose={close}
             report={setReport}
-            toTv={toTv}
           />
         </PanelBack>
       )}
       {keyList}
       {report}
-      {toTv.dialog}
     </>
   )
 }
@@ -2709,6 +2720,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const status = loadingStatus(player, source, step)
   useDrawnStart(video, drawing, player.recovered)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
+  const { dialog, ...toTv } = useHandToTv({ ...props, tell: notice.tell })
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const way = useLanguageWay(player, embedded)
   const line = useLanguageLine(frame, {
@@ -2767,6 +2779,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
                 styled={styled}
                 look={look}
                 tell={notice.tell}
+                toTv={toTv}
                 embedded={embedded}
                 way={way}
               />
@@ -2778,6 +2791,9 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
           )}
         </Container>
         {line.under}
+        {/* Out of the player, which hears every tap inside it and would play the
+            film. */}
+        {dialog}
       </Player>
     </I18nProvider>
   )

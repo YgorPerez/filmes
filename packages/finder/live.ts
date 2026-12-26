@@ -12,8 +12,6 @@ export type Playback = {
   audioNames?: string[]
   subtitleNames?: string[]
   sourceNames?: string[]
-  /** The panels it answers with (`remote-panels.ts`); none on an older TV. */
-  panels?: string[]
   selectedAudio?: number
   selectedSubtitles?: number
   hasNext?: boolean
@@ -87,8 +85,9 @@ export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy' | 'declined'
 /** What a TV takes beyond the first remote: it says it as it opens, and a
  * phone hears it as it takes the TV. One from before says nothing.
  * `place`: a title with the place to go on from, started, replaced or with
- * nothing on. The TV answers each one, `opening` once it plays it. */
-export const TV_ACCEPTS = ['place'] as const
+ * nothing on. The TV answers each one, `opening` once it plays it. The others:
+ * the panels of its player it answers with (`remote-panels.ts`). */
+export const TV_ACCEPTS = ['place', 'voice', 'subtitles', 'quality'] as const
 export type TvAccepts = (typeof TV_ACCEPTS)[number]
 
 /** Where the TV is, sent on change and relayed to its remotes. The field is

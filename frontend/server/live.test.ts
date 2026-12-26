@@ -530,25 +530,6 @@ test('a panel over the limit closes the TV', async () => {
   phone.leave()
 })
 
-test('the state says which panels the TV has', async () => {
-  const { tv, phone } = await controlled()
-  tv.say({ type: 'viewing', attendees: ['iara'] })
-  const state = {
-    type: 'state',
-    film: 'tt9000102',
-    playing: true,
-    position: 0,
-    duration: 60000,
-    generation: 1,
-  }
-  tv.say({ ...state, sample: 1, panels: ['voice', 'subtitles', 7, 'A b'] })
-  expect((await phone.next('state')).panels).toEqual(['voice', 'subtitles'])
-  tv.say({ ...state, sample: 2 })
-  expect(await phone.next('state')).not.toHaveProperty('panels')
-  tv.leave()
-  phone.leave()
-})
-
 test('a phone that left the Casa asks for no panel', async () => {
   const { tv, phone } = await controlled()
   members = ['bruno']
@@ -678,14 +659,16 @@ test('a phone hears what its TV accepts as it takes it, and an older TV says not
   older.phone.leave()
   older.tv.leave()
   const tv = connect('tv')
-  tv.say({ type: 'open', household, accepts: ['place', 'secret', 7] })
+  tv.say({ type: 'open', household, accepts: ['place', 'voice', 'dance', 7] })
   await tv.next('opened')
   const phone = connect('celular')
   phone.say({ type: 'watch', household, person: 'iara' })
   await phone.next('tvs')
   phone.say({ type: 'control', id: 'tv-da-sala' })
   // Only what this server knows goes through.
-  expect(await phone.next('connected')).toMatchObject({ accepts: ['place'] })
+  expect(await phone.next('connected')).toMatchObject({
+    accepts: ['place', 'voice'],
+  })
   phone.leave()
   tv.leave()
 })

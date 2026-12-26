@@ -12,8 +12,11 @@ export type HandedTo = {
   /** The TV has the film, and this is the connection that controls it. */
   accepted: (connection: BrowserLink) => void
 }
-type Asked = Extract<HandStep, { step: 'ask' }>
-export type Shown = Asked | { step: 'wait'; words: string }
+/** An answer goes back by its place in the question. */
+type Answer = { id: number; text: string }
+export type Shown =
+  | { step: 'wait'; words: string }
+  | { step: 'ask'; title: string; text?: string; answers: Answer[] }
 export type Handing = {
   player: Pick<ReturnType<typeof usePlayer>, 'toTv'>
   film: string
@@ -26,71 +29,93 @@ export type Handing = {
 
 const none = () => undefined
 
+/** The film and its place, as a TV takes them, and its name. */
+function titleOf({ film, episode, details }: Handing, position: number) {
+  const { code, ...target } = episode ?? {}
+  const name = [details?.title ?? 'O título', code].filter(Boolean)
+  return [{ film, ...target, position } as TvTitle, name.join(' · ')] as const
+}
+
+/** What stands over the film, a wait only for its time. */
+function overFilm(show: (shown?: Shown) => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return {
+    clear() {
+      clearTimeout(timer)
+      show()
+    },
+    show(step: Extract<HandStep, { step: 'wait' | 'ask' }>, late: () => void) {
+      clearTimeout(timer)
+      if (step.step === 'ask') {
+        const answers = step.answers.map((text, id) => ({ id, text }))
+        return show({ ...step, answers })
+      }
+      timer = setTimeout(late, step.seconds * 1000)
+      show(step)
+    },
+  }
+}
+
 export function handing(
   viewer: Viewer,
   now: () => Handing,
   offer: (offered: boolean) => void,
-  show: (step?: Shown) => void,
+  show: (shown?: Shown) => void,
 ) {
   const connection = browserLink(viewer)
   const { link } = connection
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let state: 'looking' | 'going' | 'over' = 'looking'
+  const over = overFilm(show)
+  const state = { is: 'looking' as 'looking' | 'going' | 'over' }
   const hand = handToTv(link, watchOnTv(link, { ask: none, say: none }), step)
+  const unsubscribe = link.subscribe(() => {
+    if (state.is === 'looking')
+      offer(tvToOffer(link) && now().player.toTv.ready())
+  })
+  link.follow(viewer)
 
   function end() {
-    state = 'over'
-    clearTimeout(timer)
+    state.is = 'over'
     unsubscribe()
     offer(false)
-    show()
+    over.clear()
   }
   /** The film stays here. */
   function stay(words?: string) {
-    if (state !== 'going') return
+    if (state.is !== 'going') return
     end()
     link.leave()
     now().player.toTv.goOn()
     if (words !== undefined) now().tell(words)
   }
   function step(next: HandStep) {
-    clearTimeout(timer)
     if (next.step === 'refused') return stay(next.words)
-    if (next.step === 'accepted') {
-      end()
-      now().player.toTv.handOver()
-      return now().tv?.accepted(connection)
-    }
-    if (next.step === 'wait') timer = setTimeout(hand.late, next.seconds * 1000)
-    show(next)
+    if (next.step !== 'accepted') return over.show(next, hand.late)
+    end()
+    now().player.toTv.handOver()
+    now().tv?.accepted(connection)
   }
-  const unsubscribe = link.subscribe(() => {
-    if (state === 'looking') offer(tvToOffer(link) && now().player.toTv.ready())
-  })
-  link.follow(viewer)
+  async function start() {
+    if (state.is !== 'looking') return
+    state.is = 'going'
+    show({ step: 'wait', words: 'Guardando o ponto…' })
+    const position = await now().player.toTv.hold()
+    if (!going()) return
+    if (position === undefined)
+      return stay('Não foi possível guardar o ponto agora. Tente de novo.')
+    hand.start(...titleOf(now(), position))
+  }
+  /** She may have given up while the place was saved. */
+  const going = () => state.is === 'going'
   return {
-    async start() {
-      if (state !== 'looking') return
-      state = 'going'
-      show({ step: 'wait', words: 'Guardando o ponto…' })
-      const { player, film, episode, details } = now()
-      const position = await player.toTv.hold()
-      // She gave up meanwhile. (Read again: TypeScript keeps it as it was.)
-      if ((state as string) !== 'going') return
-      if (position === undefined)
-        return stay('Não foi possível guardar o ponto agora. Tente de novo.')
-      const { code, ...target } = episode ?? {}
-      const name = [details?.title ?? 'O título', code].filter(Boolean)
-      hand.start({ film, ...target, position } as TvTitle, name.join(' · '))
-    },
-    answer: (index: number) => hand.answer(index),
+    start,
+    answer: (id: number) => hand.answer(id),
     cancel() {
       hand.cancel()
       stay()
     },
     /** Opções closed, or the player did. */
     rest(closing = false) {
-      if (state === 'over' || (state === 'going' && !closing)) return
+      if (state.is === 'over' || (going() && !closing)) return
       hand.cancel()
       end()
       link.leave()

@@ -212,9 +212,9 @@ internal class LiveHost(
     companion object {
         /**
          * What this TV takes beyond the first remote (`TV_ACCEPTS`, packages/finder/live.ts). `place`: a title with the
-         * place to go on from, which it answers however it comes (#3768).
+         * place to go on from, which it answers however it comes (#3768). The others are the player's panels (#3765).
          */
-        private val ACCEPTS = listOf("place")
+        private val ACCEPTS = listOf("place") + RemotePanels.NAMES
         private const val FIRST_WAIT = 3_000L
         private const val LAST_WAIT = 60_000L
         private const val FRAME_LIMIT = 2_000
