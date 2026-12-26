@@ -13,7 +13,7 @@ import './subtitle-cue.css'
 // the same line over a still.
 
 /** The room the player's controls take now, in px: the cue stays clear of
- * them (none while they are hidden), and of a side panel at the right. When
+ * them (none while they are hidden), and of a window at the right. When
  * they cover the picture's middle (a phone's play and jumps), the line
  * waits for them to fade. */
 export type CueRoom = {
@@ -23,6 +23,16 @@ export type CueRoom = {
   /** A panel at the foot, across the whole width. */
   foot?: number
   covered?: boolean
+  /** The film beside a side panel, by its distance to each edge of the frame,
+   * and the part it has of its size without the panel: the lines stay inside
+   * it, as much smaller as it is. */
+  film?: {
+    left: number
+    right: number
+    top: number
+    bottom: number
+    part: number
+  }
 }
 
 const NO_ROOM: CueRoom = { bottom: 0, top: 0 }
@@ -31,12 +41,20 @@ const NO_ROOM: CueRoom = { bottom: 0, top: 0 }
  * and never under the controls. */
 function placement(position: string, room: CueRoom): CSSProperties {
   const gap = 8
-  if (position === 'top') return { top: `max(6%, ${room.top + gap}px)` }
-  const base = subtitleHeight(position) + '%'
+  const { top = 0, bottom = 0 } = room.film ?? {}
+  const inFilm = (edge: number, part: number) =>
+    `${edge}px + (100% - ${top + bottom}px) * ${part / 100}`
+  if (position === 'top')
+    return { top: `max(${inFilm(top, 6)}, ${room.top + gap}px)` }
+  const base = inFilm(bottom, subtitleHeight(position))
   return {
     bottom: `max(${base}, ${Math.max(room.bottom, room.foot ?? 0) + gap}px)`,
   }
 }
+
+/** How small the film is beside a side panel, for the size of its lines. */
+const filmPart = ({ film }: CueRoom) =>
+  film && ({ '--cue-film': film.part } as CSSProperties)
 
 /** The lines of a cue, in the Aparência da legenda, over a picture. */
 export function CueArea({
@@ -54,8 +72,10 @@ export function CueArea({
       data-cue-area
       style={{
         ...placement(appearance.subtitlePosition, room),
+        ...filmPart(room),
         paddingInline: '5%',
-        right: room.right || undefined,
+        left: room.film?.left,
+        right: (room.film?.right ?? room.right) || undefined,
         visibility: room.covered ? 'hidden' : undefined,
       }}
       className="pointer-events-none absolute inset-x-0 z-[11] flex flex-col items-center gap-1 text-center transition-[top,bottom] duration-200"
@@ -207,16 +227,29 @@ export function SubtitleCues({
   const signs = cues.filter((cue) => !isDialogue(cue))
   return (
     <>
-      {signs.map((cue) => (
+      {signs.length > 0 && (
         <div
-          key={cue.startTime + '-' + cue.text}
           aria-hidden="true"
-          className="pointer-events-none absolute z-[11] text-center"
-          style={signPlacement(cue)}
+          className="pointer-events-none absolute inset-0 z-[11] text-center"
+          style={{
+            left: room.film?.left,
+            right: room.film?.right,
+            top: room.film?.top,
+            bottom: room.film?.bottom,
+            ...filmPart(room),
+          }}
         >
-          <CueLine appearance={appearance} cue={cue} />
+          {signs.map((cue) => (
+            <div
+              key={cue.startTime + '-' + cue.text}
+              className="absolute"
+              style={signPlacement(cue)}
+            >
+              <CueLine appearance={appearance} cue={cue} />
+            </div>
+          ))}
         </div>
-      ))}
+      )}
       <CueArea
         appearance={appearance}
         room={sample ? { ...room, covered: false } : room}

@@ -442,11 +442,15 @@ test('the episode menu keeps touch targets and returns focus after browsing seas
     season,
     current,
     menu.getByRole('button', { name: /T1E1/ }),
-    menu.getByRole('button', { name: 'Fechar' }),
   ]) {
     const box = (await control.boundingBox())!
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(48)
   }
+  // A small ×, and still a finger's width (#3647).
+  const close = (await menu
+    .getByRole('button', { name: 'Fechar' })
+    .boundingBox())!
+  expect(Math.min(close.width, close.height)).toBeGreaterThanOrEqual(44)
   await expect(menu.getByRole('button', { name: /T1E1/ })).toBeDisabled()
   await page.keyboard.press('ArrowUp')
   await expect(season).toBeFocused()

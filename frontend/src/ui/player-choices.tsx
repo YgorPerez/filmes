@@ -7,7 +7,7 @@ import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
 import { Icon } from './ds/icons'
 import type { PanelGroup } from './finder-player-panel'
 import type { MenuRow } from './finder-player-menu'
-import { tap } from './player-frame'
+import { shownOpener, tap } from './player-frame'
 import type { OpenPanel, Wait } from './player-loading'
 
 // What the player's panels are called, which one is open and the rows they
@@ -36,16 +36,7 @@ const TITLES: Record<PanelKind, string> = {
 
 export const panelTitle = (kind: PanelKind) => TITLES[kind]
 
-/** The focus goes to the button of `kind` on the screen: the one pressed may
- * have left with the loading screen. */
-export function focusOpener(kind: PanelKind) {
-  const buttons = document.querySelectorAll<HTMLElement>(
-    `[data-opens="${kind}"]`,
-  )
-  Array.from(buttons)
-    .find((button) => !button.closest('[hidden]'))
-    ?.focus()
-}
+export const focusOpener = (kind: PanelKind) => shownOpener(kind)?.focus()
 
 /** The panel that is open. Closing it gives the focus back to its button. */
 export function usePanel({ panel, show }: Wait, opening = false) {

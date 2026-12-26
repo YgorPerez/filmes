@@ -416,7 +416,12 @@ const optionRows: MenuRow[] = [
 export const Options: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
-    <PlayerMenu title="Opções" rows={optionRows} onClose={choose} />
+    <PlayerMenu
+      title="Opções"
+      kind="options"
+      rows={optionRows}
+      onClose={choose}
+    />
   ),
 }
 
