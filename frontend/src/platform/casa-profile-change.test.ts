@@ -5,11 +5,13 @@ import {
   useFixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { setFinderPin, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import { cookiesOf } from '../../test/cookies'
+import { signedInAs } from '../../test/signed-in'
 import { receiveFailures } from '@filmes/finder/failure-report'
 import { changeCasaProfile } from '#/content/profile-change'
 import * as engines from './engine'
 import { householdView, serveHouseholdLogin } from './households'
-import * as owners from './owners'
+import type * as owners from './owners'
 
 // Changing profile from the face (#3674), `POST /api/casa/trocar`, in a
 // browser that entered with the Casa's password: the PIN answered in place,
@@ -60,7 +62,12 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
   onTestFinished(engine.dispose)
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   vi.spyOn(engines, 'appLinkEngine').mockReturnValue(engine)
-  const currentOwner = vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
+  /** Another tab of this browser signed in with a Conta, or out of it. */
+  let signOut = signedInAs(null)
+  const signIn = (owner: owners.Owner | null) => {
+    signOut()
+    signOut = signedInAs(owner)
+  }
   vi.stubEnv('APP_ORIGIN', tvOrigin)
   onTestFinished(() => {
     vi.restoreAllMocks()
@@ -90,7 +97,7 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
     identificador: 'sala-bruno',
     senha: PASSWORD,
   })
-  cookie = entered.headers.get('set-cookie')!.split(';')[0]!
+  cookie = cookiesOf(entered)
   const page = (person: string, mode?: 'refresh') =>
     shownTo(cookie, person, mode)
   const change = async (pessoa: string, pin: string) => {
@@ -101,7 +108,7 @@ async function casaBrowser({ vars }: Fixture, ip: string) {
   const fromMenu = menuOver(post)
   /** The cookie of a session the server no longer has. */
   const forgotten = () => void (cookie = cookie.replace(/=.*/, '=gone'))
-  return { engine, post, page, change, currentOwner, fromMenu, forgotten }
+  return { engine, post, page, change, signIn, fromMenu, forgotten }
 }
 
 test('a right PIN opens her profile, and leaving it closes it again', async () => {
@@ -147,32 +154,32 @@ test('the PINs of the menu and of the page count for one limit', async () => {
 })
 
 test('only a browser inside the Casa changes, and never from another site or with a Conta', async () => {
-  const { post, currentOwner } = await casaBrowser(useFixture(), '192.0.2.34')
+  const { post, signIn } = await casaBrowser(useFixture(), '192.0.2.34')
   const right = { pessoa: 'iara', pin: '0482' }
   expect((await post('trocar', right, 'https://other.example')).status).toBe(
     403,
   )
   const outsider = await post('trocar', { pessoa: 'vera', pin: '0482' })
   expect(outsider.status).toBe(403)
-  currentOwner.mockResolvedValue(tvOwner)
+  signIn(tvOwner)
   expect((await post('trocar', right)).status).toBe(403)
 })
 
 test('a browser the Casa no longer knows goes to the login, and its refusal is told by its status (#3671)', async () => {
   const casa = await casaBrowser(useFixture(), '192.0.2.35')
-  const { engine, page, fromMenu, currentOwner, forgotten } = casa
+  const { engine, page, fromMenu, signIn, forgotten } = casa
   expect(await fromMenu('iara', '0000')).toEqual({
     answer: { error: 'pin' },
     told: [],
   })
   const login = { href: '/perfis' }
   // Another tab signed in with a Conta.
-  currentOwner.mockResolvedValue(tvOwner)
+  signIn(tvOwner)
   expect(await fromMenu('iara', '0482')).toEqual({
     answer: login,
     told: ['refused_403'],
   })
-  currentOwner.mockResolvedValue(null)
+  signIn(null)
   // The Casa's password changed.
   await engine.run(setHouseholdLogin(tvCasa, 'sala-bruno', 'outra senha 1'), {
     owner: 'bruno',
@@ -188,4 +195,16 @@ test('a browser the Casa no longer knows goes to the login, and its refusal is t
     answer: login,
     told: ['refused_401'],
   })
+})
+
+test('the face says how long the wait of the profile is (#3675)', async () => {
+  const { fromMenu } = await casaBrowser(useFixture(), '192.0.2.36')
+  for (const _ of Array(4))
+    expect((await fromMenu('iara', '0000')).answer).toEqual({ error: 'pin' })
+  // The fifth starts the wait, and the right one is not taken before its end.
+  for (const pin of ['0000', '0482'])
+    expect(await fromMenu('iara', pin)).toEqual({
+      answer: { error: 'limite', wait: expect.closeTo(60, -1) },
+      told: [],
+    })
 })

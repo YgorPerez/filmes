@@ -32,7 +32,7 @@ import {
   type Household,
   type HouseholdEpisode,
 } from './Household.ts'
-import { requester, visible } from './households.ts'
+import { reader, requester, visible } from './households.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
 // The Progresso da Casa [household progress] (#526): where a Casa stopped in each Série de TV, kept in its own
@@ -149,7 +149,7 @@ export const householdProgress = (input: {
   DataStore | Sqlite | Run
 > =>
   Effect.gen(function* () {
-    const h = yield* visible(input.household, yield* requester)
+    const h = yield* visible(input.household, yield* reader)
     return yield* (yield* Sqlite).read((db) => progressOf(db, h))
   })
 

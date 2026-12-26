@@ -562,7 +562,7 @@ async function checkSettings(page: Page, info: TestInfo) {
   const profile = page.getByRole('region', { name: 'Meu perfil · Iara' })
   await expect(profile).toContainText('Idioma de áudio preferido')
   await expect(
-    profile.getByRole('link', { name: 'Mudar avatar, PIN e tema' }),
+    profile.getByRole('link', { name: 'Mudar avatar e tema' }),
   ).toHaveAttribute('href', '/voce/perfil')
   await expect(
     profile.getByRole('link', { name: 'Mudar a reprodução' }),

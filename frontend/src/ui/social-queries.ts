@@ -10,7 +10,7 @@ import {
   readPeopleSearch,
   readFollowList,
   readProfilePage,
-} from '#/content/owner'
+} from '#/content/profile-reads'
 import type { ArrivalsScreenPage } from '#/platform/people'
 import type {
   FeedScreenPage,

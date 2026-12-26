@@ -3,11 +3,8 @@ import { watchPagePath } from '#/content/person-action'
 import { moderationSearch } from '#/content/moderation-search'
 import { commentParam, isReactionAnswer } from '#/content/reaction-search'
 import { HISTORY_PATH, historyWatchPath } from '#/content/history-paths'
-import {
-  blockBefore,
-  PROFILE_HEADERS,
-  readHistoryWatchPage,
-} from '#/content/owner'
+import { blockBefore, PROFILE_HEADERS } from '#/content/owner'
+import { readHistoryWatchPage } from '#/content/profile-reads'
 import { readReactions } from '#/content/household-collection'
 import { CommentModeration, ModerationNotice } from '#/ui/profile'
 import { WatchesScreen } from '#/ui/watches-page'

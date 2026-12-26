@@ -13,8 +13,26 @@ import org.json.JSONObject
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false, val failures: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
-/** The server did not take a profile's PIN; `wait`: too many wrong ones, for a minute. It never says which PIN. */
-internal class PinRefused(val wait: Boolean) : IllegalStateException("PIN refused")
+/** The site did not take a profile's PIN. `wait`: the seconds until another PIN, null when it was only wrong. */
+internal class PinRefused(val wait: Int?) : IllegalStateException("PIN refused")
+
+/** What the site's answer to a PIN refuses (#3675), or null when it does not say. A 403 with no body is this device's
+ * own: the profile left it. */
+internal fun pinRefused(status: Int, data: String): PinRefused? = when {
+    status == 429 -> PinRefused(runCatching { JSONObject(data).getInt("wait") }.getOrDefault(60))
+    status == 403 && data.isNotEmpty() -> PinRefused(null)
+    else -> null
+}
+
+/** `PROFILE_MENU.errors.pin`, and the words of pin-wait.ts, rounded up. */
+internal fun pinRefusalWords(refused: PinRefused) = refused.wait?.let(::pinWaitWords) ?: "Confira o PIN e tente de novo."
+
+private fun pinWaitWords(seconds: Int): String {
+    val minutes = (seconds + 59) / 60
+    val hours = (minutes + 59) / 60
+    val wait = if (minutes < 60) "$minutes minuto${if (minutes == 1) "" else "s"}" else "$hours hora${if (hours == 1) "" else "s"}"
+    return "Muitas tentativas. Tente de novo em $wait."
+}
 
 /** The link of a Download answered with no file (#2935). */
 internal const val FILE_REFUSED = "file_refused"
@@ -95,6 +113,25 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
             .any { it.getString("person") == person && !it.optBoolean("locked") }
     }
 
+    private val routes = PersonalRoutes(client, importFile)
+
+    /** What is hers, in the profile of [person] that this phone has open (#3680): the Casa's bearer with the proofs of
+     * the PINs, and whose profile it is. No Conta's token takes part. With [body], an action; else a read. */
+    fun personal(person: String, path: String, query: Map<String, String>, body: String?): Pair<Int, String> {
+        if (body == null) routes.checkRead(path, query) else routes.checkAct(path, signed = false)
+        val token = store.deviceToken() ?: return 401 to ""
+        if (!store.opens(person)) return 403 to ""
+        val caller = PersonalRoutes.Caller(store.bearer(token), person)
+        val answer = if (body == null) routes.get(path, query, caller) else routes.post(path, body, caller)
+        if (answer.first == 401) {
+            // Only the Casa's own route ends the access: a site from before #3680 does not know this bearer here.
+            confirmAccess(token)
+            return (if (store.deviceToken() == token) 503 else 401) to ""
+        }
+        // Left the Casa, or locked again, while it was on its way.
+        return if (store.deviceToken() == token && store.opens(person)) answer else 403 to ""
+    }
+
     private fun administer(token: String, body: JSONObject): Pair<Int, String> {
         val action = body.getString("action")
         if (action == "start") {
@@ -142,7 +179,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     fun castPin(token: String, person: String, pin: String): String {
         val body = JSONObject().put("person", person).put("pin", pin)
         val (status, data) = send("desbloquear", token, token, body.toString())
-        if (status == 403 || status == 429) throw PinRefused(wait = status == 429)
+        pinRefused(status, data)?.let { throw it }
         check(status == 200)
         return JSONObject(data).getString("unlock")
     }
@@ -202,6 +239,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return status to "{}"
     }
 
+    /** Whether [pin] opened her Downloads. The site's refusal is a [PinRefused]; false when nothing says why. */
     fun unlockDownloads(person: String, pin: String): Boolean {
         val token = store.enrollmentToken(person) ?: return store.unlockLocal(person, pin)
         if (!pin.matches(Regex("[0-9]{4}"))) return false
@@ -211,10 +249,12 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
                 .header("Authorization", "Bearer $token")
                 .post(body.toString().toRequestBody("application/json".toMediaType())).build()
             client.newCall(request).execute().use {
+                if (it.code == 429) throw checkNotNull(pinRefused(it.code, it.body?.string().orEmpty()))
                 if (!it.isSuccessful || !JSONObject(it.body!!.string()).optBoolean("confirmed")) return false
             }
         } else {
             val (status, data) = send("desbloquear", token, store.bearer(token), body.toString())
+            pinRefused(status, data)?.let { throw it }
             if (status !in 200..299 || (JSONObject(data).opt("unlock") as? String).isNullOrBlank()) return false
         }
         return store.enrollLocal(token, person, pin)
@@ -272,7 +312,8 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return transport.newCall(builder.build()).execute().use {
             trace?.received(it.code, it.header("Finder-Resolver"))
             store.revokeIfRejected(token, it.code)
-            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar")
+            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar") ||
+                (it.code in setOf(403, 429) && action == "desbloquear")
             if (readable && action != "sair" && !store.authorized(token, input)) return 403 to ""
             if (action == "resolver" && !it.isSuccessful) {
                 val header = it.header("X-Finder-Error")

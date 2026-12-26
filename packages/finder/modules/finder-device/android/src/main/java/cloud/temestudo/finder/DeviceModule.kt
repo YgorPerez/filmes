@@ -110,13 +110,14 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
     private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
     private val account = PersonalAccount(client, DeviceRecords(context, key), importFile)
     private val householdLink = HouseholdLink(client, store, context.isTelevision())
-    // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
+    // Serialize with refresh and sign-out. Her own Conta saves hers; anyone else's goes by the Casa (#3680).
     internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
         worker.execute {
             val saved = runCatching {
-                !reactApplicationContext.isTelevision() && store.member(person) && account.signedIn() &&
-                    account.act("aparencia", JSONObject().put("person", person)
-                        .put("appearance", look.fields()).toString()).first == 200
+                val change = JSONObject().put("person", person).put("appearance", look.fields()).toString()
+                !reactApplicationContext.isTelevision() && store.member(person) &&
+                    (if (account.signedIn() && (account.person() ?: person) == person) account.act("aparencia", change)
+                    else requests.personal(person, "aparencia", emptyMap(), change)).first == 200
             }.getOrDefault(false)
             done(saved)
         }
@@ -149,7 +150,8 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             }
             if (!reactApplicationContext.isTelevision() && store.pendingSync()) runCatching {
                 if (account.reader() == null && account.signedIn()) account.read("perfil")
-                if (account.reader() != null) reactApplicationContext.emitDeviceEvent("FinderSync", null)
+                // Each profile's go when it is the one in use, her own Conta's too (use-edit-sync.ts).
+                reactApplicationContext.emitDeviceEvent("FinderSync", null)
             }
         }
     }
@@ -337,6 +339,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
         return entered
     }
 
+    /** Whether the PIN was wrong or has to wait (#3675), for its page to say (`pinRefusal`). */
+    private fun refusePin(promise: Promise, refused: PinRefused) =
+        if (refused.wait == null) promise.reject("pin", "Wrong PIN") else promise.reject("wait", refused.wait.toString())
+
     /** What this app kept of the Casa it is no longer in. The Downloads and their protection stay (ADR 0014). */
     private fun forgetCasa() {
         reactApplicationContext.runOnUiQueueThread { remote.close() }
@@ -388,7 +394,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     else -> JSONObject(data)
                 }.toString())
             }
-            "edicoes" -> promise.resolve(account.edits(input).toString())
+            "edicoes" -> promise.resolve(account.edits(input, store::opens).toString())
             "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
             "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn())
                 .put("casa", store.deviceToken() != null).put("person", account.person()).toString())
@@ -450,6 +456,26 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
             }
             else -> error("Unsupported personal request")
         }
+    }
+
+    /** What is hers in the profile of `person`, open on this phone by the Casa (#3680, `openedProfile` in personal.ts). */
+    private fun openedProfile(input: JSONObject, promise: Promise) {
+        val person = input.getString("person")
+        val query = input.optJSONObject("query")?.let { q -> q.keys().asSequence().associateWith { q.getString(it) } }.orEmpty()
+        val body = if (input.getString("op") == "agir") input.getJSONObject("body") else null
+        // An edit kept for someone else never goes in this profile.
+        if (input.getString("path") in setOf("editar", "importar")) require(body?.getString("person") == person)
+        val (status, data) = requests.personal(person, input.getString("path"), query, body?.toString())
+        if (status in 200..299) promise.resolve(data)
+        else promise.reject(
+            when (status) {
+                401 -> "pair"
+                403, 404 -> "missing"
+                400, 429 -> if (body == null) "offline" else "refused"
+                else -> "offline"
+            },
+            runCatching { JSONObject(data).optString("error") }.getOrDefault(""),
+        )
     }
 
     /** The site's `url` in a browser, never in this app (#2788): the site's verified App Links would hand a page
@@ -704,6 +730,12 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     else personal(JSONObject(requireNotNull(body)), promise)
                     return@execute
                 }
+                if (action == "pessoal") {
+                    // The TV has its own routes for the pages it has.
+                    if (reactApplicationContext.isTelevision()) promise.reject("missing", "Phone only")
+                    else openedProfile(JSONObject(requireNotNull(body)), promise)
+                    return@execute
+                }
                 if (action == "link-da-casa") {
                     promise.resolve(householdLink(JSONObject(requireNotNull(body))).toString())
                     return@execute
@@ -734,7 +766,12 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     if (body == null) store.lockProfiles()
                     if (body != null && JSONObject(body).has("pin")) {
                         val input = JSONObject(body)
-                        check(requests.unlockDownloads(input.getString("person"), input.getString("pin")))
+                        try {
+                            check(requests.unlockDownloads(input.getString("person"), input.getString("pin")))
+                        } catch (refused: PinRefused) {
+                            refusePin(promise, refused)
+                            return@execute
+                        }
                         promise.resolve("{}")
                         return@execute
                     }
@@ -817,7 +854,7 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                     "entrar" -> login(action, requireNotNull(body))
                     "amigos", "gosto",
                     "lista-criar", "lista-salvar",
-                    "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "nome", "importar", "baixar", "administrar", "meu-perfil", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
                     "desmarcar-episodio", "diario", "termos-reproducao", "relatorios" ->
                         requests.request(action, requireNotNull(token), body)
@@ -831,6 +868,10 @@ class DeviceModule internal constructor(context: ReactApplicationContext, key: (
                 if (action == "diario" && status in setOf(400, 404)) {
                     // Why the entry did not change (#2983), for the sheet to say.
                     promise.reject("refused", runCatching { JSONObject(data).optString("error") }.getOrDefault(""))
+                    return@execute
+                }
+                pinRefused(status, data)?.takeIf { action == "desbloquear" }?.let {
+                    refusePin(promise, it)
                     return@execute
                 }
                 if (status !in 200..299) {

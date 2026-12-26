@@ -445,7 +445,6 @@ async function merge(world: World, job: Job): Promise<Next> {
 async function liveVersion(world: World, job: Job, byUpdate: boolean) {
   const { workspace, github } = world
   const has = (commit: string) => workspace.isAncestor(job.merge!, commit)
-  await workspace.fetch()
   const version = await world.live()
   const commit = /-([\da-f]{9,40})$/.exec(version ?? '')?.[1]
   if (commit === undefined || !(await has(commit))) return null
@@ -474,6 +473,9 @@ async function confirm(world: World, job: Job): Promise<Next> {
   const byUpdate =
     (job.client === 'phone' || job.client === 'tv') && !job.native && app
   return until(world, async () => {
+    // GitHub made the merge, and the suite may have run on a newer one: a
+    // clone without the two finds the fix in no commit.
+    await world.workspace.fetch()
     const suite = await suiteOf(world, job, app)
     if (suite === 'green') job.version = await liveVersion(world, job, byUpdate)
     if (job.version !== null) {
@@ -557,6 +559,8 @@ const STEPS = {
 
 /** Takes a Falha as far as it goes now. Where it stopped. */
 export async function advance(world: World, job: Job): Promise<string> {
+  // Taken up after its merge, whose commit the clone may not have yet.
+  if (job.merge !== null) await world.workspace.fetch()
   for (;;) {
     const next = await STEPS[job.phase](world, job)
     if (next === 'over') {

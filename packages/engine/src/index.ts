@@ -730,6 +730,16 @@ export {
   type SpeedTimes,
 } from './speed/speed.ts'
 export * from './households/history.ts'
+export {
+  openableInCasa,
+  openableProfiles,
+  openInCasa,
+  openProfile,
+  profileInCasa,
+  profileInUse,
+  type OpenedProfile,
+} from './households/profile-in-use.ts'
+export { PIN_PROOF_MS } from './households/pin-salt.ts'
 export * from './households/tv-sessions.ts'
 export * from './households/opensubtitles-login.ts'
 export { originalLanguages } from './catalog/original-languages.ts'
@@ -738,6 +748,7 @@ export {
   forChildren,
   groupLimit,
   stricterRating,
+  titlesOverLimit,
   type ChildLimit,
 } from './households/child-limit.ts'
 export {
@@ -769,6 +780,7 @@ export {
   type Tally as NotificationTally,
   sendSessionInvites,
   sendFailureNews,
+  sendNewcomers,
   type PushKeys,
   type NewPushSubscription,
   type PushSubscription,
@@ -1467,6 +1479,7 @@ export {
   type PublicProfileInput,
   type PublicProfile,
   publicProfile,
+  hasAccount,
   type SetProfilePublicInput,
   type SetProfilePublicResult,
   setProfilePublic,

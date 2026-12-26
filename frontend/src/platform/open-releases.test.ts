@@ -19,7 +19,7 @@ import type { ReleasesPage } from './open-releases'
 // recordings (Today 2026-11-20), as the app reads it (`releasesPage`).
 
 const appReleases = (viewer: string, search: ReleasesSearch) =>
-  releasesPage(viewer, search)
+  releasesPage({ person: viewer }, search)
 const appVisitorReleases = (search: ReleasesSearch) =>
   releasesPage(null, search)
 

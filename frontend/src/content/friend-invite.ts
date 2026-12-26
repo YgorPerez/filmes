@@ -4,7 +4,7 @@ import {
 } from '@filmes/finder/friend-invite'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
-import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import { profileMiddleware, pathSlug, requireOwner } from './owner'
 
 // The Convite de amizade on the site (#3201): hers on Adicionar, and the one someone opened. Whatever carries the code
 // is a POST, so it is in no address the server sees. The import of the server is inside each handler. Client-safe.
@@ -16,7 +16,7 @@ const saved = (view: FriendInviteView | null) => {
 
 /** Hers, and whether her Perfil lets her have one. */
 export const readFriendInvite = createServerFn({ method: 'POST' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appInviteView } = await import('#/platform/lists')
@@ -25,7 +25,7 @@ export const readFriendInvite = createServerFn({ method: 'POST' })
 
 /** Makes one when she has none; `open` opens her Perfil first. */
 export const makeFriendInvite = createServerFn({ method: 'POST' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: { open: boolean }) => ({ open: data.open === true }))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
@@ -34,7 +34,7 @@ export const makeFriendInvite = createServerFn({ method: 'POST' })
   })
 
 export const cancelFriendInvite = createServerFn({ method: 'POST' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { serveInviteCancel } = await import('#/platform/lists')
@@ -52,7 +52,7 @@ const link = (data: Link) => ({
 /** Who invites, for whoever opened the link, logged in or not; null when it
  * only opens her Perfil. */
 export const readInviter = createServerFn({ method: 'POST' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator(link)
   .handler(async ({ context, data }) => {
     const { serveInviter } = await import('#/platform/lists')
@@ -61,7 +61,7 @@ export const readInviter = createServerFn({ method: 'POST' })
 
 /** Accepts it; `open` opens her closed Perfil first. */
 export const acceptOpenedInvite = createServerFn({ method: 'POST' })
-  .middleware([ownerMiddleware])
+  .middleware([profileMiddleware])
   .validator((data: Link & { open: boolean }) => ({
     ...link(data),
     open: data.open === true,

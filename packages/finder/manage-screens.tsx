@@ -89,7 +89,7 @@ export const AdministrationPage = memo(function AdministrationPage({
       personal={personal}
       inUse={profileInUse(screen)}
       section={screen.section}
-      // The picker leads to one page of hers, and a TV asks for a code each time.
+      // The picker leads to one page of hers.
       both={!screen.menu || device.television}
       path={screen.path}
       part={screen.household?.section}
@@ -98,6 +98,7 @@ export const AdministrationPage = memo(function AdministrationPage({
       television={device.television}
       origin={device.origin}
       send={client.administer}
+      openedProfile={client.openedProfile}
       onTheme={(person, value) =>
         setSavedThemes((saved) => ({ ...saved, [person]: value }))
       }

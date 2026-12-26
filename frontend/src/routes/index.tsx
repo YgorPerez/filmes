@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { lazy, Suspense } from 'react'
 import { readHomeLanding } from '#/content/sessions'
 import { readShowDone } from '#/content/person-action'
@@ -55,6 +55,8 @@ export const Route = createFileRoute('/')({
   loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
   loader: async ({ deps, context: { owner, queryClient } }) => {
     if (!owner) return visitorLanding()
+    // A Casa's browser starts at the Casa's page of who watches (#3679).
+    if (owner.casa) throw redirect({ href: owner.casa, reloadDocument: true })
     // A reread that fails keeps the ones she had (#2877).
     const shelves = readHomeShelves()
       .catch(() => ({ failed: true, shelves: [] }))

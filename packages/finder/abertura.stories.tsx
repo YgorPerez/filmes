@@ -78,7 +78,7 @@ function Launch({ last }: { last: LaunchShell | null }) {
         <PhoneTabs
           still={chrome === 'still'}
           current="today"
-          items={launchTabs(last ?? {}, true, ORIGIN)}
+          items={launchTabs(last ?? {}, ORIGIN)}
         />
       )}
       {!came && (

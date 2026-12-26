@@ -167,6 +167,8 @@ async function pc(fixture: ReturnType<typeof useFixture>) {
     /** The app's version code at the merge. */
     code: 1106,
     suite: 'green' as 'green' | 'red' | 'waiting',
+    /** The commit the suite ran on, when it is not the merge itself. */
+    tested: null as string | null,
     masterRed: false,
     changes: FIX,
     proof: { tests: ['plays'], problems: [], native: false } as Proof,
@@ -183,6 +185,12 @@ async function pc(fixture: ReturnType<typeof useFixture>) {
     serve: async () => ({ origin: '', stop: () => undefined }),
   }
   const agent = vi.fn<World['agent']>(async () => fixed())
+  /** The commits of `master` the clone has: those of its last fetch. */
+  const cloned = new Set<string | null>()
+  const fetchMaster = async () => {
+    for (const commit of [pr.merge, ...at.contained]) cloned.add(commit)
+    return ''
+  }
   const world: World = {
     state,
     failures: async (...argv) => {
@@ -194,14 +202,18 @@ async function pc(fixture: ReturnType<typeof useFixture>) {
     workspace: {
       checkout: '/clone',
       git: async (_, what = '') => {
-        if (what.endsWith('.json')) return `{ "code": ${at.code} }`
+        if (what.endsWith('.json') && cloned.has(what.split(':')[0]!))
+          return `{ "code": ${at.code} }`
         if (what.endsWith('routeTree.gen.ts')) return "  id: '/filme/$id/',\n"
         throw new Error('not in the repository')
       },
       alreadySays: async () => [],
-      fetch: async () => '',
-      update: async (commit) => commit ?? 'base',
-      isAncestor: async (_, of) => at.contained.includes(of),
+      fetch: fetchMaster,
+      update: async (commit) => {
+        await fetchMaster()
+        return commit ?? 'base'
+      },
+      isAncestor: async (commit, of) => cloned.has(commit) && cloned.has(of),
       commitOf: async () => 'fix-1',
       commitFile: async () => 'bump-1',
       changes: async (from) =>
@@ -231,7 +243,8 @@ async function pc(fixture: ReturnType<typeof useFixture>) {
         return ''
       },
       masterRed: async () => at.masterRed,
-      suiteAfterMerge: async () => at.suite,
+      suiteAfterMerge: async (_, contains) =>
+        (await contains(at.tested ?? pr.merge!)) ? at.suite : 'waiting',
       appUpdated: async () => true,
     },
     agent,
@@ -257,6 +270,8 @@ async function pc(fixture: ReturnType<typeof useFixture>) {
     asked,
     at,
     done,
+    /** The clone as it was before any fetch. */
+    forget: () => cloned.clear(),
     links,
     pr,
     said,
@@ -704,6 +719,30 @@ test('a run that died is taken up where it was, and its temporary link is delete
   expect(await q.run()).toBe(0)
   expect(q.done.filter((line) => line.startsWith('merge'))).toHaveLength(1)
   expect(await q.stateOf(kept.failure)).toEqual(['fixed', FIXED_IN, []])
+})
+
+test('a merge GitHub made is fetched before it is looked for, by the run that made it and by one that begins at the end', async () => {
+  const app = { client: 'tv', version: '1106' }
+  // The suite of the merge was cancelled by that of a newer one.
+  const p = await pc(useFixture())
+  const { failure: id } = await p.keep(app)
+  deployed(p)
+  p.at.tested = 'bbbbbbbbb'
+  const { clock } = p.at
+  expect(await p.run()).toBe(0)
+  expect(await p.stateOf(id)).toEqual(['fixed', '1106+site', []])
+  expect(p.at.clock).toBe(clock)
+
+  const q = await pc(useFixture())
+  const kept = await q.keep(app)
+  q.at.suite = 'waiting'
+  expect(await q.run()).toBe(0)
+  const [job] = q.state.jobs()
+  // The owner published it by hand and moved it on: no run fetched since.
+  q.state.save({ ...job!, phase: 'fixed' })
+  q.forget()
+  expect(await q.run()).toBe(0)
+  expect(await q.stateOf(kept.failure)).toEqual(['fixed', '1106+site', []])
 })
 
 test('an agent that never answers is tried in three runs, and then the owner is told', async () => {

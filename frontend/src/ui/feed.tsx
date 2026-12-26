@@ -1002,6 +1002,14 @@ export function FriendsLanding({
   )
 }
 
+/** Amigos in a profile without a Conta (#3679), as on the phone: why there is
+ * no one to follow, with no button that would only refuse. */
+export const FriendsWithoutConta = () => (
+  <Landing title={friends.title}>
+    <p className="text-body-m text-fg-2">{FIND_PEOPLE.noConta}</p>
+  </Landing>
+)
+
 /** Her follows, the Pessoas and Bloqueados, which Você's rows no longer hold
  * (#2972). */
 const rowsOf = (person: string) => [

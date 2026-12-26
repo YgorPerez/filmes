@@ -3,7 +3,12 @@ import { followed } from '@filmes/finder/find-people'
 import type { FriendInviteView } from '@filmes/finder/friend-invite'
 import type { ProfileSearchView } from '@filmes/finder/social-views'
 import { useState } from 'react'
-import { FeedList, FriendsLanding, FriendsTabs } from '../feed'
+import {
+  FeedList,
+  FriendsLanding,
+  FriendsTabs,
+  FriendsWithoutConta,
+} from '../feed'
 import { FeedSuggestions, FindPeopleScreen } from '../find-people'
 import { FriendInvitePanel } from '../friend-invite'
 import { InviteSheet } from '../profile'
@@ -44,6 +49,14 @@ export const WebFew: Story = {
         <FeedList page={{ items: SAMPLE_FEED, next: null }} />
       </>
     ),
+  },
+}
+
+/** A profile of the Casa without a Conta (#3679): why, and nothing to press. */
+export const WebWithoutConta: Story = {
+  render: () => <FriendsWithoutConta />,
+  play: async ({ canvas }) => {
+    await canvas.findByText(/^Este perfil não tem Conta/)
   },
 }
 
