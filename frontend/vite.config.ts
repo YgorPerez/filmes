@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { STORE_ID } from '@filmes/extension/store'
 import { localWorkers } from '../scripts/local-workers'
+import { compactHevcWorker } from './scripts/hevc-worker'
 import { routePreloads } from './scripts/route-preloads'
 import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
 import { thirdPartyNotices } from './scripts/third-party-notices'
@@ -83,37 +84,7 @@ export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetc
       }
     },
   },
-  // The HEVC decoder carries its worker as a string, which JS minification
-  // leaves as the library wrote it. Its top-level names stay: the page's
-  // messages and the WebAssembly glue find them.
-  {
-    name: 'compact-hevc-worker',
-    apply: 'build',
-    transform: {
-      filter: {
-        id: /[/\\]@hevcjs[/\\]mediabunny-plugin[/\\]dist[/\\]index\.js$/,
-      },
-      handler(code) {
-        const written = /(?<=const script = )'(?:\\.|[^'\\])*'/.exec(code)?.[0]
-        const [statement] = written ? this.parse(written).body : []
-        if (
-          !written ||
-          statement?.type !== 'ExpressionStatement' ||
-          statement.expression.type !== 'Literal'
-        )
-          throw new Error('@hevcjs/mediabunny-plugin has no worker to compact')
-        const worker = minifySync(
-          'hevc-worker.js',
-          String(statement.expression.value),
-          { compress: true, mangle: { toplevel: false } },
-        )
-        return {
-          code: code.replace(written, () => JSON.stringify(worker.code)),
-          map: null,
-        }
-      },
-    },
-  },
+  compactHevcWorker(),
   // The maps a Relatório de falha reads (#2929), never beside the files.
   sourceMapFiles(),
   nitro({
