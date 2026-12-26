@@ -32,8 +32,8 @@ import java.util.Locale
  * - top, over a gradient: Voltar and the ⓘ of Detalhes;
  * - centre, on the phone: −10 s, play or pause, +10 s;
  * - bottom, over a gradient: the seek bar between the elapsed and the remaining time, and under
- *   it one row of [actions] (#2053): on TV the transport at the left, then the title, then the
- *   icons that open the one [panel], Opções among them.
+ *   it one row of [actions] (#2053): at the left the transport on TV, or mute and the level on the
+ *   phone (#3649), then the title, then the icons that open the one [panel], Opções among them.
  *
  * Everything fades after 5 s without input and comes back on a touch or a key. Paused, 5 s after
  * the last input, the pause screen shows (#2050, #2057): what is on, as the web's, over a gradient
@@ -175,6 +175,19 @@ internal class PlayerControls(context: Context, private val television: Boolean)
      * phone, as on a touch screen on the web, the transport stays in the middle of the picture.
      */
     val actions: LinearLayout = Row(context, fits = true).apply { gravity = Gravity.CENTER_VERTICAL }
+    /** Mute and the level on the phone (#3649), and the film's volume they move. */
+    private var volume: () -> TitleVolume? = { null }
+    private val mute = Button(context)
+    private val level = LevelBar(context, { to -> volume()?.move(to); show() }, ::explainVolume)
+    /** Why they do nothing while the sound goes undecoded, over the seek bar until the controls hide. */
+    private val volumeNote = text(R.dimen.finder_text_body_m, R.color.finder_fg, "archivo-regular").apply {
+        text = TitleVolume.UNDECODED
+        setPadding(dp(14), dp(10), dp(14), dp(10))
+        background = pill(token(R.color.finder_raised), dp(12))
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        visibility = GONE
+        setOnClickListener { visibility = GONE }
+    }
     lateinit var toggle: Button
         private set
     /** −10 s, play and +10 s, which on TV stand in [actions]. */
@@ -243,6 +256,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             gravity = if (upright) Gravity.BOTTOM else Gravity.END
         }
         panel.setPadding(if (upright) camera.left else 0, 0, camera.right, camera.bottom)
+        level.wanted = !upright && !beside
         val end = if (beside) room.right else width
         (chrome.layoutParams as LayoutParams).setMargins(0, 0, width - end, height - room.bottom)
         // Beside the panel there is no edge of the screen to keep off.
@@ -301,22 +315,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         bar.apply {
             contentDescription = "Posição de reprodução"
             setPadding(dp(10), 0, dp(10), 0)
-            val accent = token(R.color.finder_brand)
-            val fg = token(R.color.finder_fg)
-            progressTintList = ColorStateList.valueOf(accent)
-            progressBackgroundTintList = ColorStateList.valueOf(fg.seenThrough(.32f))
-            secondaryProgressTintList = ColorStateList.valueOf(fg.seenThrough(.5f))
-            thumb = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                setColor(fg)
-                setSize(dp(14), dp(14))
-            }
-            thumbTintList = ColorStateList.valueOf(accent)
-            setOnFocusChangeListener { _, focused ->
-                progressTintList = ColorStateList.valueOf(if (focused) fg else accent)
-                thumbTintList = ColorStateList.valueOf(if (focused) fg else accent)
-                if (focused) show()
-            }
+            trackStyle()
             if (television) setOnKeyListener { _, code, event -> barKey(code, event) }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(bar: SeekBar) {
@@ -333,6 +332,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
                 }
             })
         }
+        bottom.addView(volumeNote, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(4) })
         bottom.addView(seekRow.apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(elapsed)
@@ -352,6 +352,26 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             insets
         }
         reset()
+    }
+
+    /** The look of a slider of the controls, which keeps them up while it has the focus. */
+    private fun SeekBar.trackStyle() {
+        val accent = token(R.color.finder_brand)
+        val fg = token(R.color.finder_fg)
+        progressTintList = ColorStateList.valueOf(accent)
+        progressBackgroundTintList = ColorStateList.valueOf(fg.seenThrough(.32f))
+        secondaryProgressTintList = ColorStateList.valueOf(fg.seenThrough(.5f))
+        thumb = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(10).toFloat()
+            setColor(fg)
+            setSize(dp(14), dp(14))
+        }
+        thumbTintList = ColorStateList.valueOf(accent)
+        setOnFocusChangeListener { _, focused ->
+            progressTintList = ColorStateList.valueOf(if (focused) fg else accent)
+            thumbTintList = ColorStateList.valueOf(if (focused) fg else accent)
+            if (focused) show()
+        }
     }
 
     private fun text(size: Int, color: Int, font: String) = TextView(context).apply {
@@ -389,6 +409,36 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             transport.addView(forward)
         }
         displayAction(false)
+    }
+
+    /** Mute and the level at the left of the phone's bottom row, for the volume of the title on screen. */
+    fun attachVolume(of: () -> TitleVolume?) {
+        volume = of
+        mute.iconStyle(R.drawable.player_volume, dp(48), TitleVolume.LABEL)
+        mute.setOnClickListener {
+            val now = volume() ?: return@setOnClickListener
+            if (now.undecoded) explainVolume() else now.toggleMute()
+            show()
+        }
+        level.trackStyle()
+        level.setPadding(dp(12), 0, dp(12), 0)
+        actions.addView(mute, 0)
+        actions.addView(level, 1, LinearLayout.LayoutParams(0, dp(48)))
+        showVolume()
+    }
+
+    /** The volume changed, or is another title's. */
+    fun showVolume() {
+        val now = volume() ?: return
+        mute.volumeIcon(now.silent)
+        level.show(now)
+        for (view in listOf(mute, level)) view.alpha = if (now.undecoded) .4f else 1f
+        if (!now.undecoded) volumeNote.visibility = GONE
+    }
+
+    private fun explainVolume() {
+        volumeNote.visibility = VISIBLE
+        show()
     }
 
     /** A button at the right of the bottom row: its [icon], named [label] for TalkBack. */
@@ -586,7 +636,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     val shown get() = chrome.visibility == VISIBLE
 
-    private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished) hide(idle = true) }
+    private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished && !level.isPressed) hide(idle = true) }
 
     private fun scheduleHide() {
         removeCallbacks(hideLater)
@@ -673,6 +723,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         hidePreview.run()
         val was = shown
         chrome.visibility = INVISIBLE
+        volumeNote.visibility = GONE
         rested = idle
         removeCallbacks(rest)
         if (!idle) postDelayed(rest, 2000)
@@ -760,7 +811,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
 /**
  * A row of the controls where left and right stay inside it: on TV, left from the first button
  * of the bottom row would otherwise reach the back arrow, and one more select would leave.
- * One that [fits] narrows its buttons together where a narrow phone has no room for all of them.
+ * One that [fits] narrows its buttons together where a narrow phone has no room for all of them, and
+ * gives the level of the volume what they leave.
  */
 private class Row(context: Context, private val fits: Boolean = false) : LinearLayout(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -776,6 +828,8 @@ private class Row(context: Context, private val fits: Boolean = false) : LinearL
             button.layoutParams.width = side
             button.setPadding((side - (button.compoundDrawables[0]?.bounds?.width() ?: side)) / 2, 0, 0, 0)
         }
+        val level = (0 until childCount).map(::getChildAt).firstOrNull { it is LevelBar } as? LevelBar ?: return
+        level.fit(width, taken = buttons.sumOf { it.layoutParams.width })
     }
 
     override fun focusSearch(focused: View?, direction: Int): View? {

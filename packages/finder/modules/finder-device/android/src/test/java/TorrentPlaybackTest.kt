@@ -503,7 +503,7 @@ class TorrentPlaybackTest {
 
     /** A D-pad step along the bar, towards the side with room (a saved position may resume at the end). */
     private fun scrubbed(): Boolean {
-        val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().single()
+        val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().single { it.contentDescription == "Posição de reprodução" }
         bar.requestFocus()
         val key = if (bar.progress < bar.max) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
         bar.onKeyDown(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))

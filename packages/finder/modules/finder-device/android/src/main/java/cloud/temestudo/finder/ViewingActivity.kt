@@ -772,16 +772,17 @@ open class ViewingActivity : Activity() {
             if (ended || replacing) return@action
             overlay.openPanel(subtitles, ::subtitleSections, "subtitles")
         }
-        volumeButton = overlay.action(volume, R.drawable.player_volume) {
+        if (isTelevision()) volumeButton = overlay.action(volume, R.drawable.player_volume) {
             if (!ended && !replacing) overlay.openPanel(volume, { listOfNotNull(media?.volume?.section()) }, "volume")
-        }
+        } else overlay.attachVolume { media?.volume }
         showVolume()
         overlay.action(options, R.drawable.player_options) {
             if (!ended && !replacing) overlay.openMenu(options, rows = ::optionMenu)
         }
     }
 
-    private lateinit var volumeButton: Button
+    /** The TV's, which opens the panel; the phone's are in its controls (#3649). */
+    private var volumeButton: Button? = null
 
     /** Volume (#3556), as [person] left it for [film], a série's for all its episodes. */
     private fun volumeOf(person: String, film: String) = TitleVolume(this, person, film).apply {
@@ -790,9 +791,8 @@ open class ViewingActivity : Activity() {
     }
 
     private fun showVolume() {
-        val silent = media?.volume?.silent == true
-        volumeButton.setIcon(if (silent) R.drawable.player_muted else R.drawable.player_volume)
-        volumeButton.contentDescription = TitleVolume.LABEL + if (silent) ", mudo" else ""
+        volumeButton?.volumeIcon(media?.volume?.silent == true)
+        overlay.showVolume()
     }
 
     private fun openEpisodes(title: String) {

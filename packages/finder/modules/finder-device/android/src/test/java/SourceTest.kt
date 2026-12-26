@@ -163,7 +163,8 @@ class SourceTest {
         start()
         val controls = screen.allViews.filterIsInstance<PlayerControls>().single()
         val actions = (0 until controls.actions.childCount).mapNotNull { (controls.actions.getChildAt(it) as? Button)?.contentDescription?.toString() }
-        assertEquals(PlayerOptions.bar, actions)
+        // Mute is at the left, where the TV has its panel among the others (#3649).
+        assertEquals(listOf(TitleVolume.LABEL) + (PlayerOptions.bar - TitleVolume.LABEL), actions)
         assertTrue(screen.allViews.none { it.contentDescription == "Bloquear tela" || it.contentDescription == "Desbloquear tela" })
     }
 
@@ -805,7 +806,6 @@ class SourceTest {
         // Volume goes with it, muted or not (#3556).
         closePanel()
         bar("Volume").performClick()
-        shownButton("Mudo").performClick()
         switch()
         phone.answer(source(2))
         ready()
