@@ -33,6 +33,8 @@ class OpeningBytesTest {
     private var refuses: (String) -> Boolean = { false }
     /** As Real-Debrid answers (#3626): from where the range starts to the end of the file, and the end of a range is not read. */
     private var goesOn = false
+    /** The address the link led to answers no more. */
+    @Volatile private var gone = false
     /** How many requests the connection of the last one had served. */
     @Volatile private var connection = 0
     private val host = MockWebServer().apply {
@@ -41,6 +43,9 @@ class OpeningBytesTest {
                 val range = request.getHeader("Range")
                 asked += request.method + " " + range
                 paths += request.path.orEmpty()
+                if (request.path.orEmpty().startsWith("/moved"))
+                    return MockResponse().setResponseCode(302).setHeader("Location", if (gone) "/d/NEWER/film.mkv" else "/d/FILE/film.mkv")
+                if (gone && request.path == "/d/FILE/film.mkv") return MockResponse().setResponseCode(404)
                 connection = request.sequenceNumber
                 together.countDown()
                 if (!together.await(5, TimeUnit.SECONDS)) return MockResponse().setResponseCode(503)
@@ -162,6 +167,30 @@ class OpeningBytesTest {
         assertBytes(0, 1000, part(video, 0, 1000))
         assertBytes(film.size - 1000, 1000, part(video, film.size - 1000, 1000))
         assertEquals(1, asked.count { it.startsWith("HEAD") })
+    }
+
+    /** A link that sends the device to another address gives its ends and is kept as any other. */
+    @Test fun aLinkThatRedirectsGivesBothEndsAndIsKept() {
+        tag = null
+        val moved = host.url("/moved/film.mkv").toString()
+        val video = VideoCache.phone(app, moved, "viewer/film", 64L * MB, fileId = "file",
+            opening = OpeningBytes(LinkSource.client, moved, film.size.toLong()))
+        fun part(from: Int, size: Int): ByteArray {
+            val source = video.createDataSource()
+            source.open(DataSpec(Uri.parse(moved), from.toLong(), size.toLong()))
+            return try { DataSourceUtil.readToEnd(source) } finally { source.close() }
+        }
+        assertBytes(0, MB, part(0, MB))
+        assertBytes(film.size - MB, MB, part(film.size - MB, MB))
+        assertEquals("answered", video.did)
+        assertTrue(VideoCache.keeps(app, video.key!!))
+        // The next read goes straight to where the link led, and back to the link when that address ends.
+        assertEquals(3, paths.count { it.startsWith("/moved") })
+        assertBytes(3 * MB, 1000, part(3 * MB, 1000))
+        assertEquals(3, paths.count { it.startsWith("/moved") })
+        gone = true
+        assertBytes(3 * MB + 5000, 1000, part(3 * MB + 5000, 1000))
+        assertEquals(4, paths.count { it.startsWith("/moved") })
     }
 
     @Test fun aLinkWithoutAStrongTagIsPlayedAndNotKept() {
