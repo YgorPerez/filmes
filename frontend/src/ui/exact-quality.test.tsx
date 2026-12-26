@@ -166,6 +166,20 @@ it('says that the title has none of the quality kept', async () => {
   )
 })
 
+it('the language she took with a quality is for that play: the next episode keeps hers', async () => {
+  const player = open()
+  await act(() => player.current.play(0))
+  first = id('e')
+  await act(() => player.current.chooseQuality(2160, true))
+  first = id('a')
+  const next = open(at(2))
+  await act(() => next.current.play(0))
+  expect(asked.at(-1)).not.toHaveProperty('anyAudio')
+  expect(next.current.source?.otherQuality).toBe(
+    '4K aqui só em outro idioma. Tocando em 1080p.',
+  )
+})
+
 it('a quality only in another language plays it without looking for hers', async () => {
   const player = open()
   await act(() => player.current.play(0))

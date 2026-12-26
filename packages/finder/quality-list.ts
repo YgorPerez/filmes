@@ -107,19 +107,24 @@ export function qualityLines({
   ]
 }
 
-/** What the player says when it plays another quality than the one she picked;
- * `had` when the title has a source of it. */
+/** What the player says when it plays another quality than the one she picked.
+ * `has`: whether the title has that one in a language this play takes, only in
+ * another, or not at all. */
 export function qualityNotice(
   picked: number | undefined,
   playing: number | undefined,
-  had: boolean,
+  has: 'hers' | 'other' | 'none',
 ) {
   if (picked === undefined || picked === playing) return undefined
   const label = resolutionLabel(picked)
-  return (
-    (had ? `Nenhuma fonte em ${label} abriu.` : `Sem fonte em ${label} aqui.`) +
-    ` Tocando em ${playing === undefined ? 'outra qualidade' : resolutionLabel(playing)}.`
-  )
+  const why = {
+    hers: `Nenhuma fonte em ${label} abriu.`,
+    other: `${label} aqui só em outro idioma.`,
+    none: `Sem fonte em ${label} aqui.`,
+  }[has]
+  const now =
+    playing === undefined ? 'outra qualidade' : resolutionLabel(playing)
+  return `${why} Tocando em ${now}.`
 }
 
 /** The files of a play in the order they are tried, each tier whole before

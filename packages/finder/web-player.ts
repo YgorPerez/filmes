@@ -2202,10 +2202,15 @@ function useSource(
     const { resolution = 0 } = detail
     if (toldQuality.current === resolution) return undefined
     toldQuality.current = resolution
+    const wanted = exact.current?.anyAudio
+      ? undefined
+      : automaticLanguage(props, chosen)
+    const files = chosen.sourceDetails!.filter((d) => d.resolution === picked)
+    const hers = files.some((d) => !wanted || speaks(d.audio, wanted))
     return qualityNotice(
       picked,
       detail.resolution,
-      chosen.sourceDetails!.some((d) => d.resolution === picked),
+      hers ? 'hers' : files.length ? 'other' : 'none',
     )
   }
   /** The list, fetched again while `shown` plays: a file keeps what was
@@ -2736,8 +2741,8 @@ function useSource(
     )
   }
   /** Qualidade, while the title opens (#3466): searched for at once. */
-  function searchQuality(height?: number) {
-    pickExact(height)
+  function searchQuality(height?: number, foreign?: boolean) {
+    pickExact(height, foreign)
     forget()
     searchWith()
   }

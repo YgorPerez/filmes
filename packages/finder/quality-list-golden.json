@@ -313,31 +313,38 @@
       "name": "the quality she picked says nothing",
       "picked": 1080,
       "playing": 1080,
-      "had": true
+      "has": "hers"
     },
     {
       "name": "Automática says nothing",
       "playing": 720,
-      "had": true
+      "has": "hers"
     },
     {
       "name": "no source of it opened",
       "picked": 1080,
       "playing": 720,
-      "had": true,
+      "has": "hers",
       "notice": "Nenhuma fonte em 1080p abriu. Tocando em 720p."
     },
     {
       "name": "the title has none of it",
       "picked": 2160,
       "playing": 1080,
-      "had": false,
+      "has": "none",
       "notice": "Sem fonte em 4K aqui. Tocando em 1080p."
+    },
+    {
+      "name": "kept from another play, and here only in another language",
+      "picked": 2160,
+      "playing": 1080,
+      "has": "other",
+      "notice": "4K aqui só em outro idioma. Tocando em 1080p."
     },
     {
       "name": "a file of unknown height",
       "picked": 1080,
-      "had": true,
+      "has": "hers",
       "notice": "Nenhuma fonte em 1080p abriu. Tocando em outra qualidade."
     }
   ],

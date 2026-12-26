@@ -146,7 +146,7 @@ export const Picked: Story = {
     const { list } = await open(canvasElement, '720p')
     await expect(list.getByRole('radio', { name: /720p/ })).toHaveFocus()
     await userEvent.click(list.getByRole('radio', { name: 'Automática' }))
-    await expect(chose).toHaveBeenLastCalledWith()
+    await expect(chose).toHaveBeenLastCalledWith(undefined, undefined)
   },
 }
 

@@ -27,7 +27,7 @@ const golden = JSON.parse(
     name: string
     picked?: number
     playing?: number
-    had: boolean
+    has: 'hers' | 'other' | 'none'
     notice?: string
   }[]
 }
@@ -45,9 +45,9 @@ for (const { name, lines, ...asked } of golden.lists)
     assert.deepEqual(plain(qualityLines(asked)), lines)
   })
 
-for (const { name, picked, playing, had, notice } of golden.fallbacks)
+for (const { name, picked, playing, has, notice } of golden.fallbacks)
   void test('the notice of another quality: ' + name, () => {
-    assert.equal(qualityNotice(picked, playing, had), notice)
+    assert.equal(qualityNotice(picked, playing, has), notice)
   })
 
 for (const { name, details, tiers, ...asked } of golden.orders)
