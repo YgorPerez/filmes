@@ -12,6 +12,8 @@ export const WATCH_HERE = {
   confirm: 'Ver aqui no meu perfil',
 } as const
 
+export const NOT_HERE = 'Não foi possível abrir aqui. O título continua na TV.'
+
 /** How long the TV has to let go. Out of time this device saves too: the
  * server refuses what a player that stayed behind writes after that. */
 export const LET_GO_MS = 15_000

@@ -10,6 +10,7 @@ import {
 } from './app-screens'
 import { newerHome } from './app-shelves'
 import { discoveryViewers, type Episode, type ShelfData } from './client'
+import { NOT_HERE } from './from-tv'
 import {
   playbackChooser,
   playbackDetails,
@@ -86,7 +87,7 @@ export const showFromTv = (
         ? watch(JSON.stringify(viewing))
         : toast('Não foi possível encontrar esse episódio.'),
     (error) => {
-      toast('Não foi possível abrir aqui. O título continua na TV.')
+      toast(NOT_HERE)
       actionFailed('watch_here', error, [chooser.person])
     },
   )

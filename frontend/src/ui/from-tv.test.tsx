@@ -3,9 +3,30 @@
 // saves nothing until the TV let go of its own.
 import { playingNow } from '@filmes/finder/failure-report'
 import { usePlayer } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vite-plus/test'
+import type { BrowserLink } from './browser-link'
 import { film } from './film-props.fixture'
+import { FilmPlayer } from './film-watch'
+import { bring } from './from-tv'
+
+// The player is a file of its own, which the first play fetches.
+beforeAll(() => import('./finder-player'))
 
 type Body = Record<string, unknown>
 let places: Body[]
@@ -69,12 +90,12 @@ async function arriving() {
     unmount,
     player: () => result.current,
     letGo: (answered = true) => act(async () => letGo(answered)),
-    show: () =>
+    show: (picture = true) =>
       act(async () => {
         result.current.attach(video)
         Object.assign(video, { readyState: 4 })
         result.current.loaded(video)
-        result.current.recovered()
+        result.current.recovered(picture)
       }),
     /** She pauses at `seconds`. */
     pause: (seconds: number) =>
@@ -151,6 +172,43 @@ it('a TV that never answered, and a place not read, leave their kind once', asyn
   await letGo(false)
   await act(() => vi.advanceTimersByTimeAsync(30_000))
   expect(reasons('from_tv')).toEqual(['no_answer', 'http_503'])
+})
+
+it('a file with sound and no picture did not open here: the TV goes on, and this player stops', async () => {
+  const { fromTv, player, show, pause } = await arriving()
+  await show(false)
+  expect(fromTv.shown).not.toHaveBeenCalled()
+  expect(fromTv.gaveUp).toHaveBeenCalledOnce()
+  expect(player().failure).toMatchObject({
+    mediaFailed: true,
+    code: 'media_decoding_format_unsupported',
+    message: 'Não foi possível abrir aqui. O título continua na TV.',
+  })
+  await pause(780)
+  expect(places).toEqual([])
+  expect(reasons('from_tv')).toEqual(['no_picture'])
+})
+
+it('the player on the page tells sound alone from a film', async () => {
+  const send = vi.fn<(frame: object) => void>()
+  const hold = vi.fn<(on: boolean) => void>()
+  const link = {
+    state: () => ({ tv: { id: 'sala', name: 'TV da sala' } }),
+    subscribe: () => () => undefined,
+    send,
+  }
+  bring({ link, hold } as unknown as BrowserLink, {
+    film: film.film,
+    position: 754_000,
+  })
+  render(<FilmPlayer {...film} resumeNow />)
+  const video = await screen.findByLabelText('Reprodução do filme')
+  await act(async () => void fireEvent(video, new Event('playing')))
+  await screen.findByText(
+    'Não foi possível abrir aqui. O título continua na TV.',
+  )
+  expect(send).not.toHaveBeenCalled()
+  expect(hold.mock.calls).toEqual([[true], [false]])
 })
 
 it('a film the browser does not play again after a refusal waits for her, and says why', async () => {

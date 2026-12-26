@@ -825,6 +825,46 @@ test('Ver aqui: the TV hears whose picture is on, and its answer goes to that re
   tv.leave()
 })
 
+test('a TV that hands its film to another profile says who watches now', async () => {
+  const { tv, phone } = await controlled(['here'])
+  tv.say({ type: 'viewing', attendees: ['iara'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: true })
+  // Bruno sent the film as himself, and the TV took his profile.
+  tv.say({ type: 'viewing', attendees: ['bruno'] })
+  tv.say(reported)
+  expect(await phone.next('state')).toMatchObject({ mine: false })
+  phone.leave()
+  tv.leave()
+})
+
+test('only Sair do controle tells the TV that a remote gave it up', async () => {
+  const { tv, phone } = await controlled()
+  await tv.next('remotes')
+  phone.leave()
+  expect((await tv.next('remotes')).remotes).toMatchObject([
+    { id: 'celular', connected: true },
+  ])
+  expect((await tv.next('remotes')).remotes).toMatchObject([
+    { id: 'celular', connected: false },
+  ])
+  const back = connect('celular')
+  back.say({ type: 'watch', household, person: 'iara' })
+  await back.next('tvs')
+  back.say({ type: 'control', id: 'tv-da-sala' })
+  await back.next('connected')
+  expect(tv.heard()).not.toContain('left')
+  back.say({ type: 'release' })
+  expect(await tv.next('left')).toEqual({ type: 'left', controller: 'celular' })
+  // It is still connected, and controls nothing.
+  back.say({ type: 'key', key: 'up', action: 'down' })
+  back.say({ type: 'control', id: 'tv-da-sala' })
+  await back.next('connected')
+  expect(tv.heard()).not.toContain('key')
+  back.leave()
+  tv.leave()
+})
+
 test('a TV from before Ver aqui hears nothing of it, and its remote no word of who watches', async () => {
   const { tv, phone } = await controlled()
   tv.say({ type: 'viewing', attendees: ['iara'] })

@@ -236,13 +236,32 @@ void test('an older TV that replaces what plays says nothing: what it plays next
   link.receive({ ...playing, ...film })
   sent()
   hand.start({ ...film, position }, 'Maré Baixa')
-  hand.answer(0)
   steps()
+  hand.answer(0)
+  // It may ask for a profile and its PIN, and does not say that it does.
+  assert.deepEqual(steps().at(-1), {
+    step: 'wait',
+    words: 'Esperando TV da sala…',
+    seconds: 120,
+  })
   assert.deepEqual(sent(), [{ type: 'replace', ...film, nonce: 'a' }])
   link.receive({ ...playing, ...film, nonce: 'b' })
   assert.deepEqual(steps(), [])
   link.receive({ ...playing, ...film, nonce: 'c', generation: 4 })
   assert.deepEqual(steps(), [{ step: 'accepted' }])
+})
+
+void test('only a TV that answers has 15 seconds to start with nothing on', () => {
+  for (const [accepts, seconds] of [
+    [['place'], 15],
+    [undefined, 120],
+  ] as const) {
+    const { link, hand, last, connected } = player(sala)
+    hand.start({ ...film, position }, 'Maré Baixa')
+    connected(accepts && [...accepts])
+    link.receive({ type: 'ready', nonce: 'a' })
+    assert.equal((last() as { seconds: number }).seconds, seconds)
+  }
 })
 
 void test('an answer to a TV that changed titles meanwhile is refused', () => {

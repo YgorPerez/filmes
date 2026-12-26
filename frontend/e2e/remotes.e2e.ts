@@ -687,6 +687,7 @@ test('the film goes on on the TV from here, and this player closes only once the
   await page.keyboard.press('Escape')
   await expect(asking).toHaveCount(0)
   await expect.poll(paused).toBe(false)
+  expect(await heard(tv)).toMatchObject({ type: 'left' })
 
   const accept = await send()
   accept('opening')
@@ -705,6 +706,15 @@ test('the film goes on on the TV from here, and this player closes only once the
   await page.getByRole('button', { name: 'Fechar', exact: true }).click()
   // Fechar left the page: the focus is not lost with it.
   await expect(page.getByRole('button', { name: START })).toBeFocused()
+  // The page let the TV go without giving it up: the film goes on there.
+  const after: unknown[] = []
+  for (;;) {
+    const frame = await tv.next()
+    after.push(frame.type)
+    const remotes = frame.remotes as { connected: boolean }[] | undefined
+    if (remotes?.every(({ connected }) => !connected)) break
+  }
+  expect(after).not.toContain('left')
 })
 
 test('an older TV starts where the server knows, and one that closes leaves the film here (#3768)', async ({

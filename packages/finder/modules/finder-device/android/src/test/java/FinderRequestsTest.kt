@@ -1387,8 +1387,12 @@ class FinderRequestsTest {
         assertEquals(token, store.bearer(token))
         settledMedia().seekTo(15000)
         receive(phones(connected = true, other = false))
-        assertFalse(isFinishing)
+        // The phone closed its remote, or lost its connection (#3758).
         receive(phones(connected = false))
+        assertFalse(isFinishing)
+        receive(left("other"))
+        assertFalse(isFinishing)
+        receive(left("phone"))
         assertTrue(isFinishing)
         drain()
         assertEquals(15000, bodies.last().getInt("position"))
@@ -1497,6 +1501,34 @@ class FinderRequestsTest {
         receive(phones(connected = false))
         assertTrue(isFinishing)
         assertTrue(resolutions().isEmpty())
+    }
+
+    /** Sair do controle on [phone]. */
+    private fun left(phone: String) = JSONObject().put("type", "left").put("controller", phone)
+
+    private fun acceptedForTeo(check: QueuedPlayer.() -> Unit) = sentTitle("teo", 21_000) {
+        val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        question.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("0042")
+        question.getButton(-1).performClick()
+        repeat(5) { drain() }
+        check()
+    }
+
+    /** Ver aqui (#3767) asks the phones of whoever is not in this list. */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun thePhonesHearWhoWatchesOnceTheProfileIsHandedOver() = acceptedForTeo {
+        val viewings = said.withIndex().filter { it.value.getString("type") == "viewing" }
+        assertEquals(listOf("""["bruno","iara"]""", """["teo"]"""), viewings.map { it.value.getJSONArray("attendees").toString() }.distinct())
+        assertTrue("Teo's film is told as Teo's", said.withIndex().filter { it.value.optString("film") == "tt9000101" }
+            .all { it.index > viewings.last().index })
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aRemovedPhoneTakesItsProfileWithIt() = acceptedForTeo {
+        receive(phones(connected = false))
+        assertFalse(isFinishing)
+        receive(JSONObject("""{"type":"remotes","remotes":[{"id":"other","name":"Celular de Bruno","connected":true}]}"""))
+        assertTrue(isFinishing)
     }
 
     @Config(shadows = [PausedTitle::class])

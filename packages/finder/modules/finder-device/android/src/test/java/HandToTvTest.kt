@@ -45,6 +45,8 @@ class HandToTvTest {
         /** What was asked of the place, and whether the site says it. */
         val asked = mutableListOf<JSONObject>()
         var reads = true
+        /** The Relatórios de falha the site took. */
+        val reports = mutableListOf<JSONObject>()
         /** The places of a download the site took, and whether it takes them. */
         val synced = mutableListOf<Int>()
         var syncs = true
@@ -63,6 +65,7 @@ class HandToTvTest {
                         }
                         """{"position":${saved.lastOrNull() ?: 0},"revisions":[${saved.size}]}"""
                     }
+                    "falhas" -> """{"automatic":true}""".also { body.optJSONObject("report")?.let(reports::add) }
                     "perfis" -> PEOPLE
                     "sincronizar" -> {
                         if (!syncs) throw java.io.IOException("Offline")
@@ -346,6 +349,23 @@ class HandToTvTest {
         idle(5)
         idle()
         assertEquals(1, viewing.saved.size)
+    }
+
+    /** A file whose picture this phone does not decode plays its sound alone, and Media3 calls that ready. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aFileWithSoundAndNoPictureStaysOnTheTv() {
+        val viewing = fromTheTv(shown = false)
+        viewing.player().settle()
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        idle()
+        assertTrue(viewing.isFinishing)
+        assertEquals("Não foi possível abrir aqui. O título continua na TV.", ShadowToast.getTextOfLatestToast())
+        assertFalse("here" in did())
+        assertEquals(emptyList<Int>(), viewing.saved)
+        val report = viewing.reports.single()
+        assertEquals("media_decoding_format_unsupported", report.getString("code"))
+        val steps = report.getJSONArray("steps").let { list -> List(list.length(), list::getJSONObject) }
+        assertEquals("no_picture", steps.single { it.getString("step") == "from_tv" }.getString("reason"))
     }
 
     @Config(shadows = [PausedTitle::class, PlayerEvents::class])

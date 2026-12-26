@@ -12,6 +12,7 @@ import {
   type FailureFile,
   type FailureStep,
 } from './failure-report'
+import { NOT_HERE } from './from-tv'
 import { testLink } from './link-test'
 import { STREAM_CHANGES, watchPlay } from './play-watch'
 import {
@@ -1516,6 +1517,8 @@ function useCheckpoint(props: FilmPlayerProps) {
         await new Promise((again) => setTimeout(again, SAVES_AGAIN_MS))
       }
   }
+  /** The TV has the place still, and the film did not show here. */
+  const onItsWay = () => coming.current && !coming.current.shown
   /** The player closed, or its page did. */
   const stay = useCallback(() => {
     const mine = coming.current
@@ -1595,6 +1598,7 @@ function useCheckpoint(props: FilmPlayerProps) {
   return {
     leave,
     come,
+    onItsWay,
     arrived,
     stay,
     position,
@@ -1910,7 +1914,13 @@ function useSource(
   playbackResume: (source: Source, nativeOnly?: boolean) => PlaybackResume,
   checkpoint: Pick<
     ReturnType<typeof useCheckpoint>,
-    'restore' | 'startOver' | 'startHere' | 'come' | 'arrived'
+    | 'restore'
+    | 'startOver'
+    | 'startHere'
+    | 'come'
+    | 'arrived'
+    | 'onItsWay'
+    | 'stay'
   >,
   remember: (language?: string, switching?: boolean) => void,
   key: string,
@@ -4105,7 +4115,24 @@ function useSource(
     },
     /** Offered only while an automatic play looks for a language. */
     watchAnotherLanguage: pending && looking ? watchAnotherLanguage : undefined,
-    recovered: () => {
+    /** `picture`: the film shows, and is not its sound alone. False when that
+     * leaves it on the TV it was to come from (#3767). */
+    recovered: (picture = true) => {
+      if (!picture && checkpoint.onItsWay()) {
+        checkpoint.stay()
+        trace.note({ step: 'from_tv', reason: 'no_picture' })
+        if (source?.fileId) {
+          failedFiles.current.add(source.fileId)
+          unplayableHere.current.add(source.fileId)
+        }
+        fail({
+          mediaFailed: true,
+          code: 'media_decoding_format_unsupported',
+          message: NOT_HERE,
+          actions: ['sources', 'retry'],
+        })
+        return false
+      }
       pictured.current = source?.url ?? ''
       replaying.current = false
       asksAnew.current = false
@@ -5652,8 +5679,8 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   return {
     ...shared,
-    recovered: () => {
-      shared.recovered()
+    recovered: (picture = true) => {
+      if (shared.recovered(picture) === false) return
       playback.started()
       successful.current = current.current
       pickedTracks.current = {}

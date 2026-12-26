@@ -49,7 +49,7 @@ open class ViewingActivity : Activity() {
     /** The TV's phones (#3035); none on a phone. */
     internal open val host: LiveHost? by lazy { LiveHost.of(this) }
     private val controlled = object : LiveHost.Viewing {
-        override val attendees get() = original.getJSONArray("attendees")
+        override val attendees get() = session.getJSONArray("attendees")
         override fun receive(frame: JSONObject) = this@ViewingActivity.receive(frame)
     }
     private var remotes = emptyList<Remote>()
@@ -853,6 +853,16 @@ open class ViewingActivity : Activity() {
         }
     }
 
+    /** A file whose picture this phone does not play gives its sound alone: it did not open here, and the TV goes on. */
+    private fun soundAlone(tracks: Tracks): Boolean {
+        if (coming == null || pictureHere || tracks.groups.isEmpty() || tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) return false
+        trace.note("from_tv", "no_picture")
+        tellFailure("media_decoding_format_unsupported")
+        Toast.makeText(this, "Não foi possível abrir aqui. O título continua na TV.", Toast.LENGTH_LONG).show()
+        finish()
+        return true
+    }
+
     /** The TV let go, or did not answer: the server refuses what a player that stayed behind writes after this. */
     private fun keepPlace(title: JSONObject, again: Boolean = false) {
         val body = comingPlace ?: return
@@ -1601,7 +1611,8 @@ open class ViewingActivity : Activity() {
         remotePanels.follow()
     }
 
-    /** A phone came, left or was removed. What one asked for ends with its connection. */
+    /** A phone came, left or was removed. A question ends with the connection it came by. A film goes on without it, and
+     * the profile it handed over leaves with "Sair do controle" (`left`) or with the phone's removal. */
     private fun phonesChanged(next: List<Remote>) {
         fun here(id: String) = next.any { it.id == id && it.connected }
         remotes = next
@@ -1613,7 +1624,7 @@ open class ViewingActivity : Activity() {
             report()
             leaveUnlessCast()
         }
-        if (handoff?.let { !here(it.controller) } == true) finish()
+        if (handoff?.let { taken -> next.none { it.id == taken.controller } } == true) finish()
     }
 
     /** The title a phone sent with nothing playing (#3037): this player opened only for it. */
@@ -1671,6 +1682,8 @@ open class ViewingActivity : Activity() {
                 castSession = JSONObject().put("household", original.getString("household"))
                     .put("attendees", JSONArray().put(offer.person)).put("chooser", offer.person)
                     .put("playbackProfile", offer.profile.getJSONObject("playbackProfile"))
+                // Her profile is the one that watches now: the others' phones hear it before what plays (#3767).
+                host?.attach(controlled)
                 item?.let { nameSent(film, it, offer.entry) }
                 beginTitle(film, item, place)
                 answer("opening")
@@ -1689,6 +1702,7 @@ open class ViewingActivity : Activity() {
                 // The last code ended with the connection it came by.
                 connecting?.renew()
             }
+            "left" -> if (frame.getString("controller") == handoff?.controller) finish()
             "invite" -> connecting?.show(frame)
             "claimed" -> if (connecting?.spent(frame.getString("code")) == true) {
                 connecting?.close()
@@ -4153,6 +4167,7 @@ open class ViewingActivity : Activity() {
                     // The credits may already have offered it (#1946): the countdown goes on as it was.
                     if (!nextEpisode.offered) offerNext(id, source, view)
                 } else if (state == Player.STATE_READY) {
+                    if (soundAlone(media.currentTracks)) return
                     stages.ready()
                     watching.ready()
                     if (recovering) {

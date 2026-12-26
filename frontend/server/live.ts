@@ -814,10 +814,17 @@ function actAs(remote: LiveRemote, person: unknown) {
   const c = controls.get(remote.peer.id)
   if (c) c.person = person
 }
+/** Sair do controle: the TV ends what it plays as this remote's Pessoa. One
+ * that only disconnects may be a page that closed, and the film goes on. */
+function release(c: Controller) {
+  send(c.tv.peer, { type: 'left', controller: c.remote })
+  leaveController(c.peer)
+}
 function receiveRemote(remote: LiveRemote, m: Frame) {
   if (aboutRemote.has(m.type)) return answerRemote(remote, m)
   const c = controls.get(remote.peer.id)
   if (!c) return
+  if (m.type === 'release') return release(c)
   if (m.type === 'title') return sendTitle(c, m)
   if (m.type === 'here') return sayHere(c, m)
   if (m.type === 'panel') return askPanel(c, m)

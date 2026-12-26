@@ -22,7 +22,8 @@ export type HandStep =
   | { step: 'accepted' }
 
 const ANSWER_SECONDS = 15
-/** Someone goes to the TV, and may type a PIN on it. */
+/** Someone goes to the TV, and may type a PIN on it. A TV from before `place`
+ * asks for it too, and does not say that it does when it had a player open. */
 const PERSON_SECONDS = 120
 
 /** Whether the player has a TV to offer. */
@@ -120,7 +121,10 @@ export function handToTv(
           going === mine && wait(`Esperando ${tv}…`, ANSWER_SECONDS),
         sent() {
           if (going !== mine) return
-          const { tv, frame } = link.state()
+          const { tv, frame, accepts } = link.state()
+          const { type } = frame ?? {}
+          if (!accepts?.includes('place') && type && type !== 'idle')
+            wait(`Esperando ${tv?.name}…`, PERSON_SECONDS)
           mine.tv = tv?.id
           mine.before = frame?.type === 'state' ? frame.generation : undefined
         },

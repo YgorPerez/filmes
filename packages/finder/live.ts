@@ -158,17 +158,22 @@ export type TvReply =
    * is only in `remotes`. */
   | { type: 'claimed'; code: string; name: string }
   | SentTitle
+  /** The remote gave the TV up, with Sair do controle: what plays with the
+   * profile it handed over ends. One that only disconnects is in `remotes`. */
+  | { type: 'left'; controller: string }
   /** The remote shows this title's picture (#3767): if it is what plays
    * here, this player saves the place, closes and answers. */
   | ({ type: 'here'; controller: string } & TvTitle)
   | RemoteInput
 
 /** From the phone, or the site's remote (#3040): `claim` spends a code, `watch` follows the open TVs that
- * remember it, `control` takes one of them. */
+ * remember it, `control` takes one of them, `release` gives it up. */
 export type PhoneFrame =
   | { type: 'claim'; household: string; person: string; code: string }
   | { type: 'watch'; household: string; person: string }
   | { type: 'control'; id: string }
+  /** Sair do controle: it controls no TV, and stays connected. */
+  | { type: 'release' }
   | ({ type: 'title' | 'here' } & TvTitle)
   | RemoteInput
 
