@@ -217,9 +217,10 @@ class FilmAheadTest {
         take(3 * MB)
         source.hold(full = true, share = 0.5)
         val deadline = System.nanoTime() + 20_000_000_000
-        while (kept() < 80 && System.nanoTime() < deadline) Thread.sleep(20)
-        assertTrue("${kept()} s", kept() >= 80)
-        assertTrue("${source.heldMs(300_000)} ms", source.heldMs(300_000) >= 80_000)
+        while (source.more && System.nanoTime() < deadline) Thread.sleep(20)
+        // Half of the five minutes, from where the player is: 18 s in. The disk has it but for the piece being written.
+        assertTrue("${source.heldMs(300_000)} ms", source.heldMs(300_000) in 149_990..151_000)
+        assertTrue("${kept()} s", kept() >= 150)
         source.hold(full = false, share = 0.0)
         take(FilmServer.SIZE)
         assertEquals(-1, reader.read(buffer, 0, buffer.size))
