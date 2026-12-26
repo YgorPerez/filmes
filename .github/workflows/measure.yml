@@ -15,15 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: page, mobile: '1', args: show-page gallery desktop-width film-page }
-          - { name: layout, mobile: '1', args: playback-layout playback-language }
-          - { name: handoff, mobile: '', args: playback-handoff drawn-picture }
-          - { name: player, mobile: '', args: playback-recovery playback-controls stats }
-          - { name: casa, mobile: '', args: shared household shows spacing people one-entry }
-          - { name: back, mobile: '1', args: popovers global-search home name-page billboard profile follow-feed }
-          - { name: back2, mobile: '', args: sessions slow-navigation web-loading pwa ask catalog-search playback-start subtitle-appearance }
-          - { name: pwa, mobile: '', args: "pwa -g 'a waiting version holds' --repeat-each 10" }
-          - { name: often, mobile: '1', args: "playback-layout show-page popovers -g 'giant Temporada|next Temporada is read|chip' --repeat-each 12" }
+          - { name: back, mobile: '1', args: popovers global-search e2e/home.e2e name-page billboard e2e/profile.e2e follow-feed }
     name: e2e ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
