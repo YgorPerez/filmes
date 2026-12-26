@@ -49,12 +49,14 @@ export function SimilarTitles({
         </AppLink>
       )}
       {themes.length > 0 && (
-        <Segmented
-          label={SIMILAR_VIEW_LABEL}
-          options={VIEWS}
-          value={view}
-          onChange={choose}
-        />
+        <div className="w-full max-w-md">
+          <Segmented
+            label={SIMILAR_VIEW_LABEL}
+            options={VIEWS}
+            value={view}
+            onChange={choose}
+          />
+        </div>
       )}
       <MarkedCards sends={sends ?? undefined}>
         {view === 'themes' && themes.length > 0 ? (

@@ -91,6 +91,55 @@ export const tagFilms = (db: Connection, { mood, model_tags }: Weights) =>
     }),
   )
 
+/** The Tags próprias of each of `films`, the ones that most set it apart
+ * first: the Tag Genome's, then MovieLens's, then the TMDB keywords of a
+ * title with no genome, the rarest first. Never a Tag do modelo. */
+export const ownTags = (
+  db: Connection,
+  films: ReadonlyArray<string>,
+  { mood }: Weights,
+): Effect.Effect<
+  ReadonlyMap<string, ReadonlyMap<string, string>>,
+  SqliteError
+> =>
+  Effect.gen(function* () {
+    const ids = JSON.stringify(films)
+    const among = 'IN (SELECT value FROM json_each(?))'
+    const rows = yield* db.all(
+      `SELECT p.filme_id AS film, p.tag AS tag, 0 AS source, p.posicao AS place
+         FROM posicoes_das_tags p
+         JOIN genoma g ON g.filme_id = p.filme_id AND g.tag = p.tag
+         WHERE p.fonte = 'genoma' AND p.filme_id ${among}
+           AND p.posicao <= ? AND g.relevancia >= ?
+       UNION ALL
+       SELECT p.filme_id, p.tag, 1, p.posicao FROM posicoes_das_tags p
+         JOIN tags_movielens t ON t.filme_id = p.filme_id AND t.tag = p.tag
+         WHERE p.fonte = 'tags_movielens' AND p.filme_id ${among}
+           AND p.posicao <= ? AND t.usuarios >= ?
+       UNION ALL
+       SELECT k.filme_id, k.palavra, 2, -r.raridade FROM palavras_chave_tmdb k
+         JOIN palavras_tmdb_no_catalogo r ON r.palavra = k.palavra
+         WHERE k.filme_id ${among} AND ${noGenomeSql('k.filme_id')}
+       ORDER BY source, place, tag`,
+      ids,
+      mood.genome_own_tags,
+      GENOME_MIN_RELEVANCE,
+      ids,
+      mood.movielens_own_tags,
+      MOVIELENS_TAG_MIN_USERS,
+      ids,
+    )
+    const own = new Map<string, Map<string, string>>()
+    for (const row of rows) {
+      const film = text(row, 'film')
+      const tag = text(row, 'tag')
+      const tags = own.get(film) ?? new Map<string, string>()
+      if (!tags.has(searchKey(tag))) tags.set(searchKey(tag), tag)
+      own.set(film, tags)
+    }
+    return own
+  })
+
 /** The titles of each genre a tag can name: Wikidata's by its id, and the
  * IMDb's by its name. */
 export const genreFilms = (db: Connection) =>

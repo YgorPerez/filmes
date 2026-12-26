@@ -1,11 +1,7 @@
 import { Effect, Schema } from 'effect'
 import { searchKey } from '../catalog/search-key.ts'
-import { noGenomeSql } from '../catalog/tag-films.ts'
+import { ownTags } from '../catalog/tag-films.ts'
 import { keywordLabels } from '../catalog/title.ts'
-import {
-  GENOME_MIN_RELEVANCE,
-  MOVIELENS_TAG_MIN_USERS,
-} from '../evidence/ruler.ts'
 import { forChildren } from '../households/child-limit.ts'
 import {
   Environment,
@@ -14,8 +10,7 @@ import {
 } from '../runtime/EngineError.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { cachedRead, type Run } from '../runtime/Run.ts'
-import { text } from '../sqlite/row.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { namesAList } from './preferences.ts'
 import {
   keptSimilar,
@@ -68,55 +63,6 @@ const readMeanings = Effect.gen(function* () {
   }
 })
 
-/** The Tags próprias of each of `films`, the ones that most set it apart
- * first: the Tag Genome's, then MovieLens's, then the TMDB keywords of a
- * title with no genome, the rarest first. Never a Tag do modelo. */
-const ownTags = (
-  db: Connection,
-  films: ReadonlyArray<string>,
-  { mood }: Weights,
-): Effect.Effect<
-  ReadonlyMap<string, ReadonlyMap<string, string>>,
-  SqliteError
-> =>
-  Effect.gen(function* () {
-    const ids = JSON.stringify(films)
-    const among = 'IN (SELECT value FROM json_each(?))'
-    const rows = yield* db.all(
-      `SELECT p.filme_id AS film, p.tag AS tag, 0 AS source, p.posicao AS place
-         FROM posicoes_das_tags p
-         JOIN genoma g ON g.filme_id = p.filme_id AND g.tag = p.tag
-         WHERE p.fonte = 'genoma' AND p.filme_id ${among}
-           AND p.posicao <= ? AND g.relevancia >= ?
-       UNION ALL
-       SELECT p.filme_id, p.tag, 1, p.posicao FROM posicoes_das_tags p
-         JOIN tags_movielens t ON t.filme_id = p.filme_id AND t.tag = p.tag
-         WHERE p.fonte = 'tags_movielens' AND p.filme_id ${among}
-           AND p.posicao <= ? AND t.usuarios >= ?
-       UNION ALL
-       SELECT k.filme_id, k.palavra, 2, -r.raridade FROM palavras_chave_tmdb k
-         JOIN palavras_tmdb_no_catalogo r ON r.palavra = k.palavra
-         WHERE k.filme_id ${among} AND ${noGenomeSql('k.filme_id')}
-       ORDER BY source, place, tag`,
-      ids,
-      mood.genome_own_tags,
-      GENOME_MIN_RELEVANCE,
-      ids,
-      mood.movielens_own_tags,
-      MOVIELENS_TAG_MIN_USERS,
-      ids,
-    )
-    const own = new Map<string, Map<string, string>>()
-    for (const row of rows) {
-      const film = text(row, 'film')
-      const tag = text(row, 'tag')
-      const tags = own.get(film) ?? new Map<string, string>()
-      if (!tags.has(searchKey(tag))) tags.set(searchKey(tag), tag)
-      own.set(film, tags)
-    }
-    return own
-  })
-
 /** How much of the titles in either row both have. */
 function inCommon(
   a: ReadonlyArray<SimilarTitle>,
@@ -125,6 +71,26 @@ function inCommon(
   const ids = new Set(a.map(({ id }) => id))
   const both = b.filter(({ id }) => ids.has(id)).length
   return both / (a.length + b.length - both)
+}
+
+/** The rows shown: with titles enough, and none that says what a row over it
+ * says or has nearly its titles. */
+function chosenRows(
+  themes: ReadonlyArray<SimilarTheme & { readonly meaning: string }>,
+  { min_titles, titles, rows, same_titles }: Weights['similar_themes'],
+): ReadonlyArray<SimilarTheme> {
+  const chosen: Array<(typeof themes)[number]> = []
+  for (const theme of themes) {
+    if (chosen.length === rows) break
+    const films = theme.films.slice(0, titles)
+    const said = chosen.some(
+      (row) =>
+        row.meaning === theme.meaning ||
+        inCommon(row.films, films) >= same_titles,
+    )
+    if (films.length >= min_titles && !said) chosen.push({ ...theme, films })
+  }
+  return chosen.map(({ tag, label, films }) => ({ tag, label, films }))
 }
 
 const computeSimilarThemes = (
@@ -140,31 +106,19 @@ const computeSimilarThemes = (
     const similar =
       viewer === undefined ? found : yield* forChildren([viewer], found)
     const { weights } = yield* Environment
-    const { min_titles, titles, rows, same_titles } = weights.similar_themes
     const own = yield* (yield* Sqlite).read((db) =>
       ownTags(db, [film, ...similar.map(({ id }) => id)], weights),
     )
     const labelOf = yield* keywordLabels
     const meaningOf = yield* readMeanings
-    const meant = new Set<string>()
-    const themes: SimilarTheme[] = []
-    for (const [key, tag] of own.get(film) ?? []) {
-      if (themes.length === rows) break
+    const themes = [...(own.get(film) ?? [])].flatMap(([key, tag]) => {
       const label = labelOf(tag)
       const meaning = label && meaningOf({ tag, label })
-      if (!label || !meaning || meant.has(meaning)) continue
-      const films = similar
-        .filter(({ id }) => own.get(id)?.has(key))
-        .slice(0, titles)
-      if (
-        films.length < min_titles ||
-        themes.some((theme) => inCommon(theme.films, films) >= same_titles)
-      )
-        continue
-      meant.add(meaning)
-      themes.push({ tag, label, films })
-    }
-    return themes
+      if (!label || !meaning) return []
+      const films = similar.filter(({ id }) => own.get(id)?.has(key))
+      return [{ tag, label, meaning, films }]
+    })
+    return chosenRows(themes, weights.similar_themes)
   })
 
 /** The titles most like `film` in rows by theme, the theme that most sets it

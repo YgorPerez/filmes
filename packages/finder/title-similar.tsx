@@ -207,7 +207,8 @@ function ThemeRow({
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          className="m-[-3px]"
+          // The first poster stands under the name, over its card's own room.
+          className="mx-[-9px] my-[-3px]"
           contentContainerClassName="gap-3 p-[3px]"
         >
           {titles.map((card) => (
