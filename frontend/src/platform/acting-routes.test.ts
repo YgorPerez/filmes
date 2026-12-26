@@ -437,11 +437,12 @@ test("a child's profile shows and opens nothing over her limit", async () => {
   expect(gallery!.total).toBe(ids.length)
 
   // So is her Biblioteca, whatever is on her list.
-  for (const film of [free!, twelve!])
+  const unseen = 'tt9000102'
+  for (const film of [unseen, twelve!])
     await fixture.ok(watchlistAdd({ person: 'teo', film }))
   const { appToWatch } = await import('./film-page')
   const left = await read(null, async (owner) => appToWatch(owner.person, {}))
-  expect(left).toMatchObject({ films: [{ id: free }], total: 1, next: null })
+  expect(left).toMatchObject({ films: [{ id: unseen }], total: 1, next: null })
 
   // A grown-up's profile has no limit.
   await vera.open('iara')

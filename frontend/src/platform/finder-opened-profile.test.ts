@@ -258,7 +258,7 @@ test("a child's profile reads and opens nothing over her limit", async () => {
 test('the Biblioteca opens to the device, for a child within her limit and counted so', async () => {
   const { api, ask, deviceToken, engine, as, unlock } =
     await device(useFixture())
-  const [free, twelve] = ['tt9000101', 'tt9000104'] as const
+  const [free, twelve] = ['tt9000102', 'tt9000104'] as const
   for (const [person, film] of [
     ['bruno', twelve],
     ['iara', twelve],
