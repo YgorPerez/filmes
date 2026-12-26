@@ -26,7 +26,7 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentSkipListSet
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -182,7 +182,8 @@ private fun decodeFrame(file: File, width: Int): Bitmap? {
  * coarse ones first, so a scrub early on finds a frame not far before the point. They are read on
  * this device from what plays: the engine's URL for a torrent, a downloaded file, or a link, which
  * this device reads directly until #1942's shared seam routes links through the engine. Frames
- * stay on disk per file, so the next viewing of that file has them at once.
+ * stay on disk per file, so the next viewing of that file has them at once. The film has the network
+ * first: [pace] says when it can spare it (#3723).
  */
 internal class SeekThumbnails(
     private val folder: File,
@@ -190,35 +191,67 @@ internal class SeekThumbnails(
     private val worker: Executor,
     private val keep: Int = 20,
 ) {
-    private val generation = AtomicInteger()
     private val ready = ConcurrentSkipListSet<Int>()
     @Volatile private var current: Plan? = null
+    @Volatile private var reading: Reading? = null
+    @Volatile private var spare = false
+    @Volatile private var nowMs = 0L
     private val decoded = LruCache<String, Bitmap>(8)
 
     private class Plan(val dir: File, val intervalMs: Long, val count: Int)
 
-    /** Starts the frames of the file named [identity], read from [url]; stops any other. */
+    /** The frames of [plan] still to read, the next one first. */
+    private class Reading(val plan: Plan, val url: String, val left: ArrayDeque<Int>) {
+        val queued = AtomicBoolean()
+        /** After a read that failed; [OVER] once there is nothing more to read. */
+        @Volatile var restsUntilMs = 0L
+        // Only the worker touches these.
+        var reader: FrameReader? = null
+        var failures = 0
+
+        fun close() {
+            reader?.close()
+            reader = null
+        }
+    }
+
+    /** The file named [identity] is on screen, its frames to be read from [url] as [pace] allows; stops any other. */
     fun start(identity: String, url: String, durationMs: Long) {
         if (durationMs <= 0) return
-        val run = generation.incrementAndGet()
+        stop()
         val intervalMs = maxOf(MIN_INTERVAL_MS, ceilDiv(durationMs, FRAMES))
         val count = maxOf(1, (durationMs / intervalMs).toInt())
         val dir = File(folder, key(identity, durationMs / 1000))
         val plan = Plan(dir, intervalMs, count)
-        ready.clear()
-        decoded.evictAll()
         current = plan
         dir.mkdirs()
         dir.setLastModified(System.currentTimeMillis())
         evict(dir)
         (0 until count).filterTo(ready) { File(dir, "$it.jpg").isFile }
-        if (ready.size == count) return
-        worker.execute { read(run, plan, url) }
+        val left = coarseFirst(count).filterNotTo(ArrayDeque()) { it in ready }
+        if (left.isNotEmpty()) reading = Reading(plan, url, left)
+    }
+
+    /** Says often whether the film can [spare] the network: frames are read while it can, and wait while it cannot. */
+    fun pace(spare: Boolean, nowMs: Long) {
+        this.spare = spare
+        this.nowMs = nowMs
+        val run = reading ?: return
+        if (!spare || nowMs < run.restsUntilMs || !run.queued.compareAndSet(false, true)) return
+        worker.execute {
+            try {
+                read(run)
+            } finally {
+                run.queued.set(false)
+            }
+        }
     }
 
     /** Stops reading; the frames on disk stay for the next viewing. */
     fun stop() {
-        generation.incrementAndGet()
+        reading?.let { run -> worker.execute(run::close) }
+        reading = null
+        spare = false
         current = null
         ready.clear()
         decoded.evictAll()
@@ -232,23 +265,34 @@ internal class SeekThumbnails(
         return decoded.get(file.path) ?: BitmapFactory.decodeFile(file.path)?.also { decoded.put(file.path, it) }
     }
 
-    private fun read(run: Int, plan: Plan, url: String) {
-        if (run != generation.get()) return
-        val reader = runCatching { readers.open(url) { run != generation.get() } }.getOrNull() ?: return
-        reader.use {
-            var failures = 0
-            for (index in coarseFirst(plan.count)) {
-                if (run != generation.get() || failures >= FAILURES) return
-                val file = File(plan.dir, "$index.jpg")
-                if (file.isFile) continue
-                val saved = runCatching {
-                    val frame = reader.frame(index * plan.intervalMs + plan.intervalMs / 2, WIDTH)
-                    frame != null && save(frame, file)
-                }.getOrDefault(false)
-                failures = if (saved) 0 else failures + 1
-                if (saved && run == generation.get()) ready += index
+    private fun read(run: Reading) {
+        while (reading === run && spare) {
+            val index = run.left.first()
+            val file = File(run.plan.dir, "$index.jpg")
+            val saved = runCatching {
+                val reader = run.reader ?: readers.open(run.url) { reading !== run }.also { run.reader = it }
+                val frame = reader.frame(index * run.plan.intervalMs + run.plan.intervalMs / 2, WIDTH)
+                frame != null && save(frame, file)
+            }.getOrDefault(false)
+            if (reading !== run) return run.close()
+            if (!saved) return rest(run)
+            ready += index
+            run.failures = 0
+            run.left.removeFirst()
+            if (run.left.isEmpty()) {
+                run.restsUntilMs = OVER
+                return run.close()
             }
         }
+    }
+
+    /** A slow source fails a read now and then: the file is opened again later, and the frame that failed goes last. */
+    private fun rest(run: Reading) {
+        if (run.reader != null) run.left.addLast(run.left.removeFirst())
+        run.close()
+        run.failures++
+        run.restsUntilMs = if (run.failures >= FAILURES) OVER
+            else nowMs + minOf(REST_MS shl (run.failures - 1), LONGEST_REST_MS)
     }
 
     /** Writes beside [file] first, so a frame on disk is whole. */
@@ -267,7 +311,11 @@ internal class SeekThumbnails(
     companion object {
         private const val MIN_INTERVAL_MS = 10_000L
         private const val FRAMES = 120L
-        private const val FAILURES = 3
+        /** Failed reads in a row that end it, some 12 minutes in: this device cannot read the file. */
+        private const val FAILURES = 10
+        private const val REST_MS = 10_000L
+        private const val LONGEST_REST_MS = 120_000L
+        private const val OVER = Long.MAX_VALUE
         private const val WIDTH = 320
 
         private fun ceilDiv(a: Long, b: Long) = (a + b - 1) / b

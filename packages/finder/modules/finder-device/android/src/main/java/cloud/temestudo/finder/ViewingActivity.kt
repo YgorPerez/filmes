@@ -724,6 +724,7 @@ open class ViewingActivity : Activity() {
                 main.postDelayed(this, 500)
                 checkStall()
                 if (playingSource != null) watch?.look()
+                thumbnails.pace(networkToSpare(), android.os.SystemClock.elapsedRealtime())
             }
         })
         if (phone != null) {
@@ -3558,15 +3559,20 @@ open class ViewingActivity : Activity() {
         return media?.positionMs?.toInt()
     }
 
-    /**
-     * Starts the seek-bar thumbnails of what plays, after a short warm-up that leaves the first seconds of
-     * playback the bytes to themselves; [still] says the title is still the one on screen.
-     */
+    /** Starts the seek-bar thumbnails of what plays; [still] says the title is still the one on screen. */
     private fun readThumbnails(identity: String, url: String, durationMs: Long, still: () -> Boolean) {
         thumbnails.stop()
-        main.postDelayed({
-            if (!ended && still()) thumbnails.start(identity, url, durationMs)
-        }, THUMBNAIL_WARM_UP_MS)
+        if (!ended && still()) thumbnails.start(identity, url, durationMs)
+    }
+
+    /**
+     * The film has [THUMBNAILS_AHEAD_MS] ahead, or all it can hold: near its end, or with a file so heavy that
+     * the player's memory is full before that (#3723). A jump empties the player: then the film comes first.
+     */
+    private fun networkToSpare(): Boolean {
+        val player = titleView?.player ?: return false
+        val full = !player.isLoading && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED)
+        return full || player.totalBufferedDuration >= THUMBNAILS_AHEAD_MS
     }
 
     private fun releaseTitle() {
@@ -3753,8 +3759,8 @@ open class ViewingActivity : Activity() {
 
 /** What a source has for the subtitle language of one viewing: the title's next play starts without it. */
 private val ASKED_KEYS = listOf("askedIn", "askedSubtitles")
-/** How long a title plays before its thumbnails are read. */
-private const val THUMBNAIL_WARM_UP_MS = 10_000L
+/** Film held ahead for the seek-bar thumbnails to use the network. */
+private const val THUMBNAILS_AHEAD_MS = 20_000L
 /** Files passed over for their language before one plays as it is. */
 private const val MOST_PASSED_OVER = 5
 /** How much of a source plays before most of the others the race got ready close. */
