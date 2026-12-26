@@ -34,7 +34,7 @@
 @source not inline("bg-{fg,lifted,mark,subtitle-edge} text-mark-ink font-semibold font-ui opacity-30 transition-{colors,opacity,transform} transition-[top,bottom]");
 @source not inline("hover:bg-lifted hover:text-fg {,has-}focus-visible:outline-{2,fg} disabled:opacity-50 peer-checked:opacity-100 group-open:rotate-180 [&_svg]:size-6 @lg:px-5 @lg:text-body-m");
 @source not inline("max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] [--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))]");
-@source not inline("sr-only bg-sunken py-1 pr-1 pl-3 contents grid-cols-1 items-start sticky container resize visible appearance-none break-words duration-200 inset-y-0 list-none m-0 max-h-none me-auto object-cover tabular-nums underline wrap-anywhere rotate-180 z-10 z-30 z-40 pointer-events-auto pointer-events-none border-t pt-3 -ml-2 -translate-x-1/2 cursor-pointer");
+@source not inline("sr-only bg-sunken py-1 pr-1 pl-3 contents grid-cols-1 items-start sticky container resize visible appearance-none break-words duration-200 inset-y-0 list-none m-0 max-h-none me-auto object-cover tabular-nums underline wrap-anywhere rotate-180 z-10 z-30 z-40 fixed pointer-events-auto pointer-events-none border-t pt-3 -ml-2 -translate-x-1/2 cursor-pointer");
 
 /* The panel as a sheet on a phone held upright (#2051), out of the player and
  * fixed over the page. Its own class, not utilities: a utility listed here is

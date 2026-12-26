@@ -87,7 +87,9 @@ test('with an edit of hers waiting, Sair waits for her choice and leaves none of
 
 const press = async (name: string) =>
   userEvent.click(await screen.findByRole('button', { name }))
-const kept = () => Object.keys(localStorage)
+/** What of hers is on the device: `openStorage` leaves a key that says nothing. */
+const kept = () =>
+  Object.keys(localStorage).filter((key) => key !== 'filmes-cartaz:probe')
 
 test('where the edits cannot be read, Sair says that hers may stay, and she decides', async () => {
   vi.resetModules()

@@ -5,7 +5,7 @@ import {
 } from '@filmes/finder/stats-kind'
 
 // A page of Estatísticas: what it reads from its query. The route's `validateSearch` reads this, so it loads on every page
-// (AGENTS.md, "Peso do JavaScript"): keep forms, their parsers and server functions out of here.
+// (docs/agents/frontend.md): keep forms, their parsers and server functions out of here.
 
 /** The slugs of `?p=a,b`, each once, in order; none for anything else. */
 export function groupSlugs(value: unknown): string[] {
