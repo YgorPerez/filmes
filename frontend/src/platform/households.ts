@@ -4373,45 +4373,14 @@ const PLAY: Readonly<Record<string, Play>> = {
       body,
       playedFrom(devicePlayer(token), asking),
     ),
-  explorar: async (
-    engine,
-    token,
-    { person, filters, field, query, ...asked },
-  ) => {
+  explorar: async (engine, token, { person, ...asked }) => {
     if (typeof person !== 'string') return invalid()
     const access = await engine.run(tvProfiles(token))
     if (access.exitCode !== 0) return result(access)
     const profile = access.output.profiles.find((p) => p.person === person)
     if (!profile) return invalid()
     if (profile.locked) return forbidden()
-    // The page of a studio, a country or a language (#3818).
-    const within = facetOf(asked.within)
-    if (asked.within !== undefined && !within) return invalid()
-    if (typeof field === 'string' && validLookupQuery(query))
-      return response({
-        options: await discoveryOptions(engine, {
-          person,
-          field,
-          query,
-          filters,
-          within,
-        }),
-      })
-    if (!object(filters)) return invalid()
-    if (field === 'tag')
-      return response({
-        tags: await tagMenu(
-          engine,
-          await tagsOf(engine, person, filters, within),
-          tagsAsked(asked),
-        ),
-      })
-    if (within) {
-      const titles = await facetDiscovery(engine, person, within, filters)
-      return titles ? response(titles) : response({ error: 'unavailable' }, 503)
-    }
-    const page = await discovery(engine, person, filters, access.output)
-    return discoveryResponse(page)
+    return discover(engine, access.output, { ...asked, person })
   },
   // The title page (#2153): the view model the web's `/filme` reads.
   gosto: (engine, token, body) => appTaste(engine, token, body, result),
@@ -6932,7 +6901,50 @@ function groupCards(
   )
 }
 
-function discoveryResponse(page: Awaited<ReturnType<typeof discovery>>) {
+/** Explorar's titles, or a field's options, for a profile open on the device;
+ * `within`, those of the page of a studio, a country or a language (#3818). */
+async function discover(
+  engine: Engine,
+  shown: Parameters<typeof discovery>[3],
+  {
+    person,
+    filters,
+    field,
+    query,
+    ...asked
+  }: Record<string, unknown> & { person: string },
+) {
+  const within = facetOf(asked.within)
+  if (asked.within !== undefined && !within) return invalid()
+  if (typeof field === 'string' && validLookupQuery(query))
+    return response({
+      options: await discoveryOptions(engine, {
+        person,
+        field,
+        query,
+        filters,
+        within,
+      }),
+    })
+  if (!object(filters)) return invalid()
+  if (field === 'tag')
+    return response({
+      tags: await tagMenu(
+        engine,
+        await tagsOf(engine, person, filters, within),
+        tagsAsked(asked),
+      ),
+    })
+  return discoveryResponse(
+    await (within
+      ? facetDiscovery(engine, person, within, filters, logEngineError)
+      : discovery(engine, person, filters, shown)),
+  )
+}
+
+function discoveryResponse(
+  page: Awaited<ReturnType<typeof discovery | typeof facetDiscovery>>,
+) {
   if (page === false) return invalid()
   if (!page) return response({ error: 'unavailable' }, 503)
   return 'locked' in page ? forbidden() : response(page)
