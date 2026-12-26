@@ -1,5 +1,5 @@
 import type { SocialRoute } from './social-parts'
-import { TO_WATCH } from './to-watch-words'
+import { TO_WATCH } from './to-watch-words.ts'
 
 /** What a page is called on the way back to it ("‹ Amigos"). */
 export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
