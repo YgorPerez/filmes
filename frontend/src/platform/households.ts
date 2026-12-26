@@ -35,6 +35,7 @@ import {
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
 import { isDirect } from '../../server/direct-http'
+import { linkAudio } from '../../server/direct-tracks'
 import {
   householdViewer,
   issueVideo,
@@ -3846,6 +3847,11 @@ type Choice = {
   selfSufficient?: true
 } & Partial<Omit<Stream, 'resolution'>>
 
+function evidenceOf(stream: Pick<Choice, 'hash' | 'audio'>) {
+  if (linkAudio(stream)) return 'confirmed' as const
+  return stream.audio?.length ? ('advertised' as const) : undefined
+}
+
 /** What each source is, for the player's list of them (#2046). */
 const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
   ({
@@ -3858,9 +3864,10 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     codec: stream.codec,
     hdr: stream.hdr,
     size: stream.size,
-    audio: stream.audio,
-    // A listing names audio it advertises; only the device confirms a track.
-    audioEvidence: stream.audio?.length ? ('advertised' as const) : undefined,
+    // A listing names audio it advertises; only the device confirms a track,
+    // or the server in the header of a link (#3661).
+    audio: linkAudio(stream) ?? stream.audio,
+    audioEvidence: evidenceOf(stream),
     ambiguousAudio: stream.ambiguousAudio,
     channels: stream.channels,
     addons: stream.addons,

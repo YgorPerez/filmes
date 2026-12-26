@@ -5,6 +5,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import { isDirect } from './direct-http'
 import { firstAnswering, type OpenLink } from './direct-probe'
+import { askedLanguages, heardIn, linkAudio, speaksAny } from './direct-tracks'
 import { withLiveSeeds } from './live-seeds'
 import { playTurn, type PlayTurn } from './play-first'
 import { timed } from './playback-stages'
@@ -54,6 +55,7 @@ import {
   rank,
   type Ranking,
 } from './sources'
+import { heardFirst } from './self-sufficient'
 import { sourceNumbers } from './source-numbers'
 import { keyWorks } from './key-rests'
 // Older clients cannot consume a continuation and expect a bounded batch.
@@ -725,7 +727,11 @@ async function linkBeforePeers(
   const links = compatible.filter(
     (c) => isDirect(c) && beatsPeers(c, opened.independent, options),
   )
-  const { file, link, failed } = await firstAnswering(links, options)
+  const { file, link, failed } = await firstAnswering(
+    // A link that turns out not to have her language leaves the peers first.
+    [...links, opened.independent],
+    options,
+  )
   const skipped = opened.skipped + failed.length
   const rejected = new Set([...opened.rejected, ...failed.map(playbackFile)])
   return file && link
@@ -739,7 +745,7 @@ async function openAfterLinks(
   opening: Opening,
   compatible: Candidate[],
 ): Promise<OpenedRanked | Advanced> {
-  const { file, link, failed } = await firstAnswering(
+  const { file, link, failed, behind } = await firstAnswering(
     compatible,
     opening.options,
   )
@@ -747,7 +753,7 @@ async function openAfterLinks(
   const rejected = new Set(failed.map(playbackFile))
   const skipped = failed.length
   if (link) return { link, direct: file, skipped, rejected }
-  const rest = compatible.slice(compatible.indexOf(file))
+  const rest = [...compatible.slice(compatible.indexOf(file)), ...behind]
   const opened = await openRanked(media, opening, rest)
   if ('advance' in opened) return opened
   return {
@@ -942,6 +948,18 @@ function playedFile(
   }
 }
 
+/** Whether the browser, which plays the first track, would play another
+ * language than the one the file has for her: then the page reads it. */
+function startsElsewhere({ tracks }: OpenLink, options: SourceOptions) {
+  const languages = askedLanguages(options)
+  return (
+    tracks !== undefined &&
+    languages !== undefined &&
+    speaksAny(heardIn(tracks), languages) &&
+    !heardFirst(tracks.audio, languages)
+  )
+}
+
 /** What the answer says of a link that answered (#3602). */
 const linkedFile = (
   {
@@ -949,16 +967,19 @@ const linkedFile = (
     direct,
     skipped,
   }: { link: OpenLink; direct: Candidate; skipped: number },
-  { failedFiles, capabilities }: SourceOptions,
+  options: SourceOptions,
 ) => ({
   link,
   /** A browser opens it as it is; otherwise the page reads it (#3619). */
-  native: opensLink(direct, capabilities),
-  fileId: failedFiles && playbackFile(direct),
+  native:
+    opensLink(direct, options.capabilities) && !startsElsewhere(link, options),
+  fileId: options.failedFiles && playbackFile(direct),
   next: direct.next,
   skipped,
   resolution: direct.resolution,
-  audio: direct.audio,
+  /** The Faixas do arquivo, when its header was read (#3661). */
+  tracks: link.tracks?.audio,
+  audio: linkAudio(direct) ?? direct.audio,
 })
 
 /** The first of `files` a Casa without a debrid plays: a link that answers, or

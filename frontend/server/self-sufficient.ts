@@ -132,7 +132,7 @@ function sameLanguage(stated: string, wanted: string) {
 /** Whether the first track is proven to be the dialogue in a language wanted.
  * A browser may start by the track the file marks instead of the first, so a
  * mark on another one leaves it unproven. */
-function heardFirst(
+export function heardFirst(
   [first, ...others]: FileTracks['audio'],
   language: string | readonly string[],
 ) {
