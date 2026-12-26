@@ -379,7 +379,7 @@ export default defineConfig({
                 // and so is what a card's sheet holds. shadcn's Sheet is under both.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options|profile-menu-panel)|shadcn\/sheet|voting-prompt)\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options|profile-menu-panel)|shadcn\/sheet|voting-prompt)\.tsx$|\/finder\/profile-menu-words\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },

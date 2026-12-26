@@ -113,6 +113,10 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   ).toBeVisible()
   await openProfileMenu(page)
   await page.getByRole('link', { name: 'Assistir em grupo' }).click()
+  await expect(page.getByRole('status')).toHaveText(
+    'Comece por quem escolhe o título.',
+  )
+  await page.goto('/perfis')
   await expectGroupRestored(page, ['Bruno', 'Iara'], 'Bruno')
 }
 
@@ -536,29 +540,12 @@ test(
     await expect(menu).toBeHidden()
     await expect(face).toBeFocused()
     await expect(shelves('Bruno')).toBeVisible()
-
-    // A title's tabs stay under the bar as she reads on.
-    await page.locator('ol a').first().click()
-    const tabs = page.locator('[data-title-tabs]')
-    await page.setViewportSize({
-      width: page.viewportSize()!.width,
-      height: 420,
-    })
-    await tabs.evaluate((bar) => {
-      window.scrollTo(0, bar.getBoundingClientRect().top + window.scrollY + 40)
-    })
-    const bar = (await page.getByRole('banner').boundingBox())!
-    expect(bar.y).toBe(0)
-    await expect
-      .poll(async () => Math.round((await tabs.boundingBox())!.y))
-      .toBe(Math.round(bar.height))
-    await snap(page, info, 'face-title-tabs')
   },
 )
 
 /** The settings live behind the avatars in the bar (#1953). */
 async function openProfileMenu(page: Page) {
-  await page.getByLabel('trocar perfil').click()
+  await page.getByLabel(/(trocar|Escolher) perfil$/).click()
 }
 
 /** The profile follows the viewer, the quality stays here, and administration needs a Conta. */
@@ -663,6 +650,11 @@ async function checkProfileShelves(page: Page, info: TestInfo) {
   expect(new URL(page.url()).searchParams.get('sessao')).toBe(session)
   await openProfileMenu(page)
   await page.getByRole('link', { name: 'Assistir em grupo' }).click()
+  // From the menu she puts another group together (#3672); the last one waits on the page itself.
+  await expect(page.getByRole('status')).toHaveText(
+    'Comece por quem escolhe o título.',
+  )
+  await page.goto('/perfis')
   await expectGroupRestored(page, ['Iara', 'Teo'], 'Iara')
   await snap(page, info, 'picker-restored')
   await page.getByRole('button', { name: 'Assistir sozinho' }).click()

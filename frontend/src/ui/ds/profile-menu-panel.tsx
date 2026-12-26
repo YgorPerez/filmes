@@ -5,17 +5,14 @@ import {
 } from '@filmes/finder/profile-menu-words'
 import { CHILD_BADGE } from '@filmes/finder/words'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Avatar } from './avatar'
 import { AppLink, Button } from './button'
 import { MENU_ROW } from './button-class'
 import { cx } from './cx'
-import { TextField } from './field'
+import { RequiredField } from '../household-field'
 import { Alert } from './notice'
-import {
-  personOf,
-  type ProfileFace,
-  type ProfileMenuProps,
-} from './profile-menu'
+import type { ProfileFace, ProfileMenuProps } from './profile-menu-props'
+import SheetDialog from './sheet-dialog'
+import { WatcherFace } from './watcher-face'
 
 // What the face's menu holds (#3674), loaded on its first press: the faces, or the PIN of the one she tapped. Nothing
 // of the page behind changes until a profile opens, and then the page is another.
@@ -125,6 +122,24 @@ export function ProfileMenuPanel({
   )
 }
 
+/** The same on a phone, in its sheet. */
+export function ProfileMenuSheet({
+  open,
+  visit,
+  title,
+  ...menu
+}: Omit<PanelProps, 'focus'> & {
+  open: boolean
+  visit: number
+  title: string
+}) {
+  return (
+    <SheetDialog open={open} onClose={menu.close} title={title}>
+      <ProfileMenuPanel key={visit} {...menu} focus={false} />
+    </SheetDialog>
+  )
+}
+
 const firstFocus = (households: ProfileMenuProps['households']) => {
   const faces = households.flatMap((household) => household.faces)
   return (faces.find(({ current }) => current) ?? faces[0])?.person
@@ -182,7 +197,7 @@ function Face({
           face.current ? 'border-brand' : 'border-transparent',
         )}
       >
-        <Avatar medium person={personOf(face)} />
+        <WatcherFace face={face} />
       </span>
       <span className="w-full text-control-m text-fg wrap-anywhere">
         {face.name}
@@ -230,19 +245,19 @@ function PinForm({
       className="flex flex-col gap-4"
     >
       <span aria-hidden="true" className="self-center">
-        <Avatar medium person={personOf(face)} />
+        <WatcherFace face={face} />
       </span>
-      <TextField
+      <RequiredField
         ref={field}
         label={PROFILE_MENU.pin(face.name)}
-        error={error && PROFILE_MENU.errors[error]}
+        aria-invalid={error ? true : undefined}
         type="password"
         inputMode="numeric"
         autoComplete="off"
         pattern="[0-9]{4}"
         maxLength={4}
-        required
       />
+      {error && <Alert>{PROFILE_MENU.errors[error]}</Alert>}
       <div className="flex flex-col gap-2">
         <Button type="submit" aria-busy={busy || undefined}>
           {PROFILE_MENU.open}

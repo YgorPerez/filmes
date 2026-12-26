@@ -2,14 +2,12 @@ import type { ProfileChangeError } from '@filmes/finder/profile-menu-words'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { MENU_ROW } from './button-class'
-import {
-  ProfileMenu,
-  type ProfileFace,
-  type ProfileMenuProps,
-} from './profile-menu'
+import { ProfileMenu } from './profile-menu'
 import { ProfileMenuPanel } from './profile-menu-panel'
+import type { ProfileFace, ProfileMenuProps } from './profile-menu-props'
 import { SlimHeader } from './slim-header'
 import { light } from './theme-decorators'
+import { WatcherFace } from './watcher-face'
 
 // Her face in the bar and the menu it opens (#3674): a sheet on the phone, a popover on a wide screen. Each story
 // opens it, as she does.
@@ -243,4 +241,15 @@ export const Panel: Story = {
       casa([BRUNO, IARA, CAIO, face('vera', 'Maria Aparecida Conceição', 4)]),
     ],
   },
+}
+
+/** Her face in both sizes, and one with no Avatar. */
+export const Faces: Story = {
+  render: () => (
+    <div className="flex items-center gap-3">
+      <WatcherFace bar face={BRUNO} />
+      <WatcherFace face={BRUNO} />
+      <WatcherFace face={{ person: 'teo', name: 'Teo' }} />
+    </div>
+  ),
 }

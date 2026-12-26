@@ -19,16 +19,12 @@ async function askChange(person: string, pin: string) {
       method: 'POST',
       body: new URLSearchParams({ pessoa: person, pin }),
     })
-    const { href, error } = (await response.json()) as {
-      href?: string
-      error?: unknown
-    }
-    if (response.ok && href) return { href }
-    if (isRefusal(error)) return { error }
-    return {
-      failed:
-        response.status < 500 ? `refused_${response.status}` : 'server_error',
-    }
+    if (response.ok) return (await response.json()) as { href: string }
+    if (response.status >= 500) return { failed: 'server_error' }
+    const { error } = (await response.json()) as { error?: unknown }
+    return isRefusal(error)
+      ? { error }
+      : { failed: `refused_${response.status}` }
   } catch {
     // Nobody answered, or not with what this page reads.
     return { failed: 'network_error' }
