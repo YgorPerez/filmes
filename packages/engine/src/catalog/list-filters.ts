@@ -18,7 +18,7 @@ import { type TmdbKind, tmdbNumberOf } from './tmdb-credits.ts'
 import {
   entryKnownFor,
   byRank,
-  entryName,
+  entryNames,
   type EntryMatch,
   isTmdbEntry,
   searchEntries,
@@ -1633,10 +1633,7 @@ export const listFilterNames = (
         JSON.stringify(items),
       ))
         names[text(row, 'id')] = text(row, 'rotulo')
-    for (const id of items) {
-      const name = yield* entryName(db, id)
-      if (name !== undefined) names[id] = name
-    }
+    for (const [id, name] of yield* entryNames(db, items)) names[id] = name
     const sagas = all('sagas').map(String)
     if (sagas.length > 0) {
       const labels = yield* sagaLabels

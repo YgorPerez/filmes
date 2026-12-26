@@ -44,11 +44,7 @@ import {
   listText,
   TMDB_COLLECTION_WORDING,
 } from '../../evidence/wording.ts'
-import {
-  entryLinks,
-  entryName,
-  type EntryLink,
-} from '../../catalog/tmdb-choices.ts'
+import { entryLinks, type EntryLink } from '../../catalog/tmdb-choices.ts'
 import { FILMES_SOURCE, WATCHLIST_SERVICES } from '../../people/people.ts'
 import {
   text,
@@ -1607,59 +1603,68 @@ interface StatedLink {
  * as the director. */
 const LATER_ROLES = ['montador', 'figurinista', 'diretor_de_arte']
 
-/** Hers on the Catálogo's entities, each film's best link first. */
-const statedOnEntities = (db: Connection, table: string, person: string) =>
-  Effect.map(
-    db.all(
-      `SELECT d.fato_id, d.data, d.fonte, d.especifico, d.reacao, d.texto,
-              a.filme_id, a.predicado, e.rotulo AS entidade,
-              ${portugueseLabelSql('e')} AS entidade_pt
-       FROM ${table} d
-       JOIN arestas a   ON a.entidade_id = d.alvo
-       JOIN entidades e ON e.id = d.alvo
-       WHERE d.pessoa = ? AND d.reacao IS NOT NULL
-       ORDER BY d.fato_id, a.filme_id,
-         a.predicado IN (${LATER_ROLES.map((role) => `'${role}'`).join(', ')}),
-         a.predicado`,
-      person,
-    ),
-    (rows) =>
-      rows.map((row): StatedLink => ({
+/** The links of a row of `statedLinks`: its own edge, or those of the entry
+ * it speaks of. */
+const linksOf = (
+  row: Row,
+  entries: ReadonlyMap<string, ReadonlyArray<EntryLink>>,
+): StatedLink[] => {
+  if (row['filme_id'] !== null)
+    return [
+      {
         fact: row,
         film: text(row, 'filme_id'),
         predicate: text(row, 'predicado'),
         entity: text(row, 'entidade'),
         portuguese: num(row, 'entidade_pt') === 1,
-      })),
-  )
+      },
+    ]
+  const order = ({ film, predicate }: EntryLink) =>
+    `${film} ${LATER_ROLES.includes(predicate) ? 1 : 0} ${predicate}`
+  return (entries.get(text(row, 'alvo')) ?? [])
+    .toSorted((a, b) => (order(a) < order(b) ? -1 : 1))
+    .map(({ film, predicate, name }) => ({
+      fact: row,
+      film,
+      predicate,
+      entity: name,
+      portuguese: true,
+    }))
+}
 
-/** Hers on someone only TMDB had when she said it (#3820), by TMDB's
- * credits and by the match's own links. */
-const statedOnEntries = (db: Connection, table: string, person: string) =>
+/** Hers in both tables, each film's best link first: on the Catálogo's
+ * entities by their edges and, on someone only TMDB had when she said it
+ * (#3820), by TMDB's credits and the match's own links. The first read has
+ * those facts too, so only someone with one costs another query. */
+const statedLinks = (db: Connection, person: string) =>
   Effect.gen(function* () {
-    const facts = yield* db.all(
-      `SELECT fato_id, data, fonte, especifico, reacao, texto, alvo FROM ${table}
-       WHERE pessoa = ? AND reacao IS NOT NULL AND alvo LIKE 'tmdb-%'
-       ORDER BY fato_id`,
-      person,
+    const tables = yield* Effect.forEach(TABLES, (said) =>
+      Effect.map(
+        db.all(
+          `SELECT d.fato_id, d.data, d.fonte, d.especifico, d.reacao, d.texto,
+                  d.alvo, a.filme_id, a.predicado, e.rotulo AS entidade,
+                  ${portugueseLabelSql('e')} AS entidade_pt
+           FROM ${said.table} d
+           LEFT JOIN entidades e ON e.id = d.alvo
+           LEFT JOIN arestas a   ON a.entidade_id = e.id
+           WHERE d.pessoa = ? AND d.reacao IS NOT NULL
+             AND (a.filme_id IS NOT NULL OR d.alvo LIKE 'tmdb-%')
+           ORDER BY d.fato_id, a.filme_id,
+             a.predicado IN (${LATER_ROLES.map((role) => `'${role}'`).join(', ')}),
+             a.predicado`,
+          person,
+        ),
+        (rows) => ({ ...said, rows }),
+      ),
     )
-    const links = yield* Effect.forEach(facts, (fact) =>
-      Effect.gen(function* () {
-        const target = text(fact, 'alvo')
-        const entity = (yield* entryName(db, target)) ?? target
-        const order = ({ film, predicate }: EntryLink) =>
-          `${film} ${LATER_ROLES.includes(predicate) ? 1 : 0} ${predicate}`
-        return (yield* entryLinks(db, target))
-          .toSorted((a, b) => (order(a) < order(b) ? -1 : 1))
-          .map((link): StatedLink => ({
-            ...link,
-            fact,
-            entity,
-            portuguese: true,
-          }))
-      }),
+    const entries = yield* entryLinks(
+      db,
+      tables.flatMap(({ rows }) => rows.map((row) => text(row, 'alvo'))),
     )
-    return links.flat()
+    return tables.map(({ rows, ...said }) => ({
+      ...said,
+      links: rows.flatMap((row) => linksOf(row, entries)),
+    }))
   })
 
 const stated: Signal = {
@@ -1668,12 +1673,12 @@ const stated: Signal = {
     Effect.gen(function* () {
       const weight = round.weights.people.statement_weight
       const out: Evidence[] = []
-      for (const { table, kind, opening } of TABLES) {
+      for (const { kind, opening, links } of yield* statedLinks(
+        round.db,
+        person,
+      )) {
         const seen = new Set<string>()
-        for (const { fact, film, predicate, entity, portuguese } of [
-          ...(yield* statedOnEntities(round.db, table, person)),
-          ...(yield* statedOnEntries(round.db, table, person)),
-        ]) {
+        for (const { fact, film, predicate, entity, portuguese } of links) {
           const key = `${text(fact, 'fato_id')}\0${film}`
           if (!round.candidates.has(film) || seen.has(key)) continue
           seen.add(key)

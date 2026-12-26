@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
   exportMyData,
+  makeEngine,
   namePage,
   personState,
   personVeto,
@@ -18,6 +19,7 @@ import {
   searchFilterItems,
   signIn,
 } from '../src/index.ts'
+import { measureQueries } from './measure-queries.ts'
 import {
   GUARDIOES,
   HELENA,
@@ -146,6 +148,32 @@ describe('in the Recomendação', () => {
       )
     },
   )
+
+  test('with no such choice asks nothing of TMDB, and with any asks once for the Vetos and once for the Declarados', async () => {
+    const tmdb = await useCredits()
+    const queries = async () => {
+      const engine = makeEngine({ ...tmdb.fixture.vars, ...tmdb.vars })
+      let asked = 0
+      await measureQueries(
+        () => engine.run(searchCatalog({ query: 'farol' })),
+        () => engine.run(recommend({ attendees: ['teo'] }), asTeo),
+        (sql) => {
+          if (/creditos_tmdb|itens_tmdb/.test(sql)) asked++
+        },
+      ).finally(engine.dispose)
+      return asked
+    }
+
+    const none = await queries()
+    await veto(tmdb, NILO)
+    await state(tmdb, 'tmdb-person-902')
+    const one = await queries()
+    await veto(tmdb, NINE)
+    await state(tmdb, 'tmdb-person-903')
+    const two = await queries()
+
+    expect([none, one, two]).toEqual([0, 2, 2])
+  })
 
   test('a Declarado counts once for each of his titles', async () => {
     const tmdb = await useCredits()

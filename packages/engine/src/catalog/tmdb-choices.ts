@@ -3,12 +3,7 @@ import { num, text } from '../sqlite/row.ts'
 import type { Connection } from '../sqlite/Sqlite.ts'
 import type { Clause } from './list-filters.ts'
 import { isShownSql } from './shown-entry.ts'
-import {
-  creditedName,
-  type TmdbKind,
-  tmdbMatches,
-  tmdbNumberOf,
-} from './tmdb-credits.ts'
+import { type TmdbKind, tmdbNumberOf } from './tmdb-credits.ts'
 import { displayTitleSql, searchKey } from './title.ts'
 
 // What she chose about someone only TMDB has (#3820, ADR 0022): a filter, a Veto, a Declarado or a Relato on
@@ -46,63 +41,122 @@ const PREDICATE_OF: Readonly<Record<string, string>> = {
   studio: 'estudio',
 }
 
+/** SQL: the entries of the JSON list ?1, each with the entity it is by
+ * Wikidata's match and how it is called: the entity's name, else TMDB's. */
+const ASKED = `asked AS MATERIALIZED (
+    SELECT j.value ->> 'id' AS id, j.value ->> 'kind' AS tipo, j.value ->> 'tmdbId' AS tmdb_id,
+      (SELECT min(e.id) FROM itens_tmdb i JOIN entidades e ON e.id = i.item
+        WHERE i.tipo = j.value ->> 'kind' AND i.tmdb_id = j.value ->> 'tmdbId') AS item
+      FROM json_each(?1) j),
+  named AS MATERIALIZED (
+    SELECT q.*, COALESCE(
+      (SELECT COALESCE(NULLIF(r.pt, ''), NULLIF(r.en, ''), NULLIF(r.mul, ''), e.rotulo)
+         FROM entidades e LEFT JOIN rotulos_wikidata r ON r.item = e.id
+        WHERE e.id = q.item),
+      (SELECT c.nome FROM creditos_tmdb c
+        WHERE c.tipo = q.tipo AND c.tmdb_id = q.tmdb_id
+        ORDER BY c.data DESC LIMIT 1)) AS nome
+      FROM asked q)`
+
+/** What `ASKED` takes: the entries among `targets`, each once. */
+const askedOf = (targets: Iterable<string>) =>
+  [...new Set(targets)].flatMap((id) => {
+    const entry = entryOf(id)
+    return entry === undefined ? [] : [{ id, ...entry }]
+  })
+
 /** A title of an entry, by the link that puts it there. */
 export interface EntryLink {
   readonly film: string
   readonly predicate: string
+  /** How the entry is called. */
+  readonly name: string
 }
 
-/** Every title of the entry `target`, by its match's edges and by TMDB's
- * credits: a link both have comes once. Empty for any other target. */
-export const entryLinks = (db: Connection, target: string) =>
+/** Every title of the entries among `targets`, by the match's edges and by
+ * TMDB's credits: a link both have comes once. One query for all of them,
+ * and none when no target is an entry. */
+export const entryLinks = (db: Connection, targets: Iterable<string>) =>
   Effect.gen(function* () {
-    const entry = entryOf(target)
-    if (entry === undefined) return []
-    const { kind, tmdbId } = entry
-    const match = (yield* tmdbMatches(db, kind, [tmdbId])).get(tmdbId)
-    const rows = yield* db.all(
-      `SELECT filme_id, predicado FROM arestas WHERE entidade_id = ?1
+    const links = new Map<string, EntryLink[]>()
+    const asked = askedOf(targets)
+    if (asked.length === 0) return links
+    for (const row of yield* db.all(
+      `WITH ${ASKED}
+       SELECT n.id, n.nome, a.filme_id, a.predicado
+         FROM named n CROSS JOIN arestas a ON a.entidade_id = n.item
        UNION
-       SELECT c.filme_id, p.value FROM creditos_tmdb c
-         JOIN json_each(?4) p ON p.key = c.papel
-        WHERE c.tipo = ?2 AND c.tmdb_id = ?3`,
-      match?.id ?? '',
-      kind,
-      tmdbId,
+       SELECT n.id, n.nome, c.filme_id, p.value FROM named n
+         CROSS JOIN creditos_tmdb c ON c.tipo = n.tipo AND c.tmdb_id = n.tmdb_id
+         JOIN json_each(?2) p ON p.key = c.papel`,
+      JSON.stringify(asked),
       JSON.stringify(PREDICATE_OF),
+    )) {
+      const link = {
+        film: text(row, 'filme_id'),
+        predicate: text(row, 'predicado'),
+        name: text(row, 'nome'),
+      }
+      const known = links.get(text(row, 'id'))
+      if (known === undefined) links.set(text(row, 'id'), [link])
+      else known.push(link)
+    }
+    return links
+  })
+
+/** The titles of the entries of `targets`, by entry; as `entryLinks`. */
+export const entryFilms = (db: Connection, targets: Iterable<string>) =>
+  Effect.map(
+    entryLinks(db, targets),
+    (links) =>
+      new Map(
+        [...links].map(
+          ([id, found]) =>
+            [id, new Set(found.map(({ film }) => film))] as const,
+        ),
+      ),
+  )
+
+/** What each entry among `targets` is: its entity, itself with no match, and
+ * its name, undefined when no title here credits it. One query, and none
+ * with no entry. */
+const entriesNamed = (db: Connection, targets: Iterable<string>) =>
+  Effect.gen(function* () {
+    const asked = askedOf(targets)
+    if (asked.length === 0) return []
+    const rows = yield* db.all(
+      `WITH ${ASKED} SELECT id, COALESCE(item, id) AS item, nome FROM named`,
+      JSON.stringify(asked),
     )
-    return rows.map((row): EntryLink => ({
-      film: text(row, 'filme_id'),
-      predicate: text(row, 'predicado'),
+    return rows.map((row) => ({
+      id: text(row, 'id'),
+      entity: text(row, 'item'),
+      name: row['nome'] === null ? undefined : text(row, 'nome'),
     }))
   })
 
-/** The titles of the entries of `targets`. */
-export const entryFilms = (db: Connection, targets: ReadonlyArray<string>) =>
+/** The names of the entries among `ids` that have one. */
+export const entryNames = (db: Connection, ids: Iterable<string>) =>
   Effect.map(
-    Effect.forEach(targets, (target) => entryLinks(db, target)),
-    (links) => new Set(links.flat().map(({ film }) => film)),
+    entriesNamed(db, ids),
+    (entries) =>
+      new Map(
+        entries.flatMap(({ id, name }) =>
+          name === undefined ? [] : [[id, name] as const],
+        ),
+      ),
   )
 
-/** How an entry is called: its match's name, else TMDB's. Undefined when
- * no title here credits it, and for any other id. */
-export const entryName = (db: Connection, id: string) =>
+/** The entity of each of `targets`, an entry's by its match, else the target
+ * itself. */
+export const entitiesOf = (db: Connection | null, targets: Iterable<string>) =>
   Effect.gen(function* () {
-    const entry = entryOf(id)
-    if (entry === undefined) return undefined
-    const { kind, tmdbId } = entry
-    const match = (yield* tmdbMatches(db, kind, [tmdbId])).get(tmdbId)
-    return match?.name ?? (yield* creditedName(db, kind, tmdbId))
-  })
-
-/** The entity an entry is, or the target itself with no match. */
-export const entityOfEntry = (db: Connection | null, target: string) =>
-  Effect.gen(function* () {
-    const entry = entryOf(target)
-    if (entry === undefined || db === null) return target
-    const { kind, tmdbId } = entry
-    const matches = yield* tmdbMatches(db, kind, [tmdbId])
-    return matches.get(tmdbId)?.id ?? target
+    const all = [...targets]
+    const entities = new Map(all.map((target) => [target, target]))
+    if (db !== null)
+      for (const { id, entity } of yield* entriesNamed(db, all))
+        entities.set(id, entity)
+    return entities
   })
 
 /** The test of a filter on `values`, QIDs and TMDB's ids: `edges` with the
@@ -117,13 +171,10 @@ export const withEntries = (
   listed?: ReadonlyMap<string, ReadonlyArray<string>>,
 ) =>
   Effect.gen(function* () {
-    const entries = values.flatMap((id) => entryOf(id) ?? [])
+    const entries = askedOf(values)
     if (entries.length === 0) return edges(values)
-    const items = new Set(values.filter((id) => !isTmdbEntry(id)))
-    for (const { kind, tmdbId } of entries) {
-      const match = (yield* tmdbMatches(db, kind, [tmdbId])).get(tmdbId)
-      if (match !== undefined) items.add(match.id)
-    }
+    const entities = (yield* entitiesOf(db, values)).values()
+    const items = new Set([...entities].filter((id) => !isTmdbEntry(id)))
     const base = edges([...items])
     return {
       sql: `(${base.sql} OR f.id IN (
@@ -187,11 +238,11 @@ export const searchEntries = (
     const id = query.trim().toLowerCase()
     const tmdbId = tmdbNumberOf(kind, id)
     if (tmdbId !== undefined) {
-      const label = yield* entryName(db, id)
-      const films = yield* entryFilms(db, [id])
+      const label = (yield* entryNames(db, [id])).get(id)
+      const films = (yield* entryFilms(db, [id])).get(id)
       return label === undefined
         ? []
-        : [{ id, label, rank: 0, films: films.size }]
+        : [{ id, label, rank: 0, films: films?.size ?? 0 }]
     }
     const key = searchKey(query)
     const long = key.length >= TRIGRAM
@@ -228,7 +279,7 @@ export const searchEntries = (
  * another of its name, and its links. */
 export const entryKnownFor = (db: Connection, id: string) =>
   Effect.gen(function* () {
-    const links = yield* entryLinks(db, id)
+    const links = (yield* entryLinks(db, [id])).get(id) ?? []
     const films = yield* db.all(
       `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM filmes f
        WHERE f.id IN (SELECT value FROM json_each(?)) AND ${isShownSql('f.id')}

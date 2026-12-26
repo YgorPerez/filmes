@@ -1,5 +1,5 @@
 import { joinedLanguage } from '../../catalog/origins.ts'
-import { entryFilms, entryName } from '../../catalog/tmdb-choices.ts'
+import { entryFilms, entryNames } from '../../catalog/tmdb-choices.ts'
 import { noGenomeSql } from '../../catalog/tag-films.ts'
 import { Effect } from 'effect'
 import {
@@ -251,28 +251,29 @@ const filmsWith = (
       films,
     )
     const credited = yield* entryFilms(db, people)
-    return new Set([...rows.map((row) => text(row, 'filme_id')), ...credited])
+    return new Set([
+      ...rows.map((row) => text(row, 'filme_id')),
+      ...[...credited.values()].flatMap((found) => [...found]),
+    ])
   })
+
+/** SQL: the entity `e` has an edge of `PERSON_PREDICATES`. */
+export const TAKES_PERSON = `EXISTS (
+  SELECT 1 FROM arestas a WHERE a.entidade_id = e.id
+     AND a.predicado IN (${PERSON_PREDICATES.map((p) => `'${p}'`).join(', ')}))`
 
 /** The label of a person the Catálogo has in an edge of
  * `PERSON_PREDICATES`, or that TMDB credits here; undefined otherwise. */
 const personLabel = (db: Connection, id: string) =>
   Effect.gen(function* () {
-    const entry = yield* entryName(db, id)
+    const entry = (yield* entryNames(db, [id])).get(id)
     if (entry !== undefined) return entry
     const row = yield* db.get(
-      `SELECT e.rotulo FROM entidades e WHERE e.id = ?1 AND EXISTS (
-         SELECT 1 FROM arestas a WHERE a.entidade_id = e.id
-           AND a.predicado IN (SELECT value FROM json_each(?2)))`,
+      `SELECT e.rotulo FROM entidades e WHERE e.id = ? AND ${TAKES_PERSON}`,
       id,
-      JSON.stringify(PERSON_PREDICATES),
     )
     return row === undefined ? undefined : text(row, 'rotulo')
   })
-
-/** Whether "com fulano" takes `id`. */
-export const takesPerson = (db: Connection, id: string) =>
-  Effect.map(personLabel(db, id), (label) => label !== undefined)
 
 /** Each person's label, in the order asked; fails `unknown_target` on one
  * with no person edge in the Catálogo. */
