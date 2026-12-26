@@ -32,7 +32,7 @@ internal fun View.shade(bottom: Boolean) = token(R.color.finder_canvas).let { ca
     ).apply { setDither(true) }
 }
 
-private fun pill(fill: Int, radius: Int) = GradientDrawable().apply {
+internal fun pill(fill: Int, radius: Int) = GradientDrawable().apply {
     cornerRadius = radius.toFloat()
     setColor(fill)
 }
@@ -108,6 +108,12 @@ internal fun Button.setIcon(icon: Int, number: String? = null) {
     setCompoundDrawables(drawable, null, null, null)
     compoundDrawableTintList = textColors
     setPadding(((layoutParams?.width ?: dp(56)) - side) / 2, 0, 0, 0)
+}
+
+/** The button of Volume says when the film is [silent]. */
+internal fun Button.volumeIcon(silent: Boolean) {
+    setIcon(if (silent) R.drawable.player_muted else R.drawable.player_volume)
+    contentDescription = TitleVolume.LABEL + if (silent) ", mudo" else ""
 }
 
 /** A button of the bottom row: its icon over a short label, clear until focused or pressed. */
