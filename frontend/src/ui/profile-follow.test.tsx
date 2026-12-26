@@ -114,3 +114,14 @@ it('a change leaves nothing behind, and one refused leaves the page as it is', a
   hears('pageshow')
   expect(reload).toHaveBeenCalledOnce()
 })
+
+it('on a Casa’s browser the page that opens the profile is the one that tells the others (#3679)', async () => {
+  render(<PageOf person="vera" />)
+  const change = leaving(async () => ({ href: '/perfis?pessoa=iara' }), {
+    later: true,
+  })
+  await change({ person: 'iara' })
+  expect(localStorage.getItem(OPEN)).toBe('vera')
+  hears('pagehide')
+  expect(hidden()).toBe(true)
+})

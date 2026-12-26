@@ -48,15 +48,17 @@ const hidePage = () => {
 }
 
 /** `change`, which leaves nothing of this profile behind once it opens
- * another, and tells the other tabs. */
+ * another, and tells the other tabs. `later`: the page it leads to opens the
+ * profile and tells them (#3679); before it they would find the old one. */
 export const leaving =
   <F extends { person: string }>(
     change: (face: F, pin?: string) => Promise<ProfileChange>,
+    { later = false } = {},
   ) =>
   async (face: F, pin?: string) => {
     const answer = await change(face, pin)
     if ('href' in answer) {
-      noteProfile(face.person)
+      if (!later) noteProfile(face.person)
       window.addEventListener('pagehide', hidePage, { once: true })
     }
     return answer

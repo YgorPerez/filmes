@@ -13,7 +13,7 @@ const SIGNED = {
   forgotHref: '/auth/pin',
 }
 const CASA = {
-  change: leaving(changeCasaProfile),
+  change: leaving(changeCasaProfile, { later: true }),
   pickerHref: '/perfis',
   groupHref: '/perfis?grupo=sim',
 }
