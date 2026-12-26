@@ -73,6 +73,7 @@ import { ValidatedForm, useHydrated } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
 import { TargetField, type Describe } from './film-lookup'
 import { BusyLabel, AppLink, Button } from './ds/button'
+import { useCasaSignIn } from './profile-follow'
 import {
   HOUSEHOLD_DEFAULTS,
   HISTORY,
@@ -1763,10 +1764,7 @@ function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
         <HouseholdStatsSection stats={stats} year={year} />
       )}
       {household.closed ? (
-        <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
-          Os ajustes desta Casa só abrem para quem está nela e entra com a
-          própria conta.
-        </p>
+        <ClosedSettings />
       ) : (
         <LinkList
           items={[
@@ -1779,6 +1777,17 @@ function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
         />
       )}
     </>
+  )
+}
+
+/** Hers alone, by her own sign-in: no Casa's browser has them (#3679). */
+function ClosedSettings() {
+  const signIn = useCasaSignIn()
+  return (
+    <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+      Os ajustes desta Casa só abrem para quem está nela e entra com a própria
+      conta. {signIn && <AppLink href={signIn}>Entrar</AppLink>}
+    </p>
   )
 }
 

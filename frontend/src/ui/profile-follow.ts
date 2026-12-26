@@ -1,6 +1,8 @@
 import type { ProfileChange } from '@filmes/finder/profile-menu-words'
 import { forgetLinks } from '@filmes/finder/kept-links'
+import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
+import { loginBack, signInPath } from '#/content/paths'
 import { SEEN_KEY } from './intro'
 import { openStorage } from './open-storage'
 
@@ -22,7 +24,7 @@ function tabStorage() {
 
 /** Whose profile is open, by slug; '' for nobody's, until she picks. A login
  * begins with none (`/entrar` drops it), and leaves what she came for. */
-function noteProfile(person: string) {
+export function noteProfile(person: string) {
   const kept = openStorage()
   if (!kept) return
   if ((kept.getItem(OPEN) ?? person) !== person) forgetProfile()
@@ -83,4 +85,14 @@ export function useProfileFollow(person: string) {
     document.addEventListener('visibilitychange', look, { signal })
     return () => stop.abort()
   }, [person])
+}
+
+/** On a Casa's browser (#3679), where what takes her own sign-in leads: the
+ * login, back to this page when it may. Undefined anywhere else. */
+export function useCasaSignIn() {
+  const state = useRouter({ warn: false })?.state
+  if (!state?.matches[0]?.context.owner?.casa) return undefined
+  const { pathname, searchStr } = state.location
+  const back = loginBack(pathname + searchStr) ?? loginBack(pathname)
+  return back ? signInPath(back) : '/entrar'
 }

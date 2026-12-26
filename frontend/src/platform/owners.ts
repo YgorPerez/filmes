@@ -89,6 +89,7 @@ import {
   tokenHash as hash,
   type AuthDatabase,
   openAuthDatabase,
+  readCookie,
   requestMemo,
   setBorrowedProfile,
   setRequestAccount,
@@ -96,6 +97,12 @@ import {
   LOGIN_ENDS,
 } from './server-env'
 import { withinChild } from './child-profile'
+import {
+  casaFaces,
+  casaProfile,
+  openHousehold,
+  reopenPath,
+} from './shared-browsers'
 import { signingKey } from './signing-key'
 import { ownProfilePath } from '#/content/own-profile-path'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
@@ -233,6 +240,9 @@ export const appClaimPage = (chave: string | undefined) =>
 export type Owner = PersonIdentity & {
   /** Someone else opened her profile (#3676). */
   readonly borrowed?: true
+  /** On a browser that entered with the Casa's password (#3679), where nobody
+   * signed in: the address of the Casa's own page of who watches. */
+  readonly casa?: string
 }
 
 /** The web login's accounts. Each answer is null when the engine cannot
@@ -568,15 +578,6 @@ const nameOf = (name: unknown) =>
   typeof name === 'string' && name.trim() !== '' && name.length <= 100
     ? name.trim()
     : null
-
-export function readCookie(request: Request, name: string) {
-  return request.headers
-    .get('cookie')
-    ?.split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`))
-    ?.slice(name.length + 1)
-}
 
 // The OAuth authorization server of the MCP connector (#120, ADR 0007), hand-written because SDK v2 dropped its own
 // (#75): the SDK only verifies the tokens this file issues (`mcp-endpoint.ts`). What claude.ai's custom connector
@@ -1867,6 +1868,8 @@ export type AuthOptions = {
   }
   /** The profiles a signed-in Conta opens (#3676); without it, only its own. */
   profiles?: ProfileDirectory
+  /** The profile a Casa's browser has open (#3679); without it, none. */
+  casa?: (request: Request) => ReturnType<typeof casaProfile>
   /** Runs what waited for Google (#3203); without it, nothing does. */
   finishAsked?: FinishAsked
   endpoints?: GoogleEndpoints
@@ -2004,6 +2007,23 @@ function profileNotOpened(
   logEngineError(outcome)
   return json({ error: 'unavailable' }, 503)
 }
+
+/** Her, in a profile someone else opened: neither her e-mail nor what she is
+ * as an admin goes to who opened it. */
+const borrowedActor = ({
+  person,
+  name,
+  avatar,
+  theme,
+}: Pick<Owner, 'person' | 'name' | 'avatar' | 'theme'>): Owner => ({
+  person,
+  name,
+  email: '',
+  admin: false,
+  borrowed: true,
+  ...(avatar && { avatar }),
+  ...(theme && { theme }),
+})
 
 /** Server only. Never send the email or a token to the browser. */
 export class Auth {
@@ -2155,7 +2175,7 @@ export class Auth {
   ): Promise<ProfileSession> {
     const signed = await this.holder(request, beforeConsent)
     const login = signed && this.verifiedSession(request)
-    if (!login) return { state: 'none' }
+    if (!login) return this.openedInCasa(request)
     const session = await this.openedIn(request, login.hash, signed)
     if (session.state === 'active') {
       if (session.borrowed)
@@ -2163,6 +2183,24 @@ export class Auth {
       else setRequestAccount(signed.account)
     }
     return session
+  }
+
+  /** The profile a browser that entered with the Casa's password has open
+   * (#3679). A login always wins, also one with the sign-up step pending. */
+  private async openedInCasa(request: Request): Promise<ProfileSession> {
+    const found = this.verifiedSession(request)
+      ? null
+      : await this.options.casa?.(request)
+    if (!found) return { state: 'none' }
+    const { home, household, ...profile } = found
+    setBorrowedProfile(profile.person)
+    return {
+      state: 'active',
+      signed: null,
+      actor: { ...borrowedActor(profile), casa: home },
+      borrowed: true,
+      household,
+    }
   }
 
   private async openedIn(
@@ -2189,19 +2227,10 @@ export class Auth {
     const profile = await this.stillInUse(session, signed, opened)
     if (!profile) return choose
     if (profile.own) return own
-    const { person, name, theme } = profile
     return {
       state: 'active',
       signed,
-      // Neither her e-mail nor what she is as an admin goes to who opened it.
-      actor: {
-        person,
-        name,
-        email: '',
-        admin: false,
-        borrowed: true,
-        ...(theme && { theme }),
-      },
+      actor: borrowedActor(profile),
       borrowed: true,
       household: opened.household,
     }
@@ -2839,6 +2868,7 @@ export function authFromEnvironment(
     accounts: accountsFromEngine(appEngine()),
     households: ownHouseholds(appEngine()),
     profiles: profilesFromEngine(appSignedEngine()),
+    casa: (request) => casaProfile(appSignedEngine(), request),
     claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     finishAsked,
     endpoints: stub,
@@ -2899,6 +2929,13 @@ export const withinProfile = <A>(
   read: () => Promise<A>,
 ) => withinChild(appEngine(), owner, asked, read)
 
+/** Whether `request` comes from a Casa's browser where nobody signed in
+ * (#3679). What the Casa's own page asks is of whom it names, and not of the
+ * profile in use. */
+export const fromCasaBrowser = (request: Request) =>
+  openHousehold(request) !== undefined &&
+  authFromEnvironment().verifiedSession(request) === null
+
 /** Who signed in and whose profile is in use, for what shows or changes it:
  * the only answer with a login whose profile closed. */
 export const currentProfile = (request: Request) => sessionOf(request)
@@ -2908,14 +2945,15 @@ export const currentProfile = (request: Request) => sessionOf(request)
  * use, nor whether there is one. */
 const currentLogin = async (request: Request) => {
   const session = await sessionOf(request)
-  return session.state === 'none' ? null : session.signed.account
+  return session.state === 'none' ? null : (session.signed?.account ?? null)
 }
 
 /** The faces the menu and the picker offer (#3678), of whoever signed in, in
- * whatever profile: never those of the one in use. Null with no login. */
+ * whatever profile: never those of the one in use. On a Casa's browser they
+ * are that Casa's (#3679). Null with neither. */
 export async function openableFaces(request: Request) {
   const account = await currentLogin(request)
-  if (account === null) return null
+  if (account === null) return casaFaces(appSignedEngine(), request)
   const found = await appSignedEngine().run(openableProfiles, { account })
   if (found.exitCode === 0) return found.output
   logEngineError(found)
@@ -2948,11 +2986,20 @@ export async function consentGate(request: Request): Promise<Response | null> {
   if (OPEN_BEFORE_CONSENT.test(url.pathname)) return null
   // Whose profile is in use is the page's to ask.
   if ((await currentProfile(request)).state !== 'none') return null
-  if (!(await currentConsent(request))) return null
+  if (!(await currentConsent(request))) return closedInCasa(request, url)
   // Excluir minha conta, back from its Google confirmation, is the step's.
   if (url.pathname === ACCOUNT_DELETION_PAGE)
     return redirect(CONSENT_DELETION_PAGE + url.search)
   return redirect(consentPath(loginBack(url.pathname + url.search)))
+}
+
+/** A Casa's browser whose profile closed (#3679) is sent to the login with the
+ * page she asked for: she goes to "Quem está assistindo?" instead, once. */
+function closedInCasa(request: Request, url: URL) {
+  if (url.pathname !== '/entrar' || url.searchParams.has('recusa')) return null
+  if (!fromCasaBrowser(request)) return null
+  const path = reopenPath(request)
+  return path === null ? null : redirect(path)
 }
 
 /** How her Conta's switch and strip stand; null when the engine could not

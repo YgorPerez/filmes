@@ -32,6 +32,18 @@ export const Borrowed: StoryObj<typeof YouLanding> = {
   },
 }
 
+/** On a browser that entered with the Casa's password (#3679): nobody is
+ * signed in, and leaving is in the settings of this browser. */
+export const CasaBrowser: StoryObj<typeof YouLanding> = {
+  args: {
+    name: 'Iara',
+    email: undefined,
+    handle: 'iara',
+    stats: '/pessoas/iara/estatisticas',
+    casa: '/perfis?pessoa=iara',
+  },
+}
+
 export const Settings: StoryObj<typeof YouLanding> = {
   ...onScreen('/voce/ajustes'),
   render: () => (

@@ -1,17 +1,32 @@
 import { personColors } from '@filmes/engine/person-colors'
-import { changeSiteProfile } from '#/content/profile-change'
+import { changeCasaProfile, changeSiteProfile } from '#/content/profile-change'
 import { loadFaces } from '#/content/profile-faces'
 import { ProfileMenu } from './ds/profile-menu'
 import { leaving } from './profile-follow'
 
-// Her face at the end of the bar, signed in with a Conta (#3678): the profiles of all her Casas, one tap away.
+// Her face at the end of the bar, signed in with a Conta (#3678): the profiles of all her Casas, one tap away. On a
+// Casa's browser (#3679), those of that Casa, and what its own page offers.
 
-const change = leaving(changeSiteProfile())
+const SIGNED = {
+  change: leaving(changeSiteProfile()),
+  createHref: '/casas/nova',
+  forgotHref: '/auth/pin',
+}
+const CASA = {
+  change: leaving(changeCasaProfile),
+  pickerHref: '/perfis',
+  groupHref: '/perfis?grupo=sim',
+}
 
 export function SiteProfileMenu({
-  owner: { person, name, avatar },
+  owner: { person, name, avatar, casa },
 }: {
-  owner: { person: string; name: string; avatar?: string | undefined }
+  owner: {
+    person: string
+    name: string
+    avatar?: string | undefined
+    casa?: string | undefined
+  }
 }) {
   const face = {
     person,
@@ -27,9 +42,7 @@ export function SiteProfileMenu({
       viewers={[face]}
       households={[]}
       load={loadFaces}
-      change={change}
-      createHref="/casas/nova"
-      forgotHref="/auth/pin"
+      {...(casa ? CASA : SIGNED)}
     />
   )
 }

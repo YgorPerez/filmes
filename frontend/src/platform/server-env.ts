@@ -79,7 +79,7 @@ type Scope = {
   account: string | null
   /** The profile in use that is not the Conta's own (#3676), by its slug. */
   borrowed?: string
-  /** Who opened it (#3677), by slug. */
+  /** Who opened it (#3677), by slug; absent on a Casa's browser (#3679). */
   openedBy?: string
   /** Why the profile in use did not let the request through. */
   refused?: string
@@ -113,21 +113,35 @@ export function setRequestAccount(account: string): void {
 }
 
 /** The rest of the request runs in the profile of `person`, whom another
- * Conta, `openedBy`'s, opened: as her, without what takes her own sign-in. */
-export function setBorrowedProfile(person: string, openedBy: string): void {
+ * Conta, `openedBy`'s, opened, or nobody signed in, on a Casa's browser
+ * (#3679): as her, without what takes her own sign-in. */
+export function setBorrowedProfile(person: string, openedBy?: string): void {
   const current = scope.getStore()
   if (!current) return
   current.account = null
   current.borrowed = person
-  current.openedBy = openedBy
+  if (openedBy === undefined) delete current.openedBy
+  else current.openedBy = openedBy
+}
+
+/** `run` as the Casa's browser itself (#3679), for its own page and what plays
+ * there: they name whoever they are of, and check each PIN. The rest of the
+ * request goes on in the profile it has open. One that a Conta opened stays as
+ * it is. */
+export function asCasaBrowser<A>(run: () => A): A {
+  const current = scope.getStore()
+  if (current?.borrowed === undefined || current.openedBy !== undefined)
+    return run()
+  const { borrowed: _, ...own } = current
+  return scope.run(own, run)
 }
 
 /** What `setBorrowedProfile` kept for the request, if anything. */
 export function borrowedProfile() {
   const { borrowed, openedBy } = scope.getStore() ?? {}
-  return borrowed === undefined || openedBy === undefined
+  return borrowed === undefined
     ? undefined
-    : { borrowed, openedBy }
+    : { borrowed, ...(openedBy !== undefined && { openedBy }) }
 }
 
 /** The answer of the request says that the profile in use refused it. */
@@ -160,6 +174,16 @@ export function requestMemo<A>(key: string, compute: () => A): A {
   if (!memo) return compute()
   if (!memo.has(key)) memo.set(key, compute())
   return memo.get(key) as A
+}
+
+/** The cookie `name` that `request` brings. */
+export function readCookie(request: Request, name: string) {
+  return request.headers
+    .get('cookie')
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`))
+    ?.slice(name.length + 1)
 }
 
 /** Which phone this is (#3204): a hash the app makes, so the same one

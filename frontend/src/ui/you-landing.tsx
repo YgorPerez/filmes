@@ -1,6 +1,10 @@
 import { forgetLinks } from '@filmes/finder/kept-links'
 import { useQueryClient } from '@tanstack/react-query'
-import { browserStorage, MY_PROFILE_PATH } from '@filmes/finder/settings'
+import {
+  browserStorage,
+  MY_PROFILE_PATH,
+  SETTINGS,
+} from '@filmes/finder/settings'
 import {
   SETTINGS_ROWS,
   YOU_ROWS,
@@ -8,6 +12,7 @@ import {
   type YouRow,
 } from '@filmes/finder/you-words'
 import { AppLink, Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
 import { useRouter } from '@tanstack/react-router'
 import { useLayoutEffect } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
@@ -87,6 +92,7 @@ export function YouLanding({
   email,
   handle,
   stats,
+  casa,
 }: {
   avatar: string | undefined
   /** Whether she has a Perfil: without a Conta there is none to open. */
@@ -98,6 +104,8 @@ export function YouLanding({
   handle: string
   /** Her Estatísticas' address. */
   stats: string
+  /** On a Casa's browser (#3679): the Casa's own page of who watches. */
+  casa?: string | undefined
 }) {
   useRowFocus(handle)
   const pages: Partial<Record<YouRow, Omit<LinkListItem, 'label'>>> = {
@@ -156,7 +164,7 @@ export function YouLanding({
       notice={<WaitingUpdate />}
     >
       <LinkList items={linksOf(YOU_ROWS, pages)} />
-      <Logout />
+      {casa ? <CasaDevice href={casa + '&ajustes=aparelho'} /> : <Logout />}
     </Landing>
   )
 }
@@ -203,6 +211,18 @@ export function SettingsLanding({
     </main>
   )
 }
+
+/** Nobody is signed in there: leaving is the Casa's, in the settings of this
+ * browser. */
+const CasaDevice = ({ href }: { href: string }) => (
+  <AppLink
+    href={href}
+    data-reload
+    className={buttonClass({ variant: 'secondary', className: 'w-full' })}
+  >
+    {SETTINGS.device.title}
+  </AppLink>
+)
 
 function Logout() {
   const client = useQueryClient()

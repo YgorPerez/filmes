@@ -610,6 +610,24 @@ test('one place reads what the session keeps of the profile', () => {
   ])
 })
 
+test('a Casa’s browser has its profile by the same resolver, and one page of its own', () => {
+  const having = (pattern: RegExp) =>
+    [...sources].filter(([, text]) => pattern.test(text)).map(([file]) => file)
+  const BROWSERS = 'platform/shared-browsers.ts'
+  expect(having(/\bcasaProfile\b/).toSorted()).toEqual([OWNERS, BROWSERS])
+  // Only the login's own answer calls it (#3679).
+  expect(source(OWNERS).match(/\boptions\.casa\b/g)).toHaveLength(1)
+  expect(having(/\bprofileInCasa\(/)).toEqual([BROWSERS])
+  // What runs apart from the profile open there: the Casa's page, which names
+  // whom it is of, and what the browser itself sends.
+  expect(having(/\basCasaBrowser\(/)).toEqual(['content/shared-household.ts'])
+  expect(having(/\bfromCasaBrowser\(/).toSorted()).toEqual([
+    'platform/households.ts',
+    'platform/operations.ts',
+    OWNERS,
+  ])
+})
+
 test('what asks when a login ends reads the real expiry', () => {
   // Every statement on the logins, but the one that writes a new one.
   const statements = [...sources].flatMap(([file, text]) =>

@@ -7,6 +7,10 @@ export function signedInAs(owner: owners.Owner | null) {
   const doors = [
     vi.spyOn(owners, 'currentOwner').mockResolvedValue(owner),
     vi.spyOn(owners, 'currentActor').mockResolvedValue(owner),
+    // A login wins over the Casa this browser may also be in (#3679).
+    ...(owner
+      ? [vi.spyOn(owners, 'fromCasaBrowser').mockReturnValue(false)]
+      : []),
   ]
   return () => doors.forEach((door) => door.mockRestore())
 }

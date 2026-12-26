@@ -27,14 +27,17 @@ import {
 //
 // Only `Auth.profileSession` reads this. Server only.
 
-/** Who signed in, and whose profile is in use. `none`: no login. `choose`:
- * the profile that was open is closed, and nobody's is until she picks. */
+/** Who signed in, and whose profile is in use. `none`: no login, and no
+ * profile open on a Casa's browser. `choose`: the profile that was open is
+ * closed, and nobody's is until she picks. */
 export type ProfileSession =
   | { readonly state: 'none' }
   | { readonly state: 'choose'; readonly signed: SignedConta }
   | {
       readonly state: 'active'
-      readonly signed: SignedConta
+      /** Null on a browser that entered with the Casa's password (#3679):
+       * nobody signed in, and the profile is always `borrowed`. */
+      readonly signed: SignedConta | null
       /** Whose pages these are, and who writes. */
       readonly actor: Owner
       /** The actor is not who signed in. */

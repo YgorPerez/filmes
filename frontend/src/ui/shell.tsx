@@ -130,6 +130,8 @@ export type ShellOwner = {
   admin: boolean
   email?: string | undefined
   borrowed?: boolean | undefined
+  /** On a Casa's browser (#3679): the Casa's own page of who watches. */
+  casa?: string | undefined
   /** Her Avatar of the gallery. */
   avatar?: string | undefined
   /** The strip about the Relatórios de falha she still has (#2925). */

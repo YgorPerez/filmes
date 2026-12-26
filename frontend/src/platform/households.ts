@@ -6,6 +6,8 @@ import {
   browserSessions,
   HOUSEHOLD_COOKIE as cookie,
   makeRoom,
+  openPages,
+  type CasaPages,
 } from './shared-browsers'
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
@@ -144,7 +146,7 @@ import {
   destination,
   failureOf,
 } from './form-post'
-import { serverEnv } from './server-env'
+import { readCookie, serverEnv } from './server-env'
 import { ownSignInOf } from './profile-session'
 import {
   AUDIO_LANGUAGES,
@@ -305,7 +307,12 @@ import {
 } from '#/content/household-share'
 import { waitSeconds } from '@filmes/finder/pin-wait'
 import { searchWithin } from './child-profile'
-import { appEngine, appLinkEngine, logEngineError } from './engine'
+import {
+  appEngine,
+  appLinkEngine,
+  appSignedEngine,
+  logEngineError,
+} from './engine'
 import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
@@ -347,9 +354,9 @@ import {
   authFromEnvironment,
   confirmation,
   finderSigningKey,
+  fromCasaBrowser,
   clientIpHash,
   clientNetworkHash,
-  readCookie,
   requestLimit,
   type Owner,
 } from './owners'
@@ -5252,6 +5259,7 @@ type SharedSession = {
     value: NonNullable<Awaited<ReturnType<typeof homeShelves>>>
   }
   access: BrowserAccess & { proofs: Map<string, string> }
+  pages?: CasaPages
   primary?: string
   discovery?: { attendees: string[]; session: string }
   expires: number
@@ -5350,12 +5358,16 @@ function storeGroup(entry: SharedSession, group: StoredGroup) {
     entry.playing.delete('group:' + oldest)
   }
   entry.groups.set(group.session, group)
+  return sharedRedirect(groupPath(group))
+}
+
+function groupPath(group: StoredGroup) {
   const params = new URLSearchParams({ sessao: group.session })
   if (group.explore !== undefined) {
     params.set('pessoa', group.attendees[0]!)
     params.set('explorar', group.explore)
   }
-  return sharedRedirect('/perfis?' + params)
+  return '/perfis?' + params
 }
 
 function sharedRedirect(location: string, token?: string, secure = false) {
@@ -5382,9 +5394,17 @@ const OWN_HOUSEHOLD_ACTIONS: ReadonlySet<string> = new Set([
   'cancelar',
 ])
 
+/** Who asks `action`. The Casa's own page (#3679) names whom each of its
+ * writes is of, with whatever profile open: nobody is signed in there. */
+async function casaIdentity(request: Request, action: string) {
+  if (OWN_HOUSEHOLD_ACTIONS.has(action)) return identity(request)
+  return fromCasaBrowser(request)
+    ? { owner: null, origin: serverEnv().APP_ORIGIN }
+    : actingIdentity(request)
+}
+
 export async function serveHouseholdLogin(request: Request, action: string) {
-  const who = OWN_HOUSEHOLD_ACTIONS.has(action) ? identity : actingIdentity
-  const { owner, origin } = await who(request)
+  const { owner, origin } = await casaIdentity(request, action)
   if (
     !origin ||
     request.headers.get('origin') !== origin ||
@@ -5596,6 +5616,7 @@ export async function reportingDevice(token: string) {
 function selectProfiles(entry: SharedSession, primary: string) {
   if (entry.primary !== primary) {
     delete entry.savedHome
+    delete entry.pages
     entry.access.proofs.clear()
     entry.primary = primary
   }
@@ -5771,6 +5792,58 @@ async function browserProgress(
   return readShowProgressView(appEngine(), film, person)
 }
 
+type ViewAsk = {
+  person: string
+  session: string
+  explore?: string | undefined
+  film?: string | undefined
+  mode: 'saved' | 'refresh'
+}
+
+/** What `/perfis` shows in this browser, as she goes to it. Whoever it shows,
+ * or who chooses in a group, has every page of hers open there too (#3679). */
+export async function goToProfiles(request: Request, ask: ViewAsk) {
+  const { person, session, explore, film, mode } = ask
+  const view = await householdView(
+    request,
+    person,
+    session,
+    explore,
+    film,
+    mode,
+  )
+  // A refresh is the page she has open: it opens nobody.
+  if (mode !== 'refresh')
+    await openWatched(request, ask, view?.selected?.chooser)
+  return view
+}
+
+/** Opens the pages of `chooser`, or closes them when the page shows nobody. */
+async function openWatched(
+  request: Request,
+  { person, session }: ViewAsk,
+  chooser: string | undefined,
+) {
+  const entry = sharedSession(request)
+  if (!entry) return
+  const group = entry.groups.get(session)
+  const watching = attendeesOf(group, person).join(',')
+  const still = () =>
+    sharedSession(request) === entry && entry.primary === watching
+  if (chooser !== undefined)
+    await openPages(
+      appSignedEngine(),
+      entry,
+      chooser,
+      group ? groupPath(group) : profilePath(chooser, null, null, null),
+      still,
+    )
+  else if (still()) delete entry.pages
+}
+
+const attendeesOf = (group: StoredGroup | undefined, person: string) =>
+  group?.attendees ?? person.split(',')
+
 export async function householdView(
   request: Request,
   person: string,
@@ -5782,7 +5855,7 @@ export async function householdView(
   const entry = sharedSession(request)
   if (!entry) return null
   const group = entry.groups.get(session)
-  const attendees = group?.attendees ?? person.split(',')
+  const attendees = attendeesOf(group, person)
   if (mode === 'refresh' && entry.primary !== attendees.join(',')) return null
   selectProfiles(entry, attendees.join(','))
   entry.discovery = undefined

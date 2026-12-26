@@ -18,6 +18,8 @@ A browser where a Conta signed in may open the profile of someone who shares a C
 
 **The proof of the PIN is a second cookie**, HttpOnly and with no Max-Age, whose hash is on the row for six hours. The server's limit is there because a browser that restores its tabs also restores such cookies.
 
+**A Casa's browser answers with nobody signed in.** A browser that entered with the Casa's password (#3679) has no session in `auth.sqlite`. Its profile is kept with the Casa's session in memory (`platform/shared-browsers.ts`), as the same snapshot, and `Auth.profileSession` reads it when no login came: `active`, `borrowed`, and `signed` null. So everything above holds there without a second path, and whatever takes a sign-in refuses. The membership of who signed in has no counterpart, so the snapshot stands on the Casa's password instead: the engine checks it at every request. A personal login always wins, also one with the sign-up step pending. The Casa's own page (`/perfis`, `/api/casa/*`) still names whoever it shows and checks each PIN itself, so it runs outside the open profile (`asCasaBrowser`, `fromCasaBrowser`); nothing else may.
+
 ## Consequences
 
 - The previous image does not know the columns, and would read a browser in someone else's profile as the Conta that signed in, without its PIN. So while a session has a profile, `expires_at` is 0 and `login_expires_at` keeps the real one: after a rollback, that image sees a login that ended, and asks for Google. The same goes for a closed profile and for one's own opened with a PIN. Every query on when a login ends uses `LOGIN_ENDS`. During a deploy, a sign-in on the old image may sweep such a session, which signs that browser out.

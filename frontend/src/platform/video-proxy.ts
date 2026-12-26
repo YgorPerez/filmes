@@ -18,18 +18,21 @@ function refused(status: 401 | 403 | 404) {
   })
 }
 
-async function viewerOf(request: Request) {
+/** Whose videos the browser that asks may play. A Casa's plays the Casa's, and
+ * those of the profile it has open (#3679). */
+async function viewersOf(request: Request) {
   const owner = await currentActor(request)
-  if (owner) return personViewer(owner.person)
+  const hers = owner ? [personViewer(owner.person)] : []
+  if (owner && !owner.casa) return hers
   const household = openHousehold(request)
-  return household === undefined ? null : householdViewer(household)
+  return household === undefined ? hers : [...hers, householdViewer(household)]
 }
 
 export async function serveVideo(request: Request, token: string) {
-  const viewer = await viewerOf(request)
-  if (!viewer) return refused(401)
+  const viewers = await viewersOf(request)
+  if (viewers.length === 0) return refused(401)
   const video = videoOf(token)
   if (!video) return refused(404)
-  if (video.viewer !== viewer) return refused(403)
+  if (!viewers.includes(video.viewer)) return refused(403)
   return streamVideo(video.token, request, clientNetworkHash(request))
 }

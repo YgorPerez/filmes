@@ -22,7 +22,9 @@ import {
   householdProgress,
   householdTvs,
   listHouseholds,
+  openableInCasa,
   openableProfiles,
+  openInCasa,
   openProfile,
   orderHouseholdDebrid,
   pageSpeeds,
@@ -35,6 +37,7 @@ import {
   playbackHouseholds,
   playbackPositions,
   profileHide,
+  profileInCasa,
   profileInUse,
   readHousehold,
   readHouseholdAccess,
@@ -65,9 +68,11 @@ import {
   setHouseholdServices,
   setPlatformKey,
   setProfilePin,
+  signInHousehold,
   titlesOverLimit,
   tvWatched,
   unfinishedFilms,
+  unlockProfile,
   visibilityFor,
   type EngineServices,
   type OpenedProfile,
@@ -568,4 +573,68 @@ test('her login says that she has a PIN, as soon as she has one', async () => {
   expect(await pinned()).toBe(true)
   await f.ok(setProfilePin('vera', null), {}, vera)
   expect(await pinned()).toBeUndefined()
+})
+
+/** A browser that entered Bruno's Casa with its password (#3679). */
+async function casaBrowser(f: Fixture) {
+  const password = () =>
+    f.ok(setHouseholdLogin(CASA, 'sala-bruno', 'uma senha'), {}, AS_BRUNO)
+  await password()
+  const access = await f.ok(signInHousehold('sala-bruno', 'uma senha'))
+  const open = (person: string, proofs: string[] = []) =>
+    f.ok(openInCasa(access, person, proofs))
+  const still = async (opened: OpenedProfile | null, proofs: string[] = []) =>
+    (await f.ok(profileInCasa(access, opened!, proofs)))?.person ?? null
+  const unlock = async (person: string) =>
+    (await f.ok(unlockProfile(access, person, PIN))).unlock
+  return { access, password, open, still, unlock }
+}
+
+test('the Casa’s password opens who is in it, until she leaves or it is another', async () => {
+  const f = useFixture()
+  const { vera } = await household(f)
+  const { access, password, open, still } = await casaBrowser(f)
+  expect(await open('rosa')).toBeNull()
+  const opened = await open('iara')
+  expect(await still(opened)).toBe('iara')
+  const iara = { ...casa, person: 'iara' }
+  await f.ok(removeHouseholdMember(iara), {}, AS_BRUNO)
+  expect(await still(opened)).toBeNull()
+  await f.ok(addHouseholdMember(iara), {}, AS_BRUNO)
+  expect(await still(opened)).toBeNull()
+  // Vera's Conta is not that browser: it opens nothing by her name.
+  expect(await stands(f, opened!, vera)).toBeNull()
+
+  const again = await open('iara')
+  const { own, households } = await f.ok(openableInCasa(access))
+  expect(own).toBeNull()
+  expect(households).toMatchObject([{ id: CASA, name: 'Casa do Bruno' }])
+  expect(households[0]!.faces).toHaveLength(4)
+  await password()
+  for (const run of [
+    f.run(openInCasa(access, 'iara', [])),
+    f.run(profileInCasa(access, again!, [])),
+    f.run(openableInCasa(access)),
+  ])
+    expect((await errorOf(run))?.reason).toBe('household_access_ended')
+})
+
+test('there a PIN takes its proof at every reading, and a new one closes it', async () => {
+  const f = useFixture()
+  const { bruno } = await household(f)
+  const { open, still, unlock } = await casaBrowser(f)
+  const free = await open('bruno')
+  await f.ok(setProfilePin('bruno', PIN), {}, bruno)
+  expect(await still(free)).toBeNull()
+  expect(await open('bruno')).toBeNull()
+  const proof = await unlock('bruno')
+  // The proof does not open again what was open without a PIN.
+  expect(await still(free, [proof])).toBeNull()
+  const opened = await open('bruno', [proof])
+  expect(await still(opened, [proof])).toBe('bruno')
+  expect(await still(opened)).toBeNull()
+  expect(await open('iara', [proof])).toMatchObject({ pin: null })
+  await f.ok(setProfilePin('bruno', PIN), {}, bruno)
+  expect(await still(opened, [proof])).toBeNull()
+  expect(await still(opened, [await unlock('bruno')])).toBeNull()
 })
