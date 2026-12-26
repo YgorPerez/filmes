@@ -392,7 +392,11 @@ function Facts({ rows }: { rows: Row[] }) {
   )
 }
 
-function Face({ member }: { member: CastMember }) {
+export function Face({
+  member,
+}: {
+  member: Pick<CastMember, 'name' | 'photo'>
+}) {
   const ring = 'size-14 shrink-0 rounded-full border border-line'
   return member.photo ? (
     <img
@@ -618,7 +622,14 @@ function FewPeople({
 }
 
 /** The Ficha técnica of the title page. */
-export function FilmViewDetails({ details }: { details: Details }) {
+export function FilmViewDetails({
+  details,
+  children,
+}: {
+  details: Details
+  /** Under its rows: the way to the whole crew. */
+  children?: ReactNode
+}) {
   const heading = useId()
   if (!hasFicha(details)) return null
   const rows = rowsOf(details, 'page')
@@ -644,6 +655,7 @@ export function FilmViewDetails({ details }: { details: Details }) {
           ))}
         </dl>
       )}
+      {children}
       {details.tags.length > 0 && (
         <ul aria-label={FILM_DETAILS.tags} className="flex flex-wrap gap-1.5">
           {details.tags.map(({ label }) => (

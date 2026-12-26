@@ -386,6 +386,7 @@ export function Serie({
         television={television}
         open={press}
         askSimilar={press}
+        openWeb={press}
         explore={press}
         show
         synopsis={show.synopsis}

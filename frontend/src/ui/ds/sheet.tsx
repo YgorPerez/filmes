@@ -1,6 +1,5 @@
-import type { ReactNode, RefObject } from 'react'
-import type { SheetSize } from '../shadcn/sheet'
 import { onDemand, useOnceOpen } from './on-demand'
+import type { SheetProps } from './sheet-props'
 
 // The sheet (#986, #1342): the one layer the design system has, the one every screen's sheet is. On the phone it
 // rises from the bottom, never taller than 85% of the screen, with a handle on top: `auto` as tall as its content (a
@@ -24,28 +23,6 @@ import { onDemand, useOnceOpen } from './on-demand'
 // module (`sheet-dialog.tsx`) loads the first time one opens, or sooner, at the first press of a button on a page
 // that has a sheet, since a sheet opens from a button. Once open, the sheet stays in the page while closed, so what
 // it holds keeps its state.
-
-export type SheetProps = {
-  open: boolean
-  onClose: () => void
-  /** The sheet's name, in its header. Without it, `labelledBy` names the
-   * sheet by a heading of its own content (a film's title). */
-  title?: string
-  labelledBy?: string
-  /** One or two sentences under the header that say what the sheet is
-   * for: the dialog's accessible description. */
-  description?: string
-  size?: SheetSize
-  /** One action in the header, at the end (Limpar tudo). */
-  action?: ReactNode
-  footer?: ReactNode
-  /** Dark in both themes, over the swipe's deck (#420). */
-  dark?: boolean
-  /** Takes the focus as it opens (a search field); the sheet itself
-   * without it. */
-  initialFocus?: RefObject<HTMLElement | null>
-  children: ReactNode
-}
 
 const dialog = onDemand(async () => (await import('./sheet-dialog')).default)
 

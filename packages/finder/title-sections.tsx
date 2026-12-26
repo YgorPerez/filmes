@@ -29,6 +29,7 @@ import {
   type ActionClient,
   type RareActions,
 } from './title-actions'
+import { FullCrew, type CrewReader } from './title-crew'
 import { TitleScroll } from './title-scroll'
 import { ForeignReleases, type ReleasesClient } from './title-releases'
 import { OtherTitles, type OtherTitlesClient } from './title-other-titles'
@@ -61,6 +62,7 @@ const small = 'text-caption text-fg-2'
 /** The app's reads and writes of the title page (`finderClient`). */
 type TitleClient = ActionClient &
   SimilarClient &
+  CrewReader['client'] &
   ReleasesClient &
   OtherTitlesClient & {
     title(person: string, film: string): Promise<TitlePage>
@@ -88,6 +90,7 @@ export function TitleSections({
   television,
   open,
   askSimilar,
+  openWeb,
   explore,
 }: {
   group: boolean
@@ -131,6 +134,8 @@ export function TitleSections({
   open: (card: TitleCard) => void
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
+  /** Opens a page of the site the app has none for: a person's. */
+  openWeb: (path: string) => void
   /** Opens Explorar with the tag of a theme of its Parecidos (#3842). */
   explore: (tag: string) => void
 }) {
@@ -252,6 +257,7 @@ export function TitleSections({
             television={television}
             open={open}
             unfolded={unfolded}
+            openWeb={openWeb}
             reads={{ client, person, film }}
           />
         )
@@ -342,6 +348,7 @@ function AboutPart({
   television,
   open,
   unfolded,
+  openWeb,
   reads,
 }: {
   synopsis?: string | null
@@ -349,10 +356,11 @@ function AboutPart({
   television: boolean
   open: (card: TitleCard) => void
   unfolded: Unfolded
-  /** What reads the closed lists: the dates and the names in other
+  openWeb: (path: string) => void
+  /** What reads the closed lists: the crew, the dates and the names in other
    * countries. */
   reads: {
-    client: ReleasesClient & OtherTitlesClient
+    client: ReleasesClient & OtherTitlesClient & CrewReader['client']
     person: string
     film: string
   }
@@ -399,7 +407,11 @@ function AboutPart({
           <Lines title={TITLE_PAGE.critics} lines={page.about.critics} />
           <Related page={page} television={television} open={open} />
           <Social page={page} />
-          <Ficha page={page} television={television} unfolded={unfolded} />
+          <Ficha page={page} television={television} unfolded={unfolded}>
+            {!television && page.about.fullCrew && (
+              <FullCrew {...reads} openWeb={openWeb} />
+            )}
+          </Ficha>
           {!television && page.about.foreignReleases && (
             <ForeignReleases
               {...reads}
@@ -736,7 +748,12 @@ function Ficha({
   page,
   television,
   unfolded,
-}: SectionProps & { unfolded: Unfolded }) {
+  children,
+}: SectionProps & {
+  unfolded: Unfolded
+  /** Under its rows: the way to the whole crew. */
+  children?: ReactNode
+}) {
   const rows = page.about.ficha
   if (!rows) return null
   return (
@@ -752,6 +769,7 @@ function Ficha({
           />
         ))}
       </View>
+      {children}
     </Section>
   )
 }

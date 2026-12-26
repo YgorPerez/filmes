@@ -591,6 +591,10 @@ Uma fileira de até 12 filmes para uma Pessoa, fora de uma Sessão: a Recomenda�
 **Ficha técnica** [film details, `FilmDetails`, `filmDetails`]:
 O que o Catálogo sabe de um filme além do cartão: duração, países, idiomas originais, estúdios, distribuidoras, a equipe por função (direção, roteiro, Autoria original, fotografia, Montagem, música, produção, Produção de elenco, Direção de arte e Figurino), o elenco e a classificação da ClassInd. É calculada quando uma tela pede e nunca vai para o arquivo da Sessão.
 
+**Toda a equipe** [full crew, `FullCrew`, `fullCrew`]:
+Todos os que o TMDB credita por trás das câmeras num filme ou numa Série de TV, por departamento, cada pessoa uma vez com todas as funções dela. Abre pela Ficha técnica, que mostra só as dez funções principais.
+_Evitar_: créditos completos, elenco (quem atua)
+
 **Autoria original** [original author, `originalAuthor`]:
 Quem escreveu a obra de que o filme saiu: o livro, o conto, a peça, o quadrinho. Vem só do TMDB, está na Ficha técnica e não é Elo.
 _Evitar_: roteiro (quem escreveu o filme), autor original
