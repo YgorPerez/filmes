@@ -7,6 +7,7 @@ import {
 import type { Fixture } from '../../packages/engine/test/fixture.ts'
 import { asAdmin } from '../../packages/engine/test/data/accounts.ts'
 import { closeCheckEntries } from '../server/check-entries'
+import { closeFileTracks } from '../server/file-tracks'
 import { forgetKeyFailures } from '../server/key-rests'
 import { forgetOutsideFailures } from '../server/outside-failure'
 import { tvPairing, tvRequest } from '../src/platform/households'
@@ -124,6 +125,7 @@ export function torBoxCasas() {
       vi.useRealTimers()
       vi.restoreAllMocks()
       closeCheckEntries()
+      closeFileTracks()
       const leaked = /fake-|SECRET|requestdl|Filme/
       if (state.logged.some((line) => leaked.test(line)))
         throw new Error(

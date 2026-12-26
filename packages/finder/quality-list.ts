@@ -53,6 +53,20 @@ function speaker({ languages, original = [] }: Asked) {
     !asked.length || audio.some((tag) => asked.includes(languageBase(tag)))
 }
 
+/** Whether nothing says which language a source has (#3778). */
+export const namesNone = ({ audio }: Pick<SourceDetail, 'audio'>) =>
+  !audio?.some(namesLanguage)
+
+/** How far a source is from the languages she asks for: 0 has one, 1 names
+ * none and may have hers (#3778), 2 names only others. */
+function distance(asked: Asked) {
+  const hers = speaker(asked)
+  return (detail: SourceDetail) => {
+    if (hers(detail)) return 0
+    return namesNone(detail) ? 1 : 2
+  }
+}
+
 const AUTOMATIC = 'Automática'
 
 /** While the title opens nobody knows what it has: what she can ask for. */
@@ -71,14 +85,15 @@ export function qualityLines({
   ceiling,
   ...asked
 }: Qualities): QualityLine[] {
-  const hers = speaker({ picked, ...asked })
+  const distanceOf = distance({ picked, ...asked })
   const groups = new Map<number, SourceDetail>()
   for (const detail of [...details].sort((a, b) => a.next - b.next)) {
     const { next, resolution, unplayable } = detail
     if (resolution === undefined || resolution > ceiling) continue
     if ((unplayable || blocked.includes(next)) && next !== playing) continue
     const opens = groups.get(resolution)
-    if (!opens || (hers(detail) && !hers(opens))) groups.set(resolution, detail)
+    if (!opens || distanceOf(detail) < distanceOf(opens))
+      groups.set(resolution, detail)
   }
   const now = details.find((d) => d.next === playing)?.resolution
   return [
@@ -98,7 +113,7 @@ export function qualityLines({
           label: resolutionLabel(quality),
           size: opens.size === undefined ? undefined : sizeLabel(opens.size),
           note:
-            other && !hers(opens)
+            other && distanceOf(opens) === 2
               ? 'só em ' + languageInWords(other)
               : undefined,
         }
@@ -106,9 +121,18 @@ export function qualityLines({
   ]
 }
 
+/** Whether the title has the quality she picked in a language this play takes,
+ * only in others, or not at all. One of a source that names no language is not
+ * only in another. */
+export function qualityHas(details: readonly SourceDetail[], asked: Asked) {
+  const files = details.filter((d) => d.resolution === asked.picked)
+  if (!files.length) return 'none'
+  const distanceOf = distance(asked)
+  return files.some((d) => distanceOf(d) < 2) ? 'hers' : 'other'
+}
+
 /** What the player says when it plays another quality than the one she picked.
- * `has`: whether the title has that one in a language this play takes, only in
- * another, or not at all. */
+ * `has`: what `qualityHas` says of that one. */
 export function qualityNotice(
   picked: number | undefined,
   playing: number | undefined,
@@ -131,20 +155,21 @@ export function qualityNotice(
  * play by itself goes first, though a late addon numbered it last (#3239).
  * With a quality picked, its files come first, then the next qualities down,
  * then the ones above it; a quality kept from another play goes down before
- * it leaves her language. */
+ * it leaves her language. In a height, what names no language comes between
+ * hers and the others (#3778). */
 export function fallbackTiers(
   details: readonly SourceDetail[],
   asked: Asked,
 ): SourceDetail[][] {
   const { picked, anyAudio } = asked
-  const hers = speaker(asked)
+  const distanceOf = distance(asked)
   function placeOf(detail: SourceDetail) {
     if (picked === undefined) return []
     const { resolution = 0, unplayable } = detail
-    if (unplayable) return [Infinity, Infinity]
-    const other = Number(!hers(detail))
+    if (unplayable) return [Infinity, Infinity, Infinity]
+    const away = distanceOf(detail)
     const down = resolution > picked ? Infinity : picked - resolution
-    return anyAudio ? [down, other] : [other, down]
+    return anyAudio ? [down, away] : [Number(away === 2), down, away]
   }
   const tiers = new Map<string, { place: number[]; files: SourceDetail[] }>()
   for (const detail of details) {

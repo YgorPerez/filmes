@@ -21,6 +21,7 @@
 @source not './ui/finder-player.tsx';
 @source not './ui/finder-player-panel.tsx';
 @source not './ui/player-loading-screen.tsx';
+@source not './ui/player-top-bar.tsx';
 @source not './ui/player-details.tsx';
 @source not './ui/source-card-face.tsx';
 @source not './ui/player-frame.ts';

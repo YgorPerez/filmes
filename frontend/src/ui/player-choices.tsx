@@ -51,13 +51,13 @@ export const focusOpener = (kind: PanelKind) => shownOpener(kind)?.focus()
 
 /** The panel that is open. Closing it gives the focus back to its button. */
 export function usePanel({ panel, show }: Wait, opening = false) {
-  const within = panel?.within && panel.kind
+  const within = panel?.within
   return {
-    /** From the small player's sheet, to one of its panels and back. */
+    /** From a menu to one of the panels it lists, and back. */
     enter: (kind: PanelKind) =>
-      show({ kind, opening: panel?.opening, within: true }),
+      show({ kind, opening: panel?.opening, within: panel?.kind }),
     back: within
-      ? () => show({ kind: 'choices', opening: panel.opening, last: within })
+      ? () => show({ kind: within, opening: panel.opening, last: panel.kind })
       : undefined,
     // Its own button closes it too, as a tap outside does.
     open: (kind: PanelKind) =>

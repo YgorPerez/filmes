@@ -40,8 +40,9 @@ export const SOURCES_LABEL = 'Fonte'
 
 /** The bar's buttons at the right, in order, on a touch screen and on a TV,
  * web and Android: Velocidade is only in Opções. Volume here is the TV's
- * (#3556): the web and the phone have mute and a level at the left. With a
- * mouse the web has Velocidade before Opções, and Tela cheia last. */
+ * (#3556): the web and the phone have mute and a level at the left. On the web
+ * Episódios is the first row of Opções (#3780), and with a mouse Velocidade
+ * is before Opções, and Tela cheia last. */
 export const PLAYER_BAR_ACTIONS = [
   'Volume',
   'Qualidade',
