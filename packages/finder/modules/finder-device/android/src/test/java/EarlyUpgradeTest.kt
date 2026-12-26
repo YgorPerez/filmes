@@ -458,6 +458,96 @@ class EarlyUpgradeTest {
         assertEquals(fullHd.url, viewing.player().url)
     }
 
+    /** The 1080p of a link plays, another waits beside it, and she jumps to a part it does not have. */
+    private fun jumped(): Viewing {
+        val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080))
+        connected(NetworkCapabilities.TRANSPORT_CELLULAR)
+        fails()
+        viewing.gotReady(files[2])
+        plays()
+        viewing.gotReady(files[1])
+        viewing.watch(2)
+        viewing.jump(30_000)
+        return viewing
+    }
+
+    private fun Viewing.jump(to: Long) {
+        val from = player().currentPosition
+        player().seekTo(to)
+        player().settle()
+        fun at(ms: Long) = Player.PositionInfo(null, 0, null, null, 0, ms, ms, -1, -1)
+        Waiting.listener.onPositionDiscontinuity(at(from), at(to), Player.DISCONTINUITY_REASON_SEEK)
+    }
+
+    /** The player waits for [seconds] while the network sends it [bytes] in each. */
+    private fun waits(seconds: Int, bytes: Int) {
+        Waiting.stuck = true
+        val source = androidx.media3.datasource.ByteArrayDataSource(ByteArray(1))
+        val spec = androidx.media3.datasource.DataSpec(android.net.Uri.EMPTY)
+        repeat(seconds) {
+            openedPlayback!!.arrivals.onBytesTransferred(source, spec, true, bytes)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        }
+        Waiting.stuck = false
+    }
+
+    /** #3720: a link that still sends what she jumped to keeps its place, and each jump has its own time. */
+    @Test fun aJumpKeepsALinkThatStillSends() {
+        val viewing = jumped()
+        val playing = viewing.player().url
+        waits(17, bytes = 100_000)
+        assertEquals(playing, viewing.player().url)
+        viewing.jump(50_000)
+        waits(17, bytes = 100_000)
+        assertEquals(playing, viewing.player().url)
+        waits(5, bytes = 100_000)
+        assertNotEquals(playing, viewing.player().url)
+    }
+
+    @Test fun aLinkThatSendsNothingAfterAJumpGivesWayAtEightSeconds() {
+        val viewing = jumped()
+        val playing = viewing.player().url
+        waits(6, bytes = 0)
+        assertEquals(playing, viewing.player().url)
+        waits(4, bytes = 0)
+        assertNotEquals(playing, viewing.player().url)
+    }
+
+    /** She picked Fonte 2, which leaves none ready beside it, and jumps to a part it does not have. */
+    private fun pickedAndJumped(): Viewing {
+        val viewing = playing(File(1, 1080), File(2, 1080), File(3, 1080))
+        viewing.sources()
+        viewing.screen().allViews.filterIsInstance<SourceCardView>().filter { it.isShown }.elementAt(1).performClick()
+        idle()
+        viewing.answer(answer(files[1]))
+        idle()
+        plays()
+        viewing.beside.clear()
+        viewing.watch(2)
+        viewing.jump(30_000)
+        return viewing
+    }
+
+    /** Requests for any file since the one she picked. */
+    private fun Viewing.lookedFor() = asked.size - 2 + beside.size
+
+    @Test fun aSourceShePickedKeepsItsPlaceAfterAJumpWhileItSends() {
+        val viewing = pickedAndJumped()
+        waits(20, bytes = 100_000)
+        assertEquals(files[1].url, viewing.player().url)
+        assertEquals(0, viewing.lookedFor())
+    }
+
+    /** With none ready to take over, the wait is the one of before, not the eight seconds: the same file again, then others. */
+    @Test fun aSourceShePickedThatSendsNothingAfterAJumpGivesWayAsBefore() {
+        val viewing = pickedAndJumped()
+        waits(10, bytes = 0)
+        assertEquals(files[1].url, viewing.player().url)
+        assertEquals(0, viewing.lookedFor())
+        waits(35, bytes = 0)
+        assertTrue(viewing.lookedFor() > 0)
+    }
+
     @Test fun oneThatStopsInItsFirstMinuteGivesTheVideoBack() {
         val viewing = playing(fullHd, fourK)
         viewing.watch(4)

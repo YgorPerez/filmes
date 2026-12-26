@@ -315,6 +315,13 @@ class SourceTest {
         assertEquals(listOf("posicao"), phone.posts.map { it.first })
         assertEquals(phone.store.localFile("bruno", film.id)!!.absolutePath, player.url)
         assertEquals(17000L, player.currentPosition)
+        // Detalhes tells of the file on this device, which is no source of the list.
+        ready()
+        bar("Detalhes").performClick()
+        fun shown() = screen.allViews.filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+        assertTrue(shown().toString(), shown().containsAll(listOf("Em reprodução", "720p", "0 MB", "baixado neste aparelho")))
+        shownButton("Dados técnicos").performClick()
+        assertTrue(shown().toString(), "Legenda" in shown() && shown().none { it.startsWith("Fonte") })
     }
 
     // Stay before the credits. This fixture rejects completion saves, which would block replacement.
@@ -766,9 +773,7 @@ class SourceTest {
         // #2092: a few files that do not open are switched on their own, then she chooses.
         for (n in 1..3) {
             phone.answer(source(n).put("manualFallback", true).put("sources", org.json.JSONArray(listOf(1, 2, 3))))
-            if (n > 1) assertTrue(screen.allViews.filterIsInstance<TextView>().any {
-                it.text.startsWith(PlaybackRecovery.switchedNote(n - 1)!!)
-            })
+            if (n > 1) assertTrue(says(if (n == 2) "a anterior não abriu" else "2 fontes não abriram"))
             error()
             assertEquals(minOf(n + 1, 3), phone.resolutions)
         }
@@ -777,6 +782,51 @@ class SourceTest {
             it.text == "Tentamos 3 fontes deste título e nenhuma abriu."
         })
         controller.destroy()
+    }
+
+    private fun says(change: String) = screen.allViews.filterIsInstance<TextView>()
+        .any { it.isShown && it.text.toString() == "Trocamos de fonte: $change" }
+
+    private fun file(n: Int) = source(n).put("fileId", "file-$n").put("remaining", 5)
+        .put("sources", org.json.JSONArray(listOf(1, 2, 3, 4)))
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun filesRefusedBeforeAnythingOpenedAreNotCounted() {
+        phone.answer(file(1).put("skipped", 5).put("rejectedFiles", org.json.JSONArray(listOf("a", "b", "c", "d", "e"))))
+        assertFalse(screen.allViews.filterIsInstance<TextView>().any { it.text.startsWith("Trocamos de fonte") })
+        error()
+        // One the debrid refuses on the way to the next is not counted either.
+        phone.answer(JSONObject("""{"advance":{"fileId":"refused","next":2,"remaining":4,"reason":"no_source"}}"""))
+        phone.answer(file(3).put("skipped", 2))
+        assertTrue(says("a anterior não abriu"))
+        ready()
+        assertEquals("A fonte anterior não abriu. Tocando: Fonte 3", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aSourceThatPlayedAndStoppedIsSaidToHaveStopped() {
+        phone.answer(file(1))
+        error()
+        phone.answer(file(2))
+        ready()
+        error()
+        phone.answer(file(3))
+        assertTrue(says("a anterior parou de carregar"))
+        error()
+        phone.answer(file(4))
+        assertTrue(says("a anterior parou de carregar e outra não abriu"))
+        ready()
+        assertEquals("A fonte anterior parou de carregar. Tocando: Fonte 4", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class, Stalled::class])
+    @Test fun aSourceThatStallsAfterItsPictureIsSaidToHaveStopped() {
+        phone.answer(file(1))
+        ready()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        assertEquals(2, phone.resolutions)
+        phone.answer(file(2))
+        assertTrue(says("a anterior parou de carregar"))
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
@@ -1039,9 +1089,12 @@ class SourceTest {
         assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52", "L", "Drama", "Sua nota: 5 de 5 estrelas",
             "Uma noite no mar.", "dirigido por Helena Prado", "Direção: Helena Prado")))
         bar("Detalhes").performClick()
-        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama · Livre", "Sua nota: 5 de 5 estrelas",
-            "Em reprodução", "Fonte", "Fonte 1 · 4K · HEVC · DV · HDR10 · 88,6 GB", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
-            "Voz", "Legenda", "Sem legendas")))
+        assertTrue(shown().toString(), shown().containsAll(listOf("Farol", "2012 · 1h52 · Drama", "L", "Sua nota: 5 de 5 estrelas",
+            "Em reprodução", "4K", "Dolby Vision", "88,6 GB", "Dados técnicos")))
+        assertFalse(shown().contains("Farol.2012.2160p.REMUX"))
+        screen.allViews.filterIsInstance<android.widget.Button>().single { it.text.toString() == "Dados técnicos" }.performClick()
+        assertTrue(shown().toString(), shown().containsAll(listOf("Fonte", "Fonte 1", "Torrentio + MediaFusion", "Farol.2012.2160p.REMUX",
+            "HEVC · DV · HDR10", "Legenda", "Sem legendas")))
         // Only the first resolve asks for the film.
         closePanel()
         switch()

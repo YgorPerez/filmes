@@ -3,6 +3,8 @@ import { ASK_FILM } from './ask-words'
 import { find, press, type Play } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
+import { similarDraft, type AskDraft } from './request-guide'
+import milagresPoster from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
 import { storySessions } from './story-sessions'
 
 // O que assistir? on the phone and the TV (#2956, path `/sessoes/nova`): Ana and
@@ -27,9 +29,11 @@ function Pedir({
   television,
   viewers = ['ana', 'iara'],
   refused,
+  start,
 }: {
   television: boolean
   viewers?: string[]
+  start?: AskDraft
   refused?: string
 }) {
   return (
@@ -44,6 +48,7 @@ function Pedir({
         profiles={PROFILES}
         viewers={viewers}
         chosen="ana"
+        start={start}
         back={nothing}
         backLabel="Início"
         open={nothing}
@@ -173,6 +178,29 @@ export const PhoneMood = page(phone, async (context) => {
   await find('[role=switch]', 'Só esses climas')
 })
 export const PhoneSimilar = page(phone, similar)
+
+/** From a title's page: the suggestions do not have it, and it comes first
+ * with its cover, named on the foot (#3759). */
+async function fromTitle() {
+  const pick = await find('[role=button]', 'Pequenos Milagres, escolhido')
+  if (!pick.querySelector('img')) throw new Error('The pick has no cover')
+  says('parecidos com Pequenos Milagres')
+}
+const MILAGRES = similarDraft({
+  id: 'tt9000601',
+  title: 'Pequenos Milagres',
+  poster: milagresPoster,
+})
+export const PhoneFromTitle = {
+  ...phone,
+  render: () => <Pedir television={false} start={MILAGRES} />,
+  play: fromTitle,
+}
+export const TVFromTitle = {
+  ...tv,
+  render: () => <Pedir television start={MILAGRES} />,
+  play: fromTitle,
+}
 export const PhoneGenre = page(phone, openPage('Ver todos, Gênero', 'Gênero'))
 export const PhoneWhere = page(phone, ours)
 export const PhoneLimits = page(phone, limits)

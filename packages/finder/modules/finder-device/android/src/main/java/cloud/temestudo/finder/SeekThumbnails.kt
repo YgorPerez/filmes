@@ -23,10 +23,14 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.util.TreeMap
 import java.util.concurrent.ConcurrentSkipListSet
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+import okhttp3.Call
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -38,24 +42,36 @@ internal interface FrameReader : Closeable {
 }
 
 internal fun interface FrameReaders {
-    /** Opens [url]; once [stopped], its reads end, wherever they are. */
-    fun open(url: String, stopped: () -> Boolean): FrameReader
+    /** Opens [url]; [stop] ends its reads, wherever they are. */
+    fun open(url: String, stop: RaceCancel): FrameReader
 }
 
 /**
  * The bytes of [url] for [KeyFrameReaders]. With the player closed, a read ends at once instead of trying on
- * (#2709): a read after [stopped], or after one that failed, is the end of the file. Never give this to the
+ * (#2709): a read after [stop], or after one that failed, is the end of the file. Never give this to the
  * platform's own retriever or extractor: MediaTek's asks again after that end, forever, and outlives the app (#3410).
  */
 internal class RangeSource(
-    private val url: String, private val http: OkHttpClient, private val stopped: () -> Boolean,
+    private val url: String, http: OkHttpClient, private val stop: RaceCancel,
 ) : MediaDataSource() {
+    /** Where the link led, when it led elsewhere. */
+    private var place: HttpUrl? = null
+    private val client = http.newBuilder().addInterceptor { chain ->
+        chain.proceed(chain.request()).also { if (it.request.url != chain.request().url && it.code == 206) place = it.request.url }
+    }.build()
     /** A replay's address stands for the engine's own, once it opened the torrent; null when it did not. */
     private val address by lazy { runCatching { EngineAddress.of(Uri.parse(url)) ?: url }.getOrNull() }
     private var length = -1L
-    private var failed = false
+    /** Why a read failed, unless [stop] ended it. */
+    var lost: Throwable? = null
+        private set
+    @Volatile private var asking: Call? = null
     private val blocks = object : LinkedHashMap<Long, ByteArray>(KEPT, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<Long, ByteArray>) = size > KEPT
+    }
+
+    init {
+        stop.onCancel { asking?.cancel() }
     }
 
     @Synchronized override fun getSize(): Long {
@@ -74,24 +90,56 @@ internal class RangeSource(
         return count
     }
 
+    /**
+     * The block at [index]. Each request costs Real-Debrid's host a second or more whatever its size, so a reading that
+     * goes on, as a heavy key frame does, asks for [RUN] blocks at once; and never for what is past the end of the
+     * file: that host promises those bytes, sends none, and the read fails (#3725).
+     */
     private fun block(index: Long): ByteArray? {
-        if (failed || stopped()) return null
+        if (lost != null || stop.cancelled) return null
         blocks[index]?.let { return it }
         val start = index * BLOCK
-        val request = Request.Builder().url(address ?: return null).header("Range", "bytes=$start-${start + BLOCK - 1}").build()
+        val wanted = BLOCK.toLong() * if (index - 1 in blocks) RUN else 1
+        val count = if (length < 0) wanted else minOf(wanted, length - start)
         val bytes = runCatching {
-            val (range, read) = http.newCall(request).readRange(BLOCK.toLong())
+            val (range, read) = ask(start, count) ?: return null
             length = range!!.substringAfterLast('/').toLong()
             read
-        }.getOrNull()
-        if (bytes == null) failed = true else blocks[index] = bytes
-        return bytes
+        }.getOrElse {
+            if (!stop.cancelled) lost = it
+            return null
+        }
+        for (from in bytes.indices step BLOCK) {
+            blocks[index + from / BLOCK] = bytes.copyOfRange(from, minOf(from + BLOCK, bytes.size))
+        }
+        return blocks[index] ?: ByteArray(0)
+    }
+
+    /** The bytes from [start], straight from where the link led before; from the link again once that place refuses. */
+    private fun ask(start: Long, count: Long): Pair<String?, ByteArray>? {
+        val link = address?.toHttpUrlOrNull() ?: return null
+        val known = place ?: return read(link, start, count)
+        return try {
+            read(known, start, count)
+        } catch (error: IOException) {
+            place = null
+            if (stop.cancelled) throw error
+            read(link, start, count)
+        }
+    }
+
+    private fun read(from: HttpUrl, start: Long, count: Long): Pair<String?, ByteArray>? {
+        val request = Request.Builder().url(from).header("Range", "bytes=$start-${start + count - 1}").build()
+        val call = client.newCall(request).also { asking = it }
+        if (stop.cancelled) return null
+        return call.readRange(count)
     }
 
     override fun close() = Unit
 
     private companion object {
         const val BLOCK = 128 * 1024
+        const val RUN = 8
         const val KEPT = 16
     }
 }
@@ -102,18 +150,22 @@ internal class RangeSource(
  * media process never waits on a source that can go away (#3410).
  */
 internal class KeyFrameReaders(private val decode: (File, Int) -> Bitmap? = ::decodeFrame) : FrameReaders {
-    override fun open(url: String, stopped: () -> Boolean): FrameReader {
+    override fun open(url: String, stop: RaceCancel): FrameReader {
+        val source = if (url.startsWith("/")) null else RangeSource(url, http, stop)
         val local = BufferedReads(FileDataSource.Factory())
         val extractor = MediaExtractorCompat(DefaultExtractorsFactory(), local)
         try {
-            if (url.startsWith("/")) extractor.setDataSource(Uri.fromFile(File(url)), 0)
-            else extractor.setDataSource(RangeSource(url, http, stopped))
+            if (source == null) extractor.setDataSource(Uri.fromFile(File(url)), 0)
+            else extractor.setDataSource(source)
             val video = extractor.selectVideo() ?: throw IOException("no video")
             return object : FrameReader {
                 override fun frame(atMs: Long, width: Int): Bitmap? {
                     val file = File.createTempFile("key-frame", ".mp4")
                     try {
-                        return if (extractor.writeKeyFrame(atMs * 1000, video, file) && !stopped()) decode(file, width) else null
+                        val written = extractor.writeKeyFrame(atMs * 1000, video, file)
+                        // A source that was lost looks like the end of the file.
+                        source?.lost?.let { throw it }
+                        return if (written && !stop.cancelled) decode(file, width) else null
                     } finally {
                         file.delete()
                     }
@@ -123,7 +175,7 @@ internal class KeyFrameReaders(private val decode: (File, Int) -> Bitmap? = ::de
             }
         } catch (error: Exception) {
             extractor.release()
-            throw error
+            throw source?.lost ?: error
         }
     }
 
@@ -182,73 +234,158 @@ private fun decodeFrame(file: File, width: Int): Bitmap? {
  * coarse ones first, so a scrub early on finds a frame not far before the point. They are read on
  * this device from what plays: the engine's URL for a torrent, a downloaded file, or a link, which
  * this device reads directly until #1942's shared seam routes links through the engine. Frames
- * stay on disk per file, so the next viewing of that file has them at once.
+ * stay on disk per file, so the next viewing of that file has them at once. The film has the network
+ * first: [pace] says when it can spare it (#3723).
  */
 internal class SeekThumbnails(
     private val folder: File,
     private val readers: FrameReaders,
     private val worker: Executor,
     private val keep: Int = 20,
+    /** Told why a frame could not be read, null when the file has none there: once until one is. */
+    private val failed: (Throwable?) -> Unit = {},
 ) {
-    private val generation = AtomicInteger()
-    private val ready = ConcurrentSkipListSet<Int>()
     @Volatile private var current: Plan? = null
+    private var title: String? = null
+    /** The frames of the files [title] played before this one: in each place, the latest file's (#3724). */
+    private val earlier = TreeMap<Int, Earlier>()
+    @Volatile private var reading: Reading? = null
+    @Volatile private var spare = false
+    @Volatile private var nowMs = 0L
     private val decoded = LruCache<String, Bitmap>(8)
 
-    private class Plan(val dir: File, val intervalMs: Long, val count: Int)
+    private class Plan(val dir: File, val durationMs: Long, val intervalMs: Long, val count: Int) {
+        val ready = ConcurrentSkipListSet<Int>()
+        fun file(index: Int) = File(dir, "$index.jpg")
+    }
 
-    /** Starts the frames of the file named [identity], read from [url]; stops any other. */
-    fun start(identity: String, url: String, durationMs: Long) {
+    private class Earlier(val file: File, val durationMs: Long)
+
+    /** The frames of [plan] still to read, the next one first. */
+    private class Reading(val plan: Plan, val url: String, val left: ArrayDeque<Int>) {
+        val queued = AtomicBoolean()
+        /** Ends the read it is in. */
+        @Volatile var stop = RaceCancel()
+        /** After a read that failed; [OVER] once there is nothing more to read. */
+        @Volatile var restsUntilMs = 0L
+        // Only the worker touches these.
+        var reader: FrameReader? = null
+        var failures = 0
+
+        fun close() {
+            reader?.close()
+            reader = null
+        }
+
+        /** What [stop] ended opens again on the next read. */
+        fun again() {
+            close()
+            stop = RaceCancel()
+        }
+    }
+
+    /**
+     * The file named [identity] is on screen, its frames to be read from [url] as [pace] allows; stops any other.
+     * Until they come, it shows those of [title]'s earlier files, if it lasts as long as they do: another duration is another cut.
+     */
+    fun start(title: String, identity: String, url: String, durationMs: Long) {
         if (durationMs <= 0) return
-        val run = generation.incrementAndGet()
+        stop()
+        if (title != this.title) earlier.clear()
+        this.title = title
+        earlier.values.removeAll { abs(it.durationMs - durationMs) > SAME_CUT_MS }
         val intervalMs = maxOf(MIN_INTERVAL_MS, ceilDiv(durationMs, FRAMES))
         val count = maxOf(1, (durationMs / intervalMs).toInt())
         val dir = File(folder, key(identity, durationMs / 1000))
-        val plan = Plan(dir, intervalMs, count)
-        ready.clear()
-        decoded.evictAll()
+        val plan = Plan(dir, durationMs, intervalMs, count)
         current = plan
         dir.mkdirs()
         dir.setLastModified(System.currentTimeMillis())
         evict(dir)
-        (0 until count).filterTo(ready) { File(dir, "$it.jpg").isFile }
-        if (ready.size == count) return
-        worker.execute { read(run, plan, url) }
+        (0 until count).filterTo(plan.ready) { plan.file(it).isFile }
+        val left = coarseFirst(count).filterNotTo(ArrayDeque()) { it in plan.ready }
+        if (left.isNotEmpty()) reading = Reading(plan, url, left)
     }
 
-    /** Stops reading; the frames on disk stay for the next viewing. */
+    /** Says often whether the film can [spare] the network: frames are read while it can, and wait while it cannot. */
+    fun pace(spare: Boolean, nowMs: Long) {
+        this.spare = spare
+        this.nowMs = nowMs
+        val run = reading ?: return
+        if (!spare || nowMs < run.restsUntilMs || !run.queued.compareAndSet(false, true)) return
+        worker.execute {
+            try {
+                read(run)
+            } finally {
+                run.queued.set(false)
+            }
+        }
+    }
+
+    /** She went to another place, and the film needs the whole network: the frame being read is left for later. */
+    fun jumped() {
+        spare = false
+        reading?.let { if (it.queued.get()) it.stop.cancel() }
+    }
+
+    /** Stops reading; the frames on disk stay for the next viewing, and for the title's next file. */
     fun stop() {
-        generation.incrementAndGet()
+        current?.let { plan -> plan.ready.forEach { earlier[it] = Earlier(plan.file(it), plan.durationMs) } }
+        reading?.let { run ->
+            reading = null
+            run.stop.cancel()
+            worker.execute(run::close)
+        }
+        spare = false
         current = null
-        ready.clear()
         decoded.evictAll()
     }
 
-    /** The frame at or before [positionMs], once read. */
+    /** The frame at or before [positionMs], once read: this file's own, unless an earlier file has a closer one. */
     fun frameAt(positionMs: Long): Bitmap? {
         val plan = current ?: return null
-        val index = ready.floor((positionMs / plan.intervalMs).toInt()) ?: return null
-        val file = File(plan.dir, "$index.jpg")
+        // The last place runs to the end: an earlier file may have one more.
+        val place = (positionMs / plan.intervalMs).toInt().coerceAtMost(plan.count - 1)
+        val own = plan.ready.floor(place)
+        // Files of the same cut have nearly the same places.
+        val kept = earlier.floorEntry(place)
+        val file = if (kept != null && (own == null || kept.key > own)) kept.value.file else plan.file(own ?: return null)
         return decoded.get(file.path) ?: BitmapFactory.decodeFile(file.path)?.also { decoded.put(file.path, it) }
     }
 
-    private fun read(run: Int, plan: Plan, url: String) {
-        if (run != generation.get()) return
-        val reader = runCatching { readers.open(url) { run != generation.get() } }.getOrNull() ?: return
-        reader.use {
-            var failures = 0
-            for (index in coarseFirst(plan.count)) {
-                if (run != generation.get() || failures >= FAILURES) return
-                val file = File(plan.dir, "$index.jpg")
-                if (file.isFile) continue
-                val saved = runCatching {
-                    val frame = reader.frame(index * plan.intervalMs + plan.intervalMs / 2, WIDTH)
-                    frame != null && save(frame, file)
-                }.getOrDefault(false)
-                failures = if (saved) 0 else failures + 1
-                if (saved && run == generation.get()) ready += index
+    private fun read(run: Reading) {
+        while (reading === run && spare) {
+            val index = run.left.first()
+            val file = run.plan.file(index)
+            val saved = runCatching {
+                val reader = run.reader ?: readers.open(run.url, run.stop).also { run.reader = it }
+                val frame = reader.frame(index * run.plan.intervalMs + run.plan.intervalMs / 2, WIDTH)
+                frame != null && save(frame, file)
             }
+            if (reading !== run) return run.close()
+            if (saved.getOrNull() != true) {
+                if (run.stop.cancelled) return run.again()
+                if (run.failures == 0) failed(saved.exceptionOrNull())
+                return rest(run)
+            }
+            run.plan.ready += index
+            run.failures = 0
+            run.left.removeFirst()
+            if (run.left.isEmpty()) {
+                run.restsUntilMs = OVER
+                return run.close()
+            }
+            if (run.stop.cancelled) return run.again()
         }
+    }
+
+    /** A slow source fails a read now and then: the file is opened again later, and the frame that failed goes last. */
+    private fun rest(run: Reading) {
+        if (run.reader != null) run.left.addLast(run.left.removeFirst())
+        run.close()
+        run.failures++
+        run.restsUntilMs = if (run.failures >= FAILURES) OVER
+            else nowMs + minOf(REST_MS shl (run.failures - 1), LONGEST_REST_MS)
     }
 
     /** Writes beside [file] first, so a frame on disk is whole. */
@@ -267,8 +404,14 @@ internal class SeekThumbnails(
     companion object {
         private const val MIN_INTERVAL_MS = 10_000L
         private const val FRAMES = 120L
-        private const val FAILURES = 3
+        /** Failed reads in a row that end it, some 12 minutes in: this device cannot read the file. */
+        private const val FAILURES = 10
+        private const val REST_MS = 10_000L
+        private const val LONGEST_REST_MS = 120_000L
+        private const val OVER = Long.MAX_VALUE
         private const val WIDTH = 320
+        /** Durations this close are the same cut. */
+        private const val SAME_CUT_MS = 2_000L
 
         private fun ceilDiv(a: Long, b: Long) = (a + b - 1) / b
 

@@ -407,12 +407,17 @@ const openProfile = (page: Page, pessoa: string) =>
     { pessoa, casa: 'casa-do-bruno' },
   )
 
-test("in someone else's profile, what takes her own sign-in answers 403 until she is back (#3676)", async ({
-  page,
-}) => {
+/** Bruno, logged in on a page of his. */
+async function signIn(page: Page) {
   await page.goto('/entrar')
   await loginAs(page, 'bruno@example.org')
   await expect(await youTab(page)).toBeVisible()
+}
+
+test("in someone else's profile, what takes her own sign-in answers 403 until she is back (#3676)", async ({
+  page,
+}) => {
+  await signIn(page)
   const open = (pessoa: string) => openProfile(page, pessoa)
   const download = async (path: string) =>
     (await page.request.get(path, { maxRedirects: 0 })).status()
@@ -429,21 +434,15 @@ test("in someone else's profile, what takes her own sign-in answers 403 until sh
 })
 
 test(
-  'the pages are hers in a profile someone else opened, and a page of the one before writes nothing (#3677)',
+  'the pages are hers in a profile someone else opened (#3677)',
   { tag: '@layout' },
   async ({ page }, info) => {
-    await page.goto('/entrar')
-    await loginAs(page, 'bruno@example.org')
-    await expect(await youTab(page)).toBeVisible()
+    await signIn(page)
     await page.goto('/voce')
     await expect(
       page.getByText('bruno@example.org').filter({ visible: true }),
     ).toHaveCount(1)
     await snap(page, info, 'voce-own')
-    // Another tab, on Bruno's page: it follows (#3678).
-    const behind = await page.context().newPage()
-    await behind.goto('/filme/tt9000104')
-    await reactHydrated(behind.getByRole('button').first())
 
     expect(await openProfile(page, 'iara')).toBe(200)
     await page.goto('/voce')
@@ -468,11 +467,25 @@ test(
       await expect(page.getByRole('main').first(), path).toBeVisible()
       await expect(
         page.getByRole('heading', {
-          name: /não abriu|login próprio|Outro perfil|Quem vai assistir/,
+          name: /não abriu|login próprio|Outro perfil/,
         }),
         path,
       ).toHaveCount(0)
+      // The picker's title: a new Sessão asks the same in a part of its own.
+      await expect(
+        page.getByRole('heading', { name: 'Quem vai assistir?', level: 1 }),
+        path,
+      ).toHaveCount(0)
     }
+  },
+)
+
+test(
+  'in a profile someone else opened, a page that takes her own sign-in says so (#3677)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await signIn(page)
+    expect(await openProfile(page, 'iara')).toBe(200)
     await page.addInitScript(() => {
       let shown = false
       new MutationObserver(() => {
@@ -504,20 +517,38 @@ test(
     await page.goto('/casas/casa-do-bruno')
     await expect(page.getByText(/Os ajustes desta Casa só abrem/)).toBeVisible()
     await snap(page, info, 'casa-closed')
+  },
+)
 
-    await expect(behind.locator('html')).toHaveAttribute('data-profile', 'iara')
-    // What a page of Bruno still asks is for him, and Iara is open.
-    const wrote = await behind.evaluate(async () => {
-      const answer = await fetch('/api/tv/controle', {
-        method: 'POST',
-        headers: { 'x-finder-profile': 'bruno' },
-        body: '{}',
-      })
-      return answer.status
+test('a page of the profile open before follows the new one, and writes nothing (#3677)', async ({
+  page,
+}) => {
+  await signIn(page)
+  // Another tab, on Bruno's page: it follows (#3678).
+  const behind = await page.context().newPage()
+  await behind.goto('/filme/tt9000104')
+  await reactHydrated(behind.getByRole('button').first())
+
+  expect(await openProfile(page, 'iara')).toBe(200)
+  await page.goto('/voce')
+  await expect(behind.locator('html')).toHaveAttribute('data-profile', 'iara')
+  // What a page of Bruno still asks is for him, and Iara is open.
+  const wrote = await behind.evaluate(async () => {
+    const answer = await fetch('/api/tv/controle', {
+      method: 'POST',
+      headers: { 'x-finder-profile': 'bruno' },
+      body: '{}',
     })
-    expect(wrote).toBe(409)
+    return answer.status
+  })
+  expect(wrote).toBe(409)
+})
 
-    // A child's profile opens no title over her limit.
+test(
+  "a child's profile opens no title over her limit (#3677)",
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await signIn(page)
     const age = childBirthYearSet({ person: 'teo', birthYear: 2016 })
     await engineRun((engine) => engine.run(age, { owner: 'bruno' }))
     expect(await openProfile(page, 'teo')).toBe(200)

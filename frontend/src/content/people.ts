@@ -13,7 +13,7 @@ import type {
   SeedGridFilters,
   PlaybackProfileJson,
 } from '@filmes/engine'
-import { CHOICE_LINKS, type ChoiceLink } from './person-action'
+import { CHOICE_LINKS, type ChoiceLink } from './choice-form'
 import { oneOf } from './form-fields'
 import type { SeedAnswer, SeedExpansionAnswer } from '#/platform/people'
 
@@ -372,7 +372,8 @@ const readSeedCovers = createServerFn({ method: 'GET' })
 
 export type SeedLoaders = {
   grid: (request: ReturnType<typeof seedGridParams>) => Promise<SeedAnswer>
-  /** The films' covers, null for a film with none. */
+  /** The titles' covers: null for one with none, and nothing for one the
+   * server could not read. */
   covers: (
     request: ReturnType<typeof seedCoversParams>,
   ) => Promise<Record<string, string | null>>

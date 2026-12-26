@@ -13,8 +13,9 @@ import {
   position,
   type Tone,
 } from './embedded-audio-support'
-import { clearOfControls, shownSubtitle, wholePlayer } from './playback-support'
-import { expect, loginAsBruno, snap, test } from './support'
+import { openTechnical } from './playback-steps'
+import { clearOfControls, shownSubtitle } from './playback-support'
+import { expect, loginAsBruno, onMobileData, snap, test } from './support'
 
 // Chrome plays an MKV's first audio track and lists none (#2570, map #2567),
 // as Brave on Android does. The fixtures carry H.264 and three AAC tracks,
@@ -87,12 +88,10 @@ test(
     await expectMoving(video)
 
     // The technical name of what plays is in Detalhes (#3185).
-    await wholePlayer(page)
-    await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
     await expect(
-      page
-        .getByRole('region', { name: 'Em reprodução' })
-        .getByText('Faixa 3 · Alemão · mono · AAC · Kommentar · comentário'),
+      (await openTechnical(page)).getByText(
+        'Faixa 3 · Alemão · mono · AAC · Kommentar · comentário',
+      ),
     ).toBeVisible()
     await snap(page, info, 'embedded-details', video.locator('..'))
   },
@@ -207,6 +206,7 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   page,
 }) => {
   const loads = decoderLoads(page)
+  await onMobileData(page)
   await loginAsBruno(page)
   const video = await playFile(page, 'dolby-tracks.mkv')
   await listen(video)
@@ -234,7 +234,8 @@ test('a German AC-3 track and an E-AC-3 commentary play converted on the device,
   await expectTone(page, GERMAN)
   await expectMoving(video)
 
-  // The conversion stops some 30 s ahead of the playhead, short of the end.
+  // The conversion stops some 30 s ahead of the playhead on mobile data,
+  // short of the end.
   await expect.poll(async () => (await ahead(video)).ahead).toBeGreaterThan(20)
   const buffered = await ahead(video)
   expect(buffered.ahead).toBeLessThan(36)

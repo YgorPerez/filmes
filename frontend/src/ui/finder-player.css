@@ -10,6 +10,8 @@
 @source './player-panel-shape.ts';
 @source './player-loading-screen.tsx';
 @source './player-panels.tsx';
+@source './player-details.tsx';
+@source './source-card-face.tsx';
 @source './player-frame.ts';
 @source './finder-player-menu.tsx';
 @source './finder-skip.tsx';
@@ -84,6 +86,12 @@
     right: 0;
     translate: none;
   }
+}
+
+/* A drag on the bar says more than fits beside play in a small picture: the
+ * middle waits for its end (#3762). */
+[data-controls-content]:has([data-seek-mark]) [data-controls-middle] {
+  visibility: hidden;
 }
 
 /* Volume on a touch screen (#3651): the level only in full screen held

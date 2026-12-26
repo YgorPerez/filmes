@@ -1,10 +1,6 @@
 import type { Outcome } from '@filmes/engine'
-import {
-  TODAY,
-  type FilmAction,
-  type PersonAction,
-  type PersonDone,
-} from '#/content/person-action'
+import { TODAY, type FilmAction } from '#/content/person-action'
+import { type PersonAction, type PersonDone } from '#/content/person-form'
 import type { Acting, People } from './people'
 
 /** Where what the page writes says it came from. */

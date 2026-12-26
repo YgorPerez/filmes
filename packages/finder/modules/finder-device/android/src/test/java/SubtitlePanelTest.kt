@@ -392,7 +392,7 @@ class SubtitlePanelTest {
     @Test fun aSyncedSubtitleGoesBackToItsOriginalTimeAndSynchronizesAgainFromTheCurrentSecond() {
         playback.open(media, "https://fixture.test/1", subtitles)
         tracks = text(*formats, selected = 1)
-        fun details() = playingFacts(PlayingDetails("4K"), media, playback).last()
+        fun details() = technicalFacts(nowPlaying(SourceDetail(1), Listener(emptyList()), media, playback)).last()
         assertEquals("Português 1", details().value)
         assertEquals(listOf("do título · OpenSubtitles · Farol.2019.1080p · sincronizada automaticamente"), details().notes)
         fun sync() = time().single { it.key == "sync" }.choices
