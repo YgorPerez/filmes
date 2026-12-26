@@ -55,6 +55,8 @@ const bar = async (canvas: HTMLElement) =>
     ),
   )
 
+const level = { name: 'Nível de volume' }
+
 /** One tap mutes, and one tap brings back the level she had. */
 export const Small: Story = {
   decorators: [width('max-w-[360px]')],
@@ -67,14 +69,14 @@ export const Small: Story = {
     await userEvent.click(row.getByRole('button', { name: 'Ativar o som' }))
     await expect(video.muted).toBe(false)
     await expect(video.volume).toBeCloseTo(0.6, 2)
-    await expect(row.queryByRole('slider', { name: 'Volume' })).toBeNull()
+    await expect(row.queryByRole('slider', level)).toBeNull()
   },
 }
 
 /** A browser that keeps the volume to itself, as an iPhone's: mute alone, in
  * a wide frame too. */
 export const LevelOutOfReach: Story = {
-  decorators: [width('w-[640px]')],
+  decorators: [width('w-[700px]')],
   beforeEach: () => {
     const own = Object.getOwnPropertyDescriptor(
       HTMLMediaElement.prototype,
@@ -95,7 +97,7 @@ export const LevelOutOfReach: Story = {
     await expect(
       await row.findByRole('button', { name: 'Silenciar' }),
     ).toBeVisible()
-    await expect(row.queryByRole('slider', { name: 'Volume' })).toBeNull()
+    await expect(row.queryByRole('slider', level)).toBeNull()
   },
 }
 
@@ -160,7 +162,6 @@ export const EpisodeCard: Story = {
   play: async ({ canvasElement }) => {
     const card = canvasElement.querySelector<HTMLElement>('[data-card]')!
     const speed = { name: 'Velocidade' }
-    const level = { name: 'Volume' }
 
     const row = await expectFits(canvasElement, 612, 11)
     await expect(row.getByRole('button', speed)).toBeVisible()
