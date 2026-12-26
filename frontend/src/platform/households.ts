@@ -3863,6 +3863,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     // A listing names audio it advertises; only the device confirms a track.
     audioEvidence: stream.audio?.length ? ('advertised' as const) : undefined,
     ambiguousAudio: stream.ambiguousAudio,
+    assumedAudio: stream.assumedAudio,
     channels: stream.channels,
     addons: stream.addons,
     selfSufficient: stream.selfSufficient,

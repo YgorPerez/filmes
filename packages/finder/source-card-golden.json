@@ -1,26 +1,69 @@
 {
   "languages": [
-    { "tag": "pt-BR", "code": "PT", "flag": "BR", "words": "português" },
-    { "tag": "pt", "code": "PT", "flag": "BR", "words": "português" },
+    {
+      "tag": "pt-BR",
+      "code": "PT",
+      "flag": "BR",
+      "words": "português"
+    },
+    {
+      "tag": "pt",
+      "code": "PT",
+      "flag": "BR",
+      "words": "português"
+    },
     {
       "tag": "pt-PT",
       "code": "PT-PT",
       "flag": "PT",
       "words": "português de Portugal"
     },
-    { "tag": "en", "code": "EN", "flag": "US", "words": "inglês" },
-    { "tag": "eng", "code": "EN", "flag": "US", "words": "inglês" },
-    { "tag": "es", "code": "ES", "flag": "ES", "words": "espanhol" },
-    { "tag": "es-ES", "code": "ES", "flag": "ES", "words": "espanhol" },
+    {
+      "tag": "en",
+      "code": "EN",
+      "flag": "US",
+      "words": "inglês"
+    },
+    {
+      "tag": "eng",
+      "code": "EN",
+      "flag": "US",
+      "words": "inglês"
+    },
+    {
+      "tag": "es",
+      "code": "ES",
+      "flag": "ES",
+      "words": "espanhol"
+    },
+    {
+      "tag": "es-ES",
+      "code": "ES",
+      "flag": "ES",
+      "words": "espanhol"
+    },
     {
       "tag": "es-419",
       "code": "LAT",
       "flag": "MX",
       "words": "espanhol latino"
     },
-    { "tag": "es-MX", "code": "LAT", "flag": "MX", "words": "espanhol latino" },
-    { "tag": "de", "code": "DE", "words": "alemão" },
-    { "tag": "ja", "code": "JA", "words": "japonês" }
+    {
+      "tag": "es-MX",
+      "code": "LAT",
+      "flag": "MX",
+      "words": "espanhol latino"
+    },
+    {
+      "tag": "de",
+      "code": "DE",
+      "words": "alemão"
+    },
+    {
+      "tag": "ja",
+      "code": "JA",
+      "words": "japonês"
+    }
   ],
   "cards": [
     {
@@ -35,11 +78,22 @@
         "channels": "5.1",
         "addons": ["torrentio"]
       },
-      "listener": { "languages": ["pt-BR", "en"], "original": ["en"] },
+      "listener": {
+        "languages": ["pt-BR", "en"],
+        "original": ["en"]
+      },
       "card": {
         "quality": "1080p",
         "size": "3,5 GB",
-        "languages": [{ "code": "EN", "flag": "US" }, { "code": "IT" }],
+        "languages": [
+          {
+            "code": "EN",
+            "flag": "US"
+          },
+          {
+            "code": "IT"
+          }
+        ],
         "channels": "5.1",
         "notes": [],
         "spoken": "1080p, 3,5 GB, áudio em inglês e italiano, 5.1"
@@ -55,13 +109,21 @@
         "audio": ["en"],
         "channels": "7.1"
       },
-      "listener": { "languages": ["en"], "original": ["en"] },
+      "listener": {
+        "languages": ["en"],
+        "original": ["en"]
+      },
       "notes": ["recomendada", "em reprodução"],
       "card": {
         "quality": "4K",
         "hdr": "Dolby Vision",
         "size": "88,6 GB",
-        "languages": [{ "code": "EN", "flag": "US" }],
+        "languages": [
+          {
+            "code": "EN",
+            "flag": "US"
+          }
+        ],
         "channels": "7.1",
         "notes": ["recomendada", "em reprodução"],
         "spoken": "4K, Dolby Vision, 88,6 GB, áudio em inglês, 7.1, recomendada, em reprodução"
@@ -76,11 +138,17 @@
         "audio": ["ja"],
         "channels": "2.0"
       },
-      "listener": { "languages": ["pt-BR"] },
+      "listener": {
+        "languages": ["pt-BR"]
+      },
       "card": {
         "quality": "4K",
         "hdr": "HDR",
-        "languages": [{ "code": "JA" }],
+        "languages": [
+          {
+            "code": "JA"
+          }
+        ],
         "channels": "estéreo",
         "notes": [],
         "spoken": "4K, HDR, áudio em japonês, estéreo"
@@ -95,11 +163,18 @@
         "audio": ["en"],
         "channels": "1.0"
       },
-      "listener": { "languages": ["en"] },
+      "listener": {
+        "languages": ["en"]
+      },
       "card": {
         "quality": "480p",
         "size": "700 MB",
-        "languages": [{ "code": "EN", "flag": "US" }],
+        "languages": [
+          {
+            "code": "EN",
+            "flag": "US"
+          }
+        ],
         "channels": "mono",
         "notes": [],
         "spoken": "480p, 700 MB, áudio em inglês, mono"
@@ -112,13 +187,23 @@
         "resolution": 1080,
         "audio": ["ru", "de", "en", "fr", "pt-BR", "it", "ja"]
       },
-      "listener": { "languages": ["pt-BR", "en"] },
+      "listener": {
+        "languages": ["pt-BR", "en"]
+      },
       "card": {
         "quality": "1080p",
         "languages": [
-          { "code": "PT", "flag": "BR" },
-          { "code": "EN", "flag": "US" },
-          { "code": "RU" }
+          {
+            "code": "PT",
+            "flag": "BR"
+          },
+          {
+            "code": "EN",
+            "flag": "US"
+          },
+          {
+            "code": "RU"
+          }
         ],
         "more": 4,
         "notes": [],
@@ -132,13 +217,23 @@
         "resolution": 1080,
         "audio": ["en", "fr", "it", "de"]
       },
-      "listener": { "languages": ["original", "en"], "original": ["de"] },
+      "listener": {
+        "languages": ["original", "en"],
+        "original": ["de"]
+      },
       "card": {
         "quality": "1080p",
         "languages": [
-          { "code": "DE" },
-          { "code": "EN", "flag": "US" },
-          { "code": "FR" }
+          {
+            "code": "DE"
+          },
+          {
+            "code": "EN",
+            "flag": "US"
+          },
+          {
+            "code": "FR"
+          }
         ],
         "more": 1,
         "notes": [],
@@ -152,12 +247,20 @@
         "resolution": 720,
         "audio": ["pt", "pt-BR", "eng", "und"]
       },
-      "listener": { "languages": ["pt-BR"] },
+      "listener": {
+        "languages": ["pt-BR"]
+      },
       "card": {
         "quality": "720p",
         "languages": [
-          { "code": "PT", "flag": "BR" },
-          { "code": "EN", "flag": "US" }
+          {
+            "code": "PT",
+            "flag": "BR"
+          },
+          {
+            "code": "EN",
+            "flag": "US"
+          }
         ],
         "notes": [],
         "spoken": "720p, áudio em português e inglês"
@@ -171,12 +274,21 @@
         "audio": ["en", "pt-BR"],
         "channels": "5.1"
       },
-      "listener": { "languages": ["pt-BR"], "original": ["en"] },
+      "listener": {
+        "languages": ["pt-BR"],
+        "original": ["en"]
+      },
       "card": {
         "quality": "1080p",
         "languages": [
-          { "code": "PT", "flag": "BR" },
-          { "code": "EN", "flag": "US" }
+          {
+            "code": "PT",
+            "flag": "BR"
+          },
+          {
+            "code": "EN",
+            "flag": "US"
+          }
         ],
         "dubbed": true,
         "channels": "5.1",
@@ -186,11 +298,23 @@
     },
     {
       "name": "Portugal's Portuguese is a dub too, with its own flag",
-      "detail": { "next": 2, "resolution": 1080, "audio": ["pt-PT"] },
-      "listener": { "languages": ["pt-BR"], "original": ["en"] },
+      "detail": {
+        "next": 2,
+        "resolution": 1080,
+        "audio": ["pt-PT"]
+      },
+      "listener": {
+        "languages": ["pt-BR"],
+        "original": ["en"]
+      },
       "card": {
         "quality": "1080p",
-        "languages": [{ "code": "PT-PT", "flag": "PT" }],
+        "languages": [
+          {
+            "code": "PT-PT",
+            "flag": "PT"
+          }
+        ],
         "dubbed": true,
         "notes": [],
         "spoken": "1080p, áudio em português de Portugal, dublado"
@@ -198,73 +322,214 @@
     },
     {
       "name": "a title made in Portuguese is not dubbed, even with another original language",
-      "detail": { "next": 2, "resolution": 1080, "audio": ["pt-BR"] },
-      "listener": { "languages": ["pt-BR"], "original": ["en", "pt"] },
+      "detail": {
+        "next": 2,
+        "resolution": 1080,
+        "audio": ["pt-BR"]
+      },
+      "listener": {
+        "languages": ["pt-BR"],
+        "original": ["en", "pt"]
+      },
       "card": {
         "quality": "1080p",
-        "languages": [{ "code": "PT", "flag": "BR" }],
+        "languages": [
+          {
+            "code": "PT",
+            "flag": "BR"
+          }
+        ],
         "notes": [],
         "spoken": "1080p, áudio em português"
       }
     },
     {
       "name": "no badge when the title's original language is unknown",
-      "detail": { "next": 2, "resolution": 1080, "audio": ["pt-BR"] },
-      "listener": { "languages": ["pt-BR"] },
+      "detail": {
+        "next": 2,
+        "resolution": 1080,
+        "audio": ["pt-BR"]
+      },
+      "listener": {
+        "languages": ["pt-BR"]
+      },
       "card": {
         "quality": "1080p",
-        "languages": [{ "code": "PT", "flag": "BR" }],
+        "languages": [
+          {
+            "code": "PT",
+            "flag": "BR"
+          }
+        ],
         "notes": [],
         "spoken": "1080p, áudio em português"
       }
     },
     {
       "name": "no badge on a film without speech",
-      "detail": { "next": 2, "resolution": 1080, "audio": ["pt-BR"] },
-      "listener": { "languages": ["pt-BR"], "original": ["zxx"] },
+      "detail": {
+        "next": 2,
+        "resolution": 1080,
+        "audio": ["pt-BR"]
+      },
+      "listener": {
+        "languages": ["pt-BR"],
+        "original": ["zxx"]
+      },
       "card": {
         "quality": "1080p",
-        "languages": [{ "code": "PT", "flag": "BR" }],
+        "languages": [
+          {
+            "code": "PT",
+            "flag": "BR"
+          }
+        ],
         "notes": [],
         "spoken": "1080p, áudio em português"
       }
     },
     {
-      "name": "a guessed language is not certain",
+      "name": "a Dual release that names Portuguese states it: a dub, and not faded",
       "detail": {
         "next": 4,
         "resolution": 1080,
-        "size": 2147483648,
-        "audio": ["en"],
-        "ambiguousAudio": true,
-        "channels": "5.1"
-      },
-      "listener": { "languages": ["pt-BR"], "original": ["en"] },
-      "card": {
-        "quality": "1080p",
-        "size": "2 GB",
-        "languages": [{ "code": "EN", "flag": "US" }],
-        "guessed": true,
-        "channels": "5.1",
-        "notes": [],
-        "spoken": "1080p, 2 GB, talvez áudio em inglês, 5.1"
-      }
-    },
-    {
-      "name": "guessed Portuguese is no dub",
-      "detail": {
-        "next": 4,
-        "resolution": 1080,
+        "release": "Mare.Alta.2021.1080p.Dual.Áudio.Dublado",
         "audio": ["pt-BR"],
         "ambiguousAudio": true
       },
-      "listener": { "languages": ["pt-BR"], "original": ["en"] },
+      "listener": {
+        "languages": ["pt-BR"],
+        "original": ["en"]
+      },
       "card": {
         "quality": "1080p",
-        "languages": [{ "code": "PT", "flag": "BR" }],
-        "guessed": true,
+        "languages": [
+          {
+            "code": "PT",
+            "flag": "BR"
+          }
+        ],
+        "dubbed": true,
         "notes": [],
-        "spoken": "1080p, talvez áudio em português"
+        "spoken": "1080p, áudio em português, dublado"
+      }
+    },
+    {
+      "name": "Dublado shows even when Portuguese is among the languages left out",
+      "detail": {
+        "next": 1,
+        "resolution": 1080,
+        "audio": ["en", "de", "fr", "it", "pt-BR"]
+      },
+      "listener": {
+        "languages": ["original", "en"],
+        "original": ["en"]
+      },
+      "card": {
+        "quality": "1080p",
+        "languages": [
+          {
+            "code": "EN",
+            "flag": "US"
+          },
+          {
+            "code": "DE"
+          },
+          {
+            "code": "FR"
+          }
+        ],
+        "more": 2,
+        "dubbed": true,
+        "notes": [],
+        "spoken": "1080p, áudio em inglês, alemão, francês e mais 2, dublado"
+      }
+    },
+    {
+      "name": "a Dual release that names no language is only assumed to be in English",
+      "detail": {
+        "next": 4,
+        "resolution": 1080,
+        "release": "Mare.Alta.2021.1080p.Dual.Audio.5.1",
+        "audio": ["en"],
+        "ambiguousAudio": true,
+        "assumedAudio": true,
+        "channels": "5.1"
+      },
+      "listener": {
+        "languages": ["pt-BR"],
+        "original": ["en"]
+      },
+      "card": {
+        "quality": "1080p",
+        "languages": [
+          {
+            "code": "EN",
+            "flag": "US"
+          }
+        ],
+        "guessed": true,
+        "channels": "5.1",
+        "notes": [],
+        "spoken": "1080p, talvez áudio em inglês, 5.1"
+      }
+    },
+    {
+      "name": "a release that names only Portuguese subtitles is assumed to be in English",
+      "detail": {
+        "next": 4,
+        "resolution": 1080,
+        "release": "Mare.Alta.2021.1080p.5.1.Legendado",
+        "audio": ["en"],
+        "ambiguousAudio": true,
+        "assumedAudio": true,
+        "channels": "5.1"
+      },
+      "listener": {
+        "languages": ["pt-BR"],
+        "original": ["en"]
+      },
+      "card": {
+        "quality": "1080p",
+        "languages": [
+          {
+            "code": "EN",
+            "flag": "US"
+          }
+        ],
+        "guessed": true,
+        "channels": "5.1",
+        "notes": [],
+        "spoken": "1080p, talvez áudio em inglês, 5.1"
+      }
+    },
+    {
+      "name": "a release that says nothing of its audio is assumed to be in English",
+      "detail": {
+        "next": 4,
+        "resolution": 1080,
+        "release": "Mare.Alta.2021.1080p.5.1.WEB.H264",
+        "audio": ["en"],
+        "ambiguousAudio": true,
+        "assumedAudio": true,
+        "channels": "5.1"
+      },
+      "listener": {
+        "languages": ["pt-BR"],
+        "original": ["en"]
+      },
+      "card": {
+        "quality": "1080p",
+        "languages": [
+          {
+            "code": "EN",
+            "flag": "US"
+          }
+        ],
+        "guessed": true,
+        "channels": "5.1",
+        "notes": [],
+        "spoken": "1080p, talvez áudio em inglês, 5.1"
       }
     },
     {
@@ -274,13 +539,25 @@
         "resolution": 1080,
         "audio": ["en", "es-419", "es"]
       },
-      "listener": { "languages": ["es"], "original": ["en"] },
+      "listener": {
+        "languages": ["es"],
+        "original": ["en"]
+      },
       "card": {
         "quality": "1080p",
         "languages": [
-          { "code": "LAT", "flag": "MX" },
-          { "code": "ES", "flag": "ES" },
-          { "code": "EN", "flag": "US" }
+          {
+            "code": "LAT",
+            "flag": "MX"
+          },
+          {
+            "code": "ES",
+            "flag": "ES"
+          },
+          {
+            "code": "EN",
+            "flag": "US"
+          }
         ],
         "notes": [],
         "spoken": "1080p, áudio em espanhol latino, espanhol e inglês"
@@ -288,20 +565,37 @@
     },
     {
       "name": "a source of unknown quality says so",
-      "detail": { "next": 5, "size": 1503238554, "audio": ["en"] },
-      "listener": { "languages": ["en"] },
+      "detail": {
+        "next": 5,
+        "size": 1503238554,
+        "audio": ["en"]
+      },
+      "listener": {
+        "languages": ["en"]
+      },
       "card": {
         "quality": "Qualidade não informada",
         "size": "1,4 GB",
-        "languages": [{ "code": "EN", "flag": "US" }],
+        "languages": [
+          {
+            "code": "EN",
+            "flag": "US"
+          }
+        ],
         "notes": [],
         "spoken": "Qualidade não informada, 1,4 GB, áudio em inglês"
       }
     },
     {
       "name": "a source nobody described keeps its number, the only thing that tells it from the others",
-      "detail": { "next": 2, "addons": ["torrentio"] },
-      "listener": { "languages": ["pt-BR"], "original": ["en"] },
+      "detail": {
+        "next": 2,
+        "addons": ["torrentio"]
+      },
+      "listener": {
+        "languages": ["pt-BR"],
+        "original": ["en"]
+      },
       "notes": ["em reprodução"],
       "card": {
         "quality": "Fonte 2",
@@ -313,23 +607,61 @@
   ],
   "list": {
     "playing": 3,
-    "listener": { "languages": ["pt-BR"] },
+    "listener": {
+      "languages": ["pt-BR"]
+    },
     "details": [
-      { "next": 1, "resolution": 1080, "audio": ["en"] },
-      { "next": 2 },
-      { "next": 3, "resolution": 2160, "audio": ["en"] },
-      { "next": 4, "resolution": 1080, "audio": ["pt-BR"] }
+      {
+        "next": 1,
+        "resolution": 1080,
+        "audio": ["en"]
+      },
+      {
+        "next": 2
+      },
+      {
+        "next": 3,
+        "resolution": 2160,
+        "audio": ["en"]
+      },
+      {
+        "next": 4,
+        "resolution": 1080,
+        "audio": ["pt-BR"]
+      }
     ],
     "groups": [
-      { "label": "4K", "rows": [{ "next": 3, "notes": ["em reprodução"] }] },
+      {
+        "label": "4K",
+        "rows": [
+          {
+            "next": 3,
+            "notes": ["em reprodução"]
+          }
+        ]
+      },
       {
         "label": "1080p",
         "rows": [
-          { "next": 1, "notes": ["recomendada"] },
-          { "next": 4, "notes": [] }
+          {
+            "next": 1,
+            "notes": ["recomendada"]
+          },
+          {
+            "next": 4,
+            "notes": []
+          }
         ]
       },
-      { "label": "Outras", "rows": [{ "next": 2, "notes": [] }] }
+      {
+        "label": "Outras",
+        "rows": [
+          {
+            "next": 2,
+            "notes": []
+          }
+        ]
+      }
     ]
   }
 }

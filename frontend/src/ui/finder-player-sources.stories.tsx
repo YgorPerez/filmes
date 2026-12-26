@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { PanelFrame } from './finder-player-panel'
 import { SourceList } from './finder-player-sources'
+import type { ListedSources } from '@filmes/finder/source-details'
 import { dark } from './ds/theme-decorators'
 
 // Opções › Fonte (#2046, #3645): the sources by resolution, each a card of two lines.
@@ -52,6 +53,7 @@ const source = {
       size: 1_932_735_283,
       audio: ['en'],
       ambiguousAudio: true,
+      assumedAudio: true,
       channels: '2.0',
     },
     {
@@ -63,7 +65,7 @@ const source = {
     },
     { next: 6 },
   ],
-}
+} satisfies ListedSources
 
 const meta = {
   title: 'Finder/Web player sources',

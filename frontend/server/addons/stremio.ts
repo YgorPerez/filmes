@@ -36,6 +36,9 @@ export type Stream = {
   audio: string[]
   ambiguousAudio?: boolean
   assumedEnglish?: boolean
+  /** The listed `audio` is the English assumed of a release that names no
+   * language (#3645); a Dual release that names one is only ambiguous. */
+  assumedAudio?: true
   /** The announce URLs the addon listed, which spare the device the wait
    * for peers through the DHT alone. */
   trackers?: string[]

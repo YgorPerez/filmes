@@ -1025,7 +1025,7 @@ const withinCap = ({ resolution = 0 }: Stream, { cap }: Ranking) =>
 
 const heardAs = (stream: Ranked, assumedEnglish?: boolean): Ranked =>
   assumedEnglish && !stream.audio.length
-    ? { ...stream, audio: ['en'], ambiguousAudio: true }
+    ? { ...stream, audio: ['en'], ambiguousAudio: true, assumedAudio: true }
     : stream
 
 /** The links the device plays, best first. */

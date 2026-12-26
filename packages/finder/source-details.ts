@@ -29,6 +29,9 @@ export type SourceDetail = {
    * found the track in the file. */
   audioEvidence?: 'advertised' | 'confirmed'
   ambiguousAudio?: boolean
+  /** Nobody named the language: the server assumed English (#3645). A Dual
+   * release that names one is ambiguous, and not assumed. */
+  assumedAudio?: true
   channels?: string
   /** The addons that list it. */
   addons?: string[]

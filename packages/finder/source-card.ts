@@ -35,7 +35,7 @@ export type SourceCard = {
   languages: LanguageMark[]
   /** How many languages are left out. */
   more?: number
-  /** The languages are only a guess. */
+  /** The language is only a guess: the release names none. */
   guessed?: true
   dubbed?: true
   /** `5.1`, `estéreo`... */
@@ -75,16 +75,16 @@ function hersFirst(
   return distinct(audio).sort((a, b) => place(a) - place(b))
 }
 
-/** Portuguese the source states, on a title known to be made in another
- * language. */
+/** Portuguese the source states, shown or left out, on a title known to be
+ * made in another language. */
 function isDubbed(
-  { audio = [], ambiguousAudio }: SourceDetail,
+  { audio = [], assumedAudio }: SourceDetail,
   { original = [] }: Listener,
 ) {
   const portuguese = (tag: string) => languageBase(tag) === 'pt'
   const made = original.filter(namesLanguage)
   return (
-    !ambiguousAudio &&
+    !assumedAudio &&
     audio.some(portuguese) &&
     made.length > 0 &&
     !made.some(portuguese)
@@ -118,7 +118,7 @@ export function sourceCard(
   const audio = hersFirst(detail.audio ?? [], listener)
   const shown = audio.slice(0, SHOWN)
   const more = audio.length - shown.length || undefined
-  const guessed = (detail.ambiguousAudio && shown.length > 0) || undefined
+  const guessed = (detail.assumedAudio && shown.length > 0) || undefined
   const dubbed = isDubbed(detail, listener) || undefined
   const quality = qualityOf(detail)
   const hdr = hdrOf(detail)
