@@ -592,3 +592,20 @@ test('one place reads what the session keeps of the profile', () => {
     OWNERS,
   ])
 })
+
+test('what asks when a login ends reads the real expiry', () => {
+  // Every statement on the logins, but the one that writes a new one.
+  const statements = [...sources].flatMap(([file, text]) =>
+    every(text, /((?:'[^'\n]*|`[^`]*)\bweb_sessions\b[^'`]*['`])/g)
+      .filter(
+        (sql) => !/INSERT INTO web_sessions|(?:CREATE|ALTER) TABLE/.test(sql),
+      )
+      .map((sql) => ({ file, sql })),
+  )
+  expect(statements.length).toBeGreaterThan(8)
+  // `a`: the Trakt attempt's own.
+  const bare = statements.filter(({ sql }) =>
+    /(?<!a\.|excluded\.|, )\bexpires_at\s*(?:<|>|=(?! excluded))/.test(sql),
+  )
+  expect(bare).toEqual([])
+})

@@ -457,7 +457,16 @@ const migrations: readonly string[] = [
    ALTER TABLE web_sessions ADD COLUMN profile_pin_salt TEXT;
    ALTER TABLE web_sessions ADD COLUMN profile_proof_hash TEXT;
    ALTER TABLE web_sessions ADD COLUMN profile_until INTEGER;`,
+  // When a login with a `profile` ends (#3676). Its `expires_at` is then 0:
+  // the image before profiles, which a rollback brings back, reads it as
+  // signed out, and not as the Conta that signed in.
+  `ALTER TABLE web_sessions ADD COLUMN login_expires_at INTEGER;`,
 ]
+
+/** When a login ends, in SQL. A bare `web_sessions.expires_at` is 0 while the
+ * login has a profile. */
+export const LOGIN_ENDS =
+  'coalesce(web_sessions.login_expires_at, web_sessions.expires_at)'
 
 export const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('base64url')
@@ -519,14 +528,14 @@ function session(db: DatabaseSync, hash: string, now: number) {
   if (hit) return hit.expires > now ? hit : null
   const row = db
     .prepare(
-      'SELECT email, account, expires_at FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
+      `SELECT email, account, ${LOGIN_ENDS} AS ends FROM web_sessions WHERE token_hash = ? AND ${LOGIN_ENDS} > ?`,
     )
     .get(hash, now)
   if (typeof row?.email !== 'string') return null
   const value = {
     email: row.email,
     account: typeof row.account === 'string' ? row.account : null,
-    expires: Number(row.expires_at),
+    expires: Number(row.ends),
   }
   cache.set(hash, version, value)
   return value

@@ -4,7 +4,7 @@ A browser where a Conta signed in may open the profile of someone who shares a C
 
 ## Decision
 
-`auth.sqlite` keeps both, on the row of the session: the Conta that signed in, as always, and the profile in use, in nullable columns that a migration adds. A session without a profile is in its own Conta's, so the image of before runs on the same file. `Auth.profileSession` is the only reader and answers `none`, `choose` or `active`.
+`auth.sqlite` keeps both, on the row of the session: the Conta that signed in, as always, and the profile in use, in nullable columns that a migration adds. A session without a profile is in its own Conta's, so the image from before runs on the same file. `Auth.profileSession` is the only reader and answers `none`, `choose` or `active`.
 
 **Closed unless opened.** What already asked who is logged in (`currentOwner`, `identity`, `ownerMiddleware`) now fails with a 403 in a profile someone else opened. An ordinary route opts in, through `currentActor`, `actingIdentity` or `profileMiddleware`. A route that nobody thought about refuses. `frontend/src/platform/access-inventory.test.ts` lists every way into the site as `acting`, `signed` or `public`, and fails on one that is missing.
 
@@ -16,6 +16,6 @@ A browser where a Conta signed in may open the profile of someone who shares a C
 
 ## Consequences
 
-- During a rollback, the previous image does not know the columns. A browser in someone else's profile is then back in the Conta that signed in.
+- The previous image does not know the columns, and would read a browser in someone else's profile as the Conta that signed in, without its PIN. So while a session has a profile, `expires_at` is 0 and `login_expires_at` keeps the real one: after a rollback, that image sees a login that ended, and asks for Google. The same goes for a closed profile and for one's own opened with a PIN. Every query on when a login ends uses `LOGIN_ENDS`. During a deploy, a sign-in on the old image may sweep such a session, which signs that browser out.
 - What a session asked and waits for Google (`asked_actions`) is dropped when the profile changes, and is finished only in the profile of who signed in.
 - `/oauth/authorize` treats a browser in someone else's profile as one with no login, and sends it to Google. A code is never for the profile in use.

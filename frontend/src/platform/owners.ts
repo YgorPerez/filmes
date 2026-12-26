@@ -91,6 +91,7 @@ import {
   setBorrowedProfile,
   setRequestAccount,
   installationOf,
+  LOGIN_ENDS,
 } from './server-env'
 import { signingKey } from './signing-key'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
@@ -2088,7 +2089,7 @@ export class Auth {
     return Boolean(
       db
         .prepare(
-          'SELECT 1 FROM web_sessions WHERE substr(token_hash, 1, ?) = ? AND expires_at > ?',
+          `SELECT 1 FROM web_sessions WHERE substr(token_hash, 1, ?) = ? AND ${LOGIN_ENDS} > ?`,
         )
         .get(login.length, login, this.now()),
     )
@@ -2643,7 +2644,7 @@ export class Auth {
     const previous = readCookie(request, this.sessionName)
     const db = this.database()
     try {
-      db.prepare('DELETE FROM web_sessions WHERE expires_at <= ?').run(
+      db.prepare(`DELETE FROM web_sessions WHERE ${LOGIN_ENDS} <= ?`).run(
         this.now(),
       )
       if (previous)

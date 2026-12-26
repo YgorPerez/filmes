@@ -13,7 +13,12 @@ import {
   CHOOSE_PROFILE,
   OTHER_PROFILE,
 } from '#/content/required'
-import { type AuthDatabase, noteRefusal, tokenHash } from './server-env'
+import {
+  type AuthDatabase,
+  LOGIN_ENDS,
+  noteRefusal,
+  tokenHash,
+} from './server-env'
 
 // Whose profile a signed-in browser has open (#3676, spec #3671), kept with its session in `auth.sqlite`. A session
 // with none is in its own Conta's. The cookie of the session names nobody; a profile with a PIN also needs the proof
@@ -100,6 +105,11 @@ export function keptProfile(
   }
 }
 
+// The image before profiles reads only `expires_at`. A session with a profile,
+// even a closed one, is over for it; one without is what it always was.
+const HIDDEN = `login_expires_at = ${LOGIN_ENDS}, expires_at = 0`
+const RESTORED = `expires_at = ${LOGIN_ENDS}, login_expires_at = NULL`
+
 /** Keeps `opened` with the session, in place of what it had, and drops what
  * it asked and waits for Google: it was asked in another profile. The proof
  * for the browser, or null when the profile takes none. */
@@ -111,16 +121,18 @@ export function keepProfile(
 ): string | null {
   const proof =
     opened.pin === null ? null : randomBytes(32).toString('base64url')
+  // Her own without a PIN is a session as any other.
+  const profile = own && proof === null ? null : opened.person
   db.prepare('DELETE FROM asked_actions WHERE session_hash = ?').run(session)
   db.prepare(
     `UPDATE web_sessions SET profile = ?, profile_household = ?,
       profile_membership = ?, signed_membership = ?, profile_pin_salt = ?,
       profile_proof_hash = ?, profile_until = ?,
-      confirmed_until = NULL, confirmation_scope = NULL
+      confirmed_until = NULL, confirmation_scope = NULL,
+      ${profile === null ? RESTORED : HIDDEN}
      WHERE token_hash = ?`,
   ).run(
-    // Her own without a PIN is a session as any other.
-    own && proof === null ? null : opened.person,
+    profile,
     opened.household,
     opened.membership,
     opened.signedMembership,
