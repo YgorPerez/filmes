@@ -2,7 +2,7 @@
 // sends every finder import of it here, and this file's own import of it to
 // uniwind's web components over react-native-web. What follows is what the
 // web lacks: the TV's focus guide, Android's Back, the native node handle,
-// its toast and the APK's `asset:/` images, which
+// its toast, the name `global` and the APK's `asset:/` images, which
 // the build draws from the site's icons (`frontend/scripts/finder-assets.ts`).
 import {
   createContext,
@@ -13,6 +13,7 @@ import {
   type ComponentProps,
   type ComponentRef,
   type ReactElement,
+  type ReactNode,
   type Ref,
 } from 'react'
 import {
@@ -30,6 +31,10 @@ import { theme } from './theme'
 
 export * from 'react-native'
 
+/** What a library written for React Native calls the page's own object, as
+ * Metro gives it on a device: FlashList asks it for its frames (#3472). */
+Object.assign(globalThis, { global: globalThis })
+
 /** The phone's font size, which a browser does not have: a story gives one, and a `Text` grows by it up to its
  * `maxFontSizeMultiplier`, as on Android. */
 export const FontScale = createContext(1)
@@ -43,8 +48,8 @@ export function Text({
   onTextLayout,
   ...props
 }: ComponentProps<typeof WebText>) {
-  const { maxFontSizeMultiplier } = props
-  const text = useTextLayout(onTextLayout)
+  const { maxFontSizeMultiplier, children } = props
+  const text = useTextLayout(onTextLayout, children)
   const zoom = Math.min(use(FontScale), maxFontSizeMultiplier || Infinity)
   if (zoom === 1) return <WebText {...props} {...text} />
   return (
@@ -63,34 +68,43 @@ export function Text({
  * Told in the next frame, as Android tells it after the layout and not during
  * it: a synopsis found to be cut may be drawn whole at once, and a text that
  * grows inside the observer's callback is the browser's "ResizeObserver loop"
- * error. */
-function useTextLayout(tell: ComponentProps<typeof WebText>['onTextLayout']): {
-  ref?: Ref<ComponentRef<typeof WebText>>
-} {
+ * error. Other `words` in the same box are told too, as Android tells them: a
+ * list draws another text in it (#3472). */
+function useTextLayout(
+  tell: ComponentProps<typeof WebText>['onTextLayout'],
+  words: ReactNode,
+): { ref?: Ref<ComponentRef<typeof WebText>> } {
   const node = useRef<ComponentRef<typeof WebText>>(null)
   const told = useEffectEvent(() => {
     const box = node.current as unknown as HTMLElement | null
     // The text left the page before its frame came.
     if (!box) return
-    const words = box.textContent
+    const said = box.textContent
     const whole = box.scrollHeight <= box.clientHeight
     const count = Math.round(
       box.clientHeight / parseFloat(getComputedStyle(box).lineHeight),
     )
     const lines = Array.from({ length: Math.max(1, count) }, (_, at) => ({
-      text: at ? '' : whole ? words : words.slice(0, -1) + '…',
+      text: at ? '' : whole ? said : said.slice(0, -1) + '…',
     }))
     type Told = Parameters<NonNullable<typeof tell>>[0]
     tell?.({ nativeEvent: { lines } } as unknown as Told)
   })
   const hears = !!tell
   const frame = useRef(0)
+  const tellSoon = useEffectEvent(() => {
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(() => told())
+  })
+  const last = useRef(words)
+  useEffect(() => {
+    if (last.current === words) return
+    last.current = words
+    if (hears) tellSoon()
+  })
   useEffect(() => {
     if (!hears) return
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame.current)
-      frame.current = requestAnimationFrame(() => told())
-    })
+    const observer = new ResizeObserver(() => tellSoon())
     observer.observe(node.current as unknown as HTMLElement)
     return () => {
       cancelAnimationFrame(frame.current)
