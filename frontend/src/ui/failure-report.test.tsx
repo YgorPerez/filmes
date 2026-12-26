@@ -471,6 +471,48 @@ it('silence and an audio other than the chosen one are reported while the file g
   expect(player().source?.next).toBe(1)
 })
 
+it.each([
+  ['the English guessed of a release that names no language', 'en', []],
+  ['the language a dual audio release names', 'pt-BR', ['wrong_audio']],
+])('%s, when the file plays another one', async (_, named, expected) => {
+  using _reports = reporting()
+  const guessed = { ...FILES[0], audio: [named], ambiguousAudio: true }
+  resolver = () =>
+    Response.json({
+      ...guessed,
+      url: LINK,
+      sources: [1],
+      sourceDetails: [guessed],
+      remaining: 0,
+    })
+  const { player } = open({
+    ...film,
+    profile: {
+      ...film.profile,
+      preferredAudioLanguage: named as 'en' | 'pt-BR',
+    },
+  })
+  await act(() => player().play(0))
+  const { playTo } = await screen(player)
+  player().fileStart().plays('ar')
+  await playTo(1)
+  await playTo(4)
+  await settled()
+  expect(codes()).toEqual(expected)
+})
+
+it('a track that states no language is not another language (Falha 2)', async () => {
+  using _ = reporting()
+  const { player } = open()
+  await act(() => player().play(0))
+  const { playTo } = await screen(player)
+  player().fileStart().plays('und')
+  await playTo(1)
+  await playTo(4)
+  await settled()
+  expect(codes()).toEqual([])
+})
+
 it('a track she turned to by hand is right; one that did not play is reported', async () => {
   using _ = reporting()
   const { player } = open()

@@ -8,6 +8,7 @@ import {
   type DebridFailureKind,
 } from './debrid-client'
 import { outsideFailed } from './outside-failure'
+import type { SourceKind } from './source-kind'
 
 const MINUTE = 60_000
 /** How long a key rests after each failure of its account. A service that
@@ -53,9 +54,10 @@ export const needsFixing = (key: Key) => {
   return kind === 'account_refused' || kind === 'account_no_premium'
 }
 
-/** Records a failure of the key's whole account, and lets the key rest; the
- * failure's kind, or none for what says nothing of the account: a file, a play
- * that was cancelled or one that ran out of time elsewhere. */
+/** Records why a key left a play, and lets it rest when its whole account
+ * failed; the failure's kind, or none for what says nothing of the account: an
+ * entry that is gone, a play that was cancelled or one that ran out of time
+ * elsewhere. */
 export function keyFailed(
   client: DebridClient,
   error: unknown,
@@ -63,11 +65,23 @@ export function keyFailed(
 ) {
   if (!(error instanceof DebridFailure) || cancelled?.aborted) return undefined
   const { kind, inconclusive } = error
-  if (inconclusive) return undefined
-  const rest = RESTS[kind]
-  if (rest === undefined) return undefined
   const whose = client.cachedOnly ? 'platform key' : 'household key'
-  outsideFailed(client.service, `${whose} ${kind}`, error)
+  const rest = inconclusive ? undefined : RESTS[kind]
+  if (rest !== undefined || (kind === 'account_full' && !inconclusive))
+    outsideFailed(client.service, `${whose} ${kind}`, error)
+  // It says nothing against the key, but another may open the file, and then
+  // nothing else tells of this one.
+  else
+    console.warn(
+      'Finder resolver key left',
+      client.service,
+      client.cachedOnly ? 'platform' : 'household',
+      inconclusive ? `inconclusive ${kind}` : kind,
+      error.diagnostic,
+      error.upstreamStatus,
+      error.upstreamCode,
+    )
+  if (rest === undefined) return undefined
   const now = Date.now()
   for (const [name, { until }] of failures)
     if (until + REMEMBERED_MS <= now) failures.delete(name)
@@ -78,39 +92,81 @@ export function keyFailed(
   return kind
 }
 
-/** The key works, or was saved again: it rests no more. */
+/** The key works: it rests no more. */
 export const keyWorks = (key: Key) => void failures.delete(nameOf(key))
 
-/** Forgets every failure: for tests. */
-export const forgetKeyFailures = () => failures.clear()
+/** How long a kind of source is not asked for again after the service said
+ * that the plan of the key leaves it out: the Casa may change plans. */
+const LEFT_OUT_MS = 60 * MINUTE
+const leftOut = new Map<string, number>()
+const kindOf = (key: Key, kind: SourceKind) => `${nameOf(key)} ${kind}`
 
-/** The keys to play through, in the order to try them: the Casa's, and the
- * Chave do Finder only for when that one fails. One that rests is left for
- * last, and a Chave do Finder that rests is left alone. */
-export function keyOrder<K extends { client: DebridClient }>(
-  own: K,
-  fallback: K | undefined,
-): [K, ...K[]] {
-  if (!fallback || failing(fallback.client)) return [own]
-  return failing(own.client) ? [fallback, own] : [own, fallback]
+/** Whether the plan of the key leaves out sources of that kind (#3603). It is no
+ * failure of the key, which goes on with the others and does not rest. */
+export const leavesOut = (key: Key, kind: SourceKind) =>
+  (leftOut.get(kindOf(key, kind)) ?? 0) > Date.now()
+
+export function planLeavesOut(key: Key, kind: SourceKind, error: unknown) {
+  outsideFailed(key.service, `plan without ${kind}`, error)
+  const now = Date.now()
+  for (const [name, until] of leftOut) if (until <= now) leftOut.delete(name)
+  leftOut.set(kindOf(key, kind), now + LEFT_OUT_MS)
 }
 
-/** What `attempt` answers through the first key whose account does not fail.
- * When none is left, the Casa's own answer stands, as with no other key. */
-export async function throughKeys<K extends { client: DebridClient }, A>(
-  own: K,
+/** The key was saved again: whatever was known of it is asked again. */
+export function keyRenewed(key: Key) {
+  keyWorks(key)
+  leftOut.delete(kindOf(key, 'usenet'))
+}
+
+/** Forgets every failure: for tests. */
+export function forgetKeyFailures() {
+  failures.clear()
+  leftOut.clear()
+}
+
+/** The failure of several keys that all failed: one that only waits its turn
+ * says that not all of them are failing. */
+export const jointFailure = (
+  kinds: readonly (DebridFailureKind | undefined)[],
+) =>
+  kinds.includes(undefined)
+    ? undefined
+    : (kinds.find((kind) => !isFailing(kind)) ?? kinds[0])
+
+/** The keys to play through, in the order to try them: the Casa's that work
+ * together, the Chave do Finder only for when all of those fail, and last the
+ * Casa's that rest after a failure. A Chave do Finder that rests is left
+ * alone. */
+export function keyOrder<K extends { client: DebridClient }>(
+  own: readonly K[],
   fallback: K | undefined,
-  attempt: (key: K) => Promise<{ answer: A; failure?: DebridFailureKind }>,
-): Promise<{ answer: A; key: K }> {
-  let last: { answer: A; key: K } | undefined
-  for (const key of keyOrder(own, fallback)) {
-    const { answer, failure } = await attempt(key)
-    const tried = { answer, key }
+): (readonly K[])[] {
+  if (!fallback || failing(fallback.client)) return [own]
+  const { working = [], resting = [] } = Object.groupBy(own, ({ client }) =>
+    failing(client) ? 'resting' : 'working',
+  )
+  return [working, [fallback], resting].filter((keys) => keys.length > 0)
+}
+
+/** What `attempt` answers through the first keys whose accounts do not all
+ * fail. When none is left, the Casa's own answer stands, as with no other
+ * key. */
+export async function throughKeys<K extends { client: DebridClient }, A>(
+  own: readonly K[],
+  fallback: K | undefined,
+  attempt: (
+    keys: readonly K[],
+  ) => Promise<{ answer: A; failure?: DebridFailureKind }>,
+): Promise<{ answer: A; keys: readonly K[] }> {
+  let last: { answer: A; keys: readonly K[] } | undefined
+  for (const keys of keyOrder(own, fallback)) {
+    const { answer, failure } = await attempt(keys)
+    const tried = { answer, keys }
     if (!failure) return tried
-    if (key === own) {
-      if (!isFailing(failure)) return tried
-      last = tried
-    }
+    if (keys[0] === fallback) continue
+    if (!isFailing(failure)) return tried
+    if (!last || keys.includes(own[0]!)) last = tried
   }
   return last!
 }

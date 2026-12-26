@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   CACHE_RULES,
+  FIREWALL_RULES,
   FORWARD_VARIABLE,
   HOST,
   OLD_HOST,
@@ -49,6 +50,8 @@ function fakeZone(
     addresses?: Address[]
     emailRules?: EmailRule[]
     tokenWithoutEmail?: boolean
+    firewall?: unknown[]
+    tokenWithoutWaf?: boolean
   } = {},
 ) {
   const settings: Record<
@@ -148,6 +151,7 @@ function fakeZone(
     },
   ]
   let rules = 'rules' in overrides ? overrides.rules : undefined
+  let firewall = overrides.firewall
   const calls: string[] = []
   const reply = (
     status: number,
@@ -254,15 +258,22 @@ function fakeZone(
     else Object.assign(emailRules.find((r) => r.id === id) ?? {}, rule)
     return reply(200, rule)
   }
+  /** The rules as Cloudflare keeps them, with the fields it adds. */
+  const kept = (body: Body) =>
+    (body.rules ?? []).map((r, i) => ({
+      id: `rule${i}`,
+      version: '1',
+      last_updated: '2026-12-06',
+      ...r,
+    }))
   const cacheRules: Route = (method, _, body) => {
-    if (method === 'PUT')
-      rules = (body.rules ?? []).map((r, i) => ({
-        id: `rule${i}`,
-        version: '1',
-        last_updated: '2026-12-06',
-        ...r,
-      }))
+    if (method === 'PUT') rules = kept(body)
     return rules ? reply(200, { rules }) : reply(404, null)
+  }
+  const firewallRules: Route = (method, _, body) => {
+    if (overrides.tokenWithoutWaf) return reply(403, null)
+    if (method === 'PUT') firewall = kept(body)
+    return firewall ? reply(200, { rules: firewall }) : reply(404, null)
   }
   const routes: [RegExp, Route][] = [
     [
@@ -278,6 +289,10 @@ function fakeZone(
     [
       /\/rulesets\/phases\/http_request_cache_settings\/entrypoint$/,
       cacheRules,
+    ],
+    [
+      /\/rulesets\/phases\/http_request_firewall_custom\/entrypoint$/,
+      firewallRules,
     ],
   ]
   const fetcher = (async (url: string | URL, init?: RequestInit) => {
@@ -304,6 +319,7 @@ function fakeZone(
     addresses,
     emailRules,
     rules: () => rules as { ref?: string; id?: string }[] | undefined,
+    firewall: () => firewall as { ref?: string }[] | undefined,
   }
 }
 
@@ -552,6 +568,44 @@ describe('Cloudflare cache policy', () => {
     expect(out).toContain('ok      brotli: Cloudflare no longer has the switch')
     expect(out).toContain(
       'ok      http3: off, which Cloudflare does not let change',
+    )
+  })
+})
+
+describe('Cloudflare firewall', () => {
+  test("blocks Exa's network on the Finder, keeps the zone's other rules, and a second run changes nothing", async () => {
+    const other = {
+      id: 'theirs',
+      ref: 'temestudo_rule',
+      description: 'not ours',
+      expression: `(http.host eq "${ZONE}")`,
+      action: 'block',
+      enabled: true,
+    }
+    const zone = fakeZone({ firewall: [other] })
+    await run(zone, ['--apply'])
+    expect(zone.firewall()).toMatchObject([
+      other,
+      {
+        ref: 'filmes_crawlers',
+        action: 'block',
+        enabled: true,
+        expression: `(http.host in {"${HOST}" "${OLD_HOST}"} and ip.src in {198.15.128.0/19})`,
+      },
+    ])
+    expect(await run(zone)).toContain(
+      `ok      firewall rules: ${FIREWALL_RULES.map((r) => r.ref).join(', ')}`,
+    )
+  })
+
+  test('a token that may not touch the firewall says which permission is missing, and the rest goes in', async () => {
+    const zone = fakeZone({ tokenWithoutWaf: true })
+    const out = await run(zone, ['--apply'])
+    expect(out).toContain(
+      'skip    firewall rules: the token lacks Zone WAF Edit (HTTP 403)',
+    )
+    expect(zone.rules()?.map((r) => r.ref)).toEqual(
+      CACHE_RULES.map((r) => r.ref),
     )
   })
 })

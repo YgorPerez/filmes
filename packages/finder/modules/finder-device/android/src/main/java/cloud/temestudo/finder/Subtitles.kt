@@ -141,10 +141,7 @@ internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone
     }
     fun range(from: Long, to: Long): Pair<String?, ByteArray> {
         val request = Request.Builder().url(url).header("Range", "bytes=$from-$to").build()
-        client.newCall(request).execute().use {
-            check(it.code == 206) { "no range ${it.code}" }
-            return it.header("Content-Range") to it.body!!.bytes()
-        }
+        return client.newCall(request).readRange(to - from + 1)
     }
     val (contentRange, head) = range(0, CHUNK - 1)
     val size = contentRange?.substringAfterLast('/')?.toLongOrNull() ?: error("size")
@@ -153,6 +150,19 @@ internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone
     val chunk = minOf(CHUNK, size)
     val (_, tail) = range(size - chunk, size - 1)
     return hashEnds(size, head.copyOf(chunk.toInt()), tail)
+}
+
+/**
+ * The `Content-Range` and the bytes of a range of [count], fewer at the end of the file. Real-Debrid's host goes on
+ * past it to the end of the file (#3626): that is not read.
+ */
+internal fun okhttp3.Call.readRange(count: Long): Pair<String?, ByteArray> = execute().use {
+    check(it.code == 206) { "no range ${it.code}" }
+    val body = it.body!!.source()
+    body.request(count)
+    val bytes = body.buffer.readByteArray(minOf(count, body.buffer.size))
+    if (it.body!!.contentLength() !in 0..count) cancel()
+    it.header("Content-Range") to bytes
 }
 
 private fun hashEnds(size: Long, head: ByteArray, tail: ByteArray): Pair<String, Long> {

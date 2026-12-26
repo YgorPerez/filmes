@@ -1208,7 +1208,8 @@ const homeKey = (
  * (#2795). One computation per Pessoa, limit and day while her taste is
  * the same (#2632): the loads that ask meanwhile wait for it, and a reload
  * reads it back. Of the Sessions, only those she is or was in count: a
- * Voto in one of strangers leaves her rows alone. The shows go first: their
+ * Voto in one of strangers leaves her rows alone. Nor does a change to a
+ * Casa touch them: each cost her some 11 s on the VPS (Falha 10). The shows go first: their
  * job brings the shelves. */
 const homeTitles = Effect.fnUntraced(function* (
   viewer: Person,
@@ -1219,7 +1220,8 @@ const homeTitles = Effect.fnUntraced(function* (
     catalog: true,
     sessions: yield* attendedSessions(person),
     outsideDocument: [person],
-  }
+    households: false,
+  } as const
   const maxRating = limit?.maxRating ?? null
   const input = [person, digestWithoutPlayback(viewer), maxRating]
   return yield* sharedRead(

@@ -13,6 +13,7 @@ import {
   acceptPlaybackTerms,
   keepFailureReport,
   PLAYBACK_TERMS,
+  orderHouseholdDebrid,
   setHouseholdDebrid,
   type RunOptions,
 } from '@filmes/engine'
@@ -311,6 +312,27 @@ test('a report is prepared with the admin’s own Casa, its link said nowhere, a
   ])
   expect(existsSync(folder)).toBe(false)
   expect(p.said()).not.toMatch(/SECRETLINK|FAKEREALDEBRID/)
+})
+
+test("a TorBox key ahead of the Casa's Real-Debrid changes nothing (#3453)", async () => {
+  const fixture = useFixture()
+  const p = await pc(fixture)
+  const household = 'casa-do-bruno'
+  const as = { owner: 'bruno' }
+  await fixture.ok(
+    setHouseholdDebrid({ household, service: 'torbox', key: 'OTHER' }),
+    VAULT,
+    as,
+  )
+  await fixture.ok(
+    orderHouseholdDebrid({ household, services: ['torbox', 'real-debrid'] }),
+    VAULT,
+    as,
+  )
+  const asked = realDebrid()
+  const { id } = await p.keep()
+  await p.run('prepare', String(id))
+  expect(asked).toContain('POST unrestrict/link')
 })
 
 test('a torrent the Casa already had stays there, and a forged ticket deletes nothing', async () => {

@@ -18,6 +18,7 @@ vi.hoisted(() => {
 
 import {
   saveEditReceipt,
+  countPlatformCheck,
   countPlatformOpen,
   setHouseholdPlatformKey,
   setPlatformKey,
@@ -105,7 +106,7 @@ async function signUp(
 }
 
 /** A Chave do Finder, the Casa that may use it (#3448) and what it opened
- * (#3452). */
+ * (#3452) and checked (#3456). */
 async function lendPlatformKey(
   fixture: Fixture,
   vera: Awaited<ReturnType<typeof signUp>>,
@@ -122,6 +123,7 @@ async function lendPlatformKey(
     vera,
   )
   await fixture.ok(countPlatformOpen('casa-do-bruno'))
+  await fixture.ok(countPlatformCheck('casa-do-bruno'))
 }
 
 /** The fixture with what production has besides it. */

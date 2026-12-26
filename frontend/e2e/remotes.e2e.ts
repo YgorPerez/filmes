@@ -462,6 +462,41 @@ test('a computer connects by the code and its keyboard is the remote of the TV (
   await pressed('up')
 })
 
+test('the list of the open TVs arrives under a click on Conectar and does not lose it (#3394)', async ({
+  page,
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  await openTv(tv)
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.routeWebSocket('**/api/tv/ao-vivo', (socket) => {
+    const server = socket.connectToServer()
+    server.onMessage(async (message) => {
+      await held
+      socket.send(message)
+    })
+  })
+  await loginAsBruno(page)
+  await page.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
+  const panel = page.getByRole('region', { name: 'Aparelhos' })
+  await openRemote(panel)
+  const { code } = await invite(tv)
+  await panel.getByLabel('Código da TV').fill(code)
+  await panel.getByRole('button', { name: 'Conectar', exact: true }).hover()
+  await page.mouse.down()
+  const searching = panel.getByText('Procurando as TVs abertas…')
+  await expect(searching).toBeVisible()
+  release()
+  await expect(searching).toBeHidden()
+  await page.mouse.up()
+  await expect(
+    panel.getByRole('application', { name: 'Setas e OK da TV' }),
+  ).toBeFocused()
+})
+
 test('the site controls what the TV plays, and another tab takes the TV over', async ({
   page,
   baseURL,
@@ -476,6 +511,8 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
   await panel.getByRole('button', { name: 'Pausar' }).click()
   expect(await heard(tv)).toEqual({ type: 'pause', generation: 1, sample: 1 })
   tv.send({ ...state, playing: false, sample: 2 })
+  // Each command spends the TV's last report, so the next waits for a new one.
+  await expect(panel.getByRole('button', { name: 'Reproduzir' })).toBeVisible()
   await panel.getByRole('slider', { name: 'Posição' }).press('ArrowRight')
   expect(await heard(tv)).toMatchObject({ type: 'seek', position: 10_000 })
   tv.send({ ...state, audioNames: ['Inglês', 'Português'], sample: 3 })

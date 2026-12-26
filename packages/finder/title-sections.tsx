@@ -96,7 +96,8 @@ export function TitleSections({
   revision?: number
   account: PersonalClient
   /** The synopsis on her card, which Sobre starts with (the page's when the
-   * card has none, #3457); null where the header has it. */
+   * card has none, #3457). A film's on the TV is in the header, and Sobre has
+   * it only when the header cuts it (#3576). */
   synopsis?: string | null
   /** A series: it opens on Episódios. */
   show?: boolean
@@ -111,6 +112,8 @@ export function TitleSections({
     draw: (head: ReactNode, episodes?: EpisodesPart) => ReactNode
     /** Opens a tab. */
     openTab: (tab: TitleTab) => void
+    /** The header says whether it cuts the synopsis. */
+    cutSynopsis: (cut: boolean) => void
   }) => ReactNode
   name: string
   person: string
@@ -123,6 +126,7 @@ export function TitleSections({
   /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
 }) {
+  const [cut, cutSynopsis] = useState(false)
   const [personal, setPersonal] = useState(false)
   useEffect(() => {
     if (!television)
@@ -231,7 +235,9 @@ export function TitleSections({
         return (
           <AboutPart
             synopsis={
-              synopsis === undefined ? page?.header?.synopsis : synopsis
+              !television || show || cut
+                ? (synopsis ?? page?.header?.synopsis)
+                : undefined
             }
             page={page}
             television={television}
@@ -287,7 +293,14 @@ export function TitleSections({
       over={episodes?.over}
     />
   )
-  return children({ page, actions, more, draw, openTab: choose })
+  return children({
+    page,
+    actions,
+    more,
+    draw,
+    openTab: choose,
+    cutSynopsis,
+  })
 }
 
 /** What she unfolded in a tab, by name. The page keeps it, not the piece:

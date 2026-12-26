@@ -5,7 +5,8 @@
 import { randomInt } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { Resolver } from 'node:dns/promises'
-import { BlockList, isIPv4 } from 'node:net'
+import { isIPv4 } from 'node:net'
+import { publicAddress } from './public-address'
 
 export type Socket = {
   send: (packet: Buffer, port: number, address: string) => void
@@ -36,27 +37,6 @@ export const udp: Transport = {
     }
   },
 }
-
-const special = new BlockList()
-for (const [network, prefix] of [
-  ['0.0.0.0', 8],
-  ['10.0.0.0', 8],
-  ['100.64.0.0', 10],
-  ['127.0.0.0', 8],
-  ['169.254.0.0', 16],
-  ['172.16.0.0', 12],
-  ['192.0.0.0', 24],
-  ['192.0.2.0', 24],
-  ['192.168.0.0', 16],
-  ['198.18.0.0', 15],
-  ['198.51.100.0', 24],
-  ['203.0.113.0', 24],
-  ['224.0.0.0', 3],
-] as const)
-  special.addSubnet(network, prefix)
-
-const publicAddress = (address: string) =>
-  isIPv4(address) && !special.check(address)
 
 /** The host and port of a `udp://` tracker that names both. */
 export function udpHost(tracker: string) {
@@ -155,7 +135,11 @@ export function scrapeTrackers(
   async function connect(tracker: string, hashes: readonly string[]) {
     const { hostname, port } = new URL('udp://' + tracker)
     const addresses = isIPv4(hostname) ? [hostname] : await resolve(hostname)
-    if (!addresses.length || !addresses.every(publicAddress)) return
+    if (
+      !addresses.length ||
+      !addresses.every((a) => isIPv4(a) && publicAddress(a))
+    )
+      return
     send(PROTOCOL, {
       action: CONNECT,
       address: addresses[0]!,
