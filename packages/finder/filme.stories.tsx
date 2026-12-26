@@ -173,7 +173,7 @@ type Play = {
   canvas: {
     findByText: (text: string) => Promise<HTMLElement>
     getByLabelText: (text: string) => HTMLElement
-    queryByText: (text: string) => HTMLElement | null
+    queryByText: (text: string | RegExp) => HTMLElement | null
     getByRole: (role: string, options?: { name: string }) => HTMLElement
   }
   userEvent: {
@@ -285,6 +285,84 @@ export const PhoneParecidos = {
     )
     button('O que assistir parecido com este?')
     similar()
+  },
+}
+
+const FOREIGN = 'Estreias em outros países'
+
+/** Estreias em outros países (#3812), closed until she opens it: by type and
+ * date, or by country. */
+export const PhoneEstreias = {
+  ...phone,
+  render: () => <Filme television={false} />,
+  play: async (play: Play) => {
+    const { canvas, userEvent } = play
+    await sections(play)
+    await canvas.findByText(FILM_PAGE.about.brazil!)
+    if (canvas.queryByText('Pré-estreia')) throw new Error('It is open')
+    await userEvent.click(button(FOREIGN))
+    await canvas.findByText('Pré-estreia')
+    const pick = (name: string) => canvas.getByRole('radio', { name })
+    if (pick('Por data').getAttribute('aria-checked') !== 'true')
+      throw new Error('Not by date')
+    await userEvent.click(pick('Por país'))
+    await canvas.findByText('Limitada: 1 jun 2012 · PG-13')
+    if (canvas.queryByText('Pré-estreia'))
+      throw new Error('Still by type of release')
+    await userEvent.click(button(FOREIGN))
+    if (canvas.queryByText('Limitada: 1 jun 2012 · PG-13'))
+      throw new Error('It did not close')
+    await userEvent.click(button(FOREIGN))
+    await canvas.findByText('Pré-estreia')
+    button(FOREIGN).scrollIntoView()
+  },
+}
+
+/** The dates did not come: she asks again. */
+export const PhoneEstreiasFailed = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      reads={{ ...client, foreignReleases: failsOnce() }}
+    />
+  ),
+  play: async (play: Play) => {
+    await sections(play)
+    await play.userEvent.click(button(FOREIGN))
+    await play.canvas.findByText('Não deu para carregar as estreias.')
+    await play.userEvent.click(button('Tentar de novo'))
+    await play.canvas.findByText('Pré-estreia')
+  },
+}
+
+function failsOnce() {
+  let failed = false
+  return async () => {
+    if (failed) return client.foreignReleases()
+    failed = true
+    throw new Error('offline')
+  }
+}
+
+const { brazil: _dates, foreignReleases: _others, ...undated } = FILM_PAGE.about
+
+/** TMDB has no date of it. */
+export const PhoneNoDates = {
+  ...phone,
+  render: () => (
+    <Filme
+      television={false}
+      reads={titleClient({ ...FILM_PAGE, about: undated })}
+    />
+  ),
+  play: async (play: Play) => {
+    await sections(play)
+    if (
+      play.canvas.queryByText(/No Brasil/) ||
+      play.canvas.queryByText(FOREIGN)
+    )
+      throw new Error('It has dates')
   },
 }
 
@@ -476,6 +554,10 @@ export const TV = {
       throw new Error('The remote stops on the poster')
     titleOnScreen(play.canvasElement, FILM.synopsis!)
     readable(play.canvasElement)
+    // Brazil's dates alone (#3812).
+    await play.canvas.findByText(/^No Brasil: 14 jun 2012 nos cinemas/)
+    if (play.canvas.queryByText(FOREIGN))
+      throw new Error('The TV lists the other countries')
     // It fits: Sobre does not say it again.
     await shownIn(FILM.synopsis!, [true])
   },

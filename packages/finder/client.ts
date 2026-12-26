@@ -11,6 +11,7 @@ import {
 import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { SeedTiles } from './seed-tiles'
+import type { ForeignRelease } from './release-dates.ts'
 import type { TitleCard } from './title-card.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
@@ -1298,6 +1299,16 @@ export function finderClient(request: Request) {
         titles?: TitleCard[]
       }
       return titles
+    },
+    /** When it opens out of Brazil (#3812), read once she opens the
+     * section: under `titulo`, as the Parecidos. */
+    async foreignReleases(person: string, film: string) {
+      const body = { person, film, part: 'releases' }
+      const { releases } = (await request('titulo', body)) as {
+        releases?: ForeignRelease[]
+      }
+      if (!releases) throw new Error('Invalid releases response')
+      return releases
     },
     /** An action of the title page as her; answers with the page again. */
     async titleAction(

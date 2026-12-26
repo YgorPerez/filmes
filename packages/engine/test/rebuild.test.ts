@@ -30,6 +30,7 @@ import {
   update,
   filmPage,
   filmDetails,
+  filmReleases,
   DataStore,
   ENGINE_AUTHOR,
 } from '../src/index.ts'
@@ -972,7 +973,13 @@ describe('update', () => {
         results: [
           {
             iso_3166_1: 'BR',
-            release_dates: [{ type: 3, certification: rating }],
+            release_dates: [
+              {
+                type: 3,
+                certification: rating,
+                release_date: '1999-05-21T00:00:00.000Z',
+              },
+            ],
           },
         ],
       },
@@ -1092,6 +1099,18 @@ describe('update', () => {
     )
 
     expect(output.films.map((film) => film.id)).not.toContain(MATRIX)
+  })
+
+  test('the dates of every country come from the prefetched extras (#3812)', async () => {
+    const run = matrixExtras()
+
+    const { brazil } = await run.fixture.ok(filmReleases({ film: MATRIX }), {
+      ...run.vars,
+      FILMES_TMDB_CHAVE: undefined,
+      FILMES_CACHE: join(run.fixture.root, 'empty-cache.sqlite'),
+    })
+
+    expect(brazil).toEqual({ cinema: '1999-05-21', digital: null })
   })
 
   test('the Ficha técnica reads the prefetched extras without asking TMDB', async () => {

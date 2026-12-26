@@ -131,7 +131,7 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //                                  release_dates,images,alternative_titles,keywords,
 //                                  recommendations&include_image_language=pt,null,en, for
 //                                  the Ficha técnica's cast photos, BR certification and
-//                                  backdrop (#563) and the similarity data of recent
+//                                  backdrop (#563), the dates of every country (#3812) and the similarity data of recent
 //                                  films (#1403: keywords, recommendations, collection),
 //                                  with the id the /find gave; an entry cached before
 //                                  #1403, with no `keywords`, is asked again
@@ -537,6 +537,8 @@ export interface Extras {
   /** The first `EXTRAS_CAST` by billing order. */
   readonly cast: ReadonlyArray<ExtrasCastMember>
   readonly certificationBr: ClassIndRating | null
+  /** When it opens in each country (#3812). */
+  readonly releases: ReadonlyArray<CountryRelease>
   /** The backdrop's URL, at w1280. */
   readonly backdrop: string | null
   readonly alternativeTitlesBr: ReadonlyArray<string>
@@ -545,6 +547,19 @@ export interface Extras {
   readonly recommendations: ReadonlyArray<number>
   /** `belongs_to_collection`. */
   readonly collection: TmdbCollection | null
+}
+
+/** One dated release of a film in a country. */
+export interface CountryRelease {
+  /** ISO 3166-1. */
+  readonly country: string
+  /** TMDB's: 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical,
+   * 6 TV. */
+  readonly type: number
+  /** `YYYY-MM-DD`. */
+  readonly date: string
+  /** The country's own label ("PG-13"), or empty. */
+  readonly certification: string
 }
 
 /** A TMDB keyword. */
@@ -571,9 +586,9 @@ const idAndName = (entry: unknown): TmdbKeyword | null => {
 }
 
 const EXTRAS_CAST = 10
-/** The BR release types whose certification counts, the first preferred:
+/** The release types whose certification counts, the first preferred:
  * theatrical, digital, physical, premiere, limited, TV. */
-const RELEASE_TYPES = [3, 4, 5, 1, 2, 6]
+export const RELEASE_TYPES: ReadonlyArray<number> = [3, 4, 5, 1, 2, 6]
 /** The backdrop's languages, the first preferred. */
 const BACKDROP_LANGUAGES = [null, 'pt', 'en']
 
@@ -594,6 +609,27 @@ const castOf = (body: unknown): ReadonlyArray<ExtrasCastMember> =>
         photo: photo === null ? null : `${IMAGES}${photo}`,
       }
     })
+
+/** The dated releases of TMDB's `results`, one entry per country. */
+const countryReleases = (countries: unknown): CountryRelease[] =>
+  list(countries).flatMap((entry) => {
+    const country = jsonText(field(entry, 'iso_3166_1'))
+    if (!/^[A-Z]{2}$/.test(country)) return []
+    return list(field(entry, 'release_dates')).flatMap((release) => {
+      const date = jsonText(field(release, 'release_date')).slice(0, 10)
+      const type = Number(field(release, 'type'))
+      return /^\d{4}-\d{2}-\d{2}$/.test(date) && RELEASE_TYPES.includes(type)
+        ? [
+            {
+              country,
+              type,
+              date,
+              certification: pyStrip(jsonText(field(release, 'certification'))),
+            },
+          ]
+        : []
+    })
+  })
 
 const certificationOf = (body: unknown): ClassIndRating | null => {
   const releases = list(field(field(body, 'release_dates'), 'results'))
@@ -638,6 +674,7 @@ const extrasOf = (
     tmdbId,
     cast: castOf(body),
     certificationBr: certificationOf(body),
+    releases: countryReleases(field(field(body, 'release_dates'), 'results')),
     backdrop: backdropOf(body),
     alternativeTitlesBr: list(
       field(field(body, 'alternative_titles'), 'titles'),
@@ -657,20 +694,13 @@ const extrasOf = (
 
 /** The BR theatrical date (type 3), else the earliest premiere, limited
  * or theatrical one (#1971); `null` with neither. */
-const brReleaseDateOf = (answer: CachedAnswer | undefined): string | null => {
-  const dates = list(field(answer?.body, 'results'))
-    .filter(isBr)
-    .flatMap((country) => list(field(country, 'release_dates')))
-    .flatMap((release) => {
-      const day = jsonText(field(release, 'release_date')).slice(0, 10)
-      const type = field(release, 'type')
-      return /^\d{4}-\d{2}-\d{2}$/.test(day) &&
-        (type === 1 || type === 2 || type === 3)
-        ? [{ day, type }]
-        : []
-    })
-    .toSorted((a, b) => a.day.localeCompare(b.day))
-  return (dates.find((d) => d.type === 3) ?? dates[0])?.day ?? null
+export const brCinemaDate = (
+  releases: ReadonlyArray<CountryRelease>,
+): string | null => {
+  const dates = releases
+    .filter(({ country, type }) => country === 'BR' && type <= 3)
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+  return (dates.find((d) => d.type === 3) ?? dates[0])?.date ?? null
 }
 
 /** The `extras-<id>` request (#563, #1403): one page, asked again when
@@ -863,6 +893,15 @@ export class Tmdb extends Context.Service<
     readonly releaseDateBr: (
       tmdbId: number,
     ) => Effect.Effect<string | null, SourceError, Run>
+    /** The dates of every country the Lançamentos read for the film, when
+     * the cache has them (#3812); never asks TMDB nor creates the cache. */
+    readonly cachedReleases: (
+      tconst: string,
+    ) => Effect.Effect<
+      ReadonlyArray<CountryRelease> | undefined,
+      SourceError,
+      Run
+    >
     /** `imdbId` for the Lançamentos, which warn as their own. */
     readonly releaseImdbId: (
       tmdbId: string | number,
@@ -1078,9 +1117,21 @@ export class Tmdb extends Context.Service<
               `estreia-${id}-BR`,
               `/movie/${id}/release_dates`,
             ),
-            brReleaseDateOf,
+            (answer) =>
+              brCinemaDate(countryReleases(field(answer?.body, 'results'))),
           )
         },
+        cachedReleases: (tconst) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const peek = (profile: SourceProfile, key: string) =>
+              cache.peek(profile.folder, key, today)
+            const found = foundOf(yield* peek(POSTERS, `find-${tconst}-pt-BR`))
+            const id = idOf(found)
+            if (found?.path !== '/movie' || id === undefined) return undefined
+            const answer = yield* peek(RELEASE_DATES, `estreia-${id}-BR`)
+            return answer && countryReleases(field(answer.body, 'results'))
+          }),
         releaseImdbId: imdbIdWith(ask, RELEASES),
         runtime: (tmdbId) => {
           const id = String(tmdbId)

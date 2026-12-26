@@ -7,6 +7,7 @@ import type { Episode, Profile, Season, ShelfData } from './client'
 import { personalClient } from './personal'
 import type { Film } from './screens'
 import { FILMS } from './story-films'
+import { MANY_RELEASES } from './story-releases'
 import type { TitlePage } from './title-page'
 
 const [farol, milagres, cais, vila] = FILMS as [Film, Film, Film, Film]
@@ -78,6 +79,8 @@ export const FILM_PAGE: TitlePage = {
     ageRating: '14 anos',
     votes: '81 mil votos',
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
+    brazil: 'No Brasil: 14 jun 2012 nos cinemas · 20 set 2012 em digital',
+    foreignReleases: true,
     ficha: [
       { label: 'Direção', value: 'Helena Prates' },
       {
@@ -401,6 +404,7 @@ export const downloads = {
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
   similarTitles: async () => SIMILAR,
+  foreignReleases: async () => MANY_RELEASES,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),

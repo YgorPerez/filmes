@@ -1,0 +1,192 @@
+// When a film opens, in Brazil and elsewhere (#3812), from the dates of
+// every country TMDB has.
+
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { expect, test } from 'vite-plus/test'
+import { filmReleases, releases } from '../src/index.ts'
+import { useFixture, type Fixture } from './fixture.ts'
+import { RECORDED, recordingsCopy } from './sources/support.ts'
+
+const FICHA_COMPLETA = 'tt9055801'
+const FICHA_VAZIA = 'tt9055802'
+const GUARDIOES = 'tt9200601'
+const LONGE_DEMAIS = 'tt9200602'
+/** Vila Serena, a Série de TV. */
+const VILA_SERENA = 'tt9050701'
+
+type Dated = readonly [type: number, date: string, certification?: string]
+
+/** The recordings with `countries` as the film's `release_dates`. */
+const dated = (
+  fixture: Fixture,
+  tmdbId: number,
+  countries: Readonly<Record<string, ReadonlyArray<Dated>>>,
+) => {
+  const dir = recordingsCopy(fixture)
+  writeFileSync(
+    join(dir, 'tmdb', `extras-${tmdbId}.json`),
+    JSON.stringify({
+      id: tmdbId,
+      keywords: { keywords: [] },
+      release_dates: {
+        results: Object.entries(countries).map(([country, dates]) => ({
+          iso_3166_1: country,
+          release_dates: dates.map(([type, date, certification = '']) => ({
+            type,
+            certification,
+            release_date: date && `${date}T00:00:00.000Z`,
+          })),
+        })),
+      },
+    }),
+  )
+  return { ...RECORDED, FILMES_GRAVACOES: dir }
+}
+
+test('Brazil says its cinema and digital dates, apart from the other countries', async () => {
+  const fixture = useFixture()
+  const vars = dated(fixture, 9055801, {
+    US: [
+      [4, '2019-08-20'],
+      [3, '2019-06-01', 'R'],
+    ],
+    BR: [
+      [1, '2019-07-20'],
+      [3, '2019-08-01', '16'],
+      [4, '2019-11-05'],
+      [4, '2019-10-03'],
+      [5, '2019-12-01'],
+    ],
+    DE: [[3, '2019-06-01', '12']],
+  })
+
+  const out = await fixture.ok(filmReleases({ film: FICHA_COMPLETA }), vars)
+
+  expect(out.brazil).toEqual({ cinema: '2019-08-01', digital: '2019-10-03' })
+  // By type, then date, then the country's name; a date with no rating of
+  // its own has its country's.
+  expect(out.elsewhere).toEqual([
+    {
+      country: 'Alemanha',
+      type: 'theatrical',
+      date: '2019-06-01',
+      rating: '12',
+    },
+    {
+      country: 'Estados Unidos',
+      type: 'theatrical',
+      date: '2019-06-01',
+      rating: 'R',
+    },
+    {
+      country: 'Estados Unidos',
+      type: 'digital',
+      date: '2019-08-20',
+      rating: 'R',
+    },
+  ])
+  expect(out.attributions).toHaveLength(1)
+})
+
+test('a film with no Brazilian date says none, whatever the others have', async () => {
+  const fixture = useFixture()
+  const vars = dated(fixture, 9055802, {
+    PT: [
+      [3, '2020-02-01', 'M/12'],
+      [4, '2020-05-01'],
+    ],
+  })
+
+  const out = await fixture.ok(filmReleases({ film: FICHA_VAZIA }), vars)
+
+  expect(out.brazil).toEqual({ cinema: null, digital: null })
+  expect(out.elsewhere.map(({ country }) => country)).toEqual([
+    'Portugal',
+    'Portugal',
+  ])
+})
+
+test('the Brazilian cinema date is the one the Lançamentos show', async () => {
+  const fixture = useFixture()
+  // The film's own extras, cached another day, still have an older date.
+  const vars = dated(fixture, 64006, { BR: [[3, '2026-12-25']] })
+  const { items } = await fixture.ok(releases({}), vars)
+  const shown = (film: string) =>
+    items.find(({ filmId }) => filmId === film)?.date
+
+  for (const [film, date] of [
+    [GUARDIOES, '2026-11-20'],
+    // Only a limited release there.
+    [LONGE_DEMAIS, '2027-02-18'],
+  ] as const) {
+    const { brazil } = await fixture.ok(filmReleases({ film }), vars)
+    expect(brazil.cinema).toBe(date)
+    expect(shown(film)).toBe(date)
+  }
+})
+
+test('a date TMDB repeats for one country and type is one, with its rating', async () => {
+  const fixture = useFixture()
+  const vars = dated(fixture, 9055801, {
+    US: [
+      [1, '2019-05-20'],
+      [1, '2019-05-20', 'PG-13'],
+      [3, ''],
+    ],
+  })
+
+  const out = await fixture.ok(filmReleases({ film: FICHA_COMPLETA }), vars)
+
+  expect(out.elsewhere).toEqual([
+    {
+      country: 'Estados Unidos',
+      type: 'premiere',
+      date: '2019-05-20',
+      rating: 'PG-13',
+    },
+  ])
+})
+
+test('a Série de TV has no dates, and an id out of the Catálogo is refused', async () => {
+  const fixture = useFixture()
+
+  expect(
+    await fixture.ok(filmReleases({ film: VILA_SERENA }), RECORDED),
+  ).toEqual({
+    film: VILA_SERENA,
+    brazil: { cinema: null, digital: null },
+    elsewhere: [],
+    attributions: [],
+  })
+  const outside = await fixture.run(filmReleases({ film: 'tt0000000' }))
+  expect(outside).toMatchObject({
+    exitCode: 1,
+    output: { error: { code: 'unknown_target' } },
+  })
+})
+
+test('a film whose prefetched extras kept no dates asks TMDB for them', async () => {
+  const fixture = useFixture()
+  // As a dump from before #3812 leaves it.
+  const db = new DatabaseSync(fixture.database)
+  db.prepare('INSERT INTO tmdb_extras (filme_id, json) VALUES (?, ?)').run(
+    FICHA_COMPLETA,
+    JSON.stringify({
+      cast: [],
+      certificationBr: null,
+      backdrop: null,
+      alternativeTitlesBr: [],
+    }),
+  )
+  db.close()
+  const vars = dated(fixture, 9055801, { BR: [[3, '2019-08-01']] })
+
+  const { brazil } = await fixture.ok(
+    filmReleases({ film: FICHA_COMPLETA }),
+    vars,
+  )
+
+  expect(brazil).toEqual({ cinema: '2019-08-01', digital: null })
+})

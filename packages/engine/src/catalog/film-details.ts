@@ -12,6 +12,7 @@ import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import {
   Tmdb,
   TMDB_NAME,
+  type CountryRelease,
   type Extras,
   type TmdbMovie,
   type TmdbCollection,
@@ -224,6 +225,15 @@ export const loadTmdbTitles = (
 /** The Fonte of a BR alternative title in `titulos`. */
 export const TMDB_ALT_BR_TITLE = 'TMDB BR alternativo'
 
+/** A release in the dump: country, TMDB's type, date and certification. A
+ * film has dozens, so they carry no names. */
+type ReleaseLine = readonly [
+  country: string,
+  type: number,
+  date: string,
+  certification: string,
+]
+
 /** One line of the dump. */
 interface ExtrasLine {
   readonly tconst: string
@@ -235,6 +245,8 @@ interface ExtrasLine {
     readonly photo: string | null
   }>
   readonly backdrop: string | null
+  /** Absent in a dump from before #3812. */
+  readonly releases?: ReadonlyArray<ReleaseLine>
   readonly alternative_titles_br: ReadonlyArray<string>
   readonly keywords: ReadonlyArray<TmdbKeyword>
   /** tconsts, in TMDB's order. */
@@ -255,6 +267,12 @@ type FilmDetailsExtras = Pick<
   'cast' | 'certificationBr' | 'backdrop' | 'alternativeTitlesBr'
 >
 
+/** What `tmdb_extras` keeps of a line. */
+type StoredExtras = FilmDetailsExtras & {
+  /** As the dump has them; `storedReleases` reads them. */
+  readonly releases?: ReadonlyArray<ReleaseLine>
+}
+
 const lineOf = (
   tconst: string,
   extras: Extras,
@@ -271,6 +289,12 @@ const lineOf = (
     photo: actor.photo,
   })),
   backdrop: extras.backdrop,
+  releases: extras.releases.map((release) => [
+    release.country,
+    release.type,
+    release.date,
+    release.certification,
+  ]),
   alternative_titles_br: extras.alternativeTitlesBr,
   keywords: extras.keywords,
   recommendations,
@@ -278,13 +302,14 @@ const lineOf = (
   fetched_on: today,
 })
 
-const extrasOf = (line: ExtrasLine): FilmDetailsExtras => ({
+const extrasOf = (line: ExtrasLine): StoredExtras => ({
   cast: line.cast.map(({ tmdb_id, ...actor }) => ({
     ...actor,
     tmdbId: tmdb_id,
   })),
   certificationBr: line.certification_br,
   backdrop: line.backdrop,
+  ...(line.releases && { releases: line.releases }),
   alternativeTitlesBr: line.alternative_titles_br,
 })
 
@@ -575,8 +600,24 @@ export const storedExtras = (db: Connection, films: readonly string[]) =>
       new Map(
         rows.map((row) => [
           text(row, 'filme_id'),
-          JSON.parse(text(row, 'json')) as FilmDetailsExtras,
+          JSON.parse(text(row, 'json')) as StoredExtras,
         ]),
+      ),
+  )
+
+/** The film's prefetched dates; `undefined` with none, or from a dump that
+ * did not keep them (#3812). */
+export const storedReleases = (db: Connection, film: string) =>
+  Effect.map(storedExtras(db, [film]), (stored) =>
+    stored
+      .get(film)
+      ?.releases?.map(
+        ([country, type, date, certification]): CountryRelease => ({
+          country,
+          type,
+          date,
+          certification,
+        }),
       ),
   )
 

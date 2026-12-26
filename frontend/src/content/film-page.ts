@@ -124,6 +124,18 @@ export const readSimilarTitles = createServerFn({ method: 'GET' })
     return appSimilarTitles(data, context.owner?.person ?? null)
   })
 
+/** When a film opens out of Brazil (#3812), read when the section opens:
+ * for anyone, logged in or not. A read that failed throws, so the section
+ * says so and asks again. */
+export const readForeignReleases = createServerFn({ method: 'GET' })
+  .validator(pathSlug)
+  .handler(async ({ data }) => {
+    const { appForeignReleases } = await import('#/platform/film-page')
+    const releases = await appForeignReleases(data)
+    if (releases === null) throw new Error('releases not read')
+    return releases
+  })
+
 /** The link preview of a title (#1995) for `/entrar?voltar=` (`loginBack`):
  * read as a visitor, with no Conta; null out of the Catálogo. */
 export const readTitlePreview = createServerFn({ method: 'GET' })
