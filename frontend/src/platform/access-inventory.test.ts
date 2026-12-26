@@ -554,7 +554,7 @@ test('every way in is listed once, as acting, signed, login or public', () => {
   const functions = [...found.keys()].filter((name) => !name.startsWith('/'))
   expect(functions).toHaveLength(written.length)
   expect(
-    every(bodyOf('server.ts', 'ownRoute'), /=> (\w+)\(r|^ {4}(\w+),$/gm),
+    every(bodyOf('server.ts', 'ownRoute'), /=>\s+(\w+)\(r|^ {4}(\w+),$/gm),
   ).toEqual(Object.keys(OWN_ROUTES))
   expect(
     every(
