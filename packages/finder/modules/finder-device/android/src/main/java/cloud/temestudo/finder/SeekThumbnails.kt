@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import okhttp3.Call
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,8 +52,13 @@ internal fun interface FrameReaders {
  * platform's own retriever or extractor: MediaTek's asks again after that end, forever, and outlives the app (#3410).
  */
 internal class RangeSource(
-    private val url: String, private val http: OkHttpClient, private val stop: RaceCancel,
+    private val url: String, http: OkHttpClient, private val stop: RaceCancel,
 ) : MediaDataSource() {
+    /** Where the link led, when it led elsewhere. */
+    private var place: HttpUrl? = null
+    private val client = http.newBuilder().addInterceptor { chain ->
+        chain.proceed(chain.request()).also { if (it.request.url != chain.request().url && it.code == 206) place = it.request.url }
+    }.build()
     /** A replay's address stands for the engine's own, once it opened the torrent; null when it did not. */
     private val address by lazy { runCatching { EngineAddress.of(Uri.parse(url)) ?: url }.getOrNull() }
     private var length = -1L
@@ -84,29 +90,56 @@ internal class RangeSource(
         return count
     }
 
+    /**
+     * The block at [index]. Each request costs Real-Debrid's host a second or more whatever its size, so a reading that
+     * goes on, as a heavy key frame does, asks for [RUN] blocks at once; and never for what is past the end of the
+     * file: that host promises those bytes, sends none, and the read fails (#3725).
+     */
     private fun block(index: Long): ByteArray? {
         if (lost != null || stop.cancelled) return null
         blocks[index]?.let { return it }
         val start = index * BLOCK
-        val request = Request.Builder().url(address ?: return null).header("Range", "bytes=$start-${start + BLOCK - 1}").build()
+        val wanted = BLOCK.toLong() * if (index - 1 in blocks) RUN else 1
+        val count = if (length < 0) wanted else minOf(wanted, length - start)
         val bytes = runCatching {
-            val call = http.newCall(request).also { asking = it }
-            if (stop.cancelled) return null
-            val (range, read) = call.readRange(BLOCK.toLong())
+            val (range, read) = ask(start, count) ?: return null
             length = range!!.substringAfterLast('/').toLong()
             read
         }.getOrElse {
             if (!stop.cancelled) lost = it
             return null
         }
-        blocks[index] = bytes
-        return bytes
+        for (from in bytes.indices step BLOCK) {
+            blocks[index + from / BLOCK] = bytes.copyOfRange(from, minOf(from + BLOCK, bytes.size))
+        }
+        return blocks[index] ?: ByteArray(0)
+    }
+
+    /** The bytes from [start], straight from where the link led before; from the link again once that place refuses. */
+    private fun ask(start: Long, count: Long): Pair<String?, ByteArray>? {
+        val link = address?.toHttpUrlOrNull() ?: return null
+        val known = place ?: return read(link, start, count)
+        return try {
+            read(known, start, count)
+        } catch (error: IOException) {
+            place = null
+            if (stop.cancelled) throw error
+            read(link, start, count)
+        }
+    }
+
+    private fun read(from: HttpUrl, start: Long, count: Long): Pair<String?, ByteArray>? {
+        val request = Request.Builder().url(from).header("Range", "bytes=$start-${start + count - 1}").build()
+        val call = client.newCall(request).also { asking = it }
+        if (stop.cancelled) return null
+        return call.readRange(count)
     }
 
     override fun close() = Unit
 
     private companion object {
         const val BLOCK = 128 * 1024
+        const val RUN = 8
         const val KEPT = 16
     }
 }

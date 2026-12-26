@@ -10,7 +10,7 @@ import {
   useContext,
   type ReactNode,
 } from 'react'
-import { controlValues, type ControlValues as Values } from './session-actions'
+import { controlValues, type ControlValues as Values } from './control-values'
 import { Alert, PostFailed } from './ds/notice'
 import {
   type Submit,

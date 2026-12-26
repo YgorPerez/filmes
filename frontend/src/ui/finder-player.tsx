@@ -11,12 +11,8 @@ import { PlayerLoading, Searching } from './player-loading-screen'
 import { toggleWhole, UPRIGHT, useNativeWhole } from './player-whole'
 import { TopBar } from './player-top-bar'
 import { WholeButton } from './player-whole-button'
-import {
-  ChoicesMenu,
-  DetailsBody,
-  PanelButton,
-  QualityButton,
-} from './player-panels'
+import { ChoicesMenu, PanelButton, QualityButton } from './player-panels'
+import { DetailsBody } from './player-details'
 import { PanelBack, useSmallPlayer } from './player-panel-shape'
 import {
   chosen,
@@ -116,7 +112,6 @@ import {
   PlayerPanel,
   type PanelChoice,
   type PanelGroup,
-  type PlayingFact,
   Choices,
 } from './finder-player-panel'
 import { EpisodeMenu, PlayerMenu, type MenuRow } from './finder-player-menu'
@@ -135,9 +130,10 @@ import {
   spokenLabel,
   languageBase,
   namesLanguage,
-  playingDetails,
+  detailsOf,
   playingSourceLabel,
 } from '@filmes/finder/source-details'
+import type { NowPlaying } from '@filmes/finder/details-panel'
 import { holdsWithNetwork, secondsAhead } from '@filmes/finder/playback-outcome'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
 import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
@@ -221,8 +217,6 @@ export type FinderPlayerProps = {
   /** The skip buttons' markers: the source's (IntroDB's), or those the
    * episode's audio fingerprint found (#1947). */
   markers?: Source['markers']
-  /** Leaves the player for what the page says of the title (#3466). */
-  onDetails?: () => void
   /** The Aparência da legenda changed in Legenda: save it for her. */
   onAppearance?: (appearance: SubtitleAppearance) => void
   /** What a change of source that failed says while the film goes on. */
@@ -940,10 +934,7 @@ function QualityMenu({
           page: (
             <SourceList
               source={source}
-              languages={[
-                profile.preferredAudioLanguage,
-                profile.fallbackAudioLanguage,
-              ]}
+              languages={audioLanguages(profile)}
               disabled={player.pending}
               choose={(next) => void player.chooseSource(next)}
             />
@@ -1071,13 +1062,7 @@ const reportRow = (
 
 type PanelProps = Pick<
   Props,
-  | 'source'
-  | 'player'
-  | 'profile'
-  | 'details'
-  | 'episode'
-  | 'advance'
-  | 'onDetails'
+  'source' | 'player' | 'profile' | 'details' | 'episode' | 'advance'
 > & {
   picture: PanelGroup
   /** What is said of the language she wanted while another plays. */
@@ -1340,7 +1325,7 @@ function VlcOptions({
 }
 
 function panelFooter(
-  { kind, player, source, details, episode, onDetails }: PanelProps,
+  { kind, player, source, profile, details, episode }: PanelProps,
   voice: PanelGroup,
   subtitles: PanelGroup,
 ) {
@@ -1375,10 +1360,10 @@ function panelFooter(
       <DetailsBody
         details={details}
         episode={episode}
-        onDetails={onDetails}
-        playing={playingFacts(
+        playing={nowPlaying(
           source,
-          voice,
+          audioLanguages(profile),
+          voice.playing,
           subtitles,
           player.subtitleDelay.value,
         )}
@@ -1402,11 +1387,6 @@ function told<Group extends PanelGroup>(
   }
 }
 
-const REPLACED = {
-  unopened: 'no lugar de uma fonte que não abriu',
-  stopped: 'no lugar de uma fonte que parou de carregar',
-}
-
 /** An audio that is another source's is told when that source plays, and a
  * track read from the file once it plays (embedded-audio.ts). */
 const toldVoice = (group: PanelGroup, tell: PanelProps['tell']) =>
@@ -1424,44 +1404,41 @@ const toldSubtitle = (group: SubtitleGroup, tell: PanelProps['tell']) =>
     tell(switchNotice({ kind: 'subtitle', label: off ? null : choice.label }))
   })
 
-/** The source, audio and subtitle in play, named as the list of sources and
- * Legenda name them; the audio by its technical name, which Voz leaves out
- * (#3185). Without the browser's audio tracks, it is what the source says it
- * carries. */
-function playingFacts(
+/** Her audio languages, the first wanted first, for a source's card. */
+const audioLanguages = (profile: FilmPlayerProps['profile']) => [
+  profile.preferredAudioLanguage,
+  profile.fallbackAudioLanguage,
+]
+
+/** What `detailsPanel` tells of what plays: the source, the audio track by its
+ * technical name (#3185) and the subtitle as Legenda names it. Of her own file
+ * or link nobody described anything. */
+function nowPlaying(
   source: Source,
-  audio: PanelGroup,
+  languages: readonly string[],
+  track: string | undefined,
   subtitles: PanelGroup,
   delay: number,
-): PlayingFact[] {
-  const playing = playingDetails(source)
+): NowPlaying {
   // The first choice is none.
   const subtitle = subtitles.choices
     .slice(1)
     .find((c) => c.value === subtitles.value)
-  return [
-    {
-      label: 'Fonte',
-      value: playing.picture,
-      notes: [
-        playing.provider,
-        playing.release,
-        source.previous && REPLACED[source.previous],
-      ],
-    },
-    {
-      label: voiceLabel,
-      value: audio.playing ?? playing.audio ?? audioTrackLabel({ position: 1 }),
-    },
-    {
-      label: subtitlesLabel,
-      value: subtitle?.label ?? 'Sem legendas',
-      notes: [
-        subtitle?.note,
-        delay !== 0 && subtitle && 'Atraso de ' + delayLabel(delay),
-      ],
-    },
-  ]
+  const shown = {
+    track,
+    subtitle: subtitle && { label: subtitle.label, note: subtitle.note, delay },
+  }
+  if (source.supplied)
+    return { ...shown, own: source.url.startsWith('blob:') ? 'file' : 'link' }
+  const { next, audio } = source
+  const listed = detailsOf(source).find((d) => d.next === next)
+  return {
+    ...shown,
+    // Without a description, the server may still have read its languages.
+    detail: { next, audio: audio ? [...audio] : undefined, ...listed },
+    listener: { languages, original: source.originalAudio },
+    previous: source.previous,
+  }
 }
 
 /** True once the film has sat paused about 5 s with no move, tap or key
@@ -2601,7 +2578,6 @@ function Skin(
                 local={Boolean(source.local)}
                 status={status}
                 details={details}
-                onDetails={props.onDetails}
               />
               <PlaybackControls
                 picture={picture}

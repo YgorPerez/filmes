@@ -115,7 +115,8 @@ function Inicio({
       list(on)
       return 'Salvo.'
     },
-    see: async () => 'Salvo.',
+    see: async () => ({ notice: 'Salvo.' }),
+    restore: async () => ({ notice: 'Salvo.' }),
     undo: () => undefined,
   }
   return (

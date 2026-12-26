@@ -1,4 +1,4 @@
-import { forgetLinks } from '@filmes/finder/kept-links'
+import { forgetLinks } from '@filmes/finder/forget-links'
 import { browserStorage } from '@filmes/finder/settings'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocation } from '@tanstack/react-router'

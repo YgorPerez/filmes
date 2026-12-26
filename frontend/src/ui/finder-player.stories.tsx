@@ -5,8 +5,6 @@ import { CUT_HINT_MS, cutIdle } from '@filmes/finder/cut-game'
 import FinderPlayer from './finder-player'
 import farolBackdrop from './fixture-posters/tt9000101-backdrop.svg?url'
 import {
-  FilmFacts,
-  PlayingFacts,
   LoadingScreen,
   PauseScreen,
   PlayerPanel,
@@ -321,52 +319,6 @@ export const Speed: StoryObj<typeof meta> = {
   decorators: frame,
   render: () => (
     <PlayerPanel title="Velocidade" groups={[speed]} onClose={choose} />
-  ),
-}
-
-export const Details: StoryObj<typeof meta> = {
-  decorators: frame,
-  render: () => (
-    <PlayerPanel
-      title="Detalhes"
-      groups={[]}
-      onClose={choose}
-      footer={
-        <div className="flex flex-col gap-6">
-          <PlayingFacts
-            facts={[
-              {
-                label: 'Fonte',
-                value: 'Fonte 2 · 4K · HEVC · DV · HDR10 · 88,6 GB',
-                notes: [
-                  'Torrentio + MediaFusion',
-                  'Vila.Serena.S01E02.2160p.WEB-DL.DV.HEVC',
-                ],
-              },
-              { label: 'Voz', value: 'Faixa 1 · Inglês · 5.1 · AC-3' },
-              {
-                label: 'Legenda',
-                value: 'Português 1',
-                notes: ['deste arquivo · OpenSubtitles', 'Atraso de +0,5 s'],
-              },
-            ]}
-          />
-          <FilmFacts
-            title="Vila Serena"
-            episode="T1E2 · A volta"
-            facts={[2019, '45 min', 'Drama']}
-            ageRating="14"
-            ratings={[
-              { text: 'Nota prevista: 4 de 5 estrelas', predicted: true },
-              { text: 'IMDb 7,9' },
-            ]}
-            synopsis="Na cidade pequena, a chegada de uma família muda o verão."
-            directors={[{ name: 'Ana Souza' }]}
-            cast={[{ name: 'Bia Lima' }, { name: 'Caio Reis' }]}
-          />
-        </div>
-      }
-    />
   ),
 }
 

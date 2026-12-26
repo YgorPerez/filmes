@@ -4,7 +4,8 @@ import { LoadingScreen } from './finder-player-panel'
 import { frameClass, reveal, tap } from './player-frame'
 import { episodeLine, type Wait } from './player-loading'
 import { useSmallPlayer } from './player-panel-shape'
-import { OpeningBar, OpeningPanel, type About } from './player-panels'
+import type { About } from './player-details'
+import { OpeningBar, OpeningPanel } from './player-panels'
 
 // What the player shows from the tap to the first frame (#3237), apart from the player: this small chunk is there while
 // the player's own arrives. The player draws the same screen in the same frame, so one takes the place of the other.
@@ -112,7 +113,6 @@ export function Searching({
   wait,
   details,
   episode,
-  onDetails,
 }: Omit<Parameters<typeof PlayerLoading>[0], 'status' | 'local'> & {
   source?: Source
 }) {
@@ -123,7 +123,6 @@ export function Searching({
         wait={wait}
         details={details}
         episode={episode}
-        onDetails={onDetails}
         status={
           (!player.selectedSource && player.recovering) ||
           (source ? 'Conectando' : 'Procurando fonte')

@@ -412,46 +412,17 @@ export type FilmPlayerSlots = {
   onSupplied?: () => void
 }
 
-/** "Ver mais detalhes" (#3466): the player always sits on its title's page,
- * so once it closed that page shows what it says of it: the episode's card,
- * or the title's head. */
-function showTitle(player: HTMLElement | null) {
-  const page = player?.closest('dialog') ?? document
-  const about =
-    player?.closest<HTMLElement>('li[id]') ??
-    page.querySelector<HTMLElement>('h1') ??
-    page.querySelector<HTMLElement>('h2')
-  if (!about) return
-  if (!about.hasAttribute('tabindex')) about.tabIndex = -1
-  about.scrollIntoView({ block: 'center' })
-  about.focus({ preventScroll: true })
-}
-
-/** Once she left the player, the page shows its title; from the small player's
- * place in the page (#3654), which this closes, the focus goes to the play
- * button that comes back there, and nothing scrolls. */
-function useLeaving(
+/** Once "Fechar o player" closed the player, from its place in the page
+ * (#3654), the focus goes to the play button that comes back there. Nothing
+ * scrolls. */
+function useFocusOnClose(
   root: RefObject<HTMLDivElement | null>,
-  {
-    left,
-    leave,
-    dismissFailure,
-  }: Pick<ReturnType<typeof usePlayer>, 'left' | 'leave' | 'dismissFailure'>,
+  left: ReturnType<typeof usePlayer>['left'],
 ) {
-  const closed = useRef(false)
   useEffect(() => {
-    if (!left) return
-    if (closed.current)
+    if (left)
       root.current?.querySelector('button')?.focus({ preventScroll: true })
-    else showTitle(root.current)
-    closed.current = false
   }, [root, left])
-  return () => {
-    closed.current = true
-    // A failure's list of torrents goes too: the page is as before the play.
-    dismissFailure()
-    leave()
-  }
 }
 
 /** From the small player or the whole screen, to what the page has under it. */
@@ -520,7 +491,12 @@ function usePlace(player: ReturnType<typeof usePlayer>) {
   const stuck = useUpright()
   const ended = opened ? undefined : endingFailure(player)
   const root = useKeptHeight(stuck && (opened || ended !== undefined))
-  const close = useLeaving(root, player)
+  useFocusOnClose(root, player.left)
+  const close = () => {
+    // A failure's list of torrents goes too: the page is as before the play.
+    player.dismissFailure()
+    player.leave()
+  }
   return { opened, ended, stuck, root, close }
 }
 
@@ -589,7 +565,6 @@ export function FilmPlayer({
             player={player}
             profile={profile}
             onAppearance={saveAppearance}
-            onDetails={player.leave}
             details={props.details}
             episode={props.episode}
             advance={props.advance}
@@ -881,7 +856,7 @@ function EpisodeGap({
     <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
       <p role="status">
         {missing.code} indisponível nesta Casa. O próximo disponível é{' '}
-        {next.code} · {next.title}.
+        {[next.code, next.title].filter(Boolean).join(' · ')}.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button

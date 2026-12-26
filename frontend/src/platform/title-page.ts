@@ -29,10 +29,9 @@ import type {
 import type { WatchOffers } from '@filmes/finder/watch-offers'
 import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
 import { ownSourceText } from '#/ui/account-labels'
-import { FILM_ACTIONS } from '#/ui/film-declared'
 import { FILM_DETAILS, foreignRating, ratingCountry } from '#/ui/ficha-words'
 import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
-import { titleCards, type CardSource } from './title-cards'
+import { seenElsewhereText, titleCards, type CardSource } from './title-cards'
 
 // The title page's view model (#2153, ADR 0017): the one place the server
 // says what the page of a film or a series shows beside its header. The
@@ -367,12 +366,7 @@ function youOf(
     })),
     actions: actionsOf(viewer),
     ...present({
-      seenElsewhere:
-        viewer.seenElsewhere.length > 0
-          ? FILM_ACTIONS.seenElsewhere(
-              viewer.seenElsewhere.map((from) => ownSourceText(from) ?? from),
-            )
-          : null,
+      seenElsewhere: seenElsewhereText(viewer.seenElsewhere),
       predicted: predicted && {
         value: predicted.value,
         confidence: predicted.confidence,

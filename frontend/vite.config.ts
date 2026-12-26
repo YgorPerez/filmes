@@ -309,7 +309,7 @@ export default defineConfig({
                 // Both ask her face before a page opens (#3678).
                 {
                   name: 'profile-door',
-                  test: /\/routes\/voltar\.tsx\?|\/ui\/profile-picker\.tsx$/,
+                  test: /\/routes\/voltar\.tsx\?|\/ui\/profile-picker\.tsx$|\/content\/own-profile-path\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -384,10 +384,11 @@ export default defineConfig({
                 // The open sheet and the open modal (#2870) are one popup on the
                 // same Dialog, loaded at the first press of a button. The question
                 // of the vote is a few lines on that modal, not a file of its own,
-                // and so is what a card's sheet holds. shadcn's Sheet is under both.
+                // and so is what a card's sheet holds, with the form of a new Lista, which Amigos does
+                // without. shadcn's Sheet is under both.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|shadcn\/sheet|voting-prompt)\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options|new-list-form)|shadcn\/sheet|voting-prompt)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -458,7 +459,7 @@ export default defineConfig({
                   // The Casa's fields are built on the ones here, and
                   // `service-ids` names the services they toggle.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|new-list-form|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },
